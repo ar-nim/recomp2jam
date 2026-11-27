@@ -22,6 +22,10 @@ license = "MIT"
 repository = "https://github.com/ar-nim/recomp2jam"
 authors = ["Arif Rahman Ibrahim <1311330+ar-nim@users.noreply.github.com>"]
 
+[workspace.lints.clippy]
+eq_op = "deny"
+assertions_on_constants = "deny"
+
 [workspace.dependencies]
 anyhow = "1.0.104"
 clap = { version = "4.6.7", features = ["derive"] }
