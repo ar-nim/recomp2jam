@@ -48,6 +48,13 @@ Rules:
   Method: `docs/reversing.md` § Coverage priority.
 - Conventional Commits (`feat`/`fix`/`docs`/…), imperative subjects.
 
+Landing a lane → `scripts/merge-lane.sh` is the one command: merge `--no-ff`,
+run the full gate via `scripts/gate-check.sh --arm full`, roll back on red,
+push and verify on green, then release the lane worktree and branch.
+
+Gate arms → `scripts/gate-check.sh` (`quick`, `hidden`, `full`).
+Gated issue comments → `scripts/issue-comment-gated.sh` (cited-hash gate, plus close gate with `--close`, before post).
+
 Done means: `cargo fmt --check`, `cargo clippy --workspace
 --all-targets -- -D warnings`, and `cargo test --workspace` are green,
 and the work is committed and pushed.
