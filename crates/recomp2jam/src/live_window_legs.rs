@@ -144,6 +144,20 @@ mod live_window_leg_tests {
         server.join().unwrap();
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Live chain from boot: `main.rs::run_play` ->
+    // `connect::connect_and_login_with_transport` -> `boot_live_leg` ->
+    // 3003 refusal sheet -> Information OK -> `ScreenGame::click_room`
+    // -> `clear_join_answer_refusal` -> `dialog_owns_input` false ->
+    // `WindowHandler::route_window_left_press` -> `route_mouse_input` ->
+    // `stage_double_click_at_native` -> `is_double_click_pair` ->
+    // `double_click_notice`. Input: the later press pair at (21,42)
+    // sees a clear mode word, so the contract posts no notice.
     #[test]
     fn live_double_click_after_the_3003_ok_queues_nothing() {
         // Same boot and sheet, then the real OK snapshot path:
@@ -230,6 +244,20 @@ mod live_window_leg_tests {
         gateway.server.join().unwrap();
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Live chain from boot: `main.rs::run_online` -> `boot_live_leg` ->
+    // `enter_room_by_clicks` -> room-user-list fuse -> Information OK ->
+    // `OnlineSession::paint` -> `ScreenGame::paint` ->
+    // `pump_dialog_queue` -> `close_dismissed_dialog_layer` ->
+    // `WindowHandler::route_window_left_press` ->
+    // `stage_double_click_at_native` -> `double_click_notice`.
+    // Input: after the paint pump closes the last dialog, the press
+    // pair at (21,42) sees a clear mode word and no notice is queued.
     #[test]
     fn live_double_click_after_the_paint_pump_closes_the_last_dialog_queues_nothing() {
         // Live chain: `main.rs::run_online` -> `boot_live_leg` ->

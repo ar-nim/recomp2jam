@@ -2851,6 +2851,14 @@ mod tests {
         );
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Input: one left press at (21,42) is one button-down; the
+    // double-click arm never fires and no notice is queued.
     #[test]
     fn one_left_press_queues_no_double_click_notice() {
         // seam: the Win32 hub only gets `WM_LBUTTONDBLCLK` after a
@@ -2862,6 +2870,15 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Input: two left presses at (-20,-20) are in the letterbox;
+    // `window_to_native` rejects both, so no native press pair is
+    // formed for the double-click arm and no notice is queued.
     #[test]
     fn presses_outside_the_window_queue_no_double_click_notice() {
         // seam: `window_to_native` rejects letterbox/outside points,
@@ -2892,6 +2909,15 @@ mod tests {
         );
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Input: presses at (21,42) and (31,42) are 10 px apart, outside
+    // the 4 px rectangle this client pins as an OPEN stand-in for
+    // the OS rule (#1122); the client sees two presses and no notice.
     #[test]
     fn far_apart_press_pair_queues_no_double_click_notice() {
         // seam: the exe hub applies the OS double-click rectangle;
@@ -2906,6 +2932,15 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Input: the first press is 600 ms old, outside the 500 ms
+    // interval this client pins as an OPEN stand-in for the OS rule
+    // (#1122); the client sees two presses and no notice.
     #[test]
     fn slow_press_pair_queues_no_double_click_notice() {
         // seam: the exe hub applies the OS double-click time; this
@@ -2924,6 +2959,15 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
+    // Negative case of the pinned 7.55 contract `0x5a50b0` -> `0x548b10`
+    // (`docs/pins/net-a.md:280`; `docs/pins/input-msg.md:400`):
+    // ev 4e8e.3cba.4492.a528.b040.8a24.4dfe.dcf3.e94c.9cc7.18d4.1532.8236.30db.dae5.63ba
+    // Only the `0x5a5190` `WM_LBUTTONDBLCLK` arm passes x/y, and
+    // `0x548b10` posts notice 10,3,0 only when mode bit 2 read
+    // through `0x542750` is set.
+    // Input: a press pair at (21,42) with the dialog host's mode
+    // bit 2 clear; `0x548b10` reads that word through `0x542750`
+    // and posts no notice even though the pair is a double-click.
     #[test]
     fn press_pair_with_a_clear_bit_queues_no_double_click_notice() {
         // seam: the exe's `0x548b10` reads bit 2 of the control mode
