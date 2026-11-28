@@ -14,7 +14,9 @@ Method: one background-difference scan per block, with the same
 definition as `ink_block` in
 `crates/o2jam-shell/src/screens/paint/text_ink.rs`: a pixel is ink
 when the summed absolute RGB channel difference from the window's
-top-left (background) pixel exceeds 40. The window is narrowed to
+top-left (background) pixel exceeds 40. Faint anti-aliased rows count
+as soon as their summed channel difference crosses 40; this is why
+this scan reads the MyRoom G value at h13. The window is narrowed to
 the block's flat local background; every window and background pixel
 is listed below. Width is SIZE under the owner's rule and is pinned
 exactly, not treated as presentation.
@@ -45,6 +47,17 @@ exactly, not treated as presentation.
 | Channel notice row 1 | 274 | 274 | +0 | 12 x 84 | (292,274)-(400,286); (0,113,173) | `~/scratch/paired-shots-v3/states/channel-popup/exe.png` | Information cell line 1 |
 | Channel notice row 2 | 286 | 286 | +0 | 11 x 87 | (296,286)-(400,297); (0,113,173) | `~/scratch/paired-shots-v3/states/channel-popup/exe.png` | Information cell line 2 |
 | Channel notice row 3 | 298 | 297 | -1 | 9 x 75 | (296,297)-(371,306); (25,121,173) | `~/scratch/paired-shots-v3/states/channel-popup/exe.png` | Information cell line 3 |
+
+Table note: the Room row title's exe bearing is +6 from the live rig
+capture `~/scratch/geom-open-close/t2-room-stage.png` (staged top 93,
+first ink 99). The earlier '+0' was OUR PAINTER's value in `paint.rs`,
+not an exe measurement, and the exe wins this contradiction.
+
+The same MyRoom G digits measured with the tighter crop
+`(738,422)-(781,433)` give h11: that crop drops the two faint
+anti-aliased rows at y421 and y433 that this threshold-40 scan counts.
+The h11 and h13 numbers describe the same glyph under two conventions,
+not two different exe findings.
 
 The three MyRoom cash cells (`State_Myroom.bnd` r88/r89/r90, tops
 478/500/522) hold no ink while the wallet is zero; there is no
