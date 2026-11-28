@@ -3027,18 +3027,25 @@ impl OnlineSession {
         });
     }
 
-    /// Fold one 5029 while a refresh owns the socket. Returns `true`
-    /// for the awaited answer so a drain stops and replay skips its
-    /// normal routing. One body decoder serves both callers (#1157).
-    fn fold_expected_wallet_answer(&mut self, frame: &Frame) -> bool {
-        if self.wallet_refresh_expected.is_none() || frame.id != SyncCashPointResponse::COMMAND {
-            return false;
-        }
+    /// Apply one 5029 wherever a drain reads it. The body is the
+    /// wallet snapshot, so a late answer must not depend on the
+    /// pending refresh still owning the socket (#1163).
+    fn apply_wallet_answer(&mut self, frame: &Frame) {
         match SyncCashPointResponse::decode_body(&frame.payload) {
             Ok(response) => self.game.apply_shop_cash_point(&response),
             Err(_) => tracing::debug!(id = frame.id, "dropping undecodable wallet answer"),
         }
         self.wallet_refresh_expected = None;
+    }
+
+    /// Fold one 5029 while a refresh owns the socket. Returns `true`
+    /// for the awaited answer so a drain stops and replay skips its
+    /// normal routing. One body decoder serves every caller (#1157).
+    fn fold_expected_wallet_answer(&mut self, frame: &Frame) -> bool {
+        if self.wallet_refresh_expected.is_none() || frame.id != SyncCashPointResponse::COMMAND {
+            return false;
+        }
+        self.apply_wallet_answer(frame);
         true
     }
 
@@ -3791,6 +3798,7 @@ impl OnlineSession {
                 self.apply_member_music_state(&frame);
             }
             id if id == AcquireMusic::COMMAND => self.apply_acquire_music(&frame),
+            id if id == SyncCashPointResponse::COMMAND => self.apply_wallet_answer(&frame),
             // A 5011 that arrives without a pending 5010 still rebuilds
             // the owned-music rows (VA `0x560d70`, file `0x160d70`).
             // The paired buy attempt owns its own drain above.
@@ -4881,9 +4889,10 @@ impl OnlineSession {
     }
 
     /// Replay frames an unrelated drain read while another leg owned
-    /// the screen. The awaited wallet answer folds first (#1157);
-    /// Room/Channel frames go to the lobby handler and Waiting frames
-    /// to the waiting handler, so a 07DA poll loses nothing (#380).
+    /// the screen. A 5029 folds first, with or without a pending
+    /// refresh (#1157/#1163); Room/Channel frames go to the lobby
+    /// handler and Waiting frames to the waiting handler, so a 07DA
+    /// poll loses nothing (#380).
     fn replay_deferred_frames(&mut self) {
         // One generation per call: a frame a handler re-parks waits
         // for the next paint. On Room or Channel, an unowned frame is
@@ -4892,7 +4901,8 @@ impl OnlineSession {
         // log.
         let deferred = std::mem::take(&mut self.deferred_frames);
         for frame in deferred {
-            if self.fold_expected_wallet_answer(&frame) {
+            if frame.id == SyncCashPointResponse::COMMAND {
+                self.apply_wallet_answer(&frame);
                 continue;
             }
             match LobbyChat::of_screen(self.game.screen()) {
@@ -6641,6 +6651,42 @@ pub(super) mod session_tests {
         server.join().unwrap();
 
         assert_eq!(session.game.shop_gem_caption(), "GEM 626");
+        assert_eq!(session.game.wallet().cash_point, Some(0));
+    }
+
+    #[test]
+    fn late_5029_after_the_wallet_deadline_still_reaches_the_waiting_wallet() {
+        // Live caller chain:
+        //   shop_back_session (boot -> Room -> Waiting) -> paint_frame
+        //   -> flush_exit_shop (5007/5028, arms the refresh) ->
+        //   poll_wire_at -> poll_wallet_answer (deadline give-up) ->
+        //   poll_waiting_chat -> apply_waiting_frame ->
+        //   ScreenGame::apply_shop_cash_point.
+        // The seam ages the deadline instead of sleeping: the flake is a
+        // 5029 that lands after the window under load, on a Waiting
+        // screen whose drain has no wallet arm (#1163).
+        use o2jam_net::frame::encode_frame;
+
+        let (release_reply, reply_released) = mpsc::channel();
+        let (mut session, server) = shop_back_session(move |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, 5007);
+            reply_released
+                .recv()
+                .expect("the BACK paint must precede 5029");
+            stream
+                .write_all(&encode_frame(
+                    5029,
+                    &[0x72, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+                ))
+                .unwrap();
+        });
+        paint_frame(&mut session);
+        session.wallet_refresh_expected = Some(Instant::now() - Duration::from_secs(1));
+        release_reply.send(()).unwrap();
+        paint_until(&mut session, |session| {
+            session.game.wallet().gem == Some(626)
+        });
+        server.join().unwrap();
         assert_eq!(session.game.wallet().cash_point, Some(0));
     }
 
