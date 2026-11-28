@@ -1775,8 +1775,8 @@ const WALLET_NUMERAL_CLIP_H: u32 = 12;
 const WALLET_NUMERAL_GLYPH_INSET_X: i32 = 3;
 const WALLET_NUMERAL_RIGHT_INSET: i32 = 0;
 const WALLET_NUMERAL_CLASS: MeasuredTextClass = MeasuredTextClass {
-    px_per_em: 20.0,
-    ink_origin_y: 2,
+    px_per_em: 21.0,
+    ink_origin_y: 1,
 };
 
 /// Em scale and GDI ink bearing of one exe-measured text class.
@@ -1820,24 +1820,20 @@ fn paint_measured_text_cell(
     composite_text_image(frame, &rect, &image);
 }
 
-/// One wallet cell: digits only, right-aligned over the baked `G`/`W`
-/// letter in the staged art. `FUN_0x4a21a0` -> `FUN_0x4a1d30` (files
-/// `0xa21a0`/`0xa1d30`, `ev_45b073c8…`/`ev_3cec7935…`) decomposes the
-/// folded word into one digit sprite per place; it emits no letters.
-/// An unknown or negative word paints nothing: the cell keeps its
-/// baked letter instead of inventing a placeholder format.
-fn paint_shop_wallet_cell(frame: &mut Frame<'_>, native_rect: Rect, amount: Option<i32>) {
-    let Some(amount) = amount.and_then(|amount| u32::try_from(amount).ok()) else {
+/// Decimal digits in the pinned numeral class, right-aligned in the
+/// staged cell. Both the Shop wallet and the MyRoom G/W readouts use
+/// this one painter; it emits no caption and fills no unknown word.
+pub(super) fn paint_wallet_numeral_digits(frame: &mut Frame<'_>, native_rect: Rect, word: &str) {
+    if word.is_empty() || !word.bytes().all(|digit| digit.is_ascii_digit()) {
         return;
-    };
-    let digits = amount.to_string();
-    let count = shop_price_word_digit_count(&digits);
+    }
+    let count = shop_price_word_digit_count(word);
     let right = native_rect
         .x
         .saturating_add(i32::try_from(native_rect.w).unwrap_or(i32::MAX))
         .saturating_sub(WALLET_NUMERAL_RIGHT_INSET);
     let first_cell = right.saturating_sub(WALLET_NUMERAL_PITCH.saturating_mul(count));
-    for (index, digit) in digits.bytes().enumerate() {
+    for (index, digit) in word.bytes().enumerate() {
         let cell_x = first_cell.saturating_add(
             WALLET_NUMERAL_PITCH.saturating_mul(i32::try_from(index).unwrap_or(i32::MAX)),
         );
@@ -1855,6 +1851,19 @@ fn paint_shop_wallet_cell(frame: &mut Frame<'_>, native_rect: Rect, amount: Opti
             WALLET_NUMERAL_CLASS,
         );
     }
+}
+
+/// One wallet cell: digits only, right-aligned over the baked `G`/`W`
+/// letter in the staged art. `FUN_0x4a21a0` -> `FUN_0x4a1d30` (files
+/// `0xa21a0`/`0xa1d30`, `ev_45b073c8…`/`ev_3cec7935…`) decomposes the
+/// folded word into one digit sprite per place; it emits no letters.
+/// An unknown or negative word paints nothing: the cell keeps its
+/// baked letter instead of inventing a placeholder format.
+fn paint_shop_wallet_cell(frame: &mut Frame<'_>, native_rect: Rect, amount: Option<i32>) {
+    let Some(amount) = amount.and_then(|amount| u32::try_from(amount).ok()) else {
+        return;
+    };
+    paint_wallet_numeral_digits(frame, native_rect, &amount.to_string());
 }
 
 /// Wallet gem cell (`GEMMONEY`) plus the cash cell (`MGASH`): digits

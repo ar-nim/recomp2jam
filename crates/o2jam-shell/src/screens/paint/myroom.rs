@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use super::{paint_caption_in_cell, paint_text_into_rect, CaptionAlignment, SceneArt, CP949_INK};
+use super::{paint_text_into_rect, paint_wallet_numeral_digits, SceneArt, CP949_INK};
 use crate::avatar::{paint_placement_layer, AvatarFigure, ScenePlacement};
 use crate::screen::Screen;
 use crate::screens::side::{
@@ -167,7 +167,7 @@ pub fn paint_myroom_data(
             if matches!(*code, MYROOM_MGAME_MONEY_CODE | MYROOM_O2JAM_MONEY_CODE) {
                 // The G/W values sit at the right edge of their
                 // staged cells in the 7.55 pair (v3 myroom frame).
-                paint_caption_in_cell(frame, placed.rect, text, CP949_INK, CaptionAlignment::Right);
+                paint_wallet_numeral_digits(frame, placed.rect, text);
             } else {
                 paint_text_into_rect(frame, placed.rect, text, CP949_INK);
             }
@@ -331,6 +331,87 @@ pub fn paint_myroom_figure(
 #[cfg(test)]
 mod myroom_paint_tests {
     use super::*;
+
+    #[test]
+    fn myroom_wallet_digits_ink_height_and_first_row_match_the_exe() {
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // stage_online_identity -> ScreenGame::set_myroom_character /
+        // set_myroom_items -> OnlineSession::paint (GameLoop) ->
+        // ScreenGame::paint_at -> paint_side -> paint_myroom_overlay ->
+        // paint_myroom_data -> paint_wallet_numeral_digits ->
+        // paint_measured_text_cell.
+        // Exe: `~/scratch/paired-shots-v3/states/myroom/exe.png`,
+        // crop (738,422)-(781,433); the scan window starts on the
+        // blue G-cell background above the crop.
+        use crate::screens::game::ScreenGame;
+        use crate::screens::paint::text_ink::ink_block;
+        use crate::screens::side::SideScreen;
+        use crate::staging::{read_install_archives, stage_state, StageContext, State};
+        use crate::{GameLoop, MenuKey, Screen};
+        use o2jam_file::data_root::install_root;
+        use o2jam_net::CharacterInfo;
+        use o2jam_render::{Frame, NATIVE_HEIGHT, NATIVE_WIDTH};
+
+        let root = install_root();
+        let installed = read_install_archives(&root);
+        let Some(archive) = installed.interface.as_deref() else {
+            println!("SKIP myroom_wallet_digits_ink_height_and_first_row_match_the_exe: install-root absent");
+            return;
+        };
+        let Some(art) = stage_state(archive, State::MyRoom, StageContext::default()).art else {
+            println!(
+                "SKIP myroom_wallet_digits_ink_height_and_first_row_match_the_exe: no MyRoom art"
+            );
+            return;
+        };
+        let mut game = ScreenGame::new();
+        game.set_myroom_items(o2jam_file::AvatarItemTable { rows: Vec::new() });
+        game.set_myroom_character(CharacterInfo {
+            gem: 15_533,
+            ..CharacterInfo::default()
+        });
+        assert!(game.enter_screen(Screen::Planet), "Planet entry");
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(386, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Room, "confirm enters the lobby");
+        game.load_side_scene(art.placements, art.figures);
+        assert!(game.visit_side(SideScreen::MyRoom), "MyRoom side visit");
+
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let height = usize::try_from(NATIVE_HEIGHT).expect("native height fits usize");
+        let mut pixels = vec![0_u32; width * height];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut pixels,
+                w: width,
+                h: height,
+            },
+            0,
+        );
+        let block = ink_block(&pixels, width, [738, 420, 782, 435]);
+        assert_eq!(
+            block.h,
+            11,
+            "exe h11 from myroom/exe.png; ours h{} w{} first row {}",
+            block.h,
+            block.w,
+            block.first_row()
+        );
+        assert_eq!(
+            block.first_row(),
+            422,
+            "exe first row 422; ours h{} w{} first row {}",
+            block.h,
+            block.w,
+            block.first_row()
+        );
+        assert_ne!(
+            block.w, 43,
+            "OPEN width: exe w43; ours w{} (modern face advance)",
+            block.w
+        );
+    }
 
     #[test]
     fn wallet_values_right_align_and_zero_cash_cells_stay_blank() {
