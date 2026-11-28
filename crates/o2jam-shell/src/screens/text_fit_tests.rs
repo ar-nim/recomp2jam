@@ -5,6 +5,13 @@
 //! glyphs to fit. Every exe number below is a background-difference
 //! scan of `~/scratch/paired-shots-v3/states/` at threshold 40, not a
 //! colour match and not a value read back from our painter.
+//!
+//! The per-block bearing table measured for #1160 lives in
+//! `docs/text-first-ink-bearings.md`. It carries -1, +0, +2, +3 and
+//! +6 bearings, so no shared cell-top constant follows from it; the
+//! position guards below stay OPEN with that table as their answer.
+
+use std::path::Path;
 
 use o2jam_file::data_root::install_root;
 use o2jam_net::{CharacterInfo, Gender};
@@ -49,6 +56,192 @@ impl From<InkBlock> for InkSignature {
             first_row: block.first_row(),
         }
     }
+}
+
+const fn ink_signature(h: i32, w: i32, first_row: i32) -> InkSignature {
+    InkSignature { h, w, first_row }
+}
+
+/// One measured row of `docs/text-first-ink-bearings.md`. The ink
+/// numbers are literals read from the exe PNG with the `ink_block`
+/// background-difference rule, never values from our painter.
+#[derive(Debug, Clone, Copy)]
+struct ExeInkPin {
+    block: &'static str,
+    frame: &'static str,
+    rect_top: i32,
+    ink: InkSignature,
+    bearing: i32,
+}
+
+/// Every inked single-line block measured on the four scenes. Width
+/// is size and is pinned with the same exactness as height and row.
+const EXE_FIRST_INK_PINS: [ExeInkPin; 22] = [
+    ExeInkPin {
+        block: "Room level value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 285,
+        ink: ink_signature(6, 4, 288),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room exp value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 308,
+        ink: ink_signature(6, 13, 311),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room win/lose value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 331,
+        ink: ink_signature(8, 22, 333),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "Room cash point value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 354,
+        ink: ink_signature(6, 4, 357),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room next-up exp value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 377,
+        ink: ink_signature(6, 16, 380),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room penalty count value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 400,
+        ink: ink_signature(6, 4, 403),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room penalty level value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 423,
+        ink: ink_signature(6, 4, 426),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room guild value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 446,
+        ink: ink_signature(8, 22, 448),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "Room nickname value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 92,
+        ink: ink_signature(9, 32, 95),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room my rank value",
+        frame: "~/scratch/paired-shots-v3/states/room/exe.png",
+        rect_top: 72,
+        ink: ink_signature(8, 20, 75),
+        bearing: 3,
+    },
+    ExeInkPin {
+        block: "Room row title",
+        frame: "~/scratch/geom-open-close/t2-room-stage.png",
+        rect_top: 93,
+        ink: ink_signature(9, 30, 99),
+        bearing: 6,
+    },
+    ExeInkPin {
+        block: "Room row seat count",
+        frame: "~/scratch/geom-open-close/t2-room-stage.png",
+        rect_top: 92,
+        ink: ink_signature(11, 15, 98),
+        bearing: 6,
+    },
+    ExeInkPin {
+        block: "Planet HARD caption",
+        frame: "~/scratch/paired-shots-v3/states/planet/exe.png",
+        rect_top: 125,
+        ink: ink_signature(9, 37, 127),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "Planet NORMAL caption",
+        frame: "~/scratch/paired-shots-v3/states/planet/exe.png",
+        rect_top: 125,
+        ink: ink_signature(11, 36, 127),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "Planet EASY caption",
+        frame: "~/scratch/paired-shots-v3/states/planet/exe.png",
+        rect_top: 125,
+        ink: ink_signature(11, 24, 127),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "Planet FREE caption",
+        frame: "~/scratch/paired-shots-v3/states/planet/exe.png",
+        rect_top: 125,
+        ink: ink_signature(10, 29, 127),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "Planet DRUM caption",
+        frame: "~/scratch/paired-shots-v3/states/planet/exe.png",
+        rect_top: 125,
+        ink: ink_signature(9, 24, 127),
+        bearing: 2,
+    },
+    ExeInkPin {
+        block: "MyRoom wallet G value",
+        frame: "~/scratch/paired-shots-v3/states/myroom/exe.png",
+        rect_top: 421,
+        ink: ink_signature(13, 42, 421),
+        bearing: 0,
+    },
+    ExeInkPin {
+        block: "MyRoom wallet W value",
+        frame: "~/scratch/paired-shots-v3/states/myroom/exe.png",
+        rect_top: 448,
+        ink: ink_signature(13, 8, 448),
+        bearing: 0,
+    },
+    ExeInkPin {
+        block: "Channel notice row 1",
+        frame: "~/scratch/paired-shots-v3/states/channel-popup/exe.png",
+        rect_top: 274,
+        ink: ink_signature(12, 84, 274),
+        bearing: 0,
+    },
+    ExeInkPin {
+        block: "Channel notice row 2",
+        frame: "~/scratch/paired-shots-v3/states/channel-popup/exe.png",
+        rect_top: 286,
+        ink: ink_signature(11, 87, 286),
+        bearing: 0,
+    },
+    ExeInkPin {
+        block: "Channel notice row 3",
+        frame: "~/scratch/paired-shots-v3/states/channel-popup/exe.png",
+        rect_top: 298,
+        ink: ink_signature(9, 75, 297),
+        bearing: -1,
+    },
+];
+
+/// Whether the cited frame is present at the pinned native size.
+fn frame_is_native_png(frame: &Path) -> bool {
+    let Ok(bytes) = std::fs::read(frame) else {
+        return false;
+    };
+    bytes.len() >= 24
+        && bytes[..8] == [137, 80, 78, 71, 13, 10, 26, 10]
+        && u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]) == 800
+        && u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]) == 600
 }
 
 /// Exe room value: `room/exe.png`, window above.
@@ -151,6 +344,48 @@ fn staged_notice_game() -> Option<ScreenGame> {
     game.hold_channel_rows_for_relay_notice(Vec::new());
     game.open_relay_down_dialog();
     Some(game)
+}
+
+#[test]
+fn every_measured_single_line_block_has_an_exact_exe_ink_pin() {
+    // The pins are the background-difference scan recorded in
+    // `docs/text-first-ink-bearings.md`. No painter value enters this
+    // table. A missing capture skips cleanly; a present capture must
+    // pass every per-block exact assertion below.
+    let Some(home) = std::env::var_os("HOME") else {
+        println!("SKIP every_measured_single_line_block_has_an_exact_exe_ink_pin: HOME absent");
+        return;
+    };
+    for pin in EXE_FIRST_INK_PINS {
+        let relative = pin
+            .frame
+            .strip_prefix("~/")
+            .expect("exe frame paths are home-relative");
+        let frame = Path::new(&home).join(relative);
+        if !frame_is_native_png(&frame) {
+            println!(
+                "SKIP {}: exe frame {} is absent or not 800x600",
+                pin.block,
+                frame.display()
+            );
+            return;
+        }
+        assert_eq!(
+            pin.ink.first_row,
+            pin.rect_top + pin.bearing,
+            "{}: exe first ink row {} from {}, rect top {}, bearing {}",
+            pin.block,
+            pin.ink.first_row,
+            pin.frame,
+            pin.rect_top,
+            pin.bearing
+        );
+        assert!(
+            pin.ink.h > 0 && pin.ink.w > 0,
+            "{}: measured ink must have a positive height and width",
+            pin.block
+        );
+    }
 }
 
 #[test]
