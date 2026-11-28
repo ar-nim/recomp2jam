@@ -13736,12 +13736,28 @@ pub(super) mod session_tests {
         let mut room = guest_snapshot();
         room.user_count = 3;
         room.slots[2].member = Some(member_on_team("third", true, 2));
+        let (release_frames, frames_released) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(room, move |mut stream| {
+            frames_released
+                .recv()
+                .expect("the first paint must precede the music-state frames");
             stream.write_all(&single.encode()).unwrap();
             stream.write_all(&acquire.encode()).unwrap();
             assert_quiet(&mut stream);
         });
-        paint_until(&mut session, |s| s.game.member_music_state(2) == Some(0));
+        // The joined snapshot already seats member 2 at Ready, so a
+        // poll on that byte alone passes before the 4037 and 4035 are
+        // read (#1158). Release those frames from the first poll and
+        // wait for all three values the assertions name.
+        let first_poll_done = std::cell::Cell::new(false);
+        paint_until(&mut session, |s| {
+            if !first_poll_done.replace(true) {
+                release_frames.send(()).unwrap();
+            }
+            s.game.member_music_state(1) == Some(MusicState::NoMusic.code())
+                && s.game.member_music_state(0) == Some(MusicState::Downloading.code())
+                && s.game.member_music_state(2) == Some(0)
+        });
         server.join().unwrap();
         assert_eq!(
             session.game.member_music_state(1),
