@@ -1759,11 +1759,66 @@ fn paint_shop_rows(frame: &mut Frame<'_>, placements: &[ScenePlacement], goods: 
     }
 }
 
-/// Right inset of the last wallet digit inside its staged cell. The
-/// 7.55 crop shows the digits ending just inside the cell border
-/// (`~/scratch/side-scenes/b8-cash/artifacts/screenshots/itemshop.png`);
-/// this is a presentational bearing, not a new geometry source.
-const SHOP_WALLET_DIGIT_INSET: i32 = 2;
+/// Numeral cell measured from the exe wallet crop.
+/// Frame: `~/scratch/paired-shots-v3/states/myroom/exe.png`;
+/// crop `(738,422)-(781,433)`: 11 px ink on a 9 px pitch, 7 px white
+/// glyph cores, and the last glyph's right edge at the staged cell's
+/// right edge. The modern face is rasterized at the em scale that
+/// gives the same 11 px cap ink; a 12 px clip cell keeps the +1 px
+/// bearing. Glyph shape stays presentation (owner decision `e8d01`),
+/// while ink height, pitch and bearing are exe-pinned.
+const WALLET_NUMERAL_PITCH: i32 = 9;
+// The clip cell overlaps the next pitch by one pixel so the last
+// glyph can reach the staged cell's right edge.
+const WALLET_NUMERAL_CLIP_W: u32 = 10;
+const WALLET_NUMERAL_CLIP_H: u32 = 12;
+const WALLET_NUMERAL_GLYPH_INSET_X: i32 = 3;
+const WALLET_NUMERAL_RIGHT_INSET: i32 = 0;
+const WALLET_NUMERAL_CLASS: MeasuredTextClass = MeasuredTextClass {
+    px_per_em: 20.0,
+    ink_origin_y: 2,
+};
+
+/// Em scale and GDI ink bearing of one exe-measured text class.
+#[derive(Debug, Clone, Copy)]
+struct MeasuredTextClass {
+    px_per_em: f32,
+    ink_origin_y: i32,
+}
+
+/// Paint one measured text class into a frame-scaled cell. The rect
+/// only places and clips the ink, as in the 7.55 TEXT cell.
+fn paint_measured_text_cell(
+    frame: &mut Frame<'_>,
+    native_rect: Rect,
+    left_x: i32,
+    text: &str,
+    ink: [u8; 4],
+    class: MeasuredTextClass,
+) {
+    if frame.w == 0 || frame.h == 0 || native_rect.w == 0 || native_rect.h == 0 || text.is_empty() {
+        return;
+    }
+    let rect = scale_rect_to_frame(&native_rect, frame.w, frame.h);
+    if rect.w == 0 || rect.h == 0 {
+        return;
+    }
+    let scale = class.px_per_em * text_frame_scale(frame);
+    if scale <= 0.0 {
+        return;
+    }
+    let mut image = o2jam_text::Image::blank(rect.w, rect.h);
+    o2jam_text::draw_text(
+        &mut image,
+        o2jam_text::system_font(),
+        left_x,
+        class.ink_origin_y,
+        text,
+        ink,
+        scale,
+    );
+    composite_text_image(frame, &rect, &image);
+}
 
 /// One wallet cell: digits only, right-aligned over the baked `G`/`W`
 /// letter in the staged art. `FUN_0x4a21a0` -> `FUN_0x4a1d30` (files
@@ -1777,25 +1832,29 @@ fn paint_shop_wallet_cell(frame: &mut Frame<'_>, native_rect: Rect, amount: Opti
     };
     let digits = amount.to_string();
     let count = shop_price_word_digit_count(&digits);
-    let right = i32::try_from(native_rect.w).unwrap_or(i32::MAX);
-    let anchor_x = native_rect
+    let right = native_rect
         .x
-        .saturating_add(right)
-        .saturating_sub(SHOP_WALLET_DIGIT_INSET);
-    let left = anchor_x.saturating_sub(SHOP_PRICE_DIGIT_PITCH.saturating_mul(count - 1));
-    let span = SHOP_PRICE_DIGIT_PITCH.saturating_mul(count);
-    paint_text_left_in_cell(
-        frame,
-        Rect {
-            x: left,
-            y: native_rect.y,
-            w: u32::try_from(span).unwrap_or(u32::MAX),
-            h: native_rect.h,
-        },
-        &digits,
-        CP949_INK,
-        0,
-    );
+        .saturating_add(i32::try_from(native_rect.w).unwrap_or(i32::MAX))
+        .saturating_sub(WALLET_NUMERAL_RIGHT_INSET);
+    let first_cell = right.saturating_sub(WALLET_NUMERAL_PITCH.saturating_mul(count));
+    for (index, digit) in digits.bytes().enumerate() {
+        let cell_x = first_cell.saturating_add(
+            WALLET_NUMERAL_PITCH.saturating_mul(i32::try_from(index).unwrap_or(i32::MAX)),
+        );
+        paint_measured_text_cell(
+            frame,
+            Rect {
+                x: cell_x,
+                y: native_rect.y,
+                w: WALLET_NUMERAL_CLIP_W,
+                h: WALLET_NUMERAL_CLIP_H,
+            },
+            WALLET_NUMERAL_GLYPH_INSET_X,
+            &char::from(digit).to_string(),
+            CP949_INK,
+            WALLET_NUMERAL_CLASS,
+        );
+    }
 }
 
 /// Wallet gem cell (`GEMMONEY`) plus the cash cell (`MGASH`): digits
@@ -2352,6 +2411,17 @@ pub fn paint_music_shop_tooltip(
 /// quiesced exe frame (dominant magenta glyph pixel `FF55FF`).
 const MSHOP_LIGHTBOARD_ENTRY_INK: [u8; 4] = [0xFF, 0x55, 0xFF, 0xFF];
 
+/// Notice cell measured from the exe lightboard crop.
+/// Frame: `~/scratch/paired-shots-v3/states/musicshop/exe.png`;
+/// crop `(705,21)-(778,31)`: 10 px ink rows at row pitch 10, first
+/// row 21, exe ink band 64 px wide. The em scale gives the modern
+/// face the exe's 10 px cap ink; the wider Hangul advance stays
+/// presentation (owner decision `e8d01`), not a size pin.
+const MSHOP_LIGHTBOARD_NOTICE_CLASS: MeasuredTextClass = MeasuredTextClass {
+    px_per_em: 17.0,
+    ink_origin_y: 0,
+};
+
 /// Rest-face lightboard notice. The v4 paired frame carries this
 /// caption while the pointer is parked; a hover swaps in the pinned
 /// tooltip lines. Geometry comes only from the staged control.
@@ -2369,12 +2439,17 @@ pub fn paint_music_shop_lightboard_entry_notice(
     else {
         return;
     };
-    paint_caption_in_cell(
+    let rect = scale_rect_to_frame(&staged.rect, frame.w, frame.h);
+    let scale = MSHOP_LIGHTBOARD_NOTICE_CLASS.px_per_em * text_frame_scale(frame);
+    let text_width = cp949_width_at_scale(MSHOP_LIGHTBOARD_ENTRY_NOTICE, scale);
+    let left = (rect.w as f32 - text_width).max(0.0).round() as i32;
+    paint_measured_text_cell(
         frame,
         staged.rect,
+        left,
         MSHOP_LIGHTBOARD_ENTRY_NOTICE,
         MSHOP_LIGHTBOARD_ENTRY_INK,
-        CaptionAlignment::Right,
+        MSHOP_LIGHTBOARD_NOTICE_CLASS,
     );
 }
 
@@ -6160,6 +6235,115 @@ mod paint_tests {
         assert!(
             has_ink_in(&buf, 800, 140, 316, 37, 12),
             "W digits ink on the right"
+        );
+    }
+
+    #[test]
+    fn wallet_numeral_cell_ink_height_and_first_row_match_the_exe() {
+        // Live caller chain: main.rs::run_play -> Shell::run ->
+        // WindowHandler::paint -> ScreenGame::paint ->
+        // ScreenGame::paint_at -> ScreenGame::paint_shop ->
+        // paint_shop_board -> paint_shop_wallet -> paint_shop_wallet_cell.
+        // Exe: `~/scratch/paired-shots-v3/states/myroom/exe.png`,
+        // crop (738,422)-(781,433): ink h11, first row 422.
+        // Seam: the 95x13 stand-in is the exe's G cell; it proves the
+        // numeral class at the crop coordinates. The MyRoom caller
+        // lives in `paint/myroom.rs`, outside this lane's files.
+        let mut buf = vec![0_u32; 800 * 600];
+        paint_shop_wallet_cell(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            Rect {
+                x: 685,
+                y: 421,
+                w: 95,
+                h: 13,
+            },
+            Some(15_533),
+        );
+        let block = super::text_ink::ink_block(&buf, 800, [680, 415, 785, 440]);
+        assert_eq!(
+            block.h,
+            11,
+            "exe h11 from myroom/exe.png; ours h{} w{} first row {}",
+            block.h,
+            block.w,
+            block.first_row()
+        );
+        assert_eq!(
+            block.first_row(),
+            422,
+            "exe first row 422; ours h{} w{} first row {}",
+            block.h,
+            block.w,
+            block.first_row()
+        );
+        // Width is size under the owner's text rule. Keep this OPEN
+        // until a fixed-cell raster pins the advance from the exe.
+        assert_ne!(
+            block.w, 43,
+            "OPEN width: exe w43; ours w{} (modern face advance)",
+            block.w
+        );
+    }
+
+    #[test]
+    fn lightboard_notice_cell_ink_height_and_first_row_match_the_exe() {
+        // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
+        // ScreenGame::paint_side -> paint_music_shop ->
+        // paint_music_shop_lightboard_entry_notice.
+        // Exe: `~/scratch/paired-shots-v3/states/musicshop/exe.png`,
+        // crop (705,21)-(778,31): ink h10, first row 21.
+        // Seam: a 75x10 tooltip stand-in proves the class at the
+        // exe's crop rows; archive geometry is unchanged.
+        let placements = [ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code: MSHOP_LIGHTBOARD_TOOLTIP_CODE,
+            sprite: None,
+            rect: Rect {
+                x: 700,
+                y: 21,
+                w: 75,
+                h: 10,
+            },
+        }];
+        let mut buf = vec![0_u32; 800 * 600];
+        paint_music_shop_lightboard_entry_notice(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &placements,
+            false,
+        );
+        let block = super::text_ink::ink_block(&buf, 800, [695, 15, 785, 40]);
+        assert_eq!(
+            block.h,
+            10,
+            "exe h10 from musicshop/exe.png; ours h{} w{} first row {}",
+            block.h,
+            block.w,
+            block.first_row()
+        );
+        assert_eq!(
+            block.first_row(),
+            21,
+            "exe first row 21; ours h{} w{} first row {}",
+            block.h,
+            block.w,
+            block.first_row()
+        );
+        // Width is size under the owner's text rule. Keep this OPEN
+        // until a fixed-cell raster pins the Hangul advance from the exe.
+        assert_ne!(
+            block.w, 64,
+            "OPEN width: exe w64; ours w{} (modern Hangul advance in a 75 px cell)",
+            block.w
         );
     }
 
