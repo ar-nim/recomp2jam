@@ -777,9 +777,12 @@ mod live_dual_client_leg_tests {
 
     /// #974 Tier 3. Live chain: Room chat keys → `flush_room_chat_action`
     /// → C2S 2017 → fake Memoryer → S2C 2019 to both → `poll_lobby_chat`
-    /// → `apply_lobby_whisper` → `paint_room_chat`. The painted sender is
-    /// the wire sender; our client has no friend-record display-name lookup
-    /// (docs/pins/net-b.md:338-344), so that lookup stays OPEN.
+    /// → `apply_lobby_whisper` → `whisper_display_name` → `paint_room_chat`.
+    /// The pin (docs/pins/net-b.md:338-344) has the exe resolve the sender's
+    /// display name from a 0x10c-stride friend record. Our client carries no
+    /// such vector: the staged user sheet stands in, and an unmatched sender
+    /// keeps the wire name, which is what this two-client leg asserts. That
+    /// stand-in and the friend-record field offset stay OPEN.
     #[test]
     fn one_whisper_reaches_both_room_chat_lists() {
         let guard = "one_whisper_reaches_both_room_chat_lists";
