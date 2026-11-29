@@ -1977,9 +1977,11 @@ pub fn staged_frame_table_for_count(frames: &[Rgb555Image], count_word: u16) -> 
 /// Control image draw branch selected by the exe's mode word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ControlImageDrawBranch {
-    /// Mask clear: the first virtual control query in `0x415730`.
+    /// Mask clear: ASSUMED to be the first virtual control query in
+    /// `0x415730`; next step is the Tier 3 mode-change capture.
     FirstControlQuery,
-    /// Mask set: the lost-surface fallback query in `0x415730`.
+    /// Mask set: ASSUMED to be the lost-surface fallback query in
+    /// `0x415730`; next step is the Tier 3 mode-change capture.
     LostSurfaceFallback,
 }
 
@@ -2003,11 +2005,12 @@ const IMAGE_MODE_FOUR_MASK: u32 = 0x0004;
 /// `ecd7.c85c.1d0e.7f0a.3c06.cae3.0d74.62f1.de57.a716.4a11.46e0.c914.3f3d.92f1.6e77`).
 /// `0x4160e0` keeps its 4-mask (ev
 /// `7e13.9e65.75d7.62fc.856f.c258.e948.c85c.598e.065d.67ab.75df.f733.6b26.e079.81ad`),
-/// and `0x415730` tests that mask to choose the first query or the
-/// lost-surface fallback (ev
+/// and `0x415730` tests that mask (ev
 /// `2af6.d9d3.95a1.9654.0503.71a5.d25f.4df9.849a.f0e3.2e13.8ee9.6f54.7030.83d1.d863`).
-/// Mask 0 selects [`ControlImageDrawBranch::FirstControlQuery`]; mask 4
-/// selects [`ControlImageDrawBranch::LostSurfaceFallback`]. Other word
+/// The branch names are ASSUMED from that function's own heading; the
+/// Tier 3 mode-change capture is the next step. Mask 0 maps to
+/// [`ControlImageDrawBranch::FirstControlQuery`]; mask 4 maps to
+/// [`ControlImageDrawBranch::LostSurfaceFallback`]. Other word
 /// bits are ignored by the mask getter. The pin names a word, not a
 /// width; `u32` carries it without narrowing.
 #[must_use]
@@ -3871,17 +3874,20 @@ mod image_draw_mode_tests {
     use super::*;
 
     #[test]
-    fn mode_word_four_mask_selects_the_pinned_draw_branch() {
+    fn mode_word_four_mask_split_is_pinned_and_branch_names_are_assumed() {
         // Tier 0: this exercises only the pure mask-to-branch seam.
         // It does not prove a booted control reaches the branch; the
         // Tier 3 mode-change capture in #1056 is the next step.
         // Docs/pins/ui-draw-1.md:26-42,459-466: `0x42eba0` writes
         // +0x54, `0x4160e0` keeps the 4-mask, and `0x415730` tests it.
-        // The pins establish mask 0 (ordinary query) and mask 4
-        // (lost-surface fallback query) only. No other mask value is
-        // established, so none is invented here. Full-word values
-        // with other bits set collapse onto those two masks; their
-        // art effect stays OPEN until the Tier 3 capture.
+        // The pins establish that the word at +0x54 is tested
+        // through its 4-mask and that two branches are keyed on it.
+        // The NAME given to each mask value is ASSUMED from
+        // `0x415730`'s own heading and stays OPEN until the Tier 3
+        // mode-change capture. The mask yields only 0 and 4; no
+        // other value is invented. Full-word values with other bits
+        // set collapse onto those two masks; their art effect stays
+        // OPEN until that capture.
         let pinned_cases = [
             (0x0000_u32, 0x0000_u32),
             (0x0004_u32, 0x0004_u32),
