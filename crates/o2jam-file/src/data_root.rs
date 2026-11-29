@@ -2,10 +2,10 @@
 //!
 //! Test binaries used to bake `CARGO_MANIFEST_DIR/../../install-root`
 //! into the binary, so a stale binary could read another worktree's
-//! archives during a hidden-data arm. [`install_root`] reads
-//! `O2JAM_INSTALL_ROOT` at runtime and falls back to the checkout root;
-//! [`checkout_install_root`] names the fallback alone so the probe can
-//! compare both routes (issue #736).
+//! archives during a hidden-data arm (issue #1174). [`install_root`]
+//! reads `O2JAM_INSTALL_ROOT` at runtime and falls back to the checkout
+//! root; [`checkout_install_root`] names that fallback alone, resolved
+//! from the running checkout so the probe can compare both routes.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -22,11 +22,29 @@ pub fn install_root() -> PathBuf {
     root_from_override(override_value.as_deref())
 }
 
-/// The compile-time fallback root, named independently of the runtime
-/// override so the hidden-arm probe can see a stale fallback.
+/// The fallback root, named independently of the runtime override so
+/// the hidden-arm probe can see a stale fallback.
+///
+/// The manifest directory comes from the running process: Cargo reuses
+/// an unchanged test binary in another checkout, so a compile-time
+/// `CARGO_MANIFEST_DIR` could name a different checkout's archives
+/// (issue #1174).
 #[must_use]
 pub fn checkout_install_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root")
+    checkout_root_from_manifest_dir(&running_manifest_dir())
+}
+
+fn running_manifest_dir() -> PathBuf {
+    const MANIFEST_DIR_ENV: &str = "CARGO_MANIFEST_DIR";
+    std::env::var_os(MANIFEST_DIR_ENV)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default()
+}
+
+fn checkout_root_from_manifest_dir(manifest_dir: &Path) -> PathBuf {
+    manifest_dir.join("../../install-root")
 }
 
 /// Resolve an explicit override without depending on global environment
@@ -137,6 +155,15 @@ mod tests {
     #[test]
     fn unset_override_falls_back_to_the_checkout_root() {
         assert_eq!(root_from_override(None), checkout_install_root());
+    }
+
+    #[test]
+    fn checkout_root_is_relative_to_its_manifest_directory() {
+        let manifest_dir = Path::new("/other-checkout/crates/o2jam-file");
+        assert_eq!(
+            checkout_root_from_manifest_dir(manifest_dir),
+            manifest_dir.join("../../install-root")
+        );
     }
 
     #[test]
