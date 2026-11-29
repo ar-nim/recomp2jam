@@ -4875,6 +4875,44 @@ pub const LOADING_GATE_DOT_SLOTS: [LoadingGateDotSlot; 6] = [
     },
 ];
 
+/// Lit-dot colour sampled from the qualified exe frame `b555123f…` at pixel
+/// `(751,207)`: RGB `(0, 251, 25)`. The bead body is baked into
+/// `MusicLoading.ojs`; this is the solid colour of the lit overlay, painted
+/// over the pinned slot box.
+const LOADING_GATE_LIT_DOT_COLOR: u32 = pack_xrgb(0x00, 0xFB, 0x19);
+
+/// Slots lit in that one frame (the third slot of each row). One observed
+/// state only: no fraction-to-slot mapping is pinned, so this is never used
+/// as a progress rule.
+const LOADING_GATE_OBSERVED_LIT_INDICES: [usize; 2] = [2, 5];
+
+/// OPEN gate-dot visibility. The frame pins that these two slots can be lit,
+/// but no capture ties a slot to a progress value and the shell models no
+/// download. Keep the live scene unlit until one qualified capture reads the
+/// lit slots at two progress values, or a stopped-state gate-mount read finds
+/// the fill state (the rig was blocked by #1176).
+const LOADING_GATE_DOTS_VISIBLE: bool = false;
+
+/// Paint each named lit slot on the Loading gate. Origin and size come only
+/// from [`LOADING_GATE_DOT_SLOTS`]; an unknown index paints nothing.
+fn paint_loading_gate_lit_dots(frame: &mut Frame<'_>, lit_slot_indices: &[usize]) {
+    for (index, slot) in LOADING_GATE_DOT_SLOTS.iter().enumerate() {
+        if !lit_slot_indices.contains(&index) {
+            continue;
+        }
+        fill_rect(
+            frame,
+            &Rect {
+                x: slot.origin.0,
+                y: slot.origin.1,
+                w: u32::try_from(slot.size.0).unwrap_or_default(),
+                h: u32::try_from(slot.size.1).unwrap_or_default(),
+            },
+            LOADING_GATE_LIT_DOT_COLOR,
+        );
+    }
+}
+
 /// Visibility gate for the OPEN loading-bar placeholder.
 ///
 /// OPEN (7.55, SHA-256 `83a045…`): the exe's `(200,272,320,28)` crop has
@@ -4990,12 +5028,30 @@ pub fn paint_loading_scene_with_status(
     art: &SceneArt,
     status: &LoadingStatus,
 ) {
+    let lit_slot_indices: &[usize] = if LOADING_GATE_DOTS_VISIBLE {
+        &LOADING_GATE_OBSERVED_LIT_INDICES
+    } else {
+        &[]
+    };
+    paint_loading_scene_with_lit_slots(frame, art, status, lit_slot_indices);
+}
+
+/// Same Loading scene composition as [`paint_loading_scene_with_status`],
+/// with the lit-set injected. The live set is empty while the progress
+/// mapping is OPEN; guards pass one observed slot to exercise the painter.
+fn paint_loading_scene_with_lit_slots(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    status: &LoadingStatus,
+    lit_slot_indices: &[usize],
+) {
     if !paint_loading_cover(frame, art) {
         art.paint_backdrop(frame, Screen::Loading);
     }
     if LOADING_BAR_VISIBLE {
         paint_loading_bar_with_progress(frame, status.clamped_progress());
     }
+    paint_loading_gate_lit_dots(frame, lit_slot_indices);
     // No runtime caption: the exe reads none of its three gate fonts
     // (`docs/pins/misc-tail.md`); the credits are baked cover ink.
 }
@@ -12147,6 +12203,51 @@ mod paint_tests {
             !with_names.contains(&scrim_color()),
             "no caption scrim on the gate"
         );
+    }
+
+    /// Live chain: `ScreenGame::paint` -> `ScreenGame::paint_loading`
+    /// (`crates/o2jam-shell/src/screens/game/mod.rs:11223`) ->
+    /// `paint_loading_scene_with_status` -> `paint_loading_scene_with_lit_slots`.
+    /// The live lit set is empty while the progress mapping is OPEN; this
+    /// seam passes one slot index observed in the qualified frame so the
+    /// same scene painter runs without inventing a progress rule.
+    #[test]
+    fn loading_scene_paints_one_observed_lit_dot_at_the_pinned_slot_origin() {
+        let lit_index = LOADING_GATE_OBSERVED_LIT_INDICES[0];
+        let lit_slot = LOADING_GATE_DOT_SLOTS[lit_index];
+        let frame_width = 800usize;
+        let mut buf = vec![0u32; frame_width * 600];
+        paint_loading_scene_with_lit_slots(
+            &mut Frame {
+                buf: &mut buf,
+                w: frame_width,
+                h: 600,
+            },
+            &SceneArt::default(),
+            &LoadingStatus::default(),
+            &[lit_index],
+        );
+
+        let (left, top, right, bottom) = lit_slot.bounds();
+        let block = super::text_ink::ink_block(&buf, frame_width, [0, 0, 800, 600]);
+        assert_eq!(
+            block.bbox,
+            [left, top, right, bottom],
+            "one lit dot occupies exactly its pinned table slot"
+        );
+        let x = usize::try_from(lit_slot.origin.0).expect("slot origin fits usize");
+        let y = usize::try_from(lit_slot.origin.1).expect("slot origin fits usize");
+        assert_eq!(
+            buf[y * frame_width + x],
+            LOADING_GATE_LIT_DOT_COLOR,
+            "lit colour lands at the slot origin"
+        );
+        const {
+            assert!(
+                !LOADING_GATE_DOTS_VISIBLE,
+                "progress-to-slot mapping stays OPEN"
+            );
+        }
     }
 
     #[test]
