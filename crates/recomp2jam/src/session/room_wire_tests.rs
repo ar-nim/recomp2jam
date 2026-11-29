@@ -8,7 +8,7 @@
 use std::io::Write;
 use std::net::TcpStream;
 
-use o2jam_net::frame::encode_frame;
+use o2jam_net::frame::{decode_frame, encode_frame};
 use o2jam_net::message::{
     RoomDescriptorChanged, RoomParameterChanged, RoomSkillChanged, RoomStateChanged,
     RoomUserCountChanged, RoomUserList, RoomUserListEntry,
@@ -43,6 +43,14 @@ fn listed_row(number: i32, title: &str) -> RoomListEntry {
         room_type: 0,
     }
 }
+
+/// Byte-exact 2019 frame from pin `0x55c280` / file `0x15c280`
+/// (analysis ev `e462.0242…`): opcode `0x7e3`, sender `"peer"`,
+/// body `"psst"`, both NUL-terminated. Tests only; production never
+/// reads this constant.
+const PINNED_2019_FRAME: [u8; 14] = [
+    0x0e, 0x00, 0xe3, 0x07, b'p', b'e', b'e', b'r', 0x00, b'p', b's', b's', b't', 0x00,
+];
 
 /// Gateway answer to the host's 4000 after a 2006 create: the client
 /// still posts 4025, so the server must read that frame before quitting.
@@ -354,6 +362,49 @@ fn scripted_2019_whisper_names_the_sender_and_keeps_the_recipient() {
     let row = &session.game.room_chat()[0];
     assert_eq!(row.sender, "peer");
     assert_eq!(row.whisper_recipient.as_deref(), Some("me"));
+    assert_eq!(session.game.last_whisper_peer(), Some("peer"));
+}
+
+#[test]
+fn pinned_2019_frame_decodes_the_sender_and_body_in_order() {
+    // seam: pure wire codec; the frame bytes and expected fields are
+    // literals from the pin, never from our encoder.
+    let frame = decode_frame(&PINNED_2019_FRAME).unwrap();
+    assert_eq!(frame.id, 2019);
+    assert_eq!(
+        ReceiveWhisper::decode_frame(&frame),
+        Ok(ReceiveWhisper {
+            sender: "peer".to_owned(),
+            content: "psst".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn scripted_2019_whisper_stages_the_stored_display_name() {
+    // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
+    // poll_wire -> poll_lobby_chat -> apply_lobby_frame ->
+    // apply_lobby_whisper -> whisper_display_name ->
+    // ScreenGame::push_lobby_whisper.
+    // Byte-exact pin body (ev e462...): sender username "peer", then
+    // body "psst". The display name is a test-local stored row; the
+    // decoder cannot read it from the frame.
+    let frame = PINNED_2019_FRAME;
+    let (mut session, server) = room_session(move |mut stream| {
+        stream.write_all(&frame).unwrap();
+    });
+    session.game_mut().set_room_user_sheet(&[RoomUserListEntry {
+        id: 7,
+        username: "peer".to_owned(),
+        nickname: "Peer Nick".to_owned(),
+        level: 12,
+    }]);
+    session.set_local_user("me");
+    paint_until(&mut session, |session| session.game.room_chat().len() == 1);
+    server.join().unwrap();
+    let row = &session.game.room_chat()[0];
+    assert_eq!(row.sender, "Peer Nick");
+    assert_eq!(row.text, "psst");
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }
 

@@ -4936,18 +4936,36 @@ impl OnlineSession {
         self.game.push_lobby_admin_message(chat, &message);
     }
 
+    /// Display name for the account a 2019 frame names as its sender.
+    /// The exe resolves a stored row (pin `0x55c280`, ev `e462.0242…`);
+    /// our client uses the staged 2011 user sheet as that row. An
+    /// unmatched sender keeps the name carried by the frame.
+    fn whisper_display_name(&self, sender: &str) -> String {
+        self.game
+            .room_user_sheet()
+            .iter()
+            .find(|user| user.username == sender)
+            .map_or_else(|| sender.to_owned(), |user| user.nickname.clone())
+    }
+
     /// Fold one 2019 frame into `chat`'s history (undecodable bodies
     /// drop with a trace; the socket position is already past them).
-    /// The wire event carries only the sender, so the row names the
-    /// remembered local user as the addressee — and the push remembers
-    /// the sender for `/r`.
+    /// The wire event names the sender account, so the row shows the
+    /// matching stored display name; the row names the remembered local
+    /// user as the addressee. `/r` still replies to the account name.
     fn apply_lobby_whisper(&mut self, chat: LobbyChat, frame: &Frame) {
         let Ok(message) = ReceiveWhisper::decode_frame(frame) else {
             tracing::debug!(id = frame.id, "dropping undecodable whisper");
             return;
         };
         let recipient = self.local_user.clone();
-        self.game.push_lobby_whisper(chat, &message, &recipient);
+        let display_name = self.whisper_display_name(&message.sender);
+        let staged = ReceiveWhisper {
+            sender: display_name,
+            ..message
+        };
+        self.game.push_lobby_whisper(chat, &staged, &recipient);
+        self.game.remember_whisper_peer(&message.sender);
     }
 
     /// Fold one 2016 frame into `chat`'s history (undecodable bodies
