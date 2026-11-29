@@ -73,6 +73,7 @@ import select
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -250,6 +251,19 @@ READY_CONFIRM_SECONDS = 20.0
 JOIN_WIRE_OPCODE = 3002          # 0BBA, the wire clock's zero point
 C2S_READY_OPCODE = 4008          # 0FA8, the guest's READY press
 C2S_LOADING_OPCODE = 4012        # 0FAC, the guest's music-loaded confirm
+
+# #620: outer wall brackets for the four static gate legs pinned in
+# `docs/loading-wall-trace.md`. The drive sees wire frames and pixels, never
+# the exe's function entries, so each bracket names the cue pair that bounds
+# one leg. Brackets overlap by design; they are not summed into a gate span.
+TIMING_FILE_NAME = "loading-gate-timing.tsv"
+WIRE_CUE_POLL_SECONDS = 0.01
+LOADING_GATE_BRACKETS: tuple[tuple[str, str, str], ...] = (
+    ("validation", "gate_start", "wire:S2C:4011"),
+    ("staging", "wire:S2C:4011", "wire:C2S:4012"),
+    ("decrypt", "wire:S2C:4011", "frame:loading"),
+    ("codec", "wire:C2S:4012", "frame:loading"),
+)
 
 # Probe boxes, measured from this leg's own live frames (the captures that
 # fed them are cited in docs/captures/t240/findings.md).
@@ -832,6 +846,112 @@ class WireTapLog:
         )
 
 
+class WireCueWatch:
+    """Stamp wire cue arrivals on the monotonic clock, read-only.
+
+    This observer owns its own file offset, so the drive's `WireTapLog` keeps
+    its own cursor. It never writes to the tap or changes a stimulus.
+    """
+
+    def __init__(self, path: Path, opcodes: tuple[int, ...],
+                 mark: Callable[[str, int], None]) -> None:
+        self.path = path
+        self.opcodes = set(opcodes)
+        self.mark = mark
+        self.offset = 0
+        self.finished = threading.Event()
+        self.started = False
+        self.thread = threading.Thread(
+            target=self._poll, daemon=True, name="loading-wire-cue-watch")
+
+    def start(self) -> None:
+        if not self.started:
+            try:
+                self.offset = self.path.stat().st_size
+            except OSError:
+                self.offset = 0
+            self.thread.start()
+            self.started = True
+
+    def stop(self) -> None:
+        if not self.started:
+            return
+        self.finished.set()
+        self.thread.join(timeout=2.0)
+        self._read_new_lines()
+
+    def _poll(self) -> None:
+        while not self.finished.is_set():
+            self._read_new_lines()
+            self.finished.wait(WIRE_CUE_POLL_SECONDS)
+
+    def _read_new_lines(self) -> None:
+        try:
+            with self.path.open("rb") as handle:
+                handle.seek(self.offset)
+                chunk = handle.read()
+                self.offset = handle.tell()
+        except OSError:
+            return
+        for line in chunk.splitlines():
+            match = WIRE_OPCODE.search(line.decode("utf-8", "replace"))
+            if match is None:
+                continue
+            direction, opcode_text = match.groups()
+            if int(opcode_text) in self.opcodes:
+                self.mark(f"wire:{direction}:{opcode_text}",
+                          time.monotonic_ns())
+
+
+class LoadingGateTiming:
+    """Record monotonic wall brackets for the four static gate legs (#620).
+
+    Live caller chain: rig-wine-run.sh phase_drive -> wine-scene.py drive ->
+    arm_start_gate -> host.command; WireCueWatch -> mark;
+    LoadingFrameWatch.accept -> mark; drive -> write.
+    Missing or inverted cues stay blank: no duration is invented.
+    """
+
+    def __init__(self, path: Path, wire_path: Path) -> None:
+        self.path = path
+        self.cues: dict[str, int] = {}
+        self.lock = threading.Lock()
+        self.wire = WireCueWatch(wire_path, (4011, 4012), self.mark)
+
+    def mark(self, cue: str, at_ns: int | None = None) -> None:
+        stamp = time.monotonic_ns() if at_ns is None else at_ns
+        with self.lock:
+            self.cues.setdefault(cue, stamp)
+
+    @property
+    def is_recording(self) -> bool:
+        return self.wire.started
+
+    def start_wire(self) -> None:
+        self.wire.start()
+
+    def stop_wire(self) -> None:
+        self.wire.stop()
+
+    def write(self) -> list[str]:
+        """Write one TSV row per leg; name legs whose cues were not seen."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lines = ["leg\tstart_cue\tend_cue\tstart_ns\tend_ns\tduration_ms"]
+        incomplete: list[str] = []
+        for leg, begin, end in LOADING_GATE_BRACKETS:
+            start_ns = self.cues.get(begin)
+            end_ns = self.cues.get(end)
+            if start_ns is None or end_ns is None or end_ns < start_ns:
+                incomplete.append(leg)
+                values = ("", "", "")
+            else:
+                values = (str(start_ns), str(end_ns),
+                          f"{(end_ns - start_ns) / 1_000_000:.3f}")
+            lines.append("\t".join((leg, begin, end, *values)))
+        self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return incomplete
+
+
 class RoomPaintWait:
     """Watches for the hosted row while keeping the session alive.
 
@@ -1220,13 +1340,15 @@ class LoadingFrameWatch:
 
     def __init__(self, source: X11FrameStream | StaticFrameSource,
                  frames: Frames, log: SceneLog, shots: Path,
-                 ready: Callable[[], bool], timeout: float) -> None:
+                 ready: Callable[[], bool], timeout: float,
+                 timing: LoadingGateTiming | None = None) -> None:
         self.source = source
         self.frames = frames
         self.log = log
         self.shots = shots
         self.ready = ready
         self.timeout = timeout
+        self.timing = timing
         self.cue_seen = False
 
     def run(self) -> bool:
@@ -1249,6 +1371,8 @@ class LoadingFrameWatch:
         return self.refuse(last)
 
     def accept(self, frame: np.ndarray) -> bool:
+        if self.timing is not None:
+            self.timing.mark("frame:loading")
         metrics = frame_loading_metrics(frame)
         self.log.event(loading_evidence_line(metrics))
         captured = capture_observed_frame(
@@ -1332,6 +1456,21 @@ def loading_probe_selftest(case: str, out_dir: Path) -> bool:
         [loading_probe_frame(name) for name in sequences[case]])
     return LoadingFrameWatch(
         source, frames, log, shots, lambda: True, 10.0).run()
+
+
+def loading_timing_selftest(out_dir: Path) -> bool:
+    """Write one synthetic timing file through the live TSV writer."""
+    path = out_dir / "artifacts" / TIMING_FILE_NAME
+    timing = LoadingGateTiming(path, out_dir / "wire" / "room-stage.log")
+    base = time.monotonic_ns()
+    timing.mark("gate_start", base)
+    timing.mark("wire:S2C:4011", base + 11_000_000)
+    timing.mark("wire:C2S:4012", base + 409_000_000)
+    timing.mark("frame:loading", base + 1_201_000_000)
+    incomplete = timing.write()
+    print(f"loading timing selftest file={path} "
+          f"incomplete={','.join(incomplete) or 'none'}")
+    return not incomplete
 
 
 def side_evidence_line(name: str, fraction: float, cue: str) -> str:
@@ -1576,7 +1715,8 @@ class ReadyPillGate:
 
 
 def arm_start_gate(wire: WireTapLog, injector: Input, server: ServerLog,
-                   host: Host | None, log: SceneLog) -> bool:
+                   host: Host | None, log: SceneLog,
+                   timing: LoadingGateTiming | None = None) -> bool:
     """Only the ready guest may receive the host's explicit start command."""
     if not ReadyPillGate(wire, injector, log).run():
         return False
@@ -1587,6 +1727,8 @@ def arm_start_gate(wire: WireTapLog, injector: Input, server: ServerLog,
     if host is None:
         log.event("host start FAILED reason=no host bot")
         return False
+    if timing is not None:
+        timing.mark("gate_start")
     host.command("start")
     return True
 
@@ -1764,10 +1906,27 @@ def no_join_failure_message(join_mode: str) -> str:
 
 
 def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
-          log: SceneLog, shots: Path, wire: WireTapLog) -> list[str]:
+          log: SceneLog, shots: Path, wire: WireTapLog,
+          timing: LoadingGateTiming | None = None) -> list[str]:
     reached: list[str] = []
     targets = SCENE_TARGETS
     wanted = targets[: targets.index(arguments.target) + 1]
+    if timing is None:
+        out_dir = Path(arguments.attach)
+        wire_path = (Path(arguments.wire_log) if arguments.wire_log
+                     else out_dir / "wire" / "room-stage.log")
+        timing = LoadingGateTiming(
+            out_dir / "artifacts" / TIMING_FILE_NAME, wire_path)
+
+    def close_timing() -> None:
+        if not timing.is_recording:
+            return
+        timing.stop_wire()
+        incomplete = timing.write()
+        if incomplete:
+            log.event(f"loading timing INCOMPLETE legs={','.join(incomplete)}")
+        else:
+            log.event(f"loading timing file={timing.path}")
 
     def board_ready() -> bool:
         frames.grab()
@@ -1950,22 +2109,26 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
         if "loading" not in wanted:
             return reached
 
-        if not arm_start_gate(wire, injector, server, host, log):
-            frames.capture(shots / "probe-failure.png")
-            return reached
-
-        def loading_cue() -> bool:
-            return (wire.saw_direction("C2S", C2S_LOADING_OPCODE)
-                    or server.saw("0FAC"))
-
-        stream = X11FrameStream(arguments.display)
-        watcher = LoadingFrameWatch(
-            stream, frames, log, shots, loading_cue,
-            LOADING_PROBE_TIMEOUT_SECONDS)
+        timing.start_wire()
         try:
-            loading_reached = watcher.run()
+            if not arm_start_gate(wire, injector, server, host, log, timing):
+                frames.capture(shots / "probe-failure.png")
+                return reached
+
+            def loading_cue() -> bool:
+                return (wire.saw_direction("C2S", C2S_LOADING_OPCODE)
+                        or server.saw("0FAC"))
+
+            stream = X11FrameStream(arguments.display)
+            watcher = LoadingFrameWatch(
+                stream, frames, log, shots, loading_cue,
+                LOADING_PROBE_TIMEOUT_SECONDS, timing)
+            try:
+                loading_reached = watcher.run()
+            finally:
+                stream.stop()
         finally:
-            stream.stop()
+            close_timing()
         if not loading_reached:
             return reached
         reached.append("loading")
@@ -2093,6 +2256,9 @@ def build_argument_parser() -> argparse.ArgumentParser:
                         choices=("early-loader", "song-ended"),
                         help="feed a short frame sequence through the "
                              "Loading gate (hermetic seam for #1178)")
+    parser.add_argument("--timing-selftest", action="store_true",
+                        help="write a synthetic four-leg timing TSV "
+                             "(hermetic seam for #620)")
     parser.add_argument("--prompt-check", metavar="PNG",
                         help="print the stage-planet failure line for one "
                              "captured frame (hermetic seam for #1176)")
@@ -2116,6 +2282,8 @@ def main() -> int:
     if arguments.loading_probe_selftest:
         return 0 if loading_probe_selftest(
             arguments.loading_probe_selftest, out_dir) else 1
+    if arguments.timing_selftest:
+        return 0 if loading_timing_selftest(out_dir) else 1
     shots = Path(arguments.shots) if arguments.shots else out_dir / "artifacts" / "screenshots"
     shots.mkdir(parents=True, exist_ok=True)
     log = SceneLog(out_dir / "drive.log")

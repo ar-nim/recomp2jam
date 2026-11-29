@@ -340,6 +340,9 @@ phase_package() {
   fi
   local -a relay_args=()
   [ -s "$OUT_DIR/relay-fastfail.log" ] && relay_args=(--artifact relay-fastfail.log)
+  local -a timing_args=()
+  [ -s "$OUT_DIR/artifacts/loading-gate-timing.tsv" ] && \
+    timing_args=(--artifact artifacts/loading-gate-timing.tsv)
   bash "$SCRIPT_DIR/rig-provenance.sh" emit "$OUT_DIR" \
     --producer "$RIG_WINE_EXE" --producer-kind exe --producer-version 7.55 \
     --expect-producer-sha256 "$RIG_WINE_EXE_SHA256" \
@@ -350,6 +353,7 @@ phase_package() {
     --artifact audio/route-baseline.txt \
     "${wire_args[@]}" \
     "${relay_args[@]}" \
+    "${timing_args[@]}" \
     "${injector_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "provenance emit FAILED"; return 1; }
   return 0
