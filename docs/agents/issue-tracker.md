@@ -13,7 +13,31 @@ Issues and specs for this repo live as GitHub issues in `ar-nim/recomp2jam`
 - **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0. Playtest-class tickets follow the close discipline in `docs/agents/triage-labels.md`.
+- **Close**: use the gated sequence in **Close** below.
+
+## Close
+
+Write the close comment to a file, then run three separate commands:
+
+1. `scripts/issue-comment-gated.sh <number> <file> --close`
+   Run it as its own command and read its exit. A non-zero exit means
+   nothing was posted: fix the comment, then run the command again.
+2. `gh issue close <number> --reason completed`
+   Run it as its own command only after step 1 exits 0.
+3. `gh issue view <number> --json state,stateReason,comments`
+   Read the issue back. Confirm the `state` is `CLOSED` and the close
+   comment is the last comment.
+
+The gate parses the close comment in this shape: `## State: <Name>` appears
+before `## Guards`; one guard per line is a backticked name, a dash, and
+`tier N` with either a live chain or `seam: <reason>`, never both; the next
+`## ` heading ends the Guards section. Run the gate in a checkout that
+already contains the new guards: it looks up each guard under `crates/`
+and fails when a name is absent.
+
+Cite a commit hash; for any other hash, name the file and line that pins it.
+
+Playtest-class tickets follow the close discipline in `docs/agents/triage-labels.md`.
 
 ## Acceptance-criteria review before any close
 
@@ -118,7 +142,7 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Blocking**: see **Blocking** under Conventions.
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (see **Count open blockers**, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Resolve**: close the child through the **Close** sequence above, then append a context pointer (gist + link) to the map's Decisions-so-far.
 
 ## Issue creation hygiene (retro 2026-11-12)
 

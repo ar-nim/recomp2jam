@@ -9,6 +9,8 @@
 #   1. scripts/check-cited-hashes.sh   (exit 1 on unresolved OR stale)
 #   2. scripts/check-guard-evidence.sh --close-gate  (only with --close)
 #
+# Close sequence and comment shape: docs/agents/issue-tracker.md#close
+#
 # A progress comment on an open story must not use --close: the close-gate
 # is for closing comments, and a tier-0-only progress note is legitimate.
 #
