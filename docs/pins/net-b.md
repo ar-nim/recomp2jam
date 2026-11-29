@@ -233,7 +233,14 @@ entries come from that dispatch table, not from the handler bodies.
 - **Behavior**: Reads a 32-bit row count. When the user-list vector is populated it clears it and stages the count, then reads a 16-bit song id plus five status bytes per row. It formats several description lines from a global mode bitmask and a premium flag, posts them through the text-queue helper with ink 2, and finishes with the opcode-tagged UI message.
 - **Reached from**: Wire handler: opcode 0x7ea (2026) in dispatcher 0x558080. Also calls the shared record reset 0x55b1f0.
 - **Player-visible reach**: Player-visible: Channel/room description lines and premium-time rows.
-- **Our client**: No counterpart by VA or opcode. 2026 falls through the `Generic::from_id` no-op arms (`crates/recomp2jam/src/session.rs:3528`, `:3974`); channel text in our client comes from the staged channel state, not this packet.
+- **Our client**: The decode exists: `decode_premium_time_rows` and
+  `PREMIUM_TIME_COMMAND` (`crates/o2jam-net/src/relay/commands.rs`), applied in
+  `apply_premium_time_list` (`crates/recomp2jam/src/session.rs`) and painted by
+  `paint_premium_time_rows` (`crates/o2jam-shell/src/screens/paint.rs`). The
+  description lines are not written: their text, the status-byte meanings and
+  the global mode bitmask have no pinned source, so no prose is invented
+  (tracked on #962); the exe's description rect is also unpinned, so the
+  painter uses a staged Information cell and says so.
 - **Evidence**: analysis ev ddf4.92e9.3f61.b9ca.8771.e7f4.c5d7.65f3.24ab.2b0e.4c1a.2c29.f8c9.5bbd.998d.8172; dossier ev e49b.3ba3.a0fd.ba45.deba.3f4f.3441.5e9e.96c2.bc7c.5c2c.16c6.ed24.943f.0c5c.3271; incoming xrefs ev bf0b.4afa.7712.5055.481c.e606.25c1.7824.a678.deee.817f.8f4f.bc2d.2142.3cf1.a5ae (direct call sites: 0x558080); caller facet ev 27f9.fb06.ba7d.85cb.e719.6e57.55bb.5929.16c3.2fbc.6fea.fe2d.b716.607b.e6c3.4e58; names facet ev f23f.f397.005a.93d0.0605.394f.09d2.73b0.c20b.87e6.1083.1e7c.6a37.57e7.7b66.1ca7; file-offset mapping ev 15d7.a731.bd3f.580b.ff80.553e.0cfc.ca49.5ef6.d664.7fac.1f8f.cae0.41f5.3f3b.794c.
 
 ### `0x55b710` — 2003 RoomList: stage each row and refresh the room board
