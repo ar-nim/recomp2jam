@@ -12,12 +12,21 @@ use o2jam_net::ChannelState;
 use o2jam_render::{pack_xrgb, Frame, Rgb555Image};
 
 use super::super::game::ScreenGame;
+use super::itemshop_entry_parity_tests::{
+    assert_ink_matches, mybag_plate_ink, painted_pixels as itemshop_pixels, stage_featured_catalog,
+    staged_shop_game, EXE_MYBAG_PLATE_INK,
+};
 use super::{paint_channel_scene, SceneArt, CHANNEL_BAR_SPRITE, DIALOG_BAR_SPRITE};
 use crate::avatar::{load_archive_sprite_for_stage, AvatarFigure, FigureLayer};
 use crate::screen::Screen;
+use crate::screens::messenger::{
+    billing_window_arm, coupon_host_arm, BillingWindowArm, CouponHostArm, COUPON_HOST_STATE_WORD,
+    COUPON_PAGE_SELECTOR, EXE_SCENE_PLAYING, EXE_SCENE_ROOM,
+};
 use crate::staging::{
     read_install_archives, stage_dialog, stage_state, Dialog, StageContext, State,
 };
+use crate::window::WM_APP_UI_EVENT;
 use crate::{GameLoop, InputSnapshot, MenuKey};
 
 const CHANNEL_PARITY_OUT: &str = "CHANNEL_PARITY_OUT";
@@ -108,6 +117,19 @@ fn paint_native_frame(game: &mut ScreenGame) -> Vec<u8> {
     rgb
 }
 
+/// One sampled exe-frame chrome surface: label, pixel, RGB and tolerance.
+type ExeAnchor = (&'static str, (usize, usize), [u8; 3], u8);
+
+/// Four chrome surfaces sampled from the qualified channel frame
+/// (SHA-256 `a96aee2684e434dc0f0aa169ce474b6a012d519fbb2ab0eef430b3356a7393c8`).
+/// The colors are exe-frame literals; the native frame must keep them.
+const CHANNEL_EXE_ANCHORS: [ExeAnchor; 4] = [
+    ("scroll track", (580, 300), [41, 40, 41], 2),
+    ("green hover bar", (216, 340), [140, 186, 0], 3),
+    ("dialog sheet", (400, 200), [156, 154, 156], 2),
+    ("exit disc", (760, 580), [230, 162, 0], 4),
+];
+
 /// Assert one sampled exe-frame chrome pixel. RGB555 art can differ
 /// by two to three levels per channel after decode, so the expected
 /// color uses a small tolerance; the position itself is exact.
@@ -126,6 +148,14 @@ fn assert_exe_anchor(
             got.abs_diff(want) <= tolerance,
             "{label}: channel {channel} read {got}, exe frame reads {want}"
         );
+    }
+}
+
+/// Check every pinned chrome surface on one native channel frame.
+fn assert_channel_exe_anchors(rgb: &[u8], width: usize) {
+    assert_eq!(CHANNEL_EXE_ANCHORS.len(), 4, "all four chrome surfaces pin");
+    for (label, point, expected, tolerance) in CHANNEL_EXE_ANCHORS {
+        assert_exe_anchor(label, rgb, width, point, expected, tolerance);
     }
 }
 
@@ -152,10 +182,76 @@ fn qualified_channel_frame_pins_staged_chrome_at_exe_anchors() {
     // Sampled from the exe frame, not from our painter:
     // scroll track (`Dialog_ChannelInfo.bnd` ord 11), hover bar
     // (live-measured (216,row top)), sheet metal, EXIT disc.
-    assert_exe_anchor("scroll track", &rgb, width, (580, 300), [41, 40, 41], 2);
-    assert_exe_anchor("green hover bar", &rgb, width, (216, 340), [140, 186, 0], 3);
-    assert_exe_anchor("dialog sheet", &rgb, width, (400, 200), [156, 154, 156], 2);
-    assert_exe_anchor("exit disc", &rgb, width, (760, 580), [230, 162, 0], 4);
+    assert_channel_exe_anchors(&rgb, width);
+}
+
+/// Assert that a native scene has no web host or page report staged.
+fn assert_no_web_host_on_native_scene(game: &ScreenGame, scene: &str) {
+    assert_eq!(game.native_event_page(), None, "{scene} has no event page");
+    assert_eq!(game.coupon_form(), None, "{scene} has no coupon form");
+    assert_eq!(
+        game.last_web_document_url(),
+        None,
+        "{scene} has no completed page URL"
+    );
+    assert_eq!(
+        game.room_friend_host(),
+        None,
+        "{scene} has no Room friend host"
+    );
+}
+
+#[test]
+fn web_spec_leaves_non_web_channel_and_itemshop_surfaces_unchanged() {
+    // Live caller chain: main.rs::run_play -> ScreenGame::paint -> paint_at
+    // -> paint_channel / paint_side, with the Win32 `WM_APP+0x32` hub
+    // absent. The hub's request-line arm and the host gate are the whole
+    // seam this headless client has, so they stand in for the missing
+    // message pump. Painted output still comes from the two qualified
+    // non-web exe frames: channel `a96aee26…` and the itemshop entry
+    // MY BAG plate measured in `itemshop_entry_parity_tests.rs`.
+    let Some(mut channel) = staged_channel_frame() else {
+        eprintln!("SKIP web_spec_leaves_non_web_channel_and_itemshop_surfaces_unchanged: install-root absent");
+        return;
+    };
+    let Some((mut shop, _)) = staged_shop_game(stage_featured_catalog) else {
+        eprintln!("SKIP web_spec_leaves_non_web_channel_and_itemshop_surfaces_unchanged: install-root absent");
+        return;
+    };
+
+    assert_no_web_host_on_native_scene(&channel, "Channel");
+    assert_no_web_host_on_native_scene(&shop, "ItemShop");
+    for state_word in [EXE_SCENE_ROOM, EXE_SCENE_PLAYING] {
+        assert_eq!(
+            billing_window_arm(WM_APP_UI_EVENT, state_word, true),
+            BillingWindowArm::None,
+            "non-web state {state_word} builds no billing request line"
+        );
+        assert_eq!(
+            coupon_host_arm(WM_APP_UI_EVENT, state_word, COUPON_PAGE_SELECTOR, true),
+            CouponHostArm::None,
+            "non-web state {state_word} opens no coupon host"
+        );
+    }
+    assert_eq!(
+        coupon_host_arm(
+            WM_APP_UI_EVENT,
+            COUPON_HOST_STATE_WORD,
+            COUPON_PAGE_SELECTOR,
+            true
+        ),
+        CouponHostArm::OpenNativeForm,
+        "the guard still names the one billing state that may open"
+    );
+
+    let (width, _) = native_dimensions();
+    let rgb = paint_native_frame(&mut channel);
+    assert_channel_exe_anchors(&rgb, width);
+    assert_ink_matches(
+        "MY BAG plate",
+        mybag_plate_ink(&itemshop_pixels(&mut shop)),
+        EXE_MYBAG_PLATE_INK,
+    );
 }
 
 /// One solid body standing in for `ChannelInfo_CH_Back.ojs`: every

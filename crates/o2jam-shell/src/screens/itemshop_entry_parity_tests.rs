@@ -18,7 +18,7 @@ const CARD_EXPERIENCE_CODE: u32 = SHOP_SET_CARD_CHILD_CODES[3];
 
 /// Stage the archive-backed Shop face with one catalog strategy.
 /// The returned rects come from the staged card children, not literals.
-fn staged_shop_game(
+pub(super) fn staged_shop_game(
     stage_catalog: impl FnOnce(&mut ScreenGame, &Arc<AvatarSource>),
 ) -> Option<(ScreenGame, Vec<Rect>)> {
     staged_shop_game_collecting(stage_catalog, CARD_TITLE_CODE)
@@ -83,7 +83,7 @@ fn placed_rects(placements: &[ScenePlacement], code: u32) -> Vec<Rect> {
 }
 
 /// Native-canvas pixels of one explicit-clock paint.
-fn painted_pixels(game: &mut ScreenGame) -> Vec<u32> {
+pub(super) fn painted_pixels(game: &mut ScreenGame) -> Vec<u32> {
     let width = usize::try_from(NATIVE_WIDTH).expect("native width");
     let height = usize::try_from(NATIVE_HEIGHT).expect("native height");
     let mut buffer = vec![0u32; width * height];
@@ -128,7 +128,7 @@ fn stage_raw_catalog(game: &mut ScreenGame, source: &Arc<AvatarSource>) {
 }
 
 /// Stage the pinned state-3 new-arrivals entry face.
-fn stage_featured_catalog(game: &mut ScreenGame, source: &Arc<AvatarSource>) {
+pub(super) fn stage_featured_catalog(game: &mut ScreenGame, source: &Arc<AvatarSource>) {
     game.stage_exe_item_shop_catalog(source.table());
 }
 
@@ -165,7 +165,7 @@ fn itemshop_entry_inks_featured_card_titles_at_the_staged_set_children() {
 
 /// Ink bbox and median core colour of one text block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct InkRect {
+pub(super) struct InkRect {
     x: i32,
     y: i32,
     w: i32,
@@ -186,7 +186,7 @@ const EXE_PRICE_INK: InkRect = InkRect {
 const CARD_INK_PITCH: i32 = 141;
 /// Exe values for the blue `MY BAG` plate baked into `State_ItemShop.ojs`.
 /// The plate has no `.bnd` control; its crop is pinned by the exe frame.
-const EXE_MYBAG_PLATE_INK: InkRect = InkRect {
+pub(super) const EXE_MYBAG_PLATE_INK: InkRect = InkRect {
     x: 17,
     y: 416,
     w: 100,
@@ -298,7 +298,7 @@ fn price_line_ink(pixels: &[u32], cell: Rect) -> InkRect {
 }
 
 /// Core ink of the blue `MY BAG` plate inside its exe-measured window.
-fn mybag_plate_ink(pixels: &[u32]) -> InkRect {
+pub(super) fn mybag_plate_ink(pixels: &[u32]) -> InkRect {
     ink_rect(
         pixels,
         Rect {
@@ -312,7 +312,7 @@ fn mybag_plate_ink(pixels: &[u32]) -> InkRect {
 }
 
 /// Owner tolerances: position 6, height 3, width 12, colour 40/channel.
-fn assert_ink_matches(label: &str, actual: InkRect, expected: InkRect) {
+pub(super) fn assert_ink_matches(label: &str, actual: InkRect, expected: InkRect) {
     let offset = (actual.x - expected.x).abs() + (actual.y - expected.y).abs();
     let height = (actual.h - expected.h).abs();
     let width = (actual.w - expected.w).abs();
