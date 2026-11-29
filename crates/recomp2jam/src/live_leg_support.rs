@@ -6,7 +6,8 @@
 //! skip cleanly when the installed archives are absent (CI has no game
 //! data, #0a3ba).
 
-use std::io::{Read, Write};
+use std::cell::Cell;
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
@@ -192,14 +193,58 @@ pub(crate) fn spawn_leg_gateway(
     }
 }
 
-/// One whole frame, or `None` at client close.
+// One injected read timeout per scripted gateway thread (#1175).
+thread_local! {
+    static NEXT_READ_TIMEOUT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Make this gateway's next socket read report the transient timeout a
+/// loaded host can produce, without waiting for the clock. The flag is
+/// thread-local, so only this gateway consumes it (#1175).
+pub(crate) fn inject_next_gateway_read_timeout() {
+    NEXT_READ_TIMEOUT.with(|flag| flag.set(true));
+}
+
+fn read_exact_with_seam(stream: &mut TcpStream, buf: &mut [u8]) -> io::Result<()> {
+    if NEXT_READ_TIMEOUT.with(Cell::take) {
+        return Err(io::Error::new(
+            ErrorKind::TimedOut,
+            "scripted transient gateway read timeout",
+        ));
+    }
+    stream.read_exact(buf)
+}
+
+fn is_transient_read(source: &io::Error) -> bool {
+    matches!(
+        source.kind(),
+        ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
+    )
+}
+
+fn read_frame_chunk(stream: &mut TcpStream, buf: &mut [u8]) -> Option<()> {
+    loop {
+        match read_exact_with_seam(stream, buf) {
+            Ok(()) => return Some(()),
+            Err(source) if is_transient_read(&source) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+/// One whole frame, or `None` at a real client close.
+///
+/// A transient socket timeout is not a close. Under a loaded suite the
+/// scripted gateway's read can time out before the client's next paint;
+/// treating that as EOF dropped the reports channel before opcode 5012
+/// arrived (#1175). Keep reading until the frame or a real close lands.
 pub(crate) fn read_frame_until_eof(stream: &mut TcpStream) -> Option<Frame> {
     let mut header = [0u8; o2jam_net::frame::HEADER_LEN];
-    stream.read_exact(&mut header).ok()?;
+    read_frame_chunk(stream, &mut header)?;
     let body_len = usize::from(u16::from_le_bytes([header[0], header[1]]));
     let mut bytes = header.to_vec();
     let mut body = vec![0u8; body_len.saturating_sub(o2jam_net::frame::HEADER_LEN)];
-    stream.read_exact(&mut body).ok()?;
+    read_frame_chunk(stream, &mut body)?;
     bytes.extend_from_slice(&body);
     Some(o2jam_net::frame::decode_frame(&bytes).unwrap())
 }

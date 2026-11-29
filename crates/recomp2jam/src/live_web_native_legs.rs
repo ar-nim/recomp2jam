@@ -77,7 +77,11 @@ mod live_web_native_leg_tests {
     /// Boot gateway that answers the pinned 5015 with 5016 and the
     /// synthesized 5010 with one scripted 5011 verdict. Everything is
     /// recorded, so the leg sees the real wire order.
-    fn spawn_purchase_gateway(joined: JoinedRoom, failure: bool) -> LiveLegGateway {
+    fn spawn_purchase_gateway(
+        joined: JoinedRoom,
+        failure: bool,
+        inject_read_timeout: bool,
+    ) -> LiveLegGateway {
         let (reported, reports) = mpsc::channel();
         let (join_written_tx, join_answer_written) = mpsc::channel();
         let (port, server) = fake_gateway(move |mut stream| {
@@ -137,6 +141,9 @@ mod live_web_native_leg_tests {
                 }
                 if frame.id == 5010 {
                     stream.write_all(&purchase_answer(failure)).unwrap();
+                    if inject_read_timeout {
+                        inject_next_gateway_read_timeout();
+                    }
                 }
                 reported.send(frame).unwrap();
             }
@@ -379,7 +386,7 @@ mod live_web_native_leg_tests {
             println!("SKIP tier_3_native_music_purchase_from_boot_folds_the_5011_success_body: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_purchase_gateway(joined_room(0, true), false);
+        let gateway = spawn_purchase_gateway(joined_room(0, true), false, false);
         let mut session = boot_to_cart_buy(&gateway);
         let row_rect = session
             .game_mut()
@@ -430,7 +437,7 @@ mod live_web_native_leg_tests {
             println!("SKIP tier_3_native_music_purchase_from_boot_inks_the_5011_refusal_notice: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_purchase_gateway(joined_room(0, true), true);
+        let gateway = spawn_purchase_gateway(joined_room(0, true), true, false);
         let mut session = boot_to_cart_buy(&gateway);
         let feedback = settle_purchase(&mut session, true);
         let frame = paint_frame(&mut session);
@@ -531,7 +538,7 @@ mod live_web_native_leg_tests {
             println!("SKIP live_web_cart_report_back_adds_the_packed_mid_to_the_cart_frame: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_purchase_gateway(joined_room(0, true), false);
+        let gateway = spawn_purchase_gateway(joined_room(0, true), false, false);
         let mut session = boot_live_leg_with_art(gateway.port, false);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
@@ -802,8 +809,21 @@ mod live_web_native_leg_tests {
             println!("SKIP tier_3_purchased_song_completion_sends_one_5012_and_reinks_the_row: missing install-root interface archive");
             return;
         }
-        let (root, music, source) = downloaded_chart_dirs("recomp2jam-tier3-purchase-complete");
-        let gateway = spawn_purchase_gateway(joined_room(0, true), false);
+        assert_purchased_song_completion("recomp2jam-tier3-purchase-complete", false);
+    }
+
+    #[test]
+    fn tier_3_purchased_song_completion_survives_a_transient_gateway_read_timeout() {
+        if !archives_present() {
+            println!("SKIP tier_3_purchased_song_completion_survives_a_transient_gateway_read_timeout: missing install-root interface archive");
+            return;
+        }
+        assert_purchased_song_completion("recomp2jam-tier3-purchase-timeout", true);
+    }
+
+    fn assert_purchased_song_completion(scratch_name: &str, inject_read_timeout: bool) {
+        let (root, music, source) = downloaded_chart_dirs(scratch_name);
+        let gateway = spawn_purchase_gateway(joined_room(0, true), false, inject_read_timeout);
         let mut session = boot_to_cart_buy(&gateway);
         session
             .game_mut()
