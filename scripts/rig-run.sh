@@ -104,7 +104,15 @@ validate_display() {
   return 0
 }
 
-display_up() { xdpyinfo -display "$1" >/dev/null 2>&1; }
+# xdpyinfo is not installed on every rig host; xprop asks the same display
+# for its root window and fails for a dead or half-started server (#1178).
+display_up() {
+  if command -v xdpyinfo >/dev/null 2>&1; then
+    xdpyinfo -display "$1" >/dev/null 2>&1
+  else
+    xprop -display "$1" -root >/dev/null 2>&1
+  fi
+}
 
 # --- run ------------------------------------------------------------------
 preflight_release() {

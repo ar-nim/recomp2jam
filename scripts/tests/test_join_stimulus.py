@@ -233,7 +233,7 @@ class WaitingSignatureTest(unittest.TestCase):
 
 class LoadingSignatureTest(unittest.TestCase):
     """Seam proof for the live chain rig-wine-run -> wine-scene.drive ->
-    wait_until(loading_is_up) -> capture_scene -> Frames.scene_label. The
+    LoadingFrameWatch -> capture_observed_frame -> Frames.scene_label. The
     qualification boot's pack is the live proof; these tests need no game.
     """
 

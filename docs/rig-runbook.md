@@ -378,6 +378,28 @@ frame for the dialog's measured near-white panel at x=330..694, y=315..479
 over a black backdrop: a failed gate says `wine component prompt present`
 when that panel is there and `scene did not paint` when it is not.
 
+### Loading gate timing (#1178)
+
+A 4012 answer once failed as `pixels did not match` although the judged
+frame was a post-song GAME OVER screen: both it and the signature source
+were 800x600, and the source still measured `0.284 / 0.278 / 54.0`. The
+signature was valid; the probe sampled too late. `scripts/wine-scene.py`
+now streams x11grab frames at 10 fps from before the 4012 cue and captures
+the first frame whose measured Loading boxes pass. A miss names the judged
+PNG's path, size, sha256 and pixel_sha256 in the failure line, so no future
+late-frame failure can hide behind a scene word.
+
+Proof boot: fresh prefix on `:150`, `artifacts/screenshots/loading.png`
+(sha256 `454af50a8dd800d95f3893d72d942c7a149df5bf90a3afb8982508f6673eb668`)
+labelled `frame 5 screen=loading` at wire `C2S opcode=4012`, with no
+gameplay input. The run's null sink held the audio; `rig-run.sh stop`
+released it by pidfile. The hermetic seam is
+`python3 scripts/tests/test_wine_scene_loading_gate.py`.
+
+`xdpyinfo` is absent on some hosts. `scripts/rig-run.sh` uses
+`xprop -display :N -root` as the display-ready probe when it is missing;
+with no probe at all, an Xvfb that is up looks dead and no client boots.
+
 ## AFK end-to-end runner (#280)
 
 One unattended command boots, drives, captures, packages, and checks a run:

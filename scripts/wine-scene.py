@@ -69,12 +69,13 @@ import argparse
 import hashlib
 import os
 import re
+import select
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 
 import numpy as np
 from PIL import Image
@@ -248,6 +249,7 @@ READY_RETRY_WINDOW_SECONDS = 30.0
 READY_CONFIRM_SECONDS = 20.0
 JOIN_WIRE_OPCODE = 3002          # 0BBA, the wire clock's zero point
 C2S_READY_OPCODE = 4008          # 0FA8, the guest's READY press
+C2S_LOADING_OPCODE = 4012        # 0FAC, the guest's music-loaded confirm
 
 # Probe boxes, measured from this leg's own live frames (the captures that
 # fed them are cited in docs/captures/t240/findings.md).
@@ -301,6 +303,9 @@ LOADING_LOGO_BOX = (700, 0, 800, 40)          # O2Jam logo at top right
 LOADING_WARM_ART_FRACTION = 0.15
 LOADING_BADGE_BRIGHT_FRACTION = 0.15
 LOADING_LOGO_SATURATION = 30.0
+LOADING_PROBE_TIMEOUT_SECONDS = 45.0
+LOADING_PROBE_FPS = 10
+FRAME_BYTES = CANVAS[0] * CANVAS[1] * 3
 
 # Provisional Playing boxes, taken from the lane/HUD geometry in
 # docs/geometry-audit.md:31 and the native design reference
@@ -492,6 +497,25 @@ def mean_saturation(frame: np.ndarray, box: tuple[int, int, int, int]) -> float:
     return float((pixels.max(axis=2) - pixels.min(axis=2)).mean())
 
 
+def frame_loading_metrics(frame: np.ndarray) -> tuple[float, float, float]:
+    """Warm art, bright badge and saturated logo shares of one frame."""
+    badge = frame[LOADING_BADGE_BOX[1]:LOADING_BADGE_BOX[3],
+                  LOADING_BADGE_BOX[0]:LOADING_BADGE_BOX[2]]
+    return (
+        warm_art_fraction(frame, LOADING_WARM_ART_BOX),
+        float((badge.mean(axis=2) > 150).mean()),
+        mean_saturation(frame, LOADING_LOGO_BOX),
+    )
+
+
+def loading_metrics_pass(metrics: tuple[float, float, float]) -> bool:
+    """Whether one frame's measured pixels carry the Loading art."""
+    warm, badge, logo = metrics
+    return (warm > LOADING_WARM_ART_FRACTION
+            and badge > LOADING_BADGE_BRIGHT_FRACTION
+            and logo > LOADING_LOGO_SATURATION)
+
+
 def region_fraction(frame: np.ndarray, box: tuple[int, int, int, int],
                     predicate: str) -> float:
     """Share of a box painted with one of the side-scene's signature colours."""
@@ -617,20 +641,10 @@ class Frames:
     def loading_metrics(self) -> tuple[float, float, float]:
         """Warm art, bright badge and saturated logo fractions for this frame."""
         frame = self.last if self.last is not None else self.grab()
-        badge = frame[LOADING_BADGE_BOX[1]:LOADING_BADGE_BOX[3],
-                      LOADING_BADGE_BOX[0]:LOADING_BADGE_BOX[2]]
-        badge_bright = float((badge.mean(axis=2) > 150).mean())
-        return (
-            warm_art_fraction(frame, LOADING_WARM_ART_BOX),
-            badge_bright,
-            mean_saturation(frame, LOADING_LOGO_BOX),
-        )
+        return frame_loading_metrics(frame)
 
     def loading_is_up(self) -> bool:
-        warm, badge, logo = self.loading_metrics()
-        return (warm > LOADING_WARM_ART_FRACTION
-                and badge > LOADING_BADGE_BRIGHT_FRACTION
-                and logo > LOADING_LOGO_SATURATION)
+        return loading_metrics_pass(self.loading_metrics())
 
     def waiting_metrics(self) -> tuple[float, float, float]:
         """Green bar, READY pill and side panel fractions for this frame."""
@@ -933,10 +947,14 @@ class ServerLog:
         for line in self.trace[-24:]:
             log.event(f"server boundary {label} {line}")
 
+    def saw(self, opcode: str) -> bool:
+        """Whether the server log has already named this opcode."""
+        return opcode in self.take()
+
     def wait_for(self, opcode: str, timeout: float) -> bool:
         deadline = time.time() + timeout
         while time.time() < deadline:
-            if opcode in self.take():
+            if self.saw(opcode):
                 return True
             time.sleep(0.5)
         return False
@@ -1090,6 +1108,170 @@ def capture_scene(frames: Frames, log: SceneLog, shots: Path, name: str,
     return True
 
 
+class FrameStreamTimeout(Exception):
+    """No frame arrived inside the probe's remaining time budget."""
+
+
+class StaticFrameSource:
+    """Replay a recorded frame sequence through the live watcher's seam."""
+
+    def __init__(self, frames: list[np.ndarray]) -> None:
+        self.frames = frames
+        self.index = 0
+
+    def next_frame(self, _timeout: float) -> np.ndarray:
+        if self.index >= len(self.frames):
+            raise FrameStreamTimeout("recorded frames exhausted")
+        frame = self.frames[self.index]
+        self.index += 1
+        return frame
+
+    def stop(self) -> None:
+        return
+
+
+class X11FrameStream:
+    """Read x11grab frames at a fixed rate, without per-frame process startup.
+
+    The loader art can come and go between one ffmpeg invocation and the
+    next. One stream keeps the sampling interval at LOADING_PROBE_FPS and
+    hands each decoded frame to LoadingFrameWatch (#1178).
+    """
+
+    def __init__(self, display: str) -> None:
+        self.process = subprocess.Popen(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+             "-y", "-f", "x11grab", "-framerate", str(LOADING_PROBE_FPS),
+             "-video_size", f"{CANVAS[0]}x{CANVAS[1]}",
+             "-i", f"{display}+0,0", "-f", "rawvideo", "-pix_fmt", "rgb24",
+             "pipe:1"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+
+    def next_frame(self, timeout: float) -> np.ndarray:
+        stream = self.process.stdout
+        if stream is None:
+            raise FrameStreamTimeout("frame stream has no stdout")
+        if not select.select([stream], [], [], timeout)[0]:
+            raise FrameStreamTimeout("no frame before the probe deadline")
+        raw = stream.read(FRAME_BYTES)
+        if len(raw) != FRAME_BYTES:
+            raise FrameStreamTimeout(f"short frame ({len(raw)} bytes)")
+        return np.frombuffer(raw, dtype=np.uint8).reshape(
+            (CANVAS[1], CANVAS[0], 3)).astype(np.int16)
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        if self.process.stdout is not None:
+            self.process.stdout.close()
+
+
+def save_frame_fingerprint(frame: np.ndarray, path: Path) -> str:
+    """Save the judged frame and name it with size, PNG hash and pixel hash."""
+    Image.fromarray(frame.astype(np.uint8)).save(path, format="PNG")
+    height, width = frame.shape[:2]
+    return (
+        f"frame={path} size={width}x{height} "
+        f"sha256={hashlib.sha256(path.read_bytes()).hexdigest()} "
+        f"pixel_sha256={hashlib.sha256(frame.tobytes()).hexdigest()}"
+    )
+
+
+def capture_observed_frame(frames: Frames, log: SceneLog, shots: Path,
+                           name: str, cue: str, frame: np.ndarray) -> bool:
+    """Save an already sampled frame, with no second x11grab round trip."""
+    frames.last = frame
+    label = frames.scene_label()
+    if label != name:
+        log.event(f"stage {name} NOT captured: screen shows '{label}' cue={cue}")
+        return False
+    save_frame_fingerprint(frame, shots / f"{name}.png")
+    log.scene(name, float(frame.mean()), cue, f"{name}.png")
+    return True
+
+
+def loading_failure_line(fingerprint: str,
+                         metrics: tuple[float, float, float],
+                         cue_seen: bool) -> str:
+    """Name the frame the gate judged, not just the scene it expected."""
+    warm, badge, logo = metrics
+    reason = ("4012 answered but pixels did not match the measured signature"
+              if cue_seen else "no 4012 with Loading pixels")
+    return (
+        f"stage loading FAILED reason={reason} {fingerprint} "
+        f"warm={warm:.3f} badge={badge:.3f} logo_sat={logo:.1f}"
+    )
+
+
+class LoadingFrameWatch:
+    """Judge the first Loading frame after 4012, before the song can end.
+
+    Live caller chain: rig-wine-run.sh phase_drive -> wine-scene.py drive ->
+    LoadingFrameWatch.run -> capture_observed_frame -> Frames.scene_label.
+    The watcher starts before the 4012 cue, so it samples the loader instead
+    of a later Playing or Result frame (#1178).
+    """
+
+    def __init__(self, source: X11FrameStream | StaticFrameSource,
+                 frames: Frames, log: SceneLog, shots: Path,
+                 ready: Callable[[], bool], timeout: float) -> None:
+        self.source = source
+        self.frames = frames
+        self.log = log
+        self.shots = shots
+        self.ready = ready
+        self.timeout = timeout
+        self.cue_seen = False
+
+    def run(self) -> bool:
+        deadline = time.time() + self.timeout
+        last: np.ndarray | None = None
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            try:
+                frame = self.source.next_frame(remaining)
+            except FrameStreamTimeout:
+                break
+            last = frame
+            if self.ready():
+                self.cue_seen = True
+            if self.cue_seen and loading_metrics_pass(
+                    frame_loading_metrics(frame)):
+                return self.accept(frame)
+        return self.refuse(last)
+
+    def accept(self, frame: np.ndarray) -> bool:
+        metrics = frame_loading_metrics(frame)
+        self.log.event(loading_evidence_line(metrics))
+        captured = capture_observed_frame(
+            self.frames, self.log, self.shots, "loading",
+            "wire:C2S 4012", frame)
+        if captured:
+            return True
+        self.refuse(frame)
+        return False
+
+    def refuse(self, frame: np.ndarray | None) -> bool:
+        if frame is None:
+            self.log.event(
+                f"stage loading FAILED reason=no frame in "
+                f"{self.timeout:.0f}s")
+            return False
+        fingerprint = save_frame_fingerprint(
+            frame, self.shots / PROBE_FAILURE_SHOT)
+        self.log.event(loading_failure_line(
+            fingerprint, frame_loading_metrics(frame), self.cue_seen))
+        return False
+
+
 class StaticFrames(Frames):
     """A single replayed frame, for the signature selftest (no display)."""
 
@@ -1119,6 +1301,37 @@ def signature_selftest(case: str, out_dir: Path) -> bool:
     log.event(f"signature selftest case={case}")
     frames = StaticFrames(selftest_frame(case), out_dir)
     return capture_scene(frames, log, shots, "channel", f"selftest:{case}")
+
+
+def loading_probe_frame(case: str) -> np.ndarray:
+    """Paint one synthetic frame for a Loading probe case."""
+    frame = np.full((CANVAS[1], CANVAS[0], 3),
+                    SELFTEST_BACKDROP, dtype=np.int16)
+    if case == "loading":
+        left, top, right, bottom = LOADING_WARM_ART_BOX
+        frame[top:bottom, left:right] = (200, 150, 100)
+        left, top, right, bottom = LOADING_BADGE_BOX
+        frame[top:bottom, left:right] = (245, 245, 245)
+        left, top, right, bottom = LOADING_LOGO_BOX
+        frame[top:bottom, left:right] = (220, 30, 30)
+    return frame
+
+
+def loading_probe_selftest(case: str, out_dir: Path) -> bool:
+    """Feed short frame sequences through the live Loading watcher."""
+    sequences = {
+        "early-loader": ("song-ended", "loading", "song-ended"),
+        "song-ended": ("song-ended", "song-ended"),
+    }
+    shots = out_dir / "loading-probe-shots"
+    shots.mkdir(parents=True, exist_ok=True)
+    log = SceneLog(out_dir / "loading-probe.log")
+    log.event(f"loading probe selftest case={case}")
+    frames = StaticFrames(loading_probe_frame("song-ended"), out_dir)
+    source = StaticFrameSource(
+        [loading_probe_frame(name) for name in sequences[case]])
+    return LoadingFrameWatch(
+        source, frames, log, shots, lambda: True, 10.0).run()
 
 
 def side_evidence_line(name: str, fraction: float, cue: str) -> str:
@@ -1740,21 +1953,20 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
         if not arm_start_gate(wire, injector, server, host, log):
             frames.capture(shots / "probe-failure.png")
             return reached
-        if not server.wait_for("0FAC", 30.0):
-            log.event("stage loading FAILED reason=no 0FAC confirm")
-            return reached
-        def loading_frame_up() -> bool:
-            frames.grab()
-            return frames.loading_is_up()
 
-        if not wait_until(loading_frame_up, 20.0, 1.0):
-            log.event("stage loading FAILED reason=4012 answered but pixels "
-                      "did not match the measured signature")
-            frames.capture(shots / "probe-failure.png")
-            return reached
-        log.event(loading_evidence_line(frames.loading_metrics()))
-        if not capture_scene(frames, log, shots, "loading", "server:4012"):
-            frames.capture(shots / "probe-failure.png")
+        def loading_cue() -> bool:
+            return (wire.saw_direction("C2S", C2S_LOADING_OPCODE)
+                    or server.saw("0FAC"))
+
+        stream = X11FrameStream(arguments.display)
+        watcher = LoadingFrameWatch(
+            stream, frames, log, shots, loading_cue,
+            LOADING_PROBE_TIMEOUT_SECONDS)
+        try:
+            loading_reached = watcher.run()
+        finally:
+            stream.stop()
+        if not loading_reached:
             return reached
         reached.append("loading")
         if "playing" not in wanted:
@@ -1877,6 +2089,10 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--signature-selftest", choices=("match", "mismatch"),
                         help="feed a synthetic frame to the signature gate "
                              "and exit nonzero when it is refused")
+    parser.add_argument("--loading-probe-selftest",
+                        choices=("early-loader", "song-ended"),
+                        help="feed a short frame sequence through the "
+                             "Loading gate (hermetic seam for #1178)")
     parser.add_argument("--prompt-check", metavar="PNG",
                         help="print the stage-planet failure line for one "
                              "captured frame (hermetic seam for #1176)")
@@ -1897,6 +2113,9 @@ def main() -> int:
         return 0
     if arguments.signature_selftest:
         return 0 if signature_selftest(arguments.signature_selftest, out_dir) else 1
+    if arguments.loading_probe_selftest:
+        return 0 if loading_probe_selftest(
+            arguments.loading_probe_selftest, out_dir) else 1
     shots = Path(arguments.shots) if arguments.shots else out_dir / "artifacts" / "screenshots"
     shots.mkdir(parents=True, exist_ok=True)
     log = SceneLog(out_dir / "drive.log")
