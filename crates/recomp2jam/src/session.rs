@@ -4937,9 +4937,13 @@ impl OnlineSession {
     }
 
     /// Display name for the account a 2019 frame names as its sender.
-    /// The exe resolves a stored row (pin `0x55c280`, ev `e462.0242…`);
-    /// our client uses the staged 2011 user sheet as that row. An
-    /// unmatched sender keeps the name carried by the frame.
+    /// The exe searches a stored 0x10c-stride friend record for the
+    /// sender and reads its display name (pin `0x55c280`, ev `e462.0242…`).
+    /// Our client carries no friend record vector, so the staged 2011
+    /// user sheet stands in for it: a Stand-in, not parity. An unmatched
+    /// sender keeps the name the frame carried. OPEN: the display-name
+    /// field offset inside the friend record; next step is a stopped-state
+    /// read of that vector.
     fn whisper_display_name(&self, sender: &str) -> String {
         self.game
             .room_user_sheet()
@@ -4952,7 +4956,9 @@ impl OnlineSession {
     /// drop with a trace; the socket position is already past them).
     /// The wire event names the sender account, so the row shows the
     /// matching stored display name; the row names the remembered local
-    /// user as the addressee. `/r` still replies to the account name.
+    /// user as the addressee. `/r` replies to the account name we
+    /// remembered: OPEN, because the pin does not say whether the exe
+    /// replies to the account or to the display name.
     fn apply_lobby_whisper(&mut self, chat: LobbyChat, frame: &Frame) {
         let Ok(message) = ReceiveWhisper::decode_frame(frame) else {
             tracing::debug!(id = frame.id, "dropping undecodable whisper");
