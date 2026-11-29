@@ -7,6 +7,8 @@
 # Options:
 #   --display :N              private X display (default: first free in :160-:179)
 #   --target SCENE            last scene the drive must reach (default loading)
+#   --loading-tap KEY         tap x or escape with SendInput on the first
+#                             judged Loading frame (#611)
 #   --music-id ID             room music (default 757)
 #   --join-mode MODE          dclick (qualified) or hover-press (#240 OPEN arm 1)
 #   --row-repaint MODE        none or recreate (host-side 2005 repaint)
@@ -70,6 +72,7 @@ shift
 
 DISPLAY_NAME=""
 TARGET="loading"
+LOADING_TAP=""
 MUSIC_ID=757
 JOIN_MODE="dclick"
 ROW_REPAINT="none"
@@ -91,6 +94,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --display) DISPLAY_NAME="$2"; shift 2 ;;
     --target) TARGET="$2"; shift 2 ;;
+    --loading-tap) LOADING_TAP="$2"; shift 2 ;;
     --music-id) MUSIC_ID="$2"; shift 2 ;;
     --join-mode) JOIN_MODE="$2"; shift 2 ;;
     --row-repaint) ROW_REPAINT="$2"; shift 2 ;;
@@ -108,6 +112,10 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+case "$LOADING_TAP" in
+  ""|x|escape) ;;
+  *) die "unknown --loading-tap '$LOADING_TAP' (want x|escape)" ;;
+esac
 case "$JOIN_MODE" in
   dclick|hover-press) ;;
   *) die "unknown --join-mode '$JOIN_MODE' (want dclick|hover-press)" ;;
@@ -276,8 +284,11 @@ observation_only_waiting_reached() {
 
 phase_drive() {
   note "phase drive (target $TARGET)"
+  local -a tap_args=()
+  [ -z "${LOADING_TAP:-}" ] || tap_args=(--loading-tap "$LOADING_TAP")
   timeout "$RIG_WINE_DRIVE_TIMEOUT" python3 "$SCRIPT_DIR/wine-scene.py" \
     --attach "$OUT_DIR" --display "$DISPLAY_NAME" --target "$TARGET" \
+    "${tap_args[@]}" \
     --music-id "$MUSIC_ID" --join-mode "$JOIN_MODE" \
     --row-repaint "$ROW_REPAINT" --repaint-delay "$REPAINT_DELAY" \
     --row-dismiss "$ROW_DISMISS" --wire-log "$WIRE_LOG" \
@@ -327,7 +338,7 @@ phase_package() {
     --pair "$PAIR" \
     --build "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
     --script "scripts/wine-scene.py (target $TARGET, music $MUSIC_ID, join $JOIN_MODE, repaint $ROW_REPAINT, dismiss $ROW_DISMISS)" \
-    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
+    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
     "${input_log_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "manifest write FAILED"; return 1; }
   local injector="$RIG_WINE_INJECTOR_DIR/sendinput-helper.exe.so"

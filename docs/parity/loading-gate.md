@@ -69,3 +69,62 @@ Version pin: `OTwo.exe`, 5,029,888 B, sha256 `83a045418b6219ba340681766b33de2bfb
 These six rects are the gate bar/dot anchors. The lit dot is per-slot state drawn at the slot's origin, not a separate rect. The table lives in `crates/o2jam-shell/src/screens/paint.rs` as `LOADING_GATE_DOT_SLOTS`; no gate-dot painter exists yet, so this table is what the painter will read. Guard `screens::paint::paint_tests::loading_gate_six_bead_slots_match_the_hashed_exe_frame` pins box, origin, size and the lit set; moving any anchor turns it red.
 
 **Still OPEN.** The one gate boot stopped at Wine's wine-mono install dialog (`#1176`); no new gate capture exists. A stopped-state overlay-mount read remains a cross-check, not a precondition for these pixel anchors.
+
+## X/back taps inside Loading (#611, 2026-11-30) — two boots, bounded negative
+
+Version pin: `OTwo.exe`, 5,029,888 B, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
+(7.55). Statics lead: `docs/parity/loading-statics-dossier.md` §611 F3:
+2021 stays OPEN with the `0x48fd20` / `0x491190` leads, 2022 has a bounded
+negative; a live pixel/wire pair was still missing. This section supplies
+that pair for the two named key arms. REA 6.10.1 / Ghidra 12.2, analysis
+digest `547bdf93bd6e607cbb88c4dbd6133b7dc54ce7ab567c389324768dbdb3e68c2c`.
+
+**What was tapped, and why.** The SendInput key arms were `x` (boot 1) and
+`escape` (boot 2), one per boot. They are UI keys, not wire opcodes: 2021 is
+a C2S `ChannelLogout` frame and 2022 is its S2C answer, so neither can be
+"pressed" on the canvas. The read-only wire tap stayed up in both boots and
+was read before and after each tap; the verdict below names what the wire
+did, rather than injecting an opcode into the session.
+
+Both taps landed on a judged Loading frame. Each BEFORE PNG is the #1178
+signature frame, sha256
+`454af50a8dd800d95f3893d72d942c7a149df5bf90a3afb8982508f6673eb668`,
+pixel sha256 `89971b5d93f77ef1d76dbbb508e9a6157b0c53d8803c28495db329bb99586e11`.
+The wire already showed `C2S 4012` and `S2C 4013` at that instant, so the
+observation covers the post-confirm Loading pixels, not a pre-4012 frame.
+Each AFTER frame was sampled exactly 10 paints later (10 fps x11grab,
+`elapsed_ms` 855 / 850 measured around the SendInput pair).
+
+| Boot | Arm | BEFORE sha256 | AFTER sha256 | AFTER label | changed_fraction | Wire added after the tap |
+|---|---|---|---|---|---:|---|
+| 1 (`~/scratch/impl-2026-11-25/lane-rig-input/boot1-x`) | SendInput `x` down/up | `454af50a8dd800d95f3893d72d942c7a149df5bf90a3afb8982508f6673eb668` | `1a9526d70c6279f145caaceec81614af8bc416b0a76598207af192cc7797bd8d` | Playing (visual read of the AFTER PNG) | 0.960 | `C2S 4050`, `C2S 4014`, `S2C 4015`, plus the 4048/4049 rounds already running |
+| 2 (`~/scratch/impl-2026-11-25/lane-rig-input/boot2-escape`) | SendInput `escape` down/up | `454af50a8dd800d95f3893d72d942c7a149df5bf90a3afb8982508f6673eb668` | `243031a3eb767303a67646131dc47f4bd6019d4d2d0ff4e933842b01d6a98394` | Playing (visual read of the AFTER PNG) | 0.960 | `C2S 4014`, `S2C 4015`, plus the 4048/4049 rounds already running |
+
+**Ranking of what changed.** Largest: the canvas leaves the loader art for
+the play HUD (96% of pixels differ in both boots). Next: gameplay wire starts
+(`C2S 4014` / `S2C 4015` in both; boot 2 had already logged `C2S 4050`
+before the tap, boot 1 logged it after). Nothing changed on the leave keys:
+`C2S 2021=False`, `S2C 2022=False`, `C2S 3005=False` in both boots. The two
+AFTER PNGs differ from each other because the play scene animates; both show
+the same scene. Boot 2's helper log names the delivered calls
+(`opendesktop=0x54 ... key escape down`, `... key escape up`); boot 1 used
+the same winegcc-built helper but the drive did not yet print helper detail
+for keys.
+
+**Verdict.** For a SendInput `x` or `escape` press on a post-4012 Loading
+frame, the exe does not send 2021 or 2022, does not send 3005, and does not
+exit early: the 4012 → Playing handoff continues. No guard was added or
+corrected. The observation does not settle the pre-4012 window, the window
+close button, or a click on a Loading X control; the Loading tick's
+conditional exit command (`0x67`, gated by display flags and mode byte) is
+still static-only. `2021 on X/back` stays OPEN with the F3 leads, and story
+row `LOADING-BACK-X` is not closed by these two boots.
+
+Conditions: build `6be18bd`, guest uid 1, host uid 3, music 757, dclick
+join, row-dismiss auto, private Xvfb `:150`, lane-local Korean Wine prefix,
+per-run null sink (`route=sink`, `peak_dbfs=0.0`, `preboot_breach=0`,
+`on_default_sink=0`), Memoryer PID 136698, `RIG_LIVE_LOCK_TIMEOUT=120` set
+under load. One boot is one sample; the two boots varied only in the tapped
+key. The packs and drive/wire logs stay in git-ignored scratch at the paths
+named in the table; hashes above are the citable record.

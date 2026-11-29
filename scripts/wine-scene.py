@@ -44,6 +44,9 @@ Options:
   --shots DIR           screenshot dir (default OUT_DIR/artifacts/screenshots)
   --target SCENE        last scene the drive must reach (default loading;
                         accepts planet|channel|room|waiting|loading|playing)
+  --loading-tap KEY     tap KEY with SendInput on the first judged Loading
+                        frame, then sample a fixed number of later frames
+                        (x or escape; #611)
   --music-id ID         room music the host sets (default 757)
   --account NAME        guest account name in the server log (default tester)
   --server-log PATH     Memoryer log (default ~/memoryer-local/server.log)
@@ -319,6 +322,9 @@ LOADING_BADGE_BRIGHT_FRACTION = 0.15
 LOADING_LOGO_SATURATION = 30.0
 LOADING_PROBE_TIMEOUT_SECONDS = 45.0
 LOADING_PROBE_FPS = 10
+# #611: count paints, not seconds, after the tapped Loading frame.
+LOADING_INPUT_AFTER_FRAMES = 10
+LOADING_INPUT_FRAME_TIMEOUT_SECONDS = 2.0
 FRAME_BYTES = CANVAS[0] * CANVAS[1] * 3
 
 # Provisional Playing boxes, taken from the lane/HUD geometry in
@@ -1168,11 +1174,19 @@ class Input:
         self.log.event(f"inject send-dclick ({x},{y}) rc={result.returncode}")
 
     def send_key(self, name: str, direction: str) -> None:
-        subprocess.run(
+        result = subprocess.run(
             [str(SCRIPT_DIR / "rig-wine.sh"), "send", "key", name, direction],
             env=self.env, capture_output=True, text=True, timeout=120,
         )
-        self.log.event(f"inject send-key {name} {direction}")
+        detail = " ".join(
+            line for line in result.stdout.splitlines()
+            if line.startswith(("opendesktop", "setthreaddesktop", "key"))
+        )
+        self.log.event(f"inject send-key {name} {direction} {detail}")
+        if result.returncode != 0:
+            self.log.event(
+                f"inject send-key {name} {direction} FAILED "
+                f"rc={result.returncode}")
 
     def xtest_click(self, aim: str) -> None:
         x, y = self.cite(aim)
@@ -1396,6 +1410,97 @@ class LoadingFrameWatch:
         return False
 
 
+class LoadingInputProbe:
+    """Tap one SendInput key on a judged Loading frame and keep both frames.
+
+    Live caller chain: rig-wine-run.sh phase_drive -> wine-scene.py drive ->
+    LoadingInputProbe.run -> Input.send_key. The before frame must pass the
+    #1178 Loading signature; a late song-ended frame is never labelled as a
+    Loading tap. The wire view stays read-only and is logged on both sides.
+    """
+
+    def __init__(self, source: X11FrameStream | StaticFrameSource,
+                 frames: Frames, log: SceneLog, shots: Path,
+                 injector: Input, wire: WireTapLog, key: str,
+                 timeout: float,
+                 after_frames: int = LOADING_INPUT_AFTER_FRAMES) -> None:
+        self.source = source
+        self.frames = frames
+        self.log = log
+        self.shots = shots
+        self.injector = injector
+        self.wire = wire
+        self.key = key
+        self.timeout = timeout
+        self.after_frames = after_frames
+
+    def first_loading_frame(self) -> np.ndarray | None:
+        deadline = time.time() + self.timeout
+        while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                return None
+            try:
+                frame = self.source.next_frame(remaining)
+            except FrameStreamTimeout:
+                return None
+            if loading_metrics_pass(frame_loading_metrics(frame)):
+                return frame
+
+    def log_wire(self, label: str) -> None:
+        opcodes = ",".join(self.wire.opcodes_since(JOIN_WIRE_OPCODE)) or "none"
+        self.log.event(f"loading input wire {label} {opcodes}")
+
+    def run(self) -> bool:
+        before = self.first_loading_frame()
+        if before is None:
+            self.log.event(
+                f"loading input FAILED reason=no Loading frame in "
+                f"{self.timeout:.0f}s")
+            return False
+        self.frames.last = before
+        fingerprint = save_frame_fingerprint(
+            before, self.shots / "loading-input-before.png")
+        self.log.event(f"loading input BEFORE {fingerprint}")
+        self.log.scene("loading", float(before.mean()), "probe:loading-pixels",
+                       "loading-input-before.png")
+        self.log_wire("before")
+        self.log.event(f"loading input key={self.key} down=SendInput "
+                       f"up=SendInput")
+        started = time.monotonic()
+        self.injector.send_key(self.key, "down")
+        self.injector.send_key(self.key, "up")
+        after = before
+        for _ in range(self.after_frames):
+            try:
+                after = self.source.next_frame(
+                    LOADING_INPUT_FRAME_TIMEOUT_SECONDS)
+            except FrameStreamTimeout:
+                break
+        elapsed_ms = (time.monotonic() - started) * 1000.0
+        changed = float((np.abs(after - before).max(axis=2) > 12).mean())
+        after_path = self.shots / "loading-input-after.png"
+        fingerprint = save_frame_fingerprint(after, after_path)
+        if np.array_equal(after, before):
+            after_path.unlink(missing_ok=True)
+            self.log.event("loading input AFTER pixel_identical=yes "
+                           "(not copied into the pack)")
+        self.frames.last = after
+        label = self.frames.scene_label()
+        self.log.event(
+            f"loading input AFTER frames={self.after_frames} "
+            f"elapsed_ms={elapsed_ms:.0f} label={label} "
+            f"changed_fraction={changed:.3f} {fingerprint}")
+        self.log_wire("after")
+        self.log.event(
+            f"loading input wire C2S:2021="
+            f"{self.wire.saw_direction('C2S', 2021)} "
+            f"S2C:2022={self.wire.saw_direction('S2C', 2022)} "
+            f"C2S:3005={self.wire.saw_direction('C2S', 3005)} "
+            f"C2S:4012={self.wire.saw_direction('C2S', 4012)}")
+        return True
+
+
 class StaticFrames(Frames):
     """A single replayed frame, for the signature selftest (no display)."""
 
@@ -1456,6 +1561,52 @@ def loading_probe_selftest(case: str, out_dir: Path) -> bool:
         [loading_probe_frame(name) for name in sequences[case]])
     return LoadingFrameWatch(
         source, frames, log, shots, lambda: True, 10.0).run()
+
+
+class RecordingInjector:
+    """Count key stimuli without starting Wine (hermetic probe seam)."""
+
+    def __init__(self) -> None:
+        self.keys: list[tuple[str, str]] = []
+
+    def send_key(self, name: str, direction: str) -> None:
+        self.keys.append((name, direction))
+
+
+def loading_input_probe_selftest(case: str, out_dir: Path) -> bool:
+    """Feed synthetic frames and wire through the live Loading input probe."""
+    shots = out_dir / "loading-input-probe-shots"
+    shots.mkdir(parents=True, exist_ok=True)
+    log = SceneLog(out_dir / "loading-input-probe.log")
+    log.event(f"loading input probe selftest case={case}")
+    wire_path = out_dir / "wire" / "room-stage.log"
+    wire_path.parent.mkdir(parents=True, exist_ok=True)
+    wire_path.write_text(
+        "12:00:00 C2S opcode=3002 (0BBA) len=0\n"
+        "12:00:01 C2S opcode=4012 (0FAC) len=5\n"
+        "12:00:01 C2S opcode=2021 (07E5) len=0\n"
+        "12:00:01 S2C opcode=2022 (07E6) len=4\n",
+        encoding="utf-8")
+    loader = loading_probe_frame("loading")
+    ended = loading_probe_frame("song-ended")
+    changed = loader.copy()
+    changed[100:120, 100:120] = (255, 0, 0)
+    sequences = {
+        "loader-x": [ended, loader, changed, changed],
+        "song-ended": [ended, ended, ended, ended],
+    }
+    frames = StaticFrames(ended, out_dir)
+    injector = RecordingInjector()
+    probe = LoadingInputProbe(
+        StaticFrameSource(sequences[case]), frames, log, shots,
+        injector, WireTapLog(wire_path), "x", 5.0, after_frames=3)
+    reached = probe.run()
+    expected_keys = [("x", "down"), ("x", "up")]
+    if reached and injector.keys != expected_keys:
+        log.event(f"loading input FAILED reason=key-sequence "
+                  f"got={injector.keys}")
+        return False
+    return reached
 
 
 def loading_timing_selftest(out_dir: Path) -> bool:
@@ -2110,6 +2261,10 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
             return reached
 
         timing.start_wire()
+        # A tap arm must sample before the host's start command: ffmpeg needs
+        # time to open the display, and the loader frame is short-lived.
+        early_stream = (X11FrameStream(arguments.display)
+                        if arguments.loading_tap else None)
         try:
             if not arm_start_gate(wire, injector, server, host, log, timing):
                 frames.capture(shots / "probe-failure.png")
@@ -2119,15 +2274,27 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
                 return (wire.saw_direction("C2S", C2S_LOADING_OPCODE)
                         or server.saw("0FAC"))
 
-            stream = X11FrameStream(arguments.display)
-            watcher = LoadingFrameWatch(
-                stream, frames, log, shots, loading_cue,
-                LOADING_PROBE_TIMEOUT_SECONDS, timing)
+            stream = early_stream or X11FrameStream(arguments.display)
             try:
-                loading_reached = watcher.run()
+                if arguments.loading_tap:
+                    probe = LoadingInputProbe(
+                        stream, frames, log, shots, injector, wire,
+                        arguments.loading_tap, LOADING_PROBE_TIMEOUT_SECONDS)
+                    loading_reached = probe.run()
+                else:
+                    watcher = LoadingFrameWatch(
+                        stream, frames, log, shots, loading_cue,
+                        LOADING_PROBE_TIMEOUT_SECONDS, timing)
+                    loading_reached = watcher.run()
             finally:
                 stream.stop()
+            if arguments.loading_tap and loading_reached:
+                reached.append("loading")
+            if arguments.loading_tap:
+                return reached
         finally:
+            if early_stream is not None:
+                early_stream.stop()
             close_timing()
         if not loading_reached:
             return reached
@@ -2256,6 +2423,13 @@ def build_argument_parser() -> argparse.ArgumentParser:
                         choices=("early-loader", "song-ended"),
                         help="feed a short frame sequence through the "
                              "Loading gate (hermetic seam for #1178)")
+    parser.add_argument("--loading-input-probe-selftest",
+                        choices=("loader-x", "song-ended"),
+                        help="feed synthetic frames and wire through the "
+                             "Loading X/back probe (hermetic seam for #611)")
+    parser.add_argument("--loading-tap", choices=("x", "escape"),
+                        help="tap this key on the first judged Loading frame "
+                             "and keep before/after frames with the wire view")
     parser.add_argument("--timing-selftest", action="store_true",
                         help="write a synthetic four-leg timing TSV "
                              "(hermetic seam for #620)")
@@ -2282,6 +2456,9 @@ def main() -> int:
     if arguments.loading_probe_selftest:
         return 0 if loading_probe_selftest(
             arguments.loading_probe_selftest, out_dir) else 1
+    if arguments.loading_input_probe_selftest:
+        return 0 if loading_input_probe_selftest(
+            arguments.loading_input_probe_selftest, out_dir) else 1
     if arguments.timing_selftest:
         return 0 if loading_timing_selftest(out_dir) else 1
     shots = Path(arguments.shots) if arguments.shots else out_dir / "artifacts" / "screenshots"
