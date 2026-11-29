@@ -150,6 +150,12 @@ impl NativeRoomFriendHost {
     pub const fn page_boundary_open(&self) -> &'static str {
         ROOM_FRIEND_PAGE_BOUNDARY_OPEN
     }
+
+    /// Label carried by the native host in place of the dead page.
+    #[must_use]
+    pub const fn stand_in_caption(&self) -> &'static str {
+        NativeWebStandIn::RoomUserList.caption()
+    }
 }
 
 /// `DIALOG_MESSENGER_MAIN` block: 77 parsed rects.
@@ -294,6 +300,114 @@ pub const QA_PLAYING_RECT_SHIFT: i32 = 50;
 /// solo Result stub logs recorded in `docs/web-url-archive-audit.md`).
 pub const RESULT_EVENT_MODE_BATTLE: u32 = 2;
 
+/// One page-backed flow with a native replacement. The caption is
+/// shown where the dead page would be; the note names the page-only
+/// evidence that stays OPEN. No row claims page parity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeWebStandIn {
+    /// `client/jamcard.asp`; the native surface stays inert (#1147).
+    Jamcard,
+    /// `gamefind_new/gamefine_main.asp` in the Room friend host.
+    RoomUserList,
+    /// Archived `coupon_in.phtml?myid=` form (#1146).
+    Coupon,
+    /// `event/2009/01/01_bingo/index.asp` (#1144).
+    Bingo,
+    /// `mtm/ingame_1n1qna01.phtml` (#1145).
+    InGameQa,
+    /// `event/2009/06_moa/hot_time.php` (#1144).
+    HotTime,
+    /// `event/2009/06_moa/ticket_add.php` (#1144).
+    TicketAdd,
+    /// Five publisher `cash_bill/index.phtml` hosts (#1143).
+    CashBill,
+    /// `np/billing/payment/payment_input.aspx` (#944).
+    Payment,
+    /// `np/billing/gift/gift_input.aspx` (#944).
+    Gift,
+    /// The mixed music-shop `gamemusic.asp` panel (#1151).
+    MusicShopPanel,
+    /// Native board chrome whose content source is OPEN (#408).
+    Top100,
+    /// Gift/ticket view over the pinned 5024 claim flow (#1135).
+    GiftTicketView,
+}
+
+impl NativeWebStandIn {
+    /// Every page-backed flow this client replaces natively.
+    pub const ALL: [Self; 13] = [
+        Self::Jamcard,
+        Self::RoomUserList,
+        Self::Coupon,
+        Self::Bingo,
+        Self::InGameQa,
+        Self::HotTime,
+        Self::TicketAdd,
+        Self::CashBill,
+        Self::Payment,
+        Self::Gift,
+        Self::MusicShopPanel,
+        Self::Top100,
+        Self::GiftTicketView,
+    ];
+
+    /// Caption naming the native stand-in, never the dead page.
+    #[must_use]
+    pub const fn caption(self) -> &'static str {
+        match self {
+            Self::Jamcard => "Jamcard check - native stand-in",
+            Self::RoomUserList => "Room user list - native stand-in",
+            Self::Coupon => "Coupon entry - native stand-in",
+            Self::Bingo => "2009 bingo event - native stand-in",
+            Self::InGameQa => "1:1 QnA help - native stand-in",
+            Self::HotTime => "hot-time event - native stand-in",
+            Self::TicketAdd => "event ticket add - native stand-in",
+            Self::CashBill => "cash charge - native stand-in",
+            Self::Payment => "payment entry - native stand-in",
+            Self::Gift => "gift entry - native stand-in",
+            Self::MusicShopPanel => "music-shop web panel - native stand-in",
+            Self::Top100 => "TOP100 board content - native stand-in",
+            Self::GiftTicketView => "gift/ticket view - native stand-in",
+        }
+    }
+
+    /// Page-only evidence that stays OPEN for this surface.
+    #[must_use]
+    pub const fn open_note(self) -> &'static str {
+        match self {
+            Self::Jamcard => "OPEN: no jamcard.asp body or ajax parameters (#1147)",
+            Self::RoomUserList => ROOM_FRIEND_PAGE_BOUNDARY_OPEN,
+            Self::Coupon => "OPEN: page body beyond the archived form; no acceptance claim (#1146)",
+            Self::Bingo => "rules, rewards and page fields OPEN",
+            Self::InGameQa => "questions and outbound links OPEN",
+            Self::HotTime => "caller appends <id>; separator/key OPEN",
+            Self::TicketAdd => "USER_INDEX_ID=<id>&title=<title>; title source OPEN",
+            Self::CashBill => "OPEN: publisher host-selection condition at 0x45e010 (#1143)",
+            Self::Payment => "OPEN: payment_input.aspx body and wizard steps (#944)",
+            Self::Gift => "OPEN: gift_input.aspx body and four-step flow (#944)",
+            Self::MusicShopPanel => {
+                "OPEN: gamemusic.asp body and mids/nid/hid/wid contract (#1151)"
+            }
+            Self::Top100 => "OPEN: ranking data source (#408)",
+            Self::GiftTicketView => "OPEN: page view body; 5024 claim pinned (#1135/#1144)",
+        }
+    }
+}
+
+/// Stand-in carried by one billing page's native replacement.
+#[must_use]
+pub const fn native_web_stand_in_for_billing_page(
+    page: BillingWebPage,
+) -> Option<NativeWebStandIn> {
+    match page {
+        BillingWebPage::Payment => Some(NativeWebStandIn::Payment),
+        BillingWebPage::GiftInput => Some(NativeWebStandIn::Gift),
+        BillingWebPage::CashBill(_) => Some(NativeWebStandIn::CashBill),
+        BillingWebPage::JamCard => Some(NativeWebStandIn::Jamcard),
+        BillingWebPage::Coupon => Some(NativeWebStandIn::Coupon),
+    }
+}
+
 /// One native event/help stand-in. The enum names only pinned pages;
 /// no page body, question, reward, or outbound link is represented.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,12 +426,13 @@ impl NativeEventPage {
     /// Short caption of the pinned page, not page content.
     #[must_use]
     pub const fn caption(self) -> &'static str {
-        match self {
-            Self::Bingo => "2009 bingo event - native notice",
-            Self::InGameQa => "1:1 QnA help - native stand-in",
-            Self::HotTime => "hot-time event - native notice",
-            Self::TicketAdd => "event ticket add - native notice",
-        }
+        let stand_in = match self {
+            Self::Bingo => NativeWebStandIn::Bingo,
+            Self::InGameQa => NativeWebStandIn::InGameQa,
+            Self::HotTime => NativeWebStandIn::HotTime,
+            Self::TicketAdd => NativeWebStandIn::TicketAdd,
+        };
+        stand_in.caption()
     }
 
     /// The literal URL shape the exe pins. `<id>` stays a placeholder:
@@ -344,12 +459,13 @@ impl NativeEventPage {
     /// is guessed to make the stand-in look complete.
     #[must_use]
     pub const fn open_note(self) -> &'static str {
-        match self {
-            Self::Bingo => "rules, rewards and page fields OPEN",
-            Self::InGameQa => "questions and outbound links OPEN",
-            Self::HotTime => "caller appends <id>; separator/key OPEN",
-            Self::TicketAdd => "USER_INDEX_ID=<id>&title=<title>; title source OPEN",
-        }
+        let stand_in = match self {
+            Self::Bingo => NativeWebStandIn::Bingo,
+            Self::InGameQa => NativeWebStandIn::InGameQa,
+            Self::HotTime => NativeWebStandIn::HotTime,
+            Self::TicketAdd => NativeWebStandIn::TicketAdd,
+        };
+        stand_in.open_note()
     }
 }
 
@@ -686,8 +802,10 @@ pub const COUPON_NUMBER_MAX_CHARS: usize = 30;
 
 /// Notice shown when a valid form is reported back locally. The page
 /// host is dead; this client never claims a coupon was accepted.
-pub const COUPON_REPORT_BACK_NOTICE: &str =
-    "coupon report-back staged locally; dead host, no acceptance claim";
+pub const COUPON_REPORT_BACK_NOTICE: &str = concat!(
+    "native stand-in: coupon report-back staged locally; dead host,",
+    " no acceptance claim; page body OPEN"
+);
 
 /// Why an entered coupon number cannot be submitted, in the order
 /// the archived page checks it.
@@ -785,6 +903,12 @@ impl CouponReportBack {
     #[must_use]
     pub const fn notice(&self) -> &'static str {
         COUPON_REPORT_BACK_NOTICE
+    }
+
+    /// Label carried by the native form in place of the dead page.
+    #[must_use]
+    pub const fn stand_in_caption(&self) -> &'static str {
+        NativeWebStandIn::Coupon.caption()
     }
 
     /// One line naming the two pinned fields.
@@ -1834,6 +1958,137 @@ mod tests {
         assert!(NativeEventPage::InGameQa
             .open_note()
             .contains("questions and outbound links OPEN"));
+    }
+
+    #[test]
+    fn every_native_web_surface_carries_a_labelled_stand_in() {
+        // seam: every page host is dead, so no live caller can bring a
+        // page body back. The inventory labels are the whole evidence a
+        // reviewer can see from boot; each must name a stand-in, keep
+        // its page-only gap OPEN, and refuse a parity claim.
+        const SURFACE_COUNT: usize = 13;
+        const PARITY_CLAIMS: [&str; 4] = [
+            "claims page parity",
+            "matches the 7.55 page",
+            "exact page body",
+            "parity with the page",
+        ];
+
+        assert_eq!(
+            NativeWebStandIn::ALL.len(),
+            SURFACE_COUNT,
+            "one row per page-backed flow"
+        );
+        for surface in NativeWebStandIn::ALL {
+            let caption = surface.caption();
+            let note = surface.open_note();
+            assert!(caption.contains("stand-in"), "{caption}");
+            assert!(note.contains("OPEN"), "{note}");
+            for claim in PARITY_CLAIMS {
+                assert!(
+                    !caption.contains(claim) && !note.contains(claim),
+                    "{surface:?} must not claim `{claim}`: {caption} / {note}"
+                );
+            }
+        }
+
+        for (surface, expected) in [
+            (NativeWebStandIn::Jamcard, "Jamcard check - native stand-in"),
+            (
+                NativeWebStandIn::RoomUserList,
+                "Room user list - native stand-in",
+            ),
+            (NativeWebStandIn::Coupon, "Coupon entry - native stand-in"),
+            (
+                NativeWebStandIn::Bingo,
+                "2009 bingo event - native stand-in",
+            ),
+            (NativeWebStandIn::InGameQa, "1:1 QnA help - native stand-in"),
+            (
+                NativeWebStandIn::HotTime,
+                "hot-time event - native stand-in",
+            ),
+            (
+                NativeWebStandIn::TicketAdd,
+                "event ticket add - native stand-in",
+            ),
+            (NativeWebStandIn::CashBill, "cash charge - native stand-in"),
+            (NativeWebStandIn::Payment, "payment entry - native stand-in"),
+            (NativeWebStandIn::Gift, "gift entry - native stand-in"),
+            (
+                NativeWebStandIn::MusicShopPanel,
+                "music-shop web panel - native stand-in",
+            ),
+            (
+                NativeWebStandIn::Top100,
+                "TOP100 board content - native stand-in",
+            ),
+            (
+                NativeWebStandIn::GiftTicketView,
+                "gift/ticket view - native stand-in",
+            ),
+        ] {
+            assert_eq!(surface.caption(), expected, "{surface:?} keeps its label");
+        }
+
+        assert_eq!(
+            NativeRoomFriendHost::mount().stand_in_caption(),
+            "Room user list - native stand-in"
+        );
+        assert_eq!(
+            NativeEventPage::Bingo.caption(),
+            "2009 bingo event - native stand-in"
+        );
+        assert_eq!(
+            NativeEventPage::InGameQa.open_note(),
+            "questions and outbound links OPEN"
+        );
+        let coupon_report = CouponReportBack {
+            kind: CouponKind::Viliv,
+            number: "ABCDE-12345".to_owned(),
+        };
+        assert_eq!(
+            coupon_report.stand_in_caption(),
+            "Coupon entry - native stand-in"
+        );
+        assert!(
+            coupon_report.notice().contains("native stand-in"),
+            "{}",
+            coupon_report.notice()
+        );
+
+        for (page, expected) in [
+            (BillingWebPage::Payment, NativeWebStandIn::Payment),
+            (BillingWebPage::GiftInput, NativeWebStandIn::Gift),
+            (
+                BillingWebPage::CashBill(CashBillPublisher::Nopp),
+                NativeWebStandIn::CashBill,
+            ),
+            (BillingWebPage::JamCard, NativeWebStandIn::Jamcard),
+            (BillingWebPage::Coupon, NativeWebStandIn::Coupon),
+        ] {
+            assert_eq!(
+                native_web_stand_in_for_billing_page(page),
+                Some(expected),
+                "{page:?} keeps a labelled stand-in"
+            );
+        }
+        assert_eq!(
+            coupon_host_arm(
+                crate::window::WM_APP_UI_EVENT,
+                COUPON_HOST_STATE_WORD,
+                0,
+                true
+            ),
+            CouponHostArm::None,
+            "the jamcard selector opens no native form"
+        );
+        assert!(
+            NativeWebStandIn::Jamcard
+                .open_note()
+                .contains("no jamcard.asp body"),
+            "jamcard stays OPEN until #1147"
+        );
     }
 
     #[test]
