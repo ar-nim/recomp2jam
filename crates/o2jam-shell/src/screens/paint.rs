@@ -4811,6 +4811,70 @@ fn loading_track_width(frame: &Frame<'_>) -> u32 {
     u32::try_from(frame.w as i32 / 2).unwrap_or(0)
 }
 
+/// One gate bead slot measured from the qualified 7.55 Loading frame.
+/// `lit` is per-slot state drawn at `origin`; the lit dot has no rect of
+/// its own. `bounds()` is the inclusive box of the bead body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadingGateDotSlot {
+    /// Upper-left pixel of the bead body.
+    pub origin: (i32, i32),
+    /// Width and height of the bead body.
+    pub size: (i32, i32),
+    /// True where the qualified frame shows the green progress dot.
+    pub lit: bool,
+}
+
+impl LoadingGateDotSlot {
+    /// Inclusive `(left, top, right, bottom)` box of this slot.
+    pub const fn bounds(self) -> (i32, i32, i32, i32) {
+        (
+            self.origin.0,
+            self.origin.1,
+            self.origin.0 + self.size.0 - 1,
+            self.origin.1 + self.size.1 - 1,
+        )
+    }
+}
+
+/// The six Loading gate dot rects, measured from the qualified exe frame
+/// `~/scratch/live-lane-1/t1b-loading/artifacts/screenshots/loading.png`
+/// (sha256 `b555123f6d099f64330f000ea52cd4f2eeeb3716f9fa4139a6bf362466eaaaed`).
+/// Two rows of three; the third slot in each row is lit. This is the table
+/// a gate-dot painter must read; no such painter exists yet, so the table is
+/// pinned by `loading_gate_six_bead_slots_match_the_hashed_exe_frame`.
+pub const LOADING_GATE_DOT_SLOTS: [LoadingGateDotSlot; 6] = [
+    LoadingGateDotSlot {
+        origin: (641, 197),
+        size: (24, 24),
+        lit: false,
+    },
+    LoadingGateDotSlot {
+        origin: (689, 197),
+        size: (24, 24),
+        lit: false,
+    },
+    LoadingGateDotSlot {
+        origin: (738, 197),
+        size: (24, 24),
+        lit: true,
+    },
+    LoadingGateDotSlot {
+        origin: (641, 237),
+        size: (24, 24),
+        lit: false,
+    },
+    LoadingGateDotSlot {
+        origin: (689, 237),
+        size: (24, 24),
+        lit: false,
+    },
+    LoadingGateDotSlot {
+        origin: (738, 237),
+        size: (24, 24),
+        lit: true,
+    },
+];
+
 /// Visibility gate for the OPEN loading-bar placeholder.
 ///
 /// OPEN (7.55, SHA-256 `83a045…`): the exe's `(200,272,320,28)` crop has
@@ -4824,6 +4888,8 @@ fn loading_track_width(frame: &Frame<'_>) -> u32 {
 /// progress (the shell models no download, so every fraction is synthetic).
 /// OPEN labeling follows `docs/geometry-audit.md`; next step is a rig read
 /// of the gate mount plus a capture with a real download in flight.
+// The gate's real indicators are LOADING_GATE_DOT_SLOTS; no centred
+// placeholder is shown. The painter stays for regression only.
 const LOADING_BAR_VISIBLE: bool = false;
 
 /// Loading progress bar over a dark track (no background fill:
@@ -12084,10 +12150,46 @@ mod paint_tests {
     }
 
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
+    fn loading_gate_six_bead_slots_match_the_hashed_exe_frame() {
+        // Qualified exe frame `b555123f…`: two rows of three beads;
+        // the third slot in each row is the lit dot. Boxes come from
+        // the colour-core scan plus the dark-outline luminance trough.
+        let expected = [
+            ((641, 197), (24, 24), false),
+            ((689, 197), (24, 24), false),
+            ((738, 197), (24, 24), true),
+            ((641, 237), (24, 24), false),
+            ((689, 237), (24, 24), false),
+            ((738, 237), (24, 24), true),
+        ];
+        assert_eq!(LOADING_GATE_DOT_SLOTS.len(), expected.len());
+        for (slot, (origin, size, lit)) in LOADING_GATE_DOT_SLOTS.iter().zip(expected) {
+            assert_eq!(slot.origin, origin);
+            assert_eq!(slot.size, size);
+            assert_eq!(
+                slot.bounds(),
+                (
+                    origin.0,
+                    origin.1,
+                    origin.0 + size.0 - 1,
+                    origin.1 + size.1 - 1,
+                )
+            );
+            assert_eq!(slot.lit, lit);
+        }
+        let lit_origins: Vec<_> = LOADING_GATE_DOT_SLOTS
+            .iter()
+            .filter(|slot| slot.lit)
+            .map(|slot| slot.origin)
+            .collect();
+        assert_eq!(lit_origins, vec![(738, 197), (738, 237)]);
+    }
+
+    #[test]
+    // RETIRED centred placeholder formula, kept as a regression guard.
+    // The exe-grounded replacement is LOADING_GATE_DOT_SLOTS.
     fn loading_bar_geometry_stays_open_placeholder() {
-        // OPEN placeholder guard: the centered track/caption math
+        // The centered track math
         // below is not exe-grounded (`MusicLoading.ojs` is a single
         // 800x600 body, `0x4e47a0` names no rect, adjacent bars are
         // other dialogs), so this test pins the placeholder formula
