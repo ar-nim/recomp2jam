@@ -365,6 +365,19 @@ closed by #302 with the shared layout contract above, and the launcher-vs-
 `OTwo.exe` route guard gap was closed by #311 with the exe stream alias
 (stub-verified; a live re-run belongs to the next exe leg).
 
+### Wine component prompt (#1176)
+
+Wine 11.23 shows a modal wine-mono installer on a fresh prefix and covers
+the client, even though `OTwo.exe` imports no .NET; the stage gate then
+blames the scene. `scripts/rig-run.sh` exports
+`WINEDLLOVERRIDES="mscoree,mshtml="` before prefix setup and the client
+launch and records it in `env.sh`, and any fresh prefix must be created with
+the same override (`WINEDLLOVERRIDES="mscoree,mshtml=" wineboot -i`, as in
+`scripts/extract-installer.sh`). `scripts/wine-scene.py` checks the captured
+frame for the dialog's measured near-white panel at x=330..694, y=315..479
+over a black backdrop: a failed gate says `wine component prompt present`
+when that panel is there and `scene did not paint` when it is not.
+
 ## AFK end-to-end runner (#280)
 
 One unattended command boots, drives, captures, packages, and checks a run:

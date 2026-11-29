@@ -404,6 +404,32 @@ SELFTEST_PLATE_COLORS = {
     "mismatch": (210, 30, 90),
 }
 
+# Wine component prompt, measured on the #1176 reference frame: a near-white
+# panel at x=317..706, y=302..491 over a black virtual desktop. The panel box
+# stays inside that area so text and buttons do not lower the white share.
+WINE_PROMPT_PANEL_BOX = (330, 315, 695, 480)
+WINE_PROMPT_BLACK_BOX = (50, 330, 250, 450)
+WINE_PROMPT_PANEL_WHITE = 0.70
+WINE_PROMPT_BLACK_BACKDROP = 0.90
+PROBE_FAILURE_SHOT = "probe-failure.png"
+
+
+def wine_component_prompt_is_up(frame: np.ndarray) -> bool:
+    """True when this frame carries the Wine wine-mono install dialog."""
+    left, top, right, bottom = WINE_PROMPT_PANEL_BOX
+    panel = frame[top:bottom, left:right].mean(axis=2)
+    black_left, black_top, black_right, black_bottom = WINE_PROMPT_BLACK_BOX
+    backdrop = frame[black_top:black_bottom, black_left:black_right].mean(axis=2)
+    return (float((panel > 220).mean()) > WINE_PROMPT_PANEL_WHITE and
+            float((backdrop < 30).mean()) > WINE_PROMPT_BLACK_BACKDROP)
+
+
+def stage_planet_failure_line(frame: np.ndarray, shot: str) -> str:
+    """Name the blocker instead of blaming the scene for a covered client."""
+    reason = ("wine component prompt present"
+              if wine_component_prompt_is_up(frame) else "scene did not paint")
+    return f"stage planet FAILED reason={reason} shot={shot}"
+
 
 def green_top_fraction(frame: np.ndarray, box: tuple[int, int, int, int]) -> float:
     """Share of a box painted with the room-settings bar's green fill."""
@@ -1534,10 +1560,17 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
         frames.grab()
         return frames.board_is_up()
 
+    # Name a modal before the board poll: a dialog covers the client, so no
+    # amount of waiting can render a scene (#1176).
+    frames.grab()
+    if wine_component_prompt_is_up(frames.last):
+        frames.capture(shots / PROBE_FAILURE_SHOT)
+        log.event(stage_planet_failure_line(frames.last, PROBE_FAILURE_SHOT))
+        return reached
     if not wait_until(board_ready, 150.0, 2.0):
         # Keep the failing framebuffer: a blind failure cannot be triaged.
-        frames.capture(shots / "probe-failure.png")
-        log.event("stage planet FAILED reason=board never rendered shot=probe-failure.png")
+        frames.capture(shots / PROBE_FAILURE_SHOT)
+        log.event(stage_planet_failure_line(frames.last, PROBE_FAILURE_SHOT))
         return reached
     if not capture_scene(frames, log, shots, "planet", "probe:board"):
         frames.capture(shots / "probe-failure.png")
@@ -1772,8 +1805,8 @@ def drive_side_scenes(arguments, frames: Frames, server: ServerLog,
     else:
         reached = []
         if not wait_until(lambda: board_ready(frames), 150.0, 2.0):
-            frames.capture(shots / "probe-failure.png")
-            log.event("stage planet FAILED reason=board never rendered")
+            frames.capture(shots / PROBE_FAILURE_SHOT)
+            log.event(stage_planet_failure_line(frames.last, PROBE_FAILURE_SHOT))
             return reached
         if not capture_scene(frames, log, shots, "planet", "probe:board"):
             frames.capture(shots / "probe-failure.png")
@@ -1844,6 +1877,9 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--signature-selftest", choices=("match", "mismatch"),
                         help="feed a synthetic frame to the signature gate "
                              "and exit nonzero when it is refused")
+    parser.add_argument("--prompt-check", metavar="PNG",
+                        help="print the stage-planet failure line for one "
+                             "captured frame (hermetic seam for #1176)")
     return parser
 
 
@@ -1854,6 +1890,11 @@ def main() -> int:
         arguments.host_user_index_id = 0
 
     out_dir = Path(arguments.attach).resolve()
+    if arguments.prompt_check:
+        with Image.open(arguments.prompt_check) as image:
+            frame = np.asarray(image.convert("RGB")).astype(np.int16)
+        print(stage_planet_failure_line(frame, PROBE_FAILURE_SHOT))
+        return 0
     if arguments.signature_selftest:
         return 0 if signature_selftest(arguments.signature_selftest, out_dir) else 1
     shots = Path(arguments.shots) if arguments.shots else out_dir / "artifacts" / "screenshots"

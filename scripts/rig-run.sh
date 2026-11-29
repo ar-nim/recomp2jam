@@ -80,6 +80,10 @@ sanitize_env() {
   # explicitly chosen sink still passes through the null-sink preflight.
   : "${PULSE_SINK:=wine_null}"
   export PULSE_SINK
+  # #1176: OTwo.exe imports no .NET, but Wine 11.23 nags for wine-mono on a
+  # fresh prefix and covers the client. The installer lane uses this override
+  # too; set it before prefix setup and the client launch, not after either.
+  export WINEDLLOVERRIDES="mscoree,mshtml="
 }
 
 refuse_leaked_wayland() {
@@ -210,6 +214,9 @@ write_env_sh() {
     echo "unset RIG_OWNER_PATH"
     echo "export PULSE_SINK='${PULSE_SINK:-wine_null}'"
     echo "export PIPEWIRE_NODE='${PIPEWIRE_NODE:-${PULSE_SINK:-wine_null}}'"
+    # Drivers and later Wine helpers must see the same component suppression
+    # the launcher inherited (#1176).
+    echo "export WINEDLLOVERRIDES='${WINEDLLOVERRIDES:-mscoree,mshtml=}'"
     echo "export RIG_AUDIO_ARTIFACT='$(rig_audio_artifact "$out_dir")'"
     echo "export RIG_AUDIO_MANIFEST='$(rig_audio_sidecar "$out_dir")'"
   } > "$out_dir/env.sh"
@@ -764,6 +771,8 @@ audio_lane_legs() {
   assert_lane_field "audio-lane" "$tmp/o-audio" source_verified "yes"
   grep -q "PIPEWIRE_NODE=" "$tmp/o-audio/env.sh" ||
     die "selftest: leg audio-lane FAILED: env.sh carries no PIPEWIRE_NODE"
+  grep -q "export WINEDLLOVERRIDES='mscoree,mshtml='" "$tmp/o-audio/env.sh" ||
+    die "selftest: leg audio-lane FAILED: env.sh carries no wine component override"
   attempt_then "audio-lane" "$tmp/err-audio-stop" "${senv[@]}" bash "$0" stop "$tmp/o-audio"
   assert_lane_field "audio-lane" "$tmp/o-audio" state "captured"
   rig_audio_verify "$tmp/o-audio" >/dev/null ||
