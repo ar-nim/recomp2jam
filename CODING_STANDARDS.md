@@ -71,7 +71,9 @@ No check makes these calls; each names the question a reviewer asks.
 - **Independent expected side** (#1162 finding 6): a guard's expected side
   comes from a literal cited to the pin or a test-local constant production
   never reads. Ask of every `assert_eq!` "if I edit the production constant,
-  does this guard fail?"; re-pin the guard to our own output when it does not.
+  does this guard fail?"; when it still passes, the expected side is
+  re-pinned to our own output, so reject the guard and ask for an expected
+  side production cannot read.
 - **Claimed conflict** (#1162 finding 6): read Y at its cited line and confirm
   it makes the claim before reporting that X conflicts with Y. The #1000 note
   blamed a pin row that makes no order claim.
