@@ -1888,6 +1888,15 @@ pub fn draw_panel_alpha(
     draw_rect_border(frame, rect, border, border_width);
 }
 
+// STAND-IN: the exe takes the kind-three draw source
+// (docs/pins/ui-draw-1.md:454-455) and the control draw branch
+// (`:26-42`, `:459-466`, ev `ecd7.c85c.1d0e.7f0a`...) from the image
+// mode word. This client still derives its decoded image form from the
+// parsed body layout (`crates/o2jam-file/src/sprites.rs`).
+// [`control_image_draw_branch_from_mode_word`] models only the pinned
+// mask split and has no live caller; the visible art change on a mode
+// switch stays OPEN until the Tier 3 mode-change capture in #1056.
+
 /// One recorded pixel run in a packed image body: a signed offset from
 /// the body origin plus consecutive RGB555 words (exe `0x416410`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1963,6 +1972,51 @@ pub fn frame_image_for_words(
 pub fn staged_frame_table_for_count(frames: &[Rgb555Image], count_word: u16) -> &[Rgb555Image] {
     let count = usize::from(count_word).min(frames.len());
     &frames[..count]
+}
+
+/// Control image draw branch selected by the exe's mode word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlImageDrawBranch {
+    /// Mask clear: the first virtual control query in `0x415730`.
+    FirstControlQuery,
+    /// Mask set: the lost-surface fallback query in `0x415730`.
+    LostSurfaceFallback,
+}
+
+impl ControlImageDrawBranch {
+    /// The pinned 4-mask value that selects this branch.
+    #[must_use]
+    pub const fn selector_word(self) -> u32 {
+        match self {
+            Self::FirstControlQuery => 0x0000,
+            Self::LostSurfaceFallback => 0x0004,
+        }
+    }
+}
+
+/// The only mask the exe keeps from the control mode word (`0x4160e0`).
+const IMAGE_MODE_FOUR_MASK: u32 = 0x0004;
+
+/// Select the control draw branch from an exe image mode word.
+///
+/// `0x42eba0` writes that word at control `+0x54` (ev
+/// `ecd7.c85c.1d0e.7f0a.3c06.cae3.0d74.62f1.de57.a716.4a11.46e0.c914.3f3d.92f1.6e77`).
+/// `0x4160e0` keeps its 4-mask (ev
+/// `7e13.9e65.75d7.62fc.856f.c258.e948.c85c.598e.065d.67ab.75df.f733.6b26.e079.81ad`),
+/// and `0x415730` tests that mask to choose the first query or the
+/// lost-surface fallback (ev
+/// `2af6.d9d3.95a1.9654.0503.71a5.d25f.4df9.849a.f0e3.2e13.8ee9.6f54.7030.83d1.d863`).
+/// Mask 0 selects [`ControlImageDrawBranch::FirstControlQuery`]; mask 4
+/// selects [`ControlImageDrawBranch::LostSurfaceFallback`]. Other word
+/// bits are ignored by the mask getter. The pin names a word, not a
+/// width; `u32` carries it without narrowing.
+#[must_use]
+pub const fn control_image_draw_branch_from_mode_word(mode_word: u32) -> ControlImageDrawBranch {
+    if mode_word & IMAGE_MODE_FOUR_MASK == 0 {
+        ControlImageDrawBranch::FirstControlQuery
+    } else {
+        ControlImageDrawBranch::LostSurfaceFallback
+    }
 }
 
 #[cfg(test)]
@@ -3809,5 +3863,37 @@ mod tests {
             .collect();
         assert_eq!(staged_frame_table_for_count(&frames, 2).len(), 2);
         assert!(staged_frame_table_for_count(&frames, 0).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod image_draw_mode_tests {
+    use super::*;
+
+    #[test]
+    fn mode_word_four_mask_selects_the_pinned_draw_branch() {
+        // Tier 0: this exercises only the pure mask-to-branch seam.
+        // It does not prove a booted control reaches the branch; the
+        // Tier 3 mode-change capture in #1056 is the next step.
+        // Docs/pins/ui-draw-1.md:26-42,459-466: `0x42eba0` writes
+        // +0x54, `0x4160e0` keeps the 4-mask, and `0x415730` tests it.
+        // The pins establish mask 0 (ordinary query) and mask 4
+        // (lost-surface fallback query) only. No other mask value is
+        // established, so none is invented here. Full-word values
+        // with other bits set collapse onto those two masks; their
+        // art effect stays OPEN until the Tier 3 capture.
+        let pinned_cases = [
+            (0x0000_u32, 0x0000_u32),
+            (0x0004_u32, 0x0004_u32),
+            (0x0104_u32, 0x0004_u32),
+            (0x0007_u32, 0x0004_u32),
+        ];
+        for (mode_word, expected_selector_word) in pinned_cases {
+            assert_eq!(
+                control_image_draw_branch_from_mode_word(mode_word).selector_word(),
+                expected_selector_word,
+                "wrong branch for mode word {mode_word:#06x}"
+            );
+        }
     }
 }
