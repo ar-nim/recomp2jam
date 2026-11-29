@@ -30,6 +30,7 @@ Pick one branch:
 - Rig procedure → `docs/rig-runbook.md` (single home for rig lore).
 - Implementing → invoke `/skill:clean-code` and hold its 10/10:
   intent-revealing names, small functions, scenario-named tests.
+- Reviewing a change → `CODING_STANDARDS.md` § Reviewer judgement calls: the four rules and the check for each.
 
 Rules:
 
