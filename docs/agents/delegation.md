@@ -143,6 +143,8 @@ hypotheses — parallel legs on the same blocker count toward the two.
 
 ## Verify, don't trust
 
+Reviewing a change → `CODING_STANDARDS.md` § Reviewer judgement calls: the four review decisions a check cannot make, and the question that applies each.
+
 The senior re-runs **every** PASS/FAIL line a junior reports.
 
 The senior also verifies every acceptance criterion before a merge or close;

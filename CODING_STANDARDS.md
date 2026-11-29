@@ -63,3 +63,24 @@ Prior art: `shop_unwired_browse_chrome_lands_nowhere` (#178),
 `item_shop_go_myroom_leaves_without_an_exit_send` (#178), and
 `settled_solo_result_back_click_posts_4021_and_takes_the_4022_answer`
 (#294).
+
+## Reviewer judgement calls (#1162, #1164)
+
+No check makes these calls; each names the question a reviewer asks.
+
+- **Independent expected side** (#1162 finding 6): a guard's expected side
+  comes from a literal cited to the pin or a test-local constant production
+  never reads. Ask of every `assert_eq!` "if I edit the production constant,
+  does this guard fail?"; when it still passes, the expected side is
+  re-pinned to our own output, so reject the guard and ask for an expected
+  side production cannot read.
+- **Claimed conflict** (#1162 finding 6): read Y at its cited line and confirm
+  it makes the claim before reporting that X conflicts with Y. The #1000 note
+  blamed a pin row that makes no order claim.
+- **Conflicting owner statements** (#1164 finding 6): when a safe default
+  changes no rule and claims nothing false, take that default and report it.
+  Describe a guard with no production caller and a scripted peer in its close
+  with both limits stated, and give it no tier it lacks.
+- **Attack-script output** (#1164 finding 7): an attack script prints the
+  paths it found outside the allowed root. A count of 1 reported the allowed
+  root's own mtime.
