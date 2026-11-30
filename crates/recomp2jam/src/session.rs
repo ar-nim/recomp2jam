@@ -14962,6 +14962,7 @@ pub(super) mod session_tests {
             h: 600,
         });
         let p0 = session.game_mut().song_position_ms();
+        let started = std::time::Instant::now();
         std::thread::sleep(std::time::Duration::from_millis(40));
         let mut buf = vec![0u32; 800 * 600];
         session.game_mut().paint(&mut o2jam_render::Frame {
@@ -14971,10 +14972,16 @@ pub(super) mod session_tests {
         });
         let p1 = session.game_mut().song_position_ms();
         let delta = p1.saturating_sub(p0);
+        // Compare against the time that actually passed, not a fixed
+        // window: a loaded machine sleeps longer than asked, and an
+        // upper bound of 45 ms then fails for the wrong reason
+        // (measured on the codec-widths2 gate run, 2026-12-01).
+        let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         assert!(
-            (35..=45).contains(&delta),
-            "wall clock did not track elapsed time: {p0} -> {p1} (delta {delta})"
+            delta.abs_diff(elapsed_ms) <= 5,
+            "wall clock did not track elapsed time: {p0} -> {p1} (delta {delta}, wall {elapsed_ms})"
         );
+        assert!(delta >= 30, "the song clock barely moved: {delta} ms");
 
         // Strike exactly at the chart note's time; the judge records
         // a hit, not a miss, and score rises above zero.
