@@ -1338,6 +1338,9 @@ impl OnlineSession {
         let events = o2jam_file::parse_ojn_level_events(chart_bytes, level)?;
         let chart = o2jam_game::build_level_chart(prepared.bpm, &events);
         self.game.load_chart(chart.hit_onsets_ms());
+        // The song's music rides the chart's autoplay channel; without
+        // it Playing is silent and the audio-driven clock parks (#1186).
+        self.game.load_backing(chart.backing_onsets_ms());
         stage_loading_cover(&mut self.game, chart_bytes);
         self.stage_loading_caption(prepared.song_id);
         Ok(prepared)
@@ -14758,6 +14761,148 @@ pub(super) mod session_tests {
         assert_eq!(
             session.selected_song().map(|select| select.music_id),
             Some(757)
+        );
+    }
+
+    /// Cue log for the installed-song guard: marker sample 0 names
+    /// the bank id, as in the shell's `CueLog` test sink.
+    struct SongCueBackend {
+        inner: o2jam_audio::NullBackend,
+        cued: std::rc::Rc<std::cell::RefCell<Vec<u32>>>,
+    }
+
+    impl o2jam_audio::AudioBackend for SongCueBackend {
+        fn play_pcm(
+            &mut self,
+            pcm: &o2jam_audio::PcmSamples,
+        ) -> Result<(), o2jam_audio::AudioError> {
+            self.inner.play_pcm(pcm)
+        }
+
+        fn play_key(
+            &mut self,
+            pcm: &o2jam_audio::PcmSamples,
+            gain: f32,
+        ) -> Result<(), o2jam_audio::AudioError> {
+            let id = pcm
+                .samples
+                .first()
+                .and_then(|marker| u32::try_from(*marker).ok());
+            if let Some(id) = id {
+                self.cued.borrow_mut().push(id);
+            }
+            self.inner.play_key(pcm, gain)
+        }
+
+        fn set_scene_bgm(
+            &mut self,
+            pcm: Option<&o2jam_audio::PcmSamples>,
+            repeat: bool,
+        ) -> Result<(), o2jam_audio::AudioError> {
+            self.inner.set_scene_bgm(pcm, repeat)
+        }
+
+        fn samples_played(&self) -> u64 {
+            self.inner.samples_played()
+        }
+    }
+
+    /// One marker PCM per installed BGM sample id, keyed by id so a
+    /// cue log names the sample without decoding the shipped `.ojm`.
+    fn song_marker_bank(
+        ids: std::ops::RangeInclusive<u32>,
+    ) -> std::collections::HashMap<u32, o2jam_audio::PcmSamples> {
+        ids.map(|id| {
+            let marker = i16::try_from(id).expect("BGM id fits i16");
+            (
+                id,
+                o2jam_audio::PcmSamples {
+                    samples: vec![marker; 64],
+                    sample_rate: 44_100,
+                    channels: 1,
+                },
+            )
+        })
+        .collect()
+    }
+
+    /// Paint one Playing frame at an explicit song instant; no key
+    /// event is sent before or during this paint.
+    fn paint_playing_at(session: &mut OnlineSession, now_ms: u64) {
+        let mut buf = vec![0u32; 800 * 600];
+        session.game_mut().paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            now_ms,
+        );
+    }
+
+    /// #1186: a real installed difficulty stages its chart BGM onto
+    /// the Playing schedule, and the shell cues those samples through
+    /// `AudioBackend::play_key` with no key press. The exe's chart
+    /// autoplay channel is the song's music, not a music track
+    /// (`docs/gameplay.md:923`); `o2ma757` carries ids 981-992
+    /// (`docs/file-formats/ojn.md:490`).
+    ///
+    /// Live chain: `main.rs::run_play` -> `setup_online` ->
+    /// `assemble_online_session` -> `OnlineSession::stage_pending_song_selection`
+    /// -> `OnlineSession::fetch_and_stage_chart` ->
+    /// `OnlineSession::stage_chart_bytes` -> `ScreenGame::load_backing`
+    /// -> `LivePlay::stage_backing` -> `run_windowed_session` ->
+    /// `Shell::paint_backbuffer` -> `OnlineSession::paint` ->
+    /// `ScreenGame::paint_playing` -> `ScreenGame::advance_song_audio`
+    /// -> `ScreenGame::pump_backing_sounds` -> `AudioBackend::play_key`.
+    /// This guard walks the boot and wire edges through a fake
+    /// gateway and reads a real installed chart; skip cleanly when
+    /// CI hides the archives.
+    #[test]
+    fn installed_song_bgm_reaches_play_key_without_a_key_press() {
+        let chart_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Music/o2ma757.ojn");
+        let Ok(chart_bytes) = std::fs::read(&chart_path) else {
+            println!("SKIP installed_song_bgm_reaches_play_key_without_a_key_press: missing installed chart");
+            return;
+        };
+        let cued = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        // The offline walk has no joined room, so its Confirm edges
+        // stay local: no 4010/4011/4012 on this gateway.
+        let (mut session, server) = waiting_session(|mut stream| {
+            assert_quiet(&mut stream);
+        });
+        session.game_mut().with_audio(
+            Box::new(SongCueBackend {
+                inner: o2jam_audio::NullBackend::new(),
+                cued: std::rc::Rc::clone(&cued),
+            }),
+            song_marker_bank(981..=992),
+        );
+        let prepared = session
+            .stage_chart_bytes(&chart_bytes, 2)
+            .expect("installed Hard chart stages");
+        assert_eq!(prepared.song_id, 757, "the real installed song");
+        session.menu_key(MenuKey::Confirm, true);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        server.join().unwrap();
+
+        // Every Playing paint below is driven by the song clock only.
+        for now_ms in (0..=120_000).step_by(5_000) {
+            paint_playing_at(&mut session, now_ms);
+        }
+        let heard = cued.borrow();
+        assert!(
+            heard.contains(&981),
+            "the first installed BGM sample reaches play_key: {heard:?}"
+        );
+        assert!(
+            heard.iter().all(|id| (981..=992).contains(id)),
+            "the cues are the chart's BGM samples: {heard:?}"
         );
     }
 

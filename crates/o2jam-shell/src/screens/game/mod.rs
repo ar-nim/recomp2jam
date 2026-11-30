@@ -950,6 +950,10 @@ enum ChartReload {
 pub struct ScreenGame {
     flow: ScreenFlow,
     playing: LivePlay,
+    /// The staged chart's autoplay/backing schedule `(ms, sample)`, kept
+    /// here so a Result RETRY replays the song's music with the notes
+    /// (#1184's rule: a retry restores every play stat, not one field).
+    backing_onsets: Vec<(u64, u32)>,
     /// Song-clock anchor: backend samples already played when
     /// Playing was entered (`AudioBackend::samples_played` clock).
     /// Re-based on every Playing entry; never the wall clock.
@@ -1714,6 +1718,7 @@ impl ScreenGame {
         Self {
             flow: ScreenFlow::new(),
             playing: LivePlay::new(&[]),
+            backing_onsets: Vec::new(),
             song_anchor_sample: 0,
             playing_entered_wall: None,
             song_rate: 44_100,
@@ -2153,7 +2158,54 @@ impl ScreenGame {
         self.restart_chart = Some(ChartReload::Taps(onsets.clone()));
         self.chart_notes = u32::try_from(onsets.len()).unwrap_or(u32::MAX);
         self.playing = LivePlay::new(&onsets);
+        self.backing_onsets.clear();
         self.apply_life_difficulty();
+    }
+
+    /// Stage the chart's autoplay/backing schedule `(ms, sample)`: the
+    /// song's music, which the exe plays on its own clock with no key
+    /// press (autoplay BGM scan, file `0x1764ed`). Call it after
+    /// [`Self::load_chart`], which clears the previous song's music.
+    pub fn load_backing(&mut self, onsets: Vec<(u64, u32)>) {
+        self.backing_onsets = onsets;
+        self.playing.stage_backing(self.backing_onsets.clone());
+    }
+
+    /// Play this frame's due backing samples through the in-song BGM
+    /// volume (`Sound`/`NoteBGVolume`). A key press is not what drives
+    /// them, so this runs from the Playing paint, not from a strike.
+    fn pump_backing_sounds(&mut self) {
+        let gain = self.in_song_mix().song_bgm_gain();
+        let Some(rig) = self.audio.as_mut() else {
+            self.playing.drain_backing_sounds();
+            return;
+        };
+        for sample in self.playing.drain_backing_sounds() {
+            if let Some(pcm) = rig.bank.get(&sample) {
+                match rig.backend.play_key(pcm, gain) {
+                    Ok(()) => tracing::info!(sample, "song BGM cue"),
+                    Err(source) => tracing::warn!(%source, sample, "song BGM cue failed"),
+                }
+            }
+        }
+    }
+
+    /// Advance the song's own audio for one paint instant: queue every
+    /// backing sample whose time has come, then mix it. Without this
+    /// the song's music never reaches the device, and because the song
+    /// clock counts consumed frames the clock parks and no note ever
+    /// reaches its judgment window (#1186).
+    fn advance_song_audio(&mut self, now_ms: u64) {
+        self.playing.fire_backing_due(now_ms);
+        self.pump_backing_sounds();
+        if let Some(rig) = self.audio.as_ref() {
+            let samples_played = rig.backend.samples_played();
+            let song_ms = song_position_ms(
+                samples_played.saturating_sub(self.song_anchor_sample),
+                self.song_rate,
+            );
+            tracing::debug!(song_ms, samples_played, "song clock");
+        }
     }
 
     /// Stage real note/key art into the highway paint (procedural
@@ -2389,6 +2441,7 @@ impl ScreenGame {
         self.restart_chart = Some(ChartReload::Holds(entries.clone()));
         self.chart_notes = u32::try_from(entries.len()).unwrap_or(u32::MAX);
         self.playing = LivePlay::new_holds(&entries);
+        self.backing_onsets.clear();
         self.apply_life_difficulty();
     }
 
@@ -6347,11 +6400,17 @@ impl ScreenGame {
     /// Re-applying the selection refills the bar from the exe's life
     /// init (`file 0x4dae7c`) before the walk back through Waiting.
     fn restart_result_song(&mut self) {
+        // Save the finished song's music before reload: `load_chart`
+        // clears the schedule on the fresh play object.
+        let backing_onsets = self.backing_onsets.clone();
         match self.restart_chart.take() {
             Some(ChartReload::Taps(onsets)) => self.load_chart(onsets),
             Some(ChartReload::Holds(entries)) => self.load_chart_holds(entries),
             None => self.apply_life_difficulty(),
         }
+        // The retry owns the whole song: its music restarts with its
+        // notes (#1184). Restage the copy saved before the reload.
+        self.load_backing(backing_onsets);
         self.enter(Screen::Waiting);
     }
 
@@ -11264,6 +11323,9 @@ impl ScreenGame {
     /// bottom tally strip over both. Missing figures paint art
     /// without avatar.
     fn paint_playing(&mut self, frame: &mut Frame<'_>, now_ms: u64) {
+        // The song's own audio first: its music is what makes the
+        // sample clock run, and every position below reads that clock.
+        self.advance_song_audio(now_ms);
         let geom = HighwayGeometry::centered(frame.w, frame.h);
         // Re-caption before the art pass: the caption rides the
         // right-side avatar scene painted at the end of this
@@ -28425,6 +28487,113 @@ mod game_tests {
             pushes: Rc::clone(pushes),
             effects: Rc::clone(effects),
         })
+    }
+
+    /// A bank whose samples carry their own id as the marker sample, so
+    /// a cue log names which sample the song-BGM pump played.
+    fn song_marker_bank(ids: &[u32]) -> HashMap<u32, PcmSamples> {
+        ids.iter()
+            .map(|&id| {
+                let marker = i16::try_from(id % 100).expect("marker fits i16");
+                (
+                    id,
+                    PcmSamples {
+                        samples: vec![marker; 64],
+                        sample_rate: 44_100,
+                        channels: 1,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Enter Playing through the verified flow edges, the way the live
+    /// driver does from the splash to its first paint.
+    fn board_the_playing_screen(game: &mut ScreenGame) {
+        for next in [
+            Screen::Planet,
+            Screen::Channel,
+            Screen::Room,
+            Screen::Waiting,
+            Screen::Loading,
+            Screen::Playing,
+        ] {
+            game.flow
+                .go(next)
+                .expect("the verified edges allow this walk");
+        }
+    }
+
+    /// #1186: the song's music is the chart's autoplay channel, and it
+    /// reaches the mixer on the song clock with no key press. Before the
+    /// fix the backing notes stopped at the parser, the play object held
+    /// no schedule, and sounds only left the queue from a strike.
+    #[test]
+    fn song_music_plays_on_the_song_clock_without_a_key_press() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            cue_log_backend(&pushes, &effects),
+            song_marker_bank(&[981, 982]),
+        );
+        game.load_chart(vec![(0, 5_000, 1)]);
+        game.load_backing(vec![(1_000, 981), (2_000, 982)]);
+        board_the_playing_screen(&mut game);
+
+        let mut buf = vec![0u32; 70 * 60];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 70,
+            h: 60,
+        };
+        game.paint_at(&mut frame, 999);
+        assert!(
+            effects.borrow().is_empty(),
+            "no sample may play before its own time"
+        );
+        game.paint_at(&mut frame, 1_000);
+        assert_eq!(
+            *effects.borrow(),
+            vec![81],
+            "sample 981 plays at 1 000 ms with no key press"
+        );
+        game.paint_at(&mut frame, 1_000);
+        assert_eq!(
+            *effects.borrow(),
+            vec![81],
+            "one instant never queues the same sample twice"
+        );
+        game.paint_at(&mut frame, 2_050);
+        assert_eq!(
+            *effects.borrow(),
+            vec![81, 82],
+            "sample 982 plays when its own time comes"
+        );
+    }
+
+    /// #1186 + #1184: a Result RETRY replays the whole song, so the music
+    /// restages with the notes. A retry that restored only the chart left
+    /// the second run silent and its clock parked.
+    #[test]
+    fn retry_restages_the_song_music_with_the_notes() {
+        let mut game = ScreenGame::new();
+        game.load_chart(vec![(0, 5_000, 1)]);
+        game.load_backing(vec![(1_000, 981)]);
+
+        game.restart_result_song();
+
+        assert_eq!(
+            game.backing_onsets,
+            vec![(1_000, 981)],
+            "the retry keeps the song's music schedule"
+        );
+        game.playing.fire_backing_due(1_000);
+        assert_eq!(
+            game.playing.drain_backing_sounds(),
+            vec![981],
+            "the fresh play object fires the restaged music"
+        );
     }
 
     /// Boot a rig-bound game onto the planet board through the splash.

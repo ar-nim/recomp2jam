@@ -2134,6 +2134,15 @@ pub struct LivePlay {
     now_ms: u64,
     last_word: Option<(Judgement, u64)>,
     sounds: Vec<u32>,
+    /// Autoplay/backing schedule `(ms, sample)`, sorted by time, and how
+    /// many entries have already fired. The exe plays these on their own
+    /// clock with no key press (autoplay BGM scan, file `0x1764ed`), so
+    /// the song's music reaches the mixer and the sample clock runs.
+    backing: Vec<(u64, u32)>,
+    backing_played: usize,
+    /// Backing samples whose time has come this frame, drained by the
+    /// song-BGM pump (`NoteBGVolume`, not the key volume).
+    backing_sounds: Vec<u32>,
     /// Last strike per lane in song ms (visual hit-burst only; scoring
     /// and timing never read this).
     lane_flash: [Option<u64>; HIGHWAY_LANES as usize],
@@ -2178,6 +2187,9 @@ impl Default for LivePlay {
             now_ms: 0,
             last_word: None,
             sounds: Vec::new(),
+            backing: Vec::new(),
+            backing_played: 0,
+            backing_sounds: Vec::new(),
             lane_flash: [None; HIGHWAY_LANES as usize],
             jam_flash_at: None,
             shown_ticks: 0,
@@ -2219,6 +2231,9 @@ impl LivePlay {
             now_ms: 0,
             last_word: None,
             sounds: Vec::new(),
+            backing: Vec::new(),
+            backing_played: 0,
+            backing_sounds: Vec::new(),
             lane_flash: [None; HIGHWAY_LANES as usize],
             jam_flash_at: None,
             shown_ticks: 0,
@@ -2275,6 +2290,9 @@ impl LivePlay {
             now_ms: 0,
             last_word: None,
             sounds: Vec::new(),
+            backing: Vec::new(),
+            backing_played: 0,
+            backing_sounds: Vec::new(),
             lane_flash: [None; HIGHWAY_LANES as usize],
             jam_flash_at: None,
             shown_ticks: 0,
@@ -2742,6 +2760,34 @@ impl LivePlay {
     /// Take queued key-sound sample ids (one per struck note).
     pub fn drain_sounds(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.sounds)
+    }
+
+    /// Stage the chart's autoplay/backing schedule `(ms, sample)`.
+    /// Order is the chart's own time order; the schedule replaces any
+    /// previous one, so a reload never replays the last song's music.
+    pub fn stage_backing(&mut self, onsets: Vec<(u64, u32)>) {
+        self.backing = onsets;
+        self.backing.sort_by_key(|&(at_ms, _)| at_ms);
+        self.backing_played = 0;
+        self.backing_sounds.clear();
+    }
+
+    /// Queue every backing sample whose time has come. Each entry fires
+    /// once, so a re-paint at one instant queues nothing new.
+    pub fn fire_backing_due(&mut self, now_ms: u64) {
+        while let Some(&(at_ms, sample)) = self.backing.get(self.backing_played) {
+            if at_ms > now_ms {
+                break;
+            }
+            self.backing_sounds.push(sample);
+            self.backing_played += 1;
+        }
+    }
+
+    /// Take the backing samples due this frame: the song's music, not a
+    /// key sound (own volume, own pump).
+    pub fn drain_backing_sounds(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.backing_sounds)
     }
 
     /// Song over: every head and tail judged and the tail (1.5 s) played

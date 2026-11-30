@@ -161,6 +161,20 @@ impl LevelChart {
             .map(|hit| (hit.lane, self.tempo.ms_at_tick(hit.tick), hit.sample_id))
             .collect()
     }
+
+    /// Backing/autoplay onsets as `(ms, sample_id)`: the samples the
+    /// exe plays at their own time with no key press, through the
+    /// autoplay BGM scan (file `0x1764ed`) into the same sound path a
+    /// struck note uses (file `0x1703f0`, `docs/gameplay.md:923`).
+    /// These are the song's music: `o2ma757` carries its BGM on
+    /// `981-992`, one sample per four measures.
+    #[must_use]
+    pub fn backing_onsets_ms(&self) -> Vec<(u64, u32)> {
+        self.backing
+            .iter()
+            .map(|note| (self.tempo.ms_at_tick(note.tick), note.sample_id))
+            .collect()
+    }
 }
 
 /// Absolute tick of a payload slot: measure base plus subdivision offset.
@@ -291,6 +305,19 @@ mod tests {
                 values: vec![0x00D0_0002, 0],
             },
         ]
+    }
+
+    /// 7.55 autoplay BGM scan file `0x1764ed` plays the song's music
+    /// samples at their own time, so the level must hand them out. Before
+    /// #1186 the backing notes stopped here: built, never exposed.
+    #[test]
+    fn backing_onsets_name_the_song_music_at_its_chart_times() {
+        let chart = build_level_chart(100.0, &synthetic_events());
+        let onsets = chart.backing_onsets_ms();
+        assert_eq!(onsets.len(), chart.backing.len());
+        let (ms, sample) = onsets[0];
+        assert_eq!(sample, chart.backing[0].sample_id);
+        assert_eq!(ms, chart.tempo.ms_at_tick(chart.backing[0].tick));
     }
 
     #[test]
