@@ -74,7 +74,32 @@ install_data_pool_refresh_slot() {
     done
 }
 
+# Reap claims whose recorded owner directory is gone (#1195). A worktree
+# removed with `git worktree remove` leaves its claim behind, and four
+# stale claims block every later setup (2026-11-30: three did).
+#
+# Safety: a claim is reaped only when its owner file exists AND names a
+# directory that no longer exists. A claim with no owner file may be a
+# concurrent claimer mid-write, so it is left alone and the caller fails
+# closed.
+install_data_pool_reap_stale_claims() {
+    local slot_number slot_dir claim_dir owner
+    for ((slot_number = 1; slot_number <= POOL_SLOT_COUNT; slot_number++)); do
+        claim_dir="$POOL_ROOT/slot$slot_number/$POOL_CLAIM_DIR"
+        [ -d "$claim_dir" ] || continue
+        [ -f "$claim_dir/$POOL_OWNER_FILE" ] || continue
+        owner=$(cat "$claim_dir/$POOL_OWNER_FILE" 2>/dev/null || true)
+        [ -n "$owner" ] || continue
+        [ -d "$owner" ] && continue
+        rm -f -- "$claim_dir/$POOL_OWNER_FILE"
+        rmdir -- "$claim_dir" 2>/dev/null || continue
+        printf 'install-data-pool: reaped a stale claim on slot%d (owner gone: %s)\n' \
+            "$slot_number" "$owner" >&2
+    done
+}
+
 install_data_pool_claim_slot() {
+    install_data_pool_reap_stale_claims
     local worktree_root="$1"
     local slot_number slot_dir claim_dir
     mkdir -p -- "$POOL_ROOT" || return 1

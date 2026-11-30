@@ -40,6 +40,10 @@ class GateArmTest(unittest.TestCase):
             SCRIPTS_DIR / "check-guard-evidence.sh",
             self.repo / "scripts" / "check-guard-evidence.sh",
         )
+        shutil.copy(
+            SCRIPTS_DIR / "check-shell-patterns.sh",
+            self.repo / "scripts" / "check-shell-patterns.sh",
+        )
         for lib in (SCRIPTS_DIR / "lib").glob("*.sh"):
             shutil.copy(lib, self.repo / "scripts" / "lib" / lib.name)
         guards = self.repo / "crates" / "fixture" / "guards.rs"

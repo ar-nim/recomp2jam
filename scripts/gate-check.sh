@@ -117,6 +117,14 @@ run_guard_evidence() {
     bash "$REPO_ROOT/scripts/check-guard-evidence.sh"
 }
 
+# A `pkill -f` pattern that matches its own command line kills the shell
+# that runs it (docs/agents/agent-habits.md, three incidents in one
+# campaign). Cheap, deterministic, and it belongs before the long suites.
+run_shell_patterns() {
+    step "shell pattern audit"
+    bash "$REPO_ROOT/scripts/check-shell-patterns.sh"
+}
+
 # Skip-budget canaries (retro #870 companion, 2026-11-22): archive-gated
 # canary tests must RUN when install-root is present and SKIP cleanly
 # when it is hidden. A canary that silently skips in the present arm
@@ -238,6 +246,7 @@ case "$arm" in
     quick)
         run_fmt_clippy
         run_guard_evidence
+        run_shell_patterns
         if [ "$per_ticket" -eq 1 ]; then
             run_per_ticket_tests
             exit 0
@@ -256,6 +265,7 @@ case "$arm" in
         run_full_pack_sweep_if_stale
         run_hidden_suite
         run_guard_evidence
+        run_shell_patterns
         run_build
         run_push_verify
         ;;
