@@ -1393,14 +1393,14 @@ pub fn paint_shop_board(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     board: ShopBoard<'_>,
-) {
+) -> usize {
     // Exe `FUN_0049ee90` (file 0x9ee90) always inks the eight
     // ITEMNAME/ITEMWON/ITEMGEM cells from the staged goods vector. The
     // featured-card face adds its own captions through
     // `FUN_0049e8d0` (file 0x9e8d0); it never replaces the row list.
     // Painting one or the other left the entry face with empty slots
     // (#1180/#1181), so both layers always paint.
-    paint_shop_rows(frame, placements, board.goods);
+    let rows_inked = paint_shop_rows(frame, placements, board.goods);
     if board.featured_cards {
         let fonts = crate::staging::staged_shop_price_fonts();
         paint_shop_featured_captions(
@@ -1425,6 +1425,7 @@ pub fn paint_shop_board(
             board.cart_pages,
         );
     }
+    rows_inked
 }
 
 /// Left-anchored `TEXT` cell with the same GDI bearing as the
@@ -1745,7 +1746,11 @@ fn paint_shop_featured_captions(
 
 /// Visible goods into the staged `ITEMNAME`/`ITEMWON` templates
 /// (`None` per missing template: paints nothing).
-fn paint_shop_rows(frame: &mut Frame<'_>, placements: &[ScenePlacement], goods: &[ShopGood]) {
+fn paint_shop_rows(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    goods: &[ShopGood],
+) -> usize {
     for (slot, good) in goods.iter().enumerate().take(SHOP_ITEM_ROWS) {
         let slot_u32 = u32::try_from(slot).unwrap_or(u32::MAX);
         if let Some(rect) = shop_template_rect(placements, SHOP_ITEMNAME_FIRST_CODE + slot_u32) {
@@ -1762,6 +1767,7 @@ fn paint_shop_rows(frame: &mut Frame<'_>, placements: &[ScenePlacement], goods: 
             paint_text_into_rect(frame, rect, &word, CP949_INK);
         }
     }
+    goods.len().min(SHOP_ITEM_ROWS)
 }
 
 /// Numeral cell measured from the exe wallet crop.

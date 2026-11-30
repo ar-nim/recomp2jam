@@ -7,7 +7,9 @@ use o2jam_render::{Frame, Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
 
 use crate::avatar::ScenePlacement;
 use crate::avatar_source::{read_installed_avatar, AvatarSource};
-use crate::screens::side::{SHOP_SET_CARD_CHILD_CODES, SHOP_SET_CARD_PARENT_IDS};
+use crate::screens::side::{
+    SHOP_ITEMNAME_FIRST_CODE, SHOP_SET_CARD_CHILD_CODES, SHOP_SET_CARD_PARENT_IDS,
+};
 use crate::staging::{read_install_archives, stage_state, StageContext, State};
 use crate::{GameLoop, MenuKey, Screen, ScreenGame};
 
@@ -371,5 +373,89 @@ fn itemshop_entry_mybag_plate_matches_the_exe_ink_block() {
         "MY BAG plate",
         mybag_plate_ink(&pixels),
         EXE_MYBAG_PLATE_INK,
+    );
+}
+
+#[test]
+fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
+    // Live caller chain: main.rs::run -> (entry identity) ->
+    // ScreenGame::stage_exe_item_shop_catalog -> ScreenGame::visit_side ->
+    // ScreenGame::mount_staged_side_art -> ScreenGame::paint_at ->
+    // ScreenGame::paint (side == Shop) -> paint_side_scene_selected ->
+    // paint_shop_featured_icons -> paint_shop_board ->
+    // paint_shop_rows (FUN_0049ee90, file 0x9ee90, always inks the
+    // eight ITEMNAME/ITEMWON/ITEMGEM cells) -> paint_shop_featured_captions.
+    // Exe oracle: FUN_0049ee90 (file 0x9ee90) always inks the eight cells
+    // on every face; docs/gameplay.md item shop. Archives absent -> skip.
+    let Some((mut game, _)) = staged_shop_game(stage_featured_catalog) else {
+        println!("SKIP shop_featured_face_inks_rows_on_entry_and_page_turn: install-root absent");
+        return;
+    };
+    assert!(game.shop_entry_catalog(), "entry catalogue must be staged");
+    let entry_goods = game.shop_visible_goods();
+    assert_eq!(entry_goods.len(), 8, "entry face shows eight goods");
+
+    let _pixels = painted_pixels(&mut game);
+    assert_eq!(
+        game.shop_rows_painted_count(),
+        8,
+        "row pass must ink all eight goods slots on the featured entry face"
+    );
+
+    // Plain (non-featured) face: row pass is the only name-cell ink.
+    let Some((mut plain, _)) = staged_shop_game(stage_raw_catalog) else {
+        println!("SKIP shop_featured_face_inks_rows_on_entry_and_page_turn: install-root absent");
+        return;
+    };
+    assert!(
+        !plain.shop_entry_catalog(),
+        "raw face is the plain (non-featured) face"
+    );
+    let name_rect = plain
+        .staged_side_placements()
+        .iter()
+        .find(|placed| placed.code == SHOP_ITEMNAME_FIRST_CODE)
+        .map(|placed| placed.rect)
+        .expect("plain face stages an ITEMNAME rect");
+    let plain_pixels = painted_pixels(&mut plain);
+    assert_eq!(
+        plain.shop_rows_painted_count(),
+        8,
+        "row pass inks eight slots on plain face"
+    );
+    // Pixel consequence: the first name cell carries ink from the row pass.
+    let rect = name_rect;
+    let width = usize::try_from(NATIVE_WIDTH).expect("native width");
+    let (left, top, right, bottom) = clipped_bounds(rect, width, plain_pixels.len() / width);
+    let mut distinct = std::collections::HashSet::new();
+    for row in top..bottom {
+        for col in left..right {
+            distinct.insert(plain_pixels[row * width + col]);
+        }
+    }
+    assert!(
+        distinct.len() > 1,
+        "plain-face name cell must carry row-pass ink (distinct pixels {})",
+        distinct.len()
+    );
+
+    // Turn the page on the SAME featured face.
+    let before_goods = game.shop_visible_goods();
+    game.click_shop(753, 379);
+    assert_eq!(game.shop_page(), 1, "page must advance on featured face");
+    let after_goods = game.shop_visible_goods();
+    assert_ne!(
+        before_goods, after_goods,
+        "visible goods must change on page turn"
+    );
+    let _ = painted_pixels(&mut game);
+    assert_eq!(
+        game.shop_rows_painted_count(),
+        8,
+        "row pass must ink eight slots again on the featured face after page turn"
+    );
+    assert!(
+        game.shop_entry_catalog(),
+        "face stays featured after page turn"
     );
 }

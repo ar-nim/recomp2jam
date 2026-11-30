@@ -1403,6 +1403,10 @@ pub struct ScreenGame {
     /// cluster 3): every `shop_*` word lives here; the hash fold
     /// reads it for the four hashed words.
     shop: ShopState,
+    /// Paint-observable seam: how many item-name rows the most recent
+    /// shop paint inked. Reporting only; never a draw input. A fresh
+    /// paint overwrites it, so there is nothing to clear.
+    shop_rows_painted: usize,
     /// Live wallet words behind the shop gem cell and the MyRoom
     /// money captions (5028/5001/5003/5011/2001 folds; `--` until
     /// data). One source: every readout and post-purchase refresh
@@ -1844,6 +1848,7 @@ impl ScreenGame {
             tutorial_page: 0,
             lanking: LankingState::default(),
             shop: ShopState::default(),
+            shop_rows_painted: 0,
             wallet: WalletState::default(),
             shop_avatar: None,
             shop_item_portraits: Arc::new(HashMap::new()),
@@ -8641,6 +8646,14 @@ impl ScreenGame {
         self.shop.is_entry_catalog()
     }
 
+    /// Paint-observable seam: how many item-name rows the most recent
+    /// shop paint inked. Reporting only; never a draw input. A fresh
+    /// paint overwrites it.
+    #[must_use]
+    pub fn shop_rows_painted_count(&self) -> usize {
+        self.shop_rows_painted
+    }
+
     /// Whether one ext-menu filter or group control paints now.
     #[must_use]
     pub fn shop_extmenu_control_visible(&self, code: u32) -> bool {
@@ -10357,7 +10370,7 @@ impl ScreenGame {
                 );
             }
             let panel = self.shop_panel();
-            paint_shop_board(
+            let rows_inked = paint_shop_board(
                 frame,
                 &self.side_placements,
                 ShopBoard {
@@ -10371,6 +10384,7 @@ impl ScreenGame {
                     cart_pages: self.shop_cart_pages(),
                 },
             );
+            self.shop_rows_painted = rows_inked;
             paint_shop_preview(frame, &self.side_placements, self.shop_preview().as_ref());
             paint_shop_notice_text(frame, &self.side_placements, self.shop.notice_text());
             paint_shop_identity_captions(
