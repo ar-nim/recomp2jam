@@ -376,6 +376,13 @@ fn itemshop_entry_mybag_plate_matches_the_exe_ink_block() {
     );
 }
 
+/// The featured Item Shop face inks the eight goods rows on entry and
+/// again after a page turn. The exe always inks the row list
+/// (`FUN_0049ee90`, file `0x9ee90`) and its featured captions
+/// (`FUN_0049e8d0`, file `0x9e8d0`) add to it rather than replace it
+/// (#1180/#1181); the row pass reports how many slots it inked, so a
+/// face that skips the rows reads 0 here while captions and icons
+/// still change pixels in the same cells.
 #[test]
 fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
     // Live caller chain: main.rs::run -> (entry identity) ->
