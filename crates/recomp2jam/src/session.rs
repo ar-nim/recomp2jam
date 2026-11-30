@@ -14906,6 +14906,93 @@ pub(super) mod session_tests {
         );
     }
 
+    /// Live chain: `main.rs::run_play` -> `setup_online` ->
+    /// `assemble_online_session` -> `OnlineSession::stage_pending_song_selection`
+    /// -> `OnlineSession::fetch_and_stage_chart` ->
+    /// `OnlineSession::stage_chart_bytes` -> `ScreenGame::load_backing`
+    /// -> `LivePlay` chart -> `run_windowed_session` ->
+    /// `Shell::paint_backbuffer` -> `OnlineSession::paint` ->
+    /// `ScreenGame::paint` -> `ScreenGame::paint_playing` ->
+    /// `ScreenGame::now_ms` (wall clock per
+    /// `docs/adr/0011-wall-clock-playing-song-time.md`) ->
+    /// `ScreenGame::strike_at` -> `LivePlay::strike_lane` (judge).
+    /// Skips cleanly when install-root is absent (CI has no game data).
+    #[test]
+    fn live_chain_scripted_press_scores_on_wall_clock() {
+        let chart_path = o2jam_file::data_root::install_root().join("O2Jam/Music/o2ma757.ojn");
+        let Ok(chart_bytes) = std::fs::read(&chart_path) else {
+            println!(
+                "SKIP live_chain_scripted_press_scores_on_wall_clock: missing installed chart"
+            );
+            return;
+        };
+        let prepared0 = crate::loading::prepare_chart(&chart_bytes, 2).expect("chart prepares");
+        let events = o2jam_file::parse_ojn_level_events(&chart_bytes, 2).expect("events");
+        let level_chart = o2jam_game::build_level_chart(prepared0.bpm, &events);
+        let mut onsets = level_chart.hit_onsets_ms();
+        assert!(!onsets.is_empty(), "installed chart has notes");
+        let (lane, note_ms, _sample) = onsets.remove(0);
+
+        let (mut session, server) = waiting_session(|mut stream| {
+            assert_quiet(&mut stream);
+        });
+        session.game_mut().with_audio(
+            Box::new(o2jam_audio::NullBackend::new()),
+            std::collections::HashMap::new(),
+        );
+        let prepared = session
+            .stage_chart_bytes(&chart_bytes, 2)
+            .expect("installed Hard chart stages");
+        assert_eq!(prepared.song_id, 757, "the real installed song");
+        session.menu_key(MenuKey::Confirm, true);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        server.join().unwrap();
+
+        // Wall-rate: two paints separated by real elapsed time track
+        // that time on the Playing clock, with no audio device.
+        let mut buf = vec![0u32; 800 * 600];
+        session.game_mut().paint(&mut o2jam_render::Frame {
+            buf: &mut buf,
+            w: 800,
+            h: 600,
+        });
+        let p0 = session.game_mut().song_position_ms();
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        let mut buf = vec![0u32; 800 * 600];
+        session.game_mut().paint(&mut o2jam_render::Frame {
+            buf: &mut buf,
+            w: 800,
+            h: 600,
+        });
+        let p1 = session.game_mut().song_position_ms();
+        let delta = p1.saturating_sub(p0);
+        assert!(
+            (35..=45).contains(&delta),
+            "wall clock did not track elapsed time: {p0} -> {p1} (delta {delta})"
+        );
+
+        // Strike exactly at the chart note's time; the judge records
+        // a hit, not a miss, and score rises above zero.
+        let score_before = session.game.live_play().score().points;
+        let misses_before = session.game.live_play().score().counts[3];
+        session.game_mut().strike_at(lane as usize, note_ms);
+        let score_after = session.game.live_play().score().points;
+        let counts = session.game.live_play().score().counts;
+        assert!(
+            score_after > score_before,
+            "press at chart time did not score: {score_before} -> {score_after}"
+        );
+        assert_eq!(counts[3], misses_before, "judged as a miss");
+        assert!(
+            counts[0] + counts[1] + counts[2] > 0,
+            "no hit recorded: {counts:?}"
+        );
+    }
+
     #[test]
     fn stage_chart_bytes_gates_and_loads_highway() {
         let (mut session, server) = catalog_session(|mut stream| {

@@ -2425,6 +2425,14 @@ impl ScreenGame {
         self.pump_sounds();
     }
 
+    /// Song position in ms on the Playing clock (wall-derived per
+    /// ADR-0011); exposed for live-chain guards that cannot read the
+    /// private `now_ms` seam. Menus return the audio position.
+    #[must_use]
+    pub fn song_position_ms(&mut self) -> u64 {
+        self.now_ms()
+    }
+
     /// Release a lane (key-up) at an explicit song clock, judging
     /// the armed hold tail through the verified release path.
     /// Tests use this; live key-ups are not yet routed (lane_key
