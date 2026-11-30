@@ -17,16 +17,16 @@ Issues and specs for this repo live as GitHub issues in `ar-nim/recomp2jam`
 
 ## Close
 
-Write the close comment to a file, then run three separate commands:
+Write the close comment to a file, then run one command:
 
-1. `scripts/issue-comment-gated.sh <number> <file> --close`
-   Run it as its own command and read its exit. A non-zero exit means
-   nothing was posted: fix the comment, then run the command again.
-2. `gh issue close <number> --reason completed`
-   Run it as its own command only after step 1 exits 0.
-3. `gh issue view <number> --json state,stateReason,comments`
-   Read the issue back. Confirm the `state` is `CLOSED` and the close
-   comment is the last comment.
+    scripts/issue-close.sh <number> <file>
+
+It posts through `scripts/issue-comment-gated.sh <number> <file> --close`
+and stops on a gate failure, leaving the issue OPEN and nothing posted.
+It then asserts the posted comment is the last one, closes with
+`gh issue close <number> --reason completed`, and reads `state` and
+`stateReason` back. A read-back other than `CLOSED` is a loud failure.
+Keep the read-back requirement; do not close an issue by another path.
 
 ### Accepted guard entries
 
