@@ -28,6 +28,7 @@ Pick one branch:
   Archives resolve from the build dir, so without them the client silently
   paints fallbacks (guard: `scripts/verify-shots.sh`).
 - Rig procedure → `docs/rig-runbook.md` (single home for rig lore).
+- Agent habits (hex, pkill, truncation, slot release) → `docs/agents/agent-habits.md`.
 - Implementing → invoke `/skill:clean-code` and hold its 10/10:
   intent-revealing names, small functions, scenario-named tests.
 - Reviewing a change → `CODING_STANDARDS.md` § Reviewer judgement calls: the four rules and the check for each.

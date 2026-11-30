@@ -1,0 +1,56 @@
+# Agent habits
+
+Four traps cost real work in one campaign (2026-11-30). Each is cheap to
+avoid once named. They live here rather than in `AGENTS.md` because that
+file carries pointers, not lore.
+
+## Cite a function by `0x` offset, never `FUN_`
+
+The cited-hash gate reads any 7-to-40 character hex run as a commit. A
+function name like `FUN_004441f0` therefore fails the gate as a stale
+commit, and so does a captured wire body written as hex.
+
+Write the offset instead: "the function at `0x4441f0`, file `0x441f0`".
+Describe a body in words: "an eight-byte body of zeros". A real commit sha
+is still the way to cite a commit.
+
+Incident: four gate refusals in one night, each costing a rewrite and a
+re-run.
+
+## Never write `pkill -f` with a literal pattern
+
+`pgrep -f` and `pkill -f` match the whole command line, and the shell
+running the command has that pattern in its own command line.
+
+Use the repo's stop commands (`scripts/rig-run.sh stop`), a pid file, or
+a bracket class that cannot match itself: `pkill -f 'Xvfb :19[2]'`.
+`scripts/check-shell-patterns.sh` fails the quick gate arm on the literal
+form.
+
+Incident: `pkill -f 'Xvfb :192'` killed the invoking shell mid-write
+three times, once destroying a ledger entry.
+
+## Never truncate a search whose completeness you rely on
+
+`grep ... | head -8` answers "what are the first eight", not "what are
+all". An absence claim from a truncated list is a false fact.
+
+Print the count, or drop the pipe. When the output is large, filter by
+what you are proving rather than by line count.
+
+Incident: a truncated list hid two production call sites and produced
+"the live session never loads a chart" — a false root cause that nearly
+reached a delegated brief.
+
+## Release a data slot with `scripts/worktree-release.sh`
+
+Run it from inside the worktree. `install_data_pool_unlink_worktree` only
+removes symlinks; it does not release the claim, so the slot stays
+claimed by a directory that no longer exists and the next setup refuses
+at four.
+
+If a claim is already stale, delete the claim only after checking the
+recorded owner directory is gone.
+
+Incident: three stale claims blocked a setup, and the worktree it was
+preparing had no `install-root` at all.

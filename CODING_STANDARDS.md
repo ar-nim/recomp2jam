@@ -84,3 +84,17 @@ No check makes these calls; each names the question a reviewer asks.
 - **Attack-script output** (#1164 finding 7): an attack script prints the
   paths it found outside the allowed root. A count of 1 reported the allowed
   root's own mtime.
+- **Whole behaviour or the visible part** (#1184): ask whether the fix
+  rebuilds the whole behaviour or only the part that showed. The RETRY fix
+  refilled the life bar and left the points, combo and judged counts of the
+  finished chart in place; its guard was red-proven and still too small.
+  When a state carries siblings, the guard asserts the siblings too.
+- **Same scenario** (#1186): a parity verdict needs both captures in the
+  same state, badges included. A two-member studio frame against a solo
+  rooftop frame yields a number and no verdict; the lane that refused that
+  claim was right. Ask what differed before believing a delta.
+- **One rule or a copy** (#1186): when a fix repeats a mechanism that
+  already exists for a sibling — an offset, a cancellation, a window — ask
+  whether it should become one shared rule. The JAM shell blitted
+  off-screen because its anchor cancellation was the third copy of a
+  subtraction and the copy was missed.

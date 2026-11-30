@@ -460,6 +460,15 @@ entries come from that dispatch table, not from the handler bodies.
 - **VA / file offset**: `0x55f630` / `0x15f630`.
 - **Behavior**: Reads a 32-bit result word and clears the user-list/seat state first. Result 0 validates room music and state, sets the local ready flag, switches the UI state to 10 and recounts unready seats. Results 1–4 post four refusal captions through a dialog control; a state mismatch posts a fifth caption.
 - **Reached from**: Wire handler: opcode 0xfab (4011) in dispatcher 0x558080. Caption bytes at 0x64db58, 0x64db44, 0x64db18, 0x64daec and 0x64dac0.
+
+- **The five refusals** (meanings read from the caption strings; no
+  original bytes quoted): result 1 at `0x64db58` — someone has not
+  pressed ready; result 2 at `0x64db44` — the teams do not match;
+  result 3 at `0x64db18` — in VS mode you cannot play alone; result 4 at
+  `0x64daec` — the server did not supply the information the start needs;
+  result 5 at `0x64dac0` — the game stops on a game-settings error.
+  Read these before treating a refusal as a player-state problem: 4 is
+  the server's own answer, not a readiness or a solo-mode rule (#1183).
 - **Player-visible reach**: Player-visible: START either enters Playing or shows one of the exe's refusal dialogs.
 - **Our client**: `o2jam-net::message::StartGameAnswer` decodes the result word from both the 4-byte error and 8-byte seeded success bodies; `OnlineSession::apply_start_game_answer` (`crates/recomp2jam/src/session.rs:4390`) posts the pinned captions or arms Loading. Body width pinned by the live A/B in `docs/music-availability.md` §4b (#1183); the stale OPEN row there is superseded.
 - **Evidence**: analysis ev 5b27.4ae7.5d53.de37.7e24.d69d.1449.e058.83b5.2bdd.fbe1.95dd.e3dd.6081.121c.f25b; dossier ev c5c0.d170.0305.a024.4a02.d1c1.45db.ae90.8299.1878.f139.3b5f.c7f8.d33b.712b.4187; incoming xrefs ev bd72.48a3.2405.921a.fd1e.edda.c9a5.163e.de07.4d91.b958.4b6d.f34f.b133.d244.f171 (direct call sites: 0x558080); caller facet ev d84d.9890.33fd.e91f.c108.e3a2.ab22.e4b3.039c.6611.ab2a.e7e1.aa8d.0d3f.d2c5.4bf6; names facet ev d3bd.5fbc.f92e.d454.cf40.d7b8.ab7f.33be.052b.72f5.2af5.b2a0.375f.dbfa.dfdc.8fac; file-offset mapping ev 1eed.271f.1cb3.e6e1.8a5e.3e9f.2934.03ad.7a41.6c0a.c20e.a276.8da3.c3f3.6271.c9a7.
