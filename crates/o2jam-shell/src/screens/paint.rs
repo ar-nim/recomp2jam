@@ -1381,6 +1381,14 @@ pub struct ShopBoard<'a> {
     pub cart_pages: usize,
 }
 
+/// Paint-observable seam: the number of item-name rows
+/// `paint_shop_rows` inked on the most recent shop paint. This is
+/// reporting only — it never feeds a draw decision. Cleared by the
+/// caller (see `ScreenGame::clear_shop_rows_painted`) before a paint
+/// when a test wants a per-paint count.
+pub static SHOP_ROWS_PAINTED: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 /// Item-shop board overlay over the staged side art: the visible
 /// goods' names and cash prices into the staged `ITEMNAME`/`ITEMWON`
 /// TEXT rects (the exe's observed gem zero inks the staged child
@@ -1746,6 +1754,10 @@ fn paint_shop_featured_captions(
 /// Visible goods into the staged `ITEMNAME`/`ITEMWON` templates
 /// (`None` per missing template: paints nothing).
 fn paint_shop_rows(frame: &mut Frame<'_>, placements: &[ScenePlacement], goods: &[ShopGood]) {
+    SHOP_ROWS_PAINTED.store(
+        goods.len().min(SHOP_ITEM_ROWS),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     for (slot, good) in goods.iter().enumerate().take(SHOP_ITEM_ROWS) {
         let slot_u32 = u32::try_from(slot).unwrap_or(u32::MAX);
         if let Some(rect) = shop_template_rect(placements, SHOP_ITEMNAME_FIRST_CODE + slot_u32) {

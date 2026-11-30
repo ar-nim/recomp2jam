@@ -8641,6 +8641,20 @@ impl ScreenGame {
         self.shop.is_entry_catalog()
     }
 
+    /// Paint-observable seam: how many item-name rows
+    /// `paint_shop_rows` inked on the most recent shop paint. Reporting
+    /// only; never a draw input. See `crate::screens::paint::SHOP_ROWS_PAINTED`.
+    #[must_use]
+    pub fn shop_rows_painted_count(&self) -> usize {
+        crate::screens::paint::SHOP_ROWS_PAINTED.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Reset the shop-row paint seam before a paint so a single paint's
+    /// count is observable.
+    pub fn clear_shop_rows_painted(&mut self) {
+        crate::screens::paint::SHOP_ROWS_PAINTED.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Whether one ext-menu filter or group control paints now.
     #[must_use]
     pub fn shop_extmenu_control_visible(&self, code: u32) -> bool {
