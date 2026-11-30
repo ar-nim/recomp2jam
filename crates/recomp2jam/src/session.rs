@@ -145,11 +145,11 @@ use o2jam_file::{InstalledMusic, OjnListEntry, OJN_LEVEL_COUNT};
 use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams};
 use o2jam_net::gift::{GiftClaimReply, GiftType};
 use o2jam_net::message::{
-    ExitWaitingAnswer, FreeMusicStatusAnswer, KeyModeDescriptorChanged, MemberStateChanged,
-    MusicLoaded, RoomClosedNotice, RoomDescriptorChanged, RoomDisappearedNotice,
-    RoomParameterChanged, RoomSkillChanged, RoomStateChanged, RoomUserCountChanged, RoomUserList,
-    SetRoomMusicEcho, StartGameAnswer, SyncMemberMusicList, WaitingMemberRows, WaitingSkillChanged,
-    WaitingSkillExChanged, WaitingValueMemberEvent,
+    ExitPlayingAnswer, ExitWaitingAnswer, FreeMusicStatusAnswer, KeyModeDescriptorChanged,
+    MemberStateChanged, MusicLoaded, RoomClosedNotice, RoomDescriptorChanged,
+    RoomDisappearedNotice, RoomParameterChanged, RoomSkillChanged, RoomStateChanged,
+    RoomUserCountChanged, RoomUserList, SetRoomMusicEcho, StartGameAnswer, SyncMemberMusicList,
+    WaitingMemberRows, WaitingSkillChanged, WaitingSkillExChanged, WaitingValueMemberEvent,
 };
 use o2jam_net::play::{
     GameRankUpdate, MusicListAnswer, RoomArenaEcho, ScoreCompleted, ScoreSubmission,
@@ -2785,10 +2785,11 @@ impl OnlineSession {
     /// state id 3). No other Result frame may move the screen. The
     /// earlier 4021 from the tally triple never arms this latch.
     fn apply_result_back_answer(&mut self, frame: &Frame) {
-        let Some(member_id) = frame.payload.first().copied() else {
-            tracing::debug!(id = frame.id, "dropping seat-less leave answer");
+        let Ok(answer) = ExitPlayingAnswer::decode_body(&frame.payload) else {
+            tracing::debug!(id = frame.id, "dropping undecodable leave answer");
             return;
         };
+        let member_id = answer.member_id;
         let local_seat = self.joined_room.as_ref().map(|room| room.member_id);
         if !self.result_back_answer_expected
             || self.game.screen() != Screen::Result

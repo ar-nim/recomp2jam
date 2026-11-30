@@ -1267,6 +1267,48 @@ impl WireMessage for StartGameAnswer {
     }
 }
 
+/// ExitPlayingAnswer 4022: the server's answer to a client `ExitPlaying`
+/// 4021. The handler at `0x560160` reads the first byte as the leaving
+/// seat; only the local seat's answer installs Waiting (state id 5).
+/// The remaining twelve bytes carry no exe-evidenced field in the
+/// captured 13-byte body, so they stay opaque (OPEN: capture a live tap
+/// and RE the handler's reads beyond the seat byte to name them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExitPlayingAnswer {
+    /// Leaving seat index, 0..8.
+    pub member_id: u8,
+    /// Opaque tail (12 bytes) with no exe evidence yet.
+    pub tail: [u8; 12],
+}
+
+impl WireMessage for ExitPlayingAnswer {
+    const COMMAND: u16 = 4022;
+
+    fn encode_body(&self) -> Vec<u8> {
+        let mut body = Vec::with_capacity(13);
+        body.push(self.member_id);
+        body.extend_from_slice(&self.tail);
+        body
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        let mut reader = Reader::new(body);
+        let member_id = reader.read_u8()?;
+        if member_id >= 8 {
+            return Err(Error::InvalidField {
+                field: "member_id",
+                reason: "seat index is not below eight",
+            });
+        }
+        let mut tail = [0u8; 12];
+        for slot in tail.iter_mut() {
+            *slot = reader.read_u8()?;
+        }
+        reader.finish()?;
+        Ok(Self { member_id, tail })
+    }
+}
+
 /// One opcode-only Waiting notice: 3010 (`0x55e2f0`) and 3014
 /// (`0x55f210`). Both handlers read no field before posting a caption.
 macro_rules! notice_event {
