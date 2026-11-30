@@ -203,9 +203,9 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
             )?);
             game.set_tutorial_wall_elapsed(std::time::Duration::ZERO);
         }
-        if has_native_companion(side) {
-            shots.push(shoot_side_native(&mut game, side)?);
-        }
+        // Every side screen now carries a native companion (see the
+        // side-shot decision note below); shoot it unconditionally.
+        shots.push(shoot_side_native(&mut game, side)?);
         assert!(game.leave_side(), "{side:?} -> Waiting");
     }
     stage_select_music_scene(&mut game);
@@ -414,14 +414,13 @@ pub(crate) fn stage_side_art(game: &mut ScreenGame, side: SideScreen) -> bool {
     true
 }
 
-/// Every side screen now carries a full-native companion for
-/// pixel-exact reference comparison. The #207 restriction (item shop,
-/// music shop, MyRoom only) is lifted by this ticket (#native-coverage):
-/// side_native_shot_name already named all seven sides, so the cap was
-/// the predicate, not the naming.
-fn has_native_companion(_side: SideScreen) -> bool {
-    true
-}
+/// Side screens all carry a full-native companion for pixel-exact
+/// reference comparison. The earlier #207 restriction (item shop, music
+/// shop, MyRoom only) came from the instrument gap recorded in #1202
+/// (our shots not matching exe scenarios) and the gate introduced in
+/// #1187; side_native_shot_name already named all seven sides, so the
+/// cap was the predicate, not the naming. The decision lives here; the
+/// branch that consulted it is gone.
 
 /// Native file stem for one side screen (`shop-native`, …).
 fn side_native_shot_name(side: SideScreen) -> &'static str {
@@ -2232,13 +2231,7 @@ mod tests {
         ]
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
-        .flat_map(|side| {
-            if has_native_companion(side) {
-                vec![side_shot_name(side), side_native_shot_name(side)]
-            } else {
-                vec![side_shot_name(side)]
-            }
-        })
+        .flat_map(|side| vec![side_shot_name(side), side_native_shot_name(side)])
         .collect();
         // Boot order (S0.3): the bare board shoots before the dialog
         // opens over it.
@@ -2254,8 +2247,10 @@ mod tests {
             "waiting",
             "waiting-guest",
         ];
-        // tutorial-native is shot after tutorial-mid (see walk), so
-        // drop it from its side_names slot and re-add it there.
+        // tutorial-native must be shot after tutorial-mid, because the
+        // mid-lesson frame winds the visit clock to 48.5 s between the
+        // two captures; the other sides have no such intervening shot.
+        // Reorder it here rather than special-casing the walk.
         let side_names: Vec<&str> = side_names
             .into_iter()
             .filter(|name| *name != "tutorial-native")
