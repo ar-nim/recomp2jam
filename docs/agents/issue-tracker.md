@@ -28,6 +28,31 @@ Write the close comment to a file, then run three separate commands:
    Read the issue back. Confirm the `state` is `CLOSED` and the close
    comment is the last comment.
 
+### Accepted guard entries
+
+One entry per line inside `## Guards`. These four are the whole
+vocabulary; anything else is a refusal.
+
+- `` `test_name` `` — tier 0 seam: <why the seam settles this>. Use the
+  **bare** test function name, no module path, and the word `seam` only
+  with tier 0.
+- `` `test_name` `` — tier 2 live chain: `main.rs::run_play` -> ... ->
+  the symbol under test. Tier 2 and tier 3 both need a `main.rs::` entry
+  token and the words `live chain`.
+- `` `test_name` `` — tier 3 live chain: `main.rs::run_play` -> ... when
+  the guard walks the real path from boot.
+- `(none -- docs: <reason>)` or `(none -- presentational: <reason>)` —
+  a deliverable with no Rust behaviour. `docs` is the accepted word for
+  scripts as well.
+
+Never inside `## Guards`: a backticked phrase that is not a test name
+(the parser reads it as a guard), a module path, or prose between
+entries. Put prose in `## Proof` or `## Limits`.
+
+The gate also refuses a hex run of 7 to 40 characters, because it reads
+one as a cited commit; cite a function as `0x4441f0` and describe a wire
+body in words (`docs/agents/agent-habits.md`).
+
 The gate parses the close comment in this shape: `## State: <Name>` appears
 before `## Guards`; one guard per line is a backticked name, a dash, and
 `tier N` with either a live chain or `seam: <reason>`, never both; the next

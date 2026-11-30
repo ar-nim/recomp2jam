@@ -543,6 +543,9 @@ for state in "${!state_total[@]}"; do
     fi
 done
 
+if [ "$close_failures" -ne 0 ]; then
+    printf 'check-guard-evidence: accepted close shapes are in docs/agents/issue-tracker.md#accepted-guard-entries\n' >&2
+fi
 printf 'check-guard-evidence close-gate: %d guard(s) checked, %d failure(s)\n' \
     "$guards_checked" "$close_failures"
 [ "$close_failures" -eq 0 ]

@@ -201,6 +201,8 @@ fn assert_no_web_host_on_native_scene(game: &ScreenGame, scene: &str) {
     );
 }
 
+// OPEN: the non-web surface isolation is our own rule, not a 7.55 pin.
+// next evidence step: #750 keeps the non-web surfaces attached to their native paint; #916 tracks the inert-guard policy.
 #[test]
 fn web_spec_leaves_non_web_channel_and_itemshop_surfaces_unchanged() {
     // Live caller chain: main.rs::run_play -> ScreenGame::paint -> paint_at

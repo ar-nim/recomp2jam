@@ -12333,6 +12333,8 @@ mod paint_tests {
         assert_eq!(lit_origins, vec![(738, 197), (738, 237)]);
     }
 
+    // OPEN: the retired centred formula is kept as a regression guard, not an exe pin.
+    // next evidence step: #1177 pins the live dot slots that replaced it; #916 tracks the inert-guard policy.
     #[test]
     // RETIRED centred placeholder formula, kept as a regression guard.
     // The exe-grounded replacement is LOADING_GATE_DOT_SLOTS.

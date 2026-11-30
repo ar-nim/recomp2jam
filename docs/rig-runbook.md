@@ -191,6 +191,33 @@ client PID 691435 (plasma-shutdown)`), not systemd-oomd or slice
 pressure; the session sent SIGTERM to its background jobs. An OOM event
 would have a `systemd-oomd` kill line, which the journal lacks.
 
+### Reading Memoryer's server log (#1188)
+
+The server's own log is the oracle when the client and the server
+disagree, and it settled two refusals in one night (#1183, #1185).
+
+- Path: `~/memoryer-local/server.log`. It is not rotated per run, so it
+  grows, and it holds today's session after yesterday's.
+- `grep` says "binary file matches": the lines carry ANSI colour codes and
+  the file is interleaved with binary bytes. A literal search for
+  ``0FAA ---`` therefore finds nothing.
+- What works: strip `\x1b\[[0-9;]*m`, collapse runs of spaces, then match
+  the opcode id on raw bytes. On this host, a tiny Python pass over the
+  bytes is faster than fighting `grep -a`.
+
+Shapes worth knowing:
+
+| line | means |
+|---|---|
+| `0FAA ... Start game: [id]` | a C2S 4010 START for room `id`, logged before any answer |
+| `0FA0 ... Update room [id] music settings: [DIFF / Xspeed / name]` | the room song the server accepted |
+| `0FB9`, `0FBE` | 4025 music state, 4030 music list |
+| `Session with [addr] has been stopped` | the client left or died |
+
+A handler line with no warning beside it means the server accepted the
+request. When the client reports a refusal against such a line, suspect
+our decoder before the server's decision.
+
 ### Client identity and duplicate sessions (#726)
 
 Memoryer does **not** deduplicate on the 7.55 client id. It matches the

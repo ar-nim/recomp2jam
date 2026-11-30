@@ -687,6 +687,7 @@ fn live_waiting_removal_cause_captures_different_notice_pixels() {
 ///   -> load_select_music_scene -> paint_select_music_text
 ///   -> select_rows -> select_music_rows_owned_by.
 /// Archives absent -> skip cleanly (CI has no game data).
+// Evidence: REA ev_212e3f02 (local OJNList row source) and ev_98d2cb23 (chart-bit stamp), cited in the body.
 #[test]
 fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() {
     if !archives_present() {

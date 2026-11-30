@@ -278,6 +278,8 @@ mod tests {
         );
     }
 
+    // OPEN: the fallback root's no-checkout case is our own rule, not 7.55 behaviour.
+    // next evidence step: #1174 keeps the runtime resolution pinned; #916 tracks the inert-guard policy.
     #[test]
     fn a_directory_outside_a_checkout_has_no_root() {
         let dir = std::env::temp_dir().join(format!("o2jam-no-checkout-{}", std::process::id()));

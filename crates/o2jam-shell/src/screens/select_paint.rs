@@ -640,6 +640,7 @@ mod tests {
             .collect()
     }
 
+    // Evidence: REA ev_212e3f02 (local OJNList row source) and ev_98d2cb23 (chart-bit stamp), cited in the body.
     #[test]
     fn boot_to_waiting_paints_titles_and_three_chart_letters_with_no_owned_song() {
         // Live caller chain: main.rs::run_play -> Shell::run ->

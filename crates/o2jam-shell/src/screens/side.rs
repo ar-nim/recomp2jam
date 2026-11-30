@@ -9472,6 +9472,7 @@ mod side_tests {
         assert!(select_music_rows(&[], SelectMusicFilter::ALL).is_empty());
     }
 
+    // Evidence: REA ev_212e3f02 (local OJNList row source) and ev_98d2cb23 (chart-bit stamp), cited in the body.
     #[test]
     fn no_owned_song_words_leave_the_local_catalog_rows_visible() {
         // Live chain: main.rs::run_play -> stage_session_catalog ->

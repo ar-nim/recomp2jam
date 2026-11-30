@@ -11259,6 +11259,7 @@ pub(super) mod session_tests {
     /// `Screen::Loading` -> `advance_loading_gate_at` -> `Screen::Playing`.
     /// The all-miss first song empties the life bar; the restarted
     /// chart must get a fresh one before its first Playing paint.
+    // Evidence: 7.55 life initialisation at file 0x4dae7c; the retry capture is named in the body.
     #[test]
     fn result_retry_restarts_with_a_full_life_bar_and_stays_in_playing() {
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
