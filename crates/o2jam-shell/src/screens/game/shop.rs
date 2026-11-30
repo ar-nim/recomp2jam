@@ -7,14 +7,22 @@ use super::super::side::{
     CheckoutGate, CheckoutMode, CheckoutNotice, ShopAction, ShopBagNotice, ShopChromeNotice,
     ShopGender, ShopGood, ShopMessengerNotice, ShopMessengerState, ShopPanel, ShopRefresh,
     ShopRefreshContext, TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_BAG_CELLS,
-    SHOP_CART_ROWS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS,
-    SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
+    SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS,
+    SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
     SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX, SHOP_LUCKYBAG_SUBMENU_CODE,
     SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS, SHOP_PLANET_LAST_INDEX,
     SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
 };
 use o2jam_net::{CharacterInfo, EQUIPMENT_SLOTS};
 use std::collections::HashMap;
+
+/// Item category byte selected by each of the five shop tabs.
+/// Exe `DAT_00648530` (VA `0x648530`, file `0x248530`) holds six
+/// category words per tab; a category press resets the submenu word to
+/// zero, so the first column is the category selected by the tab press
+/// (`FUN_00498bc0`, file `0x498bc0`, `ev_1240440e…`). The same table is
+/// read by `FUN_0049ead0` (file `0x9ead0`) to rebuild the goods vector.
+const SHOP_TAB_CATEGORY_BYTES: [u8; SHOP_CATEGORY_BUTTONS] = [0x1d, 0x13, 0x0b, 0x06, 0x10];
 
 /// Equipped block the ITEMBACK arm restores. The exe takes `0x2190`
 /// bytes from global `0x77cd00` and writes them over the local copy at
@@ -56,9 +64,16 @@ pub(crate) struct ShopState {
     /// Lower-left panel face (`MY BAG` on entry, `SHOPPING BAG`
     /// after a row pick; audit D4).
     pub(crate) panel: ShopPanel,
-    /// Item-shop goods (`Itemdata_Korea.dat` order, owned copies;
-    /// see [`Self::set_shop_catalog`]).
+    /// Item-shop goods on the active tab (owned copies; see
+    /// [`Self::set_catalog`] and [`Self::stage_exe_catalog`]).
     pub(crate) shop_goods: Vec<ShopGood>,
+    /// Unfiltered catalog a tab press filters from. The exe keeps the
+    /// item buckets in the state object and rebuilds the eight goods
+    /// from the pressed category (`FUN_0049ead0`, file `0x9ead0`).
+    catalog_goods: Vec<ShopGood>,
+    /// Parsed category byte per item id (`item_type & 0xff`, the
+    /// parsed form of the exe goods entry `+4`).
+    item_categories: HashMap<u32, u8>,
     /// True after the state-3 new-arrivals landing, whose four
     /// featured goods mount the set-item card face instead of the
     /// eight raw `ITEMNAME` rows (ticket #877).
@@ -114,8 +129,10 @@ pub(crate) struct ShopState {
     /// Last refresher call from a gender press (test affordance).
     last_gender_refresh: Option<ShopRefresh>,
     /// Selected category tab (`None` on entry). The FASHION press
-    /// frame `d4074ce7…` moves only the tab highlight; no wire frame
-    /// and no catalogue filter rule is pinned yet.
+    /// frame `d4074ce7…` moves the highlight and emits no wire frame;
+    /// the earlier "highlight only" reading omitted the exe's local
+    /// goods rebuild (`FUN_00498bc0`, file `0x498bc0`), which now
+    /// filters [`Self::catalog_goods`] (ticket #1181).
     pub(crate) shop_category: Option<usize>,
     /// Ext-menu theme tab `state+0x5C` (0-based over the twelve
     /// `0x1420109B..A6` tabs). `None` until a theme tab answers; the
@@ -203,8 +220,7 @@ impl ShopState {
     /// the item page, the preview pick, and the owned-panel page;
     /// the cart keeps its checks.
     pub(crate) fn set_catalog(&mut self, table: &o2jam_file::AvatarItemTable) {
-        self.reset_catalog(shop_goods(table));
-        self.entry_catalog = false;
+        self.stage_catalog(shop_goods(table), table, false);
     }
 
     /// Stage the catalog the exe shows on state-3 entry: the
@@ -212,8 +228,7 @@ impl ShopState {
     /// Live callers reach this through
     /// `ScreenGame::stage_exe_item_shop_catalog`.
     pub(crate) fn stage_exe_catalog(&mut self, table: &o2jam_file::AvatarItemTable) {
-        self.reset_catalog(exe_new_arrivals_goods(table));
-        self.entry_catalog = true;
+        self.stage_catalog(exe_new_arrivals_goods(table), table, true);
         // The 7.55 entry frame (`~/scratch/paired-shots-v3/states/
         // itemshop-entry/exe.png`) lights the second special-shop
         // submenu (코스튬). The reset helper in `FUN_00498bc0`
@@ -221,10 +236,31 @@ impl ShopState {
         self.selected_submenu = Some(SHOP_SUBMENU_FIRST_CODE + 1);
     }
 
-    /// One catalog landing resets the browse faces; the cart keeps
-    /// its checks across a re-stage.
+    /// One catalog landing keeps the full vector for tab filtering,
+    /// resets the browse faces, and keeps the cart's checks.
+    fn stage_catalog(
+        &mut self,
+        goods: Vec<ShopGood>,
+        table: &o2jam_file::AvatarItemTable,
+        entry: bool,
+    ) {
+        self.item_categories = table
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.item_id,
+                    u8::try_from(row.item_type & 0xff).unwrap_or_default(),
+                )
+            })
+            .collect();
+        self.reset_catalog(goods);
+        self.entry_catalog = entry;
+    }
+
     fn reset_catalog(&mut self, goods: Vec<ShopGood>) {
         self.panel = ShopPanel::MyBag;
+        self.catalog_goods = goods.clone();
         self.shop_goods = goods;
         self.shop_page = 0;
         self.preview = None;
@@ -330,9 +366,42 @@ impl ShopState {
         self.lucky_view = lucky_view;
     }
 
-    /// Selected category tab (`None` until a FASHION-class press).
+    /// Selected category tab (`None` until a tab press). A press
+    /// rebuilds the goods vector; the highlight alone never closes
+    /// this behavior (#1181).
     pub(crate) fn category(&self) -> Option<usize> {
         self.shop_category
+    }
+
+    /// Rebuild the visible goods from one tab press. The exe writes
+    /// state `+0x58`, resets `+0x59`, clears both face flags, and
+    /// rebuilds eight goods from the tab's category word. No wire
+    /// frame belongs to the arm (`FUN_00498bc0`, file `0x498bc0`).
+    fn select_category(&mut self, slot: usize) {
+        let Some(category) = SHOP_TAB_CATEGORY_BYTES.get(slot).copied() else {
+            return;
+        };
+        // A fixture with no staged category bytes carries no exe
+        // item-bucket join, so a tab cannot filter it. Real 7.55
+        // tables always carry category words; the gate keeps legacy
+        // zero-byte fixture boards honest instead of blanking them.
+        let has_categories = self.catalog_goods.iter().any(|good| {
+            self.item_categories
+                .get(&good.item_id)
+                .is_some_and(|byte| SHOP_TAB_CATEGORY_BYTES.contains(byte))
+        });
+        if has_categories {
+            self.shop_goods = self
+                .catalog_goods
+                .iter()
+                .filter(|good| self.item_categories.get(&good.item_id).copied() == Some(category))
+                .cloned()
+                .collect();
+        }
+        self.shop_category = Some(slot);
+        self.selected_submenu = None;
+        self.panel = ShopPanel::MyBag;
+        self.shop_page = 0;
     }
 
     /// Selected ext-menu theme tab (0..=11), `None` before a press.
@@ -868,9 +937,12 @@ impl ShopState {
                 self.planet_grid_nonzero = 0;
                 self.planet_index = SHOP_LUCKYBAG_PLANET_INDEX;
                 self.lucky_gender_byte = Some(SHOP_LUCKYBAG_GENDER_BYTE);
-                self.shop_category = SHOP_LUCKYBAG_CATEGORY_CODE
+                if let Some(slot) = SHOP_LUCKYBAG_CATEGORY_CODE
                     .checked_sub(SHOP_CATEGORY_FIRST_CODE)
-                    .and_then(|slot| usize::try_from(slot).ok());
+                    .and_then(|slot| usize::try_from(slot).ok())
+                {
+                    self.select_category(slot);
+                }
                 self.selected_submenu = Some(SHOP_LUCKYBAG_SUBMENU_CODE);
                 self.planet_caption_arg = self.planet_caption_armed.then_some(self.planet_index);
                 self.lucky_view = true;
@@ -953,13 +1025,7 @@ impl ShopState {
             ShopAction::GiftRow(_) | ShopAction::GiftCart => false,
             ShopAction::OpenCashCharge | ShopAction::BackToLobby | ShopAction::GoMyRoom => false,
             ShopAction::SelectCategory(slot) => {
-                // Tab handler `FUN_00498bc0`: write `state+0x58`, reset
-                // submenu `+0x59` and both face flags, then rebuild the
-                // eight goods (`ev_d7cb6a21…`, `ev_a4bd0e68…`). No send.
-                self.shop_category = Some(slot);
-                self.selected_submenu = None;
-                self.panel = ShopPanel::MyBag;
-                self.shop_page = 0;
+                self.select_category(slot);
                 false
             }
             ShopAction::SelectSubmenu(slot) => {
@@ -1114,6 +1180,26 @@ mod tests {
             .collect()
     }
 
+    /// Four goods in each of five category bytes. The bytes are the
+    /// exe's `DAT_00648530` tab-column words (file `0x248530`).
+    fn mixed_catalog() -> o2jam_file::AvatarItemTable {
+        let categories = [0x1du8, 0x13, 0x0b, 0x06, 0x10];
+        o2jam_file::AvatarItemTable {
+            rows: (0..20)
+                .map(|index| AvatarItemRow {
+                    item_id: u32::try_from(index + 1).expect("fixture id fits u32"),
+                    item_type: u32::from(categories[index / 4]) | (1 << 8),
+                    price: 100,
+                    params: [0; 4],
+                    flags: (0, 0),
+                    name: format!("Good{}", index + 1),
+                    description: String::new(),
+                    sprites: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
     /// Exe `FUN_0049ee90` (file `0x9ee90`) inks eight rows from the
     /// vector starting at the scroll offset; `FUN_0049ead0` (file
     /// `0x9ead0`) resets that offset on a catalog landing.
@@ -1156,5 +1242,53 @@ mod tests {
         board.apply_action(ShopAction::ItemNext, &[]);
         assert_eq!(board.page(), 1);
         assert_eq!(board.visible_goods().len(), 2);
+    }
+
+    /// Exe `FUN_00498bc0` (file `0x498bc0`) writes the pressed tab into
+    /// state `+0x58`, resets `+0x59` and both face flags, then rebuilds
+    /// the eight goods from `DAT_00648530[tab][0]`. It sends no wire
+    /// frame; the filter is local (no request to answer).
+    /// Seam suffices: the category filter is pure staged-catalog logic.
+    #[test]
+    fn category_tab_filters_the_catalog_and_resets_the_page() {
+        let mut board = ShopState::default();
+        board.set_catalog(&mixed_catalog());
+        board.apply_action(ShopAction::ItemNext, &[]);
+        assert_eq!(board.page(), 1);
+
+        assert!(!board.apply_action(ShopAction::SelectCategory(1), &[]));
+        assert_eq!(board.category(), Some(1));
+        assert_eq!(
+            board.page(),
+            0,
+            "a tab press starts the category at row one"
+        );
+        assert_eq!(visible_ids(&board), vec![5, 6, 7, 8]);
+        assert_eq!(board.list_pages(), 1);
+
+        board.apply_action(ShopAction::SelectCategory(3), &[]);
+        assert_eq!(board.category(), Some(3));
+        assert_eq!(visible_ids(&board), vec![13, 14, 15, 16]);
+
+        board.apply_action(ShopAction::SelectCategory(0), &[]);
+        assert_eq!(board.category(), Some(0));
+        assert_eq!(visible_ids(&board), vec![1, 2, 3, 4]);
+    }
+
+    /// Exe `FUN_0049ee90` clears every row cell when the rebuilt vector
+    /// is empty. The painted empty state is a lit tab over blank row
+    /// cells, not a stale page and not a `0/0` pager.
+    /// Seam suffices: pure staged-catalog state.
+    #[test]
+    fn empty_category_tab_holds_the_first_page_with_blank_rows() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog_with_submenu(8, 0x06, 1));
+        board.apply_action(ShopAction::SelectCategory(4), &[]);
+        assert_eq!(board.category(), Some(4));
+        assert!(board.visible_goods().is_empty());
+        assert_eq!(board.page(), 0);
+        assert_eq!(board.list_pages(), 1);
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(board.page(), 0);
     }
 }

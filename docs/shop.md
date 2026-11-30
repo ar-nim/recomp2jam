@@ -109,6 +109,41 @@ arrow press reached `ShopState::ItemNext` and changed the goods
 vector; the ITEMGEM row cells stayed blank because the featured face
 skipped `paint_shop_rows`.
 
+## Ticket #1181 — category tabs (2026-11-30)
+
+Same 7.55 binary and tooling as above. `FUN_00498bc0` (file
+`0x498bc0`, `ev_1240440e…`) handles the five category codes
+`0x1420100A..0E`: it marks the pressed tab, writes state `+0x58 =
+code - 0x1420100A` (clamped to 4), resets submenu `+0x59` and both
+face flags, then calls `FUN_0049ead0` to rebuild the goods vector
+from `DAT_00648530[tab][0]`. `FUN_0052f740` only writes a mode word;
+`FUN_004a1310` only shows/hides staged controls (`ev_ea7f654…84229`).
+Neither helper queues a 5000-family frame.
+
+**Correction to the old comment:** the FASHION press frame
+`d4074ce7…` does show the highlight move and no wire frame, but
+"moves only the tab highlight; no catalogue filter rule is pinned"
+was wrong. The exe rebuilds the eight goods locally on that press.
+No request is sent on a tab press; the contradiction is the missing
+filter, not a wire send.
+
+The tab→category mapping is EXE, not ASSUMED: `DAT_00648530` (VA
+`0x648530`, file `0x248530`, read with REA `read_bytes`, evidence
+`ev_26456f36ee017c06c9a84de233312cca539b11e309e0d74e883d5d8ae57ff9e3`)
+holds six 32-bit words per tab. The first column, selected after
+`+0x59` is reset, is `[0x1d, 0x13, 0x0b, 0x06, 0x10]`. `-1` words in
+later columns hide that submenu; they are not category values. The
+rebuild resets the scroll offset via `FUN_0049ead0`, so a tab press
+starts at the first row. An empty rebuilt vector clears every row
+cell in `FUN_0049ee90` — the exe's empty state is a lit tab over
+blank rows with a `1/1` pager, not a preserved previous page.
+
+OPEN: the exact game-data join from the parsed `item_type` low byte
+to the exe goods entry `+4` category is inferred from the shipped
+table layout (DATA), not from a stopped-state read of an exe goods
+record; next step is one stopped-state read of a record at
+`+4`/`+6` paired with its `Itemdata_Korea.dat` row.
+
 OPEN: the paired tap's missing C2S 6001 is the generic 15 s watchdog
 (`FUN_00558b10`, EV `ev_5a705b…c3dfe`), not a shop-only frame; next
 step is a timed session keepalive with a wire diff. BUYITEM posts the
