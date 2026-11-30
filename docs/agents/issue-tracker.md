@@ -49,9 +49,11 @@ Never inside `## Guards`: a backticked phrase that is not a test name
 (the parser reads it as a guard), a module path, or prose between
 entries. Put prose in `## Proof` or `## Limits`.
 
-The gate also refuses a hex run of 7 to 40 characters, because it reads
-one as a cited commit; cite a function as `0x4441f0` and describe a wire
-body in words (`docs/agents/agent-habits.md`).
+The gate reads a hex run of 7 to 40 characters as a cited commit and
+fails when git cannot resolve it. It skips the shapes we cite constantly:
+a run after `FUN_`, `0x`, `sha256:`, `hex=` or `body=`, an all-zero wire
+run, and any run longer than 40 characters. A real stale sha still fails,
+and its `STALE` line quotes the surrounding words so the token is obvious.
 
 The gate parses the close comment in this shape: `## State: <Name>` appears
 before `## Guards`; one guard per line is a backticked name, a dash, and

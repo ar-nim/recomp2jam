@@ -4,18 +4,17 @@ Four traps cost real work in one campaign (2026-11-30). Each is cheap to
 avoid once named. They live here rather than in `AGENTS.md` because that
 file carries pointers, not lore.
 
-## Cite a function by `0x` offset, never `FUN_`
+## Cite a function by its `0x` offset
 
-The cited-hash gate reads any 7-to-40 character hex run as a commit. A
-function name like `FUN_004441f0` therefore fails the gate as a stale
-commit, and so does a captured wire body written as hex.
+This is the repo's convention, not a gate rule: every pin names a
+function as "the function at `0x4441f0`, file `0x441f0`", so a reader can
+find it without decoding a name. The cited-hash gate used to fail on
+`FUN_004441f0` and on a wire body written as hex, which cost four
+refusals in one night; it now skips those shapes (#1190), so this is
+about precision and consistency, not survival.
 
-Write the offset instead: "the function at `0x4441f0`, file `0x441f0`".
-Describe a body in words: "an eight-byte body of zeros". A real commit sha
-is still the way to cite a commit.
-
-Incident: four gate refusals in one night, each costing a rewrite and a
-re-run.
+A real commit sha is still the way to cite a commit, and a real stale sha
+still fails the gate.
 
 ## Never write `pkill -f` with a literal pattern
 
