@@ -414,14 +414,13 @@ pub(crate) fn stage_side_art(game: &mut ScreenGame, side: SideScreen) -> bool {
     true
 }
 
-/// Side screens with a full-native companion for pixel-exact reference
-/// comparison (ticket #207: item shop, music shop, MyRoom). The
-/// remaining sides keep their downscaled shot only.
-fn has_native_companion(side: SideScreen) -> bool {
-    matches!(
-        side,
-        SideScreen::Shop | SideScreen::MusicShop | SideScreen::MyRoom
-    )
+/// Every side screen now carries a full-native companion for
+/// pixel-exact reference comparison. The #207 restriction (item shop,
+/// music shop, MyRoom only) is lifted by this ticket (#native-coverage):
+/// side_native_shot_name already named all seven sides, so the cap was
+/// the predicate, not the naming.
+fn has_native_companion(_side: SideScreen) -> bool {
+    true
 }
 
 /// Native file stem for one side screen (`shop-native`, …).
@@ -2255,9 +2254,16 @@ mod tests {
             "waiting",
             "waiting-guest",
         ];
+        // tutorial-native is shot after tutorial-mid (see walk), so
+        // drop it from its side_names slot and re-add it there.
+        let side_names: Vec<&str> = side_names
+            .into_iter()
+            .filter(|name| *name != "tutorial-native")
+            .collect();
         expected.extend_from_slice(&side_names);
         if side_stage_data(SideScreen::Tutorial).is_some() {
             expected.push("tutorial-mid");
+            expected.push("tutorial-native");
         }
         expected.extend_from_slice(&[
             "musicselect",
@@ -4327,10 +4333,17 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        let native_count = [SideScreen::Shop, SideScreen::MusicShop, SideScreen::MyRoom]
-            .into_iter()
-            .filter(|side| side_stage_data(*side).is_some())
-            .count();
+        let native_count = [
+            SideScreen::Shop,
+            SideScreen::MusicShop,
+            SideScreen::MyRoom,
+            SideScreen::Lanking,
+            SideScreen::Payment,
+            SideScreen::Tutorial,
+        ]
+        .into_iter()
+        .filter(|side| side_stage_data(*side).is_some())
+        .count();
         // Nineteen fixed scenes (the native planet and music-select
         // companions join their downscaled previews) plus the
         // mid-lesson tutorial frame, one preview per staged side and
@@ -4361,10 +4374,17 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        let native_count = [SideScreen::Shop, SideScreen::MusicShop, SideScreen::MyRoom]
-            .into_iter()
-            .filter(|side| side_stage_data(*side).is_some())
-            .count();
+        let native_count = [
+            SideScreen::Shop,
+            SideScreen::MusicShop,
+            SideScreen::MyRoom,
+            SideScreen::Lanking,
+            SideScreen::Payment,
+            SideScreen::Tutorial,
+        ]
+        .into_iter()
+        .filter(|side| side_stage_data(*side).is_some())
+        .count();
         // Twenty fixed files (avi, the planet and music-select
         // preview/native pairs, options, channel plus its open-row and
         // closed-row wire-mirror natives, loading, the playing/result

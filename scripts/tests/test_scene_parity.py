@@ -30,11 +30,12 @@ def build(tmp: Path, *, myroom_same: bool = False) -> tuple[Path, Path]:
     shots = tmp / "ours"
     exe_root.mkdir(parents=True)
     shots.mkdir(parents=True)
-    for state in ("planet", "musicshop", "myroom"):
+    for state in ("planet", "channel", "musicshop", "myroom"):
         (exe_root / state).mkdir()
         frame(exe_root / state / "exe.png")
     # planet and musicshop pass; myroom stays below the bar unless asked.
     frame(shots / "planet-native.png")
+    frame(shots / "channel-native.png")
     frame(shots / "musicshop-native.png")
     frame(shots / "myroom-native.png", block=not myroom_same)
     return exe_root, shots
