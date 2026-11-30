@@ -76,6 +76,39 @@ setters keep raw file order. Guards: the live-boot catalog guard names
 the first page (블루/투스/해피쥴리/콘트루리 at 4500), and the BUYITEM
 guard drives the staged row and cart buttons to the sheet flag.
 
+## Ticket #1180 — page window (2026-11-30)
+
+Pinned from `OTwo.exe` 7.55 (5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
+
+- The goods repainter `FUN_0049ee90` (file `0x9ee90`) inks **eight**
+  rows from the staged id vector, starting at the row offset in state
+  `+0x78`; rows past the vector end are cleared. Eight visible rows is
+  therefore exeverified, not an assumption.
+- The two scrollbar notify arms `FUN_0049c640` (file `0x9c640`, notify
+  `0x13`) and `FUN_0049c840` (file `0x9c840`, notify `0x14`) add or
+  subtract `2 * delta` from that offset. The forward arm clamps to
+  `count/2 - 7` and calls the repainter; the back arm clamps at zero.
+  The vector is rebuilt and the offset reset to zero by
+  `FUN_0049ead0` (file `0x9ead0`, `ev_a0af2c0…830ff`). No wire frame
+  belongs to either arm (`ev_5eb3c20e…`, `ev_7509bf98…`).
+- **Contradiction recorded, not resolved:** `shop.rs` called the model
+  "eight rows per page". That is the visible row count, but the exe
+  models paging as a continuous row offset advanced by `2 * delta`,
+  not by eight rows per page. The exact notify `delta` carried by one
+  arrow press (or one track click) is **ASSUMED** to be 4, so our
+  `shop_page` steps eight rows. Next evidence step: a stopped-state
+  read of state `+0x78` before and after one staged arrow press,
+  naming the notify `delta` and the CDX control that supplies it.
+
+The player-visible gap was the repaint, not the click path or the
+page state: `paint_shop_board` painted either the eight row cells or
+the four featured cards, while the exe paints both layers. The live
+arrow press reached `ShopState::ItemNext` and changed the goods
+vector; the ITEMGEM row cells stayed blank because the featured face
+skipped `paint_shop_rows`.
+
 OPEN: the paired tap's missing C2S 6001 is the generic 15 s watchdog
 (`FUN_00558b10`, EV `ev_5a705b…c3dfe`), not a shop-only frame; next
 step is a timed session keepalive with a wire diff. BUYITEM posts the

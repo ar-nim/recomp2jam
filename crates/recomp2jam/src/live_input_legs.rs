@@ -48,8 +48,8 @@ mod live_input_leg_tests {
         SHOP_CART_PRICE_CODE, SHOP_CART_RIGHT_CODE, SHOP_CART_TOGGLE_FIRST_CODE,
         SHOP_CATEGORY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_EXTMENU_FIRST_CODE,
         SHOP_EXTMENU_ON_CODE, SHOP_GEMMONEY_CODE, SHOP_GOMYROOM_CODE, SHOP_ITEMBUY_FIRST_CODE,
-        SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RIGHT_CODE, SHOP_SET_PRICE_CODE,
-        SHOP_SUBMENU_FIRST_CODE,
+        SHOP_ITEMGEM_FIRST_CODE, SHOP_ITEMNAME_FIRST_CODE, SHOP_SCROLL_LEFT_CODE,
+        SHOP_SCROLL_RIGHT_CODE, SHOP_SET_PRICE_CODE, SHOP_SUBMENU_FIRST_CODE,
     };
     use o2jam_shell::staging::{read_install_archives, stage_state, Dialog, StageContext, State};
 
@@ -1127,6 +1127,101 @@ mod live_input_leg_tests {
             }
         }
         pixels
+    }
+
+    /// Staged ITEMNAME rects for the eight goods rows. Geometry comes
+    /// from the mounted `.bnd`, never from a literal in the guard.
+    fn staged_shop_row_rects(session: &mut OnlineSession, first_code: u32) -> Vec<Rect> {
+        (0..8)
+            .map(|slot| {
+                session
+                    .game_mut()
+                    .staged_side_control_rect(first_code + slot)
+                    .unwrap_or_else(|| panic!("STATE_SHOP does not stage {:#X}", first_code + slot))
+            })
+            .collect()
+    }
+
+    /// #1180 tier-3 paging guard: the arrow must repaint the eight
+    /// goods rows, not just scroll state. Exe pin: notify `0x13`/`0x14`
+    /// on `0x14022047` moves the goods vector offset (`FUN_0049c640`/
+    /// `FUN_0049c840`, file `0x9c640`/`0x9c840`) and `FUN_0049ee90`
+    /// (file `0x9ee90`) inks the eight ITEMNAME cells from that offset.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> stage_online_identity -> ScreenGame::stage_exe_item_shop_catalog
+    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
+    ///   -> ScreenGame::click_side_screen -> ScreenGame::click_shop
+    ///   -> ShopState::apply_action(ItemNext/ItemPrev) -> ScreenGame::paint_side
+    ///   -> paint_shop_board -> paint_shop_rows.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn live_shop_pager_repaints_the_eight_goods_rows_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_shop_pager_repaints_the_eight_goods_rows_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        let itemshop = &room_top_tabs()[1];
+        assert_tab_aim_is_staged(&mut session, itemshop);
+        session.ingest_snapshot(&InputSnapshot::click_at(itemshop.aim.0, itemshop.aim.1));
+        assert_eq!(session.game_mut().side(), Some(SideScreen::Shop));
+        drop(painted_frame(&mut session));
+        wait_for_enter_shop(&gateway.reports, itemshop.id);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let name_rects = staged_shop_row_rects(&mut session, SHOP_ITEMNAME_FIRST_CODE);
+        let gem_rects = staged_shop_row_rects(&mut session, SHOP_ITEMGEM_FIRST_CODE);
+        let entry_frame = painted_frame(&mut session);
+        let entry_goods = session.game_mut().shop_visible_goods();
+        let entry_page = session.game_mut().shop_page();
+
+        click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
+        assert_eq!(session.game_mut().shop_page(), entry_page + 1);
+        assert_ne!(session.game_mut().shop_visible_goods(), entry_goods);
+        let next_frame = painted_frame(&mut session);
+        assert!(
+            name_rects
+                .iter()
+                .any(|rect| changed_pixels_in_rect(&entry_frame, &next_frame, *rect) > 0),
+            "turning the page repaints at least one staged name cell"
+        );
+
+        click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
+        assert_eq!(session.game_mut().shop_page(), entry_page);
+        assert_eq!(session.game_mut().shop_visible_goods(), entry_goods);
+        let restored = painted_frame(&mut session);
+        assert_eq!(
+            changed_pixels(&entry_frame, &restored),
+            0,
+            "LEFT restores the same painted rows"
+        );
+
+        // An empty catalog leaves the staged board art in the gem
+        // cells. Comparing with that frame proves the eight row cells
+        // were inked by the catalog, not merely by the featured cards.
+        session
+            .game_mut()
+            .stage_exe_item_shop_catalog(&o2jam_file::AvatarItemTable { rows: Vec::new() });
+        let empty_frame = painted_frame(&mut session);
+        assert!(
+            gem_rects
+                .iter()
+                .any(|rect| changed_pixels_in_rect(&empty_frame, &restored, *rect) > 0),
+            "catalog rows must ink cells that an empty catalog leaves blank"
+        );
+        assert!(
+            matches!(
+                gateway.reports.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Empty)
+            ),
+            "the pager is local: no wire frame"
+        );
+        finish(session, gateway.server);
     }
 
     /// Boot -> Room -> Item Shop -> staged browse presses. The exe

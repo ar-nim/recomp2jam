@@ -1394,6 +1394,13 @@ pub fn paint_shop_board(
     placements: &[ScenePlacement],
     board: ShopBoard<'_>,
 ) {
+    // Exe `FUN_0049ee90` (file 0x9ee90) always inks the eight
+    // ITEMNAME/ITEMWON/ITEMGEM cells from the staged goods vector. The
+    // featured-card face adds its own captions through
+    // `FUN_0049e8d0` (file 0x9e8d0); it never replaces the row list.
+    // Painting one or the other left the entry face with empty slots
+    // (#1180/#1181), so both layers always paint.
+    paint_shop_rows(frame, placements, board.goods);
     if board.featured_cards {
         let fonts = crate::staging::staged_shop_price_fonts();
         paint_shop_featured_captions(
@@ -1403,8 +1410,6 @@ pub fn paint_shop_board(
             board.goods,
             fonts.as_deref(),
         );
-    } else {
-        paint_shop_rows(frame, placements, board.goods);
     }
     if !board.message_sheet_up {
         paint_shop_wallet(frame, placements, board.wallet);
@@ -6080,6 +6085,48 @@ mod paint_tests {
         assert!(
             !has_ink_in(&buf, 800, 300, 169, 38, 13),
             "the raw BND row stays dark (the figure paints there)"
+        );
+    }
+
+    /// Exe `FUN_0049ee90` (file `0x9ee90`) inks the eight ITEMGEM
+    /// cells from the staged goods vector on every face; `FUN_0049e8d0`
+    /// (file `0x9e8d0`) adds the four featured card captions on the
+    /// entry face. The two layers are additive (#1180/#1181).
+    /// Seam suffices: this is the whole paint contract of
+    /// `paint_shop_board`; the live boot guard names the caller chain.
+    #[test]
+    fn featured_shop_face_still_inks_the_eight_row_cells() {
+        let placements = vec![shop_placement(SHOP_ITEMGEM_FIRST_CODE, 300, 239, 38, 13)];
+        let goods = vec![ShopGood {
+            item_id: 1,
+            name: "Hair".to_owned(),
+            price: 4500,
+            gem_price: None,
+            experience_bonus_percent: 0,
+            jam_money_bonus_percent: 0,
+        }];
+        let mut painted = vec![0u32; 800 * 600];
+        paint_shop_board(
+            &mut Frame {
+                buf: &mut painted,
+                w: 800,
+                h: 600,
+            },
+            &placements,
+            ShopBoard {
+                message_sheet_up: false,
+                featured_cards: true,
+                panel: ShopPanel::MyBag,
+                goods: &goods,
+                wallet: &WalletState::default(),
+                cart: &[],
+                cart_page: 0,
+                cart_pages: 1,
+            },
+        );
+        assert!(
+            has_ink_in(&painted, 800, 300, 239, 38, 13),
+            "the featured face must still ink the row gem cell"
         );
     }
 

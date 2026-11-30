@@ -63,8 +63,13 @@ pub(crate) struct ShopState {
     /// featured goods mount the set-item card face instead of the
     /// eight raw `ITEMNAME` rows (ticket #877).
     entry_catalog: bool,
-    /// Item-list page (eight rows per page, the staged `ITEMBUY`
-    /// hit areas).
+    /// Item-list page: eight visible rows per page, first row at
+    /// `page * 8` (exe `FUN_0049ee90`, file `0x9ee90`). The exe
+    /// stores a row offset at state `+0x78` and advances it by
+    /// `2 * notify_delta` (`FUN_0049c640`, file `0x9c640`); one
+    /// arrow press is ASSUMED to carry delta 4, i.e. a full eight-row
+    /// page. The arrow's notify delta stays OPEN (next step: a
+    /// stopped-state read of `+0x78` per staged arrow press).
     pub(crate) shop_page: usize,
     /// Cart record item ids in append order. A repeated ordinary
     /// pick pushes another id; it never removes or merges
@@ -232,7 +237,7 @@ impl ShopState {
         self.messenger_notice = None;
     }
 
-    /// Item-list page (eight rows per page).
+    /// Item-list page (eight rows per page; see [`Self::shop_page`]).
     pub(crate) fn page(&self) -> usize {
         self.shop_page
     }
@@ -1066,5 +1071,90 @@ impl ShopState {
             // click caller, not to this pure board.
             ShopAction::SortBag => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use o2jam_file::AvatarItemRow;
+
+    /// Synthetic table with one row per id. The category byte is the
+    /// low byte of `item_type`, the parsed form of the exe entry `+4`.
+    fn catalog(count: usize, category: u8) -> o2jam_file::AvatarItemTable {
+        catalog_with_submenu(count, category, 1)
+    }
+
+    fn catalog_with_submenu(
+        count: usize,
+        category: u8,
+        submenu: u8,
+    ) -> o2jam_file::AvatarItemTable {
+        o2jam_file::AvatarItemTable {
+            rows: (1..=count)
+                .map(|item_id| AvatarItemRow {
+                    item_id: u32::try_from(item_id).expect("fixture id fits u32"),
+                    item_type: u32::from(category) | (u32::from(submenu) << 8),
+                    price: 100,
+                    params: [0; 4],
+                    flags: (0, 0),
+                    name: format!("Good{item_id}"),
+                    description: String::new(),
+                    sprites: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
+    fn visible_ids(board: &ShopState) -> Vec<u32> {
+        board
+            .visible_goods()
+            .iter()
+            .map(|good| good.item_id)
+            .collect()
+    }
+
+    /// Exe `FUN_0049ee90` (file `0x9ee90`) inks eight rows from the
+    /// vector starting at the scroll offset; `FUN_0049ead0` (file
+    /// `0x9ead0`) resets that offset on a catalog landing.
+    /// Seam suffices: the page arithmetic is a pure window with no
+    /// runtime caller beyond the staged catalog and the click arms.
+    #[test]
+    fn item_page_window_starts_at_eight_row_boundaries_and_holds() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x13));
+        assert_eq!(visible_ids(&board), (1..=8).collect::<Vec<_>>());
+
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(board.page(), 1);
+        assert_eq!(visible_ids(&board), (9..=16).collect::<Vec<_>>());
+
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(board.page(), 2);
+        assert_eq!(visible_ids(&board), (17..=20).collect::<Vec<_>>());
+
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(board.page(), 2, "the last page holds");
+
+        assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
+        assert_eq!(visible_ids(&board), (9..=16).collect::<Vec<_>>());
+        assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
+        assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
+        assert_eq!(board.page(), 0, "the first page holds");
+    }
+
+    /// Same eight-row window after `stage_exe_catalog`: the #861
+    /// new-arrivals vector uses the same row map, so a pager turn
+    /// cannot fade into the four featured cards.
+    /// Seam suffices: pure catalog window arithmetic.
+    #[test]
+    fn exe_entry_catalog_uses_the_same_page_window() {
+        let mut board = ShopState::default();
+        board.stage_exe_catalog(&catalog_with_submenu(10, 0x06, 1));
+        assert_eq!(board.page(), 0);
+        assert_eq!(board.visible_goods().len(), 8);
+        board.apply_action(ShopAction::ItemNext, &[]);
+        assert_eq!(board.page(), 1);
+        assert_eq!(board.visible_goods().len(), 2);
     }
 }
