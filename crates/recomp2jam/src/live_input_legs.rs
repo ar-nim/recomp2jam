@@ -241,6 +241,50 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
+    /// #1185 tier-3 live-input leg. Live chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `assemble_online_session` -> `GameLoop::ingest_snapshot` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
+    /// (staged rect 5) -> `pending_result_back` ->
+    /// `OnlineSession::flush_result_wire` -> `C2S 4021` -> next wire poll
+    /// settles `Screen::Waiting`. The gateway never answers 4022, as the
+    /// live tap did. Archives absent -> skip cleanly (CI has no data).
+    #[test]
+    fn live_result_back_settles_in_waiting_without_an_answer_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_result_back_settles_in_waiting_without_an_answer_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_result_start_only_gateway(joined_room(0, true));
+        let mut session = walk_to_all_miss_result(&gateway);
+        let before = paint_frame(&mut session);
+
+        let (x, y) = staged_code_centre(&mut session, Screen::Result, 0x1720_0005);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.screen(),
+            Screen::Result,
+            "BACK posts before settling"
+        );
+        paint(&mut session);
+        paint(&mut session);
+        assert_eq!(
+            session.screen(),
+            Screen::Waiting,
+            "BACK settles without a second 4022"
+        );
+        let exits: Vec<Vec<u8>> = (0..1)
+            .map(|_| wait_for_opcode(&gateway.reports, Request::ExitPlaying.id()))
+            .collect();
+        assert!(
+            exits.iter().all(Vec::is_empty),
+            "the clicked 4021 body stays empty"
+        );
+        let after = paint_frame(&mut session);
+        assert_ne!(before, after, "the settled screen changed the picture");
+        finish(session, gateway.server);
+    }
+
     /// #294 T3 live-input leg: the settled Result BACK click must wait
     /// for the scripted 4022 before Waiting installs, with the staged
     /// OPI pane in place (#294 T4). The click goes through the same

@@ -2855,6 +2855,22 @@ impl OnlineSession {
         }
     }
 
+    /// Settle a Result BACK that got no answer. The tap at
+    /// `~/scratch/result-wiring-notes/tap.log` shows Memoryer sending
+    /// 4022 once at game-over entry (15:18:31) and nothing after the
+    /// click's 4021 (15:20:19, still quiet 20 s later). The answer
+    /// handler still wins when a gateway does reply: this runs after
+    /// the tally drain on the next paint, and only while Result is
+    /// still latched. No invented frame, no waiting on a dead answer.
+    fn settle_unanswered_result_back(&mut self) {
+        if !self.result_back_answer_expected || self.game.screen() != Screen::Result {
+            return;
+        }
+        self.result_back_answer_expected = false;
+        let _ = self.game.enter_screen(Screen::Waiting);
+        tracing::info!("result BACK settled in Waiting without a 4022 answer");
+    }
+
     /// Result input section: drain the staged result presses through
     /// the gateway — RETRY posts `StartGame` 4010 (`0xfaa`, empty),
     /// BACK posts `ExitPlaying` 4021 (`0xfb5`, empty), and a battle
@@ -5328,6 +5344,7 @@ impl OnlineSession {
             self.poll_music_downloads();
         }
         self.poll_tally();
+        self.settle_unanswered_result_back();
         self.flush_result_wire();
         self.advance_loading_gate_at(now);
     }
@@ -5623,6 +5640,12 @@ pub(super) mod session_tests {
     /// the restart; every guard below that needs a start answer uses
     /// this body rather than a hand-built one.
     const CAPTURED_START_ANSWER_BODY: [u8; 8] = [0; 8];
+
+    /// `S2C 4022` body captured at game-over entry (15:18:31 in the
+    /// same tap: whole frame `11 00 b6 0f 00 07 00 00 00 00 00 00
+    /// 00 00 00 00 00`). Memoryer sent no second 4022 to the Result
+    /// BACK click 109 s later.
+    const CAPTURED_GAME_OVER_LEAVE_BODY: [u8; 13] = [0x00, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
     #[cfg(test)]
     use o2jam_shell::screens::side::MyRoomNotice;
@@ -12484,7 +12507,69 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// #1185 tier-2 guard for the unanswered BACK. Live chain:
+    /// `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_result_button` (rect 5 at (752,581)) ->
+    /// `pending_result_back` -> `OnlineSession::flush_result_wire` ->
+    /// `C2S 4021` -> `OnlineSession::settle_unanswered_result_back` ->
+    /// `Screen::Waiting`. The gateway writes no second 4022: the tap
+    /// captured the entry 4022 but no answer to the click.
     #[test]
+    fn result_back_settles_in_waiting_without_a_second_4022() {
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::StartGame.id());
+            stream
+                .write_all(&encode_frame(4011, &CAPTURED_START_ANSWER_BODY))
+                .unwrap();
+            // Entry exit is the first 4021; the click posts the second.
+            // Memoryer answered neither in the captured BACK leg.
+            let mut exits = 0;
+            while exits < 2 {
+                if read_frame(&mut stream).id == Request::ExitPlaying.id() {
+                    exits += 1;
+                }
+            }
+            assert_quiet(&mut stream);
+        });
+
+        session.menu_key(MenuKey::Confirm, true);
+        for _ in 0..50 {
+            if session.game.screen() == Screen::Loading {
+                break;
+            }
+            paint_frame(&mut session);
+        }
+        assert_eq!(session.game.screen(), Screen::Loading);
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        let missed_chart: Vec<(u8, u64, u32)> =
+            (0..20).map(|index| (0, 1000 + index * 1000, 7)).collect();
+        session.game_mut().load_chart(missed_chart);
+        session.game_mut().strike_at(6, 1_000_000);
+        let mut buf = vec![0u32; 800 * 600];
+        session.game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000_000,
+        );
+        assert_eq!(session.game.screen(), Screen::Result);
+        paint_frame(&mut session);
+
+        session.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        assert_eq!(session.game.screen(), Screen::Result, "BACK posts 4021");
+        paint_frame(&mut session);
+        paint_frame(&mut session);
+        assert_eq!(
+            session.game.screen(),
+            Screen::Waiting,
+            "BACK settles without an answer"
+        );
+        server.join().unwrap();
+    }
+
     // Tier 2 scripted-gateway guard for #294 T3. Live caller chain:
     //   main.rs::run_play -> OnlineSession::ingest_snapshot ->
     //   ScreenGame::click_result_button (rect 5 at (752,581)) ->
@@ -12494,6 +12579,7 @@ pub(super) mod session_tests {
     //   installs state id 5 (Waiting vtables), not room state id 3
     //   (`ev_e13ae1524aaf6fa578db91db4bd9e0f54820d6c45a6d6b4cd3cbb17409231d71`,
     //   `ev_d6a8ea7f6a06fe7d34d824c0f31fe08613b76533442faa558c68ec7cf9d71c23`).
+    #[test]
     fn settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022() {
         // The settled panel is pinned by the qualified solo pack
         // `~/scratch/p366-solo/s3-result-timed` (manifest
@@ -12518,7 +12604,11 @@ pub(super) mod session_tests {
             assert!(clicked_exit.payload.is_empty(), "4021 `0xfb5` is empty");
             // The exe's BACK-SOLO wire pair: C2S 4021 -> S2C 4022
             // (13-byte body) before the room re-stage (`870ba02f…`).
-            stream.write_all(&encode_frame(4022, &[0u8; 13])).unwrap();
+            // The body is the captured game-over answer from the tap
+            // at 15:18:31, not a frame our decoder invented.
+            stream
+                .write_all(&encode_frame(4022, &CAPTURED_GAME_OVER_LEAVE_BODY))
+                .unwrap();
             assert_quiet(&mut stream);
         });
 
