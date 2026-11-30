@@ -476,7 +476,7 @@ impl PlayingHudLayout {
             .map(|placement| {
                 let rect = match placement.sprite.as_deref() {
                     Some(HUD_LIFE_BAND_SPRITE) => self.life_band.map(life_band_clone_view_rect),
-                    Some(HUD_JAM_BAR_SPRITE) => self.jam_bar,
+                    Some(HUD_JAM_BAR_SPRITE) => self.jam_bar.map(jam_bar_clone_view_rect),
                     Some(HUD_JAM_LABEL_SPRITE) => self.jam_label.map(jam_label_clone_view_rect),
                     _ => None,
                 };
@@ -512,6 +512,21 @@ fn life_band_clone_view_rect(pinned: Rect) -> Rect {
     Rect {
         x: pinned.x.saturating_sub(HUD_LIFE_BAND_NATIVE.x),
         y: pinned.y.saturating_sub(HUD_LIFE_BAND_NATIVE.y),
+        ..pinned
+    }
+}
+
+/// View rect that lands the JAM shell's absolute record anchor on `pinned`.
+///
+/// `Jamgauge_left_bar.ojs` carries anchor `(23,536)`, the same absolute
+/// origin as its staged rect. A clone adds the anchor to its rect, so
+/// passing the pinned box verbatim blits the shell at `(39,1072)` —
+/// off-screen — and leaves only the procedural navy fill visible (#1186).
+fn jam_bar_clone_view_rect(pinned: Rect) -> Rect {
+    let anchor = NATIVE_JAM_BARS[0];
+    Rect {
+        x: pinned.x.saturating_sub(anchor.x),
+        y: pinned.y.saturating_sub(anchor.y),
         ..pinned
     }
 }
@@ -4167,13 +4182,58 @@ mod live_play_tests {
         );
         assert_eq!(
             pinned[1].rect,
-            layout.jam_bar.expect("JAM bar pin"),
-            "the JAM bar clone uses the pinned rect verbatim"
+            jam_bar_clone_view_rect(layout.jam_bar.expect("JAM bar pin")),
+            "the JAM bar clone cancels its absolute record anchor"
         );
         assert_eq!(
             pinned[2].rect,
             jam_label_clone_view_rect(layout.jam_label.expect("JAM label pin")),
             "the JAM label clone cancels its absolute record anchor"
+        );
+    }
+
+    #[test]
+    fn jam_bar_shell_inks_the_pinned_rect_when_staged_art_is_present() {
+        // Live chain: main.rs::run_play -> ScreenGame::paint ->
+        // ScreenGame::paint_playing -> PlayingHudLayout::from_placements ->
+        // pinned_placements -> paint_foreground_placements.
+        // Data-gated (install-root absent -> skip cleanly in CI): the
+        // staged shell's absolute record anchor must be cancelled by the
+        // clone rect, or the bar blits off-screen and the procedural navy
+        // fill is all the player sees.
+        let Some(archive) = installed_file_bytes(
+            stringify!(jam_bar_shell_inks_the_pinned_rect_when_staged_art_is_present),
+            "Image/Playing1.opi",
+        ) else {
+            return;
+        };
+        let figure =
+            crate::avatar::load_archive_sprite_for_stage(&archive, HUD_JAM_BAR_SPRITE, None)
+                .expect("staged JAM bar body must decode");
+        let staged = [hud_placement(HUD_JAM_BAR_SPRITE)];
+        let layout = PlayingHudLayout::from_placements(&staged);
+        let figures = HashMap::from([(HUD_JAM_BAR_SPRITE.to_owned(), figure)]);
+        let mut buf = vec![0u32; 800 * 600];
+        {
+            let mut frame = Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            };
+            paint_foreground_placements(&mut frame, &layout.pinned_placements(&staged), &figures);
+        }
+        let pinned = layout.jam_bar.expect("JAM bar pin");
+        let mut inked = 0;
+        for row in pinned.y..pinned.y + pinned.h as i32 {
+            for col in pinned.x..pinned.x + pinned.w as i32 {
+                if buf[row as usize * 800 + col as usize] != 0 {
+                    inked += 1;
+                }
+            }
+        }
+        assert!(
+            inked >= 100,
+            "the staged JAM shell must ink the pinned rect; found {inked}"
         );
     }
 
