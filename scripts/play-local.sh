@@ -34,6 +34,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MEMORYER_DIR="${MEMORYER_DIR:-$HOME/memoryer-local}"
+# The preflight always probes the real server on 15010; a wire capture can
+# point the client at a loopback proxy with these two knobs.
+GATEWAY_HOST="${RIG_GATEWAY_HOST:-127.0.0.1}"
+GATEWAY_PORT="${RIG_GATEWAY_PORT:-15010}"
 USER_ID=2
 CHECK_ONLY=0
 RIG_RUN=0
@@ -135,7 +139,7 @@ TOKEN="$(play_local_read_session_token "$MEMORYER_DIR/O2JAM.db" "$USER_ID")" || 
 # --no-sound in EXTRA for a silent rig.
 [ -x "$BIN" ] || cargo build --release --manifest-path "$REPO_ROOT/Cargo.toml"
 cd "$REPO_ROOT"
-echo "play-local: user-id $USER_ID, token ${TOKEN:0:8}…, memoryer 127.0.0.1:15010"
+echo "play-local: user-id $USER_ID, token ${TOKEN:0:8}…, gateway $GATEWAY_HOST:$GATEWAY_PORT"
 # The wrapper holds the flock until this client exits; exec keeps one
 # process tree and traps inside the wrapper, not in the replaced shell.
 # The flock is a RIG-lane guard (one boot lane machine-wide); owner-session
@@ -143,7 +147,7 @@ echo "play-local: user-id $USER_ID, token ${TOKEN:0:8}…, memoryer 127.0.0.1:15
 # 2026-11-21: the second attended client waited forever on the first).
 CLIENT_CMD=(
   "$BIN" online
-  --host 127.0.0.1 --port 15010
+  --host "$GATEWAY_HOST" --port "$GATEWAY_PORT"
   --user-id "$USER_ID" --token "$TOKEN"
   "${EXTRA[@]}"
 )

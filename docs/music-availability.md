@@ -269,6 +269,73 @@ reads its result word; the refusal still has to keep the client in
 Waiting, because the server starts nothing while a member's state is not
 Ready.
 
+### 4b. The 4011 body width and the solo START refusal (#1183)
+
+PINNED 2026-11-30 by two live legs against the one Memoryer listener
+(PID 158512, boot epoch 1796016930). Tools: Rust 1.100.0, Wine 11.23,
+exe sha256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+7.55. Both legs used a pass-through `[u16 len][u16 id][body]` tap; no
+frame was rewritten.
+
+**Our client (no Wine).** Boot 5 (`~/scratch/start-refused/rust-run5`)
+created room 000 as master, staged `o2ma103` HX/X10 alone with `4000
+67000201`, `4002 00000000` and `4025 00`, then pressed START twice:
+
+```
+14:05:17 C2S 4010 len=4 body=                 empty, as pinned
+14:05:17 S2C 4011 len=12 body=0000000000000000 success + skills seed
+14:05:17 C2S 4010 len=4 body=
+14:05:17 S2C 4011 len=8  body=04000000        generic error, no seed
+```
+
+The client logged `START refused; waiting remains result=4` only after
+the second answer. Full tap log `~/scratch/start-refused/rust-wire.log`
+sha256 `1e48b9d9b9a389bb5de73034e3c93a0e0781439501050652c44cc306859c4110`;
+client log sha256
+`d1e2bdc43e340c8c331ef705f69a0b63a41b745ef6677909a3950a3b51f882f8`.
+Earlier boots 1-4 are negative records: create-before-channel (`2004`
+answered by a server ERROR), a relay-notice click blocker, a room list
+that never loaded, and a single START whose room closed before a retry.
+
+**The exe (same server).** Boot 2 (`~/scratch/start-refused/exe-run2`,
+:150, Korean prefix, null sink, SendInput) created solo room 000 and
+pressed START once. Tap sha256
+`4ba72024f4ebcd8d31e04d15f3e3a7b5d5f1636fef2ca8cefe0d2a27c660be96`:
+
+```
+14:13:33 C2S 2004 + 0FA0 60030001 + 0FB9 00
+14:13:36 C2S 4010 len=0
+14:13:36 S2C 4011 len=8 hex=0000000000000000
+```
+
+The exe advanced to Playing: `4014`/`4016`/`4017`/`4018` followed on the
+tap and `artifacts/screenshots/post-start-02.png` (sha256
+`05a09dc739780c93a37b20dfa892b90ad2aebb809f35db51dcbd8b2a7408fd32`)
+shows the chart HUD. Boot 1 of this leg is a negative record: its START
+click did not emit 4010.
+
+**Verdict: our defect, not a Memoryer rule.** Memoryer's read-only
+source `Messages/Events/Playing/StartGameEventData.cs` (sha256
+`6e7c33654bc33d078ad8e53473403f70ffe30c92e94212a7957260f78e5e29b2`)
+has `[MessageField(0)] Result` and `[MessageField(1)] int? SkillsSeed`;
+`Controllers/WaitingController.cs` (sha256
+`ffdce10ff2a03453f864e6043b85a43b24d820f5e58b3a81dd6faa2a523bf37e`)
+answers `GenericError(4)` when the room is already `Playing`. Our old
+`StartGameAnswer` decoder accepted only one i32 and dropped the seeded
+success frame, so Waiting stayed up; the next START met a Playing room.
+The exe reads the result word and ignores the seed. Fix: the codec now
+accepts 4-byte and 8-byte bodies; the 8-byte guard names the live chain
+from boot through `OnlineSession::confirm_master_start` to the 4011
+drain. Gap: the exe leg used the server's default `o2ma864` EX/X10
+instead of `o2ma103` HX/X10; the decode verdict does not depend on the
+song, but the two captures are not 1:1 on that field.
+
+Post-fix live recheck (boot 6, same native setup as boot 5): one START
+produced `4010` empty, `4011 len=12 body=0000000000000000`, no refusal
+line, and `scripts/scene-probe.sh` reported `loading`. Six native Rust
+boots and two Wine exe boots were used in total; the earlier negative
+boots are kept in `~/scratch/start-refused/findings.md`.
+
 ## 5. OPEN (next evidence step each)
 
 1. Writer of `entry+0x15c` bit `0x8`. The scan packs the installed bit
@@ -303,6 +370,10 @@ session sends `4038` (100 %) then `5012`. The real WinInet FTP transfer,
 partial progress and the download bar are still OPEN; without a fetch
 source the engine stays idle.
 
+- `crates/o2jam-net/src/message.rs`: `StartGameAnswer` accepts both
+  4011 body widths pinned in §4b. The live seeded success frame no
+  longer drops, so a solo START reaches Loading instead of drawing a
+  second 4010 and a `result=4` refusal (#1183).
 - `crates/o2jam-file/src/music.rs`: pure availability model.
   `installed_music(names)` packs a `Music\` listing into the seat shape
   of §1 (id `packed & 0x0fff`, variant nibble `(packed & 0xf000) >> 12`

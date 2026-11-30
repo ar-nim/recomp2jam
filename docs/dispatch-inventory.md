@@ -103,7 +103,7 @@ wire evidence.
 | 4008 | game TCP | C→S | Ready | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::Ready` |
 | 4009 | game TCP | S→C | UserReadyStateChanged | `o2jam-net::MemberReadyStateChanged` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::UserReadyStateChanged` |
 | 4010 | game TCP | C→S | StartGame | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::StartGame` |
-| 4011 | game TCP | S→C | StartGameAnswer | OPEN: body layout of StartGameAnswer; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
+| 4011 | game TCP | S→C | StartGameAnswer | `o2jam-net::StartGameAnswer` | `docs/music-availability.md` §4b (live 4/8-byte bodies, #1183); `docs/net-protocol.md` §4b opcode list |
 | 4012 | game TCP | C→S | ConfirmMusicLoaded | `o2jam-net::ConfirmMusicLoaded` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::ConfirmMusicLoaded` |
 | 4013 | game TCP | S→C | MusicLoaded | OPEN: body layout of MusicLoaded; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
 | 4014 | game TCP | C→S | UpdateGameStats | `o2jam-net::UpdateGameStats` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::UpdateGameStats` |

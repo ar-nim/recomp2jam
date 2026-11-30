@@ -1235,11 +1235,37 @@ result_answer!(
     3006,
     "ExitWaiting answer 3006: a result word, zero clears the Waiting room."
 );
-result_answer!(
-    StartGameAnswer,
-    4011,
-    "StartGame answer 4011: zero enters state 10; 1..4 and a state mismatch refuse."
-);
+/// StartGame answer 4011: zero enters state 10; 1..4 and a state
+/// mismatch refuse (VA `0x55f630`).
+///
+/// Memoryer's `StartGameEventData` writes `Result` first and an optional
+/// `SkillsSeed` word second. The live 2026-11-30 capture carries that
+/// seed on success (`0000000000000000`) and omits it on a generic-error
+/// answer (`04000000`). The exe reads the result word only, so both
+/// body widths name the same result field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartGameAnswer {
+    /// Zero enters state 10; 1..4 and a state mismatch refuse.
+    pub result: i32,
+}
+
+impl WireMessage for StartGameAnswer {
+    const COMMAND: u16 = 4011;
+
+    fn encode_body(&self) -> Vec<u8> {
+        self.result.to_le_bytes().to_vec()
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        let mut reader = Reader::new(body);
+        let result = reader.read_i32()?;
+        if reader.remaining() == 4 {
+            let _skills_seed = reader.read_i32()?;
+        }
+        reader.finish()?;
+        Ok(Self { result })
+    }
+}
 
 /// One opcode-only Waiting notice: 3010 (`0x55e2f0`) and 3014
 /// (`0x55f210`). Both handlers read no field before posting a caption.
@@ -2468,6 +2494,31 @@ mod waiting_wire_codec_tests {
         let answer = ExitWaitingAnswer { result: 3 };
         let frame = decode_frame(&answer.encode()).unwrap();
         assert_eq!(ExitWaitingAnswer::decode_frame(&frame), Ok(answer));
+    }
+
+    #[test]
+    fn start_answer_accepts_the_live_eight_byte_success_body() {
+        // #1183, live wire 2026-11-30 14:05:17 +08:00: S2C 4011
+        // `len=8 hex=0000000000000000`. Memoryer's StartGameEventData
+        // appends a skills-seed word; the exe's 0x55f630 reads the
+        // result word and ignores the tail.
+        let frame = decode_frame(&encode_frame(4011, &[0u8; 8])).unwrap();
+        assert_eq!(
+            StartGameAnswer::decode_frame(&frame),
+            Ok(StartGameAnswer { result: 0 })
+        );
+    }
+
+    #[test]
+    fn start_answer_reads_the_live_four_byte_generic_error_body() {
+        // #1183, live wire 2026-11-30 14:05:17 +08:00: the second START
+        // met an already-Playing room and S2C 4011 carried `04000000`.
+        // The nullable skills-seed field is absent on error answers.
+        let frame = decode_frame(&encode_frame(4011, &[4, 0, 0, 0])).unwrap();
+        assert_eq!(
+            StartGameAnswer::decode_frame(&frame),
+            Ok(StartGameAnswer { result: 4 })
+        );
     }
 
     #[test]

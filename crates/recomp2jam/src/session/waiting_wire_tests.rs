@@ -57,6 +57,7 @@ mod answer_family {
     use std::io::Write;
     use std::sync::mpsc;
 
+    use o2jam_net::frame::encode_frame;
     use o2jam_net::message::{
         ExitWaitingAnswer, FreeMusicStatusAnswer, RoomClosedNotice, RoomDisappearedNotice,
         StartGameAnswer,
@@ -234,6 +235,36 @@ mod answer_family {
             session.game.screen() == Screen::Loading
         });
         server.join().unwrap();
+    }
+
+    /// Tier 2 scripted-gateway guard for #1183. Live caller chain:
+    /// `main.rs::run_online` -> `connect::connect_and_login_with_room_stage`
+    /// -> `assemble_online_session` -> `ScreenGame::click_dispatch` at
+    /// `IDC_BUTTON_SWAIT_START` -> `OnlineSession::confirm_master_start`
+    /// -> `gateway.send_frame(4010 StartGame)` -> Memoryer's 4011 ->
+    /// `OnlineSession::paint` -> `poll_waiting_chat` ->
+    /// `drain_waiting_chat` -> `apply_waiting_frame` ->
+    /// `apply_start_game_answer` -> `poll_start_at` ->
+    /// `ScreenGame::force_advance_to_loading`. The boot-to-4010 half is
+    /// witnessed by the live wire capture in `docs/music-availability.md`
+    /// §4b; this seam substitutes the captured 4011 body at the drain.
+    #[test]
+    fn captured_eight_byte_start_success_arms_the_loading_walk() {
+        let (written_tx, written) = mpsc::channel();
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
+            stream.write_all(&encode_frame(4011, &[0u8; 8])).unwrap();
+            written_tx.send(()).unwrap();
+        });
+        written.recv().unwrap();
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        server.join().unwrap();
+        assert_eq!(
+            session.game.screen(),
+            Screen::Loading,
+            "the seeded success answer must arm the Loading walk, not a refusal"
+        );
     }
 
     #[test]
