@@ -4245,12 +4245,28 @@ pub fn select_music_rows(
 /// seated members' `0x540db0` words; the set holds the low twelve bits
 /// only, because the paired high bits are a category word with no
 /// pinned picker rule (ev `0cb8.7310…0078`).
+///
+/// An empty set must not empty the table. The exe builds the dialog's
+/// rows from the local `OJNList` song table (`FUN_004441f0`, file
+/// `0x441f0`, REA `ev_212e3f02…`); the music-list handler only stamps
+/// chart bits on entries it already knows (`FUN_00560d70`, file
+/// `0x160d70`, REA `ev_98d2cb23…`). The member words are sent to the
+/// server as `SendMusicList` 2024 (`FUN_00492980`, file `0x492980`,
+/// REA `ev_d7d2e412…`), not read as a row source. With no owned words
+/// on the wire, the local catalog therefore stays visible (the
+/// 2a24652 behavior lost at 247ff10). NON-EMPTY narrowing is ASSUMED
+/// wire-side behavior; OPEN next step: tap a 5027
+/// `SyncMemberMusicList` while opening the dialog on the Wine rig and
+/// compare the painted rows before keeping that arm.
 #[must_use]
 pub fn select_music_rows_owned_by<'a>(
     songs: &'a [SelectMusicSong],
     filter: SelectMusicFilter,
     owned_ids: &HashSet<u16>,
 ) -> Vec<SelectMusicRow<'a>> {
+    if owned_ids.is_empty() {
+        return select_music_rows(songs, filter);
+    }
     select_music_rows_matching(songs, filter, |song| {
         u16::try_from(song.song_id).is_ok_and(|id| owned_ids.contains(&id))
     })
@@ -9454,6 +9470,28 @@ mod side_tests {
         assert_eq!(rows[3].slot, 0);
         assert_eq!(rows[5].slot, 2);
         assert!(select_music_rows(&[], SelectMusicFilter::ALL).is_empty());
+    }
+
+    #[test]
+    fn no_owned_song_words_leave_the_local_catalog_rows_visible() {
+        // Live chain: main.rs::run_play -> stage_session_catalog ->
+        //   ScreenGame::set_song_catalog_with_labels ->
+        //   ScreenGame::select_rows -> select_music_rows_owned_by.
+        // The exe's dialog rows come from the local OJNList song table
+        // (FUN_004441f0, file 0x441f0; REA ev_212e3f02…); the wired
+        // owned-song words are sent to the server as 2024
+        // (FUN_00492980, file 0x492980; REA ev_d7d2e412…), not used
+        // as a row filter. Seats with no owned words therefore cannot
+        // empty the picker.
+        let songs = filter_catalog_songs();
+        let rows = select_music_rows_owned_by(&songs, SelectMusicFilter::ALL, &HashSet::new());
+        assert_eq!(
+            rows.len(),
+            9,
+            "three catalog songs still show their three charts each"
+        );
+        assert_eq!(rows[0].song.song_id, 101);
+        assert_eq!(rows[8].song.song_id, 103);
     }
 
     #[test]

@@ -13233,16 +13233,19 @@ mod game_tests {
 
     // Evidence: docs/pins/net-a.md:133 (owned-music reader 0x540db0).
     #[test]
-    fn waiting_picker_shows_no_rows_when_no_member_owns_a_song() {
+    fn waiting_picker_keeps_the_catalog_when_no_member_owns_a_song() {
         // Live chain: main.rs::run_play -> Shell::run ->
         //   GameLoop::ingest_snapshot -> click_waiting_button (MUSELECT) ->
         //   load_select_music_scene -> select_rows ->
         //   select_music_rows_owned_by.
-        // An empty union names no song, so the picker has no rows.
+        // No owned words on the wire means no row restriction: the
+        // local OJNList table is the row source (REA ev_212e3f02…,
+        // ev_98d2cb23…); #1179 emptied the picker here.
         let game = owned_picker_game(Vec::new(), Vec::new());
-        assert!(
-            game.select_rows().is_empty(),
-            "an empty union names no song to pick"
+        assert_eq!(
+            game.select_rows().len(),
+            9,
+            "an empty union leaves the three catalog songs visible"
         );
         assert_eq!(
             game.select_songs().len(),

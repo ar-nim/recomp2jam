@@ -577,4 +577,149 @@ mod tests {
         );
         assert!(!buf.contains(&retired_scrim), "no scrim plate is painted");
     }
+
+    /// Master seat with no owned-song words: the reported empty-list state.
+    fn room_without_owned_songs() -> o2jam_net::JoinedRoom {
+        use o2jam_net::{GameMode, RoomMember, RoomSlot};
+        let member = RoomMember {
+            nickname: "host".to_owned(),
+            level: 9,
+            gender: 0,
+            gem: 0,
+            master: true,
+            team: 0,
+            ready: true,
+            music_state: 0,
+            equipment: [0; 17],
+            music_ids: Vec::new(),
+            cash_point: 0,
+            free_pass: 0,
+            playing_state: 0,
+            administrator: false,
+            super_manager: false,
+        };
+        o2jam_net::JoinedRoom {
+            member_id: 0,
+            team: 0,
+            title: "Jam".to_owned(),
+            music_id: 101,
+            arena: 0,
+            key_mode: 2,
+            game_mode: GameMode::Normal as u8,
+            difficulty: 0,
+            speed: 1,
+            has_super_manager: false,
+            user_count: 1,
+            slots: vec![RoomSlot {
+                index: 0,
+                state_code: 1,
+                member: Some(member),
+            }],
+            skills: Vec::new(),
+            premium: false,
+            champion: None,
+            champion_streak: None,
+        }
+    }
+
+    /// The shell's boot walk into Waiting, with the master seat staged.
+    fn walk_master_to_waiting(game: &mut super::super::game::ScreenGame) {
+        use crate::{GameLoop, MenuKey, Screen};
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Waiting);
+    }
+
+    /// Pixels inside one staged row band, for letter-frame comparison.
+    fn row_band_pixels(buf: &[u32], rect: Rect) -> Vec<u32> {
+        (rect.y..rect.y + rect.h as i32)
+            .flat_map(|y| (rect.x..rect.x + rect.w as i32).map(move |x| (x, y)))
+            .map(|(x, y)| buf[y as usize * 800 + x as usize])
+            .collect()
+    }
+
+    #[test]
+    fn boot_to_waiting_paints_titles_and_three_chart_letters_with_no_owned_song() {
+        // Live caller chain: main.rs::run_play -> Shell::run ->
+        //   menu_key(Back) -> click_planet -> Confirm x2 -> Waiting ->
+        //   stage_select_music_scene -> set_song_catalog_with_labels ->
+        //   load_select_music_scene -> ScreenGame::paint_at ->
+        //   paint_waiting -> paint_select_music_art /
+        //   paint_select_music_text -> paint_select_text ->
+        //   select_rows -> select_music_rows_owned_by.
+        // Real .bnd slots and OPI figure frames are staged from
+        // install-root; seats carry no owned-song words (the reported
+        // empty-list state). Archives absent -> skip cleanly (CI has no game data).
+        use crate::staging::{read_install_archives, stage_dialog, Dialog, StageContext};
+        use crate::ScreenGame;
+        use o2jam_file::data_root::install_root;
+
+        let Some(interface) = read_install_archives(&install_root()).interface else {
+            println!(
+                "SKIP boot_to_waiting_paints_titles_and_three_chart_letters_with_no_owned_song: missing Interface1.opi"
+            );
+            return;
+        };
+        let Some(art) = stage_dialog(&interface, Dialog::SelectMusic, StageContext::default()).art
+        else {
+            println!(
+                "SKIP boot_to_waiting_paints_titles_and_three_chart_letters_with_no_owned_song: dialog art did not stage"
+            );
+            return;
+        };
+        let figure = art
+            .figures
+            .get(crate::staging::SELECT_ROW_DIFFICULTY_SPRITE)
+            .filter(|figure| figure.len() >= 3)
+            .expect("the staged difficulty body stores E/N/H frames");
+        assert_eq!(figure.len(), 3, "the row letter body has three frames");
+
+        let mut game = ScreenGame::new();
+        game.set_joined_room(room_without_owned_songs());
+        walk_master_to_waiting(&mut game);
+        let catalog = super::super::side::filter_catalog_blob();
+        let entries = o2jam_file::parse_ojn_list(&catalog).expect("the fixture catalog parses");
+        game.set_song_catalog(&entries);
+        let figures = art.figures.clone();
+        game.load_select_music_scene(art.placements, figures);
+
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            0,
+        );
+        let placements = game.select_music_placements().expect("dialog staged");
+        let slots = SelectTextSlots::from_placements(placements);
+        assert!(
+            has_ink(&buf, slots.rows[0].title, select_ink()),
+            "the local catalog title inks row 1"
+        );
+        assert!(
+            has_ink(&buf, slots.rows[0].level, select_dim_ink()),
+            "the Easy chart's level inks row 1"
+        );
+
+        let mut letter_rects: Vec<Rect> = placements
+            .iter()
+            .filter(|placed| {
+                placed.role == crate::avatar::PlacementRole::Clone
+                    && placed.sprite.as_deref()
+                        == Some(crate::staging::SELECT_ROW_DIFFICULTY_SPRITE)
+            })
+            .map(|placed| placed.rect)
+            .collect();
+        letter_rects.sort_by_key(|rect| rect.y);
+        assert!(letter_rects.len() >= 3, "three row letter bodies stage");
+        let first = row_band_pixels(&buf, letter_rects[0]);
+        let second = row_band_pixels(&buf, letter_rects[1]);
+        let third = row_band_pixels(&buf, letter_rects[2]);
+        assert_ne!(first, second, "rows 1 and 2 carry different chart letters");
+        assert_ne!(second, third, "rows 2 and 3 carry different chart letters");
+    }
 }

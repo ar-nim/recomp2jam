@@ -672,11 +672,13 @@ fn live_waiting_removal_cause_captures_different_notice_pixels() {
     );
 }
 
-/// #995 Tier 3 pixel leg: after a real boot, a 3003 seat snapshot and
-/// a staged MUSELECT click, the dialog paints only songs the seated
-/// members own. The same catalog with one member owning all three songs
-/// still paints every row, and an empty owned union paints none, so the
-/// assertions measure the filter, not the font.
+/// #995/#1179 Tier 3 pixel leg: after a real boot, a 3003 seat snapshot
+/// and a staged MUSELECT click, the dialog paints the local catalog.
+/// Non-empty owned words still narrow the rows (ASSUMED wire-side arm;
+/// OPEN next step: tap 5027 while the dialog opens), and an empty
+/// owned union leaves every catalog row visible, as the exe's local
+/// song-table reader requires. The assertions measure the row source,
+/// not the font.
 ///
 /// Live caller chain:
 ///   main.rs::run_play -> connect::connect_and_login_with_transport
@@ -686,7 +688,7 @@ fn live_waiting_removal_cause_captures_different_notice_pixels() {
 ///   -> select_rows -> select_music_rows_owned_by.
 /// Archives absent -> skip cleanly (CI has no game data).
 #[test]
-fn live_waiting_picker_paints_only_member_owned_songs_from_boot() {
+fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() {
     if !archives_present() {
         println!("skip: missing install-root interface archive");
         return;
@@ -770,9 +772,9 @@ fn live_waiting_picker_paints_only_member_owned_songs_from_boot() {
         "the unowned row must not paint the title the owned room shows"
     );
     for (band, (empty_row, full_row)) in empty_rows.iter().zip(&full_rows).enumerate() {
-        assert_ne!(
+        assert_eq!(
             empty_row, full_row,
-            "band {band} must stay uninked when no member owns a song"
+            "band {band} must keep the local catalog when no member owns a song"
         );
     }
     finish(owned, owned_gateway.server);
