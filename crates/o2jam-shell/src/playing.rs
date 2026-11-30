@@ -475,8 +475,12 @@ impl PlayingHudLayout {
             .iter()
             .map(|placement| {
                 let rect = match placement.sprite.as_deref() {
-                    Some(HUD_LIFE_BAND_SPRITE) => self.life_band.map(life_band_clone_view_rect),
-                    Some(HUD_JAM_BAR_SPRITE) => self.jam_bar.map(jam_bar_clone_view_rect),
+                    Some(HUD_LIFE_BAND_SPRITE) => self
+                        .life_band
+                        .map(|pinned| hud_clone_view_rect(HUD_LIFE_BAND_NATIVE, pinned)),
+                    Some(HUD_JAM_BAR_SPRITE) => self
+                        .jam_bar
+                        .map(|pinned| hud_clone_view_rect(NATIVE_JAM_BARS[0], pinned)),
                     Some(HUD_JAM_LABEL_SPRITE) => self.jam_label.map(jam_label_clone_view_rect),
                     _ => None,
                 };
@@ -508,22 +512,15 @@ fn translate_rect(rect: Rect, (dx, dy): (i32, i32)) -> Rect {
 /// ink origin must cancel that anchor before it goes to the clone
 /// path — otherwise the band blits at the anchor twice and leaves
 /// the gauge empty (#846).
-fn life_band_clone_view_rect(pinned: Rect) -> Rect {
-    Rect {
-        x: pinned.x.saturating_sub(HUD_LIFE_BAND_NATIVE.x),
-        y: pinned.y.saturating_sub(HUD_LIFE_BAND_NATIVE.y),
-        ..pinned
-    }
-}
-
-/// View rect that lands the JAM shell's absolute record anchor on `pinned`.
+/// View rect that lands a staged HUD sprite's clone on its pinned box.
 ///
-/// `Jamgauge_left_bar.ojs` carries anchor `(23,536)`, the same absolute
-/// origin as its staged rect. A clone adds the anchor to its rect, so
-/// passing the pinned box verbatim blits the shell at `(39,1072)` —
-/// off-screen — and leaves only the procedural navy fill visible (#1186).
-fn jam_bar_clone_view_rect(pinned: Rect) -> Rect {
-    let anchor = NATIVE_JAM_BARS[0];
+/// A clone adds the sprite's absolute record anchor to the rect it is
+/// given, so the caller passes the anchor record and the pinned box, and
+/// this subtracts the one from the other. One rule for every
+/// absolute-anchored HUD sprite: `Life_gauge_left_bar.ojs` and
+/// `Jamgauge_left_bar.ojs` both need it. The JAM shell was blitted at
+/// `(39,1072)` when this was copied per sprite and missed one (#1186).
+fn hud_clone_view_rect(anchor: Rect, pinned: Rect) -> Rect {
     Rect {
         x: pinned.x.saturating_sub(anchor.x),
         y: pinned.y.saturating_sub(anchor.y),
@@ -4177,12 +4174,15 @@ mod live_play_tests {
         }
         assert_eq!(
             pinned[0].rect,
-            life_band_clone_view_rect(layout.life_band.expect("life band pin")),
+            hud_clone_view_rect(
+                HUD_LIFE_BAND_NATIVE,
+                layout.life_band.expect("life band pin")
+            ),
             "the life band clone cancels its absolute record anchor"
         );
         assert_eq!(
             pinned[1].rect,
-            jam_bar_clone_view_rect(layout.jam_bar.expect("JAM bar pin")),
+            hud_clone_view_rect(NATIVE_JAM_BARS[0], layout.jam_bar.expect("JAM bar pin")),
             "the JAM bar clone cancels its absolute record anchor"
         );
         assert_eq!(
