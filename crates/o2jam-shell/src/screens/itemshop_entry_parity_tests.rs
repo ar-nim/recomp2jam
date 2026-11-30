@@ -395,7 +395,6 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
     let entry_goods = game.shop_visible_goods();
     assert_eq!(entry_goods.len(), 8, "entry face shows eight goods");
 
-    game.clear_shop_rows_painted();
     let _pixels = painted_pixels(&mut game);
     assert_eq!(
         game.shop_rows_painted_count(),
@@ -418,7 +417,6 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
         .find(|placed| placed.code == SHOP_ITEMNAME_FIRST_CODE)
         .map(|placed| placed.rect)
         .expect("plain face stages an ITEMNAME rect");
-    plain.clear_shop_rows_painted();
     let plain_pixels = painted_pixels(&mut plain);
     assert_eq!(
         plain.shop_rows_painted_count(),
@@ -450,7 +448,6 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
         before_goods, after_goods,
         "visible goods must change on page turn"
     );
-    game.clear_shop_rows_painted();
     let _ = painted_pixels(&mut game);
     assert_eq!(
         game.shop_rows_painted_count(),
