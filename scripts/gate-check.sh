@@ -130,7 +130,19 @@ run_shell_patterns() {
 # quick arm when one of them breaks.
 run_script_tests() {
     step "script tests (scripts/tests/test_*.py)"
+    # Two styles live here: unittest TestCase modules, which discovery
+    # finds, and plain-function modules with a __main__ runner, which
+    # discovery silently skips (found 2026-11-30: three files, including
+    # a brand-new one). Run both, or the step is partly decorative.
     python3 -m unittest discover -s "$REPO_ROOT/scripts/tests" -p 'test_*.py'
+    local failed=0
+    for test_file in "$REPO_ROOT"/scripts/tests/test_*.py; do
+        if ! python3 "$test_file" >/dev/null 2>&1; then
+            printf 'run_script_tests: failed: %s\n' "${test_file#"$REPO_ROOT"/}" >&2
+            failed=1
+        fi
+    done
+    [ "$failed" -eq 0 ]
 }
 
 # Skip-budget canaries (retro #870 companion, 2026-11-22): archive-gated
