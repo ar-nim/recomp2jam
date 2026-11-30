@@ -31,20 +31,74 @@ pub fn install_root() -> PathBuf {
 /// (issue #1174).
 #[must_use]
 pub fn checkout_install_root() -> PathBuf {
-    checkout_root_from_manifest_dir(&running_manifest_dir())
+    running_checkout_root().join("install-root")
 }
 
-fn running_manifest_dir() -> PathBuf {
+/// The checkout this process is running from.
+///
+/// Three routes, in order, all read from the RUNNING process so a binary
+/// compiled in another checkout cannot name that checkout's archives
+/// (issue #1174):
+///
+/// 1. `CARGO_MANIFEST_DIR`, which Cargo sets for `cargo run` and for
+///    test binaries: `crates/<crate>/../..` is the checkout root.
+/// 2. The running executable, walking up to the first ancestor that is a
+///    checkout (has `Cargo.toml` and `crates/`). A client launched from
+///    `target/<profile>/<bin>` has no `CARGO_MANIFEST_DIR` at all, so
+///    this is the route that keeps its art loading (regression 2026-11-30).
+/// 3. The current directory, by the same walk.
+///
+/// The walk looks for the checkout, never for `install-root` itself, so a
+/// hidden-data arm that renames `install-root` still resolves the same
+/// path name.
+fn running_checkout_root() -> PathBuf {
     const MANIFEST_DIR_ENV: &str = "CARGO_MANIFEST_DIR";
-    std::env::var_os(MANIFEST_DIR_ENV)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_default()
+    let manifest_dir = std::env::var_os(MANIFEST_DIR_ENV).filter(|value| !value.is_empty());
+    let executable = std::env::current_exe().ok();
+    let working_dir = std::env::current_dir().ok();
+    checkout_root_for(
+        manifest_dir.as_deref(),
+        executable.as_deref(),
+        working_dir.as_deref(),
+    )
+}
+
+/// Choose the checkout root from the three routes. Pure, so a test can drive
+/// the case that regressed: a launched client has no manifest directory.
+fn checkout_root_for(
+    manifest_dir: Option<&OsStr>,
+    executable: Option<&Path>,
+    working_dir: Option<&Path>,
+) -> PathBuf {
+    if let Some(manifest_dir) = manifest_dir {
+        return checkout_root_from_manifest_dir(Path::new(manifest_dir));
+    }
+    if let Some(root) = executable
+        .and_then(Path::parent)
+        .and_then(find_checkout_root)
+    {
+        return root;
+    }
+    if let Some(root) = working_dir.and_then(find_checkout_root) {
+        return root;
+    }
+    working_dir.map(Path::to_path_buf).unwrap_or_default()
 }
 
 fn checkout_root_from_manifest_dir(manifest_dir: &Path) -> PathBuf {
-    manifest_dir.join("../../install-root")
+    manifest_dir.join("../..")
+}
+
+/// The first ancestor of `start` that is a checkout: it holds `Cargo.toml`
+/// and a `crates/` directory.
+fn find_checkout_root(start: &Path) -> Option<PathBuf> {
+    let mut dir = start;
+    loop {
+        if dir.join("Cargo.toml").is_file() && dir.join("crates").is_dir() {
+            return Some(dir.to_path_buf());
+        }
+        dir = dir.parent()?;
+    }
 }
 
 /// Resolve an explicit override without depending on global environment
@@ -158,12 +212,86 @@ mod tests {
     }
 
     #[test]
-    fn checkout_root_is_relative_to_its_manifest_directory() {
+    fn a_manifest_directory_names_its_checkout_root() {
         let manifest_dir = Path::new("/other-checkout/crates/o2jam-file");
+        // The helper joins, it does not normalise: `crates/<crate>/../..`
+        // is the checkout root once the filesystem resolves the hops.
         assert_eq!(
             checkout_root_from_manifest_dir(manifest_dir),
-            manifest_dir.join("../../install-root")
+            manifest_dir.join("../..")
         );
+    }
+
+    /// Regression 2026-11-30: a client launched from `target/<profile>/<bin>`
+    /// has no `CARGO_MANIFEST_DIR`, so the fallback root must come from
+    /// walking up from the executable. Before this, it resolved to
+    /// `<cwd>/../..`, found no archives, and the client painted fallbacks.
+    #[test]
+    fn a_binary_under_target_finds_its_own_checkout_root() {
+        let root = temp_checkout("client-under-target");
+        let bin_dir = root.join("target/debug");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        assert_eq!(
+            find_checkout_root(&bin_dir).as_deref(),
+            Some(root.as_path())
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The real client is launched as `target/release/recomp2jam` with the
+    /// working directory set to the checkout, and no `CARGO_MANIFEST_DIR`.
+    /// Walking up from that binary must land on this checkout.
+    #[test]
+    fn this_checkout_is_found_from_its_target_directory() {
+        let exe_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release");
+        let root = find_checkout_root(&exe_dir).expect("a checkout root above target/release");
+        assert!(root.join("Cargo.toml").is_file(), "{root:?}");
+        assert!(root.join("crates").is_dir(), "{root:?}");
+    }
+
+    /// The regression itself, through the production route chooser: no
+    /// manifest directory, an executable under `target/release`, and a
+    /// working directory that is not a checkout. Before the fix this
+    /// resolved `<working dir>/../..` and the client painted fallbacks.
+    #[test]
+    fn a_launched_client_without_a_manifest_dir_uses_its_executable() {
+        let root = temp_checkout("launched-client");
+        let executable = root.join("target/release/recomp2jam");
+        let working_dir = std::env::temp_dir();
+        assert_eq!(
+            checkout_root_for(None, Some(&executable), Some(&working_dir)),
+            root
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_manifest_directory_still_wins_over_the_executable() {
+        let executable = Path::new("/some-checkout/target/release/recomp2jam");
+        assert_eq!(
+            checkout_root_for(
+                Some(OsStr::new("/other/crates/o2jam-file")),
+                Some(executable),
+                None
+            ),
+            checkout_root_from_manifest_dir(Path::new("/other/crates/o2jam-file"))
+        );
+    }
+
+    #[test]
+    fn a_directory_outside_a_checkout_has_no_root() {
+        let dir = std::env::temp_dir().join(format!("o2jam-no-checkout-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(find_checkout_root(&dir).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A minimal checkout in the system temp dir: `Cargo.toml` plus `crates/`.
+    fn temp_checkout(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("o2jam-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("crates")).unwrap();
+        std::fs::write(root.join("Cargo.toml"), "[workspace]\n").unwrap();
+        root
     }
 
     #[test]
