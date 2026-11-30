@@ -60,6 +60,187 @@ mod live_input_leg_tests {
     use crate::{install_root, session::OnlineSession};
     use o2jam_shell::screens::side::PlanetOptionTab;
 
+    /// `S2C 4011` success body from the RETRY tap
+    /// (`~/scratch/result-wiring-notes/tap.log`, 15:19:12: whole frame
+    /// `0c 00 ab 0f 00 00 00 00 00 00 00 00`). Both Result legs use
+    /// that captured body instead of an invented start answer.
+    const CAPTURED_START_ANSWER_BODY: [u8; 8] = [0; 8];
+
+    /// Boot-leg gateway that answers START 4010 with the captured
+    /// success body and deliberately never answers a Result BACK 4021
+    /// (#1185). The live tap showed the same shape: the entry 4022 at
+    /// song end, then no answer to the BACK click 109 s later.
+    fn spawn_result_start_only_gateway(joined: o2jam_net::JoinedRoom) -> LiveLegGateway {
+        let (reported, reports) = mpsc::channel();
+        let (join_written_tx, join_answer_written) = mpsc::channel();
+        let (port, server) = fake_gateway(move |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::Authorize.id());
+            stream
+                .write_all(
+                    &AuthResponse {
+                        result_code: 0,
+                        tail: vec![],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelList.id());
+            stream
+                .write_all(
+                    &ChannelList {
+                        channels: vec![channel_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ChannelLogin.id());
+            stream
+                .write_all(
+                    &ChannelLoginResponse {
+                        result_code: 0,
+                        restricted: Some(false),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelInfo.id());
+            stream
+                .write_all(
+                    &RoomList {
+                        rooms: vec![room_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            while let Some(frame) = read_frame_until_eof(&mut stream) {
+                if frame.id == Request::StartGame.id() {
+                    stream
+                        .write_all(&encode_frame(4011, &CAPTURED_START_ANSWER_BODY))
+                        .unwrap();
+                }
+                if frame.id == Request::JoinWaiting.id() {
+                    stream
+                        .write_all(
+                            &JoinRoomResponse {
+                                result_code: 0,
+                                room: Some(joined.clone()),
+                            }
+                            .encode(),
+                        )
+                        .unwrap();
+                    join_written_tx.send(()).unwrap();
+                }
+                reported.send(frame).unwrap();
+            }
+        });
+        LiveLegGateway {
+            port,
+            reports,
+            join_answer_written,
+            server,
+        }
+    }
+
+    /// Boot through the same pointer snapshots as the other live legs,
+    /// then finish a chart with twenty Easy misses so the life bar
+    /// empties before the first Result paint. No frame is scripted on
+    /// the arms under test: only START 4010 gets its captured answer.
+    fn walk_to_all_miss_result(gateway: &LiveLegGateway) -> OnlineSession {
+        let mut session = boot_live_leg(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        join_waiting_by_click(&mut session, &gateway.join_answer_written);
+        session
+            .game_mut()
+            .with_audio(Box::new(o2jam_audio::NullBackend::new()), HashMap::new());
+        session
+            .game_mut()
+            .set_selected_music(o2jam_net::play::SetRoomMusic {
+                music_id: 757,
+                difficulty: 0,
+                speed: 1,
+            });
+        session
+            .game_mut()
+            .set_loading_status(o2jam_shell::screens::paint::LoadingStatus {
+                progress: 1.0,
+                title: "First".to_owned(),
+                artist: "Band".to_owned(),
+            });
+        session.menu_key(o2jam_shell::MenuKey::Confirm, true);
+        paint_until_screen(&mut session, Screen::Loading);
+        session.menu_key(o2jam_shell::MenuKey::Confirm, true);
+        assert_eq!(session.screen(), Screen::Playing, "the loaded gate opened");
+        let missed_chart: Vec<(u8, u64, u32)> =
+            (0..20).map(|index| (0, 1000 + index * 1000, 7)).collect();
+        session.game_mut().load_chart(missed_chart);
+        session.game_mut().strike_at(6, 1_000_000);
+        let width = usize::try_from(NATIVE_WIDTH).unwrap();
+        let height = usize::try_from(NATIVE_HEIGHT).unwrap();
+        session.game_mut().paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut vec![0u32; width * height],
+                w: width,
+                h: height,
+            },
+            1_000_000,
+        );
+        assert_eq!(session.screen(), Screen::Result, "all notes missed");
+        paint(&mut session);
+        let _ = observed(&gateway.reports);
+        session
+    }
+
+    /// #1184 tier-3 live-input leg. Live chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `assemble_online_session` -> `GameLoop::ingest_snapshot`
+    /// (splash, emblem, room row, join, START, RETRY) ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
+    /// -> `ScreenGame::restart_result_song` -> `Screen::Waiting` ->
+    /// `OnlineSession::poll_start_at` -> captured `S2C 4011` ->
+    /// `Screen::Loading` -> `Screen::Playing`. The gateway never scripts
+    /// a result frame. Archives absent -> skip cleanly (CI has no data).
+    #[test]
+    fn live_result_retry_reaches_playing_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_result_retry_reaches_playing_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_result_start_only_gateway(joined_room(0, true));
+        let mut session = walk_to_all_miss_result(&gateway);
+        let before = paint_frame(&mut session);
+
+        let (x, y) = staged_code_centre(&mut session, Screen::Result, 0x1720_2006);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(session.screen(), Screen::Waiting, "RETRY re-enters Waiting");
+        paint_until_screen(&mut session, Screen::Loading);
+        session.menu_key(o2jam_shell::MenuKey::Confirm, true);
+        assert_eq!(
+            session.screen(),
+            Screen::Playing,
+            "the restart opened Playing"
+        );
+        assert!(
+            session.game_mut().life() > 0,
+            "the restarted song must not inherit the dead life bar"
+        );
+        let after = paint_frame(&mut session);
+        assert_eq!(
+            session.screen(),
+            Screen::Playing,
+            "the song stays in Playing"
+        );
+        assert_ne!(before, after, "the restart changed the painted scene");
+        let starts: Vec<Vec<u8>> = (0..1)
+            .map(|_| wait_for_opcode(&gateway.reports, Request::StartGame.id()))
+            .collect();
+        assert!(
+            starts.iter().all(Vec::is_empty),
+            "the RETRY 4010 body stays empty"
+        );
+        finish(session, gateway.server);
+    }
+
     /// #294 T3 live-input leg: the settled Result BACK click must wait
     /// for the scripted 4022 before Waiting installs, with the staged
     /// OPI pane in place (#294 T4). The click goes through the same

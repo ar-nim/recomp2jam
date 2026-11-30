@@ -6324,14 +6324,26 @@ impl ScreenGame {
         self.outbox.pending_result_back = true;
     }
 
-    /// Result button click: RETRY re-enters Waiting, BACK queues the
-    /// pinned empty 4021 and waits for the scripted 4022 answer before
-    /// it enters Waiting (`FUN_004c2cf0`, file `0xc2cf0`, and the
-    /// state-5 install, file `0x477990`; #294 T3).
+    /// Replay the staged song from Result. The finished chart left
+    /// the life bar empty; a restart that only changes screens would
+    /// die before its first Playing paint (#1184, capture at
+    /// `~/scratch/result-wiring-notes/tap.log` 15:19:12: accepted
+    /// `4010/4011`, then `4016` 2.7 s later and no Playing frame).
+    /// Re-applying the selection refills the bar from the exe's life
+    /// init (`file 0x4dae7c`) before the walk back through Waiting.
+    fn restart_result_song(&mut self) {
+        self.apply_life_difficulty();
+        self.enter(Screen::Waiting);
+    }
+
+    /// Result button click: RETRY replays the staged song, BACK queues
+    /// the pinned empty 4021 and settles in Waiting on the next wire
+    /// poll (`FUN_004c2cf0`, file `0xc2cf0`, and the state-5 install,
+    /// file `0x477990`; #294 T3, #1185).
     fn click_result_button(&mut self, x: i32, y: i32) {
         if self.result_button_hit(RESULT_RETRY_ID, &RESULT_RETRY_RECT, x, y) {
             self.outbox.pending_result_retry = true;
-            self.enter(Screen::Waiting);
+            self.restart_result_song();
         } else if self.result_button_hit(RESULT_BACK_ID, &RESULT_BACK_RECT, x, y) {
             self.press_result_back_arm();
         }

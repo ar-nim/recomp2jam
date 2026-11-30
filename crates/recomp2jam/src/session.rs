@@ -5617,6 +5617,13 @@ pub(super) mod session_tests {
     //! `wall_clock_session_guards_are_isolated_from_the_normal_suite` pins
     //! that list so lane contention cannot silently move them back.
 
+    /// `S2C 4011` success body captured on the RETRY leg at 15:19:12
+    /// (`~/scratch/result-wiring-notes/tap.log`, whole frame
+    /// `0c 00 ab 0f 00 00 00 00 00 00 00 00`). The server accepted
+    /// the restart; every guard below that needs a start answer uses
+    /// this body rather than a hand-built one.
+    const CAPTURED_START_ANSWER_BODY: [u8; 8] = [0; 8];
+
     #[cfg(test)]
     use o2jam_shell::screens::side::MyRoomNotice;
     use std::io::{Read, Write};
@@ -11219,6 +11226,92 @@ pub(super) mod session_tests {
             1_000_000,
         );
         assert_eq!(session.game.screen(), Screen::Result);
+    }
+
+    /// #1184 tier-2 guard for the retry handoff. Live chain:
+    /// `main.rs::run_play` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_result_button` (RETRY rect 6) ->
+    /// `ScreenGame::restart_result_song` -> `Screen::Waiting` ->
+    /// `OnlineSession::poll_start_at` -> captured `S2C 4011` ->
+    /// `Screen::Loading` -> `advance_loading_gate_at` -> `Screen::Playing`.
+    /// The all-miss first song empties the life bar; the restarted
+    /// chart must get a fresh one before its first Playing paint.
+    #[test]
+    fn result_retry_restarts_with_a_full_life_bar_and_stays_in_playing() {
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::StartGame.id());
+            stream
+                .write_all(&encode_frame(4011, &CAPTURED_START_ANSWER_BODY))
+                .unwrap();
+            // The first song's tally and entry leave are not the retry:
+            // read past them until the second START crosses the wire.
+            loop {
+                if read_frame(&mut stream).id == Request::StartGame.id() {
+                    break;
+                }
+            }
+            stream
+                .write_all(&encode_frame(4011, &CAPTURED_START_ANSWER_BODY))
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ConfirmMusicLoaded.id());
+        });
+
+        session.menu_key(MenuKey::Confirm, true);
+        for _ in 0..50 {
+            if session.game.screen() == Screen::Loading {
+                break;
+            }
+            paint_frame(&mut session);
+        }
+        assert_eq!(session.game.screen(), Screen::Loading);
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        // Twenty Easy misses (50 each) empty the 1000-word life bar.
+        let missed_chart: Vec<(u8, u64, u32)> =
+            (0..20).map(|index| (0, 1000 + index * 1000, 7)).collect();
+        session.game_mut().load_chart(missed_chart);
+        // An empty-lane press advances the song clock past every note
+        // so each is judged Miss and drains the bar.
+        session.game_mut().strike_at(6, 1_000_000);
+        let mut buf = vec![0u32; 800 * 600];
+        session.game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000_000,
+        );
+        assert_eq!(session.game.screen(), Screen::Result, "all notes missed");
+        assert_eq!(session.game.life(), 0, "the finished song emptied life");
+        paint_frame(&mut session);
+
+        session.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(
+            session.game.screen(),
+            Screen::Waiting,
+            "RETRY re-enters Waiting"
+        );
+        for _ in 0..50 {
+            if session.game.screen() == Screen::Loading {
+                break;
+            }
+            paint_frame(&mut session);
+        }
+        assert_eq!(session.game.screen(), Screen::Loading);
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        assert!(
+            session.game.life() > 0,
+            "the restarted song must not inherit the dead life bar"
+        );
+        paint_frame(&mut session);
+        assert_eq!(
+            session.game.screen(),
+            Screen::Playing,
+            "the restarted song stays in Playing"
+        );
+        server.join().unwrap();
     }
 
     #[test]
