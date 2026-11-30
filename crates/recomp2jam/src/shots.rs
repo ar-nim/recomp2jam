@@ -203,8 +203,13 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
             )?);
             game.set_tutorial_wall_elapsed(std::time::Duration::ZERO);
         }
-        // Every side screen now carries a native companion (see the
-        // side-shot decision note below); shoot it unconditionally.
+        // Side screens all carry a full-native companion for
+        // pixel-exact reference comparison. The earlier #207 restriction
+        // (item shop, music shop, MyRoom only) came from the instrument
+        // gap recorded in #1202 (our shots not matching exe scenarios)
+        // and the gate introduced in #1187; side_native_shot_name already
+        // named all seven sides, so the cap was the predicate, not the
+        // naming. Shoot the native companion unconditionally.
         shots.push(shoot_side_native(&mut game, side)?);
         assert!(game.leave_side(), "{side:?} -> Waiting");
     }
@@ -413,14 +418,6 @@ pub(crate) fn stage_side_art(game: &mut ScreenGame, side: SideScreen) -> bool {
     }
     true
 }
-
-/// Side screens all carry a full-native companion for pixel-exact
-/// reference comparison. The earlier #207 restriction (item shop, music
-/// shop, MyRoom only) came from the instrument gap recorded in #1202
-/// (our shots not matching exe scenarios) and the gate introduced in
-/// #1187; side_native_shot_name already named all seven sides, so the
-/// cap was the predicate, not the naming. The decision lives here; the
-/// branch that consulted it is gone.
 
 /// Native file stem for one side screen (`shop-native`, …).
 fn side_native_shot_name(side: SideScreen) -> &'static str {
