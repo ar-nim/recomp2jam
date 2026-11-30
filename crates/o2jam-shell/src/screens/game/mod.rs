@@ -938,6 +938,15 @@ pub fn paint_error_popup(frame: &mut Frame<'_>, message: &str) {
 }
 
 /// Room/waiting/loading inputs land with their UIs.
+/// The chart last loaded, kept so RETRY can rebuild a fresh play
+/// state (#1184). Rebuilding resets the points, combo, judged counts,
+/// hold bonus and life bar together; a screen change alone carried the
+/// finished chart's stats into the restart.
+enum ChartReload {
+    Taps(Vec<(u8, u64, u32)>),
+    Holds(Vec<(u8, u64, u64, u32)>),
+}
+
 pub struct ScreenGame {
     flow: ScreenFlow,
     playing: LivePlay,
@@ -1356,6 +1365,9 @@ pub struct ScreenGame {
     /// Notes of the loaded chart, remembered for the grade plate's
     /// stand-in ratio (see [`Self::grade`]).
     chart_notes: u32,
+    /// The loaded chart itself, so RETRY replays it and rebuilds a
+    /// fresh [`LivePlay`] (#1184).
+    restart_chart: Option<ChartReload>,
     side: Option<SideScreen>,
     side_origin: Option<Screen>,
     /// Chart globals installed by the FIRSTSTEP entry helper
@@ -1820,6 +1832,7 @@ impl ScreenGame {
             battle_teams: RoomTeams::new(),
             battle_self_team: None,
             chart_notes: 0,
+            restart_chart: None,
             side: None,
             side_origin: None,
             tutorial_chart_globals: None,
@@ -2137,6 +2150,7 @@ impl ScreenGame {
     /// [`LivePlay`] (see [`Self::apply_life_difficulty`]); the note
     /// count feeds the result grade's ratio.
     pub fn load_chart(&mut self, onsets: Vec<(u8, u64, u32)>) {
+        self.restart_chart = Some(ChartReload::Taps(onsets.clone()));
         self.chart_notes = u32::try_from(onsets.len()).unwrap_or(u32::MAX);
         self.playing = LivePlay::new(&onsets);
         self.apply_life_difficulty();
@@ -2372,6 +2386,7 @@ impl ScreenGame {
     /// and the note count feeds the grade ratio, like
     /// [`Self::load_chart`].
     pub fn load_chart_holds(&mut self, entries: Vec<(u8, u64, u64, u32)>) {
+        self.restart_chart = Some(ChartReload::Holds(entries.clone()));
         self.chart_notes = u32::try_from(entries.len()).unwrap_or(u32::MAX);
         self.playing = LivePlay::new_holds(&entries);
         self.apply_life_difficulty();
@@ -6332,7 +6347,11 @@ impl ScreenGame {
     /// Re-applying the selection refills the bar from the exe's life
     /// init (`file 0x4dae7c`) before the walk back through Waiting.
     fn restart_result_song(&mut self) {
-        self.apply_life_difficulty();
+        match self.restart_chart.take() {
+            Some(ChartReload::Taps(onsets)) => self.load_chart(onsets),
+            Some(ChartReload::Holds(entries)) => self.load_chart_holds(entries),
+            None => self.apply_life_difficulty(),
+        }
         self.enter(Screen::Waiting);
     }
 
@@ -35137,6 +35156,34 @@ mod game_tests {
                 rect,
             }],
             HashMap::new(),
+        );
+    }
+
+    /// #1184 follow-up: RETRY must rebuild the whole play state. The
+    /// first fix only re-applied the difficulty, so the finished
+    /// chart's points, combo and judged counts survived into the
+    /// restart and only the life bar looked right.
+    #[test]
+    fn result_retry_resets_every_play_stat_not_just_the_life_bar() {
+        let mut game = ScreenGame::new();
+        game.load_chart(vec![(2, 5000, 7)]);
+        walk_to_playing(&mut game);
+        game.strike_at(2, 5000);
+        assert_eq!(game.playing.score().points, 200, "one Cool scores 200");
+        stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
+        finish_song(&mut game);
+        paint_result_frame(&mut game);
+        assert_eq!(game.screen(), Screen::Result);
+        game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(game.screen(), Screen::Waiting);
+        let score = game.playing.score();
+        assert_eq!(score.points, 0, "the restart must not inherit the points");
+        assert_eq!(score.combo, 0, "nor the combo");
+        assert_eq!(score.counts, [0; 4], "nor the judged counts");
+        assert_eq!(
+            game.playing.life(),
+            o2jam_game::LIFE_MAX,
+            "nor the drained bar"
         );
     }
 
