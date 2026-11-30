@@ -280,3 +280,5 @@ Client 7.55, `install-root/O2Jam/Image/`:
   sha256 `8c1c7566dc857f2bf0f5f58a5d581e2b2576f4f8a83fa551b31666aed9eed408`
 - `avatar.opa` 144,761,749 B,
   sha256 `ced3ed1e82aaf7136003a7dd7ff94ee1395b95d38035589275c2959534b29c16`
+
+Codec body-width inventory: [docs/codec-body-widths.md](codec-body-widths.md).

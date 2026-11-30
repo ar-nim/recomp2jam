@@ -7,6 +7,7 @@
 //! scripted fake again. Long bodies get a length probe built from the
 //! codec's own field widths; their bytes stay out of the repo.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use o2jam_net::message::{
@@ -55,6 +56,7 @@ struct ReplayReport {
     decoded: usize,
     probed: usize,
     findings: Vec<String>,
+    lengths: BTreeMap<u16, BTreeSet<usize>>,
 }
 
 #[derive(Debug, Clone)]
@@ -155,6 +157,12 @@ fn replay_recording(recording: &Recording) -> Result<ReplayReport, ReplayError> 
         .iter()
         .filter(|frame| frame.direction == "s2c")
     {
+        let body_length = body_len(frame)?;
+        report
+            .lengths
+            .entry(frame.id)
+            .or_default()
+            .insert(body_length);
         let verdict = match &frame.body_hex {
             Some(body_hex) => decode_short_frame(frame, &hex_bytes(frame, body_hex)?)?,
             None => probe_long_frame(frame, body_len(frame)?)?,
@@ -509,6 +517,9 @@ fn live_memoryer_session_frames_decode_with_the_shipped_codecs() {
             let report =
                 replay_recording(&recording).expect("every captured S2C frame must decode");
             println!("captured S2C report: {report:?}");
+            for (opcode, widths) in &report.lengths {
+                println!("  opcode {opcode}: {widths:?}");
+            }
             assert_eq!(report.decoded, EXPECTED_SHORT_DECODES);
             assert_eq!(report.probed, EXPECTED_LENGTH_PROBES);
             assert_eq!(report.findings, Vec::<String>::new());
