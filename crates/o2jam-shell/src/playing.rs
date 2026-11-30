@@ -2095,9 +2095,9 @@ impl PendingNote {
 /// Live play: scrolling view plus verified judgement/scoring.
 ///
 /// The clock seam: every `now_ms` passed here is song position —
-/// `ScreenGame::now_ms` (audio backend `samples_played` through
-/// `song_position_ms`) on the live path and explicit song ms in
-/// tests. Strike timing (the 6/18/25 ms windows of
+/// `ScreenGame::now_ms` (the Playing wall stamp since entry, B38,
+/// ADR-0011) on the live path and explicit song ms in tests.
+/// Strike timing (the 6/18/25 ms windows of
 /// `FUN_00576540`, file `0x176540`, `ev_f83fe4e4…`), scroll
 /// ([`PlayingView::visible`]), miss expiry, hold bonus ticks, and
 /// every [`Score`] judgement advance off that position, never the

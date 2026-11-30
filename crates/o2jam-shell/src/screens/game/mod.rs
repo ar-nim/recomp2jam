@@ -954,20 +954,18 @@ pub struct ScreenGame {
     /// here so a Result RETRY replays the song's music with the notes
     /// (#1184's rule: a retry restores every play stat, not one field).
     backing_onsets: Vec<(u64, u32)>,
-    /// Song-clock anchor: backend samples already played when
-    /// Playing was entered (`AudioBackend::samples_played` clock).
-    /// Re-based on every Playing entry; never the wall clock.
+    /// Audio anchor: backend samples already played when Playing was
+    /// entered. Used only by the audio position probe for device
+    /// logging; it never gates song time (ADR-0011).
     song_anchor_sample: u64,
-    /// Wall instant of the current Playing entry. The sample clock
-    /// parks between key sounds (Playing cues no scene BGM and the
-    /// device callback stops counting consumed frames when its queue
-    /// empties), so the terminal arm floors chart position with the
-    /// wall time the exe's `timeGetTime` clock would read (B38).
-    /// [`Self::live_song_position_ms`] floors live judgement, paint,
-    /// and the Playing → Result arm with it; the explicit test clock
-    /// and `paint_at` seam stay exact.
+    /// Wall origin of the current Playing entry — the exe's
+    /// `timeGetTime` reading rebased on song start (B38, call VA
+    /// `0x575d98`). [`Self::now_ms`] reads this instant on every live
+    /// paint, judgement, and terminal arm, so song time runs at wall
+    /// rate even with no audio queued. The explicit test clock and
+    /// `paint_at` seam stay exact.
     playing_entered_wall: Option<Instant>,
-    /// Device samples per second for the song-clock conversion
+    /// Device samples per second for the audio-only position probe
     /// ([`song_position_ms`]); 44100 default — the shipped chart
     /// audio rate (VERIFIED `Music/BGM.ojm` decode, 44100 Hz, and
     /// the null sink counts at the staged rate). Playing entries
@@ -977,9 +975,8 @@ pub struct ScreenGame {
     song_rate: u32,
     /// Fixed-clock test affordance: when set, [`Self::now_ms`] serves
     /// this virtual clock (advanced by `fixed_clock_step_ms` per
-    /// `paint`) instead of the audio sample clock — trace replays
-    /// through the real window stay deterministic without an audio
-    /// device. `None` in production runs (the sample clock rules).
+    /// `paint`) instead of the live Playing wall clock — trace
+    /// replays stay deterministic. `None` in production runs.
     fixed_clock_step_ms: Option<u64>,
     /// Virtual clock position while the fixed clock is enabled
     /// (paints × step; menus and Playing share it).
@@ -1707,12 +1704,11 @@ fn stage_seat_figures(
 }
 
 impl ScreenGame {
-    /// Start at the splash screen. The song clock is the audio
-    /// backend's sample counter anchored on Playing entry
-    /// (`song_anchor_sample`); splash paints until an audio device
-    /// proves otherwise (live splash auto-advance keys off the
-    /// same `now_ms`, so without audio it waits for input — tests
-    /// drive splash timing with explicit clocks).
+    /// Start at the splash screen. Playing song time is the wall
+    /// stamp taken on entry (B38, ADR-0011); menus keep their own
+    /// wall and sample clocks. Splash auto-advance polls the wall
+    /// stamp, so it runs without audio; tests may drive timing with
+    /// explicit clocks instead.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -2191,20 +2187,19 @@ impl ScreenGame {
     }
 
     /// Advance the song's own audio for one paint instant: queue every
-    /// backing sample whose time has come, then mix it. Without this
-    /// the song's music never reaches the device, and because the song
-    /// clock counts consumed frames the clock parks and no note ever
-    /// reaches its judgment window (#1186).
+    /// backing sample whose time has come, then mix it. The paint clock
+    /// is wall-derived, so cues fire on chart time even when the
+    /// device queue is empty (#1186).
     fn advance_song_audio(&mut self, now_ms: u64) {
         self.playing.fire_backing_due(now_ms);
         self.pump_backing_sounds();
+        let audio_ms = self.audio_position_ms();
         if let Some(rig) = self.audio.as_ref() {
-            let samples_played = rig.backend.samples_played();
-            let song_ms = song_position_ms(
-                samples_played.saturating_sub(self.song_anchor_sample),
-                self.song_rate,
+            tracing::debug!(
+                audio_ms,
+                samples_played = rig.backend.samples_played(),
+                "audio clock"
             );
-            tracing::debug!(song_ms, samples_played, "song clock");
         }
     }
 
@@ -2247,21 +2242,20 @@ impl ScreenGame {
         }
     }
 
-    /// Set the device sample rate for the song-clock conversion
+    /// Set the device sample rate for the audio-only position probe
     /// ([`song_position_ms`]). Playing entries auto-sync it from
     /// the backend's [`AudioBackend::sample_rate`] (so a 48000 Hz
     /// device runs at the right speed); this manual override is
-    /// for tests and forced rates (rate 0 parks the song at 0).
+    /// for tests and forced rates (rate 0 parks the audio probe at 0).
     pub fn set_song_rate(&mut self, rate: u32) {
         self.song_rate = rate;
     }
 
     /// Enable the fixed-clock test affordance: every `paint`
     /// advances the virtual clock by `step_ms` and [`Self::now_ms`]
-    /// serves it instead of the audio sample clock. Trace replays
-    /// through the real window use this (null audio would otherwise
-    /// park the song at 0 forever). Production runs never call this —
-    /// the sample clock rules there.
+    /// serves it instead of the live wall clock. Trace replays
+    /// through the real window use this. Production runs never call
+    /// this — the Playing entry stamp rules there.
     pub fn enable_fixed_clock(&mut self, step_ms: u64) -> &mut Self {
         self.fixed_clock_step_ms = Some(step_ms);
         self
@@ -2293,19 +2287,26 @@ impl ScreenGame {
         }
     }
 
-    /// Song position in ms from the audio backend's sample
-    /// counter, anchored at Playing entry
-    /// (`song_anchor_sample`) — strike timing, scroll, and gauge
-    /// advances all consume this, never the wall clock. Without
-    /// an audio rig the song parks at 0 (tests and headless runs
-    /// drive `now_ms` explicitly through `paint_at` / `strike_at`).
-    /// The fixed-clock test affordance overrides everything: the
-    /// virtual clock serves menus (splash auto-advance) and Playing
-    /// alike so trace replays stay deterministic without audio.
+    /// Song position in ms. Playing reads the wall stamp taken on
+    /// entry (B38 `timeGetTime`, ADR-0011): strike timing, scroll,
+    /// gauge advances, and the terminal arm all use this clock,
+    /// independent of queued audio. Menus keep the audio-derived
+    /// position via [`Self::audio_position_ms`]. The fixed-clock
+    /// affordance overrides both so trace replays stay deterministic.
     fn now_ms(&mut self) -> u64 {
         if self.fixed_clock_step_ms.is_some() {
             return self.fixed_now_ms;
         }
+        if self.flow.current() == Screen::Playing {
+            return self.playing_entered_wall.map_or(0, elapsed_ms_since);
+        }
+        self.audio_position_ms()
+    }
+
+    /// Audio-only position: device frames consumed since the Playing
+    /// anchor, in ms. A drained queue parks here by design (#1186);
+    /// this reading logs device state, never song time (ADR-0011).
+    fn audio_position_ms(&self) -> u64 {
         let Some(rig) = self.audio.as_ref() else {
             return 0;
         };
@@ -2317,7 +2318,8 @@ impl ScreenGame {
         )
     }
 
-    /// Step the flow, re-anchoring the song clock on Playing entry.
+    /// Step the flow, stamping the Playing wall origin and the audio
+    /// anchor on entry.
     fn enter(&mut self, next: Screen) {
         // A scene change while the button is held drops the press:
         // the pressed control belongs to the scene being left.
@@ -2416,7 +2418,7 @@ impl ScreenGame {
     }
 
     /// Strike a lane at an explicit song clock, playing its key
-    /// sound. Tests use this; live keys read the sample clock
+    /// sound. Tests use this; live keys read the Playing wall clock
     /// ([`Self::now_ms`]).
     pub fn strike_at(&mut self, lane: usize, now_ms: u64) {
         self.playing.strike_lane(lane as u8, now_ms);
@@ -6474,8 +6476,8 @@ impl ScreenGame {
         self.selected_music
     }
 
-    /// Whether an audio rig is attached (the gate requires one: the
-    /// sample clock rides its backend).
+    /// Whether an audio rig is attached (the loading gate requires
+    /// one so the audio anchor has a backend).
     #[must_use]
     pub fn has_audio(&self) -> bool {
         self.audio.is_some()
@@ -6545,8 +6547,8 @@ impl ScreenGame {
     /// off to Playing: no latched failure, validation holds, the
     /// walk reached the armed phase (staging, OJN decrypt, and
     /// Vorbis init all staged before it), and an audio rig is
-    /// attached — missing audio never arms, so the sample clock
-    /// [`Self::now_ms`] always has a backend behind it. Confirm and
+    /// attached — missing audio never arms, so the audio anchor has
+    /// a backend behind it. Confirm and
     /// the test driver hold in Loading while this is `false`; the
     /// scene stays honest.
     #[must_use]
@@ -8109,8 +8111,8 @@ impl ScreenGame {
     /// same cadence). Dialogs hosted by that state stay mounted
     /// ([`Self::planet_board_mounted`]); side lobbies, a cleared flag,
     /// and frameless boards never touch the accumulator.
-    /// Frame time is the paint seam's explicit instant (sample clock
-    /// windowed, fixed clock on replays): no wall clock here.
+    /// Frame time is the paint seam's explicit instant (Playing wall
+    /// clock windowed, fixed clock on replays): no second clock here.
     fn tick_planet_promo_at(&mut self, now_ms: u64) {
         if !self.planet_board_mounted()
             || !self.planet_board.planet_promo_carousel.spinning()
@@ -9945,23 +9947,6 @@ impl ScreenGame {
         }
     }
 
-    /// Live song position: the sample clock with a wall-time floor.
-    /// The device callback stops counting consumed frames once the
-    /// key-sound queue drains and Playing cues no scene BGM, so a
-    /// silent stretch would otherwise freeze judgement, note misses,
-    /// and chart end. The exe's `timeGetTime` clock (B38) keeps
-    /// running; wall time since Playing entry floors our position.
-    /// The fixed-clock replay seam and explicit `paint_at` stay exact.
-    fn live_song_position_ms(&self, sample_position_ms: u64) -> u64 {
-        if self.fixed_clock_step_ms.is_some() || self.flow.current() != Screen::Playing {
-            return sample_position_ms;
-        }
-        self.playing_entered_wall
-            .map_or(sample_position_ms, |entered| {
-                sample_position_ms.max(elapsed_ms_since(entered))
-            })
-    }
-
     /// Tutorial paint clock: time since the side visit opened.
     /// The exe's tutorial update (`0x4f19e0`) crosses its 13 page
     /// deadlines on the state's millisecond clock (`0x5711e0`), a
@@ -9992,7 +9977,7 @@ impl ScreenGame {
     }
 
     /// Paint with an explicit song clock (tests use this; live
-    /// paint reads [`Self::live_song_position_ms`]).
+    /// paint reads [`Self::now_ms`]).
     ///
     /// Every frame starts on device black: the exe's backbuffer is
     /// black wherever a scene paints no pixel (7.55 planet capture
@@ -11323,8 +11308,8 @@ impl ScreenGame {
     /// bottom tally strip over both. Missing figures paint art
     /// without avatar.
     fn paint_playing(&mut self, frame: &mut Frame<'_>, now_ms: u64) {
-        // The song's own audio first: its music is what makes the
-        // sample clock run, and every position below reads that clock.
+        // The song's own audio first: its cues follow the wall-derived
+        // paint clock, which every position below also reads.
         self.advance_song_audio(now_ms);
         let geom = HighwayGeometry::centered(frame.w, frame.h);
         // Re-caption before the art pass: the caption rides the
@@ -11662,8 +11647,7 @@ impl GameLoop for ScreenGame {
         // the pinned wall hold dismiss it. The former any-lane-key
         // arm was a refuted stand-in.
         if self.flow.current() == Screen::Playing {
-            let sample_position = self.now_ms();
-            let now = self.live_song_position_ms(sample_position);
+            let now = self.now_ms();
             self.strike_at(lane, now);
         }
     }
@@ -11793,7 +11777,7 @@ impl GameLoop for ScreenGame {
     fn idle_repaint_interval(&self) -> Option<std::time::Duration> {
         match self.flow.current() {
             // Song scroll, receptor flash, and the end-of-song Result
-            // edge all ride the sample clock (`paint_at` polls it), so
+            // edge all ride the Playing wall clock (`paint_at` polls it), so
             // Playing keeps the loop's 60 Hz tick while a song runs.
             Screen::Playing => Some(std::time::Duration::from_nanos(crate::TICK_NANOS)),
             // The splash auto-advance rides the wall clock, so a modest
@@ -11841,11 +11825,10 @@ impl GameLoop for ScreenGame {
     fn paint(&mut self, frame: &mut Frame<'_>) {
         self.pump_dialog_queue();
         self.advance_splash_on_wall_clock();
-        let sample_position = self.now_ms();
         let now = if self.side == Some(SideScreen::Tutorial) {
-            self.tutorial_live_position_ms(sample_position)
+            self.tutorial_paint_position_ms()
         } else {
-            self.live_song_position_ms(sample_position)
+            self.now_ms()
         };
         self.paint_at(frame, now);
         if let Some(step_ms) = self.fixed_clock_step_ms {
@@ -12366,17 +12349,101 @@ mod game_tests {
         assert_eq!(game.song_anchor_sample, 0);
     }
 
+    /// Ticket #1200: the Playing clock must advance at wall rate even
+    /// when the queue holds no samples. Evidence: 7.55 exe `timeGetTime`
+    /// call VA `0x575d98` (B38, docs/claims.md:170).
+    /// Live chain: `main.rs::run_play`
+    /// → `OnlineSession::paint` → `ScreenGame::paint` →
+    /// `ScreenGame::now_ms` → `elapsed_ms_since(playing_entered_wall)`.
+    /// The tier-0 walk takes the verified menu edges; no wall sleep, only
+    /// a short condition poll (the #52 flake lesson).
     #[test]
-    fn song_clock_totals_backend_samples_not_wall_time() {
+    fn playing_song_position_advances_at_wall_rate_with_no_audio_staged() {
+        let mut game = ScreenGame::new();
+        walk_to_playing(&mut game);
+        {
+            let rig = game.audio.as_ref().expect("rig");
+            assert_eq!(rig.backend.samples_played(), 0, "no frames consumed");
+            assert_eq!(rig.backend.pending_frames(), 0, "no audio staged");
+        }
+        game.set_playing_wall_elapsed(std::time::Duration::ZERO);
+
+        let mut buf = vec![0u32; 16 * 12];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 16,
+            h: 12,
+        };
+        let first_at = Instant::now();
+        game.paint(&mut frame);
+        let first_ms = game.now_ms();
+        let deadline = Instant::now() + std::time::Duration::from_millis(200);
+        while first_at.elapsed() < std::time::Duration::from_millis(40) {
+            assert!(Instant::now() < deadline, "wall clock did not advance");
+            std::thread::yield_now();
+        }
+        let second_at = Instant::now();
+        game.paint(&mut frame);
+        let second_ms = game.now_ms();
+        let wall_ms =
+            u64::try_from(second_at.duration_since(first_at).as_millis()).unwrap_or(u64::MAX);
+        let position_ms = second_ms.saturating_sub(first_ms);
+
+        assert!(position_ms >= 35, "song moved only {position_ms} ms");
+        assert!(
+            position_ms.abs_diff(wall_ms) <= 5,
+            "song moved {position_ms} ms in {wall_ms} ms of wall time"
+        );
+        assert_eq!(
+            game.audio.as_ref().expect("rig").backend.samples_played(),
+            0,
+            "the empty queue stayed empty"
+        );
+    }
+
+    /// Ticket #1200: a key rates the note at the position the highway
+    /// painted from, not at a second, audio-derived clock. Live chains:
+    /// `main.rs::run_play` → `OnlineSession::paint` → `ScreenGame::paint`
+    /// → `ScreenGame::now_ms`; and `OnlineSession::lane_key` →
+    /// `ScreenGame::lane_key` → `ScreenGame::now_ms`.
+    #[test]
+    fn lane_judgement_reads_the_same_playing_clock_as_the_highway_paint() {
+        let mut game = ScreenGame::new();
+        game.load_chart(vec![(2, 1_000, 7)]);
+        walk_to_playing(&mut game);
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+
+        let mut buf = vec![0u32; 16 * 12];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 16,
+            h: 12,
+        };
+        game.paint(&mut frame);
+        let painted_ms = game.now_ms();
+        assert!(
+            painted_ms.abs_diff(1_000) <= 10,
+            "highway painted from {painted_ms} ms, not the 1 000 ms wall position"
+        );
+        game.lane_key(2, true);
+        assert_eq!(
+            game.live_play().score().counts,
+            [1, 0, 0, 0],
+            "the judge rated the note at the painted position"
+        );
+    }
+
+    #[test]
+    fn audio_position_totals_backend_samples_not_wall_time() {
         use o2jam_audio::{NullBackend, PcmSamples};
         let mut game = ScreenGame::new();
-        // No audio rig yet: parked at 0, never wall time.
-        assert_eq!(game.now_ms(), 0);
+        // No audio rig yet: the audio probe parks at 0.
+        assert_eq!(game.audio_position_ms(), 0);
         game.with_audio(Box::new(NullBackend::new()), HashMap::new());
         game.load_chart(vec![(2, 1000, 7)]);
         walk_to_playing(&mut game);
         // Entry anchors at 0 samples; 44100 played frames at
-        // 44100 Hz is one song second regardless of wall time.
+        // 44100 Hz is one audio second regardless of wall time.
         {
             let rig = game.audio.as_mut().expect("rig");
             rig.backend
@@ -12388,30 +12455,21 @@ mod game_tests {
                 .unwrap();
             assert_eq!(rig.backend.samples_played(), 44_100);
         }
-        assert_eq!(game.now_ms(), 1000);
-        // The entry anchor moves: position restarts from here.
+        assert_eq!(game.audio_position_ms(), 1000);
+        // The entry anchor moves: the audio probe restarts from here.
         game.song_anchor_sample = 44_100;
-        assert_eq!(game.now_ms(), 0);
+        assert_eq!(game.audio_position_ms(), 0);
     }
 
     #[test]
-    fn live_lane_key_rates_on_the_sample_clock() {
-        use o2jam_audio::{NullBackend, PcmSamples};
+    fn live_lane_key_rates_on_the_playing_wall_clock() {
+        use o2jam_audio::NullBackend;
         let mut game = ScreenGame::new();
         game.with_audio(Box::new(NullBackend::new()), HashMap::new());
-        game.load_chart(vec![(2, 1000, 7)]);
+        game.load_chart(vec![(2, 1_000, 7)]);
         walk_to_playing(&mut game);
-        {
-            let rig = game.audio.as_mut().expect("rig");
-            rig.backend
-                .play_pcm(&PcmSamples {
-                    samples: vec![0i16; 44_100 * 2],
-                    sample_rate: 44_100,
-                    channels: 2,
-                })
-                .unwrap();
-        }
-        // Lane key down reads `now_ms` (1000) and rates the note.
+        // One wall second since entry: no audio is staged at all.
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
         game.lane_key(2, true);
         assert_eq!(game.live_play().score().counts, [1, 0, 0, 0]);
     }
@@ -12421,46 +12479,27 @@ mod game_tests {
         use crate::input_latency::{
             measure_input_latency, JudgementStamp, StampState, INPUT_LATENCY_BUDGET_TICKS,
         };
-        use o2jam_audio::{NullBackend, PcmSamples};
+        use o2jam_audio::NullBackend;
         use std::cell::RefCell;
         use std::rc::Rc;
         use winit::keyboard::KeyCode;
 
-        // Reference: identical walk, one queued song second, then a
-        // direct lane strike — the judged state the probed run must
-        // reach through the windowed dispatch path.
+        // Reference: identical walk, one wall second since Playing
+        // entry, then a direct lane strike — the judged state the
+        // probed run must reach through the windowed dispatch path.
         let mut reference = ScreenGame::new();
         reference.with_audio(Box::new(NullBackend::new()), HashMap::new());
-        reference.load_chart(vec![(0, 1000, 7)]);
+        reference.load_chart(vec![(0, 1_000, 7)]);
         walk_to_playing(&mut reference);
-        reference
-            .audio
-            .as_mut()
-            .expect("rig")
-            .backend
-            .play_pcm(&PcmSamples {
-                samples: vec![0i16; 44_100 * 2],
-                sample_rate: 44_100,
-                channels: 2,
-            })
-            .unwrap();
+        reference.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
         reference.lane_key(0, true);
         let expected = reference.state_hash();
 
         let mut game = ScreenGame::new();
         game.with_audio(Box::new(NullBackend::new()), HashMap::new());
-        game.load_chart(vec![(0, 1000, 7)]);
+        game.load_chart(vec![(0, 1_000, 7)]);
         walk_to_playing(&mut game);
-        game.audio
-            .as_mut()
-            .expect("rig")
-            .backend
-            .play_pcm(&PcmSamples {
-                samples: vec![0i16; 44_100 * 2],
-                sample_rate: 44_100,
-                channels: 2,
-            })
-            .unwrap();
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
         let state = Rc::new(RefCell::new(StampState::new()));
         let shell = crate::Shell::new(Box::new(JudgementStamp::new(game, state.clone())));
         let mut handler = crate::window::WindowHandler::new(shell);
@@ -22661,7 +22700,7 @@ mod game_tests {
     #[test]
     fn playing_scene_holds_the_sixty_hertz_tick() {
         // Song scroll, receptor flash, and the end-of-song Result edge
-        // all ride the sample clock per paint: Playing keeps ticking.
+        // all ride the wall clock per paint: Playing keeps ticking.
         let mut game = ScreenGame::new();
         walk_to_playing(&mut game);
         assert_eq!(
@@ -28525,7 +28564,7 @@ mod game_tests {
     }
 
     /// #1186: the song's music is the chart's autoplay channel, and it
-    /// reaches the mixer on the song clock with no key press. Before the
+    /// reaches the mixer on the Playing clock with no key press. Before the
     /// fix the backing notes stopped at the parser, the play object held
     /// no schedule, and sounds only left the queue from a strike.
     #[test]
@@ -28569,6 +28608,42 @@ mod game_tests {
             *effects.borrow(),
             vec![81, 82],
             "sample 982 plays when its own time comes"
+        );
+    }
+
+    /// Ticket #1200: the live paint cues backing music from the same
+    /// Playing wall clock that drives the highway. Live chain:
+    /// `main.rs::run_play` → `OnlineSession::paint` → `ScreenGame::paint`
+    /// → `ScreenGame::paint_playing` → `advance_song_audio` →
+    /// `LivePlay::fire_backing_due`.
+    #[test]
+    fn chart_music_cues_follow_the_playing_wall_clock() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = ScreenGame::new();
+        game.with_audio(cue_log_backend(&pushes, &effects), song_marker_bank(&[981]));
+        game.load_chart(vec![(0, 5_000, 1)]);
+        walk_to_playing(&mut game);
+        game.load_backing(vec![(1_000, 981)]);
+
+        let mut buf = vec![0u32; 16 * 12];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 16,
+            h: 12,
+        };
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(999));
+        game.paint(&mut frame);
+        assert!(
+            effects.borrow().is_empty(),
+            "no backing sample before its chart time"
+        );
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        game.paint(&mut frame);
+        assert_eq!(
+            *effects.borrow(),
+            vec![81],
+            "the backing sample fires at its chart time on the live clock"
         );
     }
 
@@ -36693,11 +36768,11 @@ mod game_tests {
     }
 
     #[test]
-    fn armed_loading_handoff_anchors_the_sample_clock() {
+    fn armed_loading_handoff_anchors_the_audio_clock() {
         use o2jam_audio::PcmSamples;
         use MenuKey;
         // Gate armed on the null sink: Playing entry anchors the
-        // backend sample already spent, so the song starts at 0.
+        // backend sample already spent, so the audio probe starts at 0.
         let mut game = ScreenGame::new();
         walk_to_loading(&mut game);
         stage_armed_loading_gate(&mut game);
@@ -36714,7 +36789,11 @@ mod game_tests {
         }
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Playing);
-        assert_eq!(game.now_ms(), 0);
+        assert_eq!(game.audio_position_ms(), 0);
+        assert!(
+            game.now_ms() <= 5,
+            "the fresh Playing stamp reads near zero"
+        );
     }
 
     #[test]

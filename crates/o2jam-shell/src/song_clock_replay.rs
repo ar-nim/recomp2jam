@@ -1,21 +1,20 @@
-//! Song-clock wall-trace equivalence replay (ADR-0001, claim B52).
+//! Song-clock wall-trace equivalence replay (claim B52).
 //!
-//! The exe paces song time from the wall clock (B38, `timeGetTime`);
-//! the Rust client paces it from audio samples played (ADR-0001
-//! approved deviation). This harness pins the equivalence of the two
-//! clocks for judgement: a scripted run paces [`LivePlay`] with a
-//! fixed wall-clock driver and records a [`WallTrace`]; the same
-//! stimuli then replay against a synthetic sample-clock engine
-//! ([`SampleClockEngine`], the seam the live backend's
-//! `samples_played` feeds); per-judgement drift between the two runs
-//! must stay inside the Cool window (6 ms, `TimingWindows::default`),
-//! so no judgement can change tier between the clocks.
+//! The exe paces song time from the wall clock (B38, `timeGetTime`).
+//! ADR-0001 tried a sample-clock deviation; the live #1186 trace
+//! parked the queue for 2.01 s in 2.47 s of wall time, so ADR-0011
+//! superseded it and the live client now reads the Playing wall
+//! stamp. This harness stays as the B52 window pin: a scripted run
+//! paces [`LivePlay`] with a fixed wall-clock driver and records a
+//! [`WallTrace`]; the same stimuli replay against the retired
+//! sample-clock engine ([`SampleClockEngine`]); per-judgement drift
+//! between the two runs must stay inside the Cool window (6 ms,
+//! `TimingWindows::default`), so the deviation could never change a
+//! judgement tier.
 //!
 //! All drivers are synthetic and deterministic (seeded jitter, no
 //! real time), so the guard runs anywhere. The live-device divergence
-//! number is a separate rig arm: a Wine null-sink run comparing a
-//! captured wall trace against the sample position (OPEN, see
-//! docs/parity/playing.md).
+//! number remains a separate OPEN rig arm (ADR-0011, B52).
 
 use o2jam_audio::song_position_ms;
 use o2jam_game::Judgement;
