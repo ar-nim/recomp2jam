@@ -1267,6 +1267,52 @@ impl WireMessage for StartGameAnswer {
     }
 }
 
+/// ExitPlayingAnswer 4022: the server's answer to a client `ExitPlaying`
+/// 4021. The handler at `0x560160` reads the first byte as the leaving
+/// seat; only the local seat's answer installs Waiting (state id 5).
+/// The remaining twelve bytes carry no exe-evidenced field in the
+/// captured 13-byte body, so they stay opaque (OPEN: capture a live tap
+/// and RE the handler's reads beyond the seat byte to name them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// Two captured frames carry 12 trailing bytes; the exe handler at
+/// `0x560160` reads only the seat byte, and the tail's meaning is OPEN
+/// (next evidence step: a capture where the tail varies).
+pub struct ExitPlayingAnswer {
+    /// Leaving seat index, 0..8.
+    pub member_id: u8,
+    /// Opaque trailing bytes, carried through unchanged. No width is
+    /// required: only the seat byte is evidenced.
+    pub tail: Vec<u8>,
+}
+
+impl WireMessage for ExitPlayingAnswer {
+    const COMMAND: u16 = 4022;
+
+    fn encode_body(&self) -> Vec<u8> {
+        let mut body = Vec::with_capacity(1 + self.tail.len());
+        body.push(self.member_id);
+        body.extend_from_slice(&self.tail);
+        body
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.is_empty() {
+            return Err(Error::TruncatedMessage { need: 1, have: 0 });
+        }
+        let member_id = body[0];
+        if member_id >= 8 {
+            return Err(Error::InvalidField {
+                field: "member_id",
+                reason: "seat index is not below eight",
+            });
+        }
+        Ok(Self {
+            member_id,
+            tail: body[1..].to_vec(),
+        })
+    }
+}
+
 /// One opcode-only Waiting notice: 3010 (`0x55e2f0`) and 3014
 /// (`0x55f210`). Both handlers read no field before posting a caption.
 macro_rules! notice_event {
@@ -2596,6 +2642,21 @@ mod waiting_wire_codec_tests {
         assert!(MemberStateChanged::decode_body(&[5, 1]).is_err());
         assert!(MemberStateChanged::decode_body(&[5, 1, 4, 0]).is_err());
         assert!(MemberStateChanged::decode_body(&[9, 1, 4]).is_err());
+    }
+
+    #[test]
+    fn exit_playing_answer_decodes_the_seat_byte_and_carries_the_tail() {
+        // seam: pure codec; the 4022 handler (`0x560160`) reads only the
+        // seat byte, so any trailing bytes stay opaque and no width is
+        // required (see #1183 for the strict-width regression class).
+        let short = ExitPlayingAnswer::decode_body(&[3]).unwrap();
+        assert_eq!(short.member_id, 3);
+        assert!(short.tail.is_empty());
+        let wide = ExitPlayingAnswer::decode_body(&[3, 7, 8, 9]).unwrap();
+        assert_eq!(wide.member_id, 3);
+        assert_eq!(wide.tail, vec![7, 8, 9]);
+        assert!(ExitPlayingAnswer::decode_body(&[]).is_err());
+        assert!(ExitPlayingAnswer::decode_body(&[8]).is_err());
     }
 
     #[test]

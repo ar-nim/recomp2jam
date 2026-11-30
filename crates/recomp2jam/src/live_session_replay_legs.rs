@@ -10,7 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use o2jam_net::message::{
-    KeyModeDescriptorChanged, MemberStateChanged, MusicLoaded, StartGameAnswer, WireMessage,
+    ExitPlayingAnswer, KeyModeDescriptorChanged, MemberStateChanged, MusicLoaded, StartGameAnswer,
+    WireMessage,
 };
 use o2jam_net::play::{MusicListAnswer, RoomArenaEcho};
 use o2jam_net::relay::{decode_premium_time_rows, PREMIUM_TIME_ROW_LEN};
@@ -21,10 +22,10 @@ use o2jam_net::{
 };
 use serde::Deserialize;
 
-const NO_CODEC_OPCODES: [u16; 1] = [4022];
-const EXPECTED_SHORT_DECODES: usize = 142;
+const NO_CODEC_OPCODES: [u16; 0] = [];
+const EXPECTED_SHORT_DECODES: usize = 144;
 const EXPECTED_LENGTH_PROBES: usize = 13;
-const EXPECTED_FINDINGS: usize = NO_CODEC_OPCODES.len() * 2;
+const EXPECTED_FINDINGS: usize = 0;
 
 #[derive(Debug, Clone, Deserialize)]
 struct CapturedFrame {
@@ -184,6 +185,7 @@ fn decode_short_frame(frame: &CapturedFrame, body: &[u8]) -> Result<CodecVerdict
         4013 => decode_music_loaded(frame, body),
         4015 => decode_stats_echo(frame, body),
         4017 => decode_score_submission(frame, body),
+        4022 => decode_exit_playing_answer(frame, body),
         4026 => decode_member_state(frame, body),
         5029 => decode_wallet_answer(frame, body),
         other => Err(frame_error(
@@ -284,6 +286,20 @@ fn decode_score_submission(
     assert_width(frame, 1)?;
     let tally = ScoreSubmission::decode_body(body).map_err(|source| frame_error(frame, source))?;
     assert_eq!(tally.member_id, 0, "solo tally names seat zero");
+    Ok(CodecVerdict::Decoded)
+}
+
+fn decode_exit_playing_answer(
+    frame: &CapturedFrame,
+    body: &[u8],
+) -> Result<CodecVerdict, ReplayError> {
+    assert_width(frame, 13)?;
+    let answer =
+        ExitPlayingAnswer::decode_body(body).map_err(|source| frame_error(frame, source))?;
+    assert!(
+        usize::from(answer.member_id) < 8,
+        "leave answer names a seat"
+    );
     Ok(CodecVerdict::Decoded)
 }
 
@@ -495,13 +511,7 @@ fn live_memoryer_session_frames_decode_with_the_shipped_codecs() {
             println!("captured S2C report: {report:?}");
             assert_eq!(report.decoded, EXPECTED_SHORT_DECODES);
             assert_eq!(report.probed, EXPECTED_LENGTH_PROBES);
-            assert_eq!(
-                report.findings,
-                vec![
-                    "FINDING frame 170 opcode 4022: no codec; session reads the body by hand",
-                    "FINDING frame 309 opcode 4022: no codec; session reads the body by hand",
-                ]
-            );
+            assert_eq!(report.findings, Vec::<String>::new());
             assert_eq!(report.findings.len(), EXPECTED_FINDINGS);
         },
     );
