@@ -37,6 +37,8 @@ mod live_room_input_legs;
 mod live_room_seat_legs;
 mod live_room_shell_legs;
 mod live_room_wire_legs;
+#[cfg(test)]
+mod live_session_replay_legs;
 mod live_session_tail_legs;
 mod live_shop_control_legs;
 mod live_stats;
