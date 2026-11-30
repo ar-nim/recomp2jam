@@ -4,8 +4,8 @@
 # arms (issue #741). All commands live here; no caller repeats a cargo
 # command list. Arms run with one exit code and no pipes to `tail`:
 #
-#   --arm quick : fmt, clippy, guard-evidence audit, the cheap workspace
-#                 suite, build (CI)
+#   --arm quick : fmt, clippy, guard-evidence audit, shell pattern audit,
+#                 script tests, the cheap workspace suite, build (CI)
 #   --arm hidden: the hidden install-root suite with a data probe (CI)
 #   --arm full  : quick checks, sample, stale sweep, data-bearing present
 #                 suite, hidden suite, guard-evidence audit, build,
@@ -123,6 +123,14 @@ run_guard_evidence() {
 run_shell_patterns() {
     step "shell pattern audit"
     bash "$REPO_ROOT/scripts/check-shell-patterns.sh"
+}
+
+# The Python guards under scripts/tests used to rot unnoticed (#1197).
+# Discovery runs every test_*.py file; unittest's exit status fails the
+# quick arm when one of them breaks.
+run_script_tests() {
+    step "script tests (scripts/tests/test_*.py)"
+    python3 -m unittest discover -s "$REPO_ROOT/scripts/tests" -p 'test_*.py'
 }
 
 # Skip-budget canaries (retro #870 companion, 2026-11-22): archive-gated
@@ -247,6 +255,7 @@ case "$arm" in
         run_fmt_clippy
         run_guard_evidence
         run_shell_patterns
+        run_script_tests
         if [ "$per_ticket" -eq 1 ]; then
             run_per_ticket_tests
             exit 0

@@ -472,7 +472,7 @@ fn live_3009_kick_shows_the_staged_member_nickname_from_boot() {
     // paint_information_message.
     // Archives absent -> skip cleanly (CI has no game data).
     if !archives_present() {
-        println!("skip: missing install-root interface archive");
+        println!("SKIP live_3009_kick_shows_the_staged_member_nickname_from_boot: missing install-root interface archive");
         return;
     }
     let mut room = joined_room(0, true);
@@ -520,7 +520,7 @@ fn live_3014_shows_the_room_disappeared_caption_from_boot() {
     // -> paint_waiting -> WaitingCaptions notice.
     // Archives absent -> skip cleanly (CI has no game data).
     if !archives_present() {
-        println!("skip: missing install-root interface archive");
+        println!("SKIP live_3014_shows_the_room_disappeared_caption_from_boot: missing install-root interface archive");
         return;
     }
     let gateway = spawn_waiting_wire_gateway(joined_room(0, true));
@@ -563,7 +563,7 @@ fn live_4011_settings_mismatch_posts_the_config_error_sheet_from_boot() {
     // leg stages a mismatching value before the wire answer.
     // Archives absent -> skip cleanly (CI has no game data).
     if !archives_present() {
-        println!("skip: missing install-root interface archive");
+        println!("SKIP live_4011_settings_mismatch_posts_the_config_error_sheet_from_boot: missing install-root interface archive");
         return;
     }
     let gateway = spawn_waiting_wire_gateway(joined_room(0, true));

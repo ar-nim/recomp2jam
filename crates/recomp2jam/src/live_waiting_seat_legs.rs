@@ -691,7 +691,7 @@ fn live_waiting_removal_cause_captures_different_notice_pixels() {
 #[test]
 fn live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot() {
     if !archives_present() {
-        println!("skip: missing install-root interface archive");
+        println!("SKIP live_waiting_picker_keeps_the_catalog_when_no_member_owns_a_song_from_boot: missing install-root interface archive");
         return;
     }
     let blob = picker_catalog_blob();

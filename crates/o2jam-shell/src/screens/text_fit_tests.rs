@@ -364,8 +364,7 @@ fn every_measured_single_line_block_has_an_exact_exe_ink_pin() {
         let frame = Path::new(&home).join(relative);
         if !frame_is_native_png(&frame) {
             println!(
-                "SKIP {}: exe frame {} is absent or not 800x600",
-                pin.block,
+                "SKIP every_measured_single_line_block_has_an_exact_exe_ink_pin: exe frame {} is absent or not 800x600",
                 frame.display()
             );
             return;

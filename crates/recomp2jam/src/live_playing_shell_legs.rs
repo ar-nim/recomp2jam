@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot() {
         if !archives_present() {
-            println!("skip: install archives absent");
+            println!("SKIP live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot: install archives absent");
             return;
         }
         let expected = crate::expected_result_cue_pcm().expect("bgResult decodes from the install");
@@ -212,7 +212,7 @@ mod tests {
     #[test]
     fn live_next_scene_cue_replaces_the_recorded_result_track_from_boot() {
         if !archives_present() {
-            println!("skip: install archives absent");
+            println!("SKIP live_next_scene_cue_replaces_the_recorded_result_track_from_boot: install archives absent");
             return;
         }
         let (mut session, gateway, recorder) = boot_to_result_with_recorder();

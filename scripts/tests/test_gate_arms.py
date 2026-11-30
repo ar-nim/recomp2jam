@@ -28,6 +28,20 @@ UNSET_MARKER = "GATE_REQUIRE_ARCHIVES=unset"
 FAKE_SKIP_LINE = "SKIP some_real_data_test: install-root absent (unreachable)"
 
 
+def write_fixture_script_test(repo: Path, marker: Path) -> None:
+    """Give a stub repo one script test that records when the gate runs it."""
+    tests_dir = repo / "scripts" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_gate_script_step.py").write_text(
+        "import unittest\n"
+        "from pathlib import Path\n\n"
+        "class GateScriptStepTest(unittest.TestCase):\n"
+        "    def test_gate_runs_this_script_test(self):\n"
+        f"        Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+
 class GateArmTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -49,6 +63,8 @@ class GateArmTest(unittest.TestCase):
         guards = self.repo / "crates" / "fixture" / "guards.rs"
         guards.parent.mkdir(parents=True)
         guards.write_text("#[test]\nfn computes_expected_score() {}\n", encoding="utf-8")
+        self.script_test_marker = self.repo / "script-test-ran.log"
+        write_fixture_script_test(self.repo, self.script_test_marker)
 
         music = self.repo / "install-root" / "O2Jam" / "Music"
         music.mkdir(parents=True)
@@ -180,6 +196,22 @@ class GateArmTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.workspace_suite_markers(), [UNSET_MARKER])
+        self.assertIn("script tests (scripts/tests/test_*.py)", result.stdout)
+        self.assertEqual(self.script_test_marker.read_text(encoding="utf-8"), "ran")
+
+    def test_quick_arm_fails_when_a_script_test_breaks(self) -> None:
+        (self.repo / "scripts" / "tests" / "test_broken.py").write_text(
+            "import unittest\n"
+            "class BrokenScriptTest(unittest.TestCase):\n"
+            "    def test_fails_on_purpose(self):\n"
+            "        self.fail('broken on purpose')\n",
+            encoding="utf-8",
+        )
+
+        result = self.run_gate("--arm", "quick", fake_canary=True)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("broken on purpose", result.stdout + result.stderr)
 
     def test_hidden_arm_leaves_archive_requirement_unset(self) -> None:
         result = self.run_gate("--arm", "hidden", fake_canary=True)

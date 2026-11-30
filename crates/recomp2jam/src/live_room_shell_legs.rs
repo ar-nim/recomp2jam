@@ -690,7 +690,7 @@ fn staged_detail_well(session: &mut crate::session::OnlineSession, panel: &str) 
 #[test]
 fn live_room_row_select_binds_only_the_gated_detail_readout() {
     if !archives_present() {
-        println!("skip: missing install-root interface archive");
+        println!("SKIP live_room_row_select_binds_only_the_gated_detail_readout: missing install-root interface archive");
         return;
     }
     let (mut session, gateway) = boot_detail_leg(vec![

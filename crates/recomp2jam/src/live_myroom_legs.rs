@@ -204,7 +204,7 @@ mod live_myroom_leg_tests {
     #[test]
     fn live_myroom_boot_keeps_cleared_player_info_defaults_on_the_status_plate() {
         if !archives_present() {
-            println!("skip: missing install-root interface archive");
+            println!("SKIP live_myroom_boot_keeps_cleared_player_info_defaults_on_the_status_plate: missing install-root interface archive");
             return;
         }
         let (mut session, gateway) = boot_master_myroom();

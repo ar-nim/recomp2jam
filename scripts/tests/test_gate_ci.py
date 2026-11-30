@@ -23,6 +23,20 @@ PRESENT_CANARY_OK = (
 )
 
 
+def write_fixture_script_test(repo: Path, marker: Path) -> None:
+    """Give a stub repo one script test that records when the gate runs it."""
+    tests_dir = repo / "scripts" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_gate_script_step.py").write_text(
+        "import unittest\n"
+        "from pathlib import Path\n\n"
+        "class GateScriptStepTest(unittest.TestCase):\n"
+        "    def test_gate_runs_this_script_test(self):\n"
+        f"        Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+
 class GateCiArmTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -44,6 +58,8 @@ class GateCiArmTest(unittest.TestCase):
         guards = self.repo / "crates" / "fixture" / "guards.rs"
         guards.parent.mkdir(parents=True)
         guards.write_text("#[test]\nfn computes_expected_score() {}\n", encoding="utf-8")
+        self.script_test_marker = self.repo / "script-test-ran.log"
+        write_fixture_script_test(self.repo, self.script_test_marker)
         (self.repo / "fixtures" / "full-pack-sample.sha256").write_text("", encoding="utf-8")
 
         self.bin = self.repo / "bin"
@@ -81,6 +97,8 @@ class GateCiArmTest(unittest.TestCase):
         self.assertIn("test --workspace", calls)
         self.assertIn("build --workspace", calls)
         self.assertIn("guard evidence audit", result.stdout)
+        self.assertIn("script tests (scripts/tests/test_*.py)", result.stdout)
+        self.assertEqual(self.script_test_marker.read_text(encoding="utf-8"), "ran")
         self.assertNotIn("push", result.stdout)
 
     def test_hidden_arm_runs_the_data_probe_and_the_hidden_suite(self) -> None:
