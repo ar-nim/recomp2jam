@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Compare our native scene shots with the pinned exe frames (#1187).
+
+The gate could stay green while a scene was visibly wrong, because no
+check compared our pixels with the exe's. This one does, through the
+existing pair-SSIM measure (raw and structural, the owner's 0.99
+structural bar from 2026-11-23).
+
+It fails in three cases, and only three:
+
+1. a mapped state is missing, or either frame is not 800x600;
+2. a state that is not a known-fail falls below the bar;
+3. a known-fail state reaches the bar — the entry must then be removed,
+   so an exception cannot outlive the gap it names.
+
+A known-fail carries its ticket. Skipping the whole check needs the
+material to be absent (CI has no exe frames), and prints a named SKIP.
+
+Usage: scripts/check-scene-parity.py <shots-dir> [--exe-root DIR]
+       [--gate 0.99] [--json OUT]
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageFilter
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+NATIVE_SIZE = (800, 600)
+DEFAULT_EXE_ROOT = Path.home() / "scratch" / "paired-shots-v3" / "states"
+
+# exe state directory -> our native shot basename. A state is listed only
+# once a native shot exists for it; adding a row is how coverage grows.
+PAIRS = {
+    "planet": "planet",
+    "musicshop": "musicshop",
+    "myroom": "myroom",
+}
+
+# state -> (ticket, structural measured when the entry was added)
+KNOWN_FAIL = {
+    "myroom": ("#1198", 0.9867),
+}
+
+
+def load_ssim():
+    spec = importlib.util.spec_from_file_location(
+        "pair_ssim", SCRIPT_DIR / "check-pair-ssim.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.ssim
+
+
+def structural(exe_path: Path, rust_path: Path, ssim) -> float:
+    import numpy as np
+
+    exe = Image.open(exe_path).convert("L")
+    rust = Image.open(rust_path).convert("L")
+    for label, image in (("exe", exe), ("rust", rust)):
+        if image.size != NATIVE_SIZE:
+            raise ValueError(f"{label} {image.size[0]}x{image.size[1]}")
+    return ssim(
+        np.asarray(exe.filter(ImageFilter.GaussianBlur(2))),
+        np.asarray(rust.filter(ImageFilter.GaussianBlur(2))),
+    )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("shots_dir")
+    ap.add_argument("--exe-root", default=str(DEFAULT_EXE_ROOT))
+    ap.add_argument("--gate", type=float, default=0.99)
+    ap.add_argument("--json", dest="json_out")
+    args = ap.parse_args()
+
+    exe_root = Path(args.exe_root).expanduser()
+    shots_dir = Path(args.shots_dir).expanduser()
+    if not exe_root.is_dir() or not shots_dir.is_dir():
+        print(f"SKIP check-scene-parity: {exe_root} or {shots_dir} is absent")
+        return 0
+
+    ssim = load_ssim()
+    failures: list[str] = []
+    rows = []
+    for state, ours in sorted(PAIRS.items()):
+        exe_path = exe_root / state / "exe.png"
+        rust_path = shots_dir / f"{ours}-native.png"
+        if not exe_path.is_file() or not rust_path.is_file():
+            failures.append(f"{state}: missing {exe_path if not exe_path.is_file() else rust_path}")
+            continue
+        try:
+            value = structural(exe_path, rust_path, ssim)
+        except ValueError as error:
+            failures.append(f"{state}: {error}")
+            continue
+        passes = value >= args.gate
+        known = KNOWN_FAIL.get(state)
+        if known:
+            ticket, _ = known
+            if passes:
+                failures.append(
+                    f"{state}: reaches {value:.4f}, so remove it from KNOWN_FAIL ({ticket})"
+                )
+            verdict = f"KNOWN-FAIL {ticket}"
+        else:
+            if not passes:
+                failures.append(f"{state}: {value:.4f} is below {args.gate}")
+            verdict = "PASS" if passes else "FAIL"
+        rows.append({"state": state, "structural": round(value, 4), "verdict": verdict})
+        print(f"{state:12} structural={value:.4f}  bar {args.gate}: {verdict}")
+
+    if args.json_out:
+        import json
+
+        Path(args.json_out).write_text(
+            json.dumps({"gate": args.gate, "states": rows}, indent=1), encoding="utf-8"
+        )
+    if failures:
+        print("\ncheck-scene-parity: " + "; ".join(failures))
+        return 1
+    print(f"\nPASS: {len(rows)} state(s) at or above the bar, exceptions named")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

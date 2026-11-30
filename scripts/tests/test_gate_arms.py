@@ -199,6 +199,14 @@ class GateArmTest(unittest.TestCase):
         self.assertIn("script tests (scripts/tests/test_*.py)", result.stdout)
         self.assertEqual(self.script_test_marker.read_text(encoding="utf-8"), "ran")
 
+    def test_quick_arm_reaches_the_scene_parity_step(self) -> None:
+        # #1187: the gate must ask whether our pixels match the exe's. In a
+        # fixture repo there is no debug binary, so the step prints its
+        # named skip; the step line proves it was reached and not dropped.
+        result = self.run_gate("--arm", "quick")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("scene parity against the pinned exe frames", result.stdout)
+
     def test_quick_arm_fails_when_a_script_test_breaks(self) -> None:
         (self.repo / "scripts" / "tests" / "test_broken.py").write_text(
             "import unittest\n"

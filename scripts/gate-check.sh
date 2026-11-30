@@ -125,6 +125,28 @@ run_shell_patterns() {
     bash "$REPO_ROOT/scripts/check-shell-patterns.sh"
 }
 
+# Compare our native scene shots with the pinned exe frames (#1187). The
+# gate could stay green while a scene was visibly wrong because nothing
+# compared our pixels to the exe's. Skips cleanly when either side is
+# absent (CI has no exe frames). Needs the debug binary, so it runs after
+# the build; SCENE_PARITY_EXE_ROOT overrides the frame root so the step's
+# failure path can be proved.
+run_scene_parity() {
+    step "scene parity against the pinned exe frames"
+    local binary="$REPO_ROOT/target/debug/recomp2jam"
+    if [ ! -x "$binary" ]; then
+        echo "SKIP scene parity: no debug binary (CI builds elsewhere)"
+        return 0
+    fi
+    local shots
+    shots="$(mktemp -d)"
+    trap 'rm -rf "$shots"' RETURN
+    ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR -u O2JAM_INSTALL_ROOT \
+        "$binary" shots --out-dir "$shots" >/dev/null )
+    python3 "$REPO_ROOT/scripts/check-scene-parity.py" "$shots" \
+        ${SCENE_PARITY_EXE_ROOT:+--exe-root "$SCENE_PARITY_EXE_ROOT"}
+}
+
 # The Python guards under scripts/tests used to rot unnoticed (#1197).
 # Discovery runs every test_*.py file; unittest's exit status fails the
 # quick arm when one of them breaks.
@@ -274,6 +296,7 @@ case "$arm" in
         fi
         run_workspace_suite
         run_build
+        run_scene_parity
         ;;
     hidden)
         run_hidden_suite
@@ -288,6 +311,7 @@ case "$arm" in
         run_guard_evidence
         run_shell_patterns
         run_build
+        run_scene_parity
         run_push_verify
         ;;
 esac
