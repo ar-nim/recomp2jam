@@ -2587,6 +2587,9 @@ impl LivePlay {
                 note.judged = true;
                 note.tail_judged = true;
                 note.holding = false;
+                if let Some(hold) = note.hold.as_mut() {
+                    hold.disarm();
+                }
                 late.push(Judgement::Miss);
             }
         }
@@ -5282,6 +5285,20 @@ mod live_play_tests {
         live.advance_to(2000 + 25 + 1); // missed head kills the tail
         assert_eq!(live.bonus().ticks(), 0);
         assert_eq!(live.score().counts, [0, 0, 0, 1]);
+    }
+
+    /// Exe tick `0x575d70`: miss (`FUN_005772f0`) before hold-bonus
+    /// scan (`FUN_00577920`); evidence ev_2bbcf91dc11013ec235f37f4d1713f7eb732175b1b4d0e4eed55b9642f713a17.
+    #[test]
+    fn playing_tick_miss_fires_before_hold_bonus_at_edge() {
+        let mut live2 = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
+        live2.advance_to(1000 + 26 + 1);
+        assert_eq!(live2.score().counts[3], 1, "miss fires for the past-due head");
+        assert_eq!(live2.bonus().ticks(), 0, "hold bonus does not tick for a killed hold");
+        let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        live.advance_to(1500);
+        assert!(live.bonus().ticks() >= 1);
     }
 
     #[test]

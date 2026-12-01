@@ -610,6 +610,11 @@ impl HoldState {
         self.armed
     }
 
+    /// Clear the armed flag after a missed head (scan kill).
+    pub fn disarm(&mut self) {
+        self.armed = false;
+        self.tail_armed = false;
+    }
     /// The chart span this state tracks.
     #[must_use]
     pub fn span(&self) -> HoldSpan {
