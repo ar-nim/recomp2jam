@@ -114,7 +114,9 @@ fi
 
 # 3b. pin audit on the landed diff: tautologies and documentation-only pins fail
 if [ "$(git rev-parse --short main~1 2>/dev/null || echo none)" != "none" ]; then
-    if ! scripts/pin-audit.sh --diff main~1 > /tmp/pin-audit.$$ 2>&1; then
+    # the ratchet, not a whole-file scan: pre-existing debt stays baselined
+    if ! scripts/pin-audit.sh --diff main~1 \
+            --baseline scripts/pin-audit-baseline.txt > /tmp/pin-audit.$$ 2>&1; then
         echo "land-lane: pin audit failed on this landing:" >&2
         tail -20 /tmp/pin-audit.$$ >&2
         rm -f /tmp/pin-audit.$$
