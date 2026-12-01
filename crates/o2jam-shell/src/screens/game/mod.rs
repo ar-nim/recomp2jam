@@ -2462,8 +2462,7 @@ impl ScreenGame {
 
     /// Release a lane (key-up) at an explicit song clock, judging
     /// the armed hold tail through the verified release path.
-    /// Tests use this; live key-ups are not yet routed (lane_key
-    /// ignores key-up — OPEN, own lane).
+    /// Live key-ups now route through `lane_key` on key-up.
     pub fn release_at(&mut self, lane: usize, now_ms: u64) {
         self.playing.release_lane(lane as u8, now_ms);
         self.pump_sounds();
@@ -11754,6 +11753,12 @@ impl GameLoop for ScreenGame {
             return;
         }
         if !down {
+            // Live key-up: judge the armed hold tail on the Playing
+            // clock (FUN_00576540 byte-1 branch, file 0x176540).
+            if self.flow.current() == Screen::Playing {
+                let now = self.now_ms();
+                self.release_at(lane, now);
+            }
             return;
         }
         // Space is lane 3 in our key map (`crate::lane_key(3)`); the
@@ -12593,6 +12598,23 @@ mod game_tests {
         game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
         game.lane_key(2, true);
         assert_eq!(game.live_play().score().counts, [1, 0, 0, 0]);
+    }
+
+    #[test]
+    fn live_lane_key_up_judges_hold_tail_through_production() {
+        use o2jam_audio::NullBackend;
+        let mut game = ScreenGame::new();
+        game.with_audio(Box::new(NullBackend::new()), HashMap::new());
+        game.load_chart_holds(vec![(2, 1_000, 2_000, 7)]);
+        walk_to_playing(&mut game);
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        // Press strikes the hold head (Cool).
+        game.lane_key(2, true);
+        assert_eq!(game.live_play().score().counts, [1, 0, 0, 0]);
+        // Key-up routes through lane_key and judges the armed tail Cool.
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(2_000));
+        game.lane_key(2, false);
+        assert_eq!(game.live_play().score().counts, [2, 0, 0, 0]);
     }
 
     /// Evidence: docs/parity/coverage/loading.md.
