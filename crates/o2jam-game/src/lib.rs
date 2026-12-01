@@ -2968,4 +2968,24 @@ mod tests {
         assert_eq!(pills.count(), 1);
         assert_eq!(MAX_PILLS, 5);
     }
+
+    // FUN_00570510 (file 0x170510): Miss applies -10 to the score word
+    // (+0x3980) only when that word is >= 11; otherwise it zeroes it.
+    // +0x3980 is the accumulated score (points), not a miss/counter, so
+    // the floor-at-zero is exactly saturating_sub(10).
+    #[test]
+    fn miss_penalty_floors_at_zero_below_eleven_points() {
+        let mut score = Score::default();
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 0, "0 points -> 0");
+        score.points = 5;
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 0, "5 points -> 0");
+        score.points = 10;
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 0, "10 points -> 0");
+        score.points = 11;
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 1, "11 points -> 1");
+    }
 }
