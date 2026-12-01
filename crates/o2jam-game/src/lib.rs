@@ -162,7 +162,7 @@ impl Chart {
 }
 
 /// Judgement tiers. Windows VERIFIED against 7.55 (see `TimingWindows`);
-/// point values stay UNVERIFIED placeholders.
+/// point values VERIFIED against 7.55 (`FUN_00570510`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Judgement {
     /// Best window.
@@ -2919,5 +2919,73 @@ mod tests {
         let lane = LaneNoteList::new();
         assert_eq!(lane.end_marker_record(), None);
         assert_eq!(lane.walk().next(), None);
+    }
+
+    // FUN_00570510 (file 0x170510, REA ev_966d5800a4d21d559bad88f8ac27ceb430b236a5c27f6bf7cd98c3a947e25d8f):
+    // score constants 200+10*X / 100+5*X / +4 / -10; combo continues on
+    // Cool/Good (tier 4/3), resets on Bad/Miss (tier 2/1); jam feeds
+    // Cool +2 / Good +1 and resets on Bad/Miss.
+    #[test]
+    fn scripted_tiers_yield_exe_score_combo_jam() {
+        let mut score = Score::default();
+        score.apply_rated(Judgement::Cool, &mut PillStock::default());
+        assert_eq!(score.points, 200);
+        assert_eq!(score.combo, 1);
+        assert_eq!(score.jam.progress(), 2);
+        score.apply_rated(Judgement::Good, &mut PillStock::default());
+        assert_eq!(score.points, 300);
+        assert_eq!(score.combo, 2);
+        assert_eq!(score.jam.progress(), 3);
+        score.apply_rated(Judgement::Bad, &mut PillStock::default());
+        assert_eq!(score.points, 304);
+        assert_eq!(score.combo, 0);
+        assert_eq!(score.jam.progress(), 0);
+        score.apply_rated(Judgement::Miss, &mut PillStock::default());
+        assert_eq!(score.points, 294);
+        assert_eq!(score.combo, 0);
+        assert_eq!(score.counts, [1, 1, 1, 1]);
+    }
+
+    // FUN_00576540 (file 0x176540): 15 consecutive Cools mint one pill
+    // (CoolStreak GRANT_AFTER = 14); max 5.
+    // Pin the per-tier jam feed and pill threshold constants.
+    #[test]
+    fn jam_and_pill_thresholds_pinned() {
+        assert_eq!(JAM_PROGRESS_PER_COOL, 2);
+        assert_eq!(JAM_PROGRESS_PER_GOOD, 1);
+        assert_eq!(JAM_PROGRESS_PER_LEVEL, 50);
+        assert_eq!(CoolStreak::GRANT_AFTER, 14);
+        assert_eq!(MAX_PILLS, 5);
+    }
+
+    #[test]
+    fn fifteen_cools_mint_one_pill_end_to_end() {
+        let mut pills = PillStock::default();
+        let mut streak = CoolStreak::default();
+        for _ in 0..15 {
+            streak.note(Judgement::Cool, &mut pills);
+        }
+        assert_eq!(pills.count(), 1);
+        assert_eq!(MAX_PILLS, 5);
+    }
+
+    // FUN_00570510 (file 0x170510): Miss applies -10 to the score word
+    // (+0x3980) only when that word is >= 11; otherwise it zeroes it.
+    // +0x3980 is the accumulated score (points), not a miss/counter, so
+    // the floor-at-zero is exactly saturating_sub(10).
+    #[test]
+    fn miss_penalty_floors_at_zero_below_eleven_points() {
+        let mut score = Score::default();
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 0, "0 points -> 0");
+        score.points = 5;
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 0, "5 points -> 0");
+        score.points = 10;
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 0, "10 points -> 0");
+        score.points = 11;
+        score.apply(Judgement::Miss);
+        assert_eq!(score.points, 1, "11 points -> 1");
     }
 }
