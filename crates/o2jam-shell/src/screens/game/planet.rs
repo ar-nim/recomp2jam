@@ -280,3 +280,30 @@ mod planet_dispatch_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod channel_emblem_tests {
+    use super::*;
+    use crate::screens::side::PlanetAction;
+    use crate::screens::side::PlanetBand;
+
+    /// Exe FUN_0048e280 (file 0x8e280, ev_c2530601...): a lit emblem
+    /// press sets the family index (DAT_0076fc38 = param_1 - 0x19201002)
+    /// and reports a family pick so the shell steps Planet -> Channel.
+    #[test]
+    fn lit_emblem_press_sets_the_family_band_before_channel() {
+        let mut board = PlanetBoardState::default();
+        let entered = board.apply_action(
+            PlanetAction::Emblem {
+                band: Some(PlanetBand::Normal),
+            },
+            0,
+        );
+        assert!(entered, "lit emblem reports a family pick");
+        assert_eq!(
+            board.planet.band(),
+            Some(PlanetBand::Normal),
+            "the emblem press sets the selected family before Channel opens"
+        );
+    }
+}
