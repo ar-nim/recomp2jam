@@ -31,12 +31,22 @@ const READ_CHUNK_LEN: usize = 1024;
 /// One blocking connection to a Memoryer gateway.
 #[derive(Debug)]
 pub struct GatewayConnection {
-    stream: Option<TcpStream>,
+    transport: Transport,
     incoming: FrameSplitter,
     pending: VecDeque<Frame>,
-    loopback_in: VecDeque<Frame>,
-    loopback_out: Vec<Vec<u8>>,
-    is_loopback: bool,
+}
+
+/// Where a connection's bytes go. One variant per mode, so no method can be
+/// called in the wrong one and no field is ever `unwrap()`ed.
+#[derive(Debug)]
+enum Transport {
+    Tcp(TcpStream),
+    /// In-process transport for tests: scripted incoming frames, recorded
+    /// outgoing bytes. No socket, no thread, no sleep.
+    Loopback {
+        incoming: VecDeque<Frame>,
+        outgoing: Vec<Vec<u8>>,
+    },
 }
 
 impl GatewayConnection {
@@ -66,15 +76,13 @@ impl GatewayConnection {
     /// `Error::Transport` when the socket fails or times out.
     pub fn send_frame(&mut self, id: u16, body: &[u8]) -> Result<(), Error> {
         let bytes = encode_frame(id, body);
-        if self.is_loopback {
-            self.loopback_out.push(bytes);
-            return Ok(());
+        match &mut self.transport {
+            Transport::Loopback { outgoing, .. } => {
+                outgoing.push(bytes);
+                Ok(())
+            }
+            Transport::Tcp(stream) => stream.write_all(&bytes).map_err(Error::transport),
         }
-        self.stream
-            .as_mut()
-            .unwrap()
-            .write_all(&bytes)
-            .map_err(Error::transport)
     }
 
     /// Send a request, then block for the frame under `response`.
@@ -128,8 +136,8 @@ impl GatewayConnection {
     /// `Error::ConnectionClosed` on peer close, `Error::Transport` on
     /// socket failure, framing errors on malformed lengths.
     pub fn next_frame(&mut self) -> Result<Frame, Error> {
-        if self.is_loopback {
-            return self.loopback_in.pop_front().ok_or(Error::ConnectionClosed);
+        if let Transport::Loopback { incoming, .. } = &mut self.transport {
+            return incoming.pop_front().ok_or(Error::ConnectionClosed);
         }
         loop {
             if let Some(frame) = self.pending.pop_front() {
@@ -143,14 +151,10 @@ impl GatewayConnection {
 
     /// Current read timeout (for guards).
     pub fn read_timeout(&self) -> Result<Option<Duration>, Error> {
-        if self.is_loopback {
-            return Ok(None);
+        match &self.transport {
+            Transport::Loopback { .. } => Ok(None),
+            Transport::Tcp(stream) => stream.read_timeout().map_err(Error::transport),
         }
-        self.stream
-            .as_ref()
-            .unwrap()
-            .read_timeout()
-            .map_err(Error::transport)
     }
 
     /// Override the blocking read/write timeouts.
@@ -159,19 +163,13 @@ impl GatewayConnection {
     ///
     /// `Error::Transport` when the socket rejects the timeout.
     pub fn set_timeouts(&self, timeout: Option<Duration>) -> Result<(), Error> {
-        if self.is_loopback {
-            return Ok(());
+        match &self.transport {
+            Transport::Loopback { .. } => Ok(()),
+            Transport::Tcp(stream) => {
+                stream.set_read_timeout(timeout).map_err(Error::transport)?;
+                stream.set_write_timeout(timeout).map_err(Error::transport)
+            }
         }
-        self.stream
-            .as_ref()
-            .unwrap()
-            .set_read_timeout(timeout)
-            .map_err(Error::transport)?;
-        self.stream
-            .as_ref()
-            .unwrap()
-            .set_write_timeout(timeout)
-            .map_err(Error::transport)
     }
 
     /// Wrap an already-connected stream (tests, harnesses).
@@ -189,31 +187,30 @@ impl GatewayConnection {
     ///
     /// `Error::Transport` when the socket is already gone.
     pub fn local_address(&self) -> Result<SocketAddr, Error> {
-        if self.is_loopback {
-            return Ok("127.0.0.1:0".parse().unwrap());
+        match &self.transport {
+            Transport::Loopback { .. } => Ok(SocketAddr::from(([127, 0, 0, 1], 0))),
+            Transport::Tcp(stream) => stream.local_addr().map_err(Error::transport),
         }
-        self.stream
-            .as_ref()
-            .unwrap()
-            .local_addr()
-            .map_err(Error::transport)
     }
 
     /// In-process loopback transport: scripted incoming frames, recorded outgoing.
     pub fn loopback(incoming: Vec<Frame>) -> Self {
         Self {
-            stream: None,
+            transport: Transport::Loopback {
+                incoming: incoming.into(),
+                outgoing: Vec::new(),
+            },
             incoming: FrameSplitter::default(),
             pending: VecDeque::new(),
-            loopback_in: incoming.into(),
-            loopback_out: Vec::new(),
-            is_loopback: true,
         }
     }
 
     /// Frames written by the session over this loopback connection.
     pub fn loopback_outgoing(&self) -> &[Vec<u8>] {
-        &self.loopback_out
+        match &self.transport {
+            Transport::Loopback { outgoing, .. } => outgoing,
+            Transport::Tcp(_) => &[],
+        }
     }
 
     fn wrap(stream: TcpStream) -> Result<Self, Error> {
@@ -224,29 +221,24 @@ impl GatewayConnection {
             .set_write_timeout(Some(DEFAULT_IO_TIMEOUT))
             .map_err(Error::transport)?;
         Ok(Self {
-            stream: Some(stream),
+            transport: Transport::Tcp(stream),
             incoming: FrameSplitter::default(),
             pending: VecDeque::new(),
-            loopback_in: VecDeque::new(),
-            loopback_out: Vec::new(),
-            is_loopback: false,
         })
     }
 
     fn read_chunk(&mut self) -> Result<Vec<u8>, Error> {
         let mut chunk = vec![0u8; READ_CHUNK_LEN];
-        let read = self
-            .stream
-            .as_mut()
-            .unwrap()
-            .read(&mut chunk)
-            .map_err(|source| {
-                if source.kind() == ErrorKind::WouldBlock {
-                    Error::Transport("read timed out waiting for server frame".to_owned())
-                } else {
-                    Error::transport(source)
-                }
-            })?;
+        let Transport::Tcp(stream) = &mut self.transport else {
+            return Err(Error::ConnectionClosed);
+        };
+        let read = stream.read(&mut chunk).map_err(|source| {
+            if source.kind() == ErrorKind::WouldBlock {
+                Error::Transport("read timed out waiting for server frame".to_owned())
+            } else {
+                Error::transport(source)
+            }
+        })?;
         if read == 0 {
             return Err(Error::ConnectionClosed);
         }
