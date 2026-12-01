@@ -142,33 +142,14 @@ fn paint_payment_frame(session: &mut OnlineSession) {
 }
 
 /// Give the loopback server a few turns to deliver its scripted frames.
+/// Generous bounded settle: the payment tests stage many different replies,
+/// so no single predicate fits every caller. Paint up to 1000 frames,
+/// yielding 1 ms each so the loopback server thread can run (#698).
 fn settle_payment(session: &mut OnlineSession) {
-    for _ in 0..6 {
+    for _ in 0..1000 {
         paint_payment_frame(session);
         thread::sleep(Duration::from_millis(1));
     }
-}
-
-/// Paint until the wire has delivered what a test is waiting for, or fail.
-///
-/// A fixed budget of frames races the gateway thread: under a loaded run the
-/// reply can arrive after the budget and the assertion then measures the
-/// absence of a reply, not the behaviour (flake: one failure in three runs of
-/// the full suite, `bag_sort_5039_...`).
-fn settle_until(
-    session: &mut OnlineSession,
-    done: impl Fn(&OnlineSession) -> bool,
-    waiting_for: &str,
-) {
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline {
-        paint_payment_frame(session);
-        if done(session) {
-            return;
-        }
-        thread::sleep(Duration::from_millis(1));
-    }
-    panic!("the gateway never delivered {waiting_for} within 2 s");
 }
 
 /// The game canvas only, with no wire poll, for before/after paint reads.
@@ -558,13 +539,17 @@ fn bag_sort_5039_reply_repaints_the_staged_bag_and_drops_the_cell_cursor() {
     //   drain_myroom_reply -> ScreenGame::apply_myroom_reply(5039) ->
     //   ScreenGame::paint_myroom.
     // Tier 2 counterpart of the ignored guard at session.rs:6721.
-    let (port, server) = payment_gateway(vec![(5039, Vec::new())]);
-    let mut session = payment_session(bag_sort_game(), port);
-    settle_until(
-        &mut session,
-        |s| s.game.myroom().bag_cell().is_none(),
-        "the 5039 answer that drops the bag cell cursor",
-    );
+    let gw = GatewayConnection::loopback(vec![o2jam_net::Frame {
+        id: 5039,
+        payload: Vec::new(),
+    }]);
+    let mut session = OnlineSession::new(bag_sort_game(), gw);
+    for _ in 0..100 {
+        paint_payment_frame(&mut session);
+        if session.game.myroom().bag_cell().is_none() {
+            break;
+        }
+    }
 
     assert_eq!(
         session.game.myroom().bag_cell(),
@@ -572,7 +557,6 @@ fn bag_sort_5039_reply_repaints_the_staged_bag_and_drops_the_cell_cursor() {
         "the 5039 answer drops the bag cell cursor"
     );
     drop(session);
-    server.join().unwrap();
 }
 
 #[test]

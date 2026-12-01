@@ -592,7 +592,11 @@ mod wire_guards {
                     }
                 }
             });
-        paint_frame(&mut session);
+        for _ in 0..100 {
+            paint_frame(&mut session);
+            // Give the loopback server thread room to run.
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         assert_eq!(
             take_observations(),
             vec![PlayingWireObservation::PeerList(response.clone())]

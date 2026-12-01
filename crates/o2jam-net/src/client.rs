@@ -31,9 +31,22 @@ const READ_CHUNK_LEN: usize = 1024;
 /// One blocking connection to a Memoryer gateway.
 #[derive(Debug)]
 pub struct GatewayConnection {
-    stream: TcpStream,
+    transport: Transport,
     incoming: FrameSplitter,
     pending: VecDeque<Frame>,
+}
+
+/// Where a connection's bytes go. One variant per mode, so no method can be
+/// called in the wrong one and no field is ever `unwrap()`ed.
+#[derive(Debug)]
+enum Transport {
+    Tcp(TcpStream),
+    /// In-process transport for tests: scripted incoming frames, recorded
+    /// outgoing bytes. No socket, no thread, no sleep.
+    Loopback {
+        incoming: VecDeque<Frame>,
+        outgoing: Vec<Vec<u8>>,
+    },
 }
 
 impl GatewayConnection {
@@ -63,7 +76,13 @@ impl GatewayConnection {
     /// `Error::Transport` when the socket fails or times out.
     pub fn send_frame(&mut self, id: u16, body: &[u8]) -> Result<(), Error> {
         let bytes = encode_frame(id, body);
-        self.stream.write_all(&bytes).map_err(Error::transport)
+        match &mut self.transport {
+            Transport::Loopback { outgoing, .. } => {
+                outgoing.push(bytes);
+                Ok(())
+            }
+            Transport::Tcp(stream) => stream.write_all(&bytes).map_err(Error::transport),
+        }
     }
 
     /// Send a request, then block for the frame under `response`.
@@ -117,6 +136,9 @@ impl GatewayConnection {
     /// `Error::ConnectionClosed` on peer close, `Error::Transport` on
     /// socket failure, framing errors on malformed lengths.
     pub fn next_frame(&mut self) -> Result<Frame, Error> {
+        if let Transport::Loopback { incoming, .. } = &mut self.transport {
+            return incoming.pop_front().ok_or(Error::ConnectionClosed);
+        }
         loop {
             if let Some(frame) = self.pending.pop_front() {
                 return Ok(frame);
@@ -129,7 +151,10 @@ impl GatewayConnection {
 
     /// Current read timeout (for guards).
     pub fn read_timeout(&self) -> Result<Option<Duration>, Error> {
-        self.stream.read_timeout().map_err(Error::transport)
+        match &self.transport {
+            Transport::Loopback { .. } => Ok(None),
+            Transport::Tcp(stream) => stream.read_timeout().map_err(Error::transport),
+        }
     }
 
     /// Override the blocking read/write timeouts.
@@ -138,12 +163,13 @@ impl GatewayConnection {
     ///
     /// `Error::Transport` when the socket rejects the timeout.
     pub fn set_timeouts(&self, timeout: Option<Duration>) -> Result<(), Error> {
-        self.stream
-            .set_read_timeout(timeout)
-            .map_err(Error::transport)?;
-        self.stream
-            .set_write_timeout(timeout)
-            .map_err(Error::transport)
+        match &self.transport {
+            Transport::Loopback { .. } => Ok(()),
+            Transport::Tcp(stream) => {
+                stream.set_read_timeout(timeout).map_err(Error::transport)?;
+                stream.set_write_timeout(timeout).map_err(Error::transport)
+            }
+        }
     }
 
     /// Wrap an already-connected stream (tests, harnesses).
@@ -161,7 +187,30 @@ impl GatewayConnection {
     ///
     /// `Error::Transport` when the socket is already gone.
     pub fn local_address(&self) -> Result<SocketAddr, Error> {
-        self.stream.local_addr().map_err(Error::transport)
+        match &self.transport {
+            Transport::Loopback { .. } => Ok(SocketAddr::from(([127, 0, 0, 1], 0))),
+            Transport::Tcp(stream) => stream.local_addr().map_err(Error::transport),
+        }
+    }
+
+    /// In-process loopback transport: scripted incoming frames, recorded outgoing.
+    pub fn loopback(incoming: Vec<Frame>) -> Self {
+        Self {
+            transport: Transport::Loopback {
+                incoming: incoming.into(),
+                outgoing: Vec::new(),
+            },
+            incoming: FrameSplitter::default(),
+            pending: VecDeque::new(),
+        }
+    }
+
+    /// Frames written by the session over this loopback connection.
+    pub fn loopback_outgoing(&self) -> &[Vec<u8>] {
+        match &self.transport {
+            Transport::Loopback { outgoing, .. } => outgoing,
+            Transport::Tcp(_) => &[],
+        }
     }
 
     fn wrap(stream: TcpStream) -> Result<Self, Error> {
@@ -172,7 +221,7 @@ impl GatewayConnection {
             .set_write_timeout(Some(DEFAULT_IO_TIMEOUT))
             .map_err(Error::transport)?;
         Ok(Self {
-            stream,
+            transport: Transport::Tcp(stream),
             incoming: FrameSplitter::default(),
             pending: VecDeque::new(),
         })
@@ -180,7 +229,10 @@ impl GatewayConnection {
 
     fn read_chunk(&mut self) -> Result<Vec<u8>, Error> {
         let mut chunk = vec![0u8; READ_CHUNK_LEN];
-        let read = self.stream.read(&mut chunk).map_err(|source| {
+        let Transport::Tcp(stream) = &mut self.transport else {
+            return Err(Error::ConnectionClosed);
+        };
+        let read = stream.read(&mut chunk).map_err(|source| {
             if source.kind() == ErrorKind::WouldBlock {
                 Error::Transport("read timed out waiting for server frame".to_owned())
             } else {

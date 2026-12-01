@@ -7230,7 +7230,12 @@ pub(super) mod session_tests {
 
         let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
         let mut session = OnlineSession::new(game, gateway);
-        paint_frame(&mut session);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while session.game.shop_gem_caption() != "GEM 14626" && std::time::Instant::now() < deadline
+        {
+            paint_frame(&mut session);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         server.join().unwrap();
         assert_eq!(session.game.shop_gem_caption(), "GEM 14626");
     }
@@ -10608,6 +10613,11 @@ pub(super) mod session_tests {
             w: 800,
             h: 600,
         };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while session.game.screen() != Screen::Loading && std::time::Instant::now() < deadline {
+            session.paint(&mut frame);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         session.paint(&mut frame);
 
         assert_eq!(session.game.screen(), Screen::Loading);
@@ -10987,6 +10997,14 @@ pub(super) mod session_tests {
         let first_paint = Instant::now();
         paint_frame_at(&mut master, first_paint);
         paint_frame_at(&mut peer, first_paint);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while (master.game.screen() != Screen::Loading || peer.game.screen() != Screen::Loading)
+            && Instant::now() < deadline
+        {
+            paint_frame_at(&mut master, first_paint);
+            paint_frame_at(&mut peer, first_paint);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(master.game.screen(), Screen::Loading);
         assert_eq!(peer.game.screen(), Screen::Loading);
         assert_eq!(
