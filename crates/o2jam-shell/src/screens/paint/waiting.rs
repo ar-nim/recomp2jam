@@ -2656,3 +2656,13 @@ fn paint_waiting_seat(frame: &mut Frame<'_>, index: usize, seat: &WaitingSeat) {
         );
     }
 }
+
+#[cfg(test)]
+mod static_waiting_seat_pin {
+    use super::WAITING_SEATS;
+    // Waiting seat grid has 8 seats (WAITING_SEATS, used by waiting_seats()).
+    #[test]
+    fn waiting_seat_count_is_eight() {
+        assert_eq!(WAITING_SEATS, 8);
+    }
+}

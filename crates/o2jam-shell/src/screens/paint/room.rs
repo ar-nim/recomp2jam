@@ -1200,3 +1200,13 @@ pub(crate) fn paint_room_panel_value(
     };
     paint_text_into_rect(frame, rect, text, ink);
 }
+
+#[cfg(test)]
+mod static_room_panel_pin {
+    use super::ROOM_PANEL_IDS;
+    // Room dispatch allows ids 0x1301201b..0x13012020 (six rows) (file 0x8fd20 -> FUN_0048fd20, ev_fc7dd4fc...).
+    #[test]
+    fn room_panel_count_is_six() {
+        assert_eq!(ROOM_PANEL_IDS.len(), 6);
+    }
+}
