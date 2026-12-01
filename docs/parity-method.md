@@ -101,3 +101,16 @@ one commit swept two lanes' files together, and a `git checkout main` by the
 reviewer would have silently destroyed whichever lane had uncommitted edits.
 If the main checkout is on a `lane/*` branch, that is a fault: report it, do
 not commit around it.
+
+## Before a lane reports (owner speed ruling 2026-12-02)
+
+Run `scripts/accept-lane.sh --base main --mutation "<command that must go red>"`.
+It is the review, executable. It checks: every touched crate passes and no
+suite is empty; `pin-audit` finds no tautology, documentation-only pin or
+missing evidence; production changes come with a new test; and your mutation
+actually **fails**. A lane that cannot make it exit 0 is not done — fix the
+branch, do not hand the reviewer a claim.
+
+Ten lanes reported this session; five claims did not survive. Every one of
+them is a check in that script. Running it locally is the difference between
+one round trip and none.
