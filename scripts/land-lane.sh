@@ -33,7 +33,7 @@ die() { echo "land-lane: $*" >&2; exit 1; }
 verify_batch() {
     echo "== batch verification (the once-per-batch cost)"
     local start=$SECONDS
-    cargo test -p recomp2jam --bin recomp2jam 2>&1 | tail -1 | sed 's/^/   suite: /'
+    cargo test -p recomp2jam --bin recomp2jam 2>&1 | grep -E '^test result' | tail -1 | sed 's/^/   suite: /'
     scripts/gate-check.sh --arm quick 2>&1 | tail -1 | sed 's/^/   gate: /'
     echo "== batch verified in $((SECONDS - start)) s"
 }
