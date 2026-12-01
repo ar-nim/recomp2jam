@@ -84,9 +84,16 @@ crates=$(git diff --name-only "$touched_before".."$touched_after" -- 'crates/*' 
     | cut -d/ -f2 | sort -u | tr '\n' ' ')
 if [ -n "${crates// /}" ]; then
     for c in $crates; do
-        out=$(cargo test -p "$c" 2>&1 | grep -E '^test result' | tail -1)
-        echo "   $c: ${out:-(no test result)}"
-        case "$out" in *"0 failed"*) ;; "") die "$c produced no test result" ;; *) die "$c failed" ;; esac
+        log=$(mktemp)
+        cargo test -p "$c" >"$log" 2>&1 || true
+        passed=$(grep -oE '^test result: ok\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
+        failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
+        suites=$(grep -cE '^test result' "$log" || true)
+        echo "   $c: $passed passed, $failed failed across $suites suite(s)"
+        # a run that matched zero tests is not a pass (git-notes lesson)
+        [ "${failed:-0}" -eq 0 ] || { rm -f "$log"; die "$c has $failed failing test(s)"; }
+        [ "${passed:-0}" -gt 0 ] || { rm -f "$log"; die "$c ran zero tests — that is not a pass"; }
+        rm -f "$log"
     done
 else
     echo "   no crate changes (docs only) — targeted tests skipped"
