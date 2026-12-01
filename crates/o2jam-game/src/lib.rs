@@ -2709,6 +2709,24 @@ mod tests {
     }
 
     #[test]
+    fn grade_thresholds_pinned_to_production_chooser() {
+        // Grade chooser FUN_004c4dd0 (file 0xc4dd0): the six f64
+        // constants at 0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/
+        // 0x64a4e0 lift the plate to frames 1..=6 in order.
+        assert_eq!(grade_frame(0.30, false, false), 1);
+        assert_eq!(grade_frame(0.499999, false, false), 1);
+        assert_eq!(grade_frame(0.50, false, false), 2);
+        assert_eq!(grade_frame(0.70, false, false), 3);
+        assert_eq!(grade_frame(0.80, false, false), 4);
+        assert_eq!(grade_frame(0.90, false, false), 5);
+        assert_eq!(grade_frame(0.95, false, false), 6);
+        assert_eq!(grade_frame(0.299999, false, false), 0);
+        // Promotion arms read production too.
+        assert_eq!(grade_frame(0.95, true, false), 7);
+        assert_eq!(grade_frame(0.95, false, true), 8);
+    }
+
+    #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn grade_ratio_stays_zero_without_a_reference() {
