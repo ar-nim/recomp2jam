@@ -53,6 +53,14 @@ class GateCiArmTest(unittest.TestCase):
             SCRIPTS_DIR / "check-shell-patterns.sh",
             self.repo / "scripts" / "check-shell-patterns.sh",
         )
+        # the pin-audit ratchet runs in both arms, so the fixture needs it
+        shutil.copy(
+            SCRIPTS_DIR / "pin-audit.sh", self.repo / "scripts" / "pin-audit.sh"
+        )
+        shutil.copy(
+            SCRIPTS_DIR / "pin-audit-baseline.txt",
+            self.repo / "scripts" / "pin-audit-baseline.txt",
+        )
         for lib in (SCRIPTS_DIR / "lib").glob("*.sh"):
             shutil.copy(lib, self.repo / "scripts" / "lib" / lib.name)
         guards = self.repo / "crates" / "fixture" / "guards.rs"

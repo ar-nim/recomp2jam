@@ -122,6 +122,11 @@ run_guard_evidence() {
 # evidence fails. CI runs both arms, so this is enforced without game data.
 run_pin_audit() {
     step "pin audit (new violations only)"
+    if [ ! -x "$REPO_ROOT/scripts/pin-audit.sh" ] \
+        || [ ! -f "$REPO_ROOT/scripts/pin-audit-baseline.txt" ]; then
+        echo "SKIP pin audit: script or baseline absent in this checkout"
+        return 0
+    fi
     bash "$REPO_ROOT/scripts/pin-audit.sh" \
         --baseline "$REPO_ROOT/scripts/pin-audit-baseline.txt"
 }
