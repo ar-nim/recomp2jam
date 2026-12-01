@@ -11255,3 +11255,130 @@ mod shop_entry_frame_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod static_planet_emblem_tests {
+    use super::*;
+
+    #[test]
+    fn planet_board_carries_five_emblem_hit_rects() {
+        // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
+        // ScreenGame::ingest_snapshot -> click_dispatch ->
+        // planet_pointer_down/up -> planet_hit (this production fn).
+        // Exe pins five emblem buttons (HARD/NORMAL/EASY/FREE/DRUM)
+        // in State_Planet.bnd rects 1..5 (docs/parity/planet.md).
+        let centers = [
+            (
+                PLANET_HARD_RECT.x + PLANET_HARD_RECT.w as i32 / 2,
+                PLANET_HARD_RECT.y + PLANET_HARD_RECT.h as i32 / 2,
+            ),
+            (
+                PLANET_NORMAL_RECT.x + PLANET_NORMAL_RECT.w as i32 / 2,
+                PLANET_NORMAL_RECT.y + PLANET_NORMAL_RECT.h as i32 / 2,
+            ),
+            (
+                PLANET_EASY_RECT.x + PLANET_EASY_RECT.w as i32 / 2,
+                PLANET_EASY_RECT.y + PLANET_EASY_RECT.h as i32 / 2,
+            ),
+            (
+                PLANET_FREE_RECT.x + PLANET_FREE_RECT.w as i32 / 2,
+                PLANET_FREE_RECT.y + PLANET_FREE_RECT.h as i32 / 2,
+            ),
+            (
+                PLANET_DRUM_RECT.x + PLANET_DRUM_RECT.w as i32 / 2,
+                PLANET_DRUM_RECT.y + PLANET_DRUM_RECT.h as i32 / 2,
+            ),
+        ];
+        let mut hits = 0;
+        for (x, y) in centers {
+            if planet_hit(x, y).is_some() {
+                hits += 1;
+            }
+        }
+        assert_eq!(hits, 5, "five emblem buttons must resolve");
+    }
+}
+
+#[cfg(test)]
+mod static_shop_pin {
+    use super::*;
+
+    // Item Shop: eight ITEMNAME/ITEMWON/ITEMGEM cells per page
+    // (file 0x9ee90 -> FUN_0049ee90, ev_ffd9cb8f...).
+    #[test]
+    fn item_shop_row_count_is_eight() {
+        assert_eq!(SHOP_ITEM_ROWS, 8);
+    }
+
+    #[test]
+    fn item_shop_itemname_range_is_eight() {
+        assert_eq!(
+            SHOP_ITEMNAME_FIRST_CODE + SHOP_ITEM_ROWS as u32 - 1,
+            0x1440_0033
+        );
+    }
+
+    #[test]
+    fn item_shop_itemwon_range_is_eight() {
+        assert_eq!(
+            SHOP_ITEMWON_FIRST_CODE + SHOP_ITEM_ROWS as u32 - 1,
+            0x1440_005B
+        );
+    }
+
+    #[test]
+    fn item_shop_itemgem_range_is_eight() {
+        assert_eq!(
+            SHOP_ITEMGEM_FIRST_CODE + SHOP_ITEM_ROWS as u32 - 1,
+            0x1440_0063
+        );
+    }
+
+    // Featured-card captions ADD four cards (file 0x9e8d0 -> FUN_0049e8d0).
+    #[test]
+    fn item_shop_featured_card_count_is_four() {
+        assert_eq!(SHOP_SET_CARD_PARENT_IDS.len(), 4);
+        assert_eq!(SHOP_EXTMENU_SIDE_CODES.len(), 4);
+    }
+
+    #[test]
+    fn item_shop_bag_cells_is_ten() {
+        assert_eq!(SHOP_BAG_CELLS, 10);
+    }
+
+    #[test]
+    fn item_shop_cart_rows_is_five() {
+        assert_eq!(SHOP_CART_ROWS, 5);
+    }
+
+    #[test]
+    fn item_shop_category_buttons_is_five() {
+        assert_eq!(SHOP_CATEGORY_BUTTONS, 5);
+    }
+
+    // Music Shop (file 0x98bc0 -> FUN_00498bc0).
+    #[test]
+    fn music_shop_song_rows_is_five() {
+        assert_eq!(MSHOP_SONG_ROWS, 5);
+    }
+
+    #[test]
+    fn music_shop_owned_rows_is_twelve() {
+        assert_eq!(MSHOP_OWNED_ROWS, 12);
+    }
+
+    #[test]
+    fn music_shop_cart_rows_is_five() {
+        assert_eq!(MSHOP_CART_ROWS, 5);
+    }
+
+    #[test]
+    fn music_shop_pager_songs_per_page_is_twelve() {
+        assert_eq!(MSHOP_PAGER_SONGS_PER_PAGE, 12);
+    }
+
+    #[test]
+    fn music_shop_top100_range_is_eight() {
+        assert_eq!(MSHOP_TOP100_LAST_CODE - MSHOP_TOP100_CODE + 1, 8);
+    }
+}

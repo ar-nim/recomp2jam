@@ -16003,6 +16003,16 @@ mod paint_tests {
     }
 
     #[test]
+    fn channel_visible_rows_pin_the_exe_dialog_row_count() {
+        // Live chain: paint.rs::paint_channel_list -> channel_viewport_from_top
+        // (production fn) -> CHANNEL_VISIBLE_ROWS. Exe row rects
+        // dialog+0x94 pin 4 rows (docs/channel-fill.md).
+        assert_eq!(CHANNEL_VISIBLE_ROWS, 4);
+        let (_, shown) = channel_viewport_from_top(0, 10);
+        assert_eq!(shown, 4);
+    }
+
+    #[test]
     fn channel_face_hit_covers_the_measured_faces() {
         // Ticket #56: the bnd bar-local face (285,11) 44x21 over each
         // slot's bar origin — row 0 reads (502,236)-(546,257), lefts
