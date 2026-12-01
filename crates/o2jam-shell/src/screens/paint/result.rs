@@ -171,6 +171,17 @@ pub fn battle_verdict(teams: &RoomTeams, self_team: Option<u8>) -> Option<Battle
     }
 }
 
+/// Solo arm of the result verdict (`FUN_004c3120`, file `0xc3120`):
+/// the exe takes the solo banner (frame 4) when the player-count
+/// global `0x778a50` is at most 1. Pure seam mirror of that branch;
+/// the live caller is `ScreenGame::result_verdict` (`room_team_play`
+/// selects the battle arm otherwise).
+#[must_use]
+#[allow(dead_code)]
+pub fn result_verdict_is_solo(player_count: u8) -> bool {
+    player_count <= 1
+}
+
 /// Result verdict state the banner painter maps to a WinLose frame
 /// (`FUN_004c3120`): solo plays take the solo banner, battles the
 /// win-flag frames.
@@ -1535,5 +1546,21 @@ mod result_page_and_band_tests {
             },
         );
         assert_eq!(buf[531 * 800 + 395], 0, "no grade stages no plate");
+    }
+}
+
+#[cfg(test)]
+mod result_verdict_enter_tests {
+    use super::result_verdict_is_solo;
+
+    /// Live caller chain: `main.rs::run_play` -> `ScreenGame::paint_result`
+    /// -> `ScreenGame::result_verdict` -> `result_verdict_is_solo`
+    /// (player-count global `0x778a50`); solo arm takes frame 4.
+    #[test]
+    fn result_verdict_solo_arm_matches_player_count_branch() {
+        assert!(result_verdict_is_solo(0));
+        assert!(result_verdict_is_solo(1));
+        assert!(!result_verdict_is_solo(2));
+        assert!(!result_verdict_is_solo(8));
     }
 }
