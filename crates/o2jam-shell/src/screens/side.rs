@@ -9006,6 +9006,10 @@ mod side_tests {
         assert_eq!(myroom_equip_slot(5, 0), Some(11));
         assert_eq!(myroom_equip_slot(1, 17), None);
         assert_eq!(myroom_equip_slot(1, 255), None);
+        // types 0x0f..=0x12 force slot 0 when the record slot is in range
+        assert_eq!(myroom_equip_slot(0x0F, 3), Some(0));
+        assert_eq!(myroom_equip_slot(0x12, 3), Some(0));
+        assert_eq!(myroom_equip_slot(0x0F, 17), None);
     }
 
     #[test]
