@@ -12709,6 +12709,32 @@ mod game_tests {
     }
 
     #[test]
+    fn life_empty_ends_song_into_result() {
+        // Exe `FUN_00570510` (file `0x170510`): a bar drained to 0
+        // by Miss deltas (Easy -50 each, file `0x170f90`) trips the
+        // dead gate (file `0x17051c`) and the shell's early game-over
+        // arm enters Result (`should_leave_playing_for_result`).
+        let mut game = ScreenGame::new();
+        let notes: Vec<(u8, u64, u32)> = (0..20).map(|i| (0, 1000 + i * 1000, 7)).collect();
+        game.load_chart(notes);
+        walk_to_playing(&mut game);
+        // An empty-lane press advances the song clock past every note
+        // so each is judged Miss and drains the bar.
+        game.strike_at(6, 1_000_000);
+        let mut buf = vec![0u32; 70 * 60];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 60,
+            },
+            1_000_000,
+        );
+        assert_eq!(game.screen(), Screen::Result);
+        assert_eq!(game.life(), 0);
+    }
+
+    #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unfinished_chart_stays_playing() {

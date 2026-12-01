@@ -2547,6 +2547,30 @@ mod tests {
     }
 
     #[test]
+    fn life_bar_refills_on_cool_and_ends_at_zero() {
+        // Exe `FUN_00570510` (file `0x170510`): Cool/Good apply the
+        // positive deltas (refill) and Bad/Miss the negative ones;
+        // adder `0x540a80` (file `0x140a80`) clamps at 1000
+        // (file `0x140ab9`) and snaps underflow to 0 (file `0x140adf`);
+        // the bar starts full at 1000 (setter `0x5407b0`, file `0x4dae7c`).
+        // Ending: the scorer's dead gate (file `0x17051c`) freezes
+        // further judgements once the word reads 0, and the shell
+        // enters Result on `is_life_empty` (`LIFE-DEATH-EARLY-RESULT`).
+        let mut bar = LifeBar::new(0).expect("easy");
+        bar.apply(Judgement::Bad);
+        assert_eq!(bar.life(), 990);
+        bar.apply(Judgement::Cool);
+        assert_eq!(bar.life(), 993, "Cool refills by +3 on Easy");
+        for _ in 0..20 {
+            bar.apply(Judgement::Miss);
+        }
+        assert!(bar.is_dead());
+        assert_eq!(bar.life(), 0);
+        bar.apply(Judgement::Cool);
+        assert_eq!(bar.life(), 0, "dead bar ignores further deltas");
+    }
+
+    #[test]
     fn dead_bar_ignores_further_deltas() {
         let mut bar = LifeBar::starting();
         for _ in 0..20 {
