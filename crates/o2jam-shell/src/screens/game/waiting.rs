@@ -58,11 +58,15 @@ impl WaitingAmbientRequest {
 /// Qualified boot-3 Result/RETRY manifest (#418). The checked #294
 /// story claimed Waiting re-entry; these frames show the personal-room
 /// backdrop instead. Pins live here beside the queued 4010 they name.
-#[cfg(test)]
+#[allow(dead_code)]
 pub(crate) const RESULT_RETRY_MANIFEST_SHA256: &str =
     "96b37640e15536e66379cbb3e688ad714636df794207aa37a08553014afed01d";
+#[allow(dead_code)]
+pub(crate) fn result_retry_manifest_sha256() -> &'static str {
+    RESULT_RETRY_MANIFEST_SHA256
+}
 /// Frame hashes at +0.3/+1/+3 s after the RETRY click (MyRoom pixels).
-#[cfg(test)]
+#[allow(dead_code)]
 pub(crate) const RESULT_RETRY_BACKDROP_FRAME_SHA256S: [&str; 3] = [
     "4a89faa5f7bc9655256d25d2c5680276c09be953e93a2c1418ea8bdc5c31e633",
     "74e6a2aeb39a8136cf8f06a3c21f1e9b7db3024aae329ac5589f949a38e84d3d",

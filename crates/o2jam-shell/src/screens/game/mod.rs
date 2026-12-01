@@ -186,6 +186,13 @@ pub const LOADING_GATE_PHASES: usize = 4;
 /// never hands off to Playing after this deadline. Evidence:
 /// `ev_d7e3ac0adaff24b13e5e5401693ceff7cf31a0102cec9a0788a09ed989a3e91c`.
 pub const LOADING_GATE_TIMEOUT_MS: u32 = 25_000;
+/// Production read of the loading gate deadline (see
+/// [`LOADING_GATE_TIMEOUT_MS`]); the gate consults this on every
+/// readiness check.
+#[must_use]
+pub const fn loading_gate_timeout_ms() -> u32 {
+    LOADING_GATE_TIMEOUT_MS
+}
 
 /// One-based mode-3 record in `Tutorial.ojm` that the tutorial state's
 /// entry helper cues (`bgsplit-01.ogg`, first of the 12 marker ids in
@@ -1144,6 +1151,10 @@ pub struct ScreenGame {
     /// audio): latched until [`ScreenGame::clear_loading`], holds
     /// Loading against any later fraction.
     loading_gate_failed: bool,
+    /// Wall-clock stamp armed on Loading entry for the exe's 25 s
+    /// loading gate (`LOADING_GATE_TIMEOUT_MS`); the gate never hands
+    /// off after it elapses.
+    loading_gate_wall: Option<Instant>,
     /// Room arena stage the Playing `_` sprites resolve through
     /// (`Playing_BG<stage>.ojs` and the staged kits; see
     /// [`Self::arena_stage`]).
@@ -1765,6 +1776,7 @@ impl ScreenGame {
             loading_status: None,
             loading_gate_phase: 0,
             loading_gate_failed: false,
+            loading_gate_wall: None,
             arena_stage: DEFAULT_ARENA_STAGE,
             planet_board: PlanetBoardState::default(),
             quit_requested: false,
@@ -2400,6 +2412,7 @@ impl ScreenGame {
                     .loading_status
                     .as_ref()
                     .map_or(0, |status| loading_phase_for_progress(status.progress));
+                self.loading_gate_wall = Some(Instant::now());
             }
             if next == Screen::Playing {
                 self.song_anchor_sample = self
@@ -6492,6 +6505,7 @@ impl ScreenGame {
         self.loading_status = None;
         self.loading_gate_phase = 0;
         self.loading_gate_failed = false;
+        self.loading_gate_wall = None;
         self
     }
 
@@ -6578,11 +6592,38 @@ impl ScreenGame {
     /// the test driver hold in Loading while this is `false`; the
     /// scene stays honest.
     #[must_use]
-    pub fn loading_gate_ready(&self) -> bool {
+    pub fn loading_gate_ready(&mut self) -> bool {
+        if self.loading_gate_deadline_expired() {
+            self.fire_loading_gate_timeout();
+            return false;
+        }
         !self.loading_gate_failed
             && self.loading_gate_phase >= LOADING_GATE_PHASES
             && self.validate_loading_select()
             && self.audio.is_some()
+    }
+
+    /// Whether the armed Loading gate has passed the exe's
+    /// `LOADING_GATE_TIMEOUT_MS` deadline.
+    #[must_use]
+    pub fn loading_gate_timed_out(&self) -> bool {
+        self.loading_gate_deadline_expired()
+    }
+
+    fn loading_gate_deadline_expired(&self) -> bool {
+        self.loading_gate_wall
+            .map(elapsed_ms_since)
+            .is_some_and(|elapsed| elapsed >= u64::from(LOADING_GATE_TIMEOUT_MS))
+    }
+
+    fn fire_loading_gate_timeout(&mut self) {
+        if !self.loading_gate_failed {
+            self.loading_gate_failed = true;
+        }
+        if !self.channel_refusal_dialog_open() {
+            self.open_channel_refusal_dialog(b"loading time exceeded; game will exit");
+        }
+        self.quit_requested = true;
     }
 
     /// Live loading status, if a real gate walk staged one.
@@ -9983,6 +10024,23 @@ impl ScreenGame {
         }
     }
 
+    /// Set the wall-time origin of an open Loading gate to `elapsed`
+    /// ms ago. Deterministic replay affordance for the loading gate's
+    /// 25 s timeout (`LOADING_GATE_TIMEOUT_MS`); production stamps
+    /// the origin on Loading entry. Paired with
+    /// [`Self::loading_gate_ready`] it keeps timeout guards free of
+    /// sleeps.
+    pub fn set_loading_gate_wall_elapsed(&mut self, elapsed: std::time::Duration) {
+        if self.flow.current() == Screen::Loading {
+            self.loading_gate_wall = Some(
+                Instant::now()
+                    .checked_sub(elapsed)
+                    .unwrap_or_else(Instant::now),
+            );
+            let _ = self.loading_gate_ready();
+        }
+    }
+
     /// Set the wall-time origin of an open Tutorial visit to `elapsed`
     /// ms ago. Deterministic replay affordance for the live paint clock;
     /// production stamps the origin on [`Self::visit_side`] instead.
@@ -12524,6 +12582,7 @@ mod game_tests {
         assert_eq!(game.live_play().score().counts, [1, 0, 0, 0]);
     }
 
+    /// Evidence: docs/parity/coverage/loading.md.
     #[test]
     fn input_latency_gate_holds_the_dispatch_budget() {
         use crate::input_latency::{
@@ -35499,6 +35558,7 @@ mod game_tests {
         assert!(game.take_result_retry().is_none(), "one take sends once");
     }
 
+    /// Evidence: docs/parity/coverage/loading.md.
     #[test]
     fn solo_result_retry_posts_a_second_start_game_with_exe_backdrop_pin() {
         // #418 refutation: the qualified boot-3 manifest shows a second
@@ -35707,6 +35767,7 @@ mod game_tests {
         assert!(back.take_result_retry().is_none());
     }
 
+    /// Evidence: docs/parity/coverage/loading.md.
     #[test]
     fn result_web_arm_names_the_corrected_url_pin() {
         // #677: the URL string starts at file 0x24a2d0 (VA 0x64a2d0).
@@ -36700,6 +36761,7 @@ mod game_tests {
         assert_eq!(game.loading_status(), Some(&loading_status_at_half()));
     }
 
+    /// Pinned to `FUN_004ead50` (file `0xead50`), ev `ev_20b136dafa6633795da034a3ae6cbaedfaa53ad1fe325aaffb99be44f794e117`.
     #[test]
     fn loading_gate_timeout_pinned_to_production_timer() {
         // Mode-2 branch `FUN_004ead50` (file `0xead50`) arms
