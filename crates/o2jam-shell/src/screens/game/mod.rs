@@ -2701,6 +2701,10 @@ impl ScreenGame {
         self.myroom_pass = pass;
         self
     }
+    #[must_use]
+    pub fn myroom_pass(&self) -> &MyRoomPassInfo {
+        &self.myroom_pass
+    }
 
     /// Stage the web-served rank word for the STATUS rank cell. The
     /// exe's writer of `0x768b78` is untraced (OPEN): staging is the
@@ -8145,6 +8149,12 @@ impl ScreenGame {
         self.room_avatar = Some(figure);
         self
     }
+    /// Clear the staged Room lobby avatar figure so a side screen that
+    /// needs a bare mannequin (MyRoom, #1198) paints no worn equipment.
+    pub fn clear_room_avatar(&mut self) -> &mut Self {
+        self.room_avatar = None;
+        self
+    }
 
     /// Stage one pre-stacked waiting figure, keyed by seat (seat 0
     /// self, seats 1..=7 wire peers). Out-of-range seats are ignored;
@@ -8171,6 +8181,15 @@ impl ScreenGame {
     #[must_use]
     pub fn room_avatar(&self) -> Option<&AvatarFigure> {
         self.room_avatar.as_ref()
+    }
+    /// Whether the staged Room lobby avatar figure is absent or empty.
+    /// Exists for the #1198 MyRoom shot guard in `recomp2jam::shots`.
+    #[must_use]
+    pub fn room_avatar_is_empty(&self) -> bool {
+        self.room_avatar
+            .as_ref()
+            .map(AvatarFigure::is_empty)
+            .unwrap_or(true)
     }
 
     /// Whether any worn figure is available to a Waiting seat: the
