@@ -1207,24 +1207,38 @@ impl WireMessage for FreeMusicStatusAnswer {
 macro_rules! result_answer {
     ($name:ident, $command:expr, $about:expr) => {
         #[doc = $about]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, PartialEq, Eq)]
         pub struct $name {
             /// Zero is the success code in both handlers.
             pub result: i32,
+            /// Opaque trailing bytes carried through unchanged. The handler
+            /// (VA `0x55d700`) reads only the result word.
+            pub tail: Vec<u8>,
         }
 
         impl WireMessage for $name {
             const COMMAND: u16 = $command;
 
             fn encode_body(&self) -> Vec<u8> {
-                self.result.to_le_bytes().to_vec()
+                let mut body = Vec::with_capacity(4 + self.tail.len());
+                body.extend_from_slice(&self.result.to_le_bytes());
+                body.extend_from_slice(&self.tail);
+                body
             }
 
             fn decode_body(body: &[u8]) -> Result<Self, Error> {
+                if body.len() < 4 {
+                    return Err(Error::TruncatedMessage {
+                        need: 4,
+                        have: body.len(),
+                    });
+                }
                 let mut reader = Reader::new(body);
                 let result = reader.read_i32()?;
-                reader.finish()?;
-                Ok(Self { result })
+                // The handler reads only the result word; the rest is opaque.
+                let tail = body[4..].to_vec();
+                let _ = reader;
+                Ok(Self { result, tail })
             }
         }
     };
@@ -1318,19 +1332,24 @@ impl WireMessage for ExitPlayingAnswer {
 macro_rules! notice_event {
     ($name:ident, $command:expr, $about:expr) => {
         #[doc = $about]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub struct $name;
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct $name {
+            /// Opaque trailing bytes carried through unchanged. The handlers
+            /// (VA `0x55e2f0` / `0x55f210`) read no body field.
+            pub tail: Vec<u8>,
+        }
 
         impl WireMessage for $name {
             const COMMAND: u16 = $command;
 
             fn encode_body(&self) -> Vec<u8> {
-                Vec::new()
+                self.tail.clone()
             }
 
             fn decode_body(body: &[u8]) -> Result<Self, Error> {
-                decode_empty(body)?;
-                Ok(Self)
+                Ok(Self {
+                    tail: body.to_vec(),
+                })
             }
         }
     };
@@ -1353,30 +1372,40 @@ notice_event!(
 macro_rules! member_byte_event {
     ($name:ident, $command:expr, $about:expr) => {
         #[doc = $about]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, PartialEq, Eq)]
         pub struct $name {
             /// Seat index, 0..8.
             pub member_id: u8,
+            /// Opaque trailing bytes carried through unchanged. The handler
+            /// (VA `0x55f3f0`) reads only the seat byte.
+            pub tail: Vec<u8>,
         }
 
         impl WireMessage for $name {
             const COMMAND: u16 = $command;
 
             fn encode_body(&self) -> Vec<u8> {
-                vec![self.member_id]
+                let mut body = Vec::with_capacity(1 + self.tail.len());
+                body.push(self.member_id);
+                body.extend_from_slice(&self.tail);
+                body
             }
 
             fn decode_body(body: &[u8]) -> Result<Self, Error> {
-                let mut reader = Reader::new(body);
-                let member_id = reader.read_u8()?;
-                reader.finish()?;
+                if body.is_empty() {
+                    return Err(Error::TruncatedMessage { need: 1, have: 0 });
+                }
+                let member_id = body[0];
                 if member_id >= 8 {
                     return Err(Error::InvalidField {
                         field: "member_id",
                         reason: "seat index is not below eight",
                     });
                 }
-                Ok(Self { member_id })
+                Ok(Self {
+                    member_id,
+                    tail: body[1..].to_vec(),
+                })
             }
         }
     };
@@ -1584,12 +1613,15 @@ impl WireMessage for WaitingMemberRows {
 
 /// WaitingEvent 4028: a wide value and one member byte, no seat check
 /// in the 7.55 body (`0x560a00`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingValueMemberEvent {
     /// Value staged as the Waiting chrome word.
     pub value: u32,
     /// Member byte carried with the value.
     pub member_id: u8,
+    /// Opaque trailing bytes carried through unchanged. The handler
+    /// (VA `0x560a00`) reads only the value word and member byte.
+    pub tail: Vec<u8>,
 }
 
 impl WireMessage for WaitingValueMemberEvent {
@@ -1598,15 +1630,24 @@ impl WireMessage for WaitingValueMemberEvent {
     fn encode_body(&self) -> Vec<u8> {
         let mut body = self.value.to_le_bytes().to_vec();
         body.push(self.member_id);
+        body.extend_from_slice(&self.tail);
         body
     }
 
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
-        let mut reader = Reader::new(body);
-        let value = reader.read_u32()?;
-        let member_id = reader.read_u8()?;
-        reader.finish()?;
-        Ok(Self { value, member_id })
+        if body.len() < 5 {
+            return Err(Error::TruncatedMessage {
+                need: 5,
+                have: body.len(),
+            });
+        }
+        let value = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+        let member_id = body[4];
+        Ok(Self {
+            value,
+            member_id,
+            tail: body[5..].to_vec(),
+        })
     }
 }
 
@@ -2537,7 +2578,10 @@ mod waiting_wire_codec_tests {
     #[test]
     fn exit_waiting_answer_keeps_a_nonzero_result_without_clearing() {
         // seam: pure codec; the 3006 handler gates its reset on zero.
-        let answer = ExitWaitingAnswer { result: 3 };
+        let answer = ExitWaitingAnswer {
+            result: 3,
+            tail: vec![],
+        };
         let frame = decode_frame(&answer.encode()).unwrap();
         assert_eq!(ExitWaitingAnswer::decode_frame(&frame), Ok(answer));
     }
@@ -2581,29 +2625,43 @@ mod waiting_wire_codec_tests {
     // 3014 VA 0x55f210 ev_5d9c48f9d8fe27887b34e15b4bc11ec313a9527b93b07a15b70db96c178672ee).
     #[test]
     fn room_closed_and_disappeared_events_carry_no_fields() {
-        assert_eq!(RoomClosedNotice::decode_body(&[]), Ok(RoomClosedNotice));
+        assert_eq!(
+            RoomClosedNotice::decode_body(&[]),
+            Ok(RoomClosedNotice { tail: vec![] })
+        );
         assert_eq!(
             RoomDisappearedNotice::decode_body(&[]),
-            Ok(RoomDisappearedNotice)
+            Ok(RoomDisappearedNotice { tail: vec![] })
         );
     }
 
     #[test]
-    fn room_closed_event_rejects_an_invented_body() {
-        // seam: pure codec; no field is pinned for 3010.
+    fn room_closed_event_carries_an_invented_body() {
+        // seam: pure codec; 3010 handler reads no body, so trailing bytes
+        // stay opaque.
         assert_eq!(
             RoomClosedNotice::decode_body(&[1]),
-            Err(Error::TrailingBytes(1))
+            Ok(RoomClosedNotice { tail: vec![1] })
         );
     }
 
     #[test]
     fn music_pick_echo_accepts_only_seats_below_eight() {
         // seam: pure codec; the 4005 handler guards slot < 8.
-        let frame = decode_frame(&SetRoomMusicEcho { member_id: 2 }.encode()).unwrap();
+        let frame = decode_frame(
+            &SetRoomMusicEcho {
+                member_id: 2,
+                tail: vec![],
+            }
+            .encode(),
+        )
+        .unwrap();
         assert_eq!(
             SetRoomMusicEcho::decode_frame(&frame),
-            Ok(SetRoomMusicEcho { member_id: 2 })
+            Ok(SetRoomMusicEcho {
+                member_id: 2,
+                tail: vec![]
+            })
         );
         assert!(SetRoomMusicEcho::decode_body(&[8]).is_err());
     }
@@ -2660,6 +2718,62 @@ mod waiting_wire_codec_tests {
     }
 
     #[test]
+    fn exit_waiting_answer_decodes_result_and_carries_tail() {
+        // seam: pure codec; 3006 handler (`0x55d700`) reads only the
+        // result word via FUN_00555d20(&local,4).
+        let short = ExitWaitingAnswer::decode_body(&[0, 0, 0, 0]).unwrap();
+        assert_eq!(short.result, 0);
+        assert!(short.tail.is_empty());
+        let wide = ExitWaitingAnswer::decode_body(&[0, 0, 0, 0, 7, 8, 9]).unwrap();
+        assert_eq!(wide.result, 0);
+        assert_eq!(wide.tail, vec![7, 8, 9]);
+        assert!(ExitWaitingAnswer::decode_body(&[0, 0, 0]).is_err());
+    }
+
+    #[test]
+    fn room_closed_notice_carries_trailing_bytes() {
+        // seam: pure codec; 3010 handler (`0x55e2f0`) reads no body.
+        let empty = RoomClosedNotice::decode_body(&[]).unwrap();
+        assert!(empty.tail.is_empty());
+        let wide = RoomClosedNotice::decode_body(&[1, 2, 3]).unwrap();
+        assert_eq!(wide.tail, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn room_disappeared_notice_carries_trailing_bytes() {
+        // seam: pure codec; 3014 handler (`0x55f210`) reads no body.
+        let empty = RoomDisappearedNotice::decode_body(&[]).unwrap();
+        assert!(empty.tail.is_empty());
+        let wide = RoomDisappearedNotice::decode_body(&[4, 5]).unwrap();
+        assert_eq!(wide.tail, vec![4, 5]);
+    }
+
+    #[test]
+    fn set_room_music_echo_decodes_seat_and_carries_tail() {
+        // seam: pure codec; 4005 handler (`0x55f3f0`) reads one seat byte.
+        let short = SetRoomMusicEcho::decode_body(&[2]).unwrap();
+        assert_eq!(short.member_id, 2);
+        assert!(short.tail.is_empty());
+        let wide = SetRoomMusicEcho::decode_body(&[2, 9, 9]).unwrap();
+        assert_eq!(wide.member_id, 2);
+        assert_eq!(wide.tail, vec![9, 9]);
+        assert!(SetRoomMusicEcho::decode_body(&[]).is_err());
+        assert!(SetRoomMusicEcho::decode_body(&[8]).is_err());
+    }
+
+    #[test]
+    fn waiting_value_member_event_decodes_and_carries_tail() {
+        // seam: pure codec; 4028 handler (`0x560a00`) reads 4+1 bytes.
+        let exact = WaitingValueMemberEvent::decode_body(&[1, 0, 0, 0, 2]).unwrap();
+        assert_eq!(exact.value, 1);
+        assert_eq!(exact.member_id, 2);
+        assert!(exact.tail.is_empty());
+        let wide = WaitingValueMemberEvent::decode_body(&[1, 0, 0, 0, 2, 7]).unwrap();
+        assert_eq!(wide.tail, vec![7]);
+        assert!(WaitingValueMemberEvent::decode_body(&[1, 0, 0, 0]).is_err());
+    }
+
+    #[test]
     fn sync_member_music_list_splits_each_word_and_guards_the_seat() {
         // seam: pure codec; the 5027 handler (`0x563880`) reads a seat
         // byte then a counted list of 16-bit words through `0x540db0`.
@@ -2710,6 +2824,7 @@ mod waiting_wire_codec_tests {
         let event = WaitingValueMemberEvent {
             value: 0x1234_5678,
             member_id: 6,
+            tail: vec![],
         };
         let frame = decode_frame(&event.encode()).unwrap();
         assert_eq!(WaitingValueMemberEvent::decode_frame(&frame), Ok(event));

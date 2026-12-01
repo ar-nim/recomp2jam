@@ -119,7 +119,10 @@ mod answer_family {
         // ScreenGame::enter_screen(Room) -> paint_room_list.
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
-            let answer = ExitWaitingAnswer { result: 0 };
+            let answer = ExitWaitingAnswer {
+                result: 0,
+                tail: vec![],
+            };
             stream.write_all(&answer.encode()).unwrap();
             written_tx.send(()).unwrap();
         });
@@ -143,7 +146,13 @@ mod answer_family {
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
             stream
-                .write_all(&ExitWaitingAnswer { result: 4 }.encode())
+                .write_all(
+                    &ExitWaitingAnswer {
+                        result: 4,
+                        tail: vec![],
+                    }
+                    .encode(),
+                )
                 .unwrap();
             written_tx.send(()).unwrap();
         });
@@ -186,7 +195,9 @@ mod answer_family {
             super_manager: false,
         });
         let (mut session, server) = joined_waiting_session(room, move |mut stream| {
-            stream.write_all(&RoomClosedNotice.encode()).unwrap();
+            stream
+                .write_all(&RoomClosedNotice { tail: vec![] }.encode())
+                .unwrap();
             written_tx.send(()).unwrap();
         });
         written.recv().unwrap();
@@ -207,7 +218,9 @@ mod answer_family {
         let mut room = joined_snapshot();
         room.slots[1].state_code = 2;
         let (mut session, server) = joined_waiting_session(room, move |mut stream| {
-            stream.write_all(&RoomDisappearedNotice.encode()).unwrap();
+            stream
+                .write_all(&RoomDisappearedNotice { tail: vec![] }.encode())
+                .unwrap();
             written_tx.send(()).unwrap();
         });
         written.recv().unwrap();
@@ -511,6 +524,7 @@ mod seat_state_family {
             let event = WaitingValueMemberEvent {
                 value: 12,
                 member_id: 6,
+                tail: vec![],
             };
             stream.write_all(&event.encode()).unwrap();
             written_tx.send(()).unwrap();
@@ -584,7 +598,13 @@ mod descriptor_and_skill_family {
         let (reported_tx, reported) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(room, move |mut stream| {
             stream
-                .write_all(&SetRoomMusicEcho { member_id: 1 }.encode())
+                .write_all(
+                    &SetRoomMusicEcho {
+                        member_id: 1,
+                        tail: vec![],
+                    }
+                    .encode(),
+                )
                 .unwrap();
             written_tx.send(()).unwrap();
             let frame = read_frame(&mut stream);
@@ -907,7 +927,9 @@ mod caption_arms_family {
         room.slots[1].member = Some(member_on_team("PEER", false, 1));
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(room, move |mut stream| {
-            stream.write_all(&RoomDisappearedNotice.encode()).unwrap();
+            stream
+                .write_all(&RoomDisappearedNotice { tail: vec![] }.encode())
+                .unwrap();
             written_tx.send(()).unwrap();
         });
         written.recv().unwrap();

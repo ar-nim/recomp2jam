@@ -6113,6 +6113,7 @@ pub(super) mod session_tests {
             music_id: 0x0361,
             difficulty: 0,
             speed: 1,
+            tail: vec![],
         };
         stream.write_all(&echo.encode()).unwrap();
         let state = read_frame(stream);
@@ -10223,6 +10224,7 @@ pub(super) mod session_tests {
                 music_id: 900,
                 difficulty: 1,
                 speed: 3,
+                tail: vec![],
             };
             stream.write_all(&changed.encode()).unwrap();
             let state = read_frame(&mut stream);
@@ -10301,6 +10303,7 @@ pub(super) mod session_tests {
                 music_id: 757,
                 difficulty: 0,
                 speed: 2,
+                tail: vec![],
             };
             stream.write_all(&echo.encode()).unwrap();
             let state = read_frame(&mut stream);
@@ -10397,6 +10400,7 @@ pub(super) mod session_tests {
             music_id: 0xF757,
             difficulty: 1,
             speed: 2,
+            tail: vec![],
         };
         session.apply_waiting_frame(Frame {
             id: WaitingMusicChanged::COMMAND,
@@ -13303,6 +13307,7 @@ pub(super) mod session_tests {
                 music_id: 757,
                 difficulty: 0,
                 speed: 6,
+                tail: vec![],
             };
             stream.write_all(&echo.encode()).unwrap();
             assert_eq!(read_frame(&mut stream).id, Request::UpdateMusicState.id());
@@ -15298,6 +15303,7 @@ pub(super) mod session_tests {
                 music_id: 757,
                 difficulty: 0,
                 speed: 2,
+                tail: vec![],
             };
             stream.write_all(&echo.encode()).unwrap();
             assert_eq!(

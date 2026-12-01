@@ -61,6 +61,7 @@ fn answer_created_room_music(stream: &mut TcpStream) {
         music_id: 0x0361,
         difficulty: 0,
         speed: 1,
+        tail: vec![],
     };
     stream.write_all(&echo.encode()).unwrap();
     let state = read_frame(stream);
