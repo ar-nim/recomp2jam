@@ -157,16 +157,21 @@ for path in targets:
                     f"{path}:{start + 1}: {name}: documentation-only — {const} has no consumer"
                 )
 
+def key(violation: str) -> str:
+    """Baseline key: drop the line number, keep path, test name and reason."""
+    return re.sub(r":\d+:", ":", violation)
+
+
 if update_baseline:
     target = baseline_path or "scripts/pin-audit-baseline.txt"
-    Path(target).write_text("".join(f"{v}\n" for v in sorted(violations)))
+    Path(target).write_text("".join(f"{key(v)}\n" for v in sorted(violations)))
     print(f"pin-audit: wrote {len(violations)} known violation(s) to {target}")
     sys.exit(0)
 
 if baseline_path and Path(baseline_path).is_file():
     known = set(Path(baseline_path).read_text().splitlines())
-    fresh = [v for v in violations if v not in known]
-    stale = [k for k in known if k and k not in set(violations)]
+    fresh = [v for v in violations if key(v) not in known]
+    stale = [k for k in known if k and k not in {key(v) for v in violations}]
     for v in fresh:
         print("FAIL pin-audit (new):", v)
     if stale:
