@@ -8145,6 +8145,12 @@ impl ScreenGame {
         self.room_avatar = Some(figure);
         self
     }
+    /// Clear the staged Room lobby avatar figure so a side screen that
+    /// needs a bare mannequin (MyRoom, #1198) paints no worn equipment.
+    pub fn clear_room_avatar(&mut self) -> &mut Self {
+        self.room_avatar = None;
+        self
+    }
 
     /// Stage one pre-stacked waiting figure, keyed by seat (seat 0
     /// self, seats 1..=7 wire peers). Out-of-range seats are ignored;

@@ -176,6 +176,7 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         // The lanking shot proves rows and ranks paint: stage the
         // walk catalog plus the scripted 2028 stub before visiting.
         if side == SideScreen::MyRoom {
+            game.clear_room_avatar();
             game.set_myroom_pass(o2jam_shell::screens::side::MyRoomPassInfo {
                 word: Some(1),
                 until: String::new(),
@@ -465,8 +466,13 @@ fn stage_room_identity(game: &mut ScreenGame) {
         ..o2jam_net::CharacterInfo::default()
     };
     game.set_myroom_character(character);
-    // MyRoom shot scenario: bare mannequin (no equipment) per pinned exe
-    // frame (#1198). Do not stack PLAYING_EQUIPMENT here.
+    if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+        if let Ok(figure) = stack_worn_figure(&archive, &PLAYING_EQUIPMENT, true) {
+            if !figure.is_empty() {
+                game.load_room_avatar(figure);
+            }
+        }
+    }
 }
 
 /// Stage the code-mounted channel dialog art (sheet, hover bar, row
