@@ -1,0 +1,104 @@
+crates/o2jam-audio/src/bgm.rs:335: result_slot_names_the_winter_bank_result_record: no exe evidence in the 15 lines above
+crates/o2jam-file/src/tables/banners.rs:119: step1_banner_maps_each_button_to_its_name_row: no exe evidence in the 15 lines above
+crates/o2jam-file/src/tables/banners.rs:119: step1_banner_maps_each_button_to_its_name_row: tautology — OJN_STEP1_NAME_COUNT is declared here, compared to 5, and has no production consumer
+crates/o2jam-file/src/tables/banners.rs:139: step2_banner_maps_buttons_onto_the_seven_name_row: tautology — OJN_STEP2_NAME_COUNT is declared here, compared to 7, and has no production consumer
+crates/o2jam-file/src/tables/banners.rs:163: step3_banner_maps_each_button_to_its_genre_row: tautology — OJN_STEP3_NAME_COUNT is declared here, compared to 8, and has no production consumer
+crates/o2jam-file/src/tables/mid.rs:1059: ojn_list_labels_split_the_whole_file_at_the_record_boundary: no exe evidence in the 15 lines above
+crates/o2jam-game/src/lib.rs:1831: note_scan_arming_constants_pinned: no exe evidence in the 15 lines above
+crates/o2jam-game/src/lib.rs:1831: note_scan_arming_constants_pinned: tautology — LANE_RECORD_STRIDE is declared here, compared to 8, and has no production consumer
+crates/o2jam-game/src/lib.rs:1831: note_scan_arming_constants_pinned: tautology — NOTE_RECORD_FLAGS_OFFSET is declared here, compared to 0x0e, and has no production consumer
+crates/o2jam-game/src/lib.rs:1831: note_scan_arming_constants_pinned: tautology — NOTE_RECORD_TIME_OFFSET is declared here, compared to 8, and has no production consumer
+crates/o2jam-game/src/lib.rs:2108: jam_threshold_table_matches_verified_fifties: no exe evidence in the 15 lines above
+crates/o2jam-game/src/lib.rs:2179: jam_level_span_matches_verified_threshold_step: no exe evidence in the 15 lines above
+crates/o2jam-net/src/auth_parameters.rs:480: launch_blob_round_trips_through_rsa_cipher_and_carries_nineteen_fields: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2013: hardcoded_relay_ports_are_the_udp_pair_only: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2922: slot_table_matches_exe_base_and_stride: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2929: identity_fields_sit_at_low_offsets: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2929: identity_fields_sit_at_low_offsets: tautology — MEMBER_OFF_GEM is declared here, compared to 0x2c, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2929: identity_fields_sit_at_low_offsets: tautology — MEMBER_OFF_GENDER is declared here, compared to 0x28, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2929: identity_fields_sit_at_low_offsets: tautology — MEMBER_OFF_ID is declared here, compared to 0x04, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2929: identity_fields_sit_at_low_offsets: tautology — MEMBER_OFF_LEVEL is declared here, compared to 0x20, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2929: identity_fields_sit_at_low_offsets: tautology — MEMBER_OFF_NICKNAME is declared here, compared to 0x05, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2942: seat_bytes_sit_at_expected_offsets: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2942: seat_bytes_sit_at_expected_offsets: tautology — MEMBER_OFF_MUSIC_STATE is declared here, compared to 0x217c, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2942: seat_bytes_sit_at_expected_offsets: tautology — MEMBER_OFF_TEAM is declared here, compared to 0x31, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2949: match_index_follows_music_state_with_unset_sentinel: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2949: match_index_follows_music_state_with_unset_sentinel: tautology — MEMBER_MATCH_INDEX_UNSET is declared here, compared to 0xFF, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2964: equipment_words_sit_at_high_table: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2964: equipment_words_sit_at_high_table: tautology — MEMBER_OFF_EQUIP_COUNT is declared here, compared to 0x2038, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2971: music_ids_follow_their_count_word: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2971: music_ids_follow_their_count_word: tautology — MEMBER_OFF_MUSIC_COUNT is declared here, compared to 0x34, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2971: music_ids_follow_their_count_word: tautology — MEMBER_OFF_MUSIC_IDS is declared here, compared to 0x38, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_CASH_POINT is declared here, compared to 0x2128, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_FREE_PASS is declared here, compared to 0x212c, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_LIVE_EXTRA is declared here, compared to 0x2131, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_PLAYING_STATE is declared here, compared to 0x2130, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_ROOM_MASTER is declared here, compared to 0x30, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_SPARE_FLAG is declared here, compared to 0x33, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:2981: trailing_state_orders_cash_then_flags_then_streak: tautology — MEMBER_OFF_WIN_STREAK is declared here, compared to 0x218c, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:3009: slot_group_word_sits_before_streak: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:3085: sibling_commands_bind_room_dispatcher_ids: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:3085: sibling_commands_bind_room_dispatcher_ids: tautology — MEMBER_TRAIL_FLAG_COMMAND is declared here, compared to 3007, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:3092: extra_dword_sits_after_live_extra: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:3092: extra_dword_sits_after_live_extra: tautology — MEMBER_OFF_EXTRA_DWORD is declared here, compared to 0x2134, and has no production consumer
+crates/o2jam-net/src/relay/commands.rs:3118: gender_byte_selects_the_paired_control_id: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/commands.rs:3153: premium_time_rows_and_description_lines_keep_their_format: tautology — PREMIUM_TIME_TEXT_INK is declared here, compared to 2, and has no production consumer
+crates/o2jam-net/src/relay/routing.rs:173: adjunct_host_shares_relay_subnet_but_not_pool: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/routing.rs:173: adjunct_host_shares_relay_subnet_but_not_pool: tautology — ADJUNCT_RELAY_HOST is declared here, compared to member, and has no production consumer
+crates/o2jam-net/src/relay/routing.rs:186: adjunct_setup_number_matches_exe_immediate: no exe evidence in the 15 lines above
+crates/o2jam-net/src/relay/udp.rs:221: relay_udp_ports_match_exe_selector_immediates: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/avatar.rs:4868: avatar_animation_phase_clock_guard: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/input_latency.rs:420: budget_holds_the_shell_added_number_not_the_queue_number: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/playing.rs:5834: note_tail_table_pins_four_exe_pairs: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/messenger.rs:1392: messenger_p0_noops_stay_unpinned_and_answer_nothing: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/messenger.rs:1392: messenger_p0_noops_stay_unpinned_and_answer_nothing: tautology — MESSENGER_P0_NOOP_CODES is declared here, compared to [, and has no production consumer
+crates/o2jam-shell/src/screens/messenger.rs:1444: messenger_scroll_clamps_stay_na_without_a_mounted_list: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/messenger.rs:1444: messenger_scroll_clamps_stay_na_without_a_mounted_list: tautology — MESSENGER_SCROLL_EXE_PIN is declared here, compared to None,, and has no production consumer
+crates/o2jam-shell/src/screens/messenger.rs:1783: coupon_form_cites_the_archived_body_hash: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/messenger.rs:1783: coupon_form_cites_the_archived_body_hash: tautology — ARCHIVED_COUPON_BODY_SHA256 is declared here, compared to "a283a1d95fe293ab43a485ee925b9eedfbcbc7c157c63fc9fa3fc6368d8aaa67", and has no production consumer
+crates/o2jam-shell/src/screens/messenger.rs:1809: uhp_start_walks_all_three_staged_peer_tables: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/messenger.rs:1809: uhp_start_walks_all_three_staged_peer_tables: tautology — UHP_ENDPOINT_STRIDE_BYTES is declared here, compared to 6, and has no production consumer
+crates/o2jam-shell/src/screens/messenger.rs:1809: uhp_start_walks_all_three_staged_peer_tables: tautology — UHP_MEMBER_STRIDE_BYTES is declared here, compared to 4, and has no production consumer
+crates/o2jam-shell/src/screens/paint.rs:10015: result_fallback_rects_equal_the_state_result_bind_rects: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:14308: waiting_chat_native_fallback_rects_match_the_state_waiting_bnd: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:15925: planet_board_reference_geometry_is_pinned: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:15925: planet_board_reference_geometry_is_pinned: tautology — PLANET_BOARD_EXIT_ORIGIN is declared here, compared to (753, 562, and has no production consumer
+crates/o2jam-shell/src/screens/paint.rs:15925: planet_board_reference_geometry_is_pinned: tautology — PLANET_BOARD_MENU_BACK_RECT is declared here, compared to Rect {, and has no production consumer
+crates/o2jam-shell/src/screens/paint.rs:15925: planet_board_reference_geometry_is_pinned: tautology — PLANET_BOARD_OPTION_ORIGIN is declared here, compared to (712, 562, and has no production consumer
+crates/o2jam-shell/src/screens/paint.rs:15925: planet_board_reference_geometry_is_pinned: tautology — PLANET_BOARD_PROMO_NAV_RECT is declared here, compared to Rect {, and has no production consumer
+crates/o2jam-shell/src/screens/paint.rs:16005: channel_visible_rows_pin_the_exe_dialog_row_count: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:16236: waiting_caption_ids_name_the_pinned_controls: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:9256: result_loader_names_top_bottom_and_winlose: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:9738: empty_rank_rows_leave_the_row_band_unpainted: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs:9738: empty_rank_rows_leave_the_row_band_unpainted: tautology — RESULT_ROW_BASE_Y is declared here, compared to 320, and has no production consumer
+crates/o2jam-shell/src/screens/paint/waiting.rs:2664: waiting_seat_count_is_eight: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:10117: planet_bands_cover_every_level_slot: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:10117: planet_bands_cover_every_level_slot: tautology — PLANET_FREE_LABEL is declared here, compared to "FREE", and has no production consumer
+crates/o2jam-shell/src/screens/side.rs:11358: item_shop_category_buttons_is_five: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:11379: music_shop_pager_songs_per_page_is_twelve: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:7810: planet_option_tabs_name_their_blocks_and_exits: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:7837: payment_covers_both_billing_views: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:7846: tutorial_is_stub_with_backdrop_art: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:7954: default_room_titles_are_the_eight_pinned_exe_entries: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:7954: default_room_titles_are_the_eight_pinned_exe_entries: tautology — DEFAULT_ROOM_TITLES is declared here, compared to [, and has no production consumer
+crates/o2jam-shell/src/screens/side.rs:9409: select_music_dialog_names_entries_in_block_order: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:9409: select_music_dialog_names_entries_in_block_order: tautology — SELECT_MUSIC_BIND_FILE is declared here, compared to "Dialog_SelectMusic.bnd", and has no production consumer
+crates/o2jam-shell/src/screens/side.rs:9420: select_genre_filters_name_the_reference_columns: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs:9420: select_genre_filters_name_the_reference_columns: tautology — SELECT_GENRE_FILTERS is declared here, compared to [, and has no production consumer
+crates/o2jam-shell/src/screens/text_fit_tests.rs:409: room_value_height_matches_the_exe_six_pixel_cell_and_position_and_width_are_open: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/text_fit_tests.rs:454: channel_notice_row_three_height_and_row_match_the_exe_width_is_open: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/text_fit_tests.rs:497: music_shop_hint_height_and_position_are_open_against_the_exe: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/staging/tests.rs:1494: messenger_main_sheet_stays_a_seventy_seven_rect_park_without_a_mount: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/window.rs:1567: window_message_arms_name_their_exe_handlers: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/window.rs:1628: exe_app_hide_message_hides_web_sheets_with_a_stored_handle: no exe evidence in the 15 lines above
+crates/recomp2jam/src/main.rs:2874: result_cue_plays_bg_result_from_the_winter_worker_bank: no exe evidence in the 15 lines above
+crates/recomp2jam/src/main.rs:2923: boot_bank_table_names_all_seven_exe_archives: no exe evidence in the 15 lines above
+crates/recomp2jam/src/main.rs:2945: scene_bank_path_comes_from_the_third_boot_bank: no exe evidence in the 15 lines above
+crates/recomp2jam/src/main.rs:3008: pinned_ui_effect_ids_name_the_exe_handler_cues: no exe evidence in the 15 lines above
+crates/recomp2jam/src/session.rs:11741: result_ui_has_no_submitter_marker_from_4017: no exe evidence in the 15 lines above
+crates/recomp2jam/src/session.rs:11973: result_rank_column_ignores_the_4040_place_bytes: no exe evidence in the 15 lines above
+crates/recomp2jam/src/session/payment_tests.rs:1420: web_document_complete_payload_carries_only_the_billing_url: no exe evidence in the 15 lines above
+crates/recomp2jam/src/session/payment_tests.rs:570: billing_page_names_keep_the_pinned_hosts_and_request_paths: no exe evidence in the 15 lines above
+crates/recomp2jam/src/session/payment_tests.rs:699: print_screen_names_numbered_jpegs_outside_states_ten_and_eleven: no exe evidence in the 15 lines above
+crates/recomp2jam/src/session/payment_tests.rs:774: cash_bill_host_table_keeps_the_five_publisher_literals: no exe evidence in the 15 lines above

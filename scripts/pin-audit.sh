@@ -29,8 +29,27 @@ from pathlib import Path
 
 args = sys.argv[1:]
 base = None
+baseline_path = None
+if "--baseline" in args:
+    i = args.index("--baseline")
+    baseline_path = args[i + 1] if len(args) > i + 1 else None
+    args = args[:i] + args[i + 2:]
+if args and args[0] == "--update-baseline":
+    update_baseline = True
+    args = args[1:]
+else:
+    update_baseline = False
+
 if args and args[0] == "--diff":
     base = args[1] if len(args) > 1 else "main"
+    # CI checks out a single ref: a base that is not a commit here means the
+    # comparison is impossible, not that nothing changed. Say so and audit
+    # the whole tree instead of passing silently.
+    probe = subprocess.run(["git", "rev-parse", "--verify", "--quiet", base + "^{commit}"],
+                           capture_output=True, text=True)
+    if probe.returncode != 0:
+        print(f"pin-audit: base '{base}' is not a commit in this checkout; auditing the whole tree")
+        base = None
 
 TEST_FN = re.compile(r"#\[test\]\s*\n(?:\s*///[^\n]*\n|\s*//[^\n]*\n)*\s*fn\s+([a-z0-9_]+)\s*\(")
 PIN = re.compile(r"assert(?:_eq|_ne)?!\(\s*([A-Z][A-Z0-9_]+)\s*(?:,|==)\s*([^)\n]+)")
@@ -133,6 +152,23 @@ for path in targets:
                 violations.append(
                     f"{path}:{start + 1}: {name}: documentation-only — {const} has no consumer"
                 )
+
+if update_baseline:
+    target = baseline_path or "scripts/pin-audit-baseline.txt"
+    Path(target).write_text("".join(f"{v}\n" for v in sorted(violations)))
+    print(f"pin-audit: wrote {len(violations)} known violation(s) to {target}")
+    sys.exit(0)
+
+if baseline_path and Path(baseline_path).is_file():
+    known = set(Path(baseline_path).read_text().splitlines())
+    fresh = [v for v in violations if v not in known]
+    stale = [k for k in known if k and k not in set(violations)]
+    for v in fresh:
+        print("FAIL pin-audit (new):", v)
+    if stale:
+        print(f"pin-audit: {len(stale)} baseline entries are fixed — shrink the baseline")
+    print(f"pin-audit: {len(fresh)} new violation(s), {len(violations)} total, {len(known)} baselined")
+    sys.exit(1 if fresh else 0)
 
 for v in violations:
     print("FAIL pin-audit:", v)

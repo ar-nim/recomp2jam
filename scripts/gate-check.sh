@@ -117,6 +117,15 @@ run_guard_evidence() {
     bash "$REPO_ROOT/scripts/check-guard-evidence.sh"
 }
 
+# Pin audit as a ratchet (owner ruling 2026-12-02): today's pin debt is
+# baselined, and any NEW tautology, documentation-only pin or missing
+# evidence fails. CI runs both arms, so this is enforced without game data.
+run_pin_audit() {
+    step "pin audit (new violations only)"
+    bash "$REPO_ROOT/scripts/pin-audit.sh" \
+        --baseline "$REPO_ROOT/scripts/pin-audit-baseline.txt"
+}
+
 # A `pkill -f` pattern that matches its own command line kills the shell
 # that runs it (docs/agents/agent-habits.md, three incidents in one
 # campaign). Cheap, deterministic, and it belongs before the long suites.
@@ -290,6 +299,7 @@ case "$arm" in
         run_guard_evidence
         run_shell_patterns
         run_script_tests
+        run_pin_audit
         if [ "$per_ticket" -eq 1 ]; then
             run_per_ticket_tests
             exit 0
@@ -300,6 +310,8 @@ case "$arm" in
         ;;
     hidden)
         run_hidden_suite
+        run_script_tests
+        run_pin_audit
         ;;
     full)
         run_fmt_clippy
