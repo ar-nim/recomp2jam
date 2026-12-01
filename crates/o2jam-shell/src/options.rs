@@ -891,16 +891,17 @@ impl OptionsSettings {
     #[must_use]
     pub fn to_ini_text(&self) -> String {
         let mut out = String::new();
-        out.push_str(&format!("[MODE]\nMode={}\n", self.mode));
-        out.push_str(&format!("[NoteScreen]\nBlendHalf={}\n", self.blend_half));
-        out.push_str(&format!(
-            "[LONGNOTEMODE]\nLongnoteMode={}\n",
-            self.longnote_mode
-        ));
+        // Exe save order (FUN_0043ab00, file 0xab00): NOTE first.
         out.push_str(&format!(
             "[NOTE]\nNoteType={}\nNoteTail={}\n",
             self.note_type, self.note_tail
         ));
+        out.push_str(&format!("[MODE]\nMode={}\n", self.mode));
+        out.push_str(&format!(
+            "[LONGNOTEMODE]\nLongnoteMode={}\n",
+            self.longnote_mode
+        ));
+        out.push_str(&format!("[NoteScreen]\nBlendHalf={}\n", self.blend_half));
         out.push_str("[Key]\n");
         for (lane, dik) in self.lane_dik.iter().enumerate() {
             out.push_str(&format!("KEY_{}={}\n", lane + 1, dik));
@@ -1461,6 +1462,22 @@ mod tests {
         assert_eq!(settings.key_gain(), 0.0);
         settings.step_game_effect(true);
         assert_eq!(settings.game_effect(), SOUND_SLIDER_STEP);
+    }
+
+    #[test]
+    fn ini_write_order_matches_exe_save_path() {
+        // Exe FUN_0043ab00 (file 0xab00) writes NOTE, MODE,
+        // LONGNOTEMODE, NoteScreen, then Key/Sound; the ini body
+        // must follow that order so a SAVE diff lines up.
+        let settings = OptionsSettings::default();
+        let text = settings.to_ini_text();
+        let note = text.find("[NOTE]").unwrap();
+        let mode = text.find("[MODE]").unwrap();
+        let long = text.find("[LONGNOTEMODE]").unwrap();
+        let screen = text.find("[NoteScreen]").unwrap();
+        let key = text.find("[Key]").unwrap();
+        let sound = text.find("[Sound]").unwrap();
+        assert!(note < mode && mode < long && long < screen && screen < key && key < sound);
     }
 
     #[test]
