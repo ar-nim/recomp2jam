@@ -86,8 +86,8 @@ if [ -n "${crates// /}" ]; then
     for c in $crates; do
         log=$(mktemp)
         cargo test -p "$c" >"$log" 2>&1 || true
-        passed=$(grep -oE '^test result: ok\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
-        failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
+        passed=$(grep -oE '^test result: ok\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
+        failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
         suites=$(grep -cE '^test result' "$log" || true)
         echo "   $c: $passed passed, $failed failed across $suites suite(s)"
         # a run that matched zero tests is not a pass (git-notes lesson)

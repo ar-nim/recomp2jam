@@ -41,8 +41,8 @@ if [ -n "${crates// /}" ]; then
         log=$(mktemp)
         cargo test -p "$c" >"$log" 2>&1
         rc=$?
-        passed=$(grep -oE '^test result: (ok|FAILED)\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
-        failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | paste -sd+ - | bc 2>/dev/null || echo 0)
+        passed=$(grep -oE '^test result: (ok|FAILED)\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
+        failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
         echo " 1. $c: ${passed:-0} passed, ${failed:-0} failed, exit $rc"
         [ "$rc" -eq 0 ] || { tail -20 "$log"; fail "$c tests failed"; }
         [ "${passed:-0}" -gt 0 ] || fail "$c ran zero tests — a zero-test run is not a pass"
