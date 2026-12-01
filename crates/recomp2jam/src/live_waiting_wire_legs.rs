@@ -208,7 +208,13 @@ fn live_3006_answer_returns_the_waiting_room_to_the_board_from_boot() {
     let gateway = spawn_waiting_wire_gateway(joined_room(0, true));
     let mut session = boot_into_waiting(&gateway);
     let waiting_frame = paint_frame(&mut session);
-    gateway.push(ExitWaitingAnswer { result: 0 }.encode());
+    gateway.push(
+        ExitWaitingAnswer {
+            result: 0,
+            tail: vec![],
+        }
+        .encode(),
+    );
     paint_until_screen(&mut session, o2jam_shell::Screen::Room);
     let room_frame = paint_frame(&mut session);
     assert_ne!(waiting_frame, room_frame, "the Room board repainted");
@@ -526,7 +532,7 @@ fn live_3014_shows_the_room_disappeared_caption_from_boot() {
     let gateway = spawn_waiting_wire_gateway(joined_room(0, true));
     let mut session = boot_into_waiting(&gateway);
     let before = paint_frame(&mut session);
-    gateway.push(RoomDisappearedNotice.encode());
+    gateway.push(RoomDisappearedNotice { tail: vec![] }.encode());
     for _ in 0..MAX_SCREEN_PAINTS {
         if session.game_mut().waiting_notice() == Some("공연대기실이 사라졌습니다.") {
             break;

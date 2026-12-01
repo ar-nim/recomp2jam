@@ -734,7 +734,7 @@ impl WireMessage for UpdateMusicState {
 /// and queues the UI events the waiting rooms turn into their 4025
 /// re-announcement (`docs/music-availability.md` §2). The body order
 /// therefore matches [`SetRoomMusic`]'s request shape.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingMusicChanged {
     /// Song id the room switched to.
     pub music_id: u16,
@@ -742,6 +742,9 @@ pub struct WaitingMusicChanged {
     pub difficulty: u8,
     /// Scroll-speed code (`GameSpeed` ordinal).
     pub speed: u8,
+    /// Opaque trailing bytes carried through unchanged. The handler
+    /// (VA `0x55f2d0`) reads only the id, difficulty and speed bytes.
+    pub tail: Vec<u8>,
 }
 
 /// Body length of [`WaitingMusicChanged`]: 2 + 1 + 1.
@@ -755,6 +758,7 @@ impl WireMessage for WaitingMusicChanged {
         body.extend_from_slice(&self.music_id.to_le_bytes());
         body.push(self.difficulty);
         body.push(self.speed);
+        body.extend_from_slice(&self.tail);
         body
     }
 
@@ -765,15 +769,11 @@ impl WireMessage for WaitingMusicChanged {
                 have: body.len(),
             });
         }
-        if body.len() > WAITING_MUSIC_CHANGED_BODY_LEN {
-            return Err(Error::TrailingBytes(
-                body.len() - WAITING_MUSIC_CHANGED_BODY_LEN,
-            ));
-        }
         Ok(Self {
             music_id: u16::from_le_bytes([body[0], body[1]]),
             difficulty: body[2],
             speed: body[3],
+            tail: body[WAITING_MUSIC_CHANGED_BODY_LEN..].to_vec(),
         })
     }
 }
@@ -2589,13 +2589,15 @@ mod song_sync_tests {
             music_id: 757,
             difficulty: 2,
             speed: 5,
+            tail: vec![],
         };
         assert_eq!(event.encode_body(), vec![0xF5, 0x02, 0x02, 0x05]);
         let frame = decode_frame(&event.encode()).unwrap();
         assert_eq!(frame.id, 4001);
         assert_eq!(WaitingMusicChanged::decode_frame(&frame), Ok(event));
         assert!(WaitingMusicChanged::decode_body(&[0xF5, 0x02, 0x02]).is_err());
-        assert!(WaitingMusicChanged::decode_body(&[0xF5, 0x02, 0x02, 0x05, 0x00]).is_err());
+        let wide = WaitingMusicChanged::decode_body(&[0xF5, 0x02, 0x02, 0x05, 0x00]).unwrap();
+        assert_eq!(wide.tail, vec![0]);
     }
 
     #[test]
