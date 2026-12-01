@@ -11,3 +11,5 @@ Method: `docs/parity-method.md`.
 | song clock: song time from `timeGetTime` rebased on song start, gated on play state | `+0x834`, `0x575d7c`, call VA `0x575d98`, tick→ms `0x57a240` | — | `ported` (`ADR-0011`) | B38, `docs/claims.md` |
 | note record layout and lane stride | as above | 8-byte lane stride, flags at `+0xe` | `ported` | same |
 
+
+<!-- speed test scratch line -->
