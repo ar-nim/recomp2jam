@@ -82,6 +82,16 @@ def evidence_above(lines, idx):
 
 targets = rust_files()
 subset = changed_files()
+
+added_tests = set()
+if base:
+    diff = subprocess.run(
+        ["git", "diff", "--unified=0", base, "--", "*.rs"], capture_output=True, text=True
+    ).stdout
+    for line in diff.splitlines():
+        m = re.match(r"\+\s*fn\s+([a-z0-9_]+)\s*\(", line)
+        if m:
+            added_tests.add(m.group(1))
 violations = []
 
 for path in targets:
@@ -96,6 +106,8 @@ for path in targets:
     }
     for m in TEST_FN.finditer(text):
         name = m.group(1)
+        if added_tests and name not in added_tests:
+            continue  # --diff: audit only tests this change adds
         start = text[: m.start()].count("\n")
         # the test body: from the fn line to the next "#[test]" or end
         rest = text[m.end():]
