@@ -61,6 +61,14 @@ class GateCiArmTest(unittest.TestCase):
             SCRIPTS_DIR / "pin-audit-baseline.txt",
             self.repo / "scripts" / "pin-audit-baseline.txt",
         )
+        shutil.copy(
+            SCRIPTS_DIR / "check-parity-ledger.sh",
+            self.repo / "scripts" / "check-parity-ledger.sh",
+        )
+        shutil.copy(
+            SCRIPTS_DIR / "parity-ledger-baseline.txt",
+            self.repo / "scripts" / "parity-ledger-baseline.txt",
+        )
         for lib in (SCRIPTS_DIR / "lib").glob("*.sh"):
             shutil.copy(lib, self.repo / "scripts" / "lib" / lib.name)
         guards = self.repo / "crates" / "fixture" / "guards.rs"

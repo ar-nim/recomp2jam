@@ -131,6 +131,19 @@ run_pin_audit() {
         --baseline "$REPO_ROOT/scripts/pin-audit-baseline.txt"
 }
 
+# The RE record must stay auditable where CI runs, which has no exe and no
+# REA: every ledger row names its status and its evidence (ratcheted).
+run_parity_ledger() {
+    step "parity ledger evidence (new gaps only)"
+    if [ ! -x "$REPO_ROOT/scripts/check-parity-ledger.sh" ] \
+        || [ ! -f "$REPO_ROOT/scripts/parity-ledger-baseline.txt" ]; then
+        echo "SKIP parity ledger: script or baseline absent in this checkout"
+        return 0
+    fi
+    bash "$REPO_ROOT/scripts/check-parity-ledger.sh" \
+        --baseline "$REPO_ROOT/scripts/parity-ledger-baseline.txt"
+}
+
 # A `pkill -f` pattern that matches its own command line kills the shell
 # that runs it (docs/agents/agent-habits.md, three incidents in one
 # campaign). Cheap, deterministic, and it belongs before the long suites.
@@ -305,6 +318,7 @@ case "$arm" in
         run_shell_patterns
         run_script_tests
         run_pin_audit
+        run_parity_ledger
         if [ "$per_ticket" -eq 1 ]; then
             run_per_ticket_tests
             exit 0
@@ -317,6 +331,7 @@ case "$arm" in
         run_hidden_suite
         run_script_tests
         run_pin_audit
+        run_parity_ledger
         ;;
     full)
         run_fmt_clippy

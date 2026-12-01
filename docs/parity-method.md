@@ -130,3 +130,21 @@ each lane count:
    not a barrier except for `land-lane.sh --verify`.
 4. **Zero round trips.** `accept-lane.sh` must be green before a lane reports;
    a rejected lane costs another whole lane.
+
+## What CI proves, and what only the RE loop can prove
+
+CI has no exe, no game data and no REA. That is by design, not a gap.
+
+| question | answered by | where |
+|---|---|---|
+| What does 7.55 actually do? | decompiled code + evidence id | **local RE loop** (REA + this session) |
+| Does our port still do it? | the guards those answers produced | **CI**: unit pins, script tests, hidden arm |
+| Is a pin real, or a tautology? | `pin-audit` ratchet | **CI** |
+| Does a ledger row still carry its evidence? | `check-parity-ledger` ratchet | **CI** |
+| Does the screen match the exe's frame? | scene parity, when the frames exist | local (CI skips: no frames) |
+
+Both ratchets baselined today's debt (`scripts/pin-audit-baseline.txt`,
+`scripts/parity-ledger-baseline.txt`) and fail on anything **new**. When the
+reverse-engineering phase ends, the ledger is the record that survives: each
+row names its exe site, the fields it reads and an evidence id, and CI keeps
+that true without ever needing the binary.
