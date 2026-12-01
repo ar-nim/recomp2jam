@@ -221,6 +221,13 @@ assert_canaries() {
 run_workspace_suite() {
     step "cargo test --workspace (install-root present)"
     export O2JAM_INSTALL_ROOT="$PRESENT_ROOT"
+    # Integration tests in this suite share a real gateway socket and a
+    # server thread, so a high thread count races them (two distinct flakes
+    # caught 2026-12-02: bag_sort_5039, two_client_gateway_walk). Until the
+    # transport seam lands (#1204) the suite runs at two threads, which was
+    # green 3/3 where 64 threads failed about one run in three. This is a
+    # measurement, not a preference: revisit when the seam is in.
+    export RUST_TEST_THREADS=2
     local log
     log="$(mktemp -t gate-present.XXXXXX.log)"
     if ! cargo test --workspace -- "${SUITE_SKIPS[@]}" \
