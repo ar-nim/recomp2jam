@@ -38042,6 +38042,39 @@ mod game_tests {
     }
 
     #[test]
+    fn waiting_all_peers_ready_ignores_vacant_and_locked_peers() {
+        // Exe `FUN_004b5560` only blocks on occupied peers (seat marker
+        // `[i+0x778a16]==1`); vacant/locked seats never block START.
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room();
+        room.slots.push(RoomSlot {
+            index: 1,
+            state_code: 2, // locked
+            member: None,
+        });
+        room.slots.push(RoomSlot {
+            index: 2,
+            state_code: 0, // vacant
+            member: None,
+        });
+        game.set_joined_room(room);
+        walk_to_waiting(&mut game);
+        assert!(game.all_peers_ready());
+    }
+
+    #[test]
+    fn waiting_guest_never_can_start_even_with_all_peers_ready() {
+        // START is master-only: the non-master arm (`file 0xae805`) never
+        // emits 4010; `can_start_game` stays false for a guest.
+        let mut game = ScreenGame::new();
+        game.set_joined_room(guest_room());
+        walk_to_waiting(&mut game);
+        assert!(game.all_peers_ready());
+        assert!(!game.is_room_master());
+        assert!(!game.can_start_game());
+    }
+
+    #[test]
     fn waiting_master_start_needs_every_peer_ready() {
         // `START 0x16202012` runs the all-ready check (file
         // `0xb5560`): an unready occupied peer blocks the master,
