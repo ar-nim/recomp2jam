@@ -53,3 +53,20 @@ recorded owner directory is gone.
 
 Incident: three stale claims blocked a setup, and the worktree it was
 preparing had no `install-root` at all.
+
+## Tool baseline (owner rule, 2026-12-02)
+
+Scripts use only what is already installed. Do not add a dependency.
+
+| need | use |
+|---|---|
+| arithmetic | `awk 'BEGIN{...}'` or `awk '{s+=$1} END {print s+0}'` |
+| JSON | `gh … --jq` or a `python3` one-liner |
+| columns/CSV | `paste`, `awk` |
+| screenshots | `ffmpeg -f x11grab`, or ImageMagick `import`/`convert`/`magick` |
+| HTTP/socket probe | `python3` |
+
+Known absent, so never write them: `bc`, `yq`, `pv`, `socat`, `xmllint`,
+`xpath`, `xmlstarlet`, `rsync`, `xwd`. Each was wanted once; `bc` silently
+summed to 0 and made a landing script refuse a clean suite of 1793 tests.
+`scripts/tests/test_script_tool_baseline.py` fails the gate if one reappears.
