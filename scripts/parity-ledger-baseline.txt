@@ -3,8 +3,6 @@ docs/parity/coverage/channel.md:13: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/channel.md:14: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/channel.md:8: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/channel.md:9: no evidence (ev_ id, exe site or cited doc)
-docs/parity/coverage/loading.md:11: status 'pinned (negative)' is not on the ladder
-docs/parity/coverage/loading.md:12: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/planet.md:8: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/planet.md:9: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/playing.md:11: status 'ported` (`ADR-0011`)' is not on the ladder

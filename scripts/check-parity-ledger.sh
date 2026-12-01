@@ -50,7 +50,7 @@ for path in sorted(Path("docs/parity/coverage").glob("*.md")):
         if parts[0].lower() == "behaviour" or set(parts[0]) <= set("-: "):
             continue  # header or separator
         rows_seen += 1
-        status, evidence = parts[-2].lower(), parts[-1]
+        status, evidence = parts[-2].lower().split(" ")[0], parts[-1]
         if status not in STATUSES:
             problems.append(f"{path}:{n}: status '{parts[-2]}' is not on the ladder")
         if not EVIDENCE.search(evidence):
