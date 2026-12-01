@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# land-lane.sh — land one lane branch in one command, in about a minute.
+#
+# Usage:
+#   scripts/land-lane.sh <lane-branch>        # merge, verify, push, release
+#   scripts/land-lane.sh --verify             # full batch verification
+#
+# What it does, in order:
+#   1. refuses unless the main checkout is on main and clean, and the branch
+#      is not already merged;
+#   2. merges --no-ff; a conflict outside docs/ is a hard stop (a human or the
+#      integrator resolves code conflicts, never a script);
+#   3. for docs/ conflicts it resolves by UNION of the ledger files, which are
+#      per-state by design (docs/parity/coverage/*), so a normal lane never
+#      conflicts at all;
+#   4. runs only the tests of the crates the lane touched (targeted), which is
+#      seconds, and NOT the whole suite — the whole suite runs once per batch;
+#   5. pushes and releases the worktree and branch.
+#
+# Why not the full suite here: measured 2026-12-01, `cargo test -p recomp2jam
+# --bin recomp2jam` is 157 s and `cargo nextest` 176 s. Running that per lane
+# was the bulk of the merge cost. Batch it: land lanes back to back, then run
+# `scripts/land-lane.sh --verify` once.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+readonly MAIN_WORKTREE="$REPO_ROOT"
+
+die() { echo "land-lane: $*" >&2; exit 1; }
+
+verify_batch() {
+    echo "== batch verification (the once-per-batch cost)"
+    local start=$SECONDS
+    cargo test -p recomp2jam --bin recomp2jam 2>&1 | tail -1 | sed 's/^/   suite: /'
+    scripts/gate-check.sh --arm quick 2>&1 | tail -1 | sed 's/^/   gate: /'
+    echo "== batch verified in $((SECONDS - start)) s"
+}
+
+lane="${1:-}"
+[ "$lane" = "--verify" ] && { verify_batch; exit $?; }
+[ -n "$lane" ] || die "usage: land-lane.sh <lane-branch> | --verify"
+
+# 1. preconditions — the faults that cost us today
+[ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] \
+    || die "the main checkout is on '$(git rev-parse --abbrev-ref HEAD)': a lane took it. Put it back on main first."
+[ -z "$(git status --porcelain)" ] || die "the main checkout is dirty; commit or discard first"
+git show-ref --verify --quiet "refs/heads/$lane" || die "no such branch: $lane"
+git merge-base --is-ancestor "$lane" main && die "$lane is already merged"
+git fetch -q origin main 2>/dev/null || true
+
+# 2. merge, resolving docs by union when needed
+touched_before=$(git rev-parse --short main)
+if ! git merge --no-ff "$lane" -m "merge $lane" >/dev/null 2>&1; then
+    conflicts=$(git diff --name-only --diff-filter=U)
+    code_conflicts=$(echo "$conflicts" | grep -v '^docs/' || true)
+    [ -z "$code_conflicts" ] || {
+        echo "land-lane: code conflicts need a human:" >&2
+        echo "$code_conflicts" >&2
+        git merge --abort
+        exit 1
+    }
+    # docs-only: keep both sides, drop the markers (append-only ledgers)
+    for f in $conflicts; do
+        python3 - "$f" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+def union(m):
+    ours, theirs = m.group(1), m.group(2)
+    return ours if theirs.strip() in ours else ours.rstrip('\n') + '\n' + theirs.rstrip('\n') + '\n'
+s = re.sub(r'<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n', union, s, flags=re.S)
+open(p, 'w').write(s)
+PY
+        git add "$f"
+    done
+    git commit -q --no-edit
+fi
+touched_after=$(git rev-parse --short main)
+
+# 3. targeted tests for the crates the lane touched
+crates=$(git diff --name-only "$touched_before".."$touched_after" -- 'crates/*' \
+    | cut -d/ -f2 | sort -u | tr '\n' ' ')
+if [ -n "${crates// /}" ]; then
+    for c in $crates; do
+        out=$(cargo test -p "$c" 2>&1 | grep -E '^test result' | tail -1)
+        echo "   $c: ${out:-(no test result)}"
+        case "$out" in *"0 failed"*) ;; "") die "$c produced no test result" ;; *) die "$c failed" ;; esac
+    done
+else
+    echo "   no crate changes (docs only) — targeted tests skipped"
+fi
+
+# 4. push, then release the lane
+git push -q origin main
+worktree=$(git worktree list | awk -v b="[$lane]" '$0 ~ b {print $1}')
+[ -n "$worktree" ] && [ "$worktree" != "$MAIN_WORKTREE" ] && {
+    ( cd "$worktree" && scripts/worktree-release.sh >/dev/null 2>&1 ) || true
+    git worktree remove --force "$worktree" 2>/dev/null || true
+}
+git branch -d "$lane" >/dev/null 2>&1 || true
+echo "land-lane: $lane landed as $touched_after (run --verify at the end of the batch)"
