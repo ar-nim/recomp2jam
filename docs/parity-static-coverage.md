@@ -1,0 +1,38 @@
+# Static coverage ledger
+
+Every state's player-visible behaviour, and how far each function is from a
+ported, pinned implementation. Method: `docs/parity-method.md`.
+
+Status ladder per function:
+
+| status | meaning |
+|---|---|
+| `found` | located in the exe (VA or file offset known), nothing written yet |
+| `specced` | described in our words with offsets, strides, constants and an evidence id |
+| `ported` | encoded in Rust, constants named |
+| `pinned` | unit test fails if a constant or branch drifts (`mutation run, not reasoned`) |
+
+Coverage is the count of `pinned` rows over the total rows a state needs.
+Frames and rig runs are a regression net and never raise a row's status.
+
+## Playing
+
+| behaviour | exe site | reads | status | evidence |
+|---|---|---|---|---|
+| note scan: arm a note when its time has come, mark it, emit rating event code 1 with tier `0x10`, stamp lane bookkeeping | `file 0x1760dc` → `FUN_00575fa0` | note count `+0x82c`; lane record `+0x480 + lane*8` (time `+8`, flags `+0xe`); lane block `+0x42c + lane*0xc`; sink `+0xa14`; written stamps `+0x864`, `+0x988`, `+0x9a4`, `+0x9c0`, `+0x9dc`, `+0x9f8`; play time `+0x824` | `specced` | `ev_2eeb8afc47b8cd4d8a05e02a2252d37542ec8d90e6053220b71f4c8b08d149da` |
+| song clock: song time from `timeGetTime` rebased on song start, gated on play state | `+0x834`, `0x575d7c`, call VA `0x575d98`, tick→ms `0x57a240` | — | `ported` (`ADR-0011`) | B38, `docs/claims.md` |
+| note record layout and lane stride | as above | 8-byte lane stride, flags at `+0xe` | `ported` | same |
+
+## Planet, Channel, Room, Waiting, Loading, Result, MyRoom, Item Shop, Music Shop, Options, Tutorial
+
+Rows to fill. For each: the paint function, the update/input function, the
+one-shot cues, and the state transitions — each with file offset, the fields it
+reads, and an evidence id.
+
+## How to add a row
+
+1. Pull the function with the REA MCP (`batch_decompile`), never the CLI.
+2. Write the behaviour in your own words; no pasted pseudocode.
+3. Fill `exe site`, `reads`, `evidence`.
+4. Port it and pin the constants, then change the status. The status only moves
+   when the work it names is done.

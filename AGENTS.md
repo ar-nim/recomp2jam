@@ -29,9 +29,13 @@ Pick one branch:
   paints fallbacks (guard: `scripts/verify-shots.sh`).
 - Rig procedure → `docs/rig-runbook.md` (single home for rig lore).
 - Agent habits (hex, pkill, truncation, slot release) → `docs/agents/agent-habits.md`.
-- Implementing → invoke `/skill:clean-code` and hold its 10/10:
-  intent-revealing names, small functions, scenario-named tests.
-- Reviewing a change → `CODING_STANDARDS.md` § Reviewer judgement calls: the four rules and the check for each.
+- Implementing → the `clean-code` skill (`/home/arnim/.agents/skills/clean-code/SKILL.md`)
+  and the `rust-best-practices` skill
+  (`/home/arnim/.agents/skills/rust-best-practices/SKILL.md`); hold both.
+  Test-first slices → the `tdd` skill. There is no Skill tool: read the
+  SKILL.md at that path.
+- Reviewing a change → `CODING_STANDARDS.md` § Reviewer judgement calls: the four rules and the check for each;
+  the `find-bugs` skill for an adversarial pass on a diff.
 
 Rules:
 
@@ -45,6 +49,12 @@ Rules:
   ticket. Authoring template + tier ladder: `docs/live-path-reachability.md`;
   close discipline: `docs/agents/triage-labels.md` (rules 7-8).
 - Pin every RE note to version 7.55 with hashes, sizes, tool versions.
+- **Parity method: static-first (owner ruling 2026-12-01).** The exe's
+  decompiled code is the spec: pull the function with REA, write what it does
+  in our own words with its offsets, strides and constants plus an evidence id,
+  port that, and pin the constants in unit tests. Screenshots and rig runs are
+  a regression net, never the oracle. Read `docs/parity-method.md` before
+  porting anything; record progress in `docs/parity-static-coverage.md`.
 - Coverage priority (owner 2026-11-25): statics to 100% of the
   game-reachable inventory first; the rig verifies, never leads.
   Method: `docs/reversing.md` § Coverage priority.

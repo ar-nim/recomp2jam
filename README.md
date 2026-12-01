@@ -110,6 +110,10 @@ See [`docs/architecture.md`](docs/architecture.md) for the crate map and
 [`docs/original-stack.md`](docs/original-stack.md) for the RE notes
 (MSVC 2005 mangling, Boost internals, CDX surface model).
 
+To port behaviour, read [`docs/parity-method.md`](docs/parity-method.md) first:
+the exe's decompiled code is the spec, screenshots are only a regression net,
+and progress is counted in [`docs/parity-static-coverage.md`](docs/parity-static-coverage.md).
+
 ## Quick start
 
 ```sh
