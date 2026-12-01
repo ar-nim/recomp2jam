@@ -9476,21 +9476,23 @@ mod side_tests {
         assert!(select_music_rows(&[], SelectMusicFilter::ALL).is_empty());
     }
 
-    // Evidence: Dialog_SelectMusic EXTEND1..EXTEND10 (file 0x441f0), ten visible row bands.
+    // Evidence: O2Jam/Image/Interface1.opi defines IDC_BUTTON_DSMUSIC_EXTEND1..10
+    // (ten row bands) and IDC_BUTTON_DSMUSIC_STEP1/2/3 = 5/6/8 filter cells;
+    // geometry and docs: docs/select-chrome.md.
     #[test]
     fn select_visible_rows_pin_the_exe_dialog_row_count() {
         assert_eq!(select_row_hit(344, 150 + 9 * 23, 100), Some(9));
         assert_eq!(select_row_hit(344, 150 + 10 * 23, 100), None);
     }
 
-    // Evidence: Dialog_SelectMusic.bnd rects 3-12 (file 0x441f0): (331,150)-(762,173), pitch 23.
+    // Evidence: docs/select-chrome.md pins the row rects (331,150)-(762,173): pitch 23.
     #[test]
     fn select_row_pitch_and_top_pin_the_exe_band_geometry() {
         assert_eq!(select_row_hit(344, 149, 100), None);
         assert_eq!(select_row_hit(344, 150, 100), Some(0));
     }
 
-    // Evidence: Dialog_SelectMusic STEP1/STEP2/STEP3 button families (docs/select-chrome.md).
+    // Evidence: Interface1.opi IDC_BUTTON_DSMUSIC_STEP1/2/3 = 5/6/8; docs/select-chrome.md.
     #[test]
     fn select_filter_columns_pin_button_counts() {
         assert_eq!(SELECT_LEVEL_BUTTONS.len(), 5);
