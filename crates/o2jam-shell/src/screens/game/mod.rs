@@ -29784,6 +29784,57 @@ mod game_tests {
     }
 
     #[test]
+    fn shop_gem_shortfall_clears_the_cart_like_the_exe_arm() {
+        // Exe BUYITEM arm (FUN_00499760, case 0x14200070,
+        // ev_650b7cf9…): when the gem sum exceeds DAT_00768b44 the
+        // handler posts the 0x648b14 notice, calls FUN_0053acd0 (which
+        // clears the cart record vector) and refreshes. The cash
+        // shortfall arm keeps the cart and opens the type-2 confirm
+        // sheet instead.
+        let mut game = open_shop_board(10);
+        game.wallet.gem = Some(0);
+        game.wallet.o2_cash = Some(10_000);
+        game.wallet.music_cash = Some(10_000);
+        game.wallet.item_cash = Some(10_000);
+        for _ in 0..2 {
+            game.click_shop(221, 188);
+        }
+        assert_eq!(game.shop_cart(), vec![1, 1]);
+        game.click_shop(18, 564);
+        assert_eq!(
+            game.shop_checkout_notice(),
+            Some(super::super::side::CheckoutNotice::InsufficientGem)
+        );
+        assert!(
+            game.shop_cart().is_empty(),
+            "gem shortfall clears the cart record vector"
+        );
+        assert_eq!(game.shop_cart_page(), 0);
+        assert!(!game.shop_charge_confirm_open());
+    }
+
+    #[test]
+    fn shop_cash_shortfall_keeps_cart_and_opens_confirm_sheet() {
+        // Exe BUYITEM arm: cash shortfall posts 0x648b38 via the
+        // type-2 MESSAGE sheet (0x14200004) and leaves the cart
+        // intact; only the gem shortfall clears it.
+        let mut game = open_shop_board(10);
+        game.wallet.gem = Some(10_000);
+        game.wallet.o2_cash = Some(0);
+        game.wallet.music_cash = Some(0);
+        game.wallet.item_cash = Some(0);
+        game.click_shop(221, 188);
+        assert_eq!(game.shop_cart(), vec![1]);
+        game.click_shop(18, 564);
+        assert!(game.shop_charge_confirm_open());
+        assert_eq!(
+            game.shop_checkout_notice(),
+            Some(super::super::side::CheckoutNotice::InsufficientCash)
+        );
+        assert_eq!(game.shop_cart(), vec![1], "cash shortfall keeps the cart");
+    }
+
+    #[test]
     fn the_wallet_cells_show_bare_letters_while_the_message_sheet_is_up() {
         // Live chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport ->

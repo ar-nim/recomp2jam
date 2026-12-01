@@ -496,6 +496,16 @@ impl ShopState {
                 true
             }
             CheckoutDecision::Notice(notice) => {
+                // Exe BUYITEM gem-shortfall arm (`FUN_00499760`, case
+                // `0x14200070`, ev_650b7cf9…): posts the `0x648b14`
+                // notice, then calls `FUN_0053acd0` which clears the
+                // cart record vector and repages. The cash-shortfall
+                // arm keeps the cart (it opens the type-2 confirm
+                // sheet instead), so only the gem shortfall clears.
+                if notice == CheckoutNotice::InsufficientGem {
+                    self.shop_cart.clear();
+                    self.shop_cart_page = 0;
+                }
                 self.checkout_notice = Some(notice);
                 false
             }
