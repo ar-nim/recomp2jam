@@ -64,8 +64,11 @@ def rust_files():
 def changed_files():
     if not base:
         return None
+    # three dots: compare against the MERGE BASE, so a lane whose branch
+    # predates main is not credited with main's own newer files.
     out = subprocess.run(
-        ["git", "diff", "--name-only", base, "--", "*.rs"], capture_output=True, text=True
+        ["git", "diff", "--name-only", f"{base}...HEAD", "--", "*.rs"],
+        capture_output=True, text=True,
     ).stdout
     return {Path(p) for p in out.splitlines() if p.endswith(".rs")}
 
@@ -105,7 +108,8 @@ subset = changed_files()
 added_tests = set()
 if base:
     diff = subprocess.run(
-        ["git", "diff", "--unified=0", base, "--", "*.rs"], capture_output=True, text=True
+        ["git", "diff", "--unified=0", f"{base}...HEAD", "--", "*.rs"],
+        capture_output=True, text=True,
     ).stdout
     for line in diff.splitlines():
         m = re.match(r"\+\s*fn\s+([a-z0-9_]+)\s*\(", line)

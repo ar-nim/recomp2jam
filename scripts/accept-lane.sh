@@ -71,7 +71,9 @@ else
 fi
 
 # 4. the mutation must be run and must FAIL (that is the whole point)
-if [ -n "$mutation" ]; then
+if [ -z "${changed_rs// /}" ]; then
+    echo " 4. no Rust changed: mutation check does not apply"
+elif [ -n "$mutation" ]; then
     log=$(mktemp)
     bash -c "$mutation" >"$log" 2>&1
     rc=$?
