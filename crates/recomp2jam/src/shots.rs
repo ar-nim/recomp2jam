@@ -1543,6 +1543,25 @@ mod tests {
     use super::*;
     use o2jam_shell::InputSnapshot;
 
+    #[test]
+    fn myroom_shot_scenario_is_bare_avatar_with_pass_word() {
+        let Ok(_) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
+            println!("SKIP myroom_shot_scenario_is_bare_avatar_with_pass_word: missing {}", AVATAR_ARCHIVE);
+            return;
+        };
+        let mut game = ScreenGame::default();
+        // Stage the way the shot walk does for SideScreen::MyRoom.
+        let _ = stage_side_art(&mut game, SideScreen::MyRoom);
+        game.clear_room_avatar();
+        game.set_myroom_pass(o2jam_shell::screens::side::MyRoomPassInfo {
+            word: Some(1),
+            until: String::new(),
+            skills: Vec::new(),
+        });
+        assert!(game.room_avatar_is_empty(), "MyRoom avatar must be bare");
+        assert_eq!(game.myroom_pass().word, Some(1));
+    }
+
     /// The loading shot's caption needs the staged catalog. Without
     /// game data the walk still checks the other scenes' ink.
     fn loading_caption_staged() -> bool {

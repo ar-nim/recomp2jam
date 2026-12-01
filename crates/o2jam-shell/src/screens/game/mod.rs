@@ -2701,6 +2701,10 @@ impl ScreenGame {
         self.myroom_pass = pass;
         self
     }
+    #[must_use]
+    pub fn myroom_pass(&self) -> &MyRoomPassInfo {
+        &self.myroom_pass
+    }
 
     /// Stage the web-served rank word for the STATUS rank cell. The
     /// exe's writer of `0x768b78` is untraced (OPEN): staging is the
@@ -8177,6 +8181,12 @@ impl ScreenGame {
     #[must_use]
     pub fn room_avatar(&self) -> Option<&AvatarFigure> {
         self.room_avatar.as_ref()
+    }
+    /// Whether the staged Room lobby avatar figure is absent or empty.
+    /// Exists for the #1198 MyRoom shot guard in `recomp2jam::shots`.
+    #[must_use]
+    pub fn room_avatar_is_empty(&self) -> bool {
+        self.room_avatar.as_ref().map_or(true, AvatarFigure::is_empty)
     }
 
     /// Whether any worn figure is available to a Waiting seat: the
