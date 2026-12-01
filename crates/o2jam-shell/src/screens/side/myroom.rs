@@ -547,15 +547,21 @@ pub fn myroom_action_at(
 /// slot byte holds, and the final slot must land below 17.
 #[must_use]
 pub const fn myroom_equip_slot(item_type: u32, record_slot: u8) -> Option<u8> {
-    let slot = if (item_type & 0xFF) == 5 {
-        11
+    // FUN_004a49f0 (file 0xa4aec..0xa4bcb): type 5 forces slot 11;
+    // types 0x0f..=0x12 force slot 0 (their derived local_1c is
+    // cleared); any other type keeps the record byte. The record slot
+    // must still land below 17 for the send to fire (local_28 < 0x11).
+    let item_type = item_type & 0xFF;
+    if item_type == 5 {
+        return Some(11);
+    }
+    if record_slot >= 17 {
+        return None;
+    }
+    if item_type >= 0x0F && item_type <= 0x12 {
+        Some(0)
     } else {
-        record_slot
-    };
-    if slot < 17 {
-        Some(slot)
-    } else {
-        None
+        Some(record_slot)
     }
 }
 
@@ -1111,6 +1117,36 @@ mod myroom_tab_guards {
                 h: 20,
             },
         }
+    }
+
+    #[test]
+    fn myroom_bag_page_clamps_at_both_ends() {
+        // FUN_004a3ee0 cases 0x1520002d/2e: +0x354 current, +0x358 count;
+        // previous clamps at 0, next clamps at count-1, no wrap.
+        let mut state = MyRoomState::new();
+        state.turn_bag_page(MyRoomStep::Previous, 3);
+        assert_eq!(state.bag_page(), 0);
+        state.turn_bag_page(MyRoomStep::Next, 3);
+        assert_eq!(state.bag_page(), 1);
+        state.turn_bag_page(MyRoomStep::Next, 3);
+        assert_eq!(state.bag_page(), 2);
+        state.turn_bag_page(MyRoomStep::Next, 3);
+        assert_eq!(state.bag_page(), 2);
+        state.turn_bag_page(MyRoomStep::Previous, 3);
+        assert_eq!(state.bag_page(), 1);
+    }
+
+    #[test]
+    fn myroom_equip_slot_type_range_override() {
+        // FUN_004a49f0 (file 0xa4aec..0xa4bcb): type 5 forces slot 11,
+        // types 0x0f..=0x12 force slot 0, other types keep the record
+        // byte, and the record byte must stay below 17.
+        assert_eq!(myroom_equip_slot(1, 3), Some(3));
+        assert_eq!(myroom_equip_slot(5, 3), Some(11));
+        assert_eq!(myroom_equip_slot(0x0F, 3), Some(0));
+        assert_eq!(myroom_equip_slot(0x12, 3), Some(0));
+        assert_eq!(myroom_equip_slot(1, 17), None);
+        assert_eq!(myroom_equip_slot(0x0F, 17), None);
     }
 
     #[test]
