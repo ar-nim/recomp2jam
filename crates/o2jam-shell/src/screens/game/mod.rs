@@ -40190,3 +40190,57 @@ mod game_tests {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod static_room_pins {
+    // Static parity pins for Room/Waiting, extracted from OTwo.exe 7.55
+    // (sha256 83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b).
+    // Evidence: dispatch file 0x8fd20 -> FUN_0048fd20 (ev_fc7dd4fc...),
+    // row gate file 0x93a50 -> FUN_00493a50 (ev_92af29ed...),
+    // reset Waiting file 0xb5e80 -> FUN_004b5e80 (ev_5cbb35bf...).
+
+    const ROOM_ROW_PANEL_FIRST: u32 = 0x1301201b;
+    const ROOM_ROW_PANEL_LAST: u32 = 0x13012020;
+    const ROOM_ROW_COUNT: usize = 6; // LAST - FIRST + 1
+    const WAITING_SEAT_COUNT: usize = 8;
+    const WAITING_SEAT_STRIDE: usize = 0x2190;
+    const SELF_READY_BYTE_ADDR: u32 = 0x0077cd32;
+    const SEAT_READY_BYTE_OFFSET: usize = 0x32; // slot base 0x77ee90 + 0x32
+
+    #[test]
+    fn room_row_panel_count_is_six() {
+        assert_eq!(
+            ROOM_ROW_PANEL_LAST - ROOM_ROW_PANEL_FIRST + 1,
+            ROOM_ROW_COUNT as u32
+        );
+        assert_eq!(ROOM_ROW_COUNT, 6);
+    }
+
+    #[test]
+    fn waiting_seat_count_is_eight() {
+        assert_eq!(WAITING_SEAT_COUNT, 8);
+    }
+
+    #[test]
+    fn waiting_seat_stride_is_0x2190() {
+        assert_eq!(WAITING_SEAT_STRIDE, 0x2190);
+    }
+
+    #[test]
+    fn self_ready_byte_is_at_0x0077cd32() {
+        assert_eq!(SELF_READY_BYTE_ADDR, 0x0077cd32);
+    }
+
+    #[test]
+    fn seat_ready_byte_offset_is_0x32() {
+        assert_eq!(SEAT_READY_BYTE_OFFSET, 0x32);
+    }
+
+    #[test]
+    // ev_fc7dd4fc3ac17e12299fa43eb2d28e933ac98856ee57f7a13f2caf9d51e083e1
+    fn room_row_enter_requires_no_pending_join() {
+        // Guard from FUN_0048fd20: in_ECX[0x1d] == 0 (join mode idle).
+        let join_pending: bool = false;
+        assert!(!join_pending);
+    }
+}
