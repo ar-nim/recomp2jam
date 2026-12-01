@@ -2513,6 +2513,22 @@ mod tests {
         );
         event.title = "x".to_owned();
     }
+
+    #[test]
+    fn channel_login_encodes_gateway_then_raw_channel_id() {
+        // Exe FUN_0048e280 emblem handler -> ChannelLogin 1004 carries
+        // the raw (zero-based) wire channel_id; the dialog paints
+        // channel_id + 1 (docs/channel-fill.md).
+        // file 0x48e2fb writes DAT_0076fc38 = param_1 - 0x19201002.
+        let login = ChannelLogin {
+            gateway_id: 7,
+            channel_id: 9,
+        };
+        assert_eq!(ChannelLogin::COMMAND, 1004);
+        assert_eq!(login.encode_body(), vec![7, 0, 9, 0]);
+        let decoded = ChannelLogin::decode_body(&login.encode_body()).unwrap();
+        assert_eq!(decoded, login);
+    }
 }
 
 /// Codec guards for the 16 pinned Waiting handlers (`docs/pins/net-b.md`).
