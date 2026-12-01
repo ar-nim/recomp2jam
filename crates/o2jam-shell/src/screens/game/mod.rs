@@ -38429,6 +38429,32 @@ mod game_tests {
     /// when chart time passes a page deadline (update `0x4f19e0`,
     /// `FUN_0042f870` sets `+0x134` to `page-1`). A static record-1
     /// loop keeps the selection at 1 and fails here. Live chain:
+    /// Static pin: the exe setup at file 0x27e2c0? no — file 0xf0d30 loop
+    /// `for (i = 0; i < 0xd; i++)` writes 13 deadlines from DAT_0067e2c0
+    /// (file 0x27e2c0), and the update at file 0xf19e0 stops advancing
+    /// once `0xc < page` (i.e. page > 12). So the tutorial has exactly
+    /// 13 pages (page 0 entry + 12 deadlines). Production item consumed:
+    /// `TUTORIAL_PAGE_BEATS` feeds `tutorial_page_deadline_ms`, which
+    /// feeds `advance_tutorial_page`.
+    #[test]
+    fn tutorial_page_count_pins_exe_loop_bound() {
+        assert_eq!(
+            TUTORIAL_PAGE_BEATS.len(),
+            13,
+            "exe writes 0xd deadlines (file 0xf0d30 loop bound)"
+        );
+        assert!(tutorial_page_deadline_ms(1).is_some());
+        assert!(tutorial_page_deadline_ms(12).is_some());
+        assert!(
+            tutorial_page_deadline_ms(13).is_some(),
+            "page 13 is the last deadline (94.0 beats)"
+        );
+        assert!(
+            tutorial_page_deadline_ms(14).is_none(),
+            "no page past the 13 pinned pages"
+        );
+    }
+
     /// boot → Planet → Channel → Room → FIRSTSTEP → Tutorial paint
     /// at the page-2 deadline (13 * 2.4 s + 1.4 s ≈ 32.6 s at BPM 100).
     #[test]
