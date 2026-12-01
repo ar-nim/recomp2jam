@@ -4,8 +4,14 @@ on:
   push:
   pull_request:
 
+# Two arms, two jobs: the 4-core runner spends its time in tests, so running
+# quick and hidden in parallel costs max(arm) instead of sum(arm). Measured
+# locally: a cold workspace build on 4 cores is 42 s; the workspace suite is
+# the long pole. CI has no game data, no exe and no REA — the exe is verified
+# in the RE loop, and CI verifies the guards and the ledger that came from it
+# (docs/parity-method.md, "What CI proves").
 jobs:
-  check:
+  quick:
     runs-on: ubuntu-latest
     env:
       # CI only runs the no-push arms; the merge script owns push policy.
@@ -16,7 +22,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      # One check script owns the command list (issue #741): CI has no
-      # archives, so quick + hidden are its only meaningful arms.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-quick
       - run: bash scripts/gate-check.sh --arm quick
+
+  hidden:
+    runs-on: ubuntu-latest
+    env:
+      GATE_CHECK_NO_PUSH: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-hidden
+      # The no-data arm: proves every archive-gated test skips cleanly, and
+      # runs the pin and ledger ratchets without needing the exe.
       - run: bash scripts/gate-check.sh --arm hidden
