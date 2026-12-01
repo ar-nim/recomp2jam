@@ -79,6 +79,19 @@ PY
 fi
 touched_after=$(git rev-parse --short main)
 
+# 2b. formatting: a lane's unformatted code must fail HERE, not in the next
+# gate run (gp-timer landed unformatted and reddened the gate three runs).
+if [ -n "$(git diff --name-only "$touched_before".."$touched_after" -- '*.rs')" ]; then
+    if ! cargo fmt --all --check >/tmp/land-fmt.$$ 2>&1; then
+        echo "land-lane: rustfmt would change this landing:" >&2
+        head -20 /tmp/land-fmt.$$ >&2
+        rm -f /tmp/land-fmt.$$
+        exit 1
+    fi
+    rm -f /tmp/land-fmt.$$
+    echo "   fmt: clean"
+fi
+
 # 3. targeted tests for the crates the lane touched
 crates=$(git diff --name-only "$touched_before".."$touched_after" -- 'crates/*' \
     | cut -d/ -f2 | sort -u | tr '\n' ' ')

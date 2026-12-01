@@ -5293,8 +5293,16 @@ mod live_play_tests {
     fn playing_tick_miss_fires_before_hold_bonus_at_edge() {
         let mut live2 = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         live2.advance_to(1000 + 26 + 1);
-        assert_eq!(live2.score().counts[3], 1, "miss fires for the past-due head");
-        assert_eq!(live2.bonus().ticks(), 0, "hold bonus does not tick for a killed hold");
+        assert_eq!(
+            live2.score().counts[3],
+            1,
+            "miss fires for the past-due head"
+        );
+        assert_eq!(
+            live2.bonus().ticks(),
+            0,
+            "hold bonus does not tick for a killed hold"
+        );
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
         live.advance_to(1500);
