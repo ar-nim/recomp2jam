@@ -47,6 +47,31 @@ KNOWN_FAIL = {
     "myroom": ("#1198", 0.9867),
 }
 
+# state -> verdict for its pinned exe frame. Only states in PAIRS need an
+# entry. A state whose verdict is not "USABLE" is refused: its frame is
+# mislabelled or unfit as a pixel reference, so no SSIM comparison runs.
+FRAME_VERDICTS = {
+    # Every pinned frame, read by eye (docs/parity/scene-parity-gate.md).
+    # A state in PAIRS without an entry here is refused, not assumed good.
+    "planet": "USABLE",
+    "channel": "USABLE",
+    "channel-popup": "USABLE",
+    "room": "USABLE",
+    "room-no-hover": "USABLE",
+    "create-room": "USABLE",
+    "waiting-master": "USABLE",
+    "waiting-guest": "USABLE",
+    "music-select": "USABLE",
+    "tutorial": "USABLE",
+    "itemshop-entry": "USABLE",
+    "itemshop-cart": "USABLE",
+    "musicshop": "USABLE",
+    "myroom": "USABLE",
+    "options-key": "USABLE",
+    "lanking": "MISLABELLED",
+    "payment": "UNUSABLE",
+}
+
 
 def load_ssim():
     spec = importlib.util.spec_from_file_location(
@@ -93,6 +118,10 @@ def main() -> int:
         rust_path = shots_dir / f"{ours}-native.png"
         if not exe_path.is_file() or not rust_path.is_file():
             failures.append(f"{state}: missing {exe_path if not exe_path.is_file() else rust_path}")
+            continue
+        verdict = FRAME_VERDICTS.get(state, "UNVERIFIED")
+        if verdict != "USABLE":
+            failures.append(f"{state}: frame is {verdict}, not a usable pixel reference")
             continue
         try:
             value = structural(exe_path, rust_path, ssim)
