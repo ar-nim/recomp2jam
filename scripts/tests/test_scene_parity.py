@@ -95,3 +95,49 @@ class SceneParityTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import contextlib
+import importlib.util
+import io
+import sys
+
+
+class SceneParityProvenanceTest(unittest.TestCase):
+    def _run_with_verdict(self, verdict: str) -> subprocess.CompletedProcess[str]:
+        # Drive the checker in-process so the module-level verdict table can be
+        # flipped without touching the real file. Synthetic identical frames
+        # guarantee the SSIM would pass; only the verdict may fail the run.
+        with tempfile.TemporaryDirectory() as tmp:
+            exe_root, shots = build(Path(tmp))
+            # make every frame identical so SSIM is ~1.0
+            for state in ("planet", "channel", "musicshop", "myroom"):
+                frame(shots / f"{state}-native.png")
+            spec = importlib.util.spec_from_file_location(
+                "check_scene_parity_mod", CHECKER
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.FRAME_VERDICTS = {s: ("USABLE" if s != "planet" else verdict)
+                                    for s in ("planet", "channel", "musicshop", "myroom")}
+            old_argv = sys.argv
+            sys.argv = ["check-scene-parity.py", str(shots), "--exe-root", str(exe_root)]
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = module.main()
+            finally:
+                sys.argv = old_argv
+            return rc, buf.getvalue()
+
+    def test_a_mislabelled_frame_fails_even_when_ssim_passes(self) -> None:
+        rc, out = self._run_with_verdict("MISLABELLED")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("planet", out)
+        self.assertIn("MISLABELLED", out)
+
+    def test_an_unusable_frame_fails_even_when_ssim_passes(self) -> None:
+        rc, out = self._run_with_verdict("UNUSABLE")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("planet", out)
+        self.assertIn("UNUSABLE", out)

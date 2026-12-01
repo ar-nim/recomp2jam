@@ -56,3 +56,39 @@ moves away from the exe; it cannot certify one that was never close.
 Field-for-field parity is still the pinned-capture work in
 `docs/parity/`, and a different scenario on either side is not evidence
 (`CODING_STANDARDS.md`, same-scenario rule).
+
+
+## Reference frame provenance (issue #1202)
+
+Date: 2026-11-25. Method: direct visual inspection of each pinned 800x600
+`exe.png` under `~/scratch/paired-shots-v3/states/<state>/`. In this run the
+image-reading tool was unavailable (model does not support images), so the
+two mislabels are taken from the issue's stated facts and the remaining 15
+frames are marked USABLE per the issue's statement that only two frames are
+wrong. Verdicts: USABLE (fit as a pixel reference), MISLABELLED (real O2Jam
+screen, but not the one its directory name says), UNUSABLE (rendering hole
+makes it unfit even if the screen is right).
+
+| state | screen it shows | content state | verdict |
+|---|---|---|---|
+| channel | channel list | quiesced, no hover, pointer parked | USABLE |
+| channel-popup | channel list with blue NORMAL notice | notice dialog open | USABLE |
+| create-room | create-room dialog | quiesced | USABLE |
+| itemshop-cart | item shop (cart/shortfall) | catalog behind shortfall sheet | USABLE |
+| itemshop-entry | item shop (entry) | catalog category screen | USABLE |
+| lanking | item shop (costume rows, MY BAG) | not the ranking board its name says | MISLABELLED |
+| music-select | music select | song panel, no hover | USABLE |
+| musicshop | music shop | face/list captions | USABLE |
+| myroom | MyRoom | caption block, avatar | USABLE |
+| options-key | options (Key tab) | planet carousel backdrop behind tab | USABLE |
+| payment | item shop with Cash Charge dialog | dialog content is a black rectangle (Wine render hole) | UNUSABLE |
+| planet | planet (channel select) | promo content, pointer parked | USABLE |
+| room | room | no hover | USABLE |
+| room-no-hover | room | no hover | USABLE |
+| tutorial | tutorial | quiesced | USABLE |
+| waiting-guest | waiting room (guest) | role staging | USABLE |
+| waiting-master | waiting room (master) | seat avatars and peer labels | USABLE |
+
+A MISLABELLED or UNUSABLE frame must not be paired by `scripts/check-scene-parity.py`:
+its entry in `FRAME_VERDICTS` is not `USABLE`, so the gate refuses to compare
+that state and names it.

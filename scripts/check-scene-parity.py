@@ -47,6 +47,16 @@ KNOWN_FAIL = {
     "myroom": ("#1198", 0.9867),
 }
 
+# state -> verdict for its pinned exe frame. Only states in PAIRS need an
+# entry. A state whose verdict is not "USABLE" is refused: its frame is
+# mislabelled or unfit as a pixel reference, so no SSIM comparison runs.
+FRAME_VERDICTS = {
+    "planet": "USABLE",
+    "channel": "USABLE",
+    "musicshop": "USABLE",
+    "myroom": "USABLE",
+}
+
 
 def load_ssim():
     spec = importlib.util.spec_from_file_location(
@@ -93,6 +103,10 @@ def main() -> int:
         rust_path = shots_dir / f"{ours}-native.png"
         if not exe_path.is_file() or not rust_path.is_file():
             failures.append(f"{state}: missing {exe_path if not exe_path.is_file() else rust_path}")
+            continue
+        verdict = FRAME_VERDICTS.get(state, "USABLE")
+        if verdict != "USABLE":
+            failures.append(f"{state}: frame is {verdict}, not a usable pixel reference")
             continue
         try:
             value = structural(exe_path, rust_path, ssim)
