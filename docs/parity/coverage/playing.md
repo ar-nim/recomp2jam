@@ -13,3 +13,5 @@ Method: `docs/parity-method.md`.
 
 
 <!-- speed test scratch line -->
+
+<!-- second timing pass -->
