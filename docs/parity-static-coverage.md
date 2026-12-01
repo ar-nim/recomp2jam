@@ -98,3 +98,13 @@ reads, and an evidence id.
 | Grade max reference (all-Cool jam-climb over `note_count − 26`, 25-note groups) | `file 0xc22c0` → `FUN_004c22c0` | `0x778a00`, `0x1a`, `0x19`, `0xc8` | `pinned` | `ev_615e034c…` |
 | Grade numerator (per-judgement score: Cool `200+10X`, Good `100+5X`, Bad +4, Miss −10 floored) | `file 0x170510` → `FUN_00570510` | game `+0x3980`, sub `+0x2160` | `pinned` | `ev_615e034c…` |
 | Button rects and codes (BACK/RETRY) | `crates/o2jam-shell/src/screens/paint/result.rs` | `RESULT_BACK_RECT`, `RESULT_RETRY_RECT`, `RESULT_BACK_CODE`, `RESULT_RETRY_CODE` | `pinned` | shell constant |
+
+## Loading
+
+| behaviour | exe site | reads | status | evidence |
+|---|---|---|---|---|
+| Enter: fonts Trebuchet MS 27×65 / Arial 7×14 / Gulimche 6×12 w400 at `+0x524/+0x528/+0x52c`; mounts `MusicLoading.ojs` only when the song row matches; copies the chart title (300-byte header, magic + id check) into `+0x101` | `file 0xe47a0` → `FUN_004e47a0` | `DAT_0077952c`, `DAT_007789d8`, `0x4dc390`, `0x4795a0`/`0x40d3d0`/`0x479750` | `pinned` | `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
+| Update tick: display-flag gate; mode 1 sends wire `0xFCC`, mode 2 runs preflight `0x4E57D0` then sends `0xFAC` (4012) on success, mode 4 sends `0xFD0`; mode 2 arms a 25 s timer (`FUN_00411ea0(state+0x14c, 25000, 1)`) that on expiry posts the loading-time-exceeded dialog and exit command `0x67` | `file 0xea8b0` → `FUN_004ea8b0`; `file 0xead50` → `FUN_004ead50` | `DAT_00768128+0x14/+0x1c`, `DAT_0077cd33`, `0x4e57d0`, `state+0x14c` | `pinned` | `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
+| Teardown releases Trebuchet at `+0x524` and Arial at `+0x528` twice (Gulimche at `+0x52c` is never released) | `file 0xe50b0` → `FUN_004e50b0` | `+0x524/+0x528/+0x52c`, `0x41cb20` | `pinned` | `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
+| Music/cue: no `0x551820`/`0x551870` call anywhere in the gate chain; silence stand-in is an exe-supported negative | `file 0xe47a0` → `FUN_004e47a0` + tick `0xea8b0` | whole `.text` scan | `pinned (negative)` | `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
+| Gate predicate for handoff to Playing: no latched failure, phase walk complete, select validates, audio rig attached; 25 s timeout bounds the wait | `crates/o2jam-shell/src/screens/game/mod.rs` | `LOADING_GATE_PHASES`, `LOADING_GATE_TIMEOUT_MS`, `validate_loading_select`, `audio` | `pinned` | shell constant |

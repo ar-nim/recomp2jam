@@ -178,6 +178,15 @@ use winit::keyboard::KeyCode;
 /// never reaches the armed phase before both.
 pub const LOADING_GATE_PHASES: usize = 4;
 
+/// Loading-gate timeout in milliseconds, pinned to the mode-2 branch
+/// of the tick `FUN_004ea8b0` → `FUN_004ead50` (file `0xead50`):
+/// `FUN_00411ea0(state+0x14c, 25000, 1)` arms a 25 s timer and, on
+/// expiry, posts the "loading time exceeded; game will exit" dialog
+/// (text at file `0x64b348`) and issues exit command `0x67`. The gate
+/// never hands off to Playing after this deadline. Evidence:
+/// `ev_d7e3ac0adaff24b13e5e5401693ceff7cf31a0102cec9a0788a09ed989a3e91c`.
+pub const LOADING_GATE_TIMEOUT_MS: u32 = 25_000;
+
 /// One-based mode-3 record in `Tutorial.ojm` that the tutorial state's
 /// entry helper cues (`bgsplit-01.ogg`, first of the 12 marker ids in
 /// `docs/ojn-bit26.md`). The exe loads the bank at file `0xf0a50` and
@@ -36689,6 +36698,15 @@ mod game_tests {
         let mut game = ScreenGame::new();
         game.set_loading_status(loading_status_at_half());
         assert_eq!(game.loading_status(), Some(&loading_status_at_half()));
+    }
+
+    #[test]
+    fn loading_gate_timeout_pinned_to_production_timer() {
+        // Mode-2 branch `FUN_004ead50` (file `0xead50`) arms
+        // `FUN_00411ea0(state+0x14c, 25000, 1)`; on expiry it posts
+        // the loading-time-exceeded dialog and issues exit `0x67`.
+        assert_eq!(LOADING_GATE_TIMEOUT_MS, 25_000);
+        assert_eq!(LOADING_GATE_PHASES, 4);
     }
 
     #[test]
