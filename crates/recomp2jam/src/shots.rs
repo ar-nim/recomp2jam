@@ -176,12 +176,7 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         // The lanking shot proves rows and ranks paint: stage the
         // walk catalog plus the scripted 2028 stub before visiting.
         if side == SideScreen::MyRoom {
-            game.clear_room_avatar();
-            game.set_myroom_pass(o2jam_shell::screens::side::MyRoomPassInfo {
-                word: Some(1),
-                until: String::new(),
-                skills: Vec::new(),
-            });
+            stage_myroom_shot_scenario(&mut game);
         }
         if side == SideScreen::Lanking {
             stage_lanking_walk_board(&mut game);
@@ -400,6 +395,17 @@ fn side_stage_data(
 /// `true` while placements staged (the walk paints file-native frames);
 /// `false` without game data (the walk keeps the flat fallback and the
 /// caller still visits — wiring never rides on art).
+/// Stage the MyRoom shot scenario the pinned exe frame shows: a bare
+/// avatar (no equipment) and a staged pass word (PCRoomMark visible).
+pub(crate) fn stage_myroom_shot_scenario(game: &mut ScreenGame) {
+    game.clear_room_avatar();
+    game.set_myroom_pass(o2jam_shell::screens::side::MyRoomPassInfo {
+        word: Some(1),
+        until: String::new(),
+        skills: Vec::new(),
+    });
+}
+
 pub(crate) fn stage_side_art(game: &mut ScreenGame, side: SideScreen) -> bool {
     let Some((placements, figures)) = side_stage_data(side) else {
         return false;
@@ -1546,18 +1552,23 @@ mod tests {
     #[test]
     fn myroom_shot_scenario_is_bare_avatar_with_pass_word() {
         let Ok(_) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
-            println!("SKIP myroom_shot_scenario_is_bare_avatar_with_pass_word: missing {}", AVATAR_ARCHIVE);
+            println!(
+                "SKIP myroom_shot_scenario_is_bare_avatar_with_pass_word: missing {}",
+                AVATAR_ARCHIVE
+            );
             return;
         };
         let mut game = ScreenGame::default();
         // Stage the way the shot walk does for SideScreen::MyRoom.
         let _ = stage_side_art(&mut game, SideScreen::MyRoom);
-        game.clear_room_avatar();
-        game.set_myroom_pass(o2jam_shell::screens::side::MyRoomPassInfo {
-            word: Some(1),
-            until: String::new(),
-            skills: Vec::new(),
-        });
+        if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+            if let Ok(figure) = stack_worn_figure(&archive, &PLAYING_EQUIPMENT, true) {
+                if !figure.is_empty() {
+                    game.load_room_avatar(figure);
+                }
+            }
+        }
+        stage_myroom_shot_scenario(&mut game);
         assert!(game.room_avatar_is_empty(), "MyRoom avatar must be bare");
         assert_eq!(game.myroom_pass().word, Some(1));
     }

@@ -8186,7 +8186,10 @@ impl ScreenGame {
     /// Exists for the #1198 MyRoom shot guard in `recomp2jam::shots`.
     #[must_use]
     pub fn room_avatar_is_empty(&self) -> bool {
-        self.room_avatar.as_ref().map_or(true, AvatarFigure::is_empty)
+        self.room_avatar
+            .as_ref()
+            .map(AvatarFigure::is_empty)
+            .unwrap_or(true)
     }
 
     /// Whether any worn figure is available to a Waiting seat: the
