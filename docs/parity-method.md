@@ -114,3 +114,19 @@ branch, do not hand the reviewer a claim.
 Ten lanes reported this session; five claims did not survive. Every one of
 them is a check in that script. Running it locally is the difference between
 one round trip and none.
+
+## Wave pipeline (owner caps: 4 lanes, gate every wave)
+
+With concurrency and verification fixed, the remaining speed comes from making
+each lane count:
+
+1. **A lane covers a state or a state-pair, not one function.** The cap is on
+   concurrency, not scope; a lane that ports three behaviours costs one review.
+2. **Briefs carry addresses, not directions.** Before dispatch, the integrator
+   batch-decompiles the wave's starting functions and puts the `file 0x…` →
+   `FUN_…` + evidence id in the brief. A lane that has to hunt for its entry
+   point burns half its window on search.
+3. **Slots never idle.** The next lane spawns the moment one lands; a wave is
+   not a barrier except for `land-lane.sh --verify`.
+4. **Zero round trips.** `accept-lane.sh` must be green before a lane reports;
+   a rejected lane costs another whole lane.
