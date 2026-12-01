@@ -2578,6 +2578,19 @@ impl ScreenGame {
             .open_modal(PlanetModal::ChannelEnterRefused);
         self
     }
+    /// Post the generic one-OK information sheet (`Dialog_Information.bnd`)
+    /// carrying `message`. This is the shell's information-sheet path;
+    /// the Loading timeout (FUN_004ead50) uses it for "loading time
+    /// exceeded; game will exit".
+    pub fn open_information_dialog(&mut self, message: &'static [u8]) -> &mut Self {
+        self.open_channel_refusal_dialog(message)
+    }
+
+    /// True while a one-OK information sheet is open.
+    #[must_use]
+    pub fn information_dialog_open(&self) -> bool {
+        self.channel_refusal_dialog_open()
+    }
 
     /// Text pinned on the open refused-enter sheet, for guards (#717).
     #[must_use]
@@ -6621,7 +6634,7 @@ impl ScreenGame {
             self.loading_gate_failed = true;
         }
         if !self.channel_refusal_dialog_open() {
-            self.open_channel_refusal_dialog(b"loading time exceeded; game will exit");
+            self.open_information_dialog(b"loading time exceeded; game will exit");
         }
         self.quit_requested = true;
     }
@@ -36762,6 +36775,32 @@ mod game_tests {
     }
 
     /// Pinned to `FUN_004ead50` (file `0xead50`), ev `ev_20b136dafa6633795da034a3ae6cbaedfaa53ad1fe325aaffb99be44f794e117`.
+    #[test]
+    fn loading_gate_fires_the_exe_timeout_sheet_and_requests_quit() {
+        use MenuKey;
+        let mut game = ScreenGame::new();
+        stage_armed_loading_gate(&mut game);
+        walk_to_loading(&mut game);
+        assert!(game.loading_gate_ready());
+        game.set_loading_gate_wall_elapsed(std::time::Duration::from_millis(25_001));
+        assert!(game.information_dialog_open());
+        assert!(game.quit_confirmed());
+        assert!(!game.loading_gate_ready());
+    }
+
+    #[test]
+    fn loading_gate_hands_off_when_it_completes_before_the_deadline() {
+        use MenuKey;
+        let mut game = ScreenGame::new();
+        walk_to_loading(&mut game);
+        stage_armed_loading_gate(&mut game);
+        assert!(game.loading_gate_ready());
+        game.set_loading_gate_wall_elapsed(std::time::Duration::from_millis(1_000));
+        assert!(game.loading_gate_ready());
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Playing);
+    }
+
     #[test]
     fn loading_gate_timeout_pinned_to_production_timer() {
         // Mode-2 branch `FUN_004ead50` (file `0xead50`) arms
