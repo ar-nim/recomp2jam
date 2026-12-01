@@ -92,3 +92,12 @@ Static coverage is countable: per state, the functions that carry player-visible
 behaviour, and whether each is specced with an evidence id, ported, and pinned
 by tests. That ledger is `docs/parity-static-coverage.md`. A state is "done"
 when its row is complete — not when its frame looks right.
+
+## Working directory rule (learned 2026-12-01)
+
+A lane works in its OWN worktree (`scripts/worktree-setup.sh --slot auto`).
+Never in the main checkout: three lanes took the main checkout this session,
+one commit swept two lanes' files together, and a `git checkout main` by the
+reviewer would have silently destroyed whichever lane had uncommitted edits.
+If the main checkout is on a `lane/*` branch, that is a fault: report it, do
+not commit around it.
