@@ -94,7 +94,7 @@ fi
 
 # 4. push, then release the lane
 git push -q origin main
-worktree=$(git worktree list | awk -v b="[$lane]" '$0 ~ b {print $1}')
+worktree=$(git worktree list | grep -F "[$lane]" | awk '{print $1}' | head -1)
 [ -n "$worktree" ] && [ "$worktree" != "$MAIN_WORKTREE" ] && {
     ( cd "$worktree" && scripts/worktree-release.sh >/dev/null 2>&1 ) || true
     git worktree remove --force "$worktree" 2>/dev/null || true
