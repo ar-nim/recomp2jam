@@ -92,6 +92,17 @@ else
     echo "   no crate changes (docs only) — targeted tests skipped"
 fi
 
+# 3b. pin audit on the landed diff: tautologies and documentation-only pins fail
+if [ "$(git rev-parse --short main~1 2>/dev/null || echo none)" != "none" ]; then
+    if ! scripts/pin-audit.sh --diff main~1 > /tmp/pin-audit.$$ 2>&1; then
+        echo "land-lane: pin audit failed on this landing:" >&2
+        tail -20 /tmp/pin-audit.$$ >&2
+        rm -f /tmp/pin-audit.$$
+        exit 1
+    fi
+    rm -f /tmp/pin-audit.$$
+fi
+
 # 4. push, then release the lane
 git push -q origin main
 worktree=$(git worktree list | grep -F "[$lane]" | awk '{print $1}' | head -1)
