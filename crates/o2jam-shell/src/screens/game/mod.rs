@@ -36777,7 +36777,6 @@ mod game_tests {
     /// Pinned to `FUN_004ead50` (file `0xead50`), ev `ev_20b136dafa6633795da034a3ae6cbaedfaa53ad1fe325aaffb99be44f794e117`.
     #[test]
     fn loading_gate_fires_the_exe_timeout_sheet_and_requests_quit() {
-        use MenuKey;
         let mut game = ScreenGame::new();
         stage_armed_loading_gate(&mut game);
         walk_to_loading(&mut game);
@@ -36801,6 +36800,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Playing);
     }
 
+    /// Pinned to `FUN_004ead50` (file `0xead50`), ev `ev_20b136dafa6633795da034a3ae6cbaedfaa53ad1fe325aaffb99be44f794e117`.
     #[test]
     fn loading_gate_timeout_pinned_to_production_timer() {
         // Mode-2 branch `FUN_004ead50` (file `0xead50`) arms
