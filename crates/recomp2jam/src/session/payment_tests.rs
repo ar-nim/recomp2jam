@@ -149,6 +149,28 @@ fn settle_payment(session: &mut OnlineSession) {
     }
 }
 
+/// Paint until the wire has delivered what a test is waiting for, or fail.
+///
+/// A fixed budget of frames races the gateway thread: under a loaded run the
+/// reply can arrive after the budget and the assertion then measures the
+/// absence of a reply, not the behaviour (flake: one failure in three runs of
+/// the full suite, `bag_sort_5039_...`).
+fn settle_until(
+    session: &mut OnlineSession,
+    done: impl Fn(&OnlineSession) -> bool,
+    waiting_for: &str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline {
+        paint_payment_frame(session);
+        if done(session) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the gateway never delivered {waiting_for} within 2 s");
+}
+
 /// The game canvas only, with no wire poll, for before/after paint reads.
 fn painted_game(game: &mut ScreenGame) -> Vec<u32> {
     let mut buffer = vec![0u32; 800 * 600];
@@ -538,7 +560,11 @@ fn bag_sort_5039_reply_repaints_the_staged_bag_and_drops_the_cell_cursor() {
     // Tier 2 counterpart of the ignored guard at session.rs:6721.
     let (port, server) = payment_gateway(vec![(5039, Vec::new())]);
     let mut session = payment_session(bag_sort_game(), port);
-    settle_payment(&mut session);
+    settle_until(
+        &mut session,
+        |s| s.game.myroom().bag_cell().is_none(),
+        "the 5039 answer that drops the bag cell cursor",
+    );
 
     assert_eq!(
         session.game.myroom().bag_cell(),
