@@ -189,6 +189,20 @@ pub const JAM_PROGRESS_PER_GOOD: u64 = 1;
 /// (`(i + 1) * 50`, `FUN_00570260`), so each level needs 50 more
 /// cumulative progress.
 pub const JAM_PROGRESS_PER_LEVEL: u64 = 50;
+/// Note-scan arming constants, VERIFIED 7.55 (`FUN_00575fa0`, file
+/// `0x175fa0`, REA `ev_2eeb8afc…` / `ev_45b72a30…`): a note arms when
+/// its time has come and `(flags & NOTE_ARMING_MASK) == 0`, then sets
+/// `flags |= NOTE_ARMING_TIER` and emits rating event code 1 with tier
+/// `NOTE_ARMING_TIER` through the sink at game `+0xa14`.
+pub const NOTE_ARMING_MASK: u16 = 0x00f0;
+/// Arming tier word (Cool, `0x10`).
+pub const NOTE_ARMING_TIER: u16 = 0x0010;
+/// Lane-record stride in the note scan (8 bytes per lane).
+pub const LANE_RECORD_STRIDE: usize = 8;
+/// Note-record field offset of the note time word (`+8`).
+pub const NOTE_RECORD_TIME_OFFSET: usize = 8;
+/// Note-record field offset of the flags word (`+0xe`).
+pub const NOTE_RECORD_FLAGS_OFFSET: usize = 0x0e;
 
 /// Cumulative progress needed to reach `level` (threshold table entry).
 ///
@@ -1812,6 +1826,15 @@ mod tests {
         assert_eq!(w.judge(-25), Judgement::Bad);
         assert_eq!(w.judge(26), Judgement::Miss);
         assert_eq!(w.judge(-26), Judgement::Miss);
+    }
+
+    #[test]
+    fn note_scan_arming_constants_pinned() {
+        assert_eq!(NOTE_ARMING_MASK, 0x00f0);
+        assert_eq!(NOTE_ARMING_TIER, 0x0010);
+        assert_eq!(LANE_RECORD_STRIDE, 8);
+        assert_eq!(NOTE_RECORD_TIME_OFFSET, 8);
+        assert_eq!(NOTE_RECORD_FLAGS_OFFSET, 0x0e);
     }
 
     #[test]
