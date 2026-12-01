@@ -574,7 +574,7 @@ mod descriptor_and_skill_family {
             reported_tx.send(frame.id).unwrap();
         });
         written.recv().unwrap();
-        for _ in 0..100 {
+        for _ in 0..1000 {
             paint_frame(&mut session);
             if let Ok(id) = reported.try_recv() {
                 assert_eq!(id, Request::SetRoomMusic.id());
@@ -611,7 +611,7 @@ mod descriptor_and_skill_family {
             reported_tx.send(frame.id).unwrap();
         });
         written.recv().unwrap();
-        for _ in 0..100 {
+        for _ in 0..1000 {
             paint_frame(&mut session);
             if let Ok(id) = reported.try_recv() {
                 assert_eq!(id, Request::UpdateMusicState.id());

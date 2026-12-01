@@ -445,7 +445,7 @@ fn run_song_select(session: &mut OnlineSession, config: &WalkConfig) -> Result<(
 }
 
 /// Select poll rounds before giving up (each round drains + rests).
-const SELECT_POLLS: usize = 60;
+const SELECT_POLLS: usize = 200;
 /// Rest between select polls (the 4003/4031 round-trip window).
 const SELECT_REST: std::time::Duration = std::time::Duration::from_millis(50);
 
@@ -475,7 +475,7 @@ fn send_start_and_drain(session: &mut OnlineSession) -> Result<()> {
 }
 
 /// START poll rounds before giving up (each round drains + rests).
-const START_POLLS: usize = 60;
+const START_POLLS: usize = 200;
 /// Rest between START polls (the 4011 round-trip window).
 const START_REST: std::time::Duration = std::time::Duration::from_millis(50);
 
@@ -593,11 +593,11 @@ fn drain_rank_table(session: &mut OnlineSession) {
 }
 
 /// Playing tick poll rounds (each round drains + rests).
-const TICK_POLLS: usize = 20;
+const TICK_POLLS: usize = 100;
 /// Rest between tick polls (the 4015 round-trip window).
 const TICK_REST: std::time::Duration = std::time::Duration::from_millis(50);
 /// Rank poll rounds (each round drains up to 100 ms + rests).
-const RANK_POLLS: usize = 40;
+const RANK_POLLS: usize = 200;
 /// Rest between rank polls (the tally compute window).
 const RANK_REST: std::time::Duration = std::time::Duration::from_millis(100);
 
