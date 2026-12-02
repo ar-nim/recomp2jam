@@ -198,20 +198,20 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2720001B | IDC_BUTTON_DSMUSIC_RANDOMSELECT | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0 |
 | 0x27200035 | IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x454d40 arm: re-sorts the result rows by newest date |
 | 0x27200036 | IDC_BUTTON_DSMUSIC_POPULAR | music-select | UNKNOWN | DEAD | no arm in the full export; only a state write at file 0x446630 |
-| 0x2720003A | IDC_BUTTON_DSMUSIC_REMOVEALL | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4337c0 arm: removes every picked row and rebuilds the playlist |
-| 0x2720003B | IDC_BUTTON_DSMUSIC_COLOR | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
-| 0x2720003C | IDC_BUTTON_DSMUSIC_DIFF | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
-| 0x2720003D | IDC_BUTTON_DSMUSIC_TITLE | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
-| 0x2720003E | IDC_BUTTON_DSMUSIC_ARTIST | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
-| 0x2720003F | IDC_BUTTON_DSMUSIC_DIFF_LEVEL | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
-| 0x27200040 | IDC_BUTTON_DSMUSIC_ISDOWN | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x2720003A | IDC_BUTTON_DSMUSIC_REMOVEALL | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: removes every picked row and rebuilds the playlist |
+| 0x2720003B | IDC_BUTTON_DSMUSIC_COLOR | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x2720003C | IDC_BUTTON_DSMUSIC_DIFF | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x2720003D | IDC_BUTTON_DSMUSIC_TITLE | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x2720003E | IDC_BUTTON_DSMUSIC_ARTIST | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x2720003F | IDC_BUTTON_DSMUSIC_DIFF_LEVEL | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x27200040 | IDC_BUTTON_DSMUSIC_ISDOWN | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
 | 0x27200041 | IDC_BUTTON_DSMUSIC_RANK | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
 | 0x27200044 | IDC_BUTTON_DSMUSIC_UP | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
 | 0x27200045 | IDC_BUTTON_DSMUSIC_DOWN | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
 | 0x27200046 | IDC_BUTTON_DSMUSIC_LEFT | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
 | 0x27200047 | IDC_BUTTON_DSMUSIC_RIGHT | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
 | 0x2720004C | IDC_BUTTON_DSMUSIC_SERACH | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs click_select_chrome SelectChromeAction::Search; exe file 0x3e9b0 |
-| 0x2720004E | IDC_BUTTON_DSMUSIC_RANDOM1_ALL | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
+| 0x2720004E | IDC_BUTTON_DSMUSIC_RANDOM1_ALL | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
 | 0x27200053 | IDC_BUTTON_DSMUSIC_LABELQUESTION | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_HELP_BUTTONS); exe file 0x419f0 |
 | 0x27200055 | IDC_BUTTON_DSMUSIC_SEARCHQUESTION | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_HELP_BUTTONS); exe file 0x419f0 |
 | 0x27200059 | IDC_BUTTON_DSMUSIC_SERACH_INDEX1 | music-select | UNHANDLED | RANGE | crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c |
@@ -260,13 +260,13 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2720101E | IDC_BUTTON_DSMUSIC_STEP1_INTERMEDIATE | music-select | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C |
 | 0x2720101F | IDC_BUTTON_DSMUSIC_STEP1_HIGH | music-select | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C |
 | 0x27201020 | IDC_BUTTON_DSMUSIC_STEP1_HIGHEST | music-select | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C |
-| 0x27201038 | IDC_BUTTON_DSMUSIC_CHECKALL | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44ac50 arm: marks every row picked and rebuilds the picked list |
+| 0x27201038 | IDC_BUTTON_DSMUSIC_CHECKALL | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44ac50 arm: marks every row picked and rebuilds the picked list |
 | 0x27201049 | IDC_BUTTON_DSMUSIC_SEARCH_TITLE | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_SEARCH_BUTTONS -> SelectChromeAction::SearchField; exe file 0x3e1f0 |
 | 0x2720104A | IDC_BUTTON_DSMUSIC_SEARCH_ARTIST | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_SEARCH_BUTTONS -> SelectChromeAction::SearchField; exe file 0x3e1f0 |
-| 0x2720104F | IDC_BUTTON_DSMUSIC_RANDOM1_EASY | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
-| 0x27201050 | IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
-| 0x27201051 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGH | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
-| 0x27201052 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
+| 0x2720104F | IDC_BUTTON_DSMUSIC_RANDOM1_EASY | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
+| 0x27201050 | IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
+| 0x27201051 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGH | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
+| 0x27201052 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask |
 | 0x2720B021 | IDC_BUTTON_DSMUSIC_STEP2_ALL | music-select | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021 |
 | 0x2720B022 | IDC_BUTTON_DSMUSIC_STEP2_GOLD | music-select | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021 |
 | 0x2720B023 | IDC_BUTTON_DSMUSIC_STEP2_BLACK | music-select | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021 |
@@ -282,7 +282,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2720B02D | IDC_BUTTON_DSMUSIC_STEP3_CLASSIC | music-select | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027 |
 | 0x2720B02E | IDC_BUTTON_DSMUSIC_STEP3_ETC | music-select | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027 |
 | 0x2720B082 | IDC_BUTTON_DSMUSIC_SERACH_NEW | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set |
-| 0x2720B083 | IDC_BUTTON_DSMUSIC_SERACH_SPECIAL1 | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set |
+| 0x2720B083 | IDC_BUTTON_DSMUSIC_SERACH_SPECIAL1 | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set |
 | 0x2730004B | IDC_EDIT_DSMUSIC_SEARCH | music-select | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_CHROME_FAMILY_NEEDLES search -> select_search_draft; exe file 0x43d4b0 stages the edit |
 | 0x81200002 | IDC_BUTTON_MUSICINFO_CANCEL | music-select | UNKNOWN | ELSEWHERE | file 0x45d6b0 arm: MUSICINFO CANCEL closes the info sheet |
 | 0x81200014 | IDC_BUTTON_MUSICINFO_QUESTION | music-select | UNKNOWN | DEAD | full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal |
@@ -439,26 +439,20 @@ Per scene:
 
 ## Residual queue
 
-Only `UNPORTED` rows, 65 ids in 16 families (24 messenger ids left this queue in #1206). Order follows player traffic: planet/channel dialog first, then room, waiting, MyRoom, shops, options (empty), and Playing last. Sizes are ids per family; no ticket is cut for a verdict outside `UNPORTED`.
+Only `UNPORTED` rows, 51 ids in 10 scene groups. Music-select and messenger rows leave this queue as their Guards land (#1206, #1207).
 
 | order | family | ids | exe handler | suggested ticket | size |
 |---:|---|---|---|---|---:|
-| 1 | Channel info mode buttons | `0x8C201011`, `0x8C201012`, `0x8C201013`, `0x8C201014`, `0x8C201015` | FUN_00474630 / FUN_0058c6c0 (files 0x74630, 0x58c6c0) | Port the channel-info mode selector (HARD/NORMAL/EASY/FREE/DRUM) | 5 |
-| 2 | Messenger main chrome | `0x8620B027`, `0x8620B028`, `0x8620B029`, `0x8620B02A` | FUN_00461500 plus 0x463a00/0x4684d0/0x468650/0x4688a0/0x471430 (files 0x61500 …) | Wire the messenger main sheet chrome (tabs, note page, send, friend add, close) | 4 |
-| 3 | Messenger friend rows | `0x86041004`, `0x86041005`, `0x86041006`, `0x86041007`, `0x86041008`, `0x86041009`, `0x8604100A`, `0x8604100B`, `0x8604100C` | FUN_00460730 / FUN_00460f50 / FUN_00462670 (files 0x60730, 0x60f50, 0x62670) | Wire messenger friend-list row presses | 9 |
-| 4 | Messenger note rows | `0x86042013`, `0x86042014`, `0x86042015`, `0x86042016`, `0x86042017`, `0x86042018` | FUN_00461500 (file 0x61500) | Wire messenger note-list row presses | 6 |
-| 5 | Room identity dialogs | `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | FUN_00459750 / FUN_0045bd50 (files 0x59750, 0x5bd50) | Wire change-title and change-nickname sheet OK/CANCEL | 4 |
-| 6 | Room and Waiting chat scroll | `0x13021016`, `0x1602102A` | FUN_00490690 / FUN_004906f0 / FUN_004b9a10 / FUN_004b9a60 | Wire chat-viewport scroll notify on both chat parents | 2 |
-| 7 | Waiting seat rows | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029` | FUN_004b7c60 / FUN_004b8b90 (files 0xb7c60, 0xb8b90) | Wire waiting seat-row presses to ready/team actions | 5 |
-| 8 | MyRoom gift-view dialog | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | FUN_0045a430 (file 0x5a430) | Wire the gift-view dialog close, open and pager | 4 |
-| 9 | Question2 dialog | `0x23200002`, `0x23200003` | FUN_00434bd0 (file 0x34bd0) | Wire YES/NO on the two-button question dialog | 2 |
-| 10 | Music-select playlist sort | `0x2720003B`, `0x2720003C`, `0x2720003D`, `0x2720003E`, `0x2720003F`, `0x27200040`, `0x27200041` | FUN_0043e9b0 -> FUN_0044e4d0 (files 0x3e9b0, 0x4e4d0) | Wire playlist sort columns on the result sheet | 7 |
-| 11 | Music-select playlist bulk actions | `0x27200035`, `0x2720003A`, `0x27201038` | FUN_0043e9b0 -> 0x454d40/0x4337c0/0x44ac50 | Wire new-sort, remove-all and check-all on the playlist | 3 |
-| 12 | Music-select random mask | `0x2720004E`, `0x2720104F`, `0x27201050`, `0x27201051`, `0x27201052` | FUN_0043e9b0 -> FUN_004337c0 (files 0x3e9b0, 0x337c0) | Wire the random-panel difficulty mask buttons | 5 |
-| 13 | Music-select special search keys | `0x2720B082`, `0x2720B083` | FUN_0043e9b0 -> 0x4515a0/0x451c80 | Wire NEW and SPECIAL1 search keys | 2 |
-| 14 | Music-shop rank tier | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | FUN_004ca820 -> FUN_00513c60 (files 0xca820, 0x513c60) | Wire the GOLD/BLACK/BLUE/RED/SILVER rank-table selector | 5 |
-| 15 | Payment2 exit | `0x1E200004` | FUN_004f5150 (file 0x4f5150) | Wire the payment2 EXIT web-window close message | 1 |
-| 16 | Playing skill-info OK | `0x2D200002` | FUN_0045b280 (file 0x5b280) | Wire skill-info OK close and cue | 1 |
+| 1 | channel controls | `0x8C201011`, `0x8C201012`, `0x8C201013`, `0x8C201014`, `0x8C201015` | UNHANDLED; UNKNOWN | scene ticket for channel | 5 |
+| 2 | messenger controls | `0x86041004`, `0x86041005`, `0x86041006`, `0x86041007`, `0x86041008`, `0x86041009`, `0x8604100A`, `0x8604100B`, `0x8604100C`, `0x86042013`, `0x86042014`, `0x86042015`, `0x86042016`, `0x86042017`, `0x86042018`, `0x8620B027`, `0x8620B028`, `0x8620B029`, `0x8620B02A` | UNHANDLED; UNKNOWN | scene ticket for messenger | 19 |
+| 3 | waiting controls | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029`, `0x1602102A` | UNHANDLED | scene ticket for waiting | 6 |
+| 4 | room controls | `0x13021016`, `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | UNHANDLED | scene ticket for room | 5 |
+| 5 | myroom controls | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | UNHANDLED | scene ticket for myroom | 4 |
+| 6 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
+| 7 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
+| 8 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
+| 9 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
+| 10 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
 
 Families 14-17 (the 17 music-select rows) now have per-control
 verdicts, EXE descriptions and guards in
