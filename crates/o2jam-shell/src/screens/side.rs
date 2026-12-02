@@ -6149,14 +6149,21 @@ impl CreateRoomForm {
     }
 
     /// Commit body for `CreateRoom` 2004. `None` while the title is
-    /// empty: the exe OK handler (VA `0x436ac0`) refuses that state
-    /// with `방 제목을 입력하세요.` (file `0x244f04`), and no Wine run
-    /// ever sent a 2004 (`docs/wine-boot.md`). The same handler also
-    /// refuses an all-space title — not gated here yet. An empty
-    /// password means no lock.
+    /// empty or all spaces: the exe OK handler (VA `0x436ac0`) refuses
+    /// that state with `방 제목을 입력하세요.` (file `0x244f04`), and
+    /// no Wine run ever sent a 2004 (`docs/wine-boot.md`). `None`
+    /// while either toggle pair is still on the fresh-open sentinel:
+    /// the same handler refuses an unset game mode with
+    /// `Game 모드를 선택해 주세요!` (file `0x644f6c`, `+0x20e == 2`)
+    /// and an unset key mode with `Key 모드를 선택해 주세요!`
+    /// (file `0x644f50`, `+0x20d == 3`). An empty password means no
+    /// lock.
     #[must_use]
     pub fn commit(&self) -> Option<CreateRoom> {
-        if self.title.is_empty() {
+        if self.title.is_empty() || self.title.chars().all(|c| c == ' ') {
+            return None;
+        }
+        if self.live_battle.is_none() || self.seven_key.is_none() {
             return None;
         }
         Some(CreateRoom {
@@ -8002,6 +8009,9 @@ mod side_tests {
         for ch in "Jam Room".chars() {
             form.push_title_char(ch);
         }
+        assert!(form.commit().is_none(), "unset modes refuse commit");
+        form.live_battle = Some(false);
+        form.seven_key = Some(false);
         let open = form.commit().expect("titled form commits");
         assert_eq!(open.title, "Jam Room");
         assert!(!open.has_password);
@@ -8015,6 +8025,63 @@ mod side_tests {
         let locked = form.commit().expect("titled form commits");
         assert!(locked.has_password);
         assert_eq!(locked.password, "x");
+    }
+
+    #[test]
+    fn create_room_form_refuses_empty_or_blank_title_and_unset_modes() {
+        let mut form = CreateRoomForm::new();
+        form.live_battle = Some(false);
+        form.seven_key = Some(false);
+        assert!(form.commit().is_none(), "empty title refuses");
+        for ch in "   ".chars() {
+            form.push_title_char(ch);
+        }
+        assert!(form.commit().is_none(), "all-space title refuses");
+        let mut form = CreateRoomForm::new();
+        for ch in "Jam Room".chars() {
+            form.push_title_char(ch);
+        }
+        form.live_battle = Some(true);
+        form.seven_key = Some(true);
+        // modes set -> commits
+        assert!(form.commit().is_some());
+        // unset game mode refuses
+        let mut form = CreateRoomForm::new();
+        for ch in "Jam Room".chars() {
+            form.push_title_char(ch);
+        }
+        form.seven_key = Some(false);
+        assert!(form.commit().is_none(), "unset game mode refuses");
+        // unset key mode refuses
+        let mut form = CreateRoomForm::new();
+        for ch in "Jam Room".chars() {
+            form.push_title_char(ch);
+        }
+        form.live_battle = Some(false);
+        assert!(form.commit().is_none(), "unset key mode refuses");
+    }
+
+    #[test]
+    fn create_room_form_mode_bytes_match_exe() {
+        let mut form = CreateRoomForm::new();
+        for ch in "Jam Room".chars() {
+            form.push_title_char(ch);
+        }
+        form.live_battle = Some(false);
+        form.seven_key = Some(false);
+        let normal = form.commit().unwrap();
+        assert_eq!(normal.game_mode, GameMode::Normal);
+        assert_eq!(normal.game_mode.as_u8(), 0);
+        assert_eq!(normal.key_mode, KeyMode::ThreeKeys);
+        assert_eq!(normal.key_mode.as_u8(), 0);
+
+        form.live_battle = Some(true);
+        form.seven_key = Some(true);
+        let live = form.commit().unwrap();
+        assert_eq!(live.game_mode, GameMode::Live);
+        assert_eq!(live.game_mode.as_u8(), 1);
+        assert_eq!(live.key_mode, KeyMode::SevenKeys);
+        assert_eq!(live.key_mode.as_u8(), 2);
     }
 
     #[test]
