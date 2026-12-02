@@ -122,6 +122,11 @@ def name_details(name: str) -> tuple[str, str]:
     tokens = name.split("_")
     kind = tokens[1] if len(tokens) > 1 else ""
     subject = tokens[2] if len(tokens) > 2 else NO_SUBJECT
+    # `DIALOG` is a namespace word in names like IDC_BACK_DIALOG_MUSICINFO,
+    # where the subject is the token after it. Skipping it here keeps the
+    # subject extraction one rule instead of a special case per family.
+    if subject == "DIALOG" and len(tokens) > 3:
+        subject = tokens[3]
     return kind, subject
 
 

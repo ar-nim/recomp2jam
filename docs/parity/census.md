@@ -24,8 +24,8 @@ TOTALS: ids=1302 interactive=619 paint=683 states=19
 | item-shop | 200 |
 | lanking | 74 |
 | messenger | 137 |
-| music-select | 157 |
-| music-shop | 100 |
+| music-select | 158 |
+| music-shop | 121 |
 | myroom | 152 |
 | options | 73 |
 | password | 6 |
@@ -36,7 +36,6 @@ TOTALS: ids=1302 interactive=619 paint=683 states=19
 | result | 8 |
 | room | 102 |
 | waiting | 116 |
-| UNKNOWN | 22 |
 
 ## Kind counts
 
@@ -47,35 +46,12 @@ TOTALS: ids=1302 interactive=619 paint=683 states=19
 
 ## UNKNOWN
 
-UNKNOWN: 22 ids across 2 subjects: DIALOG 1, MMS 21.
-- TSV conflict: `MMS` -> message, messenger (UNKNOWN).
+UNKNOWN: 0 ids across 0 subjects: (none).
 
 ## Rows (state, then id)
 
 | id | name | state | kind | status |
 |---:|---|---|---|---|
-| 0x1A200041 | IDC_IMAGE_MMS_GEM_BUY | UNKNOWN | paint | OPEN |
-| 0x1A200046 | IDC_IMAGE_MMS_WON_BUY | UNKNOWN | paint | OPEN |
-| 0x1A400036 | IDC_TEXT_MMS_TITLE | UNKNOWN | paint | OPEN |
-| 0x1A400037 | IDC_TEXT_MMS_ISBUY | UNKNOWN | paint | OPEN |
-| 0x1A400038 | IDC_TEXT_MMS_ARTIST | UNKNOWN | paint | OPEN |
-| 0x1A400039 | IDC_TEXT_MMS_EDITOR | UNKNOWN | paint | OPEN |
-| 0x1A40003A | IDC_TEXT_MMS_GENRE | UNKNOWN | paint | OPEN |
-| 0x1A40003B | IDC_TEXT_MMS_BPM | UNKNOWN | paint | OPEN |
-| 0x1A40003C | IDC_TEXT_MMS_DIFF | UNKNOWN | paint | OPEN |
-| 0x1A40003E | IDC_TEXT_MMS_RATE_GEMPRICE | UNKNOWN | paint | OPEN |
-| 0x1A400040 | IDC_TEXT_MMS_GEM_PRICE | UNKNOWN | paint | OPEN |
-| 0x1A400043 | IDC_TEXT_MMS_RATE_WONPRICE | UNKNOWN | paint | OPEN |
-| 0x1A400045 | IDC_TEXT_MMS_WON_PRICE | UNKNOWN | paint | OPEN |
-| 0x1A500032 | IDC_IMAGE_MMS_BACK | UNKNOWN | paint | OPEN |
-| 0x1A500033 | IDC_IMAGE_MMS_IMAGE | UNKNOWN | paint | OPEN |
-| 0x1A500034 | IDC_IMAGE_MMS_NEW | UNKNOWN | paint | OPEN |
-| 0x1A500035 | IDC_IMAGE_MMS_COLOR | UNKNOWN | paint | OPEN |
-| 0x1A50003D | IDC_IMAGE_MMS_GEM | UNKNOWN | paint | OPEN |
-| 0x1A50003F | IDC_IMAGE_MMS_GEMARROW | UNKNOWN | paint | OPEN |
-| 0x1A500042 | IDC_IMAGE_MMS_WON | UNKNOWN | paint | OPEN |
-| 0x1A500044 | IDC_IMAGE_MMS_WONARROW | UNKNOWN | paint | OPEN |
-| 0x81100001 | IDC_BACK_DIALOG_MUSICINFO | UNKNOWN | paint | OPEN |
 | 0x18000000 | IDC_STATE_AVI | avi | interactive | OPEN |
 | 0x18100001 | IDC_BACK_LOGO | avi | paint | OPEN |
 | 0x12000000 | IDC_STATE_CHANNEL | channel | interactive | OPEN |
@@ -711,6 +687,7 @@ UNKNOWN: 22 ids across 2 subjects: DIALOG 1, MMS 21.
 | 0x2760002F | IDC_IMAGE_DSMUSIC_TABRESULT | music-select | paint | OPEN |
 | 0x27600030 | IDC_IMAGE_DSMUSIC_TABPLAYLIST | music-select | paint | OPEN |
 | 0x81000000 | IDC_DIALOG_MUSICINFO | music-select | paint | OPEN |
+| 0x81100001 | IDC_BACK_DIALOG_MUSICINFO | music-select | paint | OPEN |
 | 0x81200002 | IDC_BUTTON_MUSICINFO_CANCEL | music-select | interactive | OPEN |
 | 0x81200014 | IDC_BUTTON_MUSICINFO_QUESTION | music-select | interactive | OPEN |
 | 0x81400004 | IDC_TEXT_MUSICINFO_TITLE | music-select | paint | OPEN |
@@ -756,6 +733,8 @@ UNKNOWN: 22 ids across 2 subjects: DIALOG 1, MMS 21.
 | 0x1A200016 | IDC_BUTTON_MSHOP_MY_TITLE | music-shop | interactive | OPEN |
 | 0x1A200017 | IDC_BUTTON_MSHOP_MY_PLAYTIME | music-shop | interactive | OPEN |
 | 0x1A200018 | IDC_BUTTON_MSHOP_MY_DOWNSTATUS | music-shop | interactive | OPEN |
+| 0x1A200041 | IDC_IMAGE_MMS_GEM_BUY | music-shop | paint | OPEN |
+| 0x1A200046 | IDC_IMAGE_MMS_WON_BUY | music-shop | paint | OPEN |
 | 0x1A20005D | IDC_BUTTON_MSHOP_BUYITEM | music-shop | interactive | OPEN |
 | 0x1A20005E | IDC_BUTTON_MSHOP_MYCART_LEFT | music-shop | interactive | OPEN |
 | 0x1A20005F | IDC_BUTTON_MSHOP_MYCART_RIGHT | music-shop | interactive | OPEN |
@@ -788,6 +767,17 @@ UNKNOWN: 22 ids across 2 subjects: DIALOG 1, MMS 21.
 | 0x1A40001F | IDC_TEXT_MSHOP_DN_TOTALLEFTTIME | music-shop | paint | OPEN |
 | 0x1A400020 | IDC_TEXT_MSHOP_DN_TOTAL_SIZE | music-shop | paint | OPEN |
 | 0x1A400021 | IDC_TEXT_MSHOP_DN_STATUS | music-shop | paint | OPEN |
+| 0x1A400036 | IDC_TEXT_MMS_TITLE | music-shop | paint | OPEN |
+| 0x1A400037 | IDC_TEXT_MMS_ISBUY | music-shop | paint | OPEN |
+| 0x1A400038 | IDC_TEXT_MMS_ARTIST | music-shop | paint | OPEN |
+| 0x1A400039 | IDC_TEXT_MMS_EDITOR | music-shop | paint | OPEN |
+| 0x1A40003A | IDC_TEXT_MMS_GENRE | music-shop | paint | OPEN |
+| 0x1A40003B | IDC_TEXT_MMS_BPM | music-shop | paint | OPEN |
+| 0x1A40003C | IDC_TEXT_MMS_DIFF | music-shop | paint | OPEN |
+| 0x1A40003E | IDC_TEXT_MMS_RATE_GEMPRICE | music-shop | paint | OPEN |
+| 0x1A400040 | IDC_TEXT_MMS_GEM_PRICE | music-shop | paint | OPEN |
+| 0x1A400043 | IDC_TEXT_MMS_RATE_WONPRICE | music-shop | paint | OPEN |
+| 0x1A400045 | IDC_TEXT_MMS_WON_PRICE | music-shop | paint | OPEN |
 | 0x1A400065 | IDC_TEXT_MSHOP_CART_NUM | music-shop | paint | OPEN |
 | 0x1A400067 | IDC_TEXT_MSHOP_CART_ITEMNAME | music-shop | paint | OPEN |
 | 0x1A400068 | IDC_TEXT_MSHOP_CART_PRICE | music-shop | paint | OPEN |
@@ -810,6 +800,14 @@ UNKNOWN: 22 ids across 2 subjects: DIALOG 1, MMS 21.
 | 0x1A50002A | IDC_IMAGE_MSHOP_MY_ALL_LPAGECNT_1 | music-shop | paint | OPEN |
 | 0x1A50002B | IDC_IMAGE_MSHOP_MY_ALL_RPAGECNT_10 | music-shop | paint | OPEN |
 | 0x1A50002C | IDC_IMAGE_MSHOP_MY_ALL_RPAGECNT_1 | music-shop | paint | OPEN |
+| 0x1A500032 | IDC_IMAGE_MMS_BACK | music-shop | paint | OPEN |
+| 0x1A500033 | IDC_IMAGE_MMS_IMAGE | music-shop | paint | OPEN |
+| 0x1A500034 | IDC_IMAGE_MMS_NEW | music-shop | paint | OPEN |
+| 0x1A500035 | IDC_IMAGE_MMS_COLOR | music-shop | paint | OPEN |
+| 0x1A50003D | IDC_IMAGE_MMS_GEM | music-shop | paint | OPEN |
+| 0x1A50003F | IDC_IMAGE_MMS_GEMARROW | music-shop | paint | OPEN |
+| 0x1A500042 | IDC_IMAGE_MMS_WON | music-shop | paint | OPEN |
+| 0x1A500044 | IDC_IMAGE_MMS_WONARROW | music-shop | paint | OPEN |
 | 0x1A50005B | IDC_TEXT_MSHOP_CART_GEMMONEY | music-shop | paint | OPEN |
 | 0x1A50005C | IDC_TEXT_MSHOP_CART_MCASH | music-shop | paint | OPEN |
 | 0x1A500066 | IDC_IMAGE_MSHOP_CART_TYPE | music-shop | paint | OPEN |
