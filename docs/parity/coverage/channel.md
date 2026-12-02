@@ -43,3 +43,17 @@ None. The only unplaced record is the block-self row
 A declared paint id with no rect would stay OPEN with reason B and
 the next evidence step of finding its bind record; no such id exists
 in this block.
+
+### Ink, not codes
+
+The `resolved` column counts declared codes that a staged placement carries.
+It does **not** mean the id can ink. All 31 `STATE_CHANNEL` placements carry a
+zero rect, because the block's bare `BOUND` selects no `.bnd` and
+`FUN_0048a620` skips the rect getter without the bind flag, so the exe also
+stages them without geometry. Ink for this scene comes from
+`Dialog_ChannelInfo.bnd` and the code-mounted channel art, not from this block.
+
+The guard counts codes today. A stricter rule (a placement with an empty rect
+does not count as resolved, and each such id needs an OPEN row) is queued in
+#1205: applying it now flags zero-rect placeholders across many blocks, so it
+needs the rows generated per scene, not edited by hand.
