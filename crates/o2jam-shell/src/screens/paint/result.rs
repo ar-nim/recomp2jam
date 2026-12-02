@@ -1537,3 +1537,8 @@ mod result_page_and_band_tests {
         assert_eq!(buf[531 * 800 + 395], 0, "no grade stages no plate");
     }
 }
+
+#[cfg(test)]
+mod result_verdict_enter_tests {
+
+}

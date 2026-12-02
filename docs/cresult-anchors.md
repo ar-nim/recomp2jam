@@ -414,6 +414,7 @@ VA `0x64a3a0`) while siblings are ready. The relay wraps
    `o2jam-game::grade_max_reference` with tests. Residual: which named
    setup function owns files `0xc1800`–`0xc185f` (it runs before the
    builder, which re-claims `+0x10d10` after this path zeroes it).
+11. EXP/point grant written in the Result enter path (`FUN_004c1b90`, file `0xc1b90`): the enter calls the builder, the team-rank routine `FUN_004c49a0`, and the verdict fill `FUN_004c3120`; the web/event-ticket arm (and any character-record write) runs only outside battle mode (`DAT_0077ee84 != 2`). The concrete EXP/point-grant formula and its character-record offset are not settled statically in this pass (the writer runs through register-held pointers, like `0x77ee60`). Next evidence step: decompile `FUN_004c49a0` and trace the member-sync setter `FUN_00540810` (files `0x4e0085`-`0x4e0095`) plus the song-end submit block at file `0xea369` inside `0x4ea240` to pin the grant offset and formula.
 10. Role 3 (observer) draws the verdict banner at frame 0 (image 0);
     whether observers really see the rank-1 banner OPEN.
 
@@ -445,3 +446,15 @@ change — all deltas below are fixture-data or by-design unpainted.
 Residuals carried: OPEN 3/4/7 (value/row semantics), gem model, button-state frames.
 Nothing invented; unpainted stays unpainted until a value source is
 pinned.
+
+## OPEN: the player-count branch of the verdict banner
+
+`FUN_004c3120` (file `0xc3120`) selects the solo banner (frame 4) when the
+player-count global `0x778a50` reads at most 1. Our `ScreenGame::result_verdict`
+selects it by game mode (`room_team_play`) instead, which agrees for a VS room
+and a one-player room but is not the same predicate.
+
+Next evidence step: read what writes `0x778a50` (its writer decides whether the
+count is the room's players or the finish-broadcast members), then port the
+branch and pin the count. Until then our mode-based rule stays, and this is not
+labelled pinned.
