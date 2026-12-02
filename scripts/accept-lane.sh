@@ -39,6 +39,14 @@ crates=$(echo "$changed_rs" | cut -d/ -f2 | sort -u | tr '\n' ' ')
 if [ -n "${crates// /}" ]; then
     for c in $crates; do
         log=$(mktemp)
+        # compile first: a mangled attribute (duplicate #[test], a test with
+        # none) must fail HERE with the compiler's message, not be counted
+        if ! cargo test -p "$c" --no-run >"$log" 2>&1; then
+            grep -E '^error' "$log" | head -5
+            fail "$c does not compile its tests"
+            rm -f "$log"
+            continue
+        fi
         cargo test -p "$c" >"$log" 2>&1
         rc=$?
         passed=$(grep -oE '^test result: (ok|FAILED)\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
