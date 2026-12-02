@@ -24073,12 +24073,21 @@ mod game_tests {
         assert_eq!(carousel.index(), 1, "last frame wraps to the first");
     }
 
+    /// Exe `FUN_0048e280` (file `0x8e280`, 7.55) handles the five emblem
+    /// ids `0x19201002..06`: it cues `0x551870(1,0)` and posts the channel
+    /// dialog, with no `0x551820` scene-music push at all. Evidence
+    /// `ev_c6969f11919c02a549d143ea66038c99848ce0a027094a5b78772e3f7276ff25`.
     #[test]
     fn planet_emblem_entry_cues_ui_effect_slot_one_and_no_bgm_push() {
         // Live chain: ... -> dispatch_planet_action (emblem) ->
         // cue_ui_effect(UiEffectId::EmblemPick) (slot 1) then enter
         // Channel; Planet and its dialog share cue record 9, so the
         // emblem entry re-pushes no BGM (pushes stay latched).
+        // Exe pin: `FUN_0048e280` (file `0x8e280`) handles the five
+        // emblem ids `0x19201002..06`: it cues `0x551870(1,0)` (the
+        // one-shot) and posts the channel dialog, with no `0x551820`
+        // scene-music push at all. Evidence
+        // `ev_c6969f11919c02a549d143ea66038c99848ce0a027094a5b78772e3f7276ff25`.
         let pushes = Rc::new(RefCell::new(Vec::new()));
         let effects = Rc::new(RefCell::new(Vec::new()));
         let mut game = effect_cue_game(&pushes, &effects);
