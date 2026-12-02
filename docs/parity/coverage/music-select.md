@@ -1,0 +1,86 @@
+# Music select
+
+Status ladder and rules: `docs/parity-static-coverage.md`.
+Method: `docs/parity-method.md`. Target: `OTwo.exe` 7.55, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+
+Static export for this lane:
+`ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da`
+(Ghidra 12.2, 11,103 functions; VA = file offset + `0x400000`, so
+file `0x3e9b0` is VA `0x43e9b0`). The earlier screening export is
+`ev_f10e43ea44e2f1cc0538cf10bb9fc0de7cb5c3504bf35f03e0d9a72b0e11292f`.
+
+## Shared dispatch description
+
+The dialog's central button arm at file `0x3e9b0` (VA `0x43e9b0`) reads
+the control code from its argument. For the seven sort buttons it
+writes `code + 0xd8dfffc5` (0..6) into `dialog+0x1ac`, clears the
+selected-row word `+0x1ad`, sets `+0x18e` to 1, calls
+`FUN_0044e4d0` with argument 1 and refreshes the active list. The call
+site at file `0x3feff` pushes `1` and calls at file `0x3ff07` (REA
+`ev_fad6ec6ef7bfe7dca20b61e6939318044f2d8c99dd0fa27f10541dcaa3ba0026`;
+caller xref `ev_144529c1888841d8ca43d71fa9e1acdca9ca717e6360554f228041fb8a5d0244`).
+`FUN_0044e4d0` (file `0x4e4d0`) toggles the direction byte
+`DAT_007683b0[key]` and quick-sorts the result vector (`dialog+0x680`
+head, `+0x684`/`+0x688` range) or playlist vector (`+0x690` head,
+`+0x694`/`+0x698` range), row stride `0x238`. Each comparator reads
+its own direction byte, so a second press of the same column reverses
+it and a press of another column does not change the first one's flag.
+
+Our shell names the columns with `SelectSortKey`, keeps one direction
+per column, and calls `select_rows_sorted` from `ScreenGame::select_rows`.
+Rows stay in catalog order until a sort button is pressed, matching the
+exe's ctor (no sort call at open). No decompiled code is reproduced here.
+
+## Static rows
+
+Every row cites this lane's export `ev_4600c066…b08963da` unless it
+names a different evidence id. A row marked `OPEN reason:` in its
+evidence cell is specced but cannot be raised to `pinned` yet; the
+next evidence step is named in that cell.
+
+| behaviour | exe site | reads | status | evidence |
+|---|---|---|---|---|
+| `0x2720003B` COLOR orders the label column | file `0x3e9b0` case; `FUN_0043c6d0` orders `entry+4` | `SelectMusicSong::label` | `pinned` | `ev_4600c066…`; guard `sort_color_button_selects_the_label_column` |
+| `0x2720003C` DIFF orders difficulty then level | file `0x3e9b0` case; `FUN_0043cb40` orders `+0x210` then `+0x212` | row slot, `chart_level(slot)` | `pinned` | `ev_4600c066…`; guard `sort_diff_button_selects_the_difficulty_column` |
+| `0x2720003D` TITLE orders title then difficulty | file `0x3e9b0` case; `FUN_0043c720` orders `+8` then `+0x210` | `song.title`, row slot | `pinned` | `ev_4600c066…`; guards `sort_title_button_selects_the_title_column`, `repeated_sort_press_reverses_only_the_pressed_column` |
+| `0x2720003E` ARTIST orders artist then difficulty | file `0x3e9b0` case; `FUN_0043c930` orders `+0x10c` then `+0x210` | `song.artist`, row slot | `pinned` | `ev_4600c066…`; guard `sort_artist_button_selects_the_artist_column` |
+| `0x2720003F` DIFF_LEVEL orders level then difficulty | file `0x3e9b0` case; `FUN_0043cc20` orders `+0x212` then `+0x210` | `chart_level(slot)`, row slot | `pinned` | `ev_4600c066…`; guard `sort_diff_level_button_selects_the_chart_level_column` |
+| `0x27200040` ISDOWN orders download flag then title | file `0x3e9b0` case; `FUN_0043cd00` orders `+0x218` then title | `song.installed`, `song.title` | `pinned` | `ev_4600c066…`; guard `sort_isdown_button_selects_the_downloaded_column` |
+| `0x27200041` RANK orders rank then date fields | file `0x3e9b0` case; `FUN_0043ce30` orders `+0x21c`, `+0x230..+0x232`, id | no rank/date field in `SelectMusicSong` | `specced` | `ev_4600c066…`; guard `sort_rank_button_selects_the_rank_column` pins the column. OPEN reason: no source. Next step: pin the writer of `+0x21c` and `+0x230..+0x232`, stage it, then pin the comparator. |
+| `0x27200035` SORT_NEW rebuilds the result rows by newest date | file `0x3e9b0` case; `FUN_00454d40` file `0x454d40` sorts by row `+0x230..+0x232` | row date bytes (zero becomes `0x1ff`) | `specced` | `ev_4600c066…`; guard `sort_new_button_leaves_rows_unchanged_without_a_date_source` pins the no-op. OPEN reason: no catalog date. Next step: pin the byte writer, then port the comparator. |
+| `0x27201038` CHECKALL flips all check flags | file `0x3e9b0` case → `FUN_0044ac50` file `0x44ac50`; flips `dialog+0x1a4` and `row+0x228` | `+0x1a4`, `+0x228`, stride `0x238` | `pinned` | `ev_4600c066…`; guards `check_all_button_marks_every_result_row`, `check_all_button_clears_the_second_time` |
+| `0x2720003A` REMOVEALL clears checks and rebuilds the playlist | file `0x3e9b0` case → `FUN_0044d500` file `0x44d500`; resets page `+0x6b4` and row `+0x6b0` | `row+0x228`, `dialog+0x694`, `+0x6b4`, `+0x6b0` | `pinned` | `ev_4600c066…`; guard `remove_all_button_clears_checks_and_the_staged_playlist` |
+| `0x2720004E` RANDOM1_ALL sets or clears all four bits | file `0x3e9b0` case walks `0x2720104f..52`; `+0x6e` latch | `dialog+0x6d`, button state `+0x60` via `FUN_004f72e0` | `pinned` | `ev_4600c066…`; guards `random_all_button_sets_all_four_difficulty_bits`, `random_all_button_clears_all_four_bits_when_they_were_set` |
+| `0x2720104F` RANDOM1_EASY toggles mask bit `0x01` | file `0x3e9b0` case uses `pow(2,0)` then `FUN_004500d0` | `dialog+0x6d & 1` | `pinned` | `ev_4600c066…`; guard `random_easy_button_toggles_only_bit_zero` |
+| `0x27201050` RANDOM1_INTERMEDIATE toggles mask bit `0x02` | file `0x3e9b0` case uses `pow(2,1)` then `FUN_004500d0` | `dialog+0x6d & 2` | `pinned` | `ev_4600c066…`; guard `random_intermediate_button_toggles_only_bit_one` |
+| `0x27201051` RANDOM1_HIGH toggles mask bit `0x04` | file `0x3e9b0` case uses `pow(2,2)` then `FUN_004500d0` | `dialog+0x6d & 4` | `pinned` | `ev_4600c066…`; guard `random_high_button_toggles_only_bit_two` |
+| `0x27201052` RANDOM1_HIGHEST toggles mask bit `0x08` | file `0x3e9b0` case uses `pow(2,3)` then `FUN_004500d0` | `dialog+0x6d & 8` | `pinned` | `ev_4600c066…`; guard `random_highest_button_toggles_only_bit_three` |
+| `0x2720B082` SERACH_NEW copies picked rows into the playlist | file `0x441560` switches to `0x2760002f`, then `FUN_004515a0` file `0x4515a0` walks `dialog+0x644` and copies rows whose picked record byte `+0x52` is 1 | `DAT_00779530..0x77952c`, `row+0x228`, stride `0x238` | `specced` | `ev_45e9eb55…`; guard `new_special_button_copies_checked_rows_back_to_the_result_tab` pins the staged-check model. OPEN reason: the picked-set writer is not pinned. Next step: pin `DAT_00779530/+0x52` and replace the staged check set. |
+| `0x2720B083` SERACH_SPECIAL1 copies rows with the pinned artist | file `0x4415ea` passes code minus `0x2720b083`, then `FUN_00451c80` file `0x451c80` compares `row+0x10c` with the CP949 string at VA `0x645a3c` | `row+0x10c`, VA `0x645a3c` | `pinned` | `ev_5ca0e876…`; guard `special1_button_copies_only_rows_with_the_exe_artist_name` |
+
+## Shared notes
+
+The four difficulty buttons and the `STEP1_*` filter buttons share
+rects. The exe's mode switch (files `0x4f9a7`/`0x4fdc0`) makes one
+panel live; our `click_select_chrome` drops random actions unless
+`select_mode == Random` and `click_select_filter` drops filter actions
+on that panel. Each random guard presses RANDOMSELECT before the
+difficulty button. The random list that `FUN_004500d0` rebuilds has no
+source in this client; only the mask bits above are pinned.
+
+The special-button contradiction is recorded in `docs/select-chrome.md`
+§Contradiction. Both codes are live immediates in file `0x3e9b0`
+(evidence `ev_45e9eb55…`). The screening's "opens the new/special row
+set" summary does not match the arms: they switch to the result tab
+and append rows to the playlist.
+
+## Live-path note
+
+Every guard above enters through `ScreenGame::ingest_snapshot` on the
+Waiting board, then `click_waiting` → `click_select_music` →
+`click_select_chrome`, and reads the staged `.bnd` placement of the
+named control. The fixture rects are synthetic so CI needs no game
+data; the ids and hit tests are the production ones. A separate
+installed-data guard, `select_chrome_inventory_covers_every_bound_control`,
+checks that all 134 declared controls resolve to a family.

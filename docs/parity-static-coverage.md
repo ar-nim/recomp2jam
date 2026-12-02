@@ -29,6 +29,7 @@ Each state owns ONE file, so two lanes never edit the same ledger file and a mer
 - [Channel](docs/parity/coverage/channel.md)
 - [Item Shop](docs/parity/coverage/item-shop.md)
 - [Music Shop](docs/parity/coverage/music-shop.md)
+- [Music Select](docs/parity/coverage/music-select.md)
 - [Result](docs/parity/coverage/result.md)
 - [MyRoom](docs/parity/coverage/myroom.md)
 - [Options](docs/parity/coverage/options.md)

@@ -4443,6 +4443,221 @@ pub fn select_row_column_text<'a>(row: SelectMusicRow<'a>, field: SelectSearchFi
     }
 }
 
+/// Identity of one staged playlist/check row. The exe keys its row
+/// vectors by the entry's first word and difficulty word (stride
+/// `0x238`, `FUN_004515a0`/`FUN_00451c80`, file `0x4515a0`/
+/// `0x451c80`), so a pick is a song id plus chart slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SelectMusicPick {
+    /// `OJNList.dat` song id.
+    pub song_id: u32,
+    /// Chart slot (`0..OJN_LEVEL_COUNT`).
+    pub slot: u8,
+}
+
+impl SelectMusicRow<'_> {
+    /// Pick key of this row, as the exe's row-vector identity.
+    #[must_use]
+    pub fn pick(self) -> SelectMusicPick {
+        SelectMusicPick {
+            song_id: self.song.song_id,
+            slot: u8::try_from(self.slot).unwrap_or(0),
+        }
+    }
+}
+
+/// Column a sort button selects. The exe stores `code - 0x2720003b`
+/// in `dialog+0x1ac` and walks that column's comparator (`FUN_0044e4d0`,
+/// file `0x4e4d0`; comparators `FUN_0043c6d0`, `FUN_0043cb40`,
+/// `FUN_0043c720`, `FUN_0043c930`, `FUN_0043cc20`, `FUN_0043cda0`,
+/// `FUN_0043ce30`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectSortKey {
+    /// `COLOR 0x2720003b` — entry label bucket `+4`.
+    Label,
+    /// `DIFF 0x2720003c` — chosen difficulty `+0x210`, then level.
+    Difficulty,
+    /// `TITLE 0x2720003d` — title at `+8`, then difficulty.
+    Title,
+    /// `ARTIST 0x2720003e` — artist at `+0x10c`, then difficulty.
+    Artist,
+    /// `DIFF_LEVEL 0x2720003f` — level `+0x212`, then difficulty.
+    ChartLevel,
+    /// `ISDOWN 0x27200040` — download flag `+0x218`, then title.
+    Downloaded,
+    /// `RANK 0x27200041` — rank word `+0x21c`. No rank source is
+    /// staged in this client, so this column stays OPEN.
+    Rank,
+}
+
+/// Count of sort columns in the exe's `dialog+0x1ac` switch.
+pub const SELECT_SORT_KEY_COUNT: usize = 7;
+
+impl SelectSortKey {
+    /// Index into the exe's per-column direction array `0x7683b0`.
+    #[must_use]
+    pub fn index(self) -> usize {
+        match self {
+            Self::Label => 0,
+            Self::Difficulty => 1,
+            Self::Title => 2,
+            Self::Artist => 3,
+            Self::ChartLevel => 4,
+            Self::Downloaded => 5,
+            Self::Rank => 6,
+        }
+    }
+
+    fn compare<'a>(
+        self,
+        left: SelectMusicRow<'a>,
+        right: SelectMusicRow<'a>,
+    ) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match self {
+            Self::Label => left.song.label.cmp(&right.song.label),
+            Self::Difficulty => left.slot.cmp(&right.slot).then(
+                left.song
+                    .chart_level(left.slot)
+                    .cmp(&right.song.chart_level(right.slot)),
+            ),
+            Self::Title => left
+                .song
+                .title
+                .cmp(&right.song.title)
+                .then(left.slot.cmp(&right.slot)),
+            Self::Artist => left
+                .song
+                .artist
+                .cmp(&right.song.artist)
+                .then(left.slot.cmp(&right.slot)),
+            Self::ChartLevel => left
+                .song
+                .chart_level(left.slot)
+                .cmp(&right.song.chart_level(right.slot))
+                .then(left.slot.cmp(&right.slot)),
+            Self::Downloaded => left
+                .song
+                .installed
+                .cmp(&right.song.installed)
+                .then(left.song.title.cmp(&right.song.title))
+                .then(left.slot.cmp(&right.slot)),
+            Self::Rank => Ordering::Equal,
+        }
+    }
+}
+
+/// Reorder result rows by one exe sort column. A repeated press reverses
+/// that column only; the exe toggles `DAT_007683b0[key]` on each press,
+/// and each comparator reads its own direction flag (files `0x4e4d0`,
+/// `0x43ff07`, `0x43c6d0`..`0x43ce30`).
+#[must_use]
+pub fn select_rows_sorted<'a>(
+    rows: Vec<SelectMusicRow<'a>>,
+    key: SelectSortKey,
+    descending: bool,
+) -> Vec<SelectMusicRow<'a>> {
+    let mut rows = rows;
+    rows.sort_by(|left, right| {
+        let order = key.compare(*left, *right);
+        if descending {
+            order.reverse()
+        } else {
+            order
+        }
+    });
+    rows
+}
+
+/// Difficulty bits of the random-selection mask at `dialog+0x6d`.
+/// The four difficulty buttons toggle `1`, `2`, `4`, `8` and rebuild
+/// the random list (`FUN_004500d0`, file `0x500d0`; dispatch file
+/// `0x3e9b0` cases `0x2720104f..0x27201052`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectRandomChoice {
+    /// `ALL 0x2720004e`: flip all four bits together.
+    All,
+    /// `EASY 0x2720104f`.
+    Easy,
+    /// `INTERMEDIATE 0x27201050`.
+    Intermediate,
+    /// `HIGH 0x27201051`.
+    High,
+    /// `HIGHEST 0x27201052`.
+    Highest,
+}
+
+impl SelectRandomChoice {
+    /// Mask of one button (`1 << (code - 0x2720104f)`).
+    #[must_use]
+    pub fn bit(self) -> u8 {
+        match self {
+            Self::All => SELECT_RANDOM_ALL_BITS,
+            Self::Easy => 1,
+            Self::Intermediate => 2,
+            Self::High => 4,
+            Self::Highest => 8,
+        }
+    }
+}
+
+/// All four difficulty bits (`0xf`, decimal 15) named by the `ALL` arm.
+pub const SELECT_RANDOM_ALL_BITS: u8 = 0x0f;
+
+/// Apply one random-mask press. `ALL` sets every bit unless all four
+/// were already set, then clears them (`FUN_004337c0`/`FUN_004f72e0`
+/// checks in the `0x2720004e` arm, file `0x3e9b0`).
+#[must_use]
+pub fn select_random_mask_after(mask: u8, choice: SelectRandomChoice) -> u8 {
+    match choice {
+        SelectRandomChoice::All => {
+            if mask & SELECT_RANDOM_ALL_BITS == SELECT_RANDOM_ALL_BITS {
+                mask & !SELECT_RANDOM_ALL_BITS
+            } else {
+                mask | SELECT_RANDOM_ALL_BITS
+            }
+        }
+        bit => mask ^ bit.bit(),
+    }
+}
+
+/// Bulk row actions. The exe's `REMOVEALL` and `CHECKALL` arms sit at
+/// files `0x44d500` and `0x44ac50`; `SORT_NEW` re-sorts by the date
+/// bytes at row `+0x230..0x232` through `FUN_00454d40` (file
+/// `0x454d40`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectBulkAction {
+    /// `0x27200035`: newest-date rebuild (OPEN: no date source).
+    SortNewest,
+    /// `0x2720003a`: clear every check flag and rebuild the playlist.
+    RemoveAll,
+    /// `0x27201038`: toggle all check flags.
+    CheckAll,
+}
+
+/// Special search buttons. Both switch to the result tab, then add
+/// rows to the playlist through `FUN_004515a0`/`FUN_00451c80`
+/// (dispatch files `0x441560`/`0x4415ea`, arm files `0x4515a0`/
+/// `0x451c80`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectSpecialSearch {
+    /// `0x2720b082`: add rows whose id appears in the staged picked set.
+    New,
+    /// `0x2720b083`: add rows whose artist equals the special name.
+    Artist,
+}
+
+/// Artist string compared by the `SPECIAL1` arm (CP949 at VA
+/// `0x645a3c`, `ev_5ca0e87610f685d1d25a825d79693694731dc44b7cdfdff10bbe58d2cc0a8eed`).
+pub const SELECT_SPECIAL_ARTIST: &str = "에픽하이";
+
+/// `SPECIAL1` row predicate: the arm compares the artist field at
+/// `entry+0x10c` with the string above (`FUN_00451c80`, file `0x451c80`).
+#[must_use]
+pub fn select_special_artist_matches(row: SelectMusicRow<'_>) -> bool {
+    row.song.artist == SELECT_SPECIAL_ARTIST
+}
+
 /// Direction of one pager or playlist-reorder press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelectPagerStep {
@@ -4482,6 +4697,14 @@ pub enum SelectChromeAction {
     Search,
     /// Enter one chosung key from the INDEX grid (0..=41).
     SearchIndex(u8),
+    /// Sort the result rows by one of the seven exe columns.
+    Sort(SelectSortKey),
+    /// Toggle one random-selection difficulty bit.
+    Random(SelectRandomChoice),
+    /// Bulk check/remove/newest action.
+    Bulk(SelectBulkAction),
+    /// One of the two special search/playlist buttons.
+    Special(SelectSpecialSearch),
 }
 
 const SELECT_TAB_IMAGES: [(&str, SelectDialogTab); 2] = [
@@ -4511,6 +4734,48 @@ const SELECT_SEARCH_BUTTONS: [(&str, SelectSearchField); 2] = [
         "IDC_BUTTON_DSMUSIC_SEARCH_ARTIST",
         SelectSearchField::Artist,
     ),
+];
+
+/// Sort buttons in code order (`0x2720003b..=0x27200041`). Hit tests
+/// read the staged control code, as the exe dispatch does, so authoring
+/// names do not become runtime semantics.
+const SELECT_CODE_BASE: u32 = 0x2720_0000;
+const SELECT_RANDOM_CODE_BASE: u32 = 0x2720_1000;
+const SELECT_SPECIAL_CODE_BASE: u32 = 0x2720_b000;
+
+const SELECT_SORT_BUTTON_CODES: [(u32, SelectSortKey); SELECT_SORT_KEY_COUNT] = [
+    (SELECT_CODE_BASE + 0x3b, SelectSortKey::Label),
+    (SELECT_CODE_BASE + 0x3c, SelectSortKey::Difficulty),
+    (SELECT_CODE_BASE + 0x3d, SelectSortKey::Title),
+    (SELECT_CODE_BASE + 0x3e, SelectSortKey::Artist),
+    (SELECT_CODE_BASE + 0x3f, SelectSortKey::ChartLevel),
+    (SELECT_CODE_BASE + 0x40, SelectSortKey::Downloaded),
+    (SELECT_CODE_BASE + 0x41, SelectSortKey::Rank),
+];
+
+/// Random-mask buttons (`0x2720004e`, `0x2720104f..=0x27201052`).
+const SELECT_RANDOM_BUTTON_CODES: [(u32, SelectRandomChoice); 5] = [
+    (SELECT_CODE_BASE + 0x4e, SelectRandomChoice::All),
+    (SELECT_RANDOM_CODE_BASE + 0x4f, SelectRandomChoice::Easy),
+    (
+        SELECT_RANDOM_CODE_BASE + 0x50,
+        SelectRandomChoice::Intermediate,
+    ),
+    (SELECT_RANDOM_CODE_BASE + 0x51, SelectRandomChoice::High),
+    (SELECT_RANDOM_CODE_BASE + 0x52, SelectRandomChoice::Highest),
+];
+
+/// Bulk buttons (`0x27200035`, `0x2720003a`, `0x27201038`).
+const SELECT_BULK_BUTTON_CODES: [(u32, SelectBulkAction); 3] = [
+    (SELECT_CODE_BASE + 0x35, SelectBulkAction::SortNewest),
+    (SELECT_CODE_BASE + 0x3a, SelectBulkAction::RemoveAll),
+    (SELECT_RANDOM_CODE_BASE + 0x38, SelectBulkAction::CheckAll),
+];
+
+/// Special search buttons (`0x2720b082`, `0x2720b083`).
+const SELECT_SPECIAL_BUTTON_CODES: [(u32, SelectSpecialSearch); 2] = [
+    (SELECT_SPECIAL_CODE_BASE + 0x82, SelectSpecialSearch::New),
+    (SELECT_SPECIAL_CODE_BASE + 0x83, SelectSpecialSearch::Artist),
 ];
 
 /// Count of chosung INDEX buttons (`0x27200058..=0x27200081`).
@@ -4622,6 +4887,22 @@ pub fn select_chrome_action_at(
                 .then_some(SelectChromeAction::Search)
         })
         .or_else(|| index_action_at(placements, x, y))
+        .or_else(|| {
+            code_choice_at(placements, &SELECT_SORT_BUTTON_CODES, x, y)
+                .map(SelectChromeAction::Sort)
+        })
+        .or_else(|| {
+            code_choice_at(placements, &SELECT_RANDOM_BUTTON_CODES, x, y)
+                .map(SelectChromeAction::Random)
+        })
+        .or_else(|| {
+            code_choice_at(placements, &SELECT_BULK_BUTTON_CODES, x, y)
+                .map(SelectChromeAction::Bulk)
+        })
+        .or_else(|| {
+            code_choice_at(placements, &SELECT_SPECIAL_BUTTON_CODES, x, y)
+                .map(SelectChromeAction::Special)
+        })
 }
 
 /// Tab image under a staged-dialog click (`None` outside both rects).
@@ -4649,6 +4930,23 @@ fn index_action_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<Sele
     (0..SELECT_SEARCH_INDEX_COUNT).find_map(|index| {
         staged_button_hit(placements, &select_index_button_id(index), x, y)
             .then_some(SelectChromeAction::SearchIndex(index))
+    })
+}
+
+/// First staged control with the given code whose rect contains the
+/// click. Codes come from the `.opi` control list; the exe dispatches
+/// on the same words, not on authoring names.
+fn code_choice_at<T: Copy>(
+    placements: &[ScenePlacement],
+    codes: &[(u32, T)],
+    x: i32,
+    y: i32,
+) -> Option<T> {
+    placements.iter().find_map(|placed| {
+        codes
+            .iter()
+            .find(|(code, _)| *code == placed.code)
+            .and_then(|(_, action)| super::paint::rect_hit(&placed.rect, x, y).then_some(*action))
     })
 }
 

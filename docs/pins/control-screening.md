@@ -460,6 +460,14 @@ Only `UNPORTED` rows, 65 ids in 16 families (24 messenger ids left this queue in
 | 15 | Payment2 exit | `0x1E200004` | FUN_004f5150 (file 0x4f5150) | Wire the payment2 EXIT web-window close message | 1 |
 | 16 | Playing skill-info OK | `0x2D200002` | FUN_0045b280 (file 0x5b280) | Wire skill-info OK close and cue | 1 |
 
+Families 14-17 (the 17 music-select rows) now have per-control
+verdicts, EXE descriptions and guards in
+`docs/parity/coverage/music-select.md` (#1207). Three rows stay OPEN there
+with a named next evidence step: `RANK`/`SORT_NEW` lack staged date fields,
+and `SERACH_NEW` lacks the picked-set source behind `DAT_00779530/+0x52`.
+The screening verdicts above are kept as the screening-time record; the
+coverage ledger is the live status.
+
 ### DEAD means no player-reachable input, not "the control is absent"
 
 A `DEAD` row is a control the player cannot reach as an input: no live dispatch arm
