@@ -52,3 +52,8 @@ TO   | 0x1A200041 | IDC_IMAGE_MMS_GEM_BUY | UNKNOWN | paint | CLOSED |
 
 The guard went red (exit 1, 2 failures: stale-file comparison and status pin);
 after restore, exit 0. Logs: `~/scratch/census-gen-proof/`.
+
+`scripts/gate-check.sh --arm quick`: exit 0 on commit `4436f56a`, including
+the script-test step that prints the UNKNOWN line. `scripts/accept-lane.sh
+--base main`: exit 0; no Rust changed, so its mutation branch does not apply
+(the Python stale-file mutation above was run separately).
