@@ -327,6 +327,7 @@ fn install_root() -> PathBuf {
 /// through the declaration row.
 fn stage_interface_archive(game: &mut ScreenGame, archive: &[u8]) {
     let ctx = StageContext::default();
+    crate::live_art::stage_channel_scene(game, archive);
     for (screen, state) in [
         (Screen::Avi, State::Avi),
         (Screen::Room, State::Room),

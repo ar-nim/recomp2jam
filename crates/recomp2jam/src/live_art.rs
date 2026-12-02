@@ -55,6 +55,16 @@ fn stage_empty_channel_scene(game: &mut ScreenGame) {
     game.load_scene(Screen::Channel, Vec::new(), HashMap::new());
 }
 
+/// Stage `STATE_CHANNEL`'s declared controls through its `State` row.
+/// The block has a bare `BOUND`, so the exe creates art-less controls
+/// at zero rects (state-open `FUN_0048a060`, file `0x8a060`,
+/// ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`).
+pub fn stage_channel_scene(game: &mut ScreenGame, archive: &[u8]) {
+    if let Some(art) = stage_state(archive, State::Channel, StageContext::default()).art {
+        game.load_scene(Screen::Channel, art.placements, art.figures);
+    }
+}
+
 /// Stage Interface-archive scenes through the declaration; each scene
 /// stages independently so one bad block never blanks the rest. Myroom
 /// stages bound through its row (ruling 1): the archive holds
@@ -63,6 +73,7 @@ fn stage_empty_channel_scene(game: &mut ScreenGame) {
 /// over the Waiting seats.
 fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     let ctx = StageContext::default();
+    stage_channel_scene(game, archive);
     for (screen, state) in [
         (Screen::Avi, State::Avi),
         (Screen::Room, State::Room),
@@ -364,7 +375,10 @@ mod live_art_tests {
     use o2jam_render::{Frame, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::{GameLoop, InputSnapshot, MenuKey, Screen, ScreenGame};
 
-    use super::{install_root, restage_live_playing, stage_live_scenes, stage_planet_dialogs};
+    use super::{
+        install_root, restage_live_playing, stage_interface_scenes, stage_live_scenes,
+        stage_planet_dialogs,
+    };
     use o2jam_shell::screens::game::PlanetModal;
     use o2jam_shell::screens::side::{PlanetOptionTab, SideScreen};
     use o2jam_shell::staging::{
@@ -401,6 +415,41 @@ mod live_art_tests {
         let archives_required = std::env::var(REQUIRE_ARCHIVES_ENV).as_deref() == Ok("1");
         enforce_required_archives(archives_required, archives_present, &root);
         !archives_present
+    }
+
+    // Exe: `FUN_0048a060` (file `0x8a060`,
+    // ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`)
+    // stages one control per declared record with nonzero class bits. The
+    // live chain is `main.rs::run_play -> assemble_online_session ->
+    // session::OnlineSession::stage_live_art -> live_art::stage_live_scenes ->
+    // stage_interface_scenes -> stage_state(State::Channel) ->
+    // ScreenGame::load_scene -> scene_placements` (this guard stages it).
+    #[test]
+    fn live_channel_scene_stages_the_declared_control_codes() {
+        let list = [
+            "NUMBER_OF_STATE 0x01",
+            "STATE_CHANNEL 0x27 0x01",
+            "{",
+            "BOUND",
+            "IDC_STATE_CHANNEL 0X12000000",
+            "IDC_BACK_SCHANNEL_1 0X12100001",
+            "IDC_TEXT_SCHANNEL_TITLE1 0X1240001E",
+            "}",
+            "",
+        ]
+        .join("\n");
+        let archive = o2jam_file::test_archive::build_archive(&[(
+            "ControlList_Interface.txt",
+            list.as_bytes(),
+        )]);
+        let mut game = ScreenGame::new();
+        stage_interface_scenes(&mut game, &archive);
+        let codes: Vec<u32> = game
+            .scene_placements(Screen::Channel)
+            .iter()
+            .map(|placed| placed.code)
+            .collect();
+        assert_eq!(codes, [0x1210_0001, 0x1240_001e]);
     }
 
     mod archive_requirement_tests {

@@ -319,9 +319,11 @@ fn block_or_single(list: &ControlList, block: &str, single: &str) -> Vec<String>
 /// (`STATE_AVI` names `O2mediaLogo.ojs` on 7.55 — no fallback:
 /// without the block nothing stages)
 /// (`STATE_CHANNEL` names zero sprites on 7.55 — verified byte walk
-/// in `docs/channel-fill.md` — so the channel scene stages nothing:
-/// sprite-less entries draw no art per recipe step 6 and the scene
-/// keeps its flat background plus the live list).
+/// in `docs/channel-fill.md` — so `stage_state(State::Channel)`
+/// stages art-less controls with zero rects and no figures: the scene
+/// paints no fill and keeps the live list). Also see the state-open
+/// gate `FUN_0048a060`, file `0x8a060`,
+/// ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`).
 #[must_use]
 pub fn main_scene_sprites(list: &ControlList, screen: Screen) -> Vec<String> {
     match screen {

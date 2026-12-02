@@ -499,6 +499,7 @@ pub(crate) use crate::live_art::stage_planet_dialogs;
 /// through the declaration: the splash slot stays empty because
 /// the scene slot already paints the same sprite.
 fn stage_interface_archive(game: &mut ScreenGame, archive: &[u8]) {
+    crate::live_art::stage_channel_scene(game, archive);
     stage_channel_dialog(game, archive);
     if let Some(art) = stage_state(archive, State::Avi, StageContext::default()).art {
         game.load_scene(Screen::Avi, art.placements, art.figures);

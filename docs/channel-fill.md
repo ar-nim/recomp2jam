@@ -35,6 +35,8 @@ pixels. Visible ink rides code-mounted art outside the block (see "The
 bar fetch" below; `DIALOG_CHANNEL_INFO`/`CDChannelInfo` + `CCBtnChannel`
 per lifecycle §6).
 
+**Census close (2026-12-02, REA `ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`):** the block's 31 `IDC_IMAGE_`/`IDC_TEXT_`/`IDC_BACK` ids are class-coded (`code & 0xff0000 != 0`), so the state-open gate creates one control for each. The constructor at `FUN_0048a620` (file `0x8a620`) reads a rect from the pairing getter only when the block descriptor's bind flag at `+0x18` is set; the bare `BOUND` line leaves it clear, so every control keeps an all-zero rect. The shell now stages these declared ids through `State::Channel` on the `ControlOnly` arm (no bind file, no figure), which closes their OPEN census rows without putting any pixels behind the live list. The block-self row `0x12000000` is gated out and is not a paint id.
+
 ## The bar fetch (code-mounted, host unpinned)
 
 `Dialog_ChannelSelectBar.ojs` is stored at file `0x247b84`
@@ -83,8 +85,10 @@ evidenced. Byte scans return 0 hits for `FillRect`, `fill`, `Fill`,
 ## Shell rule (`crates/o2jam-shell/src/screens/paint.rs`)
 
 `main_scene_sprites(Channel)` returns `[]` (the block names no art);
-`SceneArt::paint_backdrop` with no figures paints nothing — the frame is
-left untouched and only the live list, title, and cursor layer on top.
+`stage_state(State::Channel)` stages the declared ids as figures-less,
+zero-rect placements, and `SceneArt::paint_backdrop` with no figures
+paints nothing — the frame is left untouched and only the live list,
+title, and cursor layer on top.
 The old flat navy is gone: it was a documented placeholder, and the
 pinned no-fill rule replaces it. Tests:
 `spriteless_channel_block_stages_no_scene_art` (shape-faithful bare-`BOUND`

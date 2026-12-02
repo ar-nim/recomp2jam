@@ -69,6 +69,7 @@ struct CensusDoc {
 fn coverage_doc(state: State) -> &'static str {
     match state {
         State::Room => "room.md",
+        State::Channel => "channel.md",
         State::Waiting => "waiting.md",
         State::Shop => "item-shop.md",
         State::MusicShop => "music-shop.md",
@@ -84,15 +85,11 @@ fn coverage_doc(state: State) -> &'static str {
     }
 }
 
-/// A declared block with no stage call lands in the ledger file for
-/// its family. `STATE_CHANNEL` is the code-only lobby channel (no
-/// `State` row); parked dialog sheets have no live mount.
-fn parked_doc(block: &str) -> &'static str {
-    if block == "STATE_CHANNEL" {
-        "channel.md"
-    } else {
-        "dialogs.md"
-    }
+/// A declared block with no stage call lands in the dialog ledger.
+/// Every `STATE_*` block the client stages has its own `State` row
+/// and never reaches this fallback.
+fn parked_doc(_block: &str) -> &'static str {
+    "dialogs.md"
 }
 
 fn stage_scenes() -> Vec<Scene> {

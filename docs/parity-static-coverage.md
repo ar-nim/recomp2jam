@@ -59,5 +59,5 @@ Inside that total, the split that matters for work:
 - **683 paint controls** own a staging assertion, covered in bulk by the asset-fidelity guards (`paint-census`), not one row each.
 - **82 opcodes**: 70 have a codec, 12 do not. The five shop/cash answers (5001, 5014, 5035, 5037, 5039) are the biggest missing family.
 
-Pinned behaviours in this ledger today: **43**. So the distance to parity is
+Pinned behaviours in this ledger today: **44**. So the distance to parity is
 a number, not a claim, and it moves only when a row reaches `pinned`.

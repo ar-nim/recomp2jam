@@ -15,6 +15,7 @@ use crate::screens::side::{
 #[test]
 fn states_key_by_their_block_names() {
     assert_eq!(State::Room.block_name(), "STATE_ROOM");
+    assert_eq!(State::Channel.block_name(), "STATE_CHANNEL");
     assert_eq!(State::Waiting.block_name(), "STATE_WAITING");
     assert_eq!(State::Shop.block_name(), "STATE_SHOP");
     assert_eq!(State::MusicShop.block_name(), "STATE_MUSICSHOP");
@@ -34,6 +35,7 @@ fn states_key_by_their_block_names() {
 fn block_name_round_trips_through_from_block() {
     for state in [
         State::Room,
+        State::Channel,
         State::Waiting,
         State::Shop,
         State::MusicShop,
@@ -60,7 +62,7 @@ fn from_block_rejects_unknown_names() {
 
 #[test]
 fn declaration_holds_expected_rows_per_state() {
-    assert_eq!(STAGE_TABLE.len(), 14);
+    assert_eq!(STAGE_TABLE.len(), 15);
     for row in STAGE_TABLE {
         if let Some(block) = row.block {
             assert_eq!(block, row.state.block_name());
@@ -71,6 +73,12 @@ fn declaration_holds_expected_rows_per_state() {
         .filter(|row| row.arm == PlacementArm::Bound)
         .count();
     assert_eq!(bound, 11, "ticket #10 rows stay bound");
+    let channel = STAGE_TABLE
+        .iter()
+        .find(|row| row.state == State::Channel)
+        .expect("channel row staged");
+    assert_eq!(channel.block, Some("STATE_CHANNEL"));
+    assert_eq!(channel.arm, PlacementArm::ControlOnly);
     let playing = STAGE_TABLE
         .iter()
         .find(|row| row.state == State::Playing)
@@ -440,6 +448,64 @@ fn room_archive() -> Vec<u8> {
         ("Room_List.ojs", &sprite55_blob(2, 2, &[1; 8])),
         ("Room_Button.ojs", &sprite55_blob(2, 2, &[2; 8])),
     ])
+}
+
+// Exe: `FUN_0048a060` (file `0x8a060`, ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`)
+// walks the block's `+0xc` records at stride `0x11c` and creates one control
+// per entry whose code has nonzero class bits (`code & 0xff0000`); the
+// constructor `FUN_0048a620` (file `0x8a620`) reads rects only when the bind
+// flag at descriptor `+0x18` is set. `STATE_CHANNEL` has a bare `BOUND`, so
+// every declared entry stages with an all-zero rect and no figure.
+#[test]
+fn channel_bare_bound_entries_stage_as_artless_controls_with_zero_rects() {
+    let list = [
+        "NUMBER_OF_STATE 0x01",
+        "STATE_CHANNEL 0x27 0x01",
+        "{",
+        "BOUND",
+        "IDC_STATE_CHANNEL 0X12000000",
+        "IDC_BACK_SCHANNEL_1 0X12100001",
+        "IDC_BUTTON_SCHANNEL_BACK 0X12200002",
+        "IDC_TEXT_SCHANNEL_TITLE1 0X1240001E",
+        "IDC_IMAGE_SCHANNEL_COUNT1 0X12500028",
+        "IDC_BUTTON_SCHANNEL_EXBUTTON1 0X12011007",
+        "SET 0X0A 0X00011000",
+        "{",
+        "IDC_IMAGE_SCHANNEL_ANI 0X12500011",
+        "}",
+        "}",
+        "",
+    ]
+    .join("\n");
+    let archive =
+        o2jam_file::test_archive::build_archive(&[("ControlList_Interface.txt", list.as_bytes())]);
+    let report = stage_state(&archive, State::Channel, StageContext::default());
+    assert!(report.misses.is_empty(), "bare BOUND needs no bind file");
+    let art = report.art.expect("channel controls stage from bare BOUND");
+    assert!(art.figures.is_empty(), "the block declares no sprite");
+    let codes: Vec<u32> = art.placements.iter().map(|placed| placed.code).collect();
+    assert_eq!(
+        codes,
+        [
+            0x1210_0001,
+            0x1220_0002,
+            0x1240_001e,
+            0x1250_0028,
+            0x1201_1007,
+            0x1250_0011,
+        ],
+        "the block-self row and zero-class rows are gated out"
+    );
+    assert!(
+        art.placements.iter().all(|placed| placed.rect
+            == Rect {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 0,
+            }),
+        "without a bind every placement keeps the all-zero rect"
+    );
 }
 
 #[test]
