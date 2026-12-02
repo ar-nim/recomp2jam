@@ -721,3 +721,23 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x16202057 | IDC_BUTTON_SWAIT_SKILLSEL | waiting | `FUN_004b2540` (`0x0b2540`) | `FUN_00556680` (`0x00556680`) | HANDLED | arm read in exe |
 | 0x16300014 | IDC_EDIT_SWAIT_CHAT | waiting | none | inline | UNKNOWN | no arm; searched `FUN_004b7c60` (file `0x0b7c60`) |
 | 0x1680002B | IDC_LIST_SWAIT_CHAT | waiting | none | inline | UNKNOWN | no arm; searched `FUN_004b7c60` (file `0x0b7c60`) |
+
+## What HANDLED does not mean, measured
+
+`HANDLED` is a **grep over production Rust** for the id, literally or through a
+named constant. It is a worksheet, not a verdict, and it errs in both
+directions:
+
+- **False UNHANDLED:** a family handled by range arithmetic has no per-id
+  branch. The biggest "unhandled" family here, `IDC_BUTTON_DSMUSIC_SERACH_INDEX`
+  (41 ids), is one of these: `crates/o2jam-file/src/tables/mid.rs` maps the
+  block by `code - 0x27200058`, so 41 ids read as UNHANDLED while the code does
+  cover the range.
+- **False HANDLED:** naming a constant in code does not prove the branch runs
+  on the live path; only a Guard that names the caller chain does that
+  (`docs/live-path-reachability.md`).
+
+So the 213 UNHANDLED figure is an **upper bound**, and the 207 HANDLED figure an
+optimistic one. Use a row's `handler` VA and read that arm before porting it.
+The count that matters stays the ledger: a behaviour is pinned only when the
+EXE read, the port and the Guard agree.
