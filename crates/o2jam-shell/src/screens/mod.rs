@@ -2,6 +2,7 @@
 
 pub mod game;
 pub mod messenger;
+pub mod messenger_controls;
 pub mod paint;
 mod select_paint;
 pub mod side;
