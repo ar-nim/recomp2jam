@@ -450,7 +450,30 @@ def render(
             f"| {control.code_text} | {control.name} | {control.state} | "
             f"{dispatch} | {handler_column(arm)} | {status} | {note} |"
         )
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n\n" + CAVEAT.strip("\n") + "\n"
+
+
+CAVEAT = """
+## What HANDLED does not mean, measured
+
+`HANDLED` is a **grep over production Rust** for the id, literally or through a
+named constant. It is a worksheet, not a verdict, and it errs in both
+directions:
+
+- **False UNHANDLED:** a family handled by range arithmetic has no per-id
+  branch. The biggest "unhandled" family here, `IDC_BUTTON_DSMUSIC_SERACH_INDEX`
+  (41 ids), is one of these: `crates/o2jam-file/src/tables/mid.rs` maps the
+  block by `code - 0x27200058`, so 41 ids read as UNHANDLED while the code does
+  cover the range.
+- **False HANDLED:** naming a constant in code does not prove the branch runs
+  on the live path; only a Guard that names the caller chain does that
+  (`docs/live-path-reachability.md`).
+
+So the UNHANDLED count is an **upper bound**, and the HANDLED count an
+optimistic one. Use a row's `handler` VA and read that arm before porting it.
+The count that matters stays the ledger: a behaviour is pinned only when the
+EXE read, the port and the Guard agree.
+"""
 
 
 def main() -> None:
