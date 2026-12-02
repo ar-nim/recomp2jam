@@ -2,11 +2,14 @@
 //!
 //! The 7.55 control lists declare `IMAGE`, `TEXT`, `BACK`, and
 //! `DIALOG` ids. For each block the client can stage, every declared
-//! id must carry a control code in a `ScenePlacement`, or be listed as
-//! OPEN with a reason in that scene's coverage file under
-//! `docs/parity/coverage/`. Unknown ids fail the test; so does a
-//! stale ledger row. Archives absent: the test prints its SKIP line
-//! and returns. Never embeds asset bytes.
+//! id must carry a control code on a placement with a positive rect,
+//! or be listed as OPEN with a reason in that scene's coverage file
+//! under `docs/parity/coverage/`. A staged code with a zero rect is
+//! not ink. Unknown ids fail the test; so does a stale ledger row.
+//! With `PAINT_CENSUS_PRINT_OPEN=1`, the test also prints the ledger
+//! tables that `scripts/gen-paint-census-open.py` writes to the docs.
+//! Archives absent: the test prints its SKIP line and returns.
+//! Never embeds asset bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -23,6 +26,16 @@ use o2jam_shell::staging::{
 
 /// Named in SKIP output and in every ledger assertion message.
 const TEST_NAME: &str = "paint_declared_ids_are_staged_or_documented_open";
+
+/// Set by the doc generator to ask for machine-readable ledger tables.
+const PRINT_MODE_ENV: &str = "PAINT_CENSUS_PRINT_OPEN";
+const TABLE_MARKER: &str = "PAINT_CENSUS_TABLE";
+const OPEN_MARKER: &str = "PAINT_CENSUS_OPEN";
+
+/// Reason for an id whose code is staged at an all-zero rect. The exe
+/// skips the rect getter without a bind flag (`FUN_0048a620`, file
+/// `0x8a620`); a placement at frame origin cannot ink.
+const Z_REASON: &str = "Z: declared with no geometry; the block stages a code and a zero rect";
 
 const INTERFACE_LIST: &str = "ControlList_Interface.txt";
 const PLAYING_LIST: &str = "ControlList_Playing.txt";
@@ -63,7 +76,15 @@ struct Counts {
 #[derive(Debug, Default)]
 struct CensusDoc {
     rows: BTreeMap<String, Counts>,
-    open: BTreeSet<(String, String)>,
+    open: BTreeMap<(String, String), String>,
+}
+
+/// One scene's derived ledger, ready to be printed in doc table shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SceneLedger {
+    doc: &'static str,
+    census_row: String,
+    open_rows: Vec<String>,
 }
 
 fn coverage_doc(state: State) -> &'static str {
@@ -180,29 +201,51 @@ fn declared_ids(list: &ControlList, block: &str) -> DeclaredIds {
         .collect()
 }
 
-/// Codes of the placements the production stage call returns. The
-/// same code appears on `SET` clones, so a member's declaration is
-/// covered even when the clone carries its parent's id.
-fn staged_codes(
-    scene: &Scene,
-    interface: &[u8],
-    playing: &[u8],
-    ctx: StageContext,
-) -> BTreeSet<u32> {
+/// Codes a production stage call carries, split by whether any placement
+/// with that code has a rect that can ink. The exe zeroes a control's rect
+/// when its block has no bind flag (`FUN_0048a620`, file `0x8a620`), so
+/// code membership alone never proves coverage.
+#[derive(Debug, Default)]
+struct StagedCodes {
+    inking: BTreeSet<u32>,
+    staged: BTreeSet<u32>,
+}
+
+impl StagedCodes {
+    fn record(&mut self, code: u32, can_ink: bool) {
+        self.staged.insert(code);
+        if can_ink {
+            self.inking.insert(code);
+        }
+    }
+
+    fn inks(&self, code: u32) -> bool {
+        self.inking.contains(&code)
+    }
+
+    /// A code was staged only with an empty rect, at frame origin alone.
+    fn is_geometryless(&self, code: u32) -> bool {
+        self.staged.contains(&code) && !self.inks(code)
+    }
+}
+
+/// The placements the production stage call returns. `SET` clones repeat
+/// a code, so one inking placement covers the member's declaration.
+fn staged_codes(scene: &Scene, interface: &[u8], playing: &[u8], ctx: StageContext) -> StagedCodes {
     let archive = if scene.playing { playing } else { interface };
     let report = match scene.target {
         Some(StageTarget::State(state)) => stage_state(archive, state, ctx),
         Some(StageTarget::Dialog(dialog)) => stage_dialog(interface, dialog, ctx),
         Some(StageTarget::Messenger(sheet)) => stage_messenger_sheet(interface, sheet, ctx),
         Some(StageTarget::ShoppingBagAdd) => stage_shopping_bag_add_sheet(interface, ctx),
-        None => return BTreeSet::new(),
+        None => return StagedCodes::default(),
     };
-    report
-        .art
-        .into_iter()
-        .flat_map(|art| art.placements)
-        .map(|placed| placed.code)
-        .collect()
+    let mut codes = StagedCodes::default();
+    for placed in report.art.into_iter().flat_map(|art| art.placements) {
+        let can_ink = placed.rect.w > 0 && placed.rect.h > 0;
+        codes.record(placed.code, can_ink);
+    }
+    codes
 }
 
 /// Strip the backticks around a markdown table cell.
@@ -278,7 +321,9 @@ fn read_census_doc(path: &Path) -> CensusDoc {
                     path.display()
                 );
                 assert!(
-                    doc.open.insert((block, id.clone())),
+                    doc.open
+                        .insert((block, id.clone()), (*reason).to_owned())
+                        .is_none(),
                     "{TEST_NAME}: {}: duplicate OPEN id {id}",
                     path.display()
                 );
@@ -306,8 +351,52 @@ fn docs_dir() -> std::path::PathBuf {
         .join("docs/parity/coverage")
 }
 
+/// Format one row of a scene's census table.
+fn census_row(scene: &Scene, counts: Counts) -> String {
+    format!(
+        "| `{}` | {} | {} | {} |",
+        scene.block, counts.declared, counts.resolved, counts.open
+    )
+}
+
+/// Format one row of a scene's OPEN table.
+fn open_row(id: &str, block: &str, reason: &str) -> String {
+    format!("| `{id}` | `{block}` | {reason} |")
+}
+
+/// Print the derived tables in the exact shape the coverage docs use.
+/// Grouping by doc makes one run rewrite every scene file together.
+fn print_ledgers(ledgers: &[SceneLedger]) {
+    let mut by_doc: BTreeMap<&'static str, Vec<&SceneLedger>> = BTreeMap::new();
+    for ledger in ledgers {
+        by_doc.entry(ledger.doc).or_default().push(ledger);
+    }
+    for (doc, scenes) in by_doc {
+        println!("{TABLE_MARKER} {doc}");
+        println!("| block | declared | resolved | OPEN |");
+        println!("|---|---|---:|---:|");
+        for scene in &scenes {
+            println!("{}", scene.census_row);
+        }
+        let open_rows: Vec<&String> = scenes
+            .iter()
+            .flat_map(|scene| scene.open_rows.iter())
+            .collect();
+        if !open_rows.is_empty() {
+            println!("{OPEN_MARKER} {doc}");
+            println!("| id | block | reason |");
+            println!("|---|---|---|");
+            for row in open_rows {
+                println!("{row}");
+            }
+        }
+        println!();
+    }
+}
+
 /// One assertion per declared id, plus a ledger-count check. The
-/// first unknown id is named in the failure message.
+/// first unknown id is named in the failure message. The returned
+/// ledger is only used by the doc generator's print mode.
 fn assert_scene(
     scene: &Scene,
     interface: &[u8],
@@ -315,7 +404,8 @@ fn assert_scene(
     interface_list: &ControlList,
     playing_list: &ControlList,
     docs: &Path,
-) {
+    generating: bool,
+) -> SceneLedger {
     let list = if scene.playing {
         playing_list
     } else {
@@ -324,32 +414,45 @@ fn assert_scene(
     let declared = declared_ids(list, &scene.block);
     let staged = staged_codes(scene, interface, playing, StageContext::default());
     let doc = read_census_doc(&docs.join(scene.doc));
-    let row = doc.rows.get(&scene.block).unwrap_or_else(|| {
-        panic!(
-            "{TEST_NAME}: {} has no census row for {}",
-            scene.doc, scene.block
-        )
-    });
+    let empty = Counts::default();
+    let row = doc.rows.get(&scene.block).unwrap_or(&empty);
+    assert!(
+        generating || doc.rows.contains_key(&scene.block),
+        "{TEST_NAME}: {} has no census row for {}",
+        scene.doc,
+        scene.block
+    );
 
     let mut first_open = None;
+    let mut open_rows = Vec::new();
     for (id, code) in &declared {
-        if staged.contains(code) {
+        if staged.inks(*code) {
             continue;
         }
-        assert!(
-            doc.open.contains(&(scene.block.clone(), id.clone())),
-            "{TEST_NAME}: UNKNOWN paint id {id} (code 0x{code:08X}) in block {}; add an OPEN row with a reason to {}",
-            scene.block,
-            scene.doc
-        );
+        let key = (scene.block.clone(), id.clone());
+        let reason = doc.open.get(&key).cloned().unwrap_or_else(|| {
+            assert!(
+                staged.is_geometryless(*code),
+                "{TEST_NAME}: UNKNOWN paint id {id} (code 0x{code:08X}) in block {}; add an OPEN row with a reason to {}",
+                scene.block,
+                scene.doc
+            );
+            assert!(
+                generating,
+                "{TEST_NAME}: missing OPEN row for {id} in {} (use the generator)",
+                scene.block
+            );
+            Z_REASON.to_owned()
+        });
+        open_rows.push(open_row(id, &scene.block, &reason));
         if first_open.is_none() {
             first_open = Some(id.clone());
         }
     }
-    for (block, id) in &doc.open {
+    for (block, id) in doc.open.keys() {
         if block == &scene.block {
             assert!(
-                declared.contains_key(id),
+                generating || declared.contains_key(id),
                 "{TEST_NAME}: stale OPEN row {id} in {}: not declared by {}",
                 scene.doc,
                 scene.block
@@ -357,20 +460,18 @@ fn assert_scene(
         }
     }
 
-    let resolved = declared
-        .values()
-        .filter(|code| staged.contains(code))
-        .count();
+    let resolved = declared.values().filter(|code| staged.inks(**code)).count();
     let open = declared.len() - resolved;
     let actual = Counts {
         declared: declared.len(),
         resolved,
         open,
     };
-    assert_eq!(
-        *row, actual,
+    assert!(
+        generating || *row == actual,
         "{TEST_NAME}: {} row for {} disagrees with the archive",
-        scene.doc, scene.block
+        scene.doc,
+        scene.block
     );
     println!(
         "{} [{}] declared={} resolved={} OPEN={} first_open={}",
@@ -381,6 +482,29 @@ fn assert_scene(
         actual.open,
         first_open.unwrap_or_else(|| "-".to_owned())
     );
+    SceneLedger {
+        doc: scene.doc,
+        census_row: census_row(scene, actual),
+        open_rows,
+    }
+}
+
+/// A code only counts as ink when some placement carries a real rect.
+/// Synthetic: no archive needed, and mutation of the rect test goes red.
+#[test]
+fn staged_code_with_a_zero_rect_is_not_inking() {
+    let mut codes = StagedCodes::default();
+    codes.record(0x1210_0001, false);
+    assert!(!codes.inks(0x1210_0001));
+    assert!(codes.is_geometryless(0x1210_0001));
+
+    codes.record(0x1210_0002, true);
+    assert!(codes.inks(0x1210_0002));
+    assert!(!codes.is_geometryless(0x1210_0002));
+
+    codes.record(0x1210_0001, true);
+    assert!(codes.inks(0x1210_0001));
+    assert!(!codes.is_geometryless(0x1210_0001));
 }
 
 #[test]
@@ -399,14 +523,20 @@ fn paint_declared_ids_are_staged_or_documented_open() {
     let playing_list = control_list(playing, PLAYING_LIST);
     let docs = docs_dir();
 
+    let generating = std::env::var_os(PRINT_MODE_ENV).is_some_and(|value| !value.is_empty());
+    let mut ledgers = Vec::new();
     for scene in all_scenes(&interface_list, &playing_list) {
-        assert_scene(
+        ledgers.push(assert_scene(
             &scene,
             interface,
             playing,
             &interface_list,
             &playing_list,
             &docs,
-        );
+            generating,
+        ));
+    }
+    if generating {
+        print_ledgers(&ledgers);
     }
 }
