@@ -24048,7 +24048,6 @@ mod game_tests {
     }
 
     #[test]
-    #[test]
     fn planet_promo_left_pager_wraps_from_first_to_last_frame() {
         // LEFT arrow pager (VA `0x48e0eb`): one frame back, wrapping
         // frame 1 to the last staged frame.
@@ -24099,6 +24098,7 @@ mod game_tests {
         );
     }
 
+    #[test]
     fn promo_stop_toggles_the_rotation_flag() {
         // PLAYSTOP arm (VA `0x48e190`): toggles the rotation flag
         // `0 <-> 1` with no immediate repaint.
