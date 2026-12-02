@@ -54,6 +54,8 @@ pub enum WhisperAction {
         event: SheetEvent,
         /// Word offset read from the control.
         word_offset: u32,
+        /// Global receiving the saved word.
+        word_global: u32,
     },
 }
 
@@ -71,6 +73,7 @@ pub fn action_for(code: u32, form: &WhisperForm) -> Option<WhisperAction> {
         CANCEL_CODE => Some(WhisperAction::Cancel {
             event: CLOSE_EVENT,
             word_offset: CANCEL_WORD_OFFSET,
+            word_global: CANCEL_WORD_GLOBAL,
         }),
         _ => None,
     }
@@ -136,8 +139,8 @@ mod tests {
             Some(WhisperAction::Cancel {
                 event: SheetEvent::new(100, 0),
                 word_offset: 0x18c,
+                word_global: 0x0077_95f4,
             })
         );
-        assert_eq!(CANCEL_WORD_GLOBAL, 0x0077_95f4);
     }
 }

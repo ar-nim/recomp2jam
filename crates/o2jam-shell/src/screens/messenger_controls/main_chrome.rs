@@ -40,8 +40,6 @@ pub const CLOSE_EVENT: SheetEvent = SheetEvent::new(100, 0);
 pub const NOTE_SEND_EVENT: SheetEvent = SheetEvent::new(0x18, 4);
 /// Friend-add event 22/subtype 0. Exe file `0x61500`, ev `ev_77ce5ea5…`.
 pub const FRIEND_ADD_EVENT: SheetEvent = SheetEvent::new(0x16, 0);
-/// The exe counts friends by `(end - start) / 0x6a88`; same batch.
-pub const FRIEND_RECORD_STRIDE: u32 = 0x6a88;
 /// Chat strip shows four tabs. Exe file `0x61500`, ev `ev_77ce5ea5…`.
 pub const CHAT_TAB_COUNT: u32 = 4;
 
@@ -265,7 +263,6 @@ mod tests {
             action_for(CHAT_CLOSE_CODE, state),
             Some(MainChromeAction::OpenChat { friend_index: 3 })
         );
-        assert_eq!(FRIEND_RECORD_STRIDE, 0x6a88);
     }
 
     // tier 0 seam: no live sheet mount; tab arms clear the panel word

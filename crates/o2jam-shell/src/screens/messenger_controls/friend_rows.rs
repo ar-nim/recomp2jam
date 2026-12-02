@@ -26,10 +26,6 @@ pub const NAME_RECT_BASE: u32 = 0x118;
 pub const CHAT_FACE_RECT_BASE: u32 = 0x300;
 /// Action rect array on both strips. File `0x62670`, ev `ev_fc93d592…`.
 pub const ACTION_RECT_BASE: u32 = 0x460;
-/// Roster nickname records are 60 bytes. File `0x60730`, ev `ev_fc93d592…`.
-pub const NICKNAME_STRIDE: u32 = 0x3c;
-/// Friend records are `0x6a88` bytes. File `0x60730`, ev `ev_fc93d592…`.
-pub const FRIEND_RECORD_STRIDE: u32 = 0x6a88;
 /// Check flag byte inside one row control. File `0x60f50`, ev `ev_fc93d592…`.
 pub const CHECK_FLAG_OFFSET: u32 = 0x104;
 /// Text/event pair emitted by the action rect. File `0x62670`, ev `ev_fc93d592…`.
@@ -77,6 +73,8 @@ pub enum FriendRowAction {
     ToggleCheck {
         /// Row index in `0..11`.
         row: u32,
+        /// Byte offset toggled inside the row control.
+        flag_offset: u32,
     },
     /// Mark one row and clear the check byte on the other ten.
     MarkOnlyThisRow {
@@ -126,7 +124,10 @@ pub fn action_for(code: u32, hit: FriendHit, state: FriendRowState) -> Option<Fr
                 })
             }
         }
-        FriendHit::Name => Some(FriendRowAction::ToggleCheck { row }),
+        FriendHit::Name => Some(FriendRowAction::ToggleCheck {
+            row,
+            flag_offset: CHECK_FLAG_OFFSET,
+        }),
         FriendHit::RowAction => Some(FriendRowAction::MarkOnlyThisRow {
             row,
             event: SheetEvent::new(ROW_TEXT_EVENT, 0),
@@ -201,8 +202,6 @@ mod tests {
                 tab: 2,
             })
         );
-        assert_eq!(NICKNAME_STRIDE, 0x3c);
-        assert_eq!(FRIEND_RECORD_STRIDE, 0x6a88);
     }
 
     // tier 0 seam: no live sheet mount; later roster friends set page=index-3
@@ -230,9 +229,11 @@ mod tests {
     fn name_hit_toggles_that_rows_check_byte() {
         assert_eq!(
             action_for(FIRST_CODE + 4, FriendHit::Name, FriendRowState::default()),
-            Some(FriendRowAction::ToggleCheck { row: 4 })
+            Some(FriendRowAction::ToggleCheck {
+                row: 4,
+                flag_offset: 0x104,
+            })
         );
-        assert_eq!(CHECK_FLAG_OFFSET, 0x104);
     }
 
     // tier 0 seam: no live sheet mount; the action rect emits event 25

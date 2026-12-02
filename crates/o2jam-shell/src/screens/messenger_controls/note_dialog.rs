@@ -49,13 +49,20 @@ pub enum NoteDialogAction {
     /// Close the sheet through event 100.
     Close,
     /// Ask the parent to focus the search edit.
-    FocusSearch,
+    FocusSearch {
+        /// Parent focus event.
+        event: SheetEvent,
+    },
     /// Copy the stored note into the reply draft and refresh.
     Reply {
         /// Byte count copied by the exe.
         body_bytes: u32,
         /// Reply flag set after the copy.
         reply_mode: bool,
+        /// Source byte offset in the stored note.
+        source_offset: u32,
+        /// Destination byte offset in the reply draft.
+        destination_offset: u32,
     },
     /// Post the save event, then close or show the storage notice.
     Save {
@@ -73,10 +80,14 @@ pub enum NoteDialogAction {
 pub fn action_for(code: u32, state: NoteDialogState) -> Option<NoteDialogAction> {
     match code {
         CLOSE_CODE | CANCEL_CODE => Some(NoteDialogAction::Close),
-        SEARCH_CODE => Some(NoteDialogAction::FocusSearch),
+        SEARCH_CODE => Some(NoteDialogAction::FocusSearch {
+            event: SEARCH_EVENT,
+        }),
         REPLY_CODE => Some(NoteDialogAction::Reply {
             body_bytes: REPLY_BODY_BYTES,
             reply_mode: true,
+            source_offset: REPLY_SOURCE_OFFSET,
+            destination_offset: REPLY_DESTINATION_OFFSET,
         }),
         SAVE_CODE => Some(NoteDialogAction::Save {
             event: SAVE_EVENT,
@@ -107,7 +118,9 @@ mod tests {
         assert_eq!(CLOSE_EVENT, SheetEvent::new(100, 0));
         assert_eq!(
             action_for(SEARCH_CODE, NoteDialogState::default()),
-            Some(NoteDialogAction::FocusSearch)
+            Some(NoteDialogAction::FocusSearch {
+                event: SheetEvent::new(9, 0),
+            })
         );
         assert_eq!(SEARCH_EVENT, SheetEvent::new(9, 0));
     }
@@ -121,10 +134,10 @@ mod tests {
             Some(NoteDialogAction::Reply {
                 body_bytes: 0x34,
                 reply_mode: true,
+                source_offset: 0x209,
+                destination_offset: 0x191,
             })
         );
-        assert_eq!(REPLY_SOURCE_OFFSET, 0x209);
-        assert_eq!(REPLY_DESTINATION_OFFSET, 0x191);
     }
 
     // tier 0 seam: no live sheet mount; a new note posts event 57 then 100.

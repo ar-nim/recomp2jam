@@ -32,8 +32,6 @@ pub const TEXT_EVENT: u32 = 0x18;
 pub const NAME_SUBTYPE: u32 = 4;
 /// Subtype from the third array. File `0x61500`, ev `ev_53972dba…`.
 pub const DATE_SUBTYPE: u32 = 6;
-/// Row control's text data word. File `0x61500`, ev `ev_53972dba…`.
-pub const ROW_TEXT_WORD: u32 = 0x9c;
 
 /// Which of the note row's three hit rectangles received the press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,7 +173,6 @@ mod tests {
                 event: SheetEvent::new(0x18, 6),
             })
         );
-        assert_eq!(ROW_TEXT_WORD, 0x9c);
     }
 
     // tier 0 seam: no live sheet mount; the loop is gated by byte +0x144.
