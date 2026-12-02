@@ -737,7 +737,7 @@ directions:
   on the live path; only a Guard that names the caller chain does that
   (`docs/live-path-reachability.md`).
 
-So the 213 UNHANDLED figure is an **upper bound**, and the 207 HANDLED figure an
+So the UNHANDLED count is an **upper bound**, and the HANDLED count an
 optimistic one. Use a row's `handler` VA and read that arm before porting it.
 The count that matters stays the ledger: a behaviour is pinned only when the
 EXE read, the port and the Guard agree.
