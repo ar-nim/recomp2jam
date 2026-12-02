@@ -15,3 +15,11 @@ Method: `docs/parity-method.md`.
 | Grade numerator (per-judgement score: Cool `200+10X`, Good `100+5X`, Bad +4, Miss −10 floored) | `file 0x170510` → `FUN_00570510` | game `+0x3980`, sub `+0x2160` | `pinned` | `ev_615e034c…` |
 | Button rects and codes (BACK/RETRY) | `crates/o2jam-shell/src/screens/paint/result.rs` | `RESULT_BACK_RECT`, `RESULT_RETRY_RECT`, `RESULT_BACK_CODE`, `RESULT_RETRY_CODE` | `pinned` | shell constant |
 | per-member result tallies: two counters per difficulty slot, stride `0x20`, keyed by the seat's difficulty byte | `file 0xc49a0` → `FUN_004c49a0` | writes `+0x10d3c + (byte@+0x9d + seat*0x2190 - 1)*0x20` and `+0x10d50 + …`; per-seat blocks stride `0x2190` | `found` | `ev_f60dd09f3655ee25580443664fb3ad8dec9f99a005a965f7a4f256ffe6bea540` |
+
+## Paint-id census
+
+Guard: `paint_declared_ids_are_staged_or_documented_open` in `crates/o2jam-shell/tests/paint_id_census.rs`. A declared paint id resolves when its control code appears in a placement from the production stage call; otherwise it needs an OPEN row below with a reason and a next evidence step.
+
+| block | declared | resolved | OPEN |
+|---|---|---:|---:|
+| `STATE_RESULT` | 5 | 5 | 0 |
