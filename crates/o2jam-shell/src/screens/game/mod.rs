@@ -4049,6 +4049,10 @@ impl ScreenGame {
     pub fn create_room_form(&self) -> &CreateRoomForm {
         &self.create_room_form
     }
+
+    pub fn create_room_form_mut(&mut self) -> &mut CreateRoomForm {
+        &mut self.create_room_form
+    }
     /// `Password` form behind the open dialog.
     #[must_use]
     pub fn password_form(&self) -> &PasswordForm {
@@ -27835,6 +27839,8 @@ mod game_tests {
         // selected, so one char replaces it) → `click_room_dialog`
         // (Commit) → `CreateRoomForm::commit` → `take_create_room`.
         let mut game = game_with_open_create_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         game.push_room_dialog_char('x');
         game.click_room_dialog(20, 20);
         assert_eq!(game.room_dialog(), None);
@@ -28305,6 +28311,8 @@ mod game_tests {
         // (`RoomControlAction::Create`) → `open_create_room_dialog` →
         // `click_room_dialog` (Commit) → `CreateRoomForm::commit`.
         let mut game = game_with_open_create_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         let prefilled = game.create_room_form().title.clone();
         assert!(!prefilled.is_empty());
         game.click_room_dialog(20, 20);
@@ -28358,6 +28366,8 @@ mod game_tests {
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Room);
         game.open_create_room_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         game.push_room_dialog_char('x');
         assert_eq!(
             super::super::paint::dialog_origin(&placements),
@@ -28406,6 +28416,8 @@ mod game_tests {
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Room);
         game.open_create_room_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         assert_eq!(game.create_room_form().password, "");
         click_staged_dialog_button(&mut game, &placements, CREATE_ROOM_PASSWORD_CODE);
         for letter in "1234".chars() {
@@ -28422,6 +28434,8 @@ mod game_tests {
         assert_eq!(locked.password, "1234");
 
         game.open_create_room_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         assert_eq!(game.create_room_form().password, "");
         click_staged_dialog_button(
             &mut game,
@@ -36170,6 +36184,8 @@ mod game_tests {
             }],
             HashMap::new(),
         );
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         game.push_room_dialog_char('x');
         game.click_room_dialog(20, 20);
         assert_eq!(game.room_dialog(), None);

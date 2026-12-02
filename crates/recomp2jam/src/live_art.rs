@@ -902,6 +902,8 @@ mod live_art_tests {
         walk_to(&mut game, Screen::Room);
         let closed = painted_pixels(&mut game, 0);
         game.open_create_room_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         game.push_room_dialog_char('x');
         assert_ne!(
             painted_pixels(&mut game, 0),
@@ -930,6 +932,8 @@ mod live_art_tests {
         stage_live_scenes(&mut game);
         walk_to(&mut game, Screen::Room);
         game.open_create_room_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         game.push_room_dialog_char('x');
         let staged = stage_dialog(&archive, Dialog::CreateRoom, StageContext::default())
             .art

@@ -9191,6 +9191,8 @@ pub(super) mod session_tests {
             assert_quiet(&mut stream);
         });
         session.game_mut().open_create_room_dialog();
+        session.game_mut().create_room_form_mut().live_battle = Some(false);
+        session.game_mut().create_room_form_mut().seven_key = Some(false);
         session.game_mut().set_lobby_input(LobbyChat::Room, "hello");
         session.menu_key(MenuKey::Confirm, true);
         server.join().unwrap();
@@ -15643,6 +15645,8 @@ pub(super) mod session_tests {
             .game_mut()
             .load_create_room_scene(placements, HashMap::new());
         session.game_mut().open_create_room_dialog();
+        session.game_mut().create_room_form_mut().live_battle = Some(false);
+        session.game_mut().create_room_form_mut().seven_key = Some(false);
         session.game_mut().push_room_dialog_char('x');
         session.game_mut().click_room_dialog(20, 20);
         assert!(session.game_mut().room_dialog().is_none());
@@ -15743,6 +15747,8 @@ pub(super) mod session_tests {
             .game_mut()
             .load_create_room_scene(placements, HashMap::new());
         session.game_mut().open_create_room_dialog();
+        session.game_mut().create_room_form_mut().live_battle = Some(false);
+        session.game_mut().create_room_form_mut().seven_key = Some(false);
         for letter in "ECHOTEST".chars() {
             session.game_mut().push_room_dialog_char(letter);
         }
@@ -15803,6 +15809,8 @@ pub(super) mod session_tests {
             HashMap::new(),
         );
         session.game_mut().open_create_room_dialog();
+        session.game_mut().create_room_form_mut().live_battle = Some(false);
+        session.game_mut().create_room_form_mut().seven_key = Some(false);
         session.game_mut().delete_room_dialog_char();
         assert_eq!(session.game_mut().create_room_form().title, "");
         session.game_mut().click_room_dialog(20, 20);
@@ -15908,6 +15916,8 @@ pub(super) mod session_tests {
             .game_mut()
             .load_create_room_scene(staged, HashMap::new());
         session.game_mut().open_create_room_dialog();
+        session.game_mut().create_room_form_mut().live_battle = Some(false);
+        session.game_mut().create_room_form_mut().seven_key = Some(false);
         session.game_mut().click_room_dialog(50, 20);
         for letter in "EMPTYPS".chars() {
             session.game_mut().push_room_dialog_char(letter);
@@ -16024,6 +16034,8 @@ pub(super) mod session_tests {
             .game_mut()
             .load_create_room_scene(placements, std::collections::HashMap::new());
         session.game_mut().open_create_room_dialog();
+        session.game_mut().create_room_form_mut().live_battle = Some(false);
+        session.game_mut().create_room_form_mut().seven_key = Some(false);
         session.game_mut().push_room_dialog_char('x');
         session.game_mut().click_room_dialog(20, 20);
         assert!(session.game_mut().room_dialog().is_none());
@@ -16640,6 +16652,8 @@ pub(super) mod session_tests {
         game.menu_key(MenuKey::Confirm, true);
         crate::stage_channel_list_after_relay_gate(&mut game, vec![], true);
         game.open_create_room_dialog();
+        game.create_room_form_mut().live_battle = Some(false);
+        game.create_room_form_mut().seven_key = Some(false);
         let now = Instant::now();
         assert!(game.track_room_user_list_send_at(
             now.checked_sub(Duration::from_secs(21))
@@ -17115,6 +17129,8 @@ pub(super) mod session_tests {
         // to this same dialog entry; the scripted leg mounts it directly
         // so the peer's wire pair is the only stimulus under test.
         master.game_mut().open_create_room_dialog();
+        master.game_mut().create_room_form_mut().live_battle = Some(false);
+        master.game_mut().create_room_form_mut().seven_key = Some(false);
         assert_eq!(
             master.game.room_dialog(),
             Some(RoomDialog::CreateRoom),
@@ -17274,6 +17290,8 @@ pub(super) mod session_tests {
                 false,
             );
             session.game.open_create_room_dialog();
+            session.game.create_room_form_mut().live_battle = Some(false);
+            session.game.create_room_form_mut().seven_key = Some(false);
         });
         written.recv().unwrap();
         assert_eq!(actor.game.room_dialog(), Some(RoomDialog::CreateRoom));

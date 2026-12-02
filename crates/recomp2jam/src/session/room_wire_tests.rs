@@ -150,6 +150,8 @@ fn create_2006_success_lands_in_waiting_with_fresh_empty_seats() {
         HashMap::new(),
     );
     session.game_mut().open_create_room_dialog();
+    session.game_mut().create_room_form_mut().live_battle = Some(false);
+    session.game_mut().create_room_form_mut().seven_key = Some(false);
     for character in "FreshRoom".chars() {
         session.game_mut().push_room_dialog_char(character);
     }
