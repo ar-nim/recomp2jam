@@ -144,16 +144,9 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x52200018 | IDC_BUTTON_LANKING_RPAGE_RIGHT | lanking | UNKNOWN | DEAD | display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea… |
 | 0x52200033 | IDC_BUTTON_LANKING_REFRESH | lanking | UNKNOWN | DEAD | display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea… |
 | 0x52300013 | IDC_EDIT_LANKING_SEARCH | lanking | UNKNOWN | DEAD | display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea… |
-| 0x29200004 | IDC_BUTTON_WHISPER_OK | messenger | UNHANDLED | UNPORTED | file 0x57970 arm: validates the typed nickname and sends or cancels a whisper |
-| 0x29200005 | IDC_BUTTON_WHISPER_CANCEL | messenger | UNHANDLED | UNPORTED | file 0x57970 arm: validates the typed nickname and sends or cancels a whisper |
 | 0x29300003 | IDC_EDIT_WHISPER | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
-| 0x2B200002 | IDC_BUTTON_EMOTION_CLOSE | messenger | UNHANDLED | UNPORTED | file 0x459e60 arm: closes the emotion sheet or turns its page |
-| 0x2B200003 | IDC_BUTTON_EMOTION_LEFT | messenger | UNHANDLED | UNPORTED | file 0x459e60 arm: closes the emotion sheet or turns its page |
-| 0x2B200004 | IDC_BUTTON_EMOTION_RIGHT | messenger | UNHANDLED | UNPORTED | file 0x459e60 arm: closes the emotion sheet or turns its page |
-| 0x2E200004 | IDC_BUTTON_SEARCHNICKNAME | messenger | UNHANDLED | UNPORTED | file 0x5bd50 arm: validates a nickname and forwards it to the change request |
 | 0x86021041 | IDC_SCROLL_MESSENGER_MAIN_FRIEND | messenger | UNKNOWN | ELSEWHERE | file 0x462840 arm: friend-list scroll notify steps the friend viewport |
 | 0x86022046 | IDC_SCROLL_MESSENGER_MAIN_CHAT | messenger | UNKNOWN | ELSEWHERE | file 0x4628d0 arm: chat-list scroll notify steps the chat viewport |
-| 0x86041003 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND1 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
 | 0x86041004 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND2 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
 | 0x86041005 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND3 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
 | 0x86041006 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND4 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
@@ -163,22 +156,12 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x8604100A | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND8 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
 | 0x8604100B | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND9 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
 | 0x8604100C | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND10 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x8604100D | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND11 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86042012 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND1 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86042013 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND2 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86042014 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND3 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86042015 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND4 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86042016 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND5 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86042017 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND6 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86042018 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND7 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86042019 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND8 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86200002 | IDC_BUTTON_MESSENGER_MAIN_CLOSE | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: closes the messenger main sheet and stores its last tab |
-| 0x86200021 | IDC_BUTTON_MESSENGER_MAIN_NOTEPAGELEFT | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x463a00 arm: turns the note page and reloads its rows |
-| 0x86200022 | IDC_BUTTON_MESSENGER_MAIN_NOTEPAGERIGHT | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x463a00 arm: turns the note page and reloads its rows |
-| 0x86200024 | IDC_BUTTON_MESSENGER_MAIN_NOTESEND | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x478c90 arm: validates the note draft and posts one note |
-| 0x86200034 | IDC_BUTTON_MESSENGER_MAIN_CHAT_TAPUP | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x4337c0 arm: steps the chat-tab strip up or down |
-| 0x86200035 | IDC_BUTTON_MESSENGER_MAIN_CHAT_TAPDOWN | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x4337c0 arm: steps the chat-tab strip up or down |
-| 0x86200038 | IDC_BUTTON_MESSENGER_MAIN_FRIEND_ADD | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x478c90 arm: opens the friend-add sheet |
 | 0x86200039 | IDC_BUTTON_MESSENGER_MAIN_GROUP_ADD | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x86200042 | IDC_BUTTON_MESSENGER_MAIN_SCROLLUP | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
 | 0x86200043 | IDC_BUTTON_MESSENGER_MAIN_SCROLLDOWN | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
@@ -188,9 +171,6 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x86200048 | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLDOWN | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
 | 0x86200049 | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLBAR | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
 | 0x8620004A | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLRANGE | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
-| 0x8620004D | IDC_BUTTON_MESSENGER_MAIN_CHAT_CLOSE | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x468650 arm: opens a chat tab for the selected friend |
-| 0x86201025 | IDC_BUTTON_MESSENGER_MAIN_FRIENDLIST_TAP | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x4688a0 arm: switches the main panel to the friend list |
-| 0x86201026 | IDC_BUTTON_MESSENGER_MAIN_NOTE_TAP | messenger | UNHANDLED | UNPORTED | file 0x461500 -> 0x4688a0/0x471430 arm: switches or opens one of the main panel tabs |
 | 0x8620B027 | IDC_BUTTON_MESSENGER_MAIN_CHAT1_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
 | 0x8620B028 | IDC_BUTTON_MESSENGER_MAIN_CHAT2_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
 | 0x8620B029 | IDC_BUTTON_MESSENGER_MAIN_CHAT3_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
@@ -203,10 +183,6 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x87300004 | IDC_EDIT_MESSENGER_FRIENDADD_NICKNAME | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x88200002 | IDC_BUTTON_MESSENGER_QUESTION_OK | messenger | UNKNOWN | ELSEWHERE | file 0x46f680 arm: messenger question OK accepts |
 | 0x88200003 | IDC_BUTTON_MESSENGER_QUESTION_CANCEL | messenger | UNKNOWN | ELSEWHERE | file 0x46f680 arm: messenger question CANCEL refuses |
-| 0x89200002 | IDC_BUTTON_MESSENGER_NOTE_CLOSE | messenger | UNHANDLED | UNPORTED | file 0x471430 arm: closes the note sheet or posts/replies/saves a note |
-| 0x89200003 | IDC_BUTTON_MESSENGER_NOTE_SEARCH | messenger | UNHANDLED | UNPORTED | file 0x471430 -> 0x478c90 arm: focuses the note search edit |
-| 0x89200009 | IDC_BUTTON_MESSENGER_NOTE_REPLY | messenger | UNHANDLED | UNPORTED | file 0x471430 arm: closes the note sheet or posts/replies/saves a note |
-| 0x8920000A | IDC_BUTTON_MESSENGER_NOTE_SAVE | messenger | UNHANDLED | UNPORTED | file 0x471430 arm: closes the note sheet or posts/replies/saves a note |
 | 0x89300004 | IDC_EDIT_MESSENGER_NOTE_SERACH | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x89300005 | IDC_EDIT_MESSENGER_NOTE_MESSAGE | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x8B200002 | IDC_BUTTON_MESSENGER_INFORMATION_OK | messenger | UNKNOWN | ELSEWHERE | file 0x472940 arm: messenger information OK closes the sheet |
@@ -434,8 +410,8 @@ Counts per verdict:
 | DEAD | 122 |
 | RANGE | 143 |
 | ELSEWHERE | 19 |
-| UNPORTED | 89 |
-| PORTED | 39 |
+| UNPORTED | 65 |
+| PORTED | 63 |
 | **total** | **412** |
 
 Per scene:
@@ -447,7 +423,7 @@ Per scene:
 | event | 0 | 0 | 1 | 0 | 0 | 1 |
 | item-shop | 15 | 38 | 3 | 0 | 2 | 58 |
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
-| messenger | 15 | 0 | 8 | 43 | 0 | 66 |
+| messenger | 15 | 0 | 8 | 19 | 24 | 66 |
 | music-select | 2 | 60 | 1 | 17 | 20 | 100 |
 | music-shop | 4 | 8 | 0 | 5 | 3 | 20 |
 | myroom | 4 | 27 | 0 | 4 | 0 | 35 |
@@ -463,30 +439,26 @@ Per scene:
 
 ## Residual queue
 
-Only `UNPORTED` rows, 89 ids in 20 families. Order follows player traffic: planet/channel dialog first, then room, waiting, MyRoom, shops, options (empty), and Playing last. Sizes are ids per family; no ticket is cut for a verdict outside `UNPORTED`.
+Only `UNPORTED` rows, 65 ids in 16 families (24 messenger ids left this queue in #1206). Order follows player traffic: planet/channel dialog first, then room, waiting, MyRoom, shops, options (empty), and Playing last. Sizes are ids per family; no ticket is cut for a verdict outside `UNPORTED`.
 
 | order | family | ids | exe handler | suggested ticket | size |
 |---:|---|---|---|---|---:|
 | 1 | Channel info mode buttons | `0x8C201011`, `0x8C201012`, `0x8C201013`, `0x8C201014`, `0x8C201015` | FUN_00474630 / FUN_0058c6c0 (files 0x74630, 0x58c6c0) | Port the channel-info mode selector (HARD/NORMAL/EASY/FREE/DRUM) | 5 |
-| 2 | Messenger main chrome | `0x86200002`, `0x86200021`, `0x86200022`, `0x86200024`, `0x86200034`, `0x86200035`, `0x86200038`, `0x8620004D`, `0x86201025`, `0x86201026`, `0x8620B027`, `0x8620B028`, `0x8620B029`, `0x8620B02A` | FUN_00461500 plus 0x463a00/0x4684d0/0x468650/0x4688a0/0x471430 (files 0x61500 …) | Wire the messenger main sheet chrome (tabs, note page, send, friend add, close) | 14 |
-| 3 | Messenger friend rows | `0x86041003`, `0x86041004`, `0x86041005`, `0x86041006`, `0x86041007`, `0x86041008`, `0x86041009`, `0x8604100A`, `0x8604100B`, `0x8604100C`, `0x8604100D` | FUN_00460730 / FUN_00460f50 / FUN_00462670 (files 0x60730, 0x60f50, 0x62670) | Wire messenger friend-list row presses | 11 |
-| 4 | Messenger note rows | `0x86042012`, `0x86042013`, `0x86042014`, `0x86042015`, `0x86042016`, `0x86042017`, `0x86042018`, `0x86042019` | FUN_00461500 (file 0x61500) | Wire messenger note-list row presses | 8 |
-| 5 | Messenger note dialog | `0x89200002`, `0x89200003`, `0x89200009`, `0x8920000A` | FUN_00471430 (file 0x71430) | Wire note-dialog close, search focus, reply and save | 4 |
-| 6 | Messenger whisper sheet | `0x29200004`, `0x29200005` | FUN_00457970 (file 0x57970) | Wire whisper OK and CANCEL through the existing whisper codec | 2 |
-| 7 | Messenger emotion pager | `0x2B200002`, `0x2B200003`, `0x2B200004` | FUN_00459e60 (file 0x59e60) | Wire emotion-sheet close and page turn | 3 |
-| 8 | Messenger nickname lookup | `0x2E200004` | FUN_0045bd50 (file 0x5bd50) | Wire nickname-lookup validation and send | 1 |
-| 9 | Room identity dialogs | `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | FUN_00459750 / FUN_0045bd50 (files 0x59750, 0x5bd50) | Wire change-title and change-nickname sheet OK/CANCEL | 4 |
-| 10 | Room and Waiting chat scroll | `0x13021016`, `0x1602102A` | FUN_00490690 / FUN_004906f0 / FUN_004b9a10 / FUN_004b9a60 | Wire chat-viewport scroll notify on both chat parents | 2 |
-| 11 | Waiting seat rows | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029` | FUN_004b7c60 / FUN_004b8b90 (files 0xb7c60, 0xb8b90) | Wire waiting seat-row presses to ready/team actions | 5 |
-| 12 | MyRoom gift-view dialog | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | FUN_0045a430 (file 0x5a430) | Wire the gift-view dialog close, open and pager | 4 |
-| 13 | Question2 dialog | `0x23200002`, `0x23200003` | FUN_00434bd0 (file 0x34bd0) | Wire YES/NO on the two-button question dialog | 2 |
-| 14 | Music-select playlist sort | `0x2720003B`, `0x2720003C`, `0x2720003D`, `0x2720003E`, `0x2720003F`, `0x27200040`, `0x27200041` | FUN_0043e9b0 -> FUN_0044e4d0 (files 0x3e9b0, 0x4e4d0) | Wire playlist sort columns on the result sheet | 7 |
-| 15 | Music-select playlist bulk actions | `0x27200035`, `0x2720003A`, `0x27201038` | FUN_0043e9b0 -> 0x454d40/0x4337c0/0x44ac50 | Wire new-sort, remove-all and check-all on the playlist | 3 |
-| 16 | Music-select random mask | `0x2720004E`, `0x2720104F`, `0x27201050`, `0x27201051`, `0x27201052` | FUN_0043e9b0 -> FUN_004337c0 (files 0x3e9b0, 0x337c0) | Wire the random-panel difficulty mask buttons | 5 |
-| 17 | Music-select special search keys | `0x2720B082`, `0x2720B083` | FUN_0043e9b0 -> 0x4515a0/0x451c80 | Wire NEW and SPECIAL1 search keys | 2 |
-| 18 | Music-shop rank tier | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | FUN_004ca820 -> FUN_00513c60 (files 0xca820, 0x513c60) | Wire the GOLD/BLACK/BLUE/RED/SILVER rank-table selector | 5 |
-| 19 | Payment2 exit | `0x1E200004` | FUN_004f5150 (file 0x4f5150) | Wire the payment2 EXIT web-window close message | 1 |
-| 20 | Playing skill-info OK | `0x2D200002` | FUN_0045b280 (file 0x5b280) | Wire skill-info OK close and cue | 1 |
+| 2 | Messenger main chrome | `0x8620B027`, `0x8620B028`, `0x8620B029`, `0x8620B02A` | FUN_00461500 plus 0x463a00/0x4684d0/0x468650/0x4688a0/0x471430 (files 0x61500 …) | Wire the messenger main sheet chrome (tabs, note page, send, friend add, close) | 4 |
+| 3 | Messenger friend rows | `0x86041004`, `0x86041005`, `0x86041006`, `0x86041007`, `0x86041008`, `0x86041009`, `0x8604100A`, `0x8604100B`, `0x8604100C` | FUN_00460730 / FUN_00460f50 / FUN_00462670 (files 0x60730, 0x60f50, 0x62670) | Wire messenger friend-list row presses | 9 |
+| 4 | Messenger note rows | `0x86042013`, `0x86042014`, `0x86042015`, `0x86042016`, `0x86042017`, `0x86042018` | FUN_00461500 (file 0x61500) | Wire messenger note-list row presses | 6 |
+| 5 | Room identity dialogs | `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | FUN_00459750 / FUN_0045bd50 (files 0x59750, 0x5bd50) | Wire change-title and change-nickname sheet OK/CANCEL | 4 |
+| 6 | Room and Waiting chat scroll | `0x13021016`, `0x1602102A` | FUN_00490690 / FUN_004906f0 / FUN_004b9a10 / FUN_004b9a60 | Wire chat-viewport scroll notify on both chat parents | 2 |
+| 7 | Waiting seat rows | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029` | FUN_004b7c60 / FUN_004b8b90 (files 0xb7c60, 0xb8b90) | Wire waiting seat-row presses to ready/team actions | 5 |
+| 8 | MyRoom gift-view dialog | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | FUN_0045a430 (file 0x5a430) | Wire the gift-view dialog close, open and pager | 4 |
+| 9 | Question2 dialog | `0x23200002`, `0x23200003` | FUN_00434bd0 (file 0x34bd0) | Wire YES/NO on the two-button question dialog | 2 |
+| 10 | Music-select playlist sort | `0x2720003B`, `0x2720003C`, `0x2720003D`, `0x2720003E`, `0x2720003F`, `0x27200040`, `0x27200041` | FUN_0043e9b0 -> FUN_0044e4d0 (files 0x3e9b0, 0x4e4d0) | Wire playlist sort columns on the result sheet | 7 |
+| 11 | Music-select playlist bulk actions | `0x27200035`, `0x2720003A`, `0x27201038` | FUN_0043e9b0 -> 0x454d40/0x4337c0/0x44ac50 | Wire new-sort, remove-all and check-all on the playlist | 3 |
+| 12 | Music-select random mask | `0x2720004E`, `0x2720104F`, `0x27201050`, `0x27201051`, `0x27201052` | FUN_0043e9b0 -> FUN_004337c0 (files 0x3e9b0, 0x337c0) | Wire the random-panel difficulty mask buttons | 5 |
+| 13 | Music-select special search keys | `0x2720B082`, `0x2720B083` | FUN_0043e9b0 -> 0x4515a0/0x451c80 | Wire NEW and SPECIAL1 search keys | 2 |
+| 14 | Music-shop rank tier | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | FUN_004ca820 -> FUN_00513c60 (files 0xca820, 0x513c60) | Wire the GOLD/BLACK/BLUE/RED/SILVER rank-table selector | 5 |
+| 15 | Payment2 exit | `0x1E200004` | FUN_004f5150 (file 0x4f5150) | Wire the payment2 EXIT web-window close message | 1 |
+| 16 | Playing skill-info OK | `0x2D200002` | FUN_0045b280 (file 0x5b280) | Wire skill-info OK close and cue | 1 |
 
 ### DEAD means no player-reachable input, not "the control is absent"
 
@@ -497,3 +469,52 @@ its 18 interactive rows are **created** (the state-open gate builds them) with a
 zero rect, because the block's bare `BOUND` selects no rect list, and no arm reads
 the codes. If a later change gives that block geometry, these rows must be screened
 again - the verdict is about reachability, not existence.
+
+## Post-screen re-check (#1206)
+
+The 43 messenger `UNPORTED` rows were re-read with REA `batch_decompile` on
+7.55 SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
+and ported as static dispatch under `crates/o2jam-shell/src/screens/messenger_controls/`.
+Rows whose census status became `HANDLED` after this port left the
+screened table above; this section records the later result for all 43.
+Every family's static behaviour is pinned in `docs/interaction-census.md`,
+with a named Guard and the batch evidence id.
+
+| family | controls | exe arms re-read | batch evidence | static result |
+|---|---:|---|---|---|
+| main chrome | 14 | files `0x61500`, `0x463a00`, `0x4684d0`, `0x468650`, `0x4688a0`, `0x471430`, `0x478c90` | `ev_77ce5ea5b590915fb63abd28883e64d511d141ffbda129bc27bd95b81d01aa86` | PORTED (static) |
+| friend rows | 11 | files `0x60730`, `0x60f50`, `0x62670` | `ev_fc93d592ae4f862d79378a5ccdff078174760706f7f6da43692ea71c09fb9409` | PORTED (static) |
+| note rows | 8 | file `0x61500` | `ev_53972dba56ef0659711d2986a4f68352bbf250e17684718ac1bb8db2319b84b2` | PORTED (static) |
+| note dialog | 4 | file `0x71430` | `ev_53972dba56ef0659711d2986a4f68352bbf250e17684718ac1bb8db2319b84b2` | PORTED (static) |
+| whisper | 2 | files `0x57970`, `0x57bc0`, `0x517fb0` | `ev_96765d47730665aa3d6ea8b22cc4637a98ea3cfd299f06f8dcce1f4488bece98` | PORTED (static) |
+| emotion | 3 | files `0x59e60`, `0x59fb0` | `ev_2f5cc7b2749ef7e58db2681e14be11481b23ad9575a4bc30d859452ceefb5cd7` | PORTED (static) |
+| nickname lookup | 1 | files `0x5bd50`, `0x402930`, `0x402eb0` | `ev_b023b934233eb6aaf8d14f7a6210e845a6ac84b23a7bd37e593d44aceaaf431c` | PORTED (static) |
+
+### Re-screened unreachable arms
+
+- **All 43 rows, `OPEN-LIVE`:** our shell parks all six Messenger sheets at
+  boot (`stage_messenger_sheets` -> `ScreenGame::load_messenger_sheet`) but no
+  qualified 7.55 capture mounts a sheet, so no live input path reaches any of
+  these dispatch arms (ADR-0012, `docs/dialog-frame-states.md`, spec #315 M10).
+  The port is a tier-0 seam model with a pinned caller contract; seam-green
+  does not close a player-visible leg. Next evidence step: one qualified exe
+  frame naming the host and mounted sheet, then a live click/key leg for that
+  host. This is recorded, not silently skipped.
+- **Nickname all-spaces notice, `DEAD`:** file `0x5bd50` contains a
+  count-spaces check after the two word-list scans, but the same function
+  rejects byte `0x20` in its first forbidden-byte loop. A space-only name
+  therefore always takes the forbidden-character notice; the later branch
+  has no live input. Next evidence step: a path that bypasses the first
+  loop, or delete the dead branch from the spec. Guard:
+  `all_spaces_hit_the_forbidden_character_gate_not_the_dead_spaces_branch`.
+- **Friend rows outside the friend tab, `DEAD`:** file `0x60730` gates its
+  loop on object dword `+0x144 == 0`, and file `0x60f50` on `+0x510 == 0`.
+  The same codes reach other arms on the note tab; the port models the
+  gated branches only. Next evidence step: a frame that presses a friend
+  row while the note tab is active, if that state is reachable at all.
+- **Note rows outside the note tab, `DEAD`:** file `0x61500` gates the note
+  row loop on `+0x144 == 1`. Guard:
+  `note_rows_have_no_arm_outside_the_note_tab`.
+- **Emotion pager with zero pages, `DEAD`:** files `0x59e60`/`0x59fb0`
+  divide by the page count at `+0x180`; the port returns no arm at zero.
+  Guard: `emotion_pager_requires_at_least_one_page`.

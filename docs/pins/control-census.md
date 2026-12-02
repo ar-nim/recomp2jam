@@ -6,15 +6,15 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=207 UNHANDLED=213 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=231 UNHANDLED=189 UNKNOWN=199
 
 ## UNHANDLED by scene
 
 | scene | UNHANDLED |
 |---|---:|
 | music-select | 85 |
-| messenger | 39 |
 | item-shop | 32 |
+| messenger | 15 |
 | music-shop | 14 |
 | room | 9 |
 | channel | 8 |
@@ -265,16 +265,16 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x52200018 | IDC_BUTTON_LANKING_RPAGE_RIGHT | lanking | none | inline | UNKNOWN | no arm in exe; full-image search found no reference |
 | 0x52200033 | IDC_BUTTON_LANKING_REFRESH | lanking | none | inline | UNKNOWN | no arm in exe; full-image search found no reference |
 | 0x52300013 | IDC_EDIT_LANKING_SEARCH | lanking | none | inline | UNKNOWN | no arm in exe; full-image search found no reference |
-| 0x29200004 | IDC_BUTTON_WHISPER_OK | messenger | `FUN_00457970` (`0x057970`) | `FUN_00517fb0` (`0x00517fb0`) | UNHANDLED | arm read in exe |
-| 0x29200005 | IDC_BUTTON_WHISPER_CANCEL | messenger | `FUN_00457970` (`0x057970`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
+| 0x29200004 | IDC_BUTTON_WHISPER_OK | messenger | `FUN_00457970` (`0x057970`) | `FUN_00517fb0` (`0x00517fb0`) | HANDLED | arm read in exe |
+| 0x29200005 | IDC_BUTTON_WHISPER_CANCEL | messenger | `FUN_00457970` (`0x057970`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x29300003 | IDC_EDIT_WHISPER | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
-| 0x2B200002 | IDC_BUTTON_EMOTION_CLOSE | messenger | `FUN_00459e60` (`0x059e60`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
-| 0x2B200003 | IDC_BUTTON_EMOTION_LEFT | messenger | `FUN_00459e60` (`0x059e60`) | `FUN_00459fb0` (`0x00459fb0`) | UNHANDLED | arm read in exe |
-| 0x2B200004 | IDC_BUTTON_EMOTION_RIGHT | messenger | `FUN_00459e60` (`0x059e60`) | `FUN_00459fb0` (`0x00459fb0`) | UNHANDLED | arm read in exe |
-| 0x2E200004 | IDC_BUTTON_SEARCHNICKNAME | messenger | `FUN_0045bd50` (`0x05bd50`) | `FUN_00517fb0` (`0x00517fb0`) | UNHANDLED | arm read in exe |
+| 0x2B200002 | IDC_BUTTON_EMOTION_CLOSE | messenger | `FUN_00459e60` (`0x059e60`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
+| 0x2B200003 | IDC_BUTTON_EMOTION_LEFT | messenger | `FUN_00459e60` (`0x059e60`) | `FUN_00459fb0` (`0x00459fb0`) | HANDLED | arm read in exe |
+| 0x2B200004 | IDC_BUTTON_EMOTION_RIGHT | messenger | `FUN_00459e60` (`0x059e60`) | `FUN_00459fb0` (`0x00459fb0`) | HANDLED | arm read in exe |
+| 0x2E200004 | IDC_BUTTON_SEARCHNICKNAME | messenger | `FUN_0045bd50` (`0x05bd50`) | `FUN_00517fb0` (`0x00517fb0`) | HANDLED | arm read in exe |
 | 0x86021041 | IDC_SCROLL_MESSENGER_MAIN_FRIEND | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x86022046 | IDC_SCROLL_MESSENGER_MAIN_CHAT | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
-| 0x86041003 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND1 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
+| 0x86041003 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND1 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
 | 0x86041004 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND2 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86041005 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND3 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86041006 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND4 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
@@ -284,22 +284,22 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x8604100A | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND8 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x8604100B | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND9 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x8604100C | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND10 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x8604100D | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND11 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x86042012 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND1 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
+| 0x8604100D | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND11 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
+| 0x86042012 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND1 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
 | 0x86042013 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND2 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042014 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND3 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042015 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND4 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042016 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND5 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042017 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND6 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042018 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND7 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x86042019 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND8 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x86200002 | IDC_BUTTON_MESSENGER_MAIN_CLOSE | messenger | `FUN_00461500` (`0x061500`) | `FUN_00511c70` (`0x00511c70`) | UNHANDLED | arm read in exe |
-| 0x86200021 | IDC_BUTTON_MESSENGER_MAIN_NOTEPAGELEFT | messenger | `FUN_00461500` (`0x061500`) | `FUN_00463a00` (`0x00463a00`) | UNHANDLED | arm read in exe |
-| 0x86200022 | IDC_BUTTON_MESSENGER_MAIN_NOTEPAGERIGHT | messenger | `FUN_00461500` (`0x061500`) | `FUN_00463a00` (`0x00463a00`) | UNHANDLED | arm read in exe |
-| 0x86200024 | IDC_BUTTON_MESSENGER_MAIN_NOTESEND | messenger | `FUN_00461500` (`0x061500`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
-| 0x86200034 | IDC_BUTTON_MESSENGER_MAIN_CHAT_TAPUP | messenger | `FUN_00461500` (`0x061500`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
-| 0x86200035 | IDC_BUTTON_MESSENGER_MAIN_CHAT_TAPDOWN | messenger | `FUN_00461500` (`0x061500`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
-| 0x86200038 | IDC_BUTTON_MESSENGER_MAIN_FRIEND_ADD | messenger | `FUN_00461500` (`0x061500`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
+| 0x86042019 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND8 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
+| 0x86200002 | IDC_BUTTON_MESSENGER_MAIN_CLOSE | messenger | `FUN_00461500` (`0x061500`) | `FUN_00511c70` (`0x00511c70`) | HANDLED | arm read in exe |
+| 0x86200021 | IDC_BUTTON_MESSENGER_MAIN_NOTEPAGELEFT | messenger | `FUN_00461500` (`0x061500`) | `FUN_00463a00` (`0x00463a00`) | HANDLED | arm read in exe |
+| 0x86200022 | IDC_BUTTON_MESSENGER_MAIN_NOTEPAGERIGHT | messenger | `FUN_00461500` (`0x061500`) | `FUN_00463a00` (`0x00463a00`) | HANDLED | arm read in exe |
+| 0x86200024 | IDC_BUTTON_MESSENGER_MAIN_NOTESEND | messenger | `FUN_00461500` (`0x061500`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
+| 0x86200034 | IDC_BUTTON_MESSENGER_MAIN_CHAT_TAPUP | messenger | `FUN_00461500` (`0x061500`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
+| 0x86200035 | IDC_BUTTON_MESSENGER_MAIN_CHAT_TAPDOWN | messenger | `FUN_00461500` (`0x061500`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
+| 0x86200038 | IDC_BUTTON_MESSENGER_MAIN_FRIEND_ADD | messenger | `FUN_00461500` (`0x061500`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x86200039 | IDC_BUTTON_MESSENGER_MAIN_GROUP_ADD | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x86200042 | IDC_BUTTON_MESSENGER_MAIN_SCROLLUP | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x86200043 | IDC_BUTTON_MESSENGER_MAIN_SCROLLDOWN | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
@@ -309,9 +309,9 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x86200048 | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLDOWN | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x86200049 | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLBAR | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x8620004A | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLRANGE | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
-| 0x8620004D | IDC_BUTTON_MESSENGER_MAIN_CHAT_CLOSE | messenger | `FUN_00461500` (`0x061500`) | `FUN_005f1eca` (`0x005f1eca`) | UNHANDLED | arm read in exe |
-| 0x86201025 | IDC_BUTTON_MESSENGER_MAIN_FRIENDLIST_TAP | messenger | `FUN_00461500` (`0x061500`) | `FUN_004688a0` (`0x004688a0`) | UNHANDLED | arm read in exe |
-| 0x86201026 | IDC_BUTTON_MESSENGER_MAIN_NOTE_TAP | messenger | `FUN_00461500` (`0x061500`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
+| 0x8620004D | IDC_BUTTON_MESSENGER_MAIN_CHAT_CLOSE | messenger | `FUN_00461500` (`0x061500`) | `FUN_005f1eca` (`0x005f1eca`) | HANDLED | arm read in exe |
+| 0x86201025 | IDC_BUTTON_MESSENGER_MAIN_FRIENDLIST_TAP | messenger | `FUN_00461500` (`0x061500`) | `FUN_004688a0` (`0x004688a0`) | HANDLED | arm read in exe |
+| 0x86201026 | IDC_BUTTON_MESSENGER_MAIN_NOTE_TAP | messenger | `FUN_00461500` (`0x061500`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
 | 0x8620B027 | IDC_BUTTON_MESSENGER_MAIN_CHAT1_TAP | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x8620B028 | IDC_BUTTON_MESSENGER_MAIN_CHAT2_TAP | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x8620B029 | IDC_BUTTON_MESSENGER_MAIN_CHAT3_TAP | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
@@ -324,12 +324,12 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x87300004 | IDC_EDIT_MESSENGER_FRIENDADD_NICKNAME | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x88200002 | IDC_BUTTON_MESSENGER_QUESTION_OK | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x88200003 | IDC_BUTTON_MESSENGER_QUESTION_CANCEL | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
-| 0x89200002 | IDC_BUTTON_MESSENGER_NOTE_CLOSE | messenger | `FUN_00471430` (`0x071430`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
-| 0x89200003 | IDC_BUTTON_MESSENGER_NOTE_SEARCH | messenger | `FUN_00471430` (`0x071430`) | inline | UNHANDLED | arm read in exe |
+| 0x89200002 | IDC_BUTTON_MESSENGER_NOTE_CLOSE | messenger | `FUN_00471430` (`0x071430`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
+| 0x89200003 | IDC_BUTTON_MESSENGER_NOTE_SEARCH | messenger | `FUN_00471430` (`0x071430`) | inline | HANDLED | arm read in exe |
 | 0x89200007 | IDC_BUTTON_MESSENGER_NOTE_SEND | messenger | `FUN_00471430` (`0x071430`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
 | 0x89200008 | IDC_BUTTON_MESSENGER_NOTE_CANCEL | messenger | `FUN_00471430` (`0x071430`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
-| 0x89200009 | IDC_BUTTON_MESSENGER_NOTE_REPLY | messenger | `FUN_00471430` (`0x071430`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
-| 0x8920000A | IDC_BUTTON_MESSENGER_NOTE_SAVE | messenger | `FUN_00471430` (`0x071430`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
+| 0x89200009 | IDC_BUTTON_MESSENGER_NOTE_REPLY | messenger | `FUN_00471430` (`0x071430`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
+| 0x8920000A | IDC_BUTTON_MESSENGER_NOTE_SAVE | messenger | `FUN_00471430` (`0x071430`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x89300004 | IDC_EDIT_MESSENGER_NOTE_SERACH | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x89300005 | IDC_EDIT_MESSENGER_NOTE_MESSAGE | messenger | none | inline | UNKNOWN | no arm; searched `FUN_00461500` (file `0x061500`) |
 | 0x8A200002 | IDC_BUTTON_MESSENGER_POPUPMENU01 | messenger | `FUN_00473280` (`0x073280`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
