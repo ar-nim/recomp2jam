@@ -14,24 +14,24 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 |---|---|---|---|---|---|
 | 0x18000000 | IDC_STATE_AVI | avi | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
 | 0x12000000 | IDC_STATE_CHANNEL | channel | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
-| 0x12011007 | IDC_BUTTON_SCHANNEL_EXBUTTON1 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12011008 | IDC_BUTTON_SCHANNEL_EXBUTTON2 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12011009 | IDC_BUTTON_SCHANNEL_EXBUTTON3 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1201100A | IDC_BUTTON_SCHANNEL_EXBUTTON4 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1201100B | IDC_BUTTON_SCHANNEL_EXBUTTON5 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1201100C | IDC_BUTTON_SCHANNEL_EXBUTTON6 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1201100D | IDC_BUTTON_SCHANNEL_EXBUTTON7 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1201100E | IDC_BUTTON_SCHANNEL_EXBUTTON8 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1201100F | IDC_BUTTON_SCHANNEL_EXBUTTON9 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12011010 | IDC_BUTTON_SCHANNEL_EXBUTTON10 | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12200002 | IDC_BUTTON_SCHANNEL_BACK | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12200003 | IDC_BUTTON_SCHANNEL_RANK | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12200004 | IDC_BUTTON_SCHANNEL_CONTESTRANK | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12200005 | IDC_BUTTON_SCHANNEL_LEFT | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x12200006 | IDC_BUTTON_SCHANNEL_RIGHT | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1220001B | IDC_BUTTON_SCHANNEL_CHOBO | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1220001C | IDC_BUTTON_SCHANNEL_JUNGSU | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
-| 0x1220001D | IDC_BUTTON_SCHANNEL_GOSU | channel | UNKNOWN | DEAD | STATE_CHANNEL block has no bind (state-open file 0x148a060); code never appears in the export |
+| 0x12011007 | IDC_BUTTON_SCHANNEL_EXBUTTON1 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12011008 | IDC_BUTTON_SCHANNEL_EXBUTTON2 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12011009 | IDC_BUTTON_SCHANNEL_EXBUTTON3 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1201100A | IDC_BUTTON_SCHANNEL_EXBUTTON4 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1201100B | IDC_BUTTON_SCHANNEL_EXBUTTON5 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1201100C | IDC_BUTTON_SCHANNEL_EXBUTTON6 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1201100D | IDC_BUTTON_SCHANNEL_EXBUTTON7 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1201100E | IDC_BUTTON_SCHANNEL_EXBUTTON8 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1201100F | IDC_BUTTON_SCHANNEL_EXBUTTON9 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12011010 | IDC_BUTTON_SCHANNEL_EXBUTTON10 | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12200002 | IDC_BUTTON_SCHANNEL_BACK | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12200003 | IDC_BUTTON_SCHANNEL_RANK | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12200004 | IDC_BUTTON_SCHANNEL_CONTESTRANK | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12200005 | IDC_BUTTON_SCHANNEL_LEFT | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x12200006 | IDC_BUTTON_SCHANNEL_RIGHT | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1220001B | IDC_BUTTON_SCHANNEL_CHOBO | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1220001C | IDC_BUTTON_SCHANNEL_JUNGSU | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
+| 0x1220001D | IDC_BUTTON_SCHANNEL_GOSU | channel | UNKNOWN | DEAD | STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent |
 | 0x8C01A003 | IDC_BUTTON_CHANNEL_INFO_EXTEND1 | channel | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07 |
 | 0x8C01A004 | IDC_BUTTON_CHANNEL_INFO_EXTEND2 | channel | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07 |
 | 0x8C01A005 | IDC_BUTTON_CHANNEL_INFO_EXTEND3 | channel | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07 |
@@ -487,3 +487,13 @@ Only `UNPORTED` rows, 89 ids in 20 families. Order follows player traffic: plane
 | 18 | Music-shop rank tier | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | FUN_004ca820 -> FUN_00513c60 (files 0xca820, 0x513c60) | Wire the GOLD/BLACK/BLUE/RED/SILVER rank-table selector | 5 |
 | 19 | Payment2 exit | `0x1E200004` | FUN_004f5150 (file 0x4f5150) | Wire the payment2 EXIT web-window close message | 1 |
 | 20 | Playing skill-info OK | `0x2D200002` | FUN_0045b280 (file 0x5b280) | Wire skill-info OK close and cue | 1 |
+
+### DEAD means no player-reachable input, not "the control is absent"
+
+A `DEAD` row is a control the player cannot reach as an input: no live dispatch arm
+reads its code, or the block stages it with a zero rect so no hit area exists. It
+does not mean the archive lacks the control. `STATE_CHANNEL` is the clearest case:
+its 18 interactive rows are **created** (the state-open gate builds them) with a
+zero rect, because the block's bare `BOUND` selects no rect list, and no arm reads
+the codes. If a later change gives that block geometry, these rows must be screened
+again - the verdict is about reachability, not existence.
