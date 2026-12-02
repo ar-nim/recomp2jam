@@ -24044,6 +24044,57 @@ mod game_tests {
     }
 
     #[test]
+    #[test]
+    fn planet_promo_left_pager_wraps_from_first_to_last_frame() {
+        // LEFT arrow pager (VA `0x48e0eb`): one frame back, wrapping
+        // frame 1 to the last staged frame.
+        use crate::screens::side::PlanetPromoCarousel;
+        let mut carousel = PlanetPromoCarousel::new();
+        carousel.step_back(3);
+        assert_eq!(carousel.index(), 3, "first frame wraps to the last");
+        carousel.step_back(3);
+        assert_eq!(carousel.index(), 2, "then steps back one");
+    }
+
+    #[test]
+    fn planet_promo_right_pager_wraps_from_last_to_first_frame() {
+        // RIGHT arrow pager (VA `0x48e13c`): one frame forward, wrapping
+        // the last staged frame back to the first.
+        use crate::screens::side::PlanetPromoCarousel;
+        let mut carousel = PlanetPromoCarousel::new();
+        carousel.step_forward(3);
+        assert_eq!(carousel.index(), 2);
+        carousel.step_forward(3);
+        assert_eq!(carousel.index(), 3);
+        carousel.step_forward(3);
+        assert_eq!(carousel.index(), 1, "last frame wraps to the first");
+    }
+
+    #[test]
+    fn planet_emblem_entry_cues_ui_effect_slot_one_and_no_bgm_push() {
+        // Live chain: ... -> dispatch_planet_action (emblem) ->
+        // cue_ui_effect(UiEffectId::EmblemPick) (slot 1) then enter
+        // Channel; Planet and its dialog share cue record 9, so the
+        // emblem entry re-pushes no BGM (pushes stay latched).
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        game.menu_key(MenuKey::Back, true);
+        let pushes_before = pushes.borrow().clone();
+        game.click_planet(136, 88);
+        assert_eq!(game.screen(), Screen::Channel);
+        assert_eq!(
+            effects.borrow().last().copied(),
+            Some(1),
+            "emblem entry cues ui-effect slot 1"
+        );
+        assert_eq!(
+            *pushes.borrow(),
+            pushes_before,
+            "emblem entry does not re-cue scene BGM"
+        );
+    }
+
     fn promo_stop_toggles_the_rotation_flag() {
         // PLAYSTOP arm (VA `0x48e190`): toggles the rotation flag
         // `0 <-> 1` with no immediate repaint.
