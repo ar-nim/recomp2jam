@@ -57,8 +57,6 @@ PAYMENT	payment	same
 PAYMENT2	payment	same
 CHARGECASH	payment	dialog
 MESSENGER	messenger	state (messenger)
-MMS	messenger	same
-MMS	message	dialog (note sheet)
 WHISPER	messenger	dialog
 EMOTION	messenger	dialog
 SEARCHNICKNAME	messenger	dialog
@@ -80,3 +78,4 @@ AVI	avi	state (launch movie)
 LOGO	avi	state (logo)
 MUSIC	music-select	same
 NOSUBJECT	unknown	no subject token in the name
+MMS	music-shop	state (song info panel: title, artist, genre, BPM, gem/won price)
