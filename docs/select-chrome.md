@@ -84,9 +84,29 @@ back; #285 makes them paint-gated families instead of absent art.
   `0x645498` and neighbours). #762 wires all 42 buttons into the
   `select_rows` keyed filter: a press keeps only rows whose selected
   search column (title by default) starts with the key and restarts
-  the pager. The two special buttons stay OPEN: a full-image byte
-  search found no code immediate for their control codes, so no
-  behavior is invented for them.
+  the pager.
+
+### Contradiction: the two special-button immediates (#1207)
+
+This note previously said the two special buttons stay OPEN because
+"a full-image byte search found no code immediate for their control
+codes". That claim is wrong and is kept here as a recorded
+contradiction, not silently replaced. The EXE dispatch at file
+`0x3e9b0` (VA `0x43e9b0`) has a direct case for each code: assembly
+`0x441560` pushes the literal `0x2720b082` before calling
+`FUN_004515a0`, and `0x4415ea` subtracts the literal `0x2720b083`
+before calling `FUN_00451c80` (REA evidence
+`ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378`;
+full export `ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da`).
+The earlier byte search missed both sites, so its "no immediate"
+premise fails. Against that, `docs/pins/control-screening.md` records
+both rows as UNPORTED with live arms at `0x4515a0`/`0x451c80`
+(evidence `ev_f10e43ea44e2f1cc0538cf10bb9fc0de7cb5c3504bf35f03e0d9a72b0e11292f`).
+The arms do not "open the new/special row set" as that screening row
+summarizes: they copy rows into the playlist after switching to the
+result tab. Both sources are cited; the EXE arm is the behavior
+oracle. The per-control verdicts and guards now live in
+`docs/parity/coverage/music-select.md`.
 - **Rows and filters** — `EXTEND1..10` are the ten visible row hit
   bands (ticket #15). `STEP1_*` bands, `STEP2_*` buckets and `STEP3_*`
   genres are the three wired filter columns (ticket #273). OK is
@@ -299,9 +319,9 @@ qualified exe frame.
 ## OPEN after this leg
 
 The 42-button chosung INDEX grid (#762) and the result/playlist tab
-state (#763) are wired. The two special buttons, the playlist
-sort/selection family and the UP/DOWN reorder stay OPEN: no picked
-list is staged, so there is no row to select or reorder. The next
-evidence step is a static walk of the special-button handler (no code
-immediate found), the sort/select handlers and a rig sweep of the
-playlist tab.
+state (#763) are wired. #1207 walks the sort, bulk, random-mask and
+special-button handlers statically; their rows and OPEN reasons are
+in `docs/parity/coverage/music-select.md`. The UP/DOWN reorder stays
+OPEN: this client still stages no result-tab playlist rows for it.
+The picked-list source behind the `NEW` button and the rank/date row
+fields stay OPEN with the next evidence steps named in that ledger.

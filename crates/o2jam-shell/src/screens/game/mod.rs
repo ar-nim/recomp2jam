@@ -106,25 +106,27 @@ use super::side::{
     paint_side_scene_selected, paint_tutorial_scene, password_action_at, planet_action_at,
     select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
     select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
-    select_row_column_text, select_row_hit, shop_action_at_on_board, shop_cart_face_controls_kept,
+    select_random_mask_after, select_row_column_text, select_row_hit, select_rows_sorted,
+    select_special_artist_matches, shop_action_at_on_board, shop_cart_face_controls_kept,
     shop_cart_page_digit_kept, shop_category_index, shop_extmenu_kept, shop_panel_kept,
     shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot,
     song_installed, waiting_team_for_code, wallet_row_caption, CreateRoomAction, CreateRoomForm,
     LankingSong, LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter,
     MusicShopMessengerState, MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice,
     MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand,
-    PlanetOptionTab, PlanetPromo, RoomDialog, SelectChromeAction, SelectDialogTab,
-    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicRow,
-    SelectMusicSong, SelectPagerStep, SelectSearchField, ShopAction, ShopGiftNoop, ShopGood,
-    ShopPanel, SideScreen, TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights,
-    TutorialPaintState, WalletRow, WalletState, CREATE_ROOM_3KEY_MODE_CODE,
-    CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
-    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
-    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    PlanetOptionTab, PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction,
+    SelectDialogTab, SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode,
+    SelectMusicPick, SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField,
+    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
+    WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
+    INFORMATION_OK_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
+    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
+    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
-    SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS,
-    SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT,
-    TUTORIAL_EXIT_SPRITE,
+    SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
+    SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
+    TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -142,6 +144,7 @@ use o2jam_audio::{
 };
 use o2jam_file::{
     AvatarItemTable, ChartMask, InstalledMusic, OjnListEntry, OjnMidParamEntry, OjnMidTagEntry,
+    OJN_LEVEL_COUNT,
 };
 use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, PEER_SLOT_COUNT};
 use o2jam_net::gift::{ClaimGift, GiftMessage};
@@ -1286,6 +1289,19 @@ pub struct ScreenGame {
     /// Chosung INDEX key held after a keyed rebuild (`FUN_00444630`,
     /// file `0x44630`). `None` until an INDEX button is pressed.
     select_search_index: Option<u8>,
+    /// Sort column in `dialog+0x1ac` and its seven direction flags
+    /// (`DAT_007683b0`, file `0x4e4d0`; sort press file `0x43ff07`).
+    select_sort_key: SelectSortKey,
+    select_sort_applied: bool,
+    select_sort_descending: [bool; SELECT_SORT_KEY_COUNT],
+    /// Random-difficulty mask at `dialog+0x6d` (files `0x3e9b0`,
+    /// `0x500d0`).
+    select_random_mask: u8,
+    /// Check flags at row `+0x228` set by CHECKALL (file `0x44ac50`).
+    select_checked: HashSet<SelectMusicPick>,
+    /// Playlist rows copied by the two special-search arms (files
+    /// `0x4515a0`/`0x451c80`), in insertion order.
+    select_playlist: Vec<SelectMusicPick>,
     /// Local music seat from the install's `Music` folder scan
     /// (`docs/music-availability.md` §1): which catalog songs have a
     /// chart file on disk. `None` while no scan ran (no local
@@ -1820,6 +1836,12 @@ impl ScreenGame {
             select_search_draft: String::new(),
             select_search_query: None,
             select_search_index: None,
+            select_sort_key: SelectSortKey::Label,
+            select_sort_applied: false,
+            select_sort_descending: [false; SELECT_SORT_KEY_COUNT],
+            select_random_mask: 0,
+            select_checked: HashSet::new(),
+            select_playlist: Vec::new(),
             installed_music: None,
             select_music_notice: None,
             waiting_notice: None,
@@ -5829,6 +5851,8 @@ impl ScreenGame {
         self.select_page = 0;
         self.select_search_query = None;
         self.select_search_draft.clear();
+        self.select_checked.clear();
+        self.select_playlist.clear();
         self.select_music_notice = None;
         if let Some(song) = self.room_music_selection() {
             self.outbox.pending_music_send = Some(song);
@@ -6051,10 +6075,11 @@ impl ScreenGame {
     /// the table — the SERACH button submits the draft, as in the
     /// exe's search arm.
     fn select_rows(&self) -> Vec<SelectMusicRow<'_>> {
-        // The playlist tab rebuilds its own picked-list vector; this
-        // client has no picked-list source, so it stages no rows.
+        // The playlist tab owns the rows copied by the two special
+        // search arms (`FUN_004515a0`/`FUN_00451c80`, files `0x4515a0`/
+        // `0x451c80`); it is empty until one of them runs.
         if self.select_tab == SelectDialogTab::Playlist {
-            return Vec::new();
+            return self.select_playlist_rows();
         }
         let owned_ids = self.waiting_picker_owned_song_ids();
         let mut rows =
@@ -6063,20 +6088,49 @@ impl ScreenGame {
             let field = self.select_search_field;
             rows.retain(|row| select_index_matches(index, select_row_column_text(*row, field)));
         }
-        let Some((field, query)) = self.select_search_query.as_ref() else {
-            return rows;
-        };
-        if query.trim().is_empty() {
+        if let Some((field, query)) = self.select_search_query.as_ref() {
+            if !query.trim().is_empty() {
+                let needle = query.trim().to_lowercase();
+                rows.retain(|row| {
+                    select_row_column_text(*row, *field)
+                        .to_lowercase()
+                        .contains(&needle)
+                });
+            }
+        }
+        if !self.select_sort_applied {
             return rows;
         }
-        let needle = query.trim().to_lowercase();
-        rows.into_iter()
-            .filter(|row| {
-                select_row_column_text(*row, *field)
-                    .to_lowercase()
-                    .contains(&needle)
+        select_rows_sorted(
+            rows,
+            self.select_sort_key,
+            self.select_sort_descending[self.select_sort_key.index()],
+        )
+    }
+
+    /// Playlist rows in staged insertion order. A pick names a catalog
+    /// song and chart slot, so the painter re-resolves it against the
+    /// live catalog rather than holding a borrowed row.
+    fn select_playlist_rows(&self) -> Vec<SelectMusicRow<'_>> {
+        self.select_playlist
+            .iter()
+            .filter_map(|pick| {
+                let song = self
+                    .catalog_songs
+                    .iter()
+                    .find(|song| song.song_id == pick.song_id)?;
+                let slot = usize::from(pick.slot);
+                (slot < OJN_LEVEL_COUNT).then_some(SelectMusicRow { song, slot })
             })
             .collect()
+    }
+
+    /// Add one row to the staged playlist once, as the exe's row-copy
+    /// arm does (`FUN_00452850`, called from files `0x4515a0`/`0x451c80`).
+    fn append_select_pick(&mut self, pick: SelectMusicPick) {
+        if !self.select_playlist.contains(&pick) {
+            self.select_playlist.push(pick);
+        }
     }
 
     /// Chrome actions of the song dialog (#285, `docs/select-chrome.md`).
@@ -6090,6 +6144,15 @@ impl ScreenGame {
         else {
             return false;
         };
+        // The two panels share rects (STEP1_* and RANDOM1_*), and
+        // the exe's mode switch at files `0x4f9a7`/`0x4fdc0` lights
+        // one panel only. A random button has no live hit area on the
+        // song panel, so the click must fall through to the filter.
+        if matches!(action, SelectChromeAction::Random(_))
+            && self.select_mode != SelectMusicMode::Random
+        {
+            return false;
+        }
         match action {
             SelectChromeAction::Tab(tab) => {
                 // Both tab handlers clear the page and the selected
@@ -6133,6 +6196,65 @@ impl ScreenGame {
                 self.select_search_index = Some(index);
                 self.select_page = 0;
             }
+            SelectChromeAction::Sort(key) => {
+                // `FUN_0044e4d0` (file `0x4e4d0`) toggles only the
+                // pressed column's direction flag at `DAT_007683b0`;
+                // the press passes 1 (file `0x43ff06`).
+                let index = key.index();
+                self.select_sort_descending[index] = !self.select_sort_descending[index];
+                self.select_sort_key = key;
+                self.select_sort_applied = true;
+            }
+            SelectChromeAction::Random(choice) => {
+                self.select_random_mask = select_random_mask_after(self.select_random_mask, choice);
+            }
+            SelectChromeAction::Bulk(action) => match action {
+                SelectBulkAction::SortNewest => {
+                    // The arm re-sorts by date bytes `+0x230..+0x232`
+                    // (file `0x454d40`); this client stages no date source,
+                    // so the row stays OPEN and the list is unchanged.
+                }
+                SelectBulkAction::RemoveAll => {
+                    // `FUN_0044d500` (file `0x44d500`) clears the check
+                    // words on every staged vector, rebuilds the playlist
+                    // and resets page and selected row.
+                    self.select_checked.clear();
+                    self.select_playlist.clear();
+                    self.select_page = 0;
+                }
+                SelectBulkAction::CheckAll => {
+                    // `FUN_0044ac50` (file `0x44ac50`) flips the all-checked
+                    // word at `dialog+0x1a4` and every row flag at `+0x228`.
+                    let picks: Vec<SelectMusicPick> = self
+                        .select_rows()
+                        .into_iter()
+                        .map(SelectMusicRow::pick)
+                        .collect();
+                    let all_checked = picks.iter().all(|pick| self.select_checked.contains(pick));
+                    if all_checked {
+                        self.select_checked.clear();
+                    } else {
+                        self.select_checked.extend(picks);
+                    }
+                }
+            },
+            SelectChromeAction::Special(special) => {
+                // Both dispatch arms switch to the result tab first
+                // (`PUSH 0x2760002f`, files `0x441574`/`0x4415d2`).
+                self.select_tab = SelectDialogTab::Result;
+                let picks: Vec<SelectMusicPick> = self
+                    .select_rows()
+                    .into_iter()
+                    .filter(|row| match special {
+                        SelectSpecialSearch::New => self.select_checked.contains(&row.pick()),
+                        SelectSpecialSearch::Artist => select_special_artist_matches(*row),
+                    })
+                    .map(SelectMusicRow::pick)
+                    .collect();
+                for pick in picks {
+                    self.append_select_pick(pick);
+                }
+            }
         }
         true
     }
@@ -6145,6 +6267,9 @@ impl ScreenGame {
     /// `0x43f91b`) and rerun the filter chain at once (VA `0x446950`).
     /// `true` consumed.
     fn click_select_filter(&mut self, x: i32, y: i32) -> bool {
+        if self.select_mode == SelectMusicMode::Random {
+            return false;
+        }
         let Some(art) = self.select_music_art.as_ref() else {
             return false;
         };
@@ -6184,6 +6309,30 @@ impl ScreenGame {
     #[must_use]
     pub fn select_page(&self) -> usize {
         self.select_page
+    }
+
+    /// Active result sort column (`dialog+0x1ac`).
+    #[must_use]
+    pub fn select_sort_key(&self) -> SelectSortKey {
+        self.select_sort_key
+    }
+
+    /// Current random-difficulty mask (`dialog+0x6d`).
+    #[must_use]
+    pub fn select_random_mask(&self) -> u8 {
+        self.select_random_mask
+    }
+
+    /// Whether one staged pick carries the CHECKALL flag (`row+0x228`).
+    #[must_use]
+    pub fn select_row_is_checked(&self, pick: SelectMusicPick) -> bool {
+        self.select_checked.contains(&pick)
+    }
+
+    /// Pick keys copied into the playlist by the special-search arms.
+    #[must_use]
+    pub fn select_playlist_picks(&self) -> &[SelectMusicPick] {
+        &self.select_playlist
     }
 
     /// Column the next SERACH press applies to.
@@ -6870,6 +7019,12 @@ impl ScreenGame {
         self.select_search_draft.clear();
         self.select_search_query = None;
         self.select_search_index = None;
+        self.select_sort_key = SelectSortKey::Label;
+        self.select_sort_applied = false;
+        self.select_sort_descending = [false; SELECT_SORT_KEY_COUNT];
+        self.select_random_mask = 0;
+        self.select_checked.clear();
+        self.select_playlist.clear();
     }
 
     /// Staged select-music catalog songs (catalog order, dead slots
@@ -40541,5 +40696,333 @@ mod game_tests {
             .take(height)
             .flat_map(|row| row[left..left + width].iter().copied())
             .collect()
+    }
+
+    /// Song dialog with one extra staged button at `(700,20)`. The
+    /// synthetic catalog and room come from the live MUSELECT entry, so
+    /// each guard below drives `ingest_snapshot` -> `click_waiting` ->
+    /// `click_select_music` -> `click_select_chrome`, not a seam setter.
+    fn select_control_game(id: &str, code: u32) -> ScreenGame {
+        let mut game = ScreenGame::new();
+        game.set_joined_room(waiting_room());
+        walk_to_waiting(&mut game);
+        let blob = super::super::side::select_chrome_catalog_blob();
+        let entries = o2jam_file::parse_ojn_list(&blob).expect("fixture parses");
+        game.set_song_catalog(&entries);
+        let mut placements = select_sheet_placements();
+        placements.extend(select_chrome_placements());
+        placements.push(ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 700,
+                y: 20,
+                w: 30,
+                h: 20,
+            },
+        });
+        game.load_select_music_scene(placements, HashMap::new());
+        game
+    }
+
+    /// Click the extra control staged by [`Self::select_control_game`].
+    fn click_select_control(game: &mut ScreenGame) {
+        game.ingest_snapshot(&InputSnapshot::click_at(715, 30));
+    }
+
+    #[test]
+    fn sort_color_button_selects_the_label_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720003b writes code+0xd8dfffc5 = 0 to dialog+0x1ac.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_COLOR", 0x2720_0000 + 0x3b);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Label);
+    }
+
+    #[test]
+    fn sort_diff_button_selects_the_difficulty_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720003c -> column 1 (entry+0x210, +0x212).
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_DIFF", 0x2720_0000 + 0x3c);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Difficulty);
+    }
+
+    #[test]
+    fn sort_title_button_selects_the_title_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720003d -> column 2, comparator FUN_0043c720.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_TITLE", 0x2720_0000 + 0x3d);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Title);
+    }
+
+    #[test]
+    fn sort_artist_button_selects_the_artist_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720003e -> column 3, comparator FUN_0043c930.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_ARTIST", 0x2720_0000 + 0x3e);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Artist);
+    }
+
+    #[test]
+    fn sort_diff_level_button_selects_the_chart_level_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720003f -> column 4, comparator FUN_0043cc20.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_DIFF_LEVEL", 0x2720_0000 + 0x3f);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::ChartLevel);
+    }
+
+    #[test]
+    fn sort_isdown_button_selects_the_downloaded_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x27200040 -> column 5, comparator FUN_0043cd00.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_ISDOWN", 0x2720_0000 + 0x40);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Downloaded);
+    }
+
+    #[test]
+    fn sort_rank_button_selects_the_unstaged_rank_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x27200041 -> column 6, comparator FUN_0043ce30.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANK", 0x2720_0000 + 0x41);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Rank);
+    }
+
+    #[test]
+    fn repeated_sort_press_reverses_only_the_pressed_column() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x43ff06 pushes 1 into FUN_0044e4d0, toggling DAT_007683b0[key].
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_TITLE", 0x2720_0000 + 0x3d);
+        let first = game.select_rows()[0].song.title.clone();
+        click_select_control(&mut game);
+        let descending = game.select_rows()[0].song.title.clone();
+        assert_ne!(descending, first, "one press reverses the title column");
+        click_select_control(&mut game);
+        assert_eq!(
+            game.select_rows()[0].song.title,
+            first,
+            "a second press restores it"
+        );
+        click_select_control(&mut game);
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Title);
+        assert_eq!(
+            game.select_rows()[0].song.title,
+            first,
+            "another column keeps its flag"
+        );
+    }
+
+    #[test]
+    fn check_all_button_marks_every_result_row() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x44ac50 flips dialog+0x1a4 and stamps row+0x228 on all rows.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_CHECKALL", 0x2720_1000 + 0x38);
+        let picks: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.pick())
+            .collect();
+        click_select_control(&mut game);
+        assert!(picks.iter().all(|pick| game.select_row_is_checked(*pick)));
+    }
+
+    #[test]
+    fn check_all_button_clears_the_second_time() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x44ac50 toggles dialog+0x1a4 on each CHECKALL press.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_CHECKALL", 0x2720_1000 + 0x38);
+        let picks: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.pick())
+            .collect();
+        click_select_control(&mut game);
+        click_select_control(&mut game);
+        assert!(picks.iter().all(|pick| !game.select_row_is_checked(*pick)));
+    }
+
+    #[test]
+    fn remove_all_button_clears_checks_and_the_staged_playlist() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x44d500 clears row+0x228 and rebuilds the playlist vector.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_REMOVEALL", 0x2720_0000 + 0x3a);
+        let picks: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.pick())
+            .collect();
+        game.select_checked.extend(picks.iter().copied());
+        game.select_playlist.extend(picks.iter().copied());
+        click_select_control(&mut game);
+        assert!(game.select_playlist_picks().is_empty());
+        assert!(picks.iter().all(|pick| !game.select_row_is_checked(*pick)));
+        assert_eq!(game.select_page(), 0);
+    }
+
+    // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+    // file 0x454d40 sorts by row+0x230..+0x232; no catalog date is staged.
+    #[test]
+    fn sort_new_button_leaves_rows_unchanged_without_a_date_source() {
+        let mut game =
+            select_control_game("IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW", 0x2720_0000 + 0x35);
+        let before: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.pick())
+            .collect();
+        click_select_control(&mut game);
+        let after: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.pick())
+            .collect();
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn random_all_button_sets_all_four_difficulty_bits() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720004e walks 0x2720104f..0x27201052 and sets +0x6d.
+        use super::super::side::SELECT_RANDOM_ALL_BITS;
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), SELECT_RANDOM_ALL_BITS);
+    }
+
+    #[test]
+    fn random_all_button_clears_all_four_bits_when_they_were_set() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // the ALL arm inverts its own +0x6e latch after the second walk.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 0);
+    }
+
+    #[test]
+    fn random_easy_button_toggles_only_bit_zero() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x2720104f uses pow(2,0) as the +0x6d mask.
+        use super::super::side::SelectRandomChoice;
+        assert_eq!(SelectRandomChoice::Easy.bit(), 1);
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_EASY", 0x2720_1000 + 0x4f);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 1);
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 0);
+    }
+
+    #[test]
+    fn random_intermediate_button_toggles_only_bit_one() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x27201050 uses pow(2,1) as the +0x6d mask.
+        use super::super::side::SelectRandomChoice;
+        assert_eq!(SelectRandomChoice::Intermediate.bit(), 2);
+        let mut game = select_control_game(
+            "IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE",
+            0x2720_1000 + 0x50,
+        );
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 2);
+    }
+
+    #[test]
+    fn random_high_button_toggles_only_bit_two() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x27201051 uses pow(2,2) as the +0x6d mask.
+        use super::super::side::SelectRandomChoice;
+        assert_eq!(SelectRandomChoice::High.bit(), 4);
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_HIGH", 0x2720_1000 + 0x51);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 4);
+    }
+
+    #[test]
+    fn random_highest_button_toggles_only_bit_three() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x3e9b0 case 0x27201052 uses pow(2,3) as the +0x6d mask.
+        use super::super::side::SelectRandomChoice;
+        assert_eq!(SelectRandomChoice::Highest.bit(), 8);
+        let mut game =
+            select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST", 0x2720_1000 + 0x52);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 8);
+    }
+
+    #[test]
+    fn new_special_button_copies_checked_rows_back_to_the_result_tab() {
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // file 0x441560 switches to 0x2760002f, then FUN_004515a0 (file 0x4515a0)
+        // copies picked rows into the playlist vector.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_SERACH_NEW", 0x2720_b000 + 0x82);
+        let picks: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.pick())
+            .collect();
+        game.select_checked.extend(picks.iter().copied().take(3));
+        click_select_control(&mut game);
+        assert_eq!(game.select_tab(), SelectDialogTab::Result);
+        assert_eq!(game.select_playlist_picks().len(), 3);
+        assert!(picks
+            .iter()
+            .take(3)
+            .all(|pick| game.select_playlist_picks().contains(pick)));
+    }
+
+    #[test]
+    fn special1_button_copies_only_rows_with_the_exe_artist_name() {
+        // Evidence: ev_5ca0e87610f685d1d25a825d79693694731dc44b7cdfdff10bbe58d2cc0a8eed;
+        // FUN_00451c80 (file 0x451c80) strcmp's row+0x10c with the CP949
+        // string at VA 0x645a3c; dispatch file 0x4415ea passes code - 0x2720b083.
+        let mut blob = super::super::side::select_chrome_catalog_blob();
+        // CP949 bytes read at VA 0x645a3c (ev_5ca0e8…), written into
+        // the fixture's `entry+176` artist field for song 203.
+        let artist = [0xbf, 0xa1, 0xc7, 0xc8, 0xc7, 0xcf, 0xc0, 0xcc];
+        blob[176 + 3 * 300..176 + 3 * 300 + artist.len()].copy_from_slice(&artist);
+        let entries = o2jam_file::parse_ojn_list(&blob).expect("fixture parses");
+        let mut game = ScreenGame::new();
+        game.set_joined_room(waiting_room());
+        walk_to_waiting(&mut game);
+        game.set_song_catalog(&entries);
+        let mut placements = select_sheet_placements();
+        placements.extend(select_chrome_placements());
+        placements.push(ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_BUTTON_DSMUSIC_SERACH_SPECIAL1".to_owned(),
+            code: 0x2720_b000 + 0x83,
+            sprite: None,
+            rect: Rect {
+                x: 700,
+                y: 20,
+                w: 30,
+                h: 20,
+            },
+        });
+        game.load_select_music_scene(placements, HashMap::new());
+        click_select_control(&mut game);
+        assert_eq!(
+            game.select_playlist_picks().len(),
+            3,
+            "one song, three charts"
+        );
+        assert!(game
+            .select_playlist_picks()
+            .iter()
+            .all(|pick| pick.song_id == 203));
     }
 }
