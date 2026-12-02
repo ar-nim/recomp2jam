@@ -1,0 +1,82 @@
+# Subject token -> scene, for the parity census
+#
+# The Interface1.opi control names carry a subject token after the kind:
+#   IDC_BUTTON_SWAIT_EXTEND1 0X16015022
+# kind=BUTTON, subject=SWAIT, id=0x16015022. The subject names the scene or
+# dialog the control belongs to. This file is the mapping the census uses;
+# a subject that is not here becomes UNKNOWN and is reported, never guessed.
+#
+# Columns: subject <TAB> scene <TAB> note
+# The note says how the mapping is known. "state" = the subject matches a
+# state class we already pin; "dialog" = a dialog hosted by that state;
+# "same" = an alias of the longer token above it.
+SSHOP	item-shop	state (CStateShop / item shop side screen)
+SHOPPINGBAG	item-shop	dialog (cart face of the item shop)
+CART	item-shop	dialog (cart face)
+NSHOP	item-shop	same (alias)
+SHOP	item-shop	same (alias)
+MSHOP	music-shop	state (music shop side screen)
+MS	music-shop	same (alias)
+MSHP	music-shop	same
+SMYROOM	myroom	state (MyRoom side screen)
+MYROOM	myroom	same
+MY	myroom	short alias
+MMY	myroom	same
+GIFT	myroom	dialog (gift panel)
+GIFTVIEW	myroom	dialog
+SWAIT	waiting	state (waiting room)
+WAIT	waiting	same
+SROOM	room	state (room list / in-room)
+ROOM	room	same
+DCROOM	room	dialog (create room)
+CROOM	room	same
+CHANGETITLE	room	dialog
+CHANGENICKNAME	room	dialog
+SCHANNEL	channel	state (channel dialog)
+CHANNEL	channel	same
+CH	channel	same
+CH01	channel	row alias
+CH10	channel	row alias
+SPLANET	planet	state (planet board)
+PLANET	planet	same
+SRESULT	result	state (result)
+RESULT	result	same
+DSMUSIC	music-select	state (song select dialog)
+MUSICINFO	music-select	dialog
+SELECTMUSIC	music-select	same
+LANKING	lanking	state (ranking)
+LVIEW	lanking	same
+RVIEW	lanking	same (rank view)
+DOPTION	options	state (options dialog)
+OPTION	options	same
+DOPTIONSOUND	options	tab (sound)
+DOPTIONGAME	options	tab (game)
+SPAYMENT	payment	state (billing views)
+SPAYMENT2	payment	same
+PAYMENT	payment	same
+PAYMENT2	payment	same
+CHARGECASH	payment	dialog
+MESSENGER	messenger	state (messenger)
+MMS	messenger	same
+MMS	message	dialog (note sheet)
+WHISPER	messenger	dialog
+EMOTION	messenger	dialog
+SEARCHNICKNAME	messenger	dialog
+CONFERENCE	room	dialog (conference)
+SKILLINFO	playing	dialog (skill sheet)
+EVENT	event	dialog (event sheet)
+DINFO	info	dialog (information sheet)
+DQUESTION1	question	dialog (generic one-OK sheet)
+DQUESTION2	question	dialog
+QUESTION1	question	same
+QUESTION2	question	same
+DPASSWORD	password	dialog
+PASSWORD	password	same
+PASSWORDINFO	password	dialog
+DINFO	info	dialog
+INFO	info	same
+SWIAT	waiting	same (typo in the archive: SWAIT)
+AVI	avi	state (launch movie)
+LOGO	avi	state (logo)
+MUSIC	music-select	same
+NOSUBJECT	unknown	no subject token in the name
