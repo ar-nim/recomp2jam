@@ -225,7 +225,11 @@ empty_message!(SyncMusicPurchase, 5010);
 
 // `RefreshBag` 5038 is the empty virtual send in the Item Shop BAGSORT
 // arm (`0x142000b7` pushes `0x13ae` at VA `0x4b9fa8`, file `0x9bfa8`,
-// evidence `ev_f3ad15be…`); the opcode is named in
+// evidence `ev_f3ad15be…`; containing function `FUN_004b9dc0`, REA
+// `decompile_all` batch
+// `ev_4053c76feea1b7385e8169d2bd5a4d8e4ce9d7fc4a4cf316ec77b8f76a5b163f`).
+// The EXE receive dispatcher has no 5038 case, so there is no body to
+// decode here; the opcode is named in
 // `docs/net-protocol.md`. CONTRADICTION: `docs/shop.md` records BAGSORT
 // as "stage but record nothing" and the live press wire sweep has no
 // 5038. Both claims stay pinned; one BAGSORT press wire tap is OPEN.
@@ -707,6 +711,36 @@ impl SyncItemPurchaseReply {
     }
 }
 
+/// The observed 5001 reply is a codec under the dispatched id. The
+/// handler at VA `0x560a40` / file `0x160a40` reads the four prefix
+/// words, the `0x77cce4`-sized bag list, the two wallet words, the
+/// `i32`-counted restock list and the free-pass tail; REA batch
+/// `ev_7795c27746a7c77fbf91812e7bca075a75a13c1d0ea4e199b2f751a666a5966f`.
+/// `decode_body` keeps the live 152-byte shape and rejects other widths.
+impl WireMessage for SyncItemPurchaseReply {
+    const COMMAND: u16 = 5001;
+
+    fn encode_body(&self) -> Vec<u8> {
+        let mut body = Vec::with_capacity(SYNC_ITEM_PURCHASE_LIVE_REPLY_LEN);
+        self.prefix.encode_inner(&mut body);
+        for word in &self.inventory {
+            body.extend_from_slice(&word.to_le_bytes());
+        }
+        self.wallets.encode_inner(&mut body);
+        let count = i32::try_from(self.attributive_items.len()).unwrap_or(i32::MAX);
+        body.extend_from_slice(&count.to_le_bytes());
+        for pair in &self.attributive_items {
+            pair.encode_inner(&mut body);
+        }
+        body.extend_from_slice(&self.free_pass_days.to_le_bytes());
+        body
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        Self::decode_live_152(body)
+    }
+}
+
 /// `SellItem` 5002 request: sell the selected shop entry back.
 ///
 /// Body is two little-endian `i32` words: the validated selection
@@ -1041,6 +1075,40 @@ mod tests {
         assert_eq!(reply.wallets.item_cash, 0);
         assert!(reply.attributive_items.is_empty());
         assert_eq!(reply.free_pass_days, 0);
+    }
+
+    #[test]
+    fn purchase_reply_decodes_the_captured_5001_frame_as_a_codec() {
+        // Live 152-byte body (uid2 `96bb62ce…25009b`), framed under
+        // the census id 5001. Handler VA `0x560a40`, file `0x160a40`;
+        // REA batch ev_7795c27746a7c77fbf91812e7bca075a75a13c1d0ea4e199b2f751a666a5966f.
+        let body = hex_bytes(concat!(
+            "72020000000000000000000000000000780100007f0100002300000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "000000000000000000000000000000000000000000000000"
+        ));
+        let frame = decode_frame(&encode_frame(5001, &body)).unwrap();
+        let reply = SyncItemPurchaseReply::decode_frame(&frame).unwrap();
+        assert_eq!(SyncItemPurchaseReply::COMMAND, 5001);
+        assert_eq!(reply.prefix.gem, 626);
+        assert_eq!(&reply.inventory[..3], &[376, 383, 35]);
+        assert_eq!(reply.free_pass_days, 0);
+    }
+
+    #[test]
+    fn purchase_reply_rejects_a_short_5001_frame() {
+        // The handler reads past a short body; our codec rejects it
+        // instead (handler file `0x160a40`, census row 5001).
+        let frame = decode_frame(&encode_frame(5001, &[0u8; 151])).unwrap();
+        assert_eq!(
+            SyncItemPurchaseReply::decode_frame(&frame),
+            Err(Error::TruncatedMessage {
+                need: 152,
+                have: 151
+            })
+        );
     }
 
     #[test]

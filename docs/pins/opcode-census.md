@@ -48,11 +48,31 @@ Provider: REA 6.10.1 / Ghidra 12.2, target opened from this worktree's
 ## Totals
 
 - EXE-dispatched ids: 82
-- ids with a codec: 70
-- ids without a codec: 12
-- PINNED rows: 38
-- Largest missing family: shop/cash answers (5001, 5014, 5035, 5037, 5039)
-  — 5 of the 12 codec gaps.
+- ids with a codec: 75
+- ids without a codec: 7
+- PINNED rows: 43
+- Remaining codec gaps: 2022, 3006, 3010, 3014, 4005, 4024, 4058.
+  The shop/cash answer family is closed: 5001, 5014, 5035, 5037
+  and 5039 now have codecs; 5038 is a C2S empty send, not a
+  dispatched receive id, and keeps its `RefreshBag` codec.
+
+## Field shapes pinned in this pass
+
+All reads use the fixed-size reader `FUN_00555d20` (file `0x155d20`);
+REA 6.10.1 / Ghidra 12.2 batch
+`ev_2fe45dc9545ad3c897a2c8cf7cb355febc4ded0c1a51ce82bf28209ecaa1912e`
+(5001 batch `ev_7795c27746a7c77fbf91812e7bca075a75a13c1d0ea4e199b2f751a666a5966f`).
+The codecs decode only the words the handler reads and reject a short
+body; trailing bytes beyond the last read are tolerated.
+
+| id | handler file | body reads (offset, width) | guard / what it does not read |
+|---:|---|---|---|
+| 5001 | `0x160a40` | four `i32` wallet words `+0`–`+0xc`; `0x77cce4`-sized bag `i32` list; two `i32` wallets; `i32` restock count + pairs; `i32` free-pass tail | no verdict word; list count is the global `0x77cce4` (the 152-byte live shape is the pinned decoder) |
+| 5014 | `0x162e40` | one `i32` point word at `+0` into `0x768b4c` | UI post also needs session flag `0x762b44`; no second word |
+| 5035 | `0x163a20` | one `i32` result at `+0` | no other field; short body rejects |
+| 5037 | `0x163a60` | `i32` result `+0`; on zero, `i32` bag count `+4` | failure body has no second word; 30 slots come from global `0x77cce4`, not the wire |
+| 5039 | `0x163b20` | `i32` verdict `+0`; on zero, signed `i32` bag count + that many `i32` ids; then unsigned `u32` restock count + that many (`i32` id, `i32` quantity) pairs | restock list is read even on failure; quantity forwards only low 16 bits (`0x163bd8`); no trailing word |
+| 5038 | send file `0x9bfa8` | no body: virtual send `0x13ae` from BAGSORT `0x142000b7` | no receive handler in the dispatch table; existing `RefreshBag` codec stays empty |
 
 ## Census
 
@@ -123,11 +143,11 @@ Provider: REA 6.10.1 / Ghidra 12.2, target opened from this worktree's
 | 4054 | `0x0fd6` | `0x00563d30` | PlayingForwardEvent (crates/o2jam-net/src/relay/commands.rs:1614) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 4056 | `0x0fd8` | `0x00563d50` | ConfirmRelayAnswer (crates/o2jam-net/src/relay/commands.rs:753) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 4058 | `0x0fda` | `0x00560600` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
-| 5001 | `0x1389` | `0x00560a40` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5001 | `0x1389` | `0x00560a40` | SyncItemPurchaseReply (crates/o2jam-net/src/shop.rs:720) | PINNED | handler static pin: `docs/shop-buy.md:196`; named decoder: `crates/o2jam-net/src/shop.rs` (REA `ev_7795c277…`) |
 | 5003 | `0x138b` | `0x00560c80` | SellItemResponse (crates/o2jam-net/src/shop.rs:786) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5005 | `0x138d` | `0x00560cf0` | EquipItemResponse (crates/o2jam-net/src/shop.rs:142) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5011 | `0x1393` | `0x00560d70` | SyncMusicPurchaseResponse (crates/o2jam-net/src/shop.rs:262) | PINNED | handler static pin: `docs/pins/net-b.md` |
-| 5014 | `0x1396` | `0x00562e40` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5014 | `0x1396` | `0x00562e40` | PointSyncResponse (crates/o2jam-net/src/myroom.rs:22) | PINNED | handler static pin: `docs/pins/net-c1.md` (`0x562e40`); named decoder: `crates/o2jam-net/src/myroom.rs` (REA `ev_2fe45dc9…`) |
 | 5016 | `0x1398` | `0x00562e90` | StartPaymentResponse (crates/o2jam-net/src/wallet.rs:30) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5018 | `0x139a` | `0x00562eb0` | GetGiftMessageListResponse (crates/o2jam-net/src/gift.rs:283) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5024 | `0x13a0` | `0x00563010` | ClaimGiftResponse (crates/o2jam-net/src/gift.rs:377) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
@@ -136,7 +156,7 @@ Provider: REA 6.10.1 / Ghidra 12.2, target opened from this worktree's
 | 5029 | `0x13a5` | `0x00563900` | SyncCashPointResponse (crates/o2jam-net/src/wallet.rs:529) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5031 | `0x13a7` | `0x00563950` | ChangeNameResponse (crates/o2jam-net/src/shop.rs:903) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5033 | `0x13a9` | `0x005639a0` | CheckNameResponse (crates/o2jam-net/src/shop.rs:979) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
-| 5035 | `0x13ab` | `0x00563a20` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
-| 5037 | `0x13ad` | `0x00563a60` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
-| 5039 | `0x13af` | `0x00563b20` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5035 | `0x13ab` | `0x00563a20` | PenaltyResetResponse (crates/o2jam-net/src/myroom.rs:46) | PINNED | handler static pin: `docs/pins/net-c1.md` (`0x563a20`); named decoder: `crates/o2jam-net/src/myroom.rs` (REA `ev_2fe45dc9…`) |
+| 5037 | `0x13ad` | `0x00563a60` | BagExpansionResponse (crates/o2jam-net/src/myroom.rs:71) | PINNED | handler static pin: `docs/pins/net-c1.md` (`0x563a60`); named decoder: `crates/o2jam-net/src/myroom.rs` (REA `ev_2fe45dc9…`) |
+| 5039 | `0x13af` | `0x00563b20` | BagSortResponse (crates/o2jam-net/src/myroom.rs:129) | PINNED | handler static pin: `docs/pins/net-c1.md` (`0x563b20`); named decoder: `crates/o2jam-net/src/myroom.rs` (REA `ev_2fe45dc9…`) |
 | 6000 | `0x1770` | `0x005630d0` | LegacyPing (crates/o2jam-net/src/message.rs:121) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
