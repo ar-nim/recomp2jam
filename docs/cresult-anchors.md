@@ -446,3 +446,15 @@ change — all deltas below are fixture-data or by-design unpainted.
 Residuals carried: OPEN 3/4/7 (value/row semantics), gem model, button-state frames.
 Nothing invented; unpainted stays unpainted until a value source is
 pinned.
+
+## OPEN: the player-count branch of the verdict banner
+
+`FUN_004c3120` (file `0xc3120`) selects the solo banner (frame 4) when the
+player-count global `0x778a50` reads at most 1. Our `ScreenGame::result_verdict`
+selects it by game mode (`room_team_play`) instead, which agrees for a VS room
+and a one-player room but is not the same predicate.
+
+Next evidence step: read what writes `0x778a50` (its writer decides whether the
+count is the room's players or the finish-broadcast members), then port the
+branch and pin the count. Until then our mode-based rule stays, and this is not
+labelled pinned.
