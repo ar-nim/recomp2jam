@@ -1,0 +1,142 @@
+# EXE opcode census — game-TCP receive dispatch (7.55)
+
+Version pin: `OTwo.exe` 5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+Provider: REA 6.10.1 / Ghidra 12.2, target opened from this worktree's
+`install-root/O2Jam/OTwo.exe` (slot 3).
+
+## Evidence and method
+
+- Receive dispatcher: `FUN_00558080`, file `0x158080`, handler-call sites
+  `0x5583e0`–`0x558934`; 82 distinct handler calls and four bounded switch
+  tables (`0x55830b` base `0x7d3` bound `0x20`; `0x558336` base `0xbbb` bound
+  `0xb`; `0x558385` base `0xfa3` bound `0x37`; `0x5583d4` base `0x138b` bound
+  `0x24`; plus direct comparisons for `0x3e9`, `0x3eb`, `0x3ed`, `0x7d1`,
+  `0xbb9`, `0x7e0`, `0xfa1`, `0x1389`, `0x1770`). The common miss path is
+  `0x558937`. REA decompile_all:
+  `ev_5ac7203c1be17003286557cf069f6ad722ccc1909db3ecb351aa2ce881a94ab8`;
+  REA native dispatch metadata:
+  `ev_185a2e0b7bfc908e140be2b5442d544f769e32ca813205a5be5fc99ebb1f2a56`
+  (dispatch facet link `ev_41221c84f0369137fbe7811d1fe946ba46bd476b474f9c0eba8ee0477f7a820b`);
+  REA assembly of the same function:
+  `ev_7c531a19db37aac6f09d7a56a26b6d6c0cf6d951db8ffd1cce29bec72b55d433`.
+  That assembly has 91 direct `CALL`s: seven to the shared assertion helper
+  `0x5f1eca`, one to `0x5569e0`, one to `0x556b20`, and 82 to distinct wire
+  handlers. The four bounds and the direct comparisons account for the same
+  82 ids as the decompiled switch arms.
+- This is the S→C receive dispatch only. C→S-only ids (for example 1000,
+  2004, 5012) and relay TCP opcodes 1–11 are outside this table; they are
+  send-side or a different opcode space.
+- The dispatcher reads the id as a 16-bit word from the frame field at
+  offset 2 (`docs/net-protocol.md` §3), compares it against fixed id values,
+  and calls one handler with the frame object. There is no codec-body read in
+  the dispatcher: the handler owns the wire body. Each row below names the
+  handler VA, not a decoded body shape; body fields stay OPEN unless a
+  separate pin exists.
+- `codec` = a concrete message type in `crates/o2jam-net/src` declares that
+  opcode (`WireMessage::COMMAND` / `EmptyMessage::COMMAND`, an empty-message
+  macro, or a named `*_COMMAND` constant). Wire enums alone do not count.
+- `status` is PINNED only when both a codec and an exe-side pin exist:
+  a handler static pin in `docs/pins/net-b.md` or a named decoder in
+  `docs/net-protocol.md` §4e. Every other row is OPEN with its next evidence
+  step. Static handler pins are not player-visible closes (`docs/parity-method.md`).
+- `scripts/data/exe-dispatch-ids.txt` is the CI-safe copy of this id/handler
+  set. `scripts/tests/test_opcode_census.py` fails when an EXE id has neither
+  a codec nor an OPEN row, and when a census row names an id the EXE does not
+  dispatch.
+
+## Totals
+
+- EXE-dispatched ids: 82
+- ids with a codec: 70
+- ids without a codec: 12
+- PINNED rows: 38
+- Largest missing family: shop/cash answers (5001, 5014, 5035, 5037, 5039)
+  — 5 of the 12 codec gaps.
+
+## Census
+
+| id | hex | handler VA | codec in `o2jam-net` | status | next evidence step / pin source |
+|---:|---|---|---|---|---|
+| 1001 | `0x03e9` | `0x00559020` | AuthResponse (crates/o2jam-net/src/message.rs:561) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 1003 | `0x03eb` | `0x00559ff0` | ChannelList (crates/o2jam-net/src/message.rs:662) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 1005 | `0x03ed` | `0x0055a110` | ChannelLoginResponse (crates/o2jam-net/src/message.rs:456) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2001 | `0x07d1` | `0x0055a350` | CharacterInfo (crates/o2jam-net/src/character.rs:147) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2003 | `0x07d3` | `0x0055b710` | RoomList (crates/o2jam-net/src/rooms/list.rs:260) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2005 | `0x07d5` | `0x0055b9a0` | RoomCreated (crates/o2jam-net/src/message.rs:1069) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2006 | `0x07d6` | `0x0055bb40` | CreateRoomResponse (crates/o2jam-net/src/message.rs:1010) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2007 | `0x07d7` | `0x0055bc60` | RoomRemoved (crates/o2jam-net/src/message.rs:1148) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2008 | `0x07d8` | `0x0055bcb0` | RoomDescriptorChanged (crates/o2jam-net/src/rooms/list.rs:325) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2009 | `0x07d9` | `0x0055bdf0` | RoomUserCountChanged (crates/o2jam-net/src/rooms/list.rs:383) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2011 | `0x07db` | `0x0055bec0` | RoomUserList (crates/o2jam-net/src/rooms/list.rs:433) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2013 | `0x07dd` | `0x0055bfa0` | MainRoomUserMessage (crates/o2jam-net/src/rooms/chat.rs:125) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2014 | `0x07de` | `0x0055c020` | MainRoomAdminMessage (crates/o2jam-net/src/rooms/chat.rs:173) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2016 | `0x07e0` | `0x0055c0a0` | Announcement (crates/o2jam-net/src/rooms/chat.rs:401) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 2018 | `0x07e2` | `0x0055c190` | SendWhisperResponse (crates/o2jam-net/src/rooms/chat.rs:241) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2019 | `0x07e3` | `0x0055c280` | ReceiveWhisper (crates/o2jam-net/src/rooms/chat.rs:298) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2020 | `0x07e4` | `0x0055c600` | RoomStateChanged (crates/o2jam-net/src/rooms/list.rs:475) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2022 | `0x07e6` | `0x0055c660` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 2023 | `0x07e7` | `0x0055c790` | RoomParameterChanged (crates/o2jam-net/src/rooms/list.rs:507) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2025 | `0x07e9` | `0x0055c940` | RoomSkillChanged (crates/o2jam-net/src/rooms/list.rs:543) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2026 | `0x07ea` | `0x0055a9a0` | PREMIUM_TIME_COMMAND (crates/o2jam-net/src/relay/commands.rs:1116) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 2028 | `0x07ec` | `0x0055b230` | MusicPlayRankingAnswer (crates/o2jam-net/src/rooms/mod.rs:1609) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2029 | `0x07ed` | `0x0055b4d0` | RankNotification (crates/o2jam-net/src/rooms/mod.rs:1402) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 2031 | `0x07ef` | `0x0055b590` | MusicScoreListAnswer (crates/o2jam-net/src/rooms/mod.rs:1741) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 2033 | `0x07f1` | `0x0055b640` | MusicMaxScoreAnswer (crates/o2jam-net/src/rooms/mod.rs:1874) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2035 | `0x07f3` | `0x0055b6d0` | FreeMusicStatusAnswer (crates/o2jam-net/src/message.rs:1182) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 3001 | `0x0bb9` | `0x0055ca00` | KeyModeChanged (crates/o2jam-net/src/rooms/mod.rs:897) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 3003 | `0x0bbb` | `0x0055cad0` | JoinRoomResponse (crates/o2jam-net/src/rooms/join.rs:388) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 3004 | `0x0bbc` | `0x0055d420` | UserJoinedWaiting (crates/o2jam-net/src/rooms/mod.rs:827) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 3006 | `0x0bbe` | `0x0055d700` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 3007 | `0x0bbf` | `0x0055d820` | MEMBER_TRAIL_FLAG_COMMAND (crates/o2jam-net/src/relay/commands.rs:876) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 3009 | `0x0bc1` | `0x0055e120` | RoomSlotUpdate (crates/o2jam-net/src/rooms/join.rs:488) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 3010 | `0x0bc2` | `0x0055e2f0` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 3012 | `0x0bc4` | `0x0055e740` | WaitingUserMessage (crates/o2jam-net/src/rooms/chat.rs:551) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 3013 | `0x0bc5` | `0x0055eca0` | WaitingAdminMessage (crates/o2jam-net/src/rooms/chat.rs:609) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 3014 | `0x0bc6` | `0x0055f210` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 4001 | `0x0fa1` | `0x0055f2d0` | WaitingMusicChanged (crates/o2jam-net/src/play.rs:754) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4003 | `0x0fa3` | `0x0055f3c0` | RoomArenaEcho (crates/o2jam-net/src/play.rs:227) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 4005 | `0x0fa5` | `0x0055f3f0` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 4007 | `0x0fa7` | `0x0055f470` | RoomTeamChanged (crates/o2jam-net/src/play.rs:1168) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 4009 | `0x0fa9` | `0x0055f5b0` | MemberReadyStateChanged (crates/o2jam-net/src/play.rs:1236) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4011 | `0x0fab` | `0x0055f630` | StartGameAnswer (crates/o2jam-net/src/message.rs:1267) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4013 | `0x0fad` | `0x0055f950` | MusicLoaded (crates/o2jam-net/src/message.rs:1534) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4015 | `0x0faf` | `0x0055fa20` | GameStatsUpdate (crates/o2jam-net/src/play.rs:412) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4017 | `0x0fb1` | `0x0055fba0` | ScoreSubmission (crates/o2jam-net/src/play.rs:1300) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 4018 | `0x0fb2` | `0x0055fbe0` | ScoreCompleted (crates/o2jam-net/src/play.rs:1546) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 4022 | `0x0fb6` | `0x00560160` | ExitPlayingAnswer (crates/o2jam-net/src/message.rs:1303) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4024 | `0x0fb8` | `0x005602a0` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 4026 | `0x0fba` | `0x00560960` | MemberStateChanged (crates/o2jam-net/src/message.rs:1435) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4028 | `0x0fbc` | `0x00560a00` | WaitingValueMemberEvent (crates/o2jam-net/src/message.rs:1628) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4029 | `0x0fbd` | `0x0055ff00` | WaitingMemberRows (crates/o2jam-net/src/message.rs:1575) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4031 | `0x0fbf` | `0x005593b0` | MusicListAnswer (crates/o2jam-net/src/play.rs:990) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4035 | `0x0fc3` | `0x005598b0` | AcquireMusic (crates/o2jam-net/src/play.rs:807) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 4037 | `0x0fc5` | `0x00559990` | SyncMemberMusicStateEvent (crates/o2jam-net/src/play.rs:863) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4039 | `0x0fc7` | `0x00559a10` | DownloadProgressChanged (crates/o2jam-net/src/play.rs:901) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4040 | `0x0fc8` | `0x00559a60` | GameRankUpdate (crates/o2jam-net/src/play.rs:1653) | PINNED | named decoder: `docs/net-protocol.md` §4e |
+| 4043 | `0x0fcb` | `0x00559b50` | LiveStateResponse (crates/o2jam-net/src/relay/commands.rs:1462) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4045 | `0x0fcd` | `0x00563d70` | P2PListResponse (crates/o2jam-net/src/relay/commands.rs:1541) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4047 | `0x0fcf` | `0x00563d90` | ReportUdpPunchHoleAnswer (crates/o2jam-net/src/relay/commands.rs:688) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4049 | `0x0fd1` | `0x00563db0` | LatencyAnswer (crates/o2jam-net/src/relay/commands.rs:1705) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4050 | `0x0fd2` | `0x00563fe0` | PlayingSpeedEvent (crates/o2jam-net/src/relay/commands.rs:1674) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4052 | `0x0fd4` | `0x00563d10` | PlayingGateEvent (crates/o2jam-net/src/relay/commands.rs:1588) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4054 | `0x0fd6` | `0x00563d30` | PlayingForwardEvent (crates/o2jam-net/src/relay/commands.rs:1614) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4056 | `0x0fd8` | `0x00563d50` | ConfirmRelayAnswer (crates/o2jam-net/src/relay/commands.rs:753) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 4058 | `0x0fda` | `0x00560600` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5001 | `0x1389` | `0x00560a40` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5003 | `0x138b` | `0x00560c80` | SellItemResponse (crates/o2jam-net/src/shop.rs:786) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5005 | `0x138d` | `0x00560cf0` | EquipItemResponse (crates/o2jam-net/src/shop.rs:142) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5011 | `0x1393` | `0x00560d70` | SyncMusicPurchaseResponse (crates/o2jam-net/src/shop.rs:262) | PINNED | handler static pin: `docs/pins/net-b.md` |
+| 5014 | `0x1396` | `0x00562e40` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5016 | `0x1398` | `0x00562e90` | StartPaymentResponse (crates/o2jam-net/src/wallet.rs:30) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5018 | `0x139a` | `0x00562eb0` | GetGiftMessageListResponse (crates/o2jam-net/src/gift.rs:283) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5024 | `0x13a0` | `0x00563010` | ClaimGiftResponse (crates/o2jam-net/src/gift.rs:377) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5026 | `0x13a2` | `0x005631b0` | SyncFreePassResponse (crates/o2jam-net/src/wallet.rs:469) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5027 | `0x13a3` | `0x00563880` | SyncMemberMusicList (crates/o2jam-net/src/message.rs:1484) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5029 | `0x13a5` | `0x00563900` | SyncCashPointResponse (crates/o2jam-net/src/wallet.rs:529) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5031 | `0x13a7` | `0x00563950` | ChangeNameResponse (crates/o2jam-net/src/shop.rs:903) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5033 | `0x13a9` | `0x005639a0` | CheckNameResponse (crates/o2jam-net/src/shop.rs:979) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 5035 | `0x13ab` | `0x00563a20` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5037 | `0x13ad` | `0x00563a60` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 5039 | `0x13af` | `0x00563b20` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 6000 | `0x1770` | `0x005630d0` | LegacyPing (crates/o2jam-net/src/message.rs:121) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
