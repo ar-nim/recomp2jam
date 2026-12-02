@@ -28,6 +28,7 @@ mod inflate;
 pub mod message;
 pub mod gift;
 mod macros;
+pub mod myroom;
 pub mod play;
 pub mod reader;
 pub mod relay;

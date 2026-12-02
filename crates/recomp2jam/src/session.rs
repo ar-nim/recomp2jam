@@ -151,6 +151,7 @@ use o2jam_net::message::{
     RoomUserCountChanged, RoomUserList, SetRoomMusicEcho, StartGameAnswer, SyncMemberMusicList,
     WaitingMemberRows, WaitingSkillChanged, WaitingSkillExChanged, WaitingValueMemberEvent,
 };
+use o2jam_net::myroom::{BagExpansionResponse, PenaltyResetResponse, PointSyncResponse};
 use o2jam_net::play::{
     GameRankUpdate, MusicListAnswer, RoomArenaEcho, ScoreCompleted, ScoreSubmission,
 };
@@ -3119,7 +3120,7 @@ impl OnlineSession {
         loop {
             match self.gateway.next_frame() {
                 Ok(frame) if frame.id == 5001 => {
-                    match SyncItemPurchaseReply::decode_live_152(&frame.payload) {
+                    match SyncItemPurchaseReply::decode_body(&frame.payload) {
                         Ok(reply) => self.game.apply_shop_purchase_reply(&reply),
                         Err(_) => {
                             tracing::debug!(id = frame.id, "dropping undecodable shop buy reply");
@@ -3856,14 +3857,15 @@ impl OnlineSession {
     fn apply_payment_frame(&mut self, frame: &Frame) -> bool {
         match frame.id {
             5014 => {
-                if let Some(word) = Self::decode_i32_word(&frame.payload) {
-                    // The exe consumes the word even when its session
-                    // flag is clear; only the UI post is gated.
-                    if self.session_active {
-                        self.game.apply_point_sync_word(word);
+                match PointSyncResponse::decode_body(&frame.payload) {
+                    Ok(reply) => {
+                        // The exe consumes the word even when its session
+                        // flag is clear; only the UI post is gated.
+                        if self.session_active {
+                            self.game.apply_point_sync_word(reply.point);
+                        }
                     }
-                } else {
-                    tracing::debug!(id = frame.id, "dropping undecodable 5014 word");
+                    Err(_) => tracing::debug!(id = frame.id, "dropping undecodable 5014 word"),
                 }
                 true
             }
@@ -3904,42 +3906,36 @@ impl OnlineSession {
                 true
             }
             5035 => {
-                match Self::decode_i32_word(&frame.payload) {
-                    Some(0) => self.game.apply_myroom_notice(MyRoomNotice::PenaltyCleared),
-                    Some(-98) => self.game.apply_myroom_notice(MyRoomNotice::PenaltyRetry),
-                    Some(code) => tracing::debug!(code, "5035 result has no pinned caption"),
-                    None => tracing::debug!(id = frame.id, "dropping undecodable 5035 code"),
+                match PenaltyResetResponse::decode_body(&frame.payload) {
+                    Ok(reply) => match reply.result {
+                        0 => self.game.apply_myroom_notice(MyRoomNotice::PenaltyCleared),
+                        -98 => self.game.apply_myroom_notice(MyRoomNotice::PenaltyRetry),
+                        code => tracing::debug!(code, "5035 result has no pinned caption"),
+                    },
+                    Err(_) => tracing::debug!(id = frame.id, "dropping undecodable 5035 code"),
                 }
                 true
             }
             5037 => {
-                let payload = &frame.payload;
-                let (result, count) = (
-                    Self::decode_i32_word(payload),
-                    payload.get(4..8).and_then(Self::decode_i32_word),
-                );
-                match (result, count) {
-                    (Some(0), Some(count)) => {
+                match BagExpansionResponse::decode_body(&frame.payload) {
+                    Ok(BagExpansionResponse {
+                        result: 0,
+                        after: Some(count),
+                    }) => {
                         let after = self.game.grow_myroom_bag(count);
                         self.game
                             .apply_myroom_notice(MyRoomNotice::BagExpanded { after });
                     }
-                    (Some(result), _) => {
-                        tracing::debug!(result, "5037 refused; bag retry caption");
+                    Ok(reply) => {
+                        tracing::debug!(result = reply.result, "5037 refused; bag retry caption");
                         self.game.apply_myroom_notice(MyRoomNotice::BagRetry);
                     }
-                    _ => tracing::debug!(id = frame.id, "dropping undecodable 5037 pair"),
+                    Err(_) => tracing::debug!(id = frame.id, "dropping undecodable 5037 pair"),
                 }
                 true
             }
             _ => false,
         }
-    }
-
-    /// One little-endian wire word, or `None` for a short body.
-    fn decode_i32_word(payload: &[u8]) -> Option<i32> {
-        let bytes = payload.get(..4)?;
-        Some(i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
     /// Report each promoted chart the shell finished this frame: `5012`
