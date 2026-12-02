@@ -147,21 +147,21 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x29300003 | IDC_EDIT_WHISPER | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x86021041 | IDC_SCROLL_MESSENGER_MAIN_FRIEND | messenger | UNKNOWN | ELSEWHERE | file 0x462840 arm: friend-list scroll notify steps the friend viewport |
 | 0x86022046 | IDC_SCROLL_MESSENGER_MAIN_CHAT | messenger | UNKNOWN | ELSEWHERE | file 0x4628d0 arm: chat-list scroll notify steps the chat viewport |
-| 0x86041004 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND2 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86041005 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND3 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86041006 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND4 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86041007 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND5 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86041008 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND6 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86041009 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND7 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x8604100A | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND8 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x8604100B | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND9 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x8604100C | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND10 | messenger | UNHANDLED | UNPORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
-| 0x86042013 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND2 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86042014 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND3 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86042015 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND4 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86042016 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND5 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86042017 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND6 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
-| 0x86042018 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND7 | messenger | UNHANDLED | UNPORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
+| 0x86041004 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND2 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x86041005 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND3 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x86041006 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND4 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x86041007 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND5 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x86041008 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND6 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x86041009 | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND7 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x8604100A | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND8 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x8604100B | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND9 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x8604100C | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND10 | messenger | UNHANDLED | PORTED | file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face |
+| 0x86042013 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND2 | messenger | UNHANDLED | PORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
+| 0x86042014 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND3 | messenger | UNHANDLED | PORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
+| 0x86042015 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND4 | messenger | UNHANDLED | PORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
+| 0x86042016 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND5 | messenger | UNHANDLED | PORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
+| 0x86042017 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND6 | messenger | UNHANDLED | PORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
+| 0x86042018 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND7 | messenger | UNHANDLED | PORTED | file 0x461500 arm: picks a note row and refreshes its text panel |
 | 0x86200039 | IDC_BUTTON_MESSENGER_MAIN_GROUP_ADD | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x86200042 | IDC_BUTTON_MESSENGER_MAIN_SCROLLUP | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
 | 0x86200043 | IDC_BUTTON_MESSENGER_MAIN_SCROLLDOWN | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
@@ -171,10 +171,10 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x86200048 | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLDOWN | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
 | 0x86200049 | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLBAR | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
 | 0x8620004A | IDC_BUTTON_MESSENGER_MAIN_CHAT_SCROLLRANGE | messenger | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840 |
-| 0x8620B027 | IDC_BUTTON_MESSENGER_MAIN_CHAT1_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
-| 0x8620B028 | IDC_BUTTON_MESSENGER_MAIN_CHAT2_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
-| 0x8620B029 | IDC_BUTTON_MESSENGER_MAIN_CHAT3_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
-| 0x8620B02A | IDC_BUTTON_MESSENGER_MAIN_CHAT4_TAP | messenger | UNKNOWN | UNPORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
+| 0x8620B027 | IDC_BUTTON_MESSENGER_MAIN_CHAT1_TAP | messenger | UNKNOWN | PORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
+| 0x8620B028 | IDC_BUTTON_MESSENGER_MAIN_CHAT2_TAP | messenger | UNKNOWN | PORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
+| 0x8620B029 | IDC_BUTTON_MESSENGER_MAIN_CHAT3_TAP | messenger | UNKNOWN | PORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
+| 0x8620B02A | IDC_BUTTON_MESSENGER_MAIN_CHAT4_TAP | messenger | UNKNOWN | PORTED | file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs |
 | 0x8630003F | IDC_EDIT_MESSENGER_MAIN_CHAT | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x86800040 | IDC_LIST_MESSENGER_MAIN_CHAT | messenger | UNKNOWN | DEAD | messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60 |
 | 0x87200002 | IDC_BUTTON_MESSENGER_FRIENDADD_OK | messenger | UNKNOWN | ELSEWHERE | file 0x46e4f0 arm: friend-add OK submits the nickname search |
@@ -439,20 +439,19 @@ Per scene:
 
 ## Residual queue
 
-Only `UNPORTED` rows, 51 ids in 10 scene groups. Music-select and messenger rows leave this queue as their Guards land (#1206, #1207).
+Only `UNPORTED` rows, 32 ids in 9 scene groups. Messenger (#1206) and music-select (#1207) rows left this queue as their Guards landed.
 
 | order | family | ids | exe handler | suggested ticket | size |
 |---:|---|---|---|---|---:|
 | 1 | channel controls | `0x8C201011`, `0x8C201012`, `0x8C201013`, `0x8C201014`, `0x8C201015` | UNHANDLED; UNKNOWN | scene ticket for channel | 5 |
-| 2 | messenger controls | `0x86041004`, `0x86041005`, `0x86041006`, `0x86041007`, `0x86041008`, `0x86041009`, `0x8604100A`, `0x8604100B`, `0x8604100C`, `0x86042013`, `0x86042014`, `0x86042015`, `0x86042016`, `0x86042017`, `0x86042018`, `0x8620B027`, `0x8620B028`, `0x8620B029`, `0x8620B02A` | UNHANDLED; UNKNOWN | scene ticket for messenger | 19 |
-| 3 | waiting controls | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029`, `0x1602102A` | UNHANDLED | scene ticket for waiting | 6 |
-| 4 | room controls | `0x13021016`, `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | UNHANDLED | scene ticket for room | 5 |
-| 5 | myroom controls | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | UNHANDLED | scene ticket for myroom | 4 |
-| 6 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
-| 7 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
-| 8 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
-| 9 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
-| 10 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
+| 2 | waiting controls | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029`, `0x1602102A` | UNHANDLED | scene ticket for waiting | 6 |
+| 3 | room controls | `0x13021016`, `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | UNHANDLED | scene ticket for room | 5 |
+| 4 | myroom controls | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | UNHANDLED | scene ticket for myroom | 4 |
+| 5 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
+| 6 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
+| 7 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
+| 8 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
+| 9 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
 
 Families 14-17 (the 17 music-select rows) now have per-control
 verdicts, EXE descriptions and guards in
