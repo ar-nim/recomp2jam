@@ -13,10 +13,10 @@ use o2jam_file::{Bnd, ControlBlock, ControlList};
 use o2jam_render::{rect_from_corners, Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
 
 use crate::avatar::{
-    bind_scene_rects, load_archive_sprite_for_stage, load_scene_figures_for_room,
-    load_staged_figure, playing_backdrop_sprite, playing_member_selected, scene_block,
-    scene_sprite_names, AvatarFigure, PlacementRole, PlayingArtMode, ScenePlacement,
-    LOADING_SPRITE, PLAYING_BACKDROP_CODE,
+    bind_scene_rects, control_only_placements, load_archive_sprite_for_stage,
+    load_scene_figures_for_room, load_staged_figure, playing_backdrop_sprite,
+    playing_member_selected, scene_block, scene_sprite_names, AvatarFigure, PlacementRole,
+    PlayingArtMode, ScenePlacement, LOADING_SPRITE, PLAYING_BACKDROP_CODE,
 };
 use crate::screen::Screen;
 use crate::screens::messenger::{
@@ -38,6 +38,11 @@ use crate::screens::side::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
     Room,
+    /// Channel list opened over the Planet board. Its `STATE_CHANNEL`
+    /// block has a bare `BOUND`: the exe stages art-less controls with
+    /// all-zero rects (state-open `FUN_0048a060`, file `0x8a060`,
+    /// ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`).
+    Channel,
     Waiting,
     Shop,
     MusicShop,
@@ -59,6 +64,7 @@ impl State {
     pub const fn block_name(self) -> &'static str {
         match self {
             State::Room => "STATE_ROOM",
+            State::Channel => "STATE_CHANNEL",
             State::Waiting => "STATE_WAITING",
             State::Shop => "STATE_SHOP",
             State::MusicShop => "STATE_MUSICSHOP",
@@ -96,6 +102,7 @@ impl std::fmt::Display for State {
 /// Every State the declaration keys, in table order.
 const ALL_STATES: &[State] = &[
     State::Room,
+    State::Channel,
     State::Waiting,
     State::Shop,
     State::MusicShop,
@@ -124,6 +131,11 @@ pub enum PlacementArm {
     /// Playing subset: behind entries, backdrops, then the bound
     /// run (see `bind_scene_rects`); figures follow the context.
     PlayingSubset,
+    /// Bare-`BOUND` block: every declared control stages with an
+    /// all-zero rect, with no bind file and no art. The exe creates
+    /// one control per class-coded entry, skipping the block self
+    /// row (`FUN_0048a060`, file `0x8a060`).
+    ControlOnly,
 }
 
 /// Which archive a row stages from: the Interface art or the
@@ -179,6 +191,13 @@ pub const STAGE_TABLE: &[StageRow] = &[
         block: Some("STATE_ROOM"),
         archive: StagingArchive::Interface,
         arm: PlacementArm::Bound,
+        extra_sprites: &[],
+    },
+    StageRow {
+        state: State::Channel,
+        block: Some("STATE_CHANNEL"),
+        archive: StagingArchive::Interface,
+        arm: PlacementArm::ControlOnly,
         extra_sprites: &[],
     },
     StageRow {
@@ -746,6 +765,7 @@ pub fn stage_state(archive: &[u8], state: State, ctx: StageContext) -> StageRepo
         PlacementArm::Bound => stage_bound_row(archive, row, ctx),
         PlacementArm::FullCanvas => stage_full_canvas_row(archive, row, ctx),
         PlacementArm::PlayingSubset => stage_playing_row(archive, row, ctx),
+        PlacementArm::ControlOnly => stage_control_only_row(archive, row, ctx),
     }
 }
 
@@ -1324,6 +1344,45 @@ fn stage_at_parent_origin(art: &mut StagedArt) {
             placed.rect = at_parent_origin(placed.rect, frame);
         }
     }
+}
+
+/// Stage a bare-`BOUND` row from its declared ids alone: every
+/// class-coded entry becomes an art-less placement at the all-zero
+/// rect, and `SET` clones stay under their parents. No bind file is
+/// read — `FUN_0048a620` (file `0x8a620`) only asks the rect getter
+/// when the block's bind flag at descriptor `+0x18` is set.
+fn stage_control_only_row(archive: &[u8], row: &StageRow, ctx: StageContext) -> StageReport {
+    let mut report = StageReport::default();
+    let Some(block_name) = row.block else {
+        return report;
+    };
+    let Some(list) = read_control_list(archive, row.archive.list_file()) else {
+        push_miss(&mut report, row.state, block_name, row.archive.list_file());
+        return report;
+    };
+    let Some(block) = scene_block(&list, block_name) else {
+        push_miss(&mut report, row.state, block_name, block_name);
+        return report;
+    };
+    let names = scene_sprite_names(block);
+    let mut art = StagedArt {
+        placements: control_only_placements(block),
+        figures: HashMap::new(),
+    };
+    load_figures(
+        archive,
+        row.state,
+        block_name,
+        ctx,
+        &names,
+        &mut art,
+        &mut report,
+    );
+    if art.placements.is_empty() {
+        return report;
+    }
+    report.art = Some(art);
+    report
 }
 
 /// Stage one bound row: the Block paired with its `.bnd`, plus the

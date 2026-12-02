@@ -1152,6 +1152,13 @@ pub fn entry_state_id(code: u32) -> u8 {
     (code >> 24) as u8
 }
 
+/// Class bits the state-open gate tests before it creates a control.
+/// Exe `FUN_0048a060` (file `0x8a060`,
+/// ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`)
+/// skips records whose `code & 0xff0000` is zero, which removes the
+/// block-self row while keeping every declared paint id.
+pub const CONTROL_CLASS_MASK: u32 = 0x00FF_0000;
+
 /// True when an entry's code leaves it a paintable control: the low
 /// 12 bits name the control instance (verified pairing mask
 /// `0x548640`: ordinal = `(code & 0xFFF) − 1`), so a zero low word
@@ -1181,6 +1188,24 @@ pub fn anchor_placements(block: &ControlBlock) -> Vec<ScenePlacement> {
         .filter(|entry| entry_takes_rect(entry))
         .filter_map(anchor_placement)
         .collect()
+}
+
+/// Every class-coded entry of a bare-`BOUND` block, including the
+/// sprite-less ones: the exe creates a control for each (`FUN_0048a060`,
+/// file `0x8a060`) and leaves its rect zero because the bind flag at
+/// descriptor `+0x18` is clear. `SET` members expand under their
+/// parents as on the bound arm. Unlike [`anchor_placements`], no
+/// sprite check drops an art-less entry.
+#[must_use]
+pub fn control_only_placements(block: &ControlBlock) -> Vec<ScenePlacement> {
+    let mut placed: Vec<ScenePlacement> = block
+        .all_entries()
+        .into_iter()
+        .filter(|entry| entry_takes_rect(entry) && entry.code & CONTROL_CLASS_MASK != 0)
+        .map(|entry| place_entry(entry, unplaced_rect()))
+        .collect();
+    expand_set_clones(block, &mut placed);
+    placed
 }
 
 /// The all-zero rect an entry carries when no `.bnd` rect claims it

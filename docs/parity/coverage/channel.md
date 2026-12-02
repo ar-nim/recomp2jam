@@ -12,6 +12,7 @@ Method: `docs/parity-method.md`.
 | confirm payload: `ChannelLogin` 1004 carries raw (zero-based) `channel_id` after `gateway_id` | `FUN_0048e280` file `0x8e280` → 1004 send; `ChannelLogin` body | `CHANNEL_LOGIN_COMMAND`, `ChannelLogin::encode_body` | `pinned` | `channel_login_encodes_gateway_then_raw_channel_id` |
 | NORMAL-mode notice raised when emblem handler's `FUN_004f7a10()` (this+0x58) == 1 | `FUN_0048e280` file `0x8e280` | `FUN_004f7a10`, `+0x58` | `pinned` | `relay_down_for` (relay_gate) |
 | emblem press: lit emblem button (`0x19201002..06`) sets family index and enters Channel | `FUN_0048e280` file `0x8e280` | `PlanetAction::Emblem { band: Some }`, `PlanetBoardState::apply_action` | `pinned` | `lit_emblem_press_sets_the_family_band_before_channel` |
+| bare-BOUND `STATE_CHANNEL` declares 31 paint ids; the state-open gate creates one art-less control per class-coded record with an all-zero rect | `FUN_0048a060` file `0x8a060`; `FUN_0048a620` file `0x8a620` | control array `+0xc`, stride `0x11c`, `code & 0xff0000`, bind flag `+0x18` | `pinned` | `ev_9c996398c9028316ba60ddf5d8356f6cfafdef263afb6b7ea004985e5b6d766d`; `channel_bare_bound_entries_stage_as_artless_controls_with_zero_rects`; `live_channel_scene_stages_the_declared_control_codes` |
 
 ## Paint-id census
 
@@ -19,43 +20,26 @@ Guard: `paint_declared_ids_are_staged_or_documented_open` in `crates/o2jam-shell
 
 | block | declared | resolved | OPEN |
 |---|---|---:|---:|
-| `STATE_CHANNEL` | 31 | 0 | 31 |
+| `STATE_CHANNEL` | 31 | 31 | 0 |
+
+All 31 declared paint ids are class-coded records in the real
+`STATE_CHANNEL` block (codes `0x12100001`–`0x12500031`). The live staging
+chain (`main.rs::run_play -> assemble_online_session ->
+session::OnlineSession::stage_live_art -> live_art::stage_live_scenes ->
+stage_interface_scenes -> stage_state(State::Channel) ->
+ScreenGame::load_scene`) stages each with its declared code and a
+zero rect. The block's bare `BOUND` line selects no `.bnd`, so the exe
+skips the rect getter (`FUN_0048a620` reads rects only when the bind
+flag at descriptor `+0x18` is set). The dialog's visible rows still
+come from `Dialog_ChannelInfo.bnd` and the code-mounted channel art,
+not from this block.
 
 ### OPEN paint ids
 
-| id | block | reason |
-|---|---|---|
-| `IDC_BACK_SCHANNEL_1` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_ANI` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT1` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT10` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT2` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT3` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT4` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT5` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT6` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT7` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT8` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_COUNT9` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_IN1` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_IN10` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_IN100` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_NUMBER1` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_NUMBER10` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_NUMBER100` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_WHOLE1` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_WHOLE10` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_IMAGE_SCHANNEL_WHOLE100` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE1` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE10` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE2` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE3` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE4` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE5` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE6` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE7` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE8` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-| `IDC_TEXT_SCHANNEL_TITLE9` | `STATE_CHANNEL` | Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call. |
-
-First unresolved id per block with OPEN ids:
-- `STATE_CHANNEL`: `IDC_BACK_SCHANNEL_1` — Code-only lobby channel: no `State::Channel` staging row and every entry is art-less; the exe mounts `DIALOG_CHANNEL_INFO` over the planet board (`docs/channel-fill.md`). Next step: pin a live state mount before adding a stage call.
+None. The only unplaced record is the block-self row
+`IDC_STATE_CHANNEL 0x12000000`: the state-open gate skips it because
+`code & 0xff0000 == 0`, and it is not a `IDC_IMAGE_`/`IDC_TEXT_`/
+`IDC_BACK`/`IDC_DIALOG` paint id, so the census does not count it.
+A declared paint id with no rect would stay OPEN with reason B and
+the next evidence step of finding its bind record; no such id exists
+in this block.
