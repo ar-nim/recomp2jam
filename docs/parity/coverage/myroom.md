@@ -12,3 +12,10 @@ Method: `docs/parity-method.md`.
 | bag pager: `+0x354` current page, `+0x358` page count; previous clamps at 0, next clamps at count-1 (no wrap at either end). gift pager: `+0xac` current, `+0xb0` count; previous wraps via modulo only when current != 0, next clamps at count-1 and only moves when the gift row count (DAT_0076fc8c..90) is non-zero | `file 0xa3ee0` → `FUN_004a3ee0` cases `0x1520002d/2e/48/49` | `in_ECX+0x354`, `in_ECX+0x358`, `in_ECX+0xac`, `in_ECX+0xb0`, `DAT_0076fc8c` | `pinned` | `ev_06d28098bd8062c77c64144115e1ca5dbd266bfea19aa7f2c387956a2872a355` |
 | WEBAVATAR control `0x15200058` posts UI effect `(0xd, 0)` only on a match; misattributed to Result in earlier scratch notes | `file 0xa3eb0` → `FUN_004a3eb0` (contains `0x4A3ED4`) | control id `0x15200058`, effect id `0xd` | `pinned` | `ev_be18041d0e6fb6d801815332799aab974ff014e9939f85e8f68a9d0f99c473e3` |
 
+## Paint-id census
+
+Guard: `paint_declared_ids_are_staged_or_documented_open` in `crates/o2jam-shell/tests/paint_id_census.rs`. A declared paint id resolves when its control code appears in a placement from the production stage call; otherwise it needs an OPEN row below with a reason and a next evidence step.
+
+| block | declared | resolved | OPEN |
+|---|---|---:|---:|
+| `STATE_MYROOM` | 83 | 83 | 0 |
