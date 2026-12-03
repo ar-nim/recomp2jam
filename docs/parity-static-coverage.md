@@ -57,6 +57,11 @@ sources give the list, and both are generated, never typed:
 Inside that total, the split that matters for work:
 
 - **619 interactive controls** own a behaviour. Each needs an EXE read, a port, and a Guard.
+  Status (2026-12-02): every interactive id is screened in
+  `docs/pins/control-screening.md`; the unported residual is **3**, all
+  music-select, all blocked on data writers rather than controls. The queue is
+  the task list: an id leaves it when its arm is ported and a Guard names the
+  caller chain, or when the census marks it handled by range arithmetic.
 - **683 paint controls** own a staging assertion, covered in bulk by the asset-fidelity guards (`paint-census`), not one row each.
 - **82 opcodes**: 75 have a codec, 7 do not. The shop/cash answers (5001, 5014, 5035, 5037, 5039) were the biggest missing family and are now pinned; the remaining gaps are 2022, 3006, 3010, 3014, 4005, 4024 and 4058.
 
