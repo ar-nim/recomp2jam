@@ -1533,6 +1533,107 @@ fn music_info_sheet_stages_inking_rects_from_its_bind() {
     }
 }
 
+/// The 7.55 exe opens `DIALOG_GIFTVIEW` when a 5018 answer finds gift
+/// rows: `FUN_00490950` (file `0x90950`) posts scene type `0xc`,
+/// `FUN_00476330` (file `0x76330`) constructs `CDGiftView`
+/// (`FUN_0045a0d0`, file `0x5a0d0`), and its `+0x68` show arm
+/// (`FUN_0045a210`, file `0x5a210`) resolves `0x2c4…`/`0x2c5…`
+/// controls. The block declares `Dialog_GiftView.bnd` as their rect
+/// source. Batch evidence:
+/// `ev_32480454696d958d6ad079e378150530837961df3c35a5334e81b4047fc51f4a`;
+/// `docs/gift-view-sheet.md`. No 5018 mount in our client, so this
+/// guard pins geometry only. Live caller chain: main.rs::run_play ->
+/// assemble_online_session -> session::OnlineSession::stage_live_art ->
+/// live_art::stage_live_scenes -> stage_gift_view_sheet_parked ->
+/// staging::stage_gift_view_sheet. Archives absent: SKIP cleanly.
+#[test]
+fn gift_view_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP gift_view_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_gift_view_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "gift-view block must resolve");
+    let art = report.art.expect("gift-view sheet stages");
+    assert_eq!(art.placements.len(), 19, "Dialog_GiftView.bnd rect count");
+
+    // Text and pager ids the exe's show arm resolves (files `0x5a620`,
+    // `0x5ad30`); every declared paint id must carry real geometry.
+    for code in [
+        0x2c40_0006,
+        0x2c40_0007,
+        0x2c40_0008,
+        0x2c40_0009,
+        0x2c40_000a,
+        0x2c40_000b,
+        0x2c40_000c,
+        0x2c40_000d,
+        0x2c40_000e,
+        0x2c40_000f,
+        0x2c50_0010,
+        0x2c50_0011,
+        0x2c50_0012,
+        0x2c50_0013,
+        0x2c10_0001,
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "gift-view paint id 0x{code:08X} has no inking rect");
+    }
+
+    // Four corners from `Dialog_GiftView.bnd`; children stage at the
+    // parsed frame origin (frame 1 is the `0x2c100001` back control).
+    let expected = [
+        (
+            0x2c10_0001,
+            Rect {
+                x: 256,
+                y: 122,
+                w: 286,
+                h: 355,
+            },
+        ),
+        (
+            0x2c40_0006,
+            Rect {
+                x: 352,
+                y: 197,
+                w: 150,
+                h: 11,
+            },
+        ),
+        (
+            0x2c40_000a,
+            Rect {
+                x: 353,
+                y: 269,
+                w: 149,
+                h: 11,
+            },
+        ),
+        (
+            0x2c50_0010,
+            Rect {
+                x: 379,
+                y: 379,
+                w: 14,
+                h: 17,
+            },
+        ),
+    ];
+    for (code, rect) in expected {
+        let staged = art
+            .placements
+            .iter()
+            .find(|placed| placed.code == code)
+            .unwrap_or_else(|| panic!("gift-view control 0x{code:08X} is not staged"));
+        assert_eq!(staged.rect, rect, "gift-view control 0x{code:08X} rect");
+    }
+}
+
 /// Spec #315 story 12: the six `DIALOG_MESSENGER_*` blocks stage at
 /// their parsed `.bnd` rects (77/6/7/13/6/5). The B8 pack never mounts
 /// these sheets, so this guard pins geometry only — never a live mount.

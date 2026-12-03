@@ -1280,6 +1280,19 @@ fn stage_parked_sheet(
     block: &'static str,
     ctx: StageContext,
 ) -> StageReport {
+    stage_parked_sheet_with_frame(archive, state, block, ctx, is_sheet_frame)
+}
+
+/// Same bound-row path, with an explicit rule for which entry is the
+/// sheet frame. A sheet whose children also name `Dialog_*` sprites
+/// needs the code-ordinal rule: the exe pairs rect 1 with low word 1.
+fn stage_parked_sheet_with_frame(
+    archive: &[u8],
+    state: State,
+    block: &'static str,
+    ctx: StageContext,
+    is_frame: fn(&ScenePlacement) -> bool,
+) -> StageReport {
     let mut report = stage_bound_row(
         archive,
         &StageRow {
@@ -1292,7 +1305,7 @@ fn stage_parked_sheet(
         ctx,
     );
     if let Some(art) = report.art.as_mut() {
-        stage_at_parent_origin(art);
+        stage_at_origin(art, is_frame);
     }
     report
 }
@@ -1323,6 +1336,31 @@ pub fn stage_music_info_sheet(archive: &[u8], ctx: StageContext) -> StageReport 
     stage_parked_sheet(archive, State::Planet, MUSICINFO_DIALOG_BLOCK, ctx)
 }
 
+/// Block the 7.55 exe opens when a gift-message list arrives. The
+/// wire handler at file `0x90950` checks the gift-row run
+/// (`0x76fc7c..0x76fc80`, stride `0x168`) and posts scene message
+/// type `0xc`; the pump at file `0x76330` constructs `CDGiftView`
+/// and calls its `+0x68` show method, which resolves `0x2c4…`/
+/// `0x2c5…` ids through the control lookup. Their rects come from
+/// `Dialog_GiftView.bnd`, declared by this block
+/// (`docs/gift-view-sheet.md`, batch
+/// `ev_32480454696d958d6ad079e378150530837961df3c35a5334e81b4047fc51f4a`).
+/// The client has no 5018 mount; staging parks geometry only.
+pub const GIFTVIEW_DIALOG_BLOCK: &str = "DIALOG_GIFTVIEW";
+
+/// Stage `DIALOG_GIFTVIEW` rects from its own `BOUND` block and bind.
+/// Geometry only: the wire mount that posts scene type `0xc` stays OPEN.
+#[must_use]
+pub fn stage_gift_view_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet_with_frame(
+        archive,
+        State::MyRoom,
+        GIFTVIEW_DIALOG_BLOCK,
+        ctx,
+        is_first_bound_frame,
+    )
+}
+
 /// Stage the `DIALOG_SHOPPINGBAG_ADD` rects (spec #316 story 11). The
 /// audit D4 row pick is pinned only to the SHOPPING BAG panel face, so
 /// the sheet parks beside the live shop: seven parent-relative rects,
@@ -1345,20 +1383,29 @@ fn is_sheet_frame(placed: &ScenePlacement) -> bool {
 /// Move one sheet's children from parent-local `.bnd` rects to canvas
 /// rects, leaving the frame at its parsed origin. The origin comes
 /// only from the staged frame placement — no literal sheet position.
-fn stage_at_parent_origin(art: &mut StagedArt) {
+/// Rebase children by the frame rect found with `is_frame`. The rule
+/// is a parameter because a dialog's own page plates can share the
+/// `Dialog_*` sprite prefix with the frame (`Dialog_Gift_PNum.ojs`).
+fn stage_at_origin(art: &mut StagedArt, is_frame: fn(&ScenePlacement) -> bool) {
     let Some(frame) = art
         .placements
         .iter()
-        .find(|placed| is_sheet_frame(placed))
+        .find(|placed| is_frame(placed))
         .map(|placed| placed.rect)
     else {
         return;
     };
     for placed in &mut art.placements {
-        if !is_sheet_frame(placed) {
+        if !is_frame(placed) {
             placed.rect = at_parent_origin(placed.rect, frame);
         }
     }
+}
+
+/// The frame of a bound dialog: low word 1 pairs with `.bnd` rect 1
+/// (`entry_takes_rect`, file `0x548640`, ev_3a869bb7…).
+fn is_first_bound_frame(placed: &ScenePlacement) -> bool {
+    placed.code & 0xfff == 1
 }
 
 /// Stage a bare-`BOUND` row from its declared ids alone: every

@@ -40,6 +40,9 @@ Cross-scene notes (one sheet, not a state):
 - [Music info sheet](docs/music-info-sheet.md) — the exe's type-`0x17`
   messenger mount for `DIALOG_MUSICINFO`; client geometry staged, input
   mount still OPEN.
+- [Gift view sheet](docs/gift-view-sheet.md) — the exe's 5018 scene
+  type-`0xc` mount for `DIALOG_GIFTVIEW`; client geometry staged, wire
+  mount still OPEN.
 
 ## How to add a row
 

@@ -443,6 +443,20 @@ mod live_boot_gate_tests {
         // Live caller chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport ->
         // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_gift_view_sheet_parked
+        // -> staging::stage_gift_view_sheet -> ScreenGame::load_gift_view_sheet.
+        // Geometry only: the exe's 5018 scene type-`0xc` mount stays OPEN.
+        assert!(
+            game.gift_view_sheet_staged(),
+            "live boot parks the gift-view sheet rects"
+        );
+        assert!(
+            !game.gift_view_sheet_placements().is_empty(),
+            "the parked gift-view slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
         // -> live_art::stage_live_scenes -> stage_interface_scenes ->
         // stage_messenger_sheets -> ScreenGame::load_messenger_sheet
         // (the slot this gate inspects). Geometry only; no sheet opens.
