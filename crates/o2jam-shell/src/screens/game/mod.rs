@@ -72,8 +72,8 @@ use super::lobby_controls::{
     WAITING_CHAT_VISIBLE_ROWS,
 };
 use super::paint::playing_chrome::{
-    byname_rects, paint_playing_slot_chrome, stage_playing_chrome, AVATAR_INFO_BIND,
-    MAP_AVATAR_BIND,
+    byname_rects, paint_playing_avatar_animations, paint_playing_slot_chrome, stage_playing_chrome,
+    AVATAR_INFO_BIND, MAP_AVATAR_BIND,
 };
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
@@ -11944,6 +11944,13 @@ impl ScreenGame {
                 &byname_rects(&map.placements),
                 &seats,
                 &self.waiting_figures,
+                now_ms,
+            );
+            paint_playing_avatar_animations(
+                frame,
+                &byname_rects(&info.placements),
+                &seats,
+                self.playing.staged_skin(),
                 now_ms,
             );
         }
