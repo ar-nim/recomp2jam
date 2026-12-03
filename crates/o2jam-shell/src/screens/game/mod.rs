@@ -72,8 +72,9 @@ use super::lobby_controls::{
     WAITING_CHAT_VISIBLE_ROWS,
 };
 use super::paint::playing_chrome::{
-    byname_rects, paint_playing_avatar_animations, paint_playing_slot_chrome, stage_playing_chrome,
-    AVATAR_INFO_BIND, MAP_AVATAR_BIND,
+    byname_rects, paint_playing_avatar_animations, paint_playing_chat_bubbles,
+    paint_playing_slot_chrome, stage_playing_chrome, PlayingBubble, AVATAR_INFO_BIND,
+    MAP_AVATAR_BIND,
 };
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
@@ -1436,6 +1437,10 @@ pub struct ScreenGame {
     /// stages them beside the Playing scene; paint wiring rides a
     /// later ticket.
     byname_art: HashMap<String, SceneArt>,
+    /// Per-seat captions from 3012/3013 while Playing. The exe writes
+    /// these into `IDC_TEXT_SPLAY_POPUP*` and the matching frame
+    /// control (`FUN_004ec700`, `FUN_004e11d0`, `FUN_004e12a0`).
+    playing_bubbles: [Option<PlayingBubble>; PEER_SLOT_COUNT],
     /// Queued session-bridge sends (the wire outbox, #139 cluster 1):
     /// every `pending_*` queue lives here and drains through its
     /// `take_*` accessor; the hash fold reads it for the two hashed
@@ -1934,6 +1939,7 @@ impl ScreenGame {
             billing_failure_notice: false,
             start_payment_answer_notice: false,
             byname_art: HashMap::new(),
+            playing_bubbles: std::array::from_fn(|_| None),
             outbox: PendingOutbox::default(),
             create_focus_password: false,
             battle_teams: RoomTeams::new(),
@@ -4243,6 +4249,24 @@ impl ScreenGame {
             }
         }
     }
+    /// Stage one 3012/3013 caption on its wire seat. The exe's event
+    /// arm uses the trailing seat byte and copies only the content
+    /// bytes (`FUN_0055e740` -> `FUN_004ec700`, file `0x55e740`).
+    pub fn push_playing_user_message(&mut self, message: &WaitingUserMessage) -> &mut Self {
+        if let Some(bubble) = self.playing_bubbles.get_mut(usize::from(message.member_id)) {
+            *bubble = Some(PlayingBubble {
+                text: String::from_utf8_lossy(&message.content).into_owned(),
+            });
+        }
+        self
+    }
+
+    /// The staged caption for one Playing seat, if a line arrived.
+    #[must_use]
+    pub fn playing_bubble(&self, seat: usize) -> Option<&PlayingBubble> {
+        self.playing_bubbles.get(seat)?.as_ref()
+    }
+
     /// Append one player chat line (3012) to the waiting history.
     pub fn push_waiting_user_message(&mut self, message: &WaitingUserMessage) -> &mut Self {
         self.chat.push_waiting_user(message);
@@ -11983,6 +12007,15 @@ impl ScreenGame {
                 self.playing.staged_skin(),
                 now_ms,
             );
+            if let Some(figures) = playing_art.map(|art| &art.figures) {
+                paint_playing_chat_bubbles(
+                    frame,
+                    &byname_rects(&info.placements),
+                    figures,
+                    &seats,
+                    &self.playing_bubbles,
+                );
+            }
         }
     }
 

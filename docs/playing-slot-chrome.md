@@ -123,3 +123,65 @@ stage_playing_chrome → paint_playing_slot_chrome`. Guards:
 `playing_slot_chrome_follows_live_4015_seat_echo` (live, per seat),
 plus seven seam guards named `*_chrome_inks_only_the_occupied_seat`
 and `avatar_chrome_uses_the_occupied_seats_map_rect`.
+
+## The eight popup controls: per-seat chat bubbles (2026-12-03)
+
+The eight `IDC_IMAGE_SPLAY_POPUP1..8` entries (`0x1B500031..38`) and
+their 24 text lines (`0x1B400039..50`) are not a scene-wide notice.
+They are one speech bubble per Playing seat, fed by in-song chat.
+Evidence: REA batch
+`ev_68769e8fdfe59c355d80b3ec45dce55fee6f191219060747fc8f2d07383eee3c`
+(Ghidra 12.2, target SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`)
+and the assembly read `ev_a935fed7f0d6ca041278f511952ded08083c06066f0c2c6346ae8547dd3fbbc7`.
+
+**The array at `0x4da8b1` is not the popup writer.** That site is inside
+`FUN_004da630`; it stores the eight avatar objects at `state+0xf4 + seat*4`
+after reading the member record at `list_base + seat*0x11c` and testing
+`& 0x00ff0000`. The seven-control hide loop at `FUN_004e2d60` reads
+`state+0x50 + index*4` for indices `0x22..0x28`; those are the eight
+nickname image controls (`0x1B500022..28`), not the popups.
+
+**Frame writer.** `FUN_004da630` calls `FUN_004e11d0(seat, x, y)` and
+`FUN_004e12a0(seat, x, y)` for each admitted seat. `FUN_004e11d0` takes
+a copy of control block `(seat+0x30)*0x11c` — control code `0x1B500031+seat`
+because the block array starts at code low `1` — stores it at
+`state+0x27c + seat*4`, copies `Avatar_Info.bnd` record 5 (`+0x50`,
+`(95,3)-(199,61)` in the shipped sheet), offsets it by `(-0x5a, 0)`
+plus the seat base, and writes that rect into the control. `FUN_004e12a0`
+does the same for records 6/7/8 (`+0x60/+0x70/+0x80`) with `(+10,+4)`
+offsets; their blocks are `(seat+0x38/0x40/0x48)*0x11c`, codes
+`0x1B400039/41/49+seat`. Callers: `ev_fdc10b39802980dc9c38bfe61e9cf213ab93bfcfe974cd647ece067c07691479`,
+`ev_621f34927bfde7532847c5615d9e7048709dc29ad0a73bbb0ed2c42d9a0fa582`.
+The frame sprite is `PopUp.ojs` (`Playing1.opi` slot 98, three frames
+104×31, 104×44 and 104×58), the sprite named by all eight popup entries.
+
+**Caption writer.** `FUN_004ec700` is a vtable arm of the Playing state:
+its address sits at file `0x24b3dc` in the table that also names
+`Normal_TimeBar.ojs`/`Playing_ChatWindow.oji` (`ev_39a89fc91c2c512dc587d4f208b26176ee2d31d438e409e54e2cc3e6ccbe1522`).
+Its `param_2 == 0xbc4` arm copies the incoming content bytes, then
+uses the copied byte length to choose one caption line: at most 12
+bytes goes to line 1, 14..=24 to line 2, 13 or 25+ to line 3 (compares
+at `0x4ed00a`/`0x4ed061`/`0x4ed06a`; the decompiler's else-if is
+inverted). It writes that line into `state+0x29c/+0x2bc/+0x2dc + seat*4`,
+records the line count at `state+0x300 + seat*8`, and raises the bubble
+gate at `state+0x2fc + seat*8`. `FUN_0055e740` posts exactly this event
+for wire 3012 when the current screen is Playing, using the trailing
+seat byte and the content bytes only; the sender is not written into
+the bubble. `FUN_004daba0` compares the three line counts strictly; the
+largest wins, ties show nothing, and the chosen frame uses `PopUp.ojs`
+frame 1/2/3 while the matching line is shown.
+
+**Shell now.** `ScreenGame::push_playing_user_message` stages one bubble
+per wire seat from 3012; `OnlineSession::drain_peer_echoes` folds the
+frame while Playing; `paint_playing` calls
+`paint_playing_chat_bubbles`, which reads the staged `Avatar_Info.bnd`
+records and the staged `PopUp.ojs` figure. Guards:
+`playing_chat_bubble_line_uses_the_exe_byte_length_arms` (constants),
+`playing_chat_bubble_inks_only_the_speaking_seats_rects` (seam),
+`playing_chat_caption_follows_a_live_3012_line_to_its_seat` (live wire
+to staged state). The exact wrap-to-line-count value from
+`FUN_00411e60` at global `0x768120+0x3c` stays OPEN: our shell writes
+the length-selected line directly because the other two lines are
+empty, so the strict comparison has one non-empty candidate. Next
+evidence step: a stopped-state read of `0x768120+0x3c` during a real
+three-line chat bubble if a bubble ever shows a different line.
