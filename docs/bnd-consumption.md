@@ -61,7 +61,7 @@ a live path, so each lands in A. Nothing is tests-only.
 | Dialog_ChargeCash.bnd | A | `staging.rs` (`Dialog::ChargeCash` row in `DIALOG_TABLE`) + `live_art.rs` (`stage_cash_charge_sheet`) + `shots.rs` (`stage_side_art`) | b8 pin `EV-B8-CASH-FRAME` (`docs/parity/payment.md`): frame `(171,3)-(648,595)`, parent-relative web `(19,55)-(459,561)`, close `(400,2)-(448,38)`; issue #362 |
 | Dialog_Conference.bnd | E | none — §Gaps | — |
 | Dialog_CreateRoom.bnd | A | `staging.rs:386` (`Dialog::CreateRoom` row) + `live_art.rs:109` (`stage_room_dialogs`) | modal owns Room input live (`game.rs:1662`) |
-| Dialog_EmotionHelp.bnd | E | none — §Gaps | — |
+| Dialog_EmotionHelp.bnd | E (parked geometry) | `staging.rs` (`EMOTION_DIALOG_ROW` + `stage_emotion_sheet`) + `live_art.rs` (`stage_emotion_sheet_parked`) | Waiting's `0x16200048` posts exe message type `0xb` (`docs/parked-dialog-mounts.md`); the client parks 9 bind rects but no path opens the sheet |
 | Dialog_Event.bnd | E | none — §Gaps | — |
 | Dialog_Exit.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_GiftView.bnd | E | none — §Gaps | — |
@@ -84,7 +84,7 @@ a live path, so each lands in A. Nothing is tests-only.
 | Dialog_SelectAlbum.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_SelectMusic.bnd | A | `staging.rs:356` (`Dialog::SelectMusic` row) + `live_art.rs:168` (`stage_select_dialog_art`) | staged over Waiting seats live |
 | Dialog_Shopping_Add.bnd | E (parked geometry) | `staging.rs` (`stage_shopping_bag_add_sheet`) + `live_art.rs` (`stage_shopping_bag_add_parked`) | Spec #316 story 11: 7 parent-relative rects staged at boot into a hidden slot; audit D4 pins the row pick to the SHOPPING BAG panel face but no exe mount or add opcode, so no painter or wire consumes the sheet (`SHOPPINGBAG_ADD_NEXT_STEP`) |
-| Dialog_SkillInfo.bnd | E | none — §Gaps | — |
+| Dialog_SkillInfo.bnd | E (parked geometry) | `staging.rs` (`SKILLIINFO_DIALOG_ROW` + `stage_skill_info_sheet`) + `live_art.rs` (`stage_skill_info_sheet_parked`) | Shop/MyRoom item cells post exe message type `0xd` (`docs/parked-dialog-mounts.md`); the client parks 11 bind rects but posts no such message |
 | Dialog_Top100_Buy.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_UserInfo.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_Whisper.bnd | E | none — §Gaps | — |
@@ -131,13 +131,13 @@ path; paint wiring rides a later ticket.)
 
 `Dialog_ChangeNickName.bnd`, `Dialog_ChangeTitle.bnd`,
 `Dialog_Conference.bnd`,
-`Dialog_EmotionHelp.bnd`, `Dialog_Event.bnd`, `Dialog_GiftView.bnd`,
+`Dialog_Event.bnd`, `Dialog_GiftView.bnd`,
 `Dialog_Information.bnd`, `Dialog_Messenger_FriendADD.bnd`,
 `Dialog_Messenger_Information.bnd`, `Dialog_Messenger_Main.bnd`,
 `Dialog_Messenger_Note.bnd`, `Dialog_Messenger_PopUpMenu.bnd`,
 `Dialog_Messenger_Question.bnd`,
 `Dialog_Question2.bnd`, `Dialog_Shopping_Add.bnd`,
-`Dialog_SkillInfo.bnd`, `Dialog_Whisper.bnd`.
+`Dialog_Whisper.bnd`.
 
 Next evidence step for each E row: confirm in the exe census whether a
 live `ControlList` `BOUND` line (or a literal load, as pinned for the

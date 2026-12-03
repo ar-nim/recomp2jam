@@ -457,6 +457,34 @@ mod live_boot_gate_tests {
         // Live caller chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport ->
         // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_emotion_sheet_parked
+        // -> staging::stage_emotion_sheet -> ScreenGame::load_emotion_sheet.
+        // Geometry only: the exe's type-`0xb` Waiting mount stays OPEN.
+        assert!(
+            game.emotion_sheet_staged(),
+            "live boot parks the emotion-help sheet rects"
+        );
+        assert!(
+            !game.emotion_sheet_placements().is_empty(),
+            "the parked emotion-help slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_skill_info_sheet_parked
+        // -> staging::stage_skill_info_sheet -> ScreenGame::load_skill_info_sheet.
+        // Geometry only: the exe's type-`0xd` item-skill mount stays OPEN.
+        assert!(
+            game.skill_info_sheet_staged(),
+            "live boot parks the skill-info sheet rects"
+        );
+        assert!(
+            !game.skill_info_sheet_placements().is_empty(),
+            "the parked skill-info slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
         // -> live_art::stage_live_scenes -> stage_interface_scenes ->
         // stage_messenger_sheets -> ScreenGame::load_messenger_sheet
         // (the slot this gate inspects). Geometry only; no sheet opens.
