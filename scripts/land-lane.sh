@@ -96,6 +96,13 @@ if [ -n "$(git diff --name-only "$touched_before".."$touched_after" -- '*.rs')" 
     note_step "fmt"
 fi
 
+# 2b. A shared cargo target dir (perf change, 2026-12-02) lets a concurrent
+# lane leave an artefact newer than this merge's source, and cargo then keeps a
+# stale rlib: `cannot find function` for something that is plainly in the tree.
+# Touching the merged sources forces the crates that consume them to rebuild.
+git diff --name-only "$touched_before".."$touched_after" -- 'crates/*.rs' 'crates/*' \
+    | grep -E '\.rs$' | while IFS= read -r file; do [ -f "$file" ] && touch "$file"; done
+
 # 3. targeted tests for the crates the lane touched
 crates=$(git diff --name-only "$touched_before".."$touched_after" -- 'crates/*' \
     | cut -d/ -f2 | sort -u | tr '\n' ' ')

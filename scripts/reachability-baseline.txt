@@ -433,3 +433,12 @@ o2jam_shell::window::WindowHandler::route_window_left_press
 o2jam_shell::window::WindowHandler::set_window_surface_size
 o2jam_shell::window::capture::CaptureAdapter::new
 o2jam_shell::window::focus_exit_caption
+# Added at main fb65f971, each 2026-12-02 work whose consumer is still missing:
+#   gift_view_sheet_placements / gift_view_sheet_staged - the GiftView geometry
+#     has no 5018 mount in the client yet; next step is the type-0xc mount.
+#   SelectMusicRow::pick / stage_select_song_date - the date bytes are staged
+#     but no live date source exists; next step is one qualified frame with dates.
+o2jam_shell::screens::game::ScreenGame::gift_view_sheet_placements
+o2jam_shell::screens::game::ScreenGame::gift_view_sheet_staged
+o2jam_shell::screens::side::SelectMusicRow::pick
+o2jam_shell::screens::side::stage_select_song_date
