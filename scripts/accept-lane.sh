@@ -35,7 +35,9 @@ changed_rs=$(git diff --name-only "$base"...HEAD -- '*.rs' || true)
 changed_prod=$(echo "$changed_rs" | tr '\n' ' ')
 
 # 1. every touched crate passes, and no suite may be empty
-crates=$(echo "$changed_rs" | cut -d/ -f2 | sort -u | tr '\n' ' ')
+# Only workspace crates are test targets. A fixture can contain its own
+# `crates/` tree under scripts/tests; treating `tests` as a package fails.
+crates=$(echo "$changed_rs" | grep -E '^crates/' | cut -d/ -f2 | sort -u | tr '\n' ' ')
 if [ -n "${crates// /}" ]; then
     for c in $crates; do
         log=$(mktemp)
