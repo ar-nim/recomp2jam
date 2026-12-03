@@ -71,6 +71,10 @@ use super::lobby_controls::{
     WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
     WAITING_CHAT_VISIBLE_ROWS,
 };
+use super::paint::playing_chrome::{
+    byname_rects, paint_playing_slot_chrome, stage_playing_chrome, AVATAR_INFO_BIND,
+    MAP_AVATAR_BIND,
+};
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
     information_cancel_fallback_rect, information_ok_fallback_rect, list_row_hit,
@@ -11921,6 +11925,28 @@ impl ScreenGame {
                 None,
             );
         }
+        // Per-seat chrome rides the exe-literal bind sheets staged beside
+        // Playing. It is independent of the 17-rect bound-state block:
+        // the avatar builder loads `Avatar_Info.bnd`/`Map_Avatar.bnd` by
+        // name (`BYNAME_TABLE`, file `0x24aba7`, `ev_69289669…`).
+        let seats = stage_playing_chrome(
+            self.waiting.as_ref(),
+            &self.playing.occupied_peer_seats(),
+            self.playing.peers(),
+        );
+        if let (Some(info), Some(map)) = (
+            self.byname_art.get(AVATAR_INFO_BIND),
+            self.byname_art.get(MAP_AVATAR_BIND),
+        ) {
+            paint_playing_slot_chrome(
+                frame,
+                &byname_rects(&info.placements),
+                &byname_rects(&map.placements),
+                &seats,
+                &self.waiting_figures,
+                now_ms,
+            );
+        }
     }
 
     /// Re-caption the song line from the waiting choice while one is
@@ -13331,6 +13357,126 @@ mod game_tests {
         let mut game = ScreenGame::new();
         let outcome = game.apply_rank_exchange(2, 2, [0xff; PEER_SLOT_COUNT]);
         assert_eq!(outcome.queue, None);
+    }
+
+    // Live chain: main.rs::run_play -> OnlineSession::poll_stats ->
+    // apply_echo -> ScreenGame::apply_peer_echo -> paint_at ->
+    // ScreenGame::paint_playing -> stage_playing_chrome ->
+    // paint_playing_slot_chrome. The 4015 echo seats slot 1 only, so
+    // its own nickname row gains ink and the other seat stays clear.
+    // Evidence: `FUN_004da630` file `0xda630` (`ev_c1b3104f…`) and
+    // `FUN_004e0350` file `0xe0350` (`ev_36c779bb…`).
+    #[test]
+    fn playing_slot_chrome_follows_live_4015_seat_echo() {
+        let mut game = ScreenGame::new();
+        game.set_joined_room(waiting_room_with_peer(ready_peer()));
+        game.load_chart(vec![(0, 5000, 7)]);
+        walk_to_playing(&mut game);
+        let info = [
+            Rect {
+                x: 86,
+                y: 37,
+                w: 118,
+                h: 52,
+            },
+            Rect {
+                x: 119,
+                y: 37,
+                w: 134,
+                h: 15,
+            },
+            Rect {
+                x: 86,
+                y: 55,
+                w: 167,
+                h: 40,
+            },
+            Rect {
+                x: 121,
+                y: 194,
+                w: 58,
+                h: 22,
+            },
+            Rect {
+                x: 85,
+                y: 55,
+                w: 46,
+                h: 8,
+            },
+            Rect {
+                x: 95,
+                y: 3,
+                w: 104,
+                h: 58,
+            },
+            Rect {
+                x: 105,
+                y: 38,
+                w: 83,
+                h: 11,
+            },
+            Rect {
+                x: 105,
+                y: 25,
+                w: 83,
+                h: 24,
+            },
+            Rect {
+                x: 105,
+                y: 11,
+                w: 83,
+                h: 37,
+            },
+            Rect {
+                x: 108,
+                y: 109,
+                w: 72,
+                h: 66,
+            },
+        ];
+        let byname = |rects: &[Rect]| -> Vec<ScenePlacement> {
+            rects
+                .iter()
+                .map(|rect| ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code: 0,
+                    sprite: None,
+                    rect: *rect,
+                })
+                .collect()
+        };
+        game.load_byname_sheet(AVATAR_INFO_BIND, byname(&info), HashMap::new());
+        game.load_byname_sheet(MAP_AVATAR_BIND, byname(&info[..8]), HashMap::new());
+        let before = paint_playing_frame(&mut game, 800, 600);
+        let _ = game.apply_peer_echo(1, o2jam_game::STAT_LIFE, o2jam_game::LIFE_MAX, [0; 8]);
+        let after = paint_playing_frame(&mut game, 800, 600);
+        let changed = |box_: Rect| -> usize {
+            (box_.y..box_.y + i32::try_from(box_.h).unwrap_or(0))
+                .flat_map(|y| {
+                    (box_.x..box_.x + i32::try_from(box_.w).unwrap_or(0))
+                        .map(move |x| (y as usize) * 800 + (x as usize))
+                })
+                .filter(|at| before[*at] != after[*at])
+                .count()
+        };
+        assert!(
+            changed(Rect {
+                x: 205,
+                y: 74,
+                w: 134,
+                h: 15
+            }) > 0
+        );
+        assert_eq!(
+            changed(Rect {
+                x: 119,
+                y: 37,
+                w: 134,
+                h: 15
+            }),
+            0
+        );
     }
 
     #[test]
