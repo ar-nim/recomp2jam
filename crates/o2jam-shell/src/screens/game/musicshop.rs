@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use o2jam_file::{InstalledMusic, OjnListEntry, OjnMidParamEntry};
+use o2jam_file::{InstalledMusic, OjnListEntry, OjnMidParamEntry, OjnMidTagEntry};
 use o2jam_net::play::{MusicListAnswer, MusicListEntry};
 
 use super::super::side::{
@@ -16,9 +16,9 @@ use super::super::side::{
     MSHOP_BAG_WON_CODE, MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE, MSHOP_CART_BUY_CODE,
     MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
     MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_GEM_BUY_CODE,
-    MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
-    MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SONG_ROWS,
-    MSHOP_TITLE_SORT_CODE,
+    MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE,
+    MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE,
+    MSHOP_SONG_ROWS, MSHOP_TIER_COUNT, MSHOP_TITLE_SORT_CODE,
 };
 
 /// One result of a music-shop control press. The board owns the
@@ -118,6 +118,12 @@ pub(crate) struct MusicShopState {
     /// (`FUN_004c6d70`); a filter press resets the song page and
     /// stages the box-line frame at `filter index + 1` (#813).
     pub(crate) music_shop_genre_filter: MusicShopGenreFilter,
+    /// Catalog ids in each labelled tier bucket, staged from OJNList.dat
+    /// table 5. The exe keeps 0x1b4-stride vectors at state `+0x1c4`
+    /// onwards; `FUN_004d3cc0` pages and `FUN_004d4b10` fills five rows
+    /// from the vector chosen by state `+0x14e`. `None` means no labels
+    /// were staged, so the old catalog order stays visible (#1210).
+    pub(crate) music_shop_tier_songs: Option<[Vec<u32>; MSHOP_TIER_COUNT]>,
     /// Search-result flag (exe state `+0x88`). A filter press clears
     /// it; the SEARCH arm sets it on a successful match (#815).
     pub(crate) music_shop_search_active: bool,
@@ -203,6 +209,7 @@ impl MusicShopState {
         self.music_shop_selected_row = None;
         self.music_shop_top100_pressed = None;
         self.music_shop_rank_key = None;
+        self.music_shop_tier_songs = None;
         self.music_shop_search_active = false;
         self.music_shop_search_hits.clear();
     }
@@ -229,6 +236,32 @@ impl MusicShopState {
         self.music_shop_owned_marks = [false; MSHOP_OWNED_ROWS];
         self.music_shop_owned_sort = None;
         self.music_shop_owned_sort_descending = [false; 3];
+    }
+
+    /// Stage OJNList.dat table 5's five label buckets behind the tier
+    /// buttons. The exe buckets catalog records by the `+0x194` label
+    /// word (`FUN_004cc980`); category 1..=5 is GOLD/BLACK/BLUE/RED/SILVER
+    /// (`docs/file-formats/ojn.md`). The vector's own order is a shell
+    /// seam: catalog order here, not the exe's internal sort (#1210).
+    pub(crate) fn stage_tier_labels(&mut self, labels: &[OjnMidTagEntry]) {
+        let mut buckets: [Vec<u32>; MSHOP_TIER_COUNT] = std::array::from_fn(|_| Vec::new());
+        for label in labels {
+            let Some(slot) = o2jam_file::ojn_wheel_slot(label.category) else {
+                continue;
+            };
+            if slot < MSHOP_TIER_COUNT
+                && self
+                    .music_shop_songs
+                    .iter()
+                    .any(|song| song.song_id == label.song_id)
+            {
+                buckets[slot].push(label.song_id);
+            }
+        }
+        // An empty label set means the install gave us no buckets:
+        // keep the old catalog order instead of blanking the board.
+        let has_buckets = buckets.iter().any(|ids| !ids.is_empty());
+        self.music_shop_tier_songs = has_buckets.then_some(buckets);
     }
 
     /// Stage the per-song price words from `OJNList.dat` table 3.
@@ -739,6 +772,24 @@ impl MusicShopState {
         }
     }
 
+    /// Catalog rows in the selected labelled tier, or `None` when the
+    /// tier is NEW or no label buckets were staged (#1210).
+    fn staged_tier_songs(&self) -> Option<Vec<LankingSong>> {
+        let slot = self.music_shop_genre_filter.tier_bucket()?;
+        let tier = self.music_shop_tier_songs.as_ref()?;
+        Some(
+            tier[slot]
+                .iter()
+                .filter_map(|id| {
+                    self.music_shop_songs
+                        .iter()
+                        .find(|song| song.song_id == *id)
+                        .cloned()
+                })
+                .collect(),
+        )
+    }
+
     /// Sorted song-shop rows with live flags on the current page
     /// (owned page: small, five rows at most).
     pub(crate) fn visible_rows(&self) -> Vec<MusicShopRow> {
@@ -749,7 +800,8 @@ impl MusicShopState {
                 .cloned()
                 .collect()
         } else {
-            self.music_shop_songs.clone()
+            self.staged_tier_songs()
+                .unwrap_or_else(|| self.music_shop_songs.clone())
         };
         if let Some(sort) = self.music_shop_sort {
             sort_lanking_songs(&mut songs, sort);
@@ -950,6 +1002,13 @@ impl MusicShopState {
                 self.music_shop_search_active = false;
                 self.music_shop_page = 0;
                 self.clear_page_plates();
+                // FUN_004ca820 shows the tier's pinned caption on the
+                // pressed button; the tier page rebuild follows in
+                // FUN_004d3cc0/FUN_004d4b10 via visible_rows above.
+                self.post_notice(
+                    MusicShopNotice::TierCaption(genre),
+                    MSHOP_GENRE_FILTER_FIRST_CODE + genre.index(),
+                );
                 MusicShopEffect::None
             }
             MusicShopAction::Sort(sort) => {

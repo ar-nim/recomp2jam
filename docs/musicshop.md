@@ -244,6 +244,31 @@ recording gateway; sort/pager clicks stay wire-quiet). OPEN next step:
 one qualified exe payment tap with the 5015 frame and 5011 answer; the
 5011 verdict stays untraced.
 
+## Tier selector (#1210, 2026-12-03)
+
+The five remaining colour buttons `0x1A201011..15` (GOLD/BLACK/BLUE/RED/
+SILVER) now change the visible song list, not just the chrome. Static
+evidence: `FUN_004ca820` (file `0x4ca820`, `ev_0d6126ab54dbc…`) formats the
+pinned caption for each code and calls `FUN_00513c60`; `FUN_004c7f70` (same
+export) writes tier index `code - 0x1a201010` at state `+0x14e`, clears page
+`+0x27` and search `+0x88`, frames `0x1a201010..15` and the four box lines,
+then calls `FUN_004d3cc0` and `FUN_004d4b10` to page and fill five rows from
+the 0x1b4-stride vector selected by that index. `FUN_004cc980` shows the
+GOLD..SILVER vectors are buckets by the record's `+0x194` label word, which
+is `OJNList.dat` table 5 category 1..=5. The screening note that called this
+a rank-table switch was wrong: the tier arm never writes `+0x538`; the rank
+headers own that word (#828).
+
+Our shell stages table 5 through `ScreenGame::set_song_catalog_with_labels`,
+keeps five id buckets in `MusicShopState::stage_tier_labels`, and selects the
+active bucket in `visible_rows`. Captions use the existing staged notice
+painter on the pressed button, not an invented balloon geometry. The exe's
+vector-internal sort and any 5011-side producer remain OPEN; the shell bucket
+keeps catalog order. Guards: five per-button guards named in
+`docs/parity/coverage/music-shop.md` and Tier 3
+`live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (boot → Room tab →
+five staged pointer presses → changed first-row pixels, wire quiet).
+
 ## OPEN
 
 TOP100 ownership (ticket #181): the `0x1A20007D..0x84` arm (TOP100 + key/title/diff/bpm/price + SELECTALL) is music-shop chrome only; the item shop (`State_ItemShop.bnd`) has no TOP100 control (owner live check 2026-11-13). Corrected: docs/parity/shop.md, docs/shop.md (no TOP100 entry present), and the #178 story list (story 10 mis-scoped → music shop #179). The arm's staged chrome and press marker landed under #408; ranking contents remain OPEN (no source in the qualified press frame).

@@ -38,13 +38,13 @@ mod live_input_leg_tests {
     use o2jam_shell::screens::paint::dialog_origin;
 
     use o2jam_shell::screens::side::{
-        music_shop_action_at, music_shop_tiled_rect, MusicShopAction, MyRoomLowerTab, MyRoomNotice,
-        MyRoomPanel, ShopPanel, SideScreen, MSHOP_CART_BUY_CODE, MSHOP_EX_FIRST_CODE,
-        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE, MSHOP_PAGE_CUR_ONES_CODE,
-        MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE, OPTION_GAME_KEYSET, OPTION_KEY_3KEY_FIRST,
-        OPTION_KEY_3KEY_MODE, OPTION_KEY_7KEY_MODE, OPTION_KEY_LANE_FIRST, OPTION_KEY_SOUNDSET,
-        OPTION_KEY_TEST, OPTION_SOUND_GAMESET, QUIT_CANCEL_CODE, QUIT_OK_CODE, SHOP_BAGSORT_CODE,
-        SHOP_BUYITEM_CODE, SHOP_CART_CHECKGEM_CODE, SHOP_CART_CHECKMONEY_CODE,
+        music_shop_action_at, music_shop_tiled_rect, MusicShopAction, MusicShopGenreFilter,
+        MyRoomLowerTab, MyRoomNotice, MyRoomPanel, ShopPanel, SideScreen, MSHOP_CART_BUY_CODE,
+        MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE,
+        MSHOP_PAGE_CUR_ONES_CODE, MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE, OPTION_GAME_KEYSET,
+        OPTION_KEY_3KEY_FIRST, OPTION_KEY_3KEY_MODE, OPTION_KEY_7KEY_MODE, OPTION_KEY_LANE_FIRST,
+        OPTION_KEY_SOUNDSET, OPTION_KEY_TEST, OPTION_SOUND_GAMESET, QUIT_CANCEL_CODE, QUIT_OK_CODE,
+        SHOP_BAGSORT_CODE, SHOP_BUYITEM_CODE, SHOP_CART_CHECKGEM_CODE, SHOP_CART_CHECKMONEY_CODE,
         SHOP_CART_ITEMNAME_CODE, SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE,
         SHOP_CART_PRICE_CODE, SHOP_CART_RIGHT_CODE, SHOP_CART_TOGGLE_FIRST_CODE,
         SHOP_CATEGORY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_EXTMENU_FIRST_CODE,
@@ -4127,6 +4127,87 @@ mod live_input_leg_tests {
             .unwrap_or_else(|| {
                 panic!("no staged point resolves to the expected action for {code:#x}")
             })
+    }
+
+    // EXE: FUN_004ca820 cases `0x1a201011..15` (file `0x4ca820`) call
+    // FUN_00513c60 with the five pinned captions; FUN_004c7f70 writes
+    // state `+0x14e` and rebuilds five rows through FUN_004d3cc0 /
+    // FUN_004d4b10. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // Live caller chain: main.rs::run_play -> connect/assemble_online_session
+    // -> set_song_catalog_with_labels -> stage_tier_labels -> pointer tab
+    // Room -> visit_side(MusicShop) -> GameLoop::mouse_click ->
+    // ScreenGame::click_music_shop -> apply_action(Genre) -> visible_rows
+    // -> paint_side. Archives absent -> skip cleanly (CI has no data).
+    #[test]
+    fn live_music_shop_tier_buttons_rebuild_the_rows_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_music_shop_tier_buttons_rebuild_the_rows_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+
+        let catalog_bytes = music_shop_live_catalog_blob();
+        let catalog = o2jam_file::parse_ojn_list(&catalog_bytes).expect("synthetic catalog parses");
+        // Table 5 category 1..=5 is GOLD/BLACK/BLUE/RED/SILVER; id 757
+        // has no label and stays out of every bucket.
+        let labels: Vec<o2jam_file::OjnMidTagEntry> = (1..=5u32)
+            .map(|category| o2jam_file::OjnMidTagEntry {
+                song_id: 757 + category,
+                category,
+            })
+            .collect();
+        session
+            .game_mut()
+            .set_song_catalog_with_labels(&catalog, &labels);
+
+        let shop_tab = &room_top_tabs()[0];
+        assert_tab_aim_is_staged(&mut session, shop_tab);
+        session.ingest_snapshot(&InputSnapshot::click_at(shop_tab.aim.0, shop_tab.aim.1));
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MusicShop),
+            "the Room tab mounts the Music Shop"
+        );
+        wait_for_enter_shop(&gateway.reports, shop_tab.id);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let first_row = session
+            .game_mut()
+            .staged_side_control_rect(MSHOP_EX_FIRST_CODE)
+            .expect("the first MS_EX row stages with the installed .bnd");
+        let before = paint_frame(&mut session);
+        for (offset, filter, title) in [
+            (1, MusicShopGenreFilter::Gold, "Alpha"),
+            (2, MusicShopGenreFilter::Black, "Mike"),
+            (3, MusicShopGenreFilter::Blue, "Delta"),
+            (4, MusicShopGenreFilter::Red, "Echo"),
+            (5, MusicShopGenreFilter::Silver, "Foxtrot"),
+        ] {
+            let code = MSHOP_GENRE_FILTER_FIRST_CODE + offset;
+            let point = staged_music_shop_action_point(
+                &mut session,
+                code,
+                |action| matches!(action, MusicShopAction::Genre(chosen) if chosen == filter),
+            );
+            session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
+            paint(&mut session);
+            assert_eq!(session.game_mut().music_shop_genre_filter(), filter);
+            assert_eq!(session.game_mut().music_shop_frame_index(), offset + 1);
+            let rows = session.game_mut().music_shop_visible_rows();
+            assert_eq!(rows.len(), 1, "tier {offset} lists only its label bucket");
+            assert_eq!(rows[0].song.title, title);
+        }
+        let after = paint_frame(&mut session);
+        assert!(
+            changed_pixels_in_rect(&before, &after, first_row) > 0,
+            "the rebuilt first row must ink the staged cell"
+        );
+        assert_no_new_frames(&gateway.reports, "tier presses stay wire quiet");
+        finish(session, gateway.server);
     }
 
     /// P1/P2 + #916 T3 live leg: boot through the real pointer path

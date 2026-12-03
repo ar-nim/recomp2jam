@@ -298,11 +298,11 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x1A20007D | IDC_BUTTON_MSHOP_TOP100 | music-shop | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs stage_music_shop_top100_entry_state (MSHOP_TOP100_CODE); exe file 0x4d5720 |
 | 0x1A20007F | IDC_BUTTON_MSHOP_MS_7KEY | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs MSHOP_RANK_7KEY_CODE -> music_shop_rank_header_key; exe file 0x4c7f70 |
 | 0x1A201010 | IDC_BUTTON_MSHOP_MS_NEW | music-shop | UNKNOWN | DEAD | file 0x4c6d70 names entry state; no click arm in the full export |
-| 0x1A201011 | IDC_BUTTON_MSHOP_MS_GOLD | music-shop | UNHANDLED | UNPORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
-| 0x1A201012 | IDC_BUTTON_MSHOP_MS_BLACK | music-shop | UNHANDLED | UNPORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
-| 0x1A201013 | IDC_BUTTON_MSHOP_MS_BLUE | music-shop | UNHANDLED | UNPORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
-| 0x1A201014 | IDC_BUTTON_MSHOP_MS_RED | music-shop | UNHANDLED | UNPORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
-| 0x1A201015 | IDC_BUTTON_MSHOP_MS_SILVER | music-shop | UNHANDLED | UNPORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
+| 0x1A201011 | IDC_BUTTON_MSHOP_MS_GOLD | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs apply_action(Genre)/staged_tier_labels; guard gold_tier_button_selects_the_gold_label_bucket; exe file 0x4ca820 (caption 0x64a7ac) -> 0x4c7f70 tier index 1 at +0x14e |
+| 0x1A201012 | IDC_BUTTON_MSHOP_MS_BLACK | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs apply_action(Genre)/staged_tier_labels; guard black_tier_button_selects_the_black_label_bucket; exe file 0x4ca820 (caption 0x64a78c) -> 0x4c7f70 tier index 2 at +0x14e |
+| 0x1A201013 | IDC_BUTTON_MSHOP_MS_BLUE | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs apply_action(Genre)/staged_tier_labels; guard blue_tier_button_selects_the_blue_label_bucket; exe file 0x4ca820 (caption 0x64a76c) -> 0x4c7f70 tier index 3 at +0x14e |
+| 0x1A201014 | IDC_BUTTON_MSHOP_MS_RED | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs apply_action(Genre)/staged_tier_labels; guard red_tier_button_selects_the_red_label_bucket; exe file 0x4ca820 (caption 0x64a748) -> 0x4c7f70 tier index 4 at +0x14e |
+| 0x1A201015 | IDC_BUTTON_MSHOP_MS_SILVER | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs apply_action(Genre)/staged_tier_labels; guard silver_tier_button_selects_the_silver_label_bucket; exe file 0x4ca820 (caption 0x64a730) -> 0x4c7f70 tier index 5 at +0x14e |
 | 0x1A30007B | IDC_EDIT_MSHOP_SEARCH | music-shop | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/side.rs MSHOP_SEARCH_EDIT_CODE -> music shop search draft; exe file 0x4c72a0 |
 | 0x1A502074 | IDC_BUTTON_MSHOP_SHOWALL | music-shop | UNKNOWN | DEAD | file 0x4c6d70 names entry state; no click arm in the full export |
 | 0x1A502075 | IDC_BUTTON_MSHOP_SHOWNOTBUY | music-shop | UNKNOWN | DEAD | file 0x4c6d70 names entry state; no click arm in the full export |
@@ -410,8 +410,8 @@ Counts per verdict:
 | DEAD | 122 |
 | RANGE | 143 |
 | ELSEWHERE | 19 |
-| UNPORTED | 65 |
-| PORTED | 63 |
+| UNPORTED | 60 |
+| PORTED | 68 |
 | **total** | **412** |
 
 Per scene:
@@ -425,7 +425,7 @@ Per scene:
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
 | messenger | 15 | 0 | 8 | 19 | 24 | 66 |
 | music-select | 2 | 60 | 1 | 17 | 20 | 100 |
-| music-shop | 4 | 8 | 0 | 5 | 3 | 20 |
+| music-shop | 4 | 8 | 0 | 0 | 8 | 20 |
 | myroom | 4 | 27 | 0 | 4 | 0 | 35 |
 | options | 0 | 10 | 0 | 0 | 0 | 10 |
 | password | 1 | 0 | 0 | 0 | 0 | 1 |
@@ -439,7 +439,7 @@ Per scene:
 
 ## Residual queue
 
-Only `UNPORTED` rows, 32 ids in 9 scene groups. Messenger (#1206) and music-select (#1207) rows left this queue as their Guards landed.
+Only `UNPORTED` rows, 27 ids in 8 scene groups. Messenger (#1206), music-select (#1207) and music-shop (#1210) rows left this queue as their Guards landed.
 
 | order | family | ids | exe handler | suggested ticket | size |
 |---:|---|---|---|---|---:|
@@ -447,11 +447,10 @@ Only `UNPORTED` rows, 32 ids in 9 scene groups. Messenger (#1206) and music-sele
 | 2 | waiting controls | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029`, `0x1602102A` | UNHANDLED | scene ticket for waiting | 6 |
 | 3 | room controls | `0x13021016`, `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | UNHANDLED | scene ticket for room | 5 |
 | 4 | myroom controls | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | UNHANDLED | scene ticket for myroom | 4 |
-| 5 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
-| 6 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
-| 7 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
-| 8 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
-| 9 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
+| 5 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
+| 6 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
+| 7 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
+| 8 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
 
 Families 14-17 (the 17 music-select rows) now have per-control
 verdicts, EXE descriptions and guards in
