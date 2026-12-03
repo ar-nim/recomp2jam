@@ -2598,6 +2598,22 @@ pub const MSHOP_MYALL_RIGHT_CODE: u32 = 0x1A20_000D;
 /// writes index + 1 into the frame setter (`FUN_004c7f70`, #813).
 pub const MSHOP_GENRE_FILTER_FIRST_CODE: u32 = 0x1A20_1010;
 pub const MSHOP_GENRE_FILTER_COUNT: u32 = 6;
+/// The five labelled tiers behind `GOLD..SILVER` (`0x4cc980` buckets
+/// the 0x1b4-byte catalog records by their `+0x194` label word, which
+/// is `OJNList.dat` table 5 category 1..=5). `NEW` is the separate
+/// entry-list arm at exe state `+0x1c4`, not a label bucket.
+pub const MSHOP_TIER_COUNT: usize = 5;
+/// GOLD's caption at VA `0x64a7ac`, rendered by `FUN_00513c60` on the
+/// five unported tier codes (`FUN_004ca820`).
+pub const MSHOP_GOLD_TIER_CAPTION: &str = "장르 구분없이 오투잼 최고수준의 곡만 엄선";
+/// BLACK's caption at VA `0x64a78c`.
+pub const MSHOP_BLACK_TIER_CAPTION: &str = "진정한 오투잼 매니아를 위한 곡";
+/// BLUE's caption at VA `0x64a76c`.
+pub const MSHOP_BLUE_TIER_CAPTION: &str = "대중가요로 구성된 베스트 콜랙션";
+/// RED's caption at VA `0x64a748`.
+pub const MSHOP_RED_TIER_CAPTION: &str = "오투잼에서 제작한 가요풍의 곡들";
+/// SILVER's caption at VA `0x64a730`.
+pub const MSHOP_SILVER_TIER_CAPTION: &str = "기타 다양한 장르의 곡들 입니다";
 pub const MSHOP_BOX_FRAME_FIRST_CODE: u32 = 0x1A50_0004;
 pub const MSHOP_BOX_FRAME_COUNT: u32 = 4;
 
@@ -2637,6 +2653,29 @@ impl MusicShopGenreFilter {
     #[must_use]
     pub const fn frame_index(self) -> u32 {
         self.index() + 1
+    }
+
+    /// Label-bucket slot (`0..5`) of a labelled tier. `NEW` is the
+    /// entry list and owns no label bucket, so it returns `None`.
+    #[must_use]
+    pub fn tier_bucket(self) -> Option<usize> {
+        let category = self.index().checked_sub(1)?;
+        usize::try_from(category)
+            .ok()
+            .filter(|slot| *slot < MSHOP_TIER_COUNT)
+    }
+
+    /// Caption `FUN_004ca820` formats for this tier code.
+    #[must_use]
+    pub const fn tier_caption(self) -> Option<&'static str> {
+        match self {
+            Self::New => None,
+            Self::Gold => Some(MSHOP_GOLD_TIER_CAPTION),
+            Self::Black => Some(MSHOP_BLACK_TIER_CAPTION),
+            Self::Blue => Some(MSHOP_BLUE_TIER_CAPTION),
+            Self::Red => Some(MSHOP_RED_TIER_CAPTION),
+            Self::Silver => Some(MSHOP_SILVER_TIER_CAPTION),
+        }
     }
 
     /// Filter behind one `MS_NEW..SILVER` code.
@@ -2986,6 +3025,8 @@ pub enum MusicShopNotice {
     InsufficientCash,
     /// BUYITEM/GIFTITEM gem shortfall (VA `0x64A66C`).
     InsufficientGem,
+    /// Tier caption from `FUN_004ca820`, hosted on the pressed button.
+    TierCaption(MusicShopGenreFilter),
 }
 
 impl MusicShopNotice {
@@ -3005,6 +3046,10 @@ impl MusicShopNotice {
             Self::DuplicateCartItem => MSHOP_DUPLICATE_ITEM_NOTICE,
             Self::InsufficientCash => MSHOP_CASH_SHORTFALL_NOTICE,
             Self::InsufficientGem => MSHOP_GEM_SHORTFALL_NOTICE,
+            Self::TierCaption(genre) => match genre.tier_caption() {
+                Some(caption) => caption,
+                None => "",
+            },
         }
     }
 

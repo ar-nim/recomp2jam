@@ -6899,6 +6899,7 @@ impl ScreenGame {
         // (mirrors #191's avatar-source hook for the item shop).
         self.lanking.set_catalog(entries);
         self.music_shop.set_catalog(entries);
+        self.music_shop.stage_tier_labels(labels);
         self.resolve_song_cover();
         self
     }
@@ -12326,21 +12327,23 @@ mod game_tests {
         LANKING_LVIEW_TEXT_CODES, LANKING_LVIEW_TOGGLE_FIRST_CODE, LANKING_MUSICNAME_CODE,
         LANKING_RPAGE_NEXT_CODE, LANKING_RPAGE_PREV_CODE, LANKING_RVIEW_TEXT_CODES,
         LANKING_RVIEW_TOGGLE_FIRST_CODE, LANKING_SORT_TITLE_CODE, MSHOP_ARTIST_CODE,
-        MSHOP_BAG_GEM_CODE, MSHOP_BAG_WON_CODE, MSHOP_BOX_FRAME_FIRST_CODE, MSHOP_BPM_CODE,
-        MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE, MSHOP_CART_BUY_CODE, MSHOP_CART_LEFT_CODE,
-        MSHOP_CART_RIGHT_CODE, MSHOP_CART_TOGGLE_FIRST_CODE, MSHOP_CASH_FILLUP_CODE,
-        MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DIFF_CODE, MSHOP_DIFF_SORT_CODE,
-        MSHOP_DOWN_CANCEL_CODE, MSHOP_DOWN_START_CODE, MSHOP_DOWN_TEXT_CODE, MSHOP_EDITOR_CODE,
-        MSHOP_EX_FIRST_CODE, MSHOP_GEM_BUY_CODE, MSHOP_GEM_PRICE_CODE, MSHOP_GENRE_CODE,
-        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_ISBUY_CODE, MSHOP_LIGHTBOARD_TOOLTIP_CODE,
+        MSHOP_BAG_GEM_CODE, MSHOP_BAG_WON_CODE, MSHOP_BLACK_TIER_CAPTION, MSHOP_BLUE_TIER_CAPTION,
+        MSHOP_BOX_FRAME_FIRST_CODE, MSHOP_BPM_CODE, MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE,
+        MSHOP_CART_BUY_CODE, MSHOP_CART_LEFT_CODE, MSHOP_CART_RIGHT_CODE,
+        MSHOP_CART_TOGGLE_FIRST_CODE, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
+        MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DIFF_CODE, MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE,
+        MSHOP_DOWN_START_CODE, MSHOP_DOWN_TEXT_CODE, MSHOP_EDITOR_CODE, MSHOP_EX_FIRST_CODE,
+        MSHOP_GEM_BUY_CODE, MSHOP_GEM_PRICE_CODE, MSHOP_GENRE_CODE, MSHOP_GENRE_FILTER_FIRST_CODE,
+        MSHOP_GOLD_TIER_CAPTION, MSHOP_ISBUY_CODE, MSHOP_LIGHTBOARD_TOOLTIP_CODE,
         MSHOP_MESSENGER_CODE, MSHOP_MESSENGER_LOADING_NOTICE, MSHOP_MESSENGER_UNAVAILABLE_NOTICE,
         MSHOP_MONEY_GEM_CODE, MSHOP_MONEY_WON_CODE, MSHOP_MSALL_LEFT_CODE, MSHOP_MSALL_RIGHT_CODE,
         MSHOP_MUSICDELETE_CODE, MSHOP_MYALL_LEFT_CODE, MSHOP_MYALL_RIGHT_CODE,
         MSHOP_OWNED_DOWNSTATUS_SORT_CODE, MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_PLAYTIME_SORT_CODE,
         MSHOP_OWNED_ROWS, MSHOP_OWNED_TITLE_SORT_CODE, MSHOP_PAGE_CUR_ONES_CODE,
         MSHOP_PAGE_CUR_TENS_CODE, MSHOP_PAGE_TOT_ONES_CODE, MSHOP_PAGE_TOT_TENS_CODE,
-        MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_SEARCH_CODE,
-        MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
+        MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_RED_TIER_CAPTION,
+        MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE,
+        MSHOP_SILVER_TIER_CAPTION, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE, MSHOP_TIER_COUNT,
         MSHOP_TITLE_CODE, MSHOP_TITLE_SORT_CODE, MSHOP_TOP100_CODE, MSHOP_TOTAL_PROGRESS_CODE,
         MSHOP_WON_BUY_CODE, MSHOP_WON_PRICE_CODE, ROOM_BACK_BUTTON_CODE, ROOM_BACK_BUTTON_ID,
         ROOM_OPTION_BUTTON_CODE, ROOM_OPTION_BUTTON_ID, SHOP_BAGSORT_CODE, SHOP_BAG_CELLS,
@@ -32313,6 +32316,8 @@ mod game_tests {
         );
     }
 
+    // Total rule named by `docs/shop.md` and the item-shop click arm
+    // at file `0x99760`; this guard pins only the board-side sum.
     #[test]
     fn shop_cart_money_total_follows_checked_rows() {
         // Live caller chain: the try-on chain's board half —
@@ -32417,6 +32422,81 @@ mod game_tests {
         // face; NEW entry keeps only the promo art (#813).
         placements.push(area(MSHOP_GENRE_FILTER_FIRST_CODE + 4, 700, 20, 40, 20));
         placements
+    }
+
+    /// Board with one untagged leading song and one song in each of
+    /// OJNList.dat table 5's five label buckets (VA `0x447e50`).
+    fn tier_catalog_music_shop_board() -> ScreenGame {
+        let titles = [
+            "Lead",
+            "GoldOnly",
+            "BlackOnly",
+            "BlueOnly",
+            "RedOnly",
+            "SilverOnly",
+        ];
+        let mut blob = Vec::new();
+        let mut labels = Vec::new();
+        for (index, title) in titles.into_iter().enumerate() {
+            let song_id = 757 + u32::try_from(index).unwrap_or(0);
+            blob.extend_from_slice(&lanking_record(song_id, 120.0, title, "BandTier"));
+        }
+        // Category 1..=5 is GOLD/BLACK/BLUE/RED/SILVER in exe order.
+        for category in 1..=5 {
+            labels.push(OjnMidTagEntry {
+                song_id: 757 + category,
+                category,
+            });
+        }
+        let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
+        let mut game = ScreenGame::new();
+        walk_to_waiting(&mut game);
+        game.set_song_catalog_with_labels(&entries, &labels);
+        game.load_side_scene(music_shop_side_placements(), HashMap::new());
+        assert!(game.visit_side(SideScreen::MusicShop));
+        game
+    }
+
+    /// One tier button at a test-only point; its code drives the arm.
+    fn tier_button_placement(code: u32) -> ScenePlacement {
+        ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 500,
+                y: 20,
+                w: 40,
+                h: 20,
+            },
+        }
+    }
+
+    /// Press one tier code and check the exe's four visible arm outputs:
+    /// selected tier, one-based box frame, pinned caption, and the five
+    /// list rows taken from that tier's label bucket.
+    fn assert_tier_button_selects(
+        offset: u32,
+        filter: MusicShopGenreFilter,
+        title: &str,
+        caption: &str,
+    ) {
+        assert_eq!(MSHOP_TIER_COUNT, 5, "five labelled tier buckets");
+        let mut game = tier_catalog_music_shop_board();
+        game.side_placements.push(tier_button_placement(
+            MSHOP_GENRE_FILTER_FIRST_CODE + offset,
+        ));
+        game.click_music_shop(520, 30);
+        assert_eq!(game.music_shop_genre_filter(), filter);
+        assert_eq!(game.music_shop_frame_index(), offset + 1);
+        assert_eq!(
+            game.music_shop_notice().map(|(notice, _)| notice.text()),
+            Some(caption)
+        );
+        let rows = game.music_shop_visible_rows();
+        assert_eq!(rows.len(), 1, "the tier lists only its label bucket");
+        assert_eq!(rows[0].song.title, title);
     }
 
     /// Music-shop board with CASHFILLUP and a second control staged.
@@ -33073,6 +33153,91 @@ mod game_tests {
         assert_eq!(game.music_shop_frame_index(), 2);
         assert_eq!(game.music_shop_page(), 0);
         assert!(!game.music_shop_search_active(), "search flag cleared");
+    }
+
+    // EXE: FUN_004ca820 case `0x1a201011` (file `0x4ca820`) formats the
+    // caption at VA `0x64a7ac` and calls FUN_00513c60. FUN_004c7f70 writes
+    // tier index 1 at state `+0x14e`, resets page and search, and rebuilds
+    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
+    // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
+    #[test]
+    fn gold_tier_button_selects_the_gold_label_bucket() {
+        assert_tier_button_selects(
+            1,
+            MusicShopGenreFilter::Gold,
+            "GoldOnly",
+            MSHOP_GOLD_TIER_CAPTION,
+        );
+    }
+
+    // EXE: FUN_004ca820 case `0x1a201012` (file `0x4ca820`) formats the
+    // caption at VA `0x64a78c` and calls FUN_00513c60. FUN_004c7f70 writes
+    // tier index 2 at state `+0x14e`, resets page and search, and rebuilds
+    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
+    // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
+    #[test]
+    fn black_tier_button_selects_the_black_label_bucket() {
+        assert_tier_button_selects(
+            2,
+            MusicShopGenreFilter::Black,
+            "BlackOnly",
+            MSHOP_BLACK_TIER_CAPTION,
+        );
+    }
+
+    // EXE: FUN_004ca820 case `0x1a201013` (file `0x4ca820`) formats the
+    // caption at VA `0x64a76c` and calls FUN_00513c60. FUN_004c7f70 writes
+    // tier index 3 at state `+0x14e`, resets page and search, and rebuilds
+    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
+    // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
+    #[test]
+    fn blue_tier_button_selects_the_blue_label_bucket() {
+        assert_tier_button_selects(
+            3,
+            MusicShopGenreFilter::Blue,
+            "BlueOnly",
+            MSHOP_BLUE_TIER_CAPTION,
+        );
+    }
+
+    // EXE: FUN_004ca820 case `0x1a201014` (file `0x4ca820`) formats the
+    // caption at VA `0x64a748` and calls FUN_00513c60. FUN_004c7f70 writes
+    // tier index 4 at state `+0x14e`, resets page and search, and rebuilds
+    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
+    // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
+    #[test]
+    fn red_tier_button_selects_the_red_label_bucket() {
+        assert_tier_button_selects(
+            4,
+            MusicShopGenreFilter::Red,
+            "RedOnly",
+            MSHOP_RED_TIER_CAPTION,
+        );
+    }
+
+    // EXE: FUN_004ca820 case `0x1a201015` (file `0x4ca820`) formats the
+    // caption at VA `0x64a730` and calls FUN_00513c60. FUN_004c7f70 writes
+    // tier index 5 at state `+0x14e`, resets page and search, and rebuilds
+    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
+    // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
+    #[test]
+    fn silver_tier_button_selects_the_silver_label_bucket() {
+        assert_tier_button_selects(
+            5,
+            MusicShopGenreFilter::Silver,
+            "SilverOnly",
+            MSHOP_SILVER_TIER_CAPTION,
+        );
     }
 
     #[test]
