@@ -619,13 +619,10 @@ fn scripted_3003_refusals_post_a_sheet_for_every_pinned_result_code() {
         });
         session.set_pending_room_join(3, "");
         session.menu_key(MenuKey::Confirm, true);
-        for _ in 0..3 {
-            paint_frame(&mut session);
-        }
-        assert!(
-            session.game.dialog_owns_input(),
-            "result {signed_code} posts a one-OK sheet"
-        );
+        // The gateway thread answers asynchronously; poll the drained state
+        // rather than a fixed three paints, which read a stale sheet under load
+        // (failed on -2 and then -6 with the same code, 2026-12-02).
+        paint_until(&mut session, |session| session.game.dialog_owns_input());
         assert_eq!(session.screen(), Screen::Room, "refusal stays in Room");
         assert_eq!(
             session.game.join_answer_refusal(),
