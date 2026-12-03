@@ -28,7 +28,7 @@ class PaintInventoryTest(unittest.TestCase):
     def test_report_counts_every_reason_letter(self) -> None:
         text = OUTPUT.read_text(encoding="utf-8")
         for letter in "BNPCRXZ":
-            self.assertRegex(text, rf"^\| {letter} \|", f"reason {letter} missing from the table")
+            self.assertRegex(text, rf"(?m)^\| {letter} \|", f"reason {letter} missing from the table")
         self.assertIn("301 OPEN rows", text)
 
 
