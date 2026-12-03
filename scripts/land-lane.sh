@@ -145,7 +145,10 @@ fi
 git push -q origin main
 worktree=$(git worktree list | grep -F "[$lane]" | awk '{print $1}' | head -1)
 [ -n "$worktree" ] && [ "$worktree" != "$MAIN_WORKTREE" ] && {
-    ( cd "$worktree" && scripts/worktree-release.sh >/dev/null 2>&1 ) || true
+    # The release script drops the slot claim; without it four stale landings
+    # held all data slots and a fifth lane could not run the census check
+    # (2026-12-02). Force the release, then remove the tree.
+    ( cd "$worktree" && { [ -x scripts/worktree-release.sh ] && bash scripts/worktree-release.sh; } >/dev/null 2>&1 ) || true
     git worktree remove --force "$worktree" 2>/dev/null || true
 }
 git branch -d "$lane" >/dev/null 2>&1 || true
