@@ -1308,6 +1308,21 @@ pub fn stage_messenger_sheet(
     stage_parked_sheet(archive, State::Planet, sheet.block_name(), ctx)
 }
 
+/// Block the 7.55 exe mounts from message type `0x17` (`FUN_00476330`,
+/// file `0x76330`; handler file `0x76cd9`; ctor `FUN_0045c480`, file
+/// `0x5c480`). The writer `FUN_0045c560` (file `0x5c560`) resolves its
+/// `0x8140…`/`0x8150…` ids. No client input posts that message: the
+/// sheet parks beside the Planet board as geometry only
+/// (`docs/music-info-sheet.md`, ADR-0012).
+pub const MUSICINFO_DIALOG_BLOCK: &str = "DIALOG_MUSICINFO";
+
+/// Stage `DIALOG_MUSICINFO` rects from its own `BOUND` block and bind.
+/// Geometry only: the messenger mount that posts type `0x17` stays OPEN.
+#[must_use]
+pub fn stage_music_info_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(archive, State::Planet, MUSICINFO_DIALOG_BLOCK, ctx)
+}
+
 /// Stage the `DIALOG_SHOPPINGBAG_ADD` rects (spec #316 story 11). The
 /// audit D4 row pick is pinned only to the SHOPPING BAG panel face, so
 /// the sheet parks beside the live shop: seven parent-relative rects,

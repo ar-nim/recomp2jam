@@ -73,7 +73,7 @@ a live path, so each lands in A. Nothing is tests-only.
 | Dialog_Messenger_Note.bnd | E | none — §Gaps | — |
 | Dialog_Messenger_PopUpMenu.bnd | E | none — §Gaps | — |
 | Dialog_Messenger_Question.bnd | E | none — §Gaps | — |
-| Dialog_MusicInfo.bnd | E | none — §Gaps | — |
+| Dialog_MusicInfo.bnd | E (parked geometry) | `staging.rs` (`stage_music_info_sheet`) + `live_art.rs` (`stage_music_info_sheet_parked`) | The exe mounts it from message type `0x17` (`docs/music-info-sheet.md`); the client parks its 20 inking rects but has no messenger action to open it |
 | Dialog_MyAlbum.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_Option_Game.bnd | A | `staging.rs:376` (`Dialog::PlanetOptionGame` row, block `DIALOG_OPTION_GAME` at `side.rs:2550`) + `live_art.rs:88` (`stage_planet_dialogs`) | tab switching live (`side.rs:2610`, `game.rs:3490`) |
 | Dialog_Option_Key.bnd | A | `staging.rs:366` (`Dialog::PlanetOption` row) + `live_art.rs:88` | first tab (`side.rs:2717`); install-guarded stage test at `game.rs:13876` |
@@ -135,7 +135,7 @@ path; paint wiring rides a later ticket.)
 `Dialog_Information.bnd`, `Dialog_Messenger_FriendADD.bnd`,
 `Dialog_Messenger_Information.bnd`, `Dialog_Messenger_Main.bnd`,
 `Dialog_Messenger_Note.bnd`, `Dialog_Messenger_PopUpMenu.bnd`,
-`Dialog_Messenger_Question.bnd`, `Dialog_MusicInfo.bnd`,
+`Dialog_Messenger_Question.bnd`,
 `Dialog_Question2.bnd`, `Dialog_Shopping_Add.bnd`,
 `Dialog_SkillInfo.bnd`, `Dialog_Whisper.bnd`.
 

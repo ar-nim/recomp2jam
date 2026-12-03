@@ -1560,6 +1560,11 @@ pub struct ScreenGame {
     /// pinned only to the SHOPPING BAG panel face (audit D4), so no
     /// painter mounts this sheet and no add opcode is invented (#685).
     shopping_bag_add_art: Option<SceneArt>,
+    /// `DIALOG_MUSICINFO` rects parked by the live boot. The exe
+    /// mounts the sheet from message type `0x17` (messenger action);
+    /// our client has no such input path, so nothing paints this slot
+    /// (`docs/music-info-sheet.md`, ADR-0012).
+    music_info_art: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -1964,6 +1969,7 @@ impl ScreenGame {
             messenger_art: HashMap::new(),
             dialog_frames: DialogFrameState::default(),
             shopping_bag_add_art: None,
+            music_info_art: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -7756,6 +7762,28 @@ impl ScreenGame {
     #[must_use]
     pub fn shopping_bag_add_art_staged(&self) -> bool {
         self.shopping_bag_add_art.is_some()
+    }
+
+    /// Park one music-info sheet's parsed rects: geometry only, no
+    /// mount and no writer. The exe's type-`0x17` messenger trigger
+    /// stays OPEN (`docs/music-info-sheet.md`).
+    pub fn load_music_info_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.music_info_art = Some(art);
+        self
+    }
+
+    /// True while the music-info sheet's bind rects are staged.
+    #[must_use]
+    pub fn music_info_sheet_staged(&self) -> bool {
+        self.music_info_art.is_some()
+    }
+
+    /// Staged placements for the parked music-info sheet, for guards.
+    #[must_use]
+    pub fn music_info_sheet_placements(&self) -> &[ScenePlacement] {
+        self.music_info_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
     }
 
     /// Staged placements for one screen, if any (read-only accessor

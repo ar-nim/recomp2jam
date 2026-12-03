@@ -429,6 +429,20 @@ mod live_boot_gate_tests {
         // Live caller chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport ->
         // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_music_info_sheet_parked
+        // -> staging::stage_music_info_sheet -> ScreenGame::load_music_info_sheet.
+        // Geometry only: the exe's type-0x17 messenger mount stays OPEN.
+        assert!(
+            game.music_info_sheet_staged(),
+            "live boot parks the music-info sheet rects"
+        );
+        assert!(
+            !game.music_info_sheet_placements().is_empty(),
+            "the parked music-info slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
         // -> live_art::stage_live_scenes -> stage_interface_scenes ->
         // stage_messenger_sheets -> ScreenGame::load_messenger_sheet
         // (the slot this gate inspects). Geometry only; no sheet opens.

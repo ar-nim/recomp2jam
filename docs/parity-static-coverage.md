@@ -35,6 +35,12 @@ Each state owns ONE file, so two lanes never edit the same ledger file and a mer
 - [Options](docs/parity/coverage/options.md)
 - [Loading](docs/parity/coverage/loading.md)
 
+Cross-scene notes (one sheet, not a state):
+
+- [Music info sheet](docs/music-info-sheet.md) — the exe's type-`0x17`
+  messenger mount for `DIALOG_MUSICINFO`; client geometry staged, input
+  mount still OPEN.
+
 ## How to add a row
 
 1. Pull the function with the REA MCP (`batch_decompile`), never the CLI.
