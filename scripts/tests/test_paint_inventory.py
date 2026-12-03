@@ -29,7 +29,19 @@ class PaintInventoryTest(unittest.TestCase):
         text = OUTPUT.read_text(encoding="utf-8")
         for letter in "BNPCRXZ":
             self.assertRegex(text, rf"(?m)^\| {letter} \|", f"reason {letter} missing from the table")
-        self.assertIn("301 OPEN rows", text)
+        # The reason table's counts must sum to the generator's own total, so a
+        # row cannot be dropped without the number changing.
+        counts = [int(m.group(1)) for m in re.finditer(r"(?m)^\| [A-Z] \|[^|]*\| (\d+) \|", text)]
+        self.assertEqual(sum(counts), self.generator_total(), "reason counts do not sum to the total")
+
+    @staticmethod
+    def generator_total() -> int:
+        done = subprocess.run(
+            ["python3", str(GENERATOR), "--check"], capture_output=True, text=True, check=False
+        )
+        match = re.search(r"(\d+) OPEN rows", done.stdout)
+        assert match is not None, done.stdout
+        return int(match.group(1))
 
 
 if __name__ == "__main__":
