@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from gate_fixtures import copy_generated_screening_fixture
+
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SCRIPTS_DIR.parent
 GATE_SCRIPT = SCRIPTS_DIR / "gate-check.sh"
@@ -45,6 +47,7 @@ class GateCiArmTest(unittest.TestCase):
         (self.repo / "scripts" / "lib").mkdir(parents=True)
         (self.repo / "fixtures").mkdir()
         shutil.copy(GATE_SCRIPT, self.repo / "scripts" / "gate-check.sh")
+        copy_generated_screening_fixture(self.repo)
         shutil.copy(
             SCRIPTS_DIR / "check-guard-evidence.sh",
             self.repo / "scripts" / "check-guard-evidence.sh",
@@ -114,6 +117,7 @@ class GateCiArmTest(unittest.TestCase):
         self.assertIn("build --workspace", calls)
         self.assertIn("guard evidence audit", result.stdout)
         self.assertIn("script tests (scripts/tests/test_*.py)", result.stdout)
+        self.assertIn("generated control screening agrees with its TSV", result.stdout)
         self.assertEqual(self.script_test_marker.read_text(encoding="utf-8"), "ran")
         self.assertNotIn("push", result.stdout)
 
@@ -146,6 +150,7 @@ class GateCiArmTest(unittest.TestCase):
         self.assertEqual(self.calls().count("test --workspace"), 2)
         self.assertIn("build --workspace", self.calls())
         self.assertIn("guard evidence audit", result.stdout)
+        self.assertIn("generated control screening agrees with its TSV", result.stdout)
 
     def test_ci_is_a_thin_caller_of_the_two_arms(self) -> None:
         workflow = CI_WORKFLOW.read_text(encoding="utf-8")

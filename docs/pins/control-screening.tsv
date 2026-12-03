@@ -1,0 +1,383 @@
+# Verdict source for the generated docs/pins/control-screening.md.
+#
+# Workflow: flip a verdict here (and update its evidence), then run
+#   python3 scripts/gen-control-screening.py
+# and commit BOTH this TSV and the generated markdown in the same commit.
+# Do not hand-edit the generated markdown: `python3 scripts/gen-control-screening.py --check`
+# fails when they disagree, and scripts/gate-check.sh --arm quick runs it.
+#
+# One row per interactive code that docs/pins/control-census.md marks
+# UNHANDLED or UNKNOWN, sorted by numeric code. Name, scene and previous
+# status come from the census, so only verdict and evidence are editable here.
+# verdict: DEAD | RANGE | ELSEWHERE | UNPORTED | PORTED (only UNPORTED is queued)
+# evidence: cite an exe offset (0x...) or a production path (crates/...).
+code	verdict	evidence
+0x12000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x12011007	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12011008	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12011009	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1201100A	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1201100B	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1201100C	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1201100D	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1201100E	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1201100F	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12011010	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12200002	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12200003	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12200004	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12200005	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x12200006	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1220001B	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1220001C	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x1220001D	DEAD	STATE_CHANNEL stages this control with a zero rect (the block has no bind, state-open file 0x148a060) and no dispatch arm reads the code, so no hit area exists: the control is created, not absent
+0x13000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1301201D	PORTED	crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21
+0x1301201E	PORTED	crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21
+0x1301201F	PORTED	crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21
+0x13012020	PORTED	crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21
+0x13200017	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690
+0x13200018	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690
+0x13200019	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690
+0x1320001A	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690
+0x13200038	DEAD	full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal
+0x13300015	PORTED	crates/o2jam-shell/src/screens/game/mod.rs typing_on_the_room_scene_fills_the_room_chat_draft; exe file 0x48ef00
+0x13800014	PORTED	crates/o2jam-shell/src/screens/paint/chat.rs chat history rows in the staged LIST rect; exe file 0x48e990
+0x14000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1401B077	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CART_TOGGLE_FIRST_CODE (0x1401B076); exe file 0x99760
+0x1401B078	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CART_TOGGLE_FIRST_CODE (0x1401B076); exe file 0x99760
+0x1401B079	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CART_TOGGLE_FIRST_CODE (0x1401B076); exe file 0x99760
+0x1401B07A	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CART_TOGGLE_FIRST_CODE (0x1401B076); exe file 0x99760
+0x14023048	DEAD	shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760
+0x1420001A	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMBUY_FIRST_CODE (0x14200018); exe file 0x99760
+0x1420001B	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMBUY_FIRST_CODE (0x14200018); exe file 0x99760
+0x1420001C	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMBUY_FIRST_CODE (0x14200018); exe file 0x99760
+0x1420001D	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMBUY_FIRST_CODE (0x14200018); exe file 0x99760
+0x1420001E	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMBUY_FIRST_CODE (0x14200018); exe file 0x99760
+0x1420001F	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMBUY_FIRST_CODE (0x14200018); exe file 0x99760
+0x14200020	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200021	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200022	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200023	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200024	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200025	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200026	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200027	DEAD	gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760)
+0x14200048	PORTED	crates/o2jam-shell/src/screens/side.rs shop_action_for_code (SHOP_SCROLL_LEFT/RIGHT_CODE); exe file 0x99760
+0x14200049	PORTED	crates/o2jam-shell/src/screens/side.rs shop_action_for_code (SHOP_SCROLL_LEFT/RIGHT_CODE); exe file 0x99760
+0x1420004A	DEAD	shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760
+0x1420004B	DEAD	shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760
+0x1420004E	DEAD	shop bag pager child: no per-id arm; EXE pages through the parent bag code at file 0x99760
+0x1420004F	DEAD	shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760
+0x14200050	DEAD	shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760
+0x14200065	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x14200066	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x14200067	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x14200068	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x14200069	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x1420006A	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x1420006B	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_ITEMPRE_FIRST_CODE (0x14200064); exe file 0x99760
+0x1420100B	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CATEGORY_FIRST_CODE (0x1420100A); exe file 0x98bc0
+0x1420100C	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CATEGORY_FIRST_CODE (0x1420100A); exe file 0x98bc0
+0x1420100D	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CATEGORY_FIRST_CODE (0x1420100A); exe file 0x98bc0
+0x1420100E	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_CATEGORY_FIRST_CODE (0x1420100A); exe file 0x98bc0
+0x1420109C	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x1420109D	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x1420109E	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x1420109F	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A0	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A1	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A2	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A3	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A4	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A5	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x142010A6	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_EXTMENU_FIRST_CODE (0x1420109B); exe file 0x98bc0
+0x14208012	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range
+0x14208013	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range
+0x14208014	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range
+0x14208015	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range
+0x14208016	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range
+0x14208017	RANGE	crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range
+0x15000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1501C04B	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_GIFT_FIRST_CODE (0x1501C04A); exe file 0xa3ee0
+0x1501C04C	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_GIFT_FIRST_CODE (0x1501C04A); exe file 0xa3ee0
+0x1501C04D	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_GIFT_FIRST_CODE (0x1501C04A); exe file 0xa3ee0
+0x1501C04E	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_GIFT_FIRST_CODE (0x1501C04A); exe file 0xa3ee0
+0x1502102C	DEAD	myroom bag pager child: no per-id arm; EXE pages through the slot panel at file 0xa3ee0
+0x15200005	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x15200006	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x15200007	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x15200008	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x15200009	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520000A	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520000B	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520000C	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520000D	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520000E	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520000F	RANGE	crates/o2jam-shell/src/screens/side/myroom.rs MYROOM_SLOT_FIRST_CODE (0x15200005); exe file 0xa3ee0
+0x1520002F	DEAD	myroom bag pager child: no per-id arm; EXE pages through the slot panel at file 0xa3ee0
+0x15200030	DEAD	myroom bag pager child: no per-id arm; EXE pages through the slot panel at file 0xa3ee0
+0x16000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x16200038	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10
+0x16200039	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10
+0x1620003A	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10
+0x1620003B	DEAD	scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10
+0x16300014	PORTED	crates/o2jam-shell/src/screens/paint/chat.rs chat history rows in the staged LIST rect; exe file 0x4baf10
+0x1680002B	PORTED	crates/o2jam-shell/src/screens/paint/chat.rs waiting chat history rows; exe file 0x4ba6c0
+0x17000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x18000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x19000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1A000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1A01802E	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_EX_FIRST_CODE (0x1A01802D); exe file 0xc7f70
+0x1A01802F	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_EX_FIRST_CODE (0x1A01802D); exe file 0xc7f70
+0x1A018030	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_EX_FIRST_CODE (0x1A01802D); exe file 0xc7f70
+0x1A018031	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_EX_FIRST_CODE (0x1A01802D); exe file 0xc7f70
+0x1A019047	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A019048	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A019049	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01904A	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01904B	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01904C	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01904D	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01904E	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01904F	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A019050	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A019051	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A019052	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0
+0x1A01B061	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_CART_TOGGLE_FIRST_CODE (0x1A01B060); exe file 0xc7f70
+0x1A01B062	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_CART_TOGGLE_FIRST_CODE (0x1A01B060); exe file 0xc7f70
+0x1A01B063	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_CART_TOGGLE_FIRST_CODE (0x1A01B060); exe file 0xc7f70
+0x1A01B064	RANGE	crates/o2jam-shell/src/screens/side.rs MSHOP_CART_TOGGLE_FIRST_CODE (0x1A01B060); exe file 0xc7f70
+0x1A20007D	PORTED	crates/o2jam-shell/src/screens/game/musicshop.rs stage_music_shop_top100_entry_state (MSHOP_TOP100_CODE); exe file 0x4d5720
+0x1A20007F	PORTED	crates/o2jam-shell/src/screens/side.rs MSHOP_RANK_7KEY_CODE -> music_shop_rank_header_key; exe file 0x4c7f70
+0x1A201010	DEAD	file 0x4c6d70 names entry state; no click arm in the full export
+0x1A201011	PORTED	file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier
+0x1A201012	PORTED	file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier
+0x1A201013	PORTED	file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier
+0x1A201014	PORTED	file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier
+0x1A201015	PORTED	file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier
+0x1A30007B	PORTED	crates/o2jam-shell/src/screens/side.rs MSHOP_SEARCH_EDIT_CODE -> music shop search draft; exe file 0x4c72a0
+0x1A502074	DEAD	file 0x4c6d70 names entry state; no click arm in the full export
+0x1A502075	DEAD	file 0x4c6d70 names entry state; no click arm in the full export
+0x1D000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1D200004	ELSEWHERE	file 0x4f3d60 arm: PAYMENT EXIT closes the billing sheet
+0x1E000000	DEAD	container self: state-open gate file 0x148a134 drops zero 0xff0000 codes
+0x1E20000C	DEAD	full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal
+0x1E20200A	PORTED	crates/o2jam-shell/src/window.rs coupon_host_arm (state 13, selector 1); exe file 0x4f4ac0
+0x1E20200B	PORTED	crates/o2jam-shell/src/window.rs coupon_host_arm (state 13, selector 1); exe file 0x4f4ac0
+0x24300008	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
+0x24300009	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
+0x25209008	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0
+0x25209009	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0
+0x2520900A	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0
+0x2520900B	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0
+0x2520900D	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_LANE_FIRST (0x2520900C); exe file 0x383d0
+0x2520900E	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_LANE_FIRST (0x2520900C); exe file 0x383d0
+0x2520900F	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_LANE_FIRST (0x2520900C); exe file 0x383d0
+0x25209010	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_LANE_FIRST (0x2520900C); exe file 0x383d0
+0x25209011	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_LANE_FIRST (0x2520900C); exe file 0x383d0
+0x25209012	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_LANE_FIRST (0x2520900C); exe file 0x383d0
+0x27017006	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x27017007	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x27017008	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x27017009	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x2701700A	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x2701700B	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x2701700C	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x2701700D	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
+0x2720001A	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0
+0x2720001B	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0
+0x27200035	UNPORTED	file 0x3e9b0 -> 0x454d40 arm: re-sorts the result rows by newest date
+0x27200036	DEAD	no arm in the full export; only a state write at file 0x446630
+0x2720003A	PORTED	file 0x3e9b0 -> 0x4337c0 arm: removes every picked row and rebuilds the playlist
+0x2720003B	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x2720003C	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x2720003D	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x2720003E	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x2720003F	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x27200040	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x27200041	UNPORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x27200044	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
+0x27200045	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
+0x27200046	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
+0x27200047	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
+0x2720004C	PORTED	crates/o2jam-shell/src/screens/game/mod.rs click_select_chrome SelectChromeAction::Search; exe file 0x3e9b0
+0x2720004E	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
+0x27200053	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_HELP_BUTTONS); exe file 0x419f0
+0x27200055	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_HELP_BUTTONS); exe file 0x419f0
+0x27200059	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720005A	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720005B	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720005C	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720005D	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720005E	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720005F	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200060	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200061	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200062	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200063	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200064	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200065	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200066	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200067	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200068	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200069	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720006A	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720006B	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720006C	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720006D	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720006E	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720006F	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200070	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200071	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200072	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200073	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200074	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200075	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200076	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200077	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200078	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200079	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720007A	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720007B	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720007C	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720007D	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720007E	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720007F	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200080	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x27200081	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
+0x2720101C	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C
+0x2720101D	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C
+0x2720101E	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C
+0x2720101F	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C
+0x27201020	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LEVEL_BUTTONS; exe file 0x3e9b0, code - 0x2720101C
+0x27201038	PORTED	file 0x3e9b0 -> 0x44ac50 arm: marks every row picked and rebuilds the picked list
+0x27201049	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_SEARCH_BUTTONS -> SelectChromeAction::SearchField; exe file 0x3e1f0
+0x2720104A	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_SEARCH_BUTTONS -> SelectChromeAction::SearchField; exe file 0x3e1f0
+0x2720104F	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
+0x27201050	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
+0x27201051	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
+0x27201052	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
+0x2720B021	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
+0x2720B022	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
+0x2720B023	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
+0x2720B024	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
+0x2720B025	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
+0x2720B026	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
+0x2720B027	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B028	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B029	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B02A	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B02B	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B02C	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B02D	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B02E	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
+0x2720B082	UNPORTED	file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set
+0x2720B083	PORTED	file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set
+0x2730004B	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_CHROME_FAMILY_NEEDLES search -> select_search_draft; exe file 0x43d4b0 stages the edit
+0x28300003	DEAD	password edit: no arm; EXE only creates/reads it at file 0x456af0
+0x29300003	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x2A200004	PORTED	file 0x459750 arm: reads the typed title and posts the change-title request
+0x2A200005	PORTED	file 0x459750 arm: reads the typed title, posts the change request, or closes the sheet
+0x2A300003	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
+0x2E200005	PORTED	file 0x45bd50 arm: validates the typed nickname and posts the change request
+0x2E200006	PORTED	file 0x45bd50 arm: validates the nickname, posts the change request, or closes the sheet
+0x2E300002	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
+0x52000000	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52041023	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52041024	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52041025	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52041026	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52041027	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52042035	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52042036	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52042037	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52042038	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52042039	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5204203A	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5204203B	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5204203C	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5204203D	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5204203E	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5204203F	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200002	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200007	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200008	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200009	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5220000A	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5220000B	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5220000C	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5220000D	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5220000E	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x5220000F	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200010	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200011	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200012	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200014	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200015	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200016	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200017	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200018	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52200033	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x52300013	DEAD	display-only lanking block: generic open at file 0x148a060; no id arm or literal in ev_f10e43ea…
+0x81200002	ELSEWHERE	file 0x45d6b0 arm: MUSICINFO CANCEL closes the info sheet
+0x81200014	DEAD	full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal
+0x82200002	ELSEWHERE	file 0x45da70 arm: shopping-bag GEM button opens the gem charge page
+0x82200003	ELSEWHERE	file 0x45da70 arm: shopping-bag CASH button opens the cash charge page
+0x82200004	ELSEWHERE	file 0x45da70 arm: shopping-bag CANCEL closes the add sheet
+0x83200003	ELSEWHERE	file 0x45e4b0 arm: CHARGECASH CLOSE closes the billing sheet
+0x84200003	ELSEWHERE	file 0x45ed30 arm: EVENT CLOSE closes the event sheet
+0x85200003	ELSEWHERE	file 0x45f4e0 arm: CONFERENCE CLOSE closes the conference sheet
+0x86021041	ELSEWHERE	file 0x462840 arm: friend-list scroll notify steps the friend viewport
+0x86022046	ELSEWHERE	file 0x4628d0 arm: chat-list scroll notify steps the chat viewport
+0x86041004	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x86041005	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x86041006	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x86041007	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x86041008	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x86041009	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x8604100A	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x8604100B	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x8604100C	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
+0x86042013	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
+0x86042014	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
+0x86042015	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
+0x86042016	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
+0x86042017	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
+0x86042018	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
+0x86200039	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x86200042	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x86200043	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x86200044	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x86200045	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x86200047	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x86200048	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x86200049	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x8620004A	DEAD	scrollbar composite child: no arm; EXE steps the messenger panes through parent notify at file 0x462840
+0x8620B027	PORTED	file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs
+0x8620B028	PORTED	file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs
+0x8620B029	PORTED	file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs
+0x8620B02A	PORTED	file 0x461500 -> 0x4684d0 arm: cycles the four chat-room tabs
+0x8630003F	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x86800040	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x87200002	ELSEWHERE	file 0x46e4f0 arm: friend-add OK submits the nickname search
+0x87200003	ELSEWHERE	file 0x46e4f0 arm: friend-add CANCEL closes the sheet
+0x87200005	ELSEWHERE	file 0x46e4f0 arm: friend-add SEARCH sends the nickname query
+0x87300004	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x88200002	ELSEWHERE	file 0x46f680 arm: messenger question OK accepts
+0x88200003	ELSEWHERE	file 0x46f680 arm: messenger question CANCEL refuses
+0x89300004	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x89300005	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
+0x8B200002	ELSEWHERE	file 0x472940 arm: messenger information OK closes the sheet
+0x8C01A003	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
+0x8C01A004	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
+0x8C01A005	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
+0x8C01A006	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
+0x8C02100C	ELSEWHERE	file 0x4749a0/0x4749f0 arm: channel-info scroll notify steps the list
+0x8C200002	ELSEWHERE	file 0x474800 arm: channel-info X closes the sheet
+0x8C20000D	DEAD	scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0
+0x8C20000E	DEAD	scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0
+0x8C20000F	DEAD	scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0
+0x8C200010	DEAD	scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0
+0x8C20001B	ELSEWHERE	file 0x474800 arm: channel-info EXIT closes the sheet
+0x8C201011	PORTED	file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list

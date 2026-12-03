@@ -42,6 +42,14 @@ Each state owns ONE file, so two lanes never edit the same ledger file and a mer
 3. Fill `exe site`, `reads`, `evidence`, and the status.
 4. Port it and pin the constants; the status moves only when the work it names is done.
 
+## Screening is generated, not merged by hand
+
+`docs/pins/control-screening.md` is derived: one row per interactive id the census marks UNHANDLED/UNKNOWN, a residual queue of the UNPORTED ids grouped by census scene, and counts over both. The source lanes edit is `docs/pins/control-screening.tsv` (code, verdict, evidence), sorted by code. Name, scene and previous status come from the census, so a lane only flips a verdict and its evidence.
+
+Workflow: flip the verdict in the TSV, run `python3 scripts/gen-control-screening.py`, and commit BOTH files in the same commit. Never hand-edit the markdown: `python3 scripts/gen-control-screening.py --check` fails when the committed markdown differs from generated output, and `scripts/gate-check.sh --arm quick` runs that check. `scripts/tests/test_control_screening.py` checks that the screening covers every census target exactly once and that queue sizes equal the UNPORTED count.
+
+The current queue holds 3 music-select ids, blocked on data writers (rank `+0x21c`, date bytes `+0x230..+0x232`, picked byte `+0x52`) rather than on their control arms. That lore lives here, not in the generated file, so the queue stays derivable from the verdict source. An earlier census change moved 43 rows out of the screening; that history is in git, not in the generated counts.
+
 ## The denominator (measured, not estimated)
 
 100% parity is a count against surfaces that the EXE itself declares. Two

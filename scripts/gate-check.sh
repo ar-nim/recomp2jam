@@ -194,6 +194,13 @@ run_script_tests() {
     [ "$failed" -eq 0 ]
 }
 
+# The screening markdown is generated from a TSV that several lanes edit.
+# --check fails on a hand-edited, clobbered or stale generated file.
+run_control_screening_check() {
+    step "generated control screening agrees with its TSV"
+    python3 "$REPO_ROOT/scripts/gen-control-screening.py" --check
+}
+
 # Skip-budget canaries (retro #870 companion, 2026-11-22): archive-gated
 # canary tests must RUN when install-root is present and SKIP cleanly
 # when it is hidden. A canary that silently skips in the present arm
@@ -324,6 +331,7 @@ case "$arm" in
         run_guard_evidence
         run_shell_patterns
         run_script_tests
+        run_control_screening_check
         run_pin_audit
         run_parity_ledger
         if [ "$per_ticket" -eq 1 ]; then
@@ -349,6 +357,7 @@ case "$arm" in
         run_hidden_suite
         run_guard_evidence
         run_shell_patterns
+        run_control_screening_check
         run_build
         run_scene_parity
         run_push_verify
