@@ -1388,9 +1388,88 @@ pub const SKILLIINFO_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
     host: State::Shop,
 };
 
+/// The same pump mounts change-nickname on type `0xe`. Shop's
+/// `FUN_0049d560` (file `0x9d560`) posts it for name answers to cell
+/// `0x1460003d`; MyRoom's `FUN_004a54e0` (file `0xa54e0`) posts it for
+/// `0x15600023`. Ctor `FUN_0045b6e0` (file `0x5b6e0`) builds
+/// `CDChangeNickName`; vftable `+0x68` reaches writer `FUN_0045b7e0`
+/// (file `0x5b7e0`), which resolves `0x2e40…`/`0x2e30…` ids. Evidence: pump
+/// batch `ev_2f3361247351b2d408ebe2adf420643b4be490da331a34aa55cc3d26305d0d29`,
+/// pump assembly `ev_9264052a8ecedc72184bd8cef9643d69e5de0ed7799935727cff36eba945320e`,
+/// ctor xref `ev_28cb9cf96b718c36daaabde5a9013107250c3d6beedf98ef1cc3db45ed28cd9e`,
+/// writer xref `ev_c50c0320dff56b8f74e80941a37fc56c56b7aedf1d2e7a11b710763e5f11a603`.
+/// Shop is the row host; MyRoom is a second emitter.
+pub const CHANGENICKNAME_DIALOG_BLOCK: &str = "DIALOG_CHANGENICKNAME";
+
+/// Shop is the row host; the MyRoom emitter stays OPEN as a second
+/// client input mount (details in `docs/parked-dialog-mounts.md`).
+pub const CHANGENICKNAME_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: CHANGENICKNAME_DIALOG_BLOCK,
+    host: State::Shop,
+};
+
+/// The pump mounts change-title on type `0xa`: ctor `FUN_00459210`
+/// (file `0x59210`) builds `CDChangeTitle` and vftable `+0x68` reaches
+/// writer `FUN_00459310` (file `0x59310`), which resolves `0x2a40…`
+/// and `0x2a30…` ids. Evidence: ctor xref
+/// `ev_c0d82821e2352c56c395ab8a603c7cf406ea5f29165769117b1db2ec7901806b`,
+/// writer xref `ev_2961310409bcbfac085bfdc750540b006aa4d5dc41511efbfe9561cfd253c5ef`,
+/// pump batch `ev_2f3361247351b2d408ebe2adf420643b4be490da331a34aa55cc3d26305d0d29`.
+/// Waiting is the pinned host state even though its master-only button
+/// posts `(4<<16)|8` (`FUN_004b2540`, file `0xb2540`; ev
+/// `ev_be2831fc409c0bd74ce5d076951b6d0b6a686aa276a0be0e70fbb1ae6cea3249`):
+/// that type-4 pump case constructs `CDCreateRoom`, a contradiction kept
+/// OPEN in `docs/parked-dialog-mounts.md`. No client arm posts type `0xa`.
+pub const CHANGETITLE_DIALOG_BLOCK: &str = "DIALOG_CHANGETITLE";
+
+/// Waiting is the host of the pinned master-only title request.
+pub const CHANGETITLE_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: CHANGETITLE_DIALOG_BLOCK,
+    host: State::Waiting,
+};
+
+/// The pump mounts whisper on type `0x9`: ctor `FUN_004571b0` (file
+/// `0x571b0`) builds `CDWhisper` and vftable `+0x68` reaches writer
+/// `FUN_004572c0` (file `0x572c0`), which resolves `0x29400002` and
+/// `0x29300003`. Room's `FUN_0048fb40` (file `0x8fb40`) posts type `0x9`
+/// for `0x13201011` (`IDC_BUTTON_SROOM_CHAT_WHISPER`). Evidence: ctor xref
+/// `ev_edfc5194b9bd66aadbe9af55f355f2a2d6601ce95d64f231068eb6f66b39e66f`,
+/// writer xref `ev_ae66939849791654498b54eae35c57e5721f9fb60dec38f7a9dd9def4744af51`,
+/// emitter xref `ev_36a3a051cadb27d91c3d53342b4e313510cee01c0b88c7fa723f2c63c1bac90b`.
+pub const WHISPER_DIALOG_BLOCK: &str = "DIALOG_WHISPER";
+
+/// Room is the state whose chat button posts the pinned type-`0x9` word.
+pub const WHISPER_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: WHISPER_DIALOG_BLOCK,
+    host: State::Room,
+};
+
+/// The pump mounts the two-choice sheet on type `0x3`: ctor
+/// `FUN_004348c0` (file `0x348c0`) builds `CDQuestion2` and vftable
+/// `+0x68` reaches writer `FUN_00434d40` (file `0x34d40`), which resolves
+/// `0x23100001` and `0x23400004`. Waiting's `FUN_004b8b90` (file `0xb8b90`)
+/// posts type `0x3` for seat buttons `0x16015022..29`. Evidence: ctor xref
+/// `ev_9d094f6f0ced10195a3a234612d4e897166e7818efbe503874ab48740cca1c86`,
+/// writer xref `ev_74109df1d394f8c71b555dfddd6acdf5a0d88beb984f60ae6c1687b254f42203`,
+/// emitter xref `ev_330eb2369c465f863ac11a14cf02980d699019481ea758aea6e0fcff4ef5a9b2`.
+pub const QUESTION2_DIALOG_BLOCK: &str = "DIALOG_QUESTION2";
+
+/// Waiting is the state whose seat buttons post the pinned type-`0x3` word.
+pub const QUESTION2_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: QUESTION2_DIALOG_BLOCK,
+    host: State::Waiting,
+};
+
 /// Every pinned exe mount whose geometry the client parks: one row
 /// per block, keyed by the state that posts the message.
-pub const PARKED_DIALOG_TABLE: &[ParkedDialogRow] = &[EMOTION_DIALOG_ROW, SKILLIINFO_DIALOG_ROW];
+pub const PARKED_DIALOG_TABLE: &[ParkedDialogRow] = &[
+    EMOTION_DIALOG_ROW,
+    SKILLIINFO_DIALOG_ROW,
+    CHANGENICKNAME_DIALOG_ROW,
+    CHANGETITLE_DIALOG_ROW,
+    WHISPER_DIALOG_ROW,
+    QUESTION2_DIALOG_ROW,
+];
 
 /// Stage `DIALOG_EMOTION` rects from its own `BOUND` block and bind.
 /// Geometry only: the Waiting type-`0xb` mount stays OPEN.
@@ -1412,6 +1491,54 @@ pub fn stage_skill_info_sheet(archive: &[u8], ctx: StageContext) -> StageReport 
         archive,
         SKILLIINFO_DIALOG_ROW.host,
         SKILLIINFO_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
+/// Stage `DIALOG_CHANGENICKNAME` rects from its own `BOUND` block and bind.
+/// Geometry only: the Shop/MyRoom type-`0xe` mount stays OPEN.
+#[must_use]
+pub fn stage_change_nickname_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        CHANGENICKNAME_DIALOG_ROW.host,
+        CHANGENICKNAME_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
+/// Stage `DIALOG_CHANGETITLE` rects from its own `BOUND` block and bind.
+/// Geometry only: the Waiting type-`0xa` mount stays OPEN.
+#[must_use]
+pub fn stage_change_title_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        CHANGETITLE_DIALOG_ROW.host,
+        CHANGETITLE_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
+/// Stage `DIALOG_WHISPER` rects from its own `BOUND` block and bind.
+/// Geometry only: the Room type-`0x9` mount stays OPEN.
+#[must_use]
+pub fn stage_whisper_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        WHISPER_DIALOG_ROW.host,
+        WHISPER_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
+/// Stage `DIALOG_QUESTION2` rects from its own `BOUND` block and bind.
+/// Geometry only: the Waiting type-`0x3` mount stays OPEN.
+#[must_use]
+pub fn stage_question2_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        QUESTION2_DIALOG_ROW.host,
+        QUESTION2_DIALOG_ROW.block,
         ctx,
     )
 }

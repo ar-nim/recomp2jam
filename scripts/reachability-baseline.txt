@@ -450,5 +450,20 @@ o2jam_shell::screens::game::ScreenGame::emotion_sheet_placements
 o2jam_shell::screens::game::ScreenGame::emotion_sheet_staged
 o2jam_shell::screens::game::ScreenGame::skill_info_sheet_placements
 o2jam_shell::screens::game::ScreenGame::skill_info_sheet_staged
+# Added for the four parked rows in backlog 2: their loaders run from
+# live_art::stage_live_scenes, but the read-only accessors are guard-only.
+#   change_nickname_* - Shop/MyRoom post type-0xe; no client arm does.
+#   change_title_* - the type-0xa mount has no client post; Waiting's
+#     (4<<16)|8 word is a separate OPEN contradiction.
+#   whisper_* - Room's type-0x9 chat press has no client sheet host.
+#   question2_* - Waiting's type-0x3 seat press has no client sheet host.
+o2jam_shell::screens::game::ScreenGame::change_nickname_sheet_placements
+o2jam_shell::screens::game::ScreenGame::change_nickname_sheet_staged
+o2jam_shell::screens::game::ScreenGame::change_title_sheet_placements
+o2jam_shell::screens::game::ScreenGame::change_title_sheet_staged
+o2jam_shell::screens::game::ScreenGame::whisper_sheet_placements
+o2jam_shell::screens::game::ScreenGame::whisper_sheet_staged
+o2jam_shell::screens::game::ScreenGame::question2_sheet_placements
+o2jam_shell::screens::game::ScreenGame::question2_sheet_staged
 o2jam_shell::screens::side::SelectMusicRow::pick
 o2jam_shell::screens::side::stage_select_song_date
