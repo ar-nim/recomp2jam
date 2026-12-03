@@ -772,6 +772,13 @@ pub struct OnlineSession {
     /// mode press warns and keeps its endpoint instead of guessing a
     /// login.
     boot_login: Option<SessionLogin>,
+    /// Test-visible record of the last dial leg. A staged endpoint that
+    /// stays put has two causes (never dialled, or dialled and failed);
+    /// the guard needs the second one to be observable, not inferred.
+    #[cfg(test)]
+    channel_redial_attempts: u32,
+    #[cfg(test)]
+    channel_redial_last_outcome: Option<&'static str>,
 }
 
 /// The session side of the battle-only UHP start. The shell stages
@@ -849,6 +856,10 @@ impl OnlineSession {
             last_submitter_slot: None,
             premium_time_rows: Vec::new(),
             boot_login: None,
+            #[cfg(test)]
+            channel_redial_attempts: 0,
+            #[cfg(test)]
+            channel_redial_last_outcome: None,
         }
     }
 
@@ -858,6 +869,18 @@ impl OnlineSession {
     pub fn set_boot_login(&mut self, login: SessionLogin) -> &mut Self {
         self.boot_login = Some(login);
         self
+    }
+
+    /// Record one redial outcome for the live-path guard. The staged
+    /// endpoint alone cannot say whether a dial happened; this can.
+    pub(crate) fn note_channel_redial_outcome(&mut self, outcome: &'static str) {
+        #[cfg(test)]
+        {
+            self.channel_redial_attempts += 1;
+            self.channel_redial_last_outcome = Some(outcome);
+        }
+        #[cfg(not(test))]
+        let _ = outcome;
     }
 
     /// Remember the Room Confirm join target: the `--online-join-room`
@@ -8114,6 +8137,29 @@ pub(super) mod session_tests {
         })
     }
 
+    /// Paint until the staged endpoint is consumed. On failure the
+    /// message names the dial outcome and listener side, so "never
+    /// dialled" and "dialled and refused" are never the same report.
+    fn wait_for_channel_redial(
+        session: &mut OnlineSession,
+        listener: &std::sync::mpsc::Receiver<Vec<u16>>,
+    ) {
+        for _ in 0..1000 {
+            paint_frame(session);
+            if session.game.channel_reconnect().is_none() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        panic!(
+            "redial never settled: staged={:?}, attempts={}, outcome={:?}, listener={:?}",
+            session.game.channel_reconnect(),
+            session.channel_redial_attempts,
+            session.channel_redial_last_outcome,
+            listener.try_recv()
+        );
+    }
+
     /// A local gateway for the redial guard. It serves every dial that
     /// arrives, so a client whose short list drain misses can retry on
     /// the next paint. Each complete exchange sends its opcode ids on
@@ -8209,12 +8255,13 @@ pub(super) mod session_tests {
         session.set_boot_login(SessionLogin::new(7, "gate", o2jam_net::Gender::Male));
 
         session.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(session.channel_redial_attempts, 0);
         session
             .game
             .set_channel_reconnect(ChannelReconnect::new("127.0.0.1", first_port));
-        paint_until(&mut session, |session| {
-            session.game.channel_reconnect().is_none()
-        });
+        wait_for_channel_redial(&mut session, &first_answers);
+        assert_eq!(session.channel_redial_attempts, 1);
+        assert_eq!(session.channel_redial_last_outcome, Some("list-answered"));
         assert_eq!(
             first_answers.recv_timeout(Duration::from_secs(2)).unwrap(),
             vec![Request::Authorize.id(), Request::GetChannelList.id()],
@@ -8227,9 +8274,9 @@ pub(super) mod session_tests {
         session
             .game
             .set_channel_reconnect(ChannelReconnect::new("127.0.0.1", second_port));
-        paint_until(&mut session, |session| {
-            session.game.channel_reconnect().is_none()
-        });
+        wait_for_channel_redial(&mut session, &second_answers);
+        assert_eq!(session.channel_redial_attempts, 2);
+        assert_eq!(session.channel_redial_last_outcome, Some("list-answered"));
         assert_eq!(
             second_answers.recv_timeout(Duration::from_secs(2)).unwrap(),
             vec![Request::Authorize.id(), Request::GetChannelList.id()],
@@ -8262,6 +8309,8 @@ pub(super) mod session_tests {
         session.poll_attempts();
 
         assert_eq!(session.game.channel_reconnect(), Some(target));
+        assert_eq!(session.channel_redial_attempts, 1);
+        assert_eq!(session.channel_redial_last_outcome, Some("dial-refused"));
         session
             .gateway
             .send_frame(Request::GetChannelList.id(), &[])

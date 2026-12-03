@@ -68,6 +68,7 @@ impl OnlineSession {
         let mut redial = match GatewayConnection::connect((target.host, target.port)) {
             Ok(gateway) => gateway,
             Err(source) => {
+                self.note_channel_redial_outcome("dial-refused");
                 tracing::warn!(
                     ?source,
                     host = target.host,
@@ -78,14 +79,17 @@ impl OnlineSession {
             }
         };
         if let Err(source) = redial.set_timeouts(Some(SESSION_IO_TIMEOUT)) {
+            self.note_channel_redial_outcome("timeout-rejected");
             tracing::warn!(?source, "channel reconnect dial rejected the boot timeout");
             return;
         }
         let Some(login) = self.boot_login.clone() else {
+            self.note_channel_redial_outcome("no-boot-login");
             tracing::warn!("channel reconnect has no boot login; endpoint stays staged");
             return;
         };
         if let Err(source) = login.authorize(&mut redial) {
+            self.note_channel_redial_outcome("authorize-failed");
             tracing::warn!(
                 ?source,
                 host = target.host,
@@ -106,20 +110,25 @@ impl OnlineSession {
         match exchange {
             Some(Ok(frame)) => match ChannelList::decode_frame(&frame) {
                 Ok(list) => {
+                    self.note_channel_redial_outcome("list-answered");
                     self.game.take_channel_reconnect();
                     self.game.set_channels(list.channels);
                 }
                 Err(source) => {
+                    self.note_channel_redial_outcome("list-decode-failed");
                     tracing::warn!(?source, "channel reconnect list decode failed");
                 }
             },
-            Some(Err(source)) => tracing::warn!(
-                ?source,
-                host = target.host,
-                port = target.port,
-                "channel reconnect refetch failed after redial"
-            ),
-            None => {}
+            Some(Err(source)) => {
+                self.note_channel_redial_outcome("list-io-failed");
+                tracing::warn!(
+                    ?source,
+                    host = target.host,
+                    port = target.port,
+                    "channel reconnect refetch failed after redial"
+                );
+            }
+            None => self.note_channel_redial_outcome("drain-skipped"),
         }
     }
 
