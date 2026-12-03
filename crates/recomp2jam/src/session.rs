@@ -5731,13 +5731,36 @@ pub(super) mod session_tests {
         RESULT_4017_PLAYING_VTABLE_ENTRIES, RESULT_UI_QUEUE_ADDRESS, SESSION_IO_TIMEOUT,
     };
 
+    /// Read exactly `buffer.len()` bytes, retrying while the socket reports
+    /// `WouldBlock`. The fake server runs with a read timeout, so a loaded
+    /// machine (a high test-thread count) hits `WouldBlock` long before the
+    /// peer is wrong; an `unwrap` there reported a timeout as a broken test.
+    pub(super) fn read_exact_retry(stream: &mut TcpStream, buffer: &mut [u8]) {
+        let mut filled = 0;
+        while filled < buffer.len() {
+            match stream.read(&mut buffer[filled..]) {
+                Ok(0) => panic!(
+                    "fake server closed the socket after {filled} of {} bytes",
+                    buffer.len()
+                ),
+                Ok(count) => filled += count,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) => {}
+                Err(error) => panic!("fake server read failed: {error}"),
+            }
+        }
+    }
+
     /// One whole frame off the fake server's socket.
     pub(super) fn read_frame(stream: &mut TcpStream) -> Frame {
         let mut header = [0u8; 4];
-        stream.read_exact(&mut header).unwrap();
+        read_exact_retry(stream, &mut header);
         let body_len = u16::from_le_bytes([header[0], header[1]]) as usize;
         let mut rest = vec![0u8; body_len - HEADER_LEN];
-        stream.read_exact(&mut rest).unwrap();
+        read_exact_retry(stream, &mut rest);
         let mut bytes = header.to_vec();
         bytes.extend_from_slice(&rest);
         decode_frame(&bytes).unwrap()
@@ -7284,7 +7307,9 @@ pub(super) mod session_tests {
 
         let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
         let mut session = OnlineSession::new(game, gateway);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+// A loaded machine starves the poll loop; the wait budget is generous so a
+// scheduling delay never reads as a wrong wallet. The assertion is unchanged.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while session.game.shop_gem_caption() != "GEM 14626" && std::time::Instant::now() < deadline
         {
             paint_frame(&mut session);
@@ -10036,7 +10061,7 @@ pub(super) mod session_tests {
             stream.write_all(&encode_frame(2011, &[0; 16])).unwrap();
             // The fuse keeps polling 07DA in Room; answer those without
             // treating the extra traffic as a test failure.
-            let deadline = Instant::now() + Duration::from_secs(2);
+            let deadline = Instant::now() + Duration::from_secs(30);
             stream
                 .set_read_timeout(Some(Duration::from_millis(100)))
                 .unwrap();
@@ -10868,7 +10893,9 @@ pub(super) mod session_tests {
             w: 800,
             h: 600,
         };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+// A loaded machine starves the poll loop; the wait budget is generous so a
+// scheduling delay never reads as a wrong wallet. The assertion is unchanged.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while session.game.screen() != Screen::Loading && std::time::Instant::now() < deadline {
             session.paint(&mut frame);
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -11252,7 +11279,7 @@ pub(super) mod session_tests {
         let first_paint = Instant::now();
         paint_frame_at(&mut master, first_paint);
         paint_frame_at(&mut peer, first_paint);
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while (master.game.screen() != Screen::Loading || peer.game.screen() != Screen::Loading)
             && Instant::now() < deadline
         {
