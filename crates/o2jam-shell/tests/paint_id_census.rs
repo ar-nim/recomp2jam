@@ -19,11 +19,13 @@ use o2jam_file::{
     decode_control_text, find_opi_entry, opi_entry_body, parse_control_list, parse_opi, ControlList,
 };
 use o2jam_shell::staging::{
-    read_install_archives, stage_dialog, stage_emotion_sheet, stage_gift_view_sheet,
-    stage_messenger_sheet, stage_music_info_sheet, stage_shopping_bag_add_sheet,
-    stage_skill_info_sheet, stage_state, Dialog, MessengerSheet, StageContext, StagingArchive,
-    State, DIALOG_TABLE, EMOTION_DIALOG_BLOCK, GIFTVIEW_DIALOG_BLOCK, MESSENGER_SHEETS,
-    MUSICINFO_DIALOG_BLOCK, PARKED_DIALOG_TABLE, SKILLIINFO_DIALOG_BLOCK, STAGE_TABLE,
+    read_install_archives, stage_change_nickname_sheet, stage_change_title_sheet, stage_dialog,
+    stage_emotion_sheet, stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet,
+    stage_question2_sheet, stage_shopping_bag_add_sheet, stage_skill_info_sheet, stage_state,
+    stage_whisper_sheet, Dialog, MessengerSheet, StageContext, StagingArchive, State,
+    CHANGENICKNAME_DIALOG_BLOCK, CHANGETITLE_DIALOG_BLOCK, DIALOG_TABLE, EMOTION_DIALOG_BLOCK,
+    GIFTVIEW_DIALOG_BLOCK, MESSENGER_SHEETS, MUSICINFO_DIALOG_BLOCK, PARKED_DIALOG_TABLE,
+    QUESTION2_DIALOG_BLOCK, SKILLIINFO_DIALOG_BLOCK, STAGE_TABLE, WHISPER_DIALOG_BLOCK,
 };
 
 /// Named in SKIP output and in every ledger assertion message.
@@ -94,6 +96,18 @@ enum StageTarget {
     /// `DIALOG_SKILLIINFO`: Shop/MyRoom type-`0xd` mount (files
     /// `0x499760`/`0x4a3ee0`); our client parks its bind rects at boot.
     SkillInfo,
+    /// `DIALOG_CHANGENICKNAME`: Shop/MyRoom type-`0xe` mount (files
+    /// `0x9d560`/`0xa54e0`); our client parks its bind rects at boot.
+    ChangeNickname,
+    /// `DIALOG_CHANGETITLE`: type-`0xa` pump mount (file `0x59210`);
+    /// our client parks its bind rects at boot.
+    ChangeTitle,
+    /// `DIALOG_WHISPER`: Room type-`0x9` mount (file `0x8fb40`);
+    /// our client parks its bind rects at boot.
+    Whisper,
+    /// `DIALOG_QUESTION2`: Waiting type-`0x3` mount (file `0xb8b90`);
+    /// our client parks its bind rects at boot.
+    Question2,
 }
 
 /// One block of the census, its coverage file, and its staging seam.
@@ -206,6 +220,10 @@ fn stage_scenes() -> Vec<Scene> {
         let target = match row.block {
             EMOTION_DIALOG_BLOCK => StageTarget::Emotion,
             SKILLIINFO_DIALOG_BLOCK => StageTarget::SkillInfo,
+            CHANGENICKNAME_DIALOG_BLOCK => StageTarget::ChangeNickname,
+            CHANGETITLE_DIALOG_BLOCK => StageTarget::ChangeTitle,
+            WHISPER_DIALOG_BLOCK => StageTarget::Whisper,
+            QUESTION2_DIALOG_BLOCK => StageTarget::Question2,
             block => panic!("{TEST_NAME}: no stage target for parked block {block}"),
         };
         out.push(Scene {
@@ -318,6 +336,10 @@ fn staged_codes(scene: &Scene, interface: &[u8], playing: &[u8], ctx: StageConte
         Some(StageTarget::GiftView) => stage_gift_view_sheet(interface, ctx),
         Some(StageTarget::Emotion) => stage_emotion_sheet(interface, ctx),
         Some(StageTarget::SkillInfo) => stage_skill_info_sheet(interface, ctx),
+        Some(StageTarget::ChangeNickname) => stage_change_nickname_sheet(interface, ctx),
+        Some(StageTarget::ChangeTitle) => stage_change_title_sheet(interface, ctx),
+        Some(StageTarget::Whisper) => stage_whisper_sheet(interface, ctx),
+        Some(StageTarget::Question2) => stage_question2_sheet(interface, ctx),
         None => return StagedCodes::default(),
     };
     let mut codes = StagedCodes::default();
@@ -569,19 +591,25 @@ fn assert_scene(
     }
 }
 
-/// The two parked rows name the host whose exe handler posts the mount
-/// message, and both stage real ink through a boot caller. The generic
+/// Every parked row names the host whose exe handler posts the mount
+/// message and stages real ink through a boot caller. The generic
 /// `Dialog` table stays clear: no painter or modal consumes these sheets.
 /// Live caller chain: main.rs::run_play -> assemble_online_session ->
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
-/// -> stage_emotion_sheet_parked / stage_skill_info_sheet_parked ->
-/// staging::stage_emotion_sheet / stage_skill_info_sheet.
+/// -> one `stage_*_sheet_parked` per block -> the matching
+/// `staging::stage_*_sheet`. Details in `docs/parked-dialog-mounts.md`.
 #[test]
 fn parked_dialog_rows_resolve_their_paint_ids() {
     let scenes = stage_scenes();
     let expected_hosts = [
         (EMOTION_DIALOG_BLOCK, State::Waiting, 6),
         (SKILLIINFO_DIALOG_BLOCK, State::Shop, 10),
+        // Paint census counts IDC_BACK/IDC_TEXT/IDC_IMAGE/IDC_DIALOG only;
+        // each sheet's buttons and edit control are interactive, not paint.
+        (CHANGENICKNAME_DIALOG_BLOCK, State::Shop, 2),
+        (CHANGETITLE_DIALOG_BLOCK, State::Waiting, 2),
+        (WHISPER_DIALOG_BLOCK, State::Room, 2),
+        (QUESTION2_DIALOG_BLOCK, State::Waiting, 2),
     ];
     for (block, host, resolved_count) in expected_hosts {
         let row = PARKED_DIALOG_TABLE

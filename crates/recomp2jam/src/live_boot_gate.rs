@@ -485,6 +485,62 @@ mod live_boot_gate_tests {
         // Live caller chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport ->
         // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_change_nickname_sheet_parked
+        // -> staging::stage_change_nickname_sheet -> ScreenGame::load_change_nickname_sheet.
+        // Geometry only: the exe's type-`0xe` Shop/MyRoom mount stays OPEN.
+        assert!(
+            game.change_nickname_sheet_staged(),
+            "live boot parks the nickname sheet rects"
+        );
+        assert!(
+            !game.change_nickname_sheet_placements().is_empty(),
+            "the parked nickname slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_change_title_sheet_parked
+        // -> staging::stage_change_title_sheet -> ScreenGame::load_change_title_sheet.
+        // Geometry only: the exe's type-`0xa` mount stays OPEN.
+        assert!(
+            game.change_title_sheet_staged(),
+            "live boot parks the title sheet rects"
+        );
+        assert!(
+            !game.change_title_sheet_placements().is_empty(),
+            "the parked title slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_whisper_sheet_parked
+        // -> staging::stage_whisper_sheet -> ScreenGame::load_whisper_sheet.
+        // Geometry only: the exe's type-`0x9` Room mount stays OPEN.
+        assert!(
+            game.whisper_sheet_staged(),
+            "live boot parks the whisper sheet rects"
+        );
+        assert!(
+            !game.whisper_sheet_placements().is_empty(),
+            "the parked whisper slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_question2_sheet_parked
+        // -> staging::stage_question2_sheet -> ScreenGame::load_question2_sheet.
+        // Geometry only: the exe's type-`0x3` Waiting mount stays OPEN.
+        assert!(
+            game.question2_sheet_staged(),
+            "live boot parks the question2 sheet rects"
+        );
+        assert!(
+            !game.question2_sheet_placements().is_empty(),
+            "the parked question2 slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
         // -> live_art::stage_live_scenes -> stage_interface_scenes ->
         // stage_messenger_sheets -> ScreenGame::load_messenger_sheet
         // (the slot this gate inspects). Geometry only; no sheet opens.

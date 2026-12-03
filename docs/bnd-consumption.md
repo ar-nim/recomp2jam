@@ -55,8 +55,8 @@ a live path, so each lands in A. Nothing is tests-only.
 | file | bucket | evidence | notes |
 |---|---|---|---|
 | Dialog_AlbumInfo.bnd | C | `docs/bnd-semantics.md:60-75` (7 unbound `Dialog_*`) | no Rust reference; no `BOUND` mounts it |
-| Dialog_ChangeNickName.bnd | E | none — §Gaps | — |
-| Dialog_ChangeTitle.bnd | E | none — §Gaps | — |
+| Dialog_ChangeNickName.bnd | E (parked geometry) | `staging.rs` (`CHANGENICKNAME_DIALOG_ROW` + `stage_change_nickname_sheet`) + `live_art.rs` (`stage_change_nickname_sheet_parked`) | Shop/MyRoom name answers post exe message type `0xe` (`docs/parked-dialog-mounts.md`); the client parks 6 bind rects but posts no such message |
+| Dialog_ChangeTitle.bnd | E (parked geometry) | `staging.rs` (`CHANGETITLE_DIALOG_ROW` + `stage_change_title_sheet`) + `live_art.rs` (`stage_change_title_sheet_parked`) | Type-`0xa` pump mount; Waiting's type-4 word contradicts it (`docs/parked-dialog-mounts.md`); 5 bind rects parked, no client sheet |
 | Dialog_ChannelInfo.bnd | A | `staging.rs:361` (`Dialog::ChannelInfo` row) + `live_art.rs:150` (`stage_channel_dialog`) | staged live; painter mounts figures at anchors (`paint.rs:200`) |
 | Dialog_ChargeCash.bnd | A | `staging.rs` (`Dialog::ChargeCash` row in `DIALOG_TABLE`) + `live_art.rs` (`stage_cash_charge_sheet`) + `shots.rs` (`stage_side_art`) | b8 pin `EV-B8-CASH-FRAME` (`docs/parity/payment.md`): frame `(171,3)-(648,595)`, parent-relative web `(19,55)-(459,561)`, close `(400,2)-(448,38)`; issue #362 |
 | Dialog_Conference.bnd | E | none — §Gaps | — |
@@ -80,14 +80,14 @@ a live path, so each lands in A. Nothing is tests-only.
 | Dialog_Option_Sound.bnd | A | `staging.rs:371` (`Dialog::PlanetOptionSound` row) + `live_art.rs:88` | — |
 | Dialog_Password.bnd | A | `staging.rs:391` (`Dialog::InputPassword` row) + `live_art.rs:109` | modal owns Room input live (`game.rs:1668`) |
 | Dialog_Question1.bnd | A | `staging.rs:381` (`Dialog::PlanetQuit` row) + `live_art.rs:88` (`QUIT_DIALOG_BIND_FILE`, `side.rs:2734`) | quit-confirm staged live |
-| Dialog_Question2.bnd | E | none — §Gaps | exe instantiates a Yes/No dialog app-wide (`docs/cxo2-reference.md:38`); our Rust never stages this sheet |
+| Dialog_Question2.bnd | E (parked geometry) | `staging.rs` (`QUESTION2_DIALOG_ROW` + `stage_question2_sheet`) + `live_art.rs` (`stage_question2_sheet_parked`) | Waiting's seat buttons post exe message type `0x3` (`docs/parked-dialog-mounts.md`); 4 bind rects parked, no client sheet; exe also instantiates a Yes/No dialog app-wide (`docs/cxo2-reference.md:38`) |
 | Dialog_SelectAlbum.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_SelectMusic.bnd | A | `staging.rs:356` (`Dialog::SelectMusic` row) + `live_art.rs:168` (`stage_select_dialog_art`) | staged over Waiting seats live |
 | Dialog_Shopping_Add.bnd | E (parked geometry) | `staging.rs` (`stage_shopping_bag_add_sheet`) + `live_art.rs` (`stage_shopping_bag_add_parked`) | Spec #316 story 11: 7 parent-relative rects staged at boot into a hidden slot; audit D4 pins the row pick to the SHOPPING BAG panel face but no exe mount or add opcode, so no painter or wire consumes the sheet (`SHOPPINGBAG_ADD_NEXT_STEP`) |
 | Dialog_SkillInfo.bnd | E (parked geometry) | `staging.rs` (`SKILLIINFO_DIALOG_ROW` + `stage_skill_info_sheet`) + `live_art.rs` (`stage_skill_info_sheet_parked`) | Shop/MyRoom item cells post exe message type `0xd` (`docs/parked-dialog-mounts.md`); the client parks 11 bind rects but posts no such message |
 | Dialog_Top100_Buy.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
 | Dialog_UserInfo.bnd | C | `docs/bnd-semantics.md:60-75` | no Rust reference; no `BOUND` mounts it |
-| Dialog_Whisper.bnd | E | none — §Gaps | — |
+| Dialog_Whisper.bnd | E (parked geometry) | `staging.rs` (`WHISPER_DIALOG_ROW` + `stage_whisper_sheet`) + `live_art.rs` (`stage_whisper_sheet_parked`) | Room's chat button posts exe message type `0x9` (`docs/parked-dialog-mounts.md`); 5 bind rects parked, no client sheet |
 | State_Avi.bnd | A | `staging.rs:245` (`State::Avi` row, Bound) + `live_art.rs:58` (`stage_interface_scenes`) | single `IDC_BACK_LOGO` entry, verbatim full-bleed (`staging.rs:144`) |
 | State_Bulletin.bnd | D | `docs/adr/0012-assets-first-consumption.md` (no mounted state in 7.55) | zero Rust references; skipped by verdict |
 | State_ItemShop.bnd | A | `staging.rs:182` (`State::Shop` row) + `shots.rs:266` (`side_stage_data` via `state_of_side`) | shop board paints live (`game.rs:4599`); `SHOP_BIND_FILE` at `side.rs:31` |
@@ -129,15 +129,13 @@ path; paint wiring rides a later ticket.)
 
 ## Gaps (§E, verbatim)
 
-`Dialog_ChangeNickName.bnd`, `Dialog_ChangeTitle.bnd`,
 `Dialog_Conference.bnd`,
 `Dialog_Event.bnd`, `Dialog_GiftView.bnd`,
 `Dialog_Information.bnd`, `Dialog_Messenger_FriendADD.bnd`,
 `Dialog_Messenger_Information.bnd`, `Dialog_Messenger_Main.bnd`,
 `Dialog_Messenger_Note.bnd`, `Dialog_Messenger_PopUpMenu.bnd`,
 `Dialog_Messenger_Question.bnd`,
-`Dialog_Question2.bnd`, `Dialog_Shopping_Add.bnd`,
-`Dialog_Whisper.bnd`.
+`Dialog_Shopping_Add.bnd`.
 
 Next evidence step for each E row: confirm in the exe census whether a
 live `ControlList` `BOUND` line (or a literal load, as pinned for the

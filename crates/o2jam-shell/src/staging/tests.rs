@@ -1633,6 +1633,180 @@ fn skill_info_sheet_stages_inking_rects_from_its_bind() {
     }
 }
 
+/// The 7.55 pump `FUN_00476330` (file `0x76330`) mounts type `0xe`;
+/// Shop's `FUN_0049d560` (file `0x9d560`) and MyRoom's `FUN_004a54e0`
+/// (file `0xa54e0`) post it for name answers. Ctor `FUN_0045b6e0`
+/// (file `0x5b6e0`) builds `CDChangeNickName`, and vftable `+0x68` reaches
+/// writer `FUN_0045b7e0` (file `0x5b7e0`). Evidence: ctor xref
+/// `ev_28cb9cf96b718c36daaabde5a9013107250c3d6beedf98ef1cc3db45ed28cd9e`,
+/// writer xref `ev_c50c0320dff56b8f74e80941a37fc56c56b7aedf1d2e7a11b710763e5f11a603`.
+/// Our client posts no such message, so this guard pins geometry only
+/// (`docs/parked-dialog-mounts.md`). Live caller chain: main.rs::run_play
+/// -> assemble_online_session -> session::OnlineSession::stage_live_art
+/// -> live_art::stage_live_scenes -> stage_change_nickname_sheet_parked
+/// -> staging::stage_change_nickname_sheet. CI skips cleanly.
+#[test]
+fn change_nickname_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP change_nickname_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_change_nickname_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "nickname block must resolve");
+    let art = report.art.expect("nickname sheet stages");
+    assert_eq!(
+        art.placements.len(),
+        6,
+        "Dialog_ChangeNickName.bnd rect count"
+    );
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every nickname bind rect must ink"
+    );
+    for code in [
+        0x2e10_0001,
+        0x2e30_0002,
+        0x2e40_0003,
+        0x2e20_0004,
+        0x2e20_0005,
+        0x2e20_0006,
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "nickname paint id 0x{code:08X} has no inking rect");
+    }
+}
+
+/// The same pump mounts type `0xa`: ctor `FUN_00459210` (file `0x59210`)
+/// builds `CDChangeTitle`; vftable `+0x68` reaches writer `FUN_00459310`
+/// (file `0x59310`), which resolves `0x2a40…`/`0x2a30…` ids. Evidence:
+/// ctor xref `ev_c0d82821e2352c56c395ab8a603c7cf406ea5f29165769117b1db2ec7901806b`,
+/// writer xref `ev_2961310409bcbfac085bfdc750540b006aa4d5dc41511efbfe9561cfd253c5ef`.
+/// Waiting also posts `(4<<16)|8` (`FUN_004b2540`, file `0xb2540`); the
+/// type-4 pump case builds `CDCreateRoom`, so that word stays OPEN as a
+/// contradiction (`docs/parked-dialog-mounts.md`). Live caller chain:
+/// main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_change_title_sheet_parked -> staging::stage_change_title_sheet.
+/// CI skips cleanly.
+#[test]
+fn change_title_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP change_title_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_change_title_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "title block must resolve");
+    let art = report.art.expect("title sheet stages");
+    assert_eq!(art.placements.len(), 5, "Dialog_ChangeTitle.bnd rect count");
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every title bind rect must ink"
+    );
+    for code in [
+        0x2a10_0001,
+        0x2a40_0002,
+        0x2a30_0003,
+        0x2a20_0004,
+        0x2a20_0005,
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "title paint id 0x{code:08X} has no inking rect");
+    }
+}
+
+/// The pump mounts type `0x9`: ctor `FUN_004571b0` (file `0x571b0`)
+/// builds `CDWhisper`; vftable `+0x68` reaches writer `FUN_004572c0`
+/// (file `0x572c0`), which resolves `0x29400002`/`0x29300003`.
+/// Room's `FUN_0048fb40` (file `0x8fb40`) posts it for `0x13201011`.
+/// Evidence: ctor xref `ev_edfc5194b9bd66aadbe9af55f355f2a2d6601ce95d64f231068eb6f66b39e66f`,
+/// writer xref `ev_ae66939849791654498b54eae35c57e5721f9fb60dec38f7a9dd9def4744af51`,
+/// emitter xref `ev_36a3a051cadb27d91c3d53342b4e313510cee01c0b88c7fa723f2c63c1bac90b`.
+/// Live caller chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_whisper_sheet_parked -> staging::stage_whisper_sheet.
+/// CI skips cleanly.
+#[test]
+fn whisper_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP whisper_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_whisper_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "whisper block must resolve");
+    let art = report.art.expect("whisper sheet stages");
+    assert_eq!(art.placements.len(), 5, "Dialog_Whisper.bnd rect count");
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every whisper bind rect must ink"
+    );
+    for code in [
+        0x2910_0001,
+        0x2940_0002,
+        0x2930_0003,
+        0x2920_0004,
+        0x2920_0005,
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "whisper paint id 0x{code:08X} has no inking rect");
+    }
+}
+
+/// The pump mounts type `0x3`: ctor `FUN_004348c0` (file `0x348c0`)
+/// builds `CDQuestion2`; vftable `+0x68` reaches writer `FUN_00434d40`
+/// (file `0x34d40`), which resolves `0x23100001`/`0x23400004`.
+/// Waiting's `FUN_004b8b90` (file `0xb8b90`) posts it for seat buttons
+/// `0x16015022..29`. Evidence: ctor xref
+/// `ev_9d094f6f0ced10195a3a234612d4e897166e7818efbe503874ab48740cca1c86`,
+/// writer xref `ev_74109df1d394f8c71b555dfddd6acdf5a0d88beb984f60ae6c1687b254f42203`,
+/// emitter xref `ev_330eb2369c465f863ac11a14cf02980d699019481ea758aea6e0fcff4ef5a9b2`.
+/// Live caller chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_question2_sheet_parked -> staging::stage_question2_sheet.
+/// CI skips cleanly.
+#[test]
+fn question2_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP question2_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_question2_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "question2 block must resolve");
+    let art = report.art.expect("question2 sheet stages");
+    assert_eq!(art.placements.len(), 4, "Dialog_Question2.bnd rect count");
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every question2 bind rect must ink"
+    );
+    for code in [0x2310_0001, 0x2320_0002, 0x2320_0003, 0x2340_0004] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "question2 paint id 0x{code:08X} has no inking rect");
+    }
+}
+
 /// The 7.55 exe opens `DIALOG_GIFTVIEW` when a 5018 answer finds gift
 /// rows: `FUN_00490950` (file `0x90950`) posts scene type `0xc`,
 /// `FUN_00476330` (file `0x76330`) constructs `CDGiftView`

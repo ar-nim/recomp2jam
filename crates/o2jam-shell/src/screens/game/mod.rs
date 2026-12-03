@@ -1587,6 +1587,20 @@ pub struct ScreenGame {
     /// MyRoom item cells post exe message type `0xd`; our client posts
     /// no such message (`docs/parked-dialog-mounts.md`).
     skill_info_art: Option<SceneArt>,
+    /// `DIALOG_CHANGENICKNAME` rects parked by the live boot. Shop and
+    /// MyRoom name answers post exe message type `0xe`; our client
+    /// posts no such message (`docs/parked-dialog-mounts.md`).
+    change_nickname_art: Option<SceneArt>,
+    /// `DIALOG_CHANGETITLE` rects parked by the live boot. The pump
+    /// mounts type `0xa`; Waiting's master request word stays OPEN
+    /// (`docs/parked-dialog-mounts.md`).
+    change_title_art: Option<SceneArt>,
+    /// `DIALOG_WHISPER` rects parked by the live boot. Room's chat
+    /// button posts exe message type `0x9`; our client opens no sheet.
+    whisper_art: Option<SceneArt>,
+    /// `DIALOG_QUESTION2` rects parked by the live boot. Waiting's seat
+    /// buttons post exe message type `0x3`; no client sheet opens.
+    question2_art: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -1997,6 +2011,10 @@ impl ScreenGame {
             gift_view_art: None,
             emotion_art: None,
             skill_info_art: None,
+            change_nickname_art: None,
+            change_title_art: None,
+            whisper_art: None,
+            question2_art: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -7932,6 +7950,90 @@ impl ScreenGame {
     #[must_use]
     pub fn skill_info_sheet_placements(&self) -> &[ScenePlacement] {
         self.skill_info_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one nickname sheet's parsed rects: geometry only. The
+    /// exe's type-`0xe` Shop/MyRoom mount stays OPEN.
+    pub fn load_change_nickname_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.change_nickname_art = Some(art);
+        self
+    }
+
+    /// True while the nickname sheet's bind rects are staged.
+    #[must_use]
+    pub fn change_nickname_sheet_staged(&self) -> bool {
+        self.change_nickname_art.is_some()
+    }
+
+    /// Staged placements for the parked nickname sheet, for guards.
+    #[must_use]
+    pub fn change_nickname_sheet_placements(&self) -> &[ScenePlacement] {
+        self.change_nickname_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one title sheet's parsed rects: geometry only. The exe's
+    /// type-`0xa` mount stays OPEN.
+    pub fn load_change_title_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.change_title_art = Some(art);
+        self
+    }
+
+    /// True while the title sheet's bind rects are staged.
+    #[must_use]
+    pub fn change_title_sheet_staged(&self) -> bool {
+        self.change_title_art.is_some()
+    }
+
+    /// Staged placements for the parked title sheet, for guards.
+    #[must_use]
+    pub fn change_title_sheet_placements(&self) -> &[ScenePlacement] {
+        self.change_title_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one whisper sheet's parsed rects: geometry only. The exe's
+    /// type-`0x9` Room mount stays OPEN.
+    pub fn load_whisper_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.whisper_art = Some(art);
+        self
+    }
+
+    /// True while the whisper sheet's bind rects are staged.
+    #[must_use]
+    pub fn whisper_sheet_staged(&self) -> bool {
+        self.whisper_art.is_some()
+    }
+
+    /// Staged placements for the parked whisper sheet, for guards.
+    #[must_use]
+    pub fn whisper_sheet_placements(&self) -> &[ScenePlacement] {
+        self.whisper_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one two-choice sheet's parsed rects: geometry only. The
+    /// exe's type-`0x3` Waiting mount stays OPEN.
+    pub fn load_question2_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.question2_art = Some(art);
+        self
+    }
+
+    /// True while the two-choice sheet's bind rects are staged.
+    #[must_use]
+    pub fn question2_sheet_staged(&self) -> bool {
+        self.question2_art.is_some()
+    }
+
+    /// Staged placements for the parked two-choice sheet, for guards.
+    #[must_use]
+    pub fn question2_sheet_placements(&self) -> &[ScenePlacement] {
+        self.question2_art
             .as_ref()
             .map_or(&[], |art| art.placements.as_slice())
     }

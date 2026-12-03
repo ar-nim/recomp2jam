@@ -43,9 +43,11 @@ Cross-scene notes (one sheet, not a state):
 - [Gift view sheet](docs/gift-view-sheet.md) — the exe's 5018 scene
   type-`0xc` mount for `DIALOG_GIFTVIEW`; client geometry staged, wire
   mount still OPEN.
-- [Emotion and SkillInfo sheets](docs/parked-dialog-mounts.md) — real
-  exe mounts on message types `0xb`/`0xd`; client geometry staged on
-  boot, both input mounts still OPEN.
+- [Parked dialog sheets](docs/parked-dialog-mounts.md) — real exe
+  mounts on message types `0xb`/`0xd` (Emotion/SkillInfo) and `0xe`/`0xa`/
+  `0x9`/`0x3` (ChangeNickname/ChangeTitle/Whisper/Question2); client
+  geometry staged on boot, all input mounts still OPEN. The type-`4`
+  title-press word contradicts the type-`0xa` mount and stays OPEN.
 
 ## How to add a row
 

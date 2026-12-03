@@ -1,4 +1,4 @@
-# `DIALOG_EMOTION` and `DIALOG_SKILLIINFO`: two real 7.55 mounts
+# Parked dialog sheets with real 7.55 mounts
 
 Version pin: `OTwo.exe` 7.55, 5,029,888 B, sha256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
@@ -91,3 +91,86 @@ paints the staged rects on that press and clears them on close.
 the client has no type-`0xd` post. Next evidence step: pin which live
 item-skill button reaches those handlers, name its host state, then wire
 that press to the staged slot.
+
+## EXE read — four more sheets in the same pump (backlog row 2)
+
+Version pin and method are the same as above. Decompile batch
+`ev_2f3361247351b2d408ebe2adf420643b4be490da331a34aa55cc3d26305d0d29`
+exported 11,103 of 11,451 procedures (one unrelated `_pow` failure);
+pump assembly `ev_9264052a8ecedc72184bd8cef9643d69e5de0ed7799935727cff36eba945320e`.
+The pump reads the queued record's high word as a message type, indexes
+a 100-entry jump table at VA `0x477928` (file `0x77928`) by type minus
+one, allocates through the case's ctor, then calls virtual slot `+0x68`.
+The four mounted types and their ctors/writers are:
+
+| block | type | ctor (file offset) | writer (file offset) | rect source |
+|---|---:|---|---|---|
+| `DIALOG_CHANGENICKNAME` | `0xe` | `FUN_0045b6e0` (`0x5b6e0`) | `FUN_0045b7e0` (`0x5b7e0`) | `Dialog_ChangeNickName.bnd`, 6 rects |
+| `DIALOG_CHANGETITLE` | `0xa` | `FUN_00459210` (`0x59210`) | `FUN_00459310` (`0x59310`) | `Dialog_ChangeTitle.bnd`, 5 rects |
+| `DIALOG_WHISPER` | `0x9` | `FUN_004571b0` (`0x571b0`) | `FUN_004572c0` (`0x572c0`) | `Dialog_Whisper.bnd`, 5 rects |
+| `DIALOG_QUESTION2` | `0x3` | `FUN_004348c0` (`0x348c0`) | `FUN_00434d40` (`0x34d40`) | `Dialog_Question2.bnd`, 4 rects |
+
+Ctor xrefs: `ev_28cb9cf96b718c36daaabde5a9013107250c3d6beedf98ef1cc3db45ed28cd9e`,
+`ev_c0d82821e2352c56c395ab8a603c7cf406ea5f29165769117b1db2ec7901806b`,
+`ev_edfc5194b9bd66aadbe9af55f355f2a2d6601ce95d64f231068eb6f66b39e66f`,
+`ev_9d094f6f0ced10195a3a234612d4e897166e7818efbe503874ab48740cca1c86`.
+Writer xrefs: `ev_c50c0320dff56b8f74e80941a37fc56c56b7aedf1d2e7a11b710763e5f11a603`,
+`ev_2961310409bcbfac085bfdc750540b006aa4d5dc41511efbfe9561cfd253c5ef`,
+`ev_ae66939849791654498b54eae35c57e5721f9fb60dec38f7a9dd9def4744af51`,
+`ev_74109df1d394f8c71b555dfddd6acdf5a0d88beb984f60ae6c1687b254f42203`.
+No original source is reproduced here.
+
+The nickname writer resolves `0x2e400003`/`0x2e300002` into object words
+`+0xe3`/`+0xe2`; the title writer resolves `0x2a400002`
+and `0x2a300003`; the whisper writer resolves `0x29400002` and
+`0x29300003`; the two-choice writer resolves `0x23100001` and
+`0x23400004`. Emitters: Shop `FUN_0049d560` (file `0x9d560`) and
+MyRoom `FUN_004a54e0` (file `0xa54e0`) post type `0xe` on name answers;
+Room's `FUN_0048fb40` (file `0x8fb40`) posts type `0x9` for chat button
+`0x13201011`; Waiting's `FUN_004b8b90` (file `0xb8b90`) posts type `0x3`
+for seat buttons `0x16015022..29` (`ev_330eb2369c465f863ac11a14cf02980d699019481ea758aea6e0fcff4ef5a9b2`).
+Evidence for the other emitters: `ev_9c35f9ae6b3e2fd1932354370c0ba5155d3f337d78b2cd934403eee465e2650c`,
+`ev_7f889700cfab4b72f2d5f2441a10bea25cf0e82772294a8cca4629acb01efeec`,
+`ev_36a3a051cadb27d91c3d53342b4e313510cee01c0b88c7fa723f2c63c1bac90b`.
+
+Contradiction kept open: Waiting's master-only change-title press posts
+`(4<<16)|8` (`FUN_004b2540`, file `0xb2540`;
+`ev_be2831fc409c0bd74ce5d076951b6d0b6a686aa276a0be0e70fbb1ae6cea3249`),
+but the pump's type-4 case constructs `CDCreateRoom` (`FUN_00434f10`,
+file `0x34f10`) and its writer resolves `0x243…` ids. The type-`0xa`
+case does construct `CDChangeTitle`. Both observations come from the
+same exe; this note does not silently pick one. The client records the
+Waiting word without opening a sheet.
+
+## What the client does now — four more rows
+
+`PARKED_DIALOG_TABLE` now has six rows. The four new rows stage their
+own `.bnd` rects at boot beside the other parked sheets. Guards:
+`change_nickname_sheet_stages_inking_rects_from_its_bind`,
+`change_title_sheet_stages_inking_rects_from_its_bind`,
+`whisper_sheet_stages_inking_rects_from_its_bind`,
+`question2_sheet_stages_inking_rects_from_its_bind` (rect count, positive
+rects, inking codes), plus `parked_dialog_rows_resolve_their_paint_ids`
+(host + census) and `live_boot_stages_everything_paint_and_dispatch_consume`
+(boot chain). The generated census reads 3 declared / 2 resolved / 1 OPEN
+per sheet; the only OPEN id is its block-self id with no `.bnd` rect.
+No client path opens any of the four sheets.
+
+## OPEN — four more input mounts
+
+`N-MOUNT` (ChangeNickname): Shop and MyRoom posts are pinned; the client
+posts no type `0xe`. Next evidence step: name the live name-answer control
+and wire it to the staged slot.
+
+`N-MOUNT` (ChangeTitle): the type-`0xa` mount is pinned but no emitter is
+found; Waiting's type-4 word contradicts it. Next evidence step: pin one
+qualified frame with the title sheet open, then name the message that
+mounts it.
+
+`N-MOUNT` (Whisper): the Room chat button posts type `0x9` in the exe;
+our client records no such dialog request. Next evidence step: wire the
+live chat-tab press to the staged slot and guard a paint delta.
+
+`N-MOUNT` (Question2): the Waiting seat row posts type `0x3` in the exe;
+our client stages the YES/NO seam guards only. Next evidence step: press
+a named seat from boot and pin one qualified two-choice frame.

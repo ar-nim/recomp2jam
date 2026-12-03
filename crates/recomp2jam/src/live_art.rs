@@ -26,10 +26,11 @@ use o2jam_shell::screens::paint::{
 };
 use o2jam_shell::screens::side::PlanetOptionTab;
 use o2jam_shell::staging::{
-    read_install_archives, stage_byname_sheet, stage_cash_charge, stage_dialog,
-    stage_emotion_sheet, stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet,
-    stage_payment_pages, stage_room_hover_overlay, stage_shopping_bag_add_sheet,
-    stage_skill_info_sheet, stage_state, Dialog, StageContext, StagingArchive, State, BYNAME_TABLE,
+    read_install_archives, stage_byname_sheet, stage_cash_charge, stage_change_nickname_sheet,
+    stage_change_title_sheet, stage_dialog, stage_emotion_sheet, stage_gift_view_sheet,
+    stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages, stage_question2_sheet,
+    stage_room_hover_overlay, stage_shopping_bag_add_sheet, stage_skill_info_sheet, stage_state,
+    stage_whisper_sheet, Dialog, StageContext, StagingArchive, State, BYNAME_TABLE,
     MESSENGER_SHEETS,
 };
 use o2jam_shell::{PlaySkin, Screen, ScreenGame};
@@ -108,6 +109,71 @@ fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     stage_gift_view_sheet_parked(game, archive);
     stage_emotion_sheet_parked(game, archive);
     stage_skill_info_sheet_parked(game, archive);
+    stage_change_nickname_sheet_parked(game, archive);
+    stage_change_title_sheet_parked(game, archive);
+    stage_whisper_sheet_parked(game, archive);
+    stage_question2_sheet_parked(game, archive);
+}
+
+/// Park the `DIALOG_CHANGENICKNAME` bind rects beside the live boot.
+/// The 7.55 pump mounts type `0xe` (`FUN_00476330`, file `0x76330`);
+/// Shop's `FUN_0049d560` (file `0x9d560`) and MyRoom's `FUN_004a54e0`
+/// (file `0xa54e0`) post it, and ctor `FUN_0045b6e0` (file `0x5b6e0`)
+/// builds the sheet. Evidence: `ev_28cb9cf96b718c36daaabde5a9013107250c3d6beedf98ef1cc3db45ed28cd9e`
+/// (`docs/parked-dialog-mounts.md`). No client message opens it.
+fn stage_change_nickname_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_change_nickname_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_change_nickname_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_CHANGETITLE` bind rects beside the live boot. The
+/// pump mounts type `0xa`; ctor `FUN_00459210` (file `0x59210`) builds
+/// the sheet. Evidence: `ev_c0d82821e2352c56c395ab8a603c7cf406ea5f29165769117b1db2ec7901806b`
+/// (`docs/parked-dialog-mounts.md`). Waiting's `(4<<16)|8` request word
+/// stays OPEN: the type-4 pump case builds `CDCreateRoom`.
+fn stage_change_title_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_change_title_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_change_title_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_WHISPER` bind rects beside the live boot. The pump
+/// mounts type `0x9`; Room's `FUN_0048fb40` (file `0x8fb40`) posts it
+/// for `0x13201011` and ctor `FUN_004571b0` (file `0x571b0`) builds the
+/// sheet. Evidence: `ev_36a3a051cadb27d91c3d53342b4e313510cee01c0b88c7fa723f2c63c1bac90b`
+/// (`docs/parked-dialog-mounts.md`). Our client opens no sheet.
+fn stage_whisper_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_whisper_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_whisper_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_QUESTION2` bind rects beside the live boot. The
+/// pump mounts type `0x3`; Waiting's `FUN_004b8b90` (file `0xb8b90`)
+/// posts it for seat buttons and ctor `FUN_004348c0` (file `0x348c0`)
+/// builds the sheet. Evidence: `ev_330eb2369c465f863ac11a14cf02980d699019481ea758aea6e0fcff4ef5a9b2`
+/// (`docs/parked-dialog-mounts.md`). Our client opens no sheet.
+fn stage_question2_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_question2_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_question2_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
 }
 
 /// Park the `DIALOG_EMOTION` bind rects beside the live boot. The 7.55
