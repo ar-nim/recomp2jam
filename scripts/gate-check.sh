@@ -198,6 +198,18 @@ run_script_tests() {
 
 # The screening markdown is generated from a TSV that several lanes edit.
 # --check fails on a hand-edited, clobbered or stale generated file.
+run_reachability_audit() {
+    step "reachability audit (new orphans only)"
+    if [ ! -x "$REPO_ROOT/scripts/reachability-audit.py" ] \
+        || [ ! -f "$REPO_ROOT/scripts/reachability-baseline.txt" ]; then
+        echo "SKIP reachability audit: script or baseline absent in this checkout"
+        return 0
+    fi
+    python3 "$REPO_ROOT/scripts/reachability-audit.py" \
+        --root "$REPO_ROOT" \
+        --baseline "$REPO_ROOT/scripts/reachability-baseline.txt"
+}
+
 run_control_screening_check() {
     step "generated control screening agrees with its TSV"
     python3 "$REPO_ROOT/scripts/gen-control-screening.py" --check
@@ -333,6 +345,7 @@ case "$arm" in
         run_guard_evidence
         run_shell_patterns
         run_script_tests
+        run_reachability_audit
         run_control_screening_check
         run_pin_audit
         run_parity_ledger
