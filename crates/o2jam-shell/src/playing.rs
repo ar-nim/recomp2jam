@@ -295,6 +295,19 @@ pub const RECEPTOR_FRAME_MS: u64 = 45;
 /// the variant with `rand()%2+1`; this pins the deterministic stage 1
 /// variant 1 body.
 pub const HIT_BURST_SPRITE: &str = "Note_Click1_1.ojt";
+/// Control-list word bodies behind `NOTE_MISS/BAD/GOOD/COOL`
+/// (`0x1B500082..85`). `FUN_004e7850` (file `0xe7850`) strips the
+/// leading underscore and resolves these stems as `Note_<tier><stage>.ojt`
+/// in the `.ojt` build; the four entries are indexed by [`Judgement`]
+/// order in this painter. Evidence: `ev_577ce108fbcb88a8b71b7ae9c163bda14606062fb0fe93bf9b46ad02a8277307`.
+pub const JUDGEMENT_WORD_STEMS: [&str; 4] = ["Note_Miss", "Note_Bad", "Note_Good", "Note_Cool"];
+/// Rating tiers in the same order as [`JUDGEMENT_WORD_STEMS`].
+const JUDGEMENT_TIERS: [Judgement; 4] = [
+    Judgement::Miss,
+    Judgement::Bad,
+    Judgement::Good,
+    Judgement::Cool,
+];
 /// Staged tap-effect `.oja`: the bare-arm body of the `_Note_Click`
 /// runtime ref (applier `0x4e8212`, `docs/stage-bga.md`; the in-song
 /// arm keeps the stage-numbered [`HIT_BURST_SPRITE`] `.ojt` as the
@@ -946,6 +959,7 @@ pub struct PlaySkin {
     long_combo_font: Option<DigitFont>,
     long_combo_plate: Option<SkinSprite>,
     combo_glow: Vec<SkinSprite>,
+    judgement_words: [Option<SkinSprite>; 4],
 }
 
 impl PlaySkin {
@@ -966,6 +980,7 @@ impl PlaySkin {
             && self.long_combo_font.is_none()
             && self.long_combo_plate.is_none()
             && self.combo_glow.is_empty()
+            && self.judgement_words.iter().all(Option::is_none)
             && self.note_heads.iter().all(Option::is_none)
             && self.press_keys.iter().all(Option::is_none)
             && self.release_beams.iter().all(Option::is_none)
@@ -1191,6 +1206,32 @@ impl PlaySkin {
         self
     }
 
+    /// Stage all four tier bodies through the same builder the tests use.
+    fn stage_judgement_words(&mut self, archive: &[u8], stage: u16) {
+        for (tier, stem) in JUDGEMENT_TIERS.into_iter().zip(JUDGEMENT_WORD_STEMS) {
+            let name = judgement_word_sprite_name(stem, stage);
+            let Some(sprite) =
+                archive_body(archive, &name).and_then(|body| skin_frames(body).first().cloned())
+            else {
+                continue;
+            };
+            *self = std::mem::take(self).with_judgement_word(tier, sprite);
+        }
+    }
+
+    /// Stage one judgement tier's word body.
+    #[must_use]
+    pub fn with_judgement_word(mut self, judgement: Judgement, sprite: SkinSprite) -> Self {
+        self.judgement_words[judgement_index(judgement)] = Some(sprite);
+        self
+    }
+
+    /// Staged word body for one judged tier.
+    #[must_use]
+    pub const fn judgement_word(&self, judgement: Judgement) -> Option<&SkinSprite> {
+        self.judgement_words[judgement_index(judgement)].as_ref()
+    }
+
     /// Stage one lane's press-down key art.
     #[must_use]
     pub fn with_press_key(mut self, lane: u8, sprite: SkinSprite) -> Self {
@@ -1368,12 +1409,32 @@ impl PlaySkin {
         skin.long_combo_font = digit_font(archive, LONG_COMBO_NUM_FONT_SPRITE);
         skin.long_combo_plate = archive_body(archive, LONG_COMBO_PLATE_SPRITE)
             .and_then(|body| lane_sprite(body, LONG_COMBO_PLATE_FRAME));
+        skin.stage_judgement_words(archive, arena_stage.unwrap_or(DEFAULT_JUDGEMENT_STAGE));
         let glow_name =
             arena_stage.map_or_else(|| COMBO_GLOW_SPRITE.to_owned(), combo_glow_sprite_name);
         skin.combo_glow = archive_body(archive, &glow_name)
             .map(strided_skin_frames)
             .unwrap_or_default();
         (!skin.is_empty()).then_some(skin)
+    }
+}
+
+/// Stage used when no room arena stage is known: the first body of
+/// each stage-numbered judgement word family.
+const DEFAULT_JUDGEMENT_STAGE: u16 = 1;
+
+/// Word body the exe applier resolves for one tier and arena stage.
+fn judgement_word_sprite_name(stem: &str, stage: u16) -> String {
+    format!("{stem}{stage}.ojt")
+}
+
+/// Stable index of a rating tier in the four staged word bodies.
+const fn judgement_index(judgement: Judgement) -> usize {
+    match judgement {
+        Judgement::Miss => 0,
+        Judgement::Bad => 1,
+        Judgement::Good => 2,
+        Judgement::Cool => 3,
     }
 }
 
@@ -3175,15 +3236,24 @@ impl LivePlay {
                 )
             },
         );
-        let word = word_of(judgement);
-        let text_w = i32::try_from(text_width(word)).unwrap_or(0);
-        draw_text(
-            frame,
-            center_x - text_w / 2,
-            center_y,
-            word,
-            pack_xrgb(0xFF, 0xFF, 0xFF),
-        );
+        if let Some(word) = self.view.skin.judgement_word(judgement) {
+            let (word_w, word_h) = word.extent();
+            word.paint_at(
+                frame,
+                center_x - i32::try_from(word_w).unwrap_or(0) / 2,
+                center_y - i32::try_from(word_h).unwrap_or(0) / 2,
+            );
+        } else {
+            let word = word_of(judgement);
+            let text_w = i32::try_from(text_width(word)).unwrap_or(0);
+            draw_text(
+                frame,
+                center_x - text_w / 2,
+                center_y,
+                word,
+                pack_xrgb(0xFF, 0xFF, 0xFF),
+            );
+        }
         if self.score.combo > 0 {
             let (row_x, row_y) = combo_digits_origin(frame.w, frame.h);
             let row = self.combo_digit_row_box(row_x, row_y);
@@ -6812,6 +6882,38 @@ mod live_play_tests {
             assert_eq!(skin.receptor_frame_count(lane), TUTORIAL_FRAMES_PER_LANE);
         }
         assert!(skin.long_effect().is_some());
+    }
+
+    /// The applier in `FUN_004e7850` (file `0xe7850`) strips the leading
+    /// underscore of `_Note_Miss/Bad/Good/Cool.ojt` and names the body
+    /// `Note_<tier><stage>.ojt`. Stage 1 must resolve all four tiers,
+    /// and each body is a raw 128x128 frame with its own ink (not the
+    /// neutral text the no-art fallback draws).
+    #[test]
+    fn stage_one_judgement_words_stage_all_four_tier_bodies() {
+        let Some(archive) = installed_file_bytes(
+            stringify!(stage_one_judgement_words_stage_all_four_tier_bodies),
+            "Image/Playing1.opi",
+        ) else {
+            return;
+        };
+        let Some(skin) = PlaySkin::from_archive_for_stage(&archive, Some(1)) else {
+            panic!("Playing1.opi staged no skin art");
+        };
+        for judgement in [
+            Judgement::Miss,
+            Judgement::Bad,
+            Judgement::Good,
+            Judgement::Cool,
+        ] {
+            let word = skin.judgement_word(judgement).expect("word body per tier");
+            assert_eq!(word.extent(), (128, 128));
+        }
+        assert_eq!(
+            judgement_word_sprite_name(JUDGEMENT_WORD_STEMS[3], 1),
+            "Note_Cool1.ojt",
+            "the stage-numbered body the applier names"
+        );
     }
 
     #[test]

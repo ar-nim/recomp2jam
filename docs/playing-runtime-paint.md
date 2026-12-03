@@ -23,6 +23,34 @@ the generated census is never hand-edited to look better than it is.
 | OHM effects | 16 | `file 0x984d0` writes `0x145000B5` and animation mode 3 (item-won state) | none | OPEN: no Playing writer found; next read is the Playing cached-pointer array |
 | emblems | 24 | `file 0xe08b0` | none | OPEN: no resolved caller; rects 10-12 exceed the shipped sheet |
 | OHM effects | 16 | shop `file 0x984d0` writes `0x145000B5` (item-won state); Playing binds `OHM_1..8`/`OHMEFFECT_1..8` at `file 0xe0b00` in modes 3/4 | per-seat looping OHM at base y+0xc, one-shot OHMEFFECT at base origin | `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` — the `0x145000B5` writer stays shop-only |
+| judgement word | 4 | `FUN_004e7850` (file `0xe7850`) strips the underscore of `_Note_Miss/Bad/Good/Cool.ojt` and resolves `Note_<tier><stage>.ojt` into `+0x53c/+0x6dc + ordinal*4` | `PlaySkin::judgement_word` stages the four bodies; `LivePlay::paint_judgement_word` paints the rated tier at `(126,368)` | `live_judgement_word_inks_the_pinned_centre_with_the_rated_tier_from_boot` (tier-3 live boot), `stage_one_judgement_words_stage_all_four_tier_bodies` (archive staging) |
+
+## C rows resolved by the static read (2026-12-04)
+
+The next read of `FUN_004e7850` (file `0xe7850`, Ghidra 12.2, REA 6.10.1,
+OTwo.exe SHA-256 `83a04541…72c823b`, evidence
+`ev_577ce108fbcb88a8b71b7ae9c163bda14606062fb0fe93bf9b46ad02a8277307`)
+settled 51 of the 57 reason-C rows. The applier copies control records at
+`0x11c` stride, strips a leading underscore, resolves stage-numbered `.ojt`
+bodies (`%s%d.%s`, `%s%d_%d.ojt`) and caches the result at
+`+0x53c/+0x6dc + ordinal*4`. The key-effect writer is `FUN_004dc750`
+(file `0xdc750`, codes `0x1B500074 + lane`, cache `+0x548 + lane*4`); the
+ejam and OHM seat arms are `FUN_004e0bf0` / `FUN_004e0b00` (files
+`0xe0bf0`/`0xe0b00`). Each family had a shell painter and a Guard already;
+the generated coverage reason cells now name them, so the paint inventory
+moves those rows from C to R. The judgement-word family gained the staging
+and live paint path in this lane.
+
+Six reason-C rows stay OPEN, with the next evidence step explicit:
+`KEYDOWN`/`3KEYDOWN` (the shell stages the exe-unnamed `KeydownImage.ojs`
+instead of `KeyDownImage_{7,3}Key_Left.ojs`; next: stage the real bodies
+from `FUN_004e7420` file `0xe7420` and `FUN_004e7850` case 10),
+`NOTEJAM`/`NOTEJAMNUM` (the gauge writes procedural digits in place of
+`Note_Jam.ojs`/`Note_JamNum.ojs`; next: pin their frame writer), `NOTE_LNCOMBO`
+(next: pin the long-combo plate writer), and `SYNC_DISPLAY` (`0x1B400015`
+has no writer literal in the image; next: a stopped-state watch for the
+text control before claiming it dead). No family was relabelled X: none
+of the C rows has a dead-code proof.
 
 ## Census role R: runtime ink, never staged
 
