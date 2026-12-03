@@ -662,6 +662,7 @@ fn run_online(opts: OnlineCli) -> Result<()> {
         pending_song,
         opts.create_room.as_deref(),
     )?;
+    session.set_boot_login(connect::SessionLogin::from_options(&connect_options));
     // Audio containment (memory 979fb): the windowed live boot is the
     // one arm that unfences the session, and only when the run did not
     // pass --no-sound. Every other arm keeps the fence `new` starts
@@ -1168,7 +1169,7 @@ fn run_play(opts: PlayOptions) -> Result<()> {
             !opts.no_sound,
         )?;
         match gateway {
-            Some((transport, pending_room, pending_song)) => {
+            Some((transport, pending_room, pending_song, login)) => {
                 let mut session = assemble_online_session(
                     game,
                     transport,
@@ -1177,6 +1178,7 @@ fn run_play(opts: PlayOptions) -> Result<()> {
                     pending_song,
                     opts.online_create_room.as_deref(),
                 )?;
+                session.set_boot_login(login);
                 // Audio containment: with --no-sound every bank attach
                 // stays on the null sink even when hardware exists (the
                 // session starts fenced, this is the live unfence).
@@ -1434,6 +1436,7 @@ type OnlineTransport = (
     o2jam_net::GatewayConnection,
     Option<(i32, String)>,
     Option<session::SongChoice>,
+    connect::SessionLogin,
 );
 
 /// One boundary for the relay-down channel-list gate (#244, #348).
@@ -1516,7 +1519,12 @@ fn setup_online(
     stage_online_identity(game, report.character.as_ref());
     stage_channel_list_after_relay_gate(game, report.channels, relay_down);
     stage_online_rooms(game, report.rooms);
-    Ok(Some((gateway, pending_room, pending_song)))
+    Ok(Some((
+        gateway,
+        pending_room,
+        pending_song,
+        connect::SessionLogin::from_options(&options),
+    )))
 }
 
 /// Replace the Room-lobby rows with the 2003 reply on every online

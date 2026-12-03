@@ -1312,7 +1312,7 @@ mod live_boot_gate_tests {
         )
         .unwrap()
         .expect("online setup returns the live transport");
-        let (gateway, pending_room, pending_song) = transport;
+        let (gateway, pending_room, pending_song, _login) = transport;
         assert!(pending_room.is_none(), "default boot stages no room join");
         assert!(pending_song.is_none(), "default boot stages no song pick");
         let mut session =
@@ -1394,7 +1394,7 @@ mod live_boot_gate_tests {
         )
         .unwrap()
         .expect("online setup returns the live transport");
-        let (gateway, _, _) = transport;
+        let (gateway, _, _, _login) = transport;
         let mut session =
             assemble_online_session(game, gateway, Some("gate"), None, None, None).unwrap();
         let goods = session.game_mut().shop_visible_goods();

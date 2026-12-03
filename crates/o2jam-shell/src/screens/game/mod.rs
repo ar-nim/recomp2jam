@@ -5055,9 +5055,17 @@ impl ScreenGame {
     }
 
     /// Hand the staged endpoint to the session's channel refetch. A failed
-    /// exchange leaves it staged, so the next paint retries.
+    /// dial or exchange leaves it staged, so the next paint retries.
     pub fn take_channel_reconnect(&mut self) -> Option<ChannelReconnect> {
         self.channel_reconnect.take()
+    }
+
+    /// Replace the staged endpoint before the session's dial leg. Live
+    /// mode presses stage it from the exe host/port table; this setter
+    /// lets the end-to-end guard aim that same leg at a local listener.
+    pub fn set_channel_reconnect(&mut self, target: ChannelReconnect) -> &mut Self {
+        self.channel_reconnect = Some(target);
+        self
     }
 
     /// Arm the server gate that turns a HARD press into the one-OK
@@ -5072,9 +5080,8 @@ impl ScreenGame {
     /// One staged channel mode button press. The exe records the family
     /// index and host/port, clears the list words, and reconnects; the
     /// shell stages the same endpoint and drops staged rows, and the session
-    /// refetches the list. The refetch runs on the current connection; the
-    /// dial to the staged host and port is OPEN (#1212). HARD is consumed by the
-    /// NORMAL-only notice when the gate stands.
+    /// dials that endpoint, repeats its boot login, and refetches the list.
+    /// HARD is consumed by the NORMAL-only notice when the gate stands.
     fn press_channel_mode(&mut self, code: u32) -> bool {
         let Some(mode) = channel_mode_for_code(code) else {
             return false;
