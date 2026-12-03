@@ -12913,11 +12913,13 @@ mod paint_tests {
     }
 
     #[test]
-    fn room_user_panel_paints_next_up_exp_from_current_experience() {
-        // The 7.55 room capture (`/home/arnim/scratch/ac-room.png`, tester
-        // Lv 2) shows `2133` in `Next Up Exp.`, equal to the `Exp.` well —
-        // a single-capture pin, so this guard names the observed value,
-        // not a threshold rule (see the `NEXTUPEXP` note on the painter).
+    fn room_user_panel_inks_the_next_up_well_from_the_exe_threshold() {
+        // Live chain: ScreenGame::paint_room -> paint_room_user_panel ->
+        // room_next_up_exp_text -> paint_room_panel_value -> `0x13400042`.
+        // The value is pinned in
+        // `room_next_up_prints_the_exe_level_threshold_not_the_experience`
+        // from FUN_00491af0 (file `0x91af0`); this guard only proves the
+        // staged well receives that value's ink.
         let placements = room_user_panel_placements();
         let character = CharacterInfo {
             experience: 2133,
@@ -16778,9 +16780,16 @@ mod paint_tests {
         fold_pin_pixels(&mut hash, &panel);
 
         // Synthetic generation guard only, not an exe match. Exe
-        // size pins live in `text_fit_tests`.
+        // size pins live in `text_fit_tests`. The 2026-12-04 static
+        // re-scope of #1156 changed the next-up cell from the old
+        // single-capture experience value to the exe's `table[level]`
+        // (FUN_00491af0, file `0x91af0`,
+        // ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8):
+        // level 2 now prints ` 2839`, not `2133`. Both hashes were
+        // printed by `scripts/t.sh`: base `3_889_324_520_374_835_157`,
+        // branch `12_212_255_953_336_304_086`.
         assert_eq!(
-            hash, 3_889_324_520_374_835_157,
+            hash, 12_212_255_953_336_304_086,
             "room synthetic generation drifted"
         );
     }

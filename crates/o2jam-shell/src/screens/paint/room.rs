@@ -5,6 +5,7 @@
 //! existing scenario guards stay unchanged (#139 paint split).
 
 use super::*;
+use crate::screens::side::next_up_threshold;
 
 /// One room row: `3 TITLE 5/8`, locked rooms suffixed `!`.
 pub(crate) fn room_row_text(room: &RoomListEntry) -> String {
@@ -1039,10 +1040,25 @@ pub(crate) const ROOM_PANEL_GRADE_ID: &str = "IDC_TEXT_SROOM_WINLOSE";
 /// Cash-point well (`Cash Point` row).
 pub(crate) const ROOM_PANEL_CASH_ID: &str = "IDC_TEXT_SROOM_BONUSPOINT";
 /// Next-up-exp well (`Next Up Exp.` row, code `0x13400042`, staged
-/// `(720,377)-(777,388)`): the 7.55 room capture shows the current
-/// experience there (`2133`, equal to `Exp.`), so the panel paints
-/// `CharacterInfo.experience` pending a two-account rig capture.
+/// `(720,377)-(777,388)`): the Room text writer formats the level
+/// threshold, not the experience field. See [`room_next_up_exp_text`].
 pub(crate) const ROOM_PANEL_NEXT_UP_EXP_ID: &str = "IDC_TEXT_SROOM_NEXTUPEXP";
+
+/// Text the Room writer puts in the next-up well for one character.
+///
+/// `FUN_00491af0` (file `0x91af0`, ev
+/// `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`)
+/// reads the 99-entry table at file `0x24776c` by the level word and
+/// formats it with `" %d"`; levels at or past the table end get the
+/// writer's own `"?? Next EXP ??"` literal. The threshold table is
+/// pinned in `crate::screens::side::NEXT_UP_THRESHOLDS`.
+#[must_use]
+pub(crate) fn room_next_up_exp_text(character: &CharacterInfo) -> String {
+    next_up_threshold(character.level).map_or_else(
+        || "?? Next EXP ??".to_owned(),
+        |threshold| format!(" {threshold}"),
+    )
+}
 /// Penalty-count well (`패널티횟수` row).
 pub(crate) const ROOM_PANEL_PENALTY_COUNT_ID: &str = "IDC_TEXT_SROOM_PENALTYCOUNT";
 /// Penalty-level well (`패널티레벨` row).
@@ -1107,11 +1123,11 @@ pub fn paint_room_user_panel(
             character.bonus_point,
             ink,
         );
-        paint_room_panel_number(
+        paint_room_panel_value(
             frame,
             placements,
             ROOM_PANEL_NEXT_UP_EXP_ID,
-            character.experience,
+            &room_next_up_exp_text(character),
             ink,
         );
         paint_room_panel_number(
@@ -1203,10 +1219,40 @@ pub(crate) fn paint_room_panel_value(
 
 #[cfg(test)]
 mod static_room_panel_pin {
-    use super::ROOM_PANEL_IDS;
+    use super::{room_next_up_exp_text, ROOM_PANEL_IDS};
+    use o2jam_net::CharacterInfo;
+
     // Room dispatch allows ids 0x1301201b..0x13012020 (six rows) (file 0x8fd20 -> FUN_0048fd20, ev_fc7dd4fc...).
     #[test]
     fn room_panel_count_is_six() {
         assert_eq!(ROOM_PANEL_IDS.len(), 6);
+    }
+
+    #[test]
+    fn room_next_up_prints_the_exe_level_threshold_not_the_experience() {
+        // Live caller chain: ScreenGame::paint_room -> paint_room_user_panel
+        // -> room_next_up_exp_text -> paint_room_panel_value -> staged
+        // `0x13400042`. Static oracle: FUN_00491af0 (file `0x91af0`,
+        // ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8)
+        // formats `table[level]` for level < 99 and the literal fallback
+        // otherwise; the 99-entry table is at file `0x24776c`
+        // (ev_b062b9faf5ba4bc445bcda0356993bae5fb098c8959e8d645ccf84f6367a8f7b).
+        let level_two = CharacterInfo {
+            level: 2,
+            experience: 2133,
+            ..CharacterInfo::default()
+        };
+        assert_eq!(room_next_up_exp_text(&level_two), " 2839");
+        let level_seven = CharacterInfo {
+            level: 7,
+            experience: 9946,
+            ..CharacterInfo::default()
+        };
+        assert_eq!(room_next_up_exp_text(&level_seven), " 10404");
+        let veteran = CharacterInfo {
+            level: 99,
+            ..CharacterInfo::default()
+        };
+        assert_eq!(room_next_up_exp_text(&veteran), "?? Next EXP ??");
     }
 }
