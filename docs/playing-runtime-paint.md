@@ -24,6 +24,37 @@ the generated census is never hand-edited to look better than it is.
 | emblems | 24 | `file 0xe08b0` | none | OPEN: no resolved caller; rects 10-12 exceed the shipped sheet |
 | OHM effects | 16 | shop `file 0x984d0` writes `0x145000B5` (item-won state); Playing binds `OHM_1..8`/`OHMEFFECT_1..8` at `file 0xe0b00` in modes 3/4 | per-seat looping OHM at base y+0xc, one-shot OHMEFFECT at base origin | `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` — the `0x145000B5` writer stays shop-only |
 
+## Census role R: runtime ink, never staged
+
+The 19 ids `LIFEGAUGE`, `LIFEGAUGE1..8`, `LIFEGAUGE_BACK`, `NOTECOMBONUM1..4`,
+`NOTE_LNCOMBONUM1..4` and `NOTE_LNCOMBONUM_EFFECT` have a pinned painter but
+no rect source. They are **not** missing placements:
+
+- Life: `FUN_004e21c0` (file `0xe21c0`) reads the mirrored life word at UI
+  `+0x6d0` and hands it to `FUN_004e2ec0` / `FUN_004e30f0`, which decimalize
+  into four frames at x offsets `-0x84/-0x58/-0x2c/0` for solo play or
+  `-0x61/-0x43/-0x25/-7` for peers. One writer branch reads `+0x624` and
+  `+0x628`; the other reads `+0x878`/`+0x87c`. The setup loop
+  `FUN_004da630` builds the eight seats from `Map_Avatar.bnd` and
+  `Avatar_Info.bnd` rects, but the digit frames come from live control state,
+  not from those records.
+- Combo: `FUN_0049f620` (VA `0x49f620`) reads the counter at
+  `+0xDC + (+0x5C)*4` with player byte `+0x60` and stride `0x30`, then finds
+  the control by the computed code `0x1401D088 + slot`. `FUN_00528e20`
+  lays the glyph string in `(0x59,0x3C)-(0xD5,0xD2)`; a clear moves it by
+  `-0x5A/-0x3C`. The declared `0x1B500088`–`0x1B500092` digit run has no `.bnd` rect
+  (`docs/playing-digits.md` §1).
+
+Decompile batch ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62
+(OTwo.exe SHA-256 `83a04541…72c823b`, Ghidra 12.2, REA 6.10.1) pins both
+reads. The census keeps these ids OPEN in its staged-id count (232 declared,
+17 resolved, 215 OPEN, unchanged): a control without a positive staged rect
+is still not ink by that rule. Their generated reasons now say R, name the
+painter and guard, and `playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink`
+fails if a rect is staged or the reason drops back to unresolved staging.
+The live frame is guarded by
+`live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot`.
+
 Measured state, 2026-12-02: 92 of the 203 reason-P ids have a painter and a
 Guard naming where the frame changes (gauge 9, combo 8, click 7, rings 7,
 beams 7, nickname 16, level 7, rank/sign 16, avatar 8, shadow 7); a further

@@ -37,6 +37,35 @@ const OPEN_MARKER: &str = "PAINT_CENSUS_OPEN";
 /// `0x8a620`); a placement at frame origin cannot ink.
 const Z_REASON: &str = "Z: declared with no geometry; the block stages a code and a zero rect";
 
+/// Census role for declared ids whose ink is written only at runtime.
+/// They stay OPEN in the staged-id table; OPEN no longer implies that a
+/// rect source is missing (evidence: `docs/playing-digits.md` §1).
+const RUNTIME_INK_REASON: &str = "R: runtime ink, never staged:";
+
+/// The 19 `STATE_PLAYING` ids with a pinned runtime painter and no rect
+/// source in the 7.55 control list or `.bnd`.
+const PLAYING_RUNTIME_INK_IDS: &[&str] = &[
+    "IDC_IMAGE_SPLAY_LIFEGAUGE",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE1",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE2",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE3",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE4",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE5",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE6",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE7",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE8",
+    "IDC_IMAGE_SPLAY_LIFEGAUGE_BACK",
+    "IDC_IMAGE_SPLAY_NOTECOMBONUM1",
+    "IDC_IMAGE_SPLAY_NOTECOMBONUM2",
+    "IDC_IMAGE_SPLAY_NOTECOMBONUM3",
+    "IDC_IMAGE_SPLAY_NOTECOMBONUM4",
+    "IDC_IMAGE_SPLAY_NOTE_LNCOMBONUM1",
+    "IDC_IMAGE_SPLAY_NOTE_LNCOMBONUM2",
+    "IDC_IMAGE_SPLAY_NOTE_LNCOMBONUM3",
+    "IDC_IMAGE_SPLAY_NOTE_LNCOMBONUM4",
+    "IDC_IMAGE_SPLAY_NOTE_LNCOMBONUM_EFFECT",
+];
+
 const INTERFACE_LIST: &str = "ControlList_Interface.txt";
 const PLAYING_LIST: &str = "ControlList_Playing.txt";
 
@@ -496,6 +525,62 @@ fn assert_scene(
         doc: scene.doc,
         census_row: census_row(scene, actual),
         open_rows,
+    }
+}
+
+/// Runtime ink must not acquire a staged rect, and the census must say
+/// so. Evidence: `FUN_004e21c0` (file `0xe21c0`, decompile batch
+/// ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62)
+/// reads UI `+0x6d0` and writes four digit positions; `FUN_0049f620`
+/// (VA `0x49f620`, same batch) computes `0x1401d088 + slot`. Both use
+/// live control state, not a `.bnd` rect; `docs/playing-digits.md` §1
+/// pins the unbound control run. The seam suffices because the live
+/// frame ink has its own boot-chain guard,
+/// `live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot`;
+/// this test pins the staging boundary and the census wording only.
+#[test]
+fn playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink() {
+    let root = install_root();
+    let Some(_data) = pack_dir_for_test(
+        &root,
+        "playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink",
+    ) else {
+        return;
+    };
+    let archives = read_install_archives(&root);
+    let playing = archives.playing.as_deref().expect("playing archive");
+    let playing_list = control_list(playing, PLAYING_LIST);
+    let declared = declared_ids(&playing_list, "STATE_PLAYING");
+    let scene = Scene {
+        block: "STATE_PLAYING".to_owned(),
+        doc: "playing.md",
+        target: Some(StageTarget::State(State::Playing)),
+        playing: true,
+    };
+    let staged = staged_codes(&scene, &[], playing, StageContext::default());
+    let doc = read_census_doc(&docs_dir().join("playing.md"));
+
+    for id in PLAYING_RUNTIME_INK_IDS {
+        let code = declared
+            .get(*id)
+            .unwrap_or_else(|| panic!("{TEST_NAME}: {id} is not declared by {PLAYING_LIST}"));
+        assert!(
+            !staged.inks(*code),
+            "{TEST_NAME}: {id} got a staged rect; the exe writes it at runtime"
+        );
+        let key = ("STATE_PLAYING".to_owned(), (*id).to_owned());
+        let reason = doc
+            .open
+            .get(&key)
+            .unwrap_or_else(|| panic!("{TEST_NAME}: {id} has no OPEN census row"));
+        assert!(
+            reason.starts_with(RUNTIME_INK_REASON),
+            "{TEST_NAME}: {id} must be labelled runtime ink, not unresolved staging"
+        );
+        assert!(
+            reason.contains("live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot"),
+            "{TEST_NAME}: {id} must name its live painter guard"
+        );
     }
 }
 

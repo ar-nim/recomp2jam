@@ -18,7 +18,7 @@ before it lands (cited arm read by the integrator, guard run, one mutation run).
 
 | # | surface | remaining | next action | tracking |
 |---:|---|---:|---|---|
-| 1 | `STATE_PLAYING` OPEN paint rows | 215 | 24 are DEAD (emblems, reason X); 132 have a painter and a guard (`docs/playing-runtime-paint.md`: chrome 54, jam 24, OHM 16, gauge 9, combo 8, click/rings/beams 21); the largest unknown is the **popup/caption writer (32)**, then the staging rows whose painter exists (19). Work the 32 first | #1216 #1217 |
+| 1 | `STATE_PLAYING` OPEN paint rows | 215 | 24 are DEAD (emblems, reason X); 132 have a painter and a guard (`docs/playing-runtime-paint.md`: chrome 54, jam 24, OHM 16, gauge 9, combo 8, click/rings/beams 21); 19 more are labelled R (runtime ink with a painter, no rect source) and stay OPEN in the staged-id count. The largest unknown is the **popup/caption writer (32)**. Work the 32 first | #1216 #1217 |
 | 2 | Paint ids, all scenes | 336 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs a mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Generate the per-scene split and work the `N` and `P` rows first | `docs/parity/coverage/*.md` |
 | 1 | Playing runtime ink, reason P | 111 | emblems (24): trace a caller/rect array for `FUN_004e08b0`; jam (24): find the Playing trigger for `FUN_004a29c0`; OHM (16): find the writer of `0x145000B5`; popups (8): xref the array at `file 0x4da8b1` stride `0x11c`; then the remainder by family | #1215 #1216 #1217 |
 | 2 | Paint ids, all scenes | 316 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs an input mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Per-scene split and the first `N` family are below; the `P` rows are row 1 | `docs/parity/coverage/*.md`, `docs/music-info-sheet.md` |
@@ -77,6 +77,7 @@ claimed until then.
   `0x15700012`, pixels `(101,153)-(143,270)`; the EXE always stages a figure
   there, so the shot now stacks the naked default kit. Structural 0.9889 →
   0.9907; the `KNOWN_FAIL` entry is gone (#1198).
+- 2026-12-03: the 19 gauge/combo staging rows are runtime ink, not missing placements: `FUN_004e21c0` writes life digits from `+0x6d0`, `FUN_0049f620` computes `0x1401d088 + slot`, and no `.bnd` rect exists (decompile batch ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62). Their census reasons are now R, the staged counts stay 232/17/215, and `playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink` fails if a rect appears.
 - 2026-12-02: interactive residual 412 uncertain -> 3; paint axis counts ink
   (579 inking, 336 OPEN); wire 76 of 82 codec'd, 48 pinned; Playing wave 1
   pinned 92 of 203 reason-P ids; channel mode press now dials the exe host/port;
