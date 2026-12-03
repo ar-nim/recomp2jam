@@ -1739,7 +1739,9 @@ impl WireMessage for KeyModeDescriptorChanged {
 /// Waiting skill list from 4024 (`0x5602a0`) or 4058 (`0x560600`):
 /// a wide item-id count, the ids, then a wide seat value and member
 /// byte. The catalog byte lookup behind each id stays OPEN; the raw
-/// ids are kept so a caller never invents catalog bytes.
+/// ids are kept so a caller never invents catalog bytes. Both handlers
+/// stop reading after the member byte, so trailing bytes are opaque;
+/// a body short of any named field is still rejected.
 macro_rules! skill_list_event {
     ($name:ident, $command:expr, $about:expr) => {
         #[doc = $about]
@@ -1779,7 +1781,6 @@ macro_rules! skill_list_event {
                 }
                 let value = reader.read_u32()?;
                 let member_id = reader.read_u8()?;
-                reader.finish()?;
                 Ok(Self {
                     item_ids,
                     value,
@@ -3123,5 +3124,41 @@ mod row_four_wire_codec_tests {
         assert_eq!(echo.member_id, 2);
         assert_eq!(echo.tail, vec![9]);
         assert!(SetRoomMusicEcho::decode_body(&[8]).is_err());
+    }
+
+    #[test]
+    fn waiting_skill_4024_pins_counted_u32_ids_value_and_member() {
+        // FUN_005602a0 file `0x1602a0`, REA
+        // `ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`:
+        // one u32 count, that many u32 ids, then a u32 value and a u8 member.
+        // The high flag bit is part of the raw id, not a decoded width.
+        let body = [
+            2, 0, 0, 0, 0x12, 0, 0, 0, 0x92, 0, 0, 0x80, 0x78, 0x56, 0x34, 0x12, 3, 0xaa,
+        ];
+        let event = WaitingSkillChanged::decode_body(&body).unwrap();
+        assert_eq!(event.item_ids, vec![0x12, 0x8000_0092]);
+        assert_eq!(event.value, 0x1234_5678);
+        assert_eq!(event.member_id, 3);
+        assert_eq!(WaitingSkillChanged::COMMAND, 4024);
+        assert!(matches!(
+            WaitingSkillChanged::decode_body(&body[..body.len() - 2]),
+            Err(Error::TruncatedMessage { .. })
+        ));
+    }
+
+    #[test]
+    fn waiting_skill_4058_tolerates_bytes_after_the_member_byte() {
+        // FUN_00560600 file `0x160600`, REA
+        // `ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`:
+        // the handler stops after the member byte; a longer packet reader
+        // body is legal because no later field is read. The two handlers
+        // differ only in the trailing UI event, not in these widths.
+        let body = [0, 0, 0, 0, 7, 0, 0, 0, 2, 9, 10];
+        let event = WaitingSkillExChanged::decode_body(&body).unwrap();
+        assert_eq!(event.item_ids, Vec::<u32>::new());
+        assert_eq!(event.value, 7);
+        assert_eq!(event.member_id, 2);
+        assert_eq!(WaitingSkillExChanged::COMMAND, 4058);
+        assert!(WaitingSkillExChanged::decode_body(&body[..8]).is_err());
     }
 }

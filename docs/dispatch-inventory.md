@@ -114,7 +114,7 @@ wire evidence.
 | 4021 | game TCP | C→S | ExitPlaying | OPEN: exit-playing body; next: tap the 4021 send at game end | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::ExitPlaying` |
 | 4022 | game TCP | S→C | UserLeaveGame | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::UserLeaveGame` |
 | 4023 | game TCP | C→S | SetRoomSkill | OPEN: room-skill body; next: read the exe builder behind the skill controls | `docs/net-protocol.md` §4a |
-| 4024 | game TCP | S→C | WaitingSkillChanged | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::WaitingSkillChanged` |
+| 4024 | game TCP | S→C | WaitingSkillChanged | `o2jam-net::WaitingSkillChanged` | handler file `0x1602a0`, REA `ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`; `docs/codec-body-widths.md` |
 | 4025 | game TCP | C→S | UpdateMusicState | `o2jam-net::UpdateMusicState` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::UpdateMusicState` |
 | 4026 | game TCP | S→C | MemberStateChanged | OPEN: body layout of MemberStateChanged; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
 | 4027 | game TCP | C→S | SetRoomAlbum | OPEN: room-album body; next: proxy rewrite of the 4027 frame | `docs/net-protocol.md` §4a |
@@ -146,7 +146,7 @@ wire evidence.
 | 4055 | game TCP | C→S | ConfirmRelay | `o2jam-net::ConfirmRelay` | `docs/net-protocol.md` §4a |
 | 4056 | relay TCP | S→C | ConfirmRelayAnswer | `o2jam-net::ConfirmRelayAnswer` | `docs/net-protocol.md` §4b; `o2jam-net` codec `ConfirmRelayAnswer` |
 | 4057 | game TCP | C→S | SetRoomSkillEx | OPEN: extended-skill body; next: proxy rewrite of the 4057 frame | `docs/net-protocol.md` §4a |
-| 4058 | game TCP | S→C | WaitingSkillExChanged | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::WaitingSkillExChanged` |
+| 4058 | game TCP | S→C | WaitingSkillExChanged | `o2jam-net::WaitingSkillExChanged` | handler file `0x160600`, same REA batch; `docs/codec-body-widths.md` |
 | 5000 | game TCP | C→S | SyncItemPurchase | `o2jam-net::SyncItemPurchase` | `docs/net-protocol.md` §4a |
 | 5001 | game TCP | S→C | SyncItemPurchaseAnswer | OPEN: only the 152-byte prefix decoder exists; next: finish a full body type from a captured 5001 | `docs/net-protocol.md` §4b opcode list |
 | 5002 | game TCP | C→S | SellItem | `o2jam-net::SellItem` | `docs/net-protocol.md` §4a |

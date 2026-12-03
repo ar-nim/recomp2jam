@@ -4,8 +4,9 @@ Strict S2C/C2S decoders in `o2jam-net` that demand an exact body
 width via `reader.finish()` (or `decode_empty`). Widths come from the
 code; captured lengths come from the live Memoryer session replay
 (`docs/captures/session-replay-1187.json`, `ReplayReport.lengths`).
-The backlog-row-4 handlers are listed separately below: four of them
-are deliberately tolerant, so they are not strict sites.
+The backlog-row-4 handlers are listed separately below: those handlers
+stop after the fields they read and are deliberately tolerant, so they
+are not strict sites.
 
 | Opcode | Message | Source (line) | Demanded width | Captured lengths | Load-bearing? |
 |---:|---|---|---|---|---|
@@ -34,10 +35,16 @@ string of `strlen + 1` bytes (`ev_44f16cfe44330b67a1ffb37562fcc8277e36ace70372cf
 | 3014 | `0x15f210` | none | no packet read; one fixed caption after seat cleanup | any length legal, carried as `tail` |
 | 4001 | `0x15f2d0` | `+0` u16 music id, `+2` u8 difficulty, `+3` u8 speed | id into `0x7789d8` (variant nibble lifted to bits 28–31), difficulty into `0x7789e7`, speed into the room music setter | tail after `+4` opaque; short body rejected |
 | 4005 | `0x15f3f0` | `+0` u8 seat, guarded `< 8` | composed seat into the per-seat music setter and the UI event | tail after `+1` opaque; short body and seat ≥ 8 rejected |
+| 4024 | `0x1602a0` | `+0` u32 id count; `+4` then `count` × u32 item id (top nibble is a flag bit, low 28 bits the catalog key); then u32 value, u8 member | ids staged in the first Waiting skill slot; value/member to globals `0x778a5c` and the seat array in the exe | tail after the member is opaque; short body rejected |
+| 4058 | `0x160600` | same count, ids, value and member widths over the extended skill vector | same staging in the second slot; the exe's trailing UI event uses `0xfda` and the member byte | tail after the member is opaque; short body rejected |
 
-Guards: `message::row_four_wire_codec_tests::*` (six tests in
-`crates/o2jam-net/src/message.rs`). The four tolerant rows are codecs,
+Guards: `message::row_four_wire_codec_tests::*` (eight tests in
+`crates/o2jam-net/src/message.rs`). The tolerant rows are codecs,
 not strict width checks: they refuse only the bytes the handler needs.
+The skill-list rows are fresh reads under REA
+`ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`;
+their guards are `waiting_skill_4024_pins_counted_u32_ids_value_and_member`
+and `waiting_skill_4058_tolerates_bytes_after_the_member_byte`.
 
 Notes:
 - `StartGameAnswer` 4011 is deliberately lenient (4 or 8 bytes) and is
@@ -50,3 +57,7 @@ Notes:
 - 3003, 3006, 3010, 3014, 4001 and 4005 now have named decoder guards in
   `docs/net-protocol.md` §4e; census rows carry their handler offsets and
   the REA batch id.
+- 4024 and 4058 share the same field widths and the same tail tolerance.
+  The catalog byte lookup (`FUN_0052dba0`, file `0x152dba0`) and the exe's
+  per-seat value write stay OPEN: the codec keeps raw ids and does not
+  invent catalog counts.
