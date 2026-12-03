@@ -1,0 +1,32 @@
+# Playing: reason-P families and their runtime painters
+
+The paint census (`docs/parity/coverage/playing.md`, generated) counts **staged
+placements with a non-zero rect**. Runtime-ink families are painted from live
+state, not from a staged placement, so they stay reason `P` there even when a
+painter and a Guard exist. This file is the authority for the runtime half, so
+the generated census is never hand-edited to look better than it is.
+
+| family | ids | exe paint site | painter in the shell | guard |
+|---|---:|---|---|---|
+| life gauge | 9 | `file 0xe21c0` mirrors life `+0x3970` to UI `+0x6d0`; `0xe2ec0`/`0xe30f0` decimalize into four frames | `AvatarScene::paint_life_bar` from `ScreenGame::paint_playing` | `live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot` |
+| combo counter | 8 | writer `file 0x49f620` composes `0x1401D088 + slot`; layout `file 0x528e20` box `(0x59,0x3C)-(0xD5,0xD2)` | `LivePlay::paint_combo_digits` | same guard |
+| note click | 7 | `file 0xe7850` applier resolves `_Note_Click.ojt` | burst from the pad centre | `note_click_oja_burst_bypasses_the_white_column` |
+| long-note rings | 7 | same applier, `%s%d.%s` arm, ordinals `0xCA..0xD0` | staged hold rings over held spans | `held_note_paints_the_staged_ring_frames` |
+| key effect | 7 | `file 0xdc750` binds `0x1B500074+lane` | staged kit beams on the struck lane | `kit_beams_take_priority_over_the_keyeffect_slice` |
+| jam flash | 24 | `file 0xa29c0` steps a rect from `0x91` by 3 px per 10 ms | staged flash on grant only | `jam_level_grant_flashes_the_staged_jam_effect` — Playing trigger OPEN |
+| nickname / plate | 16 | `file 0xe0350` / `0xe0490` | text and plate at the seat template rects | `nickname_chrome_inks_only_the_occupied_seat` |
+| level | 7 | `file 0xe01d0` | `Lv.<n>` at rect 0 | `level_chrome_inks_only_the_occupied_seat` |
+| rank / sign | 16 | `file 0xe1470` / `0xe0490` | rank at rect 9; sign at `width+500`, `0xbe+seat*0x28` | `rank_chrome_inks_only_the_occupied_seat` |
+| avatar | 8 | `file 0xda630` first loop | worn figure at the seat's `Map_Avatar` rect | `avatar_chrome_uses_the_occupied_seats_map_rect` |
+| shadow | 7 | `file 0xe00d0` | under the seat's figure | `shadow_chrome_inks_only_the_occupied_seat` |
+| emblems | 24 | `file 0xe08b0` | none | OPEN: no resolved caller; rects 10-12 exceed the shipped sheet |
+| OHM effects | 16 | `file 0x984d0` writes `0x145000B5` and animation mode 3 (item-won state) | none | OPEN: no Playing writer found; next read is the Playing cached-pointer array |
+
+Measured state, 2026-12-02: 92 of the 203 reason-P ids have a painter and a
+Guard naming where the frame changes (gauge 9, combo 8, click 7, rings 7,
+beams 7, nickname 16, level 7, rank/sign 16, avatar 8, shadow 7); 64 stay OPEN
+(jam 24, OHM 16, emblems 24) with the next read named above.
+
+Rules that apply to every row here: a guard must be able to fail on the thing it
+names, and a port needs a caller that is not a test. `scripts/mutate.sh` is the
+way to prove the first; the second is what #1213 will audit.
