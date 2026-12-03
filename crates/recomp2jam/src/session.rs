@@ -7307,8 +7307,8 @@ pub(super) mod session_tests {
 
         let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
         let mut session = OnlineSession::new(game, gateway);
-// A loaded machine starves the poll loop; the wait budget is generous so a
-// scheduling delay never reads as a wrong wallet. The assertion is unchanged.
+        // A loaded machine starves the poll loop; the wait budget is generous so a
+        // scheduling delay never reads as a wrong wallet. The assertion is unchanged.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while session.game.shop_gem_caption() != "GEM 14626" && std::time::Instant::now() < deadline
         {
@@ -10893,8 +10893,8 @@ pub(super) mod session_tests {
             w: 800,
             h: 600,
         };
-// A loaded machine starves the poll loop; the wait budget is generous so a
-// scheduling delay never reads as a wrong wallet. The assertion is unchanged.
+        // A loaded machine starves the poll loop; the wait budget is generous so a
+        // scheduling delay never reads as a wrong wallet. The assertion is unchanged.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while session.game.screen() != Screen::Loading && std::time::Instant::now() < deadline {
             session.paint(&mut frame);
