@@ -43,15 +43,61 @@ the full code.
 | sign (`IMAGE_SPLAY_SIGN*`) | same painter | `+0xc1` → `0x1b5000c2` | absolute x `template width + 500`, y `0xbe + wire_seat*0x28` | `ev_3967fe71…` |
 | shadow (`IMAGE_SPLAY_SHADOW*`) | `FUN_004e00d0`, `0xe00d0` | `+8` → `0x1b500009` | rect 3 (`+0x30`) | `ev_c1b3104f…` |
 | rank (`IMAGE_SPLAY_RANK*`) | `FUN_004e1470`, `0xe1470` | `+0x50` → `0x1b500051` | rect 9 (`+0x90`), text at `(left−0x30, top+0x1a)` | `ev_42f018c6f4e46bc980f1ac545d80b774e1d8cb91b7e4ad098b5923cccbe7ec66` |
-| emblems (`EMBLEMLIFE*`, `EMBLEMDECISION*`, `EMBLEMEFFECT*`) | `FUN_004e08b0`, `0xe08b0` | `+0x58`/`+0x60`/`+0x68` → `0x1b500059`/`0x61`/`0x69` | rects 10/11/12 (`+0xa0`/`+0xb0`/`+0xc0`) | `ev_2803f7ea94c0983adc8650a1fd45f1ed78592db434aad329d05c5d8118d532c7` |
+| emblems (`EMBLEMLIFE*`, `EMBLEMDECISION*`, `EMBLEMEFFECT*`) | `FUN_004e08b0`, `0xe08b0` | `+0x58`/`+0x60`/`+0x68` → `0x1b500059`/`0x61`/`0x69` (first seat; `+seat` picks the other seven) | rects 10/11/12 (`+0xa0`/`+0xb0`/`+0xc0`) | `ev_2803f7ea94c0983adc8650a1fd45f1ed78592db434aad329d05c5d8118d532c7` |
 
-`FUN_004e08b0` has **zero resolved callers and zero references** in
-REA (`ev_f610400cfdb3d6da7a9a982ccb3d351bcd150faf758c6bf0b46186cd60f6a9ad`,
-`ev_99fb54c0bdd39583f5c31f64e3b4119ad984309087c676fe94a82d3372818b3e`).
-Its rects 10..12 also sit past the ten records the shipped
-`Avatar_Info.bnd` carries. The emblem rows stay OPEN. Next evidence
-step: find the caller (a jump-table target or a stopped-state read at
-`0xe08b0`) and the rect array it indexes, then port it.
+### Emblem painter: what the EXE reads (2026-12-03)
+
+`FUN_004e08b0` (file `0xe08b0`, body `0xe08b0..0xe0af3`, same target hash
+as the header) takes the wire seat and two base coordinates. Its control
+array is the one at `state+0x50 -> +0xc`; it reads record
+`(seat + family_ordinal) * 0x11c` for the three family ordinals, stores
+the resulting image objects at `state+0x154/+0x174/+0x194 + seat*4`, and
+draws each at the seat's own rect. The three families are, in call order:
+life (ordinal `0x58`, ids `0x1b500059..60`, sprite
+`Avatar_Info_EmblemLife.ojs`), decision (`0x60`, `0x1b500061..68`,
+`Avatar_Info_EmblemDecision.ojs`) and effect (`0x68`, `0x1b500069..70`,
+`Avatar_Info_EmblemEffect.ojs`); the code/id names come from the shipped
+`Playing1.opi` control list, not from an REA symbol.
+
+All three rects come from the sheet pointer at `state+0x36c`, which is
+the `Avatar_Info.bnd` loaded by the seat builder (`FUN_004da630`, file
+`0xda630`). They are the raw records at `+0xa0`, `+0xb0` and `+0xc0` —
+indices 10, 11 and 12 — copied and shifted by the seat's base x/y, then
+used as the sprite draw rect and as the text position with frame 2.
+The shipped `Avatar_Info.bnd` (slot 454 in `Playing1.opi`, 166 bytes,
+magic `0xffffffff`, count `10`, ten 16-byte records) ends at `+0xa0`:
+all three emblem reads are past the 160-byte record array.
+
+### Caller trace: no live chain
+
+The Playing seat builder `FUN_004da630` is reached from VAs `0x4ed140`
+and `0x4f0d30` (file `0xed140` / `0xf0d30`; REA callers
+`ev_27437ea56c7e74100e22624ced79c537589522fe46b6816d1375cc29eb97419b`).
+Its second loop calls ten painters: files `0xe00d0`, `0xe01d0`,
+`0xe0350`, `0xe0490`, `0xe07b0`, `0xe0b00`, `0xe0bf0`, `0xe11d0`,
+`0xe12a0`, `0xe1470`. `0xe08b0` is not in that list, nor in the
+network-playing builder `FUN_004e4ee0` (file `0xe4ee0`), which calls
+only `0xe01d0`, `0xe0350`, `0xe0490`. REA reports zero callers
+(`ev_9402fefc8db1714948665ffa900eb1ff3cdc8558cf05ea8f1632223a0401ee79`,
+`ev_f610400cfdb3d6da7a9a982ccb3d351bcd150faf758c6bf0b46186cd60f6a9ad`)
+and zero xrefs (`ev_99fb54c0bdd39583f5c31f64e3b4119ad984309087c676fe94a82d3372818b3e`).
+A full-image byte scan of the same sha256 found no relative call or jump
+whose target is file `0xe08b0`, and no absolute pointer bytes for VA
+`0x4e08b0`, file `0xe08b0`, or the three-byte `0x4e08b0` immediate
+(`ev_59740ca90dfda231362c53e2fc5330b93ac5909ca779ad98d364ecb6767e02e9`,
+`ev_96417f55b95d0a820744f48b4e30a0b3c280ec2a3573d5488c9af5c996894d23`,
+`ev_85f90835d37059c3593f224acc9a86f9059e088cae7c570a8e1c71547b44f6f1`).
+A computed call remains possible in principle; the static result is that
+no player-visible chain reaches this painter.
+
+The 24 emblem rows stay OPEN with no port: nothing reaches the painter,
+and its only rect source is outside the shipped sheet. The seam guard
+`unreferenced_emblem_templates_have_no_geometry_in_the_ten_record_sheet`
+(`screens/paint/playing_chrome.rs`) only pins that an out-of-sheet template
+cannot alias a rect the shell paints; it is not a live ink guard.
+Next evidence step: watch VA `0x4e08b0` in a stopped-state 7.55 Playing
+session with a full eight-seat room and all three emblem families; if it
+never executes, close the row as dead code rather than invent geometry.
 
 ## What the shell paints now
 

@@ -19,7 +19,7 @@ the generated census is never hand-edited to look better than it is.
 | rank / sign | 16 | `file 0xe1470` / `0xe0490` | rank at rect 9; sign at `width+500`, `0xbe+seat*0x28` | `rank_chrome_inks_only_the_occupied_seat` |
 | avatar | 8 | `file 0xda630` first loop | worn figure at the seat's `Map_Avatar` rect | `avatar_chrome_uses_the_occupied_seats_map_rect` |
 | shadow | 7 | `file 0xe00d0` | under the seat's figure | `shadow_chrome_inks_only_the_occupied_seat` |
-| emblems | 24 | `file 0xe08b0` | none | OPEN: no resolved caller; rects 10-12 exceed the shipped sheet |
+| emblems | 24 | `file 0xe08b0` | `unreferenced_emblem_templates_have_no_geometry_in_the_ten_record_sheet` (seam only, not live ink) | OPEN: no caller or pointer to the painter exists in the exe; its only rect source (`Avatar_Info.bnd` records 10-12) is outside the shipped 10-record sheet; no port. Next step: stopped-state watch at VA `0x4e08b0` in a full Playing session, then close as dead code or find a build with a longer sheet |
 | OHM effects | 16 | `file 0x984d0` writes `0x145000B5` and animation mode 3 (item-won state) | none | OPEN: no Playing writer found; next read is the Playing cached-pointer array |
 
 Measured state, 2026-12-02: 92 of the 203 reason-P ids have a painter and a

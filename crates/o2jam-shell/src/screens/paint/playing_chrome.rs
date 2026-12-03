@@ -399,6 +399,24 @@ mod tests {
         assert_only_seat_changes(box_, other_box(box_));
     }
 
+    // Evidence: `FUN_004e08b0` file `0xe08b0`,
+    // `ev_2803f7ea94c0983adc8650a1fd45f1ed78592db434aad329d05c5d8118d532c7`.
+    // Its three emblem families read sheet records 10, 11 and 12, but the
+    // shipped `Avatar_Info.bnd` carries ten. This painter has no exe caller,
+    // so it is not ported; the guard only pins that an absent template
+    // never aliases a rect the shell actually paints.
+    #[test]
+    fn unreferenced_emblem_templates_have_no_geometry_in_the_ten_record_sheet() {
+        assert_eq!(INFO.len(), 10, "shipped Avatar_Info.bnd has ten records");
+        for template_index in [10, 11, 12] {
+            assert_eq!(
+                template(&INFO, template_index),
+                NO_RECT,
+                "emblem template {template_index} is outside the sheet"
+            );
+        }
+    }
+
     // Evidence: `FUN_004da630` first loop, file `0xda630`, `ev_c1b3104f…`.
     #[test]
     fn avatar_chrome_uses_the_occupied_seats_map_rect() {
