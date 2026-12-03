@@ -88,8 +88,9 @@ const fn notify_parent(parent: u32, answer: u32) -> ParentNotification {
 mod tests {
     use super::*;
 
-    // seam: no live 7.55 mount of Question2 is pinned (ADR-0012); the static
-    // answer arm is the whole behaviour. File 0x34bd0,
+    // Tier 0 seam guard (ADR-0012): Question2 is a parked sheet with no live
+    // mount pinning its answer arm, so the static arm is the whole behaviour.
+    // File 0x34bd0,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
     fn question2_yes_chrome_accepts_with_answer_one_then_closes() {
@@ -107,8 +108,9 @@ mod tests {
         );
     }
 
-    // seam: no live 7.55 mount of Question2 is pinned; NO differs from YES
-    // only in the answer word. File 0x34bd0,
+    // Tier 0 seam guard (ADR-0012): Question2 is a parked sheet with no live
+    // mount reaching NO; NO differs from YES only in the answer word.
+    // File 0x34bd0,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
     fn question2_no_chrome_plays_cue_two_refuses_with_answer_zero_then_closes() {

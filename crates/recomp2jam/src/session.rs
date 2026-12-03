@@ -173,14 +173,15 @@ use o2jam_net::shop::{
 use o2jam_net::wallet::{StartPayment, SyncCashPoint, SyncCashPointResponse};
 use o2jam_net::EmptyMessage;
 use o2jam_net::{
-    AcquireMusic, AcquireMusicRequest, ChannelLogin, ChannelLoginResponse, ChannelLoginResult,
-    ChannelState, CharacterInfo, ConfirmMusicLoaded, CreateResult, CreateRoom, CreateRoomResponse,
-    DownloadProgressChanged, Event, ExitPlaying, ExitWaiting, FinalizeRank, Frame, GameMode,
-    GameStatsUpdate, GatewayConnection, Generic, GetMusicList, JoinResult, JoinRoom,
-    JoinRoomResponse, JoinedRoom, KeyMode, KeyModeChanged, MemberReadyStateChanged, MusicState,
-    Ready, Request, Response, RoomCreated, RoomRemoved, SetDownloadProgress, SetRoomArena,
-    SetRoomMusic, StartGame, SubmitScore, SyncMemberMusicStateEvent, SyncMusicDownload,
-    UpdateMusicState, UserJoinedWaiting, UserLeftWaiting, WaitingMusicChanged, WireMessage,
+    AcquireMusic, AcquireMusicRequest, ChannelList, ChannelLogin, ChannelLoginResponse,
+    ChannelLoginResult, ChannelState, CharacterInfo, ConfirmMusicLoaded, CreateResult, CreateRoom,
+    CreateRoomResponse, DownloadProgressChanged, Event, ExitPlaying, ExitWaiting, FinalizeRank,
+    Frame, GameMode, GameStatsUpdate, GatewayConnection, Generic, GetMusicList, JoinResult,
+    JoinRoom, JoinRoomResponse, JoinedRoom, KeyMode, KeyModeChanged, MemberReadyStateChanged,
+    MusicState, Ready, Request, Response, RoomCreated, RoomRemoved, SetDownloadProgress,
+    SetRoomArena, SetRoomMusic, StartGame, SubmitScore, SyncMemberMusicStateEvent,
+    SyncMusicDownload, UpdateMusicState, UserJoinedWaiting, UserLeftWaiting, WaitingMusicChanged,
+    WireMessage,
 };
 use o2jam_shell::screens::game::{
     AutoPickOutcome, ChatSendMode, JoinAnswerRefusal, LobbyChat, ResultMemberRecord, SlashCommand,
@@ -5658,9 +5659,9 @@ pub(super) mod session_tests {
     use o2jam_game::PEER_SLOT_COUNT;
     use o2jam_net::frame::{decode_frame, encode_frame};
     use o2jam_net::{
-        AcquireMusic, DownloadProgressChanged, Frame, GameStatsUpdate, GatewayConnection,
-        MemberMusicState, MusicState, Request, Response, StatKind, SyncMemberMusicStateEvent,
-        UpdateGameStats, WaitingMusicChanged, WireMessage, HEADER_LEN,
+        AcquireMusic, ChannelList, DownloadProgressChanged, Frame, GameStatsUpdate,
+        GatewayConnection, MemberMusicState, MusicState, Request, Response, StatKind,
+        SyncMemberMusicStateEvent, UpdateGameStats, WaitingMusicChanged, WireMessage, HEADER_LEN,
     };
     use o2jam_shell::screens::game::{
         FuseClock, LobbyChat, QuitConfirmOutcome, ResultMemberRecord, StartGateVerdict,
@@ -8082,6 +8083,53 @@ pub(super) mod session_tests {
             population: 5,
             active: true,
         }
+    }
+
+    #[test]
+    fn channel_mode_press_refetches_the_channel_list_on_the_session_path() {
+        // Live caller chain: window pointer -> OnlineSession::ingest_snapshot
+        // -> ScreenGame::click_channel_row -> press_channel_mode stages the
+        // exe host/port -> OnlineSession::poll_wire_at -> poll_attempts ->
+        // poll_channel_reconnect -> 03EA list answer -> set_channels.
+        // EXE FUN_00474630 file 0x74630, FUN_0058c6c0 file 0x18c6c0,
+        // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+        use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
+        let (port, server) = fake_gateway(|mut stream| {
+            let request = read_frame(&mut stream);
+            assert_eq!(request.id, Request::GetChannelList.id());
+            let answer = ChannelList {
+                channels: vec![entry_channel()],
+            };
+            stream.write_all(&answer.encode()).unwrap();
+        });
+        let mut game = ScreenGame::new();
+        game.enter_screen(Screen::Planet);
+        game.enter_screen(Screen::Channel);
+        game.load_scene(
+            Screen::Channel,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code: 0x8C20_1011,
+                sprite: None,
+                rect: o2jam_render::Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            std::collections::HashMap::new(),
+        );
+        let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
+        let mut session = OnlineSession::new(game, gateway);
+        session.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        paint_until(&mut session, |session| {
+            session.game.channel_reconnect().is_none()
+        });
+        server.join().unwrap();
+        assert_eq!(session.game.channel_rows().len(), 1);
+        assert_eq!(session.game.channel_rows()[0].channel_id, 2);
     }
 
     #[test]

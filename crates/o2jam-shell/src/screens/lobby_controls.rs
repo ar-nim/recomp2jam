@@ -7,6 +7,8 @@
 //! All offsets below are file offsets in `OTwo.exe` SHA-256
 //! `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
 
+use crate::screens::messenger_controls::SheetEvent;
+
 /// First channel mode control (`HARD`). `FUN_00474630` file `0x74630`
 /// subtracts this code before it tests the five-entry range.
 pub const CHANNEL_MODE_FIRST_CODE: u32 = 0x8C20_1011;
@@ -52,6 +54,32 @@ impl ChannelMode {
             Self::Normal | Self::Free => CHANNEL_PORT_HIGH,
         }
     }
+
+    /// Endpoint the exe's reconnect helper selects for this family
+    /// (`FUN_0058c6c0` file `0x18c6c0`).
+    #[must_use]
+    pub const fn reconnect_target(self) -> ChannelReconnect {
+        ChannelReconnect::new(channel_mode_host(self), self.port())
+    }
+}
+
+/// Endpoint staged by one channel mode press for the session refetch.
+/// The exe reconnects its relay socket here; our gateway transport keeps
+/// its own address and uses this target only as the pinned mode outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelReconnect {
+    /// Relay host from the exe's three-entry array.
+    pub host: &'static str,
+    /// Port word from the exe's connect helper.
+    pub port: u16,
+}
+
+impl ChannelReconnect {
+    /// Build one staged reconnect target.
+    #[must_use]
+    pub const fn new(host: &'static str, port: u16) -> Self {
+        Self { host, port }
+    }
 }
 
 /// Three hosts in the order of the stack array at `FUN_0058c6c0`
@@ -87,9 +115,12 @@ pub const WAITING_SEAT_NAME_CAP: usize = 0x14;
 /// Seat slot named by one `EXTEND` code, matching the exe's wrapped
 /// subtraction `code + 0xe9feafde` (file `0x18b90`).
 #[must_use]
-pub const fn waiting_seat_index(code: u32) -> Option<usize> {
+pub fn waiting_seat_index(code: u32) -> Option<usize> {
     if code > WAITING_SEAT_FIRST_CODE && code < WAITING_SEAT_CODE_END {
-        Some((code - WAITING_SEAT_FIRST_CODE) as usize)
+        Some(
+            usize::try_from(code - WAITING_SEAT_FIRST_CODE)
+                .expect("waiting seat offset fits usize"),
+        )
     } else {
         None
     }
@@ -112,6 +143,10 @@ pub fn waiting_seat_recipient<'a>(
     row_name.get(..cap)
 }
 
+/// Waiting-room chat scroll arrow codes (`IDC_SCROLL_SWAIT_CHAT`, the
+/// up/down rects staged from `State_Waiting.bnd`; see the paint seam).
+pub const WAITING_CHAT_SCROLL_UP_CODE: u32 = 0x1620_0038;
+pub const WAITING_CHAT_SCROLL_DOWN_CODE: u32 = 0x1620_0039;
 /// Parent scroll notification code for one up arrow (`0x13`).
 pub const CHAT_SCROLL_UP_NOTIFY: u32 = 0x13;
 /// Parent scroll notification code for one down arrow (`0x14`).
@@ -219,6 +254,35 @@ pub enum IdentityVerdict {
     InvalidCharacters,
     /// A word/duplicate lookup rejected the draft.
     LookupRejected,
+}
+
+/// Effect of one identity CANCEL arm: close the sheet, post no request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdentityCancelEffect {
+    /// Close event passed to the shared sheet-queue helper.
+    pub close_event: SheetEvent,
+    /// Wire request posted by the arm. CANCEL never posts one.
+    pub posted_word: Option<u32>,
+}
+
+/// Close event both CANCEL arms post (`FUN_00478c90`, files `0x59750` and
+/// `0x5bd50`).
+pub const IDENTITY_CANCEL_EVENT: SheetEvent = SheetEvent::new(100, 0);
+
+/// Both CANCEL bodies call the close helper and the parent virtual with
+/// zeros; neither reads the draft nor posts a request (`FUN_00459750` file
+/// `0x59750`, `FUN_0045bd50` file `0x5bd50`). The arguments mirror the OK arm
+/// so a guard can pin that the draft never changes the outcome.
+#[must_use]
+pub const fn identity_cancel_effect(
+    _edit: IdentityEdit,
+    _draft: &str,
+    _current: &str,
+) -> IdentityCancelEffect {
+    IdentityCancelEffect {
+        close_event: IDENTITY_CANCEL_EVENT,
+        posted_word: None,
+    }
 }
 
 /// Byte-cap gate shared by both sheets.
@@ -485,8 +549,19 @@ mod tests {
     }
 
     #[test]
+    // Guard: two DOWN notifications step 0 -> 1 -> 2; the row-store field
+    // at +0x6a48 floors back into the current row (FUN_0050fcc0,
+    // file 0x10fcc0, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
+    fn two_consecutive_down_scrolls_advance_one_row_each() {
+        assert_eq!(chat_scroll_top(0, ChatScroll::Down, 12, 5), 1);
+        assert_eq!(chat_scroll_top(1, ChatScroll::Down, 12, 5), 2);
+    }
+
+    #[test]
     // Guard: change-title OK rejects an empty or repeated title and accepts a new one
-    // (FUN_00459750, file 0x59750, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
+    // (FUN_00459750, file 0x59750, REA ev_23f4671c0088ce8083289a42e95a5f963cf69585e5798f1f646320565639dc29).
+    // The exe's first notice arm groups an empty draft with an over-cap
+    // draft, so `TooLong` names that shared rejection branch here.
     fn change_title_ok_accepts_only_a_new_nonempty_title() {
         assert_eq!(
             identity_ok_verdict(IdentityEdit::Title, "", "old", 0, true),
@@ -503,16 +578,20 @@ mod tests {
     }
 
     #[test]
-    // Guard: change-title CANCEL closes without changing the title
+    // Guard: change-title CANCEL closes the sheet and posts no request
     // (FUN_00459750, file 0x59750, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
-    fn change_title_cancel_has_no_accept_arm() {
-        assert!(
-            identity_ok_verdict(IdentityEdit::Title, "new", "old", 0, true)
-                != IdentityVerdict::EmptyOrRepeated
+    // Seam suffices: no qualified sheet mount pins this parked arm (ADR-0012).
+    fn change_title_cancel_closes_and_posts_nothing() {
+        assert_eq!(
+            identity_cancel_effect(IdentityEdit::Title, "new", "old"),
+            IdentityCancelEffect {
+                close_event: SheetEvent::new(100, 0),
+                posted_word: None,
+            }
         );
         assert_eq!(
-            identity_ok_verdict(IdentityEdit::Title, &"x".repeat(201), "old", 0, true),
-            IdentityVerdict::TooLong
+            identity_cancel_effect(IdentityEdit::Title, "x", "old"),
+            identity_cancel_effect(IdentityEdit::Title, "new", "old")
         );
     }
 
@@ -535,16 +614,21 @@ mod tests {
     }
 
     #[test]
-    // Guard: change-nickname CANCEL posts no request (FUN_0045bd50, file 0x5bd50,
+    // Guard: change-nickname CANCEL closes the sheet and posts no request
+    // (FUN_0045bd50, file 0x5bd50,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
-    fn change_nickname_cancel_has_no_accept_arm() {
+    // Seam suffices: no qualified sheet mount pins this parked arm (ADR-0012).
+    fn change_nickname_cancel_closes_and_posts_nothing() {
         assert_eq!(
-            identity_ok_verdict(IdentityEdit::Nickname, "same", "same", 0, true),
-            IdentityVerdict::EmptyOrRepeated
+            identity_cancel_effect(IdentityEdit::Nickname, "same", "same"),
+            IdentityCancelEffect {
+                close_event: SheetEvent::new(100, 0),
+                posted_word: None,
+            }
         );
         assert_eq!(
-            identity_ok_verdict(IdentityEdit::Nickname, "a b", "old", 0, true),
-            IdentityVerdict::ForbiddenByte
+            identity_cancel_effect(IdentityEdit::Nickname, "a b", "old"),
+            identity_cancel_effect(IdentityEdit::Nickname, "NEW7", "old")
         );
     }
 }

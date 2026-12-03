@@ -1969,6 +1969,48 @@ mod live_boot_gate_tests {
         assert!(game.channel_rows().is_empty());
     }
 
+    /// Live caller chain: `run_online` -> `relay_gate::relay_down_now` ->
+    /// `stage_channel_list_after_relay_gate` -> `set_channel_mode_gate` ->
+    /// channel entry -> `click_dispatch` -> `click_channel_row` ->
+    /// `press_channel_mode` (HARD notice arm). Exe
+    /// `FUN_004f7a10()` gate in `FUN_00474630` file `0x74630`;
+    /// REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    #[test]
+    fn relay_down_boot_gates_a_hard_mode_click_into_the_normal_only_notice() {
+        let mut game = o2jam_shell::ScreenGame::new();
+        crate::stage_channel_list_after_relay_gate(&mut game, Vec::new(), true);
+        game.enter_screen(Screen::Planet);
+        game.enter_screen(Screen::Channel);
+        assert!(
+            game.dismiss_relay_down_dialog(),
+            "notice OK clears input ownership"
+        );
+        game.load_scene(
+            Screen::Channel,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_CHANNEL_INFO_HARD".to_owned(),
+                code: 0x8C20_1011,
+                sprite: None,
+                rect: o2jam_render::Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            std::collections::HashMap::new(),
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert!(game.information_dialog_open(), "NORMAL-only notice is up");
+        assert_eq!(game.channel_mode(), None, "gated HARD selects no family");
+        assert_eq!(
+            game.channel_reconnect(),
+            None,
+            "gated HARD stages no refetch"
+        );
+    }
+
     /// Boot boundary (#348): the live chain
     /// `run_online` -> `stage_channel_list_after_relay_gate` holds the
     /// relay-down rows without opening the notice. The splash and the

@@ -29,6 +29,9 @@ pub const PAGE_EVENT: SheetEvent = SheetEvent::new(0x12, 0xc);
 pub const GIFT_ROW_STRIDE: u32 = 0x168;
 /// Radix of the two pager plates. File `0x5ad30`, `FUN_0045ad30`.
 pub const PAGER_RADIX: u32 = 10;
+/// Sprite frame for an empty digit plate; `FUN_0042f870` takes frames,
+/// not human digits, and frame 1 paints nothing. File `0x5ad30`.
+pub const FIRST_DIGIT_FRAME: u32 = 1;
 
 /// Page state the exe keeps at `+0x180` (count) and `+0x184` (current).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -153,24 +156,24 @@ pub fn page_digits(state: GiftPageState, current_page: u32) -> PageDigits {
     let next = current_page + 1;
     PageDigits {
         page_tens: if state.page_count < PAGER_RADIX {
-            1
+            FIRST_DIGIT_FRAME
         } else {
-            state.page_count / PAGER_RADIX + 1
+            state.page_count / PAGER_RADIX + FIRST_DIGIT_FRAME
         },
         page_ones: if state.page_count < PAGER_RADIX {
-            state.page_count + 1
+            state.page_count + FIRST_DIGIT_FRAME
         } else {
-            state.page_count % PAGER_RADIX + 1
+            state.page_count % PAGER_RADIX + FIRST_DIGIT_FRAME
         },
         current_tens: if current_page < PAGER_RADIX - 1 {
-            1
+            FIRST_DIGIT_FRAME
         } else {
-            next / PAGER_RADIX + 1
+            next / PAGER_RADIX + FIRST_DIGIT_FRAME
         },
         current_ones: if current_page < PAGER_RADIX - 1 && state.gift_row_bytes == 0 {
-            1
+            FIRST_DIGIT_FRAME
         } else {
-            next % PAGER_RADIX + 1
+            next % PAGER_RADIX + FIRST_DIGIT_FRAME
         },
     }
 }
@@ -179,7 +182,8 @@ pub fn page_digits(state: GiftPageState, current_page: u32) -> PageDigits {
 mod tests {
     use super::*;
 
-    // seam: no live 7.55 mount of GiftView is pinned (ADR-0012); the OK arm
+    // Tier 0 seam guard (ADR-0012): no live 7.55 GiftView mount pins this
+    // parked-sheet arm; the OK arm
     // is static behaviour. File 0x5a430,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
@@ -193,7 +197,8 @@ mod tests {
         );
     }
 
-    // seam: no live 7.55 mount of GiftView is pinned; FUN_00556680(0) is
+    // Tier 0 seam guard (ADR-0012): GiftView is a parked sheet and no live
+    // mount reaches its navigate arm; FUN_00556680(0) is
     // the already-open gate before the navigate message. File 0x5a430,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
@@ -214,7 +219,8 @@ mod tests {
         );
     }
 
-    // seam: no live 7.55 mount of GiftView is pinned; LEFT wraps by modulo
+    // Tier 0 seam guard (ADR-0012): GiftView is a parked sheet; no live mount
+    // reaches LEFT, which wraps by modulo
     // the page count and refreshes the pager plates. File 0x5a430 and
     // 0x5ad30,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
@@ -242,7 +248,8 @@ mod tests {
         );
     }
 
-    // seam: no live 7.55 mount of GiftView is pinned; RIGHT advances by one
+    // Tier 0 seam guard (ADR-0012): GiftView is a parked sheet; no live mount
+    // reaches RIGHT, which advances by one
     // page and refreshes the same plates as LEFT. File 0x5a430 and 0x5ad30,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
@@ -268,7 +275,8 @@ mod tests {
         );
     }
 
-    // seam: no live 7.55 mount of GiftView is pinned; RIGHT checks the gift
+    // Tier 0 seam guard (ADR-0012): GiftView is a parked sheet; no live mount
+    // reaches RIGHT's gift-row gate,
     // row run before it can divide by the page count. File 0x5a430,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
@@ -279,8 +287,9 @@ mod tests {
         );
     }
 
-    // seam: the page count is pure arithmetic over the pinned record stride,
-    // with no runtime caller beyond this seam. File 0x5a620,
+    // Tier 0 seam guard (ADR-0012): GiftView is parked with no live caller;
+    // the page count is pure arithmetic over the pinned record stride.
+    // File 0x5a620,
     // ev_7df04a785eb29cf3d7c3b37d6c95b3d3c1a620c80afa879969bde05b3f85d53f.
     #[test]
     fn gift_page_count_divides_the_row_run_by_0x168() {

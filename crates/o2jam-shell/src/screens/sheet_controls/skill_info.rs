@@ -40,8 +40,9 @@ pub const fn action_for(code: u32) -> Option<SkillInfoAction> {
 mod tests {
     use super::*;
 
-    // seam: the SkillInfo sheet is parked with no live 7.55 mount; the
-    // dispatch arm itself is the whole static behaviour. File 0x5b280,
+    // Tier 0 seam guard (ADR-0012): SkillInfo is a parked sheet with no live
+    // 7.55 mount reaching this chrome; the dispatch arm is the whole static
+    // behaviour. File 0x5b280,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
     fn skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100() {

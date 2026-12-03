@@ -65,10 +65,11 @@ use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
     channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_top,
-    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, ChannelMode, ChatScroll,
-    IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
+    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, ChannelMode, ChannelReconnect,
+    ChatScroll, IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
     ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE,
-    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_VISIBLE_ROWS,
+    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
+    WAITING_CHAT_VISIBLE_ROWS,
 };
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
@@ -1270,8 +1271,12 @@ pub struct ScreenGame {
     /// (`FUN_0058c6c0` file `0x18c6c0`); `None` until one answers.
     channel_mode: Option<ChannelMode>,
     /// Server gate that sends HARD presses to the NORMAL-only notice
-    /// (`FUN_004f7a10()` tested by `FUN_00474630` file `0x74630`).
+    /// (`FUN_004f7a10()` tested by `FUN_00474630` file `0x74630`). Boot
+    /// stages it from the same relay probe that holds channel rows.
     channel_mode_gate: bool,
+    /// Endpoint of the last mode press, consumed by the session's channel
+    /// refetch (`FUN_0058c6c0` file `0x18c6c0`).
+    channel_reconnect: Option<ChannelReconnect>,
     /// Scrolled viewport row of the two chat lists. The exe walks the
     /// row store byte fields (`FUN_0050fcc0` file `0x10fcc0`).
     room_chat_top: usize,
@@ -1903,6 +1908,7 @@ impl ScreenGame {
             last_waiting_seat_press: None,
             channel_mode: None,
             channel_mode_gate: false,
+            channel_reconnect: None,
             room_chat_top: 0,
             waiting_chat_top: 0,
             room_title_override: None,
@@ -5042,9 +5048,22 @@ impl ScreenGame {
         self.channel_mode.map(channel_mode_host)
     }
 
+    /// Endpoint staged for the next channel refetch, if a mode was pressed.
+    #[must_use]
+    pub const fn channel_reconnect(&self) -> Option<ChannelReconnect> {
+        self.channel_reconnect
+    }
+
+    /// Hand the staged endpoint to the session's channel refetch. A failed
+    /// exchange leaves it staged, so the next paint retries.
+    pub fn take_channel_reconnect(&mut self) -> Option<ChannelReconnect> {
+        self.channel_reconnect.take()
+    }
+
     /// Arm the server gate that turns a HARD press into the one-OK
-    /// NORMAL-only notice. No live wire field pins the gate yet; the
-    /// default `false` keeps the static arm reachable.
+    /// NORMAL-only notice. Boot stages the relay probe through this setter
+    /// (`main.rs::stage_channel_list_after_relay_gate`); the default `false`
+    /// keeps archive-less boots and seam tests on the plain select arm.
     pub fn set_channel_mode_gate(&mut self, gated: bool) -> &mut Self {
         self.channel_mode_gate = gated;
         self
@@ -5052,8 +5071,8 @@ impl ScreenGame {
 
     /// One staged channel mode button press. The exe records the family
     /// index and host/port, clears the list words, and reconnects; the
-    /// shell records the same selection and drops staged rows so the
-    /// session refetch fills the list again. HARD is consumed by the
+    /// shell stages the same endpoint, drops staged rows, and lets the
+    /// session refetch fill the list again. HARD is consumed by the
     /// NORMAL-only notice when the gate stands.
     fn press_channel_mode(&mut self, code: u32) -> bool {
         let Some(mode) = channel_mode_for_code(code) else {
@@ -5064,6 +5083,7 @@ impl ScreenGame {
             return true;
         }
         self.channel_mode = Some(mode);
+        self.channel_reconnect = Some(mode.reconnect_target());
         self.channel_scene.clear_rows();
         self.channel_scene.top = 0;
         true
@@ -5597,33 +5617,16 @@ impl ScreenGame {
         // their dispatch records the family/host and restarts the list
         // (FUN_00474630 file `0x74630`, FUN_0058c6c0 file `0x18c6c0`).
         // They win before the row hit test at the shared emblem band.
-        let mode_press = self.scene_art(Screen::Channel).is_some_and(|art| {
-            (0..super::lobby_controls::CHANNEL_MODE_COUNT).any(|offset| {
-                staged_code_hit(
-                    &art.placements,
-                    super::lobby_controls::CHANNEL_MODE_FIRST_CODE + offset,
-                    x,
-                    y,
-                )
-            })
-        });
-        if mode_press {
-            let code = self
-                .scene_art(Screen::Channel)
-                .and_then(|art| {
-                    (0..super::lobby_controls::CHANNEL_MODE_COUNT).find(|offset| {
-                        staged_code_hit(
-                            &art.placements,
-                            super::lobby_controls::CHANNEL_MODE_FIRST_CODE + offset,
-                            x,
-                            y,
-                        )
-                    })
+        let mode_code = self.scene_art(Screen::Channel).and_then(|art| {
+            art.placements
+                .iter()
+                .find(|placed| {
+                    channel_mode_for_code(placed.code).is_some() && rect_hit(&placed.rect, x, y)
                 })
-                .map(|offset| super::lobby_controls::CHANNEL_MODE_FIRST_CODE + offset);
-            if let Some(code) = code {
-                self.press_channel_mode(code);
-            }
+                .map(|placed| placed.code)
+        });
+        if let Some(code) = mode_code {
+            self.press_channel_mode(code);
             return;
         }
         let draft_busy = self.channel_slash_command() != SlashCommand::Empty;
@@ -6613,8 +6616,8 @@ impl ScreenGame {
         // (`0x1602102a` with 0x13/0x14) look up `LIST_SWAIT_CHAT`
         // before stepping the row store (files `0xb9a10`/`0xb9a60`).
         for (code, direction) in [
-            (0x1620_0038, ChatScroll::Up),
-            (0x1620_0039, ChatScroll::Down),
+            (WAITING_CHAT_SCROLL_UP_CODE, ChatScroll::Up),
+            (WAITING_CHAT_SCROLL_DOWN_CODE, ChatScroll::Down),
         ] {
             if staged_code_hit(placements, code, x, y) {
                 self.press_chat_scroll(Screen::Waiting, direction);
@@ -12596,23 +12599,21 @@ mod game_tests {
         LANKING_LVIEW_TEXT_CODES, LANKING_LVIEW_TOGGLE_FIRST_CODE, LANKING_MUSICNAME_CODE,
         LANKING_RPAGE_NEXT_CODE, LANKING_RPAGE_PREV_CODE, LANKING_RVIEW_TEXT_CODES,
         LANKING_RVIEW_TOGGLE_FIRST_CODE, LANKING_SORT_TITLE_CODE, MSHOP_ARTIST_CODE,
-        MSHOP_BAG_GEM_CODE, MSHOP_BAG_WON_CODE, MSHOP_BLACK_TIER_CAPTION, MSHOP_BLUE_TIER_CAPTION,
-        MSHOP_BOX_FRAME_FIRST_CODE, MSHOP_BPM_CODE, MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE,
-        MSHOP_CART_BUY_CODE, MSHOP_CART_LEFT_CODE, MSHOP_CART_RIGHT_CODE,
-        MSHOP_CART_TOGGLE_FIRST_CODE, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
-        MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DIFF_CODE, MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE,
-        MSHOP_DOWN_START_CODE, MSHOP_DOWN_TEXT_CODE, MSHOP_EDITOR_CODE, MSHOP_EX_FIRST_CODE,
-        MSHOP_GEM_BUY_CODE, MSHOP_GEM_PRICE_CODE, MSHOP_GENRE_CODE, MSHOP_GENRE_FILTER_FIRST_CODE,
-        MSHOP_GOLD_TIER_CAPTION, MSHOP_ISBUY_CODE, MSHOP_LIGHTBOARD_TOOLTIP_CODE,
+        MSHOP_BAG_GEM_CODE, MSHOP_BAG_WON_CODE, MSHOP_BOX_FRAME_FIRST_CODE, MSHOP_BPM_CODE,
+        MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE, MSHOP_CART_BUY_CODE, MSHOP_CART_LEFT_CODE,
+        MSHOP_CART_RIGHT_CODE, MSHOP_CART_TOGGLE_FIRST_CODE, MSHOP_CASH_FILLUP_CODE,
+        MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DIFF_CODE, MSHOP_DIFF_SORT_CODE,
+        MSHOP_DOWN_CANCEL_CODE, MSHOP_DOWN_START_CODE, MSHOP_DOWN_TEXT_CODE, MSHOP_EDITOR_CODE,
+        MSHOP_EX_FIRST_CODE, MSHOP_GEM_BUY_CODE, MSHOP_GEM_PRICE_CODE, MSHOP_GENRE_CODE,
+        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_ISBUY_CODE, MSHOP_LIGHTBOARD_TOOLTIP_CODE,
         MSHOP_MESSENGER_CODE, MSHOP_MESSENGER_LOADING_NOTICE, MSHOP_MESSENGER_UNAVAILABLE_NOTICE,
         MSHOP_MONEY_GEM_CODE, MSHOP_MONEY_WON_CODE, MSHOP_MSALL_LEFT_CODE, MSHOP_MSALL_RIGHT_CODE,
         MSHOP_MUSICDELETE_CODE, MSHOP_MYALL_LEFT_CODE, MSHOP_MYALL_RIGHT_CODE,
         MSHOP_OWNED_DOWNSTATUS_SORT_CODE, MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_PLAYTIME_SORT_CODE,
         MSHOP_OWNED_ROWS, MSHOP_OWNED_TITLE_SORT_CODE, MSHOP_PAGE_CUR_ONES_CODE,
         MSHOP_PAGE_CUR_TENS_CODE, MSHOP_PAGE_TOT_ONES_CODE, MSHOP_PAGE_TOT_TENS_CODE,
-        MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_RED_TIER_CAPTION,
-        MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE,
-        MSHOP_SILVER_TIER_CAPTION, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE, MSHOP_TIER_COUNT,
+        MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_SEARCH_CODE,
+        MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
         MSHOP_TITLE_CODE, MSHOP_TITLE_SORT_CODE, MSHOP_TOP100_CODE, MSHOP_TOTAL_PROGRESS_CODE,
         MSHOP_WON_BUY_CODE, MSHOP_WON_PRICE_CODE, ROOM_BACK_BUTTON_CODE, ROOM_BACK_BUTTON_ID,
         ROOM_OPTION_BUTTON_CODE, ROOM_OPTION_BUTTON_ID, SHOP_BAGSORT_CODE, SHOP_BAG_CELLS,
@@ -32707,7 +32708,8 @@ mod game_tests {
         let mut blob = Vec::new();
         let mut labels = Vec::new();
         for (index, title) in titles.into_iter().enumerate() {
-            let song_id = 757 + u32::try_from(index).unwrap_or(0);
+            let song_id =
+                757 + u32::try_from(index).expect("tier fixture has fewer than u32::MAX songs");
             blob.extend_from_slice(&lanking_record(song_id, 120.0, title, "BandTier"));
         }
         // Category 1..=5 is GOLD/BLACK/BLUE/RED/SILVER in exe order.
@@ -32751,7 +32753,11 @@ mod game_tests {
         title: &str,
         caption: &str,
     ) {
-        assert_eq!(MSHOP_TIER_COUNT, 5, "five labelled tier buckets");
+        assert_eq!(
+            MusicShopGenreFilter::LABELLED_TIERS.len(),
+            5,
+            "five labelled tier buckets"
+        );
         let mut game = tier_catalog_music_shop_board();
         game.side_placements.push(tier_button_placement(
             MSHOP_GENRE_FILTER_FIRST_CODE + offset,
@@ -33437,7 +33443,7 @@ mod game_tests {
             1,
             MusicShopGenreFilter::Gold,
             "GoldOnly",
-            MSHOP_GOLD_TIER_CAPTION,
+            "장르 구분없이 오투잼 최고수준의 곡만 엄선",
         );
     }
 
@@ -33454,7 +33460,7 @@ mod game_tests {
             2,
             MusicShopGenreFilter::Black,
             "BlackOnly",
-            MSHOP_BLACK_TIER_CAPTION,
+            "진정한 오투잼 매니아를 위한 곡",
         );
     }
 
@@ -33471,7 +33477,7 @@ mod game_tests {
             3,
             MusicShopGenreFilter::Blue,
             "BlueOnly",
-            MSHOP_BLUE_TIER_CAPTION,
+            "대중가요로 구성된 베스트 콜랙션",
         );
     }
 
@@ -33488,7 +33494,7 @@ mod game_tests {
             4,
             MusicShopGenreFilter::Red,
             "RedOnly",
-            MSHOP_RED_TIER_CAPTION,
+            "오투잼에서 제작한 가요풍의 곡들",
         );
     }
 
@@ -33505,7 +33511,7 @@ mod game_tests {
             5,
             MusicShopGenreFilter::Silver,
             "SilverOnly",
-            MSHOP_SILVER_TIER_CAPTION,
+            "기타 다양한 장르의 곡들 입니다",
         );
     }
 
@@ -41492,6 +41498,52 @@ mod game_tests {
             Some(crate::screens::lobby_controls::ChannelMode::Normal)
         );
         assert_eq!(game.channel_mode_host(), Some("203.238.136.182"));
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    // ScreenGame::ingest_snapshot -> click_dispatch -> click_channel_row ->
+    // press_channel_mode -> ChannelReconnect; EXE FUN_00474630 file 0x74630,
+    // FUN_0058c6c0 file 0x18c6c0,
+    // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    fn each_channel_mode_press_stages_its_exe_host_and_port_for_refetch() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use crate::screens::lobby_controls::{
+            CHANNEL_MODE_FIRST_CODE, CHANNEL_MODE_HOSTS, CHANNEL_PORT_HIGH, CHANNEL_PORT_LOW,
+        };
+        for offset in 0..crate::screens::lobby_controls::CHANNEL_MODE_COUNT {
+            let mut game = ScreenGame::new();
+            game.enter(Screen::Planet);
+            game.enter(Screen::Channel);
+            game.load_scene(
+                Screen::Channel,
+                vec![ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code: CHANNEL_MODE_FIRST_CODE + offset,
+                    sprite: None,
+                    rect: o2jam_render::Rect {
+                        x: 10,
+                        y: 10,
+                        w: 20,
+                        h: 20,
+                    },
+                }],
+                HashMap::new(),
+            );
+            game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+            let host_slot = usize::try_from(offset.div_ceil(2)).expect("five mode slots");
+            let port = if offset % 2 == 0 {
+                CHANNEL_PORT_LOW
+            } else {
+                CHANNEL_PORT_HIGH
+            };
+            assert_eq!(
+                game.take_channel_reconnect(),
+                Some(ChannelReconnect::new(CHANNEL_MODE_HOSTS[host_slot], port)),
+                "mode {offset} selects its exe reconnect endpoint"
+            );
+        }
     }
 
     #[test]
