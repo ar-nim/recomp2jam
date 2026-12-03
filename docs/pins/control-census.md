@@ -6,8 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=239 UNHANDLED=181 UNKNOWN=199
-TOTALS: ids=619 mapped=420 HANDLED=242 UNHANDLED=178 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=250 UNHANDLED=170 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -17,19 +16,11 @@ TOTALS: ids=619 mapped=420 HANDLED=242 UNHANDLED=178 UNKNOWN=199
 | item-shop | 32 |
 | messenger | 15 |
 | music-shop | 14 |
-| room | 9 |
-| channel | 8 |
-| options | 6 |
-| waiting | 6 |
-| myroom | 4 |
-| payment | 2 |
-| myroom | 8 |
 | room | 8 |
 | options | 6 |
 | channel | 4 |
-| payment | 3 |
-| question | 2 |
-| playing | 1 |
+| myroom | 4 |
+| payment | 2 |
 
 BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 
