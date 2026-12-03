@@ -8,6 +8,7 @@ mod tests {
     use std::collections::HashMap;
 
     use o2jam_audio::{PcmSamples, RecordingBackend, SceneBgmRecorder, RESULT_WORKER_SLOT};
+    use o2jam_game::Judgement;
     use o2jam_net::play::SetRoomMusic;
     use o2jam_render::{Rgb555Image, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::playing::{PlaySkin, SkinSprite};
@@ -152,7 +153,7 @@ mod tests {
         // second staged frame at 1050 ms.
         session.game_mut().load_chart(vec![(3, 1000, 0)]);
         session.game_mut().set_play_skin(
-            PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7FE0), marker_sprite(0x03E0)]),
+            PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7C00), marker_sprite(0x001F)]),
         );
         session.game_mut().strike_at(3, 1000);
         let first = paint_at_frame(&mut session, 1000);
@@ -273,6 +274,49 @@ mod tests {
         );
         let miss_digits = count_colour_in_box(&miss, COMBO_BOX, DIGIT_INK);
         assert_eq!(miss_digits, 0, "the Miss must clear the combo figure");
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
+
+    /// Tier 3 live chain: `main.rs::run_online` -> live boot ->
+    /// `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at` ->
+    /// `LivePlay::rate` -> `LivePlay::paint_judgement_word` ->
+    /// `PlaySkin::judgement_word`. The marker bodies make the tier
+    /// choice observable at the exe-pinned word centre; they replace
+    /// the real staged art only in this test. Archives absent -> skip.
+    #[test]
+    fn live_judgement_word_inks_the_pinned_centre_with_the_rated_tier_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_judgement_word_inks_the_pinned_centre_with_the_rated_tier_from_boot: install archives absent");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        session.attach_initial_audio(false);
+        walk_to_playing(&mut session);
+        session
+            .game_mut()
+            .load_chart(vec![(3, 1_000, 0), (4, 1_020, 0)]);
+        // `load_chart` rebuilds `LivePlay`, so stage the markers after it.
+        session.game_mut().set_play_skin(
+            PlaySkin::default()
+                .with_judgement_word(Judgement::Cool, marker_sprite(0x7C00))
+                .with_judgement_word(Judgement::Miss, marker_sprite(0x001F)),
+        );
+        session.game_mut().strike_at(3, 1_000);
+
+        // Literal probe: the paired MISS frame's word centre (126,368),
+        // not the helper that supplies the painter's own anchor.
+        const WORD_CENTRE: usize = 368 * NATIVE_WIDTH as usize + 126;
+        const COOL_INK: u32 = 0x00FF_0000;
+        const MISS_INK: u32 = 0x0000_00FF;
+        let cool = paint_at_frame(&mut session, 1_000);
+        assert_eq!(cool[WORD_CENTRE], COOL_INK, "Cool must ink the word centre");
+        // The second note expires past the Bad window: Miss replaces
+        // the previous tier at the same screen position.
+        let miss = paint_at_frame(&mut session, 1_050);
+        assert_eq!(miss[WORD_CENTRE], MISS_INK, "Miss must replace Cool ink");
         paint(&mut session);
         finish(session, gateway.server);
     }
