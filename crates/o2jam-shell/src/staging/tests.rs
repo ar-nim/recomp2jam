@@ -1501,6 +1501,38 @@ fn shopping_bag_add_sheet_stages_seven_parent_relative_rects() {
     );
 }
 
+/// The 7.55 exe mounts `DIALOG_MUSICINFO` from message type `0x17`
+/// (`FUN_00476330` file `0x76330`, handler file `0x76cd9`, ctor file
+/// `0x5c480`, writer file `0x5c560`; ev_112d4c40745712276b32a1...).
+/// The client has no messenger action that posts that message, so this
+/// guard pins only the geometry source: `Dialog_MusicInfo.bnd` rects with
+/// real size for the sheet's paint ids (`docs/music-info-sheet.md`).
+/// Live caller chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_music_info_sheet_parked -> staging::stage_music_info_sheet.
+/// Install data is local-only: CI skips cleanly.
+#[test]
+fn music_info_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP music_info_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_music_info_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "music-info block must resolve");
+    let art = report.art.expect("music-info sheet stages");
+    for code in [0x8110_0001, 0x8150_0003, 0x8150_000e, 0x8150_0015] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(
+            inking,
+            "music-info paint id 0x{code:08X} has no inking rect"
+        );
+    }
+}
+
 /// Spec #315 story 12: the six `DIALOG_MESSENGER_*` blocks stage at
 /// their parsed `.bnd` rects (77/6/7/13/6/5). The B8 pack never mounts
 /// these sheets, so this guard pins geometry only — never a live mount.

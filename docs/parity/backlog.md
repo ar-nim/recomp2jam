@@ -19,12 +19,42 @@ before it lands (cited arm read by the integrator, guard run, one mutation run).
 | # | surface | remaining | next action | tracking |
 |---:|---|---:|---|---|
 | 1 | Playing runtime ink, reason P | 111 | emblems (24): trace a caller/rect array for `FUN_004e08b0`; jam (24): find the Playing trigger for `FUN_004a29c0`; OHM (16): find the writer of `0x145000B5`; popups (8): xref the array at `file 0x4da8b1` stride `0x11c`; then the remainder by family | #1215 #1216 #1217 |
-| 2 | Paint ids, all scenes | 336 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs a mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Generate the per-scene split and work the `N` and `P` rows first | `docs/parity/coverage/*.md` |
+| 2 | Paint ids, all scenes | 316 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs an input mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Per-scene split and the first `N` family are below; the `P` rows are row 1 | `docs/parity/coverage/*.md`, `docs/music-info-sheet.md` |
 | 3 | Interactive controls | 3 | music-select data writers: rank `+0x21c`, date bytes `+0x230..+0x232`, picked byte `+0x52` | #1207 |
 | 4 | Wire ids without a codec | 0 | closed: six handler reads pinned, literal `COMMAND` codecs for 3006/3010/3014/4005, named decoder guards; remaining codec gaps 4024/4058 | `docs/pins/opcode-census.md`, `docs/codec-body-widths.md` |
 | 5 | Scene parity exceptions | 1 | `myroom` at 0.9889 against a 0.99 bar, `KNOWN_FAIL` under #1198: find the painted region that differs from the exe frame, name it, fix or re-bar with a reason | #1198 |
 | 6 | Environment checks the retros asked for | 2 | #1213 reachability audit (a port with no non-test caller), #1214 the pin-owns-its-expected-value rule | #1213 #1214 |
 | 7 | Rig-dependent stories | ~45 | re-scope to static-first: each becomes an EXE read plus a seam guard, with the rig run as a regression net only | `docs/parity-static-coverage.md` |
+
+## Row 2: per-scene split of `N` and `P` ids
+
+Generated from `docs/parity/coverage/*.md` at base `af0146ce` (before this lane).
+Only two scenes carry these reasons; every other coverage file is `Z`/`B` only:
+
+| scene | `N` parked dialog | `P` runtime ink | detail |
+|---|---:|---:|---|
+| dialogs | 63 | 0 | `MUSICINFO` 20, `GIFTVIEW` 15, `SKILLIINFO` 10, `EMOTION` 6, eight other sheets 2 each |
+| playing | 0 | 205 | 186 `Runtime:` + 19 `Pinned:`; all inside `STATE_PLAYING`, owned by row 1 |
+| all others | 0 | 0 | `channel` 31 `Z`, `planet` 12 `B`, rest `B`/`Z` |
+
+### Largest non-Playing family: `DIALOG_MUSICINFO` (`N`, 20 ids)
+
+Done in this lane: the rect source is `Dialog_MusicInfo.bnd`, staged on
+the live boot into a parked slot; the generated census now reads 21
+declared / 20 resolved / 1 OPEN (block-self only). Guards:
+`music_info_sheet_stages_inking_rects_from_its_bind` (staging) and
+`live_boot_stages_everything_paint_and_dispatch_consume` (live chain to
+the parked slot). The exe read is in `docs/music-info-sheet.md`.
+
+Still OPEN (`N-MOUNT`): the mount trigger is a **messenger action** —
+`FUN_00476330` (file `0x76330`) dispatches message type `0x17` to ctor
+`FUN_0045c480` and writer `FUN_0045c560`; emitters are the messenger popup
+case `0x8a200006` (file `0x73280`) and the friend-list arm (file `0x429c0`).
+Our client has no messenger popup host and posts no type-`0x17` message.
+Next evidence step: pin one qualified frame with the popup open and action
+05 pressed, name its host and friend record, then wire that press from
+boot into the staged rect. No player-visible `DIALOG_MUSICINFO` frame is
+claimed until then.
 
 ## Standing rules for every row
 

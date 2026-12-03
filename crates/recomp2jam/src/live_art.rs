@@ -27,7 +27,7 @@ use o2jam_shell::screens::paint::{
 use o2jam_shell::screens::side::PlanetOptionTab;
 use o2jam_shell::staging::{
     read_install_archives, stage_byname_sheet, stage_cash_charge, stage_dialog,
-    stage_messenger_sheet, stage_payment_pages, stage_room_hover_overlay,
+    stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages, stage_room_hover_overlay,
     stage_shopping_bag_add_sheet, stage_state, Dialog, StageContext, StagingArchive, State,
     BYNAME_TABLE, MESSENGER_SHEETS,
 };
@@ -103,6 +103,22 @@ fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     stage_cash_charge_sheet(game, archive);
     stage_messenger_sheets(game, archive);
     stage_shopping_bag_add_parked(game, archive);
+    stage_music_info_sheet_parked(game, archive);
+}
+
+/// Park the `DIALOG_MUSICINFO` bind rects beside the live boot. The 7.55
+/// pump mounts this sheet on message type `0x17` from a messenger action
+/// (file `0x76330`, ctor file `0x5c480`; `docs/music-info-sheet.md`).
+/// Our client posts no such message, so no painter or input owns the slot:
+/// staging here only keeps the geometry data-driven (ADR-0012).
+fn stage_music_info_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_music_info_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_music_info_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
 }
 
 /// Park the cart-add sheet's parsed rects beside the live shop. The
