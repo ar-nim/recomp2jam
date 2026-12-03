@@ -932,37 +932,25 @@ fn lanking_walk_stub_board() -> o2jam_net::MusicPlayRankingAnswer {
     }
 }
 
-/// Stage the item-shop walk board: the installed 7.55 avatar item
-/// table for the eight goods rows plus a scripted wallet stub and
-/// two checked cart rows, so the oracle proves names, prices, the
-/// gem cell, cart rows, and pager readouts paint. The wallet words
-/// are synthetic (no live gateway); the goods are real catalog
-/// data. Runs before the shop side shot.
+/// Stage the item-shop walk board the pinned 7.55 entry frame shows:
+/// the decoded avatar source feeds the four featured cards and the
+/// worn pane, the state-3 new-arrivals catalog replaces raw file order,
+/// and a scripted wallet carries the frame's gem word. The wallet is
+/// synthetic (no live gateway); the goods and art are installed data.
+/// Runs before the shop side shot.
 fn stage_shop_walk_board(game: &mut ScreenGame) {
     use o2jam_net::wallet::SyncCashPointResponse;
-    let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
+    let Some(source) = o2jam_shell::read_installed_avatar(&install_root()) else {
         return;
     };
-    let Ok(list) = o2jam_file::parse_opi(&archive) else {
-        return;
-    };
-    let Some(entry) = list.iter().find(|entry| entry.name == "Itemdata_Korea.dat") else {
-        return;
-    };
-    let Some(bytes) = archive.get(entry.data_offset..entry.data_offset + entry.size as usize)
-    else {
-        return;
-    };
-    let Ok(table) = o2jam_file::parse_avatar_item_table(bytes) else {
-        return;
-    };
-    game.set_shop_catalog(&table);
+    game.set_decoded_avatar_source(&source);
+    game.stage_exe_item_shop_catalog(source.table());
     if game.shop_visible_goods().is_empty() {
         return;
     }
     game.apply_shop_cash_point(&SyncCashPointResponse {
-        gem: 1200,
-        cash_point: 50,
+        gem: 15533,
+        cash_point: 0,
     });
     for good in game.shop_visible_goods().into_iter().take(2) {
         let id = good.item_id;
@@ -1858,6 +1846,44 @@ mod tests {
         assert_eq!(shot.name, "shop-native");
         assert_eq!((shot.w, shot.h), (800, 600));
         assert!(game.leave_side());
+    }
+
+    #[test]
+    fn shop_walk_shot_stages_the_exe_entry_face_and_shared_avatar_source() {
+        // Live chain: main.rs::Shots -> shots::capture_all ->
+        // stage_side_art -> stage_shop_walk_board ->
+        // ScreenGame::set_decoded_avatar_source and
+        // stage_exe_item_shop_catalog -> visit_side -> mount_staged_side_art
+        // -> paint_at -> paint_side -> paint_shop_board. The pinned
+        // itemshop-entry frame shows four featured cards, the second
+        // submenu lit, and a worn avatar pane; raw file order leaves
+        // the flat grid face (docs/shop.md #861/#877).
+        let Some(source) = o2jam_shell::read_installed_avatar(&install_root()) else {
+            println!(
+                "SKIP shop_walk_shot_stages_the_exe_entry_face_and_shared_avatar_source: missing avatar archive"
+            );
+            return;
+        };
+        let mut game = seeded_game();
+        stage_room_identity(&mut game);
+        stage_shop_walk_board(&mut game);
+
+        assert!(
+            game.shop_entry_catalog(),
+            "shot must stage the exe entry face"
+        );
+        assert!(
+            std::sync::Arc::ptr_eq(
+                game.staged_avatar_source().expect("decoded source staged"),
+                &source
+            ),
+            "shot and live entry share one decoded avatar source"
+        );
+        assert!(game.shop_avatar_staged(), "worn figure fills the shop pane");
+        assert!(
+            game.shop_item_portrait_count() > 0,
+            "featured cards resolve portraits from the shared source"
+        );
     }
 
     #[test]
