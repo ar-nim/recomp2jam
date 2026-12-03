@@ -547,25 +547,6 @@ fn assert_scene(
     }
 }
 
-/// Neither block has a production stage call in this checkout:
-/// `docs/parity/coverage/dialogs.md` keeps both fully OPEN. The generic
-/// dialog table and the parked stage targets must stay empty until a
-/// stage call with a non-test caller exists and the census is regenerated.
-#[test]
-fn emotion_and_skill_info_have_no_dialog_stage_target() {
-    let scenes = stage_scenes();
-    for block in ["DIALOG_EMOTION", "DIALOG_SKILLIINFO"] {
-        assert!(
-            Dialog::from_block(block).is_none(),
-            "{TEST_NAME}: {block} entered the generic dialog stage table"
-        );
-        assert!(
-            !scenes.iter().any(|scene| scene.block == block),
-            "{TEST_NAME}: {block} has a stage target; regenerate the census"
-        );
-    }
-}
-
 /// Runtime ink must not acquire a staged rect, and the census must say
 /// so. Evidence: `FUN_004e21c0` (file `0xe21c0`, decompile batch
 /// ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62)

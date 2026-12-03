@@ -139,8 +139,13 @@ claimed_slot="$(install_data_pool_claim_slot "$REPO_ROOT")" || {
     # One shared cargo target dir: four lanes each compiling their own copy was
     # most of a wave's wall time (7 worktrees held 5-9 GB of artefacts each,
     # 2026-12-02). Cargo serialises on the lock, then reuses everything.
-    mkdir -p "$HOME/scratch/cargo-target-lanes" "$REPO_ROOT/.cargo"
-    printf '[build]\ntarget-dir = "%s/scratch/cargo-target-lanes"\n' "$HOME" \
+    # Per-checkout target dir under one shared root: dependencies rebuild once
+    # per checkout (seconds, warm page cache), but a test binary built in one
+    # checkout is never reused in another, because CARGO_MANIFEST_DIR is baked
+    # in at compile time (2026-12-02).
+    tag=$(basename "$REPO_ROOT")
+    mkdir -p "$HOME/scratch/cargo-target-lanes/$tag" "$REPO_ROOT/.cargo"
+    printf '[build]\ntarget-dir = "%s/scratch/cargo-target-lanes/%s"\n' "$HOME" "$tag" \
         > "$REPO_ROOT/.cargo/config.toml"
 
 }
