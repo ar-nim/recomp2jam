@@ -28,8 +28,8 @@ use o2jam_shell::screens::side::PlanetOptionTab;
 use o2jam_shell::staging::{
     read_install_archives, stage_byname_sheet, stage_cash_charge, stage_dialog,
     stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages,
-    stage_room_hover_overlay, stage_shopping_bag_add_sheet, stage_skill_info_sheet, stage_state,
-    Dialog, StageContext, StagingArchive, State, BYNAME_TABLE, MESSENGER_SHEETS,
+    stage_room_hover_overlay, stage_shopping_bag_add_sheet, stage_state, Dialog, StageContext,
+    StagingArchive, State, BYNAME_TABLE, MESSENGER_SHEETS,
 };
 use o2jam_shell::{PlaySkin, Screen, ScreenGame};
 
@@ -105,7 +105,6 @@ fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     stage_shopping_bag_add_parked(game, archive);
     stage_music_info_sheet_parked(game, archive);
     stage_gift_view_sheet_parked(game, archive);
-    stage_skill_info_sheet_parked(game, archive);
 }
 
 /// Park the `DIALOG_MUSICINFO` bind rects beside the live boot. The 7.55
@@ -133,21 +132,6 @@ fn stage_gift_view_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
         return;
     };
     game.load_gift_view_sheet(SceneArt {
-        placements: art.placements,
-        figures: art.figures,
-    });
-}
-
-/// Park the skill-info sheet's bound rects beside the live boot. The
-/// 7.55 show arm `FUN_0045b180` (file `0x5b180`) resolves the sheet's
-/// ids at runtime, but no qualified capture names its trigger. Our
-/// client stages geometry only; no painter or input owns the slot
-/// (`docs/parity/coverage/dialogs.md`, ADR-0012).
-fn stage_skill_info_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
-    let Some(art) = stage_skill_info_sheet(archive, StageContext::default()).art else {
-        return;
-    };
-    game.load_skill_info_sheet(SceneArt {
         placements: art.placements,
         figures: art.figures,
     });

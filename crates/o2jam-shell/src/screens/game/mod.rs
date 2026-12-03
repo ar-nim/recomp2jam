@@ -1579,10 +1579,6 @@ pub struct ScreenGame {
     /// the sheet from a 5018 answer; our client stages the bound rects
     /// only, with no wire mount or painter (`docs/gift-view-sheet.md`).
     gift_view_art: Option<SceneArt>,
-    /// `DIALOG_SKILLIINFO` rects parked by the live boot. The exe's
-    /// show arm resolves these ids at runtime; no qualified frame
-    /// mounts the sheet, so no painter owns this slot (ADR-0012).
-    skill_info_art: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -1991,7 +1987,6 @@ impl ScreenGame {
             shopping_bag_add_art: None,
             music_info_art: None,
             gift_view_art: None,
-            skill_info_art: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -7887,13 +7882,6 @@ impl ScreenGame {
         self.gift_view_art
             .as_ref()
             .map_or(&[], |art| art.placements.as_slice())
-    }
-
-    /// Park one skill-info sheet's parsed rects: geometry only, no
-    /// show trigger and no writer (`docs/parity/coverage/dialogs.md`).
-    pub fn load_skill_info_sheet(&mut self, art: SceneArt) -> &mut Self {
-        self.skill_info_art = Some(art);
-        self
     }
 
     /// Staged placements for one screen, if any (read-only accessor

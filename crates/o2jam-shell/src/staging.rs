@@ -1361,22 +1361,6 @@ pub fn stage_gift_view_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
     )
 }
 
-/// Block the 7.55 skill-info sheet reads: its show arm `FUN_0045b180`
-/// (file `0x5b180`) calls the caption writer `FUN_0045b410` (file
-/// `0x5b410`), which resolves the `0x2d40…`/`0x2d50…` ids. The block
-/// declares `Dialog_SkillInfo.bnd` as their rect source
-/// (`docs/parity/coverage/dialogs.md`; decompile batch
-/// `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e`).
-/// No qualified capture mounts the sheet; staging parks geometry only.
-pub const SKILLINFO_DIALOG_BLOCK: &str = "DIALOG_SKILLIINFO";
-
-/// Stage `DIALOG_SKILLIINFO` rects from its own `BOUND` block and bind.
-/// Geometry only: the exe's show trigger stays OPEN (ADR-0012).
-#[must_use]
-pub fn stage_skill_info_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
-    stage_parked_sheet(archive, State::Playing, SKILLINFO_DIALOG_BLOCK, ctx)
-}
-
 /// Stage the `DIALOG_SHOPPINGBAG_ADD` rects (spec #316 story 11). The
 /// audit D4 row pick is pinned only to the SHOPPING BAG panel face, so
 /// the sheet parks beside the live shop: seven parent-relative rects,
