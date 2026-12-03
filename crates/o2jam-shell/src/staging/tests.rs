@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use o2jam_file::data_root::install_root;
+
 use super::*;
 use crate::avatar::{
     is_playing_backdrop_sprite, playing_backdrop_sprite, playing_member_frame,
@@ -2508,4 +2510,49 @@ fn set_item_card_children_stage_once_under_each_card_origin() {
         .filter(|placed| placed.code == 0x1440_008E)
         .collect();
     assert_eq!(titles.len(), 4, "one title caption per card");
+}
+
+/// 7.55 has a static skill-info sheet: `FUN_0045b180` (file `0x5b180`)
+/// is its show arm, and `FUN_0045b410` (file `0x5b410`) resolves the
+/// sheet's caption codes from live control state. The block declares
+/// `Dialog_SkillInfo.bnd` as their rect source
+/// (`docs/parity/coverage/dialogs.md`). No qualified frame mounts the
+/// sheet, so this guard pins geometry only. Live caller chain:
+/// `main.rs::run_play` -> `assemble_online_session` ->
+/// `session::OnlineSession::stage_live_art` -> `live_art::stage_live_scenes`
+/// -> `stage_skill_info_sheet_parked` -> `staging::stage_skill_info_sheet`.
+/// Install data is local-only: CI skips cleanly.
+#[test]
+fn skill_info_sheet_stages_inking_rects_from_its_bind() {
+    let Some(interface) = read_install_archives(&install_root()).interface else {
+        println!("SKIP skill_info_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_skill_info_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "skill-info block must resolve");
+    let art = report.art.expect("skill-info sheet stages");
+
+    // The ten paint ids the block declares besides its rect-less
+    // container. Each must carry a real rect from its own bind.
+    for code in [
+        0x2d10_0001, // IDC_BACK_SKILLINFO
+        0x2d40_0003, // IDC_TEXT_SKILLINFO_ITEMNAME
+        0x2d40_0004, // IDC_TEXT_SKILLINFO_COUNT
+        0x2d40_0005, // IDC_TEXT_SKILLINFO_SKILLNAME
+        0x2d40_0007, // IDC_TEXT_SKILLINFO_DESC1
+        0x2d40_0008, // IDC_TEXT_SKILLINFO_DESC2
+        0x2d40_0009, // IDC_TEXT_SKILLINFO_DESC3
+        0x2d40_000a, // IDC_TEXT_SKILLINFO_DESC4
+        0x2d40_000b, // IDC_TEXT_SKILLINFO_DESC5
+        0x2d50_0006, // IDC_IMAGE_SKILLINFO_SKILLIMAGE
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(
+            inking,
+            "skill-info paint id 0x{code:08X} has no inking rect"
+        );
+    }
 }
