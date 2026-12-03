@@ -243,6 +243,16 @@ the stable anchors.
 | `ScoreSubmission` | 4017 | `score_submission_round_trips_member_byte` | §4c: handler file `0x15fba0`, one-byte read `0x15fbad`, case `0x1586cc` |
 | `ScoreCompleted` | 4018 | `score_completed_decodes_live_capture`, `score_completed_reports_unfunded_count_without_capping` | §4c: handler file `0x15fbe0`, memset `0x15fc17`, loop exits `0x15fc80`/`0x15fce2`/`0x15fd28` |
 | `GameRankUpdate` | 4040 | `game_rank_update_round_trips_leader_places`, `decoded_4040_places_never_change_the_result_banner_frame` | §4c: handler file `0x159a60`, writer `0x1414ad`, no result-screen reader |
+| `ChannelLoginResponse` | 1005 | `channel_login_response_pins_the_second_word_for_result_one`, `channel_login_response_rejects_wrong_body_lengths` | handler VA `0x55a110` / file `0x15a110`; REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774` |
+| `ChannelLogoutResponse` | 2022 | `channel_logout_answer_reads_one_result_word`, `channel_logout_answer_keeps_bytes_after_the_result`, `channel_logout_answer_rejects_a_short_result_word` | handler VA `0x55c660` / file `0x15c660`; same REA batch |
+| `RoomParameterChanged` | 2023 | `room_parameter_changed_pins_slot_word_and_two_descriptor_bytes`, `room_parameter_changed_rejects_a_body_shorter_than_eight_bytes` | handler VA `0x55c790` / file `0x15c790`; same REA batch |
+| `MusicPlayRankingAnswer` | 2028 | `play_ranking_answer_pins_self_row_then_counted_rows`, `play_ranking_answer_rejects_a_row_missing_its_last_word` | handler VA `0x55b230` / file `0x15b230`; same REA batch |
+| `MusicMaxScoreAnswer` | 2033 | `max_score_answer_pins_result_and_score_word_widths`, `max_score_answer_rejects_a_body_without_the_score_word` | handler VA `0x55b640` / file `0x15b640`; same REA batch |
+
+`AuthResponse` 1001 and `CharacterInfo` 2001 stay OPEN in the named bar: the
+success-side pass-info strings and the post-inventory character word are not
+yet named. Their next reads are pinned in `docs/pins/opcode-census.md` §"Field
+shapes pinned in the opcode pass".
 
 ## 4f. Named scripted-gateway flow list (#899)
 

@@ -361,6 +361,44 @@ mod character_info_tests {
         assert_eq!(CharacterInfo::decode_frame(&frame), Ok(info));
     }
 
+    // Exe `FUN_0055a350` (file `0x15a350`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
+    // reads an `i32` result, then its helpers at files `0x140bf0`/`0x140c90`
+    // read one string and one byte, then eight `i32` words and one byte.
+    // Helper `0x140e40` reads the 17 equipment `i32` words (REA
+    // `ev_36fe317386a4aebec0b6109d6bd48e4503919c1751100db84c88e26b784b85e5`).
+    #[test]
+    fn character_info_pins_result_string_gender_and_stat_prefix() {
+        let mut body = minimal_body();
+        let gem_at = 4 + 3 + 1;
+        body[gem_at..gem_at + 4].copy_from_slice(&5i32.to_le_bytes());
+        body[gem_at + 4..gem_at + 8].copy_from_slice(&6i32.to_le_bytes());
+        body[gem_at + 8..gem_at + 12].copy_from_slice(&7i32.to_le_bytes());
+        let level_at = gem_at + 12;
+        body[level_at..level_at + 4].copy_from_slice(&10i32.to_le_bytes());
+        body[gem_at + 36] = 1;
+        let info = CharacterInfo::decode_body(&body).unwrap();
+        assert_eq!(info.nickname, "ab");
+        assert_eq!(info.gender, Gender::Male);
+        assert_eq!((info.gem, info.point, info.o2_cash), (5, 6, 7));
+        assert_eq!(info.level, 10);
+        assert!(info.is_administrator);
+    }
+
+    // Same handler and helpers (files `0x15a350`, `0x140bf0`,
+    // `0x140c90`, `0x140e40`): each cut lands exactly on a field edge,
+    // so the next read must fail rather than silently shift the fields.
+    #[test]
+    fn character_info_prefix_widths_reject_early_cuts() {
+        let body = minimal_body();
+        for cut in [4, 7, 8, 44, 45, 81] {
+            assert!(
+                CharacterInfo::decode_body(&body[..cut]).is_err(),
+                "a body cut at byte {cut} must not decode"
+            );
+        }
+    }
+
     #[test]
     fn rejects_negative_inventory_count() {
         let mut body = minimal_body();
