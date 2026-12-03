@@ -143,7 +143,9 @@ class ControlScreeningTest(unittest.TestCase):
         queued = [code for codes, _ in QUEUE for code in codes]
         self.assertEqual(RESIDUAL_SIZE, len(unported), "residual queue size differs from UNPORTED count")
         self.assertEqual(sorted(queued), unported, "queue must list each UNPORTED id exactly once")
-        self.assertTrue(QUEUE and all(size > 0 for _, size in QUEUE),
+        self.assertEqual(bool(QUEUE), bool(unported),
+                         "an empty queue is valid only when no row is UNPORTED")
+        self.assertTrue(all(size > 0 for _, size in QUEUE),
                         "queue must list positive family sizes")
         for codes, size in QUEUE:
             self.assertEqual(len(codes), size, f"queue group declares {size} ids but lists {len(codes)}")

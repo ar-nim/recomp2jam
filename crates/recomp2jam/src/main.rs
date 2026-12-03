@@ -1695,6 +1695,7 @@ fn stage_session_catalog(session: &mut session::OnlineSession) {
                 &catalog_labels(&bytes),
                 &catalog_params(&bytes),
             );
+            session.set_select_song_groups(&catalog_groups(&bytes));
             tracing::info!("song catalog staged");
         }
         Err(source) => {
@@ -1711,6 +1712,21 @@ fn catalog_labels(bytes: &[u8]) -> Vec<o2jam_file::OjnMidTagEntry> {
         Ok(labels) => labels,
         Err(source) => {
             tracing::debug!(%source, "song labels unparsable; label filter keeps no row");
+            Vec::new()
+        }
+    }
+}
+
+/// The catalog's table-1 group words: the exe files the group into
+/// each song record at `+0x148` (`FUN_00479f90`, file `0x79f90`), and
+/// the `NEW` arm copies only group-1 rows (`FUN_004515a0`, file
+/// `0x4515a0`). An unreadable middle region stages no group, so the
+/// button copies nothing rather than guessing.
+fn catalog_groups(bytes: &[u8]) -> Vec<o2jam_file::OjnMidGroupEntry> {
+    match o2jam_file::parse_ojn_list_groups(bytes) {
+        Ok(groups) => groups,
+        Err(source) => {
+            tracing::debug!(%source, "song groups unparsable; NEW copies no row");
             Vec::new()
         }
     }
@@ -1765,6 +1781,7 @@ fn stage_installed_song_catalog(game: &mut o2jam_shell::ScreenGame) {
         Ok(entries) => {
             game.set_song_catalog_with_labels(&entries, &catalog_labels(&bytes));
             game.stage_music_shop_prices(&catalog_params(&bytes));
+            game.set_select_song_groups(&catalog_groups(&bytes));
             tracing::info!("offline song catalog staged");
         }
         Err(source) => {

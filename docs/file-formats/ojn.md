@@ -325,24 +325,26 @@ table 4 → `+0x184/+0x188/+0x18c`, table 5 → `+0x190` (id echo) /
   zero — all 155 row-less songs and rows with `param_a == 0` such as
   song 887 (`(0, 3000)`) — skips it. The gated feature's meaning
   stays OPEN.
-- Proven write-only (loader stores, no song-stride read anywhere in
-  the binary): table 1 groups (1 = newer era 887..774 over 108 rows,
-  2 = older era 506..100 over 96 rows — observed split, purpose
-  unproven; stores at file offsets `0x7a390`/`0x7a3ed`/`0x7a44a`) and
-  all of table 4 (triple words → `+0x184/+0x188/+0x18c`; stores at file
-  offsets `0x7aa6d`/`0x7aacd`/`0x7ab2d`). A full-binary objdump survey
-  finds the six loader stores are the only `imul 0x1b4` song-stride
-  accesses to those six slots — same-displacement hits elsewhere use
-  `shl 4` (x16) strides on unrelated structs, and no plain song-pointer
-  read sits near song-vector setup — so both stay OPEN. Re-surveyed this
-  pass: song-stride accesses outside the loader touch only
+- Table 1 groups (1 = newer era 887..774 over 108 rows, 2 = older era
+  506..100 over 96 rows) are NOT write-only. The loader stores the
+  group at catalog `+0x148` (file `0x7a3ed`), and the `NEW` select
+  button's row-copy arm reads that word at file `0x4518d3`, comparing
+  it with `1` before copying the matching row into the playlist
+  (`FUN_004515a0`; `ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833`).
+  The earlier objdump survey missed the read because it looked for a
+  scaled `imul 0x1b4` address; the arm walks the catalog vector by an
+  `int*` step of `0x6d` words (0x1b4 bytes). The contradiction is
+  recorded, not silently replaced: `docs/select-chrome.md` §Row data
+  writers is the current oracle read.
+- Still write-only in this survey: table 4 (triple words →
+  `+0x184/+0x188/+0x18c`; stores at file offsets `0x7aa6d`/`0x7aacd`/
+  `0x7ab2d`). Same-displacement hits elsewhere are byte/word accesses
+  on smaller structs (e.g. `movb` at file `0x38e51`) — bases
+  unattributed, so no value is pinned. Re-surveyed this pass:
+  song-stride accesses outside the loader touch only
   `+0x134`/`+0x150` (table-3 `param_a` gate)/`+0x15c`/`+0x17c..0x180`/
-  `+0x194` (table-5 bucket); direct-displacement `0x144/0x148/0x14c`
-  hits (e.g. file `0x221f5`) sit in methods with no direct caller in the
-  image, and `0x184/0x188/0x18c` hits are byte/word accesses on smaller
-  structs (e.g. `movb` at file `0x38e51`) — all bases unattributed, so no
-  value is pinned. (Static
-  disassembly survey; REA dossier TBD.)
+  `+0x194` (table-5 bucket). (Static disassembly survey; REA dossier
+  TBD.)
 - OPEN (stored, never read back through the song base): table 2
   `param_b`, table 3 `param_b` + anchor.
 

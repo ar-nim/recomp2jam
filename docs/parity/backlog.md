@@ -22,7 +22,7 @@ before it lands (cited arm read by the integrator, guard run, one mutation run).
 | 2 | Paint ids, all scenes | 336 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs a mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Generate the per-scene split and work the `N` and `P` rows first | `docs/parity/coverage/*.md` |
 | 1 | Playing runtime ink, reason P | 111 | emblems (24): trace a caller/rect array for `FUN_004e08b0`; jam (24): find the Playing trigger for `FUN_004a29c0`; OHM (16): find the writer of `0x145000B5`; popups (8): xref the array at `file 0x4da8b1` stride `0x11c`; then the remainder by family | #1215 #1216 #1217 |
 | 2 | Paint ids, all scenes | 316 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs an input mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Per-scene split and the first `N` family are below; the `P` rows are row 1 | `docs/parity/coverage/*.md`, `docs/music-info-sheet.md` |
-| 3 | Interactive controls | 3 | music-select data writers: rank `+0x21c`, date bytes `+0x230..+0x232`, picked byte `+0x52` | #1207 |
+| 3 | Interactive controls | 0 | closed: music-select rank `+0x21c`, date `+0x230..+0x232` and picked record `+0x52` writers ported and red-proved; the live date source is OPEN (`docs/ojnlist-trailer.md`) | #1207 |
 | 4 | Wire ids without a codec | 0 | closed: 4024 `0x5602a0` and 4058 `0x560600` share a counted-u32-id body, u32 value and u8 member; tail after the member is opaque. All 82 have codecs. Still OPEN outside this row: catalog byte lookup (`FUN_0052dba0`, file `0x152dba0`) and the exe's per-seat value write | `docs/pins/opcode-census.md`, `docs/codec-body-widths.md` |
 | 5 | Scene parity exceptions | **0** | closed 2026-12-02: `myroom` 0.9889 -> 0.9907 from the naked kit the exe composes; `KNOWN_FAIL` removed, all four states pass the 0.99 bar | #1198 |
 | 4 | Wire ids without a codec | 0 | closed: six handler reads pinned, literal `COMMAND` codecs for 3006/3010/3014/4005, named decoder guards; remaining codec gaps 4024/4058 | `docs/pins/opcode-census.md`, `docs/codec-body-widths.md` |
@@ -94,7 +94,7 @@ arms. No player-visible `DIALOG_GIFTVIEW` frame is claimed until then.
 - 2026-12-03: the 15 `N` ids of `DIALOG_GIFTVIEW` now resolve from its
   `.bnd`; the static mount is a 5018 scene type-`0xc` message
   (`docs/gift-view-sheet.md`). The wire-to-sheet mount stays OPEN.
-
+- 2026-12-03: row 3 closed — `FUN_004441f0` (file `0x441f0`) writes rank and raw date into the `0x238` row, `FUN_00479f90` (file `0x79f90`) files the table-1 group into catalog `+0x148`, and `FUN_0043cda0`/`FUN_0043ce30`/`FUN_004515a0` consume them. Ports: `stage_result_rank`, `select_rows_newest`, `select_new_row_matches`; three mutated guards went red. The shipped trailer never stamps dates, so that source stays OPEN with a qualified nonzero-date frame as the next step.
 - 2026-12-03: row 5 closed — MyRoom's divergent region was the avatar portrait
   `0x15700012`, pixels `(101,153)-(143,270)`; the EXE always stages a figure
   there, so the shot now stacks the naked default kit. Structural 0.9889 →

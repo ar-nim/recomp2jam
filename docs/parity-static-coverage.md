@@ -57,7 +57,7 @@ Cross-scene notes (one sheet, not a state):
 
 Workflow: flip the verdict in the TSV, run `python3 scripts/gen-control-screening.py`, and commit BOTH files in the same commit. Never hand-edit the markdown: `python3 scripts/gen-control-screening.py --check` fails when the committed markdown differs from generated output, and `scripts/gate-check.sh --arm quick` runs that check. `scripts/tests/test_control_screening.py` checks that the screening covers every census target exactly once and that queue sizes equal the UNPORTED count.
 
-The current queue holds 3 music-select ids, blocked on data writers (rank `+0x21c`, date bytes `+0x230..+0x232`, picked byte `+0x52`) rather than on their control arms. That lore lives here, not in the generated file, so the queue stays derivable from the verdict source. An earlier census change moved 43 rows out of the screening; that history is in git, not in the generated counts.
+The screening queue is empty. The last 3 music-select ids were blocked on data writers (rank `+0x21c`, date bytes `+0x230..+0x232`, picked record word `+0x52`); their EXE reads, ports and red-proved guards now live in `docs/select-chrome.md` §Row data writers and `docs/parity/coverage/music-select.md`. The date bytes have no live source on the shipped `OJNList.dat` (`docs/ojnlist-trailer.md`), so that comparator is pinned at a staged-data seam while its source stays OPEN. That lore lives here, not in the generated file, so the queue stays derivable from the verdict source. An earlier census change moved 43 rows out of the screening; that history is in git, not in the generated counts.
 
 ## The denominator (measured, not estimated)
 

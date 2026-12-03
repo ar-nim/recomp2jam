@@ -187,7 +187,7 @@ code	verdict	evidence
 0x2701700D	PORTED	crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e
 0x2720001A	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0
 0x2720001B	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0
-0x27200035	UNPORTED	file 0x3e9b0 -> 0x454d40 arm: re-sorts the result rows by newest date
+0x27200035	PORTED	crates/o2jam-shell/src/screens/game/mod.rs click_select_chrome SortNewest -> side.rs select_rows_newest; exe file 0x454d40 comparator 0x3ce30
 0x27200036	DEAD	no arm in the full export; only a state write at file 0x446630
 0x2720003A	PORTED	file 0x3e9b0 -> 0x4337c0 arm: removes every picked row and rebuilds the playlist
 0x2720003B	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
@@ -196,7 +196,7 @@ code	verdict	evidence
 0x2720003E	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
 0x2720003F	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
 0x27200040	PORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
-0x27200041	UNPORTED	file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column
+0x27200041	PORTED	crates/o2jam-shell/src/screens/side.rs SelectSortKey::Rank -> select_row_fields rank; exe file 0x4e4d0 case 6 comparator 0x3cda0
 0x27200044	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
 0x27200045	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
 0x27200046	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
@@ -272,7 +272,7 @@ code	verdict	evidence
 0x2720B02C	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
 0x2720B02D	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
 0x2720B02E	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027
-0x2720B082	UNPORTED	file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set
+0x2720B082	PORTED	crates/o2jam-shell/src/screens/side.rs select_new_row_matches (catalog group +0x148); exe file 0x4515a0, dispatch 0x441560
 0x2720B083	PORTED	file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set
 0x2730004B	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_CHROME_FAMILY_NEEDLES search -> select_search_draft; exe file 0x43d4b0 stages the edit
 0x28300003	DEAD	password edit: no arm; EXE only creates/reads it at file 0x456af0
