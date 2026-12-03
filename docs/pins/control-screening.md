@@ -337,10 +337,6 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x1A019050 | IDC_BUTTON_MY_EX10 | myroom | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0 |
 | 0x1A019051 | IDC_BUTTON_MY_EX11 | myroom | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0 |
 | 0x1A019052 | IDC_BUTTON_MY_EX12 | myroom | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs MSHOP_OWNED_FIRST_CODE (0x1A019047); exe file 0x4c72a0 |
-| 0x2C200002 | IDC_BUTTON_GIFT_OK | myroom | UNHANDLED | UNPORTED | file 0x45a430 arm: closes the gift sheet or pages its gift box |
-| 0x2C200003 | IDC_BUTTON_GIFT_GOGIFTBOX | myroom | UNHANDLED | UNPORTED | file 0x45a430 arm: closes the gift sheet or pages its gift box |
-| 0x2C200004 | IDC_BUTTON_GIFT_LEFT | myroom | UNHANDLED | UNPORTED | file 0x45a430 arm: closes the gift sheet or pages its gift box |
-| 0x2C200005 | IDC_BUTTON_GIFT_RIGHT | myroom | UNHANDLED | UNPORTED | file 0x45a430 arm: closes the gift sheet or pages its gift box |
 | 0x25209008 | IDC_BUTTON_DOPTION_3KEY_1 | options | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0 |
 | 0x25209009 | IDC_BUTTON_DOPTION_3KEY_2 | options | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0 |
 | 0x2520900A | IDC_BUTTON_DOPTION_3KEY_3 | options | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0 |
@@ -355,15 +351,12 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x1D000000 | IDC_STATE_PAYMENT | payment | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
 | 0x1D200004 | IDC_BUTTON_SPAYMENT_EXIT | payment | UNKNOWN | ELSEWHERE | file 0x4f3d60 arm: PAYMENT EXIT closes the billing sheet |
 | 0x1E000000 | IDC_STATE_PAYMENT2 | payment | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
-| 0x1E200004 | IDC_BUTTON_SPAYMENT2_EXIT | payment | UNHANDLED | UNPORTED | file 0x4f5150 arm: sends the payment2 close message to the web window |
+
 | 0x1E20000C | IDC_BUTTON_SPAYMENT2_CASHCHARGE | payment | UNKNOWN | DEAD | full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal |
 | 0x1E20200A | IDC_BUTTON_SPAYMENT2_FREEPASS | payment | UNHANDLED | PORTED | crates/o2jam-shell/src/window.rs coupon_host_arm (state 13, selector 1); exe file 0x4f4ac0 |
 | 0x1E20200B | IDC_BUTTON_SPAYMENT2_COUPON | payment | UNHANDLED | PORTED | crates/o2jam-shell/src/window.rs coupon_host_arm (state 13, selector 1); exe file 0x4f4ac0 |
 | 0x83200003 | IDC_BUTTON_CHARGECASH_CLOSE | payment | UNKNOWN | ELSEWHERE | file 0x45e4b0 arm: CHARGECASH CLOSE closes the billing sheet |
 | 0x19000000 | IDC_STATE_PLANET | planet | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
-| 0x2D200002 | IDC_BUTTON_SKILLINFO_OK | playing | UNHANDLED | UNPORTED | file 0x45b280 arm: closes the skill-info sheet after playing its cue |
-| 0x23200002 | IDC_BUTTON_DQUESTION2_YES | question | UNHANDLED | UNPORTED | file 0x434bd0 arm: accepts or refuses the question dialog |
-| 0x23200003 | IDC_BUTTON_DQUESTION2_NO | question | UNHANDLED | UNPORTED | file 0x434bd0 arm: accepts or refuses the question dialog |
 | 0x17000000 | IDC_STATE_RESULT | result | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
 | 0x13000000 | IDC_STATE_ROOM | room | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
 | 0x1301201D | IDC_BUTTON_SROOM_EXBUTTON3 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
@@ -410,9 +403,9 @@ Counts per verdict:
 | DEAD | 122 |
 | RANGE | 143 |
 | ELSEWHERE | 19 |
-| UNPORTED | 65 |
-| PORTED | 63 |
-| **total** | **412** |
+| UNPORTED | 24 |
+| PORTED | 72 |
+| **total** | **380** |
 
 Per scene:
 
@@ -423,41 +416,64 @@ Per scene:
 | event | 0 | 0 | 1 | 0 | 0 | 1 |
 | item-shop | 15 | 38 | 3 | 0 | 2 | 58 |
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
-| messenger | 15 | 0 | 8 | 19 | 24 | 66 |
-| music-select | 2 | 60 | 1 | 17 | 20 | 100 |
+| messenger | 15 | 0 | 8 | 0 | 24 | 42 |
+| music-select | 2 | 60 | 1 | 3 | 34 | 100 |
 | music-shop | 4 | 8 | 0 | 5 | 3 | 20 |
-| myroom | 4 | 27 | 0 | 4 | 0 | 35 |
+| myroom | 4 | 27 | 0 | 0 | 0 | 31 |
 | options | 0 | 10 | 0 | 0 | 0 | 10 |
 | password | 1 | 0 | 0 | 0 | 0 | 1 |
-| payment | 3 | 0 | 2 | 1 | 2 | 8 |
+| payment | 3 | 0 | 2 | 0 | 2 | 7 |
 | planet | 1 | 0 | 0 | 0 | 0 | 1 |
-| playing | 0 | 0 | 0 | 1 | 0 | 1 |
-| question | 0 | 0 | 0 | 2 | 0 | 2 |
 | result | 1 | 0 | 0 | 0 | 0 | 1 |
 | room | 10 | 0 | 1 | 5 | 6 | 22 |
 | waiting | 5 | 0 | 0 | 6 | 2 | 13 |
 
 ## Residual queue
 
-Only `UNPORTED` rows, 32 ids in 9 scene groups. Messenger (#1206) and music-select (#1207) rows left this queue as their Guards landed.
+Only `UNPORTED` rows, 24 ids in 5 scene groups. Messenger (#1206), music-select (#1207) and the four small-dialog families (#1209) left this queue as their Guards landed.
 
 | order | family | ids | exe handler | suggested ticket | size |
 |---:|---|---|---|---|---:|
 | 1 | channel controls | `0x8C201011`, `0x8C201012`, `0x8C201013`, `0x8C201014`, `0x8C201015` | UNHANDLED; UNKNOWN | scene ticket for channel | 5 |
 | 2 | waiting controls | `0x16015024`, `0x16015025`, `0x16015027`, `0x16015028`, `0x16015029`, `0x1602102A` | UNHANDLED | scene ticket for waiting | 6 |
 | 3 | room controls | `0x13021016`, `0x2A200004`, `0x2A200005`, `0x2E200005`, `0x2E200006` | UNHANDLED | scene ticket for room | 5 |
-| 4 | myroom controls | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | UNHANDLED | scene ticket for myroom | 4 |
-| 5 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
-| 6 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
-| 7 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
-| 8 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
-| 9 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
+| 4 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
+| 5 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
 
 Families 14-17 (the 17 music-select rows) now have per-control
 verdicts, EXE descriptions and guards in
 `docs/parity/coverage/music-select.md` (#1207). Three rows stay OPEN there
 with a named next evidence step: `RANK`/`SORT_NEW` lack staged date fields,
 and `SERACH_NEW` lacks the picked-set source behind `DAT_00779530/+0x52`.
+
+### Small-dialog re-screen (#1209)
+
+The eight remaining rows (GiftView 4, Question2 2, Payment2 EXIT 1,
+SkillInfo OK 1) were re-read from 7.55 SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b` with
+REA batch evidence `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86`.
+They are now static ports under
+`crates/o2jam-shell/src/screens/sheet_controls/`. The generated census marks
+the eight ids `HANDLED`, so they leave the screened table like the #1206 and
+#1207 ports; this section is their live screening record:
+
+| id | control | exe arm | verdict | guard |
+|---|---|---|---|---|
+| `0x2C200002` | `IDC_BUTTON_GIFT_OK` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_ok_chrome_closes_with_event_100` |
+| `0x2C200003` | `IDC_BUTTON_GIFT_GOGIFTBOX` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_go_to_box_chrome_navigates_only_while_the_box_is_closed` |
+| `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_left_chrome_wraps_the_page_back_and_refreshes_the_plates` |
+| `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_right_chrome_advances_the_page_and_refreshes_the_plates` |
+| `0x23200002` | `IDC_BUTTON_DQUESTION2_YES` | `FUN_00434bd0` file `0x34bd0` | PORTED | `question2_yes_chrome_accepts_with_answer_one_then_closes` |
+| `0x23200003` | `IDC_BUTTON_DQUESTION2_NO` | `FUN_00434bd0` file `0x34bd0` | PORTED | `question2_no_chrome_refuses_with_answer_zero_then_closes` |
+| `0x1E200004` | `IDC_BUTTON_SPAYMENT2_EXIT` | `FUN_004f5150` file `0xf5150` | PORTED | `payment2_exit_chrome_sends_sync_free_pass_with_a_zero_payload` |
+| `0x2D200002` | `IDC_BUTTON_SKILLINFO_OK` | `FUN_0045b280` file `0x5b280` | PORTED | `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100` |
+
+One guard per control and per-control rows in `docs/parity/coverage/myroom.md`,
+`docs/parity/coverage/dialogs.md`, `docs/parity/coverage/payment.md` and
+`docs/parity/coverage/playing.md`. All four sheets are parked with no live
+mount frame (ADR-0012); a qualified mount plus a boot click leg is the next
+evidence step for each. The gift refresh's row-pointer payload and the
+Question2 `+0x10` word stay OPEN as documented in those coverage files.
 The screening verdicts above are kept as the screening-time record; the
 coverage ledger is the live status.
 
