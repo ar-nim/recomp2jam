@@ -12999,6 +12999,89 @@ mod game_tests {
         );
     }
 
+    /// Ticket #1216: the judged lane's hit ink is stamped on the
+    /// Playing clock and expires on that clock. Live chain:
+    /// `main.rs::run_play` -> `OnlineSession::paint` ->
+    /// `ScreenGame::paint` -> `ScreenGame::paint_playing` ->
+    /// `LivePlay::paint_hit_bursts` -> `paint_lane_flash`; the
+    /// stamp comes from `ScreenGame::lane_key` -> `LivePlay::strike_record`.
+    #[test]
+    fn judged_lane_effect_appears_then_expires_on_the_playing_clock() {
+        let mut game = ScreenGame::new();
+        game.load_chart(vec![(4, 1_000, 7)]);
+        walk_to_playing(&mut game);
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+
+        let paint = |game: &mut ScreenGame| {
+            let mut buf = vec![0u32; 800 * 600];
+            game.paint(&mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            });
+            buf
+        };
+        let geom = crate::playing::HighwayGeometry::centered(800, 600);
+        let burst = geom.burst_rect(4);
+        let probe = (burst.y + 1) as usize * 800 + (burst.x + 1) as usize;
+        let rest = paint(&mut game);
+
+        game.lane_key(4, true);
+        assert_eq!(
+            game.live_play().score().counts.iter().sum::<u32>(),
+            1,
+            "the press rated the chart note"
+        );
+        let hit = paint(&mut game);
+        assert_eq!(hit[probe], pack_xrgb(0xFF, 0xFF, 0xFF));
+        assert_ne!(hit[probe], rest[probe]);
+
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_400));
+        let expired = paint(&mut game);
+        assert_eq!(expired[probe], rest[probe]);
+    }
+
+    /// Ticket #1216 negative arm: a lane with no chart note and no
+    /// press never enters the effect painter, so its burst slice stays
+    /// exactly as it was before the neighbour was struck.
+    /// Evidence: `ev_cb6196161561a450741841bfb258643ebb307626bcf0990c48974278e2a8ba36`
+    /// (the lane-coded `KEYEFFECT1..7` binding), docs/playing-effect-paints-1216.md.
+    #[test]
+    fn empty_lane_paints_no_hit_effect_while_its_neighbour_flashes() {
+        let mut game = ScreenGame::new();
+        game.load_chart(vec![(1, 1_000, 7)]);
+        walk_to_playing(&mut game);
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+
+        let paint = |game: &mut ScreenGame| {
+            let mut buf = vec![0u32; 800 * 600];
+            game.paint(&mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            });
+            buf
+        };
+        let geom = crate::playing::HighwayGeometry::centered(800, 600);
+        let empty = geom.burst_rect(5);
+        let probe = (empty.y + 1) as usize * 800 + (empty.x + 1) as usize;
+        let rest = paint(&mut game);
+
+        game.lane_key(1, true);
+        let hit = paint(&mut game);
+        assert_ne!(
+            hit[(geom.burst_rect(1).y + 1) as usize * 800 + (geom.burst_rect(1).x + 1) as usize],
+            rest[(geom.burst_rect(1).y + 1) as usize * 800 + (geom.burst_rect(1).x + 1) as usize],
+            "the struck lane flashed"
+        );
+        assert_ne!(
+            hit[probe],
+            pack_xrgb(0xFF, 0xFF, 0xFF),
+            "no white hit column on the empty lane"
+        );
+        assert_eq!(hit[probe], rest[probe], "the empty lane stayed unlit");
+    }
+
     #[test]
     fn audio_position_totals_backend_samples_not_wall_time() {
         use o2jam_audio::{NullBackend, PcmSamples};
