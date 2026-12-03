@@ -52,34 +52,34 @@ Exe mount: No qualified 7.55 frame (`docs/dialog-frame-states.md`:26). A static 
 
 | id | block | exe mount | bind staged |
 |---|---|---|---|
-| `IDC_BACK_CHANGENICKNAME` | `DIALOG_CHANGENICKNAME` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_TEXT_CHANGENICKNAME` | `DIALOG_CHANGENICKNAME` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_BACK_CHANGETITLE` | `DIALOG_CHANGETITLE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_TEXT_CHANGETITLE` | `DIALOG_CHANGETITLE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_BACK_CONFERENCE` | `DIALOG_CONFERENCE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_CONFERENCE_WEB` | `DIALOG_CONFERENCE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_BACK_EMOTION` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_EMOTION_CONTENTS` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_EMOTION_PAGE01` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_EMOTION_PAGE10` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_EMOTION_TPAGE01` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_EMOTION_TPAGE10` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_BACK_EVENT` | `DIALOG_EVENT` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_IMAGE_EVENT_WEB` | `DIALOG_EVENT` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_BACK_DQUESTION2` | `DIALOG_QUESTION2` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_TEXT_DQUESTION2_MESSAGE` | `DIALOG_QUESTION2` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_BACK_SKILLINFO` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_IMAGE_SKILLINFO_SKILLIMAGE` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_COUNT` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_DESC1` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_DESC2` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_DESC3` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_DESC4` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_DESC5` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_ITEMNAME` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_TEXT_SKILLINFO_SKILLNAME` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | yes — `stage_skill_info_sheet_parked` |
-| `IDC_BACK_WHISPER` | `DIALOG_WHISPER` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
-| `IDC_TEXT_WHISPER` | `DIALOG_WHISPER` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no |
+| `IDC_BACK_CHANGENICKNAME` | `DIALOG_CHANGENICKNAME` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_CHANGENICKNAME` | `DIALOG_CHANGENICKNAME` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_BACK_CHANGETITLE` | `DIALOG_CHANGETITLE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_CHANGETITLE` | `DIALOG_CHANGETITLE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_BACK_CONFERENCE` | `DIALOG_CONFERENCE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_CONFERENCE_WEB` | `DIALOG_CONFERENCE` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_BACK_EMOTION` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_EMOTION_CONTENTS` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_EMOTION_PAGE01` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_EMOTION_PAGE10` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_EMOTION_TPAGE01` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_EMOTION_TPAGE10` | `DIALOG_EMOTION` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_BACK_EVENT` | `DIALOG_EVENT` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_EVENT_WEB` | `DIALOG_EVENT` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_BACK_DQUESTION2` | `DIALOG_QUESTION2` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_DQUESTION2_MESSAGE` | `DIALOG_QUESTION2` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_BACK_SKILLINFO` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_IMAGE_SKILLINFO_SKILLIMAGE` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_COUNT` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_DESC1` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_DESC2` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_DESC3` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_DESC4` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_DESC5` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_ITEMNAME` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_SKILLINFO_SKILLNAME` | `DIALOG_SKILLIINFO` | Static show/writer only: `FUN_0045b180` (file `0x5b180`), `FUN_0045b410` (file `0x5b410`), `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e` | no — the census stages none of this block (reason N) |
+| `IDC_BACK_WHISPER` | `DIALOG_WHISPER` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
+| `IDC_TEXT_WHISPER` | `DIALOG_WHISPER` | No qualified 7.55 frame (`docs/dialog-frame-states.md`:26) | no — the census stages none of this block (reason N) |
 
 ## Wrong reasons for the next lane
 

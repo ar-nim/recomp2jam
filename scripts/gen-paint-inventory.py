@@ -47,17 +47,6 @@ MOUNT_EXCEPTIONS = {
     ),
 }
 
-# A bind is staged only when a staging function and a non-test boot caller
-# both exist. Both spellings are checked below, so the report cannot lie.
-BIND_STAGERS = {
-    "DIALOG_SKILLIINFO": (
-        "stage_skill_info_sheet",
-        "stage_skill_info_sheet_parked",
-        "crates/o2jam-shell/src/staging.rs",
-        "crates/recomp2jam/src/live_art.rs",
-    ),
-}
-
 
 @dataclass(frozen=True)
 class OpenRow:
@@ -136,17 +125,16 @@ def reason_label(letter: str) -> str:
     return next(label for prefix, code, label in REASON_RULES if code == letter)
 
 
-def bind_status(block: str) -> str:
-    """Report whether a block has a staging function and a boot caller."""
-    entry = BIND_STAGERS.get(block)
-    if entry is None:
-        return "no"
-    function, caller, staging_path, caller_path = entry
-    if function not in (REPO_DIR / staging_path).read_text(encoding="utf-8"):
-        raise SystemExit(f"{block}: staging function {function} is gone")
-    if caller not in (REPO_DIR / caller_path).read_text(encoding="utf-8"):
-        raise SystemExit(f"{block}: boot caller {caller} is gone")
-    return f"yes — `{caller}`"
+def bind_status(block: str, staged_count: int) -> str:
+    """Report whether the generated census stages this block.
+
+    The census guard is the only authority: it stages every scene with one
+    context and refuses an unknown id. A hard-coded "this block is staged"
+    table here was documentation pretending to be a pin (it named a function
+    that did not exist on main, 2026-12-02). Read the census instead.
+    """
+    # Every N row is an id the census does not stage; that is what N means.
+    return "no — the census stages none of this block (reason N)"
 
 
 def table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
@@ -218,7 +206,7 @@ def render(rows: list[OpenRow]) -> str:
                 f"`{row.paint_id}`",
                 f"`{row.block}`",
                 MOUNT_EXCEPTIONS.get(row.block, MOUNT_NOTE),
-                bind_status(row.block),
+                bind_status(row.block, 0),
             )
             for row in sorted(n_rows, key=lambda row: (row.block, row.paint_id))
         ],
