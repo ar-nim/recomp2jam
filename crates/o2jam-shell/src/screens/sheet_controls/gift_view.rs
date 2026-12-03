@@ -1,8 +1,9 @@
 //! GiftView sheet dispatch, ported from `FUN_0045a430` in 7.55.
 //!
-//! OK closes the sheet. GO_TO_GIFTBOX navigates to the gift box only while
-//! that box is not already open. LEFT and RIGHT step the gift page and
-//! refresh its rows and pager digit plates. Batch evidence:
+//! OK closes the sheet and queues its control message. GO_TO_GIFTBOX
+//! navigates to the gift box only while that box is not already open.
+//! LEFT and RIGHT step the gift page and refresh its rows and pager plates.
+//! Batch evidence:
 //! `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86`.
 
 use super::{ControlMessage, SheetEvent};
@@ -17,7 +18,10 @@ pub const LEFT_CODE: u32 = 0x2c20_0004;
 pub const RIGHT_CODE: u32 = 0x2c20_0005;
 /// Close event posted through `FUN_00478c90`. File `0x5a430`.
 pub const CLOSE_EVENT: SheetEvent = SheetEvent::new(100, 0);
-/// Event both the navigate and row-refresh messages carry. File `0x5a430`,
+/// Control message the OK arm queues after the close event. File `0x5a430`,
+/// `FUN_0045a430`; the exe passes the pressed code and a zero payload.
+pub const OK_CLOSE_MESSAGE: ControlMessage = ControlMessage::new(PAGE_EVENT, OK_CODE, 0);
+/// Event the navigate, OK and row-refresh messages carry. File `0x5a430`,
 /// `FUN_0045a620`; `FUN_00478d50` packs it as `(0x12 << 0x10) | 0xc`.
 pub const PAGE_EVENT: SheetEvent = SheetEvent::new(0x12, 0xc);
 /// Byte stride of one gift record between `DAT_0076fc7c` and
@@ -60,6 +64,8 @@ pub enum GiftViewAction {
     Close {
         /// Close event posted to the parent.
         event: SheetEvent,
+        /// Control message queued after the close event.
+        message: ControlMessage,
     },
     /// Ask the host to open the gift box.
     OpenGiftBox {
@@ -83,7 +89,10 @@ pub enum GiftViewAction {
 #[must_use]
 pub fn action_for(code: u32, state: GiftPageState) -> Option<GiftViewAction> {
     match code {
-        OK_CODE => Some(GiftViewAction::Close { event: CLOSE_EVENT }),
+        OK_CODE => Some(GiftViewAction::Close {
+            event: CLOSE_EVENT,
+            message: OK_CLOSE_MESSAGE,
+        }),
         GO_TO_GIFT_BOX_CODE => Some(if state.gift_box_open {
             GiftViewAction::NoAction
         } else {
@@ -174,11 +183,12 @@ mod tests {
     // is static behaviour. File 0x5a430,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
-    fn gift_view_ok_chrome_closes_with_event_100() {
+    fn gift_view_ok_chrome_closes_and_queues_the_0x12_0xc_message() {
         assert_eq!(
             action_for(0x2c20_0002, GiftPageState::default()),
             Some(GiftViewAction::Close {
                 event: SheetEvent::new(100, 0),
+                message: ControlMessage::new(SheetEvent::new(0x12, 0xc), 0x2c20_0002, 0),
             })
         );
     }

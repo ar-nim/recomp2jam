@@ -8,7 +8,7 @@ Method: `docs/parity-method.md`.
 | behaviour | exe site | reads | status | evidence |
 |---|---|---|---|---|
 | Question2 YES chrome (`0x23200002`): `FUN_00434bd0` (file `0x34bd0`) plays cue 1, calls the sheet's virtual method with event `0xf`, the object word at `+0x10` and answer 1, then posts close event `(100, 0)`. Guard `question2_yes_chrome_accepts_with_answer_one_then_closes` | `file 0x34bd0` → `FUN_00434bd0` | cue 1, event `0xf`, vtable slot `+8`, answer 1, `FUN_00478c90` | `pinned` | `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86` |
-| Question2 NO chrome (`0x23200003`): same arm with answer 0; the notification and close event still fire. Guard `question2_no_chrome_refuses_with_answer_zero_then_closes` | `file 0x34bd0` → `FUN_00434bd0` | cue 1, event `0xf`, answer 0, `FUN_00478c90` | `pinned` | `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86` |
+| Question2 NO chrome (`0x23200003`): same arm with answer 0, but its own cue 2; the notification and close event still fire. Guard `question2_no_chrome_plays_cue_two_refuses_with_answer_zero_then_closes` | `file 0x34bd0` → `FUN_00434bd0` | cue 2, event `0xf`, answer 0, `FUN_00478c90` | `pinned` | `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86` |
 
 Live mount of `DIALOG_QUESTION2` stays OPEN (ADR-0012): no qualified 7.55 frame mounts this two-choice sheet, so both arms are seam guards. Next evidence step: pin a frame naming its host, then press YES and NO from boot. The meaning of the `+0x10` word stays OPEN; the seam supplies it because its runtime source is not pinned.
 

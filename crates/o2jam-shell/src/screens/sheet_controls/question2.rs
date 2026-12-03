@@ -1,8 +1,8 @@
 //! Question2 YES/NO dispatch, ported from `FUN_00434bd0` in 7.55.
 //!
-//! Both arms play cue 1, notify the parent through the sheet's virtual
-//! method with event `0xf` and the object word at `+0x10`, then post the
-//! sheet-close event. Batch evidence:
+//! YES plays cue 1 and NO plays cue 2; both notify the parent through the
+//! sheet's virtual method with event `0xf` and the object word at `+0x10`,
+//! then post the sheet-close event. Batch evidence:
 //! `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86`.
 
 use super::SheetEvent;
@@ -11,8 +11,10 @@ use super::SheetEvent;
 pub const YES_CODE: u32 = 0x2320_0002;
 /// `IDC_BUTTON_DQUESTION2_NO`. File `0x34bd0`, `FUN_00434bd0`.
 pub const NO_CODE: u32 = 0x2320_0003;
-/// Cue both arms play before notifying the parent. File `0x34bd0`.
-pub const ANSWER_CUE: u32 = 1;
+/// Cue YES plays before notifying the parent. File `0x34bd0`.
+pub const YES_CUE: u32 = 1;
+/// Cue NO plays before notifying the parent. File `0x34bd0`.
+pub const NO_CUE: u32 = 2;
 /// Parent event passed to the virtual method. File `0x34bd0`.
 pub const PARENT_EVENT: u32 = 0xf;
 /// Answer word for YES. File `0x34bd0`.
@@ -61,12 +63,12 @@ pub enum Question2Action {
 pub const fn action_for(code: u32, parent: u32) -> Option<Question2Action> {
     match code {
         YES_CODE => Some(Question2Action::Accept {
-            cue: ANSWER_CUE,
+            cue: YES_CUE,
             notification: notify_parent(parent, YES_ANSWER),
             event: CLOSE_EVENT,
         }),
         NO_CODE => Some(Question2Action::Refuse {
-            cue: ANSWER_CUE,
+            cue: NO_CUE,
             notification: notify_parent(parent, NO_ANSWER),
             event: CLOSE_EVENT,
         }),
@@ -109,11 +111,11 @@ mod tests {
     // only in the answer word. File 0x34bd0,
     // ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
-    fn question2_no_chrome_refuses_with_answer_zero_then_closes() {
+    fn question2_no_chrome_plays_cue_two_refuses_with_answer_zero_then_closes() {
         assert_eq!(
             action_for(0x2320_0003, 47),
             Some(Question2Action::Refuse {
-                cue: 1,
+                cue: 2,
                 notification: ParentNotification {
                     event: 0xf,
                     parent: 47,

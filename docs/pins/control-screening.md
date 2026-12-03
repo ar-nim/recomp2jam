@@ -459,12 +459,12 @@ the eight ids `HANDLED`, so they leave the screened table like the #1206 and
 
 | id | control | exe arm | verdict | guard |
 |---|---|---|---|---|
-| `0x2C200002` | `IDC_BUTTON_GIFT_OK` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_ok_chrome_closes_with_event_100` |
+| `0x2C200002` | `IDC_BUTTON_GIFT_OK` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_ok_chrome_closes_and_queues_the_0x12_0xc_message` |
 | `0x2C200003` | `IDC_BUTTON_GIFT_GOGIFTBOX` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_go_to_box_chrome_navigates_only_while_the_box_is_closed` |
 | `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_left_chrome_wraps_the_page_back_and_refreshes_the_plates` |
 | `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | `FUN_0045a430` file `0x5a430` | PORTED | `gift_view_right_chrome_advances_the_page_and_refreshes_the_plates` |
 | `0x23200002` | `IDC_BUTTON_DQUESTION2_YES` | `FUN_00434bd0` file `0x34bd0` | PORTED | `question2_yes_chrome_accepts_with_answer_one_then_closes` |
-| `0x23200003` | `IDC_BUTTON_DQUESTION2_NO` | `FUN_00434bd0` file `0x34bd0` | PORTED | `question2_no_chrome_refuses_with_answer_zero_then_closes` |
+| `0x23200003` | `IDC_BUTTON_DQUESTION2_NO` | `FUN_00434bd0` file `0x34bd0` | PORTED | `question2_no_chrome_plays_cue_two_refuses_with_answer_zero_then_closes` |
 | `0x1E200004` | `IDC_BUTTON_SPAYMENT2_EXIT` | `FUN_004f5150` file `0xf5150` | PORTED | `payment2_exit_chrome_sends_sync_free_pass_with_a_zero_payload` |
 | `0x2D200002` | `IDC_BUTTON_SKILLINFO_OK` | `FUN_0045b280` file `0x5b280` | PORTED | `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100` |
 
