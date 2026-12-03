@@ -131,11 +131,16 @@ def item_end(code: str, start: int) -> int:
     return len(code) if semicolon < 0 else semicolon + 1
 
 
+def is_test_attribute(attribute: str) -> bool:
+    """Count `test` only outside strings; `feature = "test-support"` is not it."""
+    unquoted = re.sub(r'"[^"]*"', "", attribute)
+    return bool(re.search(r"\btest\b", unquoted))
+
+
 def mask_test_items(code: str) -> str:
     output = list(code)
     for match in re.finditer(r"#\[([^\[\]]*)\]", code):
-        attribute = match.group(1)
-        if not re.search(r"\b(test|cfg_attr)\b", attribute) or "test" not in attribute:
+        if not is_test_attribute(match.group(1)):
             continue
         if output[match.start()] == " ":
             continue

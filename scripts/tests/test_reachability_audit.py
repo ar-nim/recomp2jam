@@ -28,7 +28,7 @@ class ReachabilityAuditTest(unittest.TestCase):
         result = self.run_audit("baseline-root")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("o2jam_shell::orphan::orphaned_sheet_arm", result.stdout)
-        self.assertIn("TOTAL ORPHANS: 1", result.stdout)
+        self.assertIn("TOTAL ORPHANS: 2", result.stdout)
         self.assertIn("NEW ORPHANS: 0", result.stdout)
 
     def test_new_orphan_fails_the_ratchet(self) -> None:
@@ -42,6 +42,10 @@ class ReachabilityAuditTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("RESOLVED: o2jam_shell::orphan::orphaned_sheet_arm", result.stdout)
         self.assertIn("TOTAL ORPHANS: 0", result.stdout)
+
+    def test_feature_name_containing_test_is_not_a_test_cfg(self) -> None:
+        result = self.run_audit("baseline-root")
+        self.assertIn("o2jam_shell::used::feature_gated_helper", result.stdout)
 
     def test_trait_impl_reexport_and_const_accessor_are_excluded(self) -> None:
         result = self.run_audit("baseline-root")
