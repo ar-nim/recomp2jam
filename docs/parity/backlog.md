@@ -26,8 +26,8 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 | # | surface | remaining | next action |
 |---:|---|---:|---|
-| 1 | Paint census truth: print mode vs strict guard | 1 defect | the generator's print mode counts `DIALOG_EMOTION` (6) and `DIALOG_SKILLIINFO` (10) as staged while the strict guard calls them unstaged. Make both use one stage context, regenerate, and let the guard and `--check` agree. This also settles whether those two sheets need work at all |
-| 2 | Paint ids by reason | 336 OPEN | split by reason and scene, then finish the largest non-Playing family: `GIFTVIEW` is done (15/16), remaining `N` sheets are small; the big block is `P` runtime ink outside Playing, which needs a per-scene runtime read |
+| 1 | Paint census truth | **0** | closed: print and strict share one stage context and the generator rebuilds the guard first; the 6/10 reading was a stale shared-target rlib (landed `73702155`) |
+| 2 | Paint ids by reason | 285 OPEN | generated inventory at `docs/parity/paint-inventory.md`: N 28 (GIFTVIEW 15/16, EMOTION 7/6, SKILLIINFO 11/10 now staged; the rest need a mount), P 106 and C 57 are Playing runtime ink, X 24 dead, R 19 runtime by design, Z 40 spriteless by design, B 27 block-self. Next: the remaining N sheets, then the C rows (unpinned runtime Playing ink) | `docs/parity/paint-inventory.md` |
 | 3 | Rig-dependent stories | 48 listed, 10 picked | `docs/parity/rig-rescope.md` holds 48 story lines (6 subsystems) with READ / GUARD / NET / NEXT; the 10 highest-value rows are dated below. No issue was closed or reopened |
 | 4 | Scenes not covered by a pinned pair | ? | list the states the client can show that have no exe frame in `scripts/check-scene-parity.py` `PAIRS`, then pin the frames that exist |
 | 5 | `STATE_CHANNEL` scene | 31 ids | spriteless block, reason Z; confirm once that the exe never gives it geometry (bare `BOUND` read on 2026-12-02) and close the row with that citation |
