@@ -17,7 +17,7 @@ use super::super::screen::Screen;
 use o2jam_file::OJN_LEVEL_COUNT;
 use o2jam_file::{
     AvatarItemRow, AvatarItemTable, Bnd, ChartMask, ControlBlock, ControlList, InstalledMusic,
-    OjnListEntry,
+    OjnListEntry, OjnMidGroupEntry,
 };
 use o2jam_net::play::MusicListAnswer;
 use o2jam_net::shop::{
@@ -3977,6 +3977,21 @@ pub struct SelectMusicSong {
     /// has no lane source staged, so the row stays eligible for any
     /// room key mode instead of claiming an exe lane value.
     pub lanes: u8,
+    /// Rank bytes the result grade chooser files for each difficulty
+    /// (exe rank table `0x779818`, six bytes per song: `u16` id plus
+    /// one rank byte per chart). The row writer reads the byte for the
+    /// row's slot and stores it as the `u16` at select row `+0x21c`
+    /// (`FUN_004441f0`, file `0x441f0`; `FUN_004c4dd0`, file `0xc4dd0`).
+    pub ranks: [u8; OJN_LEVEL_COUNT],
+    /// Six date bytes from the catalog record `+0x164..+0x169`, copied
+    /// to select row `+0x230..+0x235` by the same row builder. The
+    /// shipped `OJNList.dat` trailer never stamps them
+    /// (`docs/ojnlist-trailer.md`), so they stay zero until staged.
+    pub date: [u8; 6],
+    /// Group word of the `OJNList.dat` middle table 1 (catalog record
+    /// `+0x148`, printed as `record[0x52]` by Ghidra). The `NEW` arm
+    /// copies rows whose word is `1` (`FUN_004515a0`, file `0x4515a0`).
+    pub is_new: bool,
 }
 
 impl SelectMusicSong {
@@ -3998,6 +4013,80 @@ impl SelectMusicSong {
         } else {
             ChartMask::NONE
         };
+    }
+
+    /// File one result grade into the rank table seat for a song and
+    /// chart (`FUN_004c4dd0`, file `0xc4dd0`). `rank` is the grade plate
+    /// 1..=8; `0` names no rank and leaves the seat alone.
+    pub fn set_rank(&mut self, slot: usize, rank: u8) -> bool {
+        if rank == 0 {
+            return false;
+        }
+        match self.ranks.get_mut(slot) {
+            Some(seat) => {
+                *seat = rank;
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+/// The three select-row fields the exe's entry builder writes from a
+/// catalog record and the rank table (`FUN_004441f0`, file `0x441f0`;
+/// static export `ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectRowFields {
+    /// Row `+0x21c`: the rank byte widened to `u16`.
+    pub rank: u16,
+    /// Row `+0x230..+0x235`: six raw date bytes.
+    pub date: [u8; 6],
+    /// Catalog record `+0x148 == 1`: the `NEW` button's picked class.
+    pub picked: bool,
+}
+
+/// Write one row's rank, date and picked fields. Every reader of the
+/// three interactive residuals goes through this writer, so the
+/// offsets live in one place and the sort arms cannot drift apart.
+#[must_use]
+pub fn select_row_fields(song: &SelectMusicSong, slot: usize) -> SelectRowFields {
+    SelectRowFields {
+        rank: u16::from(song.ranks.get(slot).copied().unwrap_or(0)),
+        date: song.date,
+        picked: song.is_new,
+    }
+}
+
+/// Middle-table-1 group that the exe treats as the new-song class.
+pub const SELECT_NEW_GROUP: u32 = 1;
+
+/// Resolve one catalog song's group word (`FUN_00479f90`, file
+/// `0x79f90` reads table 1 at 16 bytes per entry and files the group
+/// into catalog record `+0x148`).
+#[must_use]
+pub fn select_song_is_new(song_id: u32, groups: &[OjnMidGroupEntry]) -> bool {
+    groups
+        .iter()
+        .any(|group| group.song_id == song_id && group.group == SELECT_NEW_GROUP)
+}
+
+/// Stage the parsed group words onto the staged catalog songs.
+pub fn stage_select_song_groups(songs: &mut [SelectMusicSong], groups: &[OjnMidGroupEntry]) {
+    for song in songs {
+        song.is_new = select_song_is_new(song.song_id, groups);
+    }
+}
+
+/// Stage six raw date bytes for one catalog song. The shipped 7.55
+/// file's date reader is dead (`docs/ojnlist-trailer.md`), so no boot
+/// path supplies them yet; the comparator is pinned at this seam.
+pub fn stage_select_song_date(songs: &mut [SelectMusicSong], song_id: u32, date: [u8; 6]) -> bool {
+    match songs.iter_mut().find(|song| song.song_id == song_id) {
+        Some(song) => {
+            song.date = date;
+            true
+        }
+        None => false,
     }
 }
 
@@ -4064,6 +4153,9 @@ pub fn select_music_songs_with_labels(
                 charts: ChartMask::NONE,
                 installed: false,
                 lanes: 0,
+                ranks: [0; OJN_LEVEL_COUNT],
+                date: [0; 6],
+                is_new: false,
             };
             song.set_installed(song_installed(entry.song_id, installed));
             song
@@ -4104,6 +4196,9 @@ pub(crate) fn staged_song(song_id: u32) -> SelectMusicSong {
         charts: o2jam_file::ChartMask::ALL,
         installed: true,
         lanes: 0,
+        ranks: [0; OJN_LEVEL_COUNT],
+        date: [0; 6],
+        is_new: false,
     }
 }
 
@@ -4563,7 +4658,6 @@ impl SelectSortKey {
         left: SelectMusicRow<'a>,
         right: SelectMusicRow<'a>,
     ) -> std::cmp::Ordering {
-        use std::cmp::Ordering;
         match self {
             Self::Label => left.song.label.cmp(&right.song.label),
             Self::Difficulty => left.slot.cmp(&right.slot).then(
@@ -4592,9 +4686,40 @@ impl SelectSortKey {
                 .cmp(&right.song.installed)
                 .then(left.song.title.cmp(&right.song.title))
                 .then(left.slot.cmp(&right.slot)),
-            Self::Rank => Ordering::Equal,
+            Self::Rank => select_row_fields(left.song, left.slot)
+                .rank
+                .cmp(&select_row_fields(right.song, right.slot).rank),
         }
     }
+}
+
+/// Map one raw date byte the way `FUN_0043ce00` (file `0x3ce00`) does:
+/// a zero byte reads as `0x1ff`, every other byte as itself.
+fn select_date_order(byte: u8) -> u16 {
+    if byte == 0 {
+        0x1ff
+    } else {
+        u16::from(byte)
+    }
+}
+
+/// Sort result rows by newest date, the `SORT_NEW 0x27200035` arm.
+/// The exe's `FUN_0043ce30` comparator (file `0x3ce30`) reads row bytes
+/// `+0x230`, `+0x232`, `+0x231`, then the row id, all descending.
+/// `FUN_00454d40` (file `0x454d40`) calls it once, with no direction
+/// toggle; equal rows keep their incoming order.
+#[must_use]
+pub fn select_rows_newest<'a>(mut rows: Vec<SelectMusicRow<'a>>) -> Vec<SelectMusicRow<'a>> {
+    rows.sort_by(|left, right| {
+        let left_date = select_row_fields(left.song, left.slot).date;
+        let right_date = select_row_fields(right.song, right.slot).date;
+        select_date_order(right_date[0])
+            .cmp(&select_date_order(left_date[0]))
+            .then_with(|| select_date_order(right_date[2]).cmp(&select_date_order(left_date[2])))
+            .then_with(|| select_date_order(right_date[1]).cmp(&select_date_order(left_date[1])))
+            .then_with(|| right.song.song_id.cmp(&left.song.song_id))
+    });
+    rows
 }
 
 /// Reorder result rows by one exe sort column. A repeated press reverses
@@ -4706,6 +4831,14 @@ pub const SELECT_SPECIAL_ARTIST: &str = "에픽하이";
 #[must_use]
 pub fn select_special_artist_matches(row: SelectMusicRow<'_>) -> bool {
     row.song.artist == SELECT_SPECIAL_ARTIST
+}
+
+/// `NEW 0x2720b082` row predicate: `FUN_004515a0` (file `0x4515a0`)
+/// copies a row only when the matching catalog record's picked word
+/// at `+0x148` is `1`, never from the row check flag at `+0x228`.
+#[must_use]
+pub fn select_new_row_matches(row: SelectMusicRow<'_>) -> bool {
+    select_row_fields(row.song, row.slot).picked
 }
 
 /// Direction of one pager or playlist-reorder press.

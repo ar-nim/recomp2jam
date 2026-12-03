@@ -969,6 +969,14 @@ impl OnlineSession {
         self.set_song_catalog_with_params(entries, labels, &[])
     }
 
+    /// Stage the `OJNList.dat` table-1 group words on the select rows:
+    /// catalog record `+0x148` (`FUN_00479f90`, file `0x79f90`) and the
+    /// `NEW` arm's picked class (`FUN_004515a0`, file `0x4515a0`).
+    pub fn set_select_song_groups(&mut self, groups: &[o2jam_file::OjnMidGroupEntry]) -> &mut Self {
+        self.game.set_select_song_groups(groups);
+        self
+    }
+
     /// Stage the catalog and its table-3 price words together: the
     /// live boot calls this once so the music-shop price cells read
     /// from parsed data, never from a guessed constant.

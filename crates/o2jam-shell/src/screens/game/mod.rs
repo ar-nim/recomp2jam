@@ -119,18 +119,19 @@ use super::side::{
     paint_side_scene_selected, paint_tutorial_scene, password_action_at, planet_action_at,
     select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
     select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
-    select_random_mask_after, select_row_column_text, select_row_hit, select_rows_sorted,
-    select_special_artist_matches, shop_action_at_on_board, shop_cart_face_controls_kept,
-    shop_cart_page_digit_kept, shop_category_index, shop_extmenu_kept, shop_panel_kept,
-    shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot,
-    song_installed, waiting_team_for_code, wallet_row_caption, CreateRoomAction, CreateRoomForm,
-    LankingSong, LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter,
-    MusicShopMessengerState, MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice,
-    MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand,
-    PlanetOptionTab, PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction,
-    SelectDialogTab, SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode,
-    SelectMusicPick, SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField,
-    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    select_new_row_matches, select_random_mask_after, select_row_column_text, select_row_hit,
+    select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
+    shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_category_index,
+    shop_extmenu_kept, shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept,
+    shop_tooltip_kept, side_scene_slot, song_installed, stage_select_song_groups,
+    waiting_team_for_code, wallet_row_caption, CreateRoomAction, CreateRoomForm, LankingSong,
+    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
+    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
+    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
+    PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab,
+    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
+    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey,
+    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
     INFORMATION_OK_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
@@ -156,8 +157,8 @@ use o2jam_audio::{
     song_position_ms, AudioBackend, BgmSelection, CueOutcome, PcmSamples, SceneBgm, SceneCue,
 };
 use o2jam_file::{
-    AvatarItemTable, ChartMask, InstalledMusic, OjnListEntry, OjnMidParamEntry, OjnMidTagEntry,
-    OJN_LEVEL_COUNT,
+    AvatarItemTable, ChartMask, InstalledMusic, OjnListEntry, OjnMidGroupEntry, OjnMidParamEntry,
+    OjnMidTagEntry, OJN_LEVEL_COUNT,
 };
 use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, PEER_SLOT_COUNT};
 use o2jam_net::gift::{ClaimGift, GiftMessage};
@@ -1340,6 +1341,10 @@ pub struct ScreenGame {
     /// (`DAT_007683b0`, file `0x4e4d0`; sort press file `0x43ff07`).
     select_sort_key: SelectSortKey,
     select_sort_applied: bool,
+    /// `SORT_NEW 0x27200035` reapplied the date comparator to the
+    /// live result vector (file `0x454d40`); it is a separate arm from
+    /// the seven sort columns, with no direction byte.
+    select_newest_applied: bool,
     select_sort_descending: [bool; SELECT_SORT_KEY_COUNT],
     /// Random-difficulty mask at `dialog+0x6d` (files `0x3e9b0`,
     /// `0x500d0`).
@@ -1894,6 +1899,7 @@ impl ScreenGame {
             select_search_index: None,
             select_sort_key: SelectSortKey::Label,
             select_sort_applied: false,
+            select_newest_applied: false,
             select_sort_descending: [false; SELECT_SORT_KEY_COUNT],
             select_random_mask: 0,
             select_checked: HashSet::new(),
@@ -6358,6 +6364,9 @@ impl ScreenGame {
                 });
             }
         }
+        if self.select_newest_applied {
+            return select_rows_newest(rows);
+        }
         if !self.select_sort_applied {
             return rows;
         }
@@ -6464,15 +6473,19 @@ impl ScreenGame {
                 self.select_sort_descending[index] = !self.select_sort_descending[index];
                 self.select_sort_key = key;
                 self.select_sort_applied = true;
+                self.select_newest_applied = false;
             }
             SelectChromeAction::Random(choice) => {
                 self.select_random_mask = select_random_mask_after(self.select_random_mask, choice);
             }
             SelectChromeAction::Bulk(action) => match action {
                 SelectBulkAction::SortNewest => {
-                    // The arm re-sorts by date bytes `+0x230..+0x232`
-                    // (file `0x454d40`); this client stages no date source,
-                    // so the row stays OPEN and the list is unchanged.
+                    // `FUN_00454d40` (file `0x454d40`) sorts the current
+                    // result vector by `FUN_0043ce30` (file `0x3ce30`),
+                    // with no direction flag: a second press keeps the
+                    // same newest-first order.
+                    self.select_newest_applied = true;
+                    self.select_sort_applied = false;
                 }
                 SelectBulkAction::RemoveAll => {
                     // `FUN_0044d500` (file `0x44d500`) clears the check
@@ -6506,7 +6519,7 @@ impl ScreenGame {
                     .select_rows()
                     .into_iter()
                     .filter(|row| match special {
-                        SelectSpecialSearch::New => self.select_checked.contains(&row.pick()),
+                        SelectSpecialSearch::New => select_new_row_matches(*row),
                         SelectSpecialSearch::Artist => select_special_artist_matches(*row),
                     })
                     .map(SelectMusicRow::pick)
@@ -7215,6 +7228,40 @@ impl ScreenGame {
         self
     }
 
+    /// Stage the middle-table-1 group words onto the select rows:
+    /// catalog record `+0x148` in the exe (`FUN_00479f90`, file
+    /// `0x79f90`), read by the `NEW` arm (`FUN_004515a0`, file
+    /// `0x4515a0`). Called from the live catalog boot after the songs
+    /// are staged; a missing table keeps every row unmarked.
+    pub fn set_select_song_groups(&mut self, groups: &[OjnMidGroupEntry]) -> &mut Self {
+        stage_select_song_groups(&mut self.catalog_songs, groups);
+        self
+    }
+
+    /// File the finished play's grade into that song's rank table seat
+    /// (`FUN_004c4dd0`, file `0xc4dd0`; rank row `+0x21c`). The result
+    /// entry hook in [`Self::paint_at`] calls this before the Result
+    /// scene mounts, so the next select dialog sorts the played chart
+    /// by its stored rank. A song with no grade or no staged pick keeps
+    /// its rank seat unchanged.
+    pub fn stage_result_rank(&mut self) -> &mut Self {
+        let Some(grade) = self.grade() else {
+            return self;
+        };
+        let Some(selection) = self.selected_music else {
+            return self;
+        };
+        let slot = usize::from(selection.difficulty);
+        if let Some(song) = self
+            .catalog_songs
+            .iter_mut()
+            .find(|song| song.song_id == u32::from(selection.music_id))
+        {
+            song.set_rank(slot, grade);
+        }
+        self
+    }
+
     /// Stage the install's local music availability: the `Music`
     /// folder scan packed into the seat shape
     /// (`docs/music-availability.md` §1, [`o2jam_file::installed_music`]).
@@ -7333,6 +7380,7 @@ impl ScreenGame {
         self.select_search_index = None;
         self.select_sort_key = SelectSortKey::Label;
         self.select_sort_applied = false;
+        self.select_newest_applied = false;
         self.select_sort_descending = [false; SELECT_SORT_KEY_COUNT];
         self.select_random_mask = 0;
         self.select_checked.clear();
@@ -10621,6 +10669,7 @@ impl ScreenGame {
             if self.room_team_play() {
                 self.outbox.pending_result_battle_entry = true;
             }
+            self.stage_result_rank();
             self.enter_screen(Screen::Result);
         }
         // Avatar breathing rides the paint clock: `now_ms` threads
@@ -19590,6 +19639,9 @@ mod game_tests {
             charts: ChartMask::ALL,
             installed: true,
             lanes,
+            ranks: [0; OJN_LEVEL_COUNT],
+            date: [0; 6],
+            is_new: false,
         }
     }
 
@@ -41534,12 +41586,30 @@ mod game_tests {
     }
 
     #[test]
-    fn sort_rank_button_selects_the_unstaged_rank_column() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x27200041 -> column 6, comparator FUN_0043ce30.
+    fn sort_rank_button_orders_staged_rows_by_rank() {
+        // Evidence: ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833;
+        // FUN_004441f0 file 0x441f0 writes row +0x21c from the rank table;
+        // FUN_0043cda0 file 0x3cda0 compares that word; dispatch file 0x3e9b0
+        // case 0x27200041 -> FUN_0044e4d0 file 0x4e4d0 case 6.
+        // Live chain: main.rs::run_play -> stage_session_catalog ->
+        // ScreenGame::set_song_catalog -> paint_at -> stage_result_rank ->
+        // ingest_snapshot -> click_waiting -> click_select_music ->
+        // click_select_chrome -> select_rows -> select_rows_sorted.
+        // Seam suffices for the rank seats: a finished chart's grade walk
+        // is owned by the playing tests; this guard stages the same seats
+        // directly and pins the sort reader.
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANK", 0x2720_0000 + 0x41);
+        for (song_id, rank) in [(200u32, 1u8), (201, 7), (202, 4)] {
+            let song = game
+                .catalog_songs
+                .iter_mut()
+                .find(|song| song.song_id == song_id)
+                .expect("fixture song");
+            assert!(song.set_rank(0, rank));
+        }
         click_select_control(&mut game);
         assert_eq!(game.select_sort_key(), SelectSortKey::Rank);
+        assert_eq!(game.select_rows()[0].song.song_id, 201);
     }
 
     #[test]
@@ -41614,24 +41684,66 @@ mod game_tests {
         assert_eq!(game.select_page(), 0);
     }
 
-    // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-    // file 0x454d40 sorts by row+0x230..+0x232; no catalog date is staged.
+    // Evidence: ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833;
+    // FUN_0043ce00 file 0x3ce00 maps zero bytes to 0x1ff; FUN_0043ce30 file
+    // 0x3ce30 then falls through to the row id when every date is zero.
     #[test]
-    fn sort_new_button_leaves_rows_unchanged_without_a_date_source() {
+    fn sort_new_button_orders_zero_dates_by_row_id() {
         let mut game =
             select_control_game("IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW", 0x2720_0000 + 0x35);
-        let before: Vec<_> = game
-            .select_rows()
-            .into_iter()
-            .map(|row| row.pick())
-            .collect();
         click_select_control(&mut game);
-        let after: Vec<_> = game
+        let ids: Vec<_> = game
             .select_rows()
             .into_iter()
-            .map(|row| row.pick())
+            .map(|row| row.song.song_id)
             .collect();
-        assert_eq!(after, before);
+        let want: Vec<_> = (200..=214u32)
+            .rev()
+            .flat_map(|song_id| [song_id; OJN_LEVEL_COUNT])
+            .collect();
+        assert_eq!(ids, want);
+    }
+
+    #[test]
+    fn sort_new_button_orders_rows_by_the_exe_date_bytes() {
+        // Evidence: ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833;
+        // FUN_004441f0 file 0x441f0 copies catalog +0x164 to row +0x230;
+        // FUN_0043ce30 file 0x3ce30 reads +0x230, +0x232, +0x231, then id
+        // descending; FUN_00454d40 file 0x454d40 applies it on the
+        // 0x27200035 arm of dispatch file 0x3e9b0 (no direction toggle).
+        // Live chain: main.rs::run_play -> stage_session_catalog ->
+        // ScreenGame::set_song_catalog -> ingest_snapshot -> click_waiting ->
+        // click_select_music -> click_select_chrome -> select_rows ->
+        // select_rows_newest.
+        // Seam suffices for the byte source: the shipped trailer's date
+        // writer is dead (docs/ojnlist-trailer.md), so no live source
+        // supplies these bytes; the comparator is the whole port.
+        use super::super::side::stage_select_song_date;
+        let mut game =
+            select_control_game("IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW", 0x2720_0000 + 0x35);
+        game.catalog_songs.truncate(3);
+        assert!(stage_select_song_date(
+            &mut game.catalog_songs,
+            200,
+            [0x09, 0x02, 0x05, 0, 0, 0]
+        ));
+        assert!(stage_select_song_date(
+            &mut game.catalog_songs,
+            201,
+            [0x09, 0x01, 0x07, 0, 0, 0]
+        ));
+        assert!(stage_select_song_date(
+            &mut game.catalog_songs,
+            202,
+            [0x0a, 0x00, 0x01, 0, 0, 0]
+        ));
+        click_select_control(&mut game);
+        let ids: Vec<_> = game
+            .select_rows()
+            .into_iter()
+            .map(|row| row.song.song_id)
+            .collect();
+        assert_eq!(ids, vec![202, 202, 202, 201, 201, 201, 200, 200, 200]);
     }
 
     #[test]
@@ -41711,24 +41823,30 @@ mod game_tests {
     }
 
     #[test]
-    fn new_special_button_copies_checked_rows_back_to_the_result_tab() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x441560 switches to 0x2760002f, then FUN_004515a0 (file 0x4515a0)
-        // copies picked rows into the playlist vector.
+    fn new_special_button_copies_group_one_rows_into_the_playlist() {
+        // Evidence: ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833;
+        // FUN_00479f90 file 0x79f90 writes catalog record +0x148 from
+        // middle table 1 group; FUN_004515a0 file 0x4515a0 copies rows
+        // whose word is 1; dispatch file 0x441560 switches to the
+        // result tab first.
+        // Live chain: main.rs::run_play -> stage_session_catalog ->
+        // catalog_groups -> OnlineSession::set_select_song_groups ->
+        // ScreenGame::set_select_song_groups -> ingest_snapshot ->
+        // click_waiting -> click_select_music -> click_select_chrome ->
+        // select_new_row_matches.
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_SERACH_NEW", 0x2720_b000 + 0x82);
-        let picks: Vec<_> = game
-            .select_rows()
-            .into_iter()
-            .map(|row| row.pick())
+        let groups: Vec<_> = (200..=214u32)
+            .map(|song_id| o2jam_file::OjnMidGroupEntry {
+                song_id,
+                group: if song_id % 2 == 0 { 1 } else { 2 },
+            })
             .collect();
-        game.select_checked.extend(picks.iter().copied().take(3));
+        game.set_select_song_groups(&groups);
         click_select_control(&mut game);
         assert_eq!(game.select_tab(), SelectDialogTab::Result);
-        assert_eq!(game.select_playlist_picks().len(), 3);
-        assert!(picks
-            .iter()
-            .take(3)
-            .all(|pick| game.select_playlist_picks().contains(pick)));
+        let picks = game.select_playlist_picks();
+        assert_eq!(picks.len(), 24, "eight group-1 songs, three charts each");
+        assert!(picks.iter().all(|pick| pick.song_id % 2 == 0));
     }
 
     #[test]

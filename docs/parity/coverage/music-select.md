@@ -47,8 +47,8 @@ next evidence step is named in that cell.
 | `0x2720003E` ARTIST orders artist then difficulty | file `0x3e9b0` case; `FUN_0043c930` orders `+0x10c` then `+0x210` | `song.artist`, row slot | `pinned` | `ev_4600c066…`; guard `sort_artist_button_selects_the_artist_column` |
 | `0x2720003F` DIFF_LEVEL orders level then difficulty | file `0x3e9b0` case; `FUN_0043cc20` orders `+0x212` then `+0x210` | `chart_level(slot)`, row slot | `pinned` | `ev_4600c066…`; guard `sort_diff_level_button_selects_the_chart_level_column` |
 | `0x27200040` ISDOWN orders download flag then title | file `0x3e9b0` case; `FUN_0043cd00` orders `+0x218` then title | `song.installed`, `song.title` | `pinned` | `ev_4600c066…`; guard `sort_isdown_button_selects_the_downloaded_column` |
-| `0x27200041` RANK orders rank then date fields | file `0x3e9b0` case; `FUN_0043ce30` orders `+0x21c`, `+0x230..+0x232`, id | no rank/date field in `SelectMusicSong` | `specced` | `ev_4600c066…`; guard `sort_rank_button_selects_the_rank_column` pins the column. OPEN reason: no source. Next step: pin the writer of `+0x21c` and `+0x230..+0x232`, stage it, then pin the comparator. |
-| `0x27200035` SORT_NEW rebuilds the result rows by newest date | file `0x3e9b0` case; `FUN_00454d40` file `0x454d40` sorts by row `+0x230..+0x232` | row date bytes (zero becomes `0x1ff`) | `specced` | `ev_4600c066…`; guard `sort_new_button_leaves_rows_unchanged_without_a_date_source` pins the no-op. OPEN reason: no catalog date. Next step: pin the byte writer, then port the comparator. |
+| `0x27200041` RANK orders the rank word | file `0x3e9b0` case 6; `FUN_004441f0` file `0x441f0` writes row `+0x21c`; `FUN_0043cda0` file `0x3cda0` compares it, direction `DAT_007683c8` | rank byte per song/difficulty from the result grade (`FUN_004c4dd0`, file `0xc4dd0`) | `pinned` | `ev_7080f79e…`; guard `sort_rank_button_orders_staged_rows_by_rank` (red: `select_row_fields` rank read zeroed). |
+| `0x27200035` SORT_NEW rebuilds the result rows by newest date | file `0x3e9b0` case; `FUN_004441f0` file `0x441f0` copies catalog `+0x164` to row `+0x230`; `FUN_00454d40` file `0x454d40` applies `FUN_0043ce30` (`+0x230`, `+0x232`, `+0x231`, id) | six date bytes; `FUN_0043ce00` maps zero to `0x1ff` | `pinned` | `ev_7080f79e…`; guards `sort_new_button_orders_rows_by_the_exe_date_bytes`, `sort_new_button_orders_zero_dates_by_row_id` (red: comparator's second and third byte order swapped). Live byte source OPEN: the shipped trailer is dead (`docs/ojnlist-trailer.md`); next step is a qualified frame with nonzero dates. |
 | `0x27201038` CHECKALL flips all check flags | file `0x3e9b0` case → `FUN_0044ac50` file `0x44ac50`; flips `dialog+0x1a4` and `row+0x228` | `+0x1a4`, `+0x228`, stride `0x238` | `pinned` | `ev_4600c066…`; guards `check_all_button_marks_every_result_row`, `check_all_button_clears_the_second_time` |
 | `0x2720003A` REMOVEALL clears checks and rebuilds the playlist | file `0x3e9b0` case → `FUN_0044d500` file `0x44d500`; resets page `+0x6b4` and row `+0x6b0` | `row+0x228`, `dialog+0x694`, `+0x6b4`, `+0x6b0` | `pinned` | `ev_4600c066…`; guard `remove_all_button_clears_checks_and_the_staged_playlist` |
 | `0x2720004E` RANDOM1_ALL sets or clears all four bits | file `0x3e9b0` case walks `0x2720104f..52`; `+0x6e` latch | `dialog+0x6d`, button state `+0x60` via `FUN_004f72e0` | `pinned` | `ev_4600c066…`; guards `random_all_button_sets_all_four_difficulty_bits`, `random_all_button_clears_all_four_bits_when_they_were_set` |
@@ -56,7 +56,7 @@ next evidence step is named in that cell.
 | `0x27201050` RANDOM1_INTERMEDIATE toggles mask bit `0x02` | file `0x3e9b0` case uses `pow(2,1)` then `FUN_004500d0` | `dialog+0x6d & 2` | `pinned` | `ev_4600c066…`; guard `random_intermediate_button_toggles_only_bit_one` |
 | `0x27201051` RANDOM1_HIGH toggles mask bit `0x04` | file `0x3e9b0` case uses `pow(2,2)` then `FUN_004500d0` | `dialog+0x6d & 4` | `pinned` | `ev_4600c066…`; guard `random_high_button_toggles_only_bit_two` |
 | `0x27201052` RANDOM1_HIGHEST toggles mask bit `0x08` | file `0x3e9b0` case uses `pow(2,3)` then `FUN_004500d0` | `dialog+0x6d & 8` | `pinned` | `ev_4600c066…`; guard `random_highest_button_toggles_only_bit_three` |
-| `0x2720B082` SERACH_NEW copies picked rows into the playlist | file `0x441560` switches to `0x2760002f`, then `FUN_004515a0` file `0x4515a0` walks `dialog+0x644` and copies rows whose picked record byte `+0x52` is 1 | `DAT_00779530..0x77952c`, `row+0x228`, stride `0x238` | `specced` | `ev_45e9eb55…`; guard `new_special_button_copies_checked_rows_back_to_the_result_tab` pins the staged-check model. OPEN reason: the picked-set writer is not pinned. Next step: pin `DAT_00779530/+0x52` and replace the staged check set. |
+| `0x2720B082` SERACH_NEW copies group-1 rows into the playlist | file `0x441560` switches to `0x2760002f`, then `FUN_004515a0` file `0x4515a0` walks `dialog+0x644` and copies rows whose catalog word `+0x148` is 1 | `DAT_0077952c` catalog vector, stride `0x1b4`; table-1 group from `FUN_00479f90` file `0x79f90` | `pinned` | `ev_7080f79e…`; guard `new_special_button_copies_group_one_rows_into_the_playlist` (red: `SELECT_NEW_GROUP` changed to 2). |
 | `0x2720B083` SERACH_SPECIAL1 copies rows with the pinned artist | file `0x4415ea` passes code minus `0x2720b083`, then `FUN_00451c80` file `0x451c80` compares `row+0x10c` with the CP949 string at VA `0x645a3c` | `row+0x10c`, VA `0x645a3c` | `pinned` | `ev_5ca0e876…`; guard `special1_button_copies_only_rows_with_the_exe_artist_name` |
 
 ## Shared notes
@@ -73,7 +73,11 @@ The special-button contradiction is recorded in `docs/select-chrome.md`
 §Contradiction. Both codes are live immediates in file `0x3e9b0`
 (evidence `ev_45e9eb55…`). The screening's "opens the new/special row
 set" summary does not match the arms: they switch to the result tab
-and append rows to the playlist.
+and append rows to the playlist. The `NEW` arm's predicate is the
+`OJNList.dat` table-1 group word at catalog `+0x148` (Ghidra
+`record[0x52]`), not the row check flag at `+0x228`; the earlier
+"no consumer" survey of that word is recorded as a contradiction in
+`docs/file-formats/ojn.md`.
 
 ## Live-path note
 

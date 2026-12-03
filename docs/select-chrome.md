@@ -263,7 +263,11 @@ oracle. The per-control verdicts and guards now live in
 
 The behavior guards for the wired families live beside the shell's
 song-dialog tests and name the live chain from boot staging to
-`ScreenGame::click_select_music` / `paint_select_music_art`:
+`ScreenGame::click_select_music` / `paint_select_music_art`. The three
+data-writer guards are `sort_rank_button_orders_staged_rows_by_rank`,
+`sort_new_button_orders_rows_by_the_exe_date_bytes` and
+`new_special_button_copies_group_one_rows_into_the_playlist`; each has
+a red-proof in `docs/parity/coverage/music-select.md`: 
 
 - `select_chrome_inventory_covers_every_bound_control` — the whole
   134-control inventory against the installed control list (skips
@@ -316,12 +320,50 @@ hover face and any distinct help-active frame remain OPEN: both
 shipped frames have identical pixels. This note pins geometry, not a
 qualified exe frame.
 
+## Row data writers (static read, 2026-12-03)
+
+Full export `ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833`
+(Ghidra 12.2, 11,103 functions; VA = file offset + `0x400000`). The
+three values the interactive residual waits on are written in two
+places; no decompiled code is reproduced here.
+
+- **Rank and date row fields** — `FUN_004441f0` (file `0x441f0`).
+  Its caller `FUN_00441ac0` (file `0x41ac0`) copies one `0x1b4`-byte
+  catalog record by value and passes the chosen difficulty slot; the
+  builder stamps a `0x238`-byte select row. It searches the global
+  rank table at `0x779818`/`0x77981c`, six bytes per song (`u16` song
+  id, then one rank byte per difficulty), and writes the matching
+  byte as a `u16` into row `+0x21c`. It also copies six bytes from the
+  catalog record `+0x164` (the year/month/day words stamped by the
+  trailer helper `FUN_0047b370`, file `0x7b370`) into row
+  `+0x230..+0x235`.
+- **Rank order** — `FUN_0043cda0` (file `0x3cda0`) compares the `u16`
+  at row `+0x21c`; `FUN_0044e4d0` (file `0x4e4d0`, case 6) uses it for
+  `RANK 0x27200041`, with the per-column direction byte at
+  `DAT_007683c8`. A second press reverses this column only.
+- **Newest order** — `FUN_0043ce00` (file `0x3ce00`) maps a date byte
+  of zero to `0x1ff`, keeping any nonzero byte as-is.
+  `FUN_0043ce30` (file `0x3ce30`) compares row `+0x230`, then `+0x232`,
+  then `+0x231`, then the row id, all descending; `FUN_00454d40`
+  (file `0x454d40`) applies that comparator to the result vector on
+  `SORT_NEW 0x27200035` (dispatch file `0x3e9b0`) with no direction
+  toggle.
+- **Picked record word** — `FUN_00479f90` (file `0x79f90`) reads the
+  `OJNList.dat` middle table 1 (16 bytes per entry: id, zero, group,
+  zero) and stores its group word into the catalog record `+0x148`,
+  stride `0x1b4`. Ghidra prints this dword as `record[0x52]` on an
+  `int *`, the `+0x52` in the backlog. `FUN_004515a0` (file `0x4515a0`)
+  matches a result row's id against that table and copies the row
+  only when the word is `1` — the `NEW 0x2720b082` arm is a group-1
+  copy, not the row check flag at `+0x228`. `FUN_0047d8b0` (file
+  `0x7d8b0`) files group 1 into the new-song list when the group is
+  below `2`.
+
 ## OPEN after this leg
 
 The 42-button chosung INDEX grid (#762) and the result/playlist tab
-state (#763) are wired. #1207 walks the sort, bulk, random-mask and
-special-button handlers statically; their rows and OPEN reasons are
-in `docs/parity/coverage/music-select.md`. The UP/DOWN reorder stays
-OPEN: this client still stages no result-tab playlist rows for it.
-The picked-list source behind the `NEW` button and the rank/date row
-fields stay OPEN with the next evidence steps named in that ledger.
+state (#763) are wired. The UP/DOWN reorder stays OPEN: this client
+still stages no result-tab playlist rows for it. The trailer date
+reader is dead on the shipped `OJNList.dat` (`docs/ojnlist-trailer.md`),
+so no live date bytes reach a row; the newest comparator is pinned at
+a staged-data seam and its live source stays OPEN.

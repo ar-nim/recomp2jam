@@ -75,17 +75,14 @@ pub const OJN_MID_FOOTER_LEN: usize = 40;
 /// (887..774, 108 rows), group 2 older ids (506..100, 96 rows). The
 /// loader files the three trailing words into song-record slots
 /// `+0x144/+0x148/+0x14c` (stride `0x1b4`; stores at file offsets
-/// `0x7a390`/`0x7a3ed`/`0x7a44a`). A full-binary objdump survey finds
-/// no song-stride (`imul 0x1b4`) read of these slots — the only indexed
-/// accesses are the three stores, and same-displacement hits elsewhere
-/// use other strides on unrelated structs — so the group word is
-/// write-only through the song vector and its meaning stays OPEN.
-/// Re-surveyed this pass: song-stride accesses outside the loader touch
-/// only `+0x134` / `+0x150` (table-3 `param_a` gate) / `+0x15c` /
-/// `+0x17c..0x180` / `+0x194` (table-5 bucket); direct-displacement
-/// `0x144/0x148/0x14c` hits (e.g. file `0x221f5`) sit in methods with
-/// no direct caller in the image, so their base is unattributed —
-/// no consumer site, OPEN stands.
+/// `0x7a390`/`0x7a3ed`/`0x7a44a`). An earlier objdump survey called the
+/// group word write-only; that claim is wrong and is kept as a
+/// recorded contradiction. `FUN_004515a0` (file `0x4515a0`, compare at
+/// file `0x4518d3`) walks the catalog vector by `0x6d` `int*` words
+/// (0x1b4 bytes) and copies a select row only when the group word at
+/// `+0x148` is `1` — the `NEW 0x2720b082` arm
+/// (`ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833`).
+/// The two reserved words still have no consuming read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OjnMidGroupEntry {
     /// Song id this entry belongs to.
@@ -609,6 +606,21 @@ pub fn parse_ojn_list_labels(bytes: &[u8]) -> Result<Vec<OjnMidTagEntry>, FileEr
     Ok(parse_ojn_middle(bytes)?.tags)
 }
 
+/// Parse the `OJNList.dat` middle table 1 (per-song group words).
+///
+/// The select dialog's `NEW` arm reads the group word the exe files
+/// into each catalog record at `+0x148` (VA `0x479f90`, file
+/// `0x79f90`). An unreadable middle region stages no group, so no
+/// row is marked new.
+///
+/// # Errors
+///
+/// `FileError::Truncated` when the file carries no middle region, plus
+/// every error [`parse_ojn_mid_region`] reports.
+pub fn parse_ojn_list_groups(bytes: &[u8]) -> Result<Vec<OjnMidGroupEntry>, FileError> {
+    Ok(parse_ojn_middle(bytes)?.groups)
+}
+
 /// Parse the `OJNList.dat` middle table 3 (per-song price params).
 ///
 /// The words are data-verified (`docs/file-formats/ojn.md` table 3);
@@ -1054,6 +1066,20 @@ mod tests {
         assert_eq!(params[0].param_a, 2000);
         assert_eq!(params[0].param_b, 5000);
         assert!(parse_ojn_list_params(&file[..OJN_MID_REGION_OFFSET + 4]).is_err());
+    }
+
+    #[test]
+    fn ojn_list_groups_split_the_whole_file_at_the_record_boundary() {
+        // The select dialog's new-row writer stages table 1 from a
+        // whole `OJNList.dat` buffer: the 168600-byte record prefix is
+        // skipped, and a cut inside the middle region stages no group.
+        let mut file = vec![0u8; OJN_MID_REGION_OFFSET];
+        file.extend_from_slice(&full_mid_region_blob());
+        let groups = parse_ojn_list_groups(&file).unwrap();
+        assert_eq!(groups.len(), OJN_MID_TABLE1_COUNT);
+        assert_eq!(groups[0].song_id, 887);
+        assert_eq!(groups[0].group, 1);
+        assert!(parse_ojn_list_groups(&file[..OJN_MID_REGION_OFFSET + 4]).is_err());
     }
 
     #[test]

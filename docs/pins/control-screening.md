@@ -194,7 +194,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2701700D | IDC_BUTTON_DSMUSIC_EXTEND10 | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_row_hit with SELECT_ROW_TOP/PITCH; exe file 0x3e9b0 range 0x27017003..0x0e |
 | 0x2720001A | IDC_BUTTON_DSMUSIC_MUISCSELECT | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0 |
 | 0x2720001B | IDC_BUTTON_DSMUSIC_RANDOMSELECT | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_MODE_BUTTONS); exe file 0x3e9b0 |
-| 0x27200035 | IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x454d40 arm: re-sorts the result rows by newest date |
+| 0x27200035 | IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs click_select_chrome SortNewest -> side.rs select_rows_newest; exe file 0x454d40 comparator 0x3ce30 |
 | 0x27200036 | IDC_BUTTON_DSMUSIC_POPULAR | music-select | UNKNOWN | DEAD | no arm in the full export; only a state write at file 0x446630 |
 | 0x2720003A | IDC_BUTTON_DSMUSIC_REMOVEALL | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4337c0 arm: removes every picked row and rebuilds the playlist |
 | 0x2720003B | IDC_BUTTON_DSMUSIC_COLOR | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
@@ -203,7 +203,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2720003E | IDC_BUTTON_DSMUSIC_ARTIST | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
 | 0x2720003F | IDC_BUTTON_DSMUSIC_DIFF_LEVEL | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
 | 0x27200040 | IDC_BUTTON_DSMUSIC_ISDOWN | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
-| 0x27200041 | IDC_BUTTON_DSMUSIC_RANK | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column |
+| 0x27200041 | IDC_BUTTON_DSMUSIC_RANK | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SelectSortKey::Rank -> select_row_fields rank; exe file 0x4e4d0 case 6 comparator 0x3cda0 |
 | 0x27200044 | IDC_BUTTON_DSMUSIC_UP | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
 | 0x27200045 | IDC_BUTTON_DSMUSIC_DOWN | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
 | 0x27200046 | IDC_BUTTON_DSMUSIC_LEFT | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0 |
@@ -279,7 +279,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2720B02C | IDC_BUTTON_DSMUSIC_STEP3_JAZZ_FUNK | music-select | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027 |
 | 0x2720B02D | IDC_BUTTON_DSMUSIC_STEP3_CLASSIC | music-select | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027 |
 | 0x2720B02E | IDC_BUTTON_DSMUSIC_STEP3_ETC | music-select | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs SELECT_GENRE_BUTTONS; exe file 0x3e9b0, code - 0x2720B027 |
-| 0x2720B082 | IDC_BUTTON_DSMUSIC_SERACH_NEW | music-select | UNHANDLED | UNPORTED | file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set |
+| 0x2720B082 | IDC_BUTTON_DSMUSIC_SERACH_NEW | music-select | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs select_new_row_matches (catalog group +0x148); exe file 0x4515a0, dispatch 0x441560 |
 | 0x2720B083 | IDC_BUTTON_DSMUSIC_SERACH_SPECIAL1 | music-select | UNHANDLED | PORTED | file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set |
 | 0x2730004B | IDC_EDIT_DSMUSIC_SEARCH | music-select | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/side.rs SELECT_CHROME_FAMILY_NEEDLES search -> select_search_draft; exe file 0x43d4b0 stages the edit |
 | 0x81200002 | IDC_BUTTON_MUSICINFO_CANCEL | music-select | UNKNOWN | ELSEWHERE | file 0x45d6b0 arm: MUSICINFO CANCEL closes the info sheet |
@@ -393,8 +393,8 @@ Counts per verdict:
 | DEAD | 122 |
 | RANGE | 143 |
 | ELSEWHERE | 19 |
-| UNPORTED | 3 |
-| PORTED | 82 |
+| UNPORTED | 0 |
+| PORTED | 85 |
 | **total** | **369** |
 
 Per scene:
@@ -407,7 +407,7 @@ Per scene:
 | item-shop | 15 | 38 | 3 | 0 | 2 | 58 |
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
 | messenger | 15 | 0 | 8 | 0 | 19 | 42 |
-| music-select | 2 | 60 | 1 | 3 | 34 | 100 |
+| music-select | 2 | 60 | 1 | 0 | 37 | 100 |
 | music-shop | 4 | 8 | 0 | 0 | 8 | 20 |
 | myroom | 4 | 27 | 0 | 0 | 0 | 31 |
 | options | 0 | 10 | 0 | 0 | 0 | 10 |
@@ -420,11 +420,10 @@ Per scene:
 
 ## Residual queue
 
-Only `UNPORTED` rows: 3 ids, grouped by census scene. Each row names the exe arm to port and pin with a Guard (`docs/live-path-reachability.md`); the census status alone is not a verdict.
+Only `UNPORTED` rows: 0 ids, grouped by census scene. Each row names the exe arm to port and pin with a Guard (`docs/live-path-reachability.md`); the census status alone is not a verdict.
 
 | order | scene | ids | exe handler | suggested ticket | size |
 |---:|---|---|---|---|---:|
-| 1 | music-select | `0x27200035`, `0x27200041`, `0x2720B082` | file 0x3e9b0 -> 0x454d40 arm: re-sorts the result rows by newest date; file 0x3e9b0 -> 0x44e4d0 arm: sorts staged result/playlist rows by the chosen column; file 0x3e9b0 -> 0x4515a0/0x451c80 arm: clears search state and opens the new/special row set | port arm + Guard | 3 |
 
 ### DEAD means no player-reachable input, not "the control is absent"
 
