@@ -25,7 +25,7 @@ has one row.
 | Avi | `Screen::Avi` | — | `~/scratch/avi-completion/win1/exe/artifacts/screenshots/avi-splash.png` (qualified; `docs/captures/journey-audit/287-avi.md`) | `avi.png` (400x300; no native) | not in `FRAME_VERDICTS` | No 800x600 native companion; splash frame is a cited pack artifact, not a `states/` pair | R-AVI |
 | Channel | `Screen::Channel` | `channel` | `~/scratch/paired-shots-v3/states/channel/exe.png` | `channel-native.png` | USABLE | Pair; 0.9913 | — |
 | Room | `Screen::Room` | — | `~/scratch/paired-shots-v3/states/room/exe.png` | `room.png` (400x300; no native) | USABLE | No native companion; `room.png` is a downscaled preview | R-ROOM |
-| Waiting | `Screen::Waiting` | — | `~/scratch/paired-shots-v3/states/waiting-master/exe.png`, `waiting-guest/exe.png`, `music-select/exe.png` | `waiting.png`, `waiting-guest.png` (previews); `musicselect-native.png` | USABLE | `music-select` has a native companion but measures 0.4148, below the bar; the others have no native shot | R-WAIT |
+| Waiting | `Screen::Waiting` | — | `~/scratch/paired-shots-v3/states/waiting-master/exe.png`, `waiting-guest/exe.png`, `music-select/exe.png` | `waiting.png`, `waiting-guest.png` (previews); `musicselect-native.png` | USABLE | `music-select` has a native companion but measures 0.4089 at this base (0.4148 at `680e1145`), 0.9520 after the cache-only fix below; both below the bar; the others have no native shot | R-WAIT |
 | Loading | `Screen::Loading` | — | `~/scratch/paired-shots/states/loading-gate/exe.png`; `~/scratch/p347-ab/pack/frames/ref/loading.png` (`docs/captures/journey-audit/292-loading.md`) | `loading.png` (400x300; no native) | not in `FRAME_VERDICTS` | No native companion; cited Loading frame is a different scenario from the walked shot | R-LOAD |
 | Playing | `Screen::Playing` | — | No frame under `~/scratch/paired-shots*/states`; `~/scratch/p378/guest-playing-1/guest/artifacts/screenshots/guest-playing-entry.png` (`docs/captures/journey-audit/293-playing.md`) | `playing-native.png` | not in `FRAME_VERDICTS` | Only a 3KEY guest pack exists; it measures 0.4928 against our 7KEY shot, and the exe 7KEY highway remained unpainted (#326) | R-PLAY |
 | Result | `Screen::Result` | — | No frame (`docs/captures/journey-audit/294-result.md`: no provenance-backed exe Result frame; the 4x3 photo is not a frame) | `result-native.png` | — | No exe frame; no gate row | R-RESULT |
@@ -51,7 +51,7 @@ stay in `FRAME_VERDICTS` so a mislabelled or unusable frame can never enter
 | `create-room` | `create-room/exe.png` | `room.png` (preview only) | USABLE |
 | `waiting-master` | `waiting-master/exe.png` | `waiting.png` (preview only) | USABLE |
 | `waiting-guest` | `waiting-guest/exe.png` | `waiting-guest.png` (preview only) | USABLE |
-| `music-select` | `music-select/exe.png` | `musicselect-native.png` (0.4148) | USABLE |
+| `music-select` | `music-select/exe.png` | `musicselect-native.png` (0.4089 at this base; 0.9520 after the cache-only fix) | USABLE |
 | `itemshop-entry` | `itemshop-entry/exe.png` | `shop-native.png` (0.7804) | USABLE |
 | `itemshop-cart` | `itemshop-cart/exe.png` | `shop-native.png` (0.5939) | USABLE |
 | `options-key` | `options-key/exe.png` | `options.png` (preview only) | USABLE |
@@ -70,13 +70,15 @@ companion was measured with the checker's own structural SSIM:
 | `itemshop-entry` | `shop-native.png` | 0.7804 | FAIL |
 | `itemshop-cart` | `shop-native.png` | 0.5939 | FAIL |
 | `tutorial` | `tutorial-native.png` | 0.9875 | FAIL |
-| `music-select` | `musicselect-native.png` | 0.4148 | FAIL |
+| `music-select` | `musicselect-native.png` | 0.4089 (0.4148 at `680e1145`); 0.9520 after the cache-only fix | FAIL |
 | `lanking` | `lanking-native.png` | 0.4045 | FAIL (MISLABELLED) |
 | `payment` | `payment-native.png` | 0.9195 | FAIL (UNUSABLE) |
 | `planet` | `planet-native.png` | 0.9976 | PASS (already paired) |
 | `channel` | `channel-native.png` | 0.9913 | PASS (already paired) |
 | `musicshop` | `musicshop-native.png` | 0.9906 | PASS (already paired) |
 | `myroom` | `myroom-native.png` | 0.9907 | PASS (already paired) |
+
+The music-select gap was mostly scenario: its exe frame is a Waiting room with no dialog, while our shot opened `DAILOG_SELECTMUSIC`. `docs/parity/musicselect-native-scene.md` reads the regions and its exe paint sites; caching the dialog instead of opening it moved structural SSIM 0.4089 → 0.9520. The remaining header/seat/right-panel/card differences are wire-state scenarios without a pinned exe dialog frame, so no pair row was added.
 
 The rig states that did reach the bar (`tutorial` in v5; `itemshop-entry`
 and `waiting-master` in v6) came from rig legs, which write

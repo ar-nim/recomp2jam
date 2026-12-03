@@ -1032,8 +1032,13 @@ fn stage_music_shop_walk_cart(game: &mut ScreenGame) {
         }
     }
 }
-/// (`DAILOG_SELECTMUSIC` over Waiting) over the waiting seats;
-/// empty art paints nothing.
+/// (`DAILOG_SELECTMUSIC` over Waiting) in the cache the MUSELECT
+/// press reopens; the waiting scene itself stays unpainted by the
+/// dialog. The exe posts the dialog scene only from its MUSELECT
+/// control (`FUN_004b2540`, file `0xb2622`, ev
+/// `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`):
+/// a quiesced Waiting frame has the seats, not the search table.
+/// Empty art paints nothing.
 fn stage_select_music_art(game: &mut ScreenGame) {
     let Some(archive) = read_install_archives(&install_root()).interface else {
         return;
@@ -1044,7 +1049,7 @@ fn stage_select_music_art(game: &mut ScreenGame) {
     if art.figures.is_empty() {
         return;
     }
-    game.load_select_music_scene(art.placements, art.figures);
+    game.cache_select_music_scene(art.placements, art.figures);
 }
 
 /// Catalog title/artist for the host pick (staged `OJNList.dat`
@@ -4547,6 +4552,45 @@ mod tests {
     }
 
     #[test]
+    fn musicselect_native_shot_inks_waiting_seats_where_the_dialog_was() {
+        // Live path: `recomp2jam shots` -> `capture_all` ->
+        // `stage_select_music_scene` -> `stage_select_music_art` (cache only)
+        // -> `shoot_checked_native` -> `ScreenGame::paint_at` ->
+        // `paint_waiting`. The exe posts the dialog scene only from
+        // MUSELECT (`FUN_004b2540`, file `0xb2622`, ev
+        // `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`),
+        // so the quiesced frame keeps seat art in the dialog's band.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP musicselect_native_shot_inks_waiting_seats_where_the_dialog_was: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
+        let shots = shared_shots().unwrap();
+        let shot = shots
+            .iter()
+            .find(|shot| shot.name == "musicselect-native")
+            .unwrap_or_else(|| panic!("missing shot musicselect-native"));
+        let ink = |x: usize, y: usize| {
+            let at = (y * shot.w + x) * 3;
+            [shot.rgb[at], shot.rgb[at + 1], shot.rgb[at + 2]]
+        };
+        let near = |got: [u8; 3], want: [u8; 3]| {
+            got.iter()
+                .zip(want)
+                .all(|(got, want)| i16::from(*got).abs_diff(i16::from(want)) <= 6)
+        };
+        assert!(
+            near(ink(420, 220), [0, 49, 123]),
+            "seat 2 panel must ink where the search table was: {:?}",
+            ink(420, 220)
+        );
+        assert!(
+            near(ink(600, 120), [16, 121, 222]),
+            "seat 3 panel must ink where the filter column was: {:?}",
+            ink(600, 120)
+        );
+    }
+
+    #[test]
     fn musicselect_fallback_catalog_lists_four_synthetic_songs() {
         // No game data read: the fallback blobs parse to one row per
         // difficulty slot (four songs, three slots each).
@@ -4587,6 +4631,11 @@ mod tests {
         let mut game = seeded_game();
         walk_to_waiting(&mut game);
         stage_select_music_scene(&mut game);
+        // These dialog-body guards need the MUSELECT-open state; the
+        // shot itself keeps the dialog cached (see
+        // `stage_select_music_art`). Reopen explicitly so the seam
+        // still tests dialog paint.
+        game.load_select_music_scene(art.placements.clone(), art.figures.clone());
         assert_eq!(game.screen(), Screen::Waiting);
         (art, paint_native_frame(&mut game, 0))
     }
@@ -4601,6 +4650,9 @@ mod tests {
         let mut game = seeded_game();
         walk_to_waiting(&mut game);
         stage_select_music_scene(&mut game);
+        // Reopen the cached dialog for this row-body seam, as MUSELECT
+        // does; the shot itself keeps the waiting scene inked.
+        game.load_select_music_scene(art.placements.clone(), art.figures.clone());
         let owned_ids: Vec<u16> = game
             .select_songs()
             .iter()
