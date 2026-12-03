@@ -88,8 +88,21 @@ arms. No player-visible `DIALOG_GIFTVIEW` frame is claimed until then.
   `--to`, a wrong test path). `scripts/t.sh` refuses a path that runs nothing.
 - Generated docs are never hand-edited: `docs/pins/control-screening.md`,
   `docs/parity/coverage/*.md`. Change the source (TSV or staging) and regenerate.
+- The generator's print pass and the strict guard share one rebuilt
+  guard binary and one `census_stage_context()`. A stale shared-target
+  artefact must not write a ledger the strict pass rejects.
 
 ## Log
+
+- 2026-12-04: the paint-census disagreement was a stale rlib in the
+  shared cargo target dir, not a second census context. A print run made
+  with another lane's emotion/skill-info staging compiled reported 7/6
+  and 11/10; this base's strict guard saw no stage call and rejected
+  `IDC_BACK_EMOTION`. `DIALOG_TABLE` has no row for either block and no
+  parked stage target stages them, so 7/0 and 11/0 are the truth here.
+  The generator now rebuilds from this checkout; print and strict use
+  `census_stage_context()`. The other lane's bind staging and both
+  `N-MOUNT` inputs stay OPEN until they land with non-test callers.
 
 - 2026-12-03: the 15 `N` ids of `DIALOG_GIFTVIEW` now resolve from its
   `.bnd`; the static mount is a 5018 scene type-`0xc` message
