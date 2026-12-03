@@ -188,3 +188,15 @@ helper with the guard's full test path. `scripts/tests/test_mutate_helper.py`
 pins the five outcomes (red, ambiguous `--from`, missing test, green guard,
 dirty tree) against a synthetic crate, so changing these contracts breaks a
 fast script test instead of the next lane's guard.
+
+## Measure a scene with the repo's metric, never with raw `compare`
+
+`compare -metric SSIM` on the two PNGs is the wrong instrument. The scene gate
+(`scripts/check-scene-parity.py::structural`) converts to grayscale and blurs
+both images with a 2-px Gaussian before SSIM, because the owner ruled that glyph
+raster is presentation, not behaviour. On 2026-12-02 the same pair read 0.0416
+with `compare` and 0.9520 with the gate's function; I nearly rejected a correct
+lane over the difference. Load the gate's function and use it.
+
+Also: never run `compare -subimage-search` on two 800x600 frames. It is a
+search, not a diff, and it does not finish.
