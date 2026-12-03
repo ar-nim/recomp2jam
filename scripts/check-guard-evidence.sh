@@ -24,13 +24,16 @@
 #   `guard_name` — tier 0 seam: pure parser math
 #
 # The gate fails a state whose guards are all Tier 0, a `seam:` reason that
-# conflicts with a live caller named in the guard's source, and any guard
-# whose tier cannot be determined. With --diff, a NEW/changed guard must
+# conflicts with a live caller named in the guard's source, any guard
+# whose tier cannot be determined, and a Tier 2/3 live chain whose
+# backticked tokens name no symbol under the scan root. A `path::token`
+# resolves by its last segment when the full path is not a literal symbol;
+# that loose match is reported. With --diff, a NEW/changed guard must
 # declare its tier. Current tree guards are grandfathered: without a close
 # comment the check never revisits them.
 #
 # Limits: this is a fast textual spot check, not a call graph or a runtime.
-# It reads tier words, live-entry tokens, and the comment block above each
+# It reads tier words, symbol declarations, and the comment block above each
 # test fn; it cannot prove a chain, and it reports an ambiguity instead of
 # guessing when the declaration is absent. It does not replace the live
 # confirmation leg in docs/live-path-reachability.md. OPEN debt stays in
@@ -453,6 +456,77 @@ if [ "${#guard_names[@]}" -gt 0 ]; then
     done
 fi
 
+source_symbols() {
+    awk '
+        {
+            line = $0
+            sub(/\/\/.*/, "", line)
+            while (match(line, /(^|[^[:alnum:]_])(fn|const|static|mod|struct|enum|trait|type)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
+                matched = substr(line, RSTART, RLENGTH)
+                name = matched
+                sub(/^[^[:alnum:]_]*/, "", name)
+                sub(/^[^[:space:]]+[[:space:]]+/, "", name)
+                if (name != "fn") print name
+                line = substr(line, RSTART + length(matched) - length(name))
+            }
+        }
+    ' "${source_files[@]}" | sort -u
+}
+
+declare -A source_symbol_names=()
+while IFS= read -r symbol; do
+    source_symbol_names["$symbol"]=1
+done < <(source_symbols)
+
+chain_token_symbol() {
+    local token="$1"
+    token="${token%%(*}"
+    token="${token%%<*}"
+    token="${token%::}"
+    printf '%s' "$token"
+}
+
+chain_tokens_after_live_marker() {
+    local annotation="$1" lower marker rest offset backtick='`'
+    lower="${annotation,,}"
+    case "$lower" in
+        *"live caller chain"*) marker="live caller chain" ;;
+        *"live chain"*) marker="live chain" ;;
+        *) return 0 ;;
+    esac
+    rest="${lower#*"$marker"}"
+    offset=$(( ${#annotation} - ${#rest} ))
+    printf '%s\n' "${annotation:offset}" |
+        grep -oE "${backtick}[^${backtick}]*${backtick}" || true
+}
+
+check_live_chain_symbols() {
+    local guard="$1" annotation="$2" token symbol last_segment
+    local initial_failures="$close_failures"
+    local tokens=()
+
+    mapfile -t tokens < <(chain_tokens_after_live_marker "$annotation")
+    for token in "${tokens[@]}"; do
+        token="${token:1:${#token}-2}"
+        symbol="$(chain_token_symbol "$token")"
+        if [ -n "${source_symbol_names[$symbol]:-}" ]; then
+            continue
+        fi
+        if [[ "$symbol" == *"::"* ]]; then
+            last_segment="${symbol##*::}"
+            if [ -n "${source_symbol_names[$last_segment]:-}" ]; then
+                printf "check-guard-evidence close-gate: guard %s chain token \`%s\` matched by loose last-segment fallback %s\n" \
+                    "$guard" "$token" "$last_segment"
+                continue
+            fi
+            close_fail "$guard: live chain token \`$token\` does not resolve to a symbol under $scan_root (loose last-segment fallback '$last_segment' also does not resolve)"
+        else
+            close_fail "$guard: live chain token \`$token\` does not resolve to a symbol under $scan_root (bare token; no :: last-segment fallback available)"
+        fi
+    done
+    [ "$close_failures" -eq "$initial_failures" ]
+}
+
 check_close_guard() {
     local record="$1" state guard annotation declared_tier meta
     local guard_path guard_line source_tier live_mark gateway_mark timing_mark guard_changed
@@ -523,6 +597,10 @@ check_close_guard() {
             close_fail "$guard: cannot infer tier (ambiguity: declare tier N in its name, comment, or close entry)"
             return
         fi
+    fi
+
+    if [ "$tier" -eq 2 ] || [ "$tier" -eq 3 ]; then
+        check_live_chain_symbols "$guard" "$annotation" || return
     fi
 
     state_total["$state"]=$(( ${state_total["$state"]:-0} + 1 ))

@@ -60,7 +60,14 @@ before `## Guards`; one guard per line is a backticked name, a dash, and
 `tier N` with either a live chain or `seam: <reason>`, never both; the next
 `## ` heading ends the Guards section. Run the gate in a checkout that
 already contains the new guards: it looks up each guard under `crates/`
-and fails when a name is absent.
+and fails when a name is absent. For tier 2 and tier 3 entries it also
+resolves every backticked token after `live chain:` against declarations
+under `crates/` (function, const, method, module); a bare word that names
+no symbol is refused. A `path::segment` token may match by its last segment
+when the whole path is not a literal symbol — the gate prints that loose
+fallback and names it in a failure when even the last segment is absent.
+`(none -- docs: ...)` and `(none -- presentational: ...)` entries stay
+exempt.
 
 Cite a commit hash; for any other hash, name the file and line that pins it.
 
