@@ -219,7 +219,10 @@ listed decoder has a guard whose comment cites those offsets. Decoders
 whose only evidence is a Memoryer shape with no exe offset stay OPEN and
 are not in this bar; their next step is a handler sweep in the 7.55 copy.
 Historic ticket line numbers (132/133) have drifted; section names are
-the stable anchors.
+the stable anchors. The six backlog-row-4 rows share REA batch
+`ev_9526c3e80aa5e0b2379581b59b315c55db9ead55db0e59f9ea888f414605e5da`
+(exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`);
+their handler entries below are file offsets (VA minus `0x400000`).
 
 | Decoder | Opcode | Guard(s) | Doc offsets |
 |---|---|---|---|
@@ -233,11 +236,17 @@ the stable anchors.
 | `ReceiveWhisper` | 2019 | `receive_whisper_carries_sender_plus_text` | §4c: receive site file `0x15c5b0` |
 | `RankNotification` | 2029 | `rank_notification_matches_wire_order` | §4c: case `0x158556`, handler VA `0x55b4d0` / file `0x15b4d0`, invalid gate `0x15b527` |
 | `MusicScoreListAnswer` | 2031 | `score_list_answer_pins_easy_normal_hard_byte_order` | §4c: handler VA `0x55b590` / file `0x15b590`, row read `0x15b5fa`; D22 scan `0x40d5b`–`0x40f4f` |
+| `JoinRoomResponse` | 3003 | `join_response_3003_reads_a_result_word_before_the_room` | handler VA `0x55cad0` / file `0x15cad0`; field widths in `docs/codec-body-widths.md` |
 | `UserJoinedWaiting` | 3004 | `user_joined_waiting_decodes_the_captured_wire_body` | §4c: opcode `0x0BBC`, 103-byte wire body |
+| `ExitWaitingAnswer` | 3006 | `exit_waiting_3006_reads_one_result_word_and_tolerates_a_tail` | handler VA `0x55d700` / file `0x15d700` |
+| `RoomClosedNotice` | 3010 | `room_closed_3010_carries_bytes_the_handler_never_reads` | handler VA `0x55e2f0` / file `0x15e2f0`; no packet read |
+| `RoomDisappearedNotice` | 3014 | `room_disappeared_3014_carries_bytes_the_handler_never_reads` | handler VA `0x55f210` / file `0x15f210`; no packet read |
 | `UserLeftWaiting` | 3007 | `user_left_waiting_decodes_the_captured_wire_body` | §4c: opcode `0x0BBF`, eight-byte wire body |
 | `WaitingUserMessage` | 3012 | `user_message_matches_encore_vector` | §4c: ten receive sites from file `0x15e601` |
 | `WaitingAdminMessage` | 3013 | `admin_message_matches_encore_vector` | §4c: three receive sites from file `0x15f051` |
+| `WaitingMusicChanged` | 4001 | `waiting_music_changed_4001_reads_id_difficulty_then_speed` | handler VA `0x55f2d0` / file `0x15f2d0` |
 | `RoomArenaEcho` | 4003 | `room_arena_echo_encodes_plain_stage` | §4c 4002: handler VA `0x55f3c0` / file `0x15f3c0`, read `0x15f3c3`, case `0x158655` |
+| `SetRoomMusicEcho` | 4005 | `room_music_echo_4005_reads_one_seat_byte_below_eight` | handler VA `0x55f3f0` / file `0x15f3f0` |
 | `RoomTeamChanged` | 4007 | `room_team_changed_round_trips_slot_and_key` | handler file `0x15f470` (type doc), slot/key reads, UI forward `0x478d50` |
 | `MemberReadyStateChanged` | 4009 | `member_ready_state_changed_encodes_member_then_flag` | handler file `0x15f5b0`, seat store `0x140d77`, ready gate `0xb5560` (type doc) |
 | `ScoreSubmission` | 4017 | `score_submission_round_trips_member_byte` | §4c: handler file `0x15fba0`, one-byte read `0x15fbad`, case `0x1586cc` |
