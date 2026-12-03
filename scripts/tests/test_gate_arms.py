@@ -16,6 +16,8 @@ import time
 import unittest
 from pathlib import Path
 
+from gate_fixtures import copy_generated_screening_fixture
+
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SCRIPTS_DIR.parent
 GATE_SCRIPT = SCRIPTS_DIR / "gate-check.sh"
@@ -50,6 +52,7 @@ class GateArmTest(unittest.TestCase):
         (self.repo / "scripts" / "lib").mkdir(parents=True)
         (self.repo / "fixtures").mkdir()
         shutil.copy(GATE_SCRIPT, self.repo / "scripts" / "gate-check.sh")
+        copy_generated_screening_fixture(self.repo)
         shutil.copy(
             SCRIPTS_DIR / "check-guard-evidence.sh",
             self.repo / "scripts" / "check-guard-evidence.sh",
