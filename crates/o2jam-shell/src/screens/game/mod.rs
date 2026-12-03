@@ -5071,8 +5071,9 @@ impl ScreenGame {
 
     /// One staged channel mode button press. The exe records the family
     /// index and host/port, clears the list words, and reconnects; the
-    /// shell stages the same endpoint, drops staged rows, and lets the
-    /// session refetch fill the list again. HARD is consumed by the
+    /// shell stages the same endpoint and drops staged rows, and the session
+    /// refetches the list. The refetch runs on the current connection; the
+    /// dial to the staged host and port is OPEN (#1212). HARD is consumed by the
     /// NORMAL-only notice when the gate stands.
     fn press_channel_mode(&mut self, code: u32) -> bool {
         let Some(mode) = channel_mode_for_code(code) else {

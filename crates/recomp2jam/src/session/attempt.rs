@@ -48,11 +48,17 @@ impl OnlineSession {
         self.poll_song_select();
     }
 
-    /// Refetch the channel list after a mode press. The shell stages the
-    /// exe's selected host and port on the press; this leg sends the same
-    /// list request the boot reconnect uses and replaces the rows the press
-    /// cleared. A failed exchange keeps the endpoint staged, so a later
-    /// paint retries instead of dropping the mode outcome.
+    /// Refetch the channel list after a mode press. The press stages the
+    /// exe's selected host and port; this leg sends the list request over the
+    /// **current** gateway connection and replaces the rows the press cleared.
+    /// A failed exchange keeps the endpoint staged, so a later paint retries
+    /// instead of dropping the mode outcome.
+    ///
+    /// OPEN: the exe redials the staged host and port (file `0x74630` /
+    /// `0x58c6c0` pick `203.238.136.183/182/184` on `0x998f`/`0x9990`). We
+    /// record the endpoint but do not dial it: `exchange` runs on the live
+    /// socket, and the endpoint reaches only the failure log. A true redial
+    /// needs the gateway replaced and the login repeated; tracked in #1212.
     pub(crate) fn poll_channel_reconnect(&mut self) {
         let Some(target) = self.game.channel_reconnect() else {
             return;
