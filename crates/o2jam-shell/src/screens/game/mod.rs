@@ -1579,6 +1579,14 @@ pub struct ScreenGame {
     /// the sheet from a 5018 answer; our client stages the bound rects
     /// only, with no wire mount or painter (`docs/gift-view-sheet.md`).
     gift_view_art: Option<SceneArt>,
+    /// `DIALOG_EMOTION` rects parked by the live boot. Waiting's button
+    /// posts exe message type `0xb`; our client records the word but
+    /// opens no sheet (`docs/parked-dialog-mounts.md`).
+    emotion_art: Option<SceneArt>,
+    /// `DIALOG_SKILLIINFO` rects parked by the live boot. Shop and
+    /// MyRoom item cells post exe message type `0xd`; our client posts
+    /// no such message (`docs/parked-dialog-mounts.md`).
+    skill_info_art: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -1987,6 +1995,8 @@ impl ScreenGame {
             shopping_bag_add_art: None,
             music_info_art: None,
             gift_view_art: None,
+            emotion_art: None,
+            skill_info_art: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -7880,6 +7890,48 @@ impl ScreenGame {
     #[must_use]
     pub fn gift_view_sheet_placements(&self) -> &[ScenePlacement] {
         self.gift_view_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one emotion-help sheet's parsed rects: geometry only. The
+    /// exe's type-`0xb` Waiting mount stays OPEN.
+    pub fn load_emotion_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.emotion_art = Some(art);
+        self
+    }
+
+    /// True while the emotion-help sheet's bind rects are staged.
+    #[must_use]
+    pub fn emotion_sheet_staged(&self) -> bool {
+        self.emotion_art.is_some()
+    }
+
+    /// Staged placements for the parked emotion-help sheet, for guards.
+    #[must_use]
+    pub fn emotion_sheet_placements(&self) -> &[ScenePlacement] {
+        self.emotion_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one skill-info sheet's parsed rects: geometry only. The
+    /// exe's type-`0xd` item-skill mount stays OPEN.
+    pub fn load_skill_info_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.skill_info_art = Some(art);
+        self
+    }
+
+    /// True while the skill-info sheet's bind rects are staged.
+    #[must_use]
+    pub fn skill_info_sheet_staged(&self) -> bool {
+        self.skill_info_art.is_some()
+    }
+
+    /// Staged placements for the parked skill-info sheet, for guards.
+    #[must_use]
+    pub fn skill_info_sheet_placements(&self) -> &[ScenePlacement] {
+        self.skill_info_art
             .as_ref()
             .map_or(&[], |art| art.placements.as_slice())
     }

@@ -1336,6 +1336,86 @@ pub fn stage_music_info_sheet(archive: &[u8], ctx: StageContext) -> StageReport 
     stage_parked_sheet(archive, State::Planet, MUSICINFO_DIALOG_BLOCK, ctx)
 }
 
+/// One geometry-only dialog row: the exe mount's host State and the
+/// `ControlList` Block whose `BOUND` names its `.bnd`. This is the
+/// `DIALOG_TABLE` equivalent for sheets with a pinned mount but no
+/// client painter, so no `Dialog` enum variant is needed yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParkedDialogRow {
+    /// `ControlList` Block this row stages.
+    pub block: &'static str,
+    /// State whose handler posts the exe mount message.
+    pub host: State,
+}
+
+/// The 7.55 message pump `FUN_00476330` (file `0x76330`) mounts the
+/// emotion-help sheet on type `0xb`. Waiting's `FUN_004b81e0` (file
+/// `0x4b81e0`) posts it for control `0x16200048`; ctor `FUN_00459b30`
+/// (file `0x59b30`) builds `CDEmotionView` and vftable `+0x68` reaches
+/// writer `FUN_00459c50` (file `0x59c50`). Evidence: pump batch
+/// `ev_ad9924754b714b697b668b106a35394c59779f426623c9b0e33e6cbdc956730f`,
+/// vftable `ev_2f73d0dc92495813f2b9c2bb4fcf1ea55ab80ae9d3f6baeb54bd1f2c7d88a680`,
+/// writer xref `ev_ae63bdea1a2266aa45093d46d2c76e0a390e2137fb54329cbab0441a503e0443`.
+/// Details in `docs/parked-dialog-mounts.md`. The client records the
+/// button message but opens no sheet.
+pub const EMOTION_DIALOG_BLOCK: &str = "DIALOG_EMOTION";
+
+/// Waiting is the host whose button posts type `0xb`; the sheet stays
+/// parked because no client path consumes that message.
+pub const EMOTION_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: EMOTION_DIALOG_BLOCK,
+    host: State::Waiting,
+};
+
+/// The same pump mounts skill info on type `0xd`. Shop's
+/// `FUN_00499760` (file `0x499760`) posts it for bag cells
+/// `0x1460003d..46`; MyRoom's `FUN_004a3ee0` (file `0x4a3ee0`) posts
+/// it for cells `0x15600023..2c`. Ctor `FUN_0045af90` (file `0x5af90`)
+/// builds `CDSkillInfo` and vftable `+0x68` reaches writer
+/// `FUN_0045b180` (file `0x5b180`); its caption arm `FUN_0045b410`
+/// (file `0x5b410`) resolves `0x2d40…`/`0x2d50…` ids. Evidence: the pump batch above,
+/// vftable `ev_12ee6ff826cc44d680699e8d18ec5dc4935c1cae888d7dc45f0aae2410963133`,
+/// writer xref `ev_fd709bb19ea986965ad0370f7b3525ad60d6ef492b093c0320c79a0369f4f8c7`,
+/// caption batch `ev_c25d0cf3cb34038d8577f76ac7ae488ff597efb427f91ac0146951aaac6fc12e`,
+/// emitter inventory `ev_2aa31dbb76cc05f2c9501d12eba1c0098c38a6855deae19af6448ee1e5dfa8f0`.
+/// Shop is the row host; MyRoom is a second emitter of the same mount.
+pub const SKILLIINFO_DIALOG_BLOCK: &str = "DIALOG_SKILLIINFO";
+
+/// Shop is the row host; the MyRoom emitter stays OPEN as a second
+/// client input mount (details in `docs/parked-dialog-mounts.md`).
+pub const SKILLIINFO_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: SKILLIINFO_DIALOG_BLOCK,
+    host: State::Shop,
+};
+
+/// Every pinned exe mount whose geometry the client parks: one row
+/// per block, keyed by the state that posts the message.
+pub const PARKED_DIALOG_TABLE: &[ParkedDialogRow] = &[EMOTION_DIALOG_ROW, SKILLIINFO_DIALOG_ROW];
+
+/// Stage `DIALOG_EMOTION` rects from its own `BOUND` block and bind.
+/// Geometry only: the Waiting type-`0xb` mount stays OPEN.
+#[must_use]
+pub fn stage_emotion_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        EMOTION_DIALOG_ROW.host,
+        EMOTION_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
+/// Stage `DIALOG_SKILLIINFO` rects from its own `BOUND` block and bind.
+/// Geometry only: the Shop/MyRoom type-`0xd` mount stays OPEN.
+#[must_use]
+pub fn stage_skill_info_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        SKILLIINFO_DIALOG_ROW.host,
+        SKILLIINFO_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
 /// Block the 7.55 exe opens when a gift-message list arrives. The
 /// wire handler at file `0x90950` checks the gift-row run
 /// (`0x76fc7c..0x76fc80`, stride `0x168`) and posts scene message

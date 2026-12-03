@@ -1533,6 +1533,106 @@ fn music_info_sheet_stages_inking_rects_from_its_bind() {
     }
 }
 
+/// The 7.55 pump `FUN_00476330` (file `0x76330`) mounts type `0xb`;
+/// Waiting's `FUN_004b81e0` (file `0x4b81e0`) posts it for `0x16200048`,
+/// ctor `FUN_00459b30` (file `0x59b30`) builds `CDEmotionView`, and the
+/// vftable `+0x68` writer is `FUN_00459c50` (file `0x59c50`). Evidence:
+/// `ev_ad9924754b714b697b668b106a35394c59779f426623c9b0e33e6cbdc956730f`,
+/// `ev_2f73d0dc92495813f2b9c2bb4fcf1ea55ab80ae9d3f6baeb54bd1f2c7d88a680`,
+/// `ev_ae63bdea1a2266aa45093d46d2c76e0a390e2137fb54329cbab0441a503e0443`.
+/// The client records the button word but opens no sheet, so this guard
+/// pins geometry only (`docs/parked-dialog-mounts.md`). Live caller
+/// chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_emotion_sheet_parked -> staging::stage_emotion_sheet.
+/// Install data is local-only: CI skips cleanly.
+#[test]
+fn emotion_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP emotion_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_emotion_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "emotion block must resolve");
+    let art = report.art.expect("emotion sheet stages");
+    assert_eq!(art.placements.len(), 9, "Dialog_EmotionHelp.bnd rect count");
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every emotion bind rect must ink"
+    );
+    for code in [
+        0x2b10_0001,
+        0x2b50_0005,
+        0x2b50_0006,
+        0x2b50_0007,
+        0x2b50_0008,
+        0x2b50_0009,
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "emotion paint id 0x{code:08X} has no inking rect");
+    }
+}
+
+/// The 7.55 pump `FUN_00476330` (file `0x76330`) mounts type `0xd`;
+/// Shop's `FUN_00499760` (file `0x499760`) and MyRoom's `FUN_004a3ee0`
+/// (file `0x4a3ee0`) post it for item cells, ctor `FUN_0045af90` (file
+/// `0x5af90`) builds `CDSkillInfo`, and the vftable `+0x68` writer is
+/// `FUN_0045b180` (file `0x5b180`). Evidence:
+/// `ev_fd709bb19ea986965ad0370f7b3525ad60d6ef492b093c0320c79a0369f4f8c7`,
+/// `ev_12ee6ff826cc44d680699e8d18ec5dc4935c1cae888d7dc45f0aae2410963133`,
+/// `ev_2aa31dbb76cc05f2c9501d12eba1c0098c38a6855deae19af6448ee1e5dfa8f0`.
+/// Our client posts no such message, so this guard pins geometry only
+/// (`docs/parked-dialog-mounts.md`). Live caller chain:
+/// main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_skill_info_sheet_parked -> staging::stage_skill_info_sheet.
+/// Install data is local-only: CI skips cleanly.
+#[test]
+fn skill_info_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP skill_info_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_skill_info_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "skill-info block must resolve");
+    let art = report.art.expect("skill-info sheet stages");
+    assert_eq!(art.placements.len(), 11, "Dialog_SkillInfo.bnd rect count");
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every skill-info bind rect must ink"
+    );
+    for code in [
+        0x2d10_0001,
+        0x2d40_0003,
+        0x2d40_0004,
+        0x2d40_0005,
+        0x2d50_0006,
+        0x2d40_0007,
+        0x2d40_0008,
+        0x2d40_0009,
+        0x2d40_000a,
+        0x2d40_000b,
+    ] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(
+            inking,
+            "skill-info paint id 0x{code:08X} has no inking rect"
+        );
+    }
+}
+
 /// The 7.55 exe opens `DIALOG_GIFTVIEW` when a 5018 answer finds gift
 /// rows: `FUN_00490950` (file `0x90950`) posts scene type `0xc`,
 /// `FUN_00476330` (file `0x76330`) constructs `CDGiftView`

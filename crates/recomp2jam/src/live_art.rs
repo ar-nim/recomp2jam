@@ -27,9 +27,10 @@ use o2jam_shell::screens::paint::{
 use o2jam_shell::screens::side::PlanetOptionTab;
 use o2jam_shell::staging::{
     read_install_archives, stage_byname_sheet, stage_cash_charge, stage_dialog,
-    stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages,
-    stage_room_hover_overlay, stage_shopping_bag_add_sheet, stage_state, Dialog, StageContext,
-    StagingArchive, State, BYNAME_TABLE, MESSENGER_SHEETS,
+    stage_emotion_sheet, stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet,
+    stage_payment_pages, stage_room_hover_overlay, stage_shopping_bag_add_sheet,
+    stage_skill_info_sheet, stage_state, Dialog, StageContext, StagingArchive, State, BYNAME_TABLE,
+    MESSENGER_SHEETS,
 };
 use o2jam_shell::{PlaySkin, Screen, ScreenGame};
 
@@ -105,6 +106,42 @@ fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     stage_shopping_bag_add_parked(game, archive);
     stage_music_info_sheet_parked(game, archive);
     stage_gift_view_sheet_parked(game, archive);
+    stage_emotion_sheet_parked(game, archive);
+    stage_skill_info_sheet_parked(game, archive);
+}
+
+/// Park the `DIALOG_EMOTION` bind rects beside the live boot. The 7.55
+/// pump `FUN_00476330` (file `0x76330`) mounts type `0xb`; Waiting's
+/// `FUN_004b81e0` (file `0x4b81e0`) posts it for `0x16200048` and ctor
+/// `FUN_00459b30` (file `0x59b30`) builds the sheet. Evidence:
+/// `ev_ad9924754b714b697b668b106a35394c59779f426623c9b0e33e6cbdc956730f`
+/// (`docs/parked-dialog-mounts.md`). Our client records the button word
+/// but opens no sheet, so staging parks geometry only (ADR-0012).
+fn stage_emotion_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_emotion_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_emotion_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_SKILLIINFO` bind rects beside the live boot. The
+/// same pump mounts type `0xd`; Shop's `FUN_00499760` (file `0x499760`)
+/// and MyRoom's `FUN_004a3ee0` (file `0x4a3ee0`) post it for item cells,
+/// and ctor `FUN_0045af90` (file `0x5af90`) builds the sheet. Evidence:
+/// `ev_fd709bb19ea986965ad0370f7b3525ad60d6ef492b093c0320c79a0369f4f8c7`
+/// (`docs/parked-dialog-mounts.md`). Our client posts no such message,
+/// so staging parks geometry only (ADR-0012).
+fn stage_skill_info_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_skill_info_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_skill_info_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
 }
 
 /// Park the `DIALOG_MUSICINFO` bind rects beside the live boot. The 7.55

@@ -440,5 +440,15 @@ o2jam_shell::window::focus_exit_caption
 #     but no live date source exists; next step is one qualified frame with dates.
 o2jam_shell::screens::game::ScreenGame::gift_view_sheet_placements
 o2jam_shell::screens::game::ScreenGame::gift_view_sheet_staged
+# Added for the parked Emotion/SkillInfo sheets: their loaders run from
+# live_art::stage_live_scenes, but the read-only accessors are guard-only.
+#   emotion_sheet_placements / emotion_sheet_staged - the client records
+#     Waiting's type-0xb word but no host consumes it; next step is that mount.
+#   skill_info_sheet_placements / skill_info_sheet_staged - no client arm
+#     posts type-0xd; next step is the Shop/MyRoom item-skill mount.
+o2jam_shell::screens::game::ScreenGame::emotion_sheet_placements
+o2jam_shell::screens::game::ScreenGame::emotion_sheet_staged
+o2jam_shell::screens::game::ScreenGame::skill_info_sheet_placements
+o2jam_shell::screens::game::ScreenGame::skill_info_sheet_staged
 o2jam_shell::screens::side::SelectMusicRow::pick
 o2jam_shell::screens::side::stage_select_song_date

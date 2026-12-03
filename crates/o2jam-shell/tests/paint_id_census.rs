@@ -19,10 +19,11 @@ use o2jam_file::{
     decode_control_text, find_opi_entry, opi_entry_body, parse_control_list, parse_opi, ControlList,
 };
 use o2jam_shell::staging::{
-    read_install_archives, stage_dialog, stage_gift_view_sheet, stage_messenger_sheet,
-    stage_music_info_sheet, stage_shopping_bag_add_sheet, stage_state, Dialog, MessengerSheet,
-    StageContext, StagingArchive, State, DIALOG_TABLE, GIFTVIEW_DIALOG_BLOCK, MESSENGER_SHEETS,
-    MUSICINFO_DIALOG_BLOCK, STAGE_TABLE,
+    read_install_archives, stage_dialog, stage_emotion_sheet, stage_gift_view_sheet,
+    stage_messenger_sheet, stage_music_info_sheet, stage_shopping_bag_add_sheet,
+    stage_skill_info_sheet, stage_state, Dialog, MessengerSheet, StageContext, StagingArchive,
+    State, DIALOG_TABLE, EMOTION_DIALOG_BLOCK, GIFTVIEW_DIALOG_BLOCK, MESSENGER_SHEETS,
+    MUSICINFO_DIALOG_BLOCK, PARKED_DIALOG_TABLE, SKILLIINFO_DIALOG_BLOCK, STAGE_TABLE,
 };
 
 /// Named in SKIP output and in every ledger assertion message.
@@ -87,6 +88,12 @@ enum StageTarget {
     /// `DIALOG_GIFTVIEW`: a 5018 answer posts scene type `0xc` (file
     /// `0x90950`); our client parks its bind rects at boot.
     GiftView,
+    /// `DIALOG_EMOTION`: Waiting's type-`0xb` mount (file `0x4b81e0`);
+    /// our client parks its bind rects at boot.
+    Emotion,
+    /// `DIALOG_SKILLIINFO`: Shop/MyRoom type-`0xd` mount (files
+    /// `0x499760`/`0x4a3ee0`); our client parks its bind rects at boot.
+    SkillInfo,
 }
 
 /// One block of the census, its coverage file, and its staging seam.
@@ -195,6 +202,19 @@ fn stage_scenes() -> Vec<Scene> {
         target: Some(StageTarget::GiftView),
         playing: false,
     });
+    for row in PARKED_DIALOG_TABLE {
+        let target = match row.block {
+            EMOTION_DIALOG_BLOCK => StageTarget::Emotion,
+            SKILLIINFO_DIALOG_BLOCK => StageTarget::SkillInfo,
+            block => panic!("{TEST_NAME}: no stage target for parked block {block}"),
+        };
+        out.push(Scene {
+            block: row.block.to_owned(),
+            doc: "dialogs.md",
+            target: Some(target),
+            playing: false,
+        });
+    }
     out
 }
 
@@ -296,6 +316,8 @@ fn staged_codes(scene: &Scene, interface: &[u8], playing: &[u8], ctx: StageConte
         Some(StageTarget::ShoppingBagAdd) => stage_shopping_bag_add_sheet(interface, ctx),
         Some(StageTarget::MusicInfo) => stage_music_info_sheet(interface, ctx),
         Some(StageTarget::GiftView) => stage_gift_view_sheet(interface, ctx),
+        Some(StageTarget::Emotion) => stage_emotion_sheet(interface, ctx),
+        Some(StageTarget::SkillInfo) => stage_skill_info_sheet(interface, ctx),
         None => return StagedCodes::default(),
     };
     let mut codes = StagedCodes::default();
@@ -547,22 +569,64 @@ fn assert_scene(
     }
 }
 
-/// Neither block has a production stage call in this checkout:
-/// `docs/parity/coverage/dialogs.md` keeps both fully OPEN. The generic
-/// dialog table and the parked stage targets must stay empty until a
-/// stage call with a non-test caller exists and the census is regenerated.
+/// The two parked rows name the host whose exe handler posts the mount
+/// message, and both stage real ink through a boot caller. The generic
+/// `Dialog` table stays clear: no painter or modal consumes these sheets.
+/// Live caller chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_emotion_sheet_parked / stage_skill_info_sheet_parked ->
+/// staging::stage_emotion_sheet / stage_skill_info_sheet.
 #[test]
-fn emotion_and_skill_info_have_no_dialog_stage_target() {
+fn parked_dialog_rows_resolve_their_paint_ids() {
     let scenes = stage_scenes();
-    for block in ["DIALOG_EMOTION", "DIALOG_SKILLIINFO"] {
+    let expected_hosts = [
+        (EMOTION_DIALOG_BLOCK, State::Waiting, 6),
+        (SKILLIINFO_DIALOG_BLOCK, State::Shop, 10),
+    ];
+    for (block, host, resolved_count) in expected_hosts {
+        let row = PARKED_DIALOG_TABLE
+            .iter()
+            .find(|row| row.block == block)
+            .unwrap_or_else(|| panic!("{TEST_NAME}: no parked row for {block}"));
+        assert_eq!(row.host, host, "{TEST_NAME}: {block} mount host");
         assert!(
             Dialog::from_block(block).is_none(),
-            "{TEST_NAME}: {block} entered the generic dialog stage table"
+            "{TEST_NAME}: {block} must not enter the generic dialog table"
         );
-        assert!(
-            !scenes.iter().any(|scene| scene.block == block),
-            "{TEST_NAME}: {block} has a stage target; regenerate the census"
+        let scene = scenes
+            .iter()
+            .find(|scene| scene.block == block)
+            .unwrap_or_else(|| panic!("{TEST_NAME}: no census scene for {block}"));
+        assert!(scene.target.is_some(), "{TEST_NAME}: {block} is unstaged");
+        assert_eq!(scene.doc, "dialogs.md", "{TEST_NAME}: {block} ledger");
+
+        let root = install_root();
+        let Some(_data) = pack_dir_for_test(&root, "parked_dialog_rows_resolve_their_paint_ids")
+        else {
+            continue;
+        };
+        let interface = read_install_archives(&root)
+            .interface
+            .expect("interface archive");
+        let list = control_list(&interface, INTERFACE_LIST);
+        let staged = staged_codes(scene, &interface, &[], census_stage_context());
+        let declared = declared_ids(&list, block);
+        let resolved = declared.values().filter(|code| staged.inks(**code)).count();
+        assert_eq!(
+            resolved, resolved_count,
+            "{TEST_NAME}: {block} inking paint ids"
         );
+        // The generator runs this guard in print mode before it can
+        // rewrite the ledger; only the strict pass compares the row.
+        let generating = std::env::var_os(PRINT_MODE_ENV).is_some_and(|value| !value.is_empty());
+        if !generating {
+            let doc = read_census_doc(&docs_dir().join("dialogs.md"));
+            let row = doc
+                .rows
+                .get(block)
+                .unwrap_or_else(|| panic!("{TEST_NAME}: dialogs.md has no row for {block}"));
+            assert_eq!(row.resolved, resolved, "{TEST_NAME}: {block} census row");
+        }
     }
 }
 

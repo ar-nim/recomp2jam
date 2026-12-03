@@ -26,8 +26,8 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 | # | surface | remaining | next action |
 |---:|---|---:|---|
-| 1 | Paint census truth: print mode vs strict guard | 1 defect | the generator's print mode counts `DIALOG_EMOTION` (6) and `DIALOG_SKILLIINFO` (10) as staged while the strict guard calls them unstaged. Make both use one stage context, regenerate, and let the guard and `--check` agree. This also settles whether those two sheets need work at all |
-| 2 | Paint ids by reason | 336 OPEN | split by reason and scene, then finish the largest non-Playing family: `GIFTVIEW` is done (15/16), remaining `N` sheets are small; the big block is `P` runtime ink outside Playing, which needs a per-scene runtime read |
+| 1 | Paint census truth: print mode vs strict guard | 0 defects | closed: the generator rebuilds from this checkout and both passes share `census_stage_context()`; the earlier 7/6 and 11/10 print was a stale rlib from another lane, not staging here. Both sheets now stage from their binds in this lane, so print and strict agree at 7/6 and 11/10 |
+| 2 | Paint ids by reason | 320 OPEN | split by reason and scene: `MUSICINFO` (20), `GIFTVIEW` (15), `SKILLIINFO` (10) and `EMOTION` (6) now resolve; the big block is `P` runtime ink outside Playing, which needs a per-scene runtime read |
 | 3 | Rig-dependent stories | ~45 | re-scope each to static-first: an EXE read plus a seam guard, rig run as a regression net only. Produce the list with a next evidence step per story |
 | 4 | Scenes not covered by a pinned pair | ? | list the states the client can show that have no exe frame in `scripts/check-scene-parity.py` `PAIRS`, then pin the frames that exist |
 | 5 | `STATE_CHANNEL` scene | 31 ids | spriteless block, reason Z; confirm once that the exe never gives it geometry (bare `BOUND` read on 2026-12-02) and close the row with that citation |
@@ -38,6 +38,7 @@ runtime half complete (24 dead, 19 runtime ink, 172 painted and guarded).
 
 ## Log
 
+- 2026-12-04: `DIALOG_EMOTION` and `DIALOG_SKILLIINFO` park their own bind rects at boot. The generated ledger reads 7/6/1 and 11/10/1; 16 paint ids leave the OPEN queue (336 -> 320). Their real exe mounts are pinned in `docs/parked-dialog-mounts.md` (pump files `0x76330`, types `0xb`/`0xd`), while both client input mounts stay OPEN.
 - 2026-12-02: interactive 412 uncertain -> 0; paint counts ink (579 inking);
   wire closed; Playing runtime closed (#1215 #1216 #1217); the channel mode press
   dials the exe host/port; the close gate checks chain symbols (#1211); the
