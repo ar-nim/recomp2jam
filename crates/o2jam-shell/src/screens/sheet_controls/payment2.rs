@@ -38,8 +38,9 @@ pub const fn action_for(code: u32) -> Option<Payment2Action> {
 mod tests {
     use super::*;
 
-    // seam: the Payment2 sheet is staged but no live 7.55 mount reaches this
-    // chrome (ADR-0012); the static message arm is the whole behaviour.
+    // Tier 0 seam guard (ADR-0012): Payment2 is a parked sheet with no live
+    // 7.55 mount reaching this chrome; the static message arm is the whole
+    // behaviour.
     // File 0xf5150, ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86.
     #[test]
     fn payment2_exit_chrome_sends_sync_free_pass_with_a_zero_payload() {

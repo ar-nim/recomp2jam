@@ -1453,6 +1453,10 @@ fn stage_channel_list_after_relay_gate(
     // #367: carry the same boot observation into Room state. This
     // enables our 07DA/07DB fuse; it never opens a dialog by itself.
     game.set_room_no_response_relay_down(relay_down);
+    // The exe's `FUN_004f7a10()` flag also gates the channel mode
+    // buttons: a HARD press under it posts the NORMAL-only notice
+    // (`FUN_00474630` file `0x74630`). Our relay probe is that gate.
+    game.set_channel_mode_gate(relay_down);
     if relay_down {
         game.hold_channel_rows_for_relay_notice(channels);
     } else {

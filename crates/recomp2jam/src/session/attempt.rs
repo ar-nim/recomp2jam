@@ -29,6 +29,7 @@ impl OnlineSession {
     }
 
     pub(crate) fn poll_attempts(&mut self) {
+        self.poll_channel_reconnect();
         self.flush_shop_buy();
         self.poll_shop_buy();
         self.flush_music_buy();
@@ -45,6 +46,43 @@ impl OnlineSession {
         self.flush_join();
         self.flush_music_send();
         self.poll_song_select();
+    }
+
+    /// Refetch the channel list after a mode press. The shell stages the
+    /// exe's selected host and port on the press; this leg sends the same
+    /// list request the boot reconnect uses and replaces the rows the press
+    /// cleared. A failed exchange keeps the endpoint staged, so a later
+    /// paint retries instead of dropping the mode outcome.
+    pub(crate) fn poll_channel_reconnect(&mut self) {
+        let Some(target) = self.game.channel_reconnect() else {
+            return;
+        };
+        let mut exchange = None;
+        self.with_drain_timeout(PENDING_DRAIN_TIMEOUT, "channel reconnect", |session| {
+            exchange = Some(session.gateway.exchange(
+                Request::GetChannelList.id(),
+                &[],
+                ChannelList::COMMAND,
+            ));
+        });
+        match exchange {
+            Some(Ok(frame)) => match ChannelList::decode_frame(&frame) {
+                Ok(list) => {
+                    self.game.take_channel_reconnect();
+                    self.game.set_channels(list.channels);
+                }
+                Err(source) => {
+                    tracing::warn!(?source, "channel reconnect list decode failed");
+                }
+            },
+            Some(Err(source)) => tracing::warn!(
+                ?source,
+                host = target.host,
+                port = target.port,
+                "channel reconnect refetch failed"
+            ),
+            None => {}
+        }
     }
 
     /// Run one drain section under a short IO timeout and restore the

@@ -2636,6 +2636,11 @@ pub enum MusicShopGenreFilter {
 }
 
 impl MusicShopGenreFilter {
+    /// The five label buckets behind the colour filters, in exe code
+    /// order. `NEW` is absent because its list is the entry list.
+    pub const LABELLED_TIERS: [Self; MSHOP_TIER_COUNT] =
+        [Self::Gold, Self::Black, Self::Blue, Self::Red, Self::Silver];
+
     /// Zero-based filter index (the exe's state `+0x14e` offset).
     #[must_use]
     pub const fn index(self) -> u32 {
@@ -2659,10 +2664,10 @@ impl MusicShopGenreFilter {
     /// entry list and owns no label bucket, so it returns `None`.
     #[must_use]
     pub fn tier_bucket(self) -> Option<usize> {
-        let category = self.index().checked_sub(1)?;
-        usize::try_from(category)
-            .ok()
-            .filter(|slot| *slot < MSHOP_TIER_COUNT)
+        if self == Self::New {
+            return None;
+        }
+        Self::LABELLED_TIERS.iter().position(|tier| *tier == self)
     }
 
     /// Caption `FUN_004ca820` formats for this tier code.
