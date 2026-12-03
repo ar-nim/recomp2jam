@@ -7,10 +7,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHECKER="$REPO_ROOT/scripts/check-guard-evidence.sh"
+CHAIN_FIXTURES="$REPO_ROOT/scripts/tests/fixtures/close-guard-chain"
 FIXTURE_ROOT="$(mktemp -d "$HOME/scratch/guard-close-gate.XXXXXX")"
 CLOSE_FILE="$FIXTURE_ROOT/close-comment.md"
 OUTPUT="$FIXTURE_ROOT/output.log"
-STATUS=0
 trap 'rm -rf -- "$FIXTURE_ROOT"' EXIT
 
 run_check() {
@@ -90,6 +90,8 @@ scenario_declared_tier3_live_close_passes() {
 fn paint_playing_from_boot() {
     assert!(true);
 }
+
+fn run_play() {}
 RUST
     cat >"$CLOSE_FILE" <<'CLOSE'
 State: Playing
@@ -107,6 +109,8 @@ scenario_single_line_guard_body_is_indexed() {
 /// Live chain: main.rs::run_play -> ScreenGame::paint_at
 #[test]
 fn paint_playing_from_boot() { assert!(true); }
+
+fn run_play() {}
 RUST
     cat >"$CLOSE_FILE" <<'CLOSE'
 State: Playing
@@ -171,6 +175,76 @@ CLOSE
     expect_output_contains 'state Playing: tier-0-only close'
 }
 
+write_chain_fixture_guards() {
+    write_guards <<'RUST'
+/// Live chain: main.rs::run_play -> click_music_shop -> staged_tier_songs
+#[test]
+fn gold_tier_button_selects_the_gold_label_bucket() { assert!(true); }
+
+fn run_play() {}
+fn click_music_shop() {}
+fn staged_tier_songs() {}
+pub const fn channel_mode_for_code() {}
+pub fn channel_mode_host() {}
+RUST
+}
+
+scenario_invented_chain_symbol_fails() {
+    write_chain_fixture_guards
+    cp "$CHAIN_FIXTURES/invented-symbol.md" "$CLOSE_FILE"
+    run_check
+    expect_status 1
+    expect_output_contains 'press_music_shop_tier'
+    expect_output_contains 'does not resolve to a symbol'
+}
+
+scenario_real_chain_symbols_pass() {
+    write_chain_fixture_guards
+    cp "$CHAIN_FIXTURES/real-chain.md" "$CLOSE_FILE"
+    run_check
+    expect_status 0
+    expect_output_contains 'guard gold_tier_button_selects_the_gold_label_bucket tier 3'
+    expect_output_contains 'loose last-segment fallback'
+}
+
+scenario_const_fn_chain_token_resolves() {
+    write_chain_fixture_guards
+    cat >"$CLOSE_FILE" <<'CLOSE'
+State: Channel
+## Guards
+`gold_tier_button_selects_the_gold_label_bucket` — tier 2 live chain: `main.rs::run_play` -> `channel_mode_for_code` -> `channel_mode_host`
+CLOSE
+    run_check
+    expect_status 0
+    expect_output_contains 'guard gold_tier_button_selects_the_gold_label_bucket tier 2'
+}
+
+scenario_unresolved_path_token_names_loose_fallback() {
+    write_chain_fixture_guards
+    cat >"$CLOSE_FILE" <<'CLOSE'
+State: Music-shop tier
+## Guards
+`gold_tier_button_selects_the_gold_label_bucket` — tier 3 live chain: `crate::screens::press_missing` -> `click_music_shop`
+CLOSE
+    run_check
+    expect_status 1
+    expect_output_contains '`crate::screens::press_missing`'
+    expect_output_contains "loose last-segment fallback 'press_missing'"
+}
+
+scenario_bare_non_symbol_chain_token_fails() {
+    write_chain_fixture_guards
+    cat >"$CLOSE_FILE" <<'CLOSE'
+State: Music-shop tier
+## Guards
+`gold_tier_button_selects_the_gold_label_bucket` — tier 3 live chain: `main.rs::run_play` -> `gold bucket`
+CLOSE
+    run_check
+    expect_status 1
+    expect_output_contains 'gold bucket'
+    expect_output_contains 'does not resolve to a symbol'
+}
+
 scenario_unreadable_close_comment_is_a_usage_error() {
     write_guards <<'RUST'
 #[test]
@@ -191,5 +265,10 @@ scenario_single_line_guard_body_is_indexed
 scenario_missing_annotation_is_an_ambiguity
 scenario_docs_exemption_passes_without_a_guard
 scenario_diff_mode_still_checks_the_close_comment
+scenario_invented_chain_symbol_fails
+scenario_real_chain_symbols_pass
+scenario_const_fn_chain_token_resolves
+scenario_unresolved_path_token_names_loose_fallback
+scenario_bare_non_symbol_chain_token_fails
 scenario_unreadable_close_comment_is_a_usage_error
-echo 'test_guard_close_gate: 8 scenarios passed'
+echo 'test_guard_close_gate: 13 scenarios passed'
