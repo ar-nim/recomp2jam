@@ -27,9 +27,9 @@ use o2jam_shell::screens::paint::{
 use o2jam_shell::screens::side::PlanetOptionTab;
 use o2jam_shell::staging::{
     read_install_archives, stage_byname_sheet, stage_cash_charge, stage_dialog,
-    stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages, stage_room_hover_overlay,
-    stage_shopping_bag_add_sheet, stage_state, Dialog, StageContext, StagingArchive, State,
-    BYNAME_TABLE, MESSENGER_SHEETS,
+    stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages,
+    stage_room_hover_overlay, stage_shopping_bag_add_sheet, stage_state, Dialog, StageContext,
+    StagingArchive, State, BYNAME_TABLE, MESSENGER_SHEETS,
 };
 use o2jam_shell::{PlaySkin, Screen, ScreenGame};
 
@@ -104,6 +104,7 @@ fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     stage_messenger_sheets(game, archive);
     stage_shopping_bag_add_parked(game, archive);
     stage_music_info_sheet_parked(game, archive);
+    stage_gift_view_sheet_parked(game, archive);
 }
 
 /// Park the `DIALOG_MUSICINFO` bind rects beside the live boot. The 7.55
@@ -116,6 +117,21 @@ fn stage_music_info_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
         return;
     };
     game.load_music_info_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_GIFTVIEW` bind rects beside the live boot. The 7.55
+/// handler for 5018 posts scene type `0xc` when the gift-row run is
+/// non-empty; the pump then constructs `CDGiftView` (file `0x76330`,
+/// ctor file `0x5a0d0`, show file `0x5a210`). Our client sends no
+/// 5018 mount, so no painter or input owns this slot (ADR-0012).
+fn stage_gift_view_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_gift_view_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_gift_view_sheet(SceneArt {
         placements: art.placements,
         figures: art.figures,
     });

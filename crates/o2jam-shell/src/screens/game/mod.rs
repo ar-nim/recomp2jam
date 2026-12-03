@@ -1570,6 +1570,10 @@ pub struct ScreenGame {
     /// our client has no such input path, so nothing paints this slot
     /// (`docs/music-info-sheet.md`, ADR-0012).
     music_info_art: Option<SceneArt>,
+    /// `DIALOG_GIFTVIEW` rects parked by the live boot. The exe opens
+    /// the sheet from a 5018 answer; our client stages the bound rects
+    /// only, with no wire mount or painter (`docs/gift-view-sheet.md`).
+    gift_view_art: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -1976,6 +1980,7 @@ impl ScreenGame {
             dialog_frames: DialogFrameState::default(),
             shopping_bag_add_art: None,
             music_info_art: None,
+            gift_view_art: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -7806,6 +7811,27 @@ impl ScreenGame {
     #[must_use]
     pub fn music_info_sheet_placements(&self) -> &[ScenePlacement] {
         self.music_info_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one gift-view sheet's parsed rects: geometry only, no 5018
+    /// mount and no writer (`docs/gift-view-sheet.md`).
+    pub fn load_gift_view_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.gift_view_art = Some(art);
+        self
+    }
+
+    /// True while the gift-view sheet's bind rects are staged.
+    #[must_use]
+    pub fn gift_view_sheet_staged(&self) -> bool {
+        self.gift_view_art.is_some()
+    }
+
+    /// Staged placements for the parked gift-view sheet, for guards.
+    #[must_use]
+    pub fn gift_view_sheet_placements(&self) -> &[ScenePlacement] {
+        self.gift_view_art
             .as_ref()
             .map_or(&[], |art| art.placements.as_slice())
     }

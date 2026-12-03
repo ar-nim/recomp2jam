@@ -59,6 +59,24 @@ Next evidence step: pin one qualified frame with the popup open and action
 boot into the staged rect. No player-visible `DIALOG_MUSICINFO` frame is
 claimed until then.
 
+### Next non-Playing family: `DIALOG_GIFTVIEW` (`N`, 15 ids)
+
+Done in this lane: the exe mount is a 5018 answer (`FUN_00490950`,
+file `0x90950`) that posts scene type `0xc` when the `0x168`-stride gift
+run is non-empty; the pump at file `0x76330` constructs `CDGiftView` and
+calls its `+0x68` show arm. The block's `Dialog_GiftView.bnd` rects are
+staged at boot and the generated census reads 16 declared / 15 resolved /
+1 OPEN (block-self only). The exe read is in `docs/gift-view-sheet.md`.
+Guards: `gift_view_sheet_stages_inking_rects_from_its_bind` (staging)
+and `live_boot_stages_everything_paint_and_dispatch_consume` (live chain
+to the parked slot).
+
+Still OPEN (`N-MOUNT`): our client has no 5018 answer that opens the
+sheet, and no qualified 7.55 frame names the host. Next evidence step:
+pin one frame with the gift list, name its host and rows, then wire that
+answer from boot through the staged slot and connect the four chrome
+arms. No player-visible `DIALOG_GIFTVIEW` frame is claimed until then.
+
 ## Standing rules for every row
 
 - A guard must be able to fail on the thing it names. Prove it with
@@ -72,6 +90,10 @@ claimed until then.
   `docs/parity/coverage/*.md`. Change the source (TSV or staging) and regenerate.
 
 ## Log
+
+- 2026-12-03: the 15 `N` ids of `DIALOG_GIFTVIEW` now resolve from its
+  `.bnd`; the static mount is a 5018 scene type-`0xc` message
+  (`docs/gift-view-sheet.md`). The wire-to-sheet mount stays OPEN.
 
 - 2026-12-03: row 5 closed — MyRoom's divergent region was the avatar portrait
   `0x15700012`, pixels `(101,153)-(143,270)`; the EXE always stages a figure

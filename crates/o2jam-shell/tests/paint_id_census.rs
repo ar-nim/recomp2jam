@@ -19,9 +19,10 @@ use o2jam_file::{
     decode_control_text, find_opi_entry, opi_entry_body, parse_control_list, parse_opi, ControlList,
 };
 use o2jam_shell::staging::{
-    read_install_archives, stage_dialog, stage_messenger_sheet, stage_music_info_sheet,
-    stage_shopping_bag_add_sheet, stage_state, Dialog, MessengerSheet, StageContext,
-    StagingArchive, State, DIALOG_TABLE, MESSENGER_SHEETS, MUSICINFO_DIALOG_BLOCK, STAGE_TABLE,
+    read_install_archives, stage_dialog, stage_gift_view_sheet, stage_messenger_sheet,
+    stage_music_info_sheet, stage_shopping_bag_add_sheet, stage_state, Dialog, MessengerSheet,
+    StageContext, StagingArchive, State, DIALOG_TABLE, GIFTVIEW_DIALOG_BLOCK, MESSENGER_SHEETS,
+    MUSICINFO_DIALOG_BLOCK, STAGE_TABLE,
 };
 
 /// Named in SKIP output and in every ledger assertion message.
@@ -83,6 +84,9 @@ enum StageTarget {
     /// `DIALOG_MUSICINFO`: the exe mounts it from message type `0x17`
     /// (file `0x76330`); our client parks its bind rects at boot.
     MusicInfo,
+    /// `DIALOG_GIFTVIEW`: a 5018 answer posts scene type `0xc` (file
+    /// `0x90950`); our client parks its bind rects at boot.
+    GiftView,
 }
 
 /// One block of the census, its coverage file, and its staging seam.
@@ -185,6 +189,12 @@ fn stage_scenes() -> Vec<Scene> {
         target: Some(StageTarget::MusicInfo),
         playing: false,
     });
+    out.push(Scene {
+        block: GIFTVIEW_DIALOG_BLOCK.to_owned(),
+        doc: "dialogs.md",
+        target: Some(StageTarget::GiftView),
+        playing: false,
+    });
     out
 }
 
@@ -277,6 +287,7 @@ fn staged_codes(scene: &Scene, interface: &[u8], playing: &[u8], ctx: StageConte
         Some(StageTarget::Messenger(sheet)) => stage_messenger_sheet(interface, sheet, ctx),
         Some(StageTarget::ShoppingBagAdd) => stage_shopping_bag_add_sheet(interface, ctx),
         Some(StageTarget::MusicInfo) => stage_music_info_sheet(interface, ctx),
+        Some(StageTarget::GiftView) => stage_gift_view_sheet(interface, ctx),
         None => return StagedCodes::default(),
     };
     let mut codes = StagedCodes::default();
