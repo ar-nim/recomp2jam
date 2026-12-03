@@ -116,7 +116,8 @@ mod wire_guards {
     use o2jam_shell::MenuKey;
 
     use super::super::session_tests::{
-        joined_snapshot, joined_waiting_session, paint_frame, paint_until, read_frame,
+        joined_snapshot, joined_waiting_session, paint_frame, paint_until, playing_session,
+        read_frame,
     };
     use super::super::*;
     use super::{clear_observations, take_observations, PlayingWireObservation};
@@ -619,5 +620,40 @@ mod wire_guards {
         assert_eq!(waits, vec![Duration::from_millis(300)]);
         assert_eq!(session.game.uhp_start_caption(), Some(UHP_SUCCESS_CAPTION));
         assert!(session.game.uhp_start_completed());
+    }
+
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::paint` ->
+    /// `poll_wire_at` -> `poll_stats` -> `drain_peer_echoes` ->
+    /// `apply_playing_user_message` ->
+    /// `ScreenGame::push_playing_user_message` -> `paint_playing` ->
+    /// `paint_playing_chat_bubbles`.
+    ///
+    /// The EXE routes 3012 content to the Playing state only while the
+    /// Playing screen is current, with the trailing seat byte selecting
+    /// the bubble (`FUN_0055e740` files `0x55e740`, `FUN_004ec700` file
+    /// `0xec700`, REA batch
+    /// `ev_31fd6044677a8d145824f6c438b78814c762dd3ec35f7af423c1d5911907d8e1`).
+    #[test]
+    fn playing_chat_caption_follows_a_live_3012_line_to_its_seat() {
+        let line = WaitingUserMessage {
+            sender: "peer".to_owned(),
+            content: b"hello from seat one".to_vec(),
+            member_id: 1,
+        };
+        let (mut session, server) = playing_session(move |mut stream| {
+            stream.write_all(&line.encode()).unwrap();
+        });
+        paint_until(&mut session, |session| {
+            session.game.playing_bubble(1).is_some()
+        });
+        server.join().unwrap();
+        assert_eq!(
+            session
+                .game
+                .playing_bubble(1)
+                .map(|bubble| bubble.text.as_str()),
+            Some("hello from seat one")
+        );
+        assert_eq!(session.game.playing_bubble(0), None);
     }
 }

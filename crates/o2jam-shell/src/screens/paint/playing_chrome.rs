@@ -24,7 +24,9 @@
 //! template indices and offsets are the exe numbers in docs/
 //! `playing-slot-chrome.md`.
 
-use crate::avatar::{AvatarFigure, ScenePlacement};
+use std::collections::HashMap;
+
+use crate::avatar::{paint_placement_layer, AvatarFigure, PlacementRole, ScenePlacement};
 use crate::playing::PlaySkin;
 use o2jam_game::{PeerBars, PEER_SLOT_COUNT};
 use o2jam_net::rooms::{JoinedRoom, RoomSlotState};
@@ -47,6 +49,32 @@ const NICKNAME_IMAGE_TEMPLATE: usize = 2;
 const SHADOW_TEMPLATE: usize = 3;
 const RANK_TEMPLATE: usize = 9;
 
+/// Popup bubble templates in `Avatar_Info.bnd` (VA `0x4e11d0` copies
+/// record 5, `0x4e12a0` copies records 6, 7 and 8; evidence
+/// `ev_31fd6044677a8d145824f6c438b78814c762dd3ec35f7af423c1d5911907d8e1`).
+const POPUP_FRAME_TEMPLATE: usize = 5;
+const POPUP_LINE_TEMPLATES: [usize; 3] = [6, 7, 8];
+
+/// The frame template is shifted `(-0x5a, 0)`; each text template is
+/// shifted `(+10, +4)` by its seat's own base origin (same evidence).
+const POPUP_FRAME_DX: i32 = -0x5a;
+const POPUP_LINE_DX: i32 = 10;
+const POPUP_LINE_DY: i32 = 4;
+
+/// `PopUp.ojs` is the sprite the shipped control list binds to all
+/// eight `IDC_IMAGE_SPLAY_POPUP*` entries; frames 0..=2 are the three
+/// bubble sizes. Extracted from `Playing1.opi` slot 98.
+pub const POPUP_SPRITE: &str = "PopUp.ojs";
+
+/// Byte-length arms of the 3012/3013 caption writer
+/// (`FUN_004ec700`, assembly `ev_a935fed7f0d6ca041278f511952ded08083c06066f0c2c6346ae8547dd3fbbc7`).
+/// Up to 12 bytes takes line 1; 14..=24 takes line 2; 13 or 25+ takes
+/// line 3. The decompiler's else-if reads inverted; the compares at
+/// `0x4ed00a`/`0x4ed061`/`0x4ed06a` are authoritative.
+const POPUP_LINE1_MAX_LEN: usize = 12;
+const POPUP_LINE2_MIN_LEN: usize = 14;
+const POPUP_LINE2_MAX_LEN: usize = 24;
+
 /// Sign placement in `FUN_004e0490` (file `0xe0490`): x is 500 plus
 /// the nickname text rect width, y is `0xbe + seat*0x28`.
 const SIGN_X_BASE: i32 = 500;
@@ -68,6 +96,31 @@ const NICKNAME_PLATE_COLOR: u32 = pack_xrgb(0x28, 0x38, 0x58);
 const SHADOW_COLOR: u32 = pack_xrgb(0x08, 0x08, 0x08);
 const RANK_COLOR: u32 = pack_xrgb(0xFF, 0xC8, 0x40);
 const SIGN_COLOR: u32 = pack_xrgb(0xC0, 0xD8, 0xE8);
+const POPUP_FALLBACK_COLOR: u32 = pack_xrgb(0x18, 0x28, 0x48);
+const POPUP_TEXT_COLOR: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
+
+/// One per-seat chat bubble. The text is the content bytes of a
+/// 3012/3013 line; the exe writes it into one of the three text-line
+/// controls by byte length, then shows that line and its matching
+/// `PopUp.ojs` frame.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlayingBubble {
+    /// Chat content, as staged from the wire frame.
+    pub text: String,
+}
+
+/// Choose the caption line the exe writes for one content length.
+/// This is the writer's byte-length branch, not a presentation guess.
+#[must_use]
+pub fn bubble_line_for_text_len(len: usize) -> usize {
+    if len <= POPUP_LINE1_MAX_LEN {
+        0
+    } else if (POPUP_LINE2_MIN_LEN..=POPUP_LINE2_MAX_LEN).contains(&len) {
+        1
+    } else {
+        2
+    }
+}
 
 /// Display words of one occupied Playing seat. The wire room supplies
 /// nickname and level; the 4015 rank mirror supplies the place byte
@@ -231,6 +284,67 @@ pub fn paint_playing_slot_chrome(
             SIGN_COLOR,
         );
         packed += 1;
+    }
+}
+
+/// Paint one chat bubble per occupied seat that has a staged line.
+/// The frame and caption templates are the `Avatar_Info.bnd` records
+/// copied in `FUN_004e11d0`/`FUN_004e12a0`; the line choice is the
+/// byte-length arm of the 3012 caption writer `FUN_004ec700`.
+/// A missing sprite paints a flat frame, never an invented caption.
+pub fn paint_playing_chat_bubbles(
+    frame: &mut Frame<'_>,
+    avatar_info: &[Rect],
+    popup_figures: &HashMap<String, AvatarFigure>,
+    seats: &[Option<PlayingChromeSeat>; PEER_SLOT_COUNT],
+    bubbles: &[Option<PlayingBubble>; PEER_SLOT_COUNT],
+) {
+    let mut packed = 0usize;
+    for (wire_seat, seat) in seats.iter().enumerate() {
+        let Some(_seat) = seat.as_ref() else {
+            continue;
+        };
+        let Some(base) = avatar_info.get(packed) else {
+            continue;
+        };
+        packed += 1;
+        let Some(bubble) = bubbles.get(wire_seat).and_then(Option::as_ref) else {
+            continue;
+        };
+        let line = bubble_line_for_text_len(bubble.text.len());
+        let mut frame_rect = shifted(template(avatar_info, POPUP_FRAME_TEMPLATE), *base);
+        frame_rect.x = frame_rect.x.saturating_add(POPUP_FRAME_DX);
+        let scaled_frame = scale_rect_to_frame(&frame_rect, frame.w, frame.h);
+        let placement = ScenePlacement {
+            id: format!("IDC_IMAGE_SPLAY_POPUP{}", wire_seat + 1),
+            code: 0,
+            sprite: Some(POPUP_SPRITE.to_owned()),
+            rect: frame_rect,
+            role: PlacementRole::Clone,
+        };
+        if popup_figures.contains_key(POPUP_SPRITE) {
+            paint_placement_layer(frame, &placement, popup_figures, line, false, None);
+        } else {
+            fill_rect(frame, &scaled_frame, POPUP_FALLBACK_COLOR);
+        }
+        let line_rect = shifted(template(avatar_info, POPUP_LINE_TEMPLATES[line]), *base);
+        let scaled_line = scale_rect_to_frame(
+            &Rect {
+                x: line_rect.x + POPUP_LINE_DX,
+                y: line_rect.y + POPUP_LINE_DY,
+                w: line_rect.w,
+                h: line_rect.h,
+            },
+            frame.w,
+            frame.h,
+        );
+        draw_text(
+            frame,
+            scaled_line.x,
+            scaled_line.y,
+            &bubble.text,
+            POPUP_TEXT_COLOR,
+        );
     }
 }
 
@@ -473,6 +587,54 @@ mod tests {
                 "emblem template {template_index} is outside the sheet"
             );
         }
+    }
+
+    /// The caption writer's three byte-length arms are constants the
+    /// 3012/3013 handler actually branches on; a wrong boundary must
+    /// move a line into the wrong bubble frame.
+    #[test]
+    fn playing_chat_bubble_line_uses_the_exe_byte_length_arms() {
+        assert_eq!(bubble_line_for_text_len(0), 0);
+        assert_eq!(bubble_line_for_text_len(12), 0);
+        assert_eq!(bubble_line_for_text_len(13), 2);
+        assert_eq!(bubble_line_for_text_len(14), 1);
+        assert_eq!(bubble_line_for_text_len(24), 1);
+        assert_eq!(bubble_line_for_text_len(25), 2);
+    }
+
+    /// The bubble's frame and caption must move with the wire seat's
+    /// own packed template, not a global origin; a distant seat keeps
+    /// its pixels. The fallback frame is used here because the seam
+    /// stages no sprite body.
+    #[test]
+    fn playing_chat_bubble_inks_only_the_speaking_seats_rects() {
+        let no_bubbles: [Option<PlayingBubble>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
+        let mut bubbles = no_bubbles.clone();
+        bubbles[OCCUPIED] = Some(PlayingBubble {
+            text: "a".repeat(20),
+        });
+        let figures = HashMap::new();
+        let mut empty = vec![0u32; 800 * 600];
+        let mut painted = vec![0u32; 800 * 600];
+        for (buf, rows) in [(&mut empty, &no_bubbles), (&mut painted, &bubbles)] {
+            paint_playing_chat_bubbles(
+                &mut Frame {
+                    buf,
+                    w: 800,
+                    h: 600,
+                },
+                &INFO,
+                &figures,
+                &seats(),
+                rows,
+            );
+        }
+        let base = INFO[0];
+        let frame_box = shifted(template(&INFO, POPUP_FRAME_TEMPLATE), base);
+        let line_box = shifted(template(&INFO, POPUP_LINE_TEMPLATES[1]), base);
+        assert!(changed_in(&empty, &painted, frame_box) > 0);
+        assert!(changed_in(&empty, &painted, line_box) > 0);
+        assert_eq!(changed_in(&empty, &painted, rect(600, 500, 40, 40)), 0);
     }
 
     // Evidence: `FUN_004da630` first loop, file `0xda630`, `ev_c1b3104f…`.

@@ -2603,6 +2603,15 @@ impl OnlineSession {
         loop {
             match self.gateway.next_frame() {
                 Ok(frame) if frame.id == GameStatsUpdate::COMMAND => self.apply_4015_frame(&frame),
+                // In-song chat bubble: the exe's 3012 handler posts UI
+                // event `0xbc4` when the Playing state is current and
+                // folds the content bytes into one of three caption
+                // lines (files `0x55e740`/`0x4ec700`). The Playing echo
+                // drain is the only drain active in this screen, so
+                // the frame must be handled here instead of skipped.
+                Ok(frame) if frame.id == WaitingUserMessage::COMMAND => {
+                    self.apply_playing_user_message(&frame);
+                }
                 // Playing/battle forwarders (VAs `0x563d10`, `0x563d30`,
                 // `0x563d50`). The exe reads no field: empty and padded
                 // frames must yield the same one UI forward. The shell
@@ -2701,6 +2710,17 @@ impl OnlineSession {
                 Err(_) => break,
             }
         }
+    }
+
+    /// Fold one in-song 3012 frame into the speaking seat's caption.
+    /// Undecodable bodies drop with a trace; the socket position is
+    /// already past them.
+    fn apply_playing_user_message(&mut self, frame: &Frame) {
+        let Ok(message) = WaitingUserMessage::decode_frame(frame) else {
+            tracing::debug!(id = frame.id, "dropping undecodable playing line");
+            return;
+        };
+        self.game.push_playing_user_message(&message);
     }
 
     /// Route 4015 by body width: Memoryer's 13-byte echo keeps the
@@ -6046,7 +6066,7 @@ pub(super) mod session_tests {
     }
 
     /// gateway; the server end runs `with_server`.
-    fn playing_session(
+    pub(super) fn playing_session(
         with_server: impl FnOnce(TcpStream) + Send + 'static,
     ) -> (OnlineSession, thread::JoinHandle<()>) {
         let (port, server) = fake_gateway(with_server);
