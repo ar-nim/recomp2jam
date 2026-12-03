@@ -83,21 +83,21 @@ wire evidence.
 | 3003 | game TCP | S→C | JoinRoom | `o2jam-net::JoinRoomResponse` | `docs/net-protocol.md` §4b; `o2jam-net::command::Response::JoinRoom` |
 | 3004 | game TCP | S→C | UserJoinWaiting | `o2jam-net::UserJoinedWaiting` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::UserJoinWaiting` |
 | 3005 | game TCP | C→S | ExitWaiting | `o2jam-net::ExitWaiting` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::ExitWaiting` |
-| 3006 | game TCP | S→C | ExitWaitingAnswer | OPEN: body layout of ExitWaitingAnswer; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
+| 3006 | game TCP | S→C | ExitWaitingAnswer | `o2jam-net::ExitWaitingAnswer` | `docs/codec-body-widths.md`; `docs/net-protocol.md` §4e |
 | 3007 | game TCP | S→C | UserLeaveWaiting | `o2jam-net::UserLeftWaiting` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::UserLeaveWaiting` |
 | 3008 | game TCP | C→S | UpdateSlot | OPEN: slot-update body; next: winedbg stopped-state read of the exe send builder | `docs/net-protocol.md` §4a |
 | 3009 | game TCP | S→C | RoomSlotUpdate | `o2jam-net::RoomSlotUpdate` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::RoomSlotUpdate` |
-| 3010 | game TCP | S→C | WaitingRoomEvent | OPEN: body layout of WaitingRoomEvent; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
+| 3010 | game TCP | S→C | WaitingRoomEvent | `o2jam-net::RoomClosedNotice` | `docs/codec-body-widths.md`; `docs/net-protocol.md` §4e |
 | 3011 | game TCP | C→S | SendWaitingMessage | `o2jam-net::SendWaitingMessage` | `docs/net-protocol.md` §4a |
 | 3012 | game TCP | S→C | WaitingUserMessage | `o2jam-net::WaitingUserMessage` | `docs/net-protocol.md` §4b; `o2jam-net` codec `WaitingUserMessage` |
 | 3013 | game TCP | S→C | WaitingAdminMessage | `o2jam-net::WaitingAdminMessage` | `docs/net-protocol.md` §4b; `o2jam-net` codec `WaitingAdminMessage` |
-| 3014 | game TCP | S→C | WaitingRoomEvent | OPEN: body layout of WaitingRoomEvent; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
+| 3014 | game TCP | S→C | WaitingRoomEvent | `o2jam-net::RoomDisappearedNotice` | `docs/codec-body-widths.md`; `docs/net-protocol.md` §4e |
 | 4000 | game TCP | C→S | SetRoomMusic | `o2jam-net::SetRoomMusic` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::SetRoomMusic` |
 | 4001 | game TCP | S→C | WaitingMusicChanged | `o2jam-net::WaitingMusicChanged` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::WaitingMusicChanged` |
 | 4002 | game TCP | C→S | SetRoomArena | `o2jam-net::SetRoomArena` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::SetRoomArena` |
 | 4003 | game TCP | S→C | RoomArenaEcho | `o2jam-net::RoomArenaEcho` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::RoomArenaEcho` |
 | 4004 | game TCP | C→S | SetRoomTeam | `o2jam-net::SetRoomTeam` | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::SetRoomTeam` |
-| 4005 | game TCP | S→C | SetRoomMusicEcho | OPEN: body layout of SetRoomMusicEcho; next: capture or rewrite one gateway frame | `docs/net-protocol.md` §4b opcode list |
+| 4005 | game TCP | S→C | SetRoomMusicEcho | `o2jam-net::SetRoomMusicEcho` | `docs/codec-body-widths.md`; `docs/net-protocol.md` §4e |
 | 4006 | game TCP | C→S | SetInstrument | OPEN: instrument body; next: proxy rewrite of the 4006 frame | `docs/net-protocol.md` §4a |
 | 4007 | game TCP | S→C | RoomTeamChanged | `o2jam-net::RoomTeamChanged` | `docs/net-protocol.md` §4b; `o2jam-net::command::Event::RoomTeamChanged` |
 | 4008 | game TCP | C→S | Ready | OPEN: wire body; next: capture or rewrite a frame on the local gateway | `docs/net-protocol.md` §4a; `o2jam-net::command::Request::Ready` |

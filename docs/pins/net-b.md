@@ -404,7 +404,7 @@ entries come from that dispatch table, not from the handler bodies.
 - **Behavior**: Reads a 32-bit result word. On zero it clears per-seat mode and flag globals, walks the eight seats and releases any active ones, resets shared room objects, switches the UI state to 2 and takes the optional song/state reset arm.
 - **Reached from**: Wire handler: opcode 0xbbe (3006) in dispatcher 0x558080.
 - **Player-visible reach**: Player-visible: leaving Waiting returns the client to the Room board.
-- **Our client**: No counterpart. Our client only sends `ExitWaiting` 3005 (`crates/recomp2jam/src/session.rs:2670`, `ScreenGame::take_waiting_exit` at `mod.rs:3051`); there is no 3006 answer handler.
+- **Our client**: Codec `ExitWaitingAnswer` (`crates/o2jam-net/src/message.rs:1249`) is decoded by `apply_exit_waiting_answer` (`crates/recomp2jam/src/session.rs:4321`); zero clears the staged Waiting seats.
 - **Evidence**: analysis ev bca1.1fba.8a07.5b28.2c5a.71b8.24ac.8890.b544.ee5a.e3e3.995d.cdbd.481f.c260.a91d; dossier ev fc03.ba1f.9fa3.e01d.8e1b.a50e.3263.2810.0022.5dee.d340.57ce.9e9f.f5ea.ab41.71eb; incoming xrefs ev fec5.ea7e.b553.2fd6.bcbb.1c06.4614.cb08.c55e.cb29.8a37.8625.7cf1.b2a6.8dd5.a0d9 (direct call sites: 0x558080); caller facet ev 51e8.d256.6f57.c22a.7e83.d701.0c91.4806.bb9f.64d1.0d74.df1f.b432.575e.e68e.f990; names facet ev bd13.c664.802d.5a68.5649.5439.ffd5.e6f6.2d7e.2dc1.9013.a287.6543.fdf2.2a5b.944f; file-offset mapping ev a44e.45a3.af29.abf9.ab4f.ad73.7c68.ca97.ef25.c256.e07f.d6af.3423.a9fd.c879.01b1.
 
 ### `0x55e120` — 3009 RoomSlotUpdate: apply seat state and kick notice
@@ -423,7 +423,7 @@ entries come from that dispatch table, not from the handler bodies.
 - **Behavior**: Consults the 0x4bb700 helper when the session and room slot are in the pinned states, resets all Waiting seat state, then posts one of two CP949 captions through the ControlList parent: removed for a missing song or plain removal.
 - **Reached from**: Wire handler: opcode 0xbc2 (3010) in dispatcher 0x558080; the helper pin is in `docs/pins/room-waiting.md`. Caption bytes at 0x64da88 and 0x64da60.
 - **Player-visible reach**: Player-visible: the notice explaining why the Waiting room closed.
-- **Our client**: No counterpart. `ScreenGame::waiting_notice` (`crates/o2jam-shell/src/screens/game/mod.rs:3918`) covers START-gate notices, not this pair.
+- **Our client**: Codec `RoomClosedNotice` (`crates/o2jam-net/src/message.rs:1365`) reaches `apply_room_closed_notice` (`crates/recomp2jam/src/session.rs:4351`); the two exe captions stay a local presentation gap.
 - **Evidence**: analysis ev e910.89f5.1d6c.9591.61da.81f0.1b5c.1d6f.51f0.0bfe.10c6.9998.b962.9b65.9941.cce8; dossier ev c843.d3de.3faf.1eb1.f0a0.a47e.234b.302a.78c9.ce5b.7fe1.dcf2.c3d7.b30e.5bfd.c58d; incoming xrefs ev f281.9bae.1577.cb46.8e89.7246.128c.f33a.27cb.c3d4.919d.529a.6619.b86f.3525.1447 (direct call sites: 0x558080); caller facet ev 265e.622d.040e.6d7e.bd35.6c76.e092.e523.4781.8115.8108.7782.2766.3771.49ea.5344; names facet ev d1ab.d5a5.81d7.ade1.9ee1.ee29.ac3e.f4a7.ec2c.b913.28ee.ce6b.72fa.aa07.731f.bf71; file-offset mapping ev 2029.23b6.e745.74e5.951e.744b.258f.4244.eda5.202c.72d6.40f4.fe4a.1dd4.2cf8.86ef.
 - **Extra evidence**: caption bytes ev 7600.2610.edda.009d.51cb.52c8.f6b3.2e9d.6374.704a.ae0d.43d0.51a6.6ec7.a02e.2e23 (VA 0x64da88) and ev 4774.f085.86b9.ddf6.a6b9.c642.60aa.df88.a0e4.0358.894e.63c5.6a5b.77de.8d78.9248 (VA 0x64da60).
 
@@ -433,7 +433,7 @@ entries come from that dispatch table, not from the handler bodies.
 - **Behavior**: Clears the same Waiting seat globals and state, then posts the CP949 caption at VA 0x64daa4 through the ControlList parent. No field read precedes it.
 - **Reached from**: Wire handler: opcode 0xbc6 (3014) in dispatcher 0x558080. Caption bytes at 0x64daa4.
 - **Player-visible reach**: Player-visible: `공연대기실이 사라졌습니다.` notice when the Waiting room vanishes.
-- **Our client**: No counterpart; same notice gap as 3010.
+- **Our client**: Codec `RoomDisappearedNotice` (`crates/o2jam-net/src/message.rs:1390`) reaches `apply_room_disappeared_notice` (`crates/recomp2jam/src/session.rs:4381`); the fixed exe caption stays a local presentation gap.
 - **Evidence**: analysis ev 5d9c.48f9.d8fe.2788.7b34.e15b.4bc1.1ec3.13a9.527b.93b0.7a15.b70d.b96c.1786.72ee; dossier ev 756d.00f1.e69a.2e32.7902.7967.4e0e.6b9d.f31b.b93c.b139.ef00.2575.d454.8bed.4864; incoming xrefs ev aafc.9e3f.0929.29d1.29fd.a29f.906f.6d10.7890.d678.f0f6.3586.cd14.bb3d.21ed.5712 (direct call sites: 0x558080); caller facet ev beef.758f.770b.67c6.8834.cbb1.d295.e2ce.70ad.85bf.f239.1a8d.6602.9b38.b452.8961; names facet ev 3507.1e45.29a3.d5be.75e5.e522.7aca.e389.f515.88f3.af9f.db5f.7dbc.12f8.7d35.6a99; file-offset mapping ev 063d.407d.1c2b.b986.063d.55ab.47e8.01fa.315c.4286.f2a4.6e63.3f8c.0184.5e0a.0982.
 - **Extra evidence**: caption bytes ev 1ddb.3899.7ade.fa94.ac76.72d7.2534.87b0.ee69.646b.869f.780e.36af.3913.dc70.e0f5 (VA 0x64daa4).
 
@@ -443,7 +443,7 @@ entries come from that dispatch table, not from the handler bodies.
 - **Behavior**: Reads one slot byte and guards it below eight, composes the slot with the local seat id, calls the per-seat music setter on both branches, and posts the opcode-tagged UI message naming the slot.
 - **Reached from**: Wire handler: opcode 0xfa5 (4005) in dispatcher 0x558080.
 - **Player-visible reach**: Player-visible: the picked song / BPM caption follows a peer's pick echo.
-- **Our client**: No counterpart. 4005 is `OPEN: body layout of SetRoomMusicEcho` in `docs/dispatch-inventory.md:100`; the shell stages picks locally from its own 4000 sends.
+- **Our client**: Codec `SetRoomMusicEcho` (`crates/o2jam-net/src/message.rs:1416`) reaches `apply_music_pick_echo` (`crates/recomp2jam/src/session.rs:4404`), staging the peer's pick on the guarded seat.
 - **Evidence**: analysis ev 8bcf.c03d.c639.621f.40e8.21b2.79f7.c903.36de.549c.d160.e173.7815.f7b6.da23.e4a1; dossier ev cb78.3fc5.63e4.16e4.f8d6.89db.c09e.3228.4672.f240.abb2.ec53.5890.5781.719b.738f; incoming xrefs ev 9683.65fe.0d60.1892.bd56.b30d.5d88.8980.ee23.1f72.dc3d.969b.dc7d.961c.34d4.7f90 (direct call sites: 0x558080); caller facet ev 84dc.a100.3d21.2f9e.a12c.10c1.1c58.ab90.ae3e.471d.78b3.702d.fca2.d3cc.01e8.208a; names facet ev 17b2.b590.a05d.fda5.4640.18af.91e0.e619.0f49.7908.cc4e.d3b0.b44e.f2e0.9d47.a8e8; file-offset mapping ev 8f7e.1ce9.eab0.7cd3.e92e.7b30.d335.64e1.7e28.f1ab.2008.8600.1eda.9dba.e26b.8ee2.
 
 ### `0x55f5b0` — 4009 UserReadyStateChanged: apply a peer's ready echo
