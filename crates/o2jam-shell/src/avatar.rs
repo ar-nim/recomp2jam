@@ -4908,8 +4908,8 @@ mod avatar_figure_tests {
         assert_eq!(avatar_animation_phase(12 * 66), 12);
         assert_eq!(avatar_animation_phase(48 * 66), 0);
         assert_eq!(avatar_animation_phase(47 * 66), 47);
-        // determinism: same instant twice
-        assert_eq!(avatar_animation_phase(1000), avatar_animation_phase(1000));
+        // 1000 ms at the 66 ms phase: fifteen whole steps.
+        assert_eq!(avatar_animation_phase(1000), 15);
     }
 
     #[test]

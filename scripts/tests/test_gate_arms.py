@@ -61,6 +61,14 @@ class GateArmTest(unittest.TestCase):
             SCRIPTS_DIR / "check-shell-patterns.sh",
             self.repo / "scripts" / "check-shell-patterns.sh",
         )
+        shutil.copy(
+            SCRIPTS_DIR / "check-tautological-asserts.sh",
+            self.repo / "scripts" / "check-tautological-asserts.sh",
+        )
+        shutil.copy(
+            SCRIPTS_DIR / "tautological_asserts.py",
+            self.repo / "scripts" / "tautological_asserts.py",
+        )
         for lib in (SCRIPTS_DIR / "lib").glob("*.sh"):
             shutil.copy(lib, self.repo / "scripts" / "lib" / lib.name)
         guards = self.repo / "crates" / "fixture" / "guards.rs"

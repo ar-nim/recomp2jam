@@ -115,6 +115,8 @@ run_fmt_clippy() {
 run_guard_evidence() {
     step "guard evidence audit"
     bash "$REPO_ROOT/scripts/check-guard-evidence.sh"
+    step "self-comparing guard audit"
+    bash "$REPO_ROOT/scripts/check-tautological-asserts.sh"
 }
 
 # Pin audit as a ratchet (owner ruling 2026-12-02): today's pin debt is

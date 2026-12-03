@@ -56,6 +56,14 @@ class GateCiArmTest(unittest.TestCase):
             SCRIPTS_DIR / "check-shell-patterns.sh",
             self.repo / "scripts" / "check-shell-patterns.sh",
         )
+        shutil.copy(
+            SCRIPTS_DIR / "check-tautological-asserts.sh",
+            self.repo / "scripts" / "check-tautological-asserts.sh",
+        )
+        shutil.copy(
+            SCRIPTS_DIR / "tautological_asserts.py",
+            self.repo / "scripts" / "tautological_asserts.py",
+        )
         # the pin-audit ratchet runs in both arms, so the fixture needs it
         shutil.copy(
             SCRIPTS_DIR / "pin-audit.sh", self.repo / "scripts" / "pin-audit.sh"
