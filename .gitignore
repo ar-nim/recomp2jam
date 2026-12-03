@@ -77,3 +77,4 @@ Thumbs.db
 .gate-full-sweep-stamp
 .install-root.gate-dangling
 .extracted.gate-dangling
+.cargo/config.toml

@@ -23,6 +23,9 @@
 # `scripts/land-lane.sh --verify` once.
 set -euo pipefail
 
+land_step_started=$(date +%s)
+note_step() { echo "   [$(( $(date +%s) - land_step_started ))s] $1"; }
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -90,6 +93,7 @@ if [ -n "$(git diff --name-only "$touched_before".."$touched_after" -- '*.rs')" 
     fi
     rm -f /tmp/land-fmt.$$
     echo "   fmt: clean"
+    note_step "fmt"
 fi
 
 # 3. targeted tests for the crates the lane touched
@@ -98,11 +102,16 @@ crates=$(git diff --name-only "$touched_before".."$touched_after" -- 'crates/*' 
 if [ -n "${crates// /}" ]; then
     for c in $crates; do
         log=$(mktemp)
-        cargo test -p "$c" >"$log" 2>&1 || true
+        # Lib and bin targets only: integration tests belong to the once-per-wave
+        # `--verify` gate. Running every target per lane was most of a landing's
+        # wall time (measured 2026-12-02: ~2000 shell tests per lane, four lanes
+        # at once, each compiling its own target dir).
+        cargo test -p "$c" --lib --bins >"$log" 2>&1 || true
         passed=$(grep -oE '^test result: ok\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
         failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
         suites=$(grep -cE '^test result' "$log" || true)
         echo "   $c: $passed passed, $failed failed across $suites suite(s)"
+        note_step "tests $c"
         # a run that matched zero tests is not a pass (git-notes lesson)
         [ "${failed:-0}" -eq 0 ] || { rm -f "$log"; die "$c has $failed failing test(s)"; }
         [ "${passed:-0}" -gt 0 ] || { rm -f "$log"; die "$c ran zero tests — that is not a pass"; }

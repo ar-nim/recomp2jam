@@ -136,6 +136,13 @@ refuse_stale_data_entries
 claimed_slot="$(install_data_pool_claim_slot "$REPO_ROOT")" || {
     report_busy_slots
     exit 1
+    # One shared cargo target dir: four lanes each compiling their own copy was
+    # most of a wave's wall time (7 worktrees held 5-9 GB of artefacts each,
+    # 2026-12-02). Cargo serialises on the lock, then reuses everything.
+    mkdir -p "$HOME/scratch/cargo-target-lanes" "$REPO_ROOT/.cargo"
+    printf '[build]\ntarget-dir = "%s/scratch/cargo-target-lanes"\n' "$HOME" \
+        > "$REPO_ROOT/.cargo/config.toml"
+
 }
 echo "worktree-setup: claimed $claimed_slot; refreshing from $POOL_SOURCE_ROOT"
 install_data_pool_refresh_slot "$claimed_slot"
