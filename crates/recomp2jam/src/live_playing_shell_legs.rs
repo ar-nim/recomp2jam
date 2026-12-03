@@ -204,6 +204,79 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// Count one exact ink colour inside a test-owned native box.
+    /// The box is the exe's combo layout origin (file `0x528e20`,
+    /// `ev_03aa0c52…`) written as a literal, so the assertion does not
+    /// read the layout constant the production painter uses.
+    fn count_colour_in_box(frame: &[u32], box_rect: (i32, i32, i32, i32), colour: u32) -> usize {
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let (left, top, right, bottom) = box_rect;
+        (top..bottom)
+            .flat_map(|row| (left..right).map(move |column| (row, column)))
+            .filter(|(row, column)| {
+                let (Ok(row), Ok(column)) = (usize::try_from(*row), usize::try_from(*column))
+                else {
+                    return false;
+                };
+                frame.get(row * width + column) == Some(&colour)
+            })
+            .count()
+    }
+
+    #[test]
+    // Tier 3 live chain: `main.rs::run_online` ->
+    // `connect::connect_and_login_with_transport` -> `boot_live_leg_with_art`
+    // -> `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
+    // -> `LivePlay::strike_lane` / `advance_to` -> `Score::apply_rated`
+    // -> `AvatarScene::paint_life_bar` and `LivePlay::paint_combo_digits`.
+    // The two judge outcomes are driven through the live boot, and the
+    // frame is read at the pinned gauge and combo ink boxes. Archives
+    // absent -> skip cleanly (CI has no game data).
+    fn live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot: install archives absent");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        session.attach_initial_audio(false);
+        walk_to_playing(&mut session);
+        // Procedural digits keep the test's expected colour independent
+        // of the staged font; the painter still runs through the boot.
+        session.game_mut().set_play_skin(PlaySkin::default());
+        session
+            .game_mut()
+            .load_chart(vec![(3, 1_000, 0), (4, 1_000, 0), (5, 1_000, 0)]);
+        session.game_mut().strike_at(3, 1_000);
+        session.game_mut().strike_at(4, 1_000);
+        let hit = paint_at_frame(&mut session, 1_000);
+
+        // Native life-bar top row and the exe's combo layout box are
+        // literal probes; they are not read from AvatarLayout or the
+        // production combo origin helper.
+        const GAUGE_TOP: usize = 215 * NATIVE_WIDTH as usize + 400;
+        const COMBO_BOX: (i32, i32, i32, i32) = (89, 60, 130, 90);
+        const FULL_GAUGE: u32 = 0x00FF_B410;
+        const EMPTY_GAUGE: u32 = 0x0030_1010;
+        const DIGIT_INK: u32 = 0x00FF_FF40;
+        assert_eq!(hit[GAUGE_TOP], FULL_GAUGE, "two Cool hits fill the gauge");
+        let hit_digits = count_colour_in_box(&hit, COMBO_BOX, DIGIT_INK);
+        assert!(hit_digits > 0, "the two-hit combo must ink the digit box");
+
+        // The third note passes the 25 ms bad window; rating its Miss
+        // drains Normal life by 40 and resets the combo to zero.
+        let miss = paint_at_frame(&mut session, 1_026);
+        assert_eq!(
+            miss[GAUGE_TOP], EMPTY_GAUGE,
+            "the Miss must drain the gauge top row"
+        );
+        let miss_digits = count_colour_in_box(&miss, COMBO_BOX, DIGIT_INK);
+        assert_eq!(miss_digits, 0, "the Miss must clear the combo figure");
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
+
     /// Tier 3 live chain: same boot and cue path as the Result guard,
     /// then `ScreenGame::enter_screen(Screen::Room)` -> `Screen::bgm_cue`
     /// -> `SceneBgm::cue(3, loop)` -> a second
