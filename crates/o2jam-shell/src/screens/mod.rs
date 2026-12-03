@@ -5,6 +5,7 @@ pub mod messenger;
 pub mod messenger_controls;
 pub mod paint;
 mod select_paint;
+pub mod sheet_controls;
 pub mod side;
 
 pub use game::{AutoPickOutcome, ScreenGame};

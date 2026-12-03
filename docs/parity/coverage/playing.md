@@ -10,6 +10,9 @@ Method: `docs/parity-method.md`.
 | miss path: life and score | same site (`FUN_00576540`) | Miss −10 score floored at 0; per-difficulty life delta (Easy −50, Normal −40, Hard −30); combo reset | `pinned` | `ev_45b72a30ab70cca7134b241fac19be222556ba44437d3229d23e0030a6f13e29` |
 | song clock: song time from `timeGetTime` rebased on song start, gated on play state | `+0x834`, `0x575d7c`, call VA `0x575d98`, tick→ms `0x57a240` | — | `ported` (`ADR-0011`) | B38, `docs/claims.md` |
 | note record layout and lane stride | as above | 8-byte lane stride, flags at `+0xe` | `ported` | same |
+| SkillInfo OK chrome (`0x2D200002`): `FUN_0045b280` (file `0x5b280`) plays cue 1 through `FUN_00551870` and then posts close event `(100, 0)` through `FUN_00478c90`. Guard `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100` | `file 0x5b280` → `FUN_0045b280` | cue index 1, `FUN_00551870` cue bank at `+0x34150 + index*4`, close event 100 | `pinned` | `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86`, `ev_682e70deac277d69276fff4068d0999d648ca89c409d8ac664596c2538ea243f` |
+
+Live mount of `DIALOG_SKILLIINFO` stays OPEN (ADR-0012): no qualified 7.55 frame mounts the sheet during Playing, so the OK arm is a seam guard only. Next evidence step: pin a frame with the skill sheet open, then press OK from a playing boot.
 
 
 <!-- speed test scratch line -->

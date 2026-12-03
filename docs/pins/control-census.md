@@ -6,7 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=231 UNHANDLED=189 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=239 UNHANDLED=181 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -18,12 +18,10 @@ TOTALS: ids=619 mapped=420 HANDLED=231 UNHANDLED=189 UNKNOWN=199
 | music-shop | 14 |
 | room | 9 |
 | channel | 8 |
-| myroom | 8 |
 | options | 6 |
 | waiting | 6 |
-| payment | 3 |
-| question | 2 |
-| playing | 1 |
+| myroom | 4 |
+| payment | 2 |
 
 BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 
@@ -535,10 +533,10 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x1A019050 | IDC_BUTTON_MY_EX10 | myroom | none | inline | UNKNOWN | no arm; searched `FUN_004a3ee0` (file `0x0a3ee0`) |
 | 0x1A019051 | IDC_BUTTON_MY_EX11 | myroom | none | inline | UNKNOWN | no arm; searched `FUN_004a3ee0` (file `0x0a3ee0`) |
 | 0x1A019052 | IDC_BUTTON_MY_EX12 | myroom | none | inline | UNKNOWN | no arm; searched `FUN_004a3ee0` (file `0x0a3ee0`) |
-| 0x2C200002 | IDC_BUTTON_GIFT_OK | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
-| 0x2C200003 | IDC_BUTTON_GIFT_GOGIFTBOX | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_00556680` (`0x00556680`) | UNHANDLED | arm read in exe |
-| 0x2C200004 | IDC_BUTTON_GIFT_LEFT | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_0045a620` (`0x0045a620`) | UNHANDLED | arm read in exe |
-| 0x2C200005 | IDC_BUTTON_GIFT_RIGHT | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_0045a620` (`0x0045a620`) | UNHANDLED | arm read in exe |
+| 0x2C200002 | IDC_BUTTON_GIFT_OK | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
+| 0x2C200003 | IDC_BUTTON_GIFT_GOGIFTBOX | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_00556680` (`0x00556680`) | HANDLED | arm read in exe |
+| 0x2C200004 | IDC_BUTTON_GIFT_LEFT | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_0045a620` (`0x0045a620`) | HANDLED | arm read in exe |
+| 0x2C200005 | IDC_BUTTON_GIFT_RIGHT | myroom | `FUN_0045a430` (`0x05a430`) | `FUN_0045a620` (`0x0045a620`) | HANDLED | arm read in exe |
 | 0x25200015 | IDC_BUTTON_DOPTION_DEFAULT | options | `FUN_004383d0` (`0x0383d0`) | `FUN_00547cf0` (`0x00547cf0`) | HANDLED | arm read in exe |
 | 0x25200016 | IDC_BUTTON_DOPTION_SAVE | options | `FUN_004383d0` (`0x0383d0`) | `FUN_00439170` (`0x00439170`) | HANDLED | arm read in exe |
 | 0x25200017 | IDC_BUTTON_DOPTION_EXIT | options | `FUN_004383d0` (`0x0383d0`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
@@ -595,7 +593,7 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x1D000000 | IDC_STATE_PAYMENT | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
 | 0x1D200004 | IDC_BUTTON_SPAYMENT_EXIT | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
 | 0x1E000000 | IDC_STATE_PAYMENT2 | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
-| 0x1E200004 | IDC_BUTTON_SPAYMENT2_EXIT | payment | `FUN_004f5150` (`0x0f5150`) | inline | UNHANDLED | arm read in exe |
+| 0x1E200004 | IDC_BUTTON_SPAYMENT2_EXIT | payment | `FUN_004f5150` (`0x0f5150`) | inline | HANDLED | arm read in exe |
 | 0x1E20000C | IDC_BUTTON_SPAYMENT2_CASHCHARGE | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
 | 0x1E20200A | IDC_BUTTON_SPAYMENT2_FREEPASS | payment | `FUN_004f4ac0` (`0x0f4ac0`) | inline | UNHANDLED | arm read in exe |
 | 0x1E20200B | IDC_BUTTON_SPAYMENT2_COUPON | payment | `FUN_004f5150` (`0x0f5150`) | `FUN_004f4ac0` (`0x004f4ac0`) | UNHANDLED | arm read in exe |
@@ -611,11 +609,11 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x19201005 | IDC_BUTTON_SPLANET_FREE | planet | `FUN_0048e280` (`0x08e280`) | `FUN_004f7a10` (`0x004f7a10`) | HANDLED | arm read in exe |
 | 0x19201006 | IDC_BUTTON_SPLANET_DRUM | planet | `FUN_0048e280` (`0x08e280`) | `FUN_004f7a10` (`0x004f7a10`) | HANDLED | arm read in exe |
 | 0x1920C00F | IDC_BUTTON_SPLANET_PROMOTION_PLAYSTOP | planet | `FUN_0048e000` (`0x08e000`) | inline | HANDLED | arm read in exe |
-| 0x2D200002 | IDC_BUTTON_SKILLINFO_OK | playing | `FUN_0045b280` (`0x05b280`) | `FUN_00551870` (`0x00551870`) | UNHANDLED | arm read in exe |
+| 0x2D200002 | IDC_BUTTON_SKILLINFO_OK | playing | `FUN_0045b280` (`0x05b280`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
 | 0x22200002 | IDC_BUTTON_DQUESTION1_OK | question | `FUN_00434580` (`0x034580`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
 | 0x22200003 | IDC_BUTTON_DQUESTION1_CANCEL | question | `FUN_00434580` (`0x034580`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
-| 0x23200002 | IDC_BUTTON_DQUESTION2_YES | question | `FUN_00434bd0` (`0x034bd0`) | `FUN_00551870` (`0x00551870`) | UNHANDLED | arm read in exe |
-| 0x23200003 | IDC_BUTTON_DQUESTION2_NO | question | `FUN_00434bd0` (`0x034bd0`) | `FUN_00551870` (`0x00551870`) | UNHANDLED | arm read in exe |
+| 0x23200002 | IDC_BUTTON_DQUESTION2_YES | question | `FUN_00434bd0` (`0x034bd0`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
+| 0x23200003 | IDC_BUTTON_DQUESTION2_NO | question | `FUN_00434bd0` (`0x034bd0`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
 | 0x17000000 | IDC_STATE_RESULT | result | none | inline | UNKNOWN | no arm; searched `FUN_004c2cf0` (file `0x0c2cf0`) |
 | 0x17200005 | IDC_BUTTON_SRESULT_BACK | result | `FUN_004c2cf0` (`0x0c2cf0`) | `FUN_00551870` (`0x00551870`) | HANDLED | arm read in exe |
 | 0x17202006 | IDC_BUTTON_SRESULT_RETRY | result | `FUN_004c2cf0` (`0x0c2cf0`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
