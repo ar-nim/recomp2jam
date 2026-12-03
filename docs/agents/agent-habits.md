@@ -70,3 +70,26 @@ Known absent, so never write them: `bc`, `yq`, `pv`, `socat`, `xmllint`,
 `xpath`, `xmlstarlet`, `rsync`, `xwd`. Each was wanted once; `bc` silently
 summed to 0 and made a landing script refuse a clean suite of 1793 tests.
 `scripts/tests/test_script_tool_baseline.py` fails the gate if one reappears.
+
+## A close comment needs `## State:` before `## Guards`
+
+`scripts/check-guard-evidence.sh --close-gate` splits each guard record on tabs
+and reads `state`, `guard`, `annotation`, `tier`. With no `## State:` heading the
+state field is empty, and because a tab is whitespace, bash's `read` drops the
+empty leading field: every record shifts one column, the guard name becomes the
+annotation, and the gate fails with "no test found under crates (ambiguity:
+unknown guard name)" for a guard that exists.
+
+I hit this twice on 2026-12-02 (#1208, #1211) and both times the message pointed
+at the wrong problem. Write the heading first:
+
+    ## State: waiting, room and channel
+
+    ## Guards
+
+    - `bare_test_name` — tier 3 live chain: `main.rs::run_play` -> ...
+
+Two more rules that cost time the same day: a truncated evidence id in a comment
+(`ev_9fc9e96f…`) reads as a stale commit to the cited-hash gate, so cite the
+coverage row instead; and every tier 2/3 chain symbol must be a real declaration,
+which the gate now enforces, so read the tokens back before posting.
