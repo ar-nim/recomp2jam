@@ -257,6 +257,8 @@ their handler entries below are file offsets (VA minus `0x400000`).
 | `RoomParameterChanged` | 2023 | `room_parameter_changed_pins_slot_word_and_two_descriptor_bytes`, `room_parameter_changed_rejects_a_body_shorter_than_eight_bytes` | handler VA `0x55c790` / file `0x15c790`; same REA batch |
 | `MusicPlayRankingAnswer` | 2028 | `play_ranking_answer_pins_self_row_then_counted_rows`, `play_ranking_answer_rejects_a_row_missing_its_last_word` | handler VA `0x55b230` / file `0x15b230`; same REA batch |
 | `MusicMaxScoreAnswer` | 2033 | `max_score_answer_pins_result_and_score_word_widths`, `max_score_answer_rejects_a_body_without_the_score_word` | handler VA `0x55b640` / file `0x15b640`; same REA batch |
+| `WaitingSkillChanged` | 4024 | `waiting_skill_4024_pins_counted_u32_ids_value_and_member` | handler VA `0x5602a0` / file `0x1602a0`, REA `ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`; body widths in `docs/codec-body-widths.md` |
+| `WaitingSkillExChanged` | 4058 | `waiting_skill_4058_tolerates_bytes_after_the_member_byte` | handler VA `0x560600` / file `0x160600`; same REA batch |
 
 `AuthResponse` 1001 and `CharacterInfo` 2001 stay OPEN in the named bar: the
 success-side pass-info strings and the post-inventory character word are not

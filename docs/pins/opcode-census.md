@@ -48,15 +48,18 @@ Provider: REA 6.10.1 / Ghidra 12.2, target opened from this worktree's
 ## Totals
 
 - EXE-dispatched ids: 82
-- ids with a codec: 80 (2022 added from `ChannelLogoutResponse`; 3006,
+- ids with a codec: 82 (2022 added from `ChannelLogoutResponse`; 3006,
   3010, 3014 and 4005 now declare literal `COMMAND` constants instead of
-  macro-generated ones)
-- ids without a codec: 2
-- PINNED rows: 54
-- Remaining codec gaps: 4024, 4058.
-  The shop/cash answer family is closed: 5001, 5014, 5035, 5037
-  and 5039 now have codecs; 5038 is a C2S empty send, not a
-  dispatched receive id, and keeps its `RefreshBag` codec.
+  macro-generated ones; 4024 and 4058 are declared by `skill_list_event!`
+  with literal opcodes)
+- ids without a codec: 0
+- PINNED rows: 56
+- Remaining codec gaps: none. The shop/cash answer family is closed: 5001,
+  5014, 5035, 5037 and 5039 now have codecs; 5038 is a C2S empty send, not a
+  dispatched receive id, and keeps its `RefreshBag` codec. For 4024/4058
+  only the body widths and tolerance are pinned; the catalog byte lookup
+  behind each item id and the per-seat value write stay OPEN (next read:
+  `FUN_0052dba0`, file `0x152dba0`, and the seat setter at file `0x778a5c`).
 
 ## Field shapes pinned in this pass
 
@@ -100,6 +103,20 @@ offsets are VA minus `0x400000`.
 
 The named decoder bar in `docs/net-protocol.md` §4e lists the guards that
 read these widths. Static reads do not make a player-visible close.
+
+## Field shapes pinned in the skill-list pass
+
+REA 6.10.1 / Ghidra 12.2 export
+`ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`
+(exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`)
+covers both handlers. They read the same fields in the same order; only the
+trailing UI event differs (4024 posts opcode `0xfb8` with two zero arguments,
+4058 posts `0xfda` with the member byte).
+
+| id | handler file | body reads, in wire order | tolerance / what stays OPEN |
+|---:|---|---|---|
+| 4024 | `0x1602a0` | u32 count, then `count` × u32 item id, u32 value, u8 member | byte after the member is never read, so the tail is opaque; short bodies reject; the high nibble flags a catalog lookup (`FUN_0052dba0`) whose two derived bytes stay OPEN |
+| 4058 | `0x160600` | same widths over the extended skill vector | same tolerance; the per-seat value write at globals `0x778a5c` / `0x780fc4 + seat*0x2190` stays OPEN |
 
 ## Census
 
@@ -152,7 +169,7 @@ read these widths. Static reads do not make a player-visible close.
 | 4017 | `0x0fb1` | `0x0055fba0` | ScoreSubmission (crates/o2jam-net/src/play.rs:1300) | PINNED | named decoder: `docs/net-protocol.md` §4e |
 | 4018 | `0x0fb2` | `0x0055fbe0` | ScoreCompleted (crates/o2jam-net/src/play.rs:1546) | PINNED | named decoder: `docs/net-protocol.md` §4e |
 | 4022 | `0x0fb6` | `0x00560160` | ExitPlayingAnswer (crates/o2jam-net/src/message.rs:1303) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
-| 4024 | `0x0fb8` | `0x005602a0` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 4024 | `0x0fb8` | `0x005602a0` | WaitingSkillChanged (crates/o2jam-net/src/message.rs:1794) | PINNED | handler file `0x1602a0` (VA `0x5602a0`), REA `ev_a084750239d3e36402e9c375f8a9e14dbeefb436116e401de0b2da2cacd943c7`: u32 count, that many u32 ids, u32 value, u8 member; tail after the member is opaque; guard `message::row_four_wire_codec_tests::waiting_skill_4024_pins_counted_u32_ids_value_and_member` |
 | 4026 | `0x0fba` | `0x00560960` | MemberStateChanged (crates/o2jam-net/src/message.rs:1435) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 4028 | `0x0fbc` | `0x00560a00` | WaitingValueMemberEvent (crates/o2jam-net/src/message.rs:1628) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 4029 | `0x0fbd` | `0x0055ff00` | WaitingMemberRows (crates/o2jam-net/src/message.rs:1575) | PINNED | handler static pin: `docs/pins/net-b.md` |
@@ -169,7 +186,7 @@ read these widths. Static reads do not make a player-visible close.
 | 4052 | `0x0fd4` | `0x00563d10` | PlayingGateEvent (crates/o2jam-net/src/relay/commands.rs:1588) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 4054 | `0x0fd6` | `0x00563d30` | PlayingForwardEvent (crates/o2jam-net/src/relay/commands.rs:1614) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 4056 | `0x0fd8` | `0x00563d50` | ConfirmRelayAnswer (crates/o2jam-net/src/relay/commands.rs:753) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
-| 4058 | `0x0fda` | `0x00560600` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
+| 4058 | `0x0fda` | `0x00560600` | WaitingSkillExChanged (crates/o2jam-net/src/message.rs:1799) | PINNED | handler file `0x160600` (VA `0x560600`), same REA batch: same field widths and tolerance, different trailing UI event; guard `message::row_four_wire_codec_tests::waiting_skill_4058_tolerates_bytes_after_the_member_byte` |
 | 5001 | `0x1389` | `0x00560a40` | SyncItemPurchaseReply (crates/o2jam-net/src/shop.rs:720) | PINNED | handler static pin: `docs/shop-buy.md:196`; named decoder: `crates/o2jam-net/src/shop.rs` (REA `ev_7795c277…`) |
 | 5003 | `0x138b` | `0x00560c80` | SellItemResponse (crates/o2jam-net/src/shop.rs:786) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
 | 5005 | `0x138d` | `0x00560cf0` | EquipItemResponse (crates/o2jam-net/src/shop.rs:142) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |

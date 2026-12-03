@@ -25,6 +25,7 @@ EMPTY_MESSAGE = re.compile(
     r"(?:empty_message|song_empty)!\(\s*[A-Za-z0-9_]+\s*,\s*(\d+)"
 )
 NAMED_COMMAND = re.compile(r"pub const [A-Z0-9_]*COMMAND: u16\s*=\s*(\d+)\s*;")
+SKILL_LIST_EVENT = re.compile(r"skill_list_event!\(\s*[A-Za-z0-9_]+\s*,\s*(\d+)")
 
 # Row cells: id, hex, handler VA, codec, status, next step.
 CENSUS_CELL_COUNT = 6
@@ -62,7 +63,10 @@ def read_declared_codec_ids() -> set[int]:
     """Collect opcodes declared by concrete codec types in o2jam-net."""
     result: set[int] = set()
     for path in NET_SOURCES.rglob("*.rs"):
-        for line in path.read_text(encoding="utf-8").splitlines():
+        source = path.read_text(encoding="utf-8")
+        for match in SKILL_LIST_EVENT.finditer(source):
+            result.add(int(match.group(1), 0))
+        for line in source.splitlines():
             code = line.split("//")[0]
             match = COMMAND_DECLARATION.search(code)
             if match:
@@ -123,18 +127,21 @@ class OpcodeCensusTests(unittest.TestCase):
         self.assertEqual(mismatches, [])
 
     def test_missing_open_row_is_detected(self) -> None:
-        rows = read_census_rows()
-        codec_ids = read_declared_codec_ids()
-        uncovered = [opcode for opcode in rows if opcode not in codec_ids]
-        self.assertNotEqual(uncovered, [], "census must have at least one codec gap")
-        opcode = uncovered[0]
-        altered = dict(rows)
-        altered[opcode] = (altered[opcode][0], "PINNED")
+        # Synthetic so the self-check does not depend on a real codec gap
+        # surviving elsewhere in the census.
+        opcode = 99999
+        rows = {opcode: ("0x0", "PINNED")}
 
         self.assertEqual(
-            uncovered_ids({opcode}, altered, codec_ids),
+            uncovered_ids({opcode}, rows, set()),
             [opcode],
-            "changing a codec-gap row away from OPEN must fail the check",
+            "a codec-gap row not marked OPEN must fail the check",
+        )
+        rows[opcode] = ("0x0", "OPEN")
+        self.assertEqual(
+            uncovered_ids({opcode}, rows, set()),
+            [],
+            "the same row marked OPEN must pass the check",
         )
 
 
