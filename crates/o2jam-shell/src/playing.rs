@@ -308,6 +308,25 @@ pub const HIT_BURST_OJA_SPRITE: &str = "Note_Click.oja";
 /// is untraced, so the staged flash centers on the highway at the
 /// judgement line.
 pub const JAM_EFFECT_SPRITE: &str = "Playing_Effect_Jam.oja";
+/// Staged per-seat OHM body. The Playing avatar builder binds control
+/// list entry index `0xb9 + seat` (`OHM_1..8`) and arms its view in
+/// animation mode 3 (file `0xe0b00`, ev `ev_e4351fa9…`). `ohm.ojs`
+/// is the body named by that control run in `ControlList_Playing.txt`.
+pub const AVATAR_OHM_SPRITE: &str = "ohm.ojs";
+/// Staged per-seat OHM effect body (`OHMEFFECT_1..8`, control index
+/// `0xb1 + seat`, animation mode 4 at file `0xe0b00`). Its view sits
+/// at the unshifted seat base origin, unlike the OHM mark.
+pub const AVATAR_OHM_EFFECT_SPRITE: &str = "ohmeffect.ojs";
+/// Animation mode 3 from `FUN_0042f5a0` (file `0x42f5a0`): advance the
+/// frame at the view's timer, then wrap to the rest frame (1).
+pub const AVATAR_OHM_ANIMATION_MODE: u8 = 3;
+/// Animation mode 4 from the same setter: advance once through the
+/// frames, then stop on the rest frame (0).
+pub const AVATAR_ONESHOT_ANIMATION_MODE: u8 = 4;
+/// Mode 3 rest frame, written by the setter's case 3.
+const AVATAR_OHM_REST_FRAME: usize = 1;
+/// Mode 4 rest frame, written by the setter's case 4.
+const AVATAR_ONESHOT_REST_FRAME: usize = 0;
 /// Staged hold-ring `.oja`: the literal exe stem `LongNote_Effect.oja`
 /// (claims C7, file `0x24b26c`) — byte-identical to
 /// [`HIT_BURST_OJA_SPRITE`], so the same six ring frames animate the
@@ -917,6 +936,8 @@ pub struct PlaySkin {
     hold_rings: Vec<SkinSprite>,
     hit_bursts: Vec<SkinSprite>,
     jam_flash: Vec<SkinSprite>,
+    avatar_ohm: Vec<SkinSprite>,
+    avatar_ohm_effect: Vec<SkinSprite>,
     score_font: Option<DigitFont>,
     combo_font: Option<DigitFont>,
     own_combo_font: Option<DigitFont>,
@@ -934,6 +955,8 @@ impl PlaySkin {
         self.long_effect.is_none()
             && self.hold_rings.is_empty()
             && self.jam_flash.is_empty()
+            && self.avatar_ohm.is_empty()
+            && self.avatar_ohm_effect.is_empty()
             && self.hit_bursts.is_empty()
             && self.score_font.is_none()
             && self.combo_font.is_none()
@@ -1002,15 +1025,37 @@ impl PlaySkin {
     /// Jam-flash frame for the age since the jam level grant: one
     /// step per [`RECEPTOR_FRAME_MS`], ending after the staged frame
     /// count (the flash plays once, it never freezes on the last
-    /// frame; `None` while unstaged or past the window).
+    /// frame; `None` while unstaged or past the window). This is the
+    /// same mode-4 arm the Playing avatar builder uses for
+    /// `EFFECTJAM1..8` (file `0xe0bf0`).
     #[must_use]
     pub fn jam_flash_frame(&self, flash_age_ms: u64) -> Option<&SkinSprite> {
-        let frames = u64::try_from(self.jam_flash.len()).unwrap_or(0);
-        if flash_age_ms >= frames.saturating_mul(RECEPTOR_FRAME_MS) {
-            return None;
-        }
-        self.jam_flash
-            .get(stepped_frame(self.jam_flash.len(), flash_age_ms))
+        self.jam_flash.get(avatar_animation_frame(
+            AVATAR_ONESHOT_ANIMATION_MODE,
+            flash_age_ms,
+            self.jam_flash.len(),
+        )?)
+    }
+
+    /// Per-seat OHM frame: mode 3 loops through the staged body and
+    /// wraps to its rest frame instead of stopping.
+    #[must_use]
+    pub fn avatar_ohm_frame(&self, age_ms: u64) -> Option<&SkinSprite> {
+        self.avatar_ohm.get(avatar_animation_frame(
+            AVATAR_OHM_ANIMATION_MODE,
+            age_ms,
+            self.avatar_ohm.len(),
+        )?)
+    }
+
+    /// Per-seat OHM effect frame: mode 4 plays once from frame 0.
+    #[must_use]
+    pub fn avatar_ohm_effect_frame(&self, age_ms: u64) -> Option<&SkinSprite> {
+        self.avatar_ohm_effect.get(avatar_animation_frame(
+            AVATAR_ONESHOT_ANIMATION_MODE,
+            age_ms,
+            self.avatar_ohm_effect.len(),
+        )?)
     }
 
     /// Long-note release effect.
@@ -1303,6 +1348,12 @@ impl PlaySkin {
         skin.jam_flash = archive_body(archive, JAM_EFFECT_SPRITE)
             .map(oja_skin_frames)
             .unwrap_or_default();
+        skin.avatar_ohm = archive_body(archive, AVATAR_OHM_SPRITE)
+            .map(skin_frames)
+            .unwrap_or_default();
+        skin.avatar_ohm_effect = archive_body(archive, AVATAR_OHM_EFFECT_SPRITE)
+            .map(skin_frames)
+            .unwrap_or_default();
         skin.hit_bursts = archive_body(archive, HIT_BURST_OJA_SPRITE)
             .map(oja_skin_frames)
             .filter(|frames| !frames.is_empty())
@@ -1461,6 +1512,31 @@ pub fn shorten_label_to_cell(text: &str, cell_width: usize) -> String {
 fn stepped_frame(count: usize, age_ms: u64) -> usize {
     let delta = i32::try_from(age_ms / RECEPTOR_FRAME_MS).unwrap_or(i32::MAX);
     clamped_frame_step(0, delta, 0, count.saturating_sub(1))
+}
+
+/// Frame selected by the exe's animation arms (`FUN_0042f040`, file
+/// `0x42f040`): each timer tick advances the current frame. Mode 3
+/// wraps to its rest frame (1) at the frame count and keeps looping;
+/// mode 4 stops at its rest frame (0) after one pass. The interval is
+/// the presentation stand-in [`RECEPTOR_FRAME_MS`] — the exe reads the
+/// interval from the control's view, so no literal is pinned here.
+fn avatar_animation_frame(mode: u8, age_ms: u64, frame_count: usize) -> Option<usize> {
+    let tick = age_ms / RECEPTOR_FRAME_MS;
+    match mode {
+        AVATAR_OHM_ANIMATION_MODE if frame_count > 0 => {
+            let cycle = frame_count.saturating_sub(1).max(1);
+            Some(if tick == 0 {
+                0
+            } else {
+                AVATAR_OHM_REST_FRAME + usize::try_from(tick - 1).unwrap_or(0) % cycle
+            })
+        }
+        AVATAR_ONESHOT_ANIMATION_MODE if frame_count > 0 => {
+            let frame = usize::try_from(tick).unwrap_or(usize::MAX);
+            (frame < frame_count).then_some(AVATAR_ONESHOT_REST_FRAME + frame)
+        }
+        _ => None,
+    }
 }
 
 /// One archive entry body by stored size (never the reserved stride;
@@ -1734,6 +1810,12 @@ impl PlayingView {
     #[must_use]
     pub fn has_skin(&self) -> bool {
         !self.skin.is_empty()
+    }
+
+    /// Staged art for the per-seat avatar animation paint.
+    #[must_use]
+    pub fn staged_skin(&self) -> &PlaySkin {
+        &self.skin
     }
 
     /// Move the song clock (tests and the frame pump call this).
@@ -2483,6 +2565,12 @@ impl LivePlay {
     #[must_use]
     pub fn has_skin(&self) -> bool {
         self.view.has_skin()
+    }
+
+    /// Staged art for the per-seat avatar animation paint.
+    #[must_use]
+    pub fn staged_skin(&self) -> &PlaySkin {
+        self.view.staged_skin()
     }
 
     /// Song setup for one skill ring: remap lanes through the ring's
@@ -4756,6 +4844,64 @@ mod live_play_tests {
             vec![0x001F]
         );
         assert!(skin.jam_flash_frame(RECEPTOR_FRAME_MS * 3).is_none());
+    }
+
+    #[test]
+    fn avatar_ohm_and_jam_effects_animate_on_the_occupied_seat() {
+        // Live chain: ScreenGame::paint_playing ->
+        // paint_playing_avatar_animations -> PlaySkin frame arms. The
+        // exe's per-seat avatar writer binds OHM mode 3 (file
+        // `0xe0b00`) and EFFECTJAM mode 4 (file `0xe0bf0`), ev
+        // `ev_e4351fa9…`. Frame 0 differs from frame 1; the looping
+        // arm rests on frame 1 while the one-shot arm clears.
+        let ohm = strided55_body(&[(0, 0, 1, 1); 2], 1, &[0x7FE0, 0x03E0]);
+        let effect = strided55_body(&[(0, 0, 1, 1); 2], 1, &[0x001F, 0x03E0]);
+        let archive = opi_blob(&[
+            (AVATAR_OHM_SPRITE, &ohm),
+            (AVATAR_OHM_EFFECT_SPRITE, &effect),
+            (JAM_EFFECT_SPRITE, &jam_oja_body()),
+        ]);
+        let skin = PlaySkin::from_archive(&archive).unwrap();
+        let mut seats: [Option<crate::screens::paint::playing_chrome::PlayingChromeSeat>;
+            o2jam_game::PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
+        seats[2] = Some(Default::default());
+        let base = Rect {
+            x: 100,
+            y: 100,
+            w: 100,
+            h: 100,
+        };
+        let painted_at = |age_ms: u64| {
+            let mut buf = vec![0u32; 800 * 600];
+            crate::screens::paint::playing_chrome::paint_playing_avatar_animations(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &[base],
+                &seats,
+                &skin,
+                age_ms,
+            );
+            buf
+        };
+        let first = painted_at(0);
+        let second = painted_at(RECEPTOR_FRAME_MS);
+        let third = painted_at(RECEPTOR_FRAME_MS * 3);
+        let ohm_pixel = ((base.y + 12) as usize) * 800 + base.x as usize;
+        let effect_pixel = (base.y as usize) * 800 + base.x as usize;
+        let inset = i32::try_from((base.w - 1) / 2).unwrap_or(0);
+        let jam_pixel = ((base.y + inset) as usize) * 800 + (base.x + inset) as usize;
+        assert_ne!(first[ohm_pixel], second[ohm_pixel]);
+        assert_eq!(
+            third[ohm_pixel], second[ohm_pixel],
+            "mode 3 rests on frame 1"
+        );
+        assert_ne!(first[effect_pixel], second[effect_pixel]);
+        assert_eq!(third[effect_pixel], 0, "mode 4 stops at frame 0's rest");
+        assert_ne!(first[jam_pixel], second[jam_pixel]);
+        assert_eq!(third[jam_pixel], 0, "the jam body also plays once");
     }
 
     #[test]

@@ -13,7 +13,7 @@ the generated census is never hand-edited to look better than it is.
 | note click | 7 | `file 0xe7850` applier resolves `_Note_Click.ojt` | burst from the pad centre | `note_click_oja_burst_bypasses_the_white_column` |
 | long-note rings | 7 | same applier, `%s%d.%s` arm, ordinals `0xCA..0xD0` | staged hold rings over held spans | `held_note_paints_the_staged_ring_frames` |
 | key effect | 7 | `file 0xdc750` binds `0x1B500074+lane` | staged kit beams on the struck lane | `kit_beams_take_priority_over_the_keyeffect_slice` |
-| jam flash | 24 | `file 0xa29c0` steps a rect from `0x91` by 3 px per 10 ms | staged flash on grant only | `jam_level_grant_flashes_the_staged_jam_effect` — Playing trigger OPEN |
+| jam flash | 24 | shop `file 0xa29c0` sweeps a rect by 3 px per 10 ms; Playing instead arms `EFFECTJAM1..8` at `file 0xe0bf0` in mode 4, centered on the per-seat base rect | staged flash on grant plus per-seat one-shot body | `jam_level_grant_flashes_the_staged_jam_effect`, `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` — shop sweep has no Playing caller |
 | nickname / plate | 16 | `file 0xe0350` / `0xe0490` | text and plate at the seat template rects | `nickname_chrome_inks_only_the_occupied_seat` |
 | level | 7 | `file 0xe01d0` | `Lv.<n>` at rect 0 | `level_chrome_inks_only_the_occupied_seat` |
 | rank / sign | 16 | `file 0xe1470` / `0xe0490` | rank at rect 9; sign at `width+500`, `0xbe+seat*0x28` | `rank_chrome_inks_only_the_occupied_seat` |
@@ -21,11 +21,15 @@ the generated census is never hand-edited to look better than it is.
 | shadow | 7 | `file 0xe00d0` | under the seat's figure | `shadow_chrome_inks_only_the_occupied_seat` |
 | emblems | 24 | `file 0xe08b0` | `unreferenced_emblem_templates_have_no_geometry_in_the_ten_record_sheet` (seam only, not live ink) | OPEN: no caller or pointer to the painter exists in the exe; its only rect source (`Avatar_Info.bnd` records 10-12) is outside the shipped 10-record sheet; no port. Next step: stopped-state watch at VA `0x4e08b0` in a full Playing session, then close as dead code or find a build with a longer sheet |
 | OHM effects | 16 | `file 0x984d0` writes `0x145000B5` and animation mode 3 (item-won state) | none | OPEN: no Playing writer found; next read is the Playing cached-pointer array |
+| emblems | 24 | `file 0xe08b0` | none | OPEN: no resolved caller; rects 10-12 exceed the shipped sheet |
+| OHM effects | 16 | shop `file 0x984d0` writes `0x145000B5` (item-won state); Playing binds `OHM_1..8`/`OHMEFFECT_1..8` at `file 0xe0b00` in modes 3/4 | per-seat looping OHM at base y+0xc, one-shot OHMEFFECT at base origin | `avatar_ohm_and_jam_effects_animate_on_the_occupied_seat` — the `0x145000B5` writer stays shop-only |
 
 Measured state, 2026-12-02: 92 of the 203 reason-P ids have a painter and a
 Guard naming where the frame changes (gauge 9, combo 8, click 7, rings 7,
-beams 7, nickname 16, level 7, rank/sign 16, avatar 8, shadow 7); 64 stay OPEN
-(jam 24, OHM 16, emblems 24) with the next read named above.
+beams 7, nickname 16, level 7, rank/sign 16, avatar 8, shadow 7); a further
+40 (jam 24, OHM 16) now have a per-seat avatar painter and a Guard, while the
+shop sweep and the item-won `0x145000B5` writer are recorded as shop-only.
+24 emblem ids stay OPEN with the next read named above.
 
 Rules that apply to every row here: a guard must be able to fail on the thing it
 names, and a port needs a caller that is not a test. `scripts/mutate.sh` is the

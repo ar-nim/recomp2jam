@@ -25,6 +25,7 @@
 //! `playing-slot-chrome.md`.
 
 use crate::avatar::{AvatarFigure, ScenePlacement};
+use crate::playing::PlaySkin;
 use o2jam_game::{PeerBars, PEER_SLOT_COUNT};
 use o2jam_net::rooms::{JoinedRoom, RoomSlotState};
 use o2jam_render::{
@@ -56,6 +57,10 @@ const SIGN_ROW_STEP: i32 = 0x28;
 /// rank rect origin shifted `(-0x30, +0x1a)`.
 const RANK_TEXT_DX: i32 = -0x30;
 const RANK_TEXT_DY: i32 = 0x1a;
+
+/// OHM mark y shift in `FUN_004e0b00` (file `0xe0b00`): the view goes
+/// to `(seat base x, seat base y + 0xc)`; OHMEFFECT uses the base y.
+pub const OHM_Y_OFFSET_NATIVE: i32 = 0xc;
 
 const LEVEL_COLOR: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
 const NICKNAME_COLOR: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
@@ -225,6 +230,59 @@ pub fn paint_playing_slot_chrome(
             if seat.sign % 2 == 0 { "F" } else { "M" },
             SIGN_COLOR,
         );
+        packed += 1;
+    }
+}
+
+/// Paint the animated per-seat art the Playing avatar builder arms
+/// (`FUN_004e0b00`/`FUN_004e0bf0`, files `0xe0b00`/`0xe0bf0`, ev
+/// `ev_e4351fa9…`). Both families bind by the occupied-only ordinal:
+/// the OHM mark loops at base y + `0xc`, the OHM effect plays once at
+/// the base origin, and the EFFECTJAM body plays once centered on the
+/// base rect. Missing bodies paint nothing; the seat gate is the same
+/// presence-and-member test as the rest of the chrome.
+pub fn paint_playing_avatar_animations(
+    frame: &mut Frame<'_>,
+    avatar_info: &[Rect],
+    seats: &[Option<PlayingChromeSeat>; PEER_SLOT_COUNT],
+    skin: &PlaySkin,
+    now_ms: u64,
+) {
+    let mut packed = 0usize;
+    for seat in seats {
+        if seat.is_none() {
+            continue;
+        }
+        let Some(base) = avatar_info.get(packed) else {
+            continue;
+        };
+        let scaled = scale_rect_to_frame(base, frame.w, frame.h);
+        let ohm_origin = scale_rect_to_frame(
+            &Rect {
+                x: base.x,
+                y: base.y.saturating_add(OHM_Y_OFFSET_NATIVE),
+                w: 1,
+                h: 1,
+            },
+            frame.w,
+            frame.h,
+        );
+        if let Some(ohm) = skin.avatar_ohm_frame(now_ms) {
+            ohm.paint_at(frame, scaled.x, ohm_origin.y);
+        }
+        if let Some(effect) = skin.avatar_ohm_effect_frame(now_ms) {
+            effect.paint_at(frame, scaled.x, scaled.y);
+        }
+        if let Some(jam) = skin.jam_flash_frame(now_ms) {
+            let (w, h) = jam.extent();
+            jam.paint_at(
+                frame,
+                scaled.x
+                    + (i32::try_from(scaled.w).unwrap_or(0) - i32::try_from(w).unwrap_or(0)) / 2,
+                scaled.y
+                    + (i32::try_from(scaled.h).unwrap_or(0) - i32::try_from(h).unwrap_or(0)) / 2,
+            );
+        }
         packed += 1;
     }
 }
