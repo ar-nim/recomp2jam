@@ -57,6 +57,15 @@ class GateCiArmTest(unittest.TestCase):
             self.repo / "scripts" / "check-shell-patterns.sh",
         )
         shutil.copy(
+            SCRIPTS_DIR / "reachability-audit.py",
+            self.repo / "scripts" / "reachability-audit.py",
+        )
+        # An empty baseline keeps the fixture's audit output small; the
+        # ratchet itself has dedicated fixture tests.
+        (self.repo / "scripts" / "reachability-baseline.txt").write_text(
+            "# empty fixture baseline\n", encoding="utf-8"
+        )
+        shutil.copy(
             SCRIPTS_DIR / "check-tautological-asserts.sh",
             self.repo / "scripts" / "check-tautological-asserts.sh",
         )
@@ -125,6 +134,8 @@ class GateCiArmTest(unittest.TestCase):
         self.assertIn("build --workspace", calls)
         self.assertIn("guard evidence audit", result.stdout)
         self.assertIn("script tests (scripts/tests/test_*.py)", result.stdout)
+        self.assertIn("reachability audit (new orphans only)", result.stdout)
+        self.assertIn("NEW ORPHANS: 0", result.stdout)
         self.assertIn("generated control screening agrees with its TSV", result.stdout)
         self.assertEqual(self.script_test_marker.read_text(encoding="utf-8"), "ran")
         self.assertNotIn("push", result.stdout)

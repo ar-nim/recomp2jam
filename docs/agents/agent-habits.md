@@ -54,6 +54,42 @@ recorded owner directory is gone.
 Incident: three stale claims blocked a setup, and the worktree it was
 preparing had no `install-root` at all.
 
+## A port needs a production caller: run the reachability audit
+
+A seam test can call a function that no game path reaches. The eight sheet
+arms from #1209 passed their guards while `sheet_controls` had no production
+caller (#1213). Run the audit before calling any port reachable:
+
+The EXE read stays the reason those arms are OPEN, not the audit's opinion.
+In 7.55 (sha256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`),
+the GiftView control function at file `0x5a430` / `FUN_0045a430` dispatches on
+the pressed code: OK closes with event `(100, 0)` and queues `(0x12, 0xc)`;
+GO_TO_GIFT_BOX navigates only when the gift box is not already open; LEFT and
+RIGHT wrap the page word at `+0x184` by the count at `+0x180`, then call the
+row and pager refresh functions at files `0x5a620` and `0x5ad30`. RIGHT also
+checks the gift-row run before stepping. Batch evidence:
+`ev_9980850f2e0dbf20080e6f12b3ad0c70fea49e686707f1432d3e7e1d6e258b03`.
+Our seam models match those arms, but no live caller reaches them, so the
+next evidence step is a qualified mount frame for each parked sheet.
+
+    python3 scripts/reachability-audit.py
+
+It lists every production `pub fn` under `crates/o2jam-shell/src` with no
+non-test caller, groups the rows by module and prints a count. `#[cfg(test)]`
+callers never count. Trait impls, `#[must_use] const fn` field accessors whose
+body only reads `self.field`, and items explicitly named by `pub use` are
+excluded in the script; other paths and imports resolve the caller.
+
+`scripts/reachability-baseline.txt` records today's orphans as **OPEN work**,
+not accepted ports. The audit fails on a new orphan and prints `RESOLVED`
+when a baselined function gains a caller. The quick gate arm runs it. A new
+port must either have a real caller or stay in the baseline with its next
+evidence step. The fixture
+`scripts/tests/fixtures/reachability/new-orphan-root/` proves that a new
+orphan exits 1. The Rust guard
+`new_orphan_fails_the_reachability_audit` proves the same through the shared
+mutation helper.
+
 ## Tool baseline (owner rule, 2026-12-02)
 
 Scripts use only what is already installed. Do not add a dependency.
