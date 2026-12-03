@@ -53,6 +53,32 @@ class Ledger:
     open_rows: tuple[str, ...]
 
 
+def rebuild_guard() -> None:
+    """Build the census guard from this checkout before either pass.
+
+    The lanes share one cargo target dir. In the 2026-12-04 incident a
+    newer artefact from another lane kept the crate's old rlib, so the
+    print pass staged two sheets this checkout does not stage and wrote
+    a ledger the strict pass then rejected. Touch this crate's sources
+    and rebuild once: print and strict then use one build and one
+    `StageContext`.
+    """
+    sources = [path for path in (REPO_DIR / "crates" / CRATE).rglob("*.rs") if path.is_file()]
+    if not sources:
+        raise SystemExit(f"no Rust sources found for {CRATE}")
+    for path in sources:
+        os.utime(path, None)
+    result = subprocess.run(
+        ["cargo", "test", "-p", CRATE, "--test", TEST, "--no-run"],
+        cwd=REPO_DIR,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"census guard rebuild failed:\n{result.stdout}\n{result.stderr}")
+
+
 def run_guard(environment: dict[str, str]) -> str:
     """Run the census test; the strict second pass must be green."""
     result = subprocess.run(
@@ -242,6 +268,7 @@ def main() -> int:
         "--check", action="store_true", help="fail if a committed file differs"
     )
     args = parser.parse_args()
+    rebuild_guard()
     documents, ledgers = generate()
     summary(documents, ledgers)
     if args.check:

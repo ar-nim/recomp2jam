@@ -249,6 +249,14 @@ fn declared_ids(list: &ControlList, block: &str) -> DeclaredIds {
         .collect()
 }
 
+/// The one `StageContext` the strict guard and its doc generator use.
+/// Both passes stage through this seam: a print run from a different
+/// build once reported two parked sheets as resolved while the strict
+/// guard saw them unstaged (`docs/parity/backlog.md`, 2026-12-04).
+fn census_stage_context() -> StageContext {
+    StageContext::default()
+}
+
 /// Codes a production stage call carries, split by whether any placement
 /// with that code has a rect that can ink. The exe zeroes a control's rect
 /// when its block has no bind flag (`FUN_0048a620`, file `0x8a620`), so
@@ -462,7 +470,7 @@ fn assert_scene(
         interface_list
     };
     let declared = declared_ids(list, &scene.block);
-    let staged = staged_codes(scene, interface, playing, StageContext::default());
+    let staged = staged_codes(scene, interface, playing, census_stage_context());
     let doc = read_census_doc(&docs.join(scene.doc));
     let empty = Counts::default();
     let row = doc.rows.get(&scene.block).unwrap_or(&empty);
@@ -539,6 +547,25 @@ fn assert_scene(
     }
 }
 
+/// Neither block has a production stage call in this checkout:
+/// `docs/parity/coverage/dialogs.md` keeps both fully OPEN. The generic
+/// dialog table and the parked stage targets must stay empty until a
+/// stage call with a non-test caller exists and the census is regenerated.
+#[test]
+fn emotion_and_skill_info_have_no_dialog_stage_target() {
+    let scenes = stage_scenes();
+    for block in ["DIALOG_EMOTION", "DIALOG_SKILLIINFO"] {
+        assert!(
+            Dialog::from_block(block).is_none(),
+            "{TEST_NAME}: {block} entered the generic dialog stage table"
+        );
+        assert!(
+            !scenes.iter().any(|scene| scene.block == block),
+            "{TEST_NAME}: {block} has a stage target; regenerate the census"
+        );
+    }
+}
+
 /// Runtime ink must not acquire a staged rect, and the census must say
 /// so. Evidence: `FUN_004e21c0` (file `0xe21c0`, decompile batch
 /// ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62)
@@ -568,7 +595,7 @@ fn playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink() {
         target: Some(StageTarget::State(State::Playing)),
         playing: true,
     };
-    let staged = staged_codes(&scene, &[], playing, StageContext::default());
+    let staged = staged_codes(&scene, &[], playing, census_stage_context());
     let doc = read_census_doc(&docs_dir().join("playing.md"));
 
     for id in PLAYING_RUNTIME_INK_IDS {
