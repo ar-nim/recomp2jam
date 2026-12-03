@@ -18,7 +18,7 @@ before it lands (cited arm read by the integrator, guard run, one mutation run).
 
 | # | surface | remaining | next action | tracking |
 |---:|---|---:|---|---|
-| 1 | Playing runtime ink, reason P | 87 | jam (24): find the Playing trigger for `FUN_004a29c0`; OHM (16): find the writer of `0x145000B5`; popups (8): xref the array at `file 0x4da8b1`; emblems (24) are DEAD in 7.55 (`FUN_004e08b0` has no caller and no pointer, rects past the sheet) and are recorded with reason X, not as work | #1215 #1216 #1217 |
+| 1 | Playing runtime ink, reason P | 47 | popups (8): xref the array at `file 0x4da8b1`; then the remaining families by count. Painted and guarded on 2026-12-02: gauge 9, combo 8, click 7, rings 7, beams 7, chrome 54, jam 24, OHM 16 (cached control pointers `0xb9`/`0xb1`/`0x99` + seat). Emblems 24 are DEAD in 7.55 (reason X) | #1215 #1216 #1217 |
 | 2 | Paint ids, all scenes | 336 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs a mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Generate the per-scene split and work the `N` and `P` rows first | `docs/parity/coverage/*.md` |
 | 3 | Interactive controls | 3 | music-select data writers: rank `+0x21c`, date bytes `+0x230..+0x232`, picked byte `+0x52` | #1207 |
 | 4 | Wire ids without a codec | 2 | 4024 handler `0x5602a0` and 4058 handler `0x560600`: decompile, name the body fields, then a codec or a stated tolerance. 3003/3006/3010/3014/4001/4005 pinned on 2026-12-02, so 80 of 82 have a codec | `docs/pins/opcode-census.md` |
