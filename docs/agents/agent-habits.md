@@ -93,3 +93,22 @@ Two more rules that cost time the same day: a truncated evidence id in a comment
 (`ev_9fc9e96f…`) reads as a stale commit to the cited-hash gate, so cite the
 coverage row instead; and every tier 2/3 chain symbol must be a real declaration,
 which the gate now enforces, so read the tokens back before posting.
+
+## A mutation script that restores with `mv` poisons the next run
+
+Cargo decides freshness by mtime. A restore that moves the original file back
+keeps its OLD mtime, which is earlier than the binary built from the mutant, so
+cargo keeps running the mutant binary. Every test after that mutation runs
+against code that is no longer in the tree, and a good guard looks broken.
+
+Seen on 2026-12-02 in the `redial` lane: the two-mode dial guard failed 3 of 3
+runs because the restored `attempt.rs` was older than the mutant binary, and the
+mutant dialled `127.0.0.1:1`. The failure message looked like a production bug.
+
+Rules for every mutation script:
+
+- restore with `git checkout -- <file>` (mtime becomes now), or `touch` the
+  restored file inside the EXIT trap;
+- after restoring, run `cargo test --no-run` once so the next caller compiles
+  from the current source;
+- print the restore and the rebuild, so a reader can see both happened.
