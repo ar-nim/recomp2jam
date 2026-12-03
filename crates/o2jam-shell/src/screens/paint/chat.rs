@@ -104,11 +104,25 @@ pub fn waiting_chat_row_text(message: &WaitingChatMessage) -> String {
     format!("[{:>12}] {}", message.sender, message.text)
 }
 
+/// Rows the history box shows from one viewport top: the exe's row
+/// store keeps a cursor into the earliest visible row. `top` counts
+/// rows back from the newest line.
+#[must_use]
+pub fn waiting_chat_visible_messages_from_top(
+    messages: &[WaitingChatMessage],
+    top: usize,
+) -> &[WaitingChatMessage] {
+    let skip = messages
+        .len()
+        .saturating_sub(WAITING_CHAT_VISIBLE_ROWS)
+        .saturating_sub(top);
+    messages.get(skip..).unwrap_or(&[])
+}
+
 /// Rows the history box shows: the newest [`WAITING_CHAT_VISIBLE_ROWS`].
 #[must_use]
 pub fn waiting_chat_visible_messages(messages: &[WaitingChatMessage]) -> &[WaitingChatMessage] {
-    let skip = messages.len().saturating_sub(WAITING_CHAT_VISIBLE_ROWS);
-    messages.get(skip..).unwrap_or(&[])
+    waiting_chat_visible_messages_from_top(messages, 0)
 }
 
 /// Ink of 3012 user rows: the exe poller appends with color
@@ -200,8 +214,23 @@ pub fn paint_waiting_chat(
     input: &str,
     placements: &[ScenePlacement],
 ) {
+    paint_waiting_chat_from_top(frame, messages, input, placements, 0);
+}
+
+/// The same history box, scrolled to `top` rows back from the newest
+/// line (`IDC_SCROLL_SWAIT_CHAT` parent notify 0x13/0x14).
+pub fn paint_waiting_chat_from_top(
+    frame: &mut Frame<'_>,
+    messages: &[WaitingChatMessage],
+    input: &str,
+    placements: &[ScenePlacement],
+    top: usize,
+) {
     let (list_x, list_y) = waiting_chat_list_origin(frame, placements);
-    for (offset, message) in waiting_chat_visible_messages(messages).iter().enumerate() {
+    for (offset, message) in waiting_chat_visible_messages_from_top(messages, top)
+        .iter()
+        .enumerate()
+    {
         draw_text(
             frame,
             list_x,
@@ -434,6 +463,18 @@ pub fn paint_room_chat(
     input: &str,
     placements: &[ScenePlacement],
 ) {
+    paint_room_chat_from_top(frame, messages, input, placements, 0);
+}
+
+/// The same room panel, scrolled `top` rows back from the newest line
+/// (`IDC_SCROLL_SROOM_CHAT` parent notify 0x13/0x14).
+pub fn paint_room_chat_from_top(
+    frame: &mut Frame<'_>,
+    messages: &[ChannelChatMessage],
+    input: &str,
+    placements: &[ScenePlacement],
+    top: usize,
+) {
     let (frame_w, frame_h) = (frame.w, frame.h);
     let staged = |code: u32| {
         placements
@@ -444,7 +485,7 @@ pub fn paint_room_chat(
     if let Some(list) = staged(ROOM_CHAT_LIST_CODE) {
         let pitch = u32::try_from(ROOM_CHAT_ROW_H).unwrap_or(1);
         let rows = usize::try_from(list.h / pitch).unwrap_or(0);
-        let skip = messages.len().saturating_sub(rows);
+        let skip = messages.len().saturating_sub(rows).saturating_sub(top);
         for (offset, message) in messages.get(skip..).unwrap_or(&[]).iter().enumerate() {
             let step = i32::try_from(offset).unwrap_or(i32::MAX);
             draw_text(

@@ -1,6 +1,7 @@
 //! Window screens: scene painters plus the [`ScreenGame`] loop.
 
 pub mod game;
+pub mod lobby_controls;
 pub mod messenger;
 pub mod messenger_controls;
 pub mod paint;

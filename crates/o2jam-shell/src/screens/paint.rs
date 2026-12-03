@@ -5096,8 +5096,9 @@ mod itemshop_entry_parity_tests;
 
 pub use self::chat::{
     channel_chat_row_text, channel_chat_visible_messages, paint_channel_chat, paint_room_chat,
-    paint_waiting_chat, rank_notice_board_text, waiting_chat_row_text,
-    waiting_chat_visible_messages, ChannelChatMessage, WaitingChatMessage,
+    paint_room_chat_from_top, paint_waiting_chat, paint_waiting_chat_from_top,
+    rank_notice_board_text, waiting_chat_row_text, waiting_chat_visible_messages,
+    waiting_chat_visible_messages_from_top, ChannelChatMessage, WaitingChatMessage,
 };
 // The existing paint guards exercise the chat block's private metrics;
 // keep that seam test-only so the library build has no unused re-export.
@@ -5125,6 +5126,7 @@ pub use self::room::{
     ROOM_HOVER_SPRITE, ROOM_MODE_SPRITE, ROOM_MUSIC_FLOOR, ROOM_OM_SPRITE, ROOM_PASSWORD_SPRITE,
     ROOM_STATE_SPRITE,
 };
+pub(crate) use self::waiting::WAITING_SEAT_PARENT_IDS;
 pub(crate) use self::waiting::{
     paint_waiting_members, waiting_bnd_origin, waiting_local_is_master,
 };
@@ -5148,8 +5150,8 @@ pub(crate) use self::waiting::{
     waiting_level_layer, waiting_music_caption, waiting_row_text, waiting_seat_caption,
     waiting_seats, SeatKind, StagedSeat, WAITING_AVATAR_SLOT_ID, WAITING_BPM_ID, WAITING_LEVEL_ID,
     WAITING_MAPNAME_ID, WAITING_MUSICNAME_ID, WAITING_ROOMNAME_ID, WAITING_SEATS,
-    WAITING_SEAT_PARENT_IDS, WAITING_SKILLCOUNT_IDS, WAITING_SKILL_IDS, WAITING_SPEED_NUM_ID,
-    WAITING_TEAM_IDS, WAITING_WINNERSCORE_ID,
+    WAITING_SKILLCOUNT_IDS, WAITING_SKILL_IDS, WAITING_SPEED_NUM_ID, WAITING_TEAM_IDS,
+    WAITING_WINNERSCORE_ID,
 };
 
 /// Score digits anchor top-left (`LivePlay` draws points at

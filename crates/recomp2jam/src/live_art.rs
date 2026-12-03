@@ -20,6 +20,7 @@ use std::path::PathBuf;
 
 use o2jam_shell::avatar::load_archive_sprite;
 use o2jam_shell::avatar::PlayingArtMode;
+use o2jam_shell::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
 use o2jam_shell::screens::paint::{
     SceneArt, DIALOG_BAR_SPRITE, RESULT_LIFE_FONT_SPRITE, ROOM_HOVER_SPRITE,
 };
@@ -236,6 +237,25 @@ fn stage_cash_charge_sheet(game: &mut ScreenGame, archive: &[u8]) {
 /// (2026-11-09) — and paints at the hovered row's rect.
 pub(crate) fn stage_channel_dialog(game: &mut ScreenGame, archive: &[u8]) {
     let staged = stage_dialog(archive, Dialog::ChannelInfo, StageContext::default());
+    // The dialog's bnd rects carry the five mode buttons. The painter
+    // mounts figures at their own anchors (no placement-driven ink),
+    // but the click router needs the parsed rects so a mode press has
+    // a hit area instead of an invented literal.
+    let placements: Vec<_> = staged
+        .art
+        .as_ref()
+        .map_or_else(Vec::new, |art| art.placements.clone())
+        .into_iter()
+        .filter(|placed| {
+            (0..CHANNEL_MODE_COUNT).any(|offset| placed.code == CHANNEL_MODE_FIRST_CODE + offset)
+        })
+        .map(|mut placed| {
+            // Hit area only: the figure already mounts at its exe
+            // anchor, so the rect must not paint a second copy.
+            placed.sprite = None;
+            placed
+        })
+        .collect();
     let mut figures = staged.art.map(|art| art.figures).unwrap_or_default();
     // The hover bar stays hand-staged: the exe mounts it at the Dialog
     // object (`+0x8C`), not from the table (OPEN).
@@ -245,9 +265,9 @@ pub(crate) fn stage_channel_dialog(game: &mut ScreenGame, archive: &[u8]) {
     if figures.is_empty() {
         return;
     }
-    // Placements stay empty: the Channel painter mounts dialog art at
-    // its anchors (exe-verified), never at `.bnd` rects.
-    game.load_scene(Screen::Channel, Vec::new(), figures);
+    // Figures mount at exe-verified anchors; placements only feed the
+    // mode-button hit test (the bnd rects from the same dialog block).
+    game.load_scene(Screen::Channel, placements, figures);
 }
 
 /// Stage real song-select dialog art over the Waiting seats; empty art
@@ -1121,15 +1141,34 @@ mod live_art_tests {
         {
             expected.cache_select_music_scene(art.placements, art.figures);
         }
-        let mut channel_figures =
-            stage_dialog(&interface, Dialog::ChannelInfo, StageContext::default())
-                .art
-                .map(|art| art.figures)
-                .unwrap_or_default();
+        let staged_channel =
+            stage_dialog(&interface, Dialog::ChannelInfo, StageContext::default()).art;
+        let mut channel_figures = staged_channel
+            .as_ref()
+            .map_or_else(HashMap::new, |art| art.figures.clone());
         if let Some(bar) = load_archive_sprite(&interface, DIALOG_BAR_SPRITE) {
             channel_figures.insert(DIALOG_BAR_SPRITE.to_owned(), bar);
         }
-        expected.load_scene(Screen::Channel, Vec::new(), channel_figures);
+        expected.load_scene(
+            Screen::Channel,
+            staged_channel
+                .as_ref()
+                .map_or_else(Vec::new, |art| art.placements.clone())
+                .into_iter()
+                .filter(|placed| {
+                    use o2jam_shell::screens::lobby_controls::{
+                        CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE,
+                    };
+                    (0..CHANNEL_MODE_COUNT)
+                        .any(|offset| placed.code == CHANNEL_MODE_FIRST_CODE + offset)
+                })
+                .map(|mut placed| {
+                    placed.sprite = None;
+                    placed
+                })
+                .collect(),
+            channel_figures,
+        );
         for (dialog, tab) in [
             (Dialog::PlanetOption, PlanetOptionTab::Key),
             (Dialog::PlanetOptionSound, PlanetOptionTab::Sound),

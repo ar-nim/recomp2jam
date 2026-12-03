@@ -6,7 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=231 UNHANDLED=189 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=242 UNHANDLED=178 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -16,11 +16,10 @@ TOTALS: ids=619 mapped=420 HANDLED=231 UNHANDLED=189 UNKNOWN=199
 | item-shop | 32 |
 | messenger | 15 |
 | music-shop | 14 |
-| room | 9 |
-| channel | 8 |
 | myroom | 8 |
+| room | 8 |
 | options | 6 |
-| waiting | 6 |
+| channel | 4 |
 | payment | 3 |
 | question | 2 |
 | playing | 1 |
@@ -134,10 +133,10 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x8C200010 | IDC_BUTTON_CHANNEL_SCROLLRANGE | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
 | 0x8C20001B | IDC_BUTTON_CHANNEL_INFO_EXIT | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
 | 0x8C201011 | IDC_BUTTON_CHANNEL_INFO_HARD | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
-| 0x8C201012 | IDC_BUTTON_CHANNEL_INFO_NORMAL | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | UNHANDLED | arm read in exe |
-| 0x8C201013 | IDC_BUTTON_CHANNEL_INFO_EASY | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | UNHANDLED | arm read in exe |
-| 0x8C201014 | IDC_BUTTON_CHANNEL_INFO_FREE | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | UNHANDLED | arm read in exe |
-| 0x8C201015 | IDC_BUTTON_CHANNEL_INFO_DRUM | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | UNHANDLED | arm read in exe |
+| 0x8C201012 | IDC_BUTTON_CHANNEL_INFO_NORMAL | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | HANDLED | arm read in exe |
+| 0x8C201013 | IDC_BUTTON_CHANNEL_INFO_EASY | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | HANDLED | arm read in exe |
+| 0x8C201014 | IDC_BUTTON_CHANNEL_INFO_FREE | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | HANDLED | arm read in exe |
+| 0x8C201015 | IDC_BUTTON_CHANNEL_INFO_DRUM | channel | `FUN_0058c6c0` (`0x18c6c0`) | inline | HANDLED | arm read in exe |
 | 0x84200003 | IDC_BUTTON_EVENT_CLOSE | event | none | inline | UNKNOWN | no arm in exe; full-image search found no reference |
 | 0x21200002 | IDC_BUTTON_DINFO_OK | info | `FUN_00433f50` (`0x033f50`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x14000000 | IDC_STATE_SHOP | item-shop | none | inline | UNKNOWN | no arm; searched `FUN_00499760` (file `0x099760`) |
@@ -626,7 +625,7 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x1301201E | IDC_BUTTON_SROOM_EXBUTTON5 | room | `FUN_0048fd20` (`0x08fd20`) | `FUN_00556680` (`0x00556680`) | UNHANDLED | arm read in exe |
 | 0x1301201F | IDC_BUTTON_SROOM_EXBUTTON4 | room | `FUN_0048fd20` (`0x08fd20`) | `FUN_00556680` (`0x00556680`) | UNHANDLED | arm read in exe |
 | 0x13012020 | IDC_BUTTON_SROOM_EXBUTTON6 | room | `FUN_0048fd20` (`0x08fd20`) | `FUN_00556680` (`0x00556680`) | UNHANDLED | arm read in exe |
-| 0x13021016 | IDC_SCROLL_SROOM_CHAT | room | `FUN_00490690` (`0x090690`) | `FUN_0048bcf0` (`0x0048bcf0`) | UNHANDLED | arm read in exe |
+| 0x13021016 | IDC_SCROLL_SROOM_CHAT | room | `FUN_00490690` (`0x090690`) | `FUN_0048bcf0` (`0x0048bcf0`) | HANDLED | arm read in exe |
 | 0x13200002 | IDC_BUTTON_SROOM_BACK | room | `FUN_0048fd20` (`0x08fd20`) | `FUN_00556680` (`0x00556680`) | HANDLED | arm read in exe |
 | 0x13200006 | IDC_BUTTON_SROOM_QUICKJOIN | room | `FUN_0048fd20` (`0x08fd20`) | `FUN_004944c0` (`0x004944c0`) | HANDLED | arm read in exe |
 | 0x13200007 | IDC_BUTTON_SROOM_CREATE | room | `FUN_0048fd20` (`0x08fd20`) | `FUN_00556680` (`0x00556680`) | HANDLED | arm read in exe |
@@ -675,13 +674,13 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x16000000 | IDC_STATE_WAIT | waiting | none | inline | UNKNOWN | no arm; searched `FUN_004b7c60` (file `0x0b7c60`) |
 | 0x16015022 | IDC_BUTTON_SWAIT_EXTEND1 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
 | 0x16015023 | IDC_BUTTON_SWAIT_EXTEND2 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
-| 0x16015024 | IDC_BUTTON_SWAIT_EXTEND3 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | UNHANDLED | arm read in exe |
-| 0x16015025 | IDC_BUTTON_SWAIT_EXTEND4 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | UNHANDLED | arm read in exe |
+| 0x16015024 | IDC_BUTTON_SWAIT_EXTEND3 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
+| 0x16015025 | IDC_BUTTON_SWAIT_EXTEND4 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
 | 0x16015026 | IDC_BUTTON_SWAIT_EXTEND5 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
-| 0x16015027 | IDC_BUTTON_SWAIT_EXTEND6 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | UNHANDLED | arm read in exe |
-| 0x16015028 | IDC_BUTTON_SWAIT_EXTEND7 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | UNHANDLED | arm read in exe |
-| 0x16015029 | IDC_BUTTON_SWAIT_EXTEND8 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | UNHANDLED | arm read in exe |
-| 0x1602102A | IDC_SCROLL_SWAIT_CHAT | waiting | `FUN_004b9a10` (`0x0b9a10`) | `FUN_0048bcf0` (`0x0048bcf0`) | UNHANDLED | arm read in exe |
+| 0x16015027 | IDC_BUTTON_SWAIT_EXTEND6 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
+| 0x16015028 | IDC_BUTTON_SWAIT_EXTEND7 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
+| 0x16015029 | IDC_BUTTON_SWAIT_EXTEND8 | waiting | `FUN_004b7c60` (`0x0b7c60`) | `FUN_00408810` (`0x00408810`) | HANDLED | arm read in exe |
+| 0x1602102A | IDC_SCROLL_SWAIT_CHAT | waiting | `FUN_004b9a10` (`0x0b9a10`) | `FUN_0048bcf0` (`0x0048bcf0`) | HANDLED | arm read in exe |
 | 0x16200002 | IDC_BUTTON_SWAIT_BACK | waiting | `FUN_004b81e0` (`0x0b81e0`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x16200003 | IDC_BUTTON_SWAIT_MUSELECT | waiting | `FUN_004ac280` (`0x0ac280`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x1620000C | IDC_BUTTON_SWAIT_MAPLEFT | waiting | `FUN_004b81e0` (`0x0b81e0`) | `FUN_00556680` (`0x00556680`) | HANDLED | arm read in exe |
