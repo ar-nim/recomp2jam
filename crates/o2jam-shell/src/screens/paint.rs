@@ -31,6 +31,7 @@ use std::collections::HashMap;
 mod channel_parity_tests;
 mod myroom;
 mod options_game;
+pub mod playing_chrome;
 #[cfg(test)]
 #[path = "text_fit_tests.rs"]
 pub(crate) mod text_fit_tests;

@@ -2540,6 +2540,15 @@ impl LivePlay {
         &self.peers
     }
 
+    /// Which peer slots a 4015 report has seated. This per-slot mirror
+    /// drives the Playing chrome the same way peer gauges do: no seat
+    /// paints until its own report arrives (exe presence gate `+0x11c`
+    /// stride, `FUN_004da630` file `0xda630`, `ev_c1b3104f…`).
+    #[must_use]
+    pub fn occupied_peer_seats(&self) -> [bool; PEER_SLOT_COUNT] {
+        self.peer_seen
+    }
+
     /// Apply one peer stats write (Life-`0`/Jam-`1` u16 to the slot) and
     /// return its `(0x12, type, slot, 0)` queue forward, if any.
     pub fn apply_peer_stats(&mut self, slot: u8, kind: u16, value: u16) -> Option<QueueEvent> {
