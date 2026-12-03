@@ -63,6 +63,13 @@ use super::super::playing::{
 };
 use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
+use super::lobby_controls::{
+    channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_top,
+    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, ChannelMode, ChatScroll,
+    IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
+    ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE,
+    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_VISIBLE_ROWS,
+};
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
     information_cancel_fallback_rect, information_ok_fallback_rect, list_row_hit,
@@ -79,13 +86,13 @@ use super::paint::{
     paint_music_shop_tooltip, paint_music_shop_top100_chrome, paint_music_shop_wallet,
     paint_myroom_confirm, paint_myroom_figure, paint_myroom_information, paint_planet_options,
     paint_planet_quit, paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows,
-    paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat,
+    paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top,
     paint_room_detail_readout, paint_room_list_with_detail_gate, paint_room_member_word,
     paint_room_no_response_dialog, paint_room_scene_with_selection, paint_room_user_panel,
     paint_screen, paint_shop_avatar, paint_shop_bag_pager, paint_shop_board,
     paint_shop_charge_confirm, paint_shop_featured_icons, paint_shop_identity_captions,
     paint_shop_item_icons, paint_shop_notice_text, paint_shop_preview, paint_shop_scene,
-    paint_waiting_chat, paint_waiting_members, paint_waiting_scene_with_confirm,
+    paint_waiting_chat_from_top, paint_waiting_members, paint_waiting_scene_with_confirm,
     paint_waiting_seat_avatar_at, paint_waiting_seat_avatars, playing_backdrop_staged,
     quit_fallback_rects, rect_hit, room_chrome_visible, room_detail_enable_is_set,
     room_detail_readout_art, room_panel_hit, scene_index, seat_figure_is_male, staged_rect_hit,
@@ -312,6 +319,9 @@ enum RoomControlAction {
     /// Select one of the staged mode-filter tabs; the row list changes
     /// locally while the exe's 2002 parameter stays unpinned (#416).
     RoomFilter(RoomListFilter),
+    /// Chat scrollbar arrow: the exe's parent notify arms at files
+    /// `0x90690`/`0x906f0` step the staged `LIST_SROOM_CHAT` row store.
+    ChatScroll(ChatScroll),
     /// No evidenced target yet: the router records the press and the
     /// evidence step that would wire it. Never a silent drop.
     Unwired {
@@ -510,6 +520,16 @@ const ROOM_CONTROLS: &[RoomControl] = &[
         0x1320_1005,
         "IDC_BUTTON_SROOM_SHOW_BATTLEMODE",
         RoomFilter(RoomListFilter::Live),
+    ),
+    routed(
+        0x1320_0017,
+        "IDC_BUTTON_SROOM_SCROLLUP",
+        RoomControlAction::ChatScroll(ChatScroll::Up),
+    ),
+    routed(
+        0x1320_0018,
+        "IDC_BUTTON_SROOM_SCROLLDOWN",
+        RoomControlAction::ChatScroll(ChatScroll::Down),
     ),
     unwired(0x1320_100E, "IDC_BUTTON_SROOM_CHAT_ALL", CHAT_TAB_STEP),
     unwired(0x1320_100F, "IDC_BUTTON_SROOM_CHAT_FRIEND", CHAT_TAB_STEP),
@@ -1243,6 +1263,23 @@ pub struct ScreenGame {
     /// Last ambient Waiting press that posts a UI message, recorded
     /// because neither exe sheet is staged here.
     last_waiting_ambient_request: Option<WaitingAmbientRequest>,
+    /// Seat row pressed on the Waiting board and the whisper target its
+    /// exe arm resolves (`FUN_004b7c60` file `0xb7c60`).
+    last_waiting_seat_press: Option<(usize, String)>,
+    /// Channel mode selected by the five dialog buttons
+    /// (`FUN_0058c6c0` file `0x18c6c0`); `None` until one answers.
+    channel_mode: Option<ChannelMode>,
+    /// Server gate that sends HARD presses to the NORMAL-only notice
+    /// (`FUN_004f7a10()` tested by `FUN_00474630` file `0x74630`).
+    channel_mode_gate: bool,
+    /// Scrolled viewport row of the two chat lists. The exe walks the
+    /// row store byte fields (`FUN_0050fcc0` file `0x10fcc0`).
+    room_chat_top: usize,
+    waiting_chat_top: usize,
+    /// Identity drafts accepted by the parked CHANGETITLE /
+    /// CHANGENICKNAME sheets. No live mount pins these yet.
+    room_title_override: Option<String>,
+    local_nickname_override: Option<String>,
     /// Announced room master from a 3007 leave event (`docs/relay.md`
     /// section 10: the sibling handler compares the local member id to
     /// the announced master id for its `+0x30` flag). `None` keeps the
@@ -1863,6 +1900,13 @@ impl ScreenGame {
             myroom_pass: MyRoomPassInfo::default(),
             myroom_rank_word: None,
 
+            last_waiting_seat_press: None,
+            channel_mode: None,
+            channel_mode_gate: false,
+            room_chat_top: 0,
+            waiting_chat_top: 0,
+            room_title_override: None,
+            local_nickname_override: None,
             create_room_form: CreateRoomForm::new(),
             password_form: PasswordForm::new(),
             create_room_art: None,
@@ -4977,6 +5021,141 @@ impl ScreenGame {
         }
     }
 
+    /// Seat row last pressed on the Waiting board, with the recipient
+    /// its exe arm resolved. `None` while no seat answered.
+    #[must_use]
+    pub fn last_waiting_seat_press(&self) -> Option<(usize, &str)> {
+        self.last_waiting_seat_press
+            .as_ref()
+            .map(|(seat, name)| (*seat, name.as_str()))
+    }
+
+    /// Channel mode last selected by a dialog button.
+    #[must_use]
+    pub const fn channel_mode(&self) -> Option<ChannelMode> {
+        self.channel_mode
+    }
+
+    /// Endpoint host named by the selected channel mode.
+    #[must_use]
+    pub fn channel_mode_host(&self) -> Option<&'static str> {
+        self.channel_mode.map(channel_mode_host)
+    }
+
+    /// Arm the server gate that turns a HARD press into the one-OK
+    /// NORMAL-only notice. No live wire field pins the gate yet; the
+    /// default `false` keeps the static arm reachable.
+    pub fn set_channel_mode_gate(&mut self, gated: bool) -> &mut Self {
+        self.channel_mode_gate = gated;
+        self
+    }
+
+    /// One staged channel mode button press. The exe records the family
+    /// index and host/port, clears the list words, and reconnects; the
+    /// shell records the same selection and drops staged rows so the
+    /// session refetch fills the list again. HARD is consumed by the
+    /// NORMAL-only notice when the gate stands.
+    fn press_channel_mode(&mut self, code: u32) -> bool {
+        let Some(mode) = channel_mode_for_code(code) else {
+            return false;
+        };
+        if self.channel_mode_gate && mode == ChannelMode::Hard {
+            self.open_information_dialog(b"NORMAL mode only");
+            return true;
+        }
+        self.channel_mode = Some(mode);
+        self.channel_scene.clear_rows();
+        self.channel_scene.top = 0;
+        true
+    }
+
+    /// Scrolled row of one chat list, exposed for the paint seam.
+    #[must_use]
+    pub const fn chat_viewport_top(&self, screen: Screen) -> usize {
+        match screen {
+            Screen::Room => self.room_chat_top,
+            Screen::Waiting => self.waiting_chat_top,
+            _ => 0,
+        }
+    }
+
+    /// Apply one staged chat scrollbar arrow press. The exe's two
+    /// parent notify arms (`0x13021016`/`0x1602102a`) look up their own
+    /// list before adding the delta to the row store; a missing list
+    /// consumes nothing.
+    fn press_chat_scroll(&mut self, screen: Screen, direction: ChatScroll) -> bool {
+        let (parent, list, visible) = match screen {
+            Screen::Room => (
+                ROOM_CHAT_PARENT_CODE,
+                ROOM_CHAT_LIST_CODE,
+                ROOM_CHAT_VISIBLE_ROWS,
+            ),
+            Screen::Waiting => (
+                WAITING_CHAT_PARENT_CODE,
+                WAITING_CHAT_LIST_CODE,
+                WAITING_CHAT_VISIBLE_ROWS,
+            ),
+            _ => return false,
+        };
+        let notify = match direction {
+            ChatScroll::Up => CHAT_SCROLL_UP_NOTIFY,
+            ChatScroll::Down => CHAT_SCROLL_DOWN_NOTIFY,
+        };
+        let staged = self
+            .scene_art(screen)
+            .is_some_and(|art| art.placements.iter().any(|placed| placed.code == list));
+        if chat_scroll_for(parent, notify, list).is_none() || !staged {
+            return false;
+        }
+        let rows = match screen {
+            Screen::Room => self.chat.panel(LobbyChat::Room).history().len(),
+            _ => self.chat.waiting_history().len(),
+        };
+        let top = match screen {
+            Screen::Room => self.room_chat_top,
+            _ => self.waiting_chat_top,
+        };
+        let next = chat_scroll_top(top, direction, rows, visible);
+        match screen {
+            Screen::Room => self.room_chat_top = next,
+            _ => self.waiting_chat_top = next,
+        }
+        true
+    }
+
+    /// Resolve one parked identity sheet's OK arm. The sheet has no
+    /// live mount in the 7.55 captures (ADR-0012), so this seam only
+    /// records the accepted value; no wire frame is invented.
+    pub fn resolve_identity_edit(
+        &mut self,
+        edit: IdentityEdit,
+        draft: &str,
+        current: &str,
+        field: usize,
+        lookup_ok: bool,
+    ) -> IdentityVerdict {
+        let verdict = identity_ok_verdict(edit, draft, current, field, lookup_ok);
+        if verdict == IdentityVerdict::Accept {
+            match edit {
+                IdentityEdit::Title => self.room_title_override = Some(draft.to_owned()),
+                IdentityEdit::Nickname => self.local_nickname_override = Some(draft.to_owned()),
+            }
+        }
+        verdict
+    }
+
+    /// Accepted room title from an identity sheet, if one answered.
+    #[must_use]
+    pub fn room_title_override(&self) -> Option<&str> {
+        self.room_title_override.as_deref()
+    }
+
+    /// Accepted nickname from an identity sheet, if one answered.
+    #[must_use]
+    pub fn local_nickname_override(&self) -> Option<&str> {
+        self.local_nickname_override.as_deref()
+    }
+
     /// Stage the room song the 4001 event names (the exe's staged room
     /// song `0x7789d8`, handler VA `0x55f2d0`): the 4025 announcement
     /// and the waiting captions follow it.
@@ -5414,6 +5593,39 @@ impl ScreenGame {
     /// slash draft: a face click landing while a draft holds it is
     /// reported back so the draft is consumed exactly once.
     fn click_channel_row(&mut self, x: i32, y: i32) {
+        // The five mode buttons are dialog controls with bnd rects;
+        // their dispatch records the family/host and restarts the list
+        // (FUN_00474630 file `0x74630`, FUN_0058c6c0 file `0x18c6c0`).
+        // They win before the row hit test at the shared emblem band.
+        let mode_press = self.scene_art(Screen::Channel).is_some_and(|art| {
+            (0..super::lobby_controls::CHANNEL_MODE_COUNT).any(|offset| {
+                staged_code_hit(
+                    &art.placements,
+                    super::lobby_controls::CHANNEL_MODE_FIRST_CODE + offset,
+                    x,
+                    y,
+                )
+            })
+        });
+        if mode_press {
+            let code = self
+                .scene_art(Screen::Channel)
+                .and_then(|art| {
+                    (0..super::lobby_controls::CHANNEL_MODE_COUNT).find(|offset| {
+                        staged_code_hit(
+                            &art.placements,
+                            super::lobby_controls::CHANNEL_MODE_FIRST_CODE + offset,
+                            x,
+                            y,
+                        )
+                    })
+                })
+                .map(|offset| super::lobby_controls::CHANNEL_MODE_FIRST_CODE + offset);
+            if let Some(code) = code {
+                self.press_channel_mode(code);
+            }
+            return;
+        }
         let draft_busy = self.channel_slash_command() != SlashCommand::Empty;
         match self.channel_scene.press(x, y, draft_busy) {
             // X/BACK and the row enter face are producer branches: the
@@ -5570,6 +5782,9 @@ impl ScreenGame {
             // The 3003 answer, not this click, moves the screen to
             // Waiting (`OnlineSession::flush_join`).
             RoomControlAction::QuickJoin => self.queue_quickjoin(),
+            RoomControlAction::ChatScroll(direction) => {
+                self.press_chat_scroll(Screen::Room, direction);
+            }
             RoomControlAction::RoomFilter(filter) => {
                 self.room_filter = filter;
                 self.refresh_visible_rooms();
@@ -6394,6 +6609,28 @@ impl ScreenGame {
 
         let placements = &placements;
 
+        // Chat scrollbar arrows: the exe's parent notification arms
+        // (`0x1602102a` with 0x13/0x14) look up `LIST_SWAIT_CHAT`
+        // before stepping the row store (files `0xb9a10`/`0xb9a60`).
+        for (code, direction) in [
+            (0x1620_0038, ChatScroll::Up),
+            (0x1620_0039, ChatScroll::Down),
+        ] {
+            if staged_code_hit(placements, code, x, y) {
+                self.press_chat_scroll(Screen::Waiting, direction);
+                return;
+            }
+        }
+
+        // One of the five interactive seat rows: the exe copies the
+        // row's 20-byte name, rejects an empty or own name, and opens
+        // the whisper compose path (files `0xb7c60`/`0xb8b90`).
+        if let Some((seat, target)) = self.waiting_seat_at(placements, x, y) {
+            self.last_waiting_seat_press = Some((seat, target.clone()));
+            self.chat.stage_web_whisper_target(&target);
+            return;
+        }
+
         // Change-title (master only) and emotion post UI messages.
         // Neither sheet is staged, so the press records the pinned
         // request instead of inventing a dialog.
@@ -6536,6 +6773,35 @@ impl ScreenGame {
         } else if confirm {
             self.confirm_waiting();
         }
+    }
+
+    /// Staged seat template parent under the click: the eight EXTEND
+    /// rects carry their own control codes, and the exe's second seat
+    /// handler names the slot by `code - 0x16015022` (file `0xb8b90`).
+    fn waiting_seat_at(
+        &self,
+        placements: &[ScenePlacement],
+        x: i32,
+        y: i32,
+    ) -> Option<(usize, String)> {
+        let (ordinal, _id) = super::paint::WAITING_SEAT_PARENT_IDS
+            .iter()
+            .enumerate()
+            .find(|(_, id)| staged_rect_hit(placements, id, x, y))?;
+        let code = super::lobby_controls::WAITING_SEAT_FIRST_CODE + ordinal as u32;
+        let seat = waiting_seat_index(code)?;
+        let local = self
+            .myroom_character
+            .as_ref()
+            .map_or("", |character| character.nickname.as_str());
+        let occupied = self.waiting.as_ref().and_then(|room| {
+            room.slots
+                .iter()
+                .find(|slot| usize::from(slot.index) == seat)
+        });
+        let name = occupied?.member.as_ref()?.nickname.as_str();
+        let target = waiting_seat_recipient(name, local, true)?;
+        Some((seat, target.to_owned()))
     }
 
     /// One staged `1/2/3SKILLLEFT/RIGHT` rect and its slot/step.
@@ -11009,11 +11275,12 @@ impl ScreenGame {
         // the staged `IDC_LIST_SROOM_CHAT`/`IDC_EDIT_SROOM_CHAT` rects
         // (ticket #37). Dialogs layer over it below.
         if let Some(art) = self.scene_art(Screen::Room) {
-            paint_room_chat(
+            paint_room_chat_from_top(
                 frame,
                 self.chat.panel(LobbyChat::Room).history(),
                 self.chat.panel(LobbyChat::Room).draft(),
                 &art.placements,
+                self.room_chat_top,
             );
             // The user panel rides its staged wells: the worn figure in
             // its slot and the identity readouts (ticket #30). Without a
@@ -11360,21 +11627,23 @@ impl ScreenGame {
                         usize::from(room.member_id),
                     );
                 }
-                paint_waiting_chat(
+                paint_waiting_chat_from_top(
                     frame,
                     self.chat.waiting_history(),
                     self.chat.waiting_draft(),
                     &art.placements,
+                    self.waiting_chat_top,
                 );
             }
             (Some(art), None) => paint_lobby_backdrop(frame, Screen::Waiting, art),
             (None, Some(room)) => {
                 paint_waiting_members(frame, room);
-                paint_waiting_chat(
+                paint_waiting_chat_from_top(
                     frame,
                     self.chat.waiting_history(),
                     self.chat.waiting_draft(),
                     &[],
+                    self.waiting_chat_top,
                 );
             }
             (None, None) => paint_screen(frame, Screen::Waiting),
@@ -41189,5 +41458,143 @@ mod game_tests {
             .select_playlist_picks()
             .iter()
             .all(|pick| pick.song_id == 203));
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    // ScreenGame::ingest_snapshot -> click_dispatch -> click_channel_row ->
+    // press_channel_mode; EXE FUN_00474630 file 0x74630, FUN_0058c6c0 file 0x18c6c0,
+    // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    fn channel_mode_button_press_from_snapshot_selects_the_exe_host() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        let mut game = ScreenGame::new();
+        game.enter(Screen::Planet);
+        game.enter(Screen::Channel);
+        game.load_scene(
+            Screen::Channel,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_CHANNEL_INFO_NORMAL".to_owned(),
+                code: 0x8C20_1012,
+                sprite: None,
+                rect: o2jam_render::Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            HashMap::new(),
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(
+            game.channel_mode(),
+            Some(crate::screens::lobby_controls::ChannelMode::Normal)
+        );
+        assert_eq!(game.channel_mode_host(), Some("203.238.136.182"));
+    }
+
+    #[test]
+    // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
+    // click_room_row -> click_room_control -> press_chat_scroll; EXE parent notify
+    // FUN_00490690/FUN_004906f0 files 0x90690/0x906f0,
+    // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    fn room_chat_arrow_press_steps_the_staged_list_viewport() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        let mut game = ScreenGame::new();
+        game.enter(Screen::Planet);
+        game.enter(Screen::Channel);
+        game.enter(Screen::Room);
+        let placement = |id: &str, code: u32, x: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: None,
+            rect: o2jam_render::Rect {
+                x,
+                y: 10,
+                w: 20,
+                h: 20,
+            },
+        };
+        game.load_scene(
+            Screen::Room,
+            vec![
+                placement("IDC_LIST_SROOM_CHAT", 0x1380_0014, 200),
+                placement("IDC_BUTTON_SROOM_SCROLLDOWN", 0x1320_0018, 10),
+            ],
+            HashMap::new(),
+        );
+        for index in 0..12 {
+            game.push_lobby_user_message(
+                LobbyChat::Room,
+                &channel_user(&format!("peer{index}"), "line"),
+            );
+        }
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(game.chat_viewport_top(Screen::Room), 1);
+    }
+
+    #[test]
+    // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
+    // click_waiting -> click_waiting_button -> waiting_seat_at; EXE seat arms
+    // FUN_004b7c60 file 0xb7c60 and FUN_004b8b90 file 0xb8b90,
+    // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    fn waiting_seat_press_from_snapshot_stages_the_row_owner_as_whisper_target() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        let mut game = ScreenGame::new();
+        game.set_joined_room(waiting_room());
+        walk_to_waiting(&mut game);
+        let mut peer = waiting_room().slots[0].member.clone().expect("peer");
+        peer.nickname = "SeatTwo".to_owned();
+        peer.master = false;
+        game.waiting
+            .as_mut()
+            .expect("joined room")
+            .slots
+            .push(o2jam_net::rooms::RoomSlot {
+                index: 2,
+                state_code: o2jam_net::rooms::RoomSlotState::Occupied as i32,
+                member: Some(peer),
+            });
+        game.load_scene(
+            Screen::Waiting,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_SWAIT_EXTEND3".to_owned(),
+                code: 0x1601_5024,
+                sprite: None,
+                rect: o2jam_render::Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            HashMap::new(),
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(game.last_waiting_seat_press(), Some((2, "SeatTwo")));
+        assert_eq!(game.web_whisper_target(), Some("SeatTwo"));
+    }
+
+    #[test]
+    // seam: the two parked identity sheets have no live mount in the 7.55
+    // captures (ADR-0012, docs/dialog-frame-states.md), so this is the whole
+    // OK/CANCEL contract. EXE FUN_00459750 file 0x59750 and FUN_0045bd50
+    // file 0x5bd50, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+    fn identity_sheet_ok_stages_only_an_accepted_new_value() {
+        use crate::screens::lobby_controls::IdentityEdit;
+        let mut game = ScreenGame::new();
+        assert_eq!(
+            game.resolve_identity_edit(IdentityEdit::Title, "old", "old", 0, true),
+            crate::screens::lobby_controls::IdentityVerdict::EmptyOrRepeated
+        );
+        assert_eq!(game.room_title_override(), None);
+        assert_eq!(
+            game.resolve_identity_edit(IdentityEdit::Nickname, "NEW7", "old", 0, true),
+            crate::screens::lobby_controls::IdentityVerdict::Accept
+        );
+        assert_eq!(game.local_nickname_override(), Some("NEW7"));
     }
 }

@@ -43,11 +43,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x8C20000F | IDC_BUTTON_CHANNEL_SCROLLBAR | channel | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0 |
 | 0x8C200010 | IDC_BUTTON_CHANNEL_SCROLLRANGE | channel | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0 |
 | 0x8C20001B | IDC_BUTTON_CHANNEL_INFO_EXIT | channel | UNKNOWN | ELSEWHERE | file 0x474800 arm: channel-info EXIT closes the sheet |
-| 0x8C201011 | IDC_BUTTON_CHANNEL_INFO_HARD | channel | UNKNOWN | UNPORTED | file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list |
-| 0x8C201012 | IDC_BUTTON_CHANNEL_INFO_NORMAL | channel | UNHANDLED | UNPORTED | file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list |
-| 0x8C201013 | IDC_BUTTON_CHANNEL_INFO_EASY | channel | UNHANDLED | UNPORTED | file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list |
-| 0x8C201014 | IDC_BUTTON_CHANNEL_INFO_FREE | channel | UNHANDLED | UNPORTED | file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list |
-| 0x8C201015 | IDC_BUTTON_CHANNEL_INFO_DRUM | channel | UNHANDLED | UNPORTED | file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list |
+| 0x8C201011 | IDC_BUTTON_CHANNEL_INFO_HARD | channel | UNKNOWN | PORTED | file 0x474630/0x58c6c0 arm: selects the channel mode host and port, then restarts the channel list |
 | 0x84200003 | IDC_BUTTON_EVENT_CLOSE | event | UNKNOWN | ELSEWHERE | file 0x45ed30 arm: EVENT CLOSE closes the event sheet |
 | 0x14000000 | IDC_STATE_SHOP | item-shop | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
 | 0x1401B077 | IDC_BUTTON_SSHOP_CART_EX2 | item-shop | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs SHOP_CART_TOGGLE_FIRST_CODE (0x1401B076); exe file 0x99760 |
@@ -363,7 +359,6 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x1301201E | IDC_BUTTON_SROOM_EXBUTTON5 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
 | 0x1301201F | IDC_BUTTON_SROOM_EXBUTTON4 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
 | 0x13012020 | IDC_BUTTON_SROOM_EXBUTTON6 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
-| 0x13021016 | IDC_SCROLL_SROOM_CHAT | room | UNHANDLED | UNPORTED | file 0x490690/0x4906f0 arm: steps the room chat viewport on scroll notify 0x13/0x14 |
 | 0x13200017 | IDC_BUTTON_SROOM_SCROLLUP | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
 | 0x13200018 | IDC_BUTTON_SROOM_SCROLLDOWN | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
 | 0x13200019 | IDC_BUTTON_SROOM_SCROLLBAR | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
@@ -373,20 +368,14 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x13800014 | IDC_LIST_SROOM_CHAT | room | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/paint/chat.rs chat history rows in the staged LIST rect; exe file 0x48e990 |
 | 0x24300008 | IDC_EDIT_DCROOM_TITLE | room | UNKNOWN | DEAD | edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0 |
 | 0x24300009 | IDC_EDIT_DCROOM_PASSWORD | room | UNKNOWN | DEAD | edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0 |
-| 0x2A200004 | IDC_BUTTON_CHANGETITLE_OK | room | UNHANDLED | UNPORTED | file 0x459750 arm: reads the typed title and posts the change-title request |
-| 0x2A200005 | IDC_BUTTON_CHANGETITLE_CANCEL | room | UNHANDLED | UNPORTED | file 0x459750 arm: reads the typed title, posts the change request, or closes the sheet |
+| 0x2A200004 | IDC_BUTTON_CHANGETITLE_OK | room | UNHANDLED | PORTED | file 0x459750 arm: reads the typed title and posts the change-title request |
+| 0x2A200005 | IDC_BUTTON_CHANGETITLE_CANCEL | room | UNHANDLED | PORTED | file 0x459750 arm: reads the typed title, posts the change request, or closes the sheet |
 | 0x2A300003 | IDC_EDIT_CHANGETITLE | room | UNKNOWN | DEAD | edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0 |
-| 0x2E200005 | IDC_BUTTON_CHANGENICKNAME_OK | room | UNHANDLED | UNPORTED | file 0x45bd50 arm: validates the typed nickname and posts the change request |
-| 0x2E200006 | IDC_BUTTON_CHANGENICKNAME_CANCEL | room | UNHANDLED | UNPORTED | file 0x45bd50 arm: validates the nickname, posts the change request, or closes the sheet |
+| 0x2E200005 | IDC_BUTTON_CHANGENICKNAME_OK | room | UNHANDLED | PORTED | file 0x45bd50 arm: validates the typed nickname and posts the change request |
+| 0x2E200006 | IDC_BUTTON_CHANGENICKNAME_CANCEL | room | UNHANDLED | PORTED | file 0x45bd50 arm: validates the nickname, posts the change request, or closes the sheet |
 | 0x2E300002 | IDC_EDIT_CHANGENICKNAME | room | UNKNOWN | DEAD | edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0 |
 | 0x85200003 | IDC_BUTTON_CONFERENCE_CLOSE | room | UNKNOWN | ELSEWHERE | file 0x45f4e0 arm: CONFERENCE CLOSE closes the conference sheet |
 | 0x16000000 | IDC_STATE_WAIT | waiting | UNKNOWN | DEAD | container self: state-open gate file 0x148a134 drops zero 0xff0000 codes |
-| 0x16015024 | IDC_BUTTON_SWAIT_EXTEND3 | waiting | UNHANDLED | UNPORTED | file 0x4b7c60/0x4b8b90 arm: selects a waiting seat row for ready/team actions |
-| 0x16015025 | IDC_BUTTON_SWAIT_EXTEND4 | waiting | UNHANDLED | UNPORTED | file 0x4b7c60/0x4b8b90 arm: selects a waiting seat row for ready/team actions |
-| 0x16015027 | IDC_BUTTON_SWAIT_EXTEND6 | waiting | UNHANDLED | UNPORTED | file 0x4b7c60/0x4b8b90 arm: selects a waiting seat row for ready/team actions |
-| 0x16015028 | IDC_BUTTON_SWAIT_EXTEND7 | waiting | UNHANDLED | UNPORTED | file 0x4b7c60/0x4b8b90 arm: selects a waiting seat row for ready/team actions |
-| 0x16015029 | IDC_BUTTON_SWAIT_EXTEND8 | waiting | UNHANDLED | UNPORTED | file 0x4b7c60/0x4b8b90 arm: selects a waiting seat row for ready/team actions |
-| 0x1602102A | IDC_SCROLL_SWAIT_CHAT | waiting | UNHANDLED | UNPORTED | file 0x490690/0x4906f0; 0x4b9a10/0x4b9a60 arm: steps the room/waiting chat viewport on scroll notify 0x13/0x14 |
 | 0x16200038 | IDC_BUTTON_SWAIT_SCROLLUP | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
 | 0x16200039 | IDC_BUTTON_SWAIT_SCROLLDOWN | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
 | 0x1620003A | IDC_BUTTON_SWAIT_SCROLLBAR | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
@@ -409,13 +398,16 @@ Counts per verdict:
 | UNPORTED | 24 |
 | PORTED | 72 |
 | **total** | **380** |
+| UNPORTED | 49 |
+| PORTED | 68 |
+| **total** | **401** |
 
 Per scene:
 
 | scene | DEAD | RANGE | ELSEWHERE | UNPORTED | PORTED | total |
 |---|---:|---:|---:|---:|---:|---:|
 | avi | 1 | 0 | 0 | 0 | 0 | 1 |
-| channel | 23 | 0 | 3 | 5 | 4 | 35 |
+| channel | 23 | 0 | 3 | 0 | 5 | 31 |
 | event | 0 | 0 | 1 | 0 | 0 | 1 |
 | item-shop | 15 | 38 | 3 | 0 | 2 | 58 |
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
@@ -432,8 +424,8 @@ Per scene:
 | payment | 3 | 0 | 2 | 0 | 2 | 7 |
 | planet | 1 | 0 | 0 | 0 | 0 | 1 |
 | result | 1 | 0 | 0 | 0 | 0 | 1 |
-| room | 10 | 0 | 1 | 5 | 6 | 22 |
-| waiting | 5 | 0 | 0 | 6 | 2 | 13 |
+| room | 10 | 0 | 1 | 0 | 10 | 21 |
+| waiting | 5 | 0 | 0 | 0 | 2 | 7 |
 
 ## Residual queue
 
@@ -452,6 +444,16 @@ Only `UNPORTED` rows, 24 ids in 5 scene groups. Messenger (#1206), music-select 
 | 8 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
 | 4 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
 | 5 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
+Only `UNPORTED` rows, 16 ids in 6 scene groups. Messenger (#1206) and music-select (#1207) rows left this queue as their Guards landed.
+
+| order | family | ids | exe handler | suggested ticket | size |
+|---:|---|---|---|---|---:|
+| 1 | myroom controls | `0x2C200002`, `0x2C200003`, `0x2C200004`, `0x2C200005` | UNHANDLED | scene ticket for myroom | 4 |
+| 2 | music-shop controls | `0x1A201011`, `0x1A201012`, `0x1A201013`, `0x1A201014`, `0x1A201015` | UNHANDLED | scene ticket for music-shop | 5 |
+| 3 | music-select controls | `0x27200035`, `0x27200041`, `0x2720B082` | UNHANDLED | scene ticket for music-select | 3 |
+| 4 | question controls | `0x23200002`, `0x23200003` | UNHANDLED | scene ticket for question | 2 |
+| 5 | payment controls | `0x1E200004` | UNHANDLED | scene ticket for payment | 1 |
+| 6 | playing controls | `0x2D200002` | UNHANDLED | scene ticket for playing | 1 |
 
 Families 14-17 (the 17 music-select rows) now have per-control
 verdicts, EXE descriptions and guards in
@@ -499,6 +501,30 @@ its 18 interactive rows are **created** (the state-open gate builds them) with a
 zero rect, because the block's bare `BOUND` selects no rect list, and no arm reads
 the codes. If a later change gives that block geometry, these rows must be screened
 again - the verdict is about reachability, not existence.
+
+## Post-screen re-check (#1208)
+
+These 11 rows were re-read with REA batch `ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559`
+on 7.55 SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
+and ported. Naming their codes in production Rust promoted them to
+`HANDLED` in the regenerated census, so they left the screened table
+above; this section keeps the screening-time verdict with the port.
+The other five #1208 rows keep their PORTED row in the table because
+their codes are still `UNHANDLED`/`UNKNOWN` in the census.
+
+| id | family | exe site | static result |
+|---|---|---|---|
+| `0x8C201012` | channel NORMAL | `FUN_00474630` file `0x74630`, `FUN_0058c6c0` file `0x18c6c0` | PORTED: host 1 at port `0x9990` |
+| `0x8C201013` | channel EASY | same | PORTED: host 1 at port `0x998f` |
+| `0x8C201014` | channel FREE | same | PORTED: host 2 at port `0x9990` |
+| `0x8C201015` | channel DRUM | same | PORTED: host 2 at port `0x998f` |
+| `0x13021016` | room chat scroll | `FUN_00490690`/`FUN_004906f0` files `0x90690`/`0x906f0` | PORTED: notify `0x13`/`0x14` on the staged room list |
+| `0x16015024` | waiting seat 3 | `FUN_004b7c60` file `0xb7c60`, `FUN_004b8b90` file `0xb8b90` | PORTED: seat index 2, 20-byte row name |
+| `0x16015025` | waiting seat 4 | same | PORTED: seat index 3 |
+| `0x16015027` | waiting seat 6 | same | PORTED: seat index 5 |
+| `0x16015028` | waiting seat 7 | same | PORTED: seat index 6 |
+| `0x16015029` | waiting seat 8 | same | PORTED: seat index 7 |
+| `0x1602102A` | waiting chat scroll | `FUN_004b9a10`/`FUN_004b9a60` files `0xb9a10`/`0xb9a60` | PORTED: notify `0x13`/`0x14` on the staged waiting list |
 
 ## Post-screen re-check (#1206)
 
