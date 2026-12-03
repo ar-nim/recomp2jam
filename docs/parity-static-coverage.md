@@ -58,7 +58,7 @@ Inside that total, the split that matters for work:
 
 - **619 interactive controls** own a behaviour. Each needs an EXE read, a port, and a Guard.
 - **683 paint controls** own a staging assertion, covered in bulk by the asset-fidelity guards (`paint-census`), not one row each.
-- **82 opcodes**: 75 have a codec, 7 do not. The shop/cash answers (5001, 5014, 5035, 5037, 5039) were the biggest missing family and are now pinned; the remaining gaps are 2022, 3006, 3010, 3014, 4005, 4024 and 4058.
+- **82 opcodes**: 76 have a codec, 6 do not. The shop/cash answers (5001, 5014, 5035, 5037, 5039) were the biggest missing family and are now pinned; 2022 gained `ChannelLogoutResponse`. The remaining gaps are 3006, 3010, 3014, 4005, 4024 and 4058.
 
 Pinned behaviours in this ledger today: **44**. So the distance to parity is
 a number, not a claim, and it moves only when a row reaches `pinned`.

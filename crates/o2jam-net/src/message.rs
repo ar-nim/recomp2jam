@@ -499,6 +499,44 @@ impl WireMessage for ChannelLoginResponse {
     }
 }
 
+/// `ChannelLogout` 2022 response: one `i32` result word (`0` on
+/// success). The exe reads only that word; trailing bytes are kept
+/// untouched so a future optional field cannot reject a legal frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelLogoutResponse {
+    /// Raw result code: zero means the channel leave succeeded.
+    pub result_code: i32,
+    /// Bytes after the result, kept opaque.
+    pub tail: Vec<u8>,
+}
+
+/// Width of the result word read by the 2022 handler.
+const CHANNEL_LOGOUT_RESULT_LEN: usize = 4;
+
+impl WireMessage for ChannelLogoutResponse {
+    const COMMAND: u16 = 2022;
+
+    fn encode_body(&self) -> Vec<u8> {
+        let mut body = Vec::with_capacity(CHANNEL_LOGOUT_RESULT_LEN + self.tail.len());
+        body.extend_from_slice(&self.result_code.to_le_bytes());
+        body.extend_from_slice(&self.tail);
+        body
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.len() < CHANNEL_LOGOUT_RESULT_LEN {
+            return Err(Error::TruncatedMessage {
+                need: CHANNEL_LOGOUT_RESULT_LEN,
+                have: body.len(),
+            });
+        }
+        Ok(Self {
+            result_code: i32::from_le_bytes([body[0], body[1], body[2], body[3]]),
+            tail: body[CHANNEL_LOGOUT_RESULT_LEN..].to_vec(),
+        })
+    }
+}
+
 /// `Authorize` result codes (Memoryer `AuthResult`, `uint`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -2018,6 +2056,40 @@ mod tests {
         assert_eq!(ChannelLoginResponse::decode_frame(&frame), Ok(response));
     }
 
+    // Exe `FUN_0055c660` (file `0x15c660`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
+    // reads exactly one four-byte result word; the other body bytes are
+    // never touched by this handler.
+    #[test]
+    fn channel_logout_answer_reads_one_result_word() {
+        let answer = ChannelLogoutResponse::decode_body(&[0x00, 0x00, 0x00, 0x00]).unwrap();
+        assert_eq!(answer.result_code, 0);
+        let frame = decode_frame(&answer.encode()).unwrap();
+        assert_eq!(frame.id, 2022);
+        assert_eq!(ChannelLogoutResponse::decode_frame(&frame), Ok(answer));
+    }
+
+    // Same handler (file `0x15c660`): only the first four bytes are read,
+    // so words after the result must not make a legal frame invalid.
+    #[test]
+    fn channel_logout_answer_keeps_bytes_after_the_result() {
+        let answer =
+            ChannelLogoutResponse::decode_body(&[0x01, 0x00, 0x00, 0x00, 0x09, 0x08]).unwrap();
+        assert_eq!(answer.result_code, 1);
+        assert_eq!(answer.tail, vec![0x09, 0x08]);
+        assert_eq!(answer.encode_body(), vec![1, 0, 0, 0, 9, 8]);
+    }
+
+    // Same handler (file `0x15c660`): a body with fewer than four bytes
+    // cannot supply the single result word the reader demands.
+    #[test]
+    fn channel_logout_answer_rejects_a_short_result_word() {
+        assert_eq!(
+            ChannelLogoutResponse::decode_body(&[0x00, 0x00, 0x00]),
+            Err(Error::TruncatedMessage { need: 4, have: 3 })
+        );
+    }
+
     #[test]
     fn channel_login_response_names_all_result_codes() {
         assert_eq!(
@@ -2062,6 +2134,33 @@ mod tests {
         );
     }
 
+    // Exe `FUN_0055a110` (file `0x15a110`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`):
+    // result 0 and result 1 both read a second `i32`; results 6, 7 and
+    // unknown codes read none. The word's meaning differs by result.
+    #[test]
+    fn channel_login_response_pins_the_second_word_for_result_one() {
+        let answer = ChannelLoginResponse::decode_body(&[1, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+        assert_eq!(answer.result_code, 1);
+        assert_eq!(answer.restricted, Some(false));
+        let result_six = ChannelLoginResponse::decode_body(&[6, 0, 0, 0]).unwrap();
+        assert_eq!(result_six.restricted, None);
+    }
+
+    // Same handler (file `0x15a110`): the result word is four bytes and
+    // the optional word is a further four, never a partial word.
+    #[test]
+    fn channel_login_response_rejects_wrong_body_lengths() {
+        assert_eq!(
+            ChannelLoginResponse::decode_body(&[0, 0, 0]),
+            Err(Error::TruncatedMessage { need: 4, have: 3 })
+        );
+        assert_eq!(
+            ChannelLoginResponse::decode_body(&[0, 0, 0, 0, 0, 0, 0, 0, 9]),
+            Err(Error::TrailingBytes(5))
+        );
+    }
+
     #[test]
     fn session_alerts_encode_bare_frames() {
         assert_eq!(SubscriptionAlert.encode(), vec![0x04, 0x00, 0x32, 0x00]);
@@ -2077,6 +2176,29 @@ mod tests {
         assert_eq!(
             AuthResult::from_code(response.result_code),
             Some(AuthResult::Success)
+        );
+    }
+
+    // Exe `FUN_00559020` (file `0x159020`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`):
+    // every arm reads one `i32` result at `+0`. Success then reads an
+    // `i32`, a string, an `i32`, a `u16`, an optional string, an `i32`
+    // and a string; the pass-info tail stays opaque in this codec.
+    #[test]
+    fn auth_response_pins_the_result_word_and_opaque_tail() {
+        let response = AuthResponse::decode_body(&hex_body("feffffff2a000000")).unwrap();
+        assert_eq!(response.result_code, 0xFFFF_FFFE);
+        assert_eq!(response.tail, vec![0x2a, 0x00, 0x00, 0x00]);
+        assert_eq!(response.encode_body(), hex_body("feffffff2a000000"));
+    }
+
+    // Same handler (file `0x159020`): a short body cannot supply the
+    // result word, even when no pass-info tail follows it.
+    #[test]
+    fn auth_response_rejects_a_short_result_word() {
+        assert_eq!(
+            AuthResponse::decode_body(&[0, 0, 0]),
+            Err(Error::TruncatedMessage { need: 4, have: 3 })
         );
     }
 

@@ -48,10 +48,10 @@ Provider: REA 6.10.1 / Ghidra 12.2, target opened from this worktree's
 ## Totals
 
 - EXE-dispatched ids: 82
-- ids with a codec: 75
-- ids without a codec: 7
-- PINNED rows: 43
-- Remaining codec gaps: 2022, 3006, 3010, 3014, 4005, 4024, 4058.
+- ids with a codec: 76 (2022 added from `ChannelLogoutResponse`)
+- ids without a codec: 6
+- PINNED rows: 48
+- Remaining codec gaps: 3006, 3010, 3014, 4005, 4024, 4058.
   The shop/cash answer family is closed: 5001, 5014, 5035, 5037
   and 5039 now have codecs; 5038 is a C2S empty send, not a
   dispatched receive id, and keeps its `RefreshBag` codec.
@@ -74,14 +74,39 @@ body; trailing bytes beyond the last read are tolerated.
 | 5039 | `0x163b20` | `i32` verdict `+0`; on zero, signed `i32` bag count + that many `i32` ids; then unsigned `u32` restock count + that many (`i32` id, `i32` quantity) pairs | restock list is read even on failure; quantity forwards only low 16 bits (`0x163bd8`); no trailing word |
 | 5038 | send file `0x9bfa8` | no body: virtual send `0x13ae` from BAGSORT `0x142000b7` | no receive handler in the dispatch table; existing `RefreshBag` codec stays empty |
 
+## Field shapes pinned in the opcode pass
+
+Seven receive handlers were decompiled from the pinned 7.55 image with
+REA 6.10.1 / Ghidra 12.2. Batch read:
+`ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`;
+full export: `ev_13f8ed31bb63b5db01f01e6653a591e840b1eb4f00564099ce4851c92575ee8c`.
+The 2001 field helpers were read in the batch
+`ev_36fe317386a4aebec0b6109d6bd48e4503919c1751100db84c88e26b784b85e5`.
+Sized reads go through `FUN_00555d20` (file `0x155d20`); strings go
+through `FUN_00555ea0` (file `0x155ea0`, content plus terminator). File
+offsets are VA minus `0x400000`.
+
+| id | handler file | body reads, in wire order | guard / what stays OPEN |
+|---:|---|---|---|
+| 2022 | `0x15c660` | one `i32` result `+0` | zero clears the UI stage and may post 1002; nonzero reads no more words; tail is opaque |
+| 2033 | `0x15b640` | `i32` verdict `+0`; on zero, `u32` score `+4` into `0x7797c8` | nonzero skips the score word; no further read |
+| 2023 | `0x15c790` | `i32` slot `+0`, `u16` parameter `+4`, `u8` `+6`, `u8` `+7` | slot is bounded by global `0x76fc98`; stored word keeps low 12 bits plus high nibble shifted 16; no further read |
+| 1005 | `0x15a110` | `i32` result `+0`; results 0 and 1 each read one `i32` `+4`, other results read none | result 0 stores a restriction flag, result 1 uses the same word as a reason code; no third word |
+| 2028 | `0x15b230` | `i32` self rank; if nonzero, string nickname + three `i32` + `u8` delta + `i32`; `i32` row count; that many rows of the same shape (rank zero = four bytes only) | count-driven but each field width is fixed; zero count paints ten blank UI rows with no wire bytes |
+| 1001 | `0x159020` | `i32` result; on zero, `i32`, string, `i32`, `u16`, optional string when the `u16` is nonzero, `i32`, string | negative results read nothing; pass-info tail words are kept opaque, not named |
+| 2001 | `0x15a350` | `i32` result; on zero, string (`0x140bf0`), `u8` gender (`0x140c90`), eight `i32`, `u8`, 17 `i32` equipment (`0x140e40`), `i32` inventory count + ids, `i32`, `u16` item-gift count + rows (`i32`, `i32`, string), `u16` music-gift count + rows, three `i32`, `i32` stack count + pairs, two `u16` | nonzero reads nothing; the post-inventory `i32` into `0x768b74` is not reconciled with the codec's stat order yet |
+
+The named decoder bar in `docs/net-protocol.md` §4e lists the guards that
+read these widths. Static reads do not make a player-visible close.
+
 ## Census
 
 | id | hex | handler VA | codec in `o2jam-net` | status | next evidence step / pin source |
 |---:|---|---|---|---|---|
-| 1001 | `0x03e9` | `0x00559020` | AuthResponse (crates/o2jam-net/src/message.rs:561) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 1001 | `0x03e9` | `0x00559020` | AuthResponse (crates/o2jam-net/src/message.rs:588) | OPEN | handler file `0x159020`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`: result word pinned, pass tail opaque; next read `FUN_00555ea0` (file `0x155ea0`) string cap, then Memoryer `PassesInfo` names for the success tail |
 | 1003 | `0x03eb` | `0x00559ff0` | ChannelList (crates/o2jam-net/src/message.rs:662) | PINNED | named decoder: `docs/net-protocol.md` §4e |
-| 1005 | `0x03ed` | `0x0055a110` | ChannelLoginResponse (crates/o2jam-net/src/message.rs:456) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
-| 2001 | `0x07d1` | `0x0055a350` | CharacterInfo (crates/o2jam-net/src/character.rs:147) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 1005 | `0x03ed` | `0x0055a110` | ChannelLoginResponse (crates/o2jam-net/src/message.rs:443) | PINNED | handler file `0x15a110`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`; named decoder: `docs/net-protocol.md` §4e |
+| 2001 | `0x07d1` | `0x0055a350` | CharacterInfo (crates/o2jam-net/src/character.rs:147) | OPEN | handler file `0x15a350`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`: prefix pinned, counts variable; next read `FUN_00537e90` (file `0x137e90`) and `FUN_00538240` (file `0x138240`) to name the post-inventory word and stack rows, then a proxy-rewritten live 2001 body |
 | 2003 | `0x07d3` | `0x0055b710` | RoomList (crates/o2jam-net/src/rooms/list.rs:260) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 2005 | `0x07d5` | `0x0055b9a0` | RoomCreated (crates/o2jam-net/src/message.rs:1069) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 2006 | `0x07d6` | `0x0055bb40` | CreateRoomResponse (crates/o2jam-net/src/message.rs:1010) | PINNED | handler static pin: `docs/pins/net-b.md` |
@@ -95,14 +120,14 @@ body; trailing bytes beyond the last read are tolerated.
 | 2018 | `0x07e2` | `0x0055c190` | SendWhisperResponse (crates/o2jam-net/src/rooms/chat.rs:241) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 2019 | `0x07e3` | `0x0055c280` | ReceiveWhisper (crates/o2jam-net/src/rooms/chat.rs:298) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 2020 | `0x07e4` | `0x0055c600` | RoomStateChanged (crates/o2jam-net/src/rooms/list.rs:475) | PINNED | handler static pin: `docs/pins/net-b.md` |
-| 2022 | `0x07e6` | `0x0055c660` | — | OPEN | no codec; decompile this handler, name the body fields, then implement |
-| 2023 | `0x07e7` | `0x0055c790` | RoomParameterChanged (crates/o2jam-net/src/rooms/list.rs:507) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2022 | `0x07e6` | `0x0055c660` | ChannelLogoutResponse (crates/o2jam-net/src/message.rs:506) | PINNED | handler file `0x15c660`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`; named decoder: `docs/net-protocol.md` §4e |
+| 2023 | `0x07e7` | `0x0055c790` | RoomParameterChanged (crates/o2jam-net/src/rooms/list.rs:495) | PINNED | handler file `0x15c790`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`; named decoder: `docs/net-protocol.md` §4e |
 | 2025 | `0x07e9` | `0x0055c940` | RoomSkillChanged (crates/o2jam-net/src/rooms/list.rs:543) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 2026 | `0x07ea` | `0x0055a9a0` | PREMIUM_TIME_COMMAND (crates/o2jam-net/src/relay/commands.rs:1116) | PINNED | handler static pin: `docs/pins/net-b.md` |
-| 2028 | `0x07ec` | `0x0055b230` | MusicPlayRankingAnswer (crates/o2jam-net/src/rooms/mod.rs:1609) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2028 | `0x07ec` | `0x0055b230` | MusicPlayRankingAnswer (crates/o2jam-net/src/rooms/mod.rs:1609) | PINNED | handler file `0x15b230`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`; named decoder: `docs/net-protocol.md` §4e |
 | 2029 | `0x07ed` | `0x0055b4d0` | RankNotification (crates/o2jam-net/src/rooms/mod.rs:1402) | PINNED | named decoder: `docs/net-protocol.md` §4e |
 | 2031 | `0x07ef` | `0x0055b590` | MusicScoreListAnswer (crates/o2jam-net/src/rooms/mod.rs:1741) | PINNED | named decoder: `docs/net-protocol.md` §4e |
-| 2033 | `0x07f1` | `0x0055b640` | MusicMaxScoreAnswer (crates/o2jam-net/src/rooms/mod.rs:1874) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |
+| 2033 | `0x07f1` | `0x0055b640` | MusicMaxScoreAnswer (crates/o2jam-net/src/rooms/mod.rs:1874) | PINNED | handler file `0x15b640`, REA `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`; named decoder: `docs/net-protocol.md` §4e |
 | 2035 | `0x07f3` | `0x0055b6d0` | FreeMusicStatusAnswer (crates/o2jam-net/src/message.rs:1182) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 3001 | `0x0bb9` | `0x0055ca00` | KeyModeChanged (crates/o2jam-net/src/rooms/mod.rs:897) | PINNED | handler static pin: `docs/pins/net-b.md` |
 | 3003 | `0x0bbb` | `0x0055cad0` | JoinRoomResponse (crates/o2jam-net/src/rooms/join.rs:388) | OPEN | codec exists; pin its body fields to the handler at this VA with REA |

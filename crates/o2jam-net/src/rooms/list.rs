@@ -1051,6 +1051,34 @@ mod room_list_tests {
         assert_eq!((decoded.descriptor_a, decoded.descriptor_b), (4, 5));
     }
 
+    // Exe `FUN_0055c790` (file `0x15c790`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
+    // reads one `i32` slot, one `u16` parameter, then two `u8` descriptor
+    // bytes; the stored high nibble is shifted 16 bits before OR-ing.
+    #[test]
+    fn room_parameter_changed_pins_slot_word_and_two_descriptor_bytes() {
+        let mut body = 2i32.to_le_bytes().to_vec();
+        body.extend_from_slice(&0xF123u16.to_le_bytes());
+        body.extend_from_slice(&[4, 5]);
+        let decoded = RoomParameterChanged::decode_body(&body).unwrap();
+        assert_eq!((decoded.number, decoded.parameter), (2, 0xF123));
+        assert_eq!((decoded.descriptor_a, decoded.descriptor_b), (4, 5));
+        assert_eq!(decoded.encode_body(), body);
+    }
+
+    // Same handler (file `0x15c790`): seven bytes cannot supply both
+    // descriptor bytes after the four-byte slot and two-byte word.
+    #[test]
+    fn room_parameter_changed_rejects_a_body_shorter_than_eight_bytes() {
+        let mut body = 2i32.to_le_bytes().to_vec();
+        body.extend_from_slice(&0xF123u16.to_le_bytes());
+        body.push(4);
+        assert_eq!(
+            RoomParameterChanged::decode_body(&body),
+            Err(Error::TruncatedMessage { need: 8, have: 7 })
+        );
+    }
+
     /// seam: pure 2025 codec with no runtime caller beyond the seam.
     #[test]
     fn room_2025_skill_change_decodes_indexed_skill_ids() {

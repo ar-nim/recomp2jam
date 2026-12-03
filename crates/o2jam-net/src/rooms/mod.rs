@@ -3263,6 +3263,53 @@ mod notice_tests {
         );
     }
 
+    // Exe `FUN_0055b230` (file `0x15b230`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
+    // reads a self `i32` rank, then — only when nonzero — a nickname
+    // string, three `i32` counts, one `u8` delta and one `i32` delta
+    // magnitude; an `i32` row count follows, then that many rows.
+    #[test]
+    fn play_ranking_answer_pins_self_row_then_counted_rows() {
+        let mut body = 1i32.to_le_bytes().to_vec();
+        body.extend_from_slice(b"ab\0");
+        for word in [10i32, 7, 1] {
+            body.extend_from_slice(&word.to_le_bytes());
+        }
+        body.push(1);
+        body.extend_from_slice(&2i32.to_le_bytes());
+        body.extend_from_slice(&1i32.to_le_bytes());
+        body.extend_from_slice(&2i32.to_le_bytes());
+        body.extend_from_slice(b"cd\0");
+        for word in [4i32, 2, 0] {
+            body.extend_from_slice(&word.to_le_bytes());
+        }
+        body.push(0);
+        body.extend_from_slice(&3i32.to_le_bytes());
+        let answer = MusicPlayRankingAnswer::decode_body(&body).unwrap();
+        assert_eq!(answer.self_entry.rank, 1);
+        assert_eq!(answer.self_entry.nickname, "ab");
+        assert_eq!(answer.self_entry.delta, RankDelta::Down);
+        assert_eq!(answer.entries.len(), 1);
+        assert_eq!(
+            (
+                answer.entries[0].nickname.as_str(),
+                answer.entries[0].rank_delta
+            ),
+            ("cd", 3)
+        );
+    }
+
+    // Same handler (file `0x15b230`): a row without its final `i32`
+    // magnitude must fail instead of borrowing the next row's count.
+    #[test]
+    fn play_ranking_answer_rejects_a_row_missing_its_last_word() {
+        let mut body = encode_rank_entry(&sample_rank_entry());
+        body.extend_from_slice(&1i32.to_le_bytes());
+        body.extend_from_slice(&2i32.to_le_bytes());
+        let truncated = &body[..body.len() - 1];
+        assert!(MusicPlayRankingAnswer::decode_body(truncated).is_err());
+    }
+
     #[test]
     fn score_list_request_encodes_empty_frame() {
         // Both exe send sites push only the opcode.
@@ -3459,6 +3506,29 @@ mod notice_tests {
         assert_eq!(
             MusicMaxScoreAnswer::decode_body(&body),
             Err(Error::TrailingBytes(1))
+        );
+    }
+
+    // Exe `FUN_0055b640` (file `0x15b640`, REA
+    // `ev_65e7e0c147a0b3c35d06d24286d4c41bbf9f20e58617dfdfca33b1eb13f08774`)
+    // reads one `i32` invalid word at `+0`; only on zero does it read a
+    // `u32` score at `+4` into global `0x7797c8`.
+    #[test]
+    fn max_score_answer_pins_result_and_score_word_widths() {
+        let body = [1, 0, 0, 0, 0x87, 0xD6, 0x12, 0x00];
+        let answer = MusicMaxScoreAnswer::decode_body(&body).unwrap();
+        assert!(answer.invalid);
+        assert_eq!(answer.max_score, 1_234_567);
+        assert_eq!(answer.encode_body(), body.to_vec());
+    }
+
+    // Same handler (file `0x15b640`): four bytes cannot supply the
+    // score word that the success arm reads at `+4`.
+    #[test]
+    fn max_score_answer_rejects_a_body_without_the_score_word() {
+        assert_eq!(
+            MusicMaxScoreAnswer::decode_body(&[0, 0, 0, 0]),
+            Err(Error::TruncatedMessage { need: 8, have: 4 })
         );
     }
 
