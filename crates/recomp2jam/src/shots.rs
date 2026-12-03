@@ -395,10 +395,22 @@ fn side_stage_data(
 /// `true` while placements staged (the walk paints file-native frames);
 /// `false` without game data (the walk keeps the flat fallback and the
 /// caller still visits — wiring never rides on art).
-/// Stage the MyRoom shot scenario the pinned exe frame shows: a bare
-/// avatar (no equipment) and a staged pass word (PCRoomMark visible).
+/// Stage the MyRoom shot scenario the pinned exe frame shows: the
+/// naked mannequin (no equipment) and a staged pass word (PCRoomMark
+/// visible). The exe's MyRoom entry window writes the avatar control
+/// `0x15700012` from the player record (`FUN_004a3730`, file `0xa3730`,
+/// EV `ev_ae3d439c2a756adaef6d8f428c9789a6c54ed292c898c625481855ef0602cc1c`);
+/// an empty equipment table still composes the default body, bare arms
+/// and face (`docs/equip.md`, #243/#375), so removing the figure is not
+/// a bare avatar — it is a blank portrait.
 pub(crate) fn stage_myroom_shot_scenario(game: &mut ScreenGame) {
-    game.clear_room_avatar();
+    if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+        if let Ok(figure) = stack_worn_figure(&archive, &[], true) {
+            if !figure.is_empty() {
+                game.load_room_avatar(figure);
+            }
+        }
+    }
     game.set_myroom_pass(o2jam_shell::screens::side::MyRoomPassInfo {
         word: Some(1),
         until: String::new(),
@@ -1551,10 +1563,10 @@ mod tests {
     use o2jam_shell::InputSnapshot;
 
     #[test]
-    fn myroom_shot_scenario_is_bare_avatar_with_pass_word() {
+    fn myroom_shot_scenario_replaces_the_worn_figure_with_the_naked_kit() {
         let Ok(_) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
             println!(
-                "SKIP myroom_shot_scenario_is_bare_avatar_with_pass_word: missing {}",
+                "SKIP myroom_shot_scenario_replaces_the_worn_figure_with_the_naked_kit: missing {}",
                 AVATAR_ARCHIVE
             );
             return;
@@ -1570,7 +1582,22 @@ mod tests {
             }
         }
         stage_myroom_shot_scenario(&mut game);
-        assert!(game.room_avatar_is_empty(), "MyRoom avatar must be bare");
+        let figure = game
+            .room_avatar()
+            .expect("MyRoom avatar must show the exe's naked mannequin");
+        // The exe's empty kit stacks body 30 (12 frames), bare arms 31
+        // (one idle image) and male face 35 (12 frames; #243/#375).
+        assert_eq!(
+            figure.part_lens(),
+            &[12, 1, 12],
+            "MyRoom must stage the naked mannequin, not a worn figure"
+        );
+    }
+
+    #[test]
+    fn myroom_shot_scenario_stages_the_exe_pass_word() {
+        let mut game = ScreenGame::default();
+        stage_myroom_shot_scenario(&mut game);
         assert_eq!(game.myroom_pass().word, Some(1));
     }
 

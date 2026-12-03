@@ -22,7 +22,6 @@ before it lands (cited arm read by the integrator, guard run, one mutation run).
 | 2 | Paint ids, all scenes | 336 | the reason tells the work: `P` runtime (see row 1), `N` parked dialog (needs a mount), `Z` spriteless (no geometry by design), `B/C` block-self and code-only. Generate the per-scene split and work the `N` and `P` rows first | `docs/parity/coverage/*.md` |
 | 3 | Interactive controls | 3 | music-select data writers: rank `+0x21c`, date bytes `+0x230..+0x232`, picked byte `+0x52` | #1207 |
 | 4 | Wire ids without a codec | 0 | closed: six handler reads pinned, literal `COMMAND` codecs for 3006/3010/3014/4005, named decoder guards; remaining codec gaps 4024/4058 | `docs/pins/opcode-census.md`, `docs/codec-body-widths.md` |
-| 5 | Scene parity exceptions | 1 | `myroom` at 0.9889 against a 0.99 bar, `KNOWN_FAIL` under #1198: find the painted region that differs from the exe frame, name it, fix or re-bar with a reason | #1198 |
 | 6 | Environment checks the retros asked for | 2 | #1213 reachability audit (a port with no non-test caller), #1214 the pin-owns-its-expected-value rule | #1213 #1214 |
 | 7 | Rig-dependent stories | ~45 | re-scope to static-first: each becomes an EXE read plus a seam guard, with the rig run as a regression net only | `docs/parity-static-coverage.md` |
 
@@ -40,6 +39,10 @@ before it lands (cited arm read by the integrator, guard run, one mutation run).
 
 ## Log
 
+- 2026-12-03: row 5 closed — MyRoom's divergent region was the avatar portrait
+  `0x15700012`, pixels `(101,153)-(143,270)`; the EXE always stages a figure
+  there, so the shot now stacks the naked default kit. Structural 0.9889 →
+  0.9907; the `KNOWN_FAIL` entry is gone (#1198).
 - 2026-12-02: interactive residual 412 uncertain -> 3; paint axis counts ink
   (579 inking, 336 OPEN); wire 76 of 82 codec'd, 48 pinned; Playing wave 1
   pinned 92 of 203 reason-P ids; channel mode press now dials the exe host/port;

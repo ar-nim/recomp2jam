@@ -9,7 +9,7 @@ structural bar from 2026-11-23).
 It fails in three cases, and only three:
 
 1. a mapped state is missing, or either frame is not 800x600;
-2. a state that is not a known-fail falls below the bar;
+2. a state falls below the bar (there are no known-fails today);
 3. a known-fail state reaches the bar — the entry must then be removed,
    so an exception cannot outlive the gap it names.
 
@@ -42,10 +42,10 @@ PAIRS = {
     "myroom": "myroom",
 }
 
-# state -> (ticket, structural measured when the entry was added)
-KNOWN_FAIL = {
-    "myroom": ("#1198", 0.9867),
-}
+# state -> (ticket, structural measured when the entry was added).
+# Empty since #1198 reached the 0.99 bar at 0.9907 (naked mannequin in
+# the MyRoom avatar slot); a state below the bar is a real gate failure.
+KNOWN_FAIL: dict[str, tuple[str, float]] = {}
 
 # state -> verdict for its pinned exe frame. Only states in PAIRS need an
 # entry. A state whose verdict is not "USABLE" is refused: its frame is

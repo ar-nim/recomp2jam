@@ -8652,8 +8652,10 @@ impl ScreenGame {
         self.room_avatar = Some(figure);
         self
     }
-    /// Clear the staged Room lobby avatar figure so a side screen that
-    /// needs a bare mannequin (MyRoom, #1198) paints no worn equipment.
+    /// Clear the staged Room lobby avatar figure, leaving the portrait
+    /// empty until another figure is staged. An empty equipment table is
+    /// what produces a bare mannequin (#243/#375); this clears the
+    /// figure itself, so MyRoom's shot scenario does not use it.
     pub fn clear_room_avatar(&mut self) -> &mut Self {
         self.room_avatar = None;
         self

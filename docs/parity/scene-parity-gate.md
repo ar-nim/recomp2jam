@@ -29,19 +29,34 @@ is how coverage grows; the row is a claim the gate then holds you to.
 
 ## Known fails
 
-A state below the bar is either a defect the gate should fail on, or a
-gap with a ticket. The second kind is listed in the script with its
-ticket and the value measured when it was added:
+There are none. A state below the bar is a gate failure; a gap with a
+ticket may be listed in the script with its ticket and the value measured
+when it was added, but no state is listed today.
 
-| state | ticket | structural when added |
-|---|---|---|
-| `myroom` | #1198 | 0.9867 |
-
-Two rules make the list honest:
+Two rules keep the mechanism honest:
 
 1. A state **not** listed must pass; below the bar is a gate failure.
 2. A listed state that **reaches** the bar fails the gate until its entry
    is removed, so an exception cannot outlive the gap it names.
+
+## Resolved: MyRoom (#1198, 2026-12-03)
+
+The exception was the avatar portrait, not layout. The pinned exe frame
+shows a naked mannequin inside `IDC_IMAGE_SMYROOM_AVATAR`
+(`0x15700012`); our shot painted an empty well. The divergent ink sits
+at `(101,153)-(143,270)`: the head, torso, arms and legs of the figure.
+The EXE's MyRoom entry (`FUN_004a3730`, file `0xa3730`, EV
+`ev_ae3d439c2a756adaef6d8f428c9789a6c54ed292c898c625481855ef0602cc1c`)
+always writes that image control from the player record; an empty
+equipment table composes body 30, bare arms 31 and male face 35
+(`docs/equip.md`, #243/#375). Our shot staging now stacks that default
+kit instead of clearing the figure.
+
+Measured with `scripts/check-scene-parity.py` on the pinned exe frame:
+structural **0.9889 → 0.9907**, and the `KNOWN_FAIL` entry was removed
+in the same change. The remaining non-avatar differences (wallet digits,
+logo glyphs, bottom buttons) stay small and are not waived: any future
+drop below 0.99 fails the gate.
 
 ## When it skips
 
