@@ -572,3 +572,21 @@ does not show either on the bag face. The ticket wording "0개" was
 a misread of the baked `이동` label. Fix: both codes join the gift
 half of `myroom_control_tab`, so `paint_side`'s existing
 `myroom_tab_kept` filter hides them without moving geometry.
+
+## Shot scenario: the figure in the avatar well (#1198, 2026-12-03)
+
+Fresh read of `FUN_004a3730` (VA `0x4a3730`, file `0xa3730`, EXE SHA-256
+`83a04541…72c823b`, EV
+`ev_ae3d439c2a756adaef6d8f428c9789a6c54ed292c898c625481855ef0602cc1c`):
+the state entry writes the player record at `DAT_0077cd00` into the
+image control `0x15700012` before the pass-word check. There is no arm
+that leaves the control blank. The same record feeds the empty kit's
+default body 30, bare arms 31 and male face 35 (#243/#375), which is
+what the pinned frame shows inside the portrait.
+
+Our scene walk had been clearing the staged figure to imitate "bare";
+that emptied the whole portrait. `stage_myroom_shot_scenario` now stacks
+`stack_worn_figure(archive, &[], true)` instead, and its guard pins the
+three-part run `[12, 1, 12]` in the shot's caller. The pinned pair's
+structural SSIM moved 0.9889 → 0.9907, clearing the owner's 0.99 bar;
+`docs/parity/scene-parity-gate.md` records the resolved exception.

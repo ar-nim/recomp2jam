@@ -8,7 +8,11 @@ material is absent.
 """
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,12 +55,13 @@ def run(exe_root: Path, shots: Path) -> subprocess.CompletedProcess[str]:
 
 
 class SceneParityTest(unittest.TestCase):
-    def test_a_clean_run_names_the_exception_and_passes(self) -> None:
+    def test_a_clean_run_passes_without_an_exception(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            exe_root, shots = build(Path(tmp))
+            exe_root, shots = build(Path(tmp), myroom_same=True)
             result = run(exe_root, shots)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("KNOWN-FAIL #1198", result.stdout)
+            self.assertIn("PASS: 4 state(s)", result.stdout)
+            self.assertNotIn("KNOWN-FAIL", result.stdout)
 
     def test_a_state_below_the_bar_fails_and_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -68,11 +73,29 @@ class SceneParityTest(unittest.TestCase):
             self.assertIn("below", result.stdout)
 
     def test_a_fixed_known_fail_must_be_removed(self) -> None:
+        # The production exception list is empty after #1198. Inject the
+        # old entry in-process so the checker's "exception outlived its
+        # gap" rule stays guarded without a real below-bar state.
         with tempfile.TemporaryDirectory() as tmp:
             exe_root, shots = build(Path(tmp), myroom_same=True)
-            result = run(exe_root, shots)
-            self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("remove it from KNOWN_FAIL (#1198)", result.stdout)
+            spec = importlib.util.spec_from_file_location(
+                "check_scene_parity_mod", CHECKER
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.KNOWN_FAIL = {"myroom": ("#1198", 0.9867)}
+            old_argv = sys.argv
+            sys.argv = [
+                "check-scene-parity.py", str(shots), "--exe-root", str(exe_root)
+            ]
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = module.main()
+            finally:
+                sys.argv = old_argv
+            self.assertEqual(rc, 1, buf.getvalue())
+            self.assertIn("remove it from KNOWN_FAIL (#1198)", buf.getvalue())
 
     def test_a_wrong_sized_frame_fails_with_its_size(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,16 +114,6 @@ class SceneParityTest(unittest.TestCase):
             result = run(Path(tmp) / "no-exe", shots)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("SKIP check-scene-parity", result.stdout)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-import contextlib
-import importlib.util
-import io
-import sys
 
 
 class SceneParityProvenanceTest(unittest.TestCase):
@@ -141,3 +154,7 @@ class SceneParityProvenanceTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("planet", out)
         self.assertIn("UNUSABLE", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
