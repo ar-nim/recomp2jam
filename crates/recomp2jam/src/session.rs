@@ -192,7 +192,7 @@ use o2jam_shell::screens::side::MyRoomNotice;
 use o2jam_shell::screens::SideScreen;
 use o2jam_shell::{GameLoop, InputEdge, InputSnapshot, MenuKey, Screen, ScreenGame};
 
-use crate::connect::net_context;
+use crate::connect::{net_context, SessionLogin};
 mod attempt;
 #[cfg(test)]
 mod dual_client_tests;
@@ -767,6 +767,11 @@ pub struct OnlineSession {
     /// premium row painter yet, so this mirror pins the wire staging
     /// without inventing a caption source.
     premium_time_rows: Vec<o2jam_net::relay::PremiumTimeRow>,
+    /// Boot credentials replayed on the staged channel redial. Boot
+    /// stages them through [`Self::set_boot_login`]; without them a
+    /// mode press warns and keeps its endpoint instead of guessing a
+    /// login.
+    boot_login: Option<SessionLogin>,
 }
 
 /// The session side of the battle-only UHP start. The shell stages
@@ -843,7 +848,16 @@ impl OnlineSession {
             last_rank_places: None,
             last_submitter_slot: None,
             premium_time_rows: Vec::new(),
+            boot_login: None,
         }
+    }
+
+    /// Stage the boot credentials for the channel redial. Both live
+    /// boots call this beside the gateway hand-off, so the dial leg
+    /// repeats their authorize exchange (`FUN_0058c6c0` file `0x18c6c0`).
+    pub fn set_boot_login(&mut self, login: SessionLogin) -> &mut Self {
+        self.boot_login = Some(login);
+        self
     }
 
     /// Remember the Room Confirm join target: the `--online-join-room`
@@ -5671,7 +5685,7 @@ pub(super) mod session_tests {
 
     use super::{
         level_for_difficulty, listed_room_from_created, saturate_bonus, OnlineSession, SongChoice,
-        RESULT_4017_PLAYING_VTABLE_ENTRIES, RESULT_UI_QUEUE_ADDRESS,
+        RESULT_4017_PLAYING_VTABLE_ENTRIES, RESULT_UI_QUEUE_ADDRESS, SESSION_IO_TIMEOUT,
     };
 
     /// One whole frame off the fake server's socket.
@@ -8085,51 +8099,177 @@ pub(super) mod session_tests {
         }
     }
 
+    /// Read one frame, returning socket errors so the guard's listener
+    /// can serve the next dial after a short client-side drain misses.
+    fn try_read_frame(stream: &mut TcpStream) -> std::io::Result<Frame> {
+        let mut header = [0u8; HEADER_LEN];
+        stream.read_exact(&mut header)?;
+        let body_len = usize::from(u16::from_le_bytes([header[0], header[1]]));
+        let mut bytes = header.to_vec();
+        let mut body = vec![0u8; body_len.saturating_sub(HEADER_LEN)];
+        stream.read_exact(&mut body)?;
+        bytes.extend_from_slice(&body);
+        decode_frame(&bytes).map_err(|source| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, source.to_string())
+        })
+    }
+
+    /// A local gateway for the redial guard. It serves every dial that
+    /// arrives, so a client whose short list drain misses can retry on
+    /// the next paint. Each complete exchange sends its opcode ids on
+    /// the returned channel.
+    fn channel_redial_listener(channel_id: u16) -> (u16, std::sync::mpsc::Receiver<Vec<u16>>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        thread::spawn(move || loop {
+            // The authorize leg owns the boot window; only the
+            // post-login list request needs a short server wait.
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let Ok(authorize) = try_read_frame(&mut stream) else {
+                continue;
+            };
+            if stream
+                .write_all(
+                    &o2jam_net::AuthResponse {
+                        result_code: 0,
+                        tail: Vec::new(),
+                    }
+                    .encode(),
+                )
+                .is_err()
+            {
+                continue;
+            }
+            stream
+                .set_read_timeout(Some(Duration::from_millis(100)))
+                .unwrap();
+            let Ok(list_request) = try_read_frame(&mut stream) else {
+                continue;
+            };
+            assert_eq!(authorize.id, Request::Authorize.id());
+            assert_eq!(list_request.id, Request::GetChannelList.id());
+            let answer = ChannelList {
+                channels: vec![o2jam_net::ChannelState {
+                    channel_id,
+                    ..entry_channel()
+                }],
+            };
+            stream.write_all(&answer.encode()).unwrap();
+            sender.send(vec![authorize.id, list_request.id]).unwrap();
+        });
+        (port, receiver)
+    }
+
     #[test]
-    fn channel_mode_press_refetches_the_channel_list_on_the_session_path() {
+    fn channel_mode_press_dials_each_staged_endpoint_and_refetches_from_it() {
         // Live caller chain: window pointer -> OnlineSession::ingest_snapshot
         // -> ScreenGame::click_channel_row -> press_channel_mode stages the
         // exe host/port -> OnlineSession::poll_wire_at -> poll_attempts ->
-        // poll_channel_reconnect -> 03EA list answer -> set_channels.
+        // poll_channel_reconnect -> GatewayConnection::connect(staged endpoint)
+        // -> SessionLogin::authorize -> 1003 list answer -> set_channels.
+        // The mode-to-host/port pin is guarded in game/mod.rs; here the
+        // staged endpoint is redirected to two local listeners so the same
+        // live dial leg can be observed without touching a real server.
         // EXE FUN_00474630 file 0x74630, FUN_0058c6c0 file 0x18c6c0,
         // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
+        use crate::connect::SessionLogin;
         use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
-        let (port, server) = fake_gateway(|mut stream| {
-            let request = read_frame(&mut stream);
-            assert_eq!(request.id, Request::GetChannelList.id());
-            let answer = ChannelList {
-                channels: vec![entry_channel()],
-            };
-            stream.write_all(&answer.encode()).unwrap();
-        });
+        use o2jam_shell::screens::lobby_controls::ChannelReconnect;
+        let (first_port, first_answers) = channel_redial_listener(2);
+        let (second_port, second_answers) = channel_redial_listener(7);
+        let mut placements = Vec::new();
+        for (code, x) in [(0x8C20_1011u32, 10), (0x8C20_1012u32, 50)] {
+            placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code,
+                sprite: None,
+                rect: o2jam_render::Rect {
+                    x,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            });
+        }
         let mut game = ScreenGame::new();
         game.enter_screen(Screen::Planet);
         game.enter_screen(Screen::Channel);
         game.load_scene(
             Screen::Channel,
-            vec![ScenePlacement {
-                role: PlacementRole::Single,
-                id: String::new(),
-                code: 0x8C20_1011,
-                sprite: None,
-                rect: o2jam_render::Rect {
-                    x: 10,
-                    y: 10,
-                    w: 20,
-                    h: 20,
-                },
-            }],
+            placements,
             std::collections::HashMap::new(),
         );
-        let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
+        let (gateway, _boot_server) = o2jam_net::testing::loopback_pair();
         let mut session = OnlineSession::new(game, gateway);
+        session.set_boot_login(SessionLogin::new(7, "gate", o2jam_net::Gender::Male));
+
         session.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        session
+            .game
+            .set_channel_reconnect(ChannelReconnect::new("127.0.0.1", first_port));
         paint_until(&mut session, |session| {
             session.game.channel_reconnect().is_none()
         });
-        server.join().unwrap();
-        assert_eq!(session.game.channel_rows().len(), 1);
+        assert_eq!(
+            first_answers.recv_timeout(Duration::from_secs(2)).unwrap(),
+            vec![Request::Authorize.id(), Request::GetChannelList.id()],
+            "the first mode redials and logs in on the staged endpoint"
+        );
+        assert_eq!(session.gateway_read_timeout(), Some(SESSION_IO_TIMEOUT));
         assert_eq!(session.game.channel_rows()[0].channel_id, 2);
+
+        session.ingest_snapshot(&InputSnapshot::click_at(55, 15));
+        session
+            .game
+            .set_channel_reconnect(ChannelReconnect::new("127.0.0.1", second_port));
+        paint_until(&mut session, |session| {
+            session.game.channel_reconnect().is_none()
+        });
+        assert_eq!(
+            second_answers.recv_timeout(Duration::from_secs(2)).unwrap(),
+            vec![Request::Authorize.id(), Request::GetChannelList.id()],
+            "the second mode redials the second endpoint, not the first"
+        );
+        assert_eq!(session.game.channel_rows().len(), 1);
+        assert_eq!(session.game.channel_rows()[0].channel_id, 7);
+    }
+
+    #[test]
+    fn failed_channel_redial_keeps_the_endpoint_staged_and_the_old_gateway() {
+        // Live caller chain: window pointer -> press_channel_mode ->
+        // OnlineSession::poll_wire_at -> poll_attempts ->
+        // poll_channel_reconnect -> GatewayConnection::connect (refused).
+        // The exe's failure notice branch is dead because its helper
+        // returns success on every path, so our matching surface is the
+        // warning and the retry state, never an invented dialog or a
+        // silent reuse of the old host. EXE FUN_0058c6c0 file 0x18c6c0,
+        // REA ev_2afc26795383b68a3597d6de08663f95ea6245510c43a983aa6fdb3bb3098e28.
+        use crate::connect::SessionLogin;
+        use o2jam_shell::screens::lobby_controls::ChannelReconnect;
+        let probe = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let dead_port = probe.local_addr().unwrap().port();
+        drop(probe);
+        let (gateway, mut boot_server) = o2jam_net::testing::loopback_pair();
+        let target = ChannelReconnect::new("127.0.0.1", dead_port);
+        let mut session = OnlineSession::new(ScreenGame::new(), gateway);
+        session.set_boot_login(SessionLogin::new(7, "gate", o2jam_net::Gender::Male));
+        session.game.set_channel_reconnect(target);
+        session.poll_attempts();
+
+        assert_eq!(session.game.channel_reconnect(), Some(target));
+        session
+            .gateway
+            .send_frame(Request::GetChannelList.id(), &[])
+            .unwrap();
+        assert_eq!(
+            read_frame(&mut boot_server).id,
+            Request::GetChannelList.id()
+        );
     }
 
     #[test]

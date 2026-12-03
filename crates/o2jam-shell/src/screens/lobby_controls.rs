@@ -63,9 +63,9 @@ impl ChannelMode {
     }
 }
 
-/// Endpoint staged by one channel mode press for the session refetch.
-/// The exe reconnects its relay socket here; our gateway transport keeps
-/// its own address and uses this target only as the pinned mode outcome.
+/// Endpoint staged by one channel mode press for the session redial.
+/// The exe reconnects its relay socket here; the session dials this target
+/// before repeating its boot login and refetching the channel list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChannelReconnect {
     /// Relay host from the exe's three-entry array.

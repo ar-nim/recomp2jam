@@ -649,42 +649,105 @@ fn resolve_client_id(client_id_override: Option<&str>) -> String {
         .to_owned()
 }
 
+/// Boot credentials the session can replay after a channel redial.
+///
+/// The exe's reconnect helper runs the same authorize exchange as boot
+/// on the new socket (`FUN_0058c6c0` file `0x18c6c0`, REA
+/// `ev_2afc26795383b68a3597d6de08663f95ea6245510c43a983aa6fdb3bb3098e28`).
+/// Only the credential fields are kept here; the endpoint comes from the
+/// staged mode press at dial time.
+#[derive(Debug, Clone)]
+pub struct SessionLogin {
+    relay_key1: i32,
+    relay_key2: i32,
+    user_id: i32,
+    token: String,
+    gender: Gender,
+    client_id: String,
+}
+
+impl SessionLogin {
+    /// List-only credentials with the exe's client id and no relay keys.
+    #[must_use]
+    pub fn new(user_id: i32, token: impl Into<String>, gender: Gender) -> Self {
+        Self {
+            relay_key1: 0,
+            relay_key2: 0,
+            user_id,
+            token: token.into(),
+            gender,
+            client_id: o2jam_net::MEMORYER_CLIENT_ID.to_owned(),
+        }
+    }
+
+    /// Credentials from the boot options, including the rig client id.
+    #[must_use]
+    pub fn from_options(options: &ConnectOptions) -> Self {
+        let mut login = Self::new(options.user_id, options.token.clone(), options.gender);
+        login.relay_key1 = options.relay_key1;
+        login.relay_key2 = options.relay_key2;
+        login.client_id = resolve_client_id(std::env::var(RIG_CLIENT_ID_ENV).ok().as_deref());
+        login
+    }
+
+    /// Authorize a (possibly new) gateway with these credentials.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the 1000/1001 exchange reports, including rejection.
+    pub fn authorize(&self, gateway: &mut GatewayConnection) -> Result<u32> {
+        let local = local_ipv4(gateway)?;
+        let request = authorize_request(self, local, self.client_id.clone());
+        let frame = gateway.exchange(
+            Request::Authorize.id(),
+            &request.encode_body(),
+            AuthResponse::COMMAND,
+        )?;
+        let response = AuthResponse::decode_frame(&frame)?;
+        match AuthResult::from_code(response.result_code) {
+            Some(AuthResult::Success) => Ok(response.result_code),
+            _ => bail!("authorize rejected: {}", name_result(response.result_code)),
+        }
+    }
+}
+
 /// Build the 1000 request with the chosen client id. The caller chain
 /// is `online` -> `setup_online` -> `connect_and_login` -> `authorize`;
 /// keeping the choice here lets the wire encoder be tested without a
 /// gateway or a process-global environment change.
+fn authorize_request(
+    login: &SessionLogin,
+    local: SocketAddrV4,
+    client_id: String,
+) -> AuthorizeRequest {
+    let mut request = AuthorizeRequest::new(
+        login.relay_key1,
+        login.relay_key2,
+        local,
+        local,
+        login.user_id,
+        login.token.clone(),
+        login.gender,
+    );
+    request.client_id = client_id;
+    request
+}
+
+#[cfg(test)]
 fn authorize_request_with_client_id(
     options: &ConnectOptions,
     local: SocketAddrV4,
     client_id_override: Option<&str>,
 ) -> AuthorizeRequest {
-    let mut request = AuthorizeRequest::new(
-        options.relay_key1,
-        options.relay_key2,
+    authorize_request(
+        &SessionLogin::from_options(options),
         local,
-        local,
-        options.user_id,
-        options.token.clone(),
-        options.gender,
-    );
-    request.client_id = resolve_client_id(client_id_override);
-    request
+        resolve_client_id(client_id_override),
+    )
 }
 
 fn authorize(gateway: &mut GatewayConnection, options: &ConnectOptions) -> Result<u32> {
-    let local = local_ipv4(gateway)?;
-    let client_id_override = std::env::var(RIG_CLIENT_ID_ENV).ok();
-    let request = authorize_request_with_client_id(options, local, client_id_override.as_deref());
-    let frame = gateway.exchange(
-        Request::Authorize.id(),
-        &request.encode_body(),
-        AuthResponse::COMMAND,
-    )?;
-    let response = AuthResponse::decode_frame(&frame)?;
-    match AuthResult::from_code(response.result_code) {
-        Some(AuthResult::Success) => Ok(response.result_code),
-        _ => bail!("authorize rejected: {}", name_result(response.result_code)),
-    }
+    SessionLogin::from_options(options).authorize(gateway)
 }
 
 /// Read a local avatar archive off disk.
