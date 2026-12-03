@@ -1,0 +1,25 @@
+// Synthetic fixture: one constant, one guard that pins it, one that ignores it.
+pub const LANE_FIXTURE_VALUE: u32 = 7;
+
+pub fn lane_fixture_value() -> u32 {
+    LANE_FIXTURE_VALUE
+}
+
+pub fn lane_fixture_value_twice() -> u32 {
+    lane_fixture_value() + lane_fixture_value()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_detects_pinned_value() {
+        assert_eq!(lane_fixture_value(), 7);
+    }
+
+    #[test]
+    fn guard_ignores_pinned_value() {
+        assert!(lane_fixture_value() > 0);
+    }
+}

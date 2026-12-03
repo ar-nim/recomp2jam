@@ -112,3 +112,43 @@ Rules for every mutation script:
 - after restoring, run `cargo test --no-run` once so the next caller compiles
   from the current source;
 - print the restore and the rebuild, so a reader can see both happened.
+
+## One shared mutation helper
+
+`scripts/mutate.sh` is the only mutation script to write or run:
+
+    scripts/mutate.sh --file <path> --from <text> --to <text> \
+        --test <full::test::path> [--test <full::test::path> ...]
+
+It refuses a dirty tree, an untracked file, or a `--from` that does not occur
+exactly once. It makes one replacement, then runs each named test through
+`scripts/t.sh` and requires every test to fail. A guard that stays green is a
+MUTATION NOT RED, not a successful mutation.
+
+An EXIT trap always restores with `git checkout -- <file>`, touches the file,
+rebuilds with `cargo test --no-run`, and verifies `git status --porcelain` is
+empty. It prints the exact test command, the restore, the touch, and the
+rebuild. A tree that was dirty before the run, or is dirty after restore, is a
+REFUSAL.
+
+Exit codes: `101` = MUTATION RED (non-zero so `scripts/accept-lane.sh` sees the
+red), `1` = MUTATION NOT RED, `2` = preflight REFUSAL, `3` = a named test did
+not run, `4` = restore or rebuild failed. `mutate.sh` never returns `0` for a
+mutation; a reported `0` means the helper did not complete the contract.
+
+`scripts/t.sh <full::test::path>` runs exactly that test:
+
+    cargo test --workspace --all-targets -- --exact <full::test::path> --nocapture
+
+It sums the libtest result lines and refuses a run with zero tests (`ok. 0
+passed` is never a pass). Exit `0` means the named test ran and passed; `3`
+means no test ran; `4` means cargo failed without a test result; `101` means
+the named test ran and failed. Always pass the full path printed by
+`cargo test -- --list`, not a bare function name.
+
+Lane-specific mutation scripts are superseded. `scripts/mutate-paint-census-open-row.sh`
+and the copy in any lane are no longer the pattern to follow; call the shared
+helper with the guard's full test path. `scripts/tests/test_mutate_helper.py`
+pins the five outcomes (red, ambiguous `--from`, missing test, green guard,
+dirty tree) against a synthetic crate, so changing these contracts breaks a
+fast script test instead of the next lane's guard.
