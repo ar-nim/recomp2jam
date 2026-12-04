@@ -10,7 +10,6 @@ Every measurable axis is at zero. All 8 paired scenes pass the 0.99 bar. Main is
 green, gate `PASS: 8 state(s)`, reachability orphans 0. 65 issues stay open and
 they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
-
 ## In flight
 
 - `favouritelist`: the `favouritelist.asp` web surface (#944), static-first.
