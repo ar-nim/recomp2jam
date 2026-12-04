@@ -697,6 +697,38 @@ mod tests {
     }
 
     #[test]
+    fn jamcard_request_uses_the_pinned_parameter_shape() {
+        // Seam: no installed web bridge exists. Exe `FUN_004f4ac0`
+        // (VA `0x4f4ac0`) maps control `0x1e20200a` to jamcard.asp and
+        // `0x1e20200b` to the nopp coupon URL; `FUN_004f4bd0` (VA
+        // `0x4f4bd0`) appends `USER_INDEX_ID=` plus the session id.
+        // The built URL is the reproduction seam, not a page claim.
+        let jamcard = BillingWebPage::JamCard.url("7");
+        assert_eq!(
+            jamcard,
+            "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=7"
+        );
+        let coupon = BillingWebPage::Coupon.url("7");
+        assert_eq!(
+            coupon,
+            "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=7"
+        );
+    }
+
+    #[test]
+    fn request_lines_use_the_pinned_url_fragments() {
+        // Exe `FUN_0057f690` and `FUN_00580d70` (VAs `0x57f690` /
+        // `0x580d70`) test the URL suffix `gameUser_list.asp` and set
+        // host dword slot `0x408` on a match. The host slot and the
+        // page body stay OPEN; this guard pins the fragments our
+        // built URL actually carries and no invented user-list page.
+        let payment = BillingWebPage::Payment.url("7");
+        assert!(payment.contains("payment_input.aspx"));
+        assert!(payment.ends_with("?USER_INDEX_ID=7"));
+        assert!(!payment.contains("gameUser_list.asp"));
+    }
+
+    #[test]
     fn sync_cash_point_response_round_trips_through_frame() {
         let response = SyncCashPointResponse {
             gem: -1,
