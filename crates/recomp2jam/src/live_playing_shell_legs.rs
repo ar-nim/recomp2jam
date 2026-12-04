@@ -13,7 +13,7 @@ mod tests {
     use o2jam_render::{Rgb555Image, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::playing::{PlaySkin, SkinSprite};
     use o2jam_shell::screens::paint::LoadingStatus;
-    use o2jam_shell::Screen;
+    use o2jam_shell::{GameLoop, Screen};
 
     use crate::live_leg_support::*;
     use crate::session::OnlineSession;
