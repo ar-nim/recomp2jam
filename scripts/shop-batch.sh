@@ -41,6 +41,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MANIFEST="$REPO_ROOT/batches/shop-t209/manifest.json"
 # shellcheck source=lib/rig-preflight.sh
 . "$SCRIPT_DIR/lib/rig-preflight.sh"
+# shellcheck source=lib/cargo_target_dir.sh
+. "$SCRIPT_DIR/lib/cargo_target_dir.sh"
 
 LIVE=0; RED_PROOF=0; HIDE_DATA=0; REQUIRE_DATA=0; SKIP_GATES=0
 OUT=""; RECORD_DIR=""; BIN_OVERRIDE=""
@@ -158,7 +160,8 @@ if [ -n "$BIN_OVERRIDE" ]; then
   BIN="$BIN_OVERRIDE"
 else
   (cd "$REPO_ROOT" && cargo build -p recomp2jam >"$OUT/build.log" 2>&1)
-  BIN="$REPO_ROOT/target/debug/recomp2jam"
+  TARGET_DIR="$(rig_cargo_target_dir "$REPO_ROOT")" || exit 1
+  BIN="$TARGET_DIR/debug/recomp2jam"
 fi
 [ -x "$BIN" ] || { log "no binary at $BIN"; exit 1; }
 

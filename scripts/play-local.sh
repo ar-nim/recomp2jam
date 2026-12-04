@@ -31,6 +31,8 @@ set -euo pipefail
 . "$(cd "$(dirname "$0")/lib" && pwd)/play-local-seams.sh"
 # shellcheck source=lib/rig_binary_stale.sh
 . "$(cd "$(dirname "$0")/lib" && pwd)/rig_binary_stale.sh"
+# shellcheck source=lib/cargo_target_dir.sh
+. "$(cd "$(dirname "$0")/lib" && pwd)/cargo_target_dir.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MEMORYER_DIR="${MEMORYER_DIR:-$HOME/memoryer-local}"
@@ -122,7 +124,10 @@ case "$PROFILE" in
   release|debug) ;;
   *) echo "play-local: PLAY_LOCAL_PROFILE must be release|debug (got '$PROFILE')" >&2; exit 2 ;;
 esac
-BIN="$REPO_ROOT/target/$PROFILE/recomp2jam"
+# worktree-setup.sh redirects the target dir per checkout; resolve it from
+# cargo, never from a hardcoded in-tree path (owner report 2026-12-04).
+TARGET_DIR="$(rig_cargo_target_dir "$REPO_ROOT")" || exit 1
+BIN="$TARGET_DIR/$PROFILE/recomp2jam"
 # The lib owns the binary-relevant path scope and refuses a failed timestamp
 # probe instead of treating it as a current binary (#748).
 rig_binary_stale_guard "$REPO_ROOT" "$PROFILE" "$BIN" || exit 1

@@ -56,13 +56,20 @@ MARKER="wl-smoke-$$"    # KWin script console.log prefix; unique per run
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=lib/cargo_target_dir.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/cargo_target_dir.sh"
 SCRATCH="$(mktemp -d /tmp/wayland-loop-smoke.XXXXXX)"
 IDLE=0
 if [ "${1:-}" = "--idle" ]; then
   IDLE=1
   shift
 fi
-GAME_BIN="${1:-"$REPO_ROOT/target/debug/recomp2jam"}"
+if [ -n "${1:-}" ]; then
+  GAME_BIN="$1"
+else
+  TARGET_DIR="$(rig_cargo_target_dir "$REPO_ROOT")" || exit 1
+  GAME_BIN="$TARGET_DIR/debug/recomp2jam"
+fi
 GAME_PID=""
 KWIN_PID=""
 NULL_SINK_MODULE=""

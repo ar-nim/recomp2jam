@@ -22,6 +22,8 @@
 #   RIG_SESSION_ROOM     room title created at boot (default DriveRoom)
 
 RIG_SESSION_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=cargo_target_dir.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cargo_target_dir.sh"
 
 # The pinned local-Memoryer session token (docs/smoke/u1-windowed-online.md:
 # the 2026-11-06 token expired server-side, read the live one from
@@ -40,7 +42,15 @@ rig_session_log() { printf '%s/input.log' "$1"; }
 rig_session_frames() { printf '%s/frames' "$1"; }
 
 rig_session_binary() {
-  printf '%s' "${RIG_SESSION_BINARY:-$RIG_SESSION_REPO/target/debug/recomp2jam}"
+  # Default resolves through cargo: worktree-setup.sh redirects target-dir
+  # per checkout, so a hardcoded in-tree path reads a stale leftover.
+  local target_dir
+  if [ -n "${RIG_SESSION_BINARY:-}" ]; then
+    printf '%s' "$RIG_SESSION_BINARY"
+    return 0
+  fi
+  target_dir="$(rig_cargo_target_dir "$RIG_SESSION_REPO")" || return 1
+  printf '%s' "$target_dir/debug/recomp2jam"
 }
 
 # Print the session argv, one argument per line (for `mapfile -t`).

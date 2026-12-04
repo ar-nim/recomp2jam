@@ -103,7 +103,7 @@ stale_selftest_repo() {
   git init -q "$repo_root" >/dev/null 2>&1
   mkdir -p "$repo_root/crates/demo/src" "$repo_root/crates/demo/tests" \
     "$repo_root/target/release"
-  printf '[package]\nname = "demo"\nversion = "0.1.0"\n' > "$repo_root/Cargo.toml"
+  printf '[package]\nname = "demo"\nversion = "0.1.0"\n[lib]\npath = "crates/demo/src/lib.rs"\n' > "$repo_root/Cargo.toml"
   printf 'pub fn seeded() {}\n' > "$repo_root/crates/demo/src/lib.rs"
   printf '#[test]\nfn seeded() {}\n' > "$repo_root/crates/demo/tests/only.rs"
   stale_selftest_commit "$repo_root" 'seeded binary-relevant files' \
@@ -244,6 +244,27 @@ selftest_fixture_copy_ignores_lib_subdirectories() {
   echo 'rig-binary-stale: PASS fixture-copy-ignores-lib-subdirectories'
 }
 
+selftest_play_local_follows_cargo_target_dir_override() {
+  local repo_root result status output override_dir
+  # The crate fixture's HEAD is CRATE_TS and its in-tree binary predates it:
+  # without the override this play-local run must refuse. The override holds
+  # the current binary, so a cargo-aware launcher accepts.
+  repo_root="$(stale_selftest_repo crate)"
+  stale_selftest_fixture_launcher "$repo_root"
+  override_dir="$repo_root/override-target"
+  mkdir -p "$override_dir/release" "$repo_root/.cargo"
+  printf '[build]\ntarget-dir = "%s"\n' "$override_dir" > "$repo_root/.cargo/config.toml"
+  printf '#!/bin/sh\nexit 0\n' > "$override_dir/release/recomp2jam"
+  chmod +x "$override_dir/release/recomp2jam"
+  touch -d "@$((RIG_BINARY_STALE_CRATE_TS + 60))" "$override_dir/release/recomp2jam"
+  result="$(stale_selftest_play_local_output "$repo_root")"
+  status="${result%%$'\n'*}"
+  output="${result#*$'\n'}"
+  [ "$status" -eq 0 ] || { echo "$output"; echo "rig-binary-stale: FAIL override-status ($status)" >&2; return 1; }
+  grep -qF 'preflight OK' <<<"$output" || { echo "$output"; echo "rig-binary-stale: FAIL override-not-accepted" >&2; return 1; }
+  echo "rig-binary-stale: PASS play-local-follows-cargo-target-dir-override"
+}
+
 selftest_play_local_accepts_tests_only_binary_from_launcher() {
   local repo_root result status output
   repo_root="$(stale_selftest_repo tests-only)"
@@ -267,6 +288,7 @@ main() {
       selftest_fixture_copy_ignores_lib_subdirectories
       selftest_play_local_refuses_stale_binary_from_launcher
       selftest_play_local_accepts_tests_only_binary_from_launcher
+      selftest_play_local_follows_cargo_target_dir_override
       echo "rig-binary-stale: selftest OK" ;;
     *) echo "usage: rig_binary_stale.sh selftest" >&2; return 2 ;;
   esac

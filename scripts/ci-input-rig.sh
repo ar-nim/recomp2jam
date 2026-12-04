@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib/cargo_target_dir.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/cargo_target_dir.sh"
 OUT="$REPO_ROOT/.ci-rig"
 rm -rf "$OUT"; mkdir -p "$OUT"
 DISPLAY_NUM=":99"
@@ -22,7 +24,8 @@ if ! xdpyinfo -display "$DISPLAY_NUM" >/dev/null 2>&1; then
 fi
 export DISPLAY="$DISPLAY_NUM"
 export WINIT_UNIX_BACKEND=x11
-"$REPO_ROOT/target/debug/recomp2jam" play --window --no-sound --input-log "$OUT/input.log" >"$OUT/client.log" 2>&1 &
+TARGET_DIR="$(rig_cargo_target_dir "$REPO_ROOT")" || exit 1
+"$TARGET_DIR/debug/recomp2jam" play --window --no-sound --input-log "$OUT/input.log" >"$OUT/client.log" 2>&1 &
 CLIENT_PID=$!
 # Cold boots stage art, BGM, and the offline catalog before the window
 # maps (15 s observed); a fixed sleep races the boot. Poll for the
