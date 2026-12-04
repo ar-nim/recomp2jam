@@ -4731,9 +4731,9 @@ mod tests {
             shot_ink(shot, 285, 72)
         );
         assert!(
-            near_ink(shot_ink(shot, 652, 65), [33, 8, 41]),
+            near_ink(shot_ink(shot, 652, 67), [33, 8, 41]),
             "unpressed team A must keep the art-only face: {:?}",
-            shot_ink(shot, 652, 65)
+            shot_ink(shot, 652, 67)
         );
     }
 
