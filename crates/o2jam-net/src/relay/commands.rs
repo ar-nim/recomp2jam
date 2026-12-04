@@ -1163,15 +1163,18 @@ pub fn decode_premium_time_rows(body: &[u8]) -> Result<Vec<PremiumTimeRow>, Erro
 }
 
 /// Number of description lines the 2026 handler posts for one mode
-/// bitmask and premium flag (file `0x15a9a0`). The exact text of each
-/// line stays OPEN: the format strings are executable resources, not
-/// bytes pinned in this repository.
+/// word and premium flag (file `0x15a9a0`, ev `ddf4.92e9…`). The exe
+/// compares the word by equality, not by a bit test: `0x20` falls
+/// through to no lines, while `0x800` enters the premium branch.
+/// The exact text of each line stays OPEN; the count is the behavior
+/// this seam pins.
 #[must_use]
 pub fn premium_description_line_count(mode_bits: u32, premium_active: bool) -> usize {
     match mode_bits {
         0 => usize::from(premium_active) * 3,
         0x200 => 1,
-        0x20 | 0x800 => {
+        0x20 => 0,
+        0x800 => {
             if premium_active {
                 5
             } else {
@@ -3170,9 +3173,11 @@ mod seat_format_tests {
     }
 
     #[test]
-    fn premium_time_bitmask_cases_stage_their_description_lines() {
-        // Every mode case observed in the 0x15a9a0 branch tree: the
-        // counts are the lines posted before the opcode-tagged message.
+    fn premium_rows_format_the_pinned_2026_bits() {
+        // Every mode case in the 0x15a9a0 branch tree: counts are the
+        // lines posted before the opcode-tagged message. The word is
+        // compared by equality: 0x20 has no arm and 0x800 takes the
+        // premium branch.
         let cases = [
             (0x000, false, 0),
             (0x000, true, 3),
@@ -3181,8 +3186,8 @@ mod seat_format_tests {
             (0x004, false, 2),
             (0x008, false, 2),
             (0x010, false, 2),
-            (0x020, false, 2),
-            (0x020, true, 5),
+            (0x020, false, 0),
+            (0x020, true, 0),
             (0x040, false, 2),
             (0x080, false, 2),
             (0x100, false, 2),
