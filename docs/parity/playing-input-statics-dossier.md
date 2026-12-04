@@ -95,6 +95,66 @@ writers/reader/clear **COMPLETED**, with auto-judge armers/clearers
 listed separately; live judged log **OPEN** (blocked earlier on the DI
 interposer, #700; first-hit alignment leg #699).
 
+### Second static read: branch bodies, tier order, empty press
+
+New read of the whole `FUN_00576540` body (VA `0x576540`–`0x57708d`,
+file `0x176540`–`0x17708d`; instruction evidence
+`ev_957650308f9b926db34bcd7d92924500f7af59bdcb22031a281d3547def5de85`;
+prose `ev_9d2a86414d8c44eac0a4447128225a0d0a0bd53d81fab4a4627e0b2961fde11b`).
+This settles the two details the first dossier left implicit:
+
+- **Event byte split is exclusive.** The test at VA `0x5765cd` compares
+the ring byte with `1`; VA `0x5765d4` sends byte 0 (key-down) to the
+walk at VA `0x576719` and keeps byte 1 (key-up) in the cursor branch.
+The key-up branch reads only `+0x864 + lane*4` (VA `0x5765e4`), checks
+`flags & 0xf0 == 0` (VA `0x5765fb`–`0x576605`), rates the cursor
+record, and clears that same cursor slot (VA `0x576709`). It does **not**
+walk the lane and does not rate any other record. Our former `release_lane`
+head strike is not a 7.55 behavior.
+- **Windows are inclusive on their upper edge.** The key-up chain at
+VA `0x576646`/`0x576655`/`0x576664` branches when `diff > 6`, `> 0x12`
+(18), `> 0x19` (25); the key-down chain at VA `0x576b7f`/`0x576b8e`/
+`0x576b9d` has the same three compares. The record time is at `+8`
+(VA `0x57660e`, `0x576b47`), and the diff is absolute
+(VA `0x576617`–`0x576636`, `0x576b4d`–`0x576b75`). Tiers are OR-ed
+into the u16 judged word at `+0xe` (VA `0x576687` / `0x576bd7`).
+- **Judgment order and flags:** `0x10` Cool, `0x20` Good, `0x40` Bad,
+`0x80` Miss. A rating event code `1` carries `0x10`/`0x20`/`0x40`/
+`0x80` into the sink at `+0xa14` (VA `0x5766c4` key-up,
+`0x576c24` key-down); `0x180` is the paired-tail kill, not a fifth
+tier (VA `0x576df6`). A bit-25 head (`payload & 0x3000000 ==
+0x2000000`, VA `0x576c3c`–`0x576c48`) also emits code `0xe` on key-up
+(VA `0x5766ef`). Rating-event arms, constants and enum order are
+pinned independently in `crates/o2jam-game/src/rating_sink.rs`.
+- **Key-down candidate walk:** lane cursors `+0x480 + lane*8` (stop)
+and `+0x484 + lane*8` (current), lane block `+0x42c + lane*0xc`
+(VA `0x576723`–`0x576762`). The walk skips bit-24 tail records
+(VA `0x576837`, `0x576994`) and already-judged words
+(VA `0x576853`, `0x5769af`), then picks the nearer of the last past
+and first future candidates by `|now − time|` (VA `0x576acd`–
+`0x576ae7`). A Cool/Good head raises `+0x9f8[lane]`
+(VA `0x576d78`) and arms `+0x864[lane]` at the next record
+(VA `0x576e60`); a Bad head kills that paired tail with `0x180`
+(VA `0x576df6`) and does not arm the cursor.
+- **No note in range is not silent.** When the selected candidate is
+outside the Bad window (`tier == 0`) or the lane walk has no candidate,
+the judge emits rating event code `9` with tier `0` at VA `0x576eec`,
+`0x576f73`, `0x576ffa` and `0x577081` (four structurally identical
+branches). It writes no judged word, applies no score/life/combo and
+emits no code-1/0xe. Dispatcher case 9 (VA `0x56e9e5`–`0x56e9f8`,
+file `0x16e9e5`–`0x16e9f8`; instruction evidence
+`ev_7f24ee7dba7a6bfbd24a8297f5aaf958722a6ee47541259d3a3fe9efa18a35f2`,
+prose `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`)
+only calls `FUN_005703f0` with the candidate payload and `lane + 2`
+(VA `0x5703f0`–`0x570502`, `ev_23945110b078ab6344d6367cd7bd476783902674695deb678d8c31cf5156f144`),
+which stages the note-click effect / sample (`FUN_00551b20`,
+VA `0x551b20`–`0x551cc1`,
+`ev_0cef024c0e64dc61e1da09e0e1b87ad52df1fed1bc0f35f20ce97c4f2271b6cb`).
+The exact sample for a lane with no candidate at all stays OPEN: the
+payload comes from the lane walk's current node, whose identity on an
+empty lane is not settled by this read; next step is one stopped-state
+read of `+0x480/+0x484` and the event-9 payload on an empty press.
+
 ### Rig brief — what the live capture must show
 
 One stimulus per boot, epoch-stamped injector, judged log attached to
