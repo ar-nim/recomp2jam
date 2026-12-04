@@ -4684,6 +4684,8 @@ mod tests {
         assert!(dir.join("channel-native.png").exists());
         assert!(dir.join("channel-digits-native.png").exists());
         assert!(dir.join("waiting-guest.png").exists());
+        assert!(dir.join("room-native.png").exists());
+        assert!(dir.join("waiting-master-native.png").exists());
         assert!(dir.join("musicselect.png").exists());
         assert!(dir.join("playing-native.png").exists());
         assert!(dir.join("result-native.png").exists());
@@ -4707,6 +4709,82 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// One RGB triplet from a generated shot (native canvas).
+    fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
+        let offset = (y * shot.w + x) * 3;
+        [shot.rgb[offset], shot.rgb[offset + 1], shot.rgb[offset + 2]]
+    }
+
+    /// The pinned native waiting shot must ink the creator star and both
+    /// PC-room badges. Live caller chain: `main.rs::Command::Shots` ->
+    /// `shots::write_shots` -> `shared_shots` -> `capture_all` ->
+    /// `paired_waiting_game` -> `ScreenGame::paint_at` -> `paint_waiting`
+    /// -> `paint_waiting_staged` -> `paint_waiting_covers`. The exe seat
+    /// refresh stages one master bit per seat (`FUN_004b2e30`, file
+    /// `0xb2f4c`) and its slot-8 body reads a nonzero free-pass word
+    /// (`FUN_0052a2b0`, file `0x12a2b0`; EV `ev_7328a3dc…`).
+    #[test]
+    fn waiting_master_native_shot_inks_the_star_and_both_pc_badges() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP waiting_master_native_shot_inks_the_star_and_both_pc_badges: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "waiting-master-native")
+            .expect("the native waiting-master companion is in the shot set");
+        assert_eq!((shot.w, shot.h), (800, 600));
+        let star = shot_rgb(shot, 50, 68);
+        assert!(
+            star[0] > 190 && star[1] > 220 && star[2] < 80,
+            "creator seat must ink the green star, got {star:?}"
+        );
+        for (name, point) in [("master", (145usize, 75usize)), ("guest", (290, 75))] {
+            let badge = shot_rgb(shot, point.0, point.1);
+            assert!(
+                badge[0] > 200 && badge[1] > 80 && badge[2] < 60,
+                "{name} seat must ink the orange PC badge, got {badge:?}"
+            );
+        }
+    }
+
+    /// The native room shot must print the fetched level-7 record, not
+    /// the walk's level-2 tester. Live caller chain: `write_shots` ->
+    /// `capture_all` -> `paired_room_game` -> `stage_paired_room_identity`
+    /// -> `ScreenGame::set_myroom_character` -> `paint_room` ->
+    /// `paint_room_user_panel`. The exe reads the same 2001 record
+    /// (`FUN_00491af0`, file `0x91af0`, EV `ev_50cbe6c7…`).
+    #[test]
+    fn room_native_shot_prints_the_pinned_level_seven_record() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_prints_the_pinned_level_seven_record: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        assert_eq!((shot.w, shot.h), (800, 600));
+        // The four digits of 9946 occupy this pinned exp well; one
+        // zero leaves far fewer bright strokes. The threshold pins the
+        // value, not the rasterizer's exact glyph shape (owner decision
+        // e8d01).
+        let mut digit_strokes = 0;
+        for y in 308..315 {
+            for x in 688..706 {
+                if shot_rgb(shot, x, y)[0] > 120 {
+                    digit_strokes += 1;
+                }
+            }
+        }
+        assert!(
+            digit_strokes > 25,
+            "the exp well must print four fetched digits, got {digit_strokes} strokes"
+        );
     }
 
     #[test]
