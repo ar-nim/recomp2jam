@@ -530,7 +530,7 @@ mod live_messenger_leg_tests {
                 ..MessengerControlInputs::default()
             });
         let before = paint_frame(&mut session);
-        click_staged_control(&mut session, MessengerControlSheet::Main, 0x8604_1005);
+        click_staged_control(&mut session, MessengerControlSheet::Main, 0x8604_1003);
         let after = paint_frame(&mut session);
         assert_eq!(session.game_mut().messenger_control_state().chat_tab(), 2);
         assert_ne!(before, after, "the friend face must repaint the tab strip");
