@@ -13,7 +13,7 @@ row 5). All 8 paired scenes pass the 0.99 bar. Main is green, gate
 
 ## In flight
 
-Nothing out. Every measurable axis is at zero. #1156 and #1201 closed (the
+Nothing out. Every measurable axis is at zero. #1156, #1201, and the eight music-select and three itemshop-cart task stories closed; #962, #924, #926, #1056 closed (the
 Playing matched pair is recorded as a recipe, not a capture, per static-first). The remaining work is the 3
 RigKit stories blocked on the owner's #242 answer (backlog row 5), then the
 runtime OPEN leftovers recorded in rig-final-statics.md.
