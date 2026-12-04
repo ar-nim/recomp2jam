@@ -189,7 +189,8 @@ impl LoadingGatePacing {
         self.handoff_deadline = None;
     }
 
-    /// The latched exe handoff deadline, for guards and gate telemetry.
+    /// The latched exe handoff deadline, for guards.
+    #[cfg(test)]
     #[must_use]
     pub const fn handoff_deadline(&self) -> Option<Instant> {
         self.handoff_deadline
