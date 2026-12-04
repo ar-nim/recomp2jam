@@ -4872,7 +4872,11 @@ mod live_play_tests {
         assert_eq!(live.strike_lane(3, 1000), None);
         assert_eq!(live.score().counts, [0, 0, 0, 0]);
         assert!(!live.pending[0].judged, "a far note stays unjudged");
-        assert_eq!(live.drain_sounds(), vec![7], "code 9 sounds the nearest note");
+        assert_eq!(
+            live.drain_sounds(),
+            vec![7],
+            "code 9 sounds the nearest note"
+        );
 
         let mut lit = vec![0u32; 70 * 60];
         live.paint(

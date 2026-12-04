@@ -223,10 +223,9 @@ mod tests {
         dismiss_splash(&mut session);
         session.attach_initial_audio(false);
         walk_to_playing(&mut session);
-        session.game_mut().load_chart_holds(vec![
-            (3, 1_000, 2_000, 7),
-            (3, 1_500, 1_500, 7),
-        ]);
+        session
+            .game_mut()
+            .load_chart_holds(vec![(3, 1_000, 2_000, 7), (3, 1_500, 1_500, 7)]);
         session.game_mut().set_play_skin(
             PlaySkin::default()
                 .with_judgement_word(Judgement::Cool, marker_sprite(0x7C1F))
