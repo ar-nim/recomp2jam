@@ -12,8 +12,9 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- `music-select-avatars` (#884, stale-or-real check), `earn-packet` (#888, statics).
-- `itemshop-entry` landed and #877 closed: the gate is now **9 states**.
+- `music-select-avatars` (#884, stale-or-real check) still out.
+- `earn-packet` landed; #888 commented (statics pin done, live replay open).
+- Owner blocker fixed: play-local now resolves the cargo target dir (no more false stale refusals).
 - Web surfaces: #1136 guard split; #944 negative result. #879 lanking is MISLABELLED (capture).
 
 ## Rules the loop runs on
