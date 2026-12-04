@@ -43,6 +43,7 @@ PAIRS = {
     "myroom": "myroom",
     "music-select": "musicselect",
     "waiting-master": "waiting-master",
+    "itemshop-entry": "shop",
     "itemshop-cart": "shop-cart",
 }
 

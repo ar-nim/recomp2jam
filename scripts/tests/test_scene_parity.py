@@ -34,7 +34,7 @@ def build(tmp: Path, *, myroom_same: bool = False) -> tuple[Path, Path]:
     shots = tmp / "ours"
     exe_root.mkdir(parents=True)
     shots.mkdir(parents=True)
-    for state in ("planet", "room", "channel", "musicshop", "myroom", "music-select", "waiting-master", "itemshop-cart"):
+    for state in ("planet", "room", "channel", "musicshop", "myroom", "music-select", "waiting-master", "itemshop-entry", "itemshop-cart"):
         (exe_root / state).mkdir()
         frame(exe_root / state / "exe.png")
     # planet and musicshop pass; myroom stays below the bar unless asked.
@@ -45,6 +45,7 @@ def build(tmp: Path, *, myroom_same: bool = False) -> tuple[Path, Path]:
     frame(shots / "myroom-native.png", block=not myroom_same)
     frame(shots / "musicselect-native.png")
     frame(shots / "waiting-master-native.png")
+    frame(shots / "shop-native.png")
     frame(shots / "shop-cart-native.png")
     return exe_root, shots
 
@@ -64,7 +65,7 @@ class SceneParityTest(unittest.TestCase):
             exe_root, shots = build(Path(tmp), myroom_same=True)
             result = run(exe_root, shots)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("PASS: 8 state(s)", result.stdout)
+            self.assertIn("PASS: 9 state(s)", result.stdout)
             self.assertNotIn("KNOWN-FAIL", result.stdout)
 
     def test_a_state_below_the_bar_fails_and_is_named(self) -> None:
@@ -118,6 +119,19 @@ class SceneParityTest(unittest.TestCase):
             result = run(Path(tmp) / "no-exe", shots)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("SKIP check-scene-parity", result.stdout)
+
+
+    def test_itemshop_entry_pair_uses_the_native_named_shot(self) -> None:
+        # The entry frame reached 0.9920 against `shop-native.png`;
+        # this guard fails if the pair is dropped or pointed at the
+        # cart shot again, which is a different Item Shop face.
+        spec = importlib.util.spec_from_file_location(
+            "check_scene_parity_pair_guard", CHECKER
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.PAIRS.get("itemshop-entry"), "shop")
+        self.assertEqual(module.FRAME_VERDICTS.get("itemshop-entry"), "USABLE")
 
 
 class SceneParityProvenanceTest(unittest.TestCase):
