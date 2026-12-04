@@ -320,6 +320,11 @@ pub fn stage_offline_select(song_id: u32, level: usize, chart_stem: &str) -> Pla
 /// `FileError` on bad magic, truncation, or an out-of-range level.
 pub fn prepare_chart(chart_bytes: &[u8], level: usize) -> Result<PreparedChart, FileError> {
     let (header, _) = o2jam_file::open_chart(chart_bytes)?;
+    // Loading gate 1 (`FUN_005718b0`, file `0x1718b0`): replay the
+    // exe's header bound, id mask and last-measure limit on the walked
+    // bytes. The requested id is the chart's own id here; an explicit
+    // select id is checked by `o2jam_file::validate_selection`.
+    o2jam_file::check_exe_select_header(chart_bytes, header.song_id, level)?;
     let events = o2jam_file::parse_ojn_level_events(chart_bytes, level)?;
     Ok(PreparedChart {
         song_id: header.song_id,

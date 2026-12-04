@@ -23,6 +23,88 @@ pub const MUSIC_DIR_NAME: &str = "Music";
 /// Staging temp dir the exe creates (`.\Music\TEMP`).
 pub const MUSIC_TEMP_DIR_NAME: &str = "TEMP";
 
+/// Smallest select header the exe validator copies (file `0x1718b0`,
+/// `ev_66e60d16…`; the size compare is against `0x12c`).
+pub const EXE_SELECT_HEADER_LEN: usize = 0x12c;
+/// Song id mask applied before the id compare (`and 0x0fffffff`).
+pub const EXE_SELECT_ID_MASK: u32 = 0x0fff_ffff;
+/// Exclusive bound on the last-measure dword at `+0x34 + level*4`.
+pub const EXE_LAST_MEASURE_BOUND: u32 = 0x12d;
+/// Rounded version floor: below it the exe also consults its song table.
+pub const EXE_OLD_FORMAT_VERSION_FLOOR: u16 = 0x1b;
+/// Which of the exe's two version arms a select lands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExeSelectVersion {
+    /// The version-derived value reaches the floor; no table walk.
+    Current,
+    /// Below the floor; the exe requires a song-table match. Our
+    /// caller has no copy of that table, so this stays OPEN here.
+    TableCheckOpen,
+}
+
+/// Replay the validator's header gates on raw chart bytes before a
+/// file opens (`FUN_005718b0`, file `0x1718b0`, `ev_66e60d16…`).
+///
+/// The exe rejects a short header, a non-`ojn` tag, an id mismatch
+/// after the mask, or a last measure at or past `0x12d`. It derives
+/// `round(version*10 - 0.9)` from the float at `+8` and, below `0x1b`,
+/// walks a `0x6d`-stride table; this seam reports that arm without
+/// inventing a table. The refusal dialog itself is not reached from
+/// this call on the pinned chain (`docs/parity/loading-statics-dossier.md`).
+///
+/// # Errors
+///
+/// `FileError::Truncated` for a short header, `FileError::UnknownFormat`
+/// for a bad tag or id.
+pub fn check_exe_select_header(
+    bytes: &[u8],
+    requested_id: u32,
+    level: usize,
+) -> Result<ExeSelectVersion, FileError> {
+    // New-format charts arrive reversed and XORed; the exe checks the
+    // decrypted header, as `parse_ojn` does.
+    let plain = super::decrypt_ojn_new_format(bytes)?;
+    let bytes = plain.as_slice();
+    if bytes.len() < EXE_SELECT_HEADER_LEN {
+        return Err(FileError::Truncated {
+            need: EXE_SELECT_HEADER_LEN,
+            have: bytes.len(),
+        });
+    }
+    if !bytes[4..7].eq_ignore_ascii_case(b"ojn") {
+        return Err(FileError::UnknownFormat {
+            magic: bytes[4..8].to_vec(),
+        });
+    }
+    let stored_id = super::read_u32le(bytes, 0)?;
+    if stored_id & EXE_SELECT_ID_MASK != requested_id & EXE_SELECT_ID_MASK {
+        return Err(FileError::UnknownFormat {
+            magic: stored_id.to_le_bytes().to_vec(),
+        });
+    }
+    if level >= OJN_LEVEL_COUNT {
+        return Err(FileError::Truncated {
+            need: level + 1,
+            have: OJN_LEVEL_COUNT,
+        });
+    }
+    let last_measure = super::read_u32le(bytes, 0x34 + level * 4)?;
+    if last_measure >= EXE_LAST_MEASURE_BOUND {
+        return Err(FileError::Truncated {
+            need: last_measure as usize,
+            have: EXE_LAST_MEASURE_BOUND as usize,
+        });
+    }
+    let version = super::read_f32le(bytes, 8)?;
+    let derived = (f64::from(version) * 10.0 - 0.9).round();
+    let derived = derived.clamp(0.0, f64::from(u16::MAX)) as u16;
+    if derived < EXE_OLD_FORMAT_VERSION_FLOOR {
+        Ok(ExeSelectVersion::TableCheckOpen)
+    } else {
+        Ok(ExeSelectVersion::Current)
+    }
+}
+
 /// Validate a song select against the song table.
 ///
 /// Mirrors `0x5718b0`: the candidate must name a real song entry
@@ -153,6 +235,47 @@ mod tests {
         // Leak-free: parse from a leaked blob so entries borrow static.
         let owned: &'static [u8] = Box::leak(catalog_blob().into_boxed_slice());
         super::super::parse_ojn_list(owned).unwrap()
+    }
+
+    fn exe_select_header() -> Vec<u8> {
+        let mut bytes = vec![0u8; EXE_SELECT_HEADER_LEN];
+        bytes[0..4].copy_from_slice(&757u32.to_le_bytes());
+        bytes[4..8].copy_from_slice(b"ojn\0");
+        bytes[8..12].copy_from_slice(&2.9f32.to_le_bytes());
+        bytes[0x34..0x38].copy_from_slice(&100u32.to_le_bytes());
+        bytes
+    }
+
+    // FUN_005718b0, file 0x1718b0, ev_66e60d16: the header size,
+    // id mask, 0x12d last-measure bound and version floor. The 0x6d
+    // catalog stride is recorded in the ledger; no port consumes it.
+    #[test]
+    fn loading_refusal_comes_from_the_pinned_chart_gate() {
+        assert_eq!(EXE_SELECT_HEADER_LEN, 0x12c);
+        assert_eq!(EXE_SELECT_ID_MASK, 0x0fff_ffff);
+        assert_eq!(EXE_LAST_MEASURE_BOUND, 0x12d);
+        assert_eq!(EXE_OLD_FORMAT_VERSION_FLOOR, 0x1b);
+        assert_eq!(
+            check_exe_select_header(&exe_select_header(), 757, 0).unwrap(),
+            ExeSelectVersion::Current
+        );
+
+        let mut old = exe_select_header();
+        old[8..12].copy_from_slice(&2.7f32.to_le_bytes());
+        assert_eq!(
+            check_exe_select_header(&old, 757, 0).unwrap(),
+            ExeSelectVersion::TableCheckOpen
+        );
+
+        let mut past = exe_select_header();
+        past[0x34..0x38].copy_from_slice(&0x12du32.to_le_bytes());
+        assert!(check_exe_select_header(&past, 757, 0).is_err());
+
+        let mut masked = exe_select_header();
+        masked[0..4].copy_from_slice(&(757u32 | 0x1000_0000).to_le_bytes());
+        assert!(check_exe_select_header(&masked, 757, 0).is_ok());
+        assert!(check_exe_select_header(&exe_select_header(), 758, 0).is_err());
+        assert!(check_exe_select_header(&exe_select_header()[..299], 757, 0).is_err());
     }
 
     #[test]
