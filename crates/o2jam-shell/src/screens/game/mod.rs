@@ -179,8 +179,8 @@ use o2jam_net::rooms::{
     SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 use o2jam_net::shop::{
-    ChangeName, EnterShop, EquipItem, RefreshBag, SellItem, SyncItemPurchase, SyncMusicPurchase,
-    SyncMusicPurchaseResponse,
+    ChangeName, EnterShop, EquipItem, MusicShopQuery, MusicShopWebRequest, RefreshBag, SellItem,
+    SyncItemPurchase, SyncMusicPurchase, SyncMusicPurchaseResponse,
 };
 use o2jam_net::wallet::{StartPayment, SyncCashPointResponse, UserFreePassInfo};
 use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialog, whisper};
@@ -1538,6 +1538,9 @@ pub struct ScreenGame {
     /// cart; #139 cluster 4): every `music_shop_*` word lives here;
     /// the hash fold reads it for the six hashed words.
     music_shop: MusicShopState,
+    /// Form request staged by the Room MusicShop press for the
+    /// embedded web panel. `None` before that press.
+    music_shop_web_request: Option<MusicShopWebRequest>,
     side_placements: Vec<ScenePlacement>,
     side_figures: HashMap<String, AvatarFigure>,
     /// Live avatar-room selection (slot pick, bag/gift pages+cursors).
@@ -2030,6 +2033,7 @@ impl ScreenGame {
             shop_featured_figures: Arc::new(HashMap::new()),
             shop_gift_noop: None,
             music_shop: MusicShopState::default(),
+            music_shop_web_request: None,
             side_placements: Vec::new(),
             side_figures: HashMap::new(),
             myroom: MyRoomState::new(),
@@ -5882,9 +5886,43 @@ impl ScreenGame {
     fn enter_room_side_with_enter_shop(&mut self, side: SideScreen) -> bool {
         let entered = self.visit_side(side);
         if entered {
+            // Exe state entry FUN_004c6d70 (VA 0x4c6d70, file 0xc6d70)
+            // calls the form builder FUN_004d3170 before staging the
+            // board; FUN_004d2ff0 navigates the web panel to the pinned
+            // URL. Build the same four-key body on this press path.
+            if side == SideScreen::MusicShop {
+                self.stage_music_shop_web_request();
+            }
             self.outbox.pending_enter_shop = Some(EnterShop);
         }
         entered
+    }
+
+    /// Stage the web request the 7.55 music-shop entry builds from the
+    /// player's current cart selection. The exe form builder reads four
+    /// record fields (`+0x134`, `+0x148`, `+0x14c`) and sorts each id list
+    /// (`docs/web-request-shape.md`); only the `mids` list has a shell
+    /// source, so `nid`/`hid`/`wid` stay empty rather than inventing a
+    /// record field. Evidence for the entry and navigation sites:
+    /// `ev_d97a8d35fe7039f507f352b3d8bca9f0d537cf3b7dec46f77706790a810fa29f`,
+    /// `ev_1306505e3b867842d007a53ee0886bfcfbcc8a87671a2dc91f3d25bea1baf161`.
+    pub fn stage_music_shop_web_request(&mut self) {
+        let mids = self
+            .music_shop_cart()
+            .into_iter()
+            .filter_map(|song_id| i32::try_from(song_id).ok())
+            .collect();
+        let query = MusicShopQuery {
+            mids,
+            ..MusicShopQuery::default()
+        };
+        self.music_shop_web_request = Some(MusicShopWebRequest::from_query(&query));
+    }
+
+    /// The request staged by the Room MusicShop press, if one happened.
+    #[must_use]
+    pub const fn music_shop_web_request(&self) -> &Option<MusicShopWebRequest> {
+        &self.music_shop_web_request
     }
 
     /// Answer the staged room chrome control under the click (tickets
