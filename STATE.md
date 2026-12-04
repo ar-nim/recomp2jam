@@ -6,14 +6,15 @@ is append-only history.
 
 ## Where the loop is
 
-Every measurable axis is at zero. All 8 paired scenes pass the 0.99 bar. Main is
-green, gate `PASS: 8 state(s)`, reachability orphans 0. 65 issues stay open and
+Every measurable axis is at zero. All 9 paired scenes pass the 0.99 bar. Main is
+green, gate `PASS: 9 state(s)`, reachability orphans 0. 63 issues stay open and
 they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Nothing out. All four wave-24 lanes landed; #877 closed, #884/#886/#888 commented.
-- Gate is 9 states; play-local fixed (cargo target dir resolver).
+- Wave 25 out: `loading-xback` (#611), `payment-frames` (#467/#469),
+  `itemshop-master` (#396), `rounds-4048` (#601 statics check).
+- Wave 24 landed: #877 closed, #884/#886/#888 commented; play-local fixed.
 
 ## Rules the loop runs on
 
