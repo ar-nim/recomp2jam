@@ -128,6 +128,20 @@ the sheet covers the board beneath it. The new guard
 caption body at the painted seam, with the expected bytes taken from the exe
 literal rather than from production.
 
+## Guard proof
+
+```
+scripts/mutate.sh --file crates/o2jam-shell/src/screens/side.rs \
+  --from $'pub const SHOP_O2CASH_SHORTFALL_CP949: &[u8] = &[\n    0xb0, 0xe1, 0xc1, 0xa6,' \
+  --to $'pub const SHOP_O2CASH_SHORTFALL_CP949: &[u8] = &[\n    0xb1, 0xe1, 0xc1, 0xa6,' \
+  --test screens::paint::paint_tests::shortfall_sheet_inks_the_pinned_exe_message_body_not_a_catalog_name
+```
+
+Run output: `MUTATION RED` / `MUTATION EXIT: 101`; the guard failed on the
+first caption byte (`left: [177, 225, …]` versus `right: [176, 225, …]`).
+`scripts/t.sh` reported `TEST PASSED ... (1 passed)` before the mutation and
+the script restored the tree to clean. Log: `~/scratch/cart-catalog/mutation.log`.
+
 ## OPEN
 
 - The exact catalog ids in the v3 quiesced exe frame are not in a wire capture;
