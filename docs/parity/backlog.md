@@ -33,6 +33,8 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 | 5 | Rig stories blocked on #242 (owner) | 3 | #1152 and #1153 are RigKit pair-qualification stories gated on #242 (a live-seat pair qualification). The backlog rule says a row that cannot progress without the owner gets its exact question here: **does a second qualified live-seat pair exist, or should these stories be re-scoped to static-first with the rig run as a regression net?** Until answered they stay open with this note, not silently | #1152 #1153 #242 |
 
+| 6 | Web surfaces | 1 done, rest open | `web-gameuser` pinned the music-shop URL and the four form keys (tier 0, guarded); the live caller is the next step to lift it to tier 3. `gameUser_list.asp` full URL stays OPEN (hosts-redirect capture). The 15-URL page-content recovery (#944/#1149) is web research, not exe statics, and stays open with the audit's named next steps | `docs/web-request-shape.md` |
+
 ## Log
 
 - 2026-12-04 (#1151 web-gameuser): the music-shop full URL is `http://game1.o2jam.com/gamemusic/gamemusic.asp` (VA `0x64a9e8`, file `0x24a9e8`), with `mids`/`nid`/`hid`/`wid` in a form POST body, not a URL query (`FUN_004d2ff0`/`0x4d3170`/`0x57de00`; `ev_9e6e6b56…`, `ev_03a56736…`, `ev_0510bdcf…`). The port and tier-0 guards are in `crates/o2jam-net/src/shop.rs`; spec in `docs/web-request-shape.md`. `gameUser_list.asp` still has no exe builder: only the suffix test is pinned, so its full URL stays OPEN with a hosts-redirect capture as the next step.
