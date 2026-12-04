@@ -12,8 +12,12 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Nothing out. `purchase-interop` and `favouritelist` landed.
-- Web surfaces: the purchase shape is pinned with a guard split recorded (#1136 stays open); #944 waits on a capture.
+- `itemshop-entry`: the Item Shop entry board divergence (#877, 0.671, not in
+  PAIRS), static-first region diff + staged geometry fix.
+- `itemshop-cart-catalog`: the catalog chrome behind the MESSAGE sheet (#886),
+  a sub-region the whole-frame gate does not isolate.
+- Web surfaces: the purchase shape is pinned with a guard split recorded (#1136
+  stays open); #944 waits on a capture.
 
 ## Rules the loop runs on
 
