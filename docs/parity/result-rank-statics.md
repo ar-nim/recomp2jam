@@ -108,7 +108,9 @@ gate and is ported here.
   the comparison, the two-word sum and the bucket grouping. The
   long-note guard went red under `scripts/mutate.sh` when the
   `wrapping_add` of `long_note_score` was replaced by the score word
-  alone; full command and output are in this lane's commit record.
+  alone: `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/result_records.rs --from 'score_word.wrapping_add(seat.long_note_score)' --to 'score_word' --test screens::game::result_records::tests::result_member_ranks_add_the_long_note_word_to_the_score`
+  exited 101 with `left: Some(1)` / `right: Some(2)`, then restored a
+  clean tree.
 - `screens::paint::result::result_page_and_band_tests::result_rank_row_inks_the_computed_digit_at_the_pinned_column`
   samples the frame at x=91 and proves an unpainted rank leaves no
   ink while rank 2 inks the digit.
