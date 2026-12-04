@@ -1071,22 +1071,6 @@ impl PlaySkin {
             .or_else(|| self.press_keys.get(lane as usize).and_then(Option::as_ref))
     }
 
-    /// Number of staged press frames in one exe key-down family.
-    #[must_use]
-    pub fn keydown_frame_count(&self, three_key: bool, right: bool) -> usize {
-        let kit = if three_key {
-            THREE_KEY_KIT
-        } else {
-            SEVEN_KEY_KIT
-        };
-        let side = if right {
-            &self.keydown_right
-        } else {
-            &self.keydown_left
-        };
-        side.get(kit).map_or(0, Vec::len)
-    }
-
     /// JAM word frame for one level (the exe's mode-2 animation bank
     /// holds eight frames; higher levels hold the last frame).
     #[must_use]
@@ -1423,15 +1407,6 @@ impl PlaySkin {
     #[must_use]
     pub fn with_three_key(mut self, three_key: bool) -> Self {
         self.three_key = three_key;
-        self
-    }
-
-    /// Stage the eight `Note_Jam.ojs` word frames and the ten
-    /// `Note_JamNum.ojs` digit frames (test seam for the live painter).
-    #[must_use]
-    pub fn with_jam_bodies(mut self, word: Vec<SkinSprite>, digits: DigitFont) -> Self {
-        self.jam_word = word;
-        self.jam_digit_font = Some(digits);
         self
     }
 
@@ -7141,10 +7116,10 @@ mod live_play_tests {
         else {
             return;
         };
-        assert_eq!(skin.keydown_frame_count(false, false), 7);
-        assert_eq!(skin.keydown_frame_count(false, true), 7);
-        assert_eq!(skin.keydown_frame_count(true, false), 4);
-        assert_eq!(skin.keydown_frame_count(true, true), 4);
+        assert_eq!(skin.keydown_left[SEVEN_KEY_KIT].len(), 7);
+        assert_eq!(skin.keydown_right[SEVEN_KEY_KIT].len(), 7);
+        assert_eq!(skin.keydown_left[THREE_KEY_KIT].len(), 4);
+        assert_eq!(skin.keydown_right[THREE_KEY_KIT].len(), 4);
         let seven = skin.press_key(0).expect("7-key left press frame");
         let three_skin = skin.clone().with_three_key(true);
         let three = three_skin.press_key(0).expect("3-key left press frame");
