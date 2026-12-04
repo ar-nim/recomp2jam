@@ -441,3 +441,11 @@ selection stayed at the first item. The wire fill and
 selection-change field stay OPEN with a gateway tap and a two-client
 frame pair as the next evidence step.
 
+
+## Native pair (2026-12-04)
+
+The `waiting-master` frame now has a production `shots` companion with
+the master on cover 0, the guest on cover 1, both PC badges, the creator
+star and the wired header. Structural gate metric 0.9726 -> 0.9904; the
+pair, regions, exe read and mutation proof are in
+`docs/parity/waiting-room-native-scene.md`.

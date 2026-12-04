@@ -2535,7 +2535,9 @@ mod tests {
             "channel-digits-native",
             "channel-native",
             "room",
+            "room-native",
             "waiting",
+            "waiting-master-native",
             "waiting-guest",
         ];
         // tutorial-native must be shot after tutorial-mid, because the
