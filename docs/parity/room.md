@@ -8,3 +8,11 @@
 | Visibility (bundled chrome) | `MYCAPSULE`/`EVENT`/`MYBAND` (`0x13200038/39/3a`) stage faithfully (the #135 census: 0 top-band mismatches) but never show: the room-setup path clears each control's draw-path words (`+0x20`/`+0x24` via `0x409bd0`/`0x409bf0`), unconditionally on both arms of the setup conditional — the three codes occur exactly once each in `AngelO2Jam.exe` (file `0x8ee00`/`0x8ee27`/`0x8ee4e`, always-hidden verdict, ticket #169); the reference room capture (`~/scratch/ac-room.png`) shows none of the three | `room_chrome_visible` holds the three codes out of `paint_room_scene`, the room empty-list arm (`paint_lobby_backdrop_live`), and `room_control_at` (clicks + hover share the gate); staging frozen. Guards: `bundled_room_chrome_answers_no_click_or_hover`, `bundled_room_chrome_paints_no_pixels` (ev: offset-only LE32 sweep over the 7.55 binary + `ev_890684f1…` setter semantics + `ev_2398edc5…` lookup) | PASS (R+G) (always-hidden; cached-pointer writes stay OPEN — next step: stopped-state `+0x20`/`+0x24` reads in a live room, the #113 method) |
 | Timing | None documented | n/a (ev: none — no timed dispatch documented) | N/A (R+G, v: 9692d41) (no timed behavior — no dispatch exists to guard; next step: none) |
 | Transitions | `Room → Waiting`, `Room → Channel` | Implemented + tested (guards: `menu_walks_full_session_to_results`, `flow_allows_every_documented_edge`) (ev: guards `menu_walks_full_session_to_results`, `flow_allows_every_documented_edge`) | PASS (R, v: 9692d41) |
+
+## Native shot still below the bar (2026-12-04)
+
+The production `shots` walk now writes `room-native.png` with the pinned
+level-7 account and an empty room list: structural gate metric 0.9667 ->
+0.9808, below 0.99. Inactive tab rest colour (#113), the row-selection
+outline and server text stay OPEN; no `PAIRS` row is claimed. Details in
+`docs/parity/waiting-room-native-scene.md`.

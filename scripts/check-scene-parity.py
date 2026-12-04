@@ -41,6 +41,7 @@ PAIRS = {
     "musicshop": "musicshop",
     "myroom": "myroom",
     "music-select": "musicselect",
+    "waiting-master": "waiting-master",
 }
 
 # state -> (ticket, structural measured when the entry was added).

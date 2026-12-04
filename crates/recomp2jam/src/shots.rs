@@ -157,8 +157,19 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     assert_eq!(game.screen(), Screen::Room, "row confirm → Room");
     stage_room_identity(&mut game);
     shots.push(shoot_checked(&mut game, "room", Screen::Room, 0)?);
+    // The two native companions use their own walks: each pins the
+    // scenario of one qualified 7.55 frame, so staging them here must
+    // not move the preview walk's chat, seats, or room rows.
+    let mut paired_room = paired_room_game();
+    shots.push(shoot_native(&mut paired_room, "room-native", 0));
     game.menu_key(MenuKey::Confirm, true);
     shots.push(shoot_checked(&mut game, "waiting", Screen::Waiting, 0)?);
+    let mut paired_waiting = paired_waiting_game();
+    shots.push(shoot_native(
+        &mut paired_waiting,
+        "waiting-master-native",
+        0,
+    ));
     shots.push(shoot_guest_waiting()?);
     // Side states (lifecycle §12): every lobby opens every side
     // screen, so the walk visits each from Waiting with its genuine
@@ -502,6 +513,192 @@ fn stage_room_identity(game: &mut ScreenGame) {
             }
         }
     }
+}
+
+/// Room account the `room` exe frame prints: level 7, exp 9946 and
+/// the pinned next-up threshold 10404 (`FUN_00491af0`, file `0x91af0`,
+/// EV `ev_50cbe6c7…`). The frame's figure is the default male kit
+/// under a PC-room badge, so no equipment id is invented here.
+const PAIRED_ROOM_LEVEL: i32 = 7;
+const PAIRED_ROOM_EXP: i32 = 9946;
+
+/// Notice lines printed in the `room` frame's chat strip. The first
+/// four are the pinned key-capability hints from the frame; the last
+/// two repeat the free-info strings already quoted below. Empty
+/// senders keep the wire rows bare, as the frame shows.
+const PAIRED_ROOM_CHAT: [&str; 6] = [
+    "/r 할말등록  : 검색 띄우기",
+    "F7        : 효과음 20/30 모드 설정",
+    "F8        : 커서 모드 설정",
+    "F9        : 입력창 ON/OFF 전환",
+    "음악검색은 오투잼 PC방을 이용 하십시요.",
+    "오투잼에서 제공하는 모든 스킬반지를 사용 할 수 있습니다.",
+];
+
+/// Waiting master shown on the left cover of the `waiting-master`
+/// frame: `Lv.1:t207probe`, creator star, PC badge and READY plate.
+/// The exe's seat refresh reads one master bit per seat and a
+/// nonzero free-pass word for the PC body (`FUN_004b2e30`, files
+/// `0xb2f4c`/`0xb3158`; `FUN_0052a2b0`, file `0x12a2b0`, slot 8 reads
+/// seat `+0x98`, EV `ev_7328a3dc…` on 7.55 sha256 `83a04541…`).
+const PAIRED_WAITING_MASTER: &str = "t207probe";
+const PAIRED_WAITING_MEMBER: &str = "tester";
+const PAIRED_WAITING_LEVEL: i32 = 1;
+const PAIRED_FREE_PASS: u32 = 1;
+
+/// CP949 bytes of the two notices printed in the `waiting-master`
+/// chat strip, reused from the pinned free-info strings in
+/// `o2jam-shell/src/screens/side/myroom_freeinfo.rs`.
+const PAIRED_CHAT_NOTICES: [&[u8]; 2] = [
+    &[
+        0xbf, 0xc0, 0xc5, 0xf5, 0xc0, 0xeb, 0x20, 0x50, 0x43, 0xb9, 0xe6, 0x20, 0xc0, 0xcc, 0xbf,
+        0xeb, 0x20, 0xc1, 0xdf,
+    ],
+    &[
+        0xb8, 0xf0, 0xb5, 0xe7, 0x20, 0xbd, 0xba, 0xc5, 0xb3, 0xb9, 0xdd, 0xc1, 0xf6, 0xb8, 0xa6,
+        0x20, 0xbb, 0xe7, 0xbf, 0xeb, 0x20, 0xc7, 0xd2, 0x20, 0xbc, 0xf6, 0x20, 0xc0, 0xd6, 0xbd,
+        0xc0, 0xb4, 0xcf, 0xb4, 0xd9, 0x2e,
+    ],
+];
+
+/// Stage the Room frame's user panel: the fetched character record
+/// behind every readout, with the default naked figure in its slot.
+fn stage_paired_room_identity(game: &mut ScreenGame) {
+    game.set_myroom_character(o2jam_net::CharacterInfo {
+        nickname: PAIRED_WAITING_MEMBER.to_owned(),
+        gender: Gender::Male,
+        level: PAIRED_ROOM_LEVEL,
+        experience: PAIRED_ROOM_EXP,
+        ..o2jam_net::CharacterInfo::default()
+    });
+    if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+        if let Ok(figure) = stack_worn_figure(&archive, &[], true) {
+            if !figure.is_empty() {
+                game.load_room_avatar(figure);
+            }
+        }
+    }
+    for text in PAIRED_ROOM_CHAT {
+        game.push_lobby_admin_message(
+            o2jam_shell::screens::game::LobbyChat::Room,
+            &o2jam_net::rooms::MainRoomAdminMessage {
+                sender: String::new(),
+                content: text.as_bytes().to_vec(),
+            },
+        );
+    }
+}
+
+/// Stage the waiting-master frame's two seats: the master owns cover
+/// 0, the local guest cover 1, both carry a nonzero free-pass word,
+/// only the master is ready. Every other wire field stays neutral so
+/// no unevidenced badge or caption is invented.
+fn paired_waiting_room() -> JoinedRoom {
+    let member = |nickname: &str, master: bool, ready: bool| RoomMember {
+        nickname: nickname.to_owned(),
+        level: PAIRED_WAITING_LEVEL,
+        gender: 0,
+        gem: 0,
+        master,
+        team: if master { 0 } else { 1 },
+        ready,
+        music_state: 0,
+        equipment: [0; 17],
+        music_ids: Vec::new(),
+        cash_point: 0,
+        free_pass: PAIRED_FREE_PASS,
+        playing_state: 0,
+        administrator: false,
+        super_manager: false,
+    };
+    JoinedRoom {
+        member_id: 1,
+        team: 1,
+        title: "WINEJOIN".to_owned(),
+        music_id: PLAYING_SONG.music_id,
+        arena: 0,
+        key_mode: 2,
+        game_mode: GameMode::Normal as u8,
+        difficulty: 0,
+        speed: 1,
+        has_super_manager: false,
+        user_count: 2,
+        slots: vec![
+            RoomSlot {
+                index: 0,
+                state_code: 1,
+                member: Some(member(PAIRED_WAITING_MASTER, true, true)),
+            },
+            RoomSlot {
+                index: 1,
+                state_code: 1,
+                member: Some(member(PAIRED_WAITING_MEMBER, false, false)),
+            },
+        ],
+        skills: Vec::new(),
+        premium: false,
+        champion: None,
+        champion_streak: None,
+    }
+}
+
+/// Walk from the splash into a bare Room list (the Easy emblem is
+/// the family whose category plate the pinned frame shows). A clear
+/// input snapshot parks the pointer off every hovered control.
+fn walk_to_room_pair(game: &mut ScreenGame) {
+    game.menu_key(MenuKey::Back, true);
+    game.click_planet(136, 88);
+    game.menu_key(MenuKey::Confirm, true);
+    assert_eq!(game.screen(), Screen::Room, "Easy emblem -> Room");
+    game.ingest_snapshot(&InputSnapshot::new());
+}
+
+/// Room walk that paints the pinned `room` frame's scenario: no
+/// listed rows, level-7 tester in the user panel, no pointer hover.
+fn paired_room_game() -> ScreenGame {
+    let mut game = ScreenGame::new();
+    game.load_options(&install_root());
+    game.set_rooms(Vec::new());
+    stage_empty_channel_scene(&mut game);
+    stage_real_art(&mut game);
+    stage_paired_room_identity(&mut game);
+    walk_to_room_pair(&mut game);
+    game
+}
+
+/// Waiting walk that paints the pinned `waiting-master` frame's
+/// scenario: master on cover 0, local guest on cover 1, the frame's
+/// header wells, no skill counts, and its two CP949 notices. The
+/// default kit is staged into both covers, never a dressed stand-in.
+fn paired_waiting_game() -> ScreenGame {
+    let mut game = ScreenGame::new();
+    game.load_options(&install_root());
+    game.set_joined_room(paired_waiting_room());
+    game.set_waiting_channel_number(0);
+    game.set_waiting_room_number(0);
+    game.set_skill_counts([0; 3]);
+    stage_select_music_catalog(&mut game);
+    for notice in PAIRED_CHAT_NOTICES {
+        game.push_waiting_admin_message(&WaitingAdminMessage {
+            sender: String::new(),
+            content: notice.to_vec(),
+            member_id: 0,
+        });
+    }
+    stage_empty_channel_scene(&mut game);
+    stage_real_art(&mut game);
+    if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+        if let Ok(figure) = stack_worn_figure(&archive, &[], true) {
+            if !figure.is_empty() {
+                game.set_waiting_avatar(0, figure.clone());
+                game.set_waiting_avatar(1, figure);
+            }
+        }
+    }
+    walk_to_room_pair(&mut game);
+    game.menu_key(MenuKey::Confirm, true);
+    assert_eq!(game.screen(), Screen::Waiting, "Room -> Waiting");
+    game
 }
 
 /// Stage the code-mounted channel dialog art (sheet, hover bar, row
@@ -2500,7 +2697,9 @@ mod tests {
             "channel-digits-native",
             "channel-native",
             "room",
+            "room-native",
             "waiting",
+            "waiting-master-native",
             "waiting-guest",
         ];
         // tutorial-native must be shot after tutorial-mid, because the
@@ -4598,11 +4797,11 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty fixed scenes (the native planet, cart and
-        // music-select companions join their downscaled previews)
+        // Twenty-two fixed scenes (the native planet, cart, music-select,
+        // room and waiting-master companions join their previews)
         // plus the mid-lesson tutorial frame, one preview per staged
         // side and one native per staged #207 side.
-        let fixed = 20 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
         for shot in shots {
@@ -4639,12 +4838,12 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty fixed files (avi, the planet and music-select
-        // preview/native pairs, the cart native, options, channel plus
-        // its open-row and closed-row wire-mirror natives, loading,
-        // the playing/result family, the mid-lesson tutorial frame)
-        // plus staged previews and #207 natives.
-        let fixed = 20 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // Twenty-three fixed files (avi, the planet, cart, music-select, room
+        // and waiting-master companions, options, channel plus its
+        // wire-mirror natives, loading, the playing/result family and
+        // the mid-lesson tutorial frame) plus staged previews and
+        // #207 natives.
+        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
@@ -4653,6 +4852,8 @@ mod tests {
         assert!(dir.join("channel-digits-native.png").exists());
         assert!(dir.join("shop-cart-native.png").exists());
         assert!(dir.join("waiting-guest.png").exists());
+        assert!(dir.join("room-native.png").exists());
+        assert!(dir.join("waiting-master-native.png").exists());
         assert!(dir.join("musicselect.png").exists());
         assert!(dir.join("playing-native.png").exists());
         assert!(dir.join("result-native.png").exists());
@@ -4676,6 +4877,82 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// One RGB triplet from a generated shot (native canvas).
+    fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
+        let offset = (y * shot.w + x) * 3;
+        [shot.rgb[offset], shot.rgb[offset + 1], shot.rgb[offset + 2]]
+    }
+
+    /// The pinned native waiting shot must ink the creator star and both
+    /// PC-room badges. Live caller chain: `main.rs::Command::Shots` ->
+    /// `shots::write_shots` -> `shared_shots` -> `capture_all` ->
+    /// `paired_waiting_game` -> `ScreenGame::paint_at` -> `paint_waiting`
+    /// -> `paint_waiting_staged` -> `paint_waiting_covers`. The exe seat
+    /// refresh stages one master bit per seat (`FUN_004b2e30`, file
+    /// `0xb2f4c`) and its slot-8 body reads a nonzero free-pass word
+    /// (`FUN_0052a2b0`, file `0x12a2b0`; EV `ev_7328a3dc…`).
+    #[test]
+    fn waiting_master_native_shot_inks_the_star_and_both_pc_badges() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP waiting_master_native_shot_inks_the_star_and_both_pc_badges: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "waiting-master-native")
+            .expect("the native waiting-master companion is in the shot set");
+        assert_eq!((shot.w, shot.h), (800, 600));
+        let star = shot_rgb(shot, 50, 68);
+        assert!(
+            star[0] > 190 && star[1] > 220 && star[2] < 80,
+            "creator seat must ink the green star, got {star:?}"
+        );
+        for (name, point) in [("master", (145usize, 75usize)), ("guest", (290, 75))] {
+            let badge = shot_rgb(shot, point.0, point.1);
+            assert!(
+                badge[0] > 200 && badge[1] > 80 && badge[2] < 60,
+                "{name} seat must ink the orange PC badge, got {badge:?}"
+            );
+        }
+    }
+
+    /// The native room shot must print the fetched level-7 record, not
+    /// the walk's level-2 tester. Live caller chain: `write_shots` ->
+    /// `capture_all` -> `paired_room_game` -> `stage_paired_room_identity`
+    /// -> `ScreenGame::set_myroom_character` -> `paint_room` ->
+    /// `paint_room_user_panel`. The exe reads the same 2001 record
+    /// (`FUN_00491af0`, file `0x91af0`, EV `ev_50cbe6c7…`).
+    #[test]
+    fn room_native_shot_prints_the_pinned_level_seven_record() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_prints_the_pinned_level_seven_record: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        assert_eq!((shot.w, shot.h), (800, 600));
+        // The four digits of 9946 occupy this pinned exp well; one
+        // zero leaves far fewer bright strokes. The threshold pins the
+        // value, not the rasterizer's exact glyph shape (owner decision
+        // e8d01).
+        let mut digit_strokes = 0;
+        for y in 308..315 {
+            for x in 688..706 {
+                if shot_rgb(shot, x, y)[0] > 120 {
+                    digit_strokes += 1;
+                }
+            }
+        }
+        assert!(
+            digit_strokes > 25,
+            "the exp well must print four fetched digits, got {digit_strokes} strokes"
+        );
     }
 
     #[test]
