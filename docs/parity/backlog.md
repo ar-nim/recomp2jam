@@ -37,6 +37,23 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-07 (#1125 Room friend-list sheet): the constructor pin
+  (`FUN_0057f5f0` VA `0x57f5f0` / file `0x17f5f0`,
+  `ev_b8a0bed98a19eb11ff6a69c3df8ec53338616cee1cc26a1c2b73f8b1`; builder
+  `FUN_00495710` VA `0x495710` / file `0x95710`,
+  `ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`)
+  now has a live-path guard:
+  `tier3_live_room_friend_sheet_carries_the_exe_trailing_flags` boots through
+  `boot_live_leg_with_prestaged_art`, enters Room by staged clicks, then mounts
+  the sheet at the `ScreenGame::open_room_user_sheet` seam. It asserts the
+  independent-literal flags `[1, 0, 0]`, vftable, page boundary and the whole
+  builder shape, plus the tier-0 no-source well: bare before open, inked while
+  mounted, bare again after close with the gift-on URL word refreshed. It
+  passed with installed data and no SKIP line; mutation of the first flag from
+  `1` to `0` in `ROOM_FRIEND_TRAILING_FLAGS` made it fail. The exe's opener and
+  gift-byte source remain unpinned, so the sheet open is a named seam hand-off,
+  not a player-triggered path; no `gamefine_main.asp` frame or wire capture is
+  claimed (#405). Ticket not closed here.
 - 2026-12-06 (#423 MyRoom master/guest): static negative like #396. The
   master byte `DAT_0077cd30` has no xref in VA `0x4a3730..0x4a998c`
   (MyRoom entry through `FUN_004a9890`'s body end); its first later site
