@@ -1864,11 +1864,7 @@ fn conference_sheet_stages_inking_rects_from_its_bind() {
     let report = stage_conference_sheet(&interface, StageContext::default());
     assert!(report.misses.is_empty(), "conference block must resolve");
     let art = report.art.expect("conference sheet stages");
-    assert_eq!(
-        art.placements.len(),
-        3,
-        "Dialog_Conference.bnd rect count"
-    );
+    assert_eq!(art.placements.len(), 3, "Dialog_Conference.bnd rect count");
     assert!(
         art.placements
             .iter()
@@ -1880,7 +1876,10 @@ fn conference_sheet_stages_inking_rects_from_its_bind() {
             .placements
             .iter()
             .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
-        assert!(inking, "conference paint id 0x{code:08X} has no inking rect");
+        assert!(
+            inking,
+            "conference paint id 0x{code:08X} has no inking rect"
+        );
     }
 }
 
