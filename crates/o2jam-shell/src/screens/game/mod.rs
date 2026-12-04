@@ -13968,7 +13968,11 @@ mod game_tests {
         let mut game = ScreenGame::new();
         game.load_chart(vec![(4, 1_000, 7)]);
         walk_to_playing(&mut game);
-        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        // #1218: the effect window is 150 ms of song time. Drive that
+        // clock by fixed steps: 1 000 ms reaches the chart note, 0 holds
+        // the hit frame, one BURST_MS step crosses the expiry edge. A
+        // wall stamp can drift past the window under parallel load.
+        game.enable_fixed_clock(1_000);
 
         let paint = |game: &mut ScreenGame| {
             let mut buf = vec![0u32; 800 * 600];
@@ -13984,6 +13988,7 @@ mod game_tests {
         let probe = (burst.y + 1) as usize * 800 + (burst.x + 1) as usize;
         let rest = paint(&mut game);
 
+        game.enable_fixed_clock(0);
         game.lane_key(4, true);
         assert_eq!(
             game.live_play().score().counts.iter().sum::<u32>(),
@@ -13994,7 +13999,10 @@ mod game_tests {
         assert_eq!(hit[probe], pack_xrgb(0xFF, 0xFF, 0xFF));
         assert_ne!(hit[probe], rest[probe]);
 
-        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_400));
+        game.enable_fixed_clock(crate::playing::BURST_MS);
+        // paint() samples the current step, then advances the clock:
+        // the next frame is the one painted at the expired position.
+        paint(&mut game);
         let expired = paint(&mut game);
         assert_eq!(expired[probe], rest[probe]);
     }
@@ -14009,7 +14017,9 @@ mod game_tests {
         let mut game = ScreenGame::new();
         game.load_chart(vec![(1, 1_000, 7)]);
         walk_to_playing(&mut game);
-        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        // Same fixed Playing clock as the judged-flash guard: the
+        // neighbour's 150 ms window must not depend on wall time.
+        game.enable_fixed_clock(1_000);
 
         let paint = |game: &mut ScreenGame| {
             let mut buf = vec![0u32; 800 * 600];
@@ -14025,6 +14035,7 @@ mod game_tests {
         let probe = (empty.y + 1) as usize * 800 + (empty.x + 1) as usize;
         let rest = paint(&mut game);
 
+        game.enable_fixed_clock(0);
         game.lane_key(1, true);
         let hit = paint(&mut game);
         assert_ne!(

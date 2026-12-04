@@ -7431,10 +7431,55 @@ pub(super) mod session_tests {
         use o2jam_net::frame::encode_frame;
         use o2jam_shell::screens::side::SideScreen;
 
-        let (port, server) = fake_gateway(|mut stream| {
+        let refund = 14626i32.to_le_bytes();
+        let body = [0, 0, 0, 0, refund[0], refund[1], refund[2], refund[3]];
+        let (port, written_rx, server) = pushing_gateway(encode_frame(5003, &body));
+
+        let mut game = ScreenGame::new();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        game.apply_shop_cash_point(&o2jam_net::wallet::SyncCashPointResponse {
+            gem: 626,
+            cash_point: 0,
+        });
+        assert!(game.visit_side(SideScreen::Shop));
+
+        let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
+        let mut session = OnlineSession::new(game, gateway);
+        // #1218: wait for the writer before polling. Painting while the
+        // gateway thread is still unscheduled starves the write and can
+        // exhaust a wall deadline with the old caption still in place.
+        written_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the 5003 reached the gateway socket");
+        paint_until(&mut session, |s| s.game.shop_gem_caption() == "GEM 14626");
+        server.join().unwrap();
+        assert_eq!(session.game.shop_gem_caption(), "GEM 14626");
+    }
+
+    #[test]
+    fn tier2_sell_refund_waits_for_the_scripted_write_before_it_drains() {
+        // #1218 race pin, tier 2 scripted gateway. Same live chain as the
+        // refund guard above: paint -> poll_sell_response -> apply_shop_sell
+        // -> shop_gem_caption. The 5003 handler is at file `0x160c80`
+        // (`docs/captures/journey-audit/178-item-shop-story-matrix.md`,
+        // live pack `96bb62ce…25009b`); the exe's wallet frame stays OPEN.
+        // The server holds the reply until the test releases it: a paint
+        // on the quiet socket must leave the wallet alone, and only the
+        // post-write bounded drain folds the refund.
+        use o2jam_net::frame::encode_frame;
+        use o2jam_shell::screens::side::SideScreen;
+
+        let (release_tx, release_rx) = mpsc::channel();
+        let (written_tx, written_rx) = mpsc::channel();
+        let (port, server) = fake_gateway(move |mut stream| {
+            release_rx.recv().unwrap();
             let refund = 14626i32.to_le_bytes();
             let body = [0, 0, 0, 0, refund[0], refund[1], refund[2], refund[3]];
             stream.write_all(&encode_frame(5003, &body)).unwrap();
+            written_tx.send(()).unwrap();
         });
 
         let mut game = ScreenGame::new();
@@ -7450,14 +7495,14 @@ pub(super) mod session_tests {
 
         let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
         let mut session = OnlineSession::new(game, gateway);
-        // A loaded machine starves the poll loop; the wait budget is generous so a
-        // scheduling delay never reads as a wrong wallet. The assertion is unchanged.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while session.game.shop_gem_caption() != "GEM 14626" && std::time::Instant::now() < deadline
-        {
-            paint_frame(&mut session);
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+        paint_frame(&mut session);
+        assert_eq!(session.game.shop_gem_caption(), "GEM 626");
+
+        release_tx.send(()).unwrap();
+        written_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the 5003 reached the gateway socket");
+        paint_until(&mut session, |s| s.game.shop_gem_caption() == "GEM 14626");
         server.join().unwrap();
         assert_eq!(session.game.shop_gem_caption(), "GEM 14626");
     }
@@ -7472,11 +7517,7 @@ pub(super) mod session_tests {
         use o2jam_net::frame::encode_frame;
         use o2jam_shell::screens::side::SideScreen;
 
-        let (port, server) = fake_gateway(|mut stream| {
-            stream
-                .write_all(&encode_frame(5003, &[1, 0, 0, 0]))
-                .unwrap();
-        });
+        let (port, written_rx, server) = pushing_gateway(encode_frame(5003, &[1, 0, 0, 0]));
 
         let mut game = ScreenGame::new();
         game.menu_key(MenuKey::Back, true);
@@ -7491,6 +7532,9 @@ pub(super) mod session_tests {
 
         let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
         let mut session = OnlineSession::new(game, gateway);
+        written_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the failure 5003 reached the gateway socket");
         paint_frame(&mut session);
         server.join().unwrap();
         assert_eq!(session.game.shop_gem_caption(), "GEM 626");
@@ -11080,10 +11124,7 @@ pub(super) mod session_tests {
         }
         let catalog_blob = select_catalog_blob();
         let entries = o2jam_file::parse_ojn_list(&catalog_blob).unwrap();
-        let (port, server) = fake_gateway(|mut stream| {
-            stream.write_all(&encode_frame(4011, &[])).unwrap();
-            assert_quiet(&mut stream);
-        });
+        let (port, written, server) = pushing_gateway(encode_frame(4011, &[]));
         let mut room = guest_snapshot();
         room.music_id = 757;
         room.difficulty = 2;
@@ -11103,6 +11144,9 @@ pub(super) mod session_tests {
         let mut session = OnlineSession::new(game, gateway);
         session.joined_room = Some(room);
         session.joined_waiting = true;
+        written
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the 4011 reached the gateway socket");
         paint_until(&mut session, |session| {
             session.game.screen() == Screen::Loading
         });
@@ -11579,8 +11623,10 @@ pub(super) mod session_tests {
         room.speed = 1;
 
         let (loaded_send, loaded_recv) = mpsc::channel();
+        let (written_tx, written_rx) = mpsc::channel();
         let (port, server) = fake_gateway(move |mut stream| {
             stream.write_all(&encode_frame(4011, &[])).unwrap();
+            written_tx.send(()).unwrap();
             let _ = loaded_send.send(first_opcode_with_timeout(
                 &mut stream,
                 Duration::from_secs(180),
@@ -11601,6 +11647,12 @@ pub(super) mod session_tests {
         session.game.menu_key(MenuKey::Confirm, true);
         assert_eq!(session.game.screen(), Screen::Waiting);
 
+        // #1218: the 4011 write is complete before the bounded paint
+        // poll starts. Painting first under parallel load can starve the
+        // writer; the gate's clock stays synthetic either way.
+        written_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the 4011 reached the gateway socket");
         // The chart is still staged on the live paint path; only the
         // gate's clock is explicit. The gateway's 180 s read window
         // survives a loaded workspace run while the debug Vorbis decode
@@ -11632,7 +11684,9 @@ pub(super) mod session_tests {
             "the live-style guest parked on the unarmed Loading gate"
         );
         assert_eq!(
-            loaded_recv.recv_timeout(Duration::from_secs(4)).unwrap(),
+            loaded_recv
+                .recv_timeout(Duration::from_secs(30))
+                .expect("the guest posted its 4012 under load"),
             Some(Request::ConfirmMusicLoaded.id())
         );
         server.join().unwrap();
