@@ -33,6 +33,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-04: the 106 reason-P rows are settled from the static seat-painter read (`ev_bc892c36…`, Ghidra 12.2): 102 already had live painters, so their generated reasons now say R with guard names; four verdict/arrow ids are X with creator-and-destructor proof in `docs/playing-runtime-paint.md`. The regenerated inventory reads P 0 / R 177 / X 29 / Z 40 / B 27, both generators pass `--check`, and the chat-bubble frame guard went red under `scripts/mutate.sh`. Four stopped-state watches stay OPEN as the next evidence step.
 - 2026-12-04: Room joined PAIRS at 0.9937. The state dispatcher at file
   `0xf6a30` leaves inactive `0x1320` chrome unmounted, so the bound
   `State_Room.ojs` sheet supplies its rest pixels (all eighteen measured
