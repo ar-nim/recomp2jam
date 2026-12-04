@@ -33,7 +33,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 | 5 | Rig stories blocked on #242 (owner) | 3 | #1152 and #1153 are RigKit pair-qualification stories gated on #242 (a live-seat pair qualification). The backlog rule says a row that cannot progress without the owner gets its exact question here: **does a second qualified live-seat pair exist, or should these stories be re-scoped to static-first with the rig run as a regression net?** Until answered they stay open with this note, not silently | #1152 #1153 #242 |
 
-| 6 | Web surfaces | 2 done, rest open | `web-gameuser` pinned the music-shop URL and the four form keys (tier 0, guarded); `web-caller` added the Room-tab live caller and its tier-3 guard. `item-purchase-interop` pinned the item-purchase `payment_input.aspx?` POST body (`USER_INDEX_ID=` plus `tid`/`sid`/`aid` id+flag pairs), ported it and added a live purchase-reply guard; the runtime user-index string, bag flag source and `CStatePayment` vtable slot stay OPEN with hosts-redirect / stopped-state next steps. `favouritelist` is a **negative static result** (the page is not in the exe); #944 waits on a hosts-redirect capture. `gameUser_list.asp` full URL stays OPEN (hosts-redirect capture). The 15-URL page-content recovery (#944/#1149) is web research, not exe statics, and stays open with the audit's named next steps | `docs/web-request-shape.md` |
+| 6 | Web surfaces | 2 done, rest open; story 9 request shape now pinned, Jamcard control statics read | `web-gameuser` pinned the music-shop URL and the four form keys (tier 0, guarded); `web-caller` added the Room-tab live caller and its tier-3 guard. `item-purchase-interop` pinned the item-purchase `payment_input.aspx?` POST body (`USER_INDEX_ID=` plus `tid`/`sid`/`aid` id+flag pairs), ported it and added a live purchase-reply guard; the runtime user-index string, bag flag source and `CStatePayment` vtable slot stay OPEN with hosts-redirect / stopped-state next steps. `favouritelist` is a **negative static result** (the page is not in the exe); #944 waits on a hosts-redirect capture. `gameUser_list.asp` full URL stays OPEN (hosts-redirect capture). The 15-URL page-content recovery (#944/#1149) is web research, not exe statics, and stays open with the audit's named next steps | `docs/web-request-shape.md` |
 
 ## Log
 
@@ -49,6 +49,26 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   Full spec, capture measurements, and the retro #490 incident mapping are in
   `docs/parity/channel-popup-detection.md`. The live `03EA`/`03EC` retry leg is
   unchanged; a live re-run stays OPEN with the owner's seat grant.
+- 2026-12-09 (#750 stories 9/20/22, web-frame statics): fresh REA reads pin
+  `FUN_0057de00` (VA `0x57de00`, file `0x17de00`) as the shared browser
+  navigation arm: with a body it passes one `0x2011`-type body variant and a
+  header variant holding the 50-byte literal at VA `0x64dd24` / file
+  `0x24dd24` (`Content-Type: application/x-www-form-urlencoded\r\n`, sole
+  xref `0x57df90`) through vtable `+0xd0`. No protocol or request-line literal
+  is written on this arm; `HTTP/1.0` at VA `0x64bb90` belongs to
+  `FUN_00501b80`. Port: `WebFormNavigation` in `crates/o2jam-net/src/shop.rs`,
+  staged by the live Room MusicShop press and the 5001 purchase reply; two
+  tier-0 guards and both live guards were extended and mutation-proved red.
+  `FUN_004f4ac0` (VA `0x4f4ac0`, file `0xf4ac0`) maps controls `0x1e20200a/b`
+  to the jamcard/coupon literals and sends message `0x9093` to handle
+  `DAT_00791e68`; `FUN_004f4bd0` (VA `0x4f4bd0`) appends `USER_INDEX_ID=` from
+  `Identifaction.ini` and selects by `DAT_0076fc5c`. Fresh byte sweeps found
+  no `ajax_buy.php` or `ajax_id_check.php` literal in 5,251,072 initialized
+  bytes. Full read in `docs/parity/web-frame-request-statics.md`. Story 9's
+  exact request line stays OPEN for a hosts-redirect HTTP tap; story 20's
+  payment2 control-to-native-check path stays OPEN with a qualified press
+  frame as the next step; story 22 stays OPEN with the #944 recapture steps.
+  No ticket closed here.
 - 2026-12-08 (#315 three unchecked Messenger rows): static-first read
   of the Q&A opener, the Room friend-control builder and the BGM
   coexistence arms is in `docs/parity/messenger-open-statics.md`. Fresh

@@ -965,6 +965,19 @@ mod live_input_leg_tests {
             "exe literal at VA 0x64a9e8"
         );
         assert_eq!(first.form_body, "mids=&nid=&hid=&wid=", "no selection yet");
+        let navigation = session
+            .game_mut()
+            .web_form_navigation()
+            .as_ref()
+            .cloned()
+            .expect("the room press staged a form navigation");
+        assert_eq!(navigation.method, "POST");
+        assert_eq!(
+            navigation.header,
+            "Content-Type: application/x-www-form-urlencoded\r\n"
+        );
+        assert_eq!(navigation.target, first.url);
+        assert_eq!(navigation.body, first.form_body);
 
         // Pick one catalog row through the live pointer path, leave the
         // side through its staged EXIT rect, then press the same Room tab.
@@ -4872,6 +4885,19 @@ mod live_input_leg_tests {
             request.form_body, "USER_INDEX_ID=",
             "the exe user-index string and bag flags are still OPEN"
         );
+        let navigation = session
+            .game_mut()
+            .web_form_navigation()
+            .as_ref()
+            .cloned()
+            .expect("the purchase reply staged a form navigation");
+        assert_eq!(navigation.method, "POST");
+        assert_eq!(
+            navigation.header,
+            "Content-Type: application/x-www-form-urlencoded\r\n"
+        );
+        assert_eq!(navigation.target, request.url);
+        assert_eq!(navigation.body, request.form_body);
         assert!(
             session.game_mut().shop_cart().is_empty(),
             "the purchase reply still clears the cart after staging"
