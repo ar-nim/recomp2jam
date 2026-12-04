@@ -12,8 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `audio-open-items` (#301 OPENs), `channel-popup-hardening` (#497), `web-surfaces-spec` (#750), `music-select-spec` (#289).
-- Landed: #401/#423/#528/#530/#601/#875/#1116 closed; #315/#498/#605/#625/#773/#1109/#1125 commented. #605: Loading refusal is NOT silent — sheet + 3005 leave ported.
+- Out: `audio-open-items` (#301 OPENs), `web-surfaces-spec` (#750), `music-select-spec` (#289).
+- Landed: #401/#423/#528/#530/#601/#875/#1116 closed; #315/#498/#605/#625/#773/#1109/#1125 commented. #605: Loading refusal NOT silent — sheet + 3005 ported. #497: popup detector hardened (commented; tier-0 ratchet blocks close).
 
 ## Rules the loop runs on
 
