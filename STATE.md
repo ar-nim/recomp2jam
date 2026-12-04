@@ -12,7 +12,7 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `loading-refusal` (#605), `audio-cues` (#1109).
+- Out: `loading-refusal` (#605), `audio-cues` (#1109), `messenger-spec` (#315), `rig-wayland-env` (#498).
 - Landed: #401/#423/#528/#530/#601 closed; #625/#773/#1125 commented. #601: exe enters Playing on the 4050-paced deadline.
 
 ## Rules the loop runs on
