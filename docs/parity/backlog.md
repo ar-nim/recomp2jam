@@ -53,6 +53,21 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   step is one qualified pack each with host hash, input log and wire
   tap. Neither ticket is closed here.
 - 2026-12-04 (#396 master/guest Item Shop): static negative. `FUN_004ae350` (VA `0x4ae350`, file `0xae350`) tests the master byte `DAT_0077cd30` only for Waiting START/READY; shop open `FUN_004984d0` (VA `0x4984d0`, file `0x984d0`) reads the separate gender byte `DAT_0077cd28`, and none of the 50 xrefs to the master byte falls in the shop writer range `0x4984d0..0x4a2f60` (`ev_aa74bced…`, `ev_0c747ec3…`, `ev_67d6011b…`). No master-only board/price/cart/wallet delta exists, so #178 story 31 reduces to the gated `itemshop-entry` pair at 0.9920. New guard `shots::tests::itemshop_walk_keeps_one_board_for_master_and_guest_roles` compares both seats' native shop frames and went red (exit 101) when `visit_side` gained a guest refusal. Full read in `docs/parity/itemshop-master-role.md`. Quick gate and `accept-lane.sh --base main` green; the hidden arm still has three pre-existing no-data shot failures reproduced on base `b3efe4ca`.
+- 2026-12-06 (#611 loading X/back): the window-close arm is settled
+  statically. `FUN_005a5190` (VA `0x5a5190`, file `0x1a5190`) routes
+  SC_CLOSE `0xf060` to `FUN_005a5600` (VA `0x5a5600`, file `0x1a5600`),
+  which refuses quit captions for scene ids 7 and 10; Loading is scene
+  10 (`FUN_00477990` case 10 -> `FUN_004e47a0` stores the id at state
+  `+0x10`; `FUN_00478a00` reads it). So window X posts no dialog, sends
+  no leave, and does not exit. Port: `exe_scene_close_disposition(scene_id)`
+  in `crates/o2jam-shell/src/window.rs`, called by the winit
+  `CloseRequested` arm; Tier 1 guard
+  `tier1_loading_window_close_is_ignored_by_the_exe_scene_gate`. The
+  canvas `Playing_Exit` control (`0x1b200001` -> command `0x67` ->
+  4021/3005/popup) is specced in `docs/parity/loading-xback.md`, but its
+  hit test over the Loading cover stays OPEN with a click-plus-wire
+  frame as the next step. The key/back 3005 arm keeps its existing
+  live guard. No ticket closed.
 - 2026-12-04 (#877 itemshop entry): the 0.671 legacy pair diverged in four
   cells: goods grid 0.4247, price bands 0.5416, cart icon strip 0.8834 and
   tab highlight row 0.8844 (structural, gate measure), plus the shop-master
