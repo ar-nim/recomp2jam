@@ -2354,9 +2354,10 @@ impl PendingNote {
 /// wall clock.
 ///
 /// Key presses rate the nearest unjudged note in that lane inside
-/// the bad window; notes aging past it rate Miss on advance. Presses
-/// with no note nearby rate nothing (the original's empty-press
-/// behavior is unverified, so nothing is guessed).
+/// the bad window; notes aging past it rate Miss on advance. A press
+/// with no note in range emits the exe's code-9 note-click arm: it
+/// sounds the nearest unjudged note in the lane when one exists and
+/// lights the struck lane, but writes no judgement ([`Self::strike_lane`]).
 ///
 /// Skill rings plug in here without touching net/render: remap lanes
 /// through a [`LaneMap`], hide notes behind a [`LaneCurtain`], and ask
@@ -2876,10 +2877,20 @@ impl LivePlay {
     }
 
     /// Strike a lane (key-down): rate the nearest unjudged record in
-    /// range. Returns the judgement, or `None` for an empty press.
+    /// range. With no note in range, the exe's event-9 arm
+    /// (`FUN_00576540` file `0x176eec`/`0x176f73`/`0x176ffa`/
+    /// `0x177081`, dispatch file `0x16e9e5`) sounds the lane's nearest
+    /// unjudged note and paints the note click, but rates nothing.
+    /// Returns the judgement, or `None` for that empty press.
     pub fn strike_lane(&mut self, lane: u8, now_ms: u64) -> Option<Judgement> {
         self.advance_to(now_ms);
-        let i = self.nearest_strike_in_lane(lane, now_ms)?;
+        let Some(i) = self.nearest_strike_in_lane(lane, now_ms) else {
+            self.flash_lane(lane, now_ms);
+            if let Some((index, _)) = self.closest_unjudged_in_lane(lane, now_ms) {
+                self.sounds.push(self.pending[index].sample);
+            }
+            return None;
+        };
         let is_hold = self.pending[i].tail_ms.is_some();
         self.sounds.push(self.pending[i].sample);
         let judgement = self.strike_record(i, now_ms);
@@ -2888,18 +2899,17 @@ impl LivePlay {
         Some(judgement)
     }
 
-    /// Release a lane (key-up): strike the nearest unjudged record in
-    /// the lane with the shared strike windows (tails excluded), then
-    /// judge the armed hold tail via [`HoldState::judge_tail`] — the
-    /// verified `+0x864` model: a Cool/Good head armed the per-lane
-    /// tail cursor at its paired tail, and this release rates the tail
-    /// against the tail time with the shared windows, one-shot (the
-    /// cursor clears on consumption; ≥26 ms off = Miss, either side).
-    /// A Bad or missed head leaves nothing armed, so its release rates
-    /// nothing on the tail; the armed hold keeps ticking its bonus
-    /// either way (the hold flag never clears mid-song). Returns the
-    /// tail judgement when one fired, else the struck record's
-    /// judgement, or `None`.
+    /// Release a lane (key-up): judge the armed hold tail via
+    /// [`HoldState::judge_tail`], the exclusive `+0x864` cursor branch
+    /// of `FUN_00576540` (event-byte test file `0x1765cd`, cursor read
+    /// `0x1765e4`). The key-up does **not** walk the lane: heads are
+    /// rated only on key-down or expiry. A Cool/Good head armed the
+    /// tail cursor at its paired tail, and this release rates that one
+    /// record against the tail time with the shared windows, one-shot
+    /// (the cursor clears on consumption; ≥26 ms off = Miss, either
+    /// side). A Bad or missed head leaves nothing armed; the armed hold
+    /// keeps ticking its bonus either way (the hold flag never clears
+    /// mid-song). Returns the tail judgement, or `None`.
     pub fn release_lane(&mut self, lane: u8, now_ms: u64) -> Option<Judgement> {
         self.advance_to(now_ms);
         for note in &mut self.pending {
@@ -2908,10 +2918,7 @@ impl LivePlay {
                 note.holding_since = None;
             }
         }
-        let struck = self
-            .nearest_strike_in_lane(lane, now_ms)
-            .map(|i| self.strike_record(i, now_ms));
-        self.judge_armed_tail(lane, now_ms).or(struck)
+        self.judge_armed_tail(lane, now_ms)
     }
 
     /// Judge the lane's armed hold tail (the verified key-up branch,
@@ -2946,21 +2953,30 @@ impl LivePlay {
 
     /// Index of the nearest unjudged record in `lane` within the bad
     /// window, closer-of before/after the strike time (`None` when the
-    /// strike lands on nothing). Shared by the key-down judge and the
-    /// key-up candidate walk; tail records are never pending records
-    /// here, so both walks see heads only.
+    /// strike lands on nothing). Only the key-down walk uses this
+    /// bounded form; the key-up branch never walks the lane.
     fn nearest_strike_in_lane(&self, lane: u8, now_ms: u64) -> Option<usize> {
+        self.closest_unjudged_in_lane(lane, now_ms)
+            .filter(|(_, gap)| *gap <= self.windows.bad)
+            .map(|(index, _)| index)
+    }
+
+    /// Nearest unjudged record in `lane` with no window bound, as the
+    /// judge's candidate walk does before it tiers the gap (exe
+    /// `FUN_00576540` files `0x1767c9`–`0x176b00`). The code-9 empty
+    /// press uses this candidate's sample.
+    fn closest_unjudged_in_lane(&self, lane: u8, now_ms: u64) -> Option<(usize, u64)> {
         let mut best: Option<(usize, u64)> = None;
-        for (i, note) in self.pending.iter().enumerate() {
+        for (index, note) in self.pending.iter().enumerate() {
             if note.judged || note.lane != lane {
                 continue;
             }
             let gap = note.at_ms.abs_diff(now_ms);
-            if gap <= self.windows.bad && best.is_none_or(|(_, seen)| gap < seen) {
-                best = Some((i, gap));
+            if best.is_none_or(|(_, seen)| gap < seen) {
+                best = Some((index, gap));
             }
         }
-        best.map(|(i, _)| i)
+        best
     }
 
     /// Strike record `i`: tier the offset with the shared strike
@@ -3099,8 +3115,8 @@ impl LivePlay {
     }
 
     /// Long-note tail beams between head and tail rows (visual only;
-    /// heads rate through `strike_lane` / key-up strikes, tails on the
-    /// key-up release strike). Held heads beam from the judgement line;
+    /// heads rate through `strike_lane`, tails on the key-up release
+    /// strike). Held heads beam from the judgement line;
     /// untouched holds beam head-to-tail. Beams obey the worn curtain.
     fn paint_hold_tails(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry) {
         for note in &self.pending {
@@ -4847,12 +4863,32 @@ mod live_play_tests {
     }
 
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn empty_press_rates_nothing() {
-        let mut live = LivePlay::new(&[(2, 1000, 7)]);
-        assert_eq!(live.strike_lane(0, 1000), None);
+    // tier 0 seam: the code-9 note-click arm is a local effect with no
+    // scorer or wire write; the tier 3 boot leg in
+    // `live_playing_shell_legs` drives the same arm through
+    // `ScreenGame::strike_at` and reads the painted burst.
+    fn empty_press_paints_the_note_click_burst_without_rating_a_note() {
+        let mut live = LivePlay::new(&[(3, 2000, 7)]);
+        assert_eq!(live.strike_lane(3, 1000), None);
         assert_eq!(live.score().counts, [0, 0, 0, 0]);
+        assert!(!live.pending[0].judged, "a far note stays unjudged");
+        assert_eq!(
+            live.drain_sounds(),
+            vec![7],
+            "code 9 sounds the nearest note"
+        );
+
+        let mut lit = vec![0u32; 70 * 60];
+        live.paint(
+            &mut Frame {
+                buf: &mut lit,
+                w: 70,
+                h: 60,
+            },
+            &geom(),
+            1050,
+        );
+        assert_eq!(lit[42 * 70 + 7], HIT_BURST, "the empty press lights lane 3");
     }
 
     #[test]
@@ -5601,18 +5637,25 @@ mod live_play_tests {
     }
 
     #[test]
-    fn keyup_strikes_nearest_record_then_judges_the_armed_tail() {
+    // tier 0 seam: the exclusive key-up cursor branch is pure judge
+    // routing; the tier 3 boot leg names the live input chain.
+    // 7.55 pin: `FUN_00576540` file `0x1765cd` event-byte test and
+    // `0x1765e4` cursor read, ev_957650308f9b926db34bcd7d92924500f7af59bdcb22031a281d3547def5de85.
+    fn keyup_rates_only_the_armed_tail_and_leaves_other_heads_unjudged() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7), (2, 1500, 1500, 9)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
-        // One key-up walks the lane's unjudged records (tails
-        // excluded) and strikes the tap at 1500 (Good), then judges
-        // the armed hold tail (|1490 − 2000| = 510 → Miss).
+        // The key-up reads only +0x864[lane]: it rates the armed tail
+        // (|1490 − 2000| = 510 → Miss) and never walks the lane. The
+        // unjudged tap stays pending for a later key-down.
         assert_eq!(live.release_lane(2, 1490), Some(Judgement::Miss));
-        assert_eq!(live.score().counts, [1, 1, 0, 1]);
-        // The hold flag never clears mid-song: the armed span keeps
-        // ticking its bonus through the key-up (one tick per advance).
+        assert_eq!(live.score().counts, [1, 0, 0, 1]);
+        assert!(!live.pending[1].judged, "key-up must not strike a head");
+        assert_eq!(live.strike_lane(2, 1500), Some(Judgement::Cool));
+        assert_eq!(live.score().counts, [2, 0, 0, 1]);
+        // The hold flag never clears mid-song: every advance through
+        // the open span ticks (release, key-down, then 1600 ms).
         live.advance_to(1600);
-        assert_eq!(live.bonus().ticks(), 2);
+        assert_eq!(live.bonus().ticks(), 3);
     }
 
     #[test]
