@@ -50,7 +50,7 @@ pub struct Shot {
 }
 
 /// Capture avi, channel, channel-native, channel-digits-native,
-/// room, waiting, waiting-guest,
+/// room, room-native, waiting, waiting-guest,
 /// shop, shop-native, shop-cart-native, musicshop, musicshop-native, myroom, myroom-native,
 /// lanking, payment, tutorial, musicselect, loading,
 /// playing, playing-native, result, result-native, result-solo,
