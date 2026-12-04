@@ -1213,6 +1213,10 @@ pub struct ScreenGame {
     /// audio): latched until [`ScreenGame::clear_loading`], holds
     /// Loading against any later fraction.
     loading_gate_failed: bool,
+    /// A chart refused before the 4011 edge (the master picks its
+    /// song in Waiting) waits here; the Loading entry then posts the
+    /// one-OK sheet, matching the exe's Loading-time preflight.
+    loading_refusal_pending: bool,
     /// Wall-clock stamp armed on Loading entry for the exe's 25 s
     /// loading gate (`LOADING_GATE_TIMEOUT_MS`); the gate never hands
     /// off after it elapses.
@@ -1941,6 +1945,7 @@ impl ScreenGame {
             loading_status: None,
             loading_gate_phase: 0,
             loading_gate_failed: false,
+            loading_refusal_pending: false,
             loading_gate_wall: None,
             arena_stage: DEFAULT_ARENA_STAGE,
             planet_board: PlanetBoardState::default(),
@@ -2610,8 +2615,11 @@ impl ScreenGame {
             }
             if next == Screen::Loading {
                 // A chart refusal staged before START (the master picks
-                // its song in Waiting) must survive the Loading entry
-                // that the normal walk resets.
+                // its song in Waiting) is posted here, on the Loading
+                // entry, and survives the reset the normal walk gets.
+                if std::mem::take(&mut self.loading_refusal_pending) {
+                    self.open_information_dialog(LOADING_CHART_REFUSAL_MESSAGE);
+                }
                 if self.channel_refusal_message != Some(LOADING_CHART_REFUSAL_MESSAGE) {
                     self.loading_gate_failed = false;
                 }
@@ -7227,6 +7235,7 @@ impl ScreenGame {
         self.loading_status = None;
         self.loading_gate_phase = 0;
         self.loading_gate_failed = false;
+        self.loading_refusal_pending = false;
         self.loading_gate_wall = None;
         if self.channel_refusal_message == Some(LOADING_CHART_REFUSAL_MESSAGE) {
             self.dismiss_channel_refusal_dialog();
@@ -7282,7 +7291,11 @@ impl ScreenGame {
     /// `ScreenGame::refuse_loading_chart` -> `paint_loading`.
     pub fn refuse_loading_chart(&mut self) -> &mut Self {
         self.fail_loading_gate();
-        self.open_information_dialog(LOADING_CHART_REFUSAL_MESSAGE);
+        if self.flow.current() == Screen::Loading {
+            self.open_information_dialog(LOADING_CHART_REFUSAL_MESSAGE);
+        } else {
+            self.loading_refusal_pending = true;
+        }
         self
     }
 
@@ -39187,6 +39200,43 @@ mod game_tests {
         let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
         assert!(changed > 1_000, "refusal sheet paints pixels: {changed}");
         assert!(after.iter().any(|pixel| *pixel != FRAME_CLEAR_COLOR));
+    }
+
+    /// A master rejects the chart while still in Waiting (the shell
+    /// stages the fetch on the select answer). The exe's preflight
+    /// runs on the Loading tick, so the sheet must wait for that edge
+    /// and must not eat the next Waiting Confirm.
+    /// Live chain: `OnlineSession::resolve_song_select` ->
+    /// `ScreenGame::refuse_loading_chart` -> `enter_screen(Loading)`.
+    #[test]
+    fn a_chart_refused_in_waiting_posts_its_sheet_on_loading_entry() {
+        let mut game = ScreenGame::new();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Waiting);
+        game.refuse_loading_chart();
+        assert!(game.loading_gate_failed());
+        assert!(
+            !game.information_dialog_open(),
+            "Waiting Confirm is not eaten by a Loading sheet"
+        );
+
+        game.enter_screen(Screen::Loading);
+        assert!(game.information_dialog_open());
+        assert_eq!(
+            game.channel_refusal_message(),
+            Some(
+                &b"chart load failed\n\ndelete the song in the Music Shop\nand download it again"[..]
+            )
+        );
+        assert!(game.loading_chart_refused());
+        assert!(!game.loading_gate_ready());
+
+        game.clear_loading();
+        assert!(!game.information_dialog_open());
+        assert!(!game.loading_chart_refused());
     }
 
     #[test]
