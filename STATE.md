@@ -12,7 +12,7 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `result-spec` (#294).
+- Out: `result-spec` (#294), `playing-spec` (#293), `drain-race-hardening` (#1218), `gap-inventory` (#916).
 - Landed: #401/#423/#528/#530/#601/#875/#1116 closed; #315/#498/#605/#625/#773/#1109/#1125 commented. #605: Loading refusal NOT silent — sheet + 3005 ported. #497 commented (tier-0 ratchet). #750 commented (WebFormNavigation ported). #1207 commented (CHECKALL gate). #301: OPEN-9 ported (sound-tab silence), OPEN-10 static negative; #1218 filed for the drain-race flakes.
 
 ## Rules the loop runs on
