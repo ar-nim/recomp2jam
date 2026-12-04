@@ -14,7 +14,7 @@ row 5). All 8 paired scenes pass the 0.99 bar. Main is green, gate
 ## In flight
 
 - `rig-ports4`: the last 18 rescopes (31-48).
-- `paint-p`: the 106 P rows (runtime ink with no painter yet).
+- `rig-ports4` alone; `paint-p` landed (P is 0, every id classified).
 
 ## Rule that cost the most to learn
 
