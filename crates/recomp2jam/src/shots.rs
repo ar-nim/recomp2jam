@@ -2469,6 +2469,9 @@ mod tests {
             expected.push("tutorial-mid");
             expected.push("tutorial-native");
         }
+        // The cart instant is its own native shot after the side loop;
+        // it stays in the walk even when no side art stages.
+        expected.push("shop-cart-native");
         expected.extend_from_slice(&[
             "musicselect",
             "musicselect-native",
@@ -4548,11 +4551,11 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Nineteen fixed scenes (the native planet and music-select
-        // companions join their downscaled previews) plus the
-        // mid-lesson tutorial frame, one preview per staged side and
-        // one native per staged #207 side.
-        let fixed = 19 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // Twenty fixed scenes (the native planet, cart and
+        // music-select companions join their downscaled previews)
+        // plus the mid-lesson tutorial frame, one preview per staged
+        // side and one native per staged #207 side.
+        let fixed = 20 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
         for shot in shots {
@@ -4590,17 +4593,18 @@ mod tests {
         .filter(|side| side_stage_data(*side).is_some())
         .count();
         // Twenty fixed files (avi, the planet and music-select
-        // preview/native pairs, options, channel plus its open-row and
-        // closed-row wire-mirror natives, loading, the playing/result
-        // family, the mid-lesson tutorial frame) plus staged previews
-        // and #207 natives.
-        let fixed = 19 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // preview/native pairs, the cart native, options, channel plus
+        // its open-row and closed-row wire-mirror natives, loading,
+        // the playing/result family, the mid-lesson tutorial frame)
+        // plus staged previews and #207 natives.
+        let fixed = 20 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
         assert!(dir.join("planet-native.png").exists());
         assert!(dir.join("channel-native.png").exists());
         assert!(dir.join("channel-digits-native.png").exists());
+        assert!(dir.join("shop-cart-native.png").exists());
         assert!(dir.join("waiting-guest.png").exists());
         assert!(dir.join("musicselect.png").exists());
         assert!(dir.join("playing-native.png").exists());
