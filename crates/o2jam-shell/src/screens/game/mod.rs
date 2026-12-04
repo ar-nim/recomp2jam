@@ -6979,18 +6979,24 @@ impl ScreenGame {
 
     /// Battle RETRY gate from `FUN_004c2cf0` (VA `0x4c2cf0`, ev
     /// `ev_f5f58cb57d593019db5ce546a1b605e3097786a22704dbcc42d741d81eee668c`):
-    /// the settled Result master with any other occupied seat ready posts
-    /// the VA `0x64a3a0` one-OK notice and sends no 4010. The exe skips
-    /// the local id in its eight-seat loop (`0x77cd04`/`0x778a16`).
+    /// in team play a settled Result master with any other PRESENT seat posts
+    /// the VA `0x64a3a0` one-OK notice for 3000 ms and sends no 0xfaa; the
+    /// ready flag is not read. The exe skips the local id in its eight-seat
+    /// loop (`0x77cd04`/`0x778a16`). Outside team play the gate is skipped.
     fn retry_blocked_by_ready_sibling(&self) -> bool {
+        // The exe gate runs only in team play (DAT_0077cd30 != 0, the Live
+        // game mode) and tests seat PRESENCE, not the ready flag: the loop
+        // reads the presence byte for every seat but the local id. A solo
+        // room's RETRY always sends 0xfaa.
         let Some(room) = self.waiting.as_ref() else {
             return false;
         };
-        self.is_room_master()
+        self.room_team_play()
+            && self.is_room_master()
             && room.slots.iter().any(|slot| {
                 slot.member
                     .as_ref()
-                    .is_some_and(|member| slot.index != room.member_id && member.ready)
+                    .is_some_and(|_| slot.index != room.member_id)
             })
     }
 
@@ -36955,6 +36961,26 @@ mod game_tests {
         assert!(game.take_result_retry().is_none(), "one take sends once");
         assert!(game.take_result_back().is_none(), "no invented BACK frame");
     }
+    // Same case body: outside team play the presence loop is skipped and
+    // the master's RETRY sends 0xfaa even with a sibling in the room.
+    // Live caller chain: main.rs::run_play -> ScreenGame::click_result ->
+    // retry_blocked_by_ready_sibling (false) -> take_result_retry.
+    #[test]
+    fn solo_retry_with_a_present_sibling_still_sends_the_start() {
+        let mut game = ScreenGame::new();
+        let room = waiting_room_with_peer(ready_peer());
+        game.set_joined_room(room);
+        stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
+        finish_song(&mut game);
+        paint_result_frame(&mut game);
+        game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(game.myroom_notice(), None, "solo RETRY posts no notice");
+        assert!(
+            game.take_result_retry().is_some(),
+            "solo RETRY queues the start"
+        );
+    }
+
 
     #[test]
     // Battle RETRY gate: `FUN_004c2cf0` (VA `0x4c2cf0`, ev
@@ -36967,15 +36993,16 @@ mod game_tests {
     // retry_blocked_by_ready_sibling -> post_myroom_notice -> paint_at.
     fn battle_retry_with_a_ready_sibling_posts_the_exe_notice() {
         let mut game = ScreenGame::new();
+        // Team play (GameMode::Live is the DAT_0077cd30 battle flag). The
+        // peer must be ready for the START gate (FUN_004b5560) to reach
+        // Playing at all, then unreadies before RETRY: the exe's gate reads
+        // seat PRESENCE, not the ready flag, so the refusal still fires.
         let mut room = waiting_room_with_peer(ready_peer());
-        room.slots[1]
-            .member
-            .as_mut()
-            .expect("fixture seats the peer")
-            .ready = true;
+        room.game_mode = o2jam_net::GameMode::Live as u8;
         game.set_joined_room(room);
         stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
         finish_song(&mut game);
+        game.set_member_ready(1, false);
         paint_result_frame(&mut game);
         game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
 

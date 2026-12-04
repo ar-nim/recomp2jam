@@ -206,6 +206,13 @@ mod live_input_leg_tests {
             println!("SKIP live_result_retry_reaches_playing_from_boot: missing install-root interface archive");
             return;
         }
+        // A SOLO room: the exe's RETRY presence gate (FUN_004c2cf0, file
+        // `0xc2cf0`) runs only under the battle flag (DAT_0077cd30, team
+        // play), so a solo master's RETRY always sends 0xfaa. The peer is
+        // ready because START needs it (FUN_004b5560). The team-play refusal
+        // has its own guards (`battle_retry_with_a_ready_sibling_posts_the_
+        // exe_notice`, `solo_retry_with_a_present_sibling_still_sends_the_
+        // start`).
         let gateway = spawn_result_start_only_gateway(joined_room(0, true));
         let mut session = walk_to_all_miss_result(&gateway);
         let before = paint_frame(&mut session);
