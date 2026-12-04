@@ -1,0 +1,621 @@
+# Interaction gap inventory — live-input status by scene
+
+Ticket #916, method item 4. This is an audit of **interactive control ids**, not a new census and not a modifier of any issue body. The oracle is the decompiled 7.55 exe; a guard name is accepted only when it exists in `crates/` or `scripts/` (grep verified below). No new guard or port is added here, so no mutation proof is claimed.
+
+Version pin: `OTwo.exe` == `AngelO2Jam.exe`, 5,029,888 bytes, SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`. `Interface1.opi` SHA-256 `d66541198965d622ff0177b306d916885ae4d64ae07b2c2264fcbdd850d50584`.
+
+## Sources and evidence
+
+- `docs/parity/census.md`: 1,302 ids, 619 interactive across 19 states; the 10 scenes below carry 438 interactive ids. Interactive kinds are `BUTTON`, `BUTTON2`, `EDIT`, `SCROLL`, `LIST`, `STATE`.
+- `docs/pins/control-census.md`: 619 mapped exe arms, REA batch `ev_94195cbe4f9aa01e8a801c95f5838aa9050e6461fea99f897359994a83cd2c4e`. The `exe arm` column below is its dispatch file offset and first handler VA; `VA = file offset + 0x400000`.
+- `docs/pins/control-screening.md`: static verdicts (`DEAD`, `RANGE`, `ELSEWHERE`, `UNPORTED`, `PORTED`) from full decompile export `ev_f10e43ea44e2f1cc0538cf10bb9fc0de7cb5c3504bf35f03e0d9a72b0e11292f`. A `DEAD` verdict means no hit area even when the ControlList declares the id.
+- `docs/interaction-census.md`: per-state behavior pin and status cells; `docs/live-path-reachability.md`: tier ladder. Tier 2 is a scripted gateway round trip; Tier 3 is a headless live-path walk. Tier 0/1 are seam helpers.
+- `crates/o2jam-file/src/control.rs`: rect pairing by `(code & 0xFFF) - 1`, zero rect on a miss (exe `0x548640`, `ev_3a869bb7…`). ControlList data stays local under `install-root/`; this doc stores no archive bytes.
+
+## Classification
+
+- **LIVE** — the state checklist marks the row `VERIFIED` and names a tier-2 or tier-3 guard that exists in source. The guard name is quoted.
+- **SEAM** — only a tier-0 or tier-1 guard exists for the row. A seam cannot certify player-visible input.
+- **NONE** — no existing guard names the row. Phrases such as "Tier 3 click leg" in an `OPEN` cell are next steps, not guards; a name that grep cannot find is not a guard either.
+
+The `basis` column keeps the original status and the static screening verdict. `REFUTED` rows are declared-but-never-staged controls; they are listed for completeness and stay `NONE`. All ten `STATE_*` container self ids are listed because the census calls them interactive; screening marks them `DEAD` (zero low word, no hit area).
+
+## Conflicts kept open
+
+- The bare `STATE_CHANNEL` block (`0x12011007`–`0x12011010`, `0x12200002`–`0x12200006`, `0x1220001B`–`0x1220001D`) is `DEAD` in `docs/pins/control-screening.md`: no bind, zero rect, no dispatch arm. `docs/interaction-census.md` nevertheless lists row panels and a pager with a Tier 3 guard on three of those ids. The exe has no bind for this state (`docs/channel-fill.md`, file `0x148a060`); the contradiction is not silently resolved. Next evidence step: one stopped-state hit-test read of a row code over the staged board.
+- `docs/interaction-census.md` names five guards with no `fn` definition in `crates/` or `scripts/`: `item_shop_go_myroom_leaves_without_an_exit_send`, `myroom_back_sends_one_empty_5007_and_goshop_sends_nothing`, `shop_unwired_browse_chrome_lands_nowhere`. Three are named next steps; two appear only in the `CERTIFYING_GUARDS` allowlist in `scripts/check-guard-evidence.sh`. All five are disqualified and never used as proof here.
+
+## Planet — 11 interactive ids (LIVE 5 · SEAM 5 · NONE 1)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x19000000` | `IDC_STATE_PLANET` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1920000D` | `IDC_BUTTON_SPLANET_PROMOTION_LEFT` | FUN_0048e000 (0x08e000) (file) → VA FUN_0048e4b0 (0x0048e4b0) | **SEAM** | T0 `planet_promo_cells_answer_clicks_at_their_staged_rects` | OPEN · HANDLED |
+| `0x1920000E` | `IDC_BUTTON_SPLANET_PROMOTION_RIGHT` | FUN_0048e000 (0x08e000) (file) → VA FUN_0048e4b0 (0x0048e4b0) | **SEAM** | T0 `planet_promo_cells_answer_clicks_at_their_staged_rects` | OPEN · HANDLED |
+| `0x19200010` | `IDC_BUTTON_SPLANET_EXIT` | FUN_0048e000 (0x08e000) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_planet_options_and_exit_clicks_open_their_dialogs_from_boot`, T0 `planet_dialog_receives_board_messages_before_the_global_listener` | VERIFIED · HANDLED |
+| `0x19200011` | `IDC_BUTTON_SPLANET_OPTION` | FUN_0048e000 (0x08e000) (file) → VA FUN_00431e80 (0x00431e80) | **LIVE** | T3 `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane`, T3 `live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane` | VERIFIED · HANDLED |
+| `0x19201002` | `IDC_BUTTON_SPLANET_HARD` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **LIVE** | T3 `live_planet_emblem_clicks_from_boot_open_the_channel_dialog`, T0 `planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults` | VERIFIED · HANDLED |
+| `0x19201003` | `IDC_BUTTON_SPLANET_NORMAL` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **LIVE** | T3 `live_planet_emblem_clicks_from_boot_open_the_channel_dialog`, T0 `planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults` | VERIFIED · HANDLED |
+| `0x19201004` | `IDC_BUTTON_SPLANET_EASY` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **LIVE** | T3 `live_planet_emblem_clicks_from_boot_open_the_channel_dialog`, T0 `planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults` | VERIFIED · HANDLED |
+| `0x19201005` | `IDC_BUTTON_SPLANET_FREE` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `planet_side_and_tutorial_clicks_land_nowhere` | PARITY · HANDLED |
+| `0x19201006` | `IDC_BUTTON_SPLANET_DRUM` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `planet_side_and_tutorial_clicks_land_nowhere` | PARITY · HANDLED |
+| `0x1920C00F` | `IDC_BUTTON_SPLANET_PROMOTION_PLAYSTOP` | FUN_0048e000 (0x08e000) (file) → inline | **SEAM** | T0 `promo_stop_click_swaps_the_playstop_face_both_ways` | OPEN · HANDLED |
+
+## Channel — 35 interactive ids (LIVE 3 · SEAM 12 · NONE 20)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x12000000` | `IDC_STATE_CHANNEL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x12011007` | `IDC_BUTTON_SCHANNEL_EXBUTTON1` | none · UNKNOWN | **LIVE** | T3 `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot` | VERIFIED · DEAD |
+| `0x12011008` | `IDC_BUTTON_SCHANNEL_EXBUTTON2` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x12011009` | `IDC_BUTTON_SCHANNEL_EXBUTTON3` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x1201100A` | `IDC_BUTTON_SCHANNEL_EXBUTTON4` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x1201100B` | `IDC_BUTTON_SCHANNEL_EXBUTTON5` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x1201100C` | `IDC_BUTTON_SCHANNEL_EXBUTTON6` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x1201100D` | `IDC_BUTTON_SCHANNEL_EXBUTTON7` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x1201100E` | `IDC_BUTTON_SCHANNEL_EXBUTTON8` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x1201100F` | `IDC_BUTTON_SCHANNEL_EXBUTTON9` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x12011010` | `IDC_BUTTON_SCHANNEL_EXBUTTON10` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
+| `0x12200002` | `IDC_BUTTON_SCHANNEL_BACK` | none · UNKNOWN | **SEAM** | T0 `channel_back_closes_to_the_planet_board` | OPEN · DEAD |
+| `0x12200003` | `IDC_BUTTON_SCHANNEL_RANK` | none · UNKNOWN | **SEAM** | T0 `channel_click_maps_through_viewport` | OPEN · DEAD |
+| `0x12200004` | `IDC_BUTTON_SCHANNEL_CONTESTRANK` | none · UNKNOWN | **SEAM** | T0 `channel_click_maps_through_viewport` | OPEN · DEAD |
+| `0x12200005` | `IDC_BUTTON_SCHANNEL_LEFT` | none · UNKNOWN | **LIVE** | T3 `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot`, T0 `channel_hosted_dialog_receives_dispatch_before_the_global_listener` | VERIFIED · DEAD |
+| `0x12200006` | `IDC_BUTTON_SCHANNEL_RIGHT` | none · UNKNOWN | **LIVE** | T3 `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot`, T0 `channel_hosted_dialog_receives_dispatch_before_the_global_listener` | VERIFIED · DEAD |
+| `0x1220001B` | `IDC_BUTTON_SCHANNEL_CHOBO` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1220001C` | `IDC_BUTTON_SCHANNEL_JUNGSU` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1220001D` | `IDC_BUTTON_SCHANNEL_GOSU` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x8C01A003` | `IDC_BUTTON_CHANNEL_INFO_EXTEND1` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **NONE** | — | OPEN · PORTED |
+| `0x8C01A004` | `IDC_BUTTON_CHANNEL_INFO_EXTEND2` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **NONE** | — | OPEN · PORTED |
+| `0x8C01A005` | `IDC_BUTTON_CHANNEL_INFO_EXTEND3` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **NONE** | — | OPEN · PORTED |
+| `0x8C01A006` | `IDC_BUTTON_CHANNEL_INFO_EXTEND4` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **NONE** | — | OPEN · PORTED |
+| `0x8C02100C` | `IDC_SCROLL_CHANNEL_INFO` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x8C200002` | `IDC_BUTTON_CHANNEL_INFO_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x8C20000D` | `IDC_BUTTON_CHANNEL_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x8C20000E` | `IDC_BUTTON_CHANNEL_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x8C20000F` | `IDC_BUTTON_CHANNEL_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x8C200010` | `IDC_BUTTON_CHANNEL_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x8C20001B` | `IDC_BUTTON_CHANNEL_INFO_EXIT` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x8C201011` | `IDC_BUTTON_CHANNEL_INFO_HARD` | none · UNKNOWN | **NONE** | — | OPEN · PORTED |
+| `0x8C201012` | `IDC_BUTTON_CHANNEL_INFO_NORMAL` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x8C201013` | `IDC_BUTTON_CHANNEL_INFO_EASY` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
+
+## Music Select — 105 interactive ids (LIVE 0 · SEAM 103 · NONE 2)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x27017004` | `IDC_BUTTON_DSMUSIC_EXTEND1` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · HANDLED |
+| `0x27017005` | `IDC_BUTTON_DSMUSIC_EXTEND2` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · HANDLED |
+| `0x27017006` | `IDC_BUTTON_DSMUSIC_EXTEND3` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x27017007` | `IDC_BUTTON_DSMUSIC_EXTEND4` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x27017008` | `IDC_BUTTON_DSMUSIC_EXTEND5` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x27017009` | `IDC_BUTTON_DSMUSIC_EXTEND6` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x2701700A` | `IDC_BUTTON_DSMUSIC_EXTEND7` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x2701700B` | `IDC_BUTTON_DSMUSIC_EXTEND8` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x2701700C` | `IDC_BUTTON_DSMUSIC_EXTEND9` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x2701700D` | `IDC_BUTTON_DSMUSIC_EXTEND10` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
+| `0x27200002` | `IDC_BUTTON_DSMUSIC_OK` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00452bd0 (0x00452bd0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · HANDLED |
+| `0x27200003` | `IDC_BUTTON_DSMUSIC_CANCEL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · HANDLED |
+| `0x2720001A` | `IDC_BUTTON_DSMUSIC_MUISCSELECT` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044f8a0 (0x0044f8a0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720001B` | `IDC_BUTTON_DSMUSIC_RANDOMSELECT` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0042f870 (0x0042f870) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200035` | `IDC_BUTTON_DSMUSIC_SERACH_SORT_NEW` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005f1eca (0x005f1eca) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200036` | `IDC_BUTTON_DSMUSIC_POPULAR` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · DEAD |
+| `0x2720003A` | `IDC_BUTTON_DSMUSIC_REMOVEALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720003B` | `IDC_BUTTON_DSMUSIC_COLOR` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720003C` | `IDC_BUTTON_DSMUSIC_DIFF` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720003D` | `IDC_BUTTON_DSMUSIC_TITLE` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720003E` | `IDC_BUTTON_DSMUSIC_ARTIST` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720003F` | `IDC_BUTTON_DSMUSIC_DIFF_LEVEL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200040` | `IDC_BUTTON_DSMUSIC_ISDOWN` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200041` | `IDC_BUTTON_DSMUSIC_RANK` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044e4d0 (0x0044e4d0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200044` | `IDC_BUTTON_DSMUSIC_UP` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_0050bfb0 (0x0050bfb0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200045` | `IDC_BUTTON_DSMUSIC_DOWN` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_0050bfb0 (0x0050bfb0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200046` | `IDC_BUTTON_DSMUSIC_LEFT` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200047` | `IDC_BUTTON_DSMUSIC_RIGHT` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720004C` | `IDC_BUTTON_DSMUSIC_SERACH` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720004E` | `IDC_BUTTON_DSMUSIC_RANDOM1_ALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200053` | `IDC_BUTTON_DSMUSIC_LABELQUESTION` | FUN_004419f0 (0x0419f0) (file) → VA FUN_0044f800 (0x0044f800) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200055` | `IDC_BUTTON_DSMUSIC_SEARCHQUESTION` | FUN_004419f0 (0x0419f0) (file) → VA FUN_0044f800 (0x0044f800) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27200058` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX0` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · HANDLED |
+| `0x27200059` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX1` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720005A` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX2` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720005B` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX3` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720005C` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX4` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720005D` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX5` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720005E` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX6` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720005F` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX7` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200060` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX8` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200061` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX9` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200062` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX10` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200063` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX11` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200064` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX12` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200065` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX13` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200066` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX14` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200067` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX15` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200068` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX16` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200069` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX17` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720006A` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX18` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720006B` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX19` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720006C` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX20` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720006D` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX21` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720006E` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX22` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720006F` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX23` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200070` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX24` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200071` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX25` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200072` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX26` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200073` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX27` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200074` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX28` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200075` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX29` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200076` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX30` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200077` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX31` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200078` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX32` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200079` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX33` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720007A` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX34` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720007B` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX35` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720007C` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX36` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720007D` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX37` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720007E` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX38` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720007F` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX39` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200080` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX40` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27200081` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX41` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720101C` | `IDC_BUTTON_DSMUSIC_STEP1_ALL` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720101D` | `IDC_BUTTON_DSMUSIC_STEP1_EASY` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720101E` | `IDC_BUTTON_DSMUSIC_STEP1_INTERMEDIATE` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720101F` | `IDC_BUTTON_DSMUSIC_STEP1_HIGH` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27201020` | `IDC_BUTTON_DSMUSIC_STEP1_HIGHEST` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27201038` | `IDC_BUTTON_DSMUSIC_CHECKALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044ac50 (0x0044ac50) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27201049` | `IDC_BUTTON_DSMUSIC_SEARCH_TITLE` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720104A` | `IDC_BUTTON_DSMUSIC_SEARCH_ARTIST` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720104F` | `IDC_BUTTON_DSMUSIC_RANDOM1_EASY` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27201050` | `IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27201051` | `IDC_BUTTON_DSMUSIC_RANDOM1_HIGH` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x27201052` | `IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720B021` | `IDC_BUTTON_DSMUSIC_STEP2_ALL` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B022` | `IDC_BUTTON_DSMUSIC_STEP2_GOLD` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B023` | `IDC_BUTTON_DSMUSIC_STEP2_BLACK` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B024` | `IDC_BUTTON_DSMUSIC_STEP2_BLUE` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B025` | `IDC_BUTTON_DSMUSIC_STEP2_RED` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B026` | `IDC_BUTTON_DSMUSIC_STEP2_SILVER` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B027` | `IDC_BUTTON_DSMUSIC_STEP3_ALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B028` | `IDC_BUTTON_DSMUSIC_STEP3_BALLAD` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B029` | `IDC_BUTTON_DSMUSIC_STEP3_ROCK` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B02A` | `IDC_BUTTON_DSMUSIC_STEP3_DANCE` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B02B` | `IDC_BUTTON_DSMUSIC_STEP3_HIPHOP_SOUL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B02C` | `IDC_BUTTON_DSMUSIC_STEP3_JAZZ_FUNK` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B02D` | `IDC_BUTTON_DSMUSIC_STEP3_CLASSIC` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B02E` | `IDC_BUTTON_DSMUSIC_STEP3_ETC` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x2720B082` | `IDC_BUTTON_DSMUSIC_SERACH_NEW` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720B083` | `IDC_BUTTON_DSMUSIC_SERACH_SPECIAL1` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2730004B` | `IDC_EDIT_DSMUSIC_SEARCH` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+
+## Room — 53 interactive ids (LIVE 14 · SEAM 15 · NONE 24)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x13000000` | `IDC_STATE_ROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1301201B` | `IDC_BUTTON_SROOM_EXBUTTON1` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · HANDLED |
+| `0x1301201C` | `IDC_BUTTON_SROOM_EXBUTTON2` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · HANDLED |
+| `0x1301201D` | `IDC_BUTTON_SROOM_EXBUTTON3` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
+| `0x1301201E` | `IDC_BUTTON_SROOM_EXBUTTON5` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
+| `0x1301201F` | `IDC_BUTTON_SROOM_EXBUTTON4` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
+| `0x13012020` | `IDC_BUTTON_SROOM_EXBUTTON6` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
+| `0x13021016` | `IDC_SCROLL_SROOM_CHAT` | FUN_00490690 (0x090690) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x13200002` | `IDC_BUTTON_SROOM_BACK` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_room_back_returns_to_channel` | OPEN · HANDLED |
+| `0x13200006` | `IDC_BUTTON_SROOM_QUICKJOIN` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_004944c0 (0x004944c0) | **LIVE** | T3 `live_room_quickjoin_click_posts_3002_from_boot`, T0 `room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none` | VERIFIED · HANDLED |
+| `0x13200007` | `IDC_BUTTON_SROOM_CREATE` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **NONE** | T3 `live_staged_create_sheet_commits_a_title`, T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | OPEN · HANDLED |
+| `0x13200008` | `IDC_BUTTON_SROOM_ITEMSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_itemshop_click_mounts_the_shop_side_from_boot`, T0 `staged_room_chrome_buttons_reach_their_side_views` | VERIFIED · HANDLED |
+| `0x13200009` | `IDC_BUTTON_SROOM_MYROOM` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_myroom_click_mounts_the_myroom_side_from_boot`, T0 `staged_room_chrome_buttons_reach_their_side_views` | VERIFIED · HANDLED |
+| `0x1320000A` | `IDC_BUTTON_SROOM_COUPON` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
+| `0x1320000B` | `IDC_BUTTON_SROOM_OPTION` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00431e80 (0x00431e80) | **LIVE** | T3 `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane`, T3 `live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane` | VERIFIED · HANDLED |
+| `0x1320000C` | `IDC_BUTTON_SROOM_LEFT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+| `0x1320000D` | `IDC_BUTTON_SROOM_RIGHT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+| `0x13200017` | `IDC_BUTTON_SROOM_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x13200018` | `IDC_BUTTON_SROOM_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x13200032` | `IDC_BUTTON_SROOM_FIRSTSTEP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495110 (0x00495110) | **SEAM** | T0 `only_the_pinned_firststep_dispatch_can_enter_the_tutorial`, T0 `staged_firststep_button_enters_the_tutorial_flow` | OPEN · HANDLED |
+| `0x13200037` | `IDC_BUTTON_SROOM_MUSICSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_chrome_buttons_reach_their_side_views` | OPEN · HANDLED |
+| `0x13200038` | `IDC_BUTTON_SROOM_MYCAPSULE` | none · UNKNOWN | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · DEAD |
+| `0x13200039` | `IDC_BUTTON_SROOM_EVENT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
+| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x1320003D` | `IDC_BUTTON_SROOM_CONFERENCE` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
+| `0x13200048` | `IDC_BUTTON_SROOM_MESSENGER` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495c10 (0x00495c10) | **SEAM** | T1 `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | VERIFIED · HANDLED |
+| `0x13201003` | `IDC_BUTTON_SROOM_SHOW_ALLMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
+| `0x13201004` | `IDC_BUTTON_SROOM_SHOW_NORMALMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
+| `0x13201005` | `IDC_BUTTON_SROOM_SHOW_BATTLEMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **SEAM** | T0 `room_filter_tabs_keep_only_their_family_of_rows` | OPEN · HANDLED |
+| `0x1320100E` | `IDC_BUTTON_SROOM_CHAT_ALL` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
+| `0x1320100F` | `IDC_BUTTON_SROOM_CHAT_FRIEND` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
+| `0x13201010` | `IDC_BUTTON_SROOM_CHAT_GUILD` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
+| `0x13201011` | `IDC_BUTTON_SROOM_CHAT_WHISPER` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
+| `0x1320C04B` | `IDC_BUTTON_SROOM_WATINGVIEW` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00492300 (0x00492300) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
+| `0x13300015` | `IDC_EDIT_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot`, T0 `typing_on_the_room_scene_fills_the_room_chat_draft` | VERIFIED · PORTED |
+| `0x13800014` | `IDC_LIST_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot`, T0 `room_chat_rows_paint_user_gray_and_admin_amber_ink` | VERIFIED · PORTED |
+| `0x24200002` | `IDC_BUTTON_DCROOM_CREATE` | FUN_00436360 (0x036360) (file) → VA FUN_00436ac0 (0x00436ac0) | **NONE** | T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | OPEN · HANDLED |
+| `0x24200003` | `IDC_BUTTON_DCROOM_CANCEL` | FUN_00436360 (0x036360) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x2420B004` | `IDC_BUTTON_DCROOM_NORMAL_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
+| `0x2420B005` | `IDC_BUTTON_DCROOM_LIVEBATTLE_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
+| `0x2420B006` | `IDC_BUTTON_DCROOM_3KEY_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
+| `0x2420B007` | `IDC_BUTTON_DCROOM_7KEY_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
+| `0x24300008` | `IDC_EDIT_DCROOM_TITLE` | none · UNKNOWN | **SEAM** | T0 `create_room_commit_stages_the_typed_title` | OPEN · DEAD |
+| `0x24300009` | `IDC_EDIT_DCROOM_PASSWORD` | none · UNKNOWN | **NONE** | T2 `create_room_form` | OPEN · DEAD |
+| `0x2A200004` | `IDC_BUTTON_CHANGETITLE_OK` | FUN_00459750 (0x059750) (file) → VA FUN_00517fb0 (0x00517fb0) | **NONE** | — | OPEN · PORTED |
+| `0x2A200005` | `IDC_BUTTON_CHANGETITLE_CANCEL` | FUN_00459750 (0x059750) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · PORTED |
+| `0x2A300003` | `IDC_EDIT_CHANGETITLE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x2E200005` | `IDC_BUTTON_CHANGENICKNAME_OK` | FUN_0045bd50 (0x05bd50) (file) → inline | **NONE** | — | OPEN · PORTED |
+| `0x2E200006` | `IDC_BUTTON_CHANGENICKNAME_CANCEL` | FUN_0045bd50 (0x05bd50) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · PORTED |
+| `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+
+## Waiting — 49 interactive ids (LIVE 9 · SEAM 12 · NONE 28)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x16015022` | `IDC_BUTTON_SWAIT_EXTEND1` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015023` | `IDC_BUTTON_SWAIT_EXTEND2` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015024` | `IDC_BUTTON_SWAIT_EXTEND3` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015025` | `IDC_BUTTON_SWAIT_EXTEND4` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015026` | `IDC_BUTTON_SWAIT_EXTEND5` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015027` | `IDC_BUTTON_SWAIT_EXTEND6` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015028` | `IDC_BUTTON_SWAIT_EXTEND7` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015029` | `IDC_BUTTON_SWAIT_EXTEND8` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x1602102A` | `IDC_SCROLL_SWAIT_CHAT` | FUN_004b9a10 (0x0b9a10) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x16200002` | `IDC_BUTTON_SWAIT_BACK` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_click_waiting_back_sends_the_room_leave_from_boot` | VERIFIED · HANDLED |
+| `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x1620000C` | `IDC_BUTTON_SWAIT_MAPLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x1620000D` | `IDC_BUTTON_SWAIT_MAPRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x16200047` | `IDC_BUTTON_SWAIT_CHANGE_TITLE` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
+| `0x16200048` | `IDC_BUTTON_SWAIT_EMOTION` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
+| `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x16200051` | `IDC_BUTTON_SWAIT_1SKILLRIGHT` | FUN_004bb760 (0x0bb760) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x16200052` | `IDC_BUTTON_SWAIT_2SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **NONE** | — | OPEN · HANDLED |
+| `0x16200053` | `IDC_BUTTON_SWAIT_2SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **NONE** | — | OPEN · HANDLED |
+| `0x16200054` | `IDC_BUTTON_SWAIT_3SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **NONE** | — | OPEN · HANDLED |
+| `0x16200055` | `IDC_BUTTON_SWAIT_3SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **NONE** | — | OPEN · HANDLED |
+| `0x16200064` | `IDC_BUTTON_SWAIT_SPEED_LEFT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x16200065` | `IDC_BUTTON_SWAIT_SPEED_RIGHT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1620006A` | `IDC_BUTTON_SWAIT_MESSENGER` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004c0690 (0x004c0690) | **NONE** | — | OPEN · HANDLED |
+| `0x16201004` | `IDC_BUTTON_SWAIT_TEAMA` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x16201005` | `IDC_BUTTON_SWAIT_TEAMB` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_waiting_team_press_sends_4004_then_4008_from_boot`, T0 `click_staged_team_button_queues_4004_then_4008` | VERIFIED · HANDLED |
+| `0x16201006` | `IDC_BUTTON_SWAIT_TEAMC` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x16201007` | `IDC_BUTTON_SWAIT_TEAMD` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x16201008` | `IDC_BUTTON_SWAIT_TEAME` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x16201009` | `IDC_BUTTON_SWAIT_TEAMF` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x1620100A` | `IDC_BUTTON_SWAIT_TEAMG` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x1620100B` | `IDC_BUTTON_SWAIT_TEAMH` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
+| `0x1620100E` | `IDC_BUTTON_SWAIT_CHAT_ALL` | FUN_004b8a80 (0x0b8a80) (file) → VA FUN_005f27f0 (0x005f27f0) | **LIVE** | T3 `live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot`, T0 `chat_tabs_switch_the_outgoing_send_mode_without_clearing_received_rows` | VERIFIED · HANDLED |
+| `0x1620100F` | `IDC_BUTTON_SWAIT_CHAT_FRIEND` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot` | VERIFIED · HANDLED |
+| `0x16201010` | `IDC_BUTTON_SWAIT_CHAT_GUILD` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot` | VERIFIED · HANDLED |
+| `0x16201011` | `IDC_BUTTON_SWAIT_CHAT_WHISPER` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot`, T0 `chat_tabs_switch_the_outgoing_send_mode_without_clearing_received_rows` | VERIFIED · HANDLED |
+| `0x16201020` | `IDC_BUTTON_SWAIT_TOPEFFECT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048c810 (0x0048c810) | **SEAM** | T0 `waiting_top_buttons_sit_on_their_own_block_rects` | OPEN · HANDLED |
+| `0x16201021` | `IDC_BUTTON_SWAIT_BOTTOMEFFECT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048c810 (0x0048c810) | **SEAM** | T0 `waiting_top_buttons_sit_on_their_own_block_rects` | OPEN · HANDLED |
+| `0x16202012` | `IDC_BUTTON_SWAIT_START` | FUN_004ac070 (0x0ac070) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_click_master_start_then_back_from_boot` | VERIFIED · HANDLED |
+| `0x16202013` | `IDC_BUTTON_SWAIT_READY` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_click_guest_ready_then_back_from_boot` | VERIFIED · HANDLED |
+| `0x16202056` | `IDC_BUTTON_SWAIT_MASTER_SKILLSEL` | FUN_004b2540 (0x0b2540) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x16202057` | `IDC_BUTTON_SWAIT_SKILLSEL` | FUN_004b2540 (0x0b2540) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x16300014` | `IDC_EDIT_SWAIT_CHAT` | none · UNKNOWN | **SEAM** | T0 `confirm_sends_the_draft_and_stays_waiting` | OPEN · PORTED |
+| `0x1680002B` | `IDC_LIST_SWAIT_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_waiting_chat_team_and_master_emblem_stage_on_both_sides` | VERIFIED · PORTED |
+
+## Playing — 1 interactive ids (LIVE 0 · SEAM 0 · NONE 1)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x2D200002` | `IDC_BUTTON_SKILLINFO_OK` | FUN_0045b280 (0x05b280) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+
+## Result — 3 interactive ids (LIVE 1 · SEAM 1 · NONE 1)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x17000000` | `IDC_STATE_RESULT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
+| `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
+
+## MyRoom — 46 interactive ids (LIVE 6 · SEAM 26 · NONE 14)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x15000000` | `IDC_STATE_MYROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1501C04A` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX1` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · HANDLED |
+| `0x1501C04B` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX2` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
+| `0x1501C04C` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX3` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
+| `0x1501C04D` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX4` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
+| `0x1501C04E` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX5` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
+| `0x1502102C` | `IDC_SCROLL_SMYROOM_MYBAG` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x15200002` | `IDC_BUTTON_SMYROOM_BACK` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED · cited-guard-absent |
+| `0x15200003` | `IDC_BUTTON_SMYROOM_GOSHOP` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c50 (0x00478c50) | **NONE** | — | PARITY · HANDLED · cited-guard-absent |
+| `0x15200004` | `IDC_BUTTON_SMYROOM_ITEMSELL` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0045b040 (0x0045b040) | **NONE** | — | OPEN · HANDLED |
+| `0x15200005` | `IDC_BUTTON_SMYROOM_INSTRUMENT` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x15200006` | `IDC_BUTTON_SMYROOM_HAIR` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x15200007` | `IDC_BUTTON_SMYROOM_ARTICLE` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x15200008` | `IDC_BUTTON_SMYROOM_GLOVES` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x15200009` | `IDC_BUTTON_SMYROOM_NECKLACE` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520000A` | `IDC_BUTTON_SMYROOM_JACKET` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520000B` | `IDC_BUTTON_SMYROOM_PANTS` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520000C` | `IDC_BUTTON_SMYROOM_GLASSES` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520000D` | `IDC_BUTTON_SMYROOM_EARRING` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520000E` | `IDC_BUTTON_SMYROOM_CLOTHINGART` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520000F` | `IDC_BUTTON_SMYROOM_SHOES` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
+| `0x1520002F` | `IDC_BUTTON_SMYROOM_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x15200030` | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x15200048` | `IDC_BUTTON_SMYROOM_GIFT_LEFT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
+| `0x15200049` | `IDC_BUTTON_SMYROOM_GIFT_RIGHT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
+| `0x15200058` | `IDC_BUTTON_SMYROOM_WEBABATAR` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a7010 (0x004a7010) | **SEAM** | T0 `myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim` | VERIFIED · HANDLED |
+| `0x1520006B` | `IDC_BUTTON_SMYROOM_CONFERENCE` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x1520006C` | `IDC_BUTTON_SMYROOM_BAGSORT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a4df0 (0x004a4df0) | **NONE** | — | OPEN · HANDLED |
+| `0x1520006D` | `IDC_BUTTON_SMYROOM_MESSENGER` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a9990 (0x004a9990) | **NONE** | — | OPEN · HANDLED |
+| `0x15203034` | `IDC_BUTTON_SMYROOM_INVENTORY` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `live_click_on_the_baked_status_badge_opens_the_status_plate_from_boot`, T1 `status_badge_press_toggles_the_status_plate_and_inventory_body` | VERIFIED · HANDLED |
+| `0x1A019047` | `IDC_BUTTON_MY_EX1` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A019048` | `IDC_BUTTON_MY_EX2` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A019049` | `IDC_BUTTON_MY_EX3` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A01904A` | `IDC_BUTTON_MY_EX4` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A01904B` | `IDC_BUTTON_MY_EX5` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A01904C` | `IDC_BUTTON_MY_EX6` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A01904D` | `IDC_BUTTON_MY_EX7` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A01904E` | `IDC_BUTTON_MY_EX8` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A01904F` | `IDC_BUTTON_MY_EX9` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A019050` | `IDC_BUTTON_MY_EX10` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A019051` | `IDC_BUTTON_MY_EX11` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x1A019052` | `IDC_BUTTON_MY_EX12` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
+| `0x2C200002` | `IDC_BUTTON_GIFT_OK` | FUN_0045a430 (0x05a430) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x2C200003` | `IDC_BUTTON_GIFT_GOGIFTBOX` | FUN_0045a430 (0x05a430) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
+| `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
+
+## Music Shop — 48 interactive ids (LIVE 2 · SEAM 19 · NONE 27)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x1A000000` | `IDC_STATE_MSHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1A01802D` | `IDC_BUTTON_MS_EX_1` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · HANDLED |
+| `0x1A01802E` | `IDC_BUTTON_MS_EX_2` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
+| `0x1A01802F` | `IDC_BUTTON_MS_EX_3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
+| `0x1A018030` | `IDC_BUTTON_MS_EX_4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
+| `0x1A018031` | `IDC_BUTTON_MS_EX_5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
+| `0x1A01B060` | `IDC_BUTTON_MSHOP_CART_EX1` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1A01B061` | `IDC_BUTTON_MSHOP_CART_EX2` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1A01B062` | `IDC_BUTTON_MSHOP_CART_EX3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1A01B063` | `IDC_BUTTON_MSHOP_CART_EX4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1A01B064` | `IDC_BUTTON_MSHOP_CART_EX5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1A200003` | `IDC_BUTTON_MSHOP_OPENVIEW` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200008` | `IDC_BUTTON_MSHOP_EXIT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `music_shop_hand_session_sorts_pages_and_stages_the_cart` | OPEN · HANDLED |
+| `0x1A200009` | `IDC_BUTTON_MSHOP_CASHFILLUP` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20000A` | `IDC_BUTTON_MSHOP_MSALL_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet`, T0 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | VERIFIED · HANDLED |
+| `0x1A20000B` | `IDC_BUTTON_MSHOP_MSALL_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | VERIFIED · HANDLED |
+| `0x1A20000C` | `IDC_BUTTON_MSHOP_MYALL_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cfe10 (0x004cfe10) | **SEAM** | T0 `music_shop_myall_left_wraps_and_right_clamps_across_owned_pages` | VERIFIED · HANDLED |
+| `0x1A20000D` | `IDC_BUTTON_MSHOP_MYALL_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cfe10 (0x004cfe10) | **SEAM** | T0 `music_shop_myall_left_wraps_and_right_clamps_across_owned_pages` | VERIFIED · HANDLED |
+| `0x1A20000E` | `IDC_BUTTON_MSHOP_DOWN_START` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004f7a10 (0x004f7a10) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20000F` | `IDC_BUTTON_MSHOP_DOWN_CANCEL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004f7a10 (0x004f7a10) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200016` | `IDC_BUTTON_MSHOP_MY_TITLE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_my_title_sort_toggles_direction_on_the_second_press` | VERIFIED · HANDLED |
+| `0x1A200017` | `IDC_BUTTON_MSHOP_MY_PLAYTIME` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_owned_header_flips_the_new_keys_direction_word` | VERIFIED · HANDLED |
+| `0x1A200018` | `IDC_BUTTON_MSHOP_MY_DOWNSTATUS` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_owned_header_flips_the_new_keys_direction_word` | VERIFIED · HANDLED |
+| `0x1A20005D` | `IDC_BUTTON_MSHOP_BUYITEM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet`, T0 `music_shop_row_pick_stages_the_cart_and_cart_buy_sends_one_empty_5015` | VERIFIED · HANDLED |
+| `0x1A20005E` | `IDC_BUTTON_MSHOP_MYCART_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cf960 (0x004cf960) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20005F` | `IDC_BUTTON_MSHOP_MYCART_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0053bbb0 (0x0053bbb0) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200073` | `IDC_BUTTON_MSHOP_GIFTITEM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20007A` | `IDC_BUTTON_MSHOP_MUSICDELETE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004fbd10 (0x004fbd10) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20007C` | `IDC_BUTTON_MSHOP_SEARCH` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20007D` | `IDC_BUTTON_MSHOP_TOP100` | none · UNKNOWN | **SEAM** | T0 `music_shop_top100_arm_stages_eight_rects_and_answer_each_press` | OPEN · PORTED |
+| `0x1A20007E` | `IDC_BUTTON_MSHOP_MS_3KEY` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
+| `0x1A20007F` | `IDC_BUTTON_MSHOP_MS_7KEY` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · PORTED |
+| `0x1A200080` | `IDC_BUTTON_MSHOP_MS_TITLE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
+| `0x1A200081` | `IDC_BUTTON_MSHOP_MS_DIFF` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
+| `0x1A200082` | `IDC_BUTTON_MSHOP_MS_BPM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
+| `0x1A200083` | `IDC_BUTTON_MSHOP_MS_PRICE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
+| `0x1A200084` | `IDC_BUTTON_MSHOP_SELECTALL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cd310 (0x004cd310) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200087` | `IDC_BUTTON_MSHOP_CONFERENCE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200088` | `IDC_BUTTON_MSHOP_MESSENGER` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d6890 (0x004d6890) | **NONE** | — | OPEN · HANDLED |
+| `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1A201011` | `IDC_BUTTON_MSHOP_MS_GOLD` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
+| `0x1A201012` | `IDC_BUTTON_MSHOP_MS_BLACK` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
+| `0x1A201013` | `IDC_BUTTON_MSHOP_MS_BLUE` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
+| `0x1A201014` | `IDC_BUTTON_MSHOP_MS_RED` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
+| `0x1A201015` | `IDC_BUTTON_MSHOP_MS_SILVER` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
+| `0x1A30007B` | `IDC_EDIT_MSHOP_SEARCH` | none · UNKNOWN | **NONE** | — | OPEN · PORTED |
+| `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+
+## Item Shop — 87 interactive ids (LIVE 38 · SEAM 12 · NONE 37)
+
+| id | control | exe arm | class | guard | basis |
+|---|---|---|---|---|---|
+| `0x14000000` | `IDC_STATE_SHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1401B076` | `IDC_BUTTON_SSHOP_CART_EX1` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1401B077` | `IDC_BUTTON_SSHOP_CART_EX2` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1401B079` | `IDC_BUTTON_SSHOP_CART_EX4` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1401B07A` | `IDC_BUTTON_SSHOP_CART_EX5` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x14023048` | `IDC_SCROLL_SSHOP_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
+| `0x14200002` | `IDC_BUTTON_SSHOP_BACK` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `item_shop_back_sends_the_empty_5007_exit` | OPEN · HANDLED |
+| `0x14200003` | `IDC_BUTTON_SSHOP_GOMYROOM` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_shop_go_myroom_enters_myroom_without_an_exit_send`, T0 `item_shop_go_myroom_enters_myroom_without_an_exit_send` | VERIFIED · HANDLED |
+| `0x14200004` | `IDC_BUTTON_SSHOP_CHARGEMONEY` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x14200005` | `IDC_BUTTON_SSHOP_ITEMVACATE` | FUN_00499760 (0x099760) (file) → VA FUN_0045b040 (0x0045b040) | **NONE** | — | OPEN · HANDLED |
+| `0x14200008` | `IDC_BUTTON_SSHOP_PLANET_UP` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **NONE** | — | OPEN · HANDLED |
+| `0x14200009` | `IDC_BUTTON_SSHOP_PLANET_DOWN` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **NONE** | — | OPEN · HANDLED |
+| `0x14200018` | `IDC_BUTTON_SSHOP_ITEMBUY1` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `a_repeated_row_pick_appends_a_fresh_cart_record`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x14200019` | `IDC_BUTTON_SSHOP_ITEMBUY2` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x1420001A` | `IDC_BUTTON_SSHOP_ITEMBUY3` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420001B` | `IDC_BUTTON_SSHOP_ITEMBUY4` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420001C` | `IDC_BUTTON_SSHOP_ITEMBUY5` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420001D` | `IDC_BUTTON_SSHOP_ITEMBUY6` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420001E` | `IDC_BUTTON_SSHOP_ITEMBUY7` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420001F` | `IDC_BUTTON_SSHOP_ITEMBUY8` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14200020` | `IDC_BUTTON_SSHOP_ITEMGIFT1` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200021` | `IDC_BUTTON_SSHOP_ITEMGIFT2` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200022` | `IDC_BUTTON_SSHOP_ITEMGIFT3` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200023` | `IDC_BUTTON_SSHOP_ITEMGIFT4` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200024` | `IDC_BUTTON_SSHOP_ITEMGIFT5` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200025` | `IDC_BUTTON_SSHOP_ITEMGIFT6` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200026` | `IDC_BUTTON_SSHOP_ITEMGIFT7` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200027` | `IDC_BUTTON_SSHOP_ITEMGIFT8` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
+| `0x14200048` | `IDC_BUTTON_SSHOP_SITEMLEFT` | none · UNKNOWN | **SEAM** | T0 `shop_pager_turns_eight_row_pages` | VERIFIED · PORTED |
+| `0x14200049` | `IDC_BUTTON_SSHOP_SITEMRIGHT` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · PORTED |
+| `0x1420004A` | `IDC_BUTTON_SSHOP_SITEMBAR` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot` | VERIFIED · DEAD |
+| `0x1420004B` | `IDC_BUTTON_SSHOP_SITEMRANGE` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot` | VERIFIED · DEAD |
+| `0x1420004C` | `IDC_BUTTON_SSHOP_BAGLEFT` | FUN_00499760 (0x099760) (file) → VA FUN_0049fa80 (0x0049fa80) | **SEAM** | T0 `shop_bag_pager_turns_over_staged_owned_inventory` | OPEN · HANDLED |
+| `0x1420004E` | `IDC_BUTTON_SSHOP_SMYBAGRIGHT` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
+| `0x1420004F` | `IDC_BUTTON_SSHOP_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
+| `0x14200050` | `IDC_BUTTON_SSHOP_SMYBAGRANGE` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
+| `0x14200064` | `IDC_BUTTON_SSHOP_ITEMPRE1` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x14200065` | `IDC_BUTTON_SSHOP_ITEMPRE2` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14200066` | `IDC_BUTTON_SSHOP_ITEMPRE3` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14200067` | `IDC_BUTTON_SSHOP_ITEMPRE4` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14200068` | `IDC_BUTTON_SSHOP_ITEMPRE5` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14200069` | `IDC_BUTTON_SSHOP_ITEMPRE6` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420006A` | `IDC_BUTTON_SSHOP_ITEMPRE7` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420006B` | `IDC_BUTTON_SSHOP_ITEMPRE8` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420006C` | `IDC_BUTTON_SSHOP_ITEMBACK` | FUN_00499760 (0x099760) (file) → VA FUN_00540500 (0x00540500) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x14200070` | `IDC_BUTTON_SSHOP_BUYITEM` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_boot_cart_row_buy_paints_the_native_message_sheet`, T3 `live_cart_buy_plate_follows_the_face_flag_and_an_empty_click_is_silent` | VERIFIED · HANDLED |
+| `0x14200071` | `IDC_BUTTON_SSHOP_GIFTITEM` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x14200072` | `IDC_BUTTON_SSHOP_MYCART_LEFT` | FUN_00499760 (0x099760) (file) → VA FUN_004a1580 (0x004a1580) | **NONE** | — | OPEN · HANDLED |
+| `0x14200073` | `IDC_BUTTON_SSHOP_MYCART_RIGHT` | FUN_00499760 (0x099760) (file) → VA FUN_0053bbb0 (0x0053bbb0) | **NONE** | — | OPEN · HANDLED |
+| `0x14200099` | `IDC_BUTTON_SSHOP_EXTMENU_ON` | FUN_00499760 (0x099760) (file) → VA FUN_00411e60 (0x00411e60) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x142000B6` | `IDC_BUTTON_SSHOP_CONFERENCE` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x142000B7` | `IDC_BUTTON_SSHOP_BAGSORT` | FUN_00499760 (0x099760) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x142000B8` | `IDC_BUTTON_SSHOP_MESSENGER` | FUN_00499760 (0x099760) (file) → VA FUN_004a3060 (0x004a3060) | **NONE** | — | OPEN · HANDLED |
+| `0x1420100A` | `IDC_BUTTON_SSHOP_SET` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x1420100B` | `IDC_BUTTON_SSHOP_FASHION` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420100C` | `IDC_BUTTON_SSHOP_ACCESSORY` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420100D` | `IDC_BUTTON_SSHOP_BEAUTY` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420100E` | `IDC_BUTTON_SSHOP_INSTRUMENT` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420109B` | `IDC_BUTTON_SSHOP_EXTMENU_ALL` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x1420109C` | `IDC_BUTTON_SSHOP_EXTMENU_NORMAL` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420109D` | `IDC_BUTTON_SSHOP_EXTMENU_AQUA` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420109E` | `IDC_BUTTON_SSHOP_EXTMENU_ELETEN` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420109F` | `IDC_BUTTON_SSHOP_EXTMENU_GRAFFITI` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A0` | `IDC_BUTTON_SSHOP_EXTMENU_BIKINI` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A1` | `IDC_BUTTON_SSHOP_EXTMENU_CRUSH` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A2` | `IDC_BUTTON_SSHOP_EXTMENU_WONDERLAND` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A3` | `IDC_BUTTON_SSHOP_EXTMENU_MEGANUT` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A4` | `IDC_BUTTON_SSHOP_EXTMENU_CRYSTAL` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A5` | `IDC_BUTTON_SSHOP_EXTMENU_DRACONIC` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x142010A6` | `IDC_BUTTON_SSHOP_EXTMENU_EVENT` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14202006` | `IDC_BUTTON_SSHOP_GIRL` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+| `0x14202007` | `IDC_BUTTON_SSHOP_BOY` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+| `0x14208012` | `IDC_BUTTON_SSHOP_SUBMENU1` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14208013` | `IDC_BUTTON_SSHOP_SUBMENU2` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14208014` | `IDC_BUTTON_SSHOP_SUBMENU3` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14208015` | `IDC_BUTTON_SSHOP_SUBMENU4` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14208016` | `IDC_BUTTON_SSHOP_SUBMENU5` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x14208017` | `IDC_BUTTON_SSHOP_SUBMENU6` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+
+## Counts by scene
+
+| scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
+|---|---:|---:|---:|---:|
+| Planet | 11 | 5 | 5 | 1 |
+| Channel | 35 | 3 | 12 | 20 |
+| Music Select | 105 | 0 | 103 | 2 |
+| Room | 53 | 14 | 15 | 24 |
+| Waiting | 49 | 9 | 12 | 28 |
+| Playing | 1 | 0 | 0 | 1 |
+| Result | 3 | 1 | 1 | 1 |
+| MyRoom | 46 | 6 | 26 | 14 |
+| Music Shop | 48 | 2 | 19 | 27 |
+| Item Shop | 87 | 38 | 12 | 37 |
+| **total** | **438** | **78** | **205** | **155** |
+
+## Guard existence check
+
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 84 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+
+| guard | first source match |
+|---|---|
+| `a_repeated_row_pick_appends_a_fresh_cart_record` | `crates/o2jam-shell/src/screens/game/mod.rs:32024:    fn a_repeated_row_pick_appends_a_fresh_cart_record() {` |
+| `change_title_and_emotion_presses_record_pinned_dialog_messages` | `crates/o2jam-shell/src/screens/game/mod.rs:18741:    fn change_title_and_emotion_presses_record_pinned_dialog_messages() {` |
+| `channel_back_closes_to_the_planet_board` | `crates/o2jam-shell/src/screens/game/mod.rs:18893:    fn channel_back_closes_to_the_planet_board() {` |
+| `channel_click_maps_through_viewport` | `crates/o2jam-shell/src/screens/game/mod.rs:26866:    fn channel_click_maps_through_viewport() {` |
+| `channel_hosted_dialog_receives_dispatch_before_the_global_listener` | `crates/o2jam-shell/src/screens/game/channel.rs:467:    fn channel_hosted_dialog_receives_dispatch_before_the_global_listener() {` |
+| `chat_tabs_switch_the_outgoing_send_mode_without_clearing_received_rows` | `crates/o2jam-shell/src/screens/game/mod.rs:18374:    fn chat_tabs_switch_the_outgoing_send_mode_without_clearing_received_rows() {` |
+| `click_staged_room_back_returns_to_channel` | `crates/o2jam-shell/src/screens/game/mod.rs:16449:    fn click_staged_room_back_returns_to_channel() {` |
+| `click_staged_select_row_commits_song_and_queues_4000` | `crates/o2jam-shell/src/screens/game/mod.rs:29562:    fn click_staged_select_row_commits_song_and_queues_4000() {` |
+| `click_staged_team_button_queues_4004_then_4008` | `crates/o2jam-shell/src/screens/game/mod.rs:28955:    fn click_staged_team_button_queues_4004_then_4008() {` |
+| `confirm_sends_the_draft_and_stays_waiting` | `crates/recomp2jam/src/session.rs:6453:    fn confirm_sends_the_draft_and_stays_waiting() {` |
+| `create_room_commit_stages_the_typed_title` | `crates/o2jam-shell/src/screens/game/mod.rs:29790:    fn create_room_commit_stages_the_typed_title() {` |
+| `create_room_form` | `crates/o2jam-shell/src/screens/game/mod.rs:4278:    pub fn create_room_form(&self) -> &CreateRoomForm {` |
+| `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | `crates/o2jam-shell/src/screens/game/mod.rs:30047:    fn create_room_toggle_click_paints_the_selected_face_under_the_cursor() {` |
+| `face_click_enters_the_highlighted_channel` | `crates/o2jam-shell/src/screens/game/mod.rs:14576:    fn face_click_enters_the_highlighted_channel() {` |
+| `gift_list_5018_zero_flag_rows_stage_the_present_box` | `crates/recomp2jam/src/session/payment_tests.rs:364:fn gift_list_5018_zero_flag_rows_stage_the_present_box() {` |
+| `item_shop_back_sends_the_empty_5007_exit` | `crates/recomp2jam/src/session.rs:7059:    fn item_shop_back_sends_the_empty_5007_exit() {` |
+| `item_shop_go_myroom_enters_myroom_without_an_exit_send` | `crates/o2jam-shell/src/screens/game/mod.rs:33306:    fn item_shop_go_myroom_enters_myroom_without_an_exit_send() {` |
+| `live_boot_cart_row_buy_paints_the_native_message_sheet` | `crates/recomp2jam/src/live_boot_gate.rs:1120:    fn live_boot_cart_row_buy_paints_the_native_message_sheet() {` |
+| `live_cart_buy_plate_follows_the_face_flag_and_an_empty_click_is_silent` | `crates/recomp2jam/src/live_input_legs.rs:4138:    fn live_cart_buy_plate_follows_the_face_flag_and_an_empty_click_is_silent() {` |
+| `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot` | `crates/recomp2jam/src/live_planet_channel_legs.rs:174:    fn live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot() {` |
+| `live_click_guest_ready_then_back_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:754:    fn live_click_guest_ready_then_back_from_boot() {` |
+| `live_click_master_start_then_back_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:765:    fn live_click_master_start_then_back_from_boot() {` |
+| `live_click_on_the_baked_status_badge_opens_the_status_plate_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:2414:    fn live_click_on_the_baked_status_badge_opens_the_status_plate_from_boot() {` |
+| `live_click_result_back_sends_4021_and_installs_waiting_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:311:    fn live_click_result_back_sends_4021_and_installs_waiting_from_boot() {` |
+| `live_click_waiting_back_sends_the_room_leave_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:543:    fn live_click_waiting_back_sends_the_room_leave_from_boot() {` |
+| `live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet` | `crates/recomp2jam/src/live_input_legs.rs:4451:    fn live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet() {` |
+| `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane` | `crates/recomp2jam/src/live_input_legs.rs:1892:    fn live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane() {` |
+| `live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane` | `crates/recomp2jam/src/live_input_legs.rs:1869:    fn live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane() {` |
+| `live_planet_emblem_clicks_from_boot_open_the_channel_dialog` | `crates/recomp2jam/src/live_planet_channel_legs.rs:81:    fn live_planet_emblem_clicks_from_boot_open_the_channel_dialog() {` |
+| `live_planet_options_and_exit_clicks_open_their_dialogs_from_boot` | `crates/recomp2jam/src/live_planet_channel_legs.rs:120:    fn live_planet_options_and_exit_clicks_open_their_dialogs_from_boot() {` |
+| `live_repeated_row_picks_append_cart_rows_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:4769:    fn live_repeated_row_picks_append_cart_rows_from_boot() {` |
+| `live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot` | `crates/recomp2jam/src/live_room_chat_legs.rs:227:    fn live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot() {` |
+| `live_room_itemshop_click_mounts_the_shop_side_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:3822:    fn live_room_itemshop_click_mounts_the_shop_side_from_boot() {` |
+| `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:401:    fn live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot() {` |
+| `live_room_myroom_click_mounts_the_myroom_side_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:3878:    fn live_room_myroom_click_mounts_the_myroom_side_from_boot() {` |
+| `live_room_quickjoin_click_posts_3002_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:1230:    fn live_room_quickjoin_click_posts_3002_from_boot() {` |
+| `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not` | `crates/recomp2jam/src/live_room_chat_legs.rs:283:    fn live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not() {` |
+| `live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot` | `crates/recomp2jam/src/live_room_chat_legs.rs:174:    fn live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot() {` |
+| `live_room_wa_tabs_toggle_the_selection_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:1358:    fn live_room_wa_tabs_toggle_the_selection_from_boot() {` |
+| `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board` | `crates/recomp2jam/src/live_room_wire_legs.rs:237:fn live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board() {` |
+| `live_room_wire_2009_user_count_repaints_the_row_from_boot` | `crates/recomp2jam/src/live_room_wire_legs.rs:109:fn live_room_wire_2009_user_count_repaints_the_row_from_boot() {` |
+| `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | `crates/recomp2jam/src/live_room_wire_legs.rs:187:fn live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot() {` |
+| `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:1706:    fn live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot() {` |
+| `live_shop_go_myroom_enters_myroom_without_an_exit_send` | `crates/recomp2jam/src/live_input_legs.rs:1812:    fn live_shop_go_myroom_enters_myroom_without_an_exit_send() {` |
+| `live_staged_create_sheet_commits_a_title` | `crates/recomp2jam/src/live_art.rs:1162:    fn live_staged_create_sheet_commits_a_title() {` |
+| `live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:2911:    fn live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot() {` |
+| `live_waiting_chat_team_and_master_emblem_stage_on_both_sides` | `crates/recomp2jam/src/live_waiting_seat_legs.rs:497:fn live_waiting_chat_team_and_master_emblem_stage_on_both_sides() {` |
+| `live_waiting_team_press_sends_4004_then_4008_from_boot` | `crates/recomp2jam/src/live_waiting_seat_legs.rs:567:fn live_waiting_team_press_sends_4004_then_4008_from_boot() {` |
+| `music_shop_hand_session_sorts_pages_and_stages_the_cart` | `crates/o2jam-shell/src/screens/game/mod.rs:36666:    fn music_shop_hand_session_sorts_pages_and_stages_the_cart() {` |
+| `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | `crates/o2jam-shell/src/screens/game/mod.rs:35263:    fn music_shop_msall_left_wraps_and_right_clamps_without_a_wire() {` |
+| `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | `crates/o2jam-shell/src/screens/game/mod.rs:34624:    fn music_shop_my_title_sort_orders_owned_rows_and_clears_marks() {` |
+| `music_shop_my_title_sort_toggles_direction_on_the_second_press` | `crates/o2jam-shell/src/screens/game/mod.rs:34648:    fn music_shop_my_title_sort_toggles_direction_on_the_second_press() {` |
+| `music_shop_myall_left_wraps_and_right_clamps_across_owned_pages` | `crates/o2jam-shell/src/screens/game/mod.rs:34729:    fn music_shop_myall_left_wraps_and_right_clamps_across_owned_pages() {` |
+| `music_shop_owned_header_flips_the_new_keys_direction_word` | `crates/o2jam-shell/src/screens/game/mod.rs:34665:    fn music_shop_owned_header_flips_the_new_keys_direction_word() {` |
+| `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | `crates/o2jam-shell/src/screens/game/mod.rs:35179:    fn music_shop_row_pick_feedback_stages_cart_without_a_buy_wire() {` |
+| `music_shop_row_pick_stages_the_cart_and_cart_buy_sends_one_empty_5015` | `crates/o2jam-shell/src/screens/game/mod.rs:35238:    fn music_shop_row_pick_stages_the_cart_and_cart_buy_sends_one_empty_5015() {` |
+| `music_shop_sort_and_pager_answer_their_staged_buttons` | `crates/o2jam-shell/src/screens/side.rs:9200:    fn music_shop_sort_and_pager_answer_their_staged_buttons() {` |
+| `music_shop_top100_arm_stages_eight_rects_and_answer_each_press` | `crates/o2jam-shell/src/screens/side.rs:9241:    fn music_shop_top100_arm_stages_eight_rects_and_answer_each_press() {` |
+| `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | `crates/recomp2jam/src/live_input_legs.rs:2521:    fn my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot() {` |
+| `myroom_hand_session_walks_slots_bag_and_gifts` | `crates/o2jam-shell/src/screens/game/mod.rs:24578:    fn myroom_hand_session_walks_slots_bag_and_gifts() {` |
+| `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | `crates/o2jam-shell/src/screens/game/mod.rs:23280:    fn myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal() {` |
+| `myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim` | `crates/o2jam-shell/src/screens/game/mod.rs:24002:    fn myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim() {` |
+| `only_the_pinned_firststep_dispatch_can_enter_the_tutorial` | `crates/o2jam-shell/src/screens/game/mod.rs:41857:    fn only_the_pinned_firststep_dispatch_can_enter_the_tutorial() {` |
+| `planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults` | `crates/o2jam-shell/src/screens/game/planet.rs:181:    fn planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults() {` |
+| `planet_dialog_receives_board_messages_before_the_global_listener` | `crates/o2jam-shell/src/screens/game/planet.rs:260:    fn planet_dialog_receives_board_messages_before_the_global_listener() {` |
+| `planet_promo_cells_answer_clicks_at_their_staged_rects` | `crates/o2jam-shell/src/screens/side.rs:8214:    fn planet_promo_cells_answer_clicks_at_their_staged_rects() {` |
+| `planet_side_and_tutorial_clicks_land_nowhere` | `crates/o2jam-shell/src/screens/game/mod.rs:37238:    fn planet_side_and_tutorial_clicks_land_nowhere() {` |
+| `promo_stop_click_swaps_the_playstop_face_both_ways` | `crates/o2jam-shell/src/screens/game/mod.rs:26018:    fn promo_stop_click_swaps_the_playstop_face_both_ways() {` |
+| `room_chat_rows_paint_user_gray_and_admin_amber_ink` | `crates/o2jam-shell/src/screens/game/mod.rs:42741:    fn room_chat_rows_paint_user_gray_and_admin_amber_ink() {` |
+| `room_filter_tabs_keep_only_their_family_of_rows` | `crates/o2jam-shell/src/screens/game/mod.rs:40945:    fn room_filter_tabs_keep_only_their_family_of_rows() {` |
+| `room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none` | `crates/o2jam-shell/src/screens/game/mod.rs:41922:    fn room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none() {` |
+| `select_row_hit_maps_the_search_table_bands` | `crates/o2jam-shell/src/screens/side.rs:10141:    fn select_row_hit_maps_the_search_table_bands() {` |
+| `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | `crates/recomp2jam/src/session.rs:13105:    fn settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022() {` |
+| `shop_bag_pager_turns_over_staged_owned_inventory` | `crates/o2jam-shell/src/screens/game/mod.rs:32393:    fn shop_bag_pager_turns_over_staged_owned_inventory() {` |
+| `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | `crates/o2jam-shell/src/screens/game/mod.rs:32515:    fn shop_browse_chrome_presses_change_scroll_tabs_and_grid() {` |
+| `shop_pager_turns_eight_row_pages` | `crates/o2jam-shell/src/screens/game/mod.rs:32340:    fn shop_pager_turns_eight_row_pages() {` |
+| `staged_firststep_button_enters_the_tutorial_flow` | `crates/o2jam-shell/src/screens/game/mod.rs:40867:    fn staged_firststep_button_enters_the_tutorial_flow() {` |
+| `staged_retry_click_returns_to_waiting` | `crates/o2jam-shell/src/screens/game/mod.rs:37935:    fn staged_retry_click_returns_to_waiting() {` |
+| `staged_room_chrome_buttons_reach_their_side_views` | `crates/o2jam-shell/src/screens/game/mod.rs:40817:    fn staged_room_chrome_buttons_reach_their_side_views() {` |
+| `staged_room_control_without_a_target_records_a_labelled_noop` | `crates/o2jam-shell/src/screens/game/mod.rs:41884:    fn staged_room_control_without_a_target_records_a_labelled_noop() {` |
+| `status_badge_press_toggles_the_status_plate_and_inventory_body` | `crates/o2jam-shell/src/screens/game/mod.rs:21611:    fn status_badge_press_toggles_the_status_plate_and_inventory_body() {` |
+| `typing_on_the_room_scene_fills_the_room_chat_draft` | `crates/o2jam-shell/src/screens/game/mod.rs:42112:    fn typing_on_the_room_scene_fills_the_room_chat_draft() {` |
+| `waiting_create_room_commit_stages_room_over_scripted_gateway` | `crates/recomp2jam/src/session.rs:16099:    fn waiting_create_room_commit_stages_room_over_scripted_gateway() {` |
+| `waiting_top_buttons_sit_on_their_own_block_rects` | `crates/o2jam-shell/tests/real_art.rs:702:fn waiting_top_buttons_sit_on_their_own_block_rects() {` |
