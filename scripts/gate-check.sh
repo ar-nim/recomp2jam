@@ -162,7 +162,18 @@ run_shell_patterns() {
 # failure path can be proved.
 run_scene_parity() {
     step "scene parity against the pinned exe frames"
-    local binary="$REPO_ROOT/target/debug/recomp2jam"
+    # Resolve the target dir through cargo: worktrees use a per-checkout
+    # target dir under ~/scratch/cargo-target-lanes (2026-12-02), so a hard
+    # coded target/debug would read a stale binary from before the move.
+    local target_dir
+    # Fail soft: a test sandbox has no Cargo.toml and cargo prints nothing there.
+    target_dir="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps \
+        2>/dev/null | python3 -c 'import sys,json
+try:
+    print(json.load(sys.stdin)["target_directory"])
+except (ValueError, KeyError):
+    pass')"
+    local binary="${target_dir:-$REPO_ROOT/target}/debug/recomp2jam"
     if [ ! -x "$binary" ]; then
         echo "SKIP scene parity: no debug binary (CI builds elsewhere)"
         return 0
