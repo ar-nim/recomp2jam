@@ -12,9 +12,9 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `musicshop-master` (#401), `judged-input` (#625), `friend-sheet-tier3` (#1125), `waiting-4039` (#773).
+- Out: `friend-sheet-tier3` (#1125), `waiting-4039` (#773).
 - `rounds-4048` landed (#601 commented: 11 rounds ported; Playing-entry wait gate is the close blocker).
-- Landed: waves 24-25 + #601 rounds port; #423 + #528 + #530 closed (all static-first).
+- Landed: #401 + #423 + #528 + #530 closed; #625 commented; #601 paced-handoff ported (senior).
 
 ## Rules the loop runs on
 
