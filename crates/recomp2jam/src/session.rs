@@ -4764,6 +4764,7 @@ impl OnlineSession {
         };
         self.game
             .seat_waiting_member(joined.member_id, joined.member.clone());
+        self.game.push_waiting_join_notice(&joined.member.nickname);
         self.game
             .seat_room_roster_member(joined.member_id, &joined.member);
         if let Some(room) = self.joined_room.as_mut() {
@@ -13504,6 +13505,38 @@ pub(super) mod session_tests {
         let peer = session.game.staged_waiting_member(1).unwrap();
         assert_eq!(peer.nickname, "tester2");
         assert_eq!(peer.team, 1);
+    }
+
+    #[test]
+    fn five_joined_seats_ink_the_exe_notice_line() {
+        // Statics: `FUN_004af3f0`/`FUN_004b59f0` format the seat name at
+        // `DAT_0077ee95 + seat*0x2190` with the CP949 format at VA
+        // `0x649944` (`ev_1bb5ef1a…`), then `FUN_004bb6c0` (file
+        // `0xbb6c0`) appends to `LIST_SWAIT_CHAT 0x1680002b`. The
+        // rescope row called these leave notices; the resolved callers
+        // are the 3004 join dispatch (`FUN_004ab330`/`FUN_004b0a50`),
+        // so the port follows the exe, not the row label.
+        // Live chain: `drain_waiting_chat` -> `apply_user_joined` ->
+        // `ScreenGame::push_waiting_join_notice` -> `paint_waiting_chat`.
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            assert_quiet(&mut stream);
+        });
+        for seat in 1..=5 {
+            let joined = o2jam_net::rooms::UserJoinedWaiting {
+                member_id: seat,
+                member: member_on_team(&format!("p{seat}"), false, seat),
+            };
+            session.apply_user_joined(&Frame {
+                id: o2jam_net::rooms::UserJoinedWaiting::COMMAND,
+                payload: joined.encode_body(),
+            });
+        }
+
+        let rows = session.game.waiting_chat();
+        assert_eq!(rows.len(), 5, "the exe history keeps five rows");
+        assert_eq!(rows[0].sender, "정보");
+        assert_eq!(rows[4].text, "p5님이 들어왔습니다.");
+        server.join().unwrap();
     }
 
     /// Ticket #570 paint arm: the master's cover 1 shows the joined
