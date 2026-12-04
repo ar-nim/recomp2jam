@@ -720,6 +720,16 @@ The seam raw-catalog face (`set_catalog`) is unchanged. Guards:
 Live pair numbers and remaining OPENs are in
 `~/scratch/fix-chrome-b-findings.md`.
 
+## #877 — entry board region read (lane/itemshop-entry)
+
+The 0.671 legacy pair in the ticket was an old rust leg, not the current
+client. A fresh `recomp2jam shots` native frame against the same USABLE v3
+exe frame measures structural 0.9920; the four diverging cells in the old
+pair (goods grid, price bands, cart icon strip, tab highlight) now read
+0.9918/0.9898/0.9999/0.9998. The exe writers, VAs, evidence ids, staged
+fixes and OPEN steps are in `docs/parity/itemshop-entry-pair.md`. The entry
+state joined `PAIRS`; no new geometry literal was introduced.
+
 ## #877 — card-figure blit pin (close-out lane, 2026-11-25)
 
 Version pin: `OTwo.exe` 7.55, 5,029,888 B, SHA-256

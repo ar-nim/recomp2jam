@@ -33,7 +33,7 @@ has one row.
 | Planet | `Screen::Planet`, `SideScreen::Planet` | `planet` | `~/scratch/paired-shots-v3/states/planet/exe.png` | `planet-native.png` | USABLE | Pair; 0.9976 | — |
 | Lanking | `Screen::Lanking`, `SideScreen::Lanking` | — | `~/scratch/paired-shots-v3/states/lanking/exe.png` — **not a Lanking frame** (`docs/lanking.md`) | `lanking-native.png` | MISLABELLED | The directory shows Item Shop entry; 0.4045 against our ranking board. No valid exe ranking frame exists | R-LANK |
 | MyRoom | `Screen::Myroom`, `SideScreen::MyRoom` | `myroom` | `~/scratch/paired-shots-v3/states/myroom/exe.png` | `myroom-native.png` | USABLE | Pair; 0.9907 | — |
-| Shop | `Screen::Shop`, `SideScreen::Shop` | `itemshop-cart` | `~/scratch/paired-shots-v3/states/itemshop-entry/exe.png`, `itemshop-cart/exe.png` | `shop-native.png`, `shop-cart-native.png` | USABLE | Cart pair; 0.9921 after the exe phase-9 port (`docs/parity/shop-cart-pose.md`). The entry face has no at-bar pair; the ≥0.99 rig states in `~/scratch/paired-shots-v6` are rig legs, not `recomp2jam shots` | R-SHOP |
+| Shop | `Screen::Shop`, `SideScreen::Shop` | `itemshop-entry`, `itemshop-cart` | `~/scratch/paired-shots-v3/states/itemshop-entry/exe.png`, `itemshop-cart/exe.png` | `shop-native.png`, `shop-cart-native.png` | USABLE | Both pairs pass: entry 0.9920 after the staged-geometry read (`docs/parity/itemshop-entry-pair.md`), cart 0.9921 after the exe phase-9 port (`docs/parity/shop-cart-pose.md`). The ≥0.99 rig states in `~/scratch/paired-shots-v6` are rig legs, not `recomp2jam shots` | R-SHOP |
 | MusicShop | `Screen::MusicShop`, `SideScreen::MusicShop` | `musicshop` | `~/scratch/paired-shots-v3/states/musicshop/exe.png` | `musicshop-native.png` | USABLE | Pair; 0.9906 | — |
 | Payment | `SideScreen::Payment` | — | `~/scratch/paired-shots-v3/states/payment/exe.png`; `~/scratch/side-scenes/b8-cash/artifacts/screenshots/cash-charge.png` (`docs/captures/journey-audit/296-payment.md`) | `payment-native.png` | UNUSABLE | Wine could not render the web surface (black rectangle); 0.9195, and a bad frame is refused before SSIM | R-PAY |
 | Tutorial | `SideScreen::Tutorial` | — | `~/scratch/paired-shots-v3/states/tutorial/exe.png`; `~/scratch/side-scenes/b7-tutorial/artifacts/screenshots/tutorial.png` (`docs/captures/journey-audit/313-tutorial.md`) | `tutorial-native.png` | USABLE | Native companion exists, but measures 0.9875 (v3) / 0.9878 (B7), below 0.99 | R-TUT |
@@ -53,13 +53,11 @@ stay in `FRAME_VERDICTS` so a mislabelled or unusable frame can never enter
 | `waiting-master` | `waiting-master/exe.png` | `waiting-master-native.png` (0.9904; paired) | USABLE |
 | `waiting-guest` | `waiting-guest/exe.png` | `waiting-guest.png` (preview only) | USABLE |
 | `music-select` | `music-select/exe.png` | `musicselect-native.png` (0.9905; paired) | USABLE |
-| `itemshop-entry` | `itemshop-entry/exe.png` | `shop-native.png` (0.7804) | USABLE |
-| `itemshop-cart` | `itemshop-cart/exe.png` | `shop-native.png` (0.5939 at base; 0.7319 after the entry face fix), `shop-cart-native.png` (0.9848 → 0.9921 in PAIRS) | USABLE |
 | `options-key` | `options-key/exe.png` | `options.png` (preview only) | USABLE |
 | `lanking` | `lanking/exe.png` | `lanking-native.png` (0.4045) | MISLABELLED |
 | `payment` | `payment/exe.png` | `payment-native.png` (0.9195) | UNUSABLE |
 
-## Scene measurements behind the `PAIRS` rows (8 states)
+## Scene measurements behind the `PAIRS` rows (9 states)
 
 The scripted native shot set was regenerated at this base with
 `target/debug/recomp2jam shots --out-dir DIR` (env: `CARGO_MANIFEST_DIR` and
@@ -69,7 +67,7 @@ companion was measured with the checker's own structural SSIM:
 | Frame state | Native shot | Structural SSIM | Bar 0.99 |
 |---|---|---:|---|
 | `room` | `room-native.png` | 0.9667 at the restored native shot; 0.9831 after the pinned scenario; 0.9937 after the sheet-baked rest, exe notice bytes and fallback rank | PASS (0.9937) |
-| `itemshop-entry` | `shop-native.png` | 0.7804 | FAIL |
+| `itemshop-entry` | `shop-native.png` | 0.671 legacy rust leg / 0.7804 earlier native → 0.9920 after the staged-geometry read | PASS (0.9920) |
 | `itemshop-cart` | `shop-native.png` at base; `shop-cart-native.png` before/after the cart pose port | 0.5939 / 0.9848 / 0.9921 | PASS (0.9921) |
 | `tutorial` | `tutorial-native.png` | 0.9875 | FAIL |
 | `music-select` | `musicselect-native.png` | 0.9905 after the scenario port | PASS (paired) |
@@ -91,10 +89,12 @@ while the entry frame samples frame 21. The cart shot restages the
 card bodies at that frame before painting. See
 `docs/parity/shop-cart-pose.md`; no font raster was touched.
 
-The rig states that did reach the bar (`tutorial` in v5; `itemshop-entry`
+The rig states that reached the bar (`tutorial` in v5; `itemshop-entry`
 and `waiting-master` in v6) came from rig legs, which write
-`states/<state>/rust.png`, not from `recomp2jam shots`. They cannot satisfy
-`PAIRS` as the gate is written. No row was added.
+`states/<state>/rust.png`, not from `recomp2jam shots`. A rig frame alone
+cannot satisfy `PAIRS` as the gate is written. The entry row was added only
+after a fresh `recomp2jam shots` native frame measured 0.9920 against the
+pinned v3 exe frame; the region read is in `docs/parity/itemshop-entry-pair.md`.
 
 ## Capture recipes
 

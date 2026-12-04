@@ -21,8 +21,17 @@ decision, not on paint.
 | exe state | our shot |
 |---|---|
 | `planet` | `planet-native.png` |
+| `channel` | `channel-native.png` |
+| `room` | `room-native.png` |
 | `musicshop` | `musicshop-native.png` |
 | `myroom` | `myroom-native.png` |
+| `music-select` | `musicselect-native.png` |
+| `waiting-master` | `waiting-master-native.png` |
+| `itemshop-entry` | `shop-native.png` |
+| `itemshop-cart` | `shop-cart-native.png` |
+
+The entry row was added after the #877 region read: structural 0.9920
+against the v3 exe frame (`docs/parity/itemshop-entry-pair.md`).
 
 A state belongs here only once a native shot exists for it. Adding a row
 is how coverage grows; the row is a claim the gate then holds you to.

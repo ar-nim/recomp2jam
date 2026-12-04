@@ -4961,7 +4961,9 @@ mod tests {
         // same-scenario native companion; docs/parity/scene-pairs.md
         // names the seven states and their gate metric. `capture_all`
         // is the production walk `write_shots` writes, so this guard
-        // fails when a companion is dropped from that walk.
+        // fails when a companion is dropped from that walk. The Item
+        // Shop entry uses the same dedicated native shot as the now
+        // gated `itemshop-entry` PAIRS row.
         let shots = shared_shots().expect("scripted walk");
         for name in [
             "planet-native",
@@ -4970,6 +4972,7 @@ mod tests {
             "myroom-native",
             "musicselect-native",
             "waiting-master-native",
+            "shop-native",
             "shop-cart-native",
         ] {
             assert!(
@@ -4977,6 +4980,26 @@ mod tests {
                 "missing native companion {name}"
             );
         }
+    }
+
+    #[test]
+    fn itemshop_entry_pair_names_the_native_walk_shot() {
+        // Live chain: main.rs::Command::Shots -> shots::write_shots ->
+        // shots::capture_all -> side_native_shot_name(SideScreen::Shop) ->
+        // shoot. The gate maps the `itemshop-entry` row to this stem;
+        // the expected string here is a test-local literal, so editing
+        // the production mapping makes this guard fail. The walk needs
+        // installed art to be varied; CI's hidden arm skips cleanly.
+        if std::fs::read(install_root().join(AVATAR_ARCHIVE)).is_err() {
+            println!("SKIP itemshop_entry_pair_names_the_native_walk_shot: missing install-root");
+            return;
+        }
+        assert_eq!(side_native_shot_name(SideScreen::Shop), "shop-native");
+        let shots = shared_shots().expect("scripted walk");
+        assert!(
+            shots.iter().any(|shot| shot.name == "shop-native"),
+            "itemshop-entry needs its dedicated native walk shot"
+        );
     }
 
     /// One RGB triplet from a generated shot (native canvas).
