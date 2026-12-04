@@ -1371,7 +1371,8 @@ impl OnlineSession {
         if let Err(source) =
             self.fetch_and_stage_chart(choice.music_id, level_for_difficulty(choice.difficulty))
         {
-            tracing::warn!(%source, "chart fetch failed; pick stays staged");
+            tracing::warn!(%source, "chart rejected; Loading posts the refusal sheet");
+            self.refuse_loading_chart();
         }
     }
 
@@ -3011,6 +3012,14 @@ impl OnlineSession {
         }
     }
 
+    /// Latch the exe's invalid-chart refusal in the shell. The
+    /// session owns the paired 3005 leave (see
+    /// [`Self::flush_loading_refusal_leave`]) and the shell owns the
+    /// one-OK sheet and the held gate.
+    fn refuse_loading_chart(&mut self) {
+        self.game.refuse_loading_chart();
+    }
+
     /// Send one pinned Waiting leave and forget the joined room
     /// only after the socket accepted it. Both live BACK arms
     /// (the Menu edge and the staged click) funnel through here, so
@@ -3822,6 +3831,22 @@ impl OnlineSession {
     /// the pinned spans need no sleeps.
     fn arm_loading_gate_at(&mut self, now: Instant) {
         self.loading_pacing.enter_at(now);
+        self.flush_loading_refusal_leave();
+    }
+
+    /// Chart refusal's wire half: the preflight `FUN_004e57d0` posts
+    /// the re-download sheet and returns 0, so `FUN_004ead50` skips
+    /// 4012 and issues command `0x67`, whose handler sends the pinned
+    /// 3005 leave with the state's u16 exit word (`FUN_004de400`).
+    /// We send the same leave once the shell is in Loading with the
+    /// refusal latched; a failed send keeps the sheet for a retry.
+    fn flush_loading_refusal_leave(&mut self) {
+        if self.joined_waiting
+            && self.game.screen() == Screen::Loading
+            && self.game.loading_chart_refused()
+        {
+            self.send_waiting_leave();
+        }
     }
 
     /// One clocked gate advance from `paint`. The cover is already up
@@ -3833,6 +3858,7 @@ impl OnlineSession {
             self.loading_pacing.clear();
             return;
         }
+        self.flush_loading_refusal_leave();
         if self.game.loading_gate_ready() {
             if self.loading_pacing.arm_state() == LoadingGateArm::AwaitingChart {
                 tracing::debug!("loading chart armed; confirm clock still holds");
@@ -3876,7 +3902,8 @@ impl OnlineSession {
         let level = level_for_difficulty(selection.difficulty);
         self.game.set_selected_music(selection);
         if let Err(source) = self.fetch_and_stage_chart(music_id, level) {
-            tracing::warn!(%source, "guest chart staging failed; loading gate holds");
+            tracing::warn!(%source, "guest chart rejected; Loading posts the refusal sheet");
+            self.refuse_loading_chart();
         }
     }
 
@@ -11304,6 +11331,43 @@ pub(super) mod session_tests {
             session.loading_pacing.arm_state(),
             LoadingGateArm::AwaitingChart
         );
+        server.join().unwrap();
+    }
+
+    /// #605: a guest whose room names no installed chart follows the
+    /// exe's refusal half. Live chain: `main.rs::run_online` ->
+    /// `OnlineSession::poll_wire` -> `poll_start_at` ->
+    /// `stage_guest_room_song` -> `refuse_loading_chart` ->
+    /// `flush_loading_refusal_leave` -> `send_waiting_leave` (3005).
+    /// The scripted server answers the 4011 start and reads that one
+    /// leave; no 4012 may follow. VAs `0x5718b0` / `0x4e57d0` /
+    /// `0x4ead50` / `0x4de400`, ev `ev_2a8e0e27...`,
+    /// `ev_1a7105e1...`, `ev_d7e3ac0a...`, `ev_0ba9bbfe...`.
+    #[test]
+    fn uninstalled_guest_chart_posts_the_refusal_and_leaves_without_4012() {
+        let mut room = guest_snapshot();
+        room.music_id = 9999; // no catalog row, no installed chart
+        let (mut session, server) = joined_waiting_session(room, |mut stream| {
+            stream.write_all(&encode_frame(4011, &[])).unwrap();
+            let leave = read_frame(&mut stream);
+            assert_eq!(leave.id, 3005, "refusal sends the pinned room leave");
+            assert_eq!(leave.payload, vec![0, 0]);
+            assert_quiet(&mut stream);
+        });
+
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading && session.game.information_dialog_open()
+        });
+        assert!(session.game.loading_chart_refused());
+        assert_eq!(
+            session.game.channel_refusal_message(),
+            Some(
+                &b"chart load failed\n\ndelete the song in the Music Shop\nand download it again"[..]
+            ),
+            "the re-download caption, not the timeout sheet"
+        );
+        assert!(!session.loaded_sent, "a refused chart never posts 4012");
+        assert!(!session.joined_waiting, "the leave wire was accepted");
         server.join().unwrap();
     }
 
