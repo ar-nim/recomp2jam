@@ -13,10 +13,12 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 
 ## In flight
 
-Nothing out. `web-gameuser` landed: the music-shop URL and form keys are pinned
-(tier 0); the live caller that lifts them to tier 3 is the next step. The
-`gameUser_list.asp` full URL and the 15-URL page-content recovery stay OPEN
-with named steps (backlog row 6).
+- `web-caller`: wire the music-shop request shape into a live `ScreenGame`
+  caller, lifting #1151 to tier 3.
+- `friend-ctrl`: the Room friend-list sheet's `CWebFriendCtrl` construction
+  (#1125), static-first.
+
+Two-member scenarios and owner-gated rig stay as recorded.
 
 ## Rules the loop runs on
 
