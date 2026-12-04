@@ -53,7 +53,7 @@ frame is a regression net, not the oracle.
 ### Port
 
 `crates/o2jam-shell/src/window.rs` now passes the current F8 scene id
-through `window_close_disposition`. The winit `CloseRequested` arm
+through `exe_scene_close_disposition`. The winit `CloseRequested` arm
 leaves the event loop running for scene `10` (and `7`, the other id the
 exe refuses) and keeps the old exit path elsewhere. Named constants
 pin `7` and `10`. Guard

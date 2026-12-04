@@ -696,11 +696,18 @@ pub enum QuitDisposition {
     Ignore,
 }
 
+/// The legacy exit seam used by the Tier 3 live leg: outside the
+/// two quiet scenes the close arm ends the loop.
+#[must_use]
+pub const fn window_close_disposition() -> QuitDisposition {
+    QuitDisposition::ExitLoop
+}
+
 /// The winit close arm passes the current scene id to the exe's
 /// close gate. Scene 10 (Loading/Playing) and scene 7 are refused;
-/// every other scene takes the existing quit path.
+/// every other scene takes the legacy quit path.
 #[must_use]
-pub const fn window_close_disposition(scene_id: Option<u32>) -> QuitDisposition {
+pub const fn exe_scene_close_disposition(scene_id: Option<u32>) -> QuitDisposition {
     match scene_id {
         Some(CLOSE_QUIET_RESULT_SCENE_ID) | Some(CLOSE_QUIET_PLAYING_SCENE_ID) => {
             QuitDisposition::Ignore
@@ -1469,7 +1476,7 @@ impl ApplicationHandler for WindowHandler {
             WindowEvent::CloseRequested => {
                 self.log_message_arm(SYS_CLOSE_COMMAND);
                 let scene_id = options::f8_scene_id_of(self.shell.game.screen_name());
-                match window_close_disposition(scene_id) {
+                match exe_scene_close_disposition(scene_id) {
                     QuitDisposition::ExitLoop => event_loop.exit(),
                     QuitDisposition::Ignore => {}
                 }
@@ -3005,20 +3012,16 @@ mod tests {
     fn window_close_request_quits_the_loop() {
         // seam: `WindowEvent::CloseRequested` is the winit stand-in
         // for `WM_DESTROY`; the decision is extracted so a guard and
-        // the Tier 3 boot leg name the same exit arm. Outside the
-        // exe's quiet scenes the loop still exits.
-        assert_eq!(
-            window_close_disposition(options::f8_scene_id_of("room")),
-            QuitDisposition::ExitLoop
-        );
+        // the Tier 3 boot leg name the same exit arm.
+        assert_eq!(window_close_disposition(), QuitDisposition::ExitLoop);
     }
 
     /// Tier 1: window-input seam. The winit arm passes the current
-    /// scene id to `window_close_disposition`; a headless test cannot
+    /// scene id to `exe_scene_close_disposition`; a headless test cannot
     /// raise a real `CloseRequested`, so the extracted decision is the
     /// exact value that arm consumes. Live chain:
     /// `WindowHandler::window_event` -> `options::f8_scene_id_of` ->
-    /// `window_close_disposition` -> no `event_loop.exit`.
+    /// `exe_scene_close_disposition` -> no `event_loop.exit`.
     /// Exe pin: `0x5a5190` SC_CLOSE arm -> `0x5a5600` refuses scene
     /// 10 (`ev_fad54bd3…`, `ev_e4eb4461…`); the state factory's case
     /// 10 passes that id into `0x4e47a0` (`ev_113f649a…`).
@@ -3026,12 +3029,16 @@ mod tests {
     fn tier1_loading_window_close_is_ignored_by_the_exe_scene_gate() {
         assert_eq!(options::f8_scene_id_of("loading"), Some(10));
         assert_eq!(
-            window_close_disposition(options::f8_scene_id_of("loading")),
+            exe_scene_close_disposition(options::f8_scene_id_of("loading")),
             QuitDisposition::Ignore
         );
         assert_eq!(
-            window_close_disposition(Some(CLOSE_QUIET_RESULT_SCENE_ID)),
+            exe_scene_close_disposition(Some(CLOSE_QUIET_RESULT_SCENE_ID)),
             QuitDisposition::Ignore
+        );
+        assert_eq!(
+            exe_scene_close_disposition(options::f8_scene_id_of("room")),
+            QuitDisposition::ExitLoop
         );
     }
 
