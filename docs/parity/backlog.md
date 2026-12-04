@@ -26,40 +26,10 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 | # | surface | remaining | next action |
 |---:|---|---:|---|
-| 1 | Paint census truth | **0** | closed: print and strict share one stage context and the generator rebuilds the guard first; the 6/10 reading was a stale shared-target rlib (landed `73702155`) |
-| 2 | Paint ids by reason | 273 OPEN, **all classified** | N **0**: the four CONFERENCE/EVENT ids are staged from their pinned pump mounts (`docs/parked-dialog-mounts.md`); their two block-self ids stay B by design. P 106 and R 75 are runtime ink with a pinned painter, X 25 dead with proof (emblems 24, SYNC_DISPLAY), Z 40 spriteless by design, B 27 block-self. **C is 0** (landed `f82a78be`). No unclassified paint id remains | `docs/parity/paint-inventory.md` |
-| 3 | Rig-dependent stories | 18 | thirty rescoped rows done (`rig-first-ten-statics.md`, `rig-second-ten-statics.md`): 6 ported, 14 already pinned, each with its guard. Next ten in the same file | `docs/parity/rig-rescope.md` |
-| 4 | **Scene parity** | **0** | closed: Room 0.9937 joins `PAIRS` (`0e063e5c`), so all **8 states pass** — planet 0.9976, channel 0.9913, musicshop 0.9906, myroom 0.9911, music-select 0.9905, waiting-master 0.9905, itemshop-cart 0.9921, room 0.9937. Every player-visible scene has a scenario-pinned exe frame at or above 0.99 | `docs/parity/scene-pairs.md` |
-| 3 | Rig-dependent stories | 28 | twenty rescoped rows done (`rig-first-ten-statics.md`, `rig-second-ten-statics.md`): 6 ported, 14 already pinned, each with its guard. Next ten in the same file | `docs/parity/rig-rescope.md` |
-| 4 | **Scene parity below the bar** | **0** | Room reached **0.9937**: inactive `0x1320` chrome rests on the bound `State_Room.ojs` sheet (#113 state dispatch at file `0xf6a30`), the notice head uses the exe's 72 CP949 bytes at VA `0x648490`, and the rank well prints the fallback literal. PAIRS holds **8 states all passing** (Room joined). Residual avatar/chat scenario differences stay OPEN with next steps in `docs/parity/room.md` | `docs/parity/scene-pairs.md` |
-| 2 | Paint ids by reason | 273 OPEN | N 0 (CONFERENCE/EVENT staged from pinned mounts; their two block-self ids stay B by design); all 57 C rows settled: 56 became R with a pinned painter (the last six are KEYDOWN/3KEYDOWN, NOTEJAM/NOTEJAMNUM, NOTE_LNCOMBO; SYNC_DISPLAY became X with a whole-image negative sweep). P 106, X 25, R 75, Z 40, B 27 are classified; evidence and guards in `docs/playing-runtime-paint.md` | `docs/parity/paint-inventory.md` |
-| 3 | Rig-dependent stories | 48 listed, 10 picked | `docs/parity/rig-rescope.md` holds 48 story lines (6 subsystems) with READ / GUARD / NET / NEXT; the 10 highest-value rows are dated below. No issue was closed or reopened |
-| 4 | **Scene parity below the bar** | 2 scenes | gate metric. **music-select 0.9905 — in PAIRS** (one-member scenario, Rand cards, MUSELECT rest, team cursor gated; open: Korean chat rows and nameplate bytes absent from the scenario). **Waiting 0.9726 -> 0.9904 — in PAIRS** as waiting-master (free-pass badge, master star, exp table). item-shop cart 0.9848 (pose phase), **Room 0.9667 -> 0.9831**: the native companion now emits from `capture_all` and stages the frame's notice, rank, row outline and caret-off instant; the inactive chrome rest colour (#113), the remaining banner/rank glyphs and the avatar raster keep it below 0.99, so no PAIRS row was added. PAIRS stays 7 states, all passing | `docs/parity/scene-pairs.md` |
-| 5 | `STATE_CHANNEL` scene | **0** | closed: the block header is `0x27 0X01` with a bare `BOUND` and no stem, the only full state block so; the exe skips the rect getter without a bind (`FUN_0048a620`), so its 31 ids carry reason Z by design. Citation: `docs/channel-fill.md`; read again on 2026-12-02 from `Interface1.opi` |
-| 4 | **Scene parity below the bar** | 2 scenes | measured with the gate metric (blurred grayscale SSIM). **item-shop entry 0.7804 -> 0.9918** (landed), cart 0.5939 -> 0.9848 via a separate staged `shop-cart-native.png` (still below the bar: pose phase and font raster). **music-select 0.4089 -> 0.9520** (landed): the pinned frame is a Waiting room with the dialog closed, so the shot now caches the dialog art instead of opening it; open there: header digits, second member and badges, X2 and skill counts, chat rows, mini cards. Tutorial 0.9875 near the bar. Details in `docs/parity/musicselect-native-scene.md` and `docs/parity/scene-pairs.md` | `docs/parity/scene-pairs.md` |
-| 5 | `STATE_CHANNEL` scene | 31 ids | spriteless block, reason Z; confirm once that the exe never gives it geometry (bare `BOUND` read on 2026-12-02) and close the row with that citation |
-
-## Static-first picks from row 3 (2026-12-04)
-
-Counts per row: EXE reads / seam guards / rig frames (regression net only).
-`OPEN` means the read is named but not yet specced or ported.
-
-| date | issue | subsystem | reads | guards | rig frames | state | next evidence |
-|---|---|---|---:|---:|---:|---|---|
-| 2026-12-04 | #1156 | Room | 1 | 1 | 2 | pinned | `FUN_00491af0` file `0x91af0`; guard `room_next_up_prints_the_exe_level_threshold_not_the_experience` |
-| 2026-12-04 | #625 | Playing | 4 | 1 | 1 | OPEN | files `0x1714b0`/`0x176c3b`/`0x176c42`/`0x176646..0x17667a` → branch guard |
-| 2026-12-04 | #647 | Playing | 2 | 1 | 2 | OPEN | files `0x176e60`/`0x176646..0x176709` → hold/tail table guard |
-| 2026-12-04 | #645 | Playing | 2 | 1 | 2 | OPEN | files `0x16e660`/`0x16e7dd` → 4014 type-1 field guard |
-| 2026-12-04 | #643 | Playing | 1 | 1 | 2 | OPEN | file `0x15fa20` xref → 4015 member-slot write guard |
-| 2026-12-04 | #640 | Result | 1 | 1 | 2 | OPEN | files `0x15fc66`/`0x15fcc8`/`0x15fd11` → master 4018 row guard |
-| 2026-12-04 | #641 | Result | 1 | 1 | 2 | OPEN | 4018 `+0x2142..+0x2168`, `+0x30` → peer row guard |
-| 2026-12-04 | #605 | Loading | 1 | 1 | 1 | OPEN | file `0x1718b0` ev `66e60d16…` → chart-gate guard |
-| 2026-12-04 | #611 | Loading | 1 | 1 | 2 | OPEN | state-10 key handler xref → back-edge guard |
-| 2026-12-04 | #672 | Result | 1 | 1 | 1 | OPEN | 4018 row reader → peer caption guard |
-
-Closed on 2026-12-02: interactive controls **0** unported; wire codecs **82 of
-82** (54 pinned); scene exceptions **0** (`myroom` 0.9907); `STATE_PLAYING`
-runtime half complete (24 dead, 19 runtime ink, 172 painted and guarded).
+| 1 | Paint ids by reason | 273 OPEN, all classified | N **0** (CONFERENCE/EVENT staged from pinned mounts; two block-self stay B). P 106 and R 75 are runtime ink with a painter; X 25 dead with proof; Z 40 spriteless; B 27 block-self. Next: the 106 P rows — each is runtime ink the exe paints from live state; port the painters that are missing | `docs/parity/paint-inventory.md` |
+| 2 | Rig-dependent stories | 18 | thirty rescoped rows done (`rig-first-ten-statics.md`, `rig-second-ten-statics.md`, `rig-third-ten-statics.md`): ported or already-pinned with the guard named. Next: the last 18 in the same file | `docs/parity/rig-rescope.md` |
+| 3 | `STATE_CHANNEL` | **0** | closed: spriteless by design (header `0x27 0X01`, bare `BOUND`, the only full state block so); reason Z with the opi citation | `docs/channel-fill.md` |
+| 4 | **Scene parity** | **0** | closed: all **8** paired scenes pass the 0.99 bar — planet 0.9976, channel 0.9913, musicshop 0.9906, myroom 0.9911, music-select 0.9905, waiting-master 0.9905, itemshop-cart 0.9921, room 0.9937 | `docs/parity/scene-pairs.md` |
 
 ## Log
 
