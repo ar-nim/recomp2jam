@@ -495,11 +495,26 @@ its source, never to "the data":
 
 ## OPEN
 
-1. Slot-selection semantics: selection records; what the exe
-   filters or targets with it is unpinned — the 11 button ordinals,
-   the 16 slot-image comments, and the 17 equipment slots have no
-   pinned join. Next step: rig comparison of bag contents per slot
-   button (does the bag filter at all, and by which slot set).
+1. Slot-selection semantics (#530, STATIC NEGATIVE 2026-12-04):
+   the exe does not filter the bag on a slot press. Both MyRoom press
+   arms — `FUN_004a3ee0` (VA `0x4a3ee0`, file `0xa3ee0`, EV
+   `ev_87fc0d4d6927aefa4047b8d9095f83d87dba573cdd365a7c9fc15291bf14f214`)
+   and `FUN_004a4c50` (VA `0x4a4c50`, file `0xa4c50`, EV
+   `ev_2e144bc8d7d97f71e5903579834c2fe34a4902709c203fc77dda8496aa4a5db9`)
+   — have no case for `0x15200005..0F`; the bag refresh
+   `FUN_004a7490` (VA `0x4a7490`, file `0xa7490`, EV
+   `ev_543f9040c3a9e6fbdbca65d41d856aad4c0257c076e64c0e02f3143fa22807a5`)
+   indexes the inventory run by `state+0x354*10 + cell` with no slot,
+   sort or page-reset input. The eleven buttons therefore record only
+   our local equip cursor; the old rig step (compare bag contents per
+   slot button) is superseded. No filter port is claimed and the
+   ticket premise is unsupported. Guard:
+   `tier3_live_myroom_slot_press_leaves_the_bag_rows_painted` (live
+   boot, painted pixels unchanged). Remaining decision: close as a
+   static negative, or retarget the ticket to the equip-target join.
+   If a third input arm is claimed, the next evidence step is a named
+   call site for the `0x15200005..0F` range or one paired 11-press
+   capture with bag pixel hashes and the paired 2001 body.
 2. Apply/MOVE control choice (ours-by-design). Next step: rig
    walk of the myroom apply/claim gestures.
 3. Entry gift-list fetch: REMOVED (#857). Wave-2 paired taps show
