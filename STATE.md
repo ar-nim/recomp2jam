@@ -12,10 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `rounds-4048` (#601), `musicshop-master` (#401), `myroom-faces` (#423),
-  `myroom-slot-filter` (#530).
-- Landed: wave 25 (#396 closed, #611/#467/#469 commented), wave 24 (#877
-  closed), play-local fixed.
+- Out: `rounds-4048` (#601), `musicshop-master` (#401), `myroom-faces` (#423), `myroom-slot-filter` (#530).
+- Landed: waves 24-25 (#877/#396 closed; #611/#884/#886/#888 commented); play-local fixed.
 
 ## Rules the loop runs on
 
