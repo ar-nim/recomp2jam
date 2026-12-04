@@ -120,6 +120,109 @@ fn append_id_list(target: &mut String, ids: &[i32]) {
 /// `ev_11e3237b1de1038f0eae2312a77037e6be07762cd9447dc045893184cf7ceb90`.
 pub const ITEM_PURCHASE_URL: &str = "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?";
 
+/// Navigation target of the gift billing view.
+///
+/// `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`) pushes this literal at VA
+/// `0x4f3a11` (file `0xf3a11`) when the billing mode global `DAT_0067e318`
+/// holds `2`. Evidence: `ev_98d93691e6312fd0133a677a19ad817a33a36d7ccc53090d27c1b446a91836bb`,
+/// `ev_8bcf44c8ba62f3788cb0bc0a138f3198d2e075bc2af86fc22e8f547b860b0ea7`,
+/// `ev_cf79068dff2353e1e3ea68b18cbf99940ba6fd3aef8824fbaeec59127740171a`.
+pub const GIFT_PURCHASE_URL: &str = "http://game1.o2jam.com/np/billing/gift/gift_input.aspx?";
+
+/// Which of the two billing pages the mode global selects.
+///
+/// The confirm event `0x1398` in `FUN_0049d560` (VA `0x49d560`, file
+/// `0x9d560`) writes `0` for shop word `1` and `2` for shop word `2` into
+/// `DAT_0067e318`. `FUN_004f38b0` then chooses the URL from that global.
+/// Evidence: `ev_ffa16bb2847d387a5c94a98d75903a7f9afd6f91f268cd84226bb45ed08e9566`,
+/// `ev_f5e59f462af5107aeef8ec3189141757dca314090763354cd3069e90a28ef15e`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BillingPage {
+    /// Global word `0`: `payment_input.aspx`.
+    Payment,
+    /// Global word `2`: `gift_input.aspx`.
+    Gift,
+}
+
+impl BillingPage {
+    /// Translate one approved shop checkout word into the exe's global word.
+    #[must_use]
+    pub const fn from_checkout_word(checkout_word: u32) -> Option<Self> {
+        match checkout_word {
+            1 => Some(Self::Payment),
+            2 => Some(Self::Gift),
+            _ => None,
+        }
+    }
+
+    /// Global word `DAT_0067e318` written by the confirm arm.
+    #[must_use]
+    pub const fn mode_word(self) -> u32 {
+        match self {
+            Self::Payment => 0,
+            Self::Gift => 2,
+        }
+    }
+
+    /// Navigation literal written by `FUN_004f38b0`.
+    #[must_use]
+    pub const fn navigation_literal(self) -> &'static str {
+        match self {
+            Self::Payment => ITEM_PURCHASE_URL,
+            Self::Gift => GIFT_PURCHASE_URL,
+        }
+    }
+}
+
+/// Host message chosen by the Payment EXIT control arm.
+///
+/// `FUN_004f3d60` (VA `0x4f3d60`, file `0xf3d60`) calls the host vtable slot
+/// `+0x5c` with one of these opcode words and a zero payload. Evidence:
+/// `ev_e3861195cf067244d79596d431495e6f2f53fc0616ade037eeb1ae85e7839f6f`,
+/// `ev_c26c3ddfaf671c4ec826283992b54dec173a93c3445552c00863be2acf9951a3`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentExitMessage {
+    /// Opcode `0x1388` (5000), sent at VA `0x4f3dd9`.
+    SyncItemPurchase,
+    /// Opcode `0x1392` (5010), sent at VAs `0x4f3def` and `0x4f3e0e`.
+    SyncMusicPurchase,
+}
+
+impl PaymentExitMessage {
+    /// Opcode passed to the host message sink.
+    #[must_use]
+    pub const fn opcode(self) -> u16 {
+        match self {
+            Self::SyncItemPurchase => 0x1388,
+            Self::SyncMusicPurchase => 0x1392,
+        }
+    }
+}
+
+/// Pick the Payment EXIT message from the two words the exe reads.
+///
+/// `mode_word` is `DAT_0067e318`; `classification_word` is the result of
+/// `FUN_0053bc00` (VA `0x53bc00`, file `0x13bc00`). Mode `2` always sends
+/// 5010; mode `0` sends 5010 for result `1`, 5000 for result `0` or `3`, and
+/// nothing for any other result; other modes send nothing. Evidence:
+/// `ev_e3861195cf067244d79596d431495e6f2f53fc0616ade037eeb1ae85e7839f6f`,
+/// `ev_8b3c51fb783ae243580832ef41fb2bf2996610c7230482bb3fafbc4967faa9f1`.
+#[must_use]
+pub const fn payment_exit_message(
+    mode_word: u32,
+    classification_word: u32,
+) -> Option<PaymentExitMessage> {
+    match mode_word {
+        2 => Some(PaymentExitMessage::SyncMusicPurchase),
+        0 => match classification_word {
+            0 | 3 => Some(PaymentExitMessage::SyncItemPurchase),
+            1 => Some(PaymentExitMessage::SyncMusicPurchase),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Form content type of the item-purchase body.
 ///
 /// `FUN_0057de00` (VA `0x57de00`, file `0x17de00`) supplies this header when
@@ -223,24 +326,35 @@ impl Default for ItemPurchaseWebRequest {
 }
 
 impl ItemPurchaseWebRequest {
-    /// Serialize the user-index key and each bag group in exe order.
+    /// Serialize the user-index key and each bag group for the payment page.
     #[must_use]
     pub fn from_query(query: &ItemPurchaseQuery) -> Self {
-        let mut body = String::from("USER_INDEX_ID=");
-        body.push_str(&query.user_index_id);
-        for kind in [
-            ItemPurchaseBagKind::Tid,
-            ItemPurchaseBagKind::Sid,
-            ItemPurchaseBagKind::Aid,
-        ] {
-            append_bag_group(&mut body, kind, &query.bag);
-        }
+        Self::from_query_and_page(query, BillingPage::Payment)
+    }
+
+    /// Serialize the same body for the billing page the mode word selected.
+    #[must_use]
+    pub fn from_query_and_page(query: &ItemPurchaseQuery, page: BillingPage) -> Self {
         Self {
-            url: ITEM_PURCHASE_URL.to_owned(),
+            url: page.navigation_literal().to_owned(),
             content_type: ITEM_PURCHASE_CONTENT_TYPE,
-            form_body: body,
+            form_body: purchase_form_body(query),
         }
     }
+}
+
+/// Build the `USER_INDEX_ID=` and bag-key body shared by both billing pages.
+fn purchase_form_body(query: &ItemPurchaseQuery) -> String {
+    let mut body = String::from("USER_INDEX_ID=");
+    body.push_str(&query.user_index_id);
+    for kind in [
+        ItemPurchaseBagKind::Tid,
+        ItemPurchaseBagKind::Sid,
+        ItemPurchaseBagKind::Aid,
+    ] {
+        append_bag_group(&mut body, kind, &query.bag);
+    }
+    body
 }
 
 /// Append one kind's id/flag pairs with a counter that starts at one.
@@ -1397,6 +1511,62 @@ mod tests {
             request.url,
             "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?"
         );
+    }
+
+    #[test]
+    fn mode_two_navigation_uses_the_gift_literal_tier0() {
+        // tier 0 seam: `FUN_004f38b0` pushes the gift literal at VA `0x4f3a11`
+        // (file `0xf3a11`) when `DAT_0067e318` holds `2`. Evidence:
+        // `ev_98d93691e6312fd0133a677a19ad817a33a36d7ccc53090d27c1b446a91836bb`,
+        // `ev_cf79068dff2353e1e3ea68b18cbf99940ba6fd3aef8824fbaeec59127740171a`.
+        let request = ItemPurchaseWebRequest::from_query_and_page(
+            &ItemPurchaseQuery::default(),
+            BillingPage::Gift,
+        );
+        assert_eq!(
+            request.url,
+            "http://game1.o2jam.com/np/billing/gift/gift_input.aspx?"
+        );
+    }
+
+    #[test]
+    fn approved_checkout_words_map_to_the_exe_billing_globals_tier0() {
+        // tier 0 seam: `FUN_0049d560` writes `0` for shop word `1` and `2`
+        // for shop word `2` into `DAT_0067e318`. Evidence:
+        // `ev_a5bc30b60aa7b90ea90028b9a57a44d2de87975dae3b5c1df722906b8b6220b6`,
+        // `ev_f5e59f462af5107aeef8ec3189141757dca314090763354cd3069e90a28ef15e`.
+        assert_eq!(
+            BillingPage::from_checkout_word(1),
+            Some(BillingPage::Payment)
+        );
+        assert_eq!(BillingPage::from_checkout_word(2), Some(BillingPage::Gift));
+        assert_eq!(BillingPage::from_checkout_word(0), None);
+    }
+
+    #[test]
+    fn payment_exit_message_follows_the_exe_mode_and_classification_tier0() {
+        // tier 0 seam: `FUN_004f3d60` sends 5010 for mode `2`, then for mode
+        // `0` sends 5010 at result `1` and 5000 at result `0` or `3`. Evidence:
+        // `ev_e3861195cf067244d79596d431495e6f2f53fc0616ade037eeb1ae85e7839f6f`,
+        // `ev_8b3c51fb783ae243580832ef41fb2bf2996610c7230482bb3fafbc4967faa9f1`.
+        assert_eq!(
+            payment_exit_message(2, 0),
+            Some(PaymentExitMessage::SyncMusicPurchase)
+        );
+        assert_eq!(
+            payment_exit_message(0, 1),
+            Some(PaymentExitMessage::SyncMusicPurchase)
+        );
+        assert_eq!(
+            payment_exit_message(0, 0),
+            Some(PaymentExitMessage::SyncItemPurchase)
+        );
+        assert_eq!(
+            payment_exit_message(0, 3),
+            Some(PaymentExitMessage::SyncItemPurchase)
+        );
+        assert_eq!(payment_exit_message(0, 2), None);
+        assert_eq!(payment_exit_message(1, 0), None);
     }
 
     #[test]
