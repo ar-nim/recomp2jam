@@ -176,3 +176,18 @@ and `music_shop_search_press_keeps_the_web_body_from_the_entry_arm_tier0`
 in `crates/o2jam-shell/src/screens/game/mod.rs`, and
 `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3`
 in `crates/recomp2jam/src/live_input_legs.rs`.
+
+Mutations were run with `scripts/mutate.sh` (one occurrence, compiling
+`--to`), and every named guard went red (exit `101`):
+
+- `CASH_CHARGE_FORM_KEY` `USER_INDEX_ID=` → `USER_ID=`: form-key guard
+  `left: "USER_ID="`, `right: "USER_INDEX_ID="`; shell shape guard failed
+  on the same literal.
+- First `CASH_CHARGE_HOSTS` literal `nopp` → `monawa`: host-list guard
+  showed the changed first URL; tree restored clean.
+- `CASH_CHARGE_HOSTS.get(index)` → `% CASH_CHARGE_HOSTS.len()`: the
+  out-of-range selector guard's `is_none()` assertion failed.
+- `MSHOP_CASHFILLUP_NOTICE_ID` `0x12` → `0x13`: the live guard and the
+  standing notice guard failed with `left: Some(19)`, `right: Some(18)`.
+- `MSHOP_SEARCH_CODE => Some(Search)` → `None`: the search tier-0 guard
+  failed with `left: 0`, `right: 7`; the live guard also failed.
