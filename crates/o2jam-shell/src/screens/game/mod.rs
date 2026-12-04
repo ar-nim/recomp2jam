@@ -36981,7 +36981,6 @@ mod game_tests {
         );
     }
 
-
     #[test]
     // Battle RETRY gate: `FUN_004c2cf0` (VA `0x4c2cf0`, ev
     // `ev_f5f58cb57d593019db5ce546a1b605e3097786a22704dbcc42d741d81eee668c`)
