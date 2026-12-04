@@ -62,6 +62,9 @@ if ! git merge --no-ff "$lane" -m "merge $lane" >/dev/null 2>&1; then
         echo "land-lane: code conflicts need a human:" >&2
         echo "$code_conflicts" >&2
         git merge --abort
+        # A tail of this output once read as a landing (2026-12-02): the lane
+        # sat unmerged for an hour while its numbers were reported as main's.
+        echo "NOT LANDED: $lane (conflicts above); nothing merged, nothing pushed" >&2
         exit 1
     }
     # docs-only: keep both sides, drop the markers (append-only ledgers)
@@ -152,4 +155,4 @@ worktree=$(git worktree list | grep -F "[$lane]" | awk '{print $1}' | head -1)
     git worktree remove --force "$worktree" 2>/dev/null || true
 }
 git branch -d "$lane" >/dev/null 2>&1 || true
-echo "land-lane: $lane landed as $touched_after (run --verify at the end of the batch)"
+echo "LANDED: $lane as $touched_after (run --verify at the end of the batch)"
