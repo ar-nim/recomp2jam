@@ -617,7 +617,10 @@ mod wire_guards {
         server.join().unwrap();
         assert_eq!(
             take_observations(),
-            vec![PlayingWireObservation::SpeedWrites([3, 9], true)]
+            vec![
+                PlayingWireObservation::HandoffArmed { average_ms: 0 },
+                PlayingWireObservation::SpeedWrites([3, 9], true)
+            ]
         );
         assert_eq!(
             session.game.result_rank_rows()[0].speed,
