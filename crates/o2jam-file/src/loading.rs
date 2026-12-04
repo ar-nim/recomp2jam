@@ -32,9 +32,6 @@ pub const EXE_SELECT_ID_MASK: u32 = 0x0fff_ffff;
 pub const EXE_LAST_MEASURE_BOUND: u32 = 0x12d;
 /// Rounded version floor: below it the exe also consults its song table.
 pub const EXE_OLD_FORMAT_VERSION_FLOOR: u16 = 0x1b;
-/// Stride of that song-table walk (`local_54 + 0x6d`).
-pub const EXE_SONG_TABLE_STRIDE: usize = 0x6d;
-
 /// Which of the exe's two version arms a select lands in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExeSelectVersion {
@@ -64,6 +61,10 @@ pub fn check_exe_select_header(
     requested_id: u32,
     level: usize,
 ) -> Result<ExeSelectVersion, FileError> {
+    // New-format charts arrive reversed and XORed; the exe checks the
+    // decrypted header, as `parse_ojn` does.
+    let plain = super::decrypt_ojn_new_format(bytes)?;
+    let bytes = plain.as_slice();
     if bytes.len() < EXE_SELECT_HEADER_LEN {
         return Err(FileError::Truncated {
             need: EXE_SELECT_HEADER_LEN,
@@ -245,15 +246,15 @@ mod tests {
         bytes
     }
 
+    // FUN_005718b0, file 0x1718b0, ev_66e60d16: the header size,
+    // id mask, 0x12d last-measure bound and version floor. The 0x6d
+    // catalog stride is recorded in the ledger; no port consumes it.
     #[test]
     fn loading_refusal_comes_from_the_pinned_chart_gate() {
-        // FUN_005718b0, file 0x1718b0, ev 66e60d16…: the header size,
-        // id mask, 0x12d last-measure bound and version floor.
         assert_eq!(EXE_SELECT_HEADER_LEN, 0x12c);
         assert_eq!(EXE_SELECT_ID_MASK, 0x0fff_ffff);
         assert_eq!(EXE_LAST_MEASURE_BOUND, 0x12d);
         assert_eq!(EXE_OLD_FORMAT_VERSION_FLOOR, 0x1b);
-        assert_eq!(EXE_SONG_TABLE_STRIDE, 0x6d);
         assert_eq!(
             check_exe_select_header(&exe_select_header(), 757, 0).unwrap(),
             ExeSelectVersion::Current
