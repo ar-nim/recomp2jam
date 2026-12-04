@@ -1625,13 +1625,7 @@ pub(crate) fn paint_waiting_staged(
     paint_waiting_channel_category(frame, art, captions.channel_family);
     paint_waiting_level_badge(frame, captions.level, captions.random, art);
     paint_waiting_covers(frame, room, placements, captions.local_name);
-    paint_waiting_team_highlight(
-        frame,
-        room,
-        placements,
-        is_room_master,
-        team_highlight_armed,
-    );
+    paint_waiting_team_highlight(frame, room, placements, team_highlight_armed);
     // The quiesced arena-0 Random frame owns the two effect cards:
     // the exclusive toggle would paint the bottom card's magenta
     // rest record over the dim backdrop border the exe shows.
@@ -1919,7 +1913,6 @@ pub(crate) fn paint_waiting_team_highlight(
     frame: &mut Frame<'_>,
     room: &JoinedRoom,
     placements: &[ScenePlacement],
-    is_room_master: bool,
     team_highlight_armed: bool,
 ) {
     // Entry resets all eight team buttons in both role branches
@@ -1927,7 +1920,10 @@ pub(crate) fn paint_waiting_team_highlight(
     // mapper on both the gated and send paths (`FUN_004b22d0`, REA
     // `ev_dad8a2f721…`) without a master gate, so a guest press lights
     // its team too.
-    if !is_room_master && !team_highlight_armed {
+    // Entry resets all eight buttons for both roles. A cursor is
+    // only present when a team press arms the toggle mapper, so an
+    // unpressed master frame is dark like the guest frame.
+    if !team_highlight_armed {
         return;
     }
     let index = usize::from(room.team);

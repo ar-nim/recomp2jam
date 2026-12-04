@@ -952,10 +952,13 @@ mod live_art_tests {
         let button_region = region(&button_only);
         let cover_region = region(&cover_only);
 
-        assert_reads_differ(
+        // The quiesced frame uses the baked rest plate, which is the
+        // same sheet ink as the bare rect; the hot `Wait_MusicSelect`
+        // record stays staged for the press animation.
+        assert_same_read(
             &host_region,
             &bare_region,
-            "host must paint the song-select button, not a bare rect",
+            "host quiesced song rect reads the baked rest face",
         );
         assert_same_read(
             &host_region,

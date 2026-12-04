@@ -13653,7 +13653,6 @@ mod paint_tests {
             &champion_room(),
             &placements,
             true,
-            true,
         );
         assert_eq!(buf[65 * 800 + 682], pack_xrgb(0xFF, 0xD0, 0x20));
         assert_eq!(buf[65 * 800 + 652], 0);
@@ -14523,8 +14522,8 @@ mod paint_tests {
         // EFFECT_1/2 (`FUN_004ad350`, file `0xad350`); the shipped body
         // is a 60x48 `?` card. Our staged Waiting block has no sprite
         // for those two controls, so the painter inks the pinned rects
-        // from the staged Random card body instead (#883/#884). Red:
-        // before the fix both rects stay empty.
+        // from their code-mounted Random bodies instead (#883/#884).
+        // Red: before the fix both rects stay empty.
         let art = SceneArt {
             placements: vec![
                 waiting_probe(
@@ -14535,10 +14534,16 @@ mod paint_tests {
                 waiting_probe("IDC_IMAGE_SWAIT_EFFECT_1", None, (719, 450, 779, 498)),
                 waiting_probe("IDC_IMAGE_SWAIT_EFFECT_2", None, (719, 507, 779, 555)),
             ],
-            figures: HashMap::from([(
-                "RandomProbe.ojs".to_owned(),
-                solid_figure(89, 65, [0x00, 0x7C]),
-            )]),
+            figures: HashMap::from([
+                (
+                    "Wait_Effect_Rand1.ojs".to_owned(),
+                    solid_figure(60, 48, [0x00, 0x7C]),
+                ),
+                (
+                    "Wait_Effect_Rand2.ojs".to_owned(),
+                    solid_figure(60, 48, [0x00, 0x7C]),
+                ),
+            ]),
         };
         let mut buf = vec![0u32; 800 * 600];
         paint_waiting_staged(
@@ -14765,12 +14770,17 @@ mod paint_tests {
     #[test]
     fn host_paints_the_select_button_while_peer_keeps_the_bpm_cover() {
         // Owner decision 2026-11-16 (ticket #278): the host sees the
-        // staged `Wait_MusicSelect.ojs` button on the song rect and no
-        // `BPM` panel, a peer keeps the `BPM` panel and never sees the
-        // button. `Wait_AlbumMode.ojs` paints for neither role. The exe
+        // song rect and no `BPM` panel, a peer keeps the `BPM` panel.
+        // The quiesced host face is cut from the baked sheet, while the
+        // hot `Wait_MusicSelect.ojs` body stays for the press. The exe
         // display rule is OPEN (`docs/room-enums.md` "The waiting song
         // rect"), so this seam pins the shell rule only.
         let placements = vec![
+            waiting_probe(
+                "State_Waiting.ojs",
+                Some("State_Waiting.ojs"),
+                (0, 0, 800, 600),
+            ),
             waiting_probe(
                 "IDC_BUTTON_SWAIT_MUSELECT",
                 Some("Wait_MusicSelect.ojs"),
@@ -14791,6 +14801,10 @@ mod paint_tests {
             placements,
             figures: HashMap::from([
                 ("Wait_MusicSelect.ojs".to_owned(), red_figure()),
+                (
+                    "State_Waiting.ojs".to_owned(),
+                    sheet_patch_figure(540, 493, [0x1F, 0x7C]),
+                ),
                 (
                     "Wait_Cover_Music.ojs".to_owned(),
                     solid_figure(57, 97, [0xE0, 0x03]),
@@ -14821,20 +14835,29 @@ mod paint_tests {
             buf
         };
         let host = paint(0);
+        let rest_pixel = pack_xrgb(255, 0, 255);
+        let cover_pixel = pack_xrgb(0, 255, 0);
         assert_eq!(
             host[493 * 800 + 540],
-            pack_xrgb(255, 0, 0),
-            "host paints the select button at its rect origin"
+            rest_pixel,
+            "host paints the select button's baked rest face"
         );
         assert_eq!(host[460 * 800 + 536], 0, "host paints no album panel");
 
         let peer = paint(5);
-        let cover_pixel = peer[515 * 800 + 560];
-        assert_ne!(cover_pixel, 0, "peer keeps the BPM cover");
+        assert_eq!(
+            peer[515 * 800 + 560],
+            cover_pixel,
+            "peer keeps the BPM cover"
+        );
         assert!(!host.contains(&cover_pixel), "host paints no BPM cover");
         assert!(
+            !peer.contains(&rest_pixel),
+            "peer never shows the host rest face"
+        );
+        assert!(
             !peer.contains(&pack_xrgb(255, 0, 0)),
-            "peer never shows the button"
+            "peer never shows the hot button"
         );
         assert_eq!(peer[460 * 800 + 536], 0, "album panel stays off for peers");
     }
@@ -15161,6 +15184,23 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+        });
+        figure
+    }
+
+    /// One transparent full-canvas sheet with a single coloured pixel.
+    /// The baked rest face is cut from this sheet at a bound rect, so
+    /// the patch isolates that path from the generic figure pass.
+    fn sheet_patch_figure(x: usize, y: usize, word: [u8; 2]) -> AvatarFigure {
+        let mut pixels = [0x5F, 0x7D].repeat(800 * 600);
+        let at = (y * 800 + x) * 2;
+        pixels[at..at + 2].copy_from_slice(&word);
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&pixels, 800, 600).unwrap(),
+            dx: 0,
+            dy: 0,
+            colorkey: 0x7D5F,
         });
         figure
     }

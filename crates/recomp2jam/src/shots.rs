@@ -898,6 +898,10 @@ fn stage_musicselect_frame_scenario(game: &mut ScreenGame) {
     if let Some(member) = slot.member.as_mut() {
         member.master = true;
         member.free_pass = 1;
+        // The frame's orange nameplate is the stored team 1 the wire
+        // reader derives from raw team 0 (`stored_team_from_wire`,
+        // file `0x140d40`, pin `ev ca8b.21e6…`).
+        member.team = 0;
     }
     game.set_joined_room(room);
     stage_waiting_chat(game);
@@ -4656,6 +4660,124 @@ mod tests {
             near(ink(600, 120), [16, 121, 222]),
             "seat 3 panel must ink where the filter column was: {:?}",
             ink(600, 120)
+        );
+    }
+
+    fn musicselect_native_shot() -> &'static Shot {
+        let shots = shared_shots().unwrap();
+        shots
+            .iter()
+            .find(|shot| shot.name == "musicselect-native")
+            .unwrap_or_else(|| panic!("missing shot musicselect-native"))
+    }
+
+    fn shot_ink(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
+        let at = (y * shot.w + x) * 3;
+        [shot.rgb[at], shot.rgb[at + 1], shot.rgb[at + 2]]
+    }
+
+    fn near_ink(got: [u8; 3], want: [u8; 3]) -> bool {
+        got.iter()
+            .zip(want)
+            .all(|(got, want)| i16::from(*got).abs_diff(i16::from(want)) <= 6)
+    }
+
+    #[test]
+    fn musicselect_native_shot_inks_both_random_effect_cards() {
+        // Live chain: `recomp2jam shots` -> `capture_all` ->
+        // `stage_musicselect_frame_scenario` -> `paint_at` ->
+        // `paint_waiting_random_effect_cards`. The exe's applier mounts
+        // `Wait_Effect_Rand1/2.ojs` on EFFECT_1/2 (`FUN_004ad350`,
+        // file `0xad350`, ev `ev_9cc38bd2cf5ad0c1a19878f40676199581d22d19dcdcc4ed1b68ce118090feba`).
+        // A blank second card is the defect this guard must catch.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP musicselect_native_shot_inks_both_random_effect_cards: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
+        let shot = musicselect_native_shot();
+        assert!(
+            near_ink(shot_ink(shot, 748, 470), [16, 73, 140]),
+            "first Random card must ink its body: {:?}",
+            shot_ink(shot, 748, 470)
+        );
+        assert!(
+            near_ink(shot_ink(shot, 748, 526), [107, 170, 239]),
+            "second Random card must ink its dim body: {:?}",
+            shot_ink(shot, 748, 526)
+        );
+    }
+
+    #[test]
+    fn musicselect_native_shot_shows_master_badges_without_a_team_cursor() {
+        // The master arm enables START and MUSELECT (`FUN_004b4a00`,
+        // file `0xb4a00`, ev `ev_7e1e50fd329664ebacb23214247916f1d24a559f0cafa686cba71759a3d8c547`)
+        // while entry resets the team buttons (`FUN_004ae350`, file
+        // `0xae350`, ev `ev_83890fdaf7a78e5e407a0ec988be21b436ae07be163e8fbbad1b0ec028c58ffd`).
+        // The pinned frame has star, PC and READY on one seat and no
+        // amber team cursor.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP musicselect_native_shot_shows_master_badges_without_a_team_cursor: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
+        let shot = musicselect_native_shot();
+        assert!(
+            near_ink(shot_ink(shot, 188, 72), [0, 121, 0]),
+            "master star must ink: {:?}",
+            shot_ink(shot, 188, 72)
+        );
+        assert!(
+            near_ink(shot_ink(shot, 285, 72), [255, 130, 8]),
+            "PC badge must ink: {:?}",
+            shot_ink(shot, 285, 72)
+        );
+        assert!(
+            near_ink(shot_ink(shot, 658, 65), [33, 8, 41]),
+            "unpressed team A must keep the art-only face: {:?}",
+            shot_ink(shot, 658, 65)
+        );
+    }
+
+    #[test]
+    fn musicselect_native_shot_shows_exe_speed_and_bare_skill_boxes() {
+        // The role arms light the skill controls and clear their covers
+        // (`FUN_004b4a00`/`FUN_004b4d30`, files `0xb4a00`/`0xb4d30`,
+        // ev `ev_7e1e50fd329664ebacb23214247916f1d24a559f0cafa686cba71759a3d8c547`).
+        // The pinned frame reads X1 and leaves the three SKILLCOUNT
+        // boxes empty; staged counts would ink digits there.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP musicselect_native_shot_shows_exe_speed_and_bare_skill_boxes: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
+        let shot = musicselect_native_shot();
+        assert!(
+            near_ink(shot_ink(shot, 720, 395), [132, 130, 132]),
+            "SPEED plate must show the X1 rest face: {:?}",
+            shot_ink(shot, 720, 395)
+        );
+        for (x, y) in [(720, 215), (720, 252), (720, 290)] {
+            let got = shot_ink(shot, x, y);
+            assert!(
+                got[0] > 150 && got[1] > 150 && got[2] > 150,
+                "skill count box ({x},{y}) must stay bare: {got:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn musicselect_native_shot_inks_the_baked_muselect_rest_face() {
+        // MUSELECT is master-owned in `FUN_004b4a00` (file `0xb4a00`,
+        // ev `ev_7e1e50fd329664ebacb23214247916f1d24a559f0cafa686cba71759a3d8c547`),
+        // but the quiesced frame uses the baked rest plate. Stacking
+        // the hot body paints a blue button and must fail this guard.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP musicselect_native_shot_inks_the_baked_muselect_rest_face: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
+        let shot = musicselect_native_shot();
+        assert!(
+            near_ink(shot_ink(shot, 568, 515), [16, 24, 58]),
+            "MUSELECT must ink the baked rest face: {:?}",
+            shot_ink(shot, 568, 515)
         );
     }
 
