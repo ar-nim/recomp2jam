@@ -14000,6 +14000,8 @@ mod game_tests {
         assert_ne!(hit[probe], rest[probe]);
 
         game.enable_fixed_clock(crate::playing::BURST_MS);
+        // paint() samples the current step, then advances the clock:
+        // the next frame is the one painted at the expired position.
         paint(&mut game);
         let expired = paint(&mut game);
         assert_eq!(expired[probe], rest[probe]);
