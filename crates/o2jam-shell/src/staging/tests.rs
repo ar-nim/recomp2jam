@@ -1807,6 +1807,83 @@ fn question2_sheet_stages_inking_rects_from_its_bind() {
     }
 }
 
+/// The 7.55 pump `FUN_00476330` (file `0x76330`) mounts `DIALOG_EVENT`
+/// on type `0x13`: ctor `FUN_0045e710` (file `0x5e710`), show
+/// `FUN_0045e840` (file `0x5e840`) and writer `FUN_0045ea60` (file
+/// `0x5ea60`), which resolves `0x84500002`. Room's `FUN_0048fd20`
+/// (file `0x8fd20`) posts the type for `0x13200039`. Evidence:
+/// `ev_bcfcc3ed1ca4f0bd3bea668d02863613ebb8f4942568e27180fea61817ae8dd9`,
+/// `ev_d10c9f49648bbda9418db09d327d64377eb1956fae3f19d6d38e09462e3c7e78`.
+/// Live caller chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_event_sheet_parked -> staging::stage_event_sheet.
+#[test]
+fn event_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP event_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_event_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "event block must resolve");
+    let art = report.art.expect("event sheet stages");
+    assert_eq!(art.placements.len(), 3, "Dialog_Event.bnd rect count");
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every event bind rect must ink"
+    );
+    for code in [0x8410_0001, 0x8420_0003, 0x8450_0002] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "event paint id 0x{code:08X} has no inking rect");
+    }
+}
+
+/// The same pump mounts `DIALOG_CONFERENCE` on type `0x14`: ctor
+/// `FUN_0045ee30` (file `0x5ee30`), show `FUN_0045ef60` (file
+/// `0x5ef60`) and writer `FUN_0045f5d0` (file `0x5f5d0`), which
+/// resolves `0x85100001`, `0x85500002` and `0x85200003`. Room's
+/// `FUN_0048fd20` (file `0x8fd20`) posts the type for `0x1320003d`;
+/// Shop, MyRoom and MusicShop post it too. Evidence: the pump batch
+/// above and vftable
+/// `ev_b88a6a5f90d5c5758da0e86fb6c3e72073c9ef44a1965d6993e6626e035689dd`.
+/// Live caller chain: main.rs::run_play -> assemble_online_session ->
+/// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
+/// -> stage_conference_sheet_parked -> staging::stage_conference_sheet.
+#[test]
+fn conference_sheet_stages_inking_rects_from_its_bind() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!("SKIP conference_sheet_stages_inking_rects_from_its_bind: missing install-root interface archive");
+        return;
+    };
+    let report = stage_conference_sheet(&interface, StageContext::default());
+    assert!(report.misses.is_empty(), "conference block must resolve");
+    let art = report.art.expect("conference sheet stages");
+    assert_eq!(
+        art.placements.len(),
+        3,
+        "Dialog_Conference.bnd rect count"
+    );
+    assert!(
+        art.placements
+            .iter()
+            .all(|placed| placed.rect.w > 0 && placed.rect.h > 0),
+        "every conference bind rect must ink"
+    );
+    for code in [0x8510_0001, 0x8520_0003, 0x8550_0002] {
+        let inking = art
+            .placements
+            .iter()
+            .any(|placed| placed.code == code && placed.rect.w > 0 && placed.rect.h > 0);
+        assert!(inking, "conference paint id 0x{code:08X} has no inking rect");
+    }
+}
+
 /// The 7.55 exe opens `DIALOG_GIFTVIEW` when a 5018 answer finds gift
 /// rows: `FUN_00490950` (file `0x90950`) posts scene type `0xc`,
 /// `FUN_00476330` (file `0x76330`) constructs `CDGiftView`

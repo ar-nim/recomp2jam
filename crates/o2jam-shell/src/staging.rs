@@ -1468,6 +1468,44 @@ pub const QUESTION2_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
     host: State::Waiting,
 };
 
+/// The pump mounts the event sheet on type `0x13`: ctor `FUN_0045e710`
+/// (file `0x5e710`) builds `CDEvent`, its `+0x68` show arm
+/// `FUN_0045e840` (file `0x5e840`) calls writer `FUN_0045ea60` (file
+/// `0x5ea60`), and that writer resolves `0x84500002`. Room's
+/// `FUN_0048fd20` (file `0x8fd20`) posts type `0x13` for `0x13200039`.
+/// Evidence: pump batch
+/// `ev_bcfcc3ed1ca4f0bd3bea668d02863613ebb8f4942568e27180fea61817ae8dd9`,
+/// jump-table `ev_2065d8e19388c9cfb4cc7b3019df2b85590c06be4536341ea10480ca312721b6`,
+/// vftable `ev_d10c9f49648bbda9418db09d327d64377eb1956fae3f19d6d38e09462e3c7e78`,
+/// writer xref `ev_7c01af14b055333aef396d22d3f8d678e735f763856488a42086844c65834353`.
+pub const EVENT_DIALOG_BLOCK: &str = "DIALOG_EVENT";
+
+/// Room is the state whose event button posts the pinned type-`0x13` word.
+pub const EVENT_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: EVENT_DIALOG_BLOCK,
+    host: State::Room,
+};
+
+/// The pump mounts the conference sheet on type `0x14`: ctor
+/// `FUN_0045ee30` (file `0x5ee30`) builds `CDConference`, its `+0x68`
+/// show arm `FUN_0045ef60` (file `0x5ef60`) calls writer
+/// `FUN_0045f5d0` (file `0x5f5d0`), and that writer resolves
+/// `0x85100001`, `0x85500002` and `0x85200003`. Room's
+/// `FUN_0048fd20` (file `0x8fd20`) posts type `0x14` for `0x1320003d`;
+/// Shop `FUN_00499760` (file `0x99760`), MyRoom `FUN_004a3ee0` (file
+/// `0xa3ee0`) and MusicShop `FUN_004c7f70` (file `0xc7f70`) post the
+/// same type for their conference buttons. Evidence: the pump batch
+/// above, vftable
+/// `ev_b88a6a5f90d5c5758da0e86fb6c3e72073c9ef44a1965d6993e6626e035689dd`,
+/// writer xref `ev_6c6f7da1589d21c1e714913913441d65c496fda1ed231074d5a0c38e3f9cd38d`.
+pub const CONFERENCE_DIALOG_BLOCK: &str = "DIALOG_CONFERENCE";
+
+/// Room is the state whose conference button posts the pinned type-`0x14` word.
+pub const CONFERENCE_DIALOG_ROW: ParkedDialogRow = ParkedDialogRow {
+    block: CONFERENCE_DIALOG_BLOCK,
+    host: State::Room,
+};
+
 /// Every pinned exe mount whose geometry the client parks: one row
 /// per block, keyed by the state that posts the message.
 pub const PARKED_DIALOG_TABLE: &[ParkedDialogRow] = &[
@@ -1477,6 +1515,8 @@ pub const PARKED_DIALOG_TABLE: &[ParkedDialogRow] = &[
     CHANGETITLE_DIALOG_ROW,
     WHISPER_DIALOG_ROW,
     QUESTION2_DIALOG_ROW,
+    EVENT_DIALOG_ROW,
+    CONFERENCE_DIALOG_ROW,
 ];
 
 /// Stage `DIALOG_EMOTION` rects from its own `BOUND` block and bind.
@@ -1547,6 +1587,25 @@ pub fn stage_question2_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
         archive,
         QUESTION2_DIALOG_ROW.host,
         QUESTION2_DIALOG_ROW.block,
+        ctx,
+    )
+}
+
+/// Stage `DIALOG_EVENT` rects from its own `BOUND` block and bind.
+/// Geometry only: the Room type-`0x13` mount stays OPEN in the client.
+#[must_use]
+pub fn stage_event_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(archive, EVENT_DIALOG_ROW.host, EVENT_DIALOG_ROW.block, ctx)
+}
+
+/// Stage `DIALOG_CONFERENCE` rects from its own `BOUND` block and bind.
+/// Geometry only: the Room type-`0x14` mount stays OPEN in the client.
+#[must_use]
+pub fn stage_conference_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
+    stage_parked_sheet(
+        archive,
+        CONFERENCE_DIALOG_ROW.host,
+        CONFERENCE_DIALOG_ROW.block,
         ctx,
     )
 }

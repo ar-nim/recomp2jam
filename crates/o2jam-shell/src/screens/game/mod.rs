@@ -1601,6 +1601,13 @@ pub struct ScreenGame {
     /// `DIALOG_QUESTION2` rects parked by the live boot. Waiting's seat
     /// buttons post exe message type `0x3`; no client sheet opens.
     question2_art: Option<SceneArt>,
+    /// `DIALOG_EVENT` rects parked by the live boot. Room's event button
+    /// posts exe message type `0x13`; our client opens no sheet.
+    event_art: Option<SceneArt>,
+    /// `DIALOG_CONFERENCE` rects parked by the live boot. Room, Shop,
+    /// MyRoom and MusicShop buttons post exe message type `0x14`;
+    /// our client opens no sheet.
+    conference_art: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -2015,6 +2022,8 @@ impl ScreenGame {
             change_title_art: None,
             whisper_art: None,
             question2_art: None,
+            event_art: None,
+            conference_art: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -8061,6 +8070,48 @@ impl ScreenGame {
     #[must_use]
     pub fn question2_sheet_placements(&self) -> &[ScenePlacement] {
         self.question2_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one event sheet's parsed rects: geometry only. The exe's
+    /// type-`0x13` Room mount stays OPEN.
+    pub fn load_event_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.event_art = Some(art);
+        self
+    }
+
+    /// True while the event sheet's bind rects are staged.
+    #[must_use]
+    pub fn event_sheet_staged(&self) -> bool {
+        self.event_art.is_some()
+    }
+
+    /// Staged placements for the parked event sheet, for guards.
+    #[must_use]
+    pub fn event_sheet_placements(&self) -> &[ScenePlacement] {
+        self.event_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// Park one conference sheet's parsed rects: geometry only. The
+    /// exe's type-`0x14` mounts stay OPEN.
+    pub fn load_conference_sheet(&mut self, art: SceneArt) -> &mut Self {
+        self.conference_art = Some(art);
+        self
+    }
+
+    /// True while the conference sheet's bind rects are staged.
+    #[must_use]
+    pub fn conference_sheet_staged(&self) -> bool {
+        self.conference_art.is_some()
+    }
+
+    /// Staged placements for the parked conference sheet, for guards.
+    #[must_use]
+    pub fn conference_sheet_placements(&self) -> &[ScenePlacement] {
+        self.conference_art
             .as_ref()
             .map_or(&[], |art| art.placements.as_slice())
     }

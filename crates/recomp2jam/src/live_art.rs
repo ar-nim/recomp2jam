@@ -28,11 +28,11 @@ use o2jam_shell::screens::paint::{
 use o2jam_shell::screens::side::PlanetOptionTab;
 use o2jam_shell::staging::{
     read_install_archives, stage_byname_sheet, stage_cash_charge, stage_change_nickname_sheet,
-    stage_change_title_sheet, stage_dialog, stage_emotion_sheet, stage_gift_view_sheet,
-    stage_messenger_sheet, stage_music_info_sheet, stage_payment_pages, stage_question2_sheet,
-    stage_room_hover_overlay, stage_shopping_bag_add_sheet, stage_skill_info_sheet, stage_state,
-    stage_whisper_sheet, Dialog, StageContext, StagingArchive, State, BYNAME_TABLE,
-    MESSENGER_SHEETS,
+    stage_change_title_sheet, stage_conference_sheet, stage_dialog, stage_emotion_sheet,
+    stage_event_sheet, stage_gift_view_sheet, stage_messenger_sheet, stage_music_info_sheet,
+    stage_payment_pages, stage_question2_sheet, stage_room_hover_overlay,
+    stage_shopping_bag_add_sheet, stage_skill_info_sheet, stage_state, stage_whisper_sheet, Dialog,
+    StageContext, StagingArchive, State, BYNAME_TABLE, MESSENGER_SHEETS,
 };
 use o2jam_shell::{PlaySkin, Screen, ScreenGame};
 
@@ -114,6 +114,8 @@ fn stage_interface_scenes(game: &mut ScreenGame, archive: &[u8]) {
     stage_change_title_sheet_parked(game, archive);
     stage_whisper_sheet_parked(game, archive);
     stage_question2_sheet_parked(game, archive);
+    stage_event_sheet_parked(game, archive);
+    stage_conference_sheet_parked(game, archive);
 }
 
 /// Park the `DIALOG_CHANGENICKNAME` bind rects beside the live boot.
@@ -172,6 +174,39 @@ fn stage_question2_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
         return;
     };
     game.load_question2_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_EVENT` bind rects beside the live boot. The 7.55
+/// pump mounts type `0x13` (`FUN_00476330`, file `0x76330`); Room's
+/// `FUN_0048fd20` (file `0x8fd20`) posts it for `0x13200039`, ctor
+/// `FUN_0045e710` (file `0x5e710`) builds the sheet and writer
+/// `FUN_0045ea60` (file `0x5ea60`) resolves `0x84500002`. Evidence:
+/// `ev_bcfcc3ed1ca4f0bd3bea668d02863613ebb8f4942568e27180fea61817ae8dd9`
+/// (`docs/parked-dialog-mounts.md`). Our client posts no such message.
+fn stage_event_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_event_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_event_sheet(SceneArt {
+        placements: art.placements,
+        figures: art.figures,
+    });
+}
+
+/// Park the `DIALOG_CONFERENCE` bind rects beside the live boot. The
+/// 7.55 pump mounts type `0x14`; Room's `FUN_0048fd20` (file `0x8fd20`)
+/// posts it for `0x1320003d`, ctor `FUN_0045ee30` (file `0x5ee30`)
+/// builds the sheet and writer `FUN_0045f5d0` (file `0x5f5d0`) resolves
+/// `0x85100001`/`0x85500002`/`0x85200003`. Evidence: the batch above
+/// (`docs/parked-dialog-mounts.md`). Our client posts no such message.
+fn stage_conference_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
+    let Some(art) = stage_conference_sheet(archive, StageContext::default()).art else {
+        return;
+    };
+    game.load_conference_sheet(SceneArt {
         placements: art.placements,
         figures: art.figures,
     });
