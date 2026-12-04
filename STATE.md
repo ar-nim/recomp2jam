@@ -12,9 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- `itemshop-entry` (#877): region diff + statics pin + staged geometry fix.
-- `itemshop-cart-catalog` landed: disposition recorded (no paint fix justified); #886 commented.
-- Web surfaces: #1136 guard split recorded; #944 negative result.
+- `itemshop-entry` (#877), `music-select-avatars` (#884, stale-or-real check), `earn-packet` (#888, statics).
+- Web surfaces: #1136 guard split; #944 negative result. #879 lanking is MISLABELLED (capture).
 
 ## Rules the loop runs on
 
