@@ -69,6 +69,18 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   payment2 control-to-native-check path stays OPEN with a qualified press
   frame as the next step; story 22 stays OPEN with the #944 recapture steps.
   No ticket closed here.
+- 2026-12-08 (music-select control statics): fresh batch
+  `ev_6ca02fe3…e5303a8f` re-read the sort arms (`FUN_0044e4d0`, VA
+  `0x44e4d0`, file `0x4e4d0`) and CHECKALL (`FUN_0044ac50`, VA
+  `0x44ac50`, file `0x4ac50`). The native CHECKALL port checked rows whose
+  exe `+0x218` download flag is zero; it now gates the set arm on
+  `song.installed`, and `tier1_check_all_marks_only_installed_result_rows`
+  went red under `scripts/mutate.sh` (`extend(picks)` for
+  `extend(installed_picks)`, exit 101) before restoring green. Full read in
+  `docs/parity/music-select-control-statics.md`. Sort and the four random
+  bit toggles matched the exe; the RANDOM ALL latch at `dialog+0x6e` stays
+  OPEN with a focused switch-case instruction read as the next step. No
+  issue was edited, closed or commented.
 - 2026-12-08 (#315 three unchecked Messenger rows): static-first read
   of the Q&A opener, the Room friend-control builder and the BGM
   coexistence arms is in `docs/parity/messenger-open-statics.md`. Fresh

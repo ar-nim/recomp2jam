@@ -62,6 +62,10 @@ Cross-scene notes (one sheet, not a state):
   `FUN_0057de00`'s POST/header navigation arm, the Jamcard/coupon control
   arms, and the negative ajax sweep; exact request line and page bodies stay
   OPEN.
+- [Music-select sort, bulk and random statics](docs/parity/music-select-control-statics.md)
+  — fresh reads of the `0x3e9b0` dispatcher, `0x4e4d0` sorter and
+  `0x4ac50` CHECKALL arm. CHECKALL gained the exe's `+0x218` download
+  gate and a red-proved guard; the RANDOM ALL latch model stays OPEN.
 
 ## How to add a row
 
