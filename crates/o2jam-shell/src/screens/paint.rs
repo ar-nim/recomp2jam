@@ -7281,6 +7281,76 @@ mod paint_tests {
         assert!(has_ink_in(&buf, 800, 342, 296, 120, 8), "second exe line");
     }
 
+    /// Tier 1 seam: the sheet's own ink must come from the exe's O2CASH
+    /// shortfall body, never from a staged catalog word. V3 quiesced cart
+    /// frame and statics: BUYITEM's type-2 arm posts caption VA `0x648b38`
+    /// (file `0x248b38`) through `FUN_00499760`; `FUN_00476330` mounts
+    /// `Dialog_Question1`. Evidence: `ev_8e533c73…`, `ev_b7e8be0297c3…`,
+    /// fresh decompile batch `ev_d31e2d531511dbeea2b53fc73bed841f01ab291028fbb4cd8cc679c6f5d7a44c`.
+    /// The expected side is a test-local copy of that literal, not a value
+    /// production can read; the live covering guard is
+    /// `live_boot_cart_row_buy_paints_the_native_message_sheet`.
+    #[test]
+    fn shortfall_sheet_inks_the_pinned_exe_message_body_not_a_catalog_name() {
+        const EXE_SHORTFALL_CAPTION_CP949: &[u8] = &[
+            0xb0, 0xe1, 0xc1, 0xa6, 0xc7, 0xd2, 0x20, 0xbf, 0xc0, 0xc5, 0xf5, 0xc4, 0xb3, 0xbd,
+            0xac, 0x28, 0x4f, 0x32, 0x43, 0x41, 0x53, 0x48, 0x29, 0xb0, 0xa1, 0x20, 0xba, 0xce,
+            0xc1, 0xb7, 0xc7, 0xd5, 0xb4, 0xcf, 0xb4, 0xd9, 0x2e, 0x20, 0xbf, 0xc0, 0xc5, 0xf5,
+            0xc4, 0xb3, 0xbd, 0xac, 0x28, 0x4f, 0x32, 0x43, 0x41, 0x53, 0x48, 0x29, 0xb8, 0xa6,
+            0x20, 0xc3, 0xe6, 0xc0, 0xfc, 0xc7, 0xcf, 0xbd, 0xc3, 0xb0, 0xda, 0xbd, 0xc0, 0xb4,
+            0xcf, 0xb1, 0xee, 0x3f,
+        ];
+        assert_eq!(SHOP_O2CASH_SHORTFALL_CP949, EXE_SHORTFALL_CAPTION_CP949);
+
+        let art = SceneArt {
+            placements: vec![
+                ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: "DIALOG_QUESTION1".to_owned(),
+                    code: 0x2240_0000,
+                    sprite: Some("Dialog_Question1.ojs".to_owned()),
+                    rect: Rect {
+                        x: 240,
+                        y: 189,
+                        w: 320,
+                        h: 221,
+                    },
+                },
+                shop_placement(super::super::side::QUIT_MESSAGE_CODE, 101, 58, 182, 111),
+            ],
+            figures: HashMap::from([(
+                "Dialog_Question1.ojs".to_owned(),
+                solid_figure(1, 1, [0, 0x7C]),
+            )]),
+        };
+        let mut actual = vec![0u32; 800 * 600];
+        let mut expected = vec![0u32; 800 * 600];
+        paint_shop_charge_confirm(
+            &mut Frame {
+                buf: &mut actual,
+                w: 800,
+                h: 600,
+            },
+            Some(&art),
+        );
+        paint_question1_message(
+            &mut Frame {
+                buf: &mut expected,
+                w: 800,
+                h: 600,
+            },
+            Some(&art),
+            EXE_SHORTFALL_CAPTION_CP949,
+        );
+
+        assert_eq!(actual, expected, "the sheet must ink the posted body");
+        assert!(has_ink_in(&actual, 800, 342, 285, 188, 8), "first exe line");
+        assert!(
+            has_ink_in(&actual, 800, 342, 296, 120, 8),
+            "second exe line"
+        );
+    }
+
     fn has_ink_in(buf: &[u32], w: usize, x: i32, y: i32, rw: u32, rh: u32) -> bool {
         for row in y..y + rh as i32 {
             for col in x..x + rw as i32 {
