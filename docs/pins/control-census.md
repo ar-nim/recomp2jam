@@ -6,7 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=250 UNHANDLED=170 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=251 UNHANDLED=169 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -14,7 +14,7 @@ TOTALS: ids=619 mapped=420 HANDLED=250 UNHANDLED=170 UNKNOWN=199
 |---|---:|
 | music-select | 85 |
 | item-shop | 32 |
-| messenger | 15 |
+| messenger | 14 |
 | music-shop | 14 |
 | room | 8 |
 | options | 6 |
@@ -284,7 +284,7 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x8604100D | IDC_BUTTON2_MESSENGER_FRIEND_EXTEND11 | messenger | `FUN_00460730` (`0x060730`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
 | 0x86042012 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND1 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
 | 0x86042013 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND2 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x86042014 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND3 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
+| 0x86042014 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND3 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
 | 0x86042015 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND4 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042016 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND5 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
 | 0x86042017 | IDC_BUTTON2_MESSENGER_NOTE_EXTEND6 | messenger | `FUN_00461500` (`0x061500`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
