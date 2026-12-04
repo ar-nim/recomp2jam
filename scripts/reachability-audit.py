@@ -93,6 +93,7 @@ class CallSite:
     kind: str
     qualifiers: tuple[str, ...]
     source: Source
+    offset: int = -1
 
 
 def blank(text: str, start: int, end: int, output: list[str]) -> None:
@@ -344,7 +345,7 @@ def find_calls(
                 kind, qualifiers = "path", qualifier_segments(prefix)
             else:
                 kind, qualifiers = "bare", ()
-            sites[name].append(CallSite(name, kind, qualifiers, source))
+            sites[name].append(CallSite(name, kind, qualifiers, source, match.start(1)))
     return sites
 
 
@@ -364,6 +365,15 @@ def caller_reaches(decl: Declaration, call: CallSite) -> bool:
     if call.kind == "method":
         return decl.is_method
     if call.kind == "path":
+        # `Self::name(` is a production call when it sits inside the impl
+        # block of the type that declares `name`, in the same file. The
+        # textual index keys on paths, so without this a constructor that a
+        # sibling method builds through Self:: read as an orphan (2026-12-02,
+        # AvatarFigure::from_sprite55_frame inside from_sprite55_frame_relative_to).
+        if call.qualifiers == ("Self",) and decl.owner and decl.file == str(call.source.path):
+            for block in call.source.impls:
+                if block.owner == decl.owner and block.span.start <= call.offset < block.span.end:
+                    return True
         if decl.owner and decl.owner in call.qualifiers:
             return True
         parts = decl.key.split("::")
