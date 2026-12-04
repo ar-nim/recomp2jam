@@ -142,6 +142,22 @@ first caption byte (`left: [177, 225, …]` versus `right: [176, 225, …]`).
 `scripts/t.sh` reported `TEST PASSED ... (1 passed)` before the mutation and
 the script restored the tree to clean. Log: `~/scratch/cart-catalog/mutation.log`.
 
+`scripts/accept-lane.sh --base main --mutation "…"` exited 0: 2030 shell
+tests passed, pin-audit clean, one new `#[test]`, mutation exit 101.
+
+## Gate results
+
+`scripts/gate-check.sh --arm quick --no-push` exited 0; scene parity measured
+**itemshop-cart 0.9921** after the change, unchanged from the base frame.
+`RUST_TEST_THREADS=16 cargo test --workspace --lib --bins` with the gate's
+install-root and three suite skips exited 0. The hidden arm fails on three
+pre-existing shot tests (`has_native_companion`, `staging_attempt_never_breaks_the_walk`,
+`walk_covers_all_scenes_plus_solo_result`); `has_native_companion` was reproduced
+at unmodified `origin/main` `1f7d83e4` with an unreachable install-root and
+exit 101. The full arm inherits that hidden failure; neither is introduced by
+this lane. Logs: `~/scratch/cart-catalog/gate-quick.log`, `gate-hidden.log`,
+`test-lib-bins2.log`, `accept-lane.log`.
+
 ## OPEN
 
 - The exact catalog ids in the v3 quiesced exe frame are not in a wire capture;
