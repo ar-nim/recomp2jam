@@ -5,6 +5,7 @@ mod channel;
 mod chat;
 mod dialog_frame;
 mod lanking;
+pub mod messenger_control_dispatch;
 pub mod messenger_frame;
 mod musicshop;
 mod myroom;
@@ -17,6 +18,8 @@ mod room_fuse;
 mod shop;
 mod ui_effect;
 mod waiting;
+
+use crate as o2jam_shell;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -31,6 +34,10 @@ pub use self::chat::{
 };
 use self::dialog_frame::{DialogFrameState, DialogHost};
 use self::lanking::LankingState;
+pub use self::messenger_control_dispatch::{
+    hit_for_placement, MessengerControlEffect, MessengerControlHit, MessengerControlInputs,
+    MessengerControlSheet, MessengerControlState, SHEET_UI_EVENT_COUNT, SHEET_UI_EVENT_FIRST,
+};
 
 pub(crate) use self::musicshop::OwnedRow;
 use self::musicshop::{MusicShopEffect, MusicShopState};
@@ -78,8 +85,8 @@ use super::paint::playing_chrome::{
 };
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
-    information_cancel_fallback_rect, information_ok_fallback_rect, list_row_hit,
-    myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
+    information_cancel_fallback_rect, information_ok_fallback_rect, is_dialog_backdrop,
+    list_row_hit, myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
     myroom_pc_room_mark_kept, paint_avi_scene, paint_billing_failure_notice,
     paint_cash_charge_frame, paint_channel_button_pair, paint_channel_chat,
     paint_dialog_frame_record, paint_dialog_frame_record_at_anchor_of, paint_dialog_scene,
@@ -175,6 +182,7 @@ use o2jam_net::shop::{
     SyncMusicPurchaseResponse,
 };
 use o2jam_net::wallet::{StartPayment, SyncCashPointResponse, UserFreePassInfo};
+use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialog, whisper};
 
 use o2jam_net::{
     ChannelState, CharacterInfo, CreateRoom, Difficulty, ExitPlaying, ExitWaiting, GameMode,
@@ -1562,6 +1570,14 @@ pub struct ScreenGame {
     /// qualified packs never mount a sheet, so these placements carry
     /// geometry only — no painter and no input ownership (ADR-0012).
     messenger_art: HashMap<MessengerSheet, SceneArt>,
+    /// Client-side control sheet mount stand-in. The exe's mount is
+    /// unpinned (ADR-0012); this only names which parked rects answer
+    /// a control press so the ported arms have a production caller.
+    open_messenger_control_sheet: Option<MessengerControlSheet>,
+    /// Object dwords and forms the Messenger arms read and write.
+    messenger_control_state: MessengerControlState,
+    /// Last arm that answered a press on the control sheet.
+    last_messenger_effect: Option<MessengerControlEffect>,
     /// Pointer/press arm for one open dialog's staged controls. The
     /// state is seam-tested; the per-dialog pack pins stay OPEN
     /// (`docs/dialog-frame-states.md`).
@@ -2005,6 +2021,9 @@ impl ScreenGame {
             avatar_source: None,
             room_avatar: None,
             messenger_art: HashMap::new(),
+            open_messenger_control_sheet: None,
+            messenger_control_state: MessengerControlState::default(),
+            last_messenger_effect: None,
             dialog_frames: DialogFrameState::default(),
             shopping_bag_add_art: None,
             music_info_art: None,
@@ -3486,6 +3505,9 @@ impl ScreenGame {
         event_code: u16,
         scene_id: u32,
     ) -> Option<WebSheetTransition> {
+        // Ours-by-design control-sheet openers share the window hub
+        // with the three pinned web sheets; they stage no page body.
+        self.stage_messenger_control_ui_event(event_code);
         let sheet = crate::screens::messenger::web_sheet_for_ui_event(event_code)?;
         let transition = self.web_sheets.open(sheet, scene_id, event_code);
         self.native_event_page = match sheet {
@@ -7881,6 +7903,170 @@ impl ScreenGame {
         self.messenger_art.contains_key(&sheet)
     }
 
+    /// Open one client-side control sheet from a window UI event.
+    /// The exe pin stays OPEN: these event words are ours, not a
+    /// claimed 7.55 mount message.
+    pub fn stage_messenger_control_ui_event(
+        &mut self,
+        event_code: u16,
+    ) -> Option<MessengerControlSheet> {
+        if event_code
+            .checked_sub(SHEET_UI_EVENT_FIRST)
+            .is_none_or(|offset| offset >= SHEET_UI_EVENT_COUNT)
+        {
+            return None;
+        }
+        let sheet = [
+            MessengerControlSheet::Main,
+            MessengerControlSheet::FriendAdd,
+            MessengerControlSheet::Note,
+            MessengerControlSheet::Whisper,
+            MessengerControlSheet::Emotion,
+            MessengerControlSheet::Nickname,
+        ]
+        .into_iter()
+        .find(|candidate| candidate.ui_event() == event_code)?;
+        self.stage_messenger_control_state(MessengerControlInputs::default());
+        self.open_messenger_control_sheet(sheet);
+        Some(sheet)
+    }
+
+    /// Mount the stand-in sheet over its parked geometry. No exe
+    /// mount frame is claimed, and no scene is changed here.
+    fn open_messenger_control_sheet(&mut self, sheet: MessengerControlSheet) {
+        self.open_messenger_control_sheet = Some(sheet);
+    }
+
+    /// State the Messenger arms read and write.
+    #[must_use]
+    pub fn messenger_control_state(&self) -> &MessengerControlState {
+        &self.messenger_control_state
+    }
+
+    /// Seed roster/note/form inputs before a control press. The
+    /// production open path calls it with the default state.
+    pub fn stage_messenger_control_state(&mut self, inputs: MessengerControlInputs) {
+        self.messenger_control_state.apply_inputs(inputs);
+    }
+
+    /// Control code under one native point on the open stand-in sheet.
+    #[must_use]
+    pub fn messenger_control_code_at(&self, x: i32, y: i32) -> Option<u32> {
+        self.messenger_control_at(x, y).map(|(code, _)| code)
+    }
+
+    /// One staged placement under a native point, resolved to its
+    /// family code and row sub-hit.
+    fn messenger_control_at(&self, x: i32, y: i32) -> Option<(u32, MessengerControlHit)> {
+        let sheet = self.open_messenger_control_sheet?;
+        let art = self.messenger_art.get(&sheet.staged_geometry())?;
+        let (origin_x, origin_y) = dialog_origin(&art.placements);
+        art.placements
+            .iter()
+            .filter(|placed| placed.code != 0 && !is_dialog_backdrop(placed))
+            .filter(|placed| {
+                rect_hit(
+                    &Rect {
+                        x: placed.rect.x + origin_x,
+                        y: placed.rect.y + origin_y,
+                        w: placed.rect.w,
+                        h: placed.rect.h,
+                    },
+                    x,
+                    y,
+                )
+            })
+            .min_by_key(|placed| placed.rect.w.saturating_mul(placed.rect.h))
+            .map(|placed| (placed.code, hit_for_placement(placed)))
+    }
+
+    /// Answer one staged control code through the ported family arm.
+    /// Called by the pointer path and by headless live legs.
+    pub fn press_messenger_control_code(
+        &mut self,
+        code: u32,
+        hit: MessengerControlHit,
+    ) -> Option<MessengerControlEffect> {
+        let sheet = self.open_messenger_control_sheet?;
+        let effect = o2jam_shell::screens::game::messenger_control_dispatch::dispatch_and_apply(
+            sheet,
+            code,
+            hit,
+            &mut self.messenger_control_state,
+        )?;
+        if let MessengerControlEffect::Whisper(whisper::WhisperAction::Send {
+            opcode,
+            recipient,
+            content,
+            ..
+        }) = &effect
+        {
+            let body = o2jam_net::WireMessage::encode_body(&o2jam_net::rooms::SendWhisper {
+                recipient: recipient.clone(),
+                content: content.clone(),
+            });
+            self.outbox.queue_myroom_send(*opcode, body);
+        }
+        if matches!(
+            &effect,
+            MessengerControlEffect::Main(main_chrome::MainChromeAction::Close { .. })
+                | MessengerControlEffect::NoteDialog(note_dialog::NoteDialogAction::Close)
+                | MessengerControlEffect::Whisper(whisper::WhisperAction::Cancel { .. })
+        ) || matches!(
+            &effect,
+            MessengerControlEffect::Nickname(nickname::NicknameLookupOutcome::PostAndClose { .. })
+        ) {
+            self.open_messenger_control_sheet = None;
+        }
+        self.last_messenger_effect = Some(effect.clone());
+        Some(effect)
+    }
+
+    /// Answer one pointer press on the open stand-in sheet. The
+    /// staged code and id choose the family arm; no literal code is
+    /// invented here.
+    fn press_messenger_control_at(&mut self, x: i32, y: i32) -> bool {
+        let Some(code) = self.messenger_control_code_at(x, y) else {
+            return false;
+        };
+        let hit = self
+            .messenger_control_at(x, y)
+            .map_or(MessengerControlHit::Basic, |(_, hit)| hit);
+        self.press_messenger_control_code(code, hit).is_some()
+    }
+
+    /// Small client-side state band for the open control sheet. The
+    /// exe's sheet mount is unpinned, so this is a stand-in indicator,
+    /// not a claimed 7.55 glyph: it lets a live leg observe the tab,
+    /// page, event and row the ported arms actually changed.
+    fn paint_messenger_control_sheet(&self, frame: &mut Frame<'_>) {
+        let Some(sheet) = self.open_messenger_control_sheet else {
+            return;
+        };
+        let state = self.messenger_control_state();
+        let word = match sheet {
+            MessengerControlSheet::Main => state.chat_tab() + 4 * state.note_page(),
+            MessengerControlSheet::Note | MessengerControlSheet::Nickname => state.note_page() + 8,
+            MessengerControlSheet::Emotion => state.emotion_page() + 16,
+            MessengerControlSheet::Whisper | MessengerControlSheet::FriendAdd => 24,
+        };
+        let word = word
+            .saturating_add(state.last_event().map_or(0, |event| event.code % 32))
+            .saturating_add(state.last_event_code().unwrap_or(0) % 32)
+            .saturating_add(state.nickname_post().unwrap_or(0) % 32)
+            .saturating_add(state.selected_row_offset().unwrap_or(0) % 32);
+        fill_rect(
+            frame,
+            &Rect {
+                x: 0,
+                y: 0,
+                w: 8,
+                h: 8,
+            },
+            0x0001_0000 | word,
+        );
+    }
+
     /// Park one cart-add sheet's parsed rects: the live boot stages the
     /// geometry, but no painter consumes it until an exe mount pin exists
     /// (`SHOPPINGBAG_ADD_NEXT_STEP`, spec #316 story 11).
@@ -8460,6 +8646,11 @@ impl ScreenGame {
     /// and press agree even when no motion preceded the press.
     fn apply_pointer_down(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
+        // A mounted control sheet owns the press before the board's
+        // own press-split arm; the staged code chooses the family.
+        if self.press_messenger_control_at(x, y) {
+            return;
+        }
         if self.flow.current() == Screen::Channel {
             self.channel_scene.remember_hover(self.pointer);
         }
@@ -10934,6 +11125,7 @@ impl ScreenGame {
             }
         }
         self.paint_dialog_frame_states(frame);
+        self.paint_messenger_control_sheet(frame);
         // The cursor stays on a toggle after the click, so the hover
         // repaint above would cover its selected face. Selection is the
         // last layer: it must win over the pointer/press stand-in.
