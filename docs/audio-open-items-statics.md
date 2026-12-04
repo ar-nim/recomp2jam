@@ -166,3 +166,23 @@ gates on absence of a joined room, not on those two bytes, so wiring slot
 `0x21` at that arm would be a guess. Next step remains one stopped-state
 read of the two bytes beside a paired team-arrow click capture, then a
 cue log from the matched arm. No team cue is claimed here.
+
+## Verification (this lane)
+
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `RUST_TEST_THREADS=16 cargo test --workspace --lib --bins`: green.
+- `scripts/gate-check.sh --arm quick`: green on rerun; the first run was
+  killed after 30 minutes in the known parallel-load live-test flake, and
+  the single rerun finished green.
+- `scripts/gate-check.sh --arm hidden`: the suite completes with the three
+  known no-data shot failures (`has_native_companion`,
+  `walk_covers_all_scenes_plus_solo_result`,
+  `staging_attempt_never_breaks_the_walk`). All three fail identically on
+  base `7aa72ae8` with the hidden root: `missing native companion
+  musicshop-native` and `shop-cart-native paints a flat frame`. No new
+  hidden failure is introduced by this lane.
+- `scripts/reachability-audit.py`: `NEW ORPHANS: 0`.
+- `scripts/pin-audit.sh --baseline ...`: 0 new violations.
+- `scripts/check-parity-ledger.sh --baseline ...`: 0 new rows.
+- `scripts/accept-lane.sh --base main --mutation ...`: exit 0, with the
+  new guard's mutation red (exit 101).
