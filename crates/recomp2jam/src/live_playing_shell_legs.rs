@@ -477,7 +477,10 @@ mod tests {
         let before = recorder.captures();
         let waiting_cue = before.last().expect("Waiting cued at entry");
         assert_eq!(
-            session.game_mut().scene_bgm_selection().map(|cue| cue.record),
+            session
+                .game_mut()
+                .scene_bgm_selection()
+                .map(|cue| cue.record),
             Some(6),
             "the boot entry cued the pinned Waiting record"
         );
@@ -500,7 +503,10 @@ mod tests {
         );
         assert!(resumed_cue.repeat(), "Waiting loops its record");
         assert_eq!(
-            session.game_mut().scene_bgm_selection().map(|cue| cue.record),
+            session
+                .game_mut()
+                .scene_bgm_selection()
+                .map(|cue| cue.record),
             Some(6)
         );
         paint(&mut session);
