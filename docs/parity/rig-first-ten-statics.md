@@ -1,0 +1,32 @@
+# First ten re-scoped rig stories: static reads
+
+Method: `docs/parity-method.md`. Oracle: OTwo.exe 7.55, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+File offsets are VA − `0x400000`. No pixels are an oracle here. REA
+exports for this pass live under `~/scratch/re/rig-ports-10/*/functions`
+(Ghidra 12.2, REA 6.10.1); frames under `~/scratch/paired-shots-v3/states/`
+are regression net only.
+
+## Read ledger
+
+| story | exe function and sites | behavior in our words | evidence | guard(s) |
+|---|---|---|---|---|
+| #625 | `FUN_005714b0` file `0x1714b0`; `FUN_00576540` file `0x176540`, sites `0x176c3a`, `0x176c3c`, `0x176c42`, `0x176646`–`0x176709` | The queue forward inverts the pressed word: press forwards ring byte 0 (head/walk), release byte 1 (tail/cursor). The judge loads a lane record word, masks `0x3000000`, and admits the tail cursor only when the masked value is `0x2000000`. Tail rating tiers |diff| at 6/18/25 ms and writes zero to `+0x864 + lane*4` after the one-shot read. | `ev_6b5bbb28…`, `ev_59211f32…`, `ev_c808efe1…`, `ev_38ad8799…`, `ev_deba91a3…`, `ev_8ff117cc…` | `live_lane_key_rates_on_the_playing_wall_clock`, `live_lane_key_up_judges_hold_tail_through_production`, `windows_judge_verified_7_55_tiers`, `bits_25_and_24_payload_marks_tail_not_head` |
+| #647 | `FUN_00576540`, arm `0x176e60`, tier chain `0x176646`–`0x17667a`, clear `0x176709` | A Cool/Good head stores the next lane record pointer into the per-lane cursor `+0x864 + lane*4`; a release reads that one pointer, rates it with the same 6/18/25 windows, then clears it. An expired scan never reaches this record. | `ev_4b3ceb89…`, `ev_8cacce34…`, `ev_8ff117cc…`; full prose `ev_9d2a8641…` | `release_tiers_the_tail_with_the_shared_windows`, `tail_judgement_is_one_shot_per_armed_cursor`, `live_lane_key_up_judges_hold_tail_through_production` |
+| #645 | `FUN_0056e170` file `0x16e170`, send prefaces at files `0x16e660`, `0x16e7dd` | Both send sites preface opcode `0xfae` (4014) and pass stat type 1 (Jam). The value, sequence, score and long-note words are filled by the shared score path; a relay-present flag selects the relay forward instead. The codec reads type, u16 value, i32 sequence, u32 score and i32 long-note, and tolerates no extra type-1 fields. | `ev_c41c29b0…`, `ev_a42c539c…`, `ev_bb13f123…`; see `docs/net-protocol.md` §4c | `tick_sends_jam_channel_with_live_score`, `jam_tick`, `jam_feeds_two_per_cool_and_one_per_good` |
+| #643 | `FUN_0055fa20` file `0x15fa20` | The 4015 handler reads a one-byte member id and one 16-bit stat type. Types 0/1 call the life/jam writers on that member's `0x2190`-stride record, then eight rank bytes map each id against the local id and each seat id and write the match index. It ignores body bytes after the eight ranks. | `ev_bec6f695…`, `ev_0ff34c44…` | `peer_echo_seats_a_gauge_in_playing_paint`, `echo_applies_to_peer_mirror`, `rank_broadcast_maps_4015_bytes_onto_rank_rows` |
+| #640 / #641 | `FUN_0055fbe0` file `0x15fbe0`, calls at files `0x15fc66`, `0x15fcc8`, `0x15fd11`; row reader `FUN_005411a0` file `0x1411a0` | The 4018 head reads a count and the room-master seat. When that seat is local, the self record's `+0x30` marker is set and the first occupied peer clears it; otherwise the self marker is cleared and the announced master's table slot marker is set. The row reader writes the 15 tally words in wire order and never writes `+0x30`. | `ev_4024211d…`, `ev_ab63db96…`, `ev_3991e322…`, `ev_927ebe5e…`, `ev_bf479e70…` | `result_drain_stages_4018_rows_into_exe_record_fields`, `both_result_rows_use_the_pinned_4018_fields`, `result_entry_submits_live_tally_then_finalizes_and_exits` |
+| #655 | No exe function is cited by the story. Wire pins `3004`/`3003`/`4009` live in `docs/net-protocol.md` §4 and `docs/codec-body-widths.md`. | A join gives the master a 103-byte 3004 row; the joiner's 3003 answer carries the existing seats; 4009 carries member id plus ready flag to every member. The codec read order, not a frame, pins the roster wire. | Memoryer wire hashes `b07d63f8…`, `8e8735de…` in #655; handler VA `0x55cad0` for 3003 | `scripted_3003_snapshot_seats_the_native_room_roster`, `scripted_3004_join_broadcast_adds_one_roster_row`, `live_4009_echo_lights_the_peer_ready_mark_from_boot` |
+| #661 | `FUN_004c2cf0` (VA `0x4c2cf0`), string VA `0x64a3a0`, xref `0x4c2e78` | After the Result settle word, RETRY posts a one-OK Information sheet and sends no `0xfaa` when the local seat is master and any other occupied seat's ready byte is set. With no ready sibling it plays cue `0x23`, sends the empty `0xfaa`, resets the tally and stays on the retry path. | `ev_f5f58cb5…`, `ev_81587950…`, `ev_bbe73050…`; wire `870ba02f…` is regression only | `battle_retry_with_a_ready_sibling_posts_the_exe_notice`, `solo_result_retry_posts_a_second_start_game_with_exe_backdrop_pin` |
+| #1056 | `FUN_0042eba0` (VA `0x42eba0`) write; `FUN_004160e0` (VA `0x4160e0`) mask; `FUN_00415730` (VA `0x415730`) test | The setter stores the full word at `+0x54`; the getter reduces it to the 4-mask, so only 0 and 4 reach the branch test. Other bits collapse onto those two values. Which art each branch names stays ASSUMED until a mode-change frame. | `ev_422178f0…`, `ev_f3e0b593…`, `ev_24519608…`, `ev_1290dc9d…`; `docs/pins/ui-draw-1.md` | `mode_word_four_mask_split_is_pinned_and_branch_names_are_assumed` |
+| #1201 | No single exe function is cited. READ is the runtime ink table in `docs/playing-runtime-paint.md` and paint ids in `docs/parity/coverage/playing.md`. | The staged Playing shell paints runtime ink from the live chart and wire state; the declared-paint census separates staged rects from runtime-only ids. A scenario-matched frame can only regress this, never select it. | paint census and runtime rows in those docs | `paint_declared_ids_are_staged_or_documented_open`, `live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot` |
+
+## Landed changes
+
+Commit `6f727f01` ports the battle RETRY sibling-ready arm: a Result
+master with any ready sibling posts the exe's VA `0x64a3a0` one-OK
+caption on Result and queues no `0xfaa`. It also adds the 4018 role-arm
+guard. The other eight rows already had pinned reads and named guards;
+their frames, where they exist, remain regression net. The ASSUMED
+branch names in #1056 and the scenario-matched Playing pair in #1201
+stay OPEN with the next evidence steps in `docs/parity/rig-rescope.md`.

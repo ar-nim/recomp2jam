@@ -48,6 +48,9 @@ Cross-scene notes (one sheet, not a state):
   `0x9`/`0x3` (ChangeNickname/ChangeTitle/Whisper/Question2); client
   geometry staged on boot, all input mounts still OPEN. The type-`4`
   title-press word contradicts the type-`0xa` mount and stays OPEN.
+- [First ten re-scoped rig stories](docs/parity/rig-first-ten-statics.md)
+  — static reads and guard names for the ten Playing rows in
+  `docs/parity/rig-rescope.md`; frames remain a regression net.
 
 ## How to add a row
 
