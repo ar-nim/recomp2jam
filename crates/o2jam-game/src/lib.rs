@@ -978,9 +978,14 @@ impl CoolStreak {
 /// (`CRelayServerInfoMsg` vtable slot 6, VA `0x58de60`, file
 /// `0x18de60`) dispatches on the message subtype (getter `0x5a05d0`
 /// − 1, seven cases, jump table file `0x18e09c`); subtype 5 reaches
-/// VA `0x58e2d0` (file `0x18e2d0`), which deserializes the message
-/// into a 0x44-byte stat block (fields `+0x1e..+0x40` via
-/// `0x4ea3e0`) and — gated on the shop state (getter `0x478a00`
+/// VA `0x58e2d0` (file `0x18e2d0`), which deserializes the 62-byte
+/// relay op-5 body into a 0x44-byte stat block (read from `+0x4`
+/// through `+0x41` via `0x4ea3e0`; the setter-fed words sit at block
+/// `+0x2a`, `+0x34`, `+0x38`, `+0x3c`, `+0x40` — body `0x26`, `0x30`,
+/// `0x32`, `0x36`, `0x3a`; the block pads two bytes at `+0x36`).
+/// Evidence: `ev_233583726ed6f5f1…`,
+/// `ev_3871933d77f241…`, `ev_0d6f8718e351…`. It then — gated on the
+/// shop state (getter `0x478a00`
 /// == `0xA`), a member other than self (byte `0x77cd04`), and a
 /// live manager (`[0x762b44+0xf6c]`) — copies every field into
 /// BOTH the wallet stat object `0x78fb10` and the live game stat

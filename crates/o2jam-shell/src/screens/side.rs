@@ -7379,7 +7379,14 @@ pub struct WalletState {
 }
 
 impl WalletState {
-    /// Fold a 5029 wallet refresh into the wallet.
+    /// Fold one 5029 `SyncCashPoint` answer into the wallet pair the
+    /// shop paints. The exe handler at VA `0x563900` (file `0x163900`)
+    /// reads two `i32` words and writes them to `0x77cd00+0x2c` (gem,
+    /// via `0x540090`) and `0x77cd00+0x2128` (cash point, via
+    /// `0x540d00`). The relay earn arm at VA `0x58e2d0` writes its
+    /// stat words into that same self-member object when mode `2` and
+    /// role `1` (setter calls at VAs `0x58e6a5`/`0x58e6b3`/`0x58e6c1`),
+    /// so the paired packets cannot drift into different wallets.
     pub fn apply_cash_point(&mut self, response: &SyncCashPointResponse) {
         self.gem = Some(response.gem);
         self.cash_point = Some(response.cash_point);
