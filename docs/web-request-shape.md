@@ -81,7 +81,9 @@ instructions in `FUN_0057f690` (VA `0x57f690`, file `0x17f690`) and
 helper `FUN_005f7310` and set object word `+0x1020` to one on a match.
 Neither builds a URL, chooses a method, or supplies a query. The inventory
 search for `user` plus the regex search for user/list page names found no
-host or path fragment for this page.
+host or path fragment for this page. A complete initialized-memory byte sweep
+for the ASCII page name found exactly one occurrence, at VA `0x64df20` (file
+`0x24df20`); evidence `ev_32854bfc2840d064db5a28f43dfa209b01bca29592108e3e459f8531ac9c3696`.
 
 Therefore the **full URL for `gameUser_list.asp` is OPEN**: no exe builder,
 host, path or query shape can be cited. Next evidence step is a hosts-redirect
