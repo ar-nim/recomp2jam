@@ -389,9 +389,37 @@ pub const CASH_BILL_UI_EVENT: u16 = 0x12;
 pub const BINGO_UI_EVENT: u16 = 0x13;
 pub const PLAYING_QA_UI_EVENT: u16 = 0x14;
 
-/// Magnitude of the Q&A rectangle shift in exe scene 2. Its sign is
-/// not named by the pin and stays OPEN.
-pub const QA_PLAYING_RECT_SHIFT: i32 = 50;
+/// Magnitude of the Q&A rectangle shift in exe scene 2. The exe adds
+/// this amount to the control's first and third dwords (x and width);
+/// its y and height dwords stay as read. `FUN_0045f190` / file `0x5f190`,
+/// REA `ev_c814a4e9ecedbd8b8dceff29ae3db67f62a974862dafca5430c3864a02270411`.
+pub const QA_PLAYING_RECT_SHIFT: i32 = 0x32;
+
+/// The first and third dword changes one scene-2 Q&A open applies.
+/// The control record itself is ours-by-design; only the deltas are
+/// exe-pinned. Both fields use the same `0x32` literal in the exe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QaRectDelta {
+    /// Added to dword 0 (the rectangle's x).
+    pub x: i32,
+    /// Added to dword 2 (the rectangle's width).
+    pub width: i32,
+}
+
+/// Deltas the Q&A opener applies at this scene word. The exe tests
+/// scene 2; this client's scene table calls 2 Room while #315 calls
+/// the shift Playing. The contradiction stays visible in the name.
+#[must_use]
+pub const fn qa_rect_delta_for_scene(scene_id: u32) -> QaRectDelta {
+    if scene_id == EXE_SCENE_ROOM {
+        QaRectDelta {
+            x: QA_PLAYING_RECT_SHIFT,
+            width: QA_PLAYING_RECT_SHIFT,
+        }
+    } else {
+        QaRectDelta { x: 0, width: 0 }
+    }
+}
 
 /// Mode word `0x77ee84 == 2` skips both Result-time web arms.
 /// The selector word `0x77ee50` chooses hot-time at zero and the
@@ -654,7 +682,11 @@ pub struct WebSheetTransition {
     /// The shown sheet took focus.
     pub focused: bool,
     /// Rectangle shift applied by this open (Q&A, scene 2 only).
+    /// Kept as the x delta for callers that need one magnitude.
     pub qa_rect_shift: i32,
+    /// Changes applied to the Q&A rectangle's x and width dwords.
+    /// Zero on every other sheet and scene.
+    pub qa_rect_delta: QaRectDelta,
 }
 
 /// What the app event did to the two global handles.
@@ -702,16 +734,18 @@ impl WebSheetHost {
         self.active = Some(sheet);
         self.visible = true;
         self.focused = true;
-        self.qa_rect_shift = if sheet == WebSheet::PlayingQa && scene_id == EXE_SCENE_ROOM {
-            QA_PLAYING_RECT_SHIFT
+        let qa_rect_delta = if sheet == WebSheet::PlayingQa {
+            qa_rect_delta_for_scene(scene_id)
         } else {
-            0
+            QaRectDelta { x: 0, width: 0 }
         };
+        self.qa_rect_shift = qa_rect_delta.x;
         WebSheetTransition {
             closed_previous,
             visible: self.visible,
             focused: self.focused,
             qa_rect_shift: self.qa_rect_shift,
+            qa_rect_delta,
         }
     }
 
@@ -1688,20 +1722,43 @@ mod tests {
     }
 
     #[test]
-    fn playing_qa_sheet_gets_the_pinned_rect_shift() {
+    fn tier0_qa_sheet_open_shifts_x_and_width_only_in_scene_two() {
         // seam: the Win32 UI-event arm has no winit counterpart, so
-        // the pinned rect shift at open is the whole observable
-        // behavior.
+        // the deltas the decoder applies to the control rect are the
+        // whole observable behavior here. Expected numbers are read
+        // from `FUN_0045f190` (file `0x5f190`, REA
+        // `ev_c814a4e9ecedbd8b8dceff29ae3db67f62a974862dafca5430c3864a02270411`):
+        // the first and third rect dwords gain `0x32`, nothing else.
         // CONFLICT: the pin names scene 2, while `options.rs` pins
         // scene 2 as Room and Playing as 11; this guard follows the
         // exe pin and leaves the story's Playing wording OPEN.
-        let mut host = WebSheetHost::new();
-        let scene_two = host.open(WebSheet::PlayingQa, EXE_SCENE_ROOM, 301);
-        assert_eq!(scene_two.qa_rect_shift, QA_PLAYING_RECT_SHIFT);
-        assert_eq!(host.qa_rect_shift(), 50, "scene 2 shifts the rect");
+        let scene_two = qa_rect_delta_for_scene(EXE_SCENE_ROOM);
+        assert_eq!(
+            (scene_two.x, scene_two.width),
+            (50, 50),
+            "the exe adds 0x32 to the control's x and width dwords"
+        );
 
-        let playing = host.open(WebSheet::PlayingQa, EXE_SCENE_PLAYING, 302);
-        assert_eq!(playing.qa_rect_shift, 0, "other scenes keep the rect");
+        let other_scene = qa_rect_delta_for_scene(EXE_SCENE_PLAYING);
+        assert_eq!(
+            (other_scene.x, other_scene.width),
+            (0, 0),
+            "another scene copies the control rect unchanged"
+        );
+
+        let mut host = WebSheetHost::new();
+        let opened = host.open(WebSheet::PlayingQa, EXE_SCENE_ROOM, 301);
+        assert_eq!(
+            (opened.qa_rect_delta.x, opened.qa_rect_delta.width),
+            (50, 50),
+            "the open hands the pinned deltas to its caller"
+        );
+        let cash_bill = host.open(WebSheet::CashBill, EXE_SCENE_ROOM, 302);
+        assert_eq!(
+            (cash_bill.qa_rect_delta.x, cash_bill.qa_rect_delta.width),
+            (0, 0),
+            "only the Q&A sheet shifts the rect"
+        );
     }
 
     #[test]
