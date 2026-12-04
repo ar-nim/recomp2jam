@@ -12,8 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `audio-open-items` (#301 OPENs), `music-select-spec` (#289), `result-spec` (#294).
-- Landed: #401/#423/#528/#530/#601/#875/#1116 closed; #315/#498/#605/#625/#773/#1109/#1125 commented. #605: Loading refusal NOT silent — sheet + 3005 ported. #497 commented (tier-0 ratchet). #750: WebFormNavigation ported (POST + pinned header); stories 9/20/22 commented.
+- Out: `audio-open-items` (#301 OPENs), `result-spec` (#294).
+- Landed: #401/#423/#528/#530/#601/#875/#1116 closed; #315/#498/#605/#625/#773/#1109/#1125 commented. #605: Loading refusal NOT silent — sheet + 3005 ported. #497 commented (tier-0 ratchet). #750 commented (WebFormNavigation ported). #1207: CHECKALL installed-gate closed (mutation re-run RED).
 
 ## Rules the loop runs on
 
