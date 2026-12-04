@@ -13,6 +13,7 @@ mod live_room_chat_leg_tests {
     };
     use o2jam_render::{pack_xrgb, Rect};
     use o2jam_shell::screens::game::{JoinAnswerRefusal, LobbyChat, RoomJoinRefusal};
+    use o2jam_shell::screens::messenger::{NativeRoomFriendHost, RoomFriendConstruction};
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
     use std::io::Write;
     use std::net::TcpStream;
@@ -131,6 +132,32 @@ mod live_room_chat_leg_tests {
             .zip(after)
             .filter(|(was, now)| was != now)
             .count()
+    }
+
+    /// Constructor words at exe `0x57f5f0` / file `0x17f5f0`
+    /// (`ev_b8a0bed98a19eb11ff6a69c3df8ec53338616cee1cc26a1c2b73f8b1`).
+    /// Expected values are literals, not the production constants.
+    fn assert_exe_friend_constructor_words(host: &NativeRoomFriendHost) {
+        assert_eq!(host.vftable(), "CWebFriendCtrl::vftable");
+        assert_eq!(host.trailing_flags(), [1, 0, 0]);
+        assert_eq!(
+            host.page_boundary_open(),
+            "OPEN: no gamefine_main.asp render or wire capture (#405)"
+        );
+    }
+
+    /// Builder shape at exe `0x495710` / file `0x95710`
+    /// (`ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`).
+    fn assert_exe_room_builder_shape(construction: &RoomFriendConstruction) {
+        assert_eq!(construction.control_code(), 0x1350_0047);
+        assert_eq!(
+            construction.url_prefix(),
+            "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID="
+        );
+        assert_eq!(construction.gift_suffixes(), ["&GiftOn=F", "&GiftOn=T"]);
+        assert_eq!(construction.object_bytes(), 0x1028);
+        assert_eq!(construction.rect_horizontal_margin(), 7);
+        assert_eq!(construction.url_buffer_bytes(), 0x800);
     }
 
     /// #945 Room ord 20. Live caller chain:
@@ -426,6 +453,69 @@ mod live_room_chat_leg_tests {
             staged_rect_pixels(&mut session, desc_rect),
             rest,
             "the DESC well is bare again after re-entry"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #1125 Tier 3, with a named seam hand-off. The boot leg reaches
+    /// Room through real pointer snapshots; no production caller opens
+    /// the user-list sheet. The exe's opener at `0x495710` / file
+    /// `0x95710` and its gift-byte source stay unpinned (#405), so this
+    /// leg mounts the host at `ScreenGame::open_room_user_sheet` and
+    /// pins the construction it carries, not the trigger.
+    /// Live caller chain to Room: main.rs::run_play -> setup_online ->
+    /// connect::connect_and_login_with_transport -> assemble_online_session
+    /// -> boot_live_leg_with_prestaged_art -> dismiss_splash ->
+    /// enter_room_by_clicks -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::paint_room -> staged `IDC_TEXT_SROOM_DESC` well.
+    /// Hand-off: ScreenGame::open_room_user_sheet ->
+    /// ChatState::open_room_user_sheet -> NativeRoomFriendHost::mount ->
+    /// RoomFriendConstruction.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_friend_sheet_carries_the_exe_trailing_flags() {
+        if !archives_present() {
+            println!("SKIP tier3_live_room_friend_sheet_carries_the_exe_trailing_flags: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+
+        let desc_rect = staged_room_rect(&mut session, "IDC_TEXT_SROOM_DESC");
+        let no_source = staged_rect_pixels(&mut session, desc_rect);
+        assert_eq!(
+            no_source,
+            staged_rect_pixels(&mut session, desc_rect),
+            "with no web source the DESC well paints no friend rows"
+        );
+        assert!(session.game_mut().room_user_sheet().is_empty());
+        assert_eq!(session.game_mut().room_friend_host(), None);
+
+        session.game_mut().open_room_user_sheet(true);
+        let host = session
+            .game_mut()
+            .room_friend_host()
+            .expect("the sheet mounts a native friend host");
+        assert_exe_friend_constructor_words(host);
+        assert_exe_room_builder_shape(host.construction());
+        assert!(session.game_mut().room_user_sheet_open());
+        assert!(session.game_mut().room_user_sheet_gift_on());
+
+        let mounted = staged_rect_pixels(&mut session, desc_rect);
+        assert!(
+            changed_pixels(&no_source, &mounted) > 0,
+            "the mounted sheet inks the staged DESC well"
+        );
+
+        session.game_mut().close_room_user_sheet();
+        assert_eq!(session.game_mut().room_friend_host(), None);
+        assert!(session.game_mut().room_user_sheet_url_gift_on());
+        assert_eq!(
+            staged_rect_pixels(&mut session, desc_rect),
+            no_source,
+            "closing restores the no-source well"
         );
         finish(session, gateway.server);
     }
