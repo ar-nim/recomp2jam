@@ -40,7 +40,7 @@ mod live_input_leg_tests {
     use o2jam_shell::screens::side::{
         music_shop_action_at, music_shop_tiled_rect, MusicShopAction, MusicShopGenreFilter,
         MyRoomLowerTab, MyRoomNotice, MyRoomPanel, ShopPanel, SideScreen, MSHOP_CART_BUY_CODE,
-        MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE,
+        MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE,
         MSHOP_PAGE_CUR_ONES_CODE, MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE, OPTION_GAME_KEYSET,
         OPTION_KEY_3KEY_FIRST, OPTION_KEY_3KEY_MODE, OPTION_KEY_7KEY_MODE, OPTION_KEY_LANE_FIRST,
         OPTION_KEY_SOUNDSET, OPTION_KEY_TEST, OPTION_SOUND_GAMESET, QUIT_CANCEL_CODE, QUIT_OK_CODE,
@@ -907,6 +907,92 @@ mod live_input_leg_tests {
             }
             finish(session, gateway.server);
         }
+    }
+
+    /// Tier 3: the Room MusicShop press stages the exe's four-key web
+    /// request from the player's current cart selection. Exe arm: state
+    /// entry `FUN_004c6d70` (VA `0x4c6d70`, file `0xc6d70`) calls the form
+    /// builder at VA `0x4c6dc4`/file `0xcdc4` before staging the board;
+    /// the navigation site `FUN_004d2ff0` (VA `0x4d2ff0`, file `0xd2ff0`)
+    /// passes the `gamemusic.asp` literal to `FUN_0057dac0`. Evidence:
+    /// `ev_d97a8d35…`, `ev_1306505e…`, `ev_9e6e6b56…`.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> setup_online ->
+    ///   connect::connect_and_login_with_transport -> assemble_online_session
+    ///   -> OnlineSession::ingest_snapshot -> ScreenGame::click_dispatch ->
+    ///   ScreenGame::click_room_control ->
+    ///   RoomControlAction::EnterShopSide(SideScreen::MusicShop) ->
+    ///   ScreenGame::enter_room_side_with_enter_shop ->
+    ///   ScreenGame::stage_music_shop_web_request ->
+    ///   MusicShopWebRequest::from_query.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn live_music_shop_room_press_builds_the_exe_web_request_from_the_selection() {
+        if !archives_present() {
+            println!(
+                "SKIP live_music_shop_room_press_builds_the_exe_web_request_from_the_selection: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+
+        let tabs = room_top_tabs();
+        let music_tab = &tabs[0];
+        click_staged(&mut session, Screen::Room, music_tab.id);
+        paint(&mut session);
+        assert_eq!(session.game_mut().side(), Some(SideScreen::MusicShop));
+        wait_for_enter_shop(&gateway.reports, music_tab.id);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let first = session
+            .game_mut()
+            .music_shop_web_request()
+            .as_ref()
+            .cloned()
+            .expect("the room press staged a web request");
+        assert_eq!(
+            first.url, "http://game1.o2jam.com/gamemusic/gamemusic.asp",
+            "exe literal at VA 0x64a9e8"
+        );
+        assert_eq!(first.form_body, "mids=&nid=&hid=&wid=", "no selection yet");
+
+        // Pick one catalog row through the live pointer path, leave the
+        // side through its staged EXIT rect, then press the same Room tab.
+        click_staged_side_code(&mut session, MSHOP_EX_FIRST_CODE);
+        paint(&mut session);
+        let selected = *session
+            .game_mut()
+            .music_shop_cart()
+            .first()
+            .expect("the live MS_EX press selected a song");
+        click_staged_side_code(&mut session, MSHOP_EXIT_CODE);
+        paint(&mut session);
+        assert_eq!(session.game_mut().side(), None, "EXIT returns to Room");
+        click_staged(&mut session, Screen::Room, music_tab.id);
+        paint(&mut session);
+        wait_for_enter_shop(&gateway.reports, music_tab.id);
+
+        let request = session
+            .game_mut()
+            .music_shop_web_request()
+            .as_ref()
+            .cloned()
+            .expect("the second room press rebuilt the web request");
+        assert_eq!(request.url, first.url);
+        assert_eq!(
+            request.content_type, "application/x-www-form-urlencoded",
+            "exe content type at VA 0x57de00"
+        );
+        assert_eq!(
+            request.form_body,
+            format!("mids={selected}&nid=&hid=&wid="),
+            "the current selection is the only pinned id source"
+        );
+        finish(session, gateway.server);
     }
 
     /// Wave-4 boots pass `--join-room`, so the session carries a pending

@@ -98,6 +98,43 @@ Evidence: `ev_52381b8650dd27228056f01446653508432d218f4b32715da662d07d47123e66`
 (batch export of both consumers), `ev_d8ef36337a1182d23fb478c4050a73f188e1158aeb87e9db751eb103452072f9`
 (`user` inventory).
 
+## Which exe arm feeds the navigation (#1151 live caller, 2026-12-05)
+
+`FUN_004d2ff0` (VA `0x4d2ff0`, file `0xd2ff0`) is the navigation
+arm itself: it sets a `SetRect` box to `(4,0)-(384,541)`, calls
+`FUN_0057dac0` with the literal URL and a second string received
+from its caller, and clears one state word when host creation
+succeeds. Evidence: batch `ev_862f2fd8aff50ffaea938f33f74373408d2d2602b73efec531028ccb6b9e3f18`,
+function read `ev_1306505e3b867842d007a53ee0886bfcfbcc8a87671a2dc91f3d25bea1baf161`.
+
+The music-shop **scene entry** `FUN_004c6d70` (VA `0x4c6d70`, file
+`0xc6d70`) calls the form builder `FUN_004d3170` at VA `0x4c6dc4`
+(file `0xcdc4`) before eligibility, state setup, and the TOP100
+property reset. The **control arm** `FUN_004caa20` (VA `0x4caa20`,
+file `0xcaa20`) rebuilds the same body in its `0xf` case at VA
+`0x4cb012` (file `0xcb012`) and clears state `+0x450`. These are the
+two static callers of the builder (caller read
+`ev_a6808c6a97edd3e5e21ea970183b2a388d2987453b49b8f9fe7eb72614f4a8fe`;
+entry read `ev_d97a8d35fe7039f507f352b3d8bca9f0d537cf3b7dec46f77706790a810fa29f`;
+control read `ev_b08f8cce2220d3d2b194f72d67bc9072896c3c3a9a481f9d96578114ab0dafbc`).
+
+Which caller invokes `FUN_004d2ff0` is **OPEN**: Ghidra reports no
+incoming call or data reference to that VA (`ev_88933a6ade6ff74715cb02442acc57e4b85144e762727fb47944874d0c5d850e`,
+`ev_fe35769dcc66212dfc9b0a2cd94bb8e291c8763498763f586d93b26fb673e1bb`),
+and a byte sweep found no stored address. The function is therefore
+most likely reached through a runtime vtable; no slot is claimed.
+Next evidence step: identify the `WebCtrl32` vtable slot used by
+`FUN_004c6d70` and pin the dispatch site or catch the navigation in
+a Wine trace.
+
+Our live caller uses the room MusicShop tab press, which enters the
+same side screen through `ScreenGame::enter_room_side_with_enter_shop`.
+`ScreenGame::stage_music_shop_web_request` builds the query from the
+current cart selection: only `mids` has a shell-side source, so
+`nid`/`hid`/`wid` stay empty instead of inventing meanings for the
+exe's record fields. Tier-3 guard:
+`live_music_shop_room_press_builds_the_exe_web_request_from_the_selection`.
+
 ## Port and mutation proof
 
 `crates/o2jam-net/src/shop.rs` carries `MUSIC_SHOP_URL`,
