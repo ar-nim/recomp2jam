@@ -13,8 +13,8 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 
 ## In flight
 
-- `web-caller`: wire the music-shop request shape into a live caller.
-- `friend-ctrl` landed; two-member and owner-gated rig stay recorded.
+- Nothing out. `web-caller` and `friend-ctrl` landed; #1151 closed (tier 3).
+- Web surfaces: the request shape and the friend control are pinned; the page-content recovery stays open (row 6).
 
 ## Rules the loop runs on
 
