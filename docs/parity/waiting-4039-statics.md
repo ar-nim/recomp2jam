@@ -90,10 +90,13 @@ that mirror whenever the reported state is not Downloading
 `ready_state_clears_the_seats_download_progress_and_opens_start`
 (Ready clears the staged percentage; tier 2 synthetic, plus tier 3
 `live_waiting_ready_answer_clears_the_4039_progress_and_opens_start` when
-archives are present). The clearing guard was mutation-proved in this
-lane: replacing the mirror's `= None` with `= Some(42)` failed with
-`left: Some(42) / right: None` at `crates/recomp2jam/src/session.rs:14354`,
-exit 101; the tree was restored clean.
+archives are present). Both pinning guards were mutation-proved in this lane.
+Replacing the mirror's `= None` with `= Some(42)` failed with
+`left: Some(42) / right: None` at `crates/recomp2jam/src/session.rs:14354`
+(exit 101). Swapping the codec's `vec![self.percentage, self.member_id]`
+order failed with `left: [5, 42] / right: [42, 5]` at
+`crates/o2jam-net/src/play.rs:2610` (exit 101). `scripts/mutate.sh`
+restored and rebuilt the tree clean after each.
 
 There is a documented contradiction, not a silent resolution: the exe's
 4037 arm has no write to the progress word, while our mirror clears it on

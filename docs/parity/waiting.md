@@ -320,6 +320,21 @@ the negative. Live chain: session frame ingest -> `poll_waiting_chat` ->
 `ready_state_clears_the_seats_download_progress_and_opens_start` still
 pins 4037 Ready clearing the wire percentage, not the paint arm.
 
+Static-first addendum (#773): the 4039 handler
+`FUN_00559a10` (VA `0x559a10`, file `0x159a10`) only posts UI event
+`(0x12, 0xfc7, percentage, member)`; neither Waiting dispatcher has a
+`0xfc7` case, so both fall back to `FUN_004b6620` (VA `0x4b6620`, file
+`0xb6620`), which stores the percentage at control `+0xa4` for control
+`0x16015022 + member`. The 4037 handler writes the seat music byte at
+`+0x217c` and never writes `+0xa4`. Thus 4039 has no exe-static badge or
+seat-music effect; our mirror's Ready clear is a client rule, not an exe
+port. Evidence `ev_58562cec6d68d9a07fd394b63c833306c550677be0a60ec4a1941e56cf533402`,
+`ev_9c0b353bd86ac3bf0cf133a1b231b27f6f03b97f4cf6e2fbc4d2944297cea864`,
+`ev_64f4bb2ef1f4db8a3552d467eddf2cd1e7204626137829143abed7d935f47fe4`;
+full read in `docs/parity/waiting-4039-statics.md`. The bar's fill
+consumer stays OPEN with the control-draw/stopped-state next step recorded
+there.
+
 BLOCKED: the player-visible A/B claim still needs one qualified
 two-client capture with exe 7.55 (sha256 `83a04541…72c823b`) and Rust
 frames of the *same* Waiting room on the 4035 arm, before either
