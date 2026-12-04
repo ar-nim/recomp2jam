@@ -226,6 +226,13 @@ pub const LOADING_GATE_TIMEOUT_MS: u32 = 25_000;
 /// through its modern cross-platform text renderer.
 pub const LOADING_CHART_REFUSAL_MESSAGE: &[u8] =
     b"chart load failed\n\ndelete the song in the Music Shop\nand download it again";
+/// Sound-tab entry cue: scene music stops, then selector id `0` is
+/// selected with loop set. `FUN_0043af70` (VA `0x43af70`, file
+/// `0x3af70`) calls `0x551850(1)` then `0x551820(0, 1)` after reading
+/// the volume words, before mounting the four sound knobs. Id `0`
+/// resolves to no `BGM.ojm` record (mode-3 base `1`), so the channel
+/// stays silent. Evidence `ev_b74b4e307590a086466cc0c4c4546353a9be8cc8c70fd3b1c8a9faddf8ab0b01`.
+const OPTION_SOUND_TAB_CUE: (i32, bool) = (o2jam_audio::BGM_SILENCE_ID, true);
 
 /// Production read of the loading gate deadline (see
 /// [`LOADING_GATE_TIMEOUT_MS`]); the gate consults this on every
@@ -9259,6 +9266,13 @@ impl ScreenGame {
         // scene change. Other edits keep their existing paths.
         if self.options_dialog.settings().bgm_music() != volume_before {
             self.apply_scene_bgm();
+        }
+        // The exe's sound-tab init stops the lobby track and selects
+        // cue id 0 before its knobs mount (`FUN_0043af70`, VA
+        // `0x43af70`, file `0x3af70`). Silence is the only record id 0
+        // resolves to, so the lobby voice must not keep playing.
+        if outcome.switched_to == Some(PlanetOptionTab::Sound) {
+            self.apply_bgm_cue_from(OPTION_SOUND_TAB_CUE, SceneBgmBank::Scene);
         }
     }
 
@@ -30973,6 +30987,50 @@ mod game_tests {
         click_staged_dialog_button(&mut game, &sound_sheet, OPTION_SOUND_GAMESET);
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Game);
         assert_eq!(*effects.borrow(), vec![1, 0x23, 9], "tab switch cues 9");
+    }
+
+    #[test]
+    fn sound_tab_entry_stops_the_lobby_track_before_the_sound_knobs() {
+        // Live chain: boot -> Planet -> ScreenGame::click_planet_modal
+        // -> click_options_dialog -> OptionsDialog::click (SOUNDSET tab
+        // switch) -> apply_bgm_cue_from(OPTION_SOUND_TAB_CUE) ->
+        // AudioBackend::set_scene_bgm(None, true). Exe `FUN_0043af70`
+        // (VA `0x43af70`, file `0x3af70`) calls `0x551850(1)` then
+        // selector `(0, 1)` before the four sound knobs mount; id 0 has
+        // no `BGM.ojm` record. Evidence
+        // `ev_b74b4e307590a086466cc0c4c4546353a9be8cc8c70fd3b1c8a9faddf8ab0b01`.
+        use crate::screens::side::{PlanetOptionTab, OPTION_KEY_SOUNDSET, OPTION_SOUND_KEYSET};
+
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        let sound_sheet =
+            stage_effect_option_sheet(&mut game, PlanetOptionTab::Sound, &[OPTION_SOUND_KEYSET]);
+        let key_sheet =
+            stage_effect_option_sheet(&mut game, PlanetOptionTab::Key, &[OPTION_KEY_SOUNDSET]);
+        open_options(&mut game);
+        assert_eq!(game.planet_option_tab(), PlanetOptionTab::Sound);
+        assert_eq!(*pushes.borrow(), vec![8, 9], "boot then lobby");
+
+        click_staged_dialog_button(&mut game, &sound_sheet, OPTION_SOUND_KEYSET);
+        assert_eq!(game.planet_option_tab(), PlanetOptionTab::Key);
+        assert_eq!(*pushes.borrow(), vec![8, 9], "Key tab keeps the lobby");
+        click_staged_dialog_button(&mut game, &key_sheet, OPTION_KEY_SOUNDSET);
+
+        assert_eq!(game.planet_option_tab(), PlanetOptionTab::Sound);
+        // Pinned expected side: -1 is the silent scene push, not a
+        // value read from the production cue constant.
+        assert_eq!(
+            *pushes.borrow(),
+            vec![8, 9, -1],
+            "sound-tab entry replaces the lobby record with silence"
+        );
+        assert_eq!(game.scene_bgm_selection(), None, "lobby voice stopped");
+        assert_eq!(
+            *effects.borrow(),
+            vec![9, 9],
+            "both tab switches still cue slot 9"
+        );
     }
 
     #[test]

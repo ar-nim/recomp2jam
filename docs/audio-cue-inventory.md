@@ -88,7 +88,7 @@ the OPEN ledger.
 | `STATE_PLAYING` / `CStateNormalPlaying`, `CStateLivePlaying` | No scene selector cue pinned; shell uses `-1`. Song audio is chart-timed through `0x5703f0`: M30 `o2ma*.ojm` music ids `980–991` (`[WAV980]mr1`…`[WAV991]mr12`), or mode-3 splits on new-variant charts | Note/strike ids come from the chart (`decode_note_value`: value − 1, bit26 → +`0x3E8`), not from the UI emitter | **OPEN-6** for per-song bank mapping/in-song gain; negative scene cue from coverage-audit §Cue-map coverage |
 | `STATE_RESULT 0x07` / `CStateResult` | `(0x13, once)` → **worker slot `0x13`**, not a `BGM.ojm` record. `0x4C1B90` calls `0x551820(0x13, 0)` at file `0xC1CAF` (pushes `0xC1CA5`/`0xC1CA7`). Slot `0x13 = 0x0d + 6` → `BGMwinter.ojm` mode-3 entry 6, `bgResult.ogg`. Retry re-cues the selector | `0x23` BACK/RETRY (`0xC2D34`, `0xC2E98`); generic modal `1` (`0xCAA39`/`0xF5B43`); `0xd` "Result/other confirm" lacks a Result-specific host pin | Music **PINNED** (#904, `1bb4525`/`4f1606e`, guard `result_cue_plays_bg_result_from_the_winter_worker_bank`); OPEN-7 for the `0xd` row |
 | `STATE_LANKING 0x37` (display-only, no state class) | No `0x551820` caller pinned; shell uses `-1` (silence). The `//StateLanking` block builder `FUN_00504a40` (file `0x104A40`) contains no `0x551820`/`0x551870` call | No `0x551870` call pinned in the lanking block; negative | **PINNED (negative)** (`unpinned_screens_stay_silent`; OPEN-8 resolved 2026-12-02) |
-| Option/song preview (selector caller, not a state) | Exe pushes `(0, loop)`; id 0 has no bank record and silence is the only defined outcome here | — | **OPEN-9** (`docs/coverage-audit.md` §Fresh pins; `crates/o2jam-shell/src/screen.rs` `bgm_cue` docs) |
+| Option/song preview (selector caller, not a state) | `FUN_0043af70` (VA `0x43af70`, file `0x3af70`) calls stop `0x551850(1)` then selector `(0, 1)` on Sound-tab entry; id 0 has no `BGM.ojm` record (mode-3 base 1), so silence is the only outcome | The tab-switch one-shot stays slot `9`; the exe's optional stop flag also touches the one-shot worker (no backend stop API here) | **OPEN-9 ported 2026-12-02**: `OPTION_SOUND_TAB_CUE` in `ScreenGame::click_options_dialog`; guard `sound_tab_entry_stops_the_lobby_track_before_the_sound_knobs`; read in `docs/audio-open-items-statics.md` |
 
 ## Scene record table (music only)
 
@@ -208,14 +208,13 @@ neither resolved callee set contains `0x551820` or `0x551870`). Static
 evidence shows no separate dialog-open music cue; the emblem → visibility
 edge itself is dynamic-only (`docs/overnight-evidence/e1-channel-dialog-trigger.md`).
 
-**OPEN-10**: whether any virtual/indirect path re-cues the selector when
-the dialog opens remains unproven (one unresolved call in `0x432510`'s
-callee set). Next step: one winedbg stopped-state watch on
-`parent+0xF64`/`+0xF6C` during an emblem click, launched on OTwo.exe
-directly, with queued `x` reads before and after; pair it with one Wine
-audio capture of scene record 9 to see whether the sample restarts. Until
-then the shell's keep-running policy is the documented stand-in, not an
-exe claim.
+**OPEN-10 resolved 2026-12-02 (static negative):** the unresolved call in
+`FUN_00432510` (VA `0x432510`, file `0x32510`) is a control vtable method;
+no stored pointer in the shipped 5,251,072 initialized bytes names the
+selector, stop, or one-shot entry (`0x551820`/`0x551850`/`0x551870`).
+There is no dialog-open re-cue. The shell's keep-running policy now has
+exe-static support, and the emblem guard was mutation-proved red in this
+lane. Full read and evidence ids in `docs/audio-open-items-statics.md`.
 
 ## OPEN ledger
 
@@ -223,14 +222,14 @@ exe claim.
 |---|---|---|
 | OPEN-1 | Which handler hosts the generic accept cue in `STATE_AVI` | **Resolved 2026-12-02**: `FUN_004f5b30` (file `0xF5B30`) calls `0x551870(1,0)` then `0x478c90(100,0,0,0)`; evidence `ev_0fdcccc4ab291113ff06fecb968c6457a36ce08041247192f45962132c4a8998` (batch_decompile) and `ev_242d71f8d596d3bb510869e2b02174426c0530fb5abed694af8bd184a3bf20b7` (xref for the RTTI string, none found) |
 | OPEN-2 | Cue set for Payment/Payment2, create/password dialogs, Waiting START branch, MusicShop preview and shared-handler attribution | Static callee sweep of each web/shop handler; then one live press per branch with a cue log |
-| OPEN-3 | Which `Tutorial.ojm` mode-3 record the exe plays at entry and on page N | One owned-sink A/B capture with `Tutorial.ojm` record swaps while the tutorial page advances |
+| OPEN-3 | Which `Tutorial.ojm` mode-3 record the exe plays at entry and on page N | Static shape pinned: entry helper loads the bank and selects through a runtime player index; no mode-3 literal. Next step stays one owned-sink A/B capture with `Tutorial.ojm` record swaps while the page advances (`docs/audio-open-items-statics.md`) |
 | OPEN-4 | UI-effect calls inside `CStateTutorial` handlers | **Resolved 2026-12-02 (negative)**: tick `FUN_004f19e0` (file `0xF19E0`) and its callees contain no `0x551870` call; evidence `ev_5470ee667be2e9d124f509e5315805edd2bae2a1cc9facfca9a6b4ffb26a2657` |
 | OPEN-5 | Loading-gate music and cue set | **Resolved 2026-12-02**: static read of `0x4E47A0` + tick `0x4EA8B0` found no `0x551820`/`0x551870` calls; silence stand-in is an exe-supported negative. Evidence `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
-| OPEN-6 | Per-song Playing bank entry and in-song scene/gain path | One chart-timed play with the OJM dump and a cue log; compare `0x5703F0` strike ids to bank entries |
+| OPEN-6 | Per-song Playing bank entry and in-song scene/gain path | `0x5703f0` id arithmetic and `0x551b20` gain terms are pinned statically; the bank writer at `state+0x34220` and `+0xb54` are not. Next step: read those writers, then one chart-timed play with OJM dump and cue log (`docs/audio-open-items-statics.md`) |
 | OPEN-7 | Host for effect id `0xd` at `0x4A3ED4` | Owner dossier for that handler; do not attribute it to Result on the scratch label alone |
 | OPEN-8 | Lanking music and cue set | **Resolved 2026-12-02 (negative)**: block builder `FUN_00504a40` (file `0x104A40`) contains no `0x551820`/`0x551870` call; shell stays silent (`-1`); evidence `ev_bb78ffa2197316a0e66fb07204970ea679d82b3f0d7ff16ba6db9b12dc5190d8` and `ev_ede022c153dd33f86598a84d1e3db5787f97baba0f042b42e73609ac7ea4eb14` |
-| OPEN-9 | PCM behind preview id `(0, loop)` | Trace the option/music-shop preview caller and identify the bank it resolves; id 0 currently silences |
-| OPEN-10 | Dialog-open re-cue / visibility edge | Stopped-state memory watch plus Wine audio capture, as detailed above |
+| OPEN-9 | PCM behind preview id `(0, loop)` | **Resolved 2026-12-02**: id 0 has no mode-3 record; `FUN_0043af70` silences on Sound-tab entry and the native gap is ported with a red-proved guard. The optional one-shot stop arm stays OPEN (next step: owned-sink capture during a one-shot) |
+| OPEN-10 | Dialog-open re-cue / visibility edge | **Resolved 2026-12-02 (negative)**: vtable-pointer sweep over all initialized bytes plus the stager decompile; no re-cue path. Regression watch only if a capture contradicts it |
 | OPEN-11 | Exact NPC voice for a dynamic greeting index | Wire/capture one greeting with the value at `DAT_0067E018` and resolve slot `0x28+index` |
 
 ## Contradictions kept visible (exe arbitrates)
@@ -271,8 +270,8 @@ a fully pinned entry music record; 4 state rows plus preview have an
 OPEN music/cue field; 11 numbered OPEN items track every remaining gap
 with a next step.
 Result's `0x13` entry matches #904 exactly (mode-3 entry 6 of
-`BGMwinter.ojm`, worker slot `0x0d+6`), and the dialog-open trigger is
-explicitly OPEN-10 with a named evidence step.
+`BGMwinter.ojm`, worker slot `0x0d+6`), and the dialog-open re-cue is
+closed as a static negative (OPEN-10, `docs/audio-open-items-statics.md`).
 
 ## OPEN-7 resolution — effect `0xd` is MyRoom WEBAVATAR, not Result (2026-11-25 senior REA pass)
 

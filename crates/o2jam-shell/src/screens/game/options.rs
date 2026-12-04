@@ -29,15 +29,18 @@ use crate::avatar::{AvatarFigure, FigureLayer, ScenePlacement};
 use crate::options::{dik_of_keycode, OptionsSettings};
 use o2jam_render::{Frame, Rgb555Image};
 
-/// What one options click asks the game to do: close the modal and/or
-/// play one pinned effect. Keeping both in one result stops the handler
-/// from guessing which branch produced the sound.
+/// What one options click asks the game to do: close the modal, play one
+/// pinned effect, and mount a new tab. Keeping all three in one result
+/// stops the handler from guessing which branch produced the sound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct OptionsClick {
     /// The EXIT (or 0x26200012 Sound apply) button was pressed.
     pub(super) close: bool,
     /// Effect cued by this branch, if the #718 map names one.
     pub(super) effect: Option<UiEffectId>,
+    /// Tab mounted by this click. The Sound tab has a scene-music entry
+    /// arm in the exe, so the game needs to know it opened.
+    pub(super) switched_to: Option<PlanetOptionTab>,
 }
 
 /// The options modal as one state cluster: the tab sheets are keyed by
@@ -242,6 +245,7 @@ impl OptionsDialog {
             return OptionsClick {
                 close: true,
                 effect: (tab == PlanetOptionTab::Sound).then_some(UiEffectId::SliderApply),
+                ..OptionsClick::default()
             };
         }
         if self.hit(tab.save_code(), x, y) {
@@ -280,6 +284,7 @@ impl OptionsDialog {
                     self.switch_tab(next);
                     return OptionsClick {
                         effect: Some(UiEffectId::OptionTabSwitch),
+                        switched_to: Some(next),
                         ..OptionsClick::default()
                     };
                 }
