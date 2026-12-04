@@ -35,6 +35,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-04 (#1151 web-gameuser): the music-shop full URL is `http://game1.o2jam.com/gamemusic/gamemusic.asp` (VA `0x64a9e8`, file `0x24a9e8`), with `mids`/`nid`/`hid`/`wid` in a form POST body, not a URL query (`FUN_004d2ff0`/`0x4d3170`/`0x57de00`; `ev_9e6e6b56…`, `ev_03a56736…`, `ev_0510bdcf…`). The port and tier-0 guards are in `crates/o2jam-net/src/shop.rs`; spec in `docs/web-request-shape.md`. `gameUser_list.asp` still has no exe builder: only the suffix test is pinned, so its full URL stays OPEN with a hosts-redirect capture as the next step.
 - 2026-12-04: the 106 reason-P rows are settled from the static seat-painter read (`ev_bc892c36…`, Ghidra 12.2): 102 already had live painters, so their generated reasons now say R with guard names; four verdict/arrow ids are X with creator-and-destructor proof in `docs/playing-runtime-paint.md`. The regenerated inventory reads P 0 / R 177 / X 29 / Z 40 / B 27, both generators pass `--check`, and the chat-bubble frame guard went red under `scripts/mutate.sh`. Four stopped-state watches stay OPEN as the next evidence step.
 - 2026-12-04: Room joined PAIRS at 0.9937. The state dispatcher at file
   `0xf6a30` leaves inactive `0x1320` chrome unmounted, so the bound

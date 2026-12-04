@@ -10,6 +10,104 @@ use super::frame::Frame;
 use super::message::{decode_empty_frame, encode_empty, EmptyMessage, WireMessage};
 use super::strings::{decode_null_terminated, encode_null_terminated, MAX_STRING_LEN};
 
+/// Full navigation target of the 7.55 music-shop web control.
+///
+/// `FUN_004d2ff0` (VA `0x4d2ff0`, file `0xd2ff0`) pushes the literal at VA
+/// `0x64a9e8` (file `0x24a9e8`) into the `WebCtrl32` creator. Evidence:
+/// `ev_9e6e6b560da4b8018be1581a493cdf7b760e6d684f3ed3bbad3b64094e22c36c`
+/// (call-site instructions), `ev_03b7cdf2fc709dd85ff01a0cbb0101ae2e9782cf325f765fc1a4698fd20225ce`
+/// (literal), `ev_9b23e00b95c161554b592bfa6aecf325cf2297de35f1f30cb2bf08b7516bd696`
+/// (file offset). No query is appended to this URL by the exe.
+pub const MUSIC_SHOP_URL: &str = "http://game1.o2jam.com/gamemusic/gamemusic.asp";
+
+/// Form content type passed with the music-shop POST body.
+///
+/// `FUN_0057de00` (VA `0x57de00`, file `0x17de00`) supplies this literal to
+/// the browser navigation call when the form body is non-empty. Evidence:
+/// `ev_0510bdcf15e9daf2e07258a78df06aec70993b54d6049af0e13517eac906dfef`.
+pub const MUSIC_SHOP_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
+
+/// Four id lists carried by the music-shop form body.
+///
+/// `FUN_004d3170` (VA `0x4d3170`, file `0xd3170`) selects lists from record
+/// fields `+0x134`, `+0x148` and `+0x14c`, sorts each ascending, and renders
+/// them as decimal ids. The field semantics stay OPEN; see
+/// `docs/web-request-shape.md`. Evidence:
+/// `ev_03a56736d38489e2fd76f231e75b8c01b2024cae06d58caea5f1c965cadebe1b`,
+/// `ev_f168e60ea11189e70d572607e63578ce8a3145ff495a11d96563d7ca66eca495`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MusicShopQuery {
+    /// Ids from records whose `+0x134` word is zero.
+    pub mids: Vec<i32>,
+    /// Ids from records whose `+0x148` word is one.
+    pub nid: Vec<i32>,
+    /// Ids from records whose `+0x148` word is two.
+    pub hid: Vec<i32>,
+    /// Ids from records whose `+0x14c` word is one.
+    pub wid: Vec<i32>,
+}
+
+/// The URL, content type and body the music-shop web control receives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicShopWebRequest {
+    /// Navigation target from the pinned literal.
+    pub url: String,
+    /// Form content type from `FUN_0057de00`.
+    pub content_type: &'static str,
+    /// `mids=&nid=&hid=&wid=` form body in exe key order.
+    pub form_body: String,
+}
+
+impl From<&MusicShopQuery> for MusicShopWebRequest {
+    fn from(query: &MusicShopQuery) -> Self {
+        Self::from_query(query)
+    }
+}
+
+impl Default for MusicShopWebRequest {
+    fn default() -> Self {
+        Self::from(&MusicShopQuery::default())
+    }
+}
+
+impl MusicShopWebRequest {
+    /// Sort each id list ascending, then serialize the four keys in exe order.
+    #[must_use]
+    pub fn from_query(query: &MusicShopQuery) -> Self {
+        let mut body = String::new();
+        body.push_str("mids=");
+        append_id_list(&mut body, &sorted_ids(&query.mids));
+        body.push_str("&nid=");
+        append_id_list(&mut body, &sorted_ids(&query.nid));
+        body.push_str("&hid=");
+        append_id_list(&mut body, &sorted_ids(&query.hid));
+        body.push_str("&wid=");
+        append_id_list(&mut body, &sorted_ids(&query.wid));
+        Self {
+            url: MUSIC_SHOP_URL.to_owned(),
+            content_type: MUSIC_SHOP_CONTENT_TYPE,
+            form_body: body,
+        }
+    }
+}
+
+/// Replicate the exe's ascending 32-bit id sort without claiming dedupe.
+fn sorted_ids(ids: &[i32]) -> Vec<i32> {
+    let mut sorted = ids.to_vec();
+    sorted.sort_unstable();
+    sorted
+}
+
+/// Render one sorted list as base-10 words with one comma between elements.
+fn append_id_list(target: &mut String, ids: &[i32]) {
+    for (position, id) in ids.iter().enumerate() {
+        if position > 0 {
+            target.push(',');
+        }
+        target.push_str(&id.to_string());
+    }
+}
+
 /// `EquipItem` 5004 request: wear `item_id` in equipment `slot`.
 ///
 /// Body is two little-endian `i32` words, slot first. The send
@@ -1048,6 +1146,85 @@ mod tests {
             .step_by(2)
             .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("test hex"))
             .collect()
+    }
+
+    #[test]
+    fn music_shop_navigation_names_the_exe_host_and_path_tier0() {
+        // tier 0 seam: pure URL pin; the native web host is dead, so no
+        // live caller can mount this target. Exe `FUN_004d2ff0` (VA
+        // `0x4d2ff0`, file `0xd2ff0`) pushes literal VA `0x64a9e8`, file
+        // `0x24a9e8`. Evidence:
+        // `ev_9e6e6b560da4b8018be1581a493cdf7b760e6d684f3ed3bbad3b64094e22c36c`,
+        // `ev_9b23e00b95c161554b592bfa6aecf325cf2297de35f1f30cb2bf08b7516bd696`.
+        let request = MusicShopWebRequest::from_query(&MusicShopQuery::default());
+        assert_eq!(
+            request.url,
+            "http://game1.o2jam.com/gamemusic/gamemusic.asp"
+        );
+    }
+
+    #[test]
+    fn music_shop_request_posts_the_pinned_form_content_type_tier0() {
+        // tier 0 seam: `FUN_0057de00` (VA `0x57de00`, file `0x17de00`)
+        // selects this content type for the second web-control buffer, a
+        // POST body rather than a URL query. Evidence:
+        // `ev_0510bdcf15e9daf2e07258a78df06aec70993b54d6049af0e13517eac906dfef`.
+        let request = MusicShopWebRequest::from_query(&MusicShopQuery::default());
+        assert_eq!(request.content_type, "application/x-www-form-urlencoded");
+    }
+
+    #[test]
+    fn music_shop_url_is_the_pinned_exe_literal_tier0() {
+        // tier 0 seam: `FUN_004d2ff0` (VA `0x4d2ff0`, file `0xd2ff0`) builds
+        // the music-shop navigation URL from the literal at VA `0x64a9e8`,
+        // file `0x24a9e8`; no `?` is appended (`FUN_0057dac0`/`FUN_0057de00`
+        // pass the form keys as a POST body instead). Evidence:
+        // `ev_9e6e6b560da4b8018be1581a493cdf7b760e6d684f3ed3bbad3b64094e22c36c`.
+        assert_eq!(
+            MUSIC_SHOP_URL,
+            "http://game1.o2jam.com/gamemusic/gamemusic.asp"
+        );
+        assert!(!MUSIC_SHOP_URL.contains('?'));
+    }
+
+    fn music_shop_form_body_uses_the_four_exe_keys_in_order_tier0() {
+        // tier 0 seam: the builder at `FUN_004d3170` (VA `0x4d3170`,
+        // file `0xd3170`) writes `mids`, `nid`, `hid`, `wid` in that order.
+        // Evidence:
+        // `ev_03a56736d38489e2fd76f231e75b8c01b2024cae06d58caea5f1c965cadebe1b`,
+        // `ev_165c35fc50da88327ed97e5f77f5df6b3051e0d55fab97383a42886ecedd457e`.
+        let request = MusicShopWebRequest::from_query(&MusicShopQuery {
+            mids: vec![7],
+            nid: vec![8],
+            hid: vec![9],
+            wid: vec![10],
+        });
+        assert_eq!(request.form_body, "mids=7&nid=8&hid=9&wid=10");
+    }
+
+    #[test]
+    fn music_shop_form_body_sorts_ids_and_keeps_each_comma_tier0() {
+        // tier 0 seam: the exe's sort driver `FUN_004d6d10` (VA `0x4d6d10`,
+        // file `0x16d10`) orders the ascending comparator `FUN_004d0ee0`;
+        // `FUN_004d3170` puts one comma between decimal words and none after
+        // the last. Evidence:
+        // `ev_c0a176c8accdb73142e512861ea1e862c26e97456be1dc48bdf77f61c37506ab`,
+        // `ev_03a56736d38489e2fd76f231e75b8c01b2024cae06d58caea5f1c965cadebe1b`.
+        let request = MusicShopWebRequest::from_query(&MusicShopQuery {
+            mids: vec![9, 3, 3],
+            ..MusicShopQuery::default()
+        });
+        assert_eq!(request.form_body, "mids=3,3,9&nid=&hid=&wid=");
+    }
+
+    #[test]
+    fn music_shop_form_body_has_empty_values_for_all_empty_lists_tier0() {
+        // tier 0 seam: `FUN_004d3170` (VA `0x4d3170`, file `0xd3170`)
+        // emits each key with an empty value when its vector has no words.
+        // Evidence:
+        // `ev_f168e60ea11189e70d572607e63578ce8a3145ff495a11d96563d7ca66eca495`.
+        let request = MusicShopWebRequest::from_query(&MusicShopQuery::default());
+        assert_eq!(request.form_body, "mids=&nid=&hid=&wid=");
     }
 
     #[test]
