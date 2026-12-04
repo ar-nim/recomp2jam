@@ -1732,6 +1732,42 @@ impl WireMessage for PlayingSpeedEvent {
     }
 }
 
+/// 4048 (C→S): the fixed 20-byte latency probe written by the wire-send
+/// arm at file `0xde1f7`–`0xde330` (`ev_1869.1094…309e`). The five words
+/// are member index, zero, clock, round index and completion flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LatencyProbe {
+    /// The five staged words, in wire order.
+    pub words: [u32; 5],
+}
+
+impl WireMessage for LatencyProbe {
+    const COMMAND: u16 = 4048;
+
+    fn encode_body(&self) -> Vec<u8> {
+        let mut body = Vec::with_capacity(20);
+        for word in self.words {
+            body.extend_from_slice(&word.to_le_bytes());
+        }
+        body
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        if body.len() != 20 {
+            return Err(Error::TruncatedMessage {
+                need: 20,
+                have: body.len(),
+            });
+        }
+        let mut words = [0u32; 5];
+        for (index, word) in words.iter_mut().enumerate() {
+            let at = index * 4;
+            *word = u32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
+        }
+        Ok(Self { words })
+    }
+}
+
 /// 4049 (S→C): the fixed 20-byte latency answer read by file `0x186470`
 /// into `+0x18`, then forwarded as five 4-byte words (`ev_8908.f66c…4572`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3346,6 +3382,25 @@ mod playing_wire_codec_tests {
         assert_eq!(frame.payload.len(), 6);
         assert_eq!(PlayingSpeedEvent::decode_frame(&frame), Ok(event));
         assert!(PlayingSpeedEvent::decode_body(&[3]).is_err());
+    }
+
+    #[test]
+    fn latency_probe_4048_writes_five_words_in_exe_order() {
+        // seam: pure codec — the probe arm at VA `0x4de1f7` (file
+        // `0xde1f7`, ev `1869.1094…309e`) writes five 4-byte words.
+        let probe = LatencyProbe {
+            words: [1, 0, 0x01c3_66fc, 10, 1],
+        };
+        let frame = decode_frame(&probe.encode()).unwrap();
+        assert_eq!(frame.id, 4048);
+        assert_eq!(
+            frame.payload,
+            vec![1, 0, 0, 0, 0, 0, 0, 0, 0xfc, 0x66, 0xc3, 0x01, 10, 0, 0, 0, 1, 0, 0, 0,],
+            "member, zero, clock, round index, flag; P3 wire pack sha256 574443b9…"
+        );
+        assert_eq!(LatencyProbe::decode_frame(&frame), Ok(probe));
+        assert!(LatencyProbe::decode_body(&[0; 16]).is_err());
+        assert!(LatencyProbe::decode_body(&[0; 24]).is_err());
     }
 
     #[test]

@@ -157,8 +157,8 @@ use o2jam_net::play::{
 };
 use o2jam_net::play::{RankExchange, RANK_EXCHANGE_BODY_LEN};
 use o2jam_net::relay::{
-    decode_premium_time_rows, stored_team_from_wire, LiveStateResponse, MemberInfo,
-    PREMIUM_TIME_COMMAND,
+    decode_premium_time_rows, stored_team_from_wire, LatencyAnswer, LatencyProbe,
+    LiveStateResponse, MemberInfo, PREMIUM_TIME_COMMAND,
 };
 use o2jam_net::rooms::{
     Announcement, MainRoomAdminMessage, MainRoomUserMessage, MusicPlayRankingAnswer,
@@ -196,6 +196,7 @@ use crate::connect::{net_context, SessionLogin};
 mod attempt;
 #[cfg(test)]
 mod dual_client_tests;
+mod latency_rounds;
 #[cfg(test)]
 mod payment_tests;
 mod playing_wire_tests;
@@ -723,6 +724,13 @@ pub struct OnlineSession {
     /// `true` once this Loading visit sent 4012 (cleared on
     /// leaving Loading, so the next song confirms again).
     loaded_sent: bool,
+    /// The eleven 4048/4049 rounds after the joined 4013 confirm
+    /// (VA `0x563db0`/`0x586600`, `docs/latency-rounds-statics.md`).
+    latency_rounds: latency_rounds::LatencyRounds,
+    /// A local 4013 seen before Playing arms the first probe at the
+    /// first Playing poll; the exe's own tick arm runs in Loading phase
+    /// 4 (`docs/latency-rounds-statics.md`).
+    latency_start_pending: bool,
     /// Wall pacing of the joined gate: cover first, then 4012 at the
     /// pinned span, then Playing after the confirm.
     loading_pacing: LoadingGatePacing,
@@ -844,6 +852,8 @@ impl OnlineSession {
             guest_ready: false,
             start_announced: false,
             loaded_sent: false,
+            latency_rounds: latency_rounds::LatencyRounds::new(),
+            latency_start_pending: false,
             loading_pacing: LoadingGatePacing::default(),
             tally_sent: false,
             result_back_answer_expected: false,
@@ -2533,6 +2543,10 @@ impl OnlineSession {
         if self.game.screen() != Screen::Playing {
             return;
         }
+        if self.latency_start_pending {
+            self.latency_start_pending = false;
+            self.begin_latency_rounds();
+        }
         self.with_drain_timeout(STATS_IO_TIMEOUT, "stats", |session| {
             session.maybe_send_tick();
             session.drain_peer_echoes();
@@ -2611,6 +2625,11 @@ impl OnlineSession {
         loop {
             match self.gateway.next_frame() {
                 Ok(frame) if frame.id == GameStatsUpdate::COMMAND => self.apply_4015_frame(&frame),
+                // The joined 4013 can still be queued when the shell
+                // enters Playing; its local seat arms the rounds here.
+                Ok(frame) if frame.id == MusicLoaded::COMMAND => {
+                    self.apply_music_loaded(&frame);
+                }
                 // In-song chat bubble: the exe's 3012 handler posts UI
                 // event `0xbc4` when the Playing state is current and
                 // folds the content bytes into one of three caption
@@ -2678,11 +2697,24 @@ impl OnlineSession {
                 }
                 // 4049 reads the fixed 20-byte answer (VA `0x586470`)
                 // and forwards five 4-byte words to the timing slot.
-                Ok(frame) if frame.id == 4049 => {
-                    if let Some(answer) = playing_wire_tests::decode_playing_frame::<
-                        o2jam_net::relay::LatencyAnswer,
-                    >(&frame)
+                // The matching member's row advances the relay round
+                // index (VA `0x5864c0`/`0x586600`) and sends the next
+                // 4048; the eleventh answer averages and closes the run.
+                Ok(frame) if frame.id == LatencyAnswer::COMMAND => {
+                    if let Some(answer) =
+                        playing_wire_tests::decode_playing_frame::<LatencyAnswer>(&frame)
                     {
+                        if let Some(next) = self.latency_rounds.on_answer(&answer) {
+                            self.send_latency_probe(next);
+                        } else if self.latency_rounds.has_started()
+                            && !self.latency_rounds.is_active()
+                        {
+                            tracing::debug!(
+                                round = self.latency_rounds.round(),
+                                average_ms = self.latency_rounds.average_ms(),
+                                "4048/4049 rounds complete; next wire event owns the handoff"
+                            );
+                        }
                         playing_wire_tests::observe(
                             playing_wire_tests::PlayingWireObservation::Latency(answer.words),
                         );
@@ -4505,6 +4537,9 @@ impl OnlineSession {
     }
 
     /// Fold one 4013 loaded byte into its staged seat (VA `0x55f950`).
+    /// The local seat's answer also arms the eleven 4048/4049 rounds:
+    /// the exe's own arming gate is the relay echo at `0x563d90`; the
+    /// joined two-member scenario reaches the same wire window here.
     fn apply_music_loaded(&mut self, frame: &Frame) {
         let Ok(loaded) = MusicLoaded::decode_frame(frame) else {
             tracing::debug!(id = frame.id, "dropping undecodable loaded state");
@@ -4512,6 +4547,50 @@ impl OnlineSession {
         };
         self.game
             .set_member_music_state(loaded.member_id, loaded.state);
+        let is_local = self
+            .joined_room
+            .as_ref()
+            .is_some_and(|room| room.member_id == loaded.member_id);
+        if is_local {
+            if self.game.screen() == Screen::Playing {
+                self.begin_latency_rounds();
+            } else {
+                self.latency_start_pending = true;
+            }
+        }
+    }
+
+    /// Send the first 4048 probe once the local 4013 has landed. The
+    /// round index starts at zero and the wait gate opens with the send
+    /// (VA `0x4de1f7`, `docs/latency-rounds-statics.md`).
+    fn begin_latency_rounds(&mut self) {
+        if self.latency_rounds.has_started() || self.joined_room.is_none() {
+            return;
+        }
+        let member_id = self.joined_room.as_ref().map_or(0, |room| room.member_id);
+        let probe = self.latency_rounds.begin(member_id, Self::clock_ms());
+        self.send_latency_probe(probe);
+    }
+
+    /// Put one 20-byte 4048 on the gateway. A failed send closes the
+    /// run rather than waiting for an answer that cannot arrive.
+    fn send_latency_probe(&mut self, probe: LatencyProbe) {
+        if let Err(source) = self
+            .gateway
+            .send_frame(LatencyProbe::COMMAND, &probe.encode_body())
+        {
+            tracing::debug!(%source, "4048 probe send failed; closing the round run");
+            self.latency_rounds.reset();
+        }
+    }
+
+    /// Exe `timeGetTime` word, anchored to the Unix clock here. Only
+    /// differences reach the timing row, so the base is runtime state.
+    fn clock_ms() -> u32 {
+        let elapsed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX)
     }
 
     /// Fold the counted 4029 rows into staged seat states. The value-1
@@ -5425,6 +5504,13 @@ impl OnlineSession {
         self.paint_native_top100_board(frame);
         if self.game.screen() != Screen::Loading {
             self.loaded_sent = false;
+        }
+        if !matches!(
+            self.game.screen(),
+            Screen::Playing | Screen::Waiting | Screen::Loading
+        ) {
+            self.latency_rounds.reset();
+            self.latency_start_pending = false;
         }
     }
 

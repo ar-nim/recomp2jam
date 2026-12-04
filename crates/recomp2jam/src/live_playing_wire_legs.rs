@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use o2jam_audio::NullBackend;
 use o2jam_net::frame::encode_frame;
-use o2jam_net::relay::{P2PListResponse, PeerInfo};
+use o2jam_net::relay::{LatencyAnswer, LatencyProbe, P2PListResponse, PeerInfo};
 use o2jam_net::testing::{fake_gateway, read_frame};
 use o2jam_net::{
     AuthResponse, ChannelList, ChannelLoginResponse, Frame, JoinRoomResponse, Request, RoomList,
@@ -57,6 +57,7 @@ impl PlayingWireGateway {
 /// Drive the boot handshake, answer the 3002 join, and hold a separate
 /// writer so a quiet Waiting client can still receive a pushed frame.
 fn spawn_playing_wire_gateway(room: o2jam_net::JoinedRoom) -> PlayingWireGateway {
+    let local_member = room.member_id;
     let (reported_tx, reports) = mpsc::channel();
     let (join_tx, join_answer_written) = mpsc::channel();
     let (script, script_rx) = mpsc::channel::<Vec<u8>>();
@@ -125,7 +126,9 @@ fn spawn_playing_wire_gateway(room: o2jam_net::JoinedRoom) -> PlayingWireGateway
                 stream.write_all(&encode_frame(4011, &[])).unwrap();
             }
             if frame.id == Request::ConfirmMusicLoaded.id() {
-                stream.write_all(&encode_frame(4013, &[1, 1])).unwrap();
+                stream
+                    .write_all(&encode_frame(4013, &[local_member, 1]))
+                    .unwrap();
             }
             let _ = reported_tx.send(frame);
         }
@@ -338,5 +341,61 @@ fn live_uhp_start_after_4045_inks_the_caption_and_sends_one_empty_4046_from_boot
             .all(|frame| frame.id != UHP_REPORT_OPCODE),
         "one UHP start sends exactly one 4046"
     );
+    finish(session, gateway);
+}
+
+/// Encode one scripted answer for each round of the exe's 4048/4049
+/// exchange. The member word names the local seat; the echo word follows
+/// the flagged probe on the wire.
+fn latency_answers(member_id: u8) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for round in 0..=10u32 {
+        let answer = LatencyAnswer {
+            words: [
+                u32::from(member_id),
+                1_000 + round * 20,
+                0,
+                round,
+                u32::from(round == 10),
+            ],
+        };
+        bytes.extend(answer.encode());
+    }
+    bytes
+}
+
+#[test]
+fn live_tier3_eleven_4048_rounds_follow_the_boot_4013_handoff() {
+    // tier 3 live chain: main.rs::run_play ->
+    // connect::connect_and_login_with_transport -> assemble_online_session
+    // -> boot pointer walk -> Waiting/Loading Confirm -> 4013 local seat
+    // -> OnlineSession::paint -> poll_wire_at -> poll_stats ->
+    // drain_peer_echoes -> begin_latency_rounds -> eleven 4048 sends.
+    // Seam: one scripted gateway supplies the eleven 4049 answers; no
+    // real relay or Memoryer is involved. Archives absent -> skip cleanly.
+    if !archives_present() {
+        println!("SKIP live_tier3_eleven_4048_rounds_follow_the_boot_4013_handoff: missing install-root interface archive");
+        return;
+    }
+    let gateway = spawn_playing_wire_gateway(joined_room(0, true));
+    let mut session = enter_playing_wire_from_boot(&gateway);
+    assert_eq!(session.screen(), Screen::Playing);
+    paint(&mut session);
+    gateway.push(latency_answers(0));
+    for _ in 0..20 {
+        paint(&mut session);
+    }
+    let probes: Vec<LatencyProbe> = gateway
+        .reports
+        .try_iter()
+        .filter(|frame| frame.id == LatencyProbe::COMMAND)
+        .map(|frame| LatencyProbe::decode_frame(&frame).unwrap())
+        .collect();
+
+    assert_eq!(probes.len(), 11, "P3 shows eleven C2S 4048 bodies");
+    let indices: Vec<u32> = probes.iter().map(|probe| probe.words[3]).collect();
+    assert_eq!(indices, (0..=10).collect::<Vec<u32>>());
+    let flags: Vec<u32> = probes.iter().map(|probe| probe.words[4]).collect();
+    assert_eq!(flags, [0; 10].into_iter().chain([1]).collect::<Vec<u32>>());
     finish(session, gateway);
 }
