@@ -84,6 +84,23 @@ look-alike guard fail `left: "up" / right: "down"` with no SKIP line (exit
 guard fail `left: "down" / right: "up"` with no SKIP line (exit 101). Both
 files were restored and rebuilt clean.
 
+## Gates
+
+`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+`RUST_TEST_THREADS=16 cargo test --workspace --lib --bins`, and the quick gate
+arm are green. The hidden gate arm fails the three known no-data shot guards
+(`has_native_companion`, `staging_attempt_never_breaks_the_walk`,
+`walk_covers_all_scenes_plus_solo_result`); the same three fail at base
+`7f846281` with the same messages (`missing native companion musicshop-native`,
+`shop-cart-native paints a flat frame`). `scripts/reachability-audit.py`
+reports `NEW ORPHANS: 0` and `scripts/pin-audit.sh --diff main` is clean. The
+full gate arm is the integrator's push gate and was not run here.
+
+The `--lib --bins` run needed a local `target/debug/recomp2jam` symlink to the
+shared target-dir binary: the existing x11 test looks for the default target
+path even when `.cargo/config.toml` redirects cargo. This is a worktree setup
+artifact, not a repo change.
+
 ## OPEN
 
 - No new live Planet → Channel leg was run. Next evidence step: one rig leg
