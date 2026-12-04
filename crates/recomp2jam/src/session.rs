@@ -7460,6 +7460,54 @@ pub(super) mod session_tests {
     }
 
     #[test]
+    fn tier2_sell_refund_waits_for_the_scripted_write_before_it_drains() {
+        // #1218 race pin, tier 2 scripted gateway. Same live chain as the
+        // refund guard above: paint -> poll_sell_response -> apply_shop_sell
+        // -> shop_gem_caption. The 5003 handler is at file `0x160c80`
+        // (`docs/captures/journey-audit/178-item-shop-story-matrix.md`,
+        // live pack `96bb62ce…25009b`); the exe's wallet frame stays OPEN.
+        // The server holds the reply until the test releases it: a paint
+        // on the quiet socket must leave the wallet alone, and only the
+        // post-write bounded drain folds the refund.
+        use o2jam_net::frame::encode_frame;
+        use o2jam_shell::screens::side::SideScreen;
+
+        let (release_tx, release_rx) = mpsc::channel();
+        let (written_tx, written_rx) = mpsc::channel();
+        let (port, server) = fake_gateway(move |mut stream| {
+            release_rx.recv().unwrap();
+            let refund = 14626i32.to_le_bytes();
+            let body = [0, 0, 0, 0, refund[0], refund[1], refund[2], refund[3]];
+            stream.write_all(&encode_frame(5003, &body)).unwrap();
+            written_tx.send(()).unwrap();
+        });
+
+        let mut game = ScreenGame::new();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        game.apply_shop_cash_point(&o2jam_net::wallet::SyncCashPointResponse {
+            gem: 626,
+            cash_point: 0,
+        });
+        assert!(game.visit_side(SideScreen::Shop));
+
+        let gateway = GatewayConnection::connect(format!("127.0.0.1:{port}").as_str()).unwrap();
+        let mut session = OnlineSession::new(game, gateway);
+        paint_frame(&mut session);
+        assert_eq!(session.game.shop_gem_caption(), "GEM 626");
+
+        release_tx.send(()).unwrap();
+        written_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the 5003 reached the gateway socket");
+        paint_until(&mut session, |s| s.game.shop_gem_caption() == "GEM 14626");
+        server.join().unwrap();
+        assert_eq!(session.game.shop_gem_caption(), "GEM 14626");
+    }
+
+    #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn sell_failure_leaves_the_gem_wallet_untouched() {
