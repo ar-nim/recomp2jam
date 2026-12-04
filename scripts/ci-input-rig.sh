@@ -11,8 +11,8 @@ if ! command -v xdpyinfo >/dev/null; then echo "FAIL: xdpyinfo not found (instal
 # Never touch the live session: a leaked WAYLAND_DISPLAY makes winit open
 # the window on the owner's compositor instead of the rig display (seen
 # 2026-11-14: client windows popped onto the live Plasma session).
-# rig-run.sh sanitizes the same way.
-unset WAYLAND_DISPLAY XDG_SESSION_TYPE
+# The shared boot-env helper strips all four Wayland variables; rig-run.sh
+# keeps its exit-10 refusal as the fail-loud backstop.
 Xvfb "$DISPLAY_NUM" -screen 0 1024x768x24 >"$OUT/xvfb.log" 2>&1 &
 XVFB_PID=$!
 for _ in $(seq 1 50); do xdpyinfo -display "$DISPLAY_NUM" >/dev/null 2>&1 && break; sleep 0.2; done
@@ -25,7 +25,9 @@ fi
 export DISPLAY="$DISPLAY_NUM"
 export WINIT_UNIX_BACKEND=x11
 TARGET_DIR="$(rig_cargo_target_dir "$REPO_ROOT")" || exit 1
-"$TARGET_DIR/debug/recomp2jam" play --window --no-sound --input-log "$OUT/input.log" >"$OUT/client.log" 2>&1 &
+bash "$REPO_ROOT/lib/rig-boot-env.sh" exec \
+  "$TARGET_DIR/debug/recomp2jam" play --window --no-sound \
+  --input-log "$OUT/input.log" >"$OUT/client.log" 2>&1 &
 CLIENT_PID=$!
 # Cold boots stage art, BGM, and the offline catalog before the window
 # maps (15 s observed); a fixed sleep races the boot. Poll for the
