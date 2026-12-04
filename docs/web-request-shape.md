@@ -95,3 +95,26 @@ Evidence: `ev_52381b8650dd27228056f01446653508432d218f4b32715da662d07d47123e66`
 (xrefs), `ev_d8678b74be6dad67b14660edcc223fbd602fd08c40f80c9385d6ced517135868`
 (batch export of both consumers), `ev_d8ef36337a1182d23fb478c4050a73f188e1158aeb87e9db751eb103452072f9`
 (`user` inventory).
+
+## Port and mutation proof
+
+`crates/o2jam-net/src/shop.rs` carries `MUSIC_SHOP_URL`,
+`MUSIC_SHOP_CONTENT_TYPE`, `MusicShopQuery` and `MusicShopWebRequest`. The
+request builder is a Tier 0 seam: the native web host is dead, so no live
+caller can mount the page; the guard names the pure builder math and its exe
+site. `From<&MusicShopQuery>` and `Default` give the port non-test callers.
+Guards: `music_shop_navigation_names_the_exe_host_and_path_tier0`,
+`music_shop_request_posts_the_pinned_form_content_type_tier0`,
+`music_shop_form_body_uses_the_four_exe_keys_in_order_tier0`,
+`music_shop_form_body_sorts_ids_and_keeps_each_comma_tier0`,
+`music_shop_form_body_has_empty_values_for_all_empty_lists_tier0`.
+
+Run mutations (`scripts/mutate.sh`, one occurrence each, restoring and
+rebuilding after each):
+
+- `--from '"mids="' --to '"mids?"'`: both key guards failed with
+  `left: "mids?7&nid=8&hid=9&wid=10"`,
+  `right: "mids=7&nid=8&hid=9&wid=10"`; script exit `101`, tree clean.
+- `--from 'sorted.sort_unstable();' --to 'sorted.sort_unstable_by(|a, b| b.cmp(a));'`:
+  the sort guard failed with `left: "mids=9,3,3&nid=&hid=&wid="`,
+  `right: "mids=3,3,9&nid=&hid=&wid="`; script exit `101`, tree clean.
