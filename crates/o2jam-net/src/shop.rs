@@ -1187,6 +1187,7 @@ mod tests {
         assert!(!MUSIC_SHOP_URL.contains('?'));
     }
 
+    #[test]
     fn music_shop_form_body_uses_the_four_exe_keys_in_order_tier0() {
         // tier 0 seam: the builder at `FUN_004d3170` (VA `0x4d3170`,
         // file `0xd3170`) writes `mids`, `nid`, `hid`, `wid` in that order.
