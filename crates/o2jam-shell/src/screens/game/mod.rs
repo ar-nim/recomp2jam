@@ -15833,16 +15833,16 @@ mod game_tests {
         game
     }
 
+    // Statics: `FUN_0055d820` (file `0x55d820`, ev
+    // `ev_4c775f79…`) reads byte 0 as the departing seat, clears
+    // that seat's occupancy byte, and compares byte 1 with the
+    // local id for the `+0x30` master marker. The staged seat grid
+    // is the frame source, so this seam pins the frame without a
+    // capture. Live chain: `OnlineSession::apply_user_left` ->
+    // `ScreenGame::clear_waiting_member_seat` /
+    // `promote_waiting_master` -> `paint_waiting_scene_with_confirm`.
     #[test]
     fn a_promoted_master_leaves_the_departed_seat_empty_in_the_music_select_frame() {
-        // Statics: `FUN_0055d820` (file `0x55d820`, ev
-        // `ev_4c775f79…`) reads byte 0 as the departing seat, clears
-        // that seat's occupancy byte, and compares byte 1 with the
-        // local id for the `+0x30` master marker. The staged seat grid
-        // is the frame source, so this seam pins the frame without a
-        // capture. Live chain: `OnlineSession::apply_user_left` ->
-        // `ScreenGame::clear_waiting_member_seat` /
-        // `promote_waiting_master` -> `paint_waiting_scene_with_confirm`.
         let mut game = waiting_promoted_two_seat_game();
         assert!(game.staged_waiting_member(1).is_some_and(|m| m.master));
         assert!(game.is_room_master());
@@ -15895,15 +15895,13 @@ mod game_tests {
         assert_eq!(frame[10 * 800 + 10], pack_xrgb(0, 0, 0xFF));
         assert_eq!(frame[10 * 800 + 20], 0, "READY has no master face");
     }
-
+    // Exe 7.55 `FUN_004b4a00`/`FUN_004b4d30` (files `0xb4a00`/`0xb4d30`):
+    // the master arm enables all six arrows `0x16200050..55` and clears
+    // covers `0x1650005b..5d`; the guest arm sets cover frame 1. Live
+    // chain: `promote_waiting_master` -> `waiting_control_armed_for_role`
+    // and `paint_waiting_guest_skill_covers` from `paint_at`.
     #[test]
     fn a_promoted_master_leaves_no_gray_skill_cover() {
-        // Statics: the master arm enables all six arrows `0x16200050..55`
-        // and clears covers `0x1650005b..5d`; the guest arm sets cover
-        // frame 1 (`FUN_004b4a00`/`FUN_004b4d30`, file `0xb4a00`/
-        // `0xb4d30`). Live chain: `promote_waiting_master` ->
-        // `waiting_control_armed_for_role` and
-        // `paint_waiting_guest_skill_covers` from `paint_at`.
         let mut game = waiting_promoted_two_seat_game();
         game.load_scene(
             Screen::Waiting,
