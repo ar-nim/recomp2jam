@@ -1174,6 +1174,19 @@ mod tests {
     }
 
     #[test]
+    fn music_shop_url_is_the_pinned_exe_literal_tier0() {
+        // tier 0 seam: `FUN_004d2ff0` (VA `0x4d2ff0`, file `0xd2ff0`) builds
+        // the music-shop navigation URL from the literal at VA `0x64a9e8`,
+        // file `0x24a9e8`; no `?` is appended (`FUN_0057dac0`/`FUN_0057de00`
+        // pass the form keys as a POST body instead). Evidence:
+        // `ev_9e6e6b560da4b8018be1581a493cdf7b760e6d684f3ed3bbad3b64094e22c36c`.
+        assert_eq!(
+            MUSIC_SHOP_URL,
+            "http://game1.o2jam.com/gamemusic/gamemusic.asp"
+        );
+        assert!(!MUSIC_SHOP_URL.contains('?'));
+    }
+
     fn music_shop_form_body_uses_the_four_exe_keys_in_order_tier0() {
         // tier 0 seam: the builder at `FUN_004d3170` (VA `0x4d3170`,
         // file `0xd3170`) writes `mids`, `nid`, `hid`, `wid` in that order.
