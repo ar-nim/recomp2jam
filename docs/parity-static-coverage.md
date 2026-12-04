@@ -37,6 +37,9 @@ Each state owns ONE file, so two lanes never edit the same ledger file and a mer
 
 Cross-scene notes (one sheet, not a state):
 
+- [Messenger open arms](docs/parity/messenger-open-statics.md) — the
+  Q&A scene-2 x/w deltas, the Room friend-control construction and the
+  resolved-call negative for BGM coexistence, with tier-0/tier-3 guards.
 - [Music info sheet](docs/music-info-sheet.md) — the exe's type-`0x17`
   messenger mount for `DIALOG_MUSICINFO`; client geometry staged, input
   mount still OPEN.

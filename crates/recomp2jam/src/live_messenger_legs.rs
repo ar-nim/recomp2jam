@@ -7,6 +7,8 @@
 
 #[cfg(test)]
 mod live_messenger_leg_tests {
+    use std::collections::HashMap;
+
     use crate::live_leg_support::*;
     use crate::session::OnlineSession;
 
@@ -21,9 +23,9 @@ mod live_messenger_leg_tests {
     };
     use o2jam_shell::screens::messenger::{
         error_popup_from_code, error_popup_from_supplied, web_sheet_for_ui_event,
-        window_close_disposition, ErrorPopup, QuitDisposition, WebSheet, WebSheetHost,
-        WindowHandler, BINGO_UI_EVENT, CASH_BILL_UI_EVENT, EXE_SCENE_PLAYING, EXE_SCENE_ROOM,
-        PLAYING_QA_UI_EVENT, UHP_SUCCESS_CAPTION,
+        window_close_disposition, ErrorPopup, MessengerHost, QuitDisposition, WebSheet,
+        WebSheetHost, WindowHandler, BINGO_UI_EVENT, CASH_BILL_UI_EVENT, EXE_SCENE_PLAYING,
+        EXE_SCENE_ROOM, PLAYING_QA_UI_EVENT, UHP_SUCCESS_CAPTION,
     };
     use o2jam_shell::screens::messenger_controls::SheetEvent;
     use o2jam_shell::screens::paint::dialog_origin;
@@ -40,6 +42,50 @@ mod live_messenger_leg_tests {
             channels: 2,
         });
         bank
+    }
+
+    /// Room's scene cue is one-based record 3, so bank slot 2
+    /// (`docs/audio-cue-inventory.md`). Samples are synthetic: no
+    /// installed music reaches a device.
+    fn room_bgm_bank() -> Vec<Option<PcmSamples>> {
+        let mut bank = vec![None; 3];
+        bank[2] = Some(PcmSamples {
+            samples: vec![0; 441],
+            sample_rate: 44_100,
+            channels: 2,
+        });
+        bank
+    }
+
+    /// Null sink that counts scene-BGM apply calls. A Messenger sheet
+    /// must not cue, re-cue or stop the host track.
+    struct BgmCallLog {
+        inner: NullBackend,
+        calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl AudioBackend for BgmCallLog {
+        fn play_pcm(&mut self, pcm: &PcmSamples) -> Result<(), o2jam_audio::AudioError> {
+            self.inner.play_pcm(pcm)
+        }
+
+        fn set_scene_bgm(
+            &mut self,
+            pcm: Option<&PcmSamples>,
+            repeat: bool,
+        ) -> Result<(), o2jam_audio::AudioError> {
+            self.calls
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.inner.set_scene_bgm(pcm, repeat)
+        }
+
+        fn scene_bgm_playing(&self) -> bool {
+            self.inner.scene_bgm_playing()
+        }
+
+        fn samples_played(&self) -> u64 {
+            self.inner.samples_played()
+        }
     }
 
     /// Boot through the live gateway, then hand the session to the
@@ -98,6 +144,92 @@ mod live_messenger_leg_tests {
             "the sheet opened over the boot lobby"
         );
 
+        finish(session, gateway.server);
+    }
+
+    /// #1112 / M24 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg -> dismiss_splash -> enter_room_by_clicks
+    ///   -> InputSnapshot -> GameLoop::ingest_snapshot
+    ///   -> ScreenGame::apply_pointer_down -> click_room_control
+    ///   -> RoomControlAction::MessengerLiveness -> paint_information_message.
+    /// The exe's `0x5a5190` hub and the three sheet openers
+    /// (`0x45e450`, `0x45ecd0`, `0x45f480`) have no direct call to the
+    /// scene selector `0x551820` or the UI cue `0x551870` (REA
+    /// `ev_3a9eea7d0be2c1526d0d8b3f1dbbbcfb8317f6b546ff67585042d856ecafec74`,
+    /// `ev_c814a4e9ecedbd8b8dceff29ae3db67f62a974862dafca5430c3864a02270411`);
+    /// one unresolved computed call in the hub stays a static limit.
+    /// A Tier 4 owned-sink before/after capture (`N-AUDIO`) is still
+    /// needed for real-device parity. Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_room_messenger_sheet_keeps_the_host_scene_cue() {
+        if !archives_present() {
+            println!("SKIP tier3_live_room_messenger_sheet_keeps_the_host_scene_cue: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        assert_eq!(session.screen(), Screen::Room, "the host is Room");
+        let before = paint_frame(&mut session);
+
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let backend = BgmCallLog {
+            inner: NullBackend::new(),
+            calls: std::sync::Arc::clone(&calls),
+        };
+        session
+            .game_mut()
+            .with_audio(Box::new(backend), HashMap::new());
+        session.game_mut().stage_scene_bgm(room_bgm_bank());
+        let latched = session
+            .game_mut()
+            .scene_bgm_selection()
+            .expect("Room record 3 cued the synthetic host track");
+        let calls_after_entry = calls.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(calls_after_entry > 0, "the host cue reached the sink");
+
+        let code = MessengerHost::Room.control_code();
+        let (x, y) = staged_code_centre(&mut session, Screen::Room, code);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        let mounted = paint_frame(&mut session);
+        assert!(
+            session.game_mut().messenger_liveness_open(),
+            "the Messenger sheet mounted over Room"
+        );
+        assert!(
+            before.iter().zip(&mounted).filter(|(a, b)| a != b).count() > 0,
+            "the mounted sheet changed the painted host board"
+        );
+        assert_eq!(
+            session.game_mut().scene_bgm_selection(),
+            Some(latched),
+            "the sheet kept the host selection"
+        );
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::Relaxed),
+            calls_after_entry,
+            "mounting the sheet did not cue, re-cue or stop the host track"
+        );
+
+        let (ok_x, ok_y) = information_ok_centre();
+        session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
+        drop(paint_frame(&mut session));
+        assert!(
+            !session.game_mut().messenger_liveness_open(),
+            "OK clears the sheet"
+        );
+        assert_eq!(
+            session.game_mut().scene_bgm_selection(),
+            Some(latched),
+            "OK kept the host selection"
+        );
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::Relaxed),
+            calls_after_entry,
+            "OK did not cue or stop the host track"
+        );
         finish(session, gateway.server);
     }
 

@@ -465,9 +465,9 @@ mod live_input_leg_tests {
     /// Playing; the exe pin wins and the contradiction stays OPEN.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
-    fn live_playing_qa_sheet_opens_with_the_pinned_rect_shift_from_boot() {
+    fn tier3_live_qa_sheet_opens_with_the_exe_x_and_width_deltas_from_boot() {
         if !archives_present() {
-            println!("SKIP live_playing_qa_sheet_opens_with_the_pinned_rect_shift_from_boot: missing install-root interface archive");
+            println!("SKIP tier3_live_qa_sheet_opens_with_the_exe_x_and_width_deltas_from_boot: missing install-root interface archive");
             return;
         }
         // The result-back gateway is reused for its 4011 START answer;
@@ -512,6 +512,11 @@ mod live_input_leg_tests {
         assert_eq!(
             rect.qa_rect_shift, EXE_QA_RECT_SHIFT_PX,
             "exe shifts the Q&A rect by 50 in scene 2 (0x45f480 / file 0x5f480; callee VA 0x45f190; ev_286dc423cbdb57485c95d5c32cbc843bcf47a138f12fb237887289b873c54b98)"
+        );
+        assert_eq!(
+            (rect.qa_rect_delta.x, rect.qa_rect_delta.width),
+            (EXE_QA_RECT_SHIFT_PX, EXE_QA_RECT_SHIFT_PX),
+            "the exe adds 0x32 to both x and width in scene 2 (FUN_0045f190; ev_c814a4e9ecedbd8b8dceff29ae3db67f62a974862dafca5430c3864a02270411)"
         );
         assert_eq!(
             session.game_mut().native_event_page(),

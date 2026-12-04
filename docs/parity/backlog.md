@@ -37,6 +37,24 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-08 (#315 three unchecked Messenger rows): static-first read
+  of the Q&A opener, the Room friend-control builder and the BGM
+  coexistence arms is in `docs/parity/messenger-open-statics.md`. Fresh
+  decompiles `ev_c814a4e9…` (`FUN_0045f480` VA `0x45f480`/file
+  `0x5f480`, `FUN_0045f190` VA `0x45f190`/file `0x5f190`), `ev_108d183e…`
+  (`FUN_0057f5f0` VA `0x57f5f0`/file `0x17f5f0`, `FUN_00495710` VA
+  `0x495710`/file `0x95710`) and `ev_daa69a56…` (three sheet openers
+  plus `FUN_005a8b20`). The Q&A port now carries the exe's `0x32` deltas
+  on both x and width (previously one scalar); tier-0 guard
+  `tier0_qa_sheet_open_shifts_x_and_width_only_in_scene_two` and tier-3
+  `tier3_live_qa_sheet_opens_with_the_exe_x_and_width_deltas_from_boot`
+  pin them. New tier-3
+  `tier3_live_room_messenger_sheet_keeps_the_host_scene_cue` covers M24
+  with a contained null sink, a painted-sheet diff and an unchanged BGM
+  call count; the existing
+  `tier3_live_room_friend_sheet_carries_the_exe_trailing_flags` covers
+  #1125. OPEN: scene-2 vs Playing wording, the Q&A URL content, the
+  friend-sheet opener and page, and the owned-sink A/B (`N-AUDIO`).
 - 2026-12-07 (#1125 Room friend-list sheet): the constructor pin
   (`FUN_0057f5f0` VA `0x57f5f0` / file `0x17f5f0`,
   `ev_b8a0bed98a19eb11ff6a69c3df8ec53338616cee1cc26a1c2b73f8b1`; builder
