@@ -205,7 +205,7 @@ pub const STAGE_TABLE: &[StageRow] = &[
         block: Some("STATE_WAITING"),
         archive: StagingArchive::Interface,
         arm: PlacementArm::Bound,
-        extra_sprites: &[],
+        extra_sprites: WAITING_RANDOM_EFFECT_SPRITES,
     },
     StageRow {
         state: State::Shop,
@@ -981,6 +981,14 @@ pub fn staged_shop_price_fonts() -> Option<Arc<ShopPriceFonts>> {
 /// leaves that control art-less, so the bound arm merges the body by
 /// name and attaches it to the parsed rect.
 const SHOP_MASTER_MASCOT_SPRITE: &str = "Shop_Master_main.ojs";
+
+/// The song-change applier mounts these two fixed bodies on the
+/// spriteless `EFFECT_1/2` controls when its local word carries the
+/// random flag (`FUN_004ad350`, file `0xad350`, strings at files
+/// `0x24988c`/`0x249874`). The authored Waiting block names no
+/// sprite for the controls, so staging loads them by code, not by
+/// placement.
+const WAITING_RANDOM_EFFECT_SPRITES: &[&str] = &["Wait_Effect_Rand1.ojs", "Wait_Effect_Rand2.ojs"];
 pub const SHOP_MASTER_MASCOT_CODE: u32 = 0x1460_0053;
 
 /// Attach the code-mounted shop-mascot body to its bound image

@@ -217,6 +217,7 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         assert!(game.leave_side(), "{side:?} -> Waiting");
     }
     stage_select_music_scene(&mut game);
+    stage_musicselect_frame_scenario(&mut game);
     shots.push(shoot_checked(&mut game, "musicselect", Screen::Waiting, 0)?);
     shots.push(shoot_checked_native(
         &mut game,
@@ -224,6 +225,10 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         Screen::Waiting,
         0,
     )?);
+    // Restore the playing lane's Hard/3.5x pick after the quiesced
+    // frame; the shot scenario must not change the Loading/Playing
+    // captions downstream.
+    game.set_selected_music(PLAYING_SONG);
     game.menu_key(MenuKey::Confirm, true);
     stage_loading_status(&mut game);
     shots.push(shoot_checked(&mut game, "loading", Screen::Loading, 0)?);
@@ -858,6 +863,44 @@ fn stage_select_music_scene(game: &mut ScreenGame) {
     stage_select_music_catalog(game);
     game.set_selected_music(PLAYING_SONG);
     stage_select_music_art(game);
+}
+
+/// Host pick behind the pinned quiesced Waiting frame (`Ch.01`,
+/// `No.0000`, `HX1`, `X1`). The playing lane keeps `PLAYING_SONG`;
+/// this frame uses the same Hard chart at speed code 1, which prints
+/// `HX1` on the level badge and `X1` on the SPEED plate.
+const MUSICSELECT_FRAME_SONG: SetRoomMusic = SetRoomMusic {
+    music_id: PLAYING_SONG.music_id,
+    difficulty: 2,
+    speed: 1,
+};
+
+/// Stage the scenario the pinned `music-select/exe.png` shows: one
+/// seated master at cover 1 with star/PC/READY badges, X1/HX1 chrome,
+/// empty skill-count boxes, decoded header wells and the random `?`
+/// cards. The exe's role arms are `FUN_004b4a00` (file `0xb4a00`) and
+/// `FUN_004b4d30` (file `0xb4d30`); the card bodies come from
+/// `FUN_004ad350` (file `0xad350`, ev `2cb3a3c4…`). Rejoining after
+/// the pick restores the exe's local random word — a plain pick must
+/// not clear it (`docs/parity/waiting-chrome-dossier.md`).
+fn stage_musicselect_frame_scenario(game: &mut ScreenGame) {
+    game.set_selected_music(MUSICSELECT_FRAME_SONG);
+    game.set_waiting_channel_number(0);
+    game.set_waiting_room_number(0);
+    game.set_skill_counts([0; 3]);
+
+    let mut room = waiting_room();
+    room.member_id = 1;
+    room.speed = 0;
+    let Some(slot) = room.slots.first_mut() else {
+        return;
+    };
+    if let Some(member) = slot.member.as_mut() {
+        member.master = true;
+        member.free_pass = 1;
+    }
+    game.set_joined_room(room);
+    stage_waiting_chat(game);
 }
 
 /// Stage the select-music catalog: the installed 7.55 song index
