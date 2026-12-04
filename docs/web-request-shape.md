@@ -148,6 +148,11 @@ Guards: `music_shop_navigation_names_the_exe_host_and_path_tier0`,
 `music_shop_form_body_sorts_ids_and_keeps_each_comma_tier0`,
 `music_shop_form_body_has_empty_values_for_all_empty_lists_tier0`.
 
+The named `favouritelist.asp` surface has **no exe builder**: an initialized-memory
+byte sweep and the nine host-creator callers find no such page. No URL, method or
+parameters are ported for it; full read and next evidence step in
+[`docs/web-favouritelist.md`](web-favouritelist.md).
+
 Run mutations (`scripts/mutate.sh`, one occurrence each, restoring and
 rebuilding after each):
 
