@@ -103,6 +103,9 @@ recorded here rather than silently merged.
 
 - `ScreenGame::refuse_loading_chart` posts `LOADING_CHART_REFUSAL_MESSAGE`
   through the existing one-OK information sheet and latches the gate.
+  When the rejection is staged before the 4011 edge (our master fetches
+  the chart on the select answer, in Waiting), the sheet is deferred to
+  `enter_screen(Loading)` so the player's Waiting Confirm is not eaten.
   `paint_loading` draws the sheet over the cover. Title substitution is
   not ported; the static English caption follows the owner's modern-font
   decision, with glyph rasterization explicitly not an exe-parity claim.
@@ -112,8 +115,12 @@ recorded here rather than silently merged.
   Loading gate and keeps the sheet when the send fails.
 - Seam+frame guard:
   `screens::game::game_tests::refused_chart_paints_the_re_download_sheet_and_holds_loading`.
+- Deferral guard:
+  `screens::game::game_tests::a_chart_refused_in_waiting_posts_its_sheet_on_loading_entry`.
 - Scripted-gateway guard:
   `session::session_tests::uninstalled_guest_chart_posts_the_refusal_and_leaves_without_4012`.
+- Mutations ran red (exit 101): caption literal changed, 3005 flush
+  disabled, and deferred sheet post disabled.
 
 ## OPEN
 
