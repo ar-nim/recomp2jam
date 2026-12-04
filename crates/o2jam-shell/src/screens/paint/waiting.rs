@@ -737,6 +737,7 @@ fn waiting_paints_one_record(id: &str) -> bool {
         || WAITING_CHANNEL_NUMBER_IDS.contains(&id)
         || WAITING_ROOM_NUMBER_IDS.contains(&id)
         || WAIT_EFFECT_IDS.contains(&id)
+        || id == WAITING_MUSELECT_ID
         || WAIT_CHAT_TAB_IDS.contains(&id)
         || WAIT_MESSENGER_LAMP_IDS.contains(&id)
         || WAIT_STAMP_IDS.contains(&id)
@@ -1059,6 +1060,11 @@ const WAITING_SPEED_ARROW_IDS: [&str; 2] = [
 /// Waiting BACK button (`0x16200002`, bind rect 1): the quiesced exe
 /// paints its rest record, never the stacked pressed face.
 const WAITING_BACK_ID: &str = "IDC_BUTTON_SWAIT_BACK";
+
+/// Master-owned song-select button at `.bnd` rect 2. The exe's role
+/// arms enable it in `FUN_004b4a00` (file `0xb4a00`); its quiesced
+/// face is baked in the full-canvas sheet, like BACK's.
+const WAITING_MUSELECT_ID: &str = "IDC_BUTTON_SWAIT_MUSELECT";
 
 /// The guest's three gray skill covers (`0x1650005B..5D`, bind rects
 /// 90..92). The guest arm of `FUN_004ae350` stages frame 1 on each.
@@ -1619,13 +1625,7 @@ pub(crate) fn paint_waiting_staged(
     paint_waiting_channel_category(frame, art, captions.channel_family);
     paint_waiting_level_badge(frame, captions.level, captions.random, art);
     paint_waiting_covers(frame, room, placements, captions.local_name);
-    paint_waiting_team_highlight(
-        frame,
-        room,
-        placements,
-        is_room_master,
-        team_highlight_armed,
-    );
+    paint_waiting_team_highlight(frame, room, placements, team_highlight_armed);
     // The quiesced arena-0 Random frame owns the two effect cards:
     // the exclusive toggle would paint the bottom card's magenta
     // rest record over the dim backdrop border the exe shows.
@@ -1638,6 +1638,12 @@ pub(crate) fn paint_waiting_staged(
     let speed = captions.level.map_or(room.speed, |level| level.speed);
     paint_waiting_speed_art(frame, speed, art);
     paint_waiting_random_card(frame, art);
+    if is_room_master {
+        // The master owns MUSELECT (`FUN_004b4a00`, file `0xb4a00`),
+        // but the quiesced exe frame shows its rest face: the body
+        // stacks to the lit face when left in the generic pass.
+        paint_waiting_baked_rest(frame, art, WAITING_MUSELECT_ID);
+    }
     paint_waiting_random_effect_cards(frame, art, captions.local_random_selection);
     paint_waiting_speed_arrows(frame, art);
     paint_waiting_skills(frame, room, captions.skill_slots, placements);
@@ -1907,7 +1913,6 @@ pub(crate) fn paint_waiting_team_highlight(
     frame: &mut Frame<'_>,
     room: &JoinedRoom,
     placements: &[ScenePlacement],
-    is_room_master: bool,
     team_highlight_armed: bool,
 ) {
     // Entry resets all eight team buttons in both role branches
@@ -1915,7 +1920,10 @@ pub(crate) fn paint_waiting_team_highlight(
     // mapper on both the gated and send paths (`FUN_004b22d0`, REA
     // `ev_dad8a2f721…`) without a master gate, so a guest press lights
     // its team too.
-    if !is_room_master && !team_highlight_armed {
+    // Entry resets all eight buttons for both roles. A cursor is
+    // only present when a team press arms the toggle mapper, so an
+    // unpressed master frame is dark like the guest frame.
+    if !team_highlight_armed {
         return;
     }
     let index = usize::from(room.team);
@@ -2094,35 +2102,30 @@ fn paint_waiting_speed_art(frame: &mut Frame<'_>, speed: u8, art: &SceneArt) {
     }
 }
 
-/// The two spriteless mini-card controls. On a random song the exe
-/// mounts `Wait_Effect_Rand1/2.ojs` on them (`FUN_004ad350`, file
-/// `0xad350`, strings at files `0x24988c`/`0x249874`); the shipped
-/// Waiting block names no sprite for these controls, so the painter
-/// inks their pinned rects from the staged Random card body. The
-/// body choice is presentation (owner decision on font/art
-/// rasterization); the geometry stays in the parsed rects.
-const WAITING_RANDOM_EFFECT_IDS: [&str; 2] =
-    ["IDC_IMAGE_SWAIT_EFFECT_1", "IDC_IMAGE_SWAIT_EFFECT_2"];
+/// The two spriteless mini-card controls and the bodies the exe
+/// mounts on them (`FUN_004ad350`, file `0xad350`, strings at files
+/// `0x24988c`/`0x249874`). The authored Waiting block names no
+/// sprite for the controls; staging loads the bodies by name and
+/// this painter inks them at the bound rects.
+const WAITING_RANDOM_EFFECT_CARDS: [(&str, &str); 2] = [
+    ("IDC_IMAGE_SWAIT_EFFECT_1", "Wait_Effect_Rand1.ojs"),
+    ("IDC_IMAGE_SWAIT_EFFECT_2", "Wait_Effect_Rand2.ojs"),
+];
 
 /// Ink one `?` mini card per staged effect rect while the room song
-/// carries the random flag. With no staged card body, or on a plain
-/// song, nothing is invented (#883/#884).
+/// carries the random flag. Each card uses the body its exe applier
+/// mounts, so the second card keeps the dim border the animating
+/// effect button cannot supply (#883/#884). With no staged body,
+/// nothing is invented.
 fn paint_waiting_random_effect_cards(frame: &mut Frame<'_>, art: &SceneArt, random: bool) {
     if !random {
         return;
     }
-    let donor = art
-        .placements
-        .iter()
-        .find(|placed| placed.id == WAITING_RANDMAP_ID)
-        .and_then(|placed| placed.sprite.as_deref())
-        .and_then(|sprite| art.figures.get(sprite))
-        .and_then(|figure| figure.layer(0));
-    let Some(donor) = donor else {
-        return;
-    };
-    for id in WAITING_RANDOM_EFFECT_IDS {
+    for (id, sprite) in WAITING_RANDOM_EFFECT_CARDS {
         let Some(placed) = art.placements.iter().find(|placed| placed.id == id) else {
+            continue;
+        };
+        let Some(donor) = art.figures.get(sprite).and_then(|figure| figure.layer(0)) else {
             continue;
         };
         let dest = scale_rect_to_frame(&placed.rect, frame.w, frame.h);
@@ -2190,11 +2193,14 @@ fn paint_waiting_guest_skill_covers(frame: &mut Frame<'_>, art: &SceneArt, is_ro
 /// within Wine's channel tolerance). The hot body's second record stays
 /// staged for the click animation; no frame word selects either face.
 fn paint_waiting_back_rest(frame: &mut Frame<'_>, art: &SceneArt) {
-    let Some(back) = art
-        .placements
-        .iter()
-        .find(|placed| placed.id == WAITING_BACK_ID)
-    else {
+    paint_waiting_baked_rest(frame, art, WAITING_BACK_ID);
+}
+
+/// Paint one control's quiesced face from the full-canvas sheet at its
+/// bound rect. The hot bodies of BACK and MUSELECT carry lit records
+/// only; the baked sheet keeps the rest plate the exe shows.
+fn paint_waiting_baked_rest(frame: &mut Frame<'_>, art: &SceneArt, id: &str) {
+    let Some(control) = art.placements.iter().find(|placed| placed.id == id) else {
         return;
     };
     let Some(sheet) = art
@@ -2211,7 +2217,7 @@ fn paint_waiting_back_rest(frame: &mut Frame<'_>, art: &SceneArt) {
         &art.figures,
         WAITING_PLAIN_RECORD,
         shares_body,
-        Some(back.rect),
+        Some(control.rect),
     );
 }
 

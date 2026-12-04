@@ -15157,7 +15157,11 @@ mod game_tests {
             placement("IDC_IMAGE_SWAIT_EFFECT_1", None, 719, 450, 60, 48),
             placement("IDC_IMAGE_SWAIT_EFFECT_2", None, 719, 507, 60, 48),
         ];
-        let figures = HashMap::from([("Card.ojs".to_owned(), body)]);
+        let figures = HashMap::from([
+            ("Card.ojs".to_owned(), body.clone()),
+            ("Wait_Effect_Rand1.ojs".to_owned(), body.clone()),
+            ("Wait_Effect_Rand2.ojs".to_owned(), body),
+        ]);
         let paint_entry = |room_music_id: u16| {
             let mut game = ScreenGame::new();
             let mut room = waiting_room();
