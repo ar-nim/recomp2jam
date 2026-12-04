@@ -179,8 +179,9 @@ use o2jam_net::rooms::{
     SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 use o2jam_net::shop::{
-    ChangeName, EnterShop, EquipItem, MusicShopQuery, MusicShopWebRequest, RefreshBag, SellItem,
-    SyncItemPurchase, SyncMusicPurchase, SyncMusicPurchaseResponse,
+    ChangeName, EnterShop, EquipItem, ItemPurchaseQuery, ItemPurchaseWebRequest, MusicShopQuery,
+    MusicShopWebRequest, RefreshBag, SellItem, SyncItemPurchase, SyncMusicPurchase,
+    SyncMusicPurchaseResponse,
 };
 use o2jam_net::wallet::{StartPayment, SyncCashPointResponse, UserFreePassInfo};
 use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialog, whisper};
@@ -1541,6 +1542,9 @@ pub struct ScreenGame {
     /// Form request staged by the Room MusicShop press for the
     /// embedded web panel. `None` before that press.
     music_shop_web_request: Option<MusicShopWebRequest>,
+    /// Form request staged when a 5001 item-purchase answer arrives, before
+    /// the cart clears. `None` before the first purchase answer.
+    item_purchase_web_request: Option<ItemPurchaseWebRequest>,
     side_placements: Vec<ScenePlacement>,
     side_figures: HashMap<String, AvatarFigure>,
     /// Live avatar-room selection (slot pick, bag/gift pages+cursors).
@@ -2034,6 +2038,7 @@ impl ScreenGame {
             shop_gift_noop: None,
             music_shop: MusicShopState::default(),
             music_shop_web_request: None,
+            item_purchase_web_request: None,
             side_placements: Vec::new(),
             side_figures: HashMap::new(),
             myroom: MyRoomState::new(),
@@ -10287,7 +10292,30 @@ impl ScreenGame {
     pub fn apply_shop_purchase_reply(&mut self, reply: &o2jam_net::shop::SyncItemPurchaseReply) {
         self.wallet.apply_purchase_prefix(&reply.prefix);
         self.wallet.apply_purchase_wallets(&reply.wallets);
+        self.stage_item_shop_purchase_web_request();
         self.apply_shop_purchase();
+    }
+
+    /// Stage the form the 7.55 payment page receives after a purchase
+    /// confirm. The confirm event `0x1398` selects payment mode `0` in
+    /// `FUN_0049d560` (VA `0x49d560`, file `0x9d560`, call at VA `0x49dd9b`);
+    /// `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`) builds the body and
+    /// `FUN_004f3b30` (VA `0x4f3b30`, file `0xf3b30`) navigates the web
+    /// control. The runtime user-index string at VA `0x7689c3` and the flag
+    /// byte at bag record `+2` have no shell source, so this path stages the
+    /// key with an empty value and no bag pairs. Evidence:
+    /// `ev_1bffd6268b1a304857afc9096221be04886a4f66562abf82983a926a9ed40537`,
+    /// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`.
+    pub fn stage_item_shop_purchase_web_request(&mut self) {
+        self.item_purchase_web_request = Some(ItemPurchaseWebRequest::from_query(
+            &ItemPurchaseQuery::default(),
+        ));
+    }
+
+    /// The request staged by the purchase reply, if one happened.
+    #[must_use]
+    pub const fn item_purchase_web_request(&self) -> &Option<ItemPurchaseWebRequest> {
+        &self.item_purchase_web_request
     }
 
     /// Fold a successful 5001 purchase into the shell: the cart

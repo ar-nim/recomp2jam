@@ -4685,4 +4685,82 @@ mod live_input_leg_tests {
         }
         finish(session, gateway.server);
     }
+
+    /// Tier 3: the item-purchase reply stages the exe's payment-page form
+    /// shape. Exe arm: confirm event `0x1398` selects mode `0` in
+    /// `FUN_0049d560` (VA `0x49d560`, file `0x9d560`, call at VA `0x49dd9b`);
+    /// `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`) writes the URL literal at
+    /// VA `0x64b670` and the `USER_INDEX_ID=` key; `FUN_004f3b30` (VA
+    /// `0x4f3b30`, file `0xf3b30`) navigates with the form body. Evidence:
+    /// `ev_1bffd6268b1a304857afc9096221be04886a4f66562abf82983a926a9ed40537`,
+    /// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`,
+    /// `ev_b0d4f8f86078d9af4ddc9ace84c08b5f6634fe9402c5f2845478c202efe68005`.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> setup_online ->
+    ///   connect::connect_and_login_with_transport -> assemble_online_session
+    ///   -> GameLoop::ingest_snapshot (splash, room, ITEMSHOP, ITEMBUY1) ->
+    ///   ScreenGame::click_shop -> ShopAction::CartPick ->
+    ///   ScreenGame::queue_shop_buy_for_reply_probe -> C2S 5000 ->
+    ///   scripted S2C 5001 -> OnlineSession::drain_shop_buy ->
+    ///   ScreenGame::apply_shop_purchase_reply ->
+    ///   ScreenGame::stage_item_shop_purchase_web_request ->
+    ///   ItemPurchaseWebRequest::from_query.
+    /// The exe's runtime user-index string and bag flag byte have no shell
+    /// source, so the staged body keeps their values empty; no request line is
+    /// emitted. Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn live_item_shop_purchase_reply_stages_the_exe_web_request_shape() {
+        if !archives_present() {
+            println!("SKIP live_item_shop_purchase_reply_stages_the_exe_web_request_shape: missing install-root interface archive");
+            return;
+        }
+        let (gateway, wallet_answer_written) = spawn_wallet_leg_gateway(
+            joined_room(0, true),
+            Vec::new(),
+            [1_111, 2_222, 3_333, 4_444],
+        );
+        let mut session = boot_live_leg(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        let shop_aim = room_top_tabs()[1].aim;
+        enter_item_shop_from_room(&mut session, shop_aim);
+        click_staged_shop_control(&mut session, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y);
+        assert!(
+            !session.game_mut().shop_cart().is_empty(),
+            "the staged ITEMBUY row must check a good into the cart"
+        );
+
+        session.game_mut().queue_shop_buy_for_reply_probe();
+        paint_until_wallet(
+            &mut session,
+            &wallet_answer_written,
+            |wallet| wallet.o2_cash == Some(3_333),
+            "5001 prefix",
+        );
+
+        let request = session
+            .game_mut()
+            .item_purchase_web_request()
+            .as_ref()
+            .cloned()
+            .expect("the purchase reply staged a web request");
+        assert_eq!(
+            request.url, "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?",
+            "exe literal at VA 0x64b670"
+        );
+        assert_eq!(
+            request.content_type, "application/x-www-form-urlencoded",
+            "exe content type at VA 0x57de00"
+        );
+        assert_eq!(
+            request.form_body, "USER_INDEX_ID=",
+            "the exe user-index string and bag flags are still OPEN"
+        );
+        assert!(
+            session.game_mut().shop_cart().is_empty(),
+            "the purchase reply still clears the cart after staging"
+        );
+        finish(session, gateway.server);
+    }
 }
