@@ -62,6 +62,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 . "$SCRIPT_DIR/lib/rig-preflight.sh"
 # shellcheck source=lib/rig-session.sh
 . "$SCRIPT_DIR/lib/rig-session.sh"
+# shellcheck source=lib/rig-boot-env.sh
+. "$SCRIPT_DIR/lib/rig-boot-env.sh"
 # shellcheck source=lib/rig-stub-display.sh
 . "$SCRIPT_DIR/lib/rig-stub-display.sh"
 # shellcheck source=rig-audio.sh
@@ -89,7 +91,7 @@ rig_afk_declare_audio() {
 }
 
 sanitize_session() {
-  unset WAYLAND_DISPLAY XDG_SESSION_TYPE QT_QPA_PLATFORM 2>/dev/null || true
+  rig_boot_env_sanitize_current
   export WINIT_UNIX_BACKEND=x11
 }
 
@@ -477,7 +479,8 @@ boot_session() {
   mapfile -t argv < <(rig_session_argv "$OUT_DIR" "${options[@]}")
   # DISPLAY is this runner's private display, not a caller display. Rig-run
   # reads its inherited DISPLAY as CALLER_DISPLAY and would refuse the run.
-  phase_run boot "$BOOT_TIMEOUT" env -u DISPLAY "$SCRIPT_DIR/rig-run.sh" run \
+  phase_run boot "$BOOT_TIMEOUT" bash "$SCRIPT_DIR/lib/rig-boot-env.sh" exec \
+    env -u DISPLAY "$SCRIPT_DIR/rig-run.sh" run \
     "$DISPLAY" "$OUT_DIR" -- "$BINARY" "${argv[@]}"
 }
 

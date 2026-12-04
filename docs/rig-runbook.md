@@ -81,6 +81,38 @@ boots (binary basename `recomp2jam`, or `RIG_CLIENT_KIND=native`) before
 claim. Wine launcher boots keep their prefix. The owner EXE+Wine path
 `~/scratch/owner-exe-run.sh` is untouched.
 
+### Driver clean-env entry point (#498)
+
+A driver that boots through `scripts/rig-run.sh` must strip the owner's
+Wayland environment **before** the boot command. `scripts/lib/rig-boot-env.sh`
+is that one seam: it unsets `WAYLAND_DISPLAY`, `XDG_SESSION_TYPE`,
+`QT_QPA_PLATFORM`, and `WAYLAND_SOCKET` with `env -u`, then runs the child.
+The exit-10 refusal in `rig-run.sh` stays as the fail-loud backstop; never
+relax it to make a driver work.
+
+Driver recipes use this shape (add `env -u DISPLAY` only when the driver owns
+a private display and rig-run would otherwise see it as the caller's):
+
+```sh
+bash "$REPO_ROOT/scripts/lib/rig-boot-env.sh" exec \
+  bash "$REPO_ROOT/scripts/rig-run.sh" run :NNN "$OUT_DIR" -- "$BINARY"
+```
+
+Ported callers: `scripts/planet-to-waiting.sh` (standalone native boot),
+`scripts/rig-wine-run.sh` (Wine pack boot), `scripts/rig-afk.sh` (AFK native
+boot), and `scripts/ci-input-rig.sh` (direct client boot). The three shell
+legs that boot through `rig-run.sh` and the direct CI client all call the
+same helper; `rig-afk.sh` also sanitizes its own process through the helper's
+`rig_boot_env_sanitize_current`.
+
+The seam guards are
+`test_rig_boot_env.py::RigBootEnvGuard::test_poisoned_owner_session_is_absent_from_the_boot_command`
+(poisoned child env), `test_direct_rig_run_still_refuses_a_leaked_wayland_display`
+(backstop still exit 10), and
+`test_boot_driver_recipes_use_the_shared_clean_env_entry_point` (the four
+callers above). The workspace mutation guard is
+`rig_boot_env::poisoned_wayland_env_is_absent_from_the_boot_command`.
+
 ### Screenshot layout contract (#302)
 
 Every manifest declares `artifacts/screenshots` relative to the run

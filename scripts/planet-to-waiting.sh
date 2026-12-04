@@ -32,6 +32,8 @@ POPUP_HELPER="$SCRIPT_DIR/lib/planet_popup.py"
 read -r POPUP_OK_X POPUP_OK_Y <<<"$(python3 "$POPUP_HELPER" aim normal-mode-ok)"
 # shellcheck source=lib/rig-session.sh
 . "$SCRIPT_DIR/lib/rig-session.sh"
+# shellcheck source=lib/rig-boot-env.sh
+. "$SCRIPT_DIR/lib/rig-boot-env.sh"
 
 DISPLAY_NUM="${DISPLAY:-:99}"
 OUT_DIR=""
@@ -65,7 +67,7 @@ case "$TARGET" in
 esac
 
 # Sanitize the environment: never leak a Wayland session onto the rig.
-unset WAYLAND_DISPLAY XDG_SESSION_TYPE QT_QPA_PLATFORM 2>/dev/null || true
+rig_boot_env_sanitize_current
 export WINIT_UNIX_BACKEND=x11
 : "${PULSE_SINK:=wine_null}"
 export PULSE_SINK
@@ -219,7 +221,8 @@ boot_session() {
     options+=(--no-sound)
   fi
   mapfile -t argv < <(rig_session_argv "$OUT_DIR" "${options[@]}")
-  "$REPO_ROOT/scripts/rig-run.sh" run "$DISPLAY_NUM" "$OUT_DIR" -- \
+  bash "$SCRIPT_DIR/lib/rig-boot-env.sh" exec \
+    bash "$REPO_ROOT/scripts/rig-run.sh" run "$DISPLAY_NUM" "$OUT_DIR" -- \
     "$(rig_session_binary)" "${argv[@]}" >/dev/null 2>&1 || die "rig-run boot failed"
 }
 

@@ -261,7 +261,8 @@ stop_wire_tap() {
 phase_boot() {
   note "phase boot on $DISPLAY_NAME"
   local boot_log="$OUT_DIR/phases-boot.log"
-  if ! timeout "$RIG_WINE_BOOT_TIMEOUT" bash "$SCRIPT_DIR/rig-run.sh" run \
+  if ! timeout "$RIG_WINE_BOOT_TIMEOUT" bash "$SCRIPT_DIR/lib/rig-boot-env.sh" exec \
+      bash "$SCRIPT_DIR/rig-run.sh" run \
       "$DISPLAY_NAME" "$OUT_DIR" -- scripts/rig-wine.sh launch "$OUT_DIR/argv.txt" \
       > "$boot_log" 2>&1; then
     note "boot FAILED (see phases-boot.log); last lines:"
