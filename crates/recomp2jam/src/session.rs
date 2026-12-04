@@ -2724,7 +2724,17 @@ impl OnlineSession {
                 // `+0x2168` speed slot and sets the pinned flag (VA
                 // `0x563fe0`). The trailing wire word is drained by the
                 // codec; no UI event is posted by this handler.
+                // The set flag switches the exe's Loading tick onto the
+                // paced handoff (VA `0x4eae40` -> `0x4ea800`): the first
+                // tick latches `now + averaged latency` as the Playing
+                // deadline, so the 4050 arrival arms it here.
                 Ok(frame) if frame.id == 4050 => {
+                    let average_ms = self.latency_rounds.average_ms();
+                    self.loading_pacing
+                        .arm_playing_handoff_at(Instant::now(), average_ms);
+                    playing_wire_tests::observe(
+                        playing_wire_tests::PlayingWireObservation::HandoffArmed { average_ms },
+                    );
                     if let Some(event) = playing_wire_tests::decode_playing_frame::<
                         o2jam_net::relay::PlayingSpeedEvent,
                     >(&frame)

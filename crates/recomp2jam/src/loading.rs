@@ -164,12 +164,20 @@ pub enum LoadingGateArm {
 #[derive(Debug)]
 pub struct LoadingGatePacing {
     phase: LoadingGatePhase,
+    /// Exe-paced Playing handoff deadline (VA `0x4ea800`): the first
+    /// tick after the 4050 flag latches `timeGetTime() + averaged
+    /// latency` once, and the phase-5 handoff runs only when the clock
+    /// reaches it (and the relay echo is ready — natively approximated
+    /// by the 4012 confirm leg, see `docs/latency-rounds-statics.md`).
+    /// `None` keeps the wire-proxy span for runs without a 4050.
+    handoff_deadline: Option<Instant>,
 }
 
 impl Default for LoadingGatePacing {
     fn default() -> Self {
         Self {
             phase: LoadingGatePhase::Idle,
+            handoff_deadline: None,
         }
     }
 }
@@ -178,11 +186,29 @@ impl LoadingGatePacing {
     /// Arm the gate when the shell enters Loading on a start broadcast.
     pub fn enter_at(&mut self, now: Instant) {
         self.phase = LoadingGatePhase::CoverUp { entered_at: now };
+        self.handoff_deadline = None;
+    }
+
+    /// The latched exe handoff deadline, for guards and gate telemetry.
+    #[must_use]
+    pub const fn handoff_deadline(&self) -> Option<Instant> {
+        self.handoff_deadline
     }
 
     /// Drop the arm when Loading ends (or a user Confirm owns the send).
     pub fn clear(&mut self) {
         self.phase = LoadingGatePhase::Idle;
+        self.handoff_deadline = None;
+    }
+
+    /// Latch the exe's paced handoff at the 4050 arrival instant
+    /// (VA `0x4ea800`): deadline = arrival + the averaged latency word
+    /// read once. The exe arms on the first tick after the flag; the
+    /// handler call is that tick here. A later 4050 never re-arms.
+    pub fn arm_playing_handoff_at(&mut self, now: Instant, average_ms: u32) {
+        if self.handoff_deadline.is_none() {
+            self.handoff_deadline = Some(now + Duration::from_millis(u64::from(average_ms)));
+        }
     }
 
     /// `true` while the wall-paced confirm still needs paint clocks.
@@ -252,7 +278,14 @@ impl LoadingGatePacing {
                 }
             }
             LoadingGatePhase::ConfirmSent { sent_at } => {
-                if now.saturating_duration_since(sent_at) >= LOADING_PLAYING_AFTER_CONFIRM {
+                // The exe's rule replaces the proxy once the 4050 arm
+                // latched a deadline (VA `0x4ea800`): hand off when the
+                // clock reaches it, never at the wire-proxy span.
+                let due = match self.handoff_deadline {
+                    Some(deadline) => now >= deadline,
+                    None => now.saturating_duration_since(sent_at) >= LOADING_PLAYING_AFTER_CONFIRM,
+                };
+                if due {
                     self.phase = LoadingGatePhase::Idle;
                     LoadingGateCue::EnterPlaying
                 } else {
@@ -777,6 +810,93 @@ mod tests {
         assert_eq!(
             gate.advance_at(confirmed + Duration::from_secs(1)),
             LoadingGateCue::None
+        );
+    }
+
+    /// #601: the exe's paced handoff (VA `0x4ea800`) replaces the
+    /// wire-proxy span once the 4050 arm latches a deadline: the gate
+    /// holds at the proxy point and enters at the averaged-latency
+    /// deadline instead.
+    #[test]
+    fn the_4050_handoff_waits_for_the_averaged_latency_not_the_proxy() {
+        use std::time::{Duration, Instant};
+
+        use super::{
+            LoadingGateCue, LoadingGatePacing, LOADING_CONFIRM_AFTER_START,
+            LOADING_PLAYING_AFTER_CONFIRM,
+        };
+
+        let start = Instant::now();
+        let mut gate = LoadingGatePacing::default();
+        gate.enter_at(start);
+        gate.arm_chart_at(start);
+        let confirmed = start + LOADING_CONFIRM_AFTER_START;
+        assert_eq!(gate.advance_at(confirmed), LoadingGateCue::SendConfirm);
+
+        gate.arm_playing_handoff_at(confirmed, 800);
+        assert_eq!(
+            gate.advance_at(confirmed + LOADING_PLAYING_AFTER_CONFIRM),
+            LoadingGateCue::None,
+            "the proxy span no longer enters Playing once the exe deadline is armed"
+        );
+        assert_eq!(
+            gate.advance_at(confirmed + Duration::from_millis(799)),
+            LoadingGateCue::None
+        );
+        assert_eq!(
+            gate.advance_at(confirmed + Duration::from_millis(800)),
+            LoadingGateCue::EnterPlaying
+        );
+    }
+
+    /// #601: with no completed rounds the exe's averaged word is zero,
+    /// so the deadline is the arm instant itself and the first advance
+    /// past the confirm enters Playing (VA `0x4ea800` adds `+0x101c8`
+    /// without a floor).
+    #[test]
+    fn a_zero_average_handoff_enters_at_the_first_post_confirm_advance() {
+        use std::time::Instant;
+
+        use super::{LoadingGateCue, LoadingGatePacing, LOADING_CONFIRM_AFTER_START};
+
+        let start = Instant::now();
+        let mut gate = LoadingGatePacing::default();
+        gate.enter_at(start);
+        gate.arm_chart_at(start);
+        let confirmed = start + LOADING_CONFIRM_AFTER_START;
+        assert_eq!(gate.advance_at(confirmed), LoadingGateCue::SendConfirm);
+
+        gate.arm_playing_handoff_at(confirmed, 0);
+        assert_eq!(
+            gate.advance_at(confirmed),
+            LoadingGateCue::EnterPlaying,
+            "a zero averaged word adds no wait"
+        );
+    }
+
+    /// #601: the exe latches the deadline once (scene `+0x8a4`); a
+    /// second 4050 never moves it, and a fresh Loading visit re-arms.
+    #[test]
+    fn the_handoff_deadline_latches_once_per_loading_visit() {
+        use std::time::{Duration, Instant};
+
+        use super::LoadingGatePacing;
+
+        let start = Instant::now();
+        let mut gate = LoadingGatePacing::default();
+        gate.enter_at(start);
+        gate.arm_playing_handoff_at(start, 500);
+        let first = gate.handoff_deadline();
+        gate.arm_playing_handoff_at(start + Duration::from_secs(1), 900);
+        assert_eq!(gate.handoff_deadline(), first, "the first latch wins");
+
+        gate.clear();
+        assert_eq!(gate.handoff_deadline(), None);
+        gate.enter_at(start);
+        gate.arm_playing_handoff_at(start, 250);
+        assert_eq!(
+            gate.handoff_deadline(),
+            Some(start + Duration::from_millis(250))
         );
     }
 

@@ -29,6 +29,9 @@ pub(super) enum PlayingWireObservation {
     Latency([u32; 5]),
     /// Both 4050 speed writes plus the pinned flag set behind them.
     SpeedWrites([u8; 2], bool),
+    /// The 4050 arm latched the exe's paced handoff deadline (VA
+    /// `0x4ea800`) with the averaged-latency word read at that instant.
+    HandoffArmed { average_ms: u32 },
 }
 
 #[cfg(test)]
@@ -625,6 +628,32 @@ mod wire_guards {
         assert_eq!(
             session.game.result_rank_rows()[0].judgements,
             Some([0, 0, 0, 0])
+        );
+    }
+
+    #[test]
+    fn playing_speed_4050_arms_the_exe_paced_playing_handoff() {
+        // Live chain: main.rs::run_play -> assemble_online_session ->
+        // OnlineSession::paint -> poll_wire_at -> poll_stats ->
+        // drain_peer_echoes -> 4050 arm ->
+        // `LoadingGatePacing::arm_playing_handoff_at` (VA `0x4eae40`
+        // tick -> `0x4ea800` deadline latch).
+        let event = PlayingSpeedEvent {
+            first_speed: 3,
+            final_speed: 9,
+        };
+        let written = event;
+        let (mut session, server, written) =
+            playing_gateway_session(joined_snapshot(), move |stream| {
+                stream.write_all(&written.encode()).unwrap();
+            });
+        written.recv_timeout(Duration::from_secs(5)).unwrap();
+        paint_frame(&mut session);
+        server.join().unwrap();
+        assert!(
+            take_observations().contains(&PlayingWireObservation::HandoffArmed { average_ms: 0 }),
+            "the 4050 flag arms the paced handoff deadline (VA 0x4ea800); no \
+             rounds ran here, so the averaged word is zero"
         );
     }
 
