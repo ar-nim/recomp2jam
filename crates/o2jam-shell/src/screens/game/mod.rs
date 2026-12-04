@@ -179,9 +179,9 @@ use o2jam_net::rooms::{
     SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 use o2jam_net::shop::{
-    ChangeName, EnterShop, EquipItem, ItemPurchaseQuery, ItemPurchaseWebRequest, MusicShopQuery,
-    MusicShopWebRequest, RefreshBag, SellItem, SyncItemPurchase, SyncMusicPurchase,
-    SyncMusicPurchaseResponse,
+    payment_exit_message, BillingPage, ChangeName, EnterShop, EquipItem, ItemPurchaseQuery,
+    ItemPurchaseWebRequest, MusicShopQuery, MusicShopWebRequest, PaymentExitMessage, RefreshBag,
+    SellItem, SyncItemPurchase, SyncMusicPurchase, SyncMusicPurchaseResponse,
 };
 use o2jam_net::wallet::{StartPayment, SyncCashPointResponse, UserFreePassInfo};
 use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialog, whisper};
@@ -1545,6 +1545,10 @@ pub struct ScreenGame {
     /// Form request staged when a 5001 item-purchase answer arrives, before
     /// the cart clears. `None` before the first purchase answer.
     item_purchase_web_request: Option<ItemPurchaseWebRequest>,
+    /// Payment EXIT message the 7.55 handler passes to its host sink. Staged
+    /// for inspection only: no vtable sink or qualified press frame pins a
+    /// live socket send (#467).
+    payment_exit_message: Option<PaymentExitMessage>,
     side_placements: Vec<ScenePlacement>,
     side_figures: HashMap<String, AvatarFigure>,
     /// Live avatar-room selection (slot pick, bag/gift pages+cursors).
@@ -2039,6 +2043,7 @@ impl ScreenGame {
             music_shop: MusicShopState::default(),
             music_shop_web_request: None,
             item_purchase_web_request: None,
+            payment_exit_message: None,
             side_placements: Vec::new(),
             side_figures: HashMap::new(),
             myroom: MyRoomState::new(),
@@ -8718,6 +8723,9 @@ impl ScreenGame {
             .as_ref()
             .is_some_and(|art| cash_charge_close_hit(&art.dialog, x, y));
         if close_pressed {
+            // The b8 X plate stands in for the state-12/13 EXIT control.
+            // Pin the message arm before leaving; the web bridge is unwired.
+            self.stage_payment_exit_message();
             let _ = self.leave_side();
         }
     }
@@ -10307,8 +10315,9 @@ impl ScreenGame {
     /// `ev_1bffd6268b1a304857afc9096221be04886a4f66562abf82983a926a9ed40537`,
     /// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`.
     pub fn stage_item_shop_purchase_web_request(&mut self) {
-        self.item_purchase_web_request = Some(ItemPurchaseWebRequest::from_query(
+        self.item_purchase_web_request = Some(ItemPurchaseWebRequest::from_query_and_page(
             &ItemPurchaseQuery::default(),
+            self.billing_page(),
         ));
     }
 
@@ -10316,6 +10325,31 @@ impl ScreenGame {
     #[must_use]
     pub const fn item_purchase_web_request(&self) -> &Option<ItemPurchaseWebRequest> {
         &self.item_purchase_web_request
+    }
+
+    /// Translate the approved shop checkout word into the exe's billing page.
+    /// No approved checkout yet means the default payment view.
+    fn billing_page(&self) -> BillingPage {
+        self.shop
+            .payment_mode()
+            .and_then(|mode| BillingPage::from_checkout_word(mode.word()))
+            .unwrap_or(BillingPage::Payment)
+    }
+
+    /// Record the host message the Payment EXIT arm would send. The exe's
+    /// classification word from `FUN_0053bc00` has no shell source, so the
+    /// staged input stays at its zero case; mode two needs no source. The
+    /// message is never written to the socket here (no qualified frame).
+    /// Evidence: `ev_e3861195cf067244d79596d431495e6f2f53fc0616ade037eeb1ae85e7839f6f`,
+    /// `ev_8b3c51fb783ae243580832ef41fb2bf2996610c7230482bb3fafbc4967faa9f1`.
+    fn stage_payment_exit_message(&mut self) {
+        self.payment_exit_message = payment_exit_message(self.billing_page().mode_word(), 0);
+    }
+
+    /// The host message staged by the last Payment/X close press.
+    #[must_use]
+    pub const fn staged_payment_exit_message(&self) -> Option<PaymentExitMessage> {
+        self.payment_exit_message
     }
 
     /// Fold a successful 5001 purchase into the shell: the cart
@@ -13302,6 +13336,9 @@ fn observable_state_hash(game: &ScreenGame) -> u64 {
     }
     if game.outbox.pending_start_payment.is_some() {
         hash_u64(&mut hash, 5_015);
+    }
+    if let Some(message) = game.payment_exit_message {
+        hash_u64(&mut hash, u64::from(message.opcode()));
     }
     if let Some(mode) = game.shop.payment_mode() {
         hash_u64(&mut hash, u64::from(mode.word()));
@@ -24270,14 +24307,108 @@ mod game_tests {
         // -> ScreenGame::visit_side(SideScreen::Payment) -> BACK ->
         // ScreenGame::leave_side -> origin scene. Exe `FUN_004f3590`
         // (file `0xf3590`) calls `FUN_004f4330` (file `0xf4330`), which
-        // tests control `0x1d100001` and closes the billing sheet.
-        // The exe's state-word cue choice stays OPEN; only the close
-        // edge and the re-cued origin are claimed here.
+        // tests control `0x1d100001` and chooses a cue when a web handle
+        // is mounted; it does not close the sheet. Only our stand-in's
+        // close edge and the re-cued origin are claimed here (#467).
         let mut game = payment_open_overlay();
         assert_eq!(game.side(), Some(SideScreen::Payment));
         assert!(game.leave_side());
         assert_eq!(game.side(), None);
         assert_eq!(game.screen(), Screen::Waiting);
+    }
+
+    /// Shop board with one cart row and a passed GIFTITEM ladder behind it.
+    /// The setup mirrors the existing gift-mode guard; no web source is
+    /// invented (the staged user-index string stays empty).
+    fn open_gift_checkout_board() -> ScreenGame {
+        let mut game = open_shop_board(2);
+        game.click_shop(221, 188);
+        game.stage_item_gem_price(1, 25);
+        game.stage_checkout_bag_capacity(150);
+        let mut hero = myroom_test_character(vec![1]);
+        hero.o2_cash = 500;
+        hero.music_cash = 500;
+        hero.item_cash = 500;
+        hero.gem = 500;
+        game.wallet.apply_character_cash(&hero);
+        game.side_placements.push(ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_BUTTON_SSHOP_GIFTITEM".to_owned(),
+            code: super::super::side::SHOP_GIFTITEM_CODE,
+            sprite: None,
+            rect: Rect {
+                x: 500,
+                y: 30,
+                w: 40,
+                h: 20,
+            },
+        });
+        game
+    }
+
+    #[test]
+    fn gift_checkout_reply_stages_the_gift_navigation_literal() {
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport -> ScreenGame::click_shop
+        // (GIFTITEM) -> ShopState::approve_checkout -> C2S 5015 ->
+        // S2C 5001 -> OnlineSession::drain_shop_buy ->
+        // ScreenGame::apply_shop_purchase_reply ->
+        // ScreenGame::stage_item_shop_purchase_web_request -> BillingPage::Gift.
+        // Statics: `FUN_0049d560` writes global 2 for shop word 2; the
+        // builder pushes the gift literal at VA `0x4f3a11`.
+        // Evidence: `ev_f5e59f462af5107aeef8ec3189141757dca314090763354cd3069e90a28ef15e`,
+        // `ev_98d93691e6312fd0133a677a19ad817a33a36d7ccc53090d27c1b446a91836bb`.
+        let mut game = open_gift_checkout_board();
+        game.click_shop(510, 40);
+        assert_eq!(
+            game.shop_payment_mode(),
+            Some(super::super::side::CheckoutMode::Gift)
+        );
+
+        let reply = o2jam_net::shop::SyncItemPurchaseReply {
+            prefix: o2jam_net::shop::SyncItemPurchasePrefix {
+                gem: 0,
+                point: 0,
+                o2_cash: 0,
+                cash_point: 0,
+            },
+            inventory: Vec::new(),
+            wallets: o2jam_net::shop::SyncItemPurchaseWallets {
+                music_cash: 0,
+                item_cash: 0,
+            },
+            attributive_items: Vec::new(),
+            free_pass_days: 0,
+        };
+        game.apply_shop_purchase_reply(&reply);
+
+        assert_eq!(
+            game.item_purchase_web_request()
+                .as_ref()
+                .map(|request| request.url.as_str()),
+            Some("http://game1.o2jam.com/np/billing/gift/gift_input.aspx?"),
+            "mode 2 selects the gift literal at VA 0x64b638"
+        );
+    }
+
+    #[test]
+    fn gift_checkout_exit_stages_the_exe_5010_host_message() {
+        // Live caller chain: main.rs::run_play -> ScreenGame::click_shop
+        // (GIFTITEM) -> ShopState::approve_checkout ->
+        // ScreenGame::click_side_screen -> ScreenGame::stage_payment_exit_message.
+        // Statics: `FUN_004f3d60` sends `0x1392` for mode word 2 at VA
+        // `0x4f3e0e`; no web-busy gate applies to that arm.
+        // Evidence: `ev_e3861195cf067244d79596d431495e6f2f53fc0616ade037eeb1ae85e7839f6f`,
+        // `ev_c26c3ddfaf671c4ec826283992b54dec173a93c3445552c00863be2acf9951a3`.
+        let mut game = open_gift_checkout_board();
+        game.click_shop(510, 40);
+
+        game.stage_payment_exit_message();
+
+        assert_eq!(
+            game.staged_payment_exit_message(),
+            Some(PaymentExitMessage::SyncMusicPurchase)
+        );
     }
 
     #[test]
