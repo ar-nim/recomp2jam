@@ -69,7 +69,7 @@ state factory 0x477990 → CStateLivePlaying ctor 0x4e4670 (vtable 0x64addc)
   → 0x5718b0 (0x1718b0, validator)
 ```
 
-**F1 — dead-branch evidence (corrected).** `0x4e57d0` calls `0x56ffa0` twice
+**F1 — dead-branch evidence (corrected; see F5 below).** `0x4e57d0` calls `0x56ffa0` twice
 on the selected row. In `0x56ffa0`, the status flag from global `0x778a30`
 (byte `+6`: 2 → 1, 3 → 2, 4 → 3; word `+4` zero clears it) is computed into
 a local and **passed as an argument** to `0x571d60`; it is not a return value.
@@ -100,6 +100,8 @@ for the 1/2 comparisons
 `ev_fcb5bc98bf5ea61327f63ccb1010f076d1f8b9b2951e8ccf613cfee0a260723c`,
 `ev_6bf440d0c4a076129e2face632d218a4f3af909ecff9d68e86475e69f3ea2e29`,
 `ev_b44e034860633c4ebdda6031510861a79e02454e7bc524489a26616e812a2a82`).
+
+**F5 — later correction to F1 (#605, static-first lane).** A fresh assembly read of `0x4e57d0` shows that the branch at `0x4e5af4` compares the first `0x56ffa0` call's EAX, stored at `0x4e5a73`, with 1. `0x56ffa0` calls the parser and its cookie helper (`0x5f1aa2`) preserves EAX; the parser sets EAX to 1 on validator rejection (`0x571e23`) and 0 on success (`0x572f37`). So the re-download caption at VA `0x64aee0` (file `0x24aee0`) **is reachable** on an invalid chart; only the `2` branch (expired caption at `0x64ae88`) stays dead. Evidence: `ev_2a8e0e273b133b782836a106cdab0bfa32d099ba8bb29936fa5d3fdc370bc816`, `ev_45b151ec6e8bdeb3f8666340e55f4f165a57b3b22c9253cd68faa9e818bbd44e`, `ev_4b1f437505bf30a02191a2d29d22260c0bd0c841fc59812f12e69d0e06d521a6`, `ev_2f68045bb93e18cf5e5b0e6ee412103619352d44e32484dfea5d6b5b916223f0`, `ev_1a7105e137c32d1b6ffa8541cdc4100eb257d1c9746bafacd19af3c3e5df0e3a`, `ev_6143b6d39bfe3cb6494a4f4876c22779117cf4929c10dc398c59116b62ebfd30`. Full chain and wire consequence: `docs/parity/loading-refusal-statics.md`. The exe is the oracle; F1's "both dead" verdict is superseded.
 
 **F2 — reachable refusal.** The 25-second timer in `0x4ead50` uses state
 field `+0x530` (assembly at file `0xeadf5`, not `+0x14c`). On expiry it

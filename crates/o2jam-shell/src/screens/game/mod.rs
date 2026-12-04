@@ -208,12 +208,25 @@ pub const LOADING_GATE_PHASES: usize = 4;
 
 /// Loading-gate timeout in milliseconds, pinned to the mode-2 branch
 /// of the tick `FUN_004ea8b0` → `FUN_004ead50` (file `0xead50`):
-/// `FUN_00411ea0(state+0x14c, 25000, 1)` arms a 25 s timer and, on
+/// `FUN_00411ea0(state+0x530, 25000, 1)` arms a 25 s timer and, on
 /// expiry, posts the "loading time exceeded; game will exit" dialog
 /// (text at file `0x64b348`) and issues exit command `0x67`. The gate
 /// never hands off to Playing after this deadline. Evidence:
 /// `ev_d7e3ac0adaff24b13e5e5401693ceff7cf31a0102cec9a0788a09ed989a3e91c`.
 pub const LOADING_GATE_TIMEOUT_MS: u32 = 25_000;
+
+/// Refusal sheet text for a chart the validator rejects in Loading.
+/// The exe formats the song title twice into the caption at VA
+/// `0x64aee0` (file `0x24aee0`, `ev_6143b6d39bfe3cb6494a4f4876c22779117cf4929c10dc398c59116b62ebfd30`):
+/// load failed, delete the song in the Music Shop, download again.
+/// Ghidra names the branch `FUN_004e57d0` VA `0x4e57d0`, comparison
+/// at VA `0x4e5af4`, dialog call at VA `0x4e5c4c`
+/// (`ev_1a7105e137c32d1b6ffa8541cdc4100eb257d1c9746bafacd19af3c3e5df0e3a`).
+/// Title substitution stays OPEN: this shell paints one static caption
+/// through its modern cross-platform text renderer.
+pub const LOADING_CHART_REFUSAL_MESSAGE: &[u8] =
+    b"chart load failed\n\ndelete the song in the Music Shop\nand download it again";
+
 /// Production read of the loading gate deadline (see
 /// [`LOADING_GATE_TIMEOUT_MS`]); the gate consults this on every
 /// readiness check.
@@ -2596,7 +2609,12 @@ impl ScreenGame {
                 self.arm_result_event_notice();
             }
             if next == Screen::Loading {
-                self.loading_gate_failed = false;
+                // A chart refusal staged before START (the master picks
+                // its song in Waiting) must survive the Loading entry
+                // that the normal walk resets.
+                if self.channel_refusal_message != Some(LOADING_CHART_REFUSAL_MESSAGE) {
+                    self.loading_gate_failed = false;
+                }
                 self.loading_gate_phase = self
                     .loading_status
                     .as_ref()
@@ -7210,6 +7228,9 @@ impl ScreenGame {
         self.loading_gate_phase = 0;
         self.loading_gate_failed = false;
         self.loading_gate_wall = None;
+        if self.channel_refusal_message == Some(LOADING_CHART_REFUSAL_MESSAGE) {
+            self.dismiss_channel_refusal_dialog();
+        }
         self
     }
 
@@ -7251,6 +7272,25 @@ impl ScreenGame {
     /// [`Self::clear_loading`] when the song changes.
     pub fn fail_loading_gate(&mut self) {
         self.loading_gate_failed = true;
+    }
+
+    /// Post the Loading chart refusal: the validator failed, so the
+    /// gate holds and the one-OK information sheet carries the exe's
+    /// re-download caption. The session owns the paired leave wire.
+    /// Live chain: `OnlineSession::resolve_song_select` /
+    /// `OnlineSession::stage_guest_room_song` ->
+    /// `ScreenGame::refuse_loading_chart` -> `paint_loading`.
+    pub fn refuse_loading_chart(&mut self) -> &mut Self {
+        self.fail_loading_gate();
+        self.open_information_dialog(LOADING_CHART_REFUSAL_MESSAGE);
+        self
+    }
+
+    /// Whether this run has latched the pinned chart-refusal sheet.
+    #[must_use]
+    pub fn loading_chart_refused(&self) -> bool {
+        self.loading_gate_failed
+            && self.channel_refusal_message == Some(LOADING_CHART_REFUSAL_MESSAGE)
     }
 
     /// Select validation behind the Loading-to-Playing gate
@@ -7323,6 +7363,9 @@ impl ScreenGame {
     fn fire_loading_gate_timeout(&mut self) {
         if !self.loading_gate_failed {
             self.loading_gate_failed = true;
+        }
+        if self.channel_refusal_message == Some(LOADING_CHART_REFUSAL_MESSAGE) {
+            return;
         }
         if !self.channel_refusal_dialog_open() {
             self.open_information_dialog(b"loading time exceeded; game will exit");
@@ -12622,6 +12665,9 @@ impl ScreenGame {
             }
             (Some(art), None) => paint_loading_scene(frame, art),
             (None, _) => paint_screen(frame, Screen::Loading),
+        }
+        if let Some(message) = self.channel_refusal_message {
+            paint_information_message(frame, self.relay_down_art.as_ref(), message);
         }
     }
 
@@ -39099,6 +39145,50 @@ mod game_tests {
         assert!(!game.loading_gate_ready());
     }
 
+    /// An invalid chart posts the exe's one-OK re-download sheet over
+    /// the Loading cover and holds the gate. VAs `0x5718b0` (validator),
+    /// `0x4e57d0` (branch at `0x4e5af4`, caption VA `0x64aee0`) and
+    /// `0x4ead50` (skip 4012): ev `ev_2a8e0e27...`, `ev_1a7105e1...`,
+    /// `ev_6143b6d3...`, `ev_d7e3ac0a...`.
+    /// Live chain (session crate): `main.rs::run_online` ->
+    /// `OnlineSession::stage_guest_room_song` ->
+    /// `ScreenGame::refuse_loading_chart` -> `paint_loading`.
+    #[test]
+    fn refused_chart_paints_the_re_download_sheet_and_holds_loading() {
+        let mut game = ScreenGame::new();
+        stage_armed_loading_gate(&mut game);
+        walk_to_loading(&mut game);
+        assert!(game.loading_gate_ready());
+
+        let paint = |game: &mut ScreenGame| {
+            let mut buf = vec![0u32; 800 * 600];
+            game.paint(&mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            });
+            buf
+        };
+        let before = paint(&mut game);
+
+        game.refuse_loading_chart();
+        assert!(game.loading_chart_refused());
+        assert_eq!(
+            game.channel_refusal_message(),
+            Some(
+                &b"chart load failed\n\ndelete the song in the Music Shop\nand download it again"[..]
+            ),
+            "the re-download caption, not the timeout sheet"
+        );
+        assert!(!game.loading_gate_ready(), "the gate holds on a refusal");
+        assert_eq!(game.screen(), Screen::Loading);
+
+        let after = paint(&mut game);
+        let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+        assert!(changed > 1_000, "refusal sheet paints pixels: {changed}");
+        assert!(after.iter().any(|pixel| *pixel != FRAME_CLEAR_COLOR));
+    }
+
     #[test]
     fn loading_gate_hands_off_when_it_completes_before_the_deadline() {
         use MenuKey;
@@ -39116,7 +39206,7 @@ mod game_tests {
     #[test]
     fn loading_gate_timeout_pinned_to_production_timer() {
         // Mode-2 branch `FUN_004ead50` (file `0xead50`) arms
-        // `FUN_00411ea0(state+0x14c, 25000, 1)`; on expiry it posts
+        // `FUN_00411ea0(state+0x530, 25000, 1)`; on expiry it posts
         // the loading-time-exceeded dialog and issues exit `0x67`.
         assert_eq!(LOADING_GATE_TIMEOUT_MS, 25_000);
         assert_eq!(LOADING_GATE_PHASES, 4);
