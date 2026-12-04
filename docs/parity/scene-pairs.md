@@ -53,7 +53,7 @@ stay in `FRAME_VERDICTS` so a mislabelled or unusable frame can never enter
 | `waiting-guest` | `waiting-guest/exe.png` | `waiting-guest.png` (preview only) | USABLE |
 | `music-select` | `music-select/exe.png` | `musicselect-native.png` (0.4089 at this base; 0.9520 after the cache-only fix) | USABLE |
 | `itemshop-entry` | `itemshop-entry/exe.png` | `shop-native.png` (0.7804) | USABLE |
-| `itemshop-cart` | `itemshop-cart/exe.png` | `shop-native.png` (0.5939) | USABLE |
+| `itemshop-cart` | `itemshop-cart/exe.png` | `shop-native.png` (0.5939 at base; 0.7319 after the entry face fix), `shop-cart-native.png` (0.9848) | USABLE |
 | `options-key` | `options-key/exe.png` | `options.png` (preview only) | USABLE |
 | `lanking` | `lanking/exe.png` | `lanking-native.png` (0.4045) | MISLABELLED |
 | `payment` | `payment/exe.png` | `payment-native.png` (0.9195) | UNUSABLE |
@@ -68,7 +68,7 @@ companion was measured with the checker's own structural SSIM:
 | Frame state | Native shot | Structural SSIM | Bar 0.99 |
 |---|---|---:|---|
 | `itemshop-entry` | `shop-native.png` | 0.7804 | FAIL |
-| `itemshop-cart` | `shop-native.png` | 0.5939 | FAIL |
+| `itemshop-cart` | `shop-native.png` at base; `shop-cart-native.png` after the cart shot | 0.5939 / 0.9848 | FAIL |
 | `tutorial` | `tutorial-native.png` | 0.9875 | FAIL |
 | `music-select` | `musicselect-native.png` | 0.4089 (0.4148 at `680e1145`); 0.9520 after the cache-only fix | FAIL |
 | `lanking` | `lanking-native.png` | 0.4045 | FAIL (MISLABELLED) |

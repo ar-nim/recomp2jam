@@ -1167,6 +1167,9 @@ pub const SHOP_CART_NUM_CODE: u32 = 0x1440_007B;
 /// Cart type icon (`IMAGE_CART_TYPE`): child 1 of the five pinned
 /// row cells (`FUN_0x5299b0`, file `0xa299b0`, `ev_33c2d34d…`).
 pub const SHOP_CART_TYPE_CODE: u32 = 0x1450_007C;
+/// Staged body behind `IMAGE_CART_TYPE` rows. The exe writes its
+/// frame only for occupied records and clears empty rows.
+pub const SHOP_CART_TYPE_SPRITE: &str = "Shop_Cart_TypeImage.ojs";
 /// Cart delete icon (`IMAGE_CART_DELETE`): its class byte differs
 /// from the three neighbouring cart-row TEXT templates.
 pub const SHOP_CART_DELETE_CODE: u32 = 0x1450_007F;
@@ -2193,6 +2196,50 @@ pub fn shop_cart_slots(placements: &[ScenePlacement]) -> Vec<Rect> {
         .collect();
     slots.sort_by(|a, b| a.y.cmp(&b.y).then(a.x.cmp(&b.x)));
     slots
+}
+
+/// Whether one staged cart type icon belongs to an occupied row.
+/// Exe `FUN_004a1580` (file `0xa1580`) calls the row writer
+/// `FUN_005299b0` (file `0xa299b0`) only while `page*5 + row` is
+/// below the cart length; other rows take the clear arm
+/// (ev_c0925f93…, ev_33f66505…). The staged body then stays hidden
+/// on empty rows. Geometry comes from the sorted `CART_EX` slots.
+#[must_use]
+pub fn shop_cart_type_row_kept(
+    placed: &ScenePlacement,
+    slots: &[Rect],
+    cart_page: usize,
+    cart_len: usize,
+) -> bool {
+    if placed.sprite.as_deref() != Some(SHOP_CART_TYPE_SPRITE) {
+        return true;
+    }
+    slots
+        .iter()
+        .position(|slot| slot.y == placed.rect.y)
+        .is_none_or(|row| cart_page.saturating_mul(SHOP_CART_ROWS) + row < cart_len)
+}
+
+/// Staged frame index for one occupied cart type icon. Exe
+/// `FUN_005299b0` maps record kind 0/1/2 to surface frame 1/2/3
+/// (ev_33f66505…); surfaces are zero-based, so subtract one.
+#[must_use]
+pub fn shop_cart_type_frame(
+    placed: &ScenePlacement,
+    slots: &[Rect],
+    cart: &[ShopGood],
+    cart_page: usize,
+) -> Option<usize> {
+    if placed.sprite.as_deref() != Some(SHOP_CART_TYPE_SPRITE) {
+        return None;
+    }
+    let row = slots.iter().position(|slot| slot.y == placed.rect.y)?;
+    let good = cart.get(cart_page.saturating_mul(SHOP_CART_ROWS) + row)?;
+    Some(usize::from(
+        cart_row_cells(&CartRecord::from_good(good), row + 1)
+            .type_frame
+            .saturating_sub(1),
+    ))
 }
 
 /// Test-only record of the class identity and cleared defaults a 7.55
@@ -11690,6 +11737,61 @@ mod cart_cell_mapping_tests {
             experience_bonus_percent: 0,
             jam_money_bonus_percent: 0,
         }
+    }
+
+    fn cart_type_rows() -> (Vec<Rect>, Vec<ScenePlacement>) {
+        let slots: Vec<Rect> = (0..SHOP_CART_ROWS)
+            .map(|row| Rect {
+                x: 137,
+                y: 464 + i32::try_from(row).unwrap_or_default() * 18,
+                w: 282,
+                h: 15,
+            })
+            .collect();
+        let icons = slots
+            .iter()
+            .map(|slot| ScenePlacement {
+                role: crate::avatar::PlacementRole::Single,
+                id: "IDC_IMAGE_CART_TYPE".to_owned(),
+                code: SHOP_CART_TYPE_CODE,
+                sprite: Some(SHOP_CART_TYPE_SPRITE.to_owned()),
+                rect: Rect {
+                    x: 154,
+                    y: slot.y,
+                    w: 14,
+                    h: 15,
+                },
+            })
+            .collect();
+        (slots, icons)
+    }
+
+    /// Live chain: ScreenGame::paint_side -> paint_side_scene_selected
+    /// -> the `keep` closure -> shop_cart_type_row_kept ->
+    /// paint_placement_layer. Exe `FUN_004a1580` (file `0xa1580`)
+    /// writes a row only while `page*5 + row` is below the cart
+    /// length; empty rows take its clear arm (ev_c0925f93…).
+    #[test]
+    fn cart_type_icons_hide_on_rows_without_a_cart_record() {
+        let (slots, icons) = cart_type_rows();
+        assert!(shop_cart_type_row_kept(&icons[0], &slots, 0, 1));
+        assert!(!shop_cart_type_row_kept(&icons[1], &slots, 0, 1));
+        assert!(!shop_cart_type_row_kept(&icons[4], &slots, 0, 1));
+        assert!(
+            shop_cart_type_row_kept(&icons[4], &slots, 1, 10),
+            "a filled second page keeps its last row"
+        );
+    }
+
+    /// Live chain: ScreenGame::paint_side -> paint_side_scene_selected
+    /// -> the frame closure -> shop_cart_type_frame. Exe
+    /// `FUN_005299b0` maps record kind 0 to frame 1 (ev_33f66505…).
+    #[test]
+    fn cart_type_icon_uses_the_occupied_record_frame() {
+        let (slots, icons) = cart_type_rows();
+        let cart = [good(4500, None)];
+        assert_eq!(shop_cart_type_frame(&icons[0], &slots, &cart, 0), Some(0));
+        assert_eq!(shop_cart_type_frame(&icons[1], &slots, &cart, 0), None);
     }
 
     #[test]
