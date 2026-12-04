@@ -41,16 +41,43 @@ the generated coverage reason cells now name them, so the paint inventory
 moves those rows from C to R. The judgement-word family gained the staging
 and live paint path in this lane.
 
-Six reason-C rows stay OPEN, with the next evidence step explicit:
-`KEYDOWN`/`3KEYDOWN` (the shell stages the exe-unnamed `KeydownImage.ojs`
-instead of `KeyDownImage_{7,3}Key_Left.ojs`; next: stage the real bodies
-from `FUN_004e7420` file `0xe7420` and `FUN_004e7850` case 10),
-`NOTEJAM`/`NOTEJAMNUM` (the gauge writes procedural digits in place of
-`Note_Jam.ojs`/`Note_JamNum.ojs`; next: pin their frame writer), `NOTE_LNCOMBO`
-(next: pin the long-combo plate writer), and `SYNC_DISPLAY` (`0x1B400015`
-has no writer literal in the image; next: a stopped-state watch for the
-text control before claiming it dead). No family was relabelled X: none
-of the C rows has a dead-code proof.
+The six reason-C rows are settled by the same pinned read (batch
+evidence `ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43`,
+OTwo.exe SHA-256 `83a04541…72c823b`, Ghidra 12.2, REA 6.10.1):
+
+- `KEYDOWN` (`0x1B50007B`): `FUN_004e7850` case 10 (file `0xe7850`) stages
+  `KeyDownImage_7Key_Left/Right.ojs` into the cached pointer arrays at
+  `+0x53c + 10*4` and `+0x6dc + 10*4`. The shell stages the same seven
+  frames and `PlaySkin::press_key` paints the left kit on a struck lane.
+- `3KEYDOWN` (`0x1B5000D2`): `FUN_004e7420` (file `0xe7420`) stages the
+  four-frame `KeyDownImage_3Key_Left/Right.ojs` pair (and four
+  `DrumKeyDownEffect.ojt` pointers at `+0x678 + i*4`). Live art selects
+  this family from the room's `KeyMode::ThreeKeys` wire value; guards
+  `from_archive_binds_both_exe_keydown_families` and
+  `keydown_family_switch_repaints_the_struck_lane`.
+- `NOTEJAM` (`0x1B500087`): `FUN_004a1310` (file `0xa1310`) finds the
+  control and arms animation mode 2 on it. `Note_Jam.ojs` has eight
+  frames; `LivePlay::paint_jam_word` paints the level frame on the
+  capture-pinned gauge label box (presentation, not exe geometry).
+- `NOTEJAMNUM` (`0x1B500092`): `FUN_0050d060` (file `0x50d060`) loads
+  `Note_JamNum.ojs` into HUD bank field `+0xc`; ten raw digit frames give
+  the staged font used by `LivePlay::paint_jam_level`.
+  Guard for both: `jam_level_repaints_the_staged_word_and_digits`.
+- `NOTE_LNCOMBO` (`0x1B50008C`): `FUN_004e7850`'s default arm strips the
+  leading underscore, resolves `Note_LongCombo.ojt`, and caches it at
+  `+0x53c/+0x6dc + ordinal*4`; the existing staged plate painter
+  `LivePlay::paint_long_combo_caption` is that body on the live path,
+  guarded by `long_combo_caption_paints_the_staged_plate_on_the_photo_box`.
+
+`SYNC_DISPLAY` (`0x1B400015`) is reason `X`, dead in 7.55, with the same
+proof shape as the emblems: a complete 5,251,072-byte image sweep finds
+zero occurrences of the code immediate
+(`ev_f4354a7cd56299a2cd84edc763b4087c522c0e6a26fb525e3e415a6c14c6427e`),
+the string inventory has no `SYNC_DISPLAY`
+(`ev_8ecafcaeb78ba08309565d307287d53045f533b511658406cbe1f898f81ae88c`),
+and no `.bnd` rect or shell writer names it. Next evidence step: a
+stopped-state watch for writes to `0x1B400015` in a full Playing session;
+keep it dead unless a writer appears.
 
 ## Census role R: runtime ink, never staged
 

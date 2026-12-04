@@ -18,6 +18,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use o2jam_net::KeyMode;
 use o2jam_shell::avatar::load_archive_sprite;
 use o2jam_shell::avatar::PlayingArtMode;
 use o2jam_shell::screens::lobby_controls::{CHANNEL_MODE_COUNT, CHANNEL_MODE_FIRST_CODE};
@@ -454,7 +455,10 @@ fn stage_playing_scenes(game: &mut ScreenGame, archive: &[u8]) {
     game.load_scene(Screen::Playing, art.placements, art.figures);
     game.stage_venue_theme();
     if let Some(skin) = PlaySkin::from_archive_for_stage(archive, Some(game.arena_stage())) {
-        game.set_play_skin(skin);
+        // The wire key mode picks the exe's key-down family: `0` is
+        // `KeyDownImage_3Key_Left.ojs` (`FUN_004e7420`, file `0xe7420`),
+        // the other modes use the 7-key pair from `FUN_004e7850` case 10.
+        game.set_play_skin(skin.with_three_key(mode.key_mode == KeyMode::ThreeKeys.as_u8()));
     }
     stage_playing_byname_sheets(game, archive);
 }
