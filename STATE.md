@@ -12,8 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- `music-select-avatars` (#884) still out; `earn-packet` landed (#888 commented).
-- Owner blocker fixed: play-local resolves the cargo target dir now.
+- Nothing out. All four wave-24 lanes landed; #877 closed, #884/#886/#888 commented.
+- Gate is 9 states; play-local fixed (cargo target dir resolver).
 
 ## Rules the loop runs on
 
