@@ -37,6 +37,21 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-06 (#467/#469 gift/BACK statics): the 7.55 control arms are
+  pinned from `FUN_004f3d60` (Payment EXIT, mode `2` sends `0x1392`;
+  mode `0` sends `0x1392` at classification `1` and `0x1388` at `0`/`3`),
+  `FUN_004f5150` (Payment2 EXIT, `0x13a1` with zero data) and
+  `FUN_004f4330` (entry-time `0x1d100001` presence cue, not a press).
+  `0x1e100001` has zero image matches, and the hub's state-`0xd`
+  action is a web rebuild. The separate gift page is the mode-2
+  builder path: `FUN_0049d560` writes global `2`, and `FUN_004f38b0`
+  selects the literal at VA `0x64b638`; `FUN_004f4bd0` is jamcard/
+  coupon, not gift. Ports and three mutation-red guards live in
+  `docs/parity/coverage/payment.md`; full read in
+  `docs/payment-back-gift-statics.md`. OPEN: qualified BACK/EXIT and
+  gift mount frames, and the `CDPayment` vtable `+0x5c` sink; next
+  step is one qualified pack each with host hash, input log and wire
+  tap. Neither ticket is closed here.
 - 2026-12-04 (#877 itemshop entry): the 0.671 legacy pair diverged in four
   cells: goods grid 0.4247, price bands 0.5416, cart icon strip 0.8834 and
   tab highlight row 0.8844 (structural, gate measure), plus the shop-master

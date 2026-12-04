@@ -42,18 +42,19 @@ the next evidence step is to read the executable string at file
   Need one local web stub that records the exact GET line and the
   session id for Payment, GiftInput, JamCard and Coupon. Not an REA
   question; rig/web-bridge work.
-- **#467 BACK/dismissal frame** — the X arm is pinned, the BACK arm
-  is not. **ev pending senior REA.** Question for the senior: at
-  `0x5a5190` (file `0x1a5190`), read the BACK/return control arm for
-  state words 12 and 13; name the handler it calls and whether that
-  handler closes the stored web handle or only hides the chrome.
-  Then one qualified BACK click pack with a host-board frame hash.
-- **#469 gift-page entry frame** — the staged 12-rect chrome map is
-  pinned (`docs/parity/payment.md`), but no qualified exe gift mount
-  frame exists. **ev pending senior REA.** Question for the senior:
-  xref the `CStatePayment2` / `CDPayment` gift mount around
-  `0x4f4bd0` (file `0xf4bd0`) and name which control opens the gift
-  page; then capture one qualified mount frame with URL and input log.
+- **#467 BACK/dismissal frame** — static answer in
+  `docs/payment-back-gift-statics.md`: hub `FUN_005a5190` has no
+  Payment/Payment2 BACK press arm; the `0x1d100001` control is a
+  presence test in `FUN_004f4330`, and the X/EXIT arms are
+  `FUN_004f3d60` (state 12) and `FUN_004f5150` (state 13). Still OPEN:
+  the `CDPayment` host sink behind vtable `+0x5c` and one qualified
+  BACK/EXIT pack with a host-board frame hash and a wire tap.
+- **#469 gift-page entry frame** — static answer in
+  `docs/payment-back-gift-statics.md`: `FUN_0049d560` writes billing
+  global `2` for GIFTITEM and `FUN_004f38b0` selects the
+  `gift_input.aspx?` literal; `FUN_004f4bd0` is the jamcard/coupon
+  opener, not the gift page. Still OPEN: one qualified mount frame
+  naming the URL, the session id and the GIFTITEM press.
 - **#1101 JPEG bytes** — this client has no JPEG encoder and no
   player Print Screen writer. Need one Tier 4 Wine leg that presses
   Print Screen outside states 10/11 and checks the written file's
