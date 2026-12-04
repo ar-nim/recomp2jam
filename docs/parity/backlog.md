@@ -33,7 +33,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 | 5 | Rig stories blocked on #242 (owner) | 3 | #1152 and #1153 are RigKit pair-qualification stories gated on #242 (a live-seat pair qualification). The backlog rule says a row that cannot progress without the owner gets its exact question here: **does a second qualified live-seat pair exist, or should these stories be re-scoped to static-first with the rig run as a regression net?** Until answered they stay open with this note, not silently | #1152 #1153 #242 |
 
-| 6 | Web surfaces | 1 done, rest open | `web-gameuser` pinned the music-shop URL and the four form keys (tier 0, guarded); the live caller is the next step to lift it to tier 3. `gameUser_list.asp` full URL stays OPEN (hosts-redirect capture). The 15-URL page-content recovery (#944/#1149) is web research, not exe statics, and stays open with the audit's named next steps | `docs/web-request-shape.md` |
+| 6 | Web surfaces | 1 done, rest open | `web-gameuser` pinned the music-shop URL and the four form keys (tier 0, guarded); `web-caller` is wiring the live caller. `friend-ctrl` landed the friend-list `CWebFriendCtrl` construction shape (tier 0, `room_friend_construction_matches_the_exe_builder_shape`). `gameUser_list.asp` full URL stays OPEN (hosts-redirect capture). The 15-URL page-content recovery (#944/#1149) is web research, not exe statics, and stays open with the audit's named next steps | `docs/web-request-shape.md` |
 
 ## Log
 
