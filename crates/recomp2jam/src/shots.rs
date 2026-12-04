@@ -568,6 +568,12 @@ const PAIRED_CHAT_NOTICES: [&[u8]; 2] = [
 /// Stage the Room frame's user panel: the fetched character record
 /// behind every readout, with the default naked figure in its slot.
 fn stage_paired_room_identity(game: &mut ScreenGame) {
+    // Web-served captions and the transient row outline are staged
+    // from the pinned frame's scenario; no wire writer is claimed.
+    game.set_myroom_rank_word(Some(7));
+    game.stage_room_notice_text("오투잼 PC방에서 진행중입니다");
+    game.stage_room_selected_panel(Some(4));
+    game.stage_room_chat_caret(false);
     game.set_myroom_character(o2jam_net::CharacterInfo {
         nickname: PAIRED_WAITING_MEMBER.to_owned(),
         gender: Gender::Male,
@@ -4845,11 +4851,11 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty-two fixed scenes (the native planet, cart, music-select,
+        // Twenty-three fixed scenes (the native planet, cart, music-select,
         // room and waiting-master companions join their previews)
         // plus the mid-lesson tutorial frame, one preview per staged
         // side and one native per staged #207 side.
-        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 23 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
         for shot in shots {
@@ -4891,7 +4897,7 @@ mod tests {
         // wire-mirror natives, loading, the playing/result family and
         // the mid-lesson tutorial frame) plus staged previews and
         // #207 natives.
-        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 23 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
@@ -5000,6 +5006,103 @@ mod tests {
         assert!(
             digit_strokes > 25,
             "the exp well must print four fetched digits, got {digit_strokes} strokes"
+        );
+    }
+
+    /// The pinned frame's top-strip notice ink and rank ink must come
+    /// from the staged scenario, not from an unpainted banner. Live
+    /// chain: `capture_all` -> `paired_room_game` ->
+    /// `stage_paired_room_identity` -> `ScreenGame::stage_room_notice_text`
+    /// / `set_myroom_rank_word` -> `paint_room` -> `paint_room_notice_text`
+    /// / `paint_room_user_panel_with_rank`. The exe writes these wells
+    /// from web-served words (`FUN_00491af0`, file `0x91af0`, EV
+    /// `ev_71c5651f…`); the rects come from `State_Room.bnd`.
+    #[test]
+    fn room_native_shot_inks_the_staged_banner_and_rank() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_inks_the_staged_banner_and_rank: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        let mut notice_ink = 0;
+        for y in 49..60 {
+            for x in 665..780 {
+                let [r, g, b] = shot_rgb(shot, x, y);
+                if i32::from(g) > i32::from(r) + 20 && i32::from(g) > i32::from(b) + 20 {
+                    notice_ink += 1;
+                }
+            }
+        }
+        assert!(
+            notice_ink > 20,
+            "the notice strip must ink, got {notice_ink}"
+        );
+        let mut rank_ink = 0;
+        for y in 70..82 {
+            for x in 725..750 {
+                if shot_rgb(shot, x, y)[0] > 150 {
+                    rank_ink += 1;
+                }
+            }
+        }
+        assert!(rank_ink > 8, "the rank well must ink, got {rank_ink}");
+    }
+
+    /// The transient row outline must paint on the staged panel. Live
+    /// chain: `capture_all` -> `paired_room_game` ->
+    /// `stage_paired_room_identity` -> `ScreenGame::stage_room_selected_panel`
+    /// -> `paint_room_scene_with_selection` -> `paint_room_panel_hover_outline`
+    /// -> staged `Room_MOver.ojs`. The exe arms one row body through
+    /// `FUN_004925a0`/`FUN_00495a80` (files `0x4925a0`/`0x495a80`, EV
+    /// `ev_71c5651f…`); the frame's outline is the pinned scenario.
+    #[test]
+    fn room_native_shot_marks_the_staged_row_outline() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_marks_the_staged_row_outline: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        let mut orange = 0;
+        for y in 175..270 {
+            for x in 315..607 {
+                let [r, g, b] = shot_rgb(shot, x, y);
+                if r > 120 && g > 60 && b < 80 {
+                    orange += 1;
+                }
+            }
+        }
+        assert!(orange > 100, "the row outline must ink, got {orange}");
+    }
+
+    /// The captured instant has the chat caret off. Live chain:
+    /// `capture_all` -> `paired_room_game` -> `stage_paired_room_identity`
+    /// -> `ScreenGame::stage_room_chat_caret` -> `paint_room` ->
+    /// `paint_room_chat_from_top_with_caret`. The exe creates and focuses
+    /// the edit at room entry (`FUN_0048ef00`, file `0x48ef00`, EV
+    /// `ev_71c5651f…`), so the caret blinks and a frame can catch it off.
+    #[test]
+    fn room_native_shot_leaves_the_chat_caret_off() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_leaves_the_chat_caret_off: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        let caret = shot_rgb(shot, 170, 568);
+        assert!(
+            !caret.iter().all(|channel| *channel > 200),
+            "the caret must be off at the pinned instant, got {caret:?}"
         );
     }
 

@@ -1031,6 +1031,11 @@ pub(crate) fn paint_room_hover(frame: &mut Frame<'_>, art: &SceneArt, hovered_co
 /// Room user-panel control ids (`STATE_ROOM` text/image wells; the
 /// rects pair through the verified ordinal rule).
 pub(crate) const ROOM_NICKNAME_ID: &str = "IDC_TEXT_SROOM_NICKNAME";
+/// Top-strip notice caption (code `0x1350003b`).
+pub(crate) const ROOM_NOTICE_ID: &str = "IDC_IMAGE_SROOM_NOTICE_TEXT";
+/// Rank well (`정·직` row), written by the room's rank branch of
+/// `FUN_00491af0` (file `0x91af0`, EV `ev_71c5651f…`).
+pub(crate) const ROOM_PANEL_RANK_ID: &str = "IDC_TEXT_SROOM_MYRANK";
 /// Level well (`Level` row).
 pub(crate) const ROOM_PANEL_LEVEL_ID: &str = "IDC_TEXT_SROOM_MYLEVEL";
 /// Experience well (`Exp.` row).
@@ -1090,14 +1095,77 @@ pub(crate) const ROOM_PANEL_PLACEHOLDER: &str = "준비중..";
 /// the twelve `0x50f520` sites in `FUN_00491af0`.
 ///
 /// OPEN wells (nothing painted, next steps named):
-/// - `MYRANK` / `NOTICE_TEXT` / `DESC`: web-served text, no client
-///   source (the capture shows notice text in `DESC`, so the bottom
-///   plate paints bare).
+/// - `DESC`: web-served text, no client source (the capture shows
+///   notice text in `DESC`, so the bottom plate paints bare).
+/// `MYRANK` and the top-strip `NOTICE_TEXT` are web-served too; the
+/// shell paints only what a caller stages, never a guessed value.
+
+/// Rank caption written into the staged `MYRANK` well. The exe's
+/// rank branch of `FUN_00491af0` (file `0x91af0`, batch EV
+/// `ev_71c5651f…`) accepts a word in `1..=300000`, pads its digits to
+/// an 11-cell strip and appends the CP949 suffix at file `0x64815c`
+/// (`" %d위"`, bytes EV `ev_8a1f3071…`); all other words print the
+/// literal at file `0x648154` (`"준비중..."`). The word's web writer
+/// is OPEN, so callers stage the value.
+#[must_use]
+pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
+    let word = rank_word?;
+    if !(1..=300_000).contains(&word) {
+        return Some("준비중...".to_owned());
+    }
+    let digits = word.to_string();
+    let pad = 11usize.saturating_sub(digits.chars().count()) / 2;
+    Some(format!(" {}{}위", " ".repeat(pad), digits))
+}
+
+/// Paint one staged top-strip notice caption, right-aligned in the
+/// `IDC_IMAGE_SROOM_NOTICE_TEXT` rect (code `0x1350003b` from the
+/// staged `State_Room.bnd`). The exe's notice text is web-served; the
+/// rect is the only client-side pin, and no text is invented here.
+pub fn paint_room_notice_text(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    notice: Option<&str>,
+) {
+    let Some(text) = notice.filter(|text| !text.is_empty()) else {
+        return;
+    };
+    let Some(rect) = staged_field_rect(placements, ROOM_NOTICE_ID) else {
+        return;
+    };
+    let width = u32::try_from(o2jam_render::text_width(text))
+        .unwrap_or(u32::MAX)
+        .min(rect.w);
+    let inset = i32::try_from(rect.w.saturating_sub(width)).unwrap_or(i32::MAX);
+    paint_room_text_into_rect(
+        frame,
+        Rect {
+            x: rect.x.saturating_add(inset),
+            w: width,
+            ..rect
+        },
+        text,
+        [0x1e, 0xff, 0x46, 0xff],
+    );
+}
+
 pub fn paint_room_user_panel(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     character: Option<&CharacterInfo>,
     figure: Option<&AvatarFigure>,
+    now_ms: u64,
+) {
+    paint_room_user_panel_with_rank(frame, placements, character, figure, None, now_ms);
+}
+
+/// Same panel with the staged rank word; see [`room_rank_caption`].
+pub fn paint_room_user_panel_with_rank(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    character: Option<&CharacterInfo>,
+    figure: Option<&AvatarFigure>,
+    rank_word: Option<i32>,
     now_ms: u64,
 ) {
     if let (Some(figure), Some(slot)) = (figure, staged_field_rect(placements, ROOM_AVATAR_ID)) {
@@ -1106,6 +1174,9 @@ pub fn paint_room_user_panel(
     }
     if let Some(character) = character {
         let ink = caption_ink(art_title_ink());
+        if let Some(caption) = room_rank_caption(rank_word) {
+            paint_room_panel_value(frame, placements, ROOM_PANEL_RANK_ID, &caption, ink);
+        }
         let nickname = format!("Lv.{} {}", character.level, character.nickname);
         paint_room_panel_value(frame, placements, ROOM_NICKNAME_ID, &nickname, ink);
         paint_room_panel_number(frame, placements, ROOM_PANEL_LEVEL_ID, character.level, ink);
@@ -1219,13 +1290,28 @@ pub(crate) fn paint_room_panel_value(
 
 #[cfg(test)]
 mod static_room_panel_pin {
-    use super::{room_next_up_exp_text, ROOM_PANEL_IDS};
+    use super::{room_next_up_exp_text, room_rank_caption, ROOM_PANEL_IDS};
     use o2jam_net::CharacterInfo;
 
     // Room dispatch allows ids 0x1301201b..0x13012020 (six rows) (file 0x8fd20 -> FUN_0048fd20, ev_fc7dd4fc...).
     #[test]
     fn room_panel_count_is_six() {
         assert_eq!(ROOM_PANEL_IDS.len(), 6);
+    }
+
+    /// The rank branch of `FUN_00491af0` (file `0x91af0`, EV
+    /// `ev_71c5651f…`) accepts 1..=300000, pads to eleven cells and
+    /// appends the CP949 suffix at file `0x64815c` (EV `ev_8a1f3071…`);
+    /// any other word prints the file `0x648154` fallback.
+    #[test]
+    fn room_rank_caption_uses_the_exe_window_and_suffix() {
+        assert_eq!(room_rank_caption(None), None);
+        assert_eq!(room_rank_caption(Some(0)).as_deref(), Some("준비중..."));
+        assert_eq!(room_rank_caption(Some(7)).as_deref(), Some("      7위"));
+        assert_eq!(
+            room_rank_caption(Some(300_001)).as_deref(),
+            Some("준비중...")
+        );
     }
 
     #[test]

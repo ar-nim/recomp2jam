@@ -5109,9 +5109,10 @@ mod itemshop_entry_parity_tests;
 
 pub use self::chat::{
     channel_chat_row_text, channel_chat_visible_messages, paint_channel_chat, paint_room_chat,
-    paint_room_chat_from_top, paint_waiting_chat, paint_waiting_chat_from_top,
-    rank_notice_board_text, waiting_chat_row_text, waiting_chat_visible_messages,
-    waiting_chat_visible_messages_from_top, ChannelChatMessage, WaitingChatMessage,
+    paint_room_chat_from_top, paint_room_chat_from_top_with_caret, paint_waiting_chat,
+    paint_waiting_chat_from_top, rank_notice_board_text, waiting_chat_row_text,
+    waiting_chat_visible_messages, waiting_chat_visible_messages_from_top, ChannelChatMessage,
+    WaitingChatMessage,
 };
 // The existing paint guards exercise the chat block's private metrics;
 // keep that seam test-only so the library build has no unused re-export.
@@ -5134,10 +5135,10 @@ pub use self::result::{
 };
 pub(crate) use self::room::*;
 pub use self::room::{
-    paint_channel_button_pair, paint_room_member_word, paint_room_scene,
+    paint_channel_button_pair, paint_room_member_word, paint_room_notice_text, paint_room_scene,
     paint_room_scene_with_hover, paint_room_scene_with_selection, paint_room_user_panel,
-    ROOM_HOVER_SPRITE, ROOM_MODE_SPRITE, ROOM_MUSIC_FLOOR, ROOM_OM_SPRITE, ROOM_PASSWORD_SPRITE,
-    ROOM_STATE_SPRITE,
+    paint_room_user_panel_with_rank, room_rank_caption, ROOM_HOVER_SPRITE, ROOM_MODE_SPRITE,
+    ROOM_MUSIC_FLOOR, ROOM_OM_SPRITE, ROOM_PASSWORD_SPRITE, ROOM_STATE_SPRITE,
 };
 pub(crate) use self::waiting::WAITING_SEAT_PARENT_IDS;
 pub(crate) use self::waiting::{

@@ -99,22 +99,23 @@ use super::paint::{
     paint_music_shop_tooltip, paint_music_shop_top100_chrome, paint_music_shop_wallet,
     paint_myroom_confirm, paint_myroom_figure, paint_myroom_information, paint_planet_options,
     paint_planet_quit, paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows,
-    paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top,
+    paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top_with_caret,
     paint_room_detail_readout, paint_room_list_with_detail_gate, paint_room_member_word,
-    paint_room_no_response_dialog, paint_room_scene_with_selection, paint_room_user_panel,
-    paint_screen, paint_shop_avatar, paint_shop_bag_pager, paint_shop_board,
-    paint_shop_charge_confirm, paint_shop_featured_icons, paint_shop_identity_captions,
-    paint_shop_item_icons, paint_shop_notice_text, paint_shop_preview, paint_shop_scene,
-    paint_waiting_chat_from_top, paint_waiting_members, paint_waiting_scene_with_confirm,
-    paint_waiting_seat_avatar_at, paint_waiting_seat_avatars, playing_backdrop_staged,
-    quit_fallback_rects, rect_hit, room_chrome_visible, room_detail_enable_is_set,
-    room_detail_readout_art, room_panel_hit, scene_index, seat_figure_is_male, staged_rect_hit,
-    waiting_confirm_control_id, waiting_local_is_master, waiting_map_cycle, BattleVerdict,
-    CashChargeArt, ChannelChatMessage, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
-    ResultVerdict, SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
-    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
-    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
-    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
+    paint_room_no_response_dialog, paint_room_notice_text, paint_room_scene_with_selection,
+    paint_room_user_panel_with_rank, paint_screen, paint_shop_avatar, paint_shop_bag_pager,
+    paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
+    paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
+    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
+    paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
+    playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
+    room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
+    seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
+    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
+    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, SceneArt, ShopBoard,
+    StagedPlanetBoard, WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect,
+    WaitingLevel, WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep,
+    WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
+    WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -1088,6 +1089,14 @@ pub struct ScreenGame {
     room_filter: RoomListFilter,
     rooms: Vec<RoomListEntry>,
     room_highlight: usize,
+    /// Top-strip notice caption staged for a scripted room instant.
+    /// The exe's notice writer is web-served; no value is invented.
+    room_notice_caption: Option<String>,
+    /// Row outline staged for a frame whose transient click outline
+    /// outlives the pointer. The live hover path stays pointer-driven.
+    room_selected_panel: Option<usize>,
+    /// Focus caret phase for the room chat input at capture time.
+    room_chat_caret_visible: bool,
     /// Room record bound by the last row selection (`0x5251b0` stores
     /// the pointer at `+100`); `None` after a null selection.
     room_detail_target: Option<RoomListEntry>,
@@ -1979,6 +1988,9 @@ impl ScreenGame {
             channel_mode_gate: false,
             channel_reconnect: None,
             room_chat_top: 0,
+            room_notice_caption: None,
+            room_selected_panel: None,
+            room_chat_caret_visible: true,
             waiting_chat_top: 0,
             room_title_override: None,
             local_nickname_override: None,
@@ -4562,6 +4574,27 @@ impl ScreenGame {
     #[must_use]
     pub const fn room_friend_host(&self) -> Option<&NativeRoomFriendHost> {
         self.chat.room_friend_host()
+    }
+
+    /// Stage the top-strip notice caption for the staged room rect
+    /// (`0x1350003b`). The exe's writer is web-served and untraced.
+    pub fn stage_room_notice_text(&mut self, text: &str) -> &mut Self {
+        self.room_notice_caption = Some(text.to_owned());
+        self
+    }
+
+    /// Stage the room row outline for the instant being replayed.
+    /// `None` restores the pointer-driven hover path.
+    pub fn stage_room_selected_panel(&mut self, panel: Option<usize>) -> &mut Self {
+        self.room_selected_panel = panel;
+        self
+    }
+
+    /// Stage the room chat caret phase. Live painting keeps the caret
+    /// visible; a captured instant may sit in its off phase.
+    pub fn stage_room_chat_caret(&mut self, visible: bool) -> &mut Self {
+        self.room_chat_caret_visible = visible;
+        self
     }
 
     /// Stage the unsent input line (the 3011 source on send).
@@ -11834,7 +11867,7 @@ impl ScreenGame {
                 self.room_highlight,
                 &readout_art,
                 hovered_code,
-                self.hovered_room_panel(),
+                self.hovered_room_panel().or(self.room_selected_panel),
                 Some(self.room_filter.tab_code()),
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
@@ -11867,22 +11900,25 @@ impl ScreenGame {
         // the staged `IDC_LIST_SROOM_CHAT`/`IDC_EDIT_SROOM_CHAT` rects
         // (ticket #37). Dialogs layer over it below.
         if let Some(art) = self.scene_art(Screen::Room) {
-            paint_room_chat_from_top(
+            paint_room_chat_from_top_with_caret(
                 frame,
                 self.chat.panel(LobbyChat::Room).history(),
                 self.chat.panel(LobbyChat::Room).draft(),
                 &art.placements,
                 self.room_chat_top,
+                self.room_chat_caret_visible,
             );
+            paint_room_notice_text(frame, &art.placements, self.room_notice_caption.as_deref());
             // The user panel rides its staged wells: the worn figure in
             // its slot and the identity readouts (ticket #30). Without a
             // fetched character the values stay empty; without a staged
             // figure the slot stays empty.
-            paint_room_user_panel(
+            paint_room_user_panel_with_rank(
                 frame,
                 &art.placements,
                 self.myroom_character.as_ref(),
                 self.room_avatar.as_ref(),
+                self.myroom_rank_word,
                 now_ms,
             );
             // Local stand-in for the exe's browser-hosted user list:

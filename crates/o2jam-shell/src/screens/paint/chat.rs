@@ -466,14 +466,17 @@ pub fn paint_room_chat(
     paint_room_chat_from_top(frame, messages, input, placements, 0);
 }
 
-/// The same room panel, scrolled `top` rows back from the newest line
-/// (`IDC_SCROLL_SROOM_CHAT` parent notify 0x13/0x14).
-pub fn paint_room_chat_from_top(
+/// Same room panel with an explicit focus-caret phase. The exe
+/// creates the chat edit and focuses it on room entry (`FUN_0048ef00`,
+/// file `0x48ef00`, batch EV `ev_71c5651f…`), so the caret blinks; a
+/// pinned instant can sit in its off phase.
+pub fn paint_room_chat_from_top_with_caret(
     frame: &mut Frame<'_>,
     messages: &[ChannelChatMessage],
     input: &str,
     placements: &[ScenePlacement],
     top: usize,
+    caret_visible: bool,
 ) {
     let (frame_w, frame_h) = (frame.w, frame.h);
     let staged = |code: u32| {
@@ -503,6 +506,9 @@ pub fn paint_room_chat_from_top(
     if !input.is_empty() {
         draw_text(frame, edit.x, edit.y, input, art_title_ink());
     }
+    if !caret_visible {
+        return;
+    }
     let caret_x = edit
         .x
         .saturating_add(ROOM_CHAT_CARET_INSET.0)
@@ -517,4 +523,16 @@ pub fn paint_room_chat_from_top(
         },
         art_title_ink(),
     );
+}
+
+/// The same room panel, scrolled `top` rows back from the newest line
+/// (`IDC_SCROLL_SROOM_CHAT` parent notify 0x13/0x14), with the caret on.
+pub fn paint_room_chat_from_top(
+    frame: &mut Frame<'_>,
+    messages: &[ChannelChatMessage],
+    input: &str,
+    placements: &[ScenePlacement],
+    top: usize,
+) {
+    paint_room_chat_from_top_with_caret(frame, messages, input, placements, top, true);
 }
