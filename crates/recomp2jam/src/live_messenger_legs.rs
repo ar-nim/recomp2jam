@@ -423,7 +423,10 @@ mod live_messenger_leg_tests {
         let mut session = boot_live_leg(gateway.port, false);
         dismiss_splash(&mut session);
         assert_eq!(session.screen(), Screen::Planet);
-        assert_eq!(window_close_disposition(), QuitDisposition::ExitLoop);
+        assert_eq!(
+            window_close_disposition(o2jam_shell::options::f8_scene_id_of(session.screen_name())),
+            QuitDisposition::ExitLoop
+        );
         finish(session, gateway.server);
     }
 
