@@ -13,12 +13,8 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 
 ## In flight
 
-- `web-caller`: wire the music-shop request shape into a live `ScreenGame`
-  caller, lifting #1151 to tier 3.
-- `friend-ctrl`: the Room friend-list sheet's `CWebFriendCtrl` construction
-  (#1125), static-first.
-
-Two-member scenarios and owner-gated rig stay as recorded.
+- `web-caller`: wire the music-shop request shape into a live caller.
+- `friend-ctrl` landed; two-member and owner-gated rig stay recorded.
 
 ## Rules the loop runs on
 
