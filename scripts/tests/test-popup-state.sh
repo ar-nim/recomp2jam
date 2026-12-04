@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermetic selftest for the one popup-state query (#747).
+# Hermetic selftest for the one popup-state query (#747, hardened by #497).
 #
 # Live caller chains pinned here:
 #   scripts/planet-to-waiting.sh -> lib/planet_popup.py -> lib/popup_state.py
@@ -32,11 +32,24 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 work_dir = Path(sys.argv[1])
-Image.new("RGB", (800, 600), (8, 110, 175)).save(work_dir / "popup.png")
-Image.new("RGB", (800, 600), (33, 26, 52)).save(work_dir / "bare.png")
+body = (0, 105, 165)
+face = (181, 178, 181)
+aim_x, aim_y = 400, 365
+
+def synthetic_frame(path, colour, ok_face=False):
+    image = Image.new("RGB", (800, 600), colour)
+    if ok_face:
+        ImageDraw.Draw(image).rectangle(
+            (aim_x - 8, aim_y - 8, aim_x + 8, aim_y + 8), fill=face
+        )
+    image.save(path)
+
+synthetic_frame(work_dir / "popup.png", body, ok_face=True)
+synthetic_frame(work_dir / "lookalike.png", body)
+synthetic_frame(work_dir / "bare.png", (33, 26, 52))
 
 template = np.fromfunction(
     lambda row, col: (row * 3 + col * 5) % 200 + 20,
@@ -51,10 +64,12 @@ PY
 
 # Window-driver PNG adapter: the existing planet_popup.py path.
 [ "$(python3 "$SCRIPTS_DIR/lib/planet_popup.py" check "$WORK_DIR/popup.png")" = "up" ] ||
-  fail "png-adapter-blue-popup-up"
+  fail "png-adapter-blue-popup-with-ok-face-up"
+[ "$(python3 "$SCRIPTS_DIR/lib/planet_popup.py" check "$WORK_DIR/lookalike.png")" = "down" ] ||
+  fail "png-adapter-blue-lookalike-without-ok-face-down"
 [ "$(python3 "$SCRIPTS_DIR/lib/planet_popup.py" check "$WORK_DIR/bare.png")" = "down" ] ||
   fail "png-adapter-no-popup"
-pass "png-adapter-blue-popup-up-and-no-popup"
+pass "png-adapter-ok-face-up-blue-lookalike-and-bare-down"
 
 # The same query over a winedbg stopped-state memory read and over the
 # wine-scene ndarray frame. The X-plate leg uses the pinned NCC core.
@@ -77,6 +92,8 @@ spec.loader.exec_module(wine_scene)
 
 with Image.open(work_dir / "popup.png") as image:
     blue_pixels = image.convert("RGB").tobytes()
+with Image.open(work_dir / "lookalike.png") as image:
+    lookalike_pixels = image.convert("RGB").tobytes()
 with Image.open(work_dir / "bare.png") as image:
     bare_pixels = image.convert("RGB").tobytes()
 
@@ -92,8 +109,18 @@ def read_bare_bytes(box):
     return read_rgb(bare_pixels, box)
 
 up_adapter = popup_state.WinedbgMemoryAdapter(read_popup_bytes)
+lookalike_adapter = popup_state.WinedbgMemoryAdapter(
+    lambda box: read_rgb(lookalike_pixels, box)
+)
 down_adapter = popup_state.WinedbgMemoryAdapter(read_bare_bytes)
-assert popup_state.query_popup(popup_state.NORMAL_MODE_NOTICE, up_adapter).is_up
+up_state = popup_state.query_popup(popup_state.NORMAL_MODE_NOTICE, up_adapter)
+lookalike_state = popup_state.query_popup(
+    popup_state.NORMAL_MODE_NOTICE, lookalike_adapter
+)
+assert up_state.is_up and up_state.confirmed
+assert not lookalike_state.is_up
+assert lookalike_state.body_score > popup_state.NORMAL_MODE_NOTICE.floor
+assert lookalike_state.score == 0.0
 assert not popup_state.query_popup(popup_state.NORMAL_MODE_NOTICE, down_adapter).is_up
 
 template = np.load(work_dir / "template.npy").tobytes()
@@ -112,10 +139,17 @@ flat_adapter = popup_state.WinedbgMemoryAdapter(
 assert not popup_state.query_popup(popup_state.CHANNEL_DIALOG, flat_adapter).is_up
 
 blue_frame = np.asarray(Image.open(work_dir / "popup.png").convert("RGB"))
+lookalike_frame = np.asarray(
+    Image.open(work_dir / "lookalike.png").convert("RGB")
+)
 bare_frame = np.asarray(Image.open(work_dir / "bare.png").convert("RGB"))
 frames = wine_scene.Frames(":99", work_dir / "frames")
 frames.last = blue_frame
 assert frames.popup_is_up()
+assert frames.popup_fraction() > 0.9
+frames.last = lookalike_frame
+assert not frames.popup_is_up()
+assert frames.popup_fraction() == 0.0
 frames.last = bare_frame
 assert not frames.popup_is_up()
 
@@ -126,7 +160,7 @@ assert popup_state.aim("crash-report-cancel").as_pair() == (449, 329)
 assert wine_scene.AIMS["fallback-ok"][:2] == aim_from_lib.as_pair()
 assert popup_state.NORMAL_MODE_NOTICE.aim == aim_from_lib
 PY
-pass "winedbg-memory-and-array-adapters-blue-popup-up-and-no-popup"
+pass "winedbg-memory-and-array-adapters-gate-blue-lookalike-and-bare-down"
 
 # Aims live beside the popup definitions; new hardcoded aims fail the lint.
 [ "$(python3 "$SCRIPTS_DIR/lib/popup_state.py" aim normal-mode-ok)" = "400 365" ] ||

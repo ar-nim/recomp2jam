@@ -37,6 +37,18 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-05 (#497 channel popup detection): static-first read of the notice
+  gate — `FUN_0048e280` (VA `0x48e280`, file `0x8e280`) opens a modal through
+  `FUN_00478c90` when `FUN_004f7a10` (VA `0x4f7a10`, file `0xf7a10`) reads `1`
+  at receiver `+0x58`, and returns before the family index, redial, and
+  message `0x1b`; batch `ev_1e9f6e90e155ef89432414b07049f45146a910e4a1e6608882d9846bd60aa964`.
+  The rig query now requires the pinned OK face beside the blue body and
+  zeroes its score when that face is absent, so a blue look-alike cannot
+  license the OK click. Two deterministic Rust guards drive synthetic
+  captured-notice and look-alike frames; both ran green with no SKIP line.
+  Full spec, capture measurements, and the retro #490 incident mapping are in
+  `docs/parity/channel-popup-detection.md`. The live `03EA`/`03EC` retry leg is
+  unchanged; a live re-run stays OPEN with the owner's seat grant.
 - 2026-12-08 (#315 three unchecked Messenger rows): static-first read
   of the Q&A opener, the Room friend-control builder and the BGM
   coexistence arms is in `docs/parity/messenger-open-statics.md`. Fresh

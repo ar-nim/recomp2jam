@@ -12,6 +12,12 @@ and the 0.9 floor but used different blue tests
 (`blue > red * 1.25 and blue > green * 1.15` versus `blue - red > 60`),
 and aims were copied into drive scripts. Both are now consumers here.
 
+A blue body alone is not a modal: the #497 retro recorded a boot that read
+a bare board as a notice and clicked the canvas without a `03EA` cue. The
+normal-mode body must also carry its published light-grey OK face. When the
+face is absent, `query_popup` reports `is_up=False` and zeroes `score`, so
+blue-only consumers cannot dismiss or count a transition either (#490).
+
 Frame adapters:
   * `ImageFrameAdapter` — window-driver PNG captures (the old PIL path);
   * `ArrayFrameAdapter` — the x11grab ndarray held by `wine-scene.Frames`;
@@ -93,12 +99,42 @@ class Detector(Enum):
 
 
 @dataclass(frozen=True)
+class ConfirmationFace:
+    """A small face that must accompany a body before a click is admitted."""
+
+    box: Box
+    floor: float
+
+
+def _face_box(popup_aim: PopupAim, radius: int) -> Box:
+    return (
+        popup_aim.x - radius,
+        popup_aim.y - radius,
+        popup_aim.x + radius + 1,
+        popup_aim.y + radius + 1,
+    )
+
+
+# The pinned OK face is a light neutral plate around (400,365). Its synthetic
+# fixture colors and the 0.35 floor come from the channel-popup capture cited
+# in docs/parity/scene-parity-gate.md: a 17x17 patch there is 0.474 light grey,
+# the same patch on a list with no notice is 0.235.
+OK_FACE_RADIUS = 8
+OK_FACE_FLOOR = 0.35
+NORMAL_MODE_OK_FACE = ConfirmationFace(
+    box=_face_box(aim("normal-mode-ok"), OK_FACE_RADIUS),
+    floor=OK_FACE_FLOOR,
+)
+
+
+@dataclass(frozen=True)
 class PopupDefinition:
     key: str
     detector: Detector
     box: Box
     floor: float
     aim: PopupAim | None = None
+    confirmation: ConfirmationFace | None = None
 
 
 NORMAL_MODE_NOTICE = PopupDefinition(
@@ -110,6 +146,7 @@ NORMAL_MODE_NOTICE = PopupDefinition(
     # bare board (measured 0.83) while a real message box measures 0.99
     # (docs/captures/t240/findings.md).
     aim=aim("normal-mode-ok"),
+    confirmation=NORMAL_MODE_OK_FACE,
 )
 
 CHANNEL_DIALOG = PopupDefinition(
@@ -127,15 +164,37 @@ POPUPS: dict[str, PopupDefinition] = {
 
 def is_blue_body(pixel: Pixel) -> bool:
     """One blue predicate for every adapter (the wine-scene pin)."""
-    red, _green, blue = pixel
+    red, _green, blue = (int(channel) for channel in pixel)
+    # numpy frames carry uint8 channels: subtract after widening, or a
+    # red-dominant pixel wraps into a false blue match.
     return blue > 120 and blue - red > 60
 
 
-def blue_fraction(pixels: Iterable[Pixel]) -> float:
+def is_light_grey_face(pixel: Pixel) -> bool:
+    """Recognize the OK plate without depending on its text ink."""
+    red, green, blue = (int(channel) for channel in pixel)
+    return (
+        120 <= red <= 240
+        and abs(red - green) <= 14
+        and abs(green - blue) <= 14
+    )
+
+
+def fraction_matching(
+    pixels: Iterable[Pixel], predicate: Callable[[Pixel], bool]
+) -> float:
     samples = list(pixels)
     if not samples:
         return 0.0
-    return sum(is_blue_body(pixel) for pixel in samples) / len(samples)
+    return sum(predicate(pixel) for pixel in samples) / len(samples)
+
+
+def blue_fraction(pixels: Iterable[Pixel]) -> float:
+    return fraction_matching(pixels, is_blue_body)
+
+
+def face_fraction(pixels: Iterable[Pixel]) -> float:
+    return fraction_matching(pixels, is_light_grey_face)
 
 
 def normalized_correlation(sample: Sequence[int], template: Sequence[int]) -> float:
@@ -182,6 +241,10 @@ class FrameAdapter(Protocol):
         """Return this popup's detector score for the wrapped frame."""
         ...
 
+    def confirmation_fraction(self, face: ConfirmationFace) -> float:
+        """Return the light-grey share inside a confirmation face."""
+        ...
+
 
 class ImageFrameAdapter:
     """Window-driver PNG capture (the planet_popup.py path)."""
@@ -202,6 +265,9 @@ class ImageFrameAdapter:
         samples = pixels_of(self._gray.crop(popup.box))
         return _template_score(samples, self._template)
 
+    def confirmation_fraction(self, face: ConfirmationFace) -> float:
+        return face_fraction(pixels_of(self._rgb.crop(face.box)))
+
 
 class ArrayFrameAdapter:
     """The ndarray frame held by `wine-scene.Frames.last`."""
@@ -217,6 +283,11 @@ class ArrayFrameAdapter:
             return blue_fraction(tuple(pixel[:3]) for row in crop for pixel in row)
         samples = [_luma(pixel) for row in crop for pixel in row]
         return _template_score(samples, self._template)
+
+    def confirmation_fraction(self, face: ConfirmationFace) -> float:
+        left, top, right, bottom = face.box
+        patch = self._frame[top:bottom, left:right]
+        return face_fraction(tuple(pixel[:3]) for row in patch for pixel in row)
 
 
 class WinedbgMemoryAdapter:
@@ -242,6 +313,9 @@ class WinedbgMemoryAdapter:
             return blue_fraction(rgb_triplets(raw))
         return _template_score(list(raw), self._template)
 
+    def confirmation_fraction(self, face: ConfirmationFace) -> float:
+        return face_fraction(rgb_triplets(self._read_bytes(face.box)))
+
 
 def _template_score(samples: Sequence[int], template: bytes | None) -> float:
     if template is None:
@@ -253,12 +327,24 @@ def _template_score(samples: Sequence[int], template: bytes | None) -> float:
 class PopupState:
     is_up: bool
     score: float
+    body_score: float
+    confirmed: bool
 
 
 def query_popup(popup: PopupDefinition, adapter: FrameAdapter) -> PopupState:
-    """The one popup-state query: score the frame against the definition."""
-    score = adapter.score(popup)
-    return PopupState(is_up=score > popup.floor, score=score)
+    """Score the body and admit it only when its confirmation face is up."""
+    body_score = adapter.score(popup)
+    confirmed = (
+        popup.confirmation is None
+        or adapter.confirmation_fraction(popup.confirmation) > popup.confirmation.floor
+    )
+    score = body_score if confirmed else 0.0
+    return PopupState(
+        is_up=score > popup.floor,
+        score=score,
+        body_score=body_score,
+        confirmed=confirmed,
+    )
 
 
 def popup_is_up(popup: PopupDefinition, adapter: FrameAdapter) -> bool:
