@@ -94,18 +94,22 @@ gate and is ported here.
   `crates/o2jam-shell/src/screens/game/result_records.rs` mirror the
   bucket pass: team index is the joined room's 0-based team (the
   exe's `byte - 1` bucket), total is `long_note_score + score`, ties
-  share a rank, and ranks are indexed by member id. The joined-room
-  team standing in for the 4043 byte is a modeling seam, not a
-  claim that the result copy's 1-based byte is staged; the populated
-  battle-row capture above is the next step that can settle it.
+  share a rank, and ranks are indexed by member id. `result_battle_ranks`
+  applies the exe's battle-only reduction to places 1 and 2, with
+  every lower place written as zero and therefore unpainted. The
+  joined-room team standing in for the 4043 byte is a modeling seam,
+  not a claim that the result copy's 1-based byte is staged; the
+  populated battle-row capture above is the next step that can settle it.
 - `ScreenGame::result_rank_rows` uses the computed rank only when
   every displayed seat has a distinct member id and a staged 4018
   record. Otherwise it keeps the earlier 4015 rank mirror, so
   offline and scripted walks do not invent a standing.
 - `result_member_ranks_put_the_higher_team_first_and_skip_tied_places`,
   `result_member_ranks_add_the_long_note_word_to_the_score`,
-  `result_member_ranks_share_one_team_rank_across_its_members` pin
-  the comparison, the two-word sum and the bucket grouping. The
+  `result_member_ranks_share_one_team_rank_across_its_members` and
+  `battle_result_ranks_keep_only_the_top_two_places` pin the
+  comparison, the two-word sum, the bucket grouping and the battle
+  reduction. The
   long-note guard went red under `scripts/mutate.sh` when the
   `wrapping_add` of `long_note_score` was replaced by the score word
   alone: `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/result_records.rs --from 'score_word.wrapping_add(seat.long_note_score)' --to 'score_word' --test screens::game::result_records::tests::result_member_ranks_add_the_long_note_word_to_the_score`

@@ -34,6 +34,18 @@ pub struct ResultRankSeat {
     pub long_note_score: i32,
 }
 
+/// Battle rooms keep only the top two team places. The exe writes
+/// 1 for a first-place bucket, 2 for a second-place bucket and zero
+/// for every other bucket; zero hides the digit (`ev_0acf6f92…`).
+#[must_use]
+pub fn result_battle_ranks(ranks: [Option<u8>; 8]) -> [Option<u8>; 8] {
+    ranks.map(|rank| match rank {
+        Some(1) => Some(1),
+        Some(2) => Some(2),
+        _ => None,
+    })
+}
+
 /// One team's rank-pass tally, in the exe's eight 32-byte buckets.
 #[derive(Debug, Default, Clone, Copy)]
 struct TeamTally {
@@ -204,6 +216,18 @@ mod tests {
 
         assert_eq!(ranks[0], Some(2));
         assert_eq!(ranks[1], Some(1));
+    }
+
+    #[test]
+    fn battle_result_ranks_keep_only_the_top_two_places() {
+        // The exe's battle arm writes 0 for every bucket below
+        // second place, and a zero rank digit stays unpainted.
+        let solo = [Some(1), Some(2), Some(3), Some(4), None, None, None, None];
+
+        assert_eq!(
+            result_battle_ranks(solo),
+            [Some(1), Some(2), None, None, None, None, None, None]
+        );
     }
 
     #[test]

@@ -50,7 +50,7 @@ use super::side::{MyRoomLowerTab, WebCartAdd};
 
 use self::options::{paint_sound_tab_with_knobs, OptionsDialog};
 use self::planet::PlanetBoardState;
-use self::result_records::result_member_ranks;
+use self::result_records::{result_battle_ranks, result_member_ranks};
 pub use self::result_records::{ResultMemberRecord, ResultRankSeat};
 pub use self::room_fuse::FuseClock;
 use self::room_fuse::{DialogLayer, RoomNoResponseFuse};
@@ -7997,7 +7997,12 @@ impl ScreenGame {
                 long_note_score: record.long_note_score,
             });
         }
-        result_member_ranks(&seats)
+        let ranks = result_member_ranks(&seats);
+        if self.room_team_play() {
+            result_battle_ranks(ranks)
+        } else {
+            ranks
+        }
     }
 
     /// Live result rank rows: joined-room member names in seat order
