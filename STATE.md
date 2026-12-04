@@ -13,8 +13,9 @@ row 5). All 8 paired scenes pass the 0.99 bar. Main is green, gate
 
 ## In flight
 
-- `rig-ports4`: the last 18 rescopes (31-48).
-- `rig-ports4` alone; `paint-p` landed (P is 0, every id classified).
+Nothing out. Every measurable axis is at zero. The remaining work is the 3
+RigKit stories blocked on the owner's #242 answer (backlog row 5), then the
+runtime OPEN leftovers recorded in rig-final-statics.md.
 
 ## Rule that cost the most to learn
 
