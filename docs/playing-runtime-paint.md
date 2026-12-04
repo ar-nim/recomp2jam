@@ -120,3 +120,53 @@ shop sweep and the item-won `0x145000B5` writer are recorded as shop-only.
 Rules that apply to every row here: a guard must be able to fail on the thing it
 names, and a port needs a caller that is not a test. `scripts/mutate.sh` is the
 way to prove the first; the second is what #1213 will audit.
+
+## P rows settled by the seat-painter read (paint-p lane, 2026-12-04)
+
+Target: `OTwo.exe` SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2, REA 6.10.1, image base `0x400000`. Batch
+`ev_bc892c36efad2a5cfe7fdf0a793eef5be25fa4104f0cf579cdc1c2db7db6a7fd`
+decompiles the seat builder (`FUN_004da630`, file `0xda630`) and its ten
+family painters through `FUN_004e1470` (file `0xe1470`). The builder gates
+on seat presence plus a member word, packs occupied seats into a rect
+ordinal, and gives each family the wire seat and its own sheet origin.
+Batch `ev_0320b6b70226b7780d26dbae5cafe02afd4545a51f5c31265a68547e572be1ef`
+decompiles the Live-result control creation region (`FUN_004e5d90`, file
+`0xe5d90`) and the Playing setup (`FUN_004ed650`, file `0xed650`).
+
+The 106 reason-P census rows split into three settled groups:
+
+- 70 seat-chrome ids (avatar, nickname text and plate, level, shadow,
+  rank, sign, OHM and OHMEFFECT) already have a live painter in
+  `screens/paint/playing_chrome.rs::paint_playing_slot_chrome` and
+  `paint_playing_avatar_animations`. Their generated reasons now say `R`
+  and name the guard for the family. No second port was added.
+- 32 chat-bubble ids (eight popup frames, 24 caption lines) already have
+  `paint_playing_chat_bubbles` on the live 3012 path. Their reasons now
+  say `R` and name `playing_chat_bubble_inks_only_the_speaking_seats_rects`
+  and `playing_chat_caption_follows_a_live_3012_line_to_its_seat`.
+- Four verdict/arrow ids (`IDC_IMAGE_SPLAY_WINNER`,
+  `IDC_IMAGE_SPLAY_CHALLENGER`, `IDC_IMAGE_1P_PLAY_ARROW`,
+  `IDC_IMAGE_GAMEOVER_IMAGE`) are reason `X`. A complete image byte sweep
+  finds each control code only at its creator: code `0x1B500012` at
+  `ev_d52e5b9f4b20da3e210d2291c4349a6c257575a8048a50ec869fd25f9329c24c`,
+  `0x1B500013` at
+  `ev_3bedee551807c67e5645ff9229290370c5c5a347ab5445150f5cdad8e11d60da`,
+  `0x1B500014` at
+  `ev_6249d7845de3b9f4aeefae23659298e540c06e7d2f6be30bdd7d1eb1f3a88077`,
+  `0x1B500016` at
+  `ev_06bff9ec85ebae2f6d3101041f37700bad523a142cd66bd0ab6486227e4f2dfe`.
+  Batch `ev_f2e121a7a5093f2c2a5ee6c220aeb5ea90a5d4f14f2ac85abf997ad3f28a79da`
+  decompiles the destructor (`FUN_004d9070`, file `0xd9070`): the stored
+  pointers at `+0x7b4`, `+0x7b8`, `+0x7c4` and `+0x7c8` are released there,
+  and no other consumer reads those fields. The controls are created with
+  coordinates and never shown; the visible result banner comes from the
+  separate verdict fill at file `0xc3120` (`docs/claims.md` B36). Next
+  evidence step: a stopped-state watch at `0x4e66c8`/`0x4ee081` in a full
+  Playing session; keep these dead unless a show call appears.
+
+The chat-bubble frame guard was mutation-proved in this lane: replacing
+`POPUP_FRAME_DX` in `playing_chrome.rs` with its opposite sign left the
+frame at a different rect and the guard failed (`scripts/mutate.sh` exit
+101, log `~/scratch/paint-p-mutate.log`).
