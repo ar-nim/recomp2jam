@@ -108,6 +108,162 @@ fn append_id_list(target: &mut String, ids: &[i32]) {
     }
 }
 
+/// Navigation target of the 7.55 item-purchase web control.
+///
+/// `FUN_004f3590` (VA `0x4f3590`, file `0xf3590`) calls the builder
+/// `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`) and the host arm
+/// `FUN_004f3b30` (VA `0x4f3b30`, file `0xf3b30`). The builder writes the
+/// literal at VA `0x64b670` (file `0x24b670`) into the state string at `+0x68`;
+/// the trailing `?` is part of that literal. Evidence:
+/// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`,
+/// `ev_9223ec8f4e18b5f9e31dde1bac0d1d661afc8b86e210ee0c42458c4f05afd570`,
+/// `ev_11e3237b1de1038f0eae2312a77037e6be07762cd9447dc045893184cf7ceb90`.
+pub const ITEM_PURCHASE_URL: &str = "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?";
+
+/// Form content type of the item-purchase body.
+///
+/// `FUN_0057de00` (VA `0x57de00`, file `0x17de00`) supplies this header when
+/// the web control receives a non-empty second string. Evidence:
+/// `ev_b0d4f8f86078d9af4ddc9ace84c08b5f6634fe9402c5f2845478c202efe68005`.
+pub const ITEM_PURCHASE_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
+
+/// Bag record kind named by the 7.55 form builder.
+///
+/// `FUN_0053d340` (VA `0x53d340`, file `0x13340`) reads a kind word at record
+/// `+0`: `0` uses `aid`/`aflag`, `1` uses `sid`/`sflag`, `2` uses `tid`/`tflag`.
+/// The variant names are the exe's key stems, not an inferred game meaning.
+/// Evidence:
+/// `ev_69cd99e372194121b3e7ae76a07429a771022b75e53325e33052c37e944f97a6`,
+/// `ev_d3eadac3ec096d3da2d3eeabc868a26a56d32b6dc65f2d9aa5ba7bd790bcac20`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemPurchaseBagKind {
+    /// Record kind `0` → `aidN` and `aflagN`.
+    Aid,
+    /// Record kind `1` → `sidN` and `sflagN`.
+    Sid,
+    /// Record kind `2` → `tidN` and `tflagN`.
+    Tid,
+}
+
+impl ItemPurchaseBagKind {
+    /// Prefix put before the per-kind counter in the id key.
+    const fn id_prefix(self) -> &'static str {
+        match self {
+            Self::Aid => "&aid",
+            Self::Sid => "&sid",
+            Self::Tid => "&tid",
+        }
+    }
+
+    /// Prefix put before the per-kind counter in the flag key.
+    const fn flag_prefix(self) -> &'static str {
+        match self {
+            Self::Aid => "&aflag",
+            Self::Sid => "&sflag",
+            Self::Tid => "&tflag",
+        }
+    }
+}
+
+/// One bag record as the exe's form builder reads it.
+///
+/// The decimal id comes from word `+4` and the flag character from byte `+2`
+/// (`FUN_0053d340`, VA `0x53d340`, file `0x13340`, rendering at VAs
+/// `0x53d543`/`0x53d552`, `0x53d646`/`0x53d652` and `0x53d79a`/`0x53d7fb`).
+/// The semantic source of the flag byte is OPEN; see
+/// `docs/web-request-shape.md`. Evidence:
+/// `ev_414b8d147a1ba74d5c8dd873d796da98fec2ff44ea2c918ab345b9c76769f6b2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemPurchaseBagEntry {
+    /// Kind word at record `+0`.
+    pub kind: ItemPurchaseBagKind,
+    /// Decimal id word at record `+4`.
+    pub id: i32,
+    /// Character byte at record `+2`.
+    pub flag: u8,
+}
+
+/// Inputs the item-purchase builder serializes.
+///
+/// The exe appends `USER_INDEX_ID=` and the runtime string at VA `0x7689c3`
+/// before the bag pairs (`FUN_004f38b0`, VA `0x4f38b0`, file `0xf38b0`,
+/// appends at VAs `0x4f3973`/`0x4f39a3`). That string has no authoritative
+/// file mapping, so callers without a source keep `user_index_id` empty rather
+/// than inventing a value. Evidence:
+/// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ItemPurchaseQuery {
+    /// Value after `USER_INDEX_ID=`; empty until a live source is pinned.
+    pub user_index_id: String,
+    /// Bag records in their original order.
+    pub bag: Vec<ItemPurchaseBagEntry>,
+}
+
+/// The target, content type and form body of the item-purchase web control.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemPurchaseWebRequest {
+    /// Navigation target from the pinned literal.
+    pub url: String,
+    /// Form content type from `FUN_0057de00`.
+    pub content_type: &'static str,
+    /// `USER_INDEX_ID=` plus the exe's bag pairs, in exe group order.
+    pub form_body: String,
+}
+
+impl From<&ItemPurchaseQuery> for ItemPurchaseWebRequest {
+    fn from(query: &ItemPurchaseQuery) -> Self {
+        Self::from_query(query)
+    }
+}
+
+impl Default for ItemPurchaseWebRequest {
+    fn default() -> Self {
+        Self::from(&ItemPurchaseQuery::default())
+    }
+}
+
+impl ItemPurchaseWebRequest {
+    /// Serialize the user-index key and each bag group in exe order.
+    #[must_use]
+    pub fn from_query(query: &ItemPurchaseQuery) -> Self {
+        let mut body = String::from("USER_INDEX_ID=");
+        body.push_str(&query.user_index_id);
+        for kind in [
+            ItemPurchaseBagKind::Tid,
+            ItemPurchaseBagKind::Sid,
+            ItemPurchaseBagKind::Aid,
+        ] {
+            append_bag_group(&mut body, kind, &query.bag);
+        }
+        Self {
+            url: ITEM_PURCHASE_URL.to_owned(),
+            content_type: ITEM_PURCHASE_CONTENT_TYPE,
+            form_body: body,
+        }
+    }
+}
+
+/// Append one kind's id/flag pairs with a counter that starts at one.
+///
+/// `FUN_00500860` (VA `0x500860`, file `0x100860`) concatenates the kind-2,
+/// kind-1 and kind-0 strings in that order (`FUN_0053d340` VAs `0x53d877`,
+/// `0x53d8b6`, `0x53d8e0`, `0x53d910`). Evidence:
+/// `ev_42392bdebfaeeac48f89aab80395848efe0f93e68bf2c312a8b05a65350edc5d`.
+fn append_bag_group(target: &mut String, kind: ItemPurchaseBagKind, bag: &[ItemPurchaseBagEntry]) {
+    let mut count = 0usize;
+    for entry in bag.iter().filter(|entry| entry.kind == kind) {
+        count += 1;
+        target.push_str(kind.id_prefix());
+        target.push_str(&count.to_string());
+        target.push('=');
+        target.push_str(&entry.id.to_string());
+        target.push_str(kind.flag_prefix());
+        target.push_str(&count.to_string());
+        target.push('=');
+        target.push(char::from(entry.flag));
+    }
+}
+
 /// `EquipItem` 5004 request: wear `item_id` in equipment `slot`.
 ///
 /// Body is two little-endian `i32` words, slot first. The send
@@ -1226,6 +1382,110 @@ mod tests {
         // `ev_f168e60ea11189e70d572607e63578ce8a3145ff495a11d96563d7ca66eca495`.
         let request = MusicShopWebRequest::from_query(&MusicShopQuery::default());
         assert_eq!(request.form_body, "mids=&nid=&hid=&wid=");
+    }
+
+    #[test]
+    fn item_purchase_navigation_names_the_exe_payment_page_tier0() {
+        // tier 0 seam: `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`)
+        // writes the literal at VA `0x64b670`, file `0x24b670` into the
+        // navigation string. The trailing `?` is part of that literal.
+        // Evidence:
+        // `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`,
+        // `ev_9223ec8f4e18b5f9e31dde1bac0d1d661afc8b86e210ee0c42458c4f05afd570`.
+        let request = ItemPurchaseWebRequest::from_query(&ItemPurchaseQuery::default());
+        assert_eq!(
+            request.url,
+            "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?"
+        );
+    }
+
+    #[test]
+    fn item_purchase_request_posts_the_pinned_form_content_type_tier0() {
+        // tier 0 seam: `FUN_0057de00` (VA `0x57de00`, file `0x17de00`)
+        // supplies this content type for a non-empty form body. Evidence:
+        // `ev_b0d4f8f86078d9af4ddc9ace84c08b5f6634fe9402c5f2845478c202efe68005`.
+        let request = ItemPurchaseWebRequest::from_query(&ItemPurchaseQuery::default());
+        assert_eq!(request.content_type, "application/x-www-form-urlencoded");
+    }
+
+    #[test]
+    fn item_purchase_form_body_starts_with_the_user_index_key_tier0() {
+        // tier 0 seam: the builder appends `USER_INDEX_ID=` at VA `0x4f3973`
+        // before the runtime string at VA `0x7689c3`. That string's value is
+        // OPEN, so this guard pins only the key. Evidence:
+        // `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`,
+        // `ev_37ad50e79747a2cdd305172be461a9b208f05800e9f4e15b9b6e69adc7cd2a45`.
+        let request = ItemPurchaseWebRequest::from_query(&ItemPurchaseQuery {
+            user_index_id: String::new(),
+            bag: Vec::new(),
+        });
+        assert_eq!(request.form_body, "USER_INDEX_ID=");
+    }
+
+    #[test]
+    fn item_purchase_form_body_uses_the_exe_id_and_flag_keys_tier0() {
+        // tier 0 seam: `FUN_0053d340` (VA `0x53d340`, file `0x13340`) uses
+        // `&aid`/`&aflag`, `&sid`/`&sflag` and `&tid`/`&tflag` for record
+        // kinds 0/1/2. Evidence:
+        // `ev_d3eadac3ec096d3da2d3eeabc868a26a56d32b6dc65f2d9aa5ba7bd790bcac20`,
+        // `ev_69cd99e372194121b3e7ae76a07429a771022b75e53325e33052c37e944f97a6`.
+        let request = ItemPurchaseWebRequest::from_query(&ItemPurchaseQuery {
+            user_index_id: "7".to_owned(),
+            bag: vec![
+                ItemPurchaseBagEntry {
+                    kind: ItemPurchaseBagKind::Aid,
+                    id: 11,
+                    flag: b'C',
+                },
+                ItemPurchaseBagEntry {
+                    kind: ItemPurchaseBagKind::Sid,
+                    id: 22,
+                    flag: b'G',
+                },
+                ItemPurchaseBagEntry {
+                    kind: ItemPurchaseBagKind::Tid,
+                    id: 33,
+                    flag: b'C',
+                },
+            ],
+        });
+        assert_eq!(
+            request.form_body,
+            "USER_INDEX_ID=7&tid1=33&tflag1=C&sid1=22&sflag1=G&aid1=11&aflag1=C"
+        );
+    }
+
+    #[test]
+    fn item_purchase_form_body_groups_tid_sid_aid_and_numbers_each_kind_tier0() {
+        // tier 0 seam: `FUN_00500860` (VA `0x500860`, file `0x100860`)
+        // concatenates the kind-2 string, then kind-1, then kind-0, and
+        // `FUN_0053d340` increments each counter before rendering. Evidence:
+        // `ev_42392bdebfaeeac48f89aab80395848efe0f93e68bf2c312a8b05a65350edc5d`,
+        // `ev_263588d8d13b00d3db96354fec8238b7afff60a592a612e088f6c94956da1a8a`.
+        let request = ItemPurchaseWebRequest::from_query(&ItemPurchaseQuery {
+            user_index_id: String::new(),
+            bag: vec![
+                ItemPurchaseBagEntry {
+                    kind: ItemPurchaseBagKind::Aid,
+                    id: 1,
+                    flag: b'C',
+                },
+                ItemPurchaseBagEntry {
+                    kind: ItemPurchaseBagKind::Aid,
+                    id: 2,
+                    flag: b'G',
+                },
+                ItemPurchaseBagEntry {
+                    kind: ItemPurchaseBagKind::Tid,
+                    id: 3,
+                    flag: b'G',
+                },
+            ],
+        });
+        assert_eq!(
+            request.form_body,
+            "USER_INDEX_ID=&tid1=3&tflag1=G&aid1=1&aflag1=C&aid2=2&aflag2=G"
+        );
     }
 
     #[test]

@@ -12,6 +12,7 @@ Method: `docs/parity-method.md`.
 
 | 5001 purchase answer reads four `i32` wallet words, a `0x77cce4`-sized bag list, two wallet words, an `i32`-counted restock list and the free-pass tail; no verdict word exists in the body | `file 0x160a40` → `FUN_00560a40` | wallet words `+0..+0xc`, `DAT_0077cce4`, restock count and pairs, free-pass tail | `pinned` | `ev_7795c27746a7c77fbf91812e7bca075a75a13c1d0ea4e199b2f751a666a5966f` |
 | BAGSORT virtual send 5038 carries no body: control `0x142000b7` pushes `0x13ae` inside `FUN_004b9dc0`; the receive dispatcher has no 5038 case | `file 0x9bfa8` → `FUN_004b9dc0` | virtual-send opcode `0x13ae`, no wire reads | `pinned` | `ev_4053c76feea1b7385e8169d2bd5a4d8e4ce9d7fc4a4cf316ec77b8f76a5b163f` |
+| purchase confirm `0x1398` selects payment mode `0`, whose enter arm builds a form POST to `payment_input.aspx?` with `USER_INDEX_ID=` and `aid`/`sid`/`tid` id+flag pairs; bag group order `tid`, `sid`, `aid` | `file 0x9d560` → `FUN_0049d560` call at VA `0x49dd9b`; `file 0xf38b0` → `FUN_004f38b0`; `file 0x13340` → `FUN_0053d340` | object `+0x25a4`, selector `DAT_0067e318`, state strings `+0x68`/`+0x84`, bag record word `+0`, id `+4`, flag byte `+2`, key literals VAs `0x64caf8`–`0x64cb08` | `pinned` | `ev_1bffd6268b1a304857afc9096221be04886a4f66562abf82983a926a9ed40537`, `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`, `ev_69cd99e372194121b3e7ae76a07429a771022b75e53325e33052c37e944f97a6` |
 
 ## Paint-id census
 
