@@ -1397,13 +1397,19 @@ pub fn paint_shop_board(
     placements: &[ScenePlacement],
     board: ShopBoard<'_>,
 ) -> usize {
-    // Exe `FUN_0049ee90` (file 0x9ee90) always inks the eight
-    // ITEMNAME/ITEMWON/ITEMGEM cells from the staged goods vector. The
-    // featured-card face adds its own captions through
-    // `FUN_0049e8d0` (file 0x9e8d0); it never replaces the row list.
-    // Painting one or the other left the entry face with empty slots
-    // (#1180/#1181), so both layers always paint.
-    let rows_inked = paint_shop_rows(frame, placements, board.goods);
+    // Exe `FUN_0049ee90` (file 0x9ee90) inks the ITEMNAME cells from
+    // the staged goods vector; `FUN_0049e8d0` (file 0x9e8d0) adds the
+    // four featured card captions. Both layers paint (#1180/#1181).
+    // The price cells are a separate writer: `FUN_004a21a0` (file
+    // 0xa21a0) writes ITEMWON/ITEMGEM only in its flat-grid arm
+    // (state +0x144 zero); the featured-card arm writes the four card
+    // prices at +0x249c + slot*0x10 instead, leaving the row price
+    // cells dark (ev_a5645add…). Ink both rows of prices in the
+    // featured face put `4500 0` on the blank y392 strip.
+    let rows_inked = paint_shop_row_names(frame, placements, board.goods);
+    if !board.featured_cards {
+        paint_shop_row_prices(frame, placements, board.goods);
+    }
     if board.featured_cards {
         let fonts = crate::staging::staged_shop_price_fonts();
         paint_shop_featured_captions(
@@ -1747,9 +1753,9 @@ fn paint_shop_featured_captions(
     }
 }
 
-/// Visible goods into the staged `ITEMNAME`/`ITEMWON` templates
+/// Visible goods' names into the staged `ITEMNAME` templates
 /// (`None` per missing template: paints nothing).
-fn paint_shop_rows(
+fn paint_shop_row_names(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     goods: &[ShopGood],
@@ -1759,6 +1765,21 @@ fn paint_shop_rows(
         if let Some(rect) = shop_template_rect(placements, SHOP_ITEMNAME_FIRST_CODE + slot_u32) {
             paint_text_into_rect(frame, rect, &good.name, CP949_INK);
         }
+    }
+    goods.len().min(SHOP_ITEM_ROWS)
+}
+
+/// Visible goods' cash and gem words into the staged row price cells.
+/// Exe `FUN_004a21a0` (file 0xa21a0) owns this writer and calls it
+/// only in the flat-grid arm; the featured-card face has its own card
+/// price writer (ev_a5645add…).
+fn paint_shop_row_prices(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    goods: &[ShopGood],
+) {
+    for (slot, good) in goods.iter().enumerate().take(SHOP_ITEM_ROWS) {
+        let slot_u32 = u32::try_from(slot).unwrap_or(u32::MAX);
         if let Some(rect) = shop_template_rect(placements, SHOP_ITEMWON_FIRST_CODE + slot_u32) {
             paint_text_into_rect(frame, rect, &good.price.to_string(), CP949_INK);
         }
@@ -1770,7 +1791,6 @@ fn paint_shop_rows(
             paint_text_into_rect(frame, rect, &word, CP949_INK);
         }
     }
-    goods.len().min(SHOP_ITEM_ROWS)
 }
 
 /// Numeral cell measured from the exe wallet crop.
@@ -6099,15 +6119,20 @@ mod paint_tests {
         );
     }
 
-    /// Exe `FUN_0049ee90` (file `0x9ee90`) inks the eight ITEMGEM
-    /// cells from the staged goods vector on every face; `FUN_0049e8d0`
-    /// (file `0x9e8d0`) adds the four featured card captions on the
-    /// entry face. The two layers are additive (#1180/#1181).
-    /// Seam suffices: this is the whole paint contract of
-    /// `paint_shop_board`; the live boot guard names the caller chain.
+    /// Exe `FUN_0049ee90` (file `0x9ee90`) inks ITEMNAME from the
+    /// staged goods vector, while `FUN_0049e8d0` (file `0x9e8d0`)
+    /// adds the four featured card captions. Price cells belong to
+    /// `FUN_004a21a0` (file `0xa21a0`): its flat-grid arm writes them,
+    /// its featured-card arm writes card prices elsewhere. The old
+    /// additive reading (#1180) put an extra `4500 0` row on the
+    /// blank y392 strip. Seam suffices: this is the whole paint
+    /// contract of `paint_shop_board`; the live guard names the chain.
     #[test]
-    fn featured_shop_face_still_inks_the_eight_row_cells() {
-        let placements = vec![shop_placement(SHOP_ITEMGEM_FIRST_CODE, 300, 239, 38, 13)];
+    fn featured_shop_face_inks_row_names_but_not_row_prices() {
+        let placements = vec![
+            shop_placement(SHOP_ITEMNAME_FIRST_CODE, 260, 239, 38, 13),
+            shop_placement(SHOP_ITEMGEM_FIRST_CODE, 300, 239, 38, 13),
+        ];
         let goods = vec![ShopGood {
             item_id: 1,
             name: "Hair".to_owned(),
@@ -6136,8 +6161,12 @@ mod paint_tests {
             },
         );
         assert!(
-            has_ink_in(&painted, 800, 300, 239, 38, 13),
-            "the featured face must still ink the row gem cell"
+            has_ink_in(&painted, 800, 260, 239, 38, 13),
+            "the featured face still inks the staged row name"
+        );
+        assert!(
+            !has_ink_in(&painted, 800, 300, 239, 38, 13),
+            "the featured face leaves the row gem cell dark"
         );
     }
 

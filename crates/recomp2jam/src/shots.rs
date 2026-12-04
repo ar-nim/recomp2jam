@@ -15,7 +15,9 @@ use o2jam_net::{ChannelState, GameMode, Gender, JoinedRoom, RoomListEntry, RoomM
 use o2jam_render::{Frame, NATIVE_HEIGHT, NATIVE_WIDTH};
 use o2jam_shell::avatar::{AvatarFigure, ScenePlacement};
 use o2jam_shell::screens::paint::ROOM_HOVER_SPRITE;
-use o2jam_shell::screens::side::SideScreen;
+use o2jam_shell::screens::side::{
+    SideScreen, SHOP_BUYITEM_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_ITEMBUY_FIRST_CODE,
+};
 use o2jam_shell::staging::{
     read_install_archives, stage_cash_charge, stage_dialog, stage_payment_pages,
     stage_room_hover_overlay, stage_state, state_of_screen, state_of_side, Dialog, StageContext,
@@ -45,7 +47,7 @@ pub struct Shot {
 
 /// Capture avi, channel, channel-native, channel-digits-native,
 /// room, waiting, waiting-guest,
-/// shop, shop-native, musicshop, musicshop-native, myroom, myroom-native,
+/// shop, shop-native, shop-cart-native, musicshop, musicshop-native, myroom, myroom-native,
 /// lanking, payment, tutorial, musicselect, loading,
 /// playing, playing-native, result, result-native, result-solo,
 /// result-solo-native. The waiting shot carries the staged song
@@ -185,7 +187,7 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         // paint: stage the walk catalogs plus the scripted stubs
         // before visiting.
         if side == SideScreen::Shop {
-            stage_shop_walk_board(&mut game);
+            stage_shop_walk_board(&mut game, 2);
         }
         if side == SideScreen::MusicShop {
             stage_music_shop_walk_board(&mut game);
@@ -216,6 +218,10 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         shots.push(shoot_side_native(&mut game, side)?);
         assert!(game.leave_side(), "{side:?} -> Waiting");
     }
+    // The cart oracle is a different instant of the same shop: one
+    // checked row and the BUYITEM MESSAGE sheet. A separate shot keeps
+    // the entry frame (already at the bar) untouched.
+    shots.push(shoot_shop_cart()?);
     stage_select_music_scene(&mut game);
     shots.push(shoot_checked(&mut game, "musicselect", Screen::Waiting, 0)?);
     shots.push(shoot_checked_native(
@@ -938,7 +944,7 @@ fn lanking_walk_stub_board() -> o2jam_net::MusicPlayRankingAnswer {
 /// and a scripted wallet carries the frame's gem word. The wallet is
 /// synthetic (no live gateway); the goods and art are installed data.
 /// Runs before the shop side shot.
-fn stage_shop_walk_board(game: &mut ScreenGame) {
+fn stage_shop_walk_board(game: &mut ScreenGame, checked_rows: usize) {
     use o2jam_net::wallet::SyncCashPointResponse;
     let Some(source) = o2jam_shell::read_installed_avatar(&install_root()) else {
         return;
@@ -952,7 +958,7 @@ fn stage_shop_walk_board(game: &mut ScreenGame) {
         gem: 15533,
         cash_point: 0,
     });
-    for good in game.shop_visible_goods().into_iter().take(2) {
+    for good in game.shop_visible_goods().into_iter().take(checked_rows) {
         let id = good.item_id;
         if !game.shop_cart().contains(&id) {
             // Cart checks ride the staged ITEMBUY hit areas when
@@ -961,6 +967,50 @@ fn stage_shop_walk_board(game: &mut ScreenGame) {
             game.shop_cart_push(id);
         }
     }
+}
+
+/// Native cart instant from the same shop walk: one checked row and
+/// the BUYITEM MESSAGE sheet the pinned v3 cart frame shows. This is
+/// a second seeded game, so the entry frame stays byte-identical.
+fn shoot_shop_cart() -> anyhow::Result<Shot> {
+    let mut game = seeded_game();
+    game.menu_key(MenuKey::Back, true);
+    game.click_planet(136, 88);
+    game.menu_key(MenuKey::Confirm, true);
+    game.menu_key(MenuKey::Confirm, true);
+    assert_eq!(game.screen(), Screen::Waiting, "cart shot walks to Waiting");
+    if stage_side_art(&mut game, SideScreen::Shop) {
+        stage_shop_walk_board(&mut game, 0);
+    }
+    assert!(game.visit_side(SideScreen::Shop), "Waiting -> Shop (cart shot)");
+    drive_shop_cart_checkout(&mut game);
+    assert_eq!(game.side(), Some(SideScreen::Shop), "cart shot stays in shop");
+    Ok(shoot_native(&mut game, "shop-cart-native", 0))
+}
+
+/// Press the staged row-buy and cart-BUYITEM controls that open the
+/// native sheet. The row hit sits at the exe's child origin; BUYITEM
+/// answers at its own staged rect. `false` while no art is staged.
+fn drive_shop_cart_checkout(game: &mut ScreenGame) -> bool {
+    let Some(row) = staged_shop_click_point(game, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y)
+    else {
+        return false;
+    };
+    game.ingest_snapshot(&InputSnapshot::click_at(row.0, row.1));
+    let Some(buy) = staged_shop_click_point(game, SHOP_BUYITEM_CODE, 0) else {
+        return false;
+    };
+    game.ingest_snapshot(&InputSnapshot::click_at(buy.0, buy.1));
+    game.shop_charge_confirm_open()
+}
+
+/// Centre of a staged shop control, shifted by the caller's child
+/// origin. Geometry comes only from the mounted `.bnd` rect.
+fn staged_shop_click_point(game: &ScreenGame, code: u32, child_origin_y: i32) -> Option<(i32, i32)> {
+    let rect = game.staged_side_control_rect(code)?;
+    let half_width = i32::try_from(rect.w / 2).unwrap_or_default();
+    let half_height = i32::try_from(rect.h / 2).unwrap_or_default();
+    Some((rect.x + half_width, rect.y + child_origin_y + half_height))
 }
 
 /// Stage the song-shop walk board: the installed 7.55 song index
@@ -1553,6 +1603,7 @@ pub use o2jam_render::png::encode_png;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use o2jam_shell::screens::side::ShopPanel;
     use o2jam_shell::InputSnapshot;
 
     #[test]
@@ -1844,7 +1895,7 @@ mod tests {
             println!("SKIP side_native_repaints_the_open_side_at_full_canvas: missing side art");
             return;
         }
-        stage_shop_walk_board(&mut game);
+        stage_shop_walk_board(&mut game, 2);
         assert!(game.visit_side(SideScreen::Shop));
         let shot = shoot_side_native(&mut game, SideScreen::Shop)
             .expect("open shop repaints at native canvas");
@@ -1871,7 +1922,7 @@ mod tests {
         };
         let mut game = seeded_game();
         stage_room_identity(&mut game);
-        stage_shop_walk_board(&mut game);
+        stage_shop_walk_board(&mut game, 2);
 
         assert!(
             game.shop_entry_catalog(),
@@ -1889,6 +1940,39 @@ mod tests {
             game.shop_item_portrait_count() > 0,
             "featured cards resolve portraits from the shared source"
         );
+    }
+
+    /// Live chain: main.rs::Shots -> shots::capture_all ->
+    /// shoot_shop_cart -> stage_side_art -> stage_shop_walk_board ->
+    /// visit_side -> drive_shop_cart_checkout ->
+    /// ScreenGame::ingest_snapshot -> click_shop(ToggleRow/CartBuy) ->
+    /// shop_charge_confirm_open -> paint_at -> paint_side ->
+    /// paint_shop_charge_confirm. The pinned cart frame shows one row
+    /// and the O2CASH MESSAGE sheet; a direct cart push would skip
+    /// both controls and leave the face at MY BAG.
+    #[test]
+    fn shop_cart_shot_presses_the_staged_row_and_buy_controls() {
+        let Some(source) = o2jam_shell::read_installed_avatar(&install_root()) else {
+            println!(
+                "SKIP shop_cart_shot_presses_the_staged_row_and_buy_controls: missing avatar archive"
+            );
+            return;
+        };
+        let mut game = seeded_game();
+        walk_to_waiting(&mut game);
+        assert!(stage_side_art(&mut game, SideScreen::Shop));
+        stage_shop_walk_board(&mut game, 0);
+        assert!(source.table().rows.len() > 1, "staged catalog has rows");
+        assert!(game.visit_side(SideScreen::Shop));
+
+        assert!(
+            drive_shop_cart_checkout(&mut game),
+            "staged presses must post the native MESSAGE sheet"
+        );
+        assert_eq!(game.shop_panel(), ShopPanel::ShoppingBag);
+        assert_eq!(game.shop_cart().len(), 1);
+        assert_eq!(game.shop_visible_cart().len(), 1);
+        assert_eq!(game.take_shop_buy(), None, "no invented buy opcode");
     }
 
     #[test]
