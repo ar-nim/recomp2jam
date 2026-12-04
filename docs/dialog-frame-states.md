@@ -23,7 +23,8 @@ hover or press frame yet.
 | `DIALOG_CREATEROOM` / `DIALOG_INPUTPASSWORD` | No | Qualified hover/press pack on the OK and edit controls in Room |
 | `DIALOG_CHARGECASH` (X close over the Item Shop board) | No — b8 pins geometry only (`docs/parity/payment.md`) | Boot-3 X hover plus held-down crop with the b8 frame behind it |
 | `DIALOG_CHANNEL_INFO` | No — rest and hover **row bar** are pinned, not dialog button frames (`docs/parity/channel.md`) | Hover/press X, scroll arrows and enter faces in one qualified capture |
-| `DIALOG_QUESTION2`, `DIALOG_WHISPER`, `DIALOG_EMOTION`, `DIALOG_CHANGETITLE`, `DIALOG_CHANGENICKNAME`, `DIALOG_MUSICINFO`, `DIALOG_SKILLIINFO`, `DIALOG_EVENT`, `DIALOG_CONFERENCE`, `DIALOG_GIFTVIEW`, `DIALOG_SHOPPINGBAG_ADD` | No — these parks have no live mount frame at all (ADR-0012 census) | First pin a live exe mount per sheet, then capture rest/hover/press in that host |
+| `DIALOG_QUESTION2`, `DIALOG_WHISPER`, `DIALOG_EMOTION`, `DIALOG_CHANGETITLE`, `DIALOG_CHANGENICKNAME`, `DIALOG_MUSICINFO`, `DIALOG_SKILLIINFO`, `DIALOG_GIFTVIEW`, `DIALOG_SHOPPINGBAG_ADD` | No — these parks have no qualified mount frame (ADR-0012 census) | First pin a live exe mount per sheet, then capture rest/hover/press in that host |
+| `DIALOG_EVENT`, `DIALOG_CONFERENCE` | No rest/hover/press frame; static pump mounts are pinned (`docs/parked-dialog-mounts.md`, files `0x5e710`/`0x5ee30`, emitter file `0x8fd20`) | Pin one qualified frame in the Room host that posts types `0x13`/`0x14`, then capture rest/hover/press of the close chrome |
 | Six `DIALOG_MESSENGER_*` sheets | No — geometry-only parks (#622); census in `docs/messenger-frame-states.md` | Qualified mount capture, then the per-control A/B pair |
 
 ### Options sheets (spec #314 story 20)

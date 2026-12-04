@@ -541,6 +541,34 @@ mod live_boot_gate_tests {
         // Live caller chain: main.rs::run_play -> setup_online ->
         // connect::connect_and_login_with_transport ->
         // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_event_sheet_parked
+        // -> staging::stage_event_sheet -> ScreenGame::load_event_sheet.
+        // Geometry only: the exe's type-`0x13` Room mount stays OPEN.
+        assert!(
+            game.event_sheet_staged(),
+            "live boot parks the event sheet rects"
+        );
+        assert!(
+            !game.event_sheet_placements().is_empty(),
+            "the parked event slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
+        // -> live_art::stage_live_scenes -> stage_conference_sheet_parked
+        // -> staging::stage_conference_sheet -> ScreenGame::load_conference_sheet.
+        // Geometry only: the exe's type-`0x14` mounts stay OPEN.
+        assert!(
+            game.conference_sheet_staged(),
+            "live boot parks the conference sheet rects"
+        );
+        assert!(
+            !game.conference_sheet_placements().is_empty(),
+            "the parked conference slot carries real rects"
+        );
+        // Live caller chain: main.rs::run_play -> setup_online ->
+        // connect::connect_and_login_with_transport ->
+        // assemble_online_session -> session::OnlineSession::stage_live_art
         // -> live_art::stage_live_scenes -> stage_interface_scenes ->
         // stage_messenger_sheets -> ScreenGame::load_messenger_sheet
         // (the slot this gate inspects). Geometry only; no sheet opens.

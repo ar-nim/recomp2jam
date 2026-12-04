@@ -174,3 +174,60 @@ live chat-tab press to the staged slot and guard a paint delta.
 `N-MOUNT` (Question2): the Waiting seat row posts type `0x3` in the exe;
 our client stages the YES/NO seam guards only. Next evidence step: press
 a named seat from boot and pin one qualified two-choice frame.
+
+## Last two sheets: `DIALOG_EVENT` and `DIALOG_CONFERENCE` (backlog row 2)
+
+Version pin and method are the same as above. Batch decompile
+`ev_bcfcc3ed1ca4f0bd3bea668d02863613ebb8f4942568e27180fea61817ae8dd9`
+(pump, ctors, shows, writers, emitters) and jump-table
+`ev_2065d8e19388c9cfb4cc7b3019df2b85590c06be4536341ea10480ca312721b6`
+(VA `0x477928`, case values 1..27 and 100) settle the question: **both
+sheets are mounted in 7.55**. No negative sweep is warranted, so their
+four inking ids leave reason N by staging the bind, not by relabelling
+them dead.
+
+The pump at `FUN_00476330` (file `0x76330`) takes the queued record's high
+word as the message type and indexes its 100-entry table by type minus
+one. Case `0x13` constructs `CDEvent` through `FUN_0045e710` (file
+`0x5e710`); primary vftable slot `+0x68` holds `FUN_0045e840` (file
+`0x5e840`), whose show arm calls writer `FUN_0045ea60` (file `0x5ea60`).
+That writer resolves `0x84500002` against the control lookup. Case `0x14`
+constructs `CDConference` through `FUN_0045ee30` (file `0x5ee30`); its
+show arm `FUN_0045ef60` (file `0x5ef60`) calls writer `FUN_0045f5d0`
+(file `0x5f5d0`), which resolves `0x85100001`, `0x85500002` and
+`0x85200003`. Vftable bytes:
+`ev_d10c9f49648bbda9418db09d327d64377eb1956fae3f19d6d38e09462e3c7e78`
+(Event) and
+`ev_b88a6a5f90d5c5758da0e86fb6c3e72073c9ef44a1965d6993e6626e035689dd`
+(Conference). Writer xrefs:
+`ev_7c01af14b055333aef396d22d3f8d678e735f763856488a42086844c65834353`
+and
+`ev_6c6f7da1589d21c1e714913913441d65c496fda1ed231074d5a0c38e3f9cd38d`.
+
+State entries: Room's handler `FUN_0048fd20` (file `0x8fd20`) posts type
+`0x13` for `0x13200039` (`IDC_BUTTON_SROOM_EVENT`) and type `0x14` for
+`0x1320003d` (`IDC_BUTTON_SROOM_CONFERENCE`). The same type-`0x14` post
+appears in Shop `FUN_00499760` (file `0x99760`) for `0x142000b6`,
+MyRoom `FUN_004a3ee0` (file `0xa3ee0`) for `0x1520006b`, and MusicShop
+`FUN_004c7f70` (file `0xc7f70`) for `0x1a200087`. The shipped
+`Interface1.opi` block `DIALOG_EVENT` declares `Dialog_Event.bnd` and
+its `0x841…`/`0x845…`/`0x842…` ids; `DIALOG_CONFERENCE` declares
+`Dialog_Conference.bnd` and the `0x851…`/`0x855…`/`0x852…` ids. Each
+bind has three rects: frame, web plate and close button.
+
+Both rows now sit in `PARKED_DIALOG_TABLE` with host `STATE_ROOM`. The
+live boot stages their rects into parked `ScreenGame` slots. Guards:
+`event_sheet_stages_inking_rects_from_its_bind`,
+`conference_sheet_stages_inking_rects_from_its_bind`,
+`parked_dialog_rows_resolve_their_paint_ids` and
+`live_boot_stages_everything_paint_and_dispatch_consume`. The generated
+census reads 3 declared / 2 resolved / 1 OPEN per block: the remaining
+id is the block-self id (`0x84000000`/`0x85000000`), which the exe's
+`entry_takes_rect` pairing (file `0x548640`, ev `3a869bb7…`) leaves
+without a rect. Those two ids stay reason **B by design**.
+
+Still OPEN (`N-MOUNT`): our client has no type-`0x13`/`0x14` post and no
+writer for either sheet. Next evidence step: pin one qualified frame
+naming the host for each sheet, then wire that button from boot into the
+staged slot and connect the close chrome. No player-visible frame is
+claimed here.

@@ -27,10 +27,10 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 | # | surface | remaining | next action |
 |---:|---|---:|---|
 | 1 | Paint census truth | **0** | closed: print and strict share one stage context and the generator rebuilds the guard first; the 6/10 reading was a stale shared-target rlib (landed `73702155`) |
-| 2 | Paint ids by reason | 277 OPEN, **all classified** | N 4 (CONFERENCE, EVENT, two block-self: no mount in 7.55 or by design), P 106 and R 75 are runtime ink with a pinned painter, X 25 dead with proof (emblems 24, SYNC_DISPLAY), Z 40 spriteless by design, B 27 block-self. **C is 0** (landed `f82a78be`: KEYDOWN/3KEYDOWN, NOTEJAM/NOTEJAMNUM, NOTE_LNCOMBO painted on the live path). No unclassified paint id remains | `docs/parity/paint-inventory.md` |
+| 2 | Paint ids by reason | 273 OPEN, **all classified** | N **0**: the four CONFERENCE/EVENT ids are staged from their pinned pump mounts (`docs/parked-dialog-mounts.md`); their two block-self ids stay B by design. P 106 and R 75 are runtime ink with a pinned painter, X 25 dead with proof (emblems 24, SYNC_DISPLAY), Z 40 spriteless by design, B 27 block-self. **C is 0** (landed `f82a78be`). No unclassified paint id remains | `docs/parity/paint-inventory.md` |
 | 3 | Rig-dependent stories | 38 | the first ten rescoped rows are done (`6d22e986`): 3 ported (#1056 retry gate, the 4018 role marker, the Result notice) and 7 were already pinned (#625 #647 #645 #643 #655 #1056 #1201), each with its guard named in `docs/parity/rig-first-ten-statics.md`. Next: the next ten rows in the same file, same shape | `docs/parity/rig-rescope.md` |
 | 4 | **Scene parity below the bar** | 1 scene | PAIRS **7 states all passing**: planet 0.9976, channel 0.9913, musicshop 0.9906, myroom 0.9911, music-select 0.9905, waiting-master 0.9905, **itemshop-cart 0.9921** (card bodies restaged at frame 9). Remaining: **Room 0.9808** (tab rest #113, event/rank/notice text; lane scene-room) | `docs/parity/scene-pairs.md` |
-| 2 | Paint ids by reason | 277 OPEN | N 4 (CONFERENCE, EVENT and two block-self); all 57 C rows settled: 56 became R with a pinned painter (the last six are KEYDOWN/3KEYDOWN, NOTEJAM/NOTEJAMNUM, NOTE_LNCOMBO; SYNC_DISPLAY became X with a whole-image negative sweep). P 106, X 25, R 75, Z 40, B 27 are classified; evidence and guards in `docs/playing-runtime-paint.md` | `docs/parity/paint-inventory.md` |
+| 2 | Paint ids by reason | 273 OPEN | N 0 (CONFERENCE/EVENT staged from pinned mounts; their two block-self ids stay B by design); all 57 C rows settled: 56 became R with a pinned painter (the last six are KEYDOWN/3KEYDOWN, NOTEJAM/NOTEJAMNUM, NOTE_LNCOMBO; SYNC_DISPLAY became X with a whole-image negative sweep). P 106, X 25, R 75, Z 40, B 27 are classified; evidence and guards in `docs/playing-runtime-paint.md` | `docs/parity/paint-inventory.md` |
 | 3 | Rig-dependent stories | 48 listed, 10 picked | `docs/parity/rig-rescope.md` holds 48 story lines (6 subsystems) with READ / GUARD / NET / NEXT; the 10 highest-value rows are dated below. No issue was closed or reopened |
 | 4 | **Scene parity below the bar** | 2 scenes | gate metric. **music-select 0.9905 — in PAIRS** (one-member scenario, Rand cards, MUSELECT rest, team cursor gated; open: Korean chat rows and nameplate bytes absent from the scenario). **Waiting 0.9726 -> 0.9904 — in PAIRS** as waiting-master (free-pass badge, master star, exp table). item-shop cart 0.9848 (pose phase), **Room 0.9808** (tab rest desaturation #113, event/rank/notice text, row outline). PAIRS now 5 states, all passing | `docs/parity/scene-pairs.md` |
 | 5 | `STATE_CHANNEL` scene | **0** | closed: the block header is `0x27 0X01` with a bare `BOUND` and no stem, the only full state block so; the exe skips the rect getter without a bind (`FUN_0048a620`), so its 31 ids carry reason Z by design. Citation: `docs/channel-fill.md`; read again on 2026-12-02 from `Interface1.opi` |
@@ -67,11 +67,11 @@ runtime half complete (24 dead, 19 runtime ink, 172 painted and guarded).
   screening table is generated; the reachability audit and the
   pin-owns-its-value check are in the gate (#1213 #1214); landings 30 s.
 Generated from `docs/parity/coverage/*.md` at base `af0146ce` (before this lane).
-Only two scenes carry these reasons; every other coverage file is `Z`/`B` only:
+Only one scene carries these reasons; every other coverage file is `Z`/`B` only:
 
 | scene | `N` parked dialog | `P` runtime ink | detail |
 |---|---:|---:|---|
-| dialogs | 63 | 0 | `MUSICINFO` 20, `GIFTVIEW` 15, `SKILLIINFO` 10, `EMOTION` 6, eight other sheets 2 each |
+| dialogs | 0 | 0 | CONFERENCE/EVENT staged on 2026-12-04; their block-self ids stay `B` |
 | playing | 0 | 205 | 186 `Runtime:` + 19 `Pinned:`; all inside `STATE_PLAYING`, owned by row 1 |
 | all others | 0 | 0 | `channel` 31 `Z`, `planet` 12 `B`, rest `B`/`Z` |
 
@@ -148,6 +148,7 @@ arms. No player-visible `DIALOG_GIFTVIEW` frame is claimed until then.
   there, so the shot now stacks the naked default kit. Structural 0.9889 →
   0.9907; the `KNOWN_FAIL` entry is gone (#1198).
 - 2026-12-03: the 19 gauge/combo staging rows are runtime ink, not missing placements: `FUN_004e21c0` writes life digits from `+0x6d0`, `FUN_0049f620` computes `0x1401d088 + slot`, and no `.bnd` rect exists (decompile batch ev_4a50fd5c290fc44b1623def21d3897e7d0a78680249392c15c36e344b6e35c62). Their census reasons are now R, the staged counts stay 232/17/215, and `playing_runtime_ink_ids_are_unstaged_and_labelled_runtime_ink` fails if a rect appears.
+- 2026-12-04: the last four N ids closed by static mount reads, not a negative sweep: `FUN_00476330` (file `0x76330`) cases `0x13`/`0x14` construct `CDEvent`/`CDConference`, and Room's `FUN_0048fd20` (file `0x8fd20`) posts both types. Both binds stage through `PARKED_DIALOG_TABLE`; two block-self ids stay B. N is 0; the generated inventory reads 273 OPEN rows.
 - 2026-12-02: interactive residual 412 uncertain -> 3; paint axis counts ink
   (579 inking, 336 OPEN); wire 76 of 82 codec'd, 48 pinned; Playing wave 1
   pinned 92 of 203 reason-P ids; channel mode press now dials the exe host/port;

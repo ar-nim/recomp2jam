@@ -465,5 +465,15 @@ o2jam_shell::screens::game::ScreenGame::whisper_sheet_placements
 o2jam_shell::screens::game::ScreenGame::whisper_sheet_staged
 o2jam_shell::screens::game::ScreenGame::question2_sheet_placements
 o2jam_shell::screens::game::ScreenGame::question2_sheet_staged
+# Added for the last two parked rows in backlog 2: their loaders run from
+# live_art::stage_live_scenes, but the read-only accessors are guard-only.
+#   event_* - Room posts type-0x13 in the exe; no client arm does.
+#   conference_* - Room/Shop/MyRoom/MusicShop post type-0x14; no client arm does.
+# Next step for both: wire one qualified host frame into a painter and drop
+# these entries when the accessor has a production caller.
+o2jam_shell::screens::game::ScreenGame::event_sheet_placements
+o2jam_shell::screens::game::ScreenGame::event_sheet_staged
+o2jam_shell::screens::game::ScreenGame::conference_sheet_placements
+o2jam_shell::screens::game::ScreenGame::conference_sheet_staged
 o2jam_shell::screens::side::SelectMusicRow::pick
 o2jam_shell::screens::side::stage_select_song_date

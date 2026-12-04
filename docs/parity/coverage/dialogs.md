@@ -20,9 +20,9 @@ Guard: `paint_declared_ids_are_staged_or_documented_open` in `crates/o2jam-shell
 |---|---|---:|---:|
 | `DIALOG_CHANGENICKNAME` | 3 | 2 | 1 |
 | `DIALOG_CHANGETITLE` | 3 | 2 | 1 |
-| `DIALOG_CONFERENCE` | 3 | 0 | 3 |
+| `DIALOG_CONFERENCE` | 3 | 2 | 1 |
 | `DIALOG_EMOTION` | 7 | 6 | 1 |
-| `DIALOG_EVENT` | 3 | 0 | 3 |
+| `DIALOG_EVENT` | 3 | 2 | 1 |
 | `DIALOG_GIFTVIEW` | 16 | 15 | 1 |
 | `DIALOG_MUSICINFO` | 21 | 20 | 1 |
 | `DIALOG_QUESTION2` | 3 | 2 | 1 |
@@ -35,13 +35,9 @@ Guard: `paint_declared_ids_are_staged_or_documented_open` in `crates/o2jam-shell
 |---|---|---|
 | `IDC_DIALOG_CHANGENICKNAME` | `DIALOG_CHANGENICKNAME` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
 | `IDC_DIALOG_CHANGETITLE` | `DIALOG_CHANGETITLE` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
-| `IDC_BACK_CONFERENCE` | `DIALOG_CONFERENCE` | Parked dialog sheet with no production staging row and no live mount in the 7.55 captures (ADR-0012 census, `docs/dialog-frame-states.md`). Next step: pin a qualified live mount, then add a stage call. |
 | `IDC_DIALOG_CONFERENCE` | `DIALOG_CONFERENCE` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
-| `IDC_IMAGE_CONFERENCE_WEB` | `DIALOG_CONFERENCE` | Parked dialog sheet with no production staging row and no live mount in the 7.55 captures (ADR-0012 census, `docs/dialog-frame-states.md`). Next step: pin a qualified live mount, then add a stage call. |
 | `IDC_DIALOG_EMOTION` | `DIALOG_EMOTION` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
-| `IDC_BACK_EVENT` | `DIALOG_EVENT` | Parked dialog sheet with no production staging row and no live mount in the 7.55 captures (ADR-0012 census, `docs/dialog-frame-states.md`). Next step: pin a qualified live mount, then add a stage call. |
 | `IDC_DIALOG_EVENT` | `DIALOG_EVENT` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
-| `IDC_IMAGE_EVENT_WEB` | `DIALOG_EVENT` | Parked dialog sheet with no production staging row and no live mount in the 7.55 captures (ADR-0012 census, `docs/dialog-frame-states.md`). Next step: pin a qualified live mount, then add a stage call. |
 | `IDC_DIALOG_GIFTVIEW` | `DIALOG_GIFTVIEW` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
 | `IDC_DIALOG_MUSICINFO` | `DIALOG_MUSICINFO` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
 | `IDC_DIALOG_QUESTION2` | `DIALOG_QUESTION2` | Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint. |
@@ -51,9 +47,9 @@ Guard: `paint_declared_ids_are_staged_or_documented_open` in `crates/o2jam-shell
 First unresolved id per block with OPEN ids:
 - `DIALOG_CHANGENICKNAME`: `IDC_DIALOG_CHANGENICKNAME` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
 - `DIALOG_CHANGETITLE`: `IDC_DIALOG_CHANGETITLE` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
-- `DIALOG_CONFERENCE`: `IDC_BACK_CONFERENCE` — Parked dialog sheet with no production staging row and no live mount in the 7.55 captures (ADR-0012 census, `docs/dialog-frame-states.md`). Next step: pin a qualified live mount, then add a stage call.
+- `DIALOG_CONFERENCE`: `IDC_DIALOG_CONFERENCE` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
 - `DIALOG_EMOTION`: `IDC_DIALOG_EMOTION` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
-- `DIALOG_EVENT`: `IDC_BACK_EVENT` — Parked dialog sheet with no production staging row and no live mount in the 7.55 captures (ADR-0012 census, `docs/dialog-frame-states.md`). Next step: pin a qualified live mount, then add a stage call.
+- `DIALOG_EVENT`: `IDC_DIALOG_EVENT` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
 - `DIALOG_GIFTVIEW`: `IDC_DIALOG_GIFTVIEW` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
 - `DIALOG_MUSICINFO`: `IDC_DIALOG_MUSICINFO` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
 - `DIALOG_QUESTION2`: `IDC_DIALOG_QUESTION2` — Block-self id: code low word 0, so the exe's `.bnd` pairing has no rect (`entry_takes_rect`, file `0x548640`, ev `3a869bb7…`); no placement, no paint.
