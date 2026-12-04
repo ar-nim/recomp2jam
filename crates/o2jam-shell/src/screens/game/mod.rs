@@ -16225,7 +16225,9 @@ mod game_tests {
         // over the stacked rest paint (`docs/hover.md` 2026-11-10
         // sweep); leaving the control restores the rest paint.
         let mut game = hover_room_game();
-        let rest = pack_xrgb(0x00, 0xFF, 0x00);
+        // Inactive chrome keeps the sheet-baked rest; this synthetic
+        // fixture has no sheet pixels, so rest is unpainted (0).
+        let rest = 0;
         let hover = pack_xrgb(0x00, 0x00, 0xFF);
         assert_eq!(room_pixel(&mut game, 752, 581), rest);
         game.ingest_snapshot(&InputSnapshot::motion_to(752, 581));
@@ -16269,7 +16271,7 @@ mod game_tests {
                 chrome_two_layer_figure(35, 19),
             )]),
         );
-        let rest = pack_xrgb(0x00, 0xFF, 0x00);
+        let rest = 0; // sheet-baked rest, unpainted in this fixture
         let hover = pack_xrgb(0x00, 0x00, 0xFF);
         assert_eq!(room_pixel(&mut game, 644, 580), rest);
         game.ingest_snapshot(&InputSnapshot::motion_to(644, 580));
@@ -16324,7 +16326,7 @@ mod game_tests {
                 chrome_two_layer_figure(58, 31),
             )]),
         );
-        let rest = pack_xrgb(0x00, 0xFF, 0x00);
+        let rest = 0; // sheet-baked rest, unpainted in this fixture
         let hover = pack_xrgb(0x00, 0x00, 0xFF);
         assert_eq!(room_pixel(&mut game, 689, 16), rest);
         game.ingest_snapshot(&InputSnapshot::motion_to(689, 16));
@@ -16354,7 +16356,7 @@ mod game_tests {
         // empty-list paint arm must repaint the hovered frame too,
         // not only the non-empty-list `paint_room_scene` arm.
         let mut game = hover_empty_room_game();
-        let rest = pack_xrgb(0x00, 0xFF, 0x00);
+        let rest = 0; // no sheet pixel staged in this synthetic fixture
         let hover = pack_xrgb(0x00, 0x00, 0xFF);
         assert_eq!(room_pixel(&mut game, 752, 581), rest);
         game.ingest_snapshot(&InputSnapshot::motion_to(752, 581));
@@ -16760,11 +16762,9 @@ mod game_tests {
             painted_room_frame(&mut with_hidden),
             painted_room_frame(&mut without_hidden)
         );
-        // The visible neighbour still paints, so the gate is selective.
-        assert_eq!(
-            room_pixel(&mut with_hidden, 752, 581),
-            pack_xrgb(0x00, 0xFF, 0x00)
-        );
+        // The visible neighbour is an inactive `0x1320` chrome too:
+        // it keeps the sheet-baked rest (unpainted in this fixture).
+        assert_eq!(room_pixel(&mut with_hidden, 752, 581), 0);
     }
 
     #[test]

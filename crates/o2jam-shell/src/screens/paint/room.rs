@@ -1432,9 +1432,11 @@ mod static_room_panel_pin {
         assert_eq!(room_next_up_exp_text(&veteran), "?? Next EXP ??");
     }
 
-    /// The notice em is pinned by the frame's 105 px ink run at the
-    /// `NOTICE_TEXT` right edge: our rasterizer's matching advance is
-    /// 111 px for the frame's 21-character head at 10 px/em. A wrong
+    /// Exe evidence: the 7.55 notice bytes at VA `0x648490` (file
+    /// `0x248490`, EV `ev_a24725cea9d23cfba55861229cd14d83c78f4b9b834c339cd4309705e4d86a1d`)
+    /// and the pinned frame's 105 px ink run at the `NOTICE_TEXT`
+    /// right edge (rect `(308,49)-(780,61)`). Our rasterizer's matching
+    /// advance is 111 px for the 21-character head at 10 px/em; a wrong
     /// em or right-alignment moves the ink off that edge.
     #[test]
     fn room_notice_em_matches_the_pinned_frame_head() {
