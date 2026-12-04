@@ -12,7 +12,7 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `loading-refusal` (#605), `messenger-spec` (#315), `rig-wayland-env` (#498).
+- Out: `loading-refusal` (#605), `messenger-spec` (#315), `rig-wayland-env` (#498), `audio-open-items` (#301 OPENs).
 - Landed: #401/#423/#528/#530/#601/#875 closed; #625/#773/#1109/#1125 commented.
 
 ## Rules the loop runs on
