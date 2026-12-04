@@ -226,3 +226,27 @@ arms. No player-visible `DIALOG_GIFTVIEW` frame is claimed until then.
   (579 inking, 336 OPEN); wire 76 of 82 codec'd, 48 pinned; Playing wave 1
   pinned 92 of 203 reason-P ids; channel mode press now dials the exe host/port;
   close gate checks chain symbols; screening table generated.
+
+- 2026-12-04 (#530 slot-filter static negative): both 7.55 MyRoom input
+  arms are settled from the decompiled exe, not a rig guess. `FUN_004a3ee0`
+  (VA `0x4a3ee0`, file `0xa3ee0`, EV
+  `ev_87fc0d4d6927aefa4047b8d9095f83d87dba573cdd365a7c9fc15291bf14f214`)
+  switches on the full control code and has no case in `0x15200005..0F`;
+  the second arm `FUN_004a4c50` (VA `0x4a4c50`, file `0xa4c50`, EV
+  `ev_2e144bc8d7d97f71e5903579834c2fe34a4902709c203fc77dda8496aa4a5db9`)
+  switches on low codes `4/0x23/0x24/0x25/0x26/0x6d` only. The bag refresh
+  `FUN_004a7490` (VA `0x4a7490`, file `0xa7490`, EV
+  `ev_543f9040c3a9e6fbdbca65d41d856aad4c0257c076e64c0e02f3143fa22807a5`)
+  indexes the inventory run by `state+0x354*10 + cell` and reads no slot,
+  sort or page-reset input. So a slot press filters nothing; the ticket's
+  premise is unsupported. Port: no filter was added; the live default keeps
+  the cursor-only arm. New Tier 3 guard
+  `tier3_live_myroom_slot_press_leaves_the_bag_rows_painted` boots through
+  `connect::connect_and_login_with_transport` and pointer clicks, paints a
+  picked cell, presses `MYROOM_SLOT_FIRST_CODE + 1`, and asserts the same
+  pixels and no new wire frame. Mutation of `MyRoomState::record_slot_press`
+  to clear the bag cell went red (exit 101, `left: None / right: Some(0)`),
+  with no SKIP line; restored guard green. `docs/myroom.md` OPEN 1 and
+  `docs/parity/coverage/myroom.md` carry the static read. #530 stays OPEN
+  for senior disposition: close as a static negative or retarget the
+  equip-target join. Nothing was pushed, merged or commented.
