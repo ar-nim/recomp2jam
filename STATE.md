@@ -11,7 +11,6 @@ green, gate `PASS: 9 state(s)`, reachability orphans 0. 63 issues stay open and
 they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
-
 - #879: lanking exe frame is the Item Shop (verified by eye). Queue `lanking-statics` for the region-source pinning; the final re-pair needs a rig re-capture.
 
 - Out: `result-spec` (#294), `playing-spec` (#293), `drain-race-hardening` (#1218), `gap-inventory` (#916).
