@@ -6717,17 +6717,23 @@ impl ScreenGame {
                 }
                 SelectBulkAction::CheckAll => {
                     // `FUN_0044ac50` (file `0x44ac50`) flips the all-checked
-                    // word at `dialog+0x1a4` and every row flag at `+0x228`.
-                    let picks: Vec<SelectMusicPick> = self
-                        .select_rows()
-                        .into_iter()
-                        .map(SelectMusicRow::pick)
-                        .collect();
+                    // word at `dialog+0x1a4`. Its set arm stamps `+0x228`
+                    // only on rows whose `+0x218` download flag is set;
+                    // its clear arm visits every row without that gate.
+                    let mut picks = Vec::new();
+                    let mut installed_picks = Vec::new();
+                    for row in self.select_rows() {
+                        let pick = row.pick();
+                        picks.push(pick);
+                        if row.song.installed {
+                            installed_picks.push(pick);
+                        }
+                    }
                     let all_checked = picks.iter().all(|pick| self.select_checked.contains(pick));
                     if all_checked {
                         self.select_checked.clear();
                     } else {
-                        self.select_checked.extend(picks);
+                        self.select_checked.extend(installed_picks);
                     }
                 }
             },
