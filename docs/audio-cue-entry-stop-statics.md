@@ -87,6 +87,41 @@ matter to the player:
    any of the entry sites in the table above; an entry replaces or silences
    the previous selection through the selector itself.
 
+## Waiting cue set — START and team arrows
+
+The Waiting control handler `FUN_004B22D0` (VA `0x4B22D0`, file
+`0xB22D0`) pins two effects that the shell did not emit:
+
+- **START** (control `0x16202012`): after the download-stand field
+  check, the handler calls `0x551870(0x20, 0)` at VA `0x4B235E` (file
+  `0xB235E`), then runs the group-gate helper at VA `0x4B5560`. So a
+  standing download returns before the cue; every other click emits
+  slot `0x20` even when the gate refuses the start. Evidence:
+  `ev_6ce325202effe5da7046c19279c85ba96d703412adf5e4c6116aa7684d1c0346`
+  (function body). Slot `0x20` is mode-2 index 32 (one-based entry
+  `33`) of `bgEffect.ojm` per `docs/audio-cue-inventory.md`.
+- **Team arrows** (controls `0x16201004..0x1620100B`): the same handler
+  emits slot `0x21` before its toggle-group call, except in the branch
+  where the master byte `0x77CD30` is clear and `0x77CD32` is set;
+  that branch returns after the toggle call with no effect. Same
+  evidence id. Slot `0x21` is mode-2 index 33 (entry `34`).
+
+Native gap found: `ScreenGame::press_start` ran the download guard and
+gate without emitting the pinned one-shot. Port: `UiEffectId::WaitingStart`
+(slot `0x20`) is cued after the download guard and before the verdict.
+Guards: `tier0_waiting_start_press_cues_slot_0x20_before_the_gate` (reads
+the one-shot marker sequence from `AudioBackend::play_key`), the
+download-stand negative `tier0_waiting_start_with_a_download_standing_cues_no_effect`,
+and `pinned_effects_round_trip_through_their_cache_slots` for the slot map.
+Mutation of the production cue line to a no-op made the first guard fail
+with effects `[1, 9]` vs `[1, 9, 32]` (exit 101); no SKIP line.
+
+**OPEN (team-arrow host):** which native `select_team` arm corresponds to
+the exe's blocked `0x77CD30 == 0 && 0x77CD32 != 0` branch was not settled.
+Next step: one stopped-state read of those two bytes beside a paired
+team-arrow click capture, then wire slot `0x21` at the matching arm.
+No team cue is claimed here.
+
 **OPEN (entry-stop edge):** the pin settles the calls the activation
 handler makes; an indirect state re-install after the `+0xC` write was
 not resolved for every scene. Next evidence step: one stopped-state
@@ -102,10 +137,26 @@ activation and was reverted after the `0x5A4B30` read.
 |---|---|---|
 | Avi entry | `main.rs::setup_chart_audio` → `scene_bgm_cue(Avi)` → `SceneBgm::cue(8, false)` | matches; seam + live boot legs |
 | Planet and Channel entry / dialog | `ScreenGame::enter_screen` → `bgm_cue` → `(9, loop)` | matches; shared-record policy keeps the track running across the emblem edge (#27) |
-| Room / Waiting / side entries | `enter_screen` / `visit_side` / `leave_side` → pinned table | matches entry |
+| Room / Waiting / side entries | `enter_screen` / `visit_side` / `leave_side` → pinned table | matches entry; Waiting START cue set ported in this lane |
 | Shop / MusicShop / MyRoom / Payment | `SideScreen::bgm_cue` | matches the table; Payment2 is a parked sheet with no live mount (open in `docs/parity/coverage/payment.md`) |
 | Result entry | `enter_screen(Result)` → `(0x13, once)` → winter worker slot | matches; tier-3 live guard reads the backend PCM |
 | Tutorial entry/page | `apply_tutorial_ojm_cue` and pinned page deadlines | which exe record sounds stays OPEN-3 |
 | Loading / Playing / Lanking | `bgm_cue` returns `-1` | matches the static negatives |
 | Focus deactivation | `stop_bgm_for_focus_loss` → `set_scene_bgm(None, false)` | matches `0x551850(0)` for the voice |
 | Focus reactivation in a lobby or side | `apply_focus_change(true)` only re-enters a scene for Playing/Loading; other states stay stopped | **matches the pinned calls**: no re-cue on activation; the `0x5A4B30` read refuted the draft gap |
+
+## Coverage ledger for #1109
+
+| State | Pinned by guards | Remaining |
+|---|---|---|
+| Avi | `avi_launch_cue_selects_the_logo_record_once` (once flag) | none for entry music |
+| Planet / Channel | `planet_cue_loops_the_main_room_record`, `channel_cue_reuses_the_planet_dialog_track`, `scene_bgm_cues_follow_the_pinned_table`, `planet_emblem_entry_cues_ui_effect_slot_one_and_no_bgm_push` | dialog-open re-cue OPEN-10 (stopped-state watch) |
+| Room | `room_shop_myroom_waiting_cues_loop_their_records`, `scene_bgm_selection_follows_every_screen_entry` | create/password cue set OPEN-2 |
+| Waiting | `room_shop_myroom_waiting_cues_loop_their_records`, `tier0_waiting_start_press_cues_slot_0x20_before_the_gate`, `tier0_waiting_start_with_a_download_standing_cues_no_effect` | slot `0x21` team-arrow host OPEN (above); slot `0x18` list-pick not wired |
+| Shop / MusicShop / MyRoom | `side_screens_cue_their_pinned_records`, `side_bgm_cues_follow_the_pinned_table`, `music_shop_cue_loops_record_ten` | buy/sell/NPC voice host clusters still only statically pinned |
+| Payment / Payment2 | `side_bgm_cues_follow_the_pinned_table` | Payment2 has no live mount; its web-billing cue set stays OPEN-2 |
+| Tutorial | `firststep_tutorial_entry_cues_the_pinned_tutorial_ojm_record`, `tutorial_ojm_advances_at_the_pinned_page_deadline` | which exe record sounds OPEN-3 |
+| Loading / Playing / Lanking | `unpinned_screens_stay_silent`, `live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Playing's per-song bank and in-song gain OPEN-6 |
+| Result | `result_cue_plays_bg_result_from_the_winter_worker_bank`, `live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot`, `live_next_scene_cue_replaces_the_recorded_result_track_from_boot` | no Result-specific `0xd` host (OPEN-7 resolved as misattribution) |
+| Focus loss | `focus_loss_from_the_window_hook_silences_the_scene_bgm`, `live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook` | indirect post-activation re-install stays OPEN (above) |
+| Preview caller (not a state) | `unpinned_screens_stay_silent` | id `0` PCM OPEN-9 |

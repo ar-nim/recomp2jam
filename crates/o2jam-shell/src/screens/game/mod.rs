@@ -30974,14 +30974,14 @@ mod game_tests {
     }
 
     #[test]
-    fn waiting_start_press_cues_slot_0x20_before_the_gate() {
+    fn tier0_waiting_start_press_cues_slot_0x20_before_the_gate() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
         // ScreenGame::ingest_snapshot -> click_waiting_button ->
         // session.rs::confirm_master_start -> ScreenGame::press_start
         // -> ScreenGame::cue_ui_effect -> AudioBackend::play_key. The
         // exe emits slot 0x20 after its download-stand check and
         // before the verdict (`0x4B22D0`, call VA `0x4B235E`,
-        // ev_6ce3252…), so a refused verdict still cues.
+        // ev_6ce32520…), so a refused verdict still cues.
         let pushes = Rc::new(RefCell::new(Vec::new()));
         let effects = Rc::new(RefCell::new(Vec::new()));
         let mut game = effect_cue_game(&pushes, &effects);
@@ -31001,10 +31001,10 @@ mod game_tests {
     }
 
     #[test]
-    fn waiting_start_with_a_download_standing_cues_no_effect() {
+    fn tier0_waiting_start_with_a_download_standing_cues_no_effect() {
         // Same live chain up to the exe's early return: a standing
         // download re-arms the START face but emits no one-shot
-        // (`FUN_004B22D0`, VA `0x4B22D0`, ev_6ce3252…).
+        // (`FUN_004B22D0`, VA `0x4B22D0`, ev_6ce32520…).
         let pushes = Rc::new(RefCell::new(Vec::new()));
         let effects = Rc::new(RefCell::new(Vec::new()));
         let mut game = effect_cue_game(&pushes, &effects);
