@@ -127,6 +127,15 @@ chosen in this function, so they remain OPEN rather than invented.
 
 Evidence: `ev_e9b08097360cb2aad493a6e5426189e29c9a1f4c0aa30643a947acb572dfefe9`.
 
+**2026-12-04 addendum (#1151):** the method and page that this builder does
+not choose are pinned in its caller chain. `FUN_004d2ff0` (VA `0x4d2ff0`,
+file `0xd2ff0`) navigates to
+`http://game1.o2jam.com/gamemusic/gamemusic.asp` (literal VA `0x64a9e8`, file
+`0x24a9e8`), and `FUN_0057de00` (VA `0x57de00`, file `0x17de00`) sends the
+built string as a form POST body with content type
+`application/x-www-form-urlencoded`. No `?` is appended. Full read and
+mutation proof: `docs/web-request-shape.md`.
+
 ## Jamcard AJAX endpoint static search (2026-11-25 senior REA pass)
 
 A complete initialized-memory byte sweep for ASCII `ajax_buy.php`
@@ -192,3 +201,9 @@ Evidence: `ev_712d4befbed7ad73160001485be18c117f2516198c2b2a559e786f01c057849f`
 and `ev_a2108327e18957d11177b948b7b0bfc49e6b2e061078e1db74294ac3a7ac22e6`
 (consumers), `ev_e9b08097360cb2aad493a6e5426189e29c9a1f4c0aa30643a947acb572dfefe9`
 (query builder).
+
+**2026-12-04 addendum (#1151):** a wider static sweep confirms that both
+consumers only substring-test the suffix; no host, path or query builder for
+`gameUser_list.asp` was found in the pinned providers. Its full URL stays
+OPEN with a browser-navigation capture as the next step. See
+`docs/web-request-shape.md`.

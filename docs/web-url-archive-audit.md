@@ -102,7 +102,9 @@ The IE pages do not use a custom `o2jam://` protocol. They report through the
   The full path, host, and parameters are OPEN.
 - Music-shop code at `0x4d3170` builds form/query fragments `mids=`, `&nid=`,
   `&hid=`, and `&wid=`. The exact HTTP method and target page for each fragment
-  are not pinned in this audit.
+  are not pinned in this audit. **2026-12-04 addendum:** the caller chain pins
+  a form POST to `http://game1.o2jam.com/gamemusic/gamemusic.asp` with these
+  four keys in the body; see `docs/web-request-shape.md`.
 - These names are not counted among the 16 direct URLs.
 
 ## Archive findings
