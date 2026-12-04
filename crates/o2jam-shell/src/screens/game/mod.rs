@@ -31080,7 +31080,9 @@ mod game_tests {
         );
         game.stage_scene_bgm(marker_bank(&[3, 6, 8, 9]));
         game.menu_key(MenuKey::Back, true);
-        assert!(game.enter_screen(Screen::Room));
+        assert_eq!(game.screen(), Screen::Planet, "splash dismissed");
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         assert!(game.enter_screen(Screen::Waiting));
         assert_eq!(*pushes.borrow(), vec![8, 9, 3, 6]);
 
@@ -31106,14 +31108,18 @@ mod game_tests {
         );
         game.stage_scene_bgm(marker_bank(&[3, 4, 8, 9]));
         game.menu_key(MenuKey::Back, true);
+        assert_eq!(game.screen(), Screen::Planet, "splash dismissed");
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Room);
         assert!(game.visit_side(SideScreen::Shop));
-        assert_eq!(*pushes.borrow(), vec![8, 9, 4]);
+        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 4]);
 
         game.focus_changed(false);
-        assert_eq!(*pushes.borrow(), vec![8, 9, 4, -1]);
+        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 4, -1]);
 
         game.focus_changed(true);
-        assert_eq!(*pushes.borrow(), vec![8, 9, 4, -1, 4]);
+        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 4, -1, 4]);
         assert_eq!(game.scene_bgm_selection().map(|cue| cue.record), Some(4));
     }
 

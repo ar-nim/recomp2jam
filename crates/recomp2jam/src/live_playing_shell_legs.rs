@@ -471,7 +471,7 @@ mod tests {
         session
             .game_mut()
             .stage_scene_bgm(crate::load_scene_bgm_bank());
-        for screen in [Screen::Room, Screen::Waiting] {
+        for screen in [Screen::Channel, Screen::Room, Screen::Waiting] {
             assert!(session.game_mut().enter_screen(screen), "{screen:?} entry");
         }
         let before = recorder.captures();
