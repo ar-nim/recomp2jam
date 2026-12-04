@@ -30973,6 +30973,8 @@ mod game_tests {
         );
     }
 
+    // Exe pin: `FUN_004B22D0` (VA `0x4B22D0`), emitter call at VA
+    // `0x4B235E`, `ev_6ce32520…` (docs/audio-cue-entry-stop-statics.md).
     #[test]
     fn tier0_waiting_start_press_cues_slot_0x20_before_the_gate() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
@@ -31000,6 +31002,9 @@ mod game_tests {
         );
     }
 
+    // Exe pin for this negative: `FUN_004B22D0` (VA `0x4B22D0`) returns
+    // before its emitter call on a standing download, `ev_6ce32520…`
+    // (docs/audio-cue-entry-stop-statics.md).
     #[test]
     fn tier0_waiting_start_with_a_download_standing_cues_no_effect() {
         // Same live chain up to the exe's early return: a standing
