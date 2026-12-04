@@ -7954,6 +7954,15 @@ impl ScreenGame {
         u32::try_from(points).unwrap_or(u32::MAX)
     }
 
+    /// Score printed in one result row: the exe adds the local long-note
+    /// word at self `+0x2158` (global `DAT_0077ee58`) to each admitted
+    /// record's `+0x2160` before its `%8d` text (`FUN_004c3b40`, VA
+    /// `0x4c3c97` / file `0xc3c97`; ev_0e6b9fef…, ev_bb3b552a…). The
+    /// 32-bit field saturates rather than wrapping (PERF-03).
+    fn result_score_cell(row_score: u32, local_long_note: u32) -> u32 {
+        row_score.saturating_add(local_long_note)
+    }
+
     /// Rank number for display row `position`: the `PeerBars` byte
     /// there, hidden solo (the exe draws `%d` at x=91 only with 2+
     /// players) and skipped while zero (empty seats ride zero bytes
@@ -8015,7 +8024,8 @@ impl ScreenGame {
     /// set of 4018 rows the rank digit comes from the exe's team-rank
     /// pass (`FUN_004c49a0`); otherwise the 4015 mirror stays as the
     /// fallback. Speed comes from the record's `+0x2168` or the
-    /// shared room code when no record stands.
+    /// shared room code when no record stands. Every score cell adds
+    /// the local long-note word, as the exe's row painter does.
     #[must_use]
     pub fn result_rank_rows(&self) -> Vec<ResultRankRow> {
         let score = self.playing.score();
@@ -8023,6 +8033,17 @@ impl ScreenGame {
         let peers = self.playing.peers();
         let room = self.waiting.as_ref();
         let speed = room.map(|joined| joined.speed);
+        // The row painter adds the LOCAL long-note word to every seat's
+        // score, not the row's own hold bonus. With no admitted 4018 row
+        // the live hold accumulator is the only source available.
+        let local_long_note = room
+            .and_then(|joined| {
+                self.result_member_records
+                    .get(usize::from(joined.member_id))
+            })
+            .and_then(|slot| slot.as_ref())
+            .map(|record| u32::try_from(record.long_note_score).unwrap_or_default())
+            .unwrap_or_else(|| Self::saturate_rank_score(bonus_points));
         let mut sources = Vec::with_capacity(8);
         sources.push(ResultRankSource {
             name: "YOU".to_owned(),
@@ -8083,10 +8104,15 @@ impl ScreenGame {
                         .map(|row| (u32::from(row.max_combo), u32::from(row.jam_combo)))
                         .or_else(|| local.then_some((score.max_combo, score.jam.level()))),
                     score: record
-                        .map(|row| row.score)
-                        .or_else(|| local.then_some(Self::saturate_rank_score(score.points))),
-                    // `+0x2164` is the reward cell, not the long-note
-                    // word at `+0x2158` (unpainted — OPEN).
+                        .map(|row| Self::result_score_cell(row.score, local_long_note))
+                        .or_else(|| {
+                            local.then_some(Self::result_score_cell(
+                                Self::saturate_rank_score(score.points),
+                                local_long_note,
+                            ))
+                        }),
+                    // `+0x2164` is the reward cell; the local long-note
+                    // word at `+0x2158` belongs in the score cell above.
                     bonus: record
                         .map(|row| u64::from(row.reward))
                         .or_else(|| local.then_some(bonus_points)),
@@ -37624,6 +37650,29 @@ mod game_tests {
         game
     }
 
+    /// One admitted 4018 row, with distinct score and hold words so a
+    /// row painter that swaps them cannot pass by accident.
+    fn result_record_with_words(score: u32, long_note_score: i32) -> ResultMemberRecord {
+        ResultMemberRecord {
+            cool: 11,
+            good: 22,
+            bad: 33,
+            miss: 44,
+            max_combo: 55,
+            jam_combo: 66,
+            long_note_score,
+            score,
+            reward: 11,
+            result: o2jam_net::play::MatchResult::Draw,
+            speed: 2,
+            level: 3,
+            experience: 2000,
+            gem: 11_000,
+            cash_point: 125,
+            room_master: false,
+        }
+    }
+
     /// Pixels of the `(605,533)` total field, the only panel digits
     /// that differ between the two qualified frames.
     fn total_field_hash(game: &mut ScreenGame) -> u64 {
@@ -37744,6 +37793,30 @@ mod game_tests {
         assert_eq!(rows[0].combos, Some((1, 0)));
         assert_eq!(rows[0].score, Some(200));
         assert_eq!(rows[0].bonus, Some(0));
+    }
+
+    #[test]
+    fn result_score_cells_add_the_local_long_note_to_every_seat() {
+        // The row painter prints each record's `+0x2160` plus the LOCAL
+        // long-note word at self `+0x2158` (`FUN_004c3b40`, VA `0x4c3c97`
+        // / file `0xc3c97`; ev_0e6b9fef…, ev_bb3b552a…). The peer's own
+        // long-note word must not leak into its row: the caller is the
+        // same session that stages the 4018 records, and the painter
+        // consumes only the staged row field (full static read in
+        // docs/parity/playing-battle-result-statics.md).
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room();
+        room.slots[0].index = 1;
+        game.set_joined_room(room);
+        game.stage_result_member_record(0, result_record_with_words(777, 60));
+        game.stage_result_member_record(1, result_record_with_words(50_000, 90));
+
+        let rows = game.result_rank_rows();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].score, Some(837));
+        assert_eq!(rows[1].score, Some(50_060));
+        assert_eq!(rows[0].bonus, Some(11));
+        assert_eq!(rows[1].bonus, Some(11));
     }
 
     #[test]
