@@ -166,6 +166,101 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    #[test]
+    // Tier 3 live chain: `main.rs::run_online` -> live boot ->
+    // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
+    // -> `LivePlay::strike_lane` -> `LivePlay::flash_lane` ->
+    // `LivePlay::paint_hit_bursts` -> `paint_staged_burst`. The code-9
+    // empty press has a note in another lane, so no head is judged;
+    // the staged marker is the only red ink on the frame. Archives
+    // absent -> skip cleanly (CI has no game data).
+    fn live_empty_lane_press_paints_the_code_nine_burst_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_empty_lane_press_paints_the_code_nine_burst_from_boot: install archives absent");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        session.attach_initial_audio(false);
+        walk_to_playing(&mut session);
+        session.game_mut().load_chart(vec![(3, 1_000, 0)]);
+        session
+            .game_mut()
+            .set_play_skin(PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7C1F)]));
+
+        // Literal expected side: the marker word 0x7C1F is magenta, a
+        // value production never paints. Compare against the same
+        // clock so only the press can change the count.
+        const BURST_INK: u32 = 0x00FF_00FF;
+        let before = count_colour(&paint_at_frame(&mut session, 1_000), BURST_INK);
+        session.game_mut().strike_at(5, 1_000);
+        let after = count_colour(&paint_at_frame(&mut session, 1_000), BURST_INK);
+        assert!(
+            after > before,
+            "the empty press must paint the code-9 note click ({before} -> {after})"
+        );
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
+
+    #[test]
+    // Tier 3 live chain: `main.rs::run_online` -> live boot ->
+    // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
+    // (head) -> `ScreenGame::release_at` -> `LivePlay::release_lane` ->
+    // `LivePlay::judge_armed_tail` -> `LivePlay::paint` -> staged
+    // judgement word, then a second `strike_at` -> `strike_lane`.
+    // The key-up branch reads only `+0x864[lane]` (file `0x1765cd`/
+    // `0x1765e4`); the tap at 1500 ms must still rate on the next
+    // key-down. Archives absent -> skip cleanly.
+    fn live_keyup_rates_only_the_armed_tail_and_keeps_the_next_head_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_keyup_rates_only_the_armed_tail_and_keeps_the_next_head_from_boot: install archives absent");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        session.attach_initial_audio(false);
+        walk_to_playing(&mut session);
+        session.game_mut().load_chart_holds(vec![
+            (3, 1_000, 2_000, 7),
+            (3, 1_500, 1_500, 7),
+        ]);
+        session.game_mut().set_play_skin(
+            PlaySkin::default()
+                .with_judgement_word(Judgement::Cool, marker_sprite(0x7C1F))
+                .with_judgement_word(Judgement::Miss, marker_sprite(0x03FF)),
+        );
+        session.game_mut().strike_at(3, 1_000);
+
+        // Literal expected sides: marker words 0x03FF and 0x7C1F are
+        // cyan and magenta, colours production never paints.
+        const MISS_INK: u32 = 0x0000_FFFF;
+        const COOL_INK: u32 = 0x00FF_00FF;
+        let before = paint_at_frame(&mut session, 1_490);
+        let miss_before = count_colour(&before, MISS_INK);
+        session.game_mut().release_at(3, 1_490);
+        let released = paint_at_frame(&mut session, 1_490);
+        assert!(
+            count_colour(&released, MISS_INK) > miss_before,
+            "the armed tail must rate Miss at 1490 ms"
+        );
+
+        // A key-up that also walked the lane would have judged this
+        // tap already; the next key-down would then have no record to
+        // rate and would leave the Miss word on screen.
+        let cool_before = count_colour(&released, COOL_INK);
+        session.game_mut().strike_at(3, 1_500);
+        let struck = paint_at_frame(&mut session, 1_500);
+        assert!(
+            count_colour(&struck, COOL_INK) > cool_before,
+            "the tap must survive key-up and rate on the next key-down"
+        );
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
+
     /// Tier 3 live chain: `main.rs::run_online` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `boot_live_leg_with_art` -> `ScreenGame::stage_scene_bgm` ->
@@ -209,6 +304,10 @@ mod tests {
     /// The box is the exe's combo layout origin (file `0x528e20`,
     /// `ev_03aa0c52…`) written as a literal, so the assertion does not
     /// read the layout constant the production painter uses.
+    fn count_colour(frame: &[u32], colour: u32) -> usize {
+        frame.iter().filter(|&&pixel| pixel == colour).count()
+    }
+
     fn count_colour_in_box(frame: &[u32], box_rect: (i32, i32, i32, i32), colour: u32) -> usize {
         let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
         let (left, top, right, bottom) = box_rect;
