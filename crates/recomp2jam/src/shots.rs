@@ -4851,11 +4851,11 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty-three fixed scenes (the native planet, cart, music-select,
+        // Twenty-two fixed scenes (the native planet, cart, music-select,
         // room and waiting-master companions join their previews)
         // plus the mid-lesson tutorial frame, one preview per staged
         // side and one native per staged #207 side.
-        let fixed = 23 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
         for shot in shots {
@@ -4892,12 +4892,12 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty-three fixed files (avi, the planet, cart, music-select, room
+        // Twenty-two fixed files (avi, the planet, cart, music-select, room
         // and waiting-master companions, options, channel plus its
         // wire-mirror natives, loading, the playing/result family and
         // the mid-lesson tutorial frame) plus staged previews and
         // #207 natives.
-        let fixed = 23 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
