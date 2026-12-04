@@ -58,6 +58,10 @@ Cross-scene notes (one sheet, not a state):
   — the `0x1a20007c` local filter and the `0x1a200009` web-entry claim
   (`FUN_00556680`) with its `0x12` notice → cash-bill page chain. Port
   stages the request shape; runtime host/user-index sources stay OPEN.
+- [Web-frame request statics](docs/parity/web-frame-request-statics.md) —
+  `FUN_0057de00`'s POST/header navigation arm, the Jamcard/coupon control
+  arms, and the negative ajax sweep; exact request line and page bodies stay
+  OPEN.
 
 ## How to add a row
 

@@ -1,0 +1,147 @@
+# Web-frame request statics — #750 stories 9, 20 and 22
+
+Static-first read of the pinned 7.55 oracle `OTwo.exe`, 5,029,888 B,
+SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+REA 6.10.1 / Ghidra 12.2; image base `0x400000`, so `VA = file offset +
+0x400000`. Every address below is a VA unless marked `file`. No pixel or
+captured page body is used as evidence here.
+
+This lane takes the first three unchecked stories of #750: 9 (purchase
+request lines), 20 (Jamcard purchase/check) and 22 (page-content recovery).
+The existing statics for the SEARCH/CASHFILLUP arms live in
+`docs/musicshop-search-cashfillup-statics.md`; the music-shop form body and
+the item-purchase body live in `docs/web-request-shape.md`.
+
+## Story 9 — what the exe hands to the browser, and what it does not
+
+`FUN_0057de00` (`VA 0x57de00`, file `0x17de00`) is the shared navigation
+arm. Batch read: `ev_5dbf9ab7fb424056a174555f840776eb9c7563ba4f7c11bde918be359b39557c`;
+function text: `ev_359c5c06a5bccb35dcf06e2f8ac02524b06c53119e784163717ed70438b1e159`.
+
+In order, it:
+
+1. Rejects a null or empty URL, then converts the URL to wide characters and
+   calls the browser object's `+0xd0` vtable arm. With an empty body it
+   passes zero for both the body and the header variant.
+2. With a non-empty body, builds a variant whose data is the body bytes
+   (type word `0x2011`, byte length at the first size word) and a second
+   variant holding the wide header string. The header literal is at
+   `VA 0x64dd24` / file `0x24dd24`, 50 bytes including its trailing CRLF:
+   `Content-Type: application/x-www-form-urlencoded\r\n`. Its only xref is
+   instruction `0x57df90` in this function. Evidence:
+   `ev_abf57196121977d7aaf31ed186062510710d610fc8c3e3ebf19011896f8652bc`
+   (literal), `ev_a348e26ddc752246d2ce3db22bfc46baa3e52f771d53626a38126ce6e8f14e0d`
+   (xref).
+3. Calls that same `+0xd0` arm with both variants. A body-bearing navigation
+   is a POST to the literal target; no explicit method string is stored. The
+   optional `param_3 == 1` arm re-navigates after tearing down the browser
+   object and is not read here.
+
+There is **no HTTP request line in this function**: no protocol literal, no
+`Host:` write and no socket. The only `HTTP/1.x` string in the provider's
+string inventory is `HTTP/1.0` at `VA 0x64bb90` / file `0x24bb90`, referenced
+at `0x501c20` inside `FUN_00501b80`, a different helper with one resolved
+caller (`0x501ae0`). Evidence:
+`ev_e79da8a52310fd97250c9559cffd5e14c606f000c234a120cf55f5feeda62e05`,
+`ev_7ffcf9b0501947e45ba1ca7e308ea9c044f0fc08f30aedf798fb8d7e2984172c`,
+`ev_d7e98998866dda765559922c949bea77d35aad5d9ffa5c3ecc2ef872af76c61e`,
+`ev_6db4ad38b88d6aaa24705571fe144b62520d4c1b481cb9804628c73f407dbc6b`.
+
+So story 9's request **shape** is pinned — POST, literal target, one header
+with CRLF, form body in exe key order — but its exact request line is
+browser-generated. Any HTTP version, header order, `Accept`/`User-Agent`
+value or cookie on the wire stays **OPEN**. Next evidence step: the
+hosts-redirect HTTP tap in `docs/web-surfaces.md`, on one qualified purchase
+and one coupon/jamcard press, with the request bytes and the server log.
+
+Port: `WebFormNavigation` in `crates/o2jam-net/src/shop.rs` carries the
+method, target, the complete header and body. `ScreenGame` builds it on the
+live Room MusicShop press and on the 5001 purchase reply; it writes no
+socket and claims no request line. Tier-0 guards:
+`web_form_navigation_from_music_shop_request_uses_the_exe_post_and_header_tier0`
+and
+`web_form_navigation_from_item_purchase_request_uses_the_exe_post_and_header_tier0`.
+Live guards:
+`live_music_shop_room_press_builds_the_exe_web_request_from_the_selection`
+and `live_item_shop_purchase_reply_stages_the_exe_web_request_shape`.
+
+## Story 20 — Jamcard entry is a two-arm static shape, not a page
+
+Batch read of the control arm, the state opener and the shared browser arm:
+`ev_5dbf9ab7fb424056a174555f840776eb9c7563ba4f7c11bde918be359b39557c`.
+
+`FUN_004f4ac0` (`VA 0x4f4ac0`, file `0xf4ac0`, body ends near
+`VA 0x4f4bbc` / file `0xf4bbc`; text
+`ev_2037693f298ad505fa81f4d827ae8aa7eb389ac2f2fb5a92c680370c127db437`)
+dispatches two full control codes:
+
+| control | literal | VA | file |
+|---:|---|---|---|
+| `0x1e20200a` | `http://game1.o2jam.com/client/jamcard.asp?` | `0x64b87c` | `0x24b87c` |
+| `0x1e20200b` | `http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?` | `0x64b844` | `0x24b844` |
+
+For either code it copies the literal into a 2048-byte stack buffer, copies
+the second string from the calling object (inline when its length word is
+below `0x10`, otherwise through the pointer at `+0x68`), then calls
+`SendMessageA` with message `0x9093`, zero and a pointer to a zero word on
+the stored host window `DAT_00791e68`. Unknown codes get no message at all.
+No wire opcode and no page content are read on these arms.
+
+`FUN_004f4bd0` (`VA 0x4f4bd0`, file `0xf4bd0`; text
+`ev_c60ba41d872d77c2d4f10e75addf4028bd7785918c01ac8153882c8ce17ce4bb`)
+is the state-13 rebuild arm. It reads `.\\Identifaction.ini`, zeroes a
+259-byte edit buffer, reads control `0x1e500005`, appends the literal
+`USER_INDEX_ID=` (`VA 0x6466c0` / file `0x2466c0`) and the runtime string at
+`VA 0x7689c3`, and allocates a `0x101c`-byte object through
+`FUN_00581dc0`. Global `DAT_0076fc5c` selects the host: zero is jamcard,
+one is coupon; any other value leads to no navigation. The returned window
+handle is stored at `DAT_00791e68`. On host-creation failure it releases the
+control object and returns. Evidence already cross-checked in
+`docs/pins/payment.md` and `docs/payment-back-gift-statics.md`.
+
+A fresh complete initialized-memory sweep (5,251,072 bytes) found no
+`ajax_buy.php` and no `ajax_id_check.php` bytes:
+`ev_a837a04f574af52827af6083b32b2c9c378c6a4f06211947cff05e9b19003bf5`
+and `ev_9c640e6d43a28ff8df3e7d30f24ffa130da18b573bd46260f62f2d054bca70ca`.
+This is a negative static result, not proof that the dead page never called
+them: a page script could build those names at runtime.
+
+The native side already pins the two literal URLs and selector semantics
+(`BillingWebPage::JamCard`, `BillingWebPage::Coupon`, `coupon_host_arm`),
+and its stand-in names the missing page body. It has no payment2 control
+dispatch for `0x1e20200a/b` and no Jamcard form; the free-pass/coupon buttons
+are staged as unwired chrome. So #20's player-visible check is **not closed**
+by this read. Next evidence step: one qualified Payment2 press frame naming
+which of the two controls the player pressed, then a wired native check
+surface behind that control with a labeled OPEN for the page body and ajax
+parameters. A hosts-redirect capture can add the encrypted parameter shape,
+but cannot invent it from the archived PHP error alone.
+
+## Story 22 — page-content recovery stays OPEN
+
+Only `client/coupon2/coupon.phtml` has exact captures; the other 15 direct
+URL names have none (`docs/web-url-archive-audit.md`, #944/#1149). No exe
+read can recover a dead page body. The exact next step is unchanged: for
+each named URL, cite a recapture with timestamp, HTTP status, content type
+and raw-body SHA-256, or keep the explicit OPEN cell in the inventory
+matrix. Failed-navigation behavior is a separate statics item (#944 step 4),
+not page-content evidence. This lane adds no port and no guard for story 22.
+
+## Coverage and mutation proof
+
+Ledger rows: `FUN_0057de00` is `specced` and its extracted header/method are
+`ported` + `pinned`; `FUN_004f4ac0` and `FUN_004f4bd0` are `specced`, with
+their existing literal pins in `crates/o2jam-net/src/wallet.rs`. The Jamcard
+control-to-form path stays OPEN as described above.
+
+Mutations were run with `scripts/mutate.sh` (one occurrence, compiling
+`--to`), and the named guards went red (exit `101`):
+
+- `WEB_FORM_HEADER` CRLF header → `Content-Type: text/plain\r\n`: both
+  tier-0 guards failed on `left: "Content-Type: text/plain\r\n"`,
+  `right: "Content-Type: application/x-www-form-urlencoded\r\n"`.
+- `WEB_FORM_METHOD` `POST` → `GET`: both tier-0 guards failed on
+  `left: "GET"`, `right: "POST"`.
+
+The tree was restored clean after each mutation. No issue body was edited,
+and no push, merge or issue comment was made by this lane.

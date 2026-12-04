@@ -182,7 +182,7 @@ use o2jam_net::shop::{
     payment_exit_message, BillingPage, CashChargeWebRequest, ChangeName, EnterShop, EquipItem,
     ItemPurchaseQuery, ItemPurchaseWebRequest, MusicShopQuery, MusicShopWebRequest,
     PaymentExitMessage, RefreshBag, SellItem, SyncItemPurchase, SyncMusicPurchase,
-    SyncMusicPurchaseResponse,
+    SyncMusicPurchaseResponse, WebFormNavigation,
 };
 use o2jam_net::wallet::{StartPayment, SyncCashPointResponse, UserFreePassInfo};
 use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialog, whisper};
@@ -1568,6 +1568,9 @@ pub struct ScreenGame {
     /// Form request staged when a 5001 item-purchase answer arrives, before
     /// the cart clears. `None` before the first purchase answer.
     item_purchase_web_request: Option<ItemPurchaseWebRequest>,
+    /// Method, target, header and body the 7.55 host would hand to its
+    /// embedded browser for the last staged form request.
+    web_form_navigation: Option<WebFormNavigation>,
     /// Payment EXIT message the 7.55 handler passes to its host sink. Staged
     /// for inspection only: no vtable sink or qualified press frame pins a
     /// live socket send (#467).
@@ -2069,6 +2072,7 @@ impl ScreenGame {
             music_shop_cash_charge_host_index: None,
             music_shop_cash_charge_request: None,
             item_purchase_web_request: None,
+            web_form_navigation: None,
             payment_exit_message: None,
             side_placements: Vec::new(),
             side_figures: HashMap::new(),
@@ -5966,7 +5970,9 @@ impl ScreenGame {
             mids,
             ..MusicShopQuery::default()
         };
-        self.music_shop_web_request = Some(MusicShopWebRequest::from_query(&query));
+        let request = MusicShopWebRequest::from_query(&query);
+        self.web_form_navigation = Some(WebFormNavigation::for_music_shop(&request));
+        self.music_shop_web_request = Some(request);
     }
 
     /// The request staged by the Room MusicShop press, if one happened.
@@ -10406,16 +10412,24 @@ impl ScreenGame {
     /// `ev_1bffd6268b1a304857afc9096221be04886a4f66562abf82983a926a9ed40537`,
     /// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`.
     pub fn stage_item_shop_purchase_web_request(&mut self) {
-        self.item_purchase_web_request = Some(ItemPurchaseWebRequest::from_query_and_page(
+        let request = ItemPurchaseWebRequest::from_query_and_page(
             &ItemPurchaseQuery::default(),
             self.billing_page(),
-        ));
+        );
+        self.web_form_navigation = Some(WebFormNavigation::for_item_purchase(&request));
+        self.item_purchase_web_request = Some(request);
     }
 
     /// The request staged by the purchase reply, if one happened.
     #[must_use]
     pub const fn item_purchase_web_request(&self) -> &Option<ItemPurchaseWebRequest> {
         &self.item_purchase_web_request
+    }
+
+    /// Form navigation staged by the last music-shop or purchase arm.
+    #[must_use]
+    pub const fn web_form_navigation(&self) -> &Option<WebFormNavigation> {
+        &self.web_form_navigation
     }
 
     /// Translate the approved shop checkout word into the exe's billing page.

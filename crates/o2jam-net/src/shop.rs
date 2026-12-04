@@ -27,6 +27,23 @@ pub const MUSIC_SHOP_URL: &str = "http://game1.o2jam.com/gamemusic/gamemusic.asp
 /// `ev_0510bdcf15e9daf2e07258a78df06aec70993b54d6049af0e13517eac906dfef`.
 pub const MUSIC_SHOP_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
 
+/// HTTP method of the 7.55 form-navigation arm.
+///
+/// `FUN_0057de00` (VA `0x57de00`, file `0x17de00`) passes a form-body
+/// variant and one header variant to the browser's `+0xd0` navigation
+/// arm. A non-empty body makes that navigation a POST; the browser, not
+/// the exe, writes the request line and its protocol version. Evidence:
+/// `ev_359c5c06a5bccb35dcf06e2f8ac02524b06c53119e784163717ed70438b1e159`.
+pub const WEB_FORM_METHOD: &str = "POST";
+
+/// One header passed to the 7.55 form-navigation arm, including its CRLF.
+///
+/// The literal sits at VA `0x64dd24` (file `0x24dd24`), 50 bytes; its only
+/// xref is `0x57df90` inside `FUN_0057de00`. Evidence:
+/// `ev_abf57196121977d7aaf31ed186062510710d610fc8c3e3ebf19011896f8652bc`,
+/// `ev_a348e26ddc752246d2ce3db22bfc46baa3e52f771d53626a38126ce6e8f14e0d`.
+pub const WEB_FORM_HEADER: &str = "Content-Type: application/x-www-form-urlencoded\r\n";
+
 /// Four id lists carried by the music-shop form body.
 ///
 /// `FUN_004d3170` (VA `0x4d3170`, file `0xd3170`) selects lists from record
@@ -56,6 +73,46 @@ pub struct MusicShopWebRequest {
     pub content_type: &'static str,
     /// `mids=&nid=&hid=&wid=` form body in exe key order.
     pub form_body: String,
+}
+
+/// The method, target, one pinned header and body of one form navigation.
+///
+/// This is the shape the 7.55 host hands to the embedded browser. It is
+/// not a wire request line: the browser chooses the protocol version and
+/// any other headers. See `docs/parity/web-frame-request-statics.md`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebFormNavigation {
+    /// Method implied by the exe's form-body navigation arm.
+    pub method: &'static str,
+    /// Literal navigation target, without the form body appended.
+    pub target: String,
+    /// Header passed with the body, including its CRLF.
+    pub header: &'static str,
+    /// Serialized form body.
+    pub body: String,
+}
+
+impl WebFormNavigation {
+    fn from_parts(target: &str, body: &str) -> Self {
+        Self {
+            method: WEB_FORM_METHOD,
+            target: target.to_owned(),
+            header: WEB_FORM_HEADER,
+            body: body.to_owned(),
+        }
+    }
+
+    /// Navigation shape of the music-shop form request.
+    #[must_use]
+    pub fn for_music_shop(request: &MusicShopWebRequest) -> Self {
+        Self::from_parts(&request.url, &request.form_body)
+    }
+
+    /// Navigation shape of the item-purchase form request.
+    #[must_use]
+    pub fn for_item_purchase(request: &ItemPurchaseWebRequest) -> Self {
+        Self::from_parts(&request.url, &request.form_body)
+    }
 }
 
 impl From<&MusicShopQuery> for MusicShopWebRequest {
@@ -1493,6 +1550,37 @@ mod tests {
             .step_by(2)
             .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("test hex"))
             .collect()
+    }
+
+    #[test]
+    fn web_form_navigation_from_music_shop_request_uses_the_exe_post_and_header_tier0() {
+        let request = MusicShopWebRequest::default();
+        let navigation = WebFormNavigation::for_music_shop(&request);
+        assert_eq!(navigation.method, "POST");
+        assert_eq!(
+            navigation.target,
+            "http://game1.o2jam.com/gamemusic/gamemusic.asp"
+        );
+        assert_eq!(
+            navigation.header,
+            "Content-Type: application/x-www-form-urlencoded\r\n"
+        );
+        assert_eq!(navigation.body, "mids=&nid=&hid=&wid=");
+    }
+
+    #[test]
+    fn web_form_navigation_from_item_purchase_request_uses_the_exe_post_and_header_tier0() {
+        let navigation = WebFormNavigation::for_item_purchase(&ItemPurchaseWebRequest::default());
+        assert_eq!(navigation.method, "POST");
+        assert_eq!(
+            navigation.target,
+            "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?"
+        );
+        assert_eq!(
+            navigation.header,
+            "Content-Type: application/x-www-form-urlencoded\r\n"
+        );
+        assert_eq!(navigation.body, "USER_INDEX_ID=");
     }
 
     #[test]
