@@ -7323,48 +7323,41 @@ mod live_play_tests {
         else {
             return;
         };
-        let mut empty = LivePlay::new(&[]);
-        empty.set_skin(skin.clone());
-        let mut empty_buf = vec![0u32; 800 * 600];
-        empty.paint(
-            &mut Frame {
-                buf: &mut empty_buf,
-                w: 800,
-                h: 600,
-            },
-            &HighwayGeometry::centered(800, 600),
-            1_000,
-        );
-        let mut granted = LivePlay::new(&vec![(3, 1_000, 0); 26]);
-        granted.set_skin(skin);
-        for _ in 0..26 {
-            assert!(granted.strike_lane(3, 1_000).is_some(), "jam feed");
-        }
-        eprintln!(
-            "DEBUG jam level={} progress={}",
-            granted.score.jam.level(),
-            granted.score.jam.progress()
-        );
+        // Same score state in every frame: only the staged body under
+        // test changes, so the gauge fill and grant flash cannot stand
+        // in for the word or the digits.
+        let paint_granted = |family: PlaySkin| {
+            let mut live = LivePlay::new(&vec![(3, 1_000, 0); 26]);
+            live.set_skin(family);
+            for _ in 0..26 {
+                assert!(live.strike_lane(3, 1_000).is_some(), "jam feed");
+            }
+            assert!(live.score.jam.level() > 0, "26 Cools grant a JAM level");
+            let mut buf = vec![0u32; 800 * 600];
+            live.paint(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &HighwayGeometry::centered(800, 600),
+                1_000,
+            );
+            buf
+        };
+        let full = paint_granted(skin.clone());
+        let mut no_word = skin.clone();
+        no_word.jam_word.clear();
+        let wordless = paint_granted(no_word);
         assert!(
-            granted.score.jam.level() > 0,
-            "26 Cools must grant a JAM level"
-        );
-        let mut granted_buf = vec![0u32; 800 * 600];
-        granted.paint(
-            &mut Frame {
-                buf: &mut granted_buf,
-                w: 800,
-                h: 600,
-            },
-            &HighwayGeometry::centered(800, 600),
-            1_000,
-        );
-        assert!(
-            differing_pixels(&empty_buf, &granted_buf, (80, 530, 150, 556)) > 0,
+            differing_pixels(&full, &wordless, (70, 530, 150, 556)) > 0,
             "the JAM word must repaint on the gauge label box"
         );
+        let mut no_digits = skin.clone();
+        no_digits.jam_digit_font = None;
+        let digitless = paint_granted(no_digits);
         assert!(
-            differing_pixels(&empty_buf, &granted_buf, (350, 0, 450, 45)) > 0,
+            differing_pixels(&full, &digitless, (350, 0, 450, 45)) > 0,
             "the staged JAM digits must repaint at the digit box"
         );
     }
