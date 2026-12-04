@@ -4982,6 +4982,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn itemshop_entry_pair_names_the_native_walk_shot() {
+        // Live chain: main.rs::Command::Shots -> shots::write_shots ->
+        // shots::capture_all -> side_native_shot_name(SideScreen::Shop) ->
+        // shoot. The gate maps the `itemshop-entry` row to this stem;
+        // the expected string here is a test-local literal, so editing
+        // the production mapping makes this guard fail.
+        assert_eq!(side_native_shot_name(SideScreen::Shop), "shop-native");
+        let shots = shared_shots().expect("scripted walk");
+        assert!(
+            shots.iter().any(|shot| shot.name == "shop-native"),
+            "itemshop-entry needs its dedicated native walk shot"
+        );
+    }
+
     /// One RGB triplet from a generated shot (native canvas).
     fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
         let offset = (y * shot.w + x) * 3;
