@@ -29,7 +29,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 | 1 | Paint census truth | **0** | closed: print and strict share one stage context and the generator rebuilds the guard first; the 6/10 reading was a stale shared-target rlib (landed `73702155`) |
 | 2 | Paint ids by reason | 273 OPEN, **all classified** | N **0**: the four CONFERENCE/EVENT ids are staged from their pinned pump mounts (`docs/parked-dialog-mounts.md`); their two block-self ids stay B by design. P 106 and R 75 are runtime ink with a pinned painter, X 25 dead with proof (emblems 24, SYNC_DISPLAY), Z 40 spriteless by design, B 27 block-self. **C is 0** (landed `f82a78be`). No unclassified paint id remains | `docs/parity/paint-inventory.md` |
 | 3 | Rig-dependent stories | 28 | twenty rescoped rows done (`rig-first-ten-statics.md`, `rig-second-ten-statics.md`): 6 ported, 14 already pinned, each with its guard. Next ten in the same file | `docs/parity/rig-rescope.md` |
-| 4 | **Scene parity below the bar** | 1 scene | Room staged and guarded at **0.9831** (notice banner, rank cell, row-4 outline, level-7 record, caret-off; landed `30c525b8`), one step from the bar. Lane scene-room-final on the last three regions (#113 rest colour, web-served banner/rank glyphs, avatar raster). PAIRS holds **7 states all passing**. Add the row only at 0.99 | `docs/parity/scene-pairs.md` |
+| 4 | **Scene parity below the bar** | **0** | Room reached **0.9937**: inactive `0x1320` chrome rests on the bound `State_Room.ojs` sheet (#113 state dispatch at file `0xf6a30`), the notice head uses the exe's 72 CP949 bytes at VA `0x648490`, and the rank well prints the fallback literal. PAIRS holds **8 states all passing** (Room joined). Residual avatar/chat scenario differences stay OPEN with next steps in `docs/parity/room.md` | `docs/parity/scene-pairs.md` |
 | 2 | Paint ids by reason | 273 OPEN | N 0 (CONFERENCE/EVENT staged from pinned mounts; their two block-self ids stay B by design); all 57 C rows settled: 56 became R with a pinned painter (the last six are KEYDOWN/3KEYDOWN, NOTEJAM/NOTEJAMNUM, NOTE_LNCOMBO; SYNC_DISPLAY became X with a whole-image negative sweep). P 106, X 25, R 75, Z 40, B 27 are classified; evidence and guards in `docs/playing-runtime-paint.md` | `docs/parity/paint-inventory.md` |
 | 3 | Rig-dependent stories | 48 listed, 10 picked | `docs/parity/rig-rescope.md` holds 48 story lines (6 subsystems) with READ / GUARD / NET / NEXT; the 10 highest-value rows are dated below. No issue was closed or reopened |
 | 4 | **Scene parity below the bar** | 2 scenes | gate metric. **music-select 0.9905 — in PAIRS** (one-member scenario, Rand cards, MUSELECT rest, team cursor gated; open: Korean chat rows and nameplate bytes absent from the scenario). **Waiting 0.9726 -> 0.9904 — in PAIRS** as waiting-master (free-pass badge, master star, exp table). item-shop cart 0.9848 (pose phase), **Room 0.9667 -> 0.9831**: the native companion now emits from `capture_all` and stages the frame's notice, rank, row outline and caret-off instant; the inactive chrome rest colour (#113), the remaining banner/rank glyphs and the avatar raster keep it below 0.99, so no PAIRS row was added. PAIRS stays 7 states, all passing | `docs/parity/scene-pairs.md` |
@@ -61,6 +61,12 @@ runtime half complete (24 dead, 19 runtime ink, 172 painted and guarded).
 
 ## Log
 
+- 2026-12-04: Room joined PAIRS at 0.9937. The state dispatcher at file
+  `0xf6a30` leaves inactive `0x1320` chrome unmounted, so the bound
+  `State_Room.ojs` sheet supplies its rest pixels (all eighteen measured
+  rects match within one level); the exe literal at VA `0x648490` pins
+  the banner bytes and the rank well prints the fallback. Three guards
+  were red-proved and the reachability audit reported 0 new orphans.
 - 2026-12-04: Room's native shot was restored to the production walk and its pinned-frame scenario staged (notice, rank cell, transient outline, caret-off phase); gate SSIM 0.9667 -> 0.9831. The rest-dim mechanism stays OPEN (#113), so Room remains outside PAIRS. Four shot guards and the rank-format pin were mutation-proved.
 - 2026-12-02: interactive 412 uncertain -> 0; paint counts ink (579 inking);
   wire closed; Playing runtime closed (#1215 #1216 #1217); the channel mode press

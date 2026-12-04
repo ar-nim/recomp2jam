@@ -216,6 +216,11 @@ Full pin table: `~/scratch/playstop-findings.md`.
 
 ## OPEN (with the next evidence step)
 
+The rest look is no longer OPEN for the Room scene: the final lane read the
+state dispatcher at file `0xf6a30` and matched the eighteen measured rest
+rects to the bound `State_Room.ojs` sheet (`docs/parity/room.md`). The
+earlier per-pixel transform hypothesis below stays as measurement history.
+
 1. **Rest-state rendering rule (the desaturated look).** Measured, not
    explained: rest pixels match neither body record (7-63% of frame 0)
    while hover matches frame 0 at 100%. Leg-113 (2026-11-11,

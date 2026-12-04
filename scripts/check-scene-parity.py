@@ -37,6 +37,7 @@ DEFAULT_EXE_ROOT = Path.home() / "scratch" / "paired-shots-v3" / "states"
 # once a native shot exists for it; adding a row is how coverage grows.
 PAIRS = {
     "planet": "planet",
+    "room": "room",
     "channel": "channel",
     "musicshop": "musicshop",
     "myroom": "myroom",
