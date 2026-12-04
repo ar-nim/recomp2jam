@@ -1222,7 +1222,7 @@ mod result_page_and_band_tests {
         paint_result_rank_row, paint_result_scene, quit_fallback_rects, result_number_ink,
         result_placement_visible, result_rank_text_y, result_scroll_step, result_viewport_rect,
         BattleVerdict, ResultGradeBandRecord, ResultPaint, ResultRankRow, ResultVerdict,
-        RESULT_RANK_SPRITE, RESULT_ROW_SPEED_X,
+        RESULT_RANK_SPRITE, RESULT_RANK_X, RESULT_ROW_SPEED_X,
     };
     use crate::avatar::{AvatarFigure, FigureLayer, PlacementRole, ScenePlacement};
     use crate::screens::paint::SceneArt;
@@ -1490,6 +1490,62 @@ mod result_page_and_band_tests {
         assert!(
             inked >= 8,
             "speed code 6 must paint the X3.5 caption at x={RESULT_ROW_SPEED_X} ({inked} ink pixels)"
+        );
+    }
+
+    /// The rank byte the team pass computes is painted as `%d` at
+    /// x=91, y=317+22·row (`FUN_004c3b40`, file `0xc3b40`).
+    /// `seam: pure paint mirror; the live caller chain from boot is
+    /// named by the two gateway guards in `session.rs` and by
+    /// `result_drain_stages_4018_rows_into_exe_record_fields`.
+    #[test]
+    fn result_rank_row_inks_the_computed_digit_at_the_pinned_column() {
+        let row_with_rank = ResultRankRow {
+            rank: Some(2),
+            name: None,
+            judgements: None,
+            combos: None,
+            score: None,
+            bonus: None,
+            speed: None,
+            seat_byte: None,
+        };
+        let text_y = result_rank_text_y(1).expect("row 1 has a pinned text line");
+        let mut inked = 0;
+        for (frame_rank, buf) in [
+            (None, vec![0u32; 800 * 600]),
+            (Some(2), vec![0u32; 800 * 600]),
+        ] {
+            let mut row = row_with_rank.clone();
+            row.rank = frame_rank;
+            let mut buf = buf;
+            paint_result_rank_row(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                1,
+                &row,
+                result_number_ink(),
+            );
+            let count = (RESULT_RANK_X..RESULT_RANK_X + 20)
+                .flat_map(|x| (text_y..text_y + 14).map(move |y| (x, y)))
+                .filter(|(x, y)| {
+                    buf[usize::try_from(*y).expect("y fits usize") * 800
+                        + usize::try_from(*x).expect("x fits usize")]
+                        == ink(0x7FFF)
+                })
+                .count();
+            if frame_rank.is_none() {
+                assert_eq!(count, 0, "an unpainted rank inks no digit");
+            } else {
+                inked = count;
+            }
+        }
+        assert!(
+            inked >= 3,
+            "computed rank 2 must ink digits at x={RESULT_RANK_X} ({inked} ink pixels)"
         );
     }
 

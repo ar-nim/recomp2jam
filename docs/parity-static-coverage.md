@@ -69,6 +69,11 @@ Cross-scene notes (one sheet, not a state):
 - [Audio OPEN items](docs/audio-open-items-statics.md) — static pass over
   dialog-open re-cue (negative), Sound-tab preview id `0` (ported guard),
   Tutorial record and Playing bank shape (OPEN with named next steps).
+- [Result member rows and rank digits](docs/parity/result-rank-statics.md)
+  — the team-rank pass (`FUN_004c49a0`), the rank-ordered row fill
+  (`FUN_004c3120`) and the per-member row painter (`FUN_004c3b40`).
+  Rank digit is ported and mutation-pinned; the `+0x2130` member gate
+  and row sequence stay OPEN with a two-member stopped-state step.
 
 ## How to add a row
 

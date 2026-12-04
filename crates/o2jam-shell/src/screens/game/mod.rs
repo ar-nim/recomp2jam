@@ -50,7 +50,8 @@ use super::side::{MyRoomLowerTab, WebCartAdd};
 
 use self::options::{paint_sound_tab_with_knobs, OptionsDialog};
 use self::planet::PlanetBoardState;
-pub use self::result_records::ResultMemberRecord;
+use self::result_records::result_member_ranks;
+pub use self::result_records::{ResultMemberRecord, ResultRankSeat};
 pub use self::room_fuse::FuseClock;
 use self::room_fuse::{DialogLayer, RoomNoResponseFuse};
 use self::shop::{EquippedAvatarBlock, ShopState};
@@ -1904,6 +1905,15 @@ fn stage_seat_figures(
             figures[offset + 1] = Some(figure);
         }
     }
+}
+
+/// One seat feeding the exe's Result rank pass before 4018 records
+/// are joined to the room's team buckets.
+struct ResultRankSource {
+    name: String,
+    seat_byte: Option<u8>,
+    member_id: Option<u8>,
+    team: u8,
 }
 
 impl ScreenGame {
@@ -7959,15 +7969,48 @@ impl ScreenGame {
         (rank != 0).then_some(rank)
     }
 
+    /// The exe's rank pass needs one team bucket and one 4018 record
+    /// per displayed member. Without them the old rank mirror stays
+    /// the only source; no rank is invented from partial data.
+    fn exe_result_ranks(&self, sources: &[ResultRankSource]) -> [Option<u8>; 8] {
+        if sources.len() < 2 {
+            return [None; 8];
+        }
+        let mut seats = Vec::with_capacity(sources.len());
+        let mut distinct = HashSet::new();
+        for source in sources {
+            let (Some(member_id), true) = (source.member_id, distinct.insert(source.member_id))
+            else {
+                return [None; 8];
+            };
+            let Some(record) = self
+                .result_member_records
+                .get(usize::from(member_id))
+                .and_then(Option::as_ref)
+            else {
+                return [None; 8];
+            };
+            seats.push(ResultRankSeat {
+                member_id,
+                team: source.team,
+                score: record.score,
+                long_note_score: record.long_note_score,
+            });
+        }
+        result_member_ranks(&seats)
+    }
+
     /// Live result rank rows: joined-room member names in seat order
     /// (self `YOU` first — local-only, the wire sends no self
     /// nickname — then the occupied wire slots, capped at eight), and
     /// each seat's digits from the admitted 4018 member record when
     /// one stands. The local `Score`/`LongNoteBonus` falls back only
     /// where no record names that seat: offline play stages no 4018,
-    /// and the exe's local +0x31 writer stays unpinned. Rank bytes
-    /// still ride `PeerBars`; speed comes from the record's `+0x2168`
-    /// or the shared room code when no record stands.
+    /// and the exe's local +0x31 writer stays unpinned. With a full
+    /// set of 4018 rows the rank digit comes from the exe's team-rank
+    /// pass (`FUN_004c49a0`); otherwise the 4015 mirror stays as the
+    /// fallback. Speed comes from the record's `+0x2168` or the
+    /// shared room code when no record stands.
     #[must_use]
     pub fn result_rank_rows(&self) -> Vec<ResultRankRow> {
         let score = self.playing.score();
@@ -7975,9 +8018,13 @@ impl ScreenGame {
         let peers = self.playing.peers();
         let room = self.waiting.as_ref();
         let speed = room.map(|joined| joined.speed);
-        // (name, +0x31 portrait byte, 4018 member seat)
-        let mut names: Vec<(String, Option<u8>, Option<u8>)> =
-            vec![("YOU".to_owned(), None, room.map(|joined| joined.member_id))];
+        let mut sources = Vec::with_capacity(8);
+        sources.push(ResultRankSource {
+            name: "YOU".to_owned(),
+            seat_byte: None,
+            member_id: room.map(|joined| joined.member_id),
+            team: room.map_or(0, |joined| joined.team),
+        });
         if let Some(joined) = room {
             for slot in joined.slots.iter().take(7) {
                 if let Some(member) = slot.member.as_ref() {
@@ -7990,24 +8037,33 @@ impl ScreenGame {
                     // skip): whether the result copy already holds
                     // 1-based bytes stays OPEN (next step: populated
                     // battle-row capture, docs/cresult-anchors.md).
-                    names.push((member.nickname.clone(), Some(member.team), Some(slot.index)));
+                    sources.push(ResultRankSource {
+                        name: member.nickname.clone(),
+                        seat_byte: Some(member.team),
+                        member_id: Some(slot.index),
+                        team: member.team,
+                    });
                 }
             }
         }
-        let row_count = names.len().min(8);
-        names
+        let row_count = sources.len().min(8);
+        let exe_ranks = self.exe_result_ranks(&sources);
+        sources
             .into_iter()
             .take(8)
             .enumerate()
-            .map(|(position, (name, seat_byte, member_id))| {
+            .map(|(position, source)| {
                 let local = position == 0;
+                let member_id = source.member_id;
                 let record = member_id
                     .and_then(|id| self.result_member_records.get(usize::from(id)))
                     .copied()
                     .flatten();
                 ResultRankRow {
-                    rank: Self::result_row_rank(peers, position, row_count),
-                    name: Some(name),
+                    rank: member_id
+                        .and_then(|id| exe_ranks.get(usize::from(id)).copied().flatten())
+                        .or_else(|| Self::result_row_rank(peers, position, row_count)),
+                    name: Some(source.name),
                     judgements: record
                         .map(|row| {
                             [
@@ -8036,7 +8092,7 @@ impl ScreenGame {
                     // exe attaches a constant slot per row, so this
                     // only gates the unpinned local byte, never a
                     // worn figure (OPEN, docs/cresult-anchors.md).
-                    seat_byte,
+                    seat_byte: source.seat_byte,
                 }
             })
             .collect()

@@ -14,6 +14,93 @@
 
 use o2jam_net::play::{MatchResult, ScoreEntry};
 
+/// One member's inputs to the exe's Result rank pass.
+///
+/// The exe reads the team byte from the member record at `+0x31`
+/// (1-based) and uses byte minus one as the bucket index; the joined
+/// room's team is already that zero-based bucket. The score total is
+/// the record's long-note word plus its score word, both read as
+/// 32-bit signed values (`FUN_004c49a0`, VA `0x4c49a0`, file
+/// `0xc49a0`; evidence `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResultRankSeat {
+    /// Member id used by the 4018 row reader (`0..8`).
+    pub member_id: u8,
+    /// Zero-based team bucket (`record +0x31 - 1`).
+    pub team: u8,
+    /// Record `+0x2160`, interpreted as a signed word by the adder.
+    pub score: u32,
+    /// Record `+0x2158`.
+    pub long_note_score: i32,
+}
+
+/// One team's rank-pass tally, in the exe's eight 32-byte buckets.
+#[derive(Debug, Default, Clone, Copy)]
+struct TeamTally {
+    /// Wrapping `long_note_score + score` sum.
+    total: i32,
+}
+
+/// Rank byte per member id as the exe writes them at state
+/// `+0x10d2c + member` (`FUN_004c49a0`). `None` means no rank was
+/// written for that member. Empty team buckets do not take part in
+/// the ordering; tied totals share a rank and the next rank skips.
+#[must_use]
+pub fn result_member_ranks(seats: &[ResultRankSeat]) -> [Option<u8>; 8] {
+    let teams = team_tallies(seats);
+    let occupied: Vec<(usize, i32)> = teams
+        .iter()
+        .enumerate()
+        .filter_map(|(team, tally)| tally.map(|tally| (team, tally.total)))
+        .collect();
+    let ranks_by_team = team_ranks(&occupied);
+
+    let mut ranks = [None; 8];
+    for seat in seats {
+        let member = usize::from(seat.member_id);
+        let rank = ranks_by_team.get(usize::from(seat.team)).copied().flatten();
+        if let (Some(rank), Some(slot)) = (rank, ranks.get_mut(member)) {
+            *slot = Some(rank);
+        }
+    }
+    ranks
+}
+
+/// File one seat into its team bucket. The exe starts every bucket
+/// empty, appends the member and adds both record words into the
+/// bucket total (`ev_0acf6f92…`).
+fn team_tallies(seats: &[ResultRankSeat]) -> [Option<TeamTally>; 8] {
+    let mut teams = [None; 8];
+    for seat in seats {
+        let Some(bucket) = teams.get_mut(usize::from(seat.team)) else {
+            continue;
+        };
+        let tally = bucket.get_or_insert_with(TeamTally::default);
+        let score_word = i32::from_le_bytes(seat.score.to_le_bytes());
+        tally.total = i32::wrapping_add(tally.total, score_word.wrapping_add(seat.long_note_score));
+    }
+    teams
+}
+
+/// Rank each occupied team against the other occupied teams. Every
+/// team starts with the occupied count and loses one place for each
+/// other team whose total is not greater than its own; that is the
+/// exe's comparison at `+0x10d38 + team*0x20`.
+fn team_ranks(occupied: &[(usize, i32)]) -> [Option<u8>; 8] {
+    let mut ranks = [None; 8];
+    for &(team, total) in occupied {
+        let not_greater = occupied
+            .iter()
+            .filter(|&&(other, other_total)| other != team && other_total <= total)
+            .count();
+        let rank = occupied.len().saturating_sub(not_greater);
+        if let (Some(rank), Some(slot)) = (u8::try_from(rank).ok(), ranks.get_mut(team)) {
+            *slot = Some(rank);
+        }
+    }
+    ranks
+}
+
 /// One seat's result record words, named after their exe offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResultMemberRecord {
@@ -84,6 +171,53 @@ impl ResultMemberRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One seat for the rank-pass tests. Expected ranks are chosen by
+    /// hand from the exe comparison rule, never read from production.
+    fn seat(member_id: u8, team: u8, score: u32, long_note_score: i32) -> ResultRankSeat {
+        ResultRankSeat {
+            member_id,
+            team,
+            score,
+            long_note_score,
+        }
+    }
+
+    #[test]
+    fn result_member_ranks_put_the_higher_team_first_and_skip_tied_places() {
+        // Two top teams tie and both own the first rank; the lower
+        // team keeps the third rank, exactly as the exe's start-at-N
+        // and decrement-on-not-greater compare produces.
+        let ranks =
+            result_member_ranks(&[seat(0, 0, 200, 0), seat(1, 1, 300, 0), seat(2, 2, 300, 0)]);
+
+        assert_eq!(ranks[1], Some(1));
+        assert_eq!(ranks[2], Some(1));
+        assert_eq!(ranks[0], Some(3));
+    }
+
+    #[test]
+    fn result_member_ranks_add_the_long_note_word_to_the_score() {
+        // The lower raw score wins only after the `+0x2158` word is
+        // added; dropping that word from the port flips both digits.
+        let ranks = result_member_ranks(&[seat(0, 0, 500, 0), seat(1, 1, 450, 100)]);
+
+        assert_eq!(ranks[0], Some(2));
+        assert_eq!(ranks[1], Some(1));
+    }
+
+    #[test]
+    fn result_member_ranks_share_one_team_rank_across_its_members() {
+        // The exe files every member into a team bucket first and
+        // writes the bucket's rank back to each member id, not to the
+        // order in which rows happen to be painted.
+        let ranks =
+            result_member_ranks(&[seat(0, 0, 100, 0), seat(1, 0, 200, 0), seat(2, 1, 250, 0)]);
+
+        assert_eq!(ranks[0], Some(1));
+        assert_eq!(ranks[1], Some(1));
+        assert_eq!(ranks[2], Some(2));
+    }
 
     #[test]
     // The 4018 head writes `+0x30` on the master's own record and

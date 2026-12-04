@@ -14,7 +14,7 @@ Method: `docs/parity-method.md`.
 | Grade max reference (all-Cool jam-climb over `note_count − 26`, 25-note groups) | `file 0xc22c0` → `FUN_004c22c0` | `0x778a00`, `0x1a`, `0x19`, `0xc8` | `pinned` | `ev_615e034c…` |
 | Grade numerator (per-judgement score: Cool `200+10X`, Good `100+5X`, Bad +4, Miss −10 floored) | `file 0x170510` → `FUN_00570510` | game `+0x3980`, sub `+0x2160` | `pinned` | `ev_615e034c…` |
 | Button rects and codes (BACK/RETRY) | `crates/o2jam-shell/src/screens/paint/result.rs` | `RESULT_BACK_RECT`, `RESULT_RETRY_RECT`, `RESULT_BACK_CODE`, `RESULT_RETRY_CODE` | `pinned` | shell constant |
-| per-member result tallies: two counters per difficulty slot, stride `0x20`, keyed by the seat's difficulty byte | `file 0xc49a0` → `FUN_004c49a0` | writes `+0x10d3c + (byte@+0x9d + seat*0x2190 - 1)*0x20` and `+0x10d50 + …`; per-seat blocks stride `0x2190` | `found` | `ev_f60dd09f3655ee25580443664fb3ad8dec9f99a005a965f7a4f256ffe6bea540` |
+| Team-rank pass: eight buckets at `+0x10d34 + team*0x20`, total = `+0x2158 + +0x2160`, rank = occupied count minus every other total not greater; solo writes rank to `+0x10d2c + member`, battle writes 1/2/0 | `file 0xc49a0` → `FUN_004c49a0`; row fill `file 0xc3120` → `FUN_004c3120` | record `+0x31` seat byte (zero skips), bucket arrays at `+0xc + index*4`, rank byte `+0x10d38`, total `+0x10d50`, member gate `+0x219c` | `pinned` | `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`, `ev_50db704f71946264f2f81b402bbc9aa84203a3ed8aa33d4f7203cc29c9aa248e` |
 
 ## Paint-id census
 
