@@ -154,3 +154,24 @@ default audio device is opened.
 | 49 / #1116 | FUN_0045f480 + FUN_0045f190, scene-2 x/w `0x32` | `qa_rect_delta_for_scene`, `WebSheetHost::open` | tier-0 constant pin + tier-3 boot leg | closeable for the delta; URL content stays OPEN |
 | 58 / #1125 | FUN_0057f5f0 + FUN_00495710, trailing flags and builder shape | `NativeRoomFriendHost::mount` | existing tier-3 Room leg | closeable for construction; opener/page stays OPEN |
 | M24 / #1112 | resolved-call negative in 0x5a5190/0x45f480 plus 0x5a8b20 | synthetic room cue + null sink | new tier-3 Room press leg | client-side closeable; owned-sink A/B stays OPEN |
+
+## Mutation proof (run, not reasoned)
+
+All three mutations used `scripts/mutate.sh` with one occurrence each and
+compiling `--to` values, then `scripts/t.sh` with a full path from `--list`.
+No `SKIP` line appeared in any of these runs; the installed archives were
+reachable in this worktree's data slot.
+
+- Q&A delta: `width: QA_PLAYING_RECT_SHIFT` → `width: 0` in
+  `crates/o2jam-shell/src/screens/messenger.rs`. Both the tier-0 and the
+  tier-3 guard failed with `left: (50, 0)` / `right: (50, 50)`; exit 101,
+  then restored clean.
+- BGM coexistence: `post_myroom_notice` gained a call to
+  `stop_bgm_for_focus_loss()` in
+  `crates/o2jam-shell/src/screens/game/mod.rs`. The tier-3 Room guard
+  failed with `left: None` /
+  `right: Some(BgmSelection { record: 3, repeat: true })`; exit 101,
+  then restored clean.
+- Friend construction: `ROOM_FRIEND_TRAILING_FLAGS` `[1, 0, 0]` → `[0, 0, 0]`.
+  `tier3_live_room_friend_sheet_carries_the_exe_trailing_flags` failed with
+  `left: [0, 0, 0]` / `right: [1, 0, 0]`; exit 101, then restored clean.
