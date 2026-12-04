@@ -43004,6 +43004,41 @@ mod game_tests {
     }
 
     #[test]
+    fn tier1_check_all_marks_only_installed_result_rows() {
+        // Evidence: ev_ab9f44149fad8cfd2f7e0475df5b8d07c333f16b5f8908644753d4b6d8fc9970;
+        // FUN_0044ac50 file 0x44ac50 skips a row whose +0x218 download
+        // flag is zero when it sets the +0x228 check word. The clear arm
+        // has no such gate. Dispatch file 0x3e9b0 case 0x27201038.
+        // Live chain: ingest_snapshot -> click_waiting -> click_select_music
+        // -> click_select_chrome -> select_rows. The check word has no
+        // painter in this client; it gates the staged playlist, so a
+        // pointer-snapshot seam is the whole observable behavior here.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_CHECKALL", 0x2720_1000 + 0x38);
+        let uninstalled = game
+            .select_rows()
+            .iter()
+            .find(|row| row.song.song_id == 200)
+            .expect("fixture song 200")
+            .pick();
+        let installed = game
+            .select_rows()
+            .iter()
+            .find(|row| row.song.song_id == 201)
+            .expect("fixture song 201")
+            .pick();
+        game.catalog_songs
+            .iter_mut()
+            .find(|song| song.song_id == 200)
+            .expect("fixture song 200")
+            .set_installed(false);
+
+        click_select_control(&mut game);
+
+        assert!(!game.select_row_is_checked(uninstalled));
+        assert!(game.select_row_is_checked(installed));
+    }
+
+    #[test]
     fn remove_all_button_clears_checks_and_the_staged_playlist() {
         // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
         // file 0x44d500 clears row+0x228 and rebuilds the playlist vector.
