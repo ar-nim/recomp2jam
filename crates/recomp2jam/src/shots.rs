@@ -5002,6 +5002,38 @@ mod tests {
         );
     }
 
+    #[test]
+    fn itemshop_walk_keeps_one_board_for_master_and_guest_roles() {
+        // Exe: the shop's state-open writer FUN_004984d0 (file 0x984d0)
+        // reads the gender byte DAT_0077cd28, never the master byte
+        // DAT_0077cd30 read by FUN_004ae350 (file 0xae350). The two
+        // seats must reach one board. Live chain: main.rs::Command::Shots
+        // -> shots::write_shots -> capture_all -> walk_to_waiting ->
+        // stage_side_art -> stage_shop_walk_board -> visit_side ->
+        // shoot_side_native -> ScreenGame::paint_at -> paint_side ->
+        // paint_shop_board. CI without data skips cleanly.
+        let mut master = seeded_game();
+        walk_to_waiting(&mut master);
+        let mut guest = seeded_guest_game();
+        walk_to_waiting(&mut guest);
+        assert!(master.is_room_master());
+        assert!(!guest.is_room_master());
+        if !stage_side_art(&mut master, SideScreen::Shop) {
+            println!("SKIP itemshop_walk_keeps_one_board_for_master_and_guest_roles: missing side art");
+            return;
+        }
+        assert!(stage_side_art(&mut guest, SideScreen::Shop));
+        stage_shop_walk_board(&mut master, 0);
+        stage_shop_walk_board(&mut guest, 0);
+        assert!(master.visit_side(SideScreen::Shop));
+        assert!(guest.visit_side(SideScreen::Shop));
+        let master_shot = shoot_side_native(&mut master, SideScreen::Shop)
+            .expect("master seat paints the shop");
+        let guest_shot = shoot_side_native(&mut guest, SideScreen::Shop)
+            .expect("guest seat paints the shop");
+        assert_eq!(master_shot.rgb, guest_shot.rgb, "role changed the shop ink");
+    }
+
     /// One RGB triplet from a generated shot (native canvas).
     fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
         let offset = (y * shot.w + x) * 3;
