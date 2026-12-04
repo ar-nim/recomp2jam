@@ -110,15 +110,100 @@ pub const ROOM_FRIEND_TRAILING_FLAGS: [u32; 3] = [1, 0, 0];
 pub const ROOM_FRIEND_PAGE_BOUNDARY_OPEN: &str =
     "OPEN: no gamefine_main.asp render or wire capture (#405)";
 
-/// Native stand-in for the exe's Room friend-list host. Only the
-/// pinned constructor words are represented: roster rows and gift-on
-/// state stay in `ChatState`, and the browser page is not rendered.
-/// `ChatState` stores the whole host as `Option`, so this type always
-/// holds a mounted word set.
+/// Control code the Room-enter builder resolves for its user list in
+/// `FUN_00495710` (VA `0x495710`, file `0x95710`). REA
+/// `ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`.
+const ROOM_FRIEND_CONTROL_CODE: u32 = 0x1350_0047;
+
+/// URL prefix appended at VA `0x648398` (file `0x248398`) by the same
+/// builder. The middle URL literal at VA `0x7689c3` has no authoritative
+/// file mapping and stays OPEN; see `docs/web-surfaces.md`.
+const ROOM_FRIEND_URL_PREFIX: &str =
+    "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID=";
+
+/// Gift-off and gift-on suffixes at VA `0x64837c`/`0x648388` (files
+/// `0x24837c`/`0x248388`). The gift count is the gift-record span
+/// divided by its `0x24` stride in `FUN_00495710`.
+const ROOM_FRIEND_GIFT_SUFFIXES: [&str; 2] = ["&GiftOn=F", "&GiftOn=T"];
+
+/// Heap request made for the control before `FUN_0057f5f0` is called
+/// (VA `0x4958a1`, file `0x958a1`).
+const ROOM_FRIEND_OBJECT_BYTES: u32 = 0x1028;
+
+/// Horizontal expansion of the staged user-list rect: left minus this,
+/// right plus this (VA `0x4957a0`/`0x4957b5`, files `0x957a0`/`0x957b5`;
+/// REA `ev_758b093e1a5b9c7d29c41f388efc4623326395e928ab9ea6020f5b1ea729c16d`).
+const ROOM_FRIEND_RECT_HORIZONTAL_MARGIN: i32 = 7;
+
+/// Each URL/text buffer zeroed by the base constructor at dword
+/// offsets `7` and `0x207` (VA `0x57dd20`, file `0x17dd20`; REA
+/// `ev_3c7000ddeb8562d0a8192225cd896ffcf51131687ea586866d0a227060eede37`).
+const ROOM_FRIEND_URL_BUFFER_BYTES: u32 = 0x800;
+
+/// Parameters the exe's Room-enter builder hands to the friend control.
+/// Construction shape: `FUN_0057f5f0` VA `0x57f5f0` / file `0x17f5f0`,
+/// evidence `ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`
+/// (prior `b8a0.bed9.8a19.eb11.ff6a.69c3.df8e.c533.3861.6cee.1cc2.6a1c.2b73.f8b1.4d1c.5704`).
+/// The second string argument is null at VA `0x495924`, so this client
+/// models no page callback pointers; script injection is page-side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomFriendConstruction {
+    control_code: u32,
+    url_prefix: &'static str,
+    gift_suffixes: [&'static str; 2],
+    object_bytes: u32,
+    rect_horizontal_margin: i32,
+    url_buffer_bytes: u32,
+}
+
+impl RoomFriendConstruction {
+    /// Resolved control code.
+    #[must_use]
+    pub const fn control_code(&self) -> u32 {
+        self.control_code
+    }
+
+    /// Prefix of the page URL.
+    #[must_use]
+    pub const fn url_prefix(&self) -> &'static str {
+        self.url_prefix
+    }
+
+    /// Gift-off then gift-on URL suffixes.
+    #[must_use]
+    pub const fn gift_suffixes(&self) -> [&'static str; 2] {
+        self.gift_suffixes
+    }
+
+    /// Allocation size of the control object.
+    #[must_use]
+    pub const fn object_bytes(&self) -> u32 {
+        self.object_bytes
+    }
+
+    /// Pixels added to each horizontal edge of the staged rect.
+    #[must_use]
+    pub const fn rect_horizontal_margin(&self) -> i32 {
+        self.rect_horizontal_margin
+    }
+
+    /// Size of one zeroed URL/text buffer.
+    #[must_use]
+    pub const fn url_buffer_bytes(&self) -> u32 {
+        self.url_buffer_bytes
+    }
+}
+
+/// Native stand-in for the exe's Room friend-list host. The pinned
+/// constructor words and the builder's construction shape are
+/// represented: roster rows and gift-on state stay in `ChatState`, and
+/// the browser page is not rendered. `ChatState` stores the whole host
+/// as `Option`, so this type always holds a mounted word set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NativeRoomFriendHost {
     vftable: &'static str,
     trailing_flags: [u32; 3],
+    construction: RoomFriendConstruction,
 }
 
 impl NativeRoomFriendHost {
@@ -130,6 +215,14 @@ impl NativeRoomFriendHost {
         Self {
             vftable: ROOM_FRIEND_VFTABLE,
             trailing_flags: ROOM_FRIEND_TRAILING_FLAGS,
+            construction: RoomFriendConstruction {
+                control_code: ROOM_FRIEND_CONTROL_CODE,
+                url_prefix: ROOM_FRIEND_URL_PREFIX,
+                gift_suffixes: ROOM_FRIEND_GIFT_SUFFIXES,
+                object_bytes: ROOM_FRIEND_OBJECT_BYTES,
+                rect_horizontal_margin: ROOM_FRIEND_RECT_HORIZONTAL_MARGIN,
+                url_buffer_bytes: ROOM_FRIEND_URL_BUFFER_BYTES,
+            },
         }
     }
 
@@ -143,6 +236,12 @@ impl NativeRoomFriendHost {
     #[must_use]
     pub const fn trailing_flags(&self) -> [u32; 3] {
         self.trailing_flags
+    }
+
+    /// Construction shape the Room-enter builder passed to this control.
+    #[must_use]
+    pub const fn construction(&self) -> &RoomFriendConstruction {
+        &self.construction
     }
 
     /// Explicit evidence boundary for the page this client does not host.
@@ -2108,5 +2207,27 @@ mod tests {
             host.page_boundary_open(),
             "OPEN: no gamefine_main.asp render or wire capture (#405)"
         );
+    }
+
+    #[test]
+    fn room_friend_construction_matches_the_exe_builder_shape() {
+        // tier 0 seam: `FUN_0057f5f0` VA `0x57f5f0` / file `0x17f5f0`,
+        // REA ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059
+        // and ev_758b093e1a5b9c7d29c41f388efc4623326395e928ab9ea6020f5b1ea729c16d.
+        // No production path opens the user-list sheet, so the seam is the
+        // whole behavior we claim; the middle URL literal at VA `0x7689c3`
+        // has no file mapping and stays OPEN (#405). Expected values are
+        // literals independent of the production constants.
+        let host = NativeRoomFriendHost::mount();
+        let construction = host.construction();
+        assert_eq!(construction.control_code(), 0x1350_0047);
+        assert_eq!(
+            construction.url_prefix(),
+            "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID="
+        );
+        assert_eq!(construction.gift_suffixes(), ["&GiftOn=F", "&GiftOn=T"]);
+        assert_eq!(construction.object_bytes(), 0x1028);
+        assert_eq!(construction.rect_horizontal_margin(), 7);
+        assert_eq!(construction.url_buffer_bytes(), 0x800);
     }
 }

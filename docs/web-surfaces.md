@@ -151,6 +151,51 @@ plus staged sprites and wire records; no `FUN_0057dac0` call site exists on
 that path. The music shop is mixed: native rows plus a separate
 `gamemusic.asp` browser panel.
 
+### Construction arm: `FUN_0057f5f0` and its one caller
+
+New read: REA 6.10.1 / Ghidra 12.2 on the pinned 7.55 oracle, batch
+`ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`
+(constructor, caller and host creator), assembly
+`ev_758b093e1a5b9c7d29c41f388efc4623326395e928ab9ea6020f5b1ea729c16d`,
+support batch
+`ev_3c7000ddeb8562d0a8192225cd896ffcf51131687ea586866d0a227060eede37`;
+prior constructor pin `b8a0.bed9.8a19.eb11.ff6a.69c3.df8e.c533.3861.6cee.1cc2.6a1c.2b73.f8b1.4d1c.5704`.
+
+- `FUN_00495710` (VA `0x495710`, file `0x95710`) resolves control
+  `0x13500047`, expands the fetched rect horizontally by seven pixels on
+  each side (assembly `0x4957a0` subtracts from the left edge, `0x4957b5`
+  adds to the right edge), then appends the URL prefix at VA `0x648398`
+  (file `0x248398`) and one of the two gift suffixes at VA `0x64837c` /
+  `0x648388` (files `0x24837c` / `0x248388`). The gift choice comes from the
+  span between words at `0x76fc8c` and `0x76fc90`, divided by the `0x24`
+  record stride; zero chooses `F`, nonzero chooses `T`. Between prefix and
+  suffix it appends the string at VA `0x7689c3`, which has **no authoritative file
+  mapping** in the loaded image: its content is OPEN, next step is the
+  hosts-redirect capture below (#405). No value is guessed for it.
+- The caller allocates `0x1028` bytes at VA `0x4958a1`, calls the friend
+  constructor at VA `0x4958c7`, and passes the resulting object as the last
+  argument of `FUN_0057dac0` at VA `0x495934`. The other two host arguments
+  are the URL string and a null second string at VA `0x495924`; there are
+  no static callback pointers in this arm. Any page-side script injection
+  is remote, not a constructor parameter.
+- `FUN_0057f5f0` (VA `0x57f5f0`, file `0x17f5f0`) calls the base constructor,
+  installs the `CWebFriendCtrl` vftable, and writes dword slots `0x407`,
+  `0x408`, `0x409` as `1, 0, 0`. The base constructor at VA `0x57dd20`
+  (file `0x17dd20`) installs `CWebCtrlBase`, stores screen metrics plus two
+  in dwords `2` and `3`, clears dwords `1`, `4` and `5`, and zeroes two 2 KiB
+  buffers starting at dwords `7` and `0x207`. The host creator copies the
+  URL into a 2 KiB buffer and clears the second 2 KiB buffer for a null
+  argument, then creates `WebCtrl32` with style `0x80000000` on the expanded
+  rect and the control object as `lpParam`.
+- What this arm does **not** read: it does not read a friend row, a gift
+  record body, or a page body. It reads only the control code, rect,
+  gift-count words, URL literals and the object words above.
+
+Port: `RoomFriendConstruction` and `NativeRoomFriendHost::mount` in
+`crates/o2jam-shell/src/screens/messenger.rs`; tier-0 guard
+`room_friend_construction_matches_the_exe_builder_shape`. The sheet's live
+URL and page behavior stay OPEN (#405).
+
 ## Named next evidence steps
 
 1. **#405 direct verdict drive (first choice).** Boot the exe in the private
