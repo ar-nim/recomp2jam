@@ -150,6 +150,25 @@ art-less `IDC_IMAGE_SSHOP_SHOPMASTER` (`0x14600053`). `stage_shop_master_mascot`
 attaches `Shop_Master_main.ojs` to the parsed rect and the sprite's own
 archive anchor `(654,446)` places it. No new geometry literal is used.
 
+## Guards and red proofs
+
+- `test_itemshop_entry_pair_uses_the_native_named_shot` (script test) fails
+  when the `PAIRS` row is dropped or points at another shot. A mutant
+  checker with that row removed fails the named test.
+- `shots::tests::itemshop_entry_pair_names_the_native_walk_shot` names the
+  live chain `main.rs::Command::Shots` → `shots::write_shots` →
+  `shots::capture_all` → `side_native_shot_name(SideScreen::Shop)` → `shoot`.
+  With `SideScreen::Shop => "shop-native"` mutated to `"shop-mutant"`,
+  both this guard and `shots::tests::has_native_companion` failed under
+  `scripts/mutate.sh` (exit 101, tree restored and rebuilt clean).
+- Tab strip's `entry_frame_selects_one_special_submenu_pair_and_the_dark_card_face`
+  was mutated the same way by dropping the selected-submenu increment; it
+  failed with `left: Some(0), right: Some(1)` (exit 101).
+
+No new production function was introduced: every fix named above was
+already on this base from the earlier #877/#886 close-out lanes. This lane
+reads and pins them, and closes the missing gate row.
+
 ## Still OPEN
 
 - The four parent-to-figure blit offsets are pinned by frame alignment,
