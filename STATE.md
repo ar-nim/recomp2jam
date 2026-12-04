@@ -6,8 +6,8 @@ is append-only history.
 
 ## Where the loop is
 
-Every axis is at zero except: Room scene 0.9831 (bar 0.99), 273 paint rows
-classified by reason, 28 rig rescopes. Main is green, gate `PASS: 7 state(s)`,
+Every axis is at zero except: 273 paint rows classified by reason, 18 rig
+rescopes. All 8 paired scenes pass the 0.99 bar. Main is green, gate `PASS: 7 state(s)`,
 reachability orphans 0.
 
 ## In flight
@@ -17,10 +17,8 @@ reachability orphans 0.
 
 ## Closed this tick
 
-- #1169 heartbeat ledger (STATE.md + schedule reads it first), #1202 shot
-  scenarios, #1204 transport seam (its "injected clock" premise was stale: the
-  guard already injects; the 48-thread failures are a starved server thread,
-  held by the 16-thread pin).
+- #1169, #1202, #1204, #1206, #1205, #1207, #1203, #1198.
+- All 8 paired scenes at the bar (Room 0.9937 landed).
 
 ## Rule that cost the most to learn
 
