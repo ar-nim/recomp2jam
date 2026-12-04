@@ -27,7 +27,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 | # | surface | remaining | next action |
 |---:|---|---:|---|
 | 1 | Paint ids by reason | 273 OPEN, **P is 0** | N 0, **P 0** (102 had live painters and are now R naming their guards; 4 winner/challenger/arrow/gameover ids are X with creator+destructor proof). R 177, X 29, Z 40, B 27. Every remaining row is runtime ink with a painter, dead with proof, spriteless by design, or block-self. No unclassified id remains | `docs/parity/paint-inventory.md` |
-| 2 | Rig-dependent stories | 18 | thirty rescoped rows done (`rig-first-ten-statics.md`, `rig-second-ten-statics.md`, `rig-third-ten-statics.md`): ported or already-pinned with the guard named. Next: the last 18 in the same file | `docs/parity/rig-rescope.md` |
+| 2 | Rig-dependent stories | **0** | all 48 rescoped rows have a decompiled read, a port or an already-pinned guard, and one mutation proved per row: rows 1–30 in `rig-first-ten-statics.md`/`rig-second-ten-statics.md`/`rig-third-ten-statics.md`, rows 31–48 in `rig-final-statics.md`. Rows whose exe arm is still unproven stay explicitly OPEN there with their next evidence step | `docs/parity/rig-rescope.md` |
 | 3 | `STATE_CHANNEL` | **0** | closed: spriteless by design (header `0x27 0X01`, bare `BOUND`, the only full state block so); reason Z with the opi citation | `docs/channel-fill.md` |
 | 4 | **Scene parity** | **0** | closed: all **8** paired scenes pass the 0.99 bar — planet 0.9976, channel 0.9913, musicshop 0.9906, myroom 0.9911, music-select 0.9905, waiting-master 0.9905, itemshop-cart 0.9921, room 0.9937 | `docs/parity/scene-pairs.md` |
 
