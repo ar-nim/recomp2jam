@@ -7,7 +7,8 @@ is append-only history.
 ## Where the loop is
 
 Every axis is at zero except: 273 paint rows classified by reason, 18 rig
-rescopes. All 8 paired scenes pass the 0.99 bar. Main is green, gate
+rescopes, and 3 RigKit stories waiting on the owner's answer to #242 (backlog
+row 5). All 8 paired scenes pass the 0.99 bar. Main is green, gate
 `PASS: 8 state(s)`, reachability orphans 0.
 
 ## In flight
