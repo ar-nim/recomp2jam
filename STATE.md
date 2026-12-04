@@ -12,7 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- Out: `rounds-4048` (#601), `musicshop-master` (#401), `myroom-faces` (#423), `myroom-slot-filter` (#530).
+- Out: `musicshop-master` (#401), `myroom-faces` (#423), `myroom-slot-filter` (#530).
+- `rounds-4048` landed (#601 commented: 11 rounds ported; Playing-entry wait gate is the close blocker).
 - Landed: waves 24-25 (#877/#396 closed; #611/#884/#886/#888 commented); play-local fixed.
 
 ## Rules the loop runs on
