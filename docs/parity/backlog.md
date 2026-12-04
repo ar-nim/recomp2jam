@@ -37,6 +37,21 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-08 (#294 first three unchecked stories, static-first): the Result
+  rank-digit source is settled from `FUN_004c49a0` (VA `0x4c49a0`, file
+  `0xc49a0`, `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`)
+  and the rank-ordered fill `FUN_004c3120` (VA `0x4c3120`, file `0xc3120`,
+  `ev_50db704f71946264f2f81b402bbc9aa84203a3ed8aa33d4f7203cc29c9aa248e`).
+  Eight 32-byte team buckets at `+0x10d34` sum record `+0x2158` + `+0x2160`;
+  every other bucket with a total not greater removes one from the starting
+  rank (ties share a place). Port: `result_member_ranks` in
+  `result_records.rs`, wired from `ScreenGame::result_rank_rows`; three
+  tier-0 guards plus the paint-at-x=91 guard, with two scripted-gateway
+  Tier-2 guards re-pinned to the computed digits. Full read and story
+  disposition in `docs/parity/result-rank-statics.md`. OPEN: the `+0x2130`
+  member gate and rank-ordered row sequence (no staged 4043 `playing_state`),
+  the joined-team↔4043-copy identity, and the two-client frame / replay cover
+  capture named by stories 12/13/21. No ticket closed here.
 - 2026-12-05 (#497 channel popup detection): static-first read of the notice
   gate — `FUN_0048e280` (VA `0x48e280`, file `0x8e280`) opens a modal through
   `FUN_00478c90` when `FUN_004f7a10` (VA `0x4f7a10`, file `0xf7a10`) reads `1`

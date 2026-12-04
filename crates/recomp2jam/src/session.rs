@@ -12346,8 +12346,11 @@ pub(super) mod session_tests {
         assert_eq!(rows[0].score, Some(777));
         assert_eq!(rows[1].judgements, Some([50, 0, 0, 0]));
         assert_eq!(rows[1].score, Some(50_000));
-        assert_eq!(rows[0].rank, None);
-        assert_eq!(rows[1].rank, None);
+        // The rank digit comes from the exe's team pass on the
+        // admitted 4018 scores (`FUN_004c49a0`, file `0xc49a0`),
+        // not from the 4017 submitter slot (member 3 here).
+        assert_eq!(rows[0].rank, Some(2));
+        assert_eq!(rows[1].rank, Some(1));
     }
 
     #[test]
@@ -12580,8 +12583,12 @@ pub(super) mod session_tests {
         assert_eq!(session.last_rank_places(), Some(places));
         let rows = session.game.result_rank_rows();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].rank, None, "no rank digit from a 4040 place");
-        assert_eq!(rows[1].rank, None, "no rank digit from a 4040 place");
+        // The 4040 places name seat 0 first; the exe rank byte at
+        // `+0x10d2c` is computed from the team's `+0x2160` + `+0x2158`
+        // totals instead, so the higher-scoring peer keeps rank 1.
+        // EV `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`.
+        assert_eq!(rows[0].rank, Some(2), "no rank digit from a 4040 place");
+        assert_eq!(rows[1].rank, Some(1), "no rank digit from a 4040 place");
         assert_eq!(rows[0].score, Some(777));
         assert_eq!(rows[1].score, Some(50_000));
     }
