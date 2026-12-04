@@ -54,6 +54,29 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   gift-byte source remain unpinned, so the sheet open is a named seam hand-off,
   not a player-triggered path; no `gamefine_main.asp` frame or wire capture is
   claimed (#405). Ticket not closed here.
+- 2026-12-04 (#773 Waiting 4039): static-first read pins the wire handler
+  `FUN_00559a10` (VA `0x559a10`, file `0x159a10`) as a two-byte read that
+  posts `(0x12, 0xfc7, percentage, member)` with no seat or wire write.
+  Both Waiting dispatchers (`FUN_004b0a50` normal, `FUN_004ab330` live)
+  lack a `0xfc7` case and fall back to `FUN_004b6620` (VA `0x4b6620`,
+  file `0xb6620`), whose arm writes the percentage at control `+0xa4` for
+  control `0x16015022 + member`. The 4037 handler writes seat `+0x217c`
+  through `FUN_00541460` and never touches `+0xa4`. Full read with
+  evidence ids in `docs/parity/waiting-4039-statics.md`, plus rows in
+  `docs/parity/coverage/waiting.md` and the `4039` row of
+  `docs/pins/opcode-census.md`. Guards
+  `download_progress_changed_reads_percentage_then_member` and
+  `ready_state_clears_the_seats_download_progress_and_opens_start` both
+  ran red under `scripts/mutate.sh` (exit 101; codec order
+  `left: [5, 42] / right: [42, 5]`, Ready clear
+  `left: Some(42) / right: None`) and were restored clean. No production
+  change was needed: the codec and the mirror clear already implement the
+  pinned behavior. OPEN: the paint consumer of control `+0xa4` (next step:
+  read the resolved control class's draw method or watch that word in
+  stopped state across one 4039 frame), and the exe's 4037 clear (the
+  mirror clear is a client rule from the matched-wire capture, not an
+  exe-static port). #773 itself stays OPEN for senior disposition and the
+  separate #559 A/B.
 - 2026-12-06 (#423 MyRoom master/guest): static negative like #396. The
   master byte `DAT_0077cd30` has no xref in VA `0x4a3730..0x4a998c`
   (MyRoom entry through `FUN_004a9890`'s body end); its first later site
