@@ -31,6 +31,8 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 | 3 | `STATE_CHANNEL` | **0** | closed: spriteless by design (header `0x27 0X01`, bare `BOUND`, the only full state block so); reason Z with the opi citation | `docs/channel-fill.md` |
 | 4 | **Scene parity** | **0** | closed: all **8** paired scenes pass the 0.99 bar — planet 0.9976, channel 0.9913, musicshop 0.9906, myroom 0.9911, music-select 0.9905, waiting-master 0.9905, itemshop-cart 0.9921, room 0.9937 | `docs/parity/scene-pairs.md` |
 
+| 5 | Rig stories blocked on #242 (owner) | 3 | #1152 and #1153 are RigKit pair-qualification stories gated on #242 (a live-seat pair qualification). The backlog rule says a row that cannot progress without the owner gets its exact question here: **does a second qualified live-seat pair exist, or should these stories be re-scoped to static-first with the rig run as a regression net?** Until answered they stay open with this note, not silently | #1152 #1153 #242 |
+
 ## Log
 
 - 2026-12-04: Room joined PAIRS at 0.9937. The state dispatcher at file
