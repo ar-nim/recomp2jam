@@ -118,18 +118,23 @@ with effects `[1, 9]` vs `[1, 9, 32]` (exit 101); no SKIP line.
 
 **OPEN (team-arrow host):** which native `select_team` arm corresponds to
 the exe's blocked `0x77CD30 == 0 && 0x77CD32 != 0` branch was not settled.
-Next step: one stopped-state read of those two bytes beside a paired
-team-arrow click capture, then wire slot `0x21` at the matching arm.
-No team cue is claimed here.
+Our gate is absence of a joined room, not those two bytes, so slot `0x21`
+is not wired. Next step: one stopped-state read of those two bytes beside
+a paired team-arrow click capture, then wire slot `0x21` at the matching
+arm. No team cue is claimed here.
 
-**OPEN (entry-stop edge):** the pin settles the calls the activation
-handler makes; an indirect state re-install after the `+0xC` write was
-not resolved for every scene. Next evidence step: one stopped-state
-watch on `soundmgr + 0x340C0` fields `+0x80/+0x84` across a
-focus-out/focus-in pair. The shell keeps the voice stopped (the existing
-`live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook`), which
-matches the pinned calls; an early draft of this lane re-cued on
-activation and was reverted after the `0x5A4B30` read.
+**OPEN-10 (entry-stop edge) closed 2026-12-02 as a static negative:** the
+unresolved call in dialog stager `FUN_00432510` (VA `0x432510`, file
+`0x32510`) is a control vtable method, and a full initialized-byte sweep
+finds no stored pointer to `0x551820`/`0x551850`/`0x551870`, so no
+indirect path re-cues the selector on dialog open. The shell keeps the
+voice stopped after focus loss (existing
+`live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook`) and keeps
+record 9 running across the emblem/dialog edge; both guards carry the
+pinned calls. Full read, sweep evidence ids and mutation quote in
+`docs/audio-open-items-statics.md`. Only a capture contradiction would
+re-open the stopped-state watch on `soundmgr + 0x340C0` fields
+`+0x80/+0x84`.
 
 ## Native-side audit (state by state)
 
@@ -150,13 +155,13 @@ activation and was reverted after the `0x5A4B30` read.
 | State | Pinned by guards | Remaining |
 |---|---|---|
 | Avi | `avi_launch_cue_selects_the_logo_record_once` (once flag) | none for entry music |
-| Planet / Channel | `planet_cue_loops_the_main_room_record`, `channel_cue_reuses_the_planet_dialog_track`, `scene_bgm_cues_follow_the_pinned_table`, `planet_emblem_entry_cues_ui_effect_slot_one_and_no_bgm_push` | dialog-open re-cue OPEN-10 (stopped-state watch) |
+| Planet / Channel | `planet_cue_loops_the_main_room_record`, `channel_cue_reuses_the_planet_dialog_track`, `scene_bgm_cues_follow_the_pinned_table`, `planet_emblem_entry_cues_ui_effect_slot_one_and_no_bgm_push`, `emblem_round_trip_keeps_the_shared_board_track_running` | dialog-open re-cue **resolved negative** (OPEN-10); emblem guard mutation-proved red |
 | Room | `room_shop_myroom_waiting_cues_loop_their_records`, `scene_bgm_selection_follows_every_screen_entry` | create/password cue set OPEN-2 |
 | Waiting | `room_shop_myroom_waiting_cues_loop_their_records`, `tier0_waiting_start_press_cues_slot_0x20_before_the_gate`, `tier0_waiting_start_with_a_download_standing_cues_no_effect` | slot `0x21` team-arrow host OPEN (above); slot `0x18` list-pick not wired |
 | Shop / MusicShop / MyRoom | `side_screens_cue_their_pinned_records`, `side_bgm_cues_follow_the_pinned_table`, `music_shop_cue_loops_record_ten` | buy/sell/NPC voice host clusters still only statically pinned |
 | Payment / Payment2 | `side_bgm_cues_follow_the_pinned_table` | Payment2 has no live mount; its web-billing cue set stays OPEN-2 |
-| Tutorial | `firststep_tutorial_entry_cues_the_pinned_tutorial_ojm_record`, `tutorial_ojm_advances_at_the_pinned_page_deadline` | which exe record sounds OPEN-3 |
-| Loading / Playing / Lanking | `unpinned_screens_stay_silent`, `live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Playing's per-song bank and in-song gain OPEN-6 |
+| Tutorial | `firststep_tutorial_entry_cues_the_pinned_tutorial_ojm_record`, `tutorial_ojm_advances_at_the_pinned_page_deadline` | which exe record sounds OPEN-3 (static shape now pinned: runtime player index, no mode-3 literal) |
+| Loading / Playing / Lanking | `unpinned_screens_stay_silent`, `live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Playing's bank writer at `state+0x34220` and `+0xb54` still OPEN-6; id arithmetic and gain terms now statically pinned |
 | Result | `result_cue_plays_bg_result_from_the_winter_worker_bank`, `live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot`, `live_next_scene_cue_replaces_the_recorded_result_track_from_boot` | no Result-specific `0xd` host (OPEN-7 resolved as misattribution) |
-| Focus loss | `focus_loss_from_the_window_hook_silences_the_scene_bgm`, `live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook` | indirect post-activation re-install stays OPEN (above) |
-| Preview caller (not a state) | `unpinned_screens_stay_silent` | id `0` PCM OPEN-9 |
+| Focus loss | `focus_loss_from_the_window_hook_silences_the_scene_bgm`, `live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook` | no indirect post-activation re-cue (OPEN-10 static negative) |
+| Preview caller (not a state) | `unpinned_screens_stay_silent`, `sound_tab_entry_stops_the_lobby_track_before_the_sound_knobs` | id `0` resolves to no mode-3 record; OPEN-9 ported on Sound-tab entry; optional one-shot stop arm still OPEN |

@@ -66,6 +66,9 @@ Cross-scene notes (one sheet, not a state):
   — fresh reads of the `0x3e9b0` dispatcher, `0x4e4d0` sorter and
   `0x4ac50` CHECKALL arm. CHECKALL gained the exe's `+0x218` download
   gate and a red-proved guard; the RANDOM ALL latch model stays OPEN.
+- [Audio OPEN items](docs/audio-open-items-statics.md) — static pass over
+  dialog-open re-cue (negative), Sound-tab preview id `0` (ported guard),
+  Tutorial record and Playing bank shape (OPEN with named next steps).
 
 ## How to add a row
 
