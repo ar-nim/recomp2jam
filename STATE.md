@@ -13,8 +13,10 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 
 ## In flight
 
-- `web-gameuser`: the `gameUser_list.asp` full URL and the music-shop
-  `mids`/`nid`/`hid`/`wid` request parameters (#1151), static-first.
+Nothing out. `web-gameuser` landed: the music-shop URL and form keys are pinned
+(tier 0); the live caller that lifts them to tier 3 is the next step. The
+`gameUser_list.asp` full URL and the 15-URL page-content recovery stay OPEN
+with named steps (backlog row 6).
 
 ## Rules the loop runs on
 
