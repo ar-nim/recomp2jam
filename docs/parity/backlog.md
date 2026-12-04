@@ -52,6 +52,7 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   gift mount frames, and the `CDPayment` vtable `+0x5c` sink; next
   step is one qualified pack each with host hash, input log and wire
   tap. Neither ticket is closed here.
+- 2026-12-04 (#396 master/guest Item Shop): static negative. `FUN_004ae350` (VA `0x4ae350`, file `0xae350`) tests the master byte `DAT_0077cd30` only for Waiting START/READY; shop open `FUN_004984d0` (VA `0x4984d0`, file `0x984d0`) reads the separate gender byte `DAT_0077cd28`, and none of the 50 xrefs to the master byte falls in the shop writer range `0x4984d0..0x4a2f60` (`ev_aa74bced…`, `ev_0c747ec3…`, `ev_67d6011b…`). No master-only board/price/cart/wallet delta exists, so #178 story 31 reduces to the gated `itemshop-entry` pair at 0.9920. New guard `shots::tests::itemshop_walk_keeps_one_board_for_master_and_guest_roles` compares both seats' native shop frames and went red (exit 101) when `visit_side` gained a guest refusal. Full read in `docs/parity/itemshop-master-role.md`. Quick gate and `accept-lane.sh --base main` green; the hidden arm still has three pre-existing no-data shot failures reproduced on base `b3efe4ca`.
 - 2026-12-04 (#877 itemshop entry): the 0.671 legacy pair diverged in four
   cells: goods grid 0.4247, price bands 0.5416, cart icon strip 0.8834 and
   tab highlight row 0.8844 (structural, gate measure), plus the shop-master
