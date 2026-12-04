@@ -4961,7 +4961,9 @@ mod tests {
         // same-scenario native companion; docs/parity/scene-pairs.md
         // names the seven states and their gate metric. `capture_all`
         // is the production walk `write_shots` writes, so this guard
-        // fails when a companion is dropped from that walk.
+        // fails when a companion is dropped from that walk. The Item
+        // Shop entry uses the same dedicated native shot as the now
+        // gated `itemshop-entry` PAIRS row.
         let shots = shared_shots().expect("scripted walk");
         for name in [
             "planet-native",
@@ -4970,6 +4972,7 @@ mod tests {
             "myroom-native",
             "musicselect-native",
             "waiting-master-native",
+            "shop-native",
             "shop-cart-native",
         ] {
             assert!(
