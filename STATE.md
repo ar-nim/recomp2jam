@@ -15,6 +15,13 @@ reachability orphans 0.
 - `scene-room-final`: Room 0.9831 -> 0.99 (last three regions).
 - `rig-ports3`: rescopes 21-30.
 
+## Closed this tick
+
+- #1169 heartbeat ledger (STATE.md + schedule reads it first), #1202 shot
+  scenarios, #1204 transport seam (its "injected clock" premise was stale: the
+  guard already injects; the 48-thread failures are a starved server thread,
+  held by the 16-thread pin).
+
 ## Rule that cost the most to learn
 
 A guard must fail on the thing it names, and a port needs a caller that is not
