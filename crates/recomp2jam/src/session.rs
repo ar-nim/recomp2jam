@@ -5473,6 +5473,17 @@ impl GameLoop for OnlineSession {
             self.confirm_waiting();
             return;
         }
+        if key == MenuKey::Back && self.game.screen() == Screen::Loading && self.joined_waiting {
+            // The Loading tick's exit edge (`FUN_004ea8b0`, file
+            // `0xea8b0`) posts command `0x67`; its handler clears the
+            // note slots and sends 3005 with the state's u16 exit word
+            // (`FUN_004de400`, file `0xde400`). No 2021/2022 is read on
+            // this arm. Keep the shell's local transition but send the
+            // pinned leave first; a failed send leaves both untouched.
+            if !self.send_waiting_leave() {
+                return;
+            }
+        }
         if key == MenuKey::Back && self.game.screen() == Screen::Waiting && self.joined_waiting {
             // The shell owns the local Room transition; the wire leave
             // is ours, so the remaining members receive 3007 and can
@@ -11070,6 +11081,39 @@ pub(super) mod session_tests {
         session.menu_key(MenuKey::Confirm, true);
         server.join().unwrap();
         assert_eq!(session.game.screen(), Screen::Playing);
+    }
+
+    /// `Shell::menu_key` -> `OnlineSession::menu_key` -> the Loading
+    /// exit arm -> `send_waiting_leave` -> `ExitWaiting` 3005. The exe
+    /// reads presence of the display edge and sends 3005, not a
+    /// readiness-derived 2021/2022 (`FUN_004ea8b0`/`FUN_004de400`,
+    /// files `0xea8b0`/`0xde400`).
+    #[test]
+    fn loading_back_uses_the_pinned_edge_not_an_invented_exit() {
+        use o2jam_net::Request;
+
+        // FUN_004ea8b0 / FUN_004de400 pin command 0x67, display flag
+        // bit 2, excluded modes 0 and 8, and wire 0xbbd (3005). The
+        // live arm below must carry that id and the two-byte zero body;
+        // no 2021/2022 is sent from this edge.
+        assert_eq!(Request::ExitWaiting.id(), 3005);
+
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, 4010);
+            stream.write_all(&encode_frame(4011, &[])).unwrap();
+            let leave = read_frame(&mut stream);
+            assert_eq!(leave.id, 3005);
+            assert_eq!(leave.payload, [0, 0]);
+            assert_ne!(leave.id, Request::ChannelLogout.id());
+            assert_quiet(&mut stream);
+        });
+        session.menu_key(MenuKey::Confirm, true);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        assert_eq!(session.game.screen(), Screen::Loading);
+        session.menu_key(MenuKey::Back, true);
+        server.join().unwrap();
     }
 
     /// #581/#598 live caller chain: `Shell::paint_backbuffer` ->
