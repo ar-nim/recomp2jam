@@ -48,8 +48,9 @@ decompile `ev_c26c3ddfaf671c4ec826283992b54dec173a93c3445552c00863be2acf9951a3`)
    VA `0x4f3e32` and `FUN_0042f400(2, 0x3c, 0, 0)` at VA `0x4f3e42`. The first
    helper writes `+0x168 = 1` and `+0x164 = 0`; the second writes `+0x150 = 2`,
    `+0x15c = 1`, `+0x140 = 0x3c` and advances `+0x164` with a clamp to `+0x148`
-   (`ev_8b3c…`). Neither helper sends a packet. "What state it returns to"
-   is therefore the host sink's own transition, which this read does not own.
+   (`ev_8b3c…`). No host-sink or packet-writer call appears in either helper;
+   their deeper callees stay unpinned. "What state it returns to" is
+   therefore the host sink's own transition, which this read does not own.
 
 The separate `IDC_BACK_SPAYMENT` control `0x1d100001` is **not** a press arm:
 its only occurrence is the presence test at VA `0x4f4347` inside entry helper
@@ -60,8 +61,9 @@ closes the stored web handle at VA `0x4f43cb`. If it is present and a web
 handle is mounted, the mode global chooses `FUN_0042f870(1, 0)` for modes `0`
 and `2` (VA `0x4f4391`) or `FUN_0042f870(2, 0)` for mode `1` (VA `0x4f439f`).
 `FUN_0042f870` (VA `0x42f870`, file `0x2f870`) writes `+0x164`, clamps it to
-`+0x148`, and calls `0x42fe40` / `0x41e0f0` with the value minus one; it does
-not send a wire frame (`ev_038e43b662c18887e375371753f96103c6ebe1c179ee2c5e92f408941f3d8bb7`).
+`+0x148`, and calls `0x42fe40` / `0x41e0f0` with the value minus one. No send
+call appears in this function; deeper callees stay unpinned
+(`ev_038e43b662c18887e375371753f96103c6ebe1c179ee2c5e92f408941f3d8bb7`).
 The old "BACK needs the state word" wording in `docs/parity/rig-final-statics.md`
 row 43 is now settled: the cue is `1` for modes `0`/`2`, `2` for mode `1`,
 and no cue when no web handle is mounted.
