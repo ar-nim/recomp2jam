@@ -34621,6 +34621,11 @@ mod game_tests {
         assert_eq!(game.music_shop_notice(), None);
     }
 
+    // Static pin (#528): `FUN_004c7f70` case `0x1a20007c` (VA
+    // `0x4c8ace`, file `0xc8ace`) posts literals at VAs `0x64a654` and
+    // `0x64a628` on empty/unchanged text and zero hits. Evidence:
+    // `ev_730735812d14d3c1a63a0ac27f9d35ba91ebcc6f3782fa943f346a9a3ce5c8ce`,
+    // `ev_b2d22868a365a4ec6d86edcc53fb1bc47064abc8514738c4e77d522299903b35`.
     #[test]
     fn music_shop_search_reports_empty_text_repeated_queries_and_no_hits() {
         // Static pin (#528): `FUN_004c7f70` case `0x1a20007c` compares

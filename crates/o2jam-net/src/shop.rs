@@ -1615,6 +1615,9 @@ mod tests {
         assert_eq!(request.url, None);
     }
 
+    // Negative pin: `FUN_0045e010` (VA `0x45e010`, file `0x5e010`) has
+    // selector cases 0..4 and no default arm. Evidence:
+    // `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
     #[test]
     fn cash_charge_host_selector_without_a_switch_case_has_no_url_tier0() {
         // tier 0 seam: `FUN_0045e010`'s selector switch has cases 0..4
