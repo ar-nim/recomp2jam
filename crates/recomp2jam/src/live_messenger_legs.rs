@@ -8,20 +8,27 @@
 #[cfg(test)]
 mod live_messenger_leg_tests {
     use crate::live_leg_support::*;
+    use crate::session::OnlineSession;
 
     use o2jam_audio::{AudioBackend, NullBackend, PcmSamples, SceneBgm};
     use o2jam_net::relay::ReportUdpPunchHole;
+    use o2jam_net::rooms::SendWhisper;
     use o2jam_net::WireMessage;
     use o2jam_render::{NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::options::{apply_cursor_mode, MouseCursorMode, OptionsSettings};
+    use o2jam_shell::screens::game::{
+        MessengerControlHit, MessengerControlInputs, MessengerControlSheet,
+    };
     use o2jam_shell::screens::messenger::{
         error_popup_from_code, error_popup_from_supplied, web_sheet_for_ui_event,
         window_close_disposition, ErrorPopup, QuitDisposition, WebSheet, WebSheetHost,
         WindowHandler, BINGO_UI_EVENT, CASH_BILL_UI_EVENT, EXE_SCENE_PLAYING, EXE_SCENE_ROOM,
         PLAYING_QA_UI_EVENT, UHP_SUCCESS_CAPTION,
     };
-    use o2jam_shell::{options::CustomCursorArm, Shell};
-    use o2jam_shell::{screens::messenger::QA_PLAYING_RECT_SHIFT, Screen};
+    use o2jam_shell::screens::messenger_controls::SheetEvent;
+    use o2jam_shell::screens::paint::dialog_origin;
+    use o2jam_shell::{options::CustomCursorArm, GameLoop, Shell};
+    use o2jam_shell::{screens::messenger::QA_PLAYING_RECT_SHIFT, InputSnapshot, Screen};
 
     /// One synthetic scene bank entry, used only by the NullBackend
     /// leg. No installed audio is read.
@@ -417,6 +424,307 @@ mod live_messenger_leg_tests {
         dismiss_splash(&mut session);
         assert_eq!(session.screen(), Screen::Planet);
         assert_eq!(window_close_disposition(), QuitDisposition::ExitLoop);
+        finish(session, gateway.server);
+    }
+
+    /// Boot the real gateway path with live art already staged, so the
+    /// Messenger sheet rects come from the installed `.bnd`, not a test
+    /// literal. Archives absent -> each leg skips cleanly.
+    fn boot_messenger_control_leg() -> (OnlineSession, crate::live_leg_support::LiveLegGateway) {
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        (session, gateway)
+    }
+
+    /// Our UI-event opener is a client-side stand-in: the exe mount is
+    /// unpinned (ADR-0012), so no exe event word is claimed here.
+    fn open_control_sheet(session: &mut OnlineSession, sheet: MessengerControlSheet) {
+        assert_eq!(
+            session
+                .game_mut()
+                .stage_native_web_ui_event(sheet.ui_event(), EXE_SCENE_ROOM),
+            None,
+            "the client-side opener stages no web sheet"
+        );
+    }
+
+    /// Press a control by its staged code through the real snapshot
+    /// path. The rect comes from the sheet's parsed placements.
+    fn click_staged_control(session: &mut OnlineSession, sheet: MessengerControlSheet, code: u32) {
+        let (x, y) = {
+            let placements = session
+                .game_mut()
+                .messenger_sheet_placements(sheet.staged_geometry());
+            let (origin_x, origin_y) = dialog_origin(placements);
+            let placed = placements
+                .iter()
+                .find(|placed| placed.code == code)
+                .unwrap_or_else(|| panic!("no staged rect for {code:#x}"));
+            // Several staged rects overlap; find a point where this
+            // code actually wins the same hit test the router uses.
+            let left = placed.rect.x + origin_x;
+            let top = placed.rect.y + origin_y;
+            let right = left + placed.rect.w as i32;
+            let bottom = top + placed.rect.h as i32;
+            (left..right)
+                .flat_map(|x| (top..bottom).map(move |y| (x, y)))
+                .find(|(x, y)| session.game_mut().messenger_control_code_at(*x, *y) == Some(code))
+                .unwrap_or_else(|| panic!("staged rect for {code:#x} never wins the hit test"))
+        };
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event -> stage_messenger_control_ui_event
+    ///   -> InputSnapshot -> OnlineSession::ingest_snapshot
+    ///   -> ScreenGame::ingest_snapshot -> ScreenGame::click_dispatch
+    ///   -> ScreenGame::press_messenger_control_at
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> main_chrome::action_for.
+    /// seam: the sheet opener is ours (exe mount OPEN, ADR-0012); the
+    /// boot, staged rect, pointer intake and painted frame are live.
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn live_messenger_control_main_chrome_tab_switch_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_main_chrome_tab_switch_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Main);
+        let before = paint_frame(&mut session);
+        click_staged_control(&mut session, MessengerControlSheet::Main, 0x8620_B029);
+        let after = paint_frame(&mut session);
+        assert_eq!(session.game_mut().messenger_control_state().chat_tab(), 2);
+        assert_ne!(before, after, "the chat tab must repaint the boot frame");
+        assert_eq!(session.screen(), Screen::Planet);
+        finish(session, gateway.server);
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event -> InputSnapshot
+    ///   -> OnlineSession::ingest_snapshot -> ScreenGame::click_dispatch
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> friend_rows::action_for.
+    /// seam: the sheet opener is ours (exe mount OPEN, ADR-0012).
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn live_messenger_control_friend_row_select_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_friend_row_select_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Main);
+        session
+            .game_mut()
+            .stage_messenger_control_state(MessengerControlInputs {
+                matching_friend: Some(2),
+                ..MessengerControlInputs::default()
+            });
+        let before = paint_frame(&mut session);
+        click_staged_control(&mut session, MessengerControlSheet::Main, 0x8604_1005);
+        let after = paint_frame(&mut session);
+        assert_eq!(session.game_mut().messenger_control_state().chat_tab(), 2);
+        assert_ne!(before, after, "the friend face must repaint the tab strip");
+        finish(session, gateway.server);
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event -> InputSnapshot
+    ///   -> OnlineSession::ingest_snapshot -> ScreenGame::click_dispatch
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> note_rows::action_for.
+    /// seam: the sheet opener is ours (exe mount OPEN, ADR-0012).
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn live_messenger_control_note_row_event_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_note_row_event_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Main);
+        session
+            .game_mut()
+            .stage_messenger_control_state(MessengerControlInputs {
+                note_tab: true,
+                ..MessengerControlInputs::default()
+            });
+        let before = paint_frame(&mut session);
+        click_staged_control(&mut session, MessengerControlSheet::Main, 0x8604_2014);
+        let after = paint_frame(&mut session);
+        assert_eq!(
+            session
+                .game_mut()
+                .messenger_control_state()
+                .last_event_code(),
+            Some(0x37),
+            "note row 2 posts 0x35 + 2"
+        );
+        assert_ne!(before, after, "the note event must repaint the boot frame");
+        finish(session, gateway.server);
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event -> InputSnapshot
+    ///   -> OnlineSession::ingest_snapshot -> ScreenGame::click_dispatch
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> note_dialog::action_for.
+    /// seam: the sheet opener is ours (exe mount OPEN, ADR-0012).
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn live_messenger_control_note_dialog_close_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_note_dialog_close_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Note);
+        let before = paint_frame(&mut session);
+        click_staged_control(&mut session, MessengerControlSheet::Note, 0x8920_0002);
+        let after = paint_frame(&mut session);
+        assert_eq!(
+            session.game_mut().messenger_control_state().last_event(),
+            Some(SheetEvent::new(100, 0))
+        );
+        assert_ne!(before, after, "the note close must repaint the boot frame");
+        finish(session, gateway.server);
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> whisper::action_for -> ScreenGame::queue_myroom_send
+    ///   -> OnlineSession::flush_myroom_sends -> loopback 2017 frame.
+    /// seam: the whisper sheet has no staged exe rect; its opener and
+    /// form are ours, the boot and wire transport are live.
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn live_messenger_control_whisper_send_on_loopback_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_whisper_send_on_loopback_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Whisper);
+        session
+            .game_mut()
+            .stage_messenger_control_state(MessengerControlInputs {
+                recipient: "네임".to_owned(),
+                content: "안녕".to_owned(),
+                ..MessengerControlInputs::default()
+            });
+        let effect = session
+            .game_mut()
+            .press_messenger_control_code(0x2920_0004, MessengerControlHit::Basic);
+        assert!(effect.is_some(), "OK must answer the staged code");
+        paint_frame(&mut session);
+        let mut sent = None;
+        for _ in 0..20 {
+            sent = observed(&gateway.reports)
+                .into_iter()
+                .find(|(id, _)| *id == 2017);
+            if sent.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        let (_, body) = sent.expect("the whisper OK must post a 2017 frame");
+        let whisper = SendWhisper::decode_body(&body).expect("2017 body decodes");
+        assert_eq!(whisper.recipient, "네임");
+        assert_eq!(whisper.content, "안녕");
+        finish(session, gateway.server);
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> emotion::action_for.
+    /// seam: the emotion sheet has no staged exe rect; its opener is
+    /// ours, the boot and painted frame are live. Archives absent -> skip.
+    #[test]
+    fn live_messenger_control_emotion_page_wrap_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_emotion_page_wrap_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Emotion);
+        let before = paint_frame(&mut session);
+        assert!(session
+            .game_mut()
+            .press_messenger_control_code(0x2B20_0003, MessengerControlHit::Basic)
+            .is_some());
+        let after = paint_frame(&mut session);
+        assert_eq!(
+            session.game_mut().messenger_control_state().emotion_page(),
+            9
+        );
+        assert_ne!(before, after, "the pager must repaint the boot frame");
+        finish(session, gateway.server);
+    }
+
+    /// #1206 Tier 3. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> boot_live_leg_with_prestaged_art -> dismiss_splash
+    ///   -> stage_native_web_ui_event
+    ///   -> ScreenGame::stage_messenger_control_state
+    ///   -> ScreenGame::press_messenger_control_code
+    ///   -> messenger_control_dispatch::dispatch_and_apply
+    ///   -> nickname::action_for.
+    /// seam: the nickname sheet has no staged exe rect; its opener and
+    /// candidate are ours, the boot and painted frame are live.
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn live_messenger_control_nickname_post_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_messenger_control_nickname_post_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_messenger_control_leg();
+        open_control_sheet(&mut session, MessengerControlSheet::Nickname);
+        session
+            .game_mut()
+            .stage_messenger_control_state(MessengerControlInputs {
+                nickname: o2jam_shell::screens::messenger_controls::nickname::NicknameRequest {
+                    candidate: b"abc123".to_vec(),
+                    current: b"OTHER".to_vec(),
+                    max_len: 12,
+                    ..Default::default()
+                },
+                ..MessengerControlInputs::default()
+            });
+        let before = paint_frame(&mut session);
+        assert!(session
+            .game_mut()
+            .press_messenger_control_code(0x2E20_0004, MessengerControlHit::Basic)
+            .is_some());
+        let after = paint_frame(&mut session);
+        assert_eq!(
+            session.game_mut().messenger_control_state().nickname_post(),
+            Some(0x13A8)
+        );
+        assert_ne!(before, after, "the nickname post must repaint the frame");
         finish(session, gateway.server);
     }
 }

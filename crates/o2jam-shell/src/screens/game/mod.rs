@@ -8395,11 +8395,6 @@ impl ScreenGame {
 
     /// One click through every dialog/scene owner.
     fn click_dispatch(&mut self, x: i32, y: i32) {
-        // A mounted control sheet owns every click on its staged
-        // rects; the ported family arms answer before scene dispatch.
-        if self.press_messenger_control_at(x, y) {
-            return;
-        }
         if self.myroom_confirm.is_some() {
             let (ok_hit, cancel_hit) = self.myroom_confirm_button_hits(x, y);
             if ok_hit {
@@ -8651,6 +8646,11 @@ impl ScreenGame {
     /// and press agree even when no motion preceded the press.
     fn apply_pointer_down(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
+        // A mounted control sheet owns the press before the board's
+        // own press-split arm; the staged code chooses the family.
+        if self.press_messenger_control_at(x, y) {
+            return;
+        }
         if self.flow.current() == Screen::Channel {
             self.channel_scene.remember_hover(self.pointer);
         }
