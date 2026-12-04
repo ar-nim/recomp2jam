@@ -13,7 +13,7 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
 - Out: `loading-refusal` (#605), `audio-cues` (#1109), `messenger-spec` (#315), `rig-wayland-env` (#498).
-- Landed: #401/#423/#528/#530/#601 closed; #625/#773/#1125 commented. #601: exe enters Playing on the 4050-paced deadline.
+- Landed: #401/#423/#528/#530/#601/#875 closed; #625/#773/#1125 commented.
 
 ## Rules the loop runs on
 
