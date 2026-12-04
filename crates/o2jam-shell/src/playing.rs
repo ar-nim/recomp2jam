@@ -5639,6 +5639,8 @@ mod live_play_tests {
     #[test]
     // tier 0 seam: the exclusive key-up cursor branch is pure judge
     // routing; the tier 3 boot leg names the live input chain.
+    // 7.55 pin: `FUN_00576540` file `0x1765cd` event-byte test and
+    // `0x1765e4` cursor read, ev_957650308f9b926db34bcd7d92924500f7af59bdcb22031a281d3547def5de85.
     fn keyup_rates_only_the_armed_tail_and_leaves_other_heads_unjudged() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7), (2, 1500, 1500, 9)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
