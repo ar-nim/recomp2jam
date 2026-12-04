@@ -13,7 +13,7 @@ reachability orphans 0.
 ## In flight
 
 - `scene-room-final`: Room 0.9831 -> 0.99 (last three regions).
-- `rig-ports3`: rescopes 21-30.
+- `scene-room-final` alone; `rig-ports3` landed (rescopes 21-30, 18 left).
 
 ## Closed this tick
 
