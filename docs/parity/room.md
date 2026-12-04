@@ -9,10 +9,33 @@
 | Timing | None documented | n/a (ev: none — no timed dispatch documented) | N/A (R+G, v: 9692d41) (no timed behavior — no dispatch exists to guard; next step: none) |
 | Transitions | `Room → Waiting`, `Room → Channel` | Implemented + tested (guards: `menu_walks_full_session_to_results`, `flow_allows_every_documented_edge`) (ev: guards `menu_walks_full_session_to_results`, `flow_allows_every_documented_edge`) | PASS (R, v: 9692d41) |
 
-## Native shot still below the bar (2026-12-04)
+## Native room shot (2026-12-04)
 
-The production `shots` walk now writes `room-native.png` with the pinned
-level-7 account and an empty room list: structural gate metric 0.9667 ->
-0.9808, below 0.99. Inactive tab rest colour (#113), the row-selection
-outline and server text stay OPEN; no `PAIRS` row is claimed. Details in
-`docs/parity/waiting-room-native-scene.md`.
+The production `shots` walk now emits `room-native.png` from
+`capture_all` -> `paired_room_game`, with the pinned frame's empty list,
+level-7 account, staged notice/rank captions, row 4 outline and caret-off
+instant. Gate metric (`check-scene-parity.py::structural`, grayscale,
+2 px blur): **0.9667 -> 0.9831**, still below 0.99. No `PAIRS` row is
+claimed.
+
+Exe reads in this lane (batch EV `ev_71c5651f…`, read-bytes EV
+`ev_8a1f3071…`, 7.55 sha256 `83a04541…72c823b`): `FUN_00491af0`
+(file `0x91af0`) writes `MYRANK 0x13400036` from a web word in
+`1..=300000` with `" %d위"` at file `0x64815c` and the fallback
+`"준비중..."` at `0x648154`; `FUN_004925a0`/`FUN_00495a80`
+(files `0x4925a0`/`0x495a80`) arm one row body through control
+`0x1301201b + i`; `FUN_0048ef00` (file `0x48ef00`) creates and focuses
+the chat edit, so the caret blinks. `FUN_004f6a30` (file `0xf6a30`) and
+its draw-state callers carry the state flip behind the measured rest
+look; #113 stays OPEN — the rest is a background-coupled per-pixel
+mechanism, not a closed-form colour transform. This lane stages frame
+scenario values, not a rest-colour port.
+
+Guards: `room_native_shot_prints_the_pinned_level_seven_record`,
+`room_native_shot_inks_the_staged_banner_and_rank`,
+`room_native_shot_marks_the_staged_row_outline`,
+`room_native_shot_leaves_the_chat_caret_off` and
+`room_rank_caption_uses_the_exe_window_and_suffix`; three shot guards
+were red-proved with `scripts/mutate.sh`. Next evidence step: pin the
+rest draw-state words with the #113 one-stop winedbg read, then port
+that mechanism before revisiting the bar.
