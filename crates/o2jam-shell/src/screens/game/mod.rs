@@ -6977,12 +6977,33 @@ impl ScreenGame {
         self.enter(Screen::Waiting);
     }
 
+    /// Battle RETRY gate from `FUN_004c2cf0` (VA `0x4c2cf0`, ev
+    /// `ev_f5f58cb57d593019db5ce546a1b605e3097786a22704dbcc42d741d81eee668c`):
+    /// the settled Result master with any other occupied seat ready posts
+    /// the VA `0x64a3a0` one-OK notice and sends no 4010. The exe skips
+    /// the local id in its eight-seat loop (`0x77cd04`/`0x778a16`).
+    fn retry_blocked_by_ready_sibling(&self) -> bool {
+        let Some(room) = self.waiting.as_ref() else {
+            return false;
+        };
+        self.is_room_master()
+            && room.slots.iter().any(|slot| {
+                slot.member
+                    .as_ref()
+                    .is_some_and(|member| slot.index != room.member_id && member.ready)
+            })
+    }
+
     /// Result button click: RETRY replays the staged song, BACK queues
     /// the pinned empty 4021 and settles in Waiting on the next wire
     /// poll (`FUN_004c2cf0`, file `0xc2cf0`, and the state-5 install,
     /// file `0x477990`; #294 T3, #1185).
     fn click_result_button(&mut self, x: i32, y: i32) {
         if self.result_button_hit(RESULT_RETRY_ID, &RESULT_RETRY_RECT, x, y) {
+            if self.retry_blocked_by_ready_sibling() {
+                self.post_myroom_notice(MyRoomNotice::RetrySiblingReady);
+                return;
+            }
             self.outbox.pending_result_retry = true;
             self.restart_result_song();
         } else if self.result_button_hit(RESULT_BACK_ID, &RESULT_BACK_RECT, x, y) {
@@ -10878,6 +10899,14 @@ impl ScreenGame {
             // no edge into it, so this arm is unreachable (dead flow
             // screen). The side overlay owns the paint (`paint_side`).
             Screen::MusicShop => {}
+        }
+        // The battle RETRY refusal is posted on Result, not Room: the
+        // exe's `FUN_004c2cf0` popup calls the same one-OK Information
+        // sheet as the MyRoom notices (VA `0x64a3a0`).
+        if self.flow.current() == Screen::Result {
+            if let Some(notice) = self.myroom_notice.as_ref() {
+                paint_information_message(frame, self.relay_down_art.as_ref(), &notice.message());
+            }
         }
         self.paint_start_payment_answer_band(frame);
         self.paint_native_event_surface(frame);
@@ -36917,6 +36946,55 @@ mod game_tests {
         );
         assert!(game.take_result_retry().is_none(), "one take sends once");
         assert!(game.take_result_back().is_none(), "no invented BACK frame");
+    }
+
+    #[test]
+    // Battle RETRY gate: `FUN_004c2cf0` (VA `0x4c2cf0`, ev
+    // `ev_f5f58cb57d593019db5ce546a1b605e3097786a22704dbcc42d741d81eee668c`)
+    // loops seats 0..8, skips the local id, and posts the pinned
+    // VA `0x64a3a0` string (ev_81587950d3c6986feb30a0eeb128f8) instead
+    // of `0xfaa` when another seat's ready byte is set. Live chain:
+    // main.rs::run_play -> OnlineSession::ingest_snapshot ->
+    // ScreenGame::ingest_snapshot -> click_result_button ->
+    // retry_blocked_by_ready_sibling -> post_myroom_notice -> paint_at.
+    fn battle_retry_with_a_ready_sibling_posts_the_exe_notice() {
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room_with_peer(ready_peer());
+        room.slots[1]
+            .member
+            .as_mut()
+            .expect("fixture seats the peer")
+            .ready = true;
+        game.set_joined_room(room);
+        stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
+        finish_song(&mut game);
+        paint_result_frame(&mut game);
+        game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+
+        assert_eq!(game.screen(), Screen::Result, "refusal keeps Result");
+        assert!(
+            game.take_result_retry().is_none(),
+            "no 4010 under a ready peer"
+        );
+        let notice = game.myroom_notice().expect("one-OK notice is posted");
+        assert_eq!(notice, &MyRoomNotice::RetrySiblingReady);
+        assert_eq!(
+            notice.message(),
+            [
+                0xB4, 0xEB, 0xB1, 0xE2, 0xC1, 0xDF, 0xC0, 0xCE, 0x20, 0xC0, 0xAF, 0xC0, 0xFA, 0xB0,
+                0xA1, 0x20, 0xC0, 0xD6, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E, 0x20, 0xB4, 0xEB,
+                0xB1, 0xE2, 0xC1, 0xDF, 0xC0, 0xCE, 0x20, 0xC0, 0xAF, 0xC0, 0xFA, 0xB0, 0xA1, 0x20,
+                0xC0, 0xD6, 0xC0, 0xBB, 0xB6, 0xA9, 0x20, 0x52, 0x65, 0x74, 0x72, 0x79, 0xB8, 0xA6,
+                0x20, 0xB1, 0xE2, 0xB4, 0xC9, 0xC0, 0xBB, 0x20, 0xBB, 0xE7, 0xBF, 0xEB, 0xC7, 0xD2,
+                0x20, 0xBC, 0xF6, 0x20, 0xBE, 0xF8, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E,
+            ]
+        );
+        // The sheet paints on Result and its OK dismisses without wire.
+        let painted = paint_result_frame(&mut game);
+        assert!(painted.iter().any(|pixel| *pixel != 0));
+        game.ingest_snapshot(&InputSnapshot::click_at(400, 365));
+        assert_eq!(game.myroom_notice(), None);
+        assert!(game.take_result_retry().is_none());
     }
 
     #[test]
