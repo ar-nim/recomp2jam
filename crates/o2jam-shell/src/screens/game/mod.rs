@@ -121,22 +121,22 @@ use super::side::{
     select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
     select_new_row_matches, select_random_mask_after, select_row_column_text, select_row_hit,
     select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
-    shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_category_index,
-    shop_extmenu_kept, shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept,
-    shop_tooltip_kept, side_scene_slot, song_installed, stage_select_song_groups,
-    waiting_team_for_code, wallet_row_caption, CreateRoomAction, CreateRoomForm, LankingSong,
-    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
-    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
-    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
-    PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab,
-    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
-    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey,
-    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
-    TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
-    WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
-    INFORMATION_OK_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
-    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
-    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
+    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_panel_kept,
+    shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot,
+    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
+    CreateRoomAction, CreateRoomForm, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
+    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
+    MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
+    PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
+    SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice, SelectHelpSheet,
+    SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow, SelectMusicSong,
+    SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch, ShopAction,
+    ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals, TutorialGuideFrames,
+    TutorialKeyLights, TutorialPaintState, WalletRow, WalletState, CREATE_ROOM_3KEY_MODE_CODE,
+    CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
+    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
+    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
     SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
     SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
@@ -11116,11 +11116,16 @@ impl ScreenGame {
             // flag and BAGSORT from its inverse — not from a count.
             // Digit frames with a blank value carry no body.
             let cart_face_open = self.shop.cart_face_open();
-            let cart_digits = cart_pager_digits(self.shop.cart().len(), self.shop_cart_page());
+            let cart_len = self.shop.cart().len();
+            let cart_page = self.shop_cart_page();
+            let cart_digits = cart_pager_digits(cart_len, cart_page);
+            let cart_slots = shop_cart_slots(&self.side_placements);
+            let cart_goods = self.shop_visible_cart();
             let keep = |placed: &ScenePlacement| {
                 shop_panel_kept(placed, panel)
                     && shop_cart_face_controls_kept(placed.code, cart_face_open)
                     && shop_cart_page_digit_kept(placed.code, cart_digits)
+                    && shop_cart_type_row_kept(placed, &cart_slots, cart_page, cart_len)
                     && shop_tooltip_kept(placed, shelf_hovered)
                     && shop_submenu_caption_kept(placed.code, gender)
                     && shop_extmenu_kept(placed, ext_menu_open)
@@ -11139,7 +11144,10 @@ impl ScreenGame {
                     &self.side_placements,
                     &self.side_figures,
                     keep,
-                    |placed| shop_shop_frame_for(placed, category, submenu),
+                    |placed| {
+                        shop_cart_type_frame(placed, &cart_slots, &cart_goods, cart_page)
+                            .or_else(|| shop_shop_frame_for(placed, category, submenu))
+                    },
                 );
             } else {
                 paint_side_scene_live(frame, &self.side_placements, &self.side_figures, keep);

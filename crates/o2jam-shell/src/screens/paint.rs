@@ -1708,9 +1708,12 @@ fn paint_shop_card_price_row(
 }
 
 /// Featured card captions: the state-3 entry's four goods ink their
-/// own staged `SET_TITLE` cell and the cloned `SET_PRICE` row. Each
-/// child is a clone under one `SETITEM_EX` parent; text stays left
-/// anchored in that cloned rect.
+/// cloned bonus cells and `SET_PRICE` row. The staged `SET_TITLE`
+/// stays dark in the v3 frame: exe `FUN_0049e8d0` (file `0x9e8d0`)
+/// only calls `FUN_00529230` (file `0x529230`) for the card's own
+/// five child controls, and the quiesced card has no title ink
+/// (ev_731f1a89…). Each child is a clone under one `SETITEM_EX`
+/// parent; text stays left anchored in that cloned rect.
 fn paint_shop_featured_captions(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
@@ -1740,13 +1743,6 @@ fn paint_shop_featured_captions(
             };
             paint_text_left_in_cell(frame, rect, line, CP949_INK, SHOP_CARD_INK_ORIGIN_Y);
         }
-        if let Some(rect) = placements
-            .iter()
-            .find(|placed| placed.code == 0x1440_008E && placed.id == *parent)
-            .map(|placed| placed.rect)
-        {
-            paint_text_left_in_cell(frame, rect, &good.name, CP949_INK, SHOP_CARD_INK_ORIGIN_Y);
-        }
         if face.inks_card_price_rows() {
             paint_shop_card_price_row(frame, placements, parent, good, fonts);
         }
@@ -1773,11 +1769,7 @@ fn paint_shop_row_names(
 /// Exe `FUN_004a21a0` (file 0xa21a0) owns this writer and calls it
 /// only in the flat-grid arm; the featured-card face has its own card
 /// price writer (ev_a5645add…).
-fn paint_shop_row_prices(
-    frame: &mut Frame<'_>,
-    placements: &[ScenePlacement],
-    goods: &[ShopGood],
-) {
+fn paint_shop_row_prices(frame: &mut Frame<'_>, placements: &[ScenePlacement], goods: &[ShopGood]) {
     for (slot, good) in goods.iter().enumerate().take(SHOP_ITEM_ROWS) {
         let slot_u32 = u32::try_from(slot).unwrap_or(u32::MAX);
         if let Some(rect) = shop_template_rect(placements, SHOP_ITEMWON_FIRST_CODE + slot_u32) {
@@ -6167,6 +6159,48 @@ mod paint_tests {
         assert!(
             !has_ink_in(&painted, 800, 300, 239, 38, 13),
             "the featured face leaves the row gem cell dark"
+        );
+    }
+
+    /// Seam guard for the featured-card face: exe `FUN_0049e8d0`
+    /// (file 0x9e8d0) refreshes the card with `FUN_00529230` (file
+    /// 0x529230), but the quiesced 7.55 card leaves SET_TITLE dark
+    /// (ev_731f1a89…). Our earlier name ink wrote a ring item title
+    /// into the blank card face.
+    #[test]
+    fn featured_card_keeps_the_staged_set_title_dark() {
+        let mut placement = shop_placement(0x1440_008E, 700, 190, 80, 14);
+        placement.id = super::super::side::SHOP_SET_CARD_PARENT_IDS[0].to_owned();
+        let goods = [ShopGood {
+            item_id: 1541,
+            name: "Ring+10".to_owned(),
+            price: 4500,
+            gem_price: None,
+            experience_bonus_percent: 0,
+            jam_money_bonus_percent: 0,
+        }];
+        let mut painted = vec![0u32; 800 * 600];
+        paint_shop_board(
+            &mut Frame {
+                buf: &mut painted,
+                w: 800,
+                h: 600,
+            },
+            &[placement],
+            ShopBoard {
+                message_sheet_up: false,
+                featured_cards: true,
+                panel: ShopPanel::MyBag,
+                goods: &goods,
+                wallet: &WalletState::default(),
+                cart: &[],
+                cart_page: 0,
+                cart_pages: 1,
+            },
+        );
+        assert!(
+            !has_ink_in(&painted, 800, 700, 190, 80, 14),
+            "the featured card has no title ink"
         );
     }
 

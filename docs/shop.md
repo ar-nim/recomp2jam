@@ -992,3 +992,47 @@ staged BACK hit rect `(711,569,83,24)`. Red proofs:
 `~/scratch/cart-residual/mutation-red-final.log` (`exit=101`), and
 the BAGSORT-gate mutation `~/scratch/cart-residual/gate-mutation-red.log`
 (`exit=101`, `got 247, oracle 148`). Data-free runs skip at the seam.
+
+## 2026-12-04 — cart instant and the #1180 row-price correction (lane/scene-shop2)
+
+Version pin: `OTwo.exe` 7.55, 5,029,888 B, SHA-256
+`83a04541…72c823b`; REA 6.10.1 / Ghidra 12.2. No exe was booted; the
+oracle is `~/scratch/paired-shots-v3/states/itemshop-cart/exe.png`.
+
+- **#1180 contradiction resolved in favour of the exe.** `FUN_0049ee90`
+  (file `0x9ee90`, ev_a5645addcf3e75ddb5987550f4e2b97899eb2f214403e9c11a50189c58ac5654)
+  inks the eight `ITEMNAME` words and writes `ITEMSHOW` figures; it
+  never writes `ITEMWON`/`ITEMGEM`. Those price cells belong to
+  `FUN_004a21a0` (file `0xa21a0`, same evidence): its flat-grid arm
+  (`state+0x144 == 0`) writes eight row prices, while its featured-card
+  arm writes four card prices at `state+0x249c + slot*0x10`. The old
+  "both layers always paint" reading put `4500 0` on the entry frame's
+  blank y392 strip. Our painter now inks row names on both faces and
+  row prices only when `featured_cards` is false.
+- **Cart rows.** `FUN_004a1580` (file `0xa1580`,
+  ev_c0925f93e99421e7aa13d7ae9accb9bc8e7c18b141bd5baf1525d6a3b8dce901)
+  loops five rows and calls `FUN_005299b0` (file `0xa299b0`,
+  ev_33f6650585562ca6e243218cb0c42c68412122c1461dee622e96cf020a1b9773)
+  only while `page*5 + row` is below the cart length; empty rows take
+  the clear arm. `FUN_005299b0` writes child 0/1/2/3 and leaves child
+  4 untouched. Our `Shop_Cart_TypeImage.ojs` body now hides on empty
+  rows and reads the pinned kind frame.
+- **Featured cards.** `FUN_0049e8d0` (file `0x9e8d0`,
+  ev_731f1a893ab6fbf9c0eedde87c8a32fb45d1fab19e98e671061724fc885966e8)
+  refreshes four cards through `FUN_00529230` (file `0x529230`);
+  that writer takes the pose word from `state+0x60`. The quiesced v3
+  card leaves `SET_TITLE` dark, so we no longer invent an item name
+  there. The card/identity pose phase is a capture-class difference and
+  stays OPEN; next evidence step is a timed frame-index read on the
+  set-card control between entry and cart.
+
+The native shot set now has `shop-cart-native.png`: a second seeded
+walk stages the exe entry catalog, checks one good through the staged
+`ITEMBUY` rect, and presses the staged `BUYITEM` rect, so the cart face
+and the O2CASH MESSAGE sheet come from live input rather than a seam.
+Gate metric on `~/scratch/paired-shots-v3/states/itemshop-cart/exe.png`:
+0.7323 (`shop-native.png` at base `2d45ed88`) → 0.9848
+(`shop-cart-native.png`). The remaining gap is modern font raster on
+small labels (owner decision `e8d01`) plus the unpinned animation
+phase; no glyph shape was tuned. The cart state is not added to
+`PAIRS` because it is still below the 0.99 bar.

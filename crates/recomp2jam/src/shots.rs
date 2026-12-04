@@ -954,6 +954,15 @@ fn stage_shop_walk_board(game: &mut ScreenGame, checked_rows: usize) {
     if game.shop_visible_goods().is_empty() {
         return;
     }
+    // The pinned shop frames read `Lv.7:tester` at the identity cell
+    // (`docs/parity/musicselect-cart-statics-dossier.md` S1). The
+    // room walk stages level 2 for its own frame, so the shop shot
+    // overrides only the shop identity before painting.
+    game.set_myroom_character(o2jam_net::CharacterInfo {
+        nickname: "tester".to_owned(),
+        level: 7,
+        ..o2jam_net::CharacterInfo::default()
+    });
     game.apply_shop_cash_point(&SyncCashPointResponse {
         gem: 15533,
         cash_point: 0,
@@ -980,11 +989,19 @@ fn shoot_shop_cart() -> anyhow::Result<Shot> {
     game.menu_key(MenuKey::Confirm, true);
     assert_eq!(game.screen(), Screen::Waiting, "cart shot walks to Waiting");
     if stage_side_art(&mut game, SideScreen::Shop) {
+        stage_room_identity(&mut game);
         stage_shop_walk_board(&mut game, 0);
     }
-    assert!(game.visit_side(SideScreen::Shop), "Waiting -> Shop (cart shot)");
+    assert!(
+        game.visit_side(SideScreen::Shop),
+        "Waiting -> Shop (cart shot)"
+    );
     drive_shop_cart_checkout(&mut game);
-    assert_eq!(game.side(), Some(SideScreen::Shop), "cart shot stays in shop");
+    assert_eq!(
+        game.side(),
+        Some(SideScreen::Shop),
+        "cart shot stays in shop"
+    );
     Ok(shoot_native(&mut game, "shop-cart-native", 0))
 }
 
@@ -1006,7 +1023,11 @@ fn drive_shop_cart_checkout(game: &mut ScreenGame) -> bool {
 
 /// Centre of a staged shop control, shifted by the caller's child
 /// origin. Geometry comes only from the mounted `.bnd` rect.
-fn staged_shop_click_point(game: &ScreenGame, code: u32, child_origin_y: i32) -> Option<(i32, i32)> {
+fn staged_shop_click_point(
+    game: &ScreenGame,
+    code: u32,
+    child_origin_y: i32,
+) -> Option<(i32, i32)> {
     let rect = game.staged_side_control_rect(code)?;
     let half_width = i32::try_from(rect.w / 2).unwrap_or_default();
     let half_height = i32::try_from(rect.h / 2).unwrap_or_default();
@@ -1961,6 +1982,7 @@ mod tests {
         let mut game = seeded_game();
         walk_to_waiting(&mut game);
         assert!(stage_side_art(&mut game, SideScreen::Shop));
+        stage_room_identity(&mut game);
         stage_shop_walk_board(&mut game, 0);
         assert!(source.table().rows.len() > 1, "staged catalog has rows");
         assert!(game.visit_side(SideScreen::Shop));
@@ -1972,6 +1994,15 @@ mod tests {
         assert_eq!(game.shop_panel(), ShopPanel::ShoppingBag);
         assert_eq!(game.shop_cart().len(), 1);
         assert_eq!(game.shop_visible_cart().len(), 1);
+        assert!(
+            !game.room_avatar_is_empty(),
+            "the cart pane keeps the entry identity figure"
+        );
+        assert_eq!(
+            game.shop_identity_caption().as_deref(),
+            Some(" Lv.7:tester"),
+            "the cart frame reads the pinned level and nickname"
+        );
         assert_eq!(game.take_shop_buy(), None, "no invented buy opcode");
     }
 
