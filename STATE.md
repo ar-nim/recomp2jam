@@ -12,7 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- `itemshop-entry` (#877) and `itemshop-cart-catalog` (#886): region diffs + statics pins.
+- `itemshop-entry` (#877): region diff + statics pin + staged geometry fix.
+- `itemshop-cart-catalog` landed: disposition recorded (no paint fix justified); #886 commented.
 - Web surfaces: #1136 guard split recorded; #944 negative result.
 
 ## Rules the loop runs on
