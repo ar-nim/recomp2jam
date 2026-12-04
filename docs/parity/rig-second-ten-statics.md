@@ -14,7 +14,7 @@ No pixel or wire frame is an oracle here; rig frames remain a regression net.
 
 | row / story | exe read and behavior in our words | evidence | guard | landing |
 |---|---|---|---|---|
-| 11 / #605 | `FUN_005718b0` file `0x1718b0`: rejects a select shorter than `0x12c` bytes, copies the header into state `+0x6f8`, case-folds the tag at `+4` against `"ojn"`, compares the id dword at `+0` masked `0x0fffffff` with the requested id, bounds the last-measure dword at `+0x34 + level*4` by `0x12d`, and derives a value from the version float at `+8` (`round(v*10−0.9)`, floor `0x1b`). Below that floor it also walks a `0x6d`-stride song table; the table match and the refusal dialog remain unpinned. | `ev_66e60d16…`, batch `ev_c2ba44b5…` | `loading_refusal_comes_from_the_pinned_chart_gate` | `afdae23e` |
+| 11 / #605 | `FUN_005718b0` file `0x1718b0`: rejects a select shorter than `0x12c` bytes, copies the header into state `+0x6f8`, case-folds the tag at `+4` against `"ojn"`, compares the id dword at `+0` masked `0x0fffffff` with the requested id, bounds the last-measure dword at `+0x34 + level*4` by `0x12d`, and derives a value from the version float at `+8` (`round(v*10−0.9)`, floor `0x1b`). Below that floor it also walks a `0x6d`-stride song table; the table match and the refusal dialog remain unpinned. | `ev_66e60d16…`, batch `ev_c2ba44b5…` | `loading_refusal_comes_from_the_pinned_chart_gate` | `afdae23e`, fixed `f8f01cca` |
 | 12 / #611 | Tick `FUN_004ea8b0` file `0xea8b0` posts command `0x67` when display `+0x14` is zero, display `+0x1c` has bit `2`, and mode byte `0x77cd33` is neither `0` nor `8`. `FUN_004de400` file `0xde400` clears note/audio slots, then sends wire `0xbbd` (3005) with a two-byte body taken from state `+0x6d2` and zeroes that word (`FUN_004dd460`, file `0xdd460`). No 2021/2022 is read on this arm. | `ev_93dcdf06…`, `ev_b5c931fc…`, batch `ev_c2ba44b5…` | `loading_back_uses_the_pinned_edge_not_an_invented_exit` | `37e49f40` |
 | 13 / #623 | READ is the 4037/4039/`07E8` wire rule in `docs/music-availability.md`, not an exe function. The gate already stages every phase through the catalog caption from boot. | `docs/music-availability.md` | `loading_stage_drives_all_gate_phases_with_catalog_caption` | `f9227209` (guard already pinned) |
 | 14 / #559 | READ is the 4026/4037/3009 wire cells and `07E8` badge slice in `docs/music-availability.md`, not an exe function. Ready clears the seats' progress and opens START. | `docs/music-availability.md` | `ready_state_clears_the_seats_download_progress_and_opens_start` | `e19c90cb` (guard already pinned) |
@@ -27,10 +27,13 @@ No pixel or wire frame is an oracle here; rig frames remain a regression net.
 
 ## Ports and guards in this lane
 
-- #605 `afdae23e`: `o2jam_file::check_exe_select_header` replays the
-  size, case-folded tag, masked id, last-measure bound and version
-  floor on walked bytes; `recomp2jam::loading::prepare_chart` is the
-  non-test caller. Guard
+- #605 `afdae23e`, fixed `f8f01cca`:
+  `o2jam_file::check_exe_select_header` replays the size, case-folded
+  tag, masked id, last-measure bound and version floor on the
+  **decrypted** header, as the exe does; `recomp2jam::loading::prepare_chart`
+  is the non-test caller. The first pass read raw new-format bytes and
+  failed eight installed-chart tests; the fix was caught by the local
+  acceptance run before this lane reported. Guard
   `loading::tests::loading_refusal_comes_from_the_pinned_chart_gate`
   pins `0x12c`, `0x0fffffff`, `0x12d`, `0x1b` and `0x6d`. Mutation
   `0x12d -> 0x12c`:
