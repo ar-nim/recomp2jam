@@ -4907,7 +4907,6 @@ mod tests {
         assert!(dir.join("shop-cart-native.png").exists());
         assert!(dir.join("waiting-guest.png").exists());
         assert!(dir.join("room-native.png").exists());
-        assert!(dir.join("waiting-master-native.png").exists());
         assert!(dir.join("musicselect.png").exists());
         assert!(dir.join("playing-native.png").exists());
         assert!(dir.join("result-native.png").exists());

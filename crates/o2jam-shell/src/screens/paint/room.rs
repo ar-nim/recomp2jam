@@ -1094,12 +1094,13 @@ pub(crate) const ROOM_PANEL_PLACEHOLDER: &str = "준비중..";
 /// capture at different exp/level, plus identifying the setter among
 /// the twelve `0x50f520` sites in `FUN_00491af0`.
 ///
-/// OPEN wells (nothing painted, next steps named):
+/// OPEN well (nothing painted, next step named):
 /// - `DESC`: web-served text, no client source (the capture shows
 ///   notice text in `DESC`, so the bottom plate paints bare).
+///
 /// `MYRANK` and the top-strip `NOTICE_TEXT` are web-served too; the
 /// shell paints only what a caller stages, never a guessed value.
-
+///
 /// Rank caption written into the staged `MYRANK` well. The exe's
 /// rank branch of `FUN_00491af0` (file `0x91af0`, batch EV
 /// `ev_71c5651f…`) accepts a word in `1..=300000`, pads its digits to
