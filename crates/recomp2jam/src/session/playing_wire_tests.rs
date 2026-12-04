@@ -520,7 +520,7 @@ mod wire_guards {
         });
         session.menu_key(MenuKey::Confirm, true);
         assert_eq!(session.game.screen(), Screen::Playing);
-        for step in 0..50 {
+        for _ in 0..50 {
             paint_frame(&mut session);
         }
         server.join().unwrap();
