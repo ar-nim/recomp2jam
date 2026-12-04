@@ -445,4 +445,65 @@ mod tests {
         paint(&mut session);
         finish(session, gateway.server);
     }
+
+    /// Tier 3 live chain: `main.rs::run_online` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `ScreenGame::enter_screen(Waiting)`
+    /// -> `apply_focus_change(false)` -> `stop_bgm_for_focus_loss`
+    /// -> `apply_focus_change(true)` -> `recue_scene_after_focus_resume`
+    /// -> `AudioBackend::set_scene_bgm`. The backend cue log names the
+    /// record at each moment; the exe pin is `0x5A4B90`
+    /// (`ev_8c4ccec4…`). Archives absent -> skip cleanly.
+    #[test]
+    fn live_focus_restore_reissues_the_waiting_scene_cue_from_boot() {
+        if !archives_present() {
+            println!("SKIP live_focus_restore_reissues_the_waiting_scene_cue_from_boot: install archives absent");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        let recorder = SceneBgmRecorder::new();
+        session.game_mut().with_audio(
+            Box::new(RecordingBackend::new(recorder.clone())),
+            HashMap::new(),
+        );
+        session
+            .game_mut()
+            .stage_scene_bgm(crate::load_scene_bgm_bank());
+        for screen in [Screen::Room, Screen::Waiting] {
+            assert!(session.game_mut().enter_screen(screen), "{screen:?} entry");
+        }
+        let before = recorder.captures();
+        let waiting_cue = before.last().expect("Waiting cued at entry");
+        assert_eq!(
+            session.game_mut().scene_bgm_selection().map(|cue| cue.record),
+            Some(6),
+            "the boot entry cued the pinned Waiting record"
+        );
+        assert!(waiting_cue.repeat(), "Waiting loops its record");
+
+        session.focus_changed(false);
+        let stopped = recorder.captures();
+        assert_eq!(stopped.len(), before.len() + 1, "one stop on deactivation");
+        assert!(stopped.last().is_some_and(|cue| cue.pcm().is_none()));
+        assert_eq!(session.game_mut().scene_bgm_selection(), None);
+
+        session.focus_changed(true);
+        let resumed = recorder.captures();
+        assert_eq!(resumed.len(), stopped.len() + 1, "one cue on reactivation");
+        let resumed_cue = resumed.last().expect("reactivation cued");
+        assert_eq!(
+            resumed_cue.pcm().map(PcmSamples::content_hash),
+            waiting_cue.pcm().map(PcmSamples::content_hash),
+            "the backend receives the same Waiting record again"
+        );
+        assert!(resumed_cue.repeat(), "Waiting loops its record");
+        assert_eq!(
+            session.game_mut().scene_bgm_selection().map(|cue| cue.record),
+            Some(6)
+        );
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
 }
