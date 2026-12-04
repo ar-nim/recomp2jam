@@ -340,7 +340,6 @@ code	verdict	evidence
 0x8604100B	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
 0x8604100C	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
 0x86042013	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
-0x86042014	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
 0x86042015	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
 0x86042016	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
 0x86042017	PORTED	file 0x461500 arm: picks a note row and refreshes its text panel
