@@ -15944,6 +15944,12 @@ mod game_tests {
         // `FUN_004b4d30` disables the button and sets cover frame 1.
         // Live chain: `promote_waiting_master` ->
         // `waiting_control_armed_for_role` -> `paint_waiting_staged`.
+        let armed = super::super::paint::waiting_control_armed_for_role;
+        assert!(armed("IDC_BUTTON_SWAIT_MUSELECT", true));
+        assert!(!armed("IDC_BUTTON_SWAIT_MUSELECT", false));
+        assert!(!armed("IDC_IMAGE_SWAIT_COVERMUSIC", true));
+        assert!(armed("IDC_IMAGE_SWAIT_COVERMUSIC", false));
+
         let mut game = waiting_promoted_two_seat_game();
         let backdrop = ScenePlacement {
             role: PlacementRole::Single,
