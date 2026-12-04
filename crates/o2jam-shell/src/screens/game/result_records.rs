@@ -80,3 +80,61 @@ impl ResultMemberRecord {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    // The 4018 head writes `+0x30` on the master's own record and
+    // clears it on every other seat (`FUN_0055fbe0`, file `0x15fbe0`,
+    // calls at `0x15fc66`/`0x15fcc8`/`0x15fd11`; ev_4024211d…).
+    // The row reader never writes that word (`FUN_005411a0`).
+    // Live chain: main.rs::run_play -> OnlineSession::paint ->
+    // poll_tally -> apply_score_completed ->
+    // ResultMemberRecord::from_score_entry. Seam suffices for the
+    // role split: it is a pure field comparison on admitted rows,
+    // and the browser of the mapped fields is pinned by
+    // `result_rows_read_the_two_staged_4018_member_records`.
+    fn both_result_rows_use_the_pinned_4018_fields() {
+        let peer = ScoreEntry {
+            member_id: 1,
+            active: true,
+            cool: 11,
+            good: 22,
+            bad: 33,
+            miss: 44,
+            max_combo: 55,
+            jam: 66,
+            score: 777,
+            reward: 88,
+            level: 3,
+            experience: 2000,
+            result: MatchResult::Win,
+            gem: 11_000,
+            cash_point: 125,
+            speed: 2,
+            long_note_score: 60,
+        };
+        let master = ScoreEntry {
+            member_id: 0,
+            score: 200,
+            ..peer
+        };
+
+        let master_view = ResultMemberRecord::from_score_entry(&master, 0);
+        let peer_view = ResultMemberRecord::from_score_entry(&peer, 0);
+        assert!(master_view.room_master);
+        assert!(!peer_view.room_master);
+        assert_eq!(master_view.cool, 11);
+        assert_eq!(master_view.score, 200);
+        assert_eq!(peer_view.score, 777);
+
+        // The same two rows under a promoted peer: the marker follows
+        // the head byte, never the row's position in the table.
+        let master_view = ResultMemberRecord::from_score_entry(&master, 1);
+        let peer_view = ResultMemberRecord::from_score_entry(&peer, 1);
+        assert!(!master_view.room_master);
+        assert!(peer_view.room_master);
+    }
+}
