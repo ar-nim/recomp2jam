@@ -38,6 +38,10 @@ pub enum UiEffectId {
     /// MyRoom WEBAVATAR notice (exe `0x4a3ee0`, file `0xa3eb0`,
     /// EV `ev_aa64e525…`), slot `0x0D` = decimal sound 13.
     WebAvatarNotice,
+    /// Waiting START press (exe `0x4b235e`, file `0xb235e`, in
+    /// `FUN_004B22D0`): slot `0x20`, emitted after the download-stand
+    /// check and before the group gate.
+    WaitingStart,
 }
 
 impl UiEffectId {
@@ -51,6 +55,7 @@ impl UiEffectId {
             Self::ChannelRowJoin | Self::OptionTabSwitch => 0x09,
             Self::ChannelExit => 0x23,
             Self::WebAvatarNotice => 0x0D,
+            Self::WaitingStart => 0x20,
         }
     }
 
@@ -65,6 +70,7 @@ impl UiEffectId {
             0x05 => Some(Self::PlanetExit),
             0x09 => Some(Self::ChannelRowJoin),
             0x0D => Some(Self::WebAvatarNotice),
+            0x20 => Some(Self::WaitingStart),
             0x23 => Some(Self::ChannelExit),
             _ => None,
         }
@@ -84,6 +90,7 @@ mod tests {
             UiEffectId::ChannelRowJoin,
             UiEffectId::ChannelExit,
             UiEffectId::WebAvatarNotice,
+            UiEffectId::WaitingStart,
         ] {
             assert_eq!(UiEffectId::from_slot(effect.slot()), Some(effect));
             assert!(usize::from(effect.slot()) < UI_EFFECT_SLOT_COUNT);

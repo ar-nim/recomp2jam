@@ -4999,6 +4999,12 @@ impl ScreenGame {
             self.note_waiting_download();
             return StartRequest::Nothing;
         }
+        // The exe's START arm emits slot `0x20` after its
+        // download-stand check and before it runs the group gate
+        // (`FUN_004B22D0`, VA `0x4B22D0`, call VA `0x4B235E` /
+        // file `0xB235E`, ev_6ce325202effe5da7046c19279c85ba96d703412adf5e4c6116aa7684d1c0346).
+        // A refused verdict still cued; only a standing download did not.
+        self.cue_ui_effect(UiEffectId::WaitingStart);
         let verdict = self.start_gate_verdict();
         self.clear_waiting_notice();
         self.waiting_notice = waiting_notice_for(verdict);
@@ -30514,7 +30520,7 @@ mod game_tests {
     ) -> ScreenGame {
         let mut game = ScreenGame::new();
         game.with_audio(cue_log_backend(pushes, effects), HashMap::new());
-        game.stage_scene_bgm(marker_bank(&[3, 8, 9]));
+        game.stage_scene_bgm(marker_bank(&[3, 6, 8, 9]));
         game.stage_ui_effect_bank(effect_marker_bank());
         game
     }
@@ -30965,6 +30971,50 @@ mod game_tests {
             vec![8, 9, 3, 9],
             "effects never re-cue scene BGM"
         );
+    }
+
+    #[test]
+    fn waiting_start_press_cues_slot_0x20_before_the_gate() {
+        // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
+        // ScreenGame::ingest_snapshot -> click_waiting_button ->
+        // session.rs::confirm_master_start -> ScreenGame::press_start
+        // -> ScreenGame::cue_ui_effect -> AudioBackend::play_key. The
+        // exe emits slot 0x20 after its download-stand check and
+        // before the verdict (`0x4B22D0`, call VA `0x4B235E`,
+        // ev_6ce3252…), so a refused verdict still cues.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_lobby(&mut game, Screen::Waiting);
+        let before = effects.borrow().clone();
+
+        game.press_start();
+
+        let mut expected = before;
+        expected.push(0x20);
+        assert_eq!(*effects.borrow(), expected, "START cues cache slot 0x20");
+        assert_eq!(
+            *pushes.borrow(),
+            vec![8, 9, 3, 6],
+            "the one-shot never touches scene BGM"
+        );
+    }
+
+    #[test]
+    fn waiting_start_with_a_download_standing_cues_no_effect() {
+        // Same live chain up to the exe's early return: a standing
+        // download re-arms the START face but emits no one-shot
+        // (`FUN_004B22D0`, VA `0x4B22D0`, ev_6ce3252…).
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_lobby(&mut game, Screen::Waiting);
+        assert!(game.begin_music_download(757));
+        let before = effects.borrow().clone();
+
+        assert_eq!(game.press_start(), StartRequest::Nothing);
+
+        assert_eq!(*effects.borrow(), before, "download stand is silent");
     }
 
     #[test]
