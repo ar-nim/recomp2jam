@@ -4234,6 +4234,9 @@ mod tests {
     const RANK_ROW_JUDGEMENTS: (i32, i32, &str) = (230, 317, "    3 /    0 /  0 /  0");
     /// Row score text (`%8d`) for the scripted 600-point walk.
     const RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     600");
+    /// Duo walk: the exe's row painter adds the local hold word (`+0x2158`)
+    /// to the 600 played points, and this walk advances the hold twice.
+    const DUO_RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     620");
     /// Peer name text on row 1 (name column, one 22 px pitch down).
     const RANK_ROW_PEER: (i32, i32, &str) = (128, 340, RESULT_PEER_NAME);
     /// Scripted rank numbers (`%d` at x=91): local rank 1 on row 0,
@@ -4258,8 +4261,9 @@ mod tests {
     fn result_shot_paints_the_rank_table_rows() {
         // The rank table (`FUN_004c3b40`) paints row 0 from the local
         // tally: rank 1, name `YOU`, the all-Cool walk (counts
-        // 3/0/0/0, 600 points, `+ 20` walked hold bonus from the two
-        // playing paints, shared X1 speed) at the pinned
+        // 3/0/0/0, 600 points plus the local 20-point hold word the
+        // exe folds into that cell, `+ 20` reward from the two playing
+        // paints, shared X1 speed) at the pinned
         // columns, plus the wire peer's rank 2, name, and shared
         // speed on row 1. A stale shot from before the duo
         // walk leaves the peer band empty; the re-shoot must carry
@@ -4284,7 +4288,7 @@ mod tests {
                 RANK_ROW_RANK_LOCAL,
                 RANK_ROW_NAME,
                 RANK_ROW_JUDGEMENTS,
-                RANK_ROW_SCORE,
+                DUO_RANK_ROW_SCORE,
                 RANK_ROW_RANK_PEER,
                 RANK_ROW_PEER,
                 RANK_ROW_BONUS,
@@ -4316,7 +4320,7 @@ mod tests {
         assert_eq!(rows[0].name.as_deref(), Some("YOU"));
         assert_eq!(rows[0].rank, Some(1));
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].score, Some(600));
+        assert_eq!(rows[0].score, Some(620));
         assert_eq!(rows[0].bonus, Some(20));
         assert_eq!(rows[0].speed, Some(1));
         assert_eq!(rows[1].name.as_deref(), Some(RESULT_PEER_NAME));

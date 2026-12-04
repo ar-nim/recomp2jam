@@ -12397,9 +12397,11 @@ pub(super) mod session_tests {
         let rows = session.game.result_rank_rows();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].judgements, Some([11, 22, 33, 44]));
-        assert_eq!(rows[0].score, Some(777));
+        // Each row prints record score + the local long-note word (60),
+        // never the peer's own hold word (90): FUN_004c3b40, VA 0x4c3c97.
+        assert_eq!(rows[0].score, Some(837));
         assert_eq!(rows[1].judgements, Some([50, 0, 0, 0]));
-        assert_eq!(rows[1].score, Some(50_000));
+        assert_eq!(rows[1].score, Some(50_060));
         // The rank digit comes from the exe's team pass on the
         // admitted 4018 scores (`FUN_004c49a0`, file `0xc49a0`),
         // not from the 4017 submitter slot (member 3 here).
@@ -12643,8 +12645,9 @@ pub(super) mod session_tests {
         // EV `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`.
         assert_eq!(rows[0].rank, Some(2), "no rank digit from a 4040 place");
         assert_eq!(rows[1].rank, Some(1), "no rank digit from a 4040 place");
-        assert_eq!(rows[0].score, Some(777));
-        assert_eq!(rows[1].score, Some(50_000));
+        // The two score cells carry the local long-note word (60).
+        assert_eq!(rows[0].score, Some(837));
+        assert_eq!(rows[1].score, Some(50_060));
     }
 
     #[test]
@@ -12958,12 +12961,14 @@ pub(super) mod session_tests {
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].judgements, Some([11, 22, 33, 44]));
         assert_eq!(rows[0].combos, Some((55, 66)));
-        assert_eq!(rows[0].score, Some(777));
+        // The row painter adds the local long-note word (60) to both
+        // scores; the reward cell stays the record's own `+0x2164`.
+        assert_eq!(rows[0].score, Some(837));
         assert_eq!(rows[0].bonus, Some(88));
         assert_eq!(rows[0].speed, Some(2));
         assert_eq!(rows[1].judgements, Some([50, 0, 0, 0]));
         assert_eq!(rows[1].combos, Some((200, 9)));
-        assert_eq!(rows[1].score, Some(50_000));
+        assert_eq!(rows[1].score, Some(50_060));
         assert_eq!(rows[1].bonus, Some(300));
         assert_eq!(rows[1].speed, Some(3));
         // The exe discards `active == 0` rows: no record reaches the
