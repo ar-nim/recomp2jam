@@ -4932,6 +4932,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn has_native_companion() {
+        // Every `PAIRS` row in scripts/check-scene-parity.py needs a
+        // same-scenario native companion; docs/parity/scene-pairs.md
+        // names the seven states and their gate metric. `capture_all`
+        // is the production walk `write_shots` writes, so this guard
+        // fails when a companion is dropped from that walk.
+        let shots = shared_shots().expect("scripted walk");
+        for name in [
+            "planet-native",
+            "channel-native",
+            "musicshop-native",
+            "myroom-native",
+            "musicselect-native",
+            "waiting-master-native",
+            "shop-cart-native",
+        ] {
+            assert!(
+                shots.iter().any(|shot| shot.name == name),
+                "missing native companion {name}"
+            );
+        }
+    }
+
     /// One RGB triplet from a generated shot (native canvas).
     fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
         let offset = (y * shot.w + x) * 3;

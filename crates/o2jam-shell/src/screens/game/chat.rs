@@ -743,6 +743,18 @@ impl ChatState {
         self.push_waiting_row(&message.sender, &message.content_text(), false);
     }
 
+    /// Append the local seat notice a 3004 broadcast writes into the
+    /// waiting list. The exe formats `"[%s] %s님이 들어왔습니다."`
+    /// (VA `0x649944`) from the joining seat record at `+ seat*0x2190`
+    /// and hands it to `FUN_004bb6c0` (`LIST_SWAIT_CHAT 0x1680002b`)
+    /// through `FUN_004af3f0`/`FUN_004b59f0` (file `0x4bb6c0` and
+    /// `0x4af3f0`. The local text and the existing user-row ink are
+    /// the parts this client can stage; GDI color `0x129fc9` is
+    /// presentation under the modern-rasterizer decision.
+    pub(super) fn push_waiting_join_notice(&mut self, nickname: &str) {
+        self.push_waiting_row("정보", &format!("{nickname}님이 들어왔습니다."), false);
+    }
+
     /// Append one waiting 3013 admin row.
     pub(super) fn push_waiting_admin(&mut self, message: &WaitingAdminMessage) {
         self.push_waiting_row(&message.sender, &message.content_text(), true);

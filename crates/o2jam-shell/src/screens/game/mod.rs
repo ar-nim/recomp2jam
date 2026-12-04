@@ -4361,8 +4361,16 @@ impl ScreenGame {
         self
     }
 
+    /// Append the local notice a 3004 join broadcast writes. The exe
+    /// formats it in the join dispatch (`FUN_004af3f0`/`FUN_004b59f0`)
+    /// and appends through `FUN_004bb6c0` to `LIST_SWAIT_CHAT`.
+    pub fn push_waiting_join_notice(&mut self, nickname: &str) -> &mut Self {
+        self.chat.push_waiting_join_notice(nickname);
+        self
+    }
+
     /// Live waiting-room chat rows, oldest first (empty until a
-    /// 3012/3013 packet arrives).
+    /// 3012/3013 packet or a local join notice arrives).
     #[must_use]
     pub fn waiting_chat(&self) -> &[WaitingChatMessage] {
         self.chat.waiting_history()
@@ -15791,6 +15799,243 @@ mod game_tests {
             ]),
         );
         game
+    }
+
+    /// Two occupied seats whose local seat is the announced master of
+    /// a 3007 handoff. Byte 0 names the departing seat, byte 1 the
+    /// promoted master (`FUN_0055d820`, file `0x55d820`); the local
+    /// master word then selects the role arms (`FUN_004ae350`, file
+    /// `0xae350`). No readiness byte feeds either gate.
+    fn waiting_promoted_two_seat_game() -> ScreenGame {
+        let mut room = waiting_room();
+        let host = room.slots[0].member.clone().expect("host seat");
+        let mut peer = host.clone();
+        peer.nickname = "peer".to_owned();
+        peer.master = false;
+        peer.ready = false;
+        room.member_id = 1;
+        room.slots = vec![
+            RoomSlot {
+                index: 0,
+                state_code: 1,
+                member: Some(host),
+            },
+            RoomSlot {
+                index: 1,
+                state_code: 1,
+                member: Some(peer),
+            },
+        ];
+        let mut game = ScreenGame::new();
+        game.set_joined_room(room);
+        game.promote_waiting_master(1);
+        walk_to_waiting(&mut game);
+        game
+    }
+
+    #[test]
+    fn a_promoted_master_leaves_the_departed_seat_empty_in_the_music_select_frame() {
+        // Statics: `FUN_0055d820` (file `0x55d820`, ev
+        // `ev_4c775f79…`) reads byte 0 as the departing seat, clears
+        // that seat's occupancy byte, and compares byte 1 with the
+        // local id for the `+0x30` master marker. The staged seat grid
+        // is the frame source, so this seam pins the frame without a
+        // capture. Live chain: `OnlineSession::apply_user_left` ->
+        // `ScreenGame::clear_waiting_member_seat` /
+        // `promote_waiting_master` -> `paint_waiting_scene_with_confirm`.
+        let mut game = waiting_promoted_two_seat_game();
+        assert!(game.staged_waiting_member(1).is_some_and(|m| m.master));
+        assert!(game.is_room_master());
+
+        game.clear_waiting_member_seat(0);
+
+        assert!(
+            game.staged_waiting_member(0).is_none(),
+            "the 3007 departure must empty byte 0's seat"
+        );
+        assert!(
+            game.staged_waiting_member(1).is_some_and(|m| m.master),
+            "the announced byte-1 master survives the departure"
+        );
+        assert!(
+            game.is_room_master(),
+            "role follows the announced id, not a ready byte"
+        );
+    }
+
+    #[test]
+    fn the_promoted_master_inks_start_not_ready() {
+        // Statics: `FUN_004ae350` (file `0xae350`) tests local master
+        // word `+0x30`; its master arm enables START `0x16202012` and
+        // disables READY `0x16202013` (`FUN_004b4a00`, file `0xb4a00`).
+        // The promoted peer here is unready, so a readiness gate would
+        // pick the wrong face. Live chain: `apply_user_left` ->
+        // `promote_waiting_master` -> `paint_waiting_confirm_face`.
+        let mut game = waiting_promoted_two_seat_game();
+        assert!(!game.staged_waiting_member(1).expect("peer").ready);
+        game.load_scene(
+            Screen::Waiting,
+            vec![
+                waiting_placed("IDC_BUTTON_SWAIT_START", 10, 10),
+                waiting_placed("IDC_BUTTON_SWAIT_READY", 20, 10),
+            ],
+            HashMap::from([
+                (
+                    "IDC_BUTTON_SWAIT_START.ojs".to_owned(),
+                    waiting_record_pair(0x001F, 0x7C1F),
+                ),
+                (
+                    "IDC_BUTTON_SWAIT_READY.ojs".to_owned(),
+                    waiting_record_pair(0x001F, 0x7C1F),
+                ),
+            ]),
+        );
+
+        let frame = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(frame[10 * 800 + 10], pack_xrgb(0, 0, 0xFF));
+        assert_eq!(frame[10 * 800 + 20], 0, "READY has no master face");
+    }
+
+    #[test]
+    fn a_promoted_master_leaves_no_gray_skill_cover() {
+        // Statics: the master arm enables all six arrows `0x16200050..55`
+        // and clears covers `0x1650005b..5d`; the guest arm sets cover
+        // frame 1 (`FUN_004b4a00`/`FUN_004b4d30`, file `0xb4a00`/
+        // `0xb4d30`). Live chain: `promote_waiting_master` ->
+        // `waiting_control_armed_for_role` and
+        // `paint_waiting_guest_skill_covers` from `paint_at`.
+        let mut game = waiting_promoted_two_seat_game();
+        game.load_scene(
+            Screen::Waiting,
+            vec![
+                waiting_placed("IDC_BUTTON_SWAIT_1SKILLLEFT", 10, 10),
+                waiting_placed("IDC_IMAGE_SWAIT_COVERSKILLLEFT", 20, 10),
+            ],
+            HashMap::from([
+                (
+                    "IDC_BUTTON_SWAIT_1SKILLLEFT.ojs".to_owned(),
+                    waiting_record_pair(0x001F, 0x001F),
+                ),
+                (
+                    "IDC_IMAGE_SWAIT_COVERSKILLLEFT.ojs".to_owned(),
+                    waiting_record_pair(0x03E0, 0x7C1F),
+                ),
+            ]),
+        );
+
+        let frame = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(frame[10 * 800 + 10], pack_xrgb(0, 0, 0xFF), "bright arrow");
+        assert_eq!(frame[10 * 800 + 20], 0, "no gray cover for a master");
+
+        game.promote_waiting_master(0);
+        let guest = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(guest[10 * 800 + 10], 0, "guest loses the arrows");
+        assert_eq!(
+            guest[10 * 800 + 20],
+            pack_xrgb(0xFF, 0, 0xFF),
+            "guest cover takes record 1"
+        );
+    }
+
+    #[test]
+    fn a_master_sees_the_song_button_not_the_bpm_cover() {
+        // Statics: `FUN_004b4a00` (file `0xb4a00`) enables MUSELECT
+        // `0x16200003` and sets frames `0` on covers `0x1650001d..1f`;
+        // `FUN_004b4d30` disables the button and sets cover frame 1.
+        // Live chain: `promote_waiting_master` ->
+        // `waiting_control_armed_for_role` -> `paint_waiting_staged`.
+        let mut game = waiting_promoted_two_seat_game();
+        let backdrop = ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_BACK_SWAIT_1".to_owned(),
+            code: 0,
+            sprite: Some("State_Waiting.ojs".to_owned()),
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 800,
+                h: 600,
+            },
+        };
+        game.load_scene(
+            Screen::Waiting,
+            vec![
+                backdrop,
+                waiting_placed("IDC_BUTTON_SWAIT_MUSELECT", 10, 10),
+                waiting_placed("IDC_IMAGE_SWAIT_COVERMUSIC", 20, 10),
+            ],
+            HashMap::from([
+                (
+                    "State_Waiting.ojs".to_owned(),
+                    waiting_backdrop_pair_at(0x03E0, 0x03E0, 10, 10),
+                ),
+                (
+                    "IDC_BUTTON_SWAIT_MUSELECT.ojs".to_owned(),
+                    waiting_record_pair(0x001F, 0x7C1F),
+                ),
+                (
+                    "IDC_IMAGE_SWAIT_COVERMUSIC.ojs".to_owned(),
+                    waiting_record_pair(0x03E0, 0x7C1F),
+                ),
+            ]),
+        );
+
+        let frame = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(
+            frame[10 * 800 + 10],
+            pack_xrgb(0, 0xFF, 0),
+            "the master's song rect takes the baked rest plate"
+        );
+        assert_eq!(frame[10 * 800 + 20], 0, "a master has no BPM cover");
+
+        game.promote_waiting_master(0);
+        let guest = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(
+            guest[10 * 800 + 10],
+            pack_xrgb(0, 0xFF, 0),
+            "guest keeps only the baked song-rect plate"
+        );
+        assert_eq!(guest[10 * 800 + 20], pack_xrgb(0xFF, 0, 0xFF));
+    }
+
+    #[test]
+    fn a_promoted_master_inks_bright_random_arrows() {
+        // Statics: `FUN_004ae350` enables speed arrows `0x16200064/65`
+        // in the quiesced member-role arm; `FUN_004ad350` (file
+        // `0xad350`) mounts the Random effect bodies on the two
+        // spriteless effect rects. Live chain: `set_joined_room` ->
+        // `promote_waiting_master` -> `paint_waiting_speed_arrows` /
+        // `paint_waiting_random_effect_borders`.
+        let mut room = waiting_room();
+        let host = room.slots[0].member.clone().expect("host seat");
+        room.member_id = 1;
+        room.slots.push(RoomSlot {
+            index: 1,
+            state_code: 1,
+            member: Some(host),
+        });
+        let mut game = waiting_right_column_game(
+            room,
+            vec![
+                waiting_placed("IDC_BUTTON_SWAIT_SPEED_LEFT", 70, 70),
+                waiting_placed("IDC_BUTTON_SWAIT_TOPEFFECT", 80, 70),
+            ],
+            HashMap::from([
+                (
+                    "IDC_BUTTON_SWAIT_SPEED_LEFT.ojs".to_owned(),
+                    waiting_record_pair(0x001F, 0x7C1F),
+                ),
+                (
+                    "IDC_BUTTON_SWAIT_TOPEFFECT.ojs".to_owned(),
+                    waiting_record_pair(0x03E0, 0x7C1F),
+                ),
+            ]),
+        );
+        game.promote_waiting_master(1);
+
+        let frame = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(frame[70 * 800 + 70], pack_xrgb(0, 0, 0xFF));
+        assert_eq!(frame[70 * 800 + 80], pack_xrgb(0xFF, 0, 0xFF));
     }
 
     /// Ticket #561: a solo master's START face must follow the same
