@@ -74,6 +74,10 @@ Cross-scene notes (one sheet, not a state):
   (`FUN_004c3120`) and the per-member row painter (`FUN_004c3b40`).
   Rank digit is ported and mutation-pinned; the `+0x2130` member gate
   and row sequence stay OPEN with a two-member stopped-state step.
+- [Lanking region sources](docs/parity/lanking-statics.md) — static
+  negative: the 2028 row fill is pinned, but no Lanking control, UI-event,
+  rank-vector reader or paint path was found. Region ownership is staged
+  BND/ControlList only; no cell ink is exe-pinned.
 
 ## How to add a row
 

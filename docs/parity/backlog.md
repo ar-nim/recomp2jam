@@ -37,6 +37,19 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-09 (#879 task-2 statics): static negative, no painter change.
+  Fresh REA reads pin the 2028 row fill (`FUN_0055b230`, VA `0x55b230`,
+  file `0x15b230`, `ev_759b16e0…`; instruction read `ev_901108e5…`):
+  0x124-byte rows, self row, ten-blank fill on zero count, UI event
+  `(0x12, 0x7ec, 0, 0)`. No Lanking paint path was found: every swept
+  control code has zero literal refs across 5,251,072 initialized bytes,
+  `0x7ec` has no consumer literal, the rank-vector xrefs stop at the
+  handler and a Waiting clear, and the lone `//StateLanking` literal is
+  a patch-section label in `FUN_00504a40`. Full spec with region-by-region
+  staged-rect ownership and the sweep ids in `docs/parity/lanking-statics.md`.
+  The mislabelled v3 pack still shows the Item Shop, so no SSIM or ink
+  divergence can be claimed. No Rust was changed, so no guard or mutation
+  is claimed; #879 stays OPEN for the rig re-capture half.
 - 2026-12-08 (#294 first three unchecked stories, static-first): the Result
   rank-digit source is settled from `FUN_004c49a0` (VA `0x4c49a0`, file
   `0xc49a0`, `ev_0acf6f9248b775af178d341caed16672a8488d97e6fda53929625b4dbe76536b`)
