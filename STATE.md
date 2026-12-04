@@ -12,10 +12,8 @@ they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 
-- `purchase-interop`: the item-purchase request shape (#1136), static-first.
-- `favouritelist` landed as a **negative result**: the page is not in the exe,
-  so #944 waits on a hosts-redirect capture.
-- Two-member scenarios and owner-gated rig stay as recorded.
+- `purchase-interop`: the item-purchase request shape (#1136).
+- `favouritelist`: negative result (page not in exe); #944 waits on a capture.
 
 ## Rules the loop runs on
 
