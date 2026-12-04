@@ -51,6 +51,10 @@ Cross-scene notes (one sheet, not a state):
 - [First ten re-scoped rig stories](docs/parity/rig-first-ten-statics.md)
   — static reads and guard names for the ten Playing rows in
   `docs/parity/rig-rescope.md`; frames remain a regression net.
+- [Music Shop SEARCH / CASHFILLUP](docs/musicshop-search-cashfillup-statics.md)
+  — the `0x1a20007c` local filter and the `0x1a200009` web-entry claim
+  (`FUN_00556680`) with its `0x12` notice → cash-bill page chain. Port
+  stages the request shape; runtime host/user-index sources stay OPEN.
 
 ## How to add a row
 

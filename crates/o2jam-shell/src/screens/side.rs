@@ -2802,14 +2802,18 @@ impl OwnedSort {
 /// Music-shop SEARCH edit and button (`0x1A30007B`/`0x1A20007C`).
 /// The init stages the Korean hint; the SEARCH arm lowercases the
 /// edit text and every catalog title through `FUN_005f7310`
-/// (#815). CASHFILLUP (`0x1A200009`) stays inert until its web
-/// helper arm lands (#836).
+/// (#815). It sends no wire and opens no web page: the `0x53e`-body
+/// builder callers are shop entry and DOWN_CANCEL, not this press.
+/// CASHFILLUP (`0x1A200009`) posts notice id `0x12` when the exe's
+/// web helper claims a code-0 entry, then the native side opens a
+/// `cash_bill` page (#528; `docs/musicshop-search-cashfillup-statics.md`).
 pub const MSHOP_SEARCH_EDIT_CODE: u32 = 0x1A30_007B;
 pub const MSHOP_SEARCH_CODE: u32 = 0x1A20_007C;
 pub const MSHOP_CASH_FILLUP_CODE: u32 = 0x1A20_0009;
-/// The click posts notice id `0x12` when the web helper returns no
-/// path. The exe's notice copy is OPEN; our client uses a legible
-/// fallback caption, never an exe-text claim (#836).
+/// The click posts notice id `0x12` when `FUN_00556680(0)` claims a
+/// code-0 web entry (a zero return); a nonzero return is silent.
+/// The exe's notice copy is OPEN; our client uses a legible fallback
+/// caption, never an exe-text claim (#836/#528).
 pub const MSHOP_CASHFILLUP_NOTICE_ID: u16 = 0x12;
 pub const MSHOP_CASHFILLUP_FALLBACK_CAPTION: &str = "WEB UNAVAILABLE (0x12)";
 

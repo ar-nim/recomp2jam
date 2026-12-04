@@ -40,8 +40,9 @@ mod live_input_leg_tests {
     use o2jam_shell::screens::side::{
         music_shop_action_at, music_shop_tiled_rect, MusicShopAction, MusicShopGenreFilter,
         MyRoomLowerTab, MyRoomNotice, MyRoomPanel, ShopPanel, SideScreen, MSHOP_CART_BUY_CODE,
-        MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE,
-        MSHOP_PAGE_CUR_ONES_CODE, MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE, OPTION_GAME_KEYSET,
+        MSHOP_CASH_FILLUP_CODE, MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE,
+        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE, MSHOP_PAGE_CUR_ONES_CODE,
+        MSHOP_SEARCH_CODE, MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE, OPTION_GAME_KEYSET,
         OPTION_KEY_3KEY_FIRST, OPTION_KEY_3KEY_MODE, OPTION_KEY_7KEY_MODE, OPTION_KEY_LANE_FIRST,
         OPTION_KEY_SOUNDSET, OPTION_KEY_TEST, OPTION_SOUND_GAMESET, QUIT_CANCEL_CODE, QUIT_OK_CODE,
         SHOP_BAGSORT_CODE, SHOP_BUYITEM_CODE, SHOP_CART_CHECKGEM_CODE, SHOP_CART_CHECKMONEY_CODE,
@@ -4300,6 +4301,115 @@ mod live_input_leg_tests {
             "the rebuilt first row must ink the staged cell"
         );
         assert_no_new_frames(&gateway.reports, "tier presses stay wire quiet");
+        finish(session, gateway.server);
+    }
+
+    /// #528 Tier 3: the SEARCH press filters the staged catalog and
+    /// stays wire-quiet; the CASHFILLUP press posts id `0x12`, stages
+    /// the pinned charge-page shape and inks that notice. Both are
+    /// reached from a real boot and staged pointer clicks.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
+    ///   (splash, emblem, room row) -> ScreenGame::visit_side(MusicShop)
+    ///   -> GameLoop::mouse_click -> ScreenGame::click_music_shop
+    ///   -> music_shop_action_at -> MusicShopState::apply_action
+    ///   (Search / CashFillup) -> ScreenGame::stage_cash_charge_web_request
+    ///   -> ScreenGame::paint_side.
+    /// Exe statics: `FUN_004c7f70` cases `0x1a20007c`/`0x1a200009`
+    /// (`docs/musicshop-search-cashfillup-statics.md`). Archives absent
+    /// -> skip cleanly (CI has no data).
+    #[test]
+    fn live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3() {
+        if !archives_present() {
+            println!("SKIP live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+
+        let catalog_bytes = music_shop_live_catalog_blob();
+        let catalog = o2jam_file::parse_ojn_list(&catalog_bytes).expect("synthetic catalog parses");
+        session.game_mut().set_song_catalog(&catalog);
+
+        let shop_tab = &room_top_tabs()[0];
+        assert_tab_aim_is_staged(&mut session, shop_tab);
+        session.ingest_snapshot(&InputSnapshot::click_at(shop_tab.aim.0, shop_tab.aim.1));
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MusicShop),
+            "the Room tab mounts the Music Shop"
+        );
+        wait_for_enter_shop(&gateway.reports, shop_tab.id);
+        while gateway.reports.try_recv().is_ok() {}
+
+        // SILVER has no staged label bucket in this synthetic catalog,
+        // so the full catalog is visible before and after the query.
+        click_staged_side_code(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE + 5);
+        paint(&mut session);
+        let first_row = session
+            .game_mut()
+            .staged_side_control_rect(MSHOP_EX_FIRST_CODE)
+            .expect("the first MS_EX row stages with the installed .bnd");
+        let before_search = paint_frame(&mut session);
+        session.game_mut().push_music_shop_search_char('a');
+        session.game_mut().push_music_shop_search_char('l');
+        let search_point =
+            staged_music_shop_action_point(&mut session, MSHOP_SEARCH_CODE, |action| {
+                action == MusicShopAction::Search
+            });
+        session.ingest_snapshot(&InputSnapshot::click_at(search_point.0, search_point.1));
+        let after_search = paint_frame(&mut session);
+        assert!(session.game_mut().music_shop_search_active());
+        assert_eq!(
+            session.game_mut().music_shop_search_hits(),
+            &[758],
+            "only Alpha matches the lowercased query"
+        );
+        assert!(
+            changed_pixels_in_rect(&before_search, &after_search, first_row) > 0,
+            "the matched title must re-ink the staged first row"
+        );
+        assert_no_new_frames(&gateway.reports, "SEARCH press");
+
+        let cash_rect = session
+            .game_mut()
+            .staged_side_control_rect(MSHOP_CASH_FILLUP_CODE)
+            .expect("CASHFILLUP stages with the installed .bnd");
+        let before_cash: Vec<Vec<u32>> = [0_u64, 16_667, 50_001]
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+        let cash_point =
+            staged_music_shop_action_point(&mut session, MSHOP_CASH_FILLUP_CODE, |action| {
+                action == MusicShopAction::CashFillup
+            });
+        session.ingest_snapshot(&InputSnapshot::click_at(cash_point.0, cash_point.1));
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_cashfillup_notice_id(),
+            Some(0x12)
+        );
+        let charge = session
+            .game_mut()
+            .music_shop_cash_charge_request()
+            .clone()
+            .expect("CASHFILLUP stages one charge request");
+        assert_eq!(charge.form_key, "USER_INDEX_ID=");
+        assert_eq!(charge.form_body(), "USER_INDEX_ID=");
+        assert_eq!(charge.url, None, "no runtime host selector is staged");
+        for (index, now_ms) in [0_u64, 16_667, 50_001].iter().enumerate() {
+            let after = paint_at_frame(&mut session, *now_ms);
+            assert!(
+                changed_pixels_in_rect(&before_cash[index], &after, cash_rect) > 0,
+                "the notice must ink the staged CASHFILLUP rect at {now_ms} ms"
+            );
+        }
+        assert_no_new_frames(&gateway.reports, "CASHFILLUP press");
         finish(session, gateway.server);
     }
 

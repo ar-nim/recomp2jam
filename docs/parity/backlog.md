@@ -57,6 +57,24 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   `state+0xa4` (next step: stopped-state vtable read plus a paired
   input-log capture); no qualified master-session exe frame exists, a
   regression-net gap only. Ticket not closed here.
+- 2026-12-07 (#528 Music Shop SEARCH / CASHFILLUP statics): both press
+  arms are pinned from `FUN_004c7f70` (`VA 0x4c7f70`, file `0xc7f70`):
+  `0x1a20007c` filters the local 0x1b4-stride catalog with two pinned
+  notices and sends no wire; the `mids/nid/hid/wid` body builder is
+  called at scene entry (`VA 0x4c6dc4`) and from the `0xf`/DOWN_CANCEL
+  message arm (`VA 0x4cb012`), never from SEARCH. `0x1a200009` calls
+  `FUN_00556680(0)` (`VA 0x4c830b`) and posts UI-event type `0x12`
+  only on a zero return (a code-0 web entry was claimed), after which
+  `FUN_005a5190` routes to `FUN_0045e450` and `FUN_0045e010` opens one
+  of five `cash_bill` hosts with `USER_INDEX_ID=`. Port stages that
+  request shape; `payment_input.aspx` is the separate purchase arm.
+  Full read in `docs/musicshop-search-cashfillup-statics.md`;
+  evidence `ev_730735812d14d3c1a63a0ac27f9d35ba91ebcc6f3782fa943f346a9a3ce5c8ce`,
+  `ev_cf0bba844f328bb533b0d4150de0e675a6bf2d769e979528f6462c1f1db25ab4`,
+  `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+  OPEN: code-0 registry producer, runtime host selector and user-index
+  string, exe's id-`0x12` copy; next steps are a stopped-state read and
+  a hosts-redirect press capture. Ticket not closed by this lane.
 - 2026-12-06 (#467/#469 gift/BACK statics): the 7.55 control arms are
   pinned from `FUN_004f3d60` (Payment EXIT, mode `2` sends `0x1392`;
   mode `0` sends `0x1392` at classification `1` and `0x1388` at `0`/`3`),

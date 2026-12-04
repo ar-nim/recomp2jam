@@ -140,8 +140,9 @@ pub(crate) struct MusicShopState {
     /// this seam holds the text and the painter owns presentation
     /// (#819).
     pub(crate) music_shop_tooltip_lines: Vec<String>,
-    /// Notice id posted by CASHFILLUP when no web path exists. The
-    /// exe's text for id `0x12` stays OPEN (#836).
+    /// Notice id posted by CASHFILLUP when the exe's web helper claims
+    /// a code-0 entry (zero return from `FUN_00556680(0)`). Its text
+    /// stays OPEN (#836/#528).
     pub(crate) music_shop_cashfillup_notice_id: Option<u16>,
     /// Branch behind the two MESSENGER notices. The exe reads globals
     /// at `0x7684d8`; no wire writer or fixture is pinned, so callers
@@ -956,9 +957,11 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::CashFillup => {
-                // The exe calls its web helper with argument 0 and
-                // posts notice id 0x12 on an empty result. This client
-                // has no charge web path, so that is the only arm.
+                // The exe calls its web helper with argument 0 and posts
+                // notice id 0x12 when that helper returns zero (a code-0
+                // web entry was claimed). This client has no charge web
+                // registry; its notice is an id-only fallback and the
+                // caller stages the pinned request shape (#528).
                 self.music_shop_cashfillup_notice_id = Some(MSHOP_CASHFILLUP_NOTICE_ID);
                 MusicShopEffect::None
             }
