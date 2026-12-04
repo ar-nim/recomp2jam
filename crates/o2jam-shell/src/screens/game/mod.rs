@@ -24199,6 +24199,22 @@ mod game_tests {
     }
 
     #[test]
+    fn billing_back_uses_the_pinned_close_edge() {
+        // Live caller chain: main.rs::run_play -> window hub
+        // -> ScreenGame::visit_side(SideScreen::Payment) -> BACK ->
+        // ScreenGame::leave_side -> origin scene. Exe `FUN_004f3590`
+        // (file `0xf3590`) calls `FUN_004f4330` (file `0xf4330`), which
+        // tests control `0x1d100001` and closes the billing sheet.
+        // The exe's state-word cue choice stays OPEN; only the close
+        // edge and the re-cued origin are claimed here.
+        let mut game = payment_open_overlay();
+        assert_eq!(game.side(), Some(SideScreen::Payment));
+        assert!(game.leave_side());
+        assert_eq!(game.side(), None);
+        assert_eq!(game.screen(), Screen::Waiting);
+    }
+
+    #[test]
     fn payment_tutorial_hand_session_visits_both_and_returns() {
         // Hand-driven billing/tutorial pass (trace
         // `fixtures/input-trace/payment-tutorial-hand-session.json`,
