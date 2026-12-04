@@ -251,6 +251,27 @@ pub const NOTE_IMAGE_SPRITE: &str = "Note_Image.ojs";
 /// Staged press-down key body: one image per lane (native row 487
 /// sits at the judgement line).
 pub const KEY_DOWN_SPRITE: &str = "KeydownImage.ojs";
+/// Exe's seven-key press bodies for `IDC_IMAGE_SPLAY_KEYDOWN`
+/// (`0x1B50007B`), staged by `FUN_004e7850` case 10 (file `0xe7850`,
+/// `ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43`).
+pub const KEY_DOWN_7KEY_LEFT_SPRITE: &str = "KeyDownImage_7Key_Left.ojs";
+pub const KEY_DOWN_7KEY_RIGHT_SPRITE: &str = "KeyDownImage_7Key_Right.ojs";
+/// Exe's three-key press bodies for `IDC_IMAGE_SPLAY_3KEYDOWN`
+/// (`0x1B5000D2`), staged by `FUN_004e7420` (file `0xe7420`, same batch
+/// evidence as the seven-key pair).
+pub const KEY_DOWN_3KEY_LEFT_SPRITE: &str = "KeyDownImage_3Key_Left.ojs";
+pub const KEY_DOWN_3KEY_RIGHT_SPRITE: &str = "KeyDownImage_3Key_Right.ojs";
+/// Runtime ink bodies for `IDC_IMAGE_SPLAY_NOTEJAM` (`0x1B500087`)
+/// and `IDC_IMAGE_SPLAY_NOTEJAMNUM` (`0x1B500092`). The attribute pass
+/// `FUN_004a1310` (file `0xa1310`) looks up the JAM control and switches
+/// on animation mode 2; the digit body is loaded into the HUD sprite
+/// bank by `FUN_0050d060` (file `0x50d060`).
+const JAM_WORD_SPRITE: &str = "Note_Jam.ojs";
+const JAM_DIGIT_FONT_SPRITE: &str = "Note_JamNum.ojs";
+
+/// Slot of the seven-key / three-key press kit in `PlaySkin`.
+const SEVEN_KEY_KIT: usize = 0;
+const THREE_KEY_KIT: usize = 1;
 /// Staged release-beam body: one full-height column per lane (ink
 /// runs from row 80 down to the line). Kept as the untouched-hold
 /// tail slice only: the exe never names this body (the control list
@@ -570,6 +591,27 @@ fn jam_label_clone_view_rect(pinned: Rect) -> Rect {
         y: pinned.y.saturating_sub(HUD_JAM_LABEL_NATIVE.y),
         ..pinned
     }
+}
+
+/// Blit origin that centers the exe's `Note_Jam.ojs` frame on the
+/// capture-pinned JAM label box. The box is presentation (the control
+/// has no `.bnd` rect); the frame body and its level animation are the
+/// exe-pinned part (`docs/playing-runtime-paint.md`).
+fn jam_word_origin(frame_w: usize, frame_h: usize, width: usize, height: usize) -> (i32, i32) {
+    let center_x = scale_scene_axis(
+        HUD_JAM_LABEL_NATIVE.x + i32::try_from(HUD_JAM_LABEL_NATIVE.w / 2).unwrap_or(i32::MAX),
+        frame_w,
+        SCENE_NATIVE_W,
+    );
+    let center_y = scale_scene_axis(
+        HUD_JAM_LABEL_NATIVE.y + i32::try_from(HUD_JAM_LABEL_NATIVE.h / 2).unwrap_or(i32::MAX),
+        frame_h,
+        SCENE_NATIVE_H,
+    );
+    (
+        center_x - i32::try_from(width).unwrap_or(i32::MAX) / 2,
+        center_y - i32::try_from(height).unwrap_or(i32::MAX) / 2,
+    )
 }
 
 /// Paint the re-staged JAM label above the procedural gauge fill.
@@ -960,6 +1002,15 @@ pub struct PlaySkin {
     long_combo_plate: Option<SkinSprite>,
     combo_glow: Vec<SkinSprite>,
     judgement_words: [Option<SkinSprite>; 4],
+    /// Left-player key-down frames, seven-key then three-key family.
+    keydown_left: [Vec<SkinSprite>; 2],
+    /// Right-player twins staged by the same exe writers.
+    keydown_right: [Vec<SkinSprite>; 2],
+    /// Which family the session plays; the lane press art follows it.
+    three_key: bool,
+    /// Eight JAM word frames and the ten `Note_JamNum` digit frames.
+    jam_word: Vec<SkinSprite>,
+    jam_digit_font: Option<DigitFont>,
 }
 
 impl PlaySkin {
@@ -986,6 +1037,10 @@ impl PlaySkin {
             && self.release_beams.iter().all(Option::is_none)
             && self.lane_beams.iter().all(Vec::is_empty)
             && self.receptors.iter().all(Vec::is_empty)
+            && self.keydown_left.iter().all(Vec::is_empty)
+            && self.keydown_right.iter().all(Vec::is_empty)
+            && self.jam_word.is_empty()
+            && self.jam_digit_font.is_none()
     }
 
     /// Lanes with a staged note head.
@@ -1000,10 +1055,50 @@ impl PlaySkin {
         self.note_heads.get(lane as usize)?.as_ref()
     }
 
-    /// Press-down key art for one lane.
+    /// Press-down key art for one lane. The exe's family-specific
+    /// `KeyDownImage_{7,3}Key_Left` bodies take over from the generic
+    /// `KeydownImage.ojs` slice when they stage.
     #[must_use]
     pub fn press_key(&self, lane: u8) -> Option<&SkinSprite> {
-        self.press_keys.get(lane as usize)?.as_ref()
+        let kit = if self.three_key {
+            THREE_KEY_KIT
+        } else {
+            SEVEN_KEY_KIT
+        };
+        self.keydown_left
+            .get(kit)
+            .and_then(|frames| frames.get(lane as usize))
+            .or_else(|| self.press_keys.get(lane as usize).and_then(Option::as_ref))
+    }
+
+    /// Number of staged press frames in one exe key-down family.
+    #[must_use]
+    pub fn keydown_frame_count(&self, three_key: bool, right: bool) -> usize {
+        let kit = if three_key {
+            THREE_KEY_KIT
+        } else {
+            SEVEN_KEY_KIT
+        };
+        let side = if right {
+            &self.keydown_right
+        } else {
+            &self.keydown_left
+        };
+        side.get(kit).map_or(0, Vec::len)
+    }
+
+    /// JAM word frame for one level (the exe's mode-2 animation bank
+    /// holds eight frames; higher levels hold the last frame).
+    #[must_use]
+    pub fn jam_word_frame(&self, level: u32) -> Option<&SkinSprite> {
+        let index = usize::try_from(level).unwrap_or(usize::MAX).min(7);
+        self.jam_word.get(index)
+    }
+
+    /// Digit frames of the staged `Note_JamNum.ojs` bank.
+    #[must_use]
+    pub fn jam_digit_font(&self) -> Option<&DigitFont> {
+        self.jam_digit_font.as_ref()
     }
 
     /// Release beam for one lane (the untouched-hold tail slice).
@@ -1324,6 +1419,22 @@ impl PlaySkin {
         self
     }
 
+    /// Select the three-key press family; seven-key stays the default.
+    #[must_use]
+    pub fn with_three_key(mut self, three_key: bool) -> Self {
+        self.three_key = three_key;
+        self
+    }
+
+    /// Stage the eight `Note_Jam.ojs` word frames and the ten
+    /// `Note_JamNum.ojs` digit frames (test seam for the live painter).
+    #[must_use]
+    pub fn with_jam_bodies(mut self, word: Vec<SkinSprite>, digits: DigitFont) -> Self {
+        self.jam_word = word;
+        self.jam_digit_font = Some(digits);
+        self
+    }
+
     /// Decode every staged body from a read-only archive slice; `None`
     /// when nothing stages (entries missing or undecodable). Stage-less
     /// form: the combo glow rides the deterministic
@@ -1355,6 +1466,23 @@ impl PlaySkin {
                 if let Some(slot) = skin.press_keys.get_mut(lane as usize) {
                     *slot = lane_sprite(body, lane as usize);
                 }
+            }
+        }
+        for (kit, (left, right)) in [
+            (
+                SEVEN_KEY_KIT,
+                (KEY_DOWN_7KEY_LEFT_SPRITE, KEY_DOWN_7KEY_RIGHT_SPRITE),
+            ),
+            (
+                THREE_KEY_KIT,
+                (KEY_DOWN_3KEY_LEFT_SPRITE, KEY_DOWN_3KEY_RIGHT_SPRITE),
+            ),
+        ] {
+            if let Some(body) = archive_body(archive, left) {
+                skin.keydown_left[kit] = skin_frames(body);
+            }
+            if let Some(body) = archive_body(archive, right) {
+                skin.keydown_right[kit] = skin_frames(body);
             }
         }
         if let Some(body) = archive_body(archive, KEY_EFFECT_SPRITE) {
@@ -1389,6 +1517,10 @@ impl PlaySkin {
         skin.jam_flash = archive_body(archive, JAM_EFFECT_SPRITE)
             .map(oja_skin_frames)
             .unwrap_or_default();
+        skin.jam_word = archive_body(archive, JAM_WORD_SPRITE)
+            .map(skin_frames)
+            .unwrap_or_default();
+        skin.jam_digit_font = digit_font(archive, JAM_DIGIT_FONT_SPRITE);
         skin.avatar_ohm = archive_body(archive, AVATAR_OHM_SPRITE)
             .map(skin_frames)
             .unwrap_or_default();
@@ -3401,6 +3533,7 @@ impl LivePlay {
         for bar in &bars {
             Self::paint_jam_bar(frame, bar, progress);
         }
+        self.paint_jam_word(frame);
         self.paint_jam_level(frame);
     }
 
@@ -3424,11 +3557,32 @@ impl LivePlay {
         }
     }
 
-    /// Jam level digits, top-centered (digit bodies follow `Note_JamNum`).
+    /// JAM word for the current level, staged from `Note_Jam.ojs`,
+    /// centered on the gauge's pinned label box. The exe attribute pass
+    /// (`FUN_004a1310`, file `0xa1310`) arms animation mode 2 on this
+    /// control; eight frame bodies stage from the archive. Unstaged
+    /// levels leave the baked `Jam_gauge_text.ojs` label alone.
+    fn paint_jam_word(&self, frame: &mut Frame<'_>) {
+        let level = self.score.jam.level();
+        let Some(word) = self.view.skin.jam_word_frame(level) else {
+            return;
+        };
+        let (width, height) = word.extent();
+        let (x, y) = jam_word_origin(frame.w, frame.h, width, height);
+        word.paint_at(frame, x, y);
+    }
+
+    /// Jam level digits: the staged `Note_JamNum.ojs` font when bound,
+    /// procedural glyphs otherwise (the shell fallback that predates
+    /// the HUD sprite-bank pin).
     fn paint_jam_level(&self, frame: &mut Frame<'_>) {
         let level = self.score.jam.level();
-        let digits = i32::try_from(number_width(level)).unwrap_or(0);
         let center = i32::try_from(frame.w).unwrap_or(0) / 2;
+        if let Some(font) = self.view.skin.jam_digit_font() {
+            font.paint_centered(frame, center, JAM_DIGIT_FALLBACK_Y, level);
+            return;
+        }
+        let digits = i32::try_from(number_width(level)).unwrap_or(0);
         draw_number(
             frame,
             center - digits / 2,
@@ -6978,6 +7132,45 @@ mod live_play_tests {
     }
 
     #[test]
+    // Exe read: `FUN_004e7850` case 10 (file `0xe7850`) stages the
+    // 7-key pair for code `0x1B50007B`; `FUN_004e7420` (file `0xe7420`)
+    // stages the 3-key pair for `0x1B5000D2`. Batch evidence
+    // ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43.
+    fn from_archive_binds_both_exe_keydown_families() {
+        let Some(skin) = staged_skin(stringify!(from_archive_binds_both_exe_keydown_families))
+        else {
+            return;
+        };
+        assert_eq!(skin.keydown_frame_count(false, false), 7);
+        assert_eq!(skin.keydown_frame_count(false, true), 7);
+        assert_eq!(skin.keydown_frame_count(true, false), 4);
+        assert_eq!(skin.keydown_frame_count(true, true), 4);
+        let seven = skin.press_key(0).expect("7-key left press frame");
+        let three_skin = skin.clone().with_three_key(true);
+        let three = three_skin.press_key(0).expect("3-key left press frame");
+        assert_ne!(seven.extent(), three.extent());
+    }
+
+    #[test]
+    // Exe read: `FUN_004a1310` (file `0xa1310`) looks up code
+    // `0x14500087` and arms animation mode 2; `FUN_0050d060` (file
+    // `0x50d060`) loads `Note_JamNum.ojs` into the HUD sprite bank.
+    // Batch evidence ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43.
+    fn from_archive_binds_the_note_jam_word_and_digits() {
+        let Some(skin) = staged_skin(stringify!(from_archive_binds_the_note_jam_word_and_digits))
+        else {
+            return;
+        };
+        let first = skin.jam_word_frame(0).expect("JAM word frame 0");
+        assert_eq!(first.extent(), (59, 17));
+        let last = skin.jam_word_frame(7).expect("JAM word frame 7");
+        assert_eq!(last.extent(), (60, 17));
+        assert_ne!(first, last, "the eight JAM frames must differ");
+        let digits = skin.jam_digit_font().expect("Note_JamNum.ojs font");
+        assert_eq!(digits.digit(0).expect("jam digit zero").extent(), (26, 37));
+    }
+
+    #[test]
     fn from_archive_binds_the_kit_lane_beams() {
         let Some(skin) = staged_skin(stringify!(from_archive_binds_the_kit_lane_beams)) else {
             return;
@@ -7092,6 +7285,113 @@ mod live_play_tests {
             }
         }
         assert!(checked >= 400, "plate ink covered only {checked} px");
+    }
+
+    /// Count pixels that differ inside one literal native box.
+    fn differing_pixels(a: &[u32], b: &[u32], box_rect: (usize, usize, usize, usize)) -> usize {
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width");
+        let (left, top, right, bottom) = box_rect;
+        (top..bottom)
+            .flat_map(|row| (left..right).map(move |column| row * width + column))
+            .filter(|index| a.get(*index) != b.get(*index))
+            .count()
+    }
+
+    #[test]
+    // Exe read: key-down families above (files `0xe7850` / `0xe7420`,
+    // ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43).
+    // Live path: `ScreenGame::paint_at` -> `LivePlay::paint` ->
+    // `LivePlay::paint_lane_flash` -> `PlaySkin::press_key`.
+    fn keydown_family_switch_repaints_the_struck_lane() {
+        let Some(skin) = staged_skin(stringify!(keydown_family_switch_repaints_the_struck_lane))
+        else {
+            return;
+        };
+        let paint_family = |family: PlaySkin| {
+            let mut live = LivePlay::new(&[(0, 1_000, 0)]);
+            live.set_skin(family);
+            assert!(live.strike_lane(0, 1_000).is_some(), "lane 0 note");
+            let mut buf = vec![0u32; 800 * 600];
+            live.paint(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &HighwayGeometry::centered(800, 600),
+                1_000,
+            );
+            buf
+        };
+        // Isolate the press family from the later beam/burst layers
+        // that would otherwise repaint the same receptor band.
+        let mut family = skin;
+        family.hit_bursts.clear();
+        family.lane_beams = Default::default();
+        family.receptors = Default::default();
+        family.press_keys = Default::default();
+        let seven = paint_family(family.clone());
+        let three = paint_family(family.with_three_key(true));
+        assert!(
+            differing_pixels(&seven, &three, (0, 430, 60, 488)) > 0,
+            "the 3-key press body must ink a different lane frame"
+        );
+    }
+
+    #[test]
+    // Exe read: JAM bodies above (files `0xa1310` / `0x50d060`, same
+    // batch evidence ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43).
+    // Live path: `ScreenGame::paint_at` -> `LivePlay::paint` ->
+    // `LivePlay::paint_jam_gauge` -> `paint_jam_word` / `paint_jam_level`.
+    fn jam_level_repaints_the_staged_word_and_digits() {
+        let Some(skin) = staged_skin(stringify!(jam_level_repaints_the_staged_word_and_digits))
+        else {
+            return;
+        };
+        let mut empty = LivePlay::new(&[]);
+        empty.set_skin(skin.clone());
+        let mut empty_buf = vec![0u32; 800 * 600];
+        empty.paint(
+            &mut Frame {
+                buf: &mut empty_buf,
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            1_000,
+        );
+        let mut granted = LivePlay::new(&vec![(3, 1_000, 0); 26]);
+        granted.set_skin(skin);
+        for _ in 0..26 {
+            assert!(granted.strike_lane(3, 1_000).is_some(), "jam feed");
+        }
+        eprintln!(
+            "DEBUG jam level={} progress={}",
+            granted.score.jam.level(),
+            granted.score.jam.progress()
+        );
+        assert!(
+            granted.score.jam.level() > 0,
+            "26 Cools must grant a JAM level"
+        );
+        let mut granted_buf = vec![0u32; 800 * 600];
+        granted.paint(
+            &mut Frame {
+                buf: &mut granted_buf,
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            1_000,
+        );
+        assert!(
+            differing_pixels(&empty_buf, &granted_buf, (80, 530, 150, 556)) > 0,
+            "the JAM word must repaint on the gauge label box"
+        );
+        assert!(
+            differing_pixels(&empty_buf, &granted_buf, (350, 0, 450, 45)) > 0,
+            "the staged JAM digits must repaint at the digit box"
+        );
     }
 
     #[test]
