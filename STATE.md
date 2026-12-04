@@ -13,8 +13,9 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 
 ## In flight
 
-- Nothing out. `web-caller` and `friend-ctrl` landed; #1151 closed (tier 3).
-- Web surfaces: the request shape and the friend control are pinned; the page-content recovery stays open (row 6).
+- `favouritelist`: the `favouritelist.asp` web surface (#944), static-first.
+- `purchase-interop`: the item-purchase request shape (#1136), static-first.
+- Two-member scenarios and owner-gated rig stay as recorded.
 
 ## Rules the loop runs on
 
