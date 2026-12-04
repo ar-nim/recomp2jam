@@ -635,7 +635,7 @@ class Frames:
         return bool(menu.mean() < 90 and (tabs > 100).mean() > 0.10)
 
     def popup_fraction(self) -> float:
-        """Share of the message-box box that is the blue body (0..1)."""
+        """Gated blue share (0..1), zero when the OK face is absent (#497)."""
         frame = self.last if self.last is not None else self.grab()
         return query_popup(
             NORMAL_MODE_NOTICE, ArrayFrameAdapter(frame)
