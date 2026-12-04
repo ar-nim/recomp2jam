@@ -76,6 +76,14 @@ not change that flow and claims no live re-run. The shell helpers
 `scripts/tests/test-popup-state.sh` and `scripts/tests/test_planet_popup.py`
 carry the same two arms over the PNG, winedbg-memory, and array adapters.
 
+Both Rust guards were run red with `scripts/mutate.sh` (one occurrence,
+compiling `--to`, full path from `--list`). Removing the face check
+(`or adapter.confirmation_fraction(...) > ...` → `or True`) made the
+look-alike guard fail `left: "up" / right: "down"` with no SKIP line (exit
+101); making `is_light_grey_face` refuse every pixel made the captured-notice
+guard fail `left: "down" / right: "up"` with no SKIP line (exit 101). Both
+files were restored and rebuilt clean.
+
 ## OPEN
 
 - No new live Planet → Channel leg was run. Next evidence step: one rig leg
