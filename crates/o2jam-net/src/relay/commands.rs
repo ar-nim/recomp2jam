@@ -332,6 +332,27 @@ pub struct RelayStats {
 /// Body length of [`RelayStats`]: 24 + 2 + 9×2 + 4 + 2 + 4 + 4 + 4.
 const RELAY_STATS_BODY_LEN: usize = 62;
 
+/// Tail offsets, after the 24-byte routing preface, of the five words
+/// the 7.55 relay earn arm copies into both the wallet stat object and
+/// the live game stat block. The arm at VA `0x58e2d0` (file `0x18e2d0`,
+/// `FUN_0058e2d0`) fills a `0x44`-byte stat block through `FUN_004ea3e0`,
+/// which reads `u16` via `FUN_004eb550` and `u32` via `FUN_004eb570`.
+/// The block has a two-byte pad at `+0x36` between the life `u16`
+/// and the following `u32` fields, so those body offsets are block
+/// offset minus six, not minus four. Minus the 24-byte routing preface
+/// gives the tail offsets used here. Evidence: `ev_233583726ed6f5f1429a7284c6efb04d9a107b7c54304884f7050c59d44052bf`,
+/// `ev_3871933d77f241c0ed97453859101f990b03a458d358b1fd59e18f9cfeb65383`,
+/// `ev_0d6f8718e351e5a9ef5cc50a27b1db8c0ee17a7b05f12d864cd83ff4ebddf5a8`.
+/// The setter targets are `0x540790` (jam `+0x214e`/`+0x396e`),
+/// `0x5407b0` (life `+0x2150`/`+0x3970`), `0x540890` (streak
+/// `+0x2170`/`+0x3990`), `0x540870` (pills `+0x216c`/`+0x398c`) and
+/// `0x540810` (score `+0x2160`/`+0x3980`).
+const EARN_JAM_TAIL_OFFSET: usize = 0x0e;
+const EARN_LIFE_TAIL_OFFSET: usize = 0x18;
+const EARN_STREAK_TAIL_OFFSET: usize = 0x1a;
+const EARN_PILLS_TAIL_OFFSET: usize = 0x1e;
+const EARN_SCORE_TAIL_OFFSET: usize = 0x22;
+
 impl WireMessage for RelayStats {
     const COMMAND: u16 = RelayCommand::UpdateGameStats as u16;
 
@@ -380,14 +401,29 @@ impl WireMessage for RelayStats {
             miss: word_at(tail, 8)?,
             combo: word_at(tail, 10)?,
             max_combo: word_at(tail, 12)?,
-            jam_combo: word_at(tail, 14)?,
+            jam_combo: word_at(tail, EARN_JAM_TAIL_OFFSET)?,
             total_jam_combo: word_at(tail, 16)?,
             long_note_combo: word_at(tail, 18)?,
             long_note_score: u32::from_le_bytes([tail[20], tail[21], tail[22], tail[23]]),
-            life: word_at(tail, 24)?,
-            pill_buildup: u32::from_le_bytes([tail[26], tail[27], tail[28], tail[29]]),
-            pill_count: u32::from_le_bytes([tail[30], tail[31], tail[32], tail[33]]),
-            score: u32::from_le_bytes([tail[34], tail[35], tail[36], tail[37]]),
+            life: word_at(tail, EARN_LIFE_TAIL_OFFSET)?,
+            pill_buildup: u32::from_le_bytes([
+                tail[EARN_STREAK_TAIL_OFFSET],
+                tail[EARN_STREAK_TAIL_OFFSET + 1],
+                tail[EARN_STREAK_TAIL_OFFSET + 2],
+                tail[EARN_STREAK_TAIL_OFFSET + 3],
+            ]),
+            pill_count: u32::from_le_bytes([
+                tail[EARN_PILLS_TAIL_OFFSET],
+                tail[EARN_PILLS_TAIL_OFFSET + 1],
+                tail[EARN_PILLS_TAIL_OFFSET + 2],
+                tail[EARN_PILLS_TAIL_OFFSET + 3],
+            ]),
+            score: u32::from_le_bytes([
+                tail[EARN_SCORE_TAIL_OFFSET],
+                tail[EARN_SCORE_TAIL_OFFSET + 1],
+                tail[EARN_SCORE_TAIL_OFFSET + 2],
+                tail[EARN_SCORE_TAIL_OFFSET + 3],
+            ]),
         })
     }
 }
@@ -2361,6 +2397,38 @@ mod relay_command_tests {
         let mut tally = zero_tally();
         tally.score = 0x5566_7788;
         assert_eq!(&tally.encode_body()[58..62], &[0x88, 0x77, 0x66, 0x55]);
+    }
+
+    /// Tier 0 seam: the five words the 7.55 relay earn arm copies into
+    /// the wallet stat object `0x78fb10` and the live game stat block
+    /// come from fixed offsets in the 62-byte op-5 body. The arm at
+    /// VA `0x58e2d0` (file `0x18e2d0`, `ev_233583726ed6f5f1…`) fills
+    /// a `0x44`-byte stat block through `FUN_004ea3e0` and calls setters
+    /// `0x540790`/`0x5407b0`/`0x540890`/`0x540870`/`0x540810`; the block
+    /// offsets are `+0x2a`, `+0x34`, `+0x38`, `+0x3c`, `+0x40`, i.e. body
+    /// offsets `0x26`, `0x30`, `0x32`, `0x36`, `0x3a`; the block pads two
+    /// bytes at `+0x36`. Distinct sentinels make each decode constant
+    /// independently red-provable.
+    #[test]
+    fn relay_earn_stat_words_match_the_exe_setter_layout_tier_0() {
+        let tally = full_tally();
+        let body = tally.encode_body();
+
+        assert_eq!(&body[0x26..0x28], &[0x46, 0x00]);
+        assert_eq!(&body[0x30..0x32], &[0xE8, 0x03]);
+        assert_eq!(&body[0x32..0x36], &[0x05, 0x00, 0x00, 0x00]);
+        assert_eq!(&body[0x36..0x3A], &[0x03, 0x00, 0x00, 0x00]);
+        assert_eq!(&body[0x3A..0x3E], &[0x88, 0x77, 0x66, 0x55]);
+
+        let decoded = RelayStats::decode_body(&body).expect("op-5 body decodes");
+        assert_eq!(decoded.jam_combo, 70, "setter 0x540790 reads block +0x2a");
+        assert_eq!(decoded.life, 1000, "setter 0x5407b0 reads block +0x34");
+        assert_eq!(decoded.pill_buildup, 5, "setter 0x540890 reads block +0x38");
+        assert_eq!(decoded.pill_count, 3, "setter 0x540870 reads block +0x3c");
+        assert_eq!(
+            decoded.score, 0x5566_7788,
+            "setter 0x540810 reads block +0x40"
+        );
     }
 }
 

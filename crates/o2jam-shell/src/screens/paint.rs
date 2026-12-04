@@ -1895,7 +1895,11 @@ fn paint_shop_wallet_cell(frame: &mut Frame<'_>, native_rect: Rect, amount: Opti
 /// Wallet gem cell (`GEMMONEY`) plus the cash cell (`MGASH`): digits
 /// from the folded wire words over the baked `G`/`W` letters (gem via
 /// 5028/5001/5003, cash via the 5001 prefix; the `MGASH`→`o2_cash`
-/// join stays OPEN). No caption is inked over either cell.
+/// join stays OPEN). The two 5029 words reach these rows through
+/// `WalletState::apply_cash_point` (exe handler VA `0x563900`, file
+/// `0x163900`, writing `0x77cd00+0x2c`/`+0x2128`); the relay earn arm
+/// at VA `0x58e2d0` writes the same member object's stat words. No
+/// caption is inked over either cell.
 fn paint_shop_wallet(frame: &mut Frame<'_>, placements: &[ScenePlacement], wallet: &WalletState) {
     if let Some(rect) = shop_template_rect(placements, SHOP_GEMMONEY_CODE) {
         paint_shop_wallet_cell(frame, rect, wallet.gem);
