@@ -105,7 +105,9 @@ mod wire_guards {
 
     use o2jam_net::frame::encode_frame;
     use o2jam_net::play::{MatchResult, ScoreEntry};
-    use o2jam_net::relay::{LatencyAnswer, P2PListResponse, PeerInfo, PlayingSpeedEvent};
+    use o2jam_net::relay::{
+        LatencyAnswer, LatencyProbe, P2PListResponse, PeerInfo, PlayingSpeedEvent,
+    };
     use o2jam_net::shop::{MusicEntry, SyncMusicPurchaseResponse};
     use o2jam_net::{JoinedRoom, Request};
     use o2jam_render::Rect;
@@ -474,6 +476,70 @@ mod wire_guards {
             take_observations(),
             vec![PlayingWireObservation::PeerList(response)]
         );
+    }
+
+    #[test]
+    fn eleven_4048_probes_after_the_local_4013_carry_the_final_flag() {
+        // tier 2 scripted gateway guard. Live chain:
+        // main.rs::run_play -> assemble_online_session ->
+        // Waiting Confirm -> Loading Confirm -> OnlineSession::paint ->
+        // poll_wire_at -> poll_stats -> drain_peer_echoes -> local 4013
+        // arm -> begin_latency_rounds -> 4048 send; each 4049 answer ->
+        // LatencyRounds::on_answer -> next 4048. Exe: VA `0x4de1f7`
+        // send arm (`ev_1869.1094…309e`) and compare `0xa` at
+        // `0x563f28` (`ev_7388.7377…4399d`); wire P3 `574443b9…`.
+        let (probes_tx, probes_rx) = mpsc::channel::<Vec<LatencyProbe>>();
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::StartGame.id());
+            stream.write_all(&encode_frame(4011, &[])).unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ConfirmMusicLoaded.id());
+            stream.write_all(&encode_frame(4013, &[0, 1])).unwrap();
+
+            let mut probes = Vec::new();
+            for round in 0..=10u32 {
+                // The stats drain sends 4014 ticks before this wire
+                // window; only the pinned probe counts toward rounds.
+                let frame = loop {
+                    let frame = read_frame(&mut stream);
+                    if frame.id == LatencyProbe::COMMAND {
+                        break frame;
+                    }
+                };
+                let probe = LatencyProbe::decode_frame(&frame).unwrap();
+                probes.push(probe);
+                let answer = LatencyAnswer {
+                    words: [0, 1000 + round * 20, 0, round, probe.words[4]],
+                };
+                stream.write_all(&answer.encode()).unwrap();
+            }
+            probes_tx.send(probes).unwrap();
+        });
+        session.menu_key(MenuKey::Confirm, true);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        for step in 0..50 {
+            paint_frame(&mut session);
+        }
+        server.join().unwrap();
+        let probes = probes_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        assert_eq!(probes.len(), 11, "eleven C2S 4048 bodies, as in P3");
+        let indices: Vec<u32> = probes.iter().map(|probe| probe.words[3]).collect();
+        assert_eq!(indices, (0..=10).collect::<Vec<u32>>());
+        let flags: Vec<u32> = probes.iter().map(|probe| probe.words[4]).collect();
+        assert_eq!(flags, [0; 10].into_iter().chain([1]).collect::<Vec<u32>>());
+        assert!(
+            probes
+                .iter()
+                .all(|probe| probe.words[0] == 0 && probe.words[1] == 0),
+            "member and zero words stay pinned across the run"
+        );
+        assert!(!session.latency_rounds.is_active());
+        assert_eq!(session.latency_rounds.round(), 10);
+        assert_eq!(session.latency_rounds.average_ms(), 40);
     }
 
     #[test]
