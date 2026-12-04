@@ -6,20 +6,25 @@ is append-only history.
 
 ## Where the loop is
 
-Every axis is at zero except: 273 paint rows classified by reason, 18 rig
-rescopes, and 3 RigKit stories waiting on the owner's answer to #242 (backlog
-row 5). All 8 paired scenes pass the 0.99 bar. Main is green, gate
-`PASS: 8 state(s)`, reachability orphans 0.
+Every measurable axis is at zero. All 8 paired scenes pass the 0.99 bar. Main is
+green, gate `PASS: 8 state(s)`, reachability orphans 0. 65 issues stay open and
+they are the right ones: per-state specs, owner-gated rig (#233/#242), web
+surfaces, two-member scenarios, and the older menu-parity pins.
 
 ## In flight
 
-Nothing out. Every measurable axis is at zero. #1156, #1201, and 17 task stories closed (music-select, itemshop-cart, battle-Playing, #962/#924/#926/#1056) (the
-Playing matched pair is recorded as a recipe, not a capture, per static-first). The remaining work is the 3
-RigKit stories blocked on the owner's #242 answer (backlog row 5), then the
-runtime OPEN leftovers recorded in rig-final-statics.md.
+- `web-gameuser`: the `gameUser_list.asp` full URL and the music-shop
+  `mids`/`nid`/`hid`/`wid` request parameters (#1151), static-first.
 
-## Rule that cost the most to learn
+## Rules the loop runs on
 
-A guard must fail on the thing it names, and a port needs a caller that is not
-a test. When a merge is not converging, reset to green and rebase the lane;
-never extend a repair.
+- Backlog is the only authority; the queue table is edited only by the
+  integrator, lanes append to the Log.
+- A guard must fail on the thing it names (`scripts/mutate.sh`); a port needs a
+  caller that is not a test (`scripts/reachability-audit.py`, 0 new orphans).
+- Scene parity uses `scripts/check-scene-parity.py::structural` (blurred
+  grayscale), never raw `compare`, never `-subimage-search`.
+- Static-first: rig runs verify, never lead. The exe is the behavior oracle.
+- Landings: `scripts/land-lane.sh`; tests are `--lib --bins` per lane, the full
+  suite once per wave. Main must stay green; a non-converging repair is reset,
+  not extended.
