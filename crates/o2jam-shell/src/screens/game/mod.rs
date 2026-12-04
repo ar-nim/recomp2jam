@@ -1052,12 +1052,6 @@ pub struct ScreenGame {
     /// (`0x5a4b90` addendum). Cleared on the matching activation,
     /// which installs the pinned exit scene.
     focus_pause_bit2_set: bool,
-    /// Whether a focus deactivation stopped the scene BGM and the
-    /// matching activation still owes the state its entry cue
-    /// (`FUN_005A4B90`, VA `0x5A4B90`: stop `0x551850(0)` on the
-    /// inactive message, selector `(-1, loop)` on reactivation).
-    /// Cleared on the next activation.
-    focus_bgm_resume_pending: bool,
     /// Caption the exe's Playing focus-exit arm posts for the scene
     /// it returns to (`0x650d68`, `0x650d38`, or `0x650d08`).
     focus_exit_notice: Option<&'static str>,
@@ -1906,7 +1900,6 @@ impl ScreenGame {
             avi_entered_wall: Some(std::time::Instant::now()),
             audio: None,
             focus_pause_bit2_set: false,
-            focus_bgm_resume_pending: false,
             focus_exit_notice: None,
             ui_effect_bank: Vec::new(),
             avatar: None,
@@ -2314,44 +2307,17 @@ impl ScreenGame {
 
     /// Apply one window activation edge. Deactivation records the
     /// exe's pause reason bit 2 and silences BGM; the matching
-    /// activation clears the bit, installs the pinned exit scene, and
-    /// re-issues the entry cue when the state stays mounted. The exe's
-    /// `0x5A4B90` arm silences with `(-1, loop)` on reactivation before
-    /// the state's own arm re-cues it (evidence `ev_8c4ccec4…`).
+    /// activation clears the bit and installs the pinned exit scene.
     fn apply_focus_change(&mut self, active: bool) {
         if !active {
             self.focus_pause_bit2_set = matches!(self.screen(), Screen::Loading | Screen::Playing);
-            self.focus_bgm_resume_pending = true;
             self.stop_bgm_for_focus_loss();
             return;
         }
-        let resume_bgm = std::mem::replace(&mut self.focus_bgm_resume_pending, false);
-        let paused_scene = std::mem::replace(&mut self.focus_pause_bit2_set, false);
-        let scene_before = self.screen();
-        if !paused_scene {
-            if resume_bgm {
-                self.recue_scene_after_focus_resume();
-            }
+        if !std::mem::replace(&mut self.focus_pause_bit2_set, false) {
             return;
         }
         self.install_focus_exit();
-        // An exit installs a new scene and cues it on entry. Without
-        // one, the mounted state owes its own cue again.
-        if resume_bgm && self.screen() == scene_before {
-            self.recue_scene_after_focus_resume();
-        }
-    }
-
-    /// Re-issue the cue of the mounted scene or side view after a
-    /// focus resume. The selector keeps a running record when the
-    /// same one returns, but the backend stopped on deactivation, so
-    /// the resume reaches `AudioBackend::set_scene_bgm` again.
-    fn recue_scene_after_focus_resume(&mut self) {
-        match self.side {
-            Some(SideScreen::Tutorial) => self.apply_tutorial_ojm_cue(),
-            Some(side) => self.apply_bgm_cue(side.bgm_cue()),
-            None => self.apply_scene_bgm(),
-        }
     }
 
     /// Install the scene and caption the exe's activation arm pins for
@@ -31062,65 +31028,6 @@ mod game_tests {
                 .scene_bgm_playing(),
             "the null backend stops the voice"
         );
-    }
-
-    #[test]
-    fn focus_restore_recues_the_lobby_scene_from_the_backend_record() {
-        // Live chain: window.rs::route_focus -> `GameLoop::focus_changed`
-        // -> `ScreenGame::focus_changed` -> `apply_focus_change(true)`
-        // -> `recue_scene_after_focus_resume` -> `apply_scene_bgm`
-        // -> `AudioBackend::set_scene_bgm`. The exe stops on the
-        // inactive message and re-cues on the matching activation
-        // (`0x5A4B90`, ev_8c4ccec4…). The backend log names the record.
-        let pushes = Rc::new(RefCell::new(Vec::new()));
-        let mut game = ScreenGame::new();
-        game.with_audio(
-            cue_log_backend(&pushes, &Rc::new(RefCell::new(Vec::new()))),
-            HashMap::new(),
-        );
-        game.stage_scene_bgm(marker_bank(&[3, 6, 8, 9]));
-        game.menu_key(MenuKey::Back, true);
-        assert_eq!(game.screen(), Screen::Planet, "splash dismissed");
-        game.menu_key(MenuKey::Confirm, true);
-        game.menu_key(MenuKey::Confirm, true);
-        assert!(game.enter_screen(Screen::Waiting));
-        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 6]);
-
-        game.focus_changed(false);
-        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 6, -1]);
-        assert_eq!(game.scene_bgm_selection(), None);
-
-        game.focus_changed(true);
-        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 6, -1, 6]);
-        assert_eq!(game.scene_bgm_selection().map(|cue| cue.record), Some(6));
-    }
-
-    #[test]
-    fn focus_restore_recues_the_open_side_scene_from_the_backend_record() {
-        // Same chain as the lobby guard, with `self.side` mounted:
-        // `recue_scene_after_focus_resume` must use the side's own
-        // `(id, loop)` pair rather than the lobby behind it.
-        let pushes = Rc::new(RefCell::new(Vec::new()));
-        let mut game = ScreenGame::new();
-        game.with_audio(
-            cue_log_backend(&pushes, &Rc::new(RefCell::new(Vec::new()))),
-            HashMap::new(),
-        );
-        game.stage_scene_bgm(marker_bank(&[3, 4, 8, 9]));
-        game.menu_key(MenuKey::Back, true);
-        assert_eq!(game.screen(), Screen::Planet, "splash dismissed");
-        game.menu_key(MenuKey::Confirm, true);
-        game.menu_key(MenuKey::Confirm, true);
-        assert_eq!(game.screen(), Screen::Room);
-        assert!(game.visit_side(SideScreen::Shop));
-        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 4]);
-
-        game.focus_changed(false);
-        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 4, -1]);
-
-        game.focus_changed(true);
-        assert_eq!(*pushes.borrow(), vec![8, 9, 3, 4, -1, 4]);
-        assert_eq!(game.scene_bgm_selection().map(|cue| cue.record), Some(4));
     }
 
     #[test]

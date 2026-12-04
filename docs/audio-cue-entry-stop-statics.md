@@ -67,9 +67,15 @@ matter to the player:
    `+0x14 = 1`; for scene ids other than `10` (Loading), `7` (Result), `5`
    (Avi), `9` (Planet), `3` (Room), `4` (Shop) and `6` (MusicShop), it calls
    the selector with `(-1, loop)` before the state's activation arms run.
-   The seven named scenes are not explicitly silenced; their own
-   activation/re-install path re-cues them. Evidence:
-   `ev_8c4ccec4ea5f8e9ea3bf9dcc2b3bdca84ef04252fa919fb2276cb8674e2db646`.
+   The seven named scenes get no explicit silence call. The only
+   activation helper reached from the Planet/Room/Shop branch,
+   `FUN_005A4B30` (VA `0x5A4B30`), just writes the activation flag at
+   `+0xC`; its decompiled body contains no selector call. So the exe
+   does **not** re-cue scene music on activation: the voice stays
+   stopped from the deactivation call. Evidence:
+   `ev_8c4ccec4ea5f8e9ea3bf9dcc2b3bdca84ef04252fa919fb2276cb8674e2db646`
+   and `ev_d7f191d91d5fe873f2c24383accc0a4da86bb9cf56aefba3427e54d76d96b344`
+   (`0x5A4B30`/`0x478A00` batch).
 2. **Option/preview** — `FUN_0043AF70` (VA `0x43AF70`, file `0x3AF70`)
    calls `0x551850(1)` then selector `(0, loop)` after reading the volume
    words; id `0` has no bank record in the boot table. This confirms both
@@ -81,14 +87,14 @@ matter to the player:
    any of the entry sites in the table above; an entry replaces or silences
    the previous selection through the selector itself.
 
-**OPEN (entry-stop edge):** which indirect re-install arm re-cues each of
-the seven named scenes after activation is not resolved. The static read
-pins the stop and the `-1` arm; it does not pin every post-activation
-re-cue. Next evidence step: one stopped-state watch on `soundmgr + 0x340C0`
-fields `+0x80/+0x84` across a focus-out/focus-in pair, paired with a
-recording-backend cue log in the Rust client. Until then, re-cuing the
-current scene on activation is our documented stand-in, not an exe claim
-for every scene.
+**OPEN (entry-stop edge):** the pin settles the calls the activation
+handler makes; an indirect state re-install after the `+0xC` write was
+not resolved for every scene. Next evidence step: one stopped-state
+watch on `soundmgr + 0x340C0` fields `+0x80/+0x84` across a
+focus-out/focus-in pair. The shell keeps the voice stopped (the existing
+`live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook`), which
+matches the pinned calls; an early draft of this lane re-cued on
+activation and was reverted after the `0x5A4B30` read.
 
 ## Native-side audit (state by state)
 
@@ -96,10 +102,10 @@ for every scene.
 |---|---|---|
 | Avi entry | `main.rs::setup_chart_audio` → `scene_bgm_cue(Avi)` → `SceneBgm::cue(8, false)` | matches; seam + live boot legs |
 | Planet and Channel entry / dialog | `ScreenGame::enter_screen` → `bgm_cue` → `(9, loop)` | matches; shared-record policy keeps the track running across the emblem edge (#27) |
-| Room / Waiting / side entries | `enter_screen` / `visit_side` / `leave_side` → pinned table | matches entry; **gap found on focus resume** (below) |
+| Room / Waiting / side entries | `enter_screen` / `visit_side` / `leave_side` → pinned table | matches entry |
 | Shop / MusicShop / MyRoom / Payment | `SideScreen::bgm_cue` | matches the table; Payment2 is a parked sheet with no live mount (open in `docs/parity/coverage/payment.md`) |
 | Result entry | `enter_screen(Result)` → `(0x13, once)` → winter worker slot | matches; tier-3 live guard reads the backend PCM |
 | Tutorial entry/page | `apply_tutorial_ojm_cue` and pinned page deadlines | which exe record sounds stays OPEN-3 |
 | Loading / Playing / Lanking | `bgm_cue` returns `-1` | matches the static negatives |
 | Focus deactivation | `stop_bgm_for_focus_loss` → `set_scene_bgm(None, false)` | matches `0x551850(0)` for the voice |
-| **Focus reactivation in a lobby or side** | `apply_focus_change(true)` only re-entered a scene for Playing/Loading; other states stayed stopped | **gap**: no re-cue after the exe's re-install arm. Ported in this lane with a resume flag; guards named below |
+| Focus reactivation in a lobby or side | `apply_focus_change(true)` only re-enters a scene for Playing/Loading; other states stay stopped | **matches the pinned calls**: no re-cue on activation; the `0x5A4B30` read refuted the draft gap |
