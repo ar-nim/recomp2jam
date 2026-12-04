@@ -34,7 +34,7 @@ def build(tmp: Path, *, myroom_same: bool = False) -> tuple[Path, Path]:
     shots = tmp / "ours"
     exe_root.mkdir(parents=True)
     shots.mkdir(parents=True)
-    for state in ("planet", "channel", "musicshop", "myroom", "music-select", "waiting-master"):
+    for state in ("planet", "channel", "musicshop", "myroom", "music-select", "waiting-master", "itemshop-cart"):
         (exe_root / state).mkdir()
         frame(exe_root / state / "exe.png")
     # planet and musicshop pass; myroom stays below the bar unless asked.
@@ -44,6 +44,7 @@ def build(tmp: Path, *, myroom_same: bool = False) -> tuple[Path, Path]:
     frame(shots / "myroom-native.png", block=not myroom_same)
     frame(shots / "musicselect-native.png")
     frame(shots / "waiting-master-native.png")
+    frame(shots / "shop-cart-native.png")
     return exe_root, shots
 
 
@@ -62,7 +63,7 @@ class SceneParityTest(unittest.TestCase):
             exe_root, shots = build(Path(tmp), myroom_same=True)
             result = run(exe_root, shots)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("PASS: 6 state(s)", result.stdout)
+            self.assertIn("PASS: 7 state(s)", result.stdout)
             self.assertNotIn("KNOWN-FAIL", result.stdout)
 
     def test_a_state_below_the_bar_fails_and_is_named(self) -> None:

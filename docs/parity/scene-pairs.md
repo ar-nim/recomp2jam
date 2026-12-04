@@ -1,6 +1,7 @@
 # Scene pairs — which client screens have a pinned exe frame
 
-Backlog row 4. Base `680e1145`. Method: `docs/parity-method.md`. Evidence:
+Backlog row 4. Base `680e1145`, cart pose port on `lane/scene-cart`.
+Method: `docs/parity-method.md`. Evidence:
 `scripts/check-scene-parity.py` `PAIRS`/`FRAME_VERDICTS`, the 7.55 exe hash
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
 and the capture docs named below. No exe was booted and no capture was made
@@ -32,7 +33,7 @@ has one row.
 | Planet | `Screen::Planet`, `SideScreen::Planet` | `planet` | `~/scratch/paired-shots-v3/states/planet/exe.png` | `planet-native.png` | USABLE | Pair; 0.9976 | — |
 | Lanking | `Screen::Lanking`, `SideScreen::Lanking` | — | `~/scratch/paired-shots-v3/states/lanking/exe.png` — **not a Lanking frame** (`docs/lanking.md`) | `lanking-native.png` | MISLABELLED | The directory shows Item Shop entry; 0.4045 against our ranking board. No valid exe ranking frame exists | R-LANK |
 | MyRoom | `Screen::Myroom`, `SideScreen::MyRoom` | `myroom` | `~/scratch/paired-shots-v3/states/myroom/exe.png` | `myroom-native.png` | USABLE | Pair; 0.9907 | — |
-| Shop | `Screen::Shop`, `SideScreen::Shop` | — | `~/scratch/paired-shots-v3/states/itemshop-entry/exe.png`, `itemshop-cart/exe.png` | `shop-native.png` | USABLE | Both frames are USABLE but measure 0.7804 / 0.5939 against the scripted native shot; the ≥0.99 rig states in `~/scratch/paired-shots-v6` are rig legs, not `recomp2jam shots` | R-SHOP |
+| Shop | `Screen::Shop`, `SideScreen::Shop` | `itemshop-cart` | `~/scratch/paired-shots-v3/states/itemshop-entry/exe.png`, `itemshop-cart/exe.png` | `shop-native.png`, `shop-cart-native.png` | USABLE | Cart pair; 0.9921 after the exe phase-9 port (`docs/parity/shop-cart-pose.md`). The entry face has no at-bar pair; the ≥0.99 rig states in `~/scratch/paired-shots-v6` are rig legs, not `recomp2jam shots` | R-SHOP |
 | MusicShop | `Screen::MusicShop`, `SideScreen::MusicShop` | `musicshop` | `~/scratch/paired-shots-v3/states/musicshop/exe.png` | `musicshop-native.png` | USABLE | Pair; 0.9906 | — |
 | Payment | `SideScreen::Payment` | — | `~/scratch/paired-shots-v3/states/payment/exe.png`; `~/scratch/side-scenes/b8-cash/artifacts/screenshots/cash-charge.png` (`docs/captures/journey-audit/296-payment.md`) | `payment-native.png` | UNUSABLE | Wine could not render the web surface (black rectangle); 0.9195, and a bad frame is refused before SSIM | R-PAY |
 | Tutorial | `SideScreen::Tutorial` | — | `~/scratch/paired-shots-v3/states/tutorial/exe.png`; `~/scratch/side-scenes/b7-tutorial/artifacts/screenshots/tutorial.png` (`docs/captures/journey-audit/313-tutorial.md`) | `tutorial-native.png` | USABLE | Native companion exists, but measures 0.9875 (v3) / 0.9878 (B7), below 0.99 | R-TUT |
@@ -53,12 +54,13 @@ stay in `FRAME_VERDICTS` so a mislabelled or unusable frame can never enter
 | `waiting-guest` | `waiting-guest/exe.png` | `waiting-guest.png` (preview only) | USABLE |
 | `music-select` | `music-select/exe.png` | `musicselect-native.png` (0.4089 at this base; 0.9520 after the cache-only fix) | USABLE |
 | `itemshop-entry` | `itemshop-entry/exe.png` | `shop-native.png` (0.7804) | USABLE |
-| `itemshop-cart` | `itemshop-cart/exe.png` | `shop-native.png` (0.5939 at base; 0.7319 after the entry face fix), `shop-cart-native.png` (0.9848) | USABLE |
+| `itemshop-cart` | `itemshop-cart/exe.png` | `shop-native.png` (0.5939 at base; 0.7319 after the entry face fix), `shop-cart-native.png` (0.9848 → 0.9921 in PAIRS) | USABLE |
 | `options-key` | `options-key/exe.png` | `options.png` (preview only) | USABLE |
 | `lanking` | `lanking/exe.png` | `lanking-native.png` (0.4045) | MISLABELLED |
 | `payment` | `payment/exe.png` | `payment-native.png` (0.9195) | UNUSABLE |
 
 ## Why `PAIRS` holds five states
+## Scene measurements behind the `PAIRS` rows
 
 The scripted native shot set was regenerated at this base with
 `target/debug/recomp2jam shots --out-dir DIR` (env: `CARGO_MANIFEST_DIR` and
@@ -69,7 +71,7 @@ companion was measured with the checker's own structural SSIM:
 |---|---|---:|---|
 | `room` | `room-native.png` | 0.9808 | FAIL |
 | `itemshop-entry` | `shop-native.png` | 0.7804 | FAIL |
-| `itemshop-cart` | `shop-native.png` at base; `shop-cart-native.png` after the cart shot | 0.5939 / 0.9848 | FAIL |
+| `itemshop-cart` | `shop-native.png` at base; `shop-cart-native.png` before/after the cart pose port | 0.5939 / 0.9848 / 0.9921 | PASS (0.9921) |
 | `tutorial` | `tutorial-native.png` | 0.9875 | FAIL |
 | `music-select` | `musicselect-native.png` | 0.4089 (0.4148 at `680e1145`); 0.9520 after the cache-only fix | FAIL |
 | `lanking` | `lanking-native.png` | 0.4045 | FAIL (MISLABELLED) |
@@ -81,6 +83,13 @@ companion was measured with the checker's own structural SSIM:
 | `waiting-master` | `waiting-master-native.png` | 0.9904 | PASS (new pair) |
 
 The music-select gap was mostly scenario: its exe frame is a Waiting room with no dialog, while our shot opened `DAILOG_SELECTMUSIC`. `docs/parity/musicselect-native-scene.md` reads the regions and its exe paint sites; caching the dialog instead of opening it moved structural SSIM 0.4089 → 0.9520. The remaining header/seat/right-panel/card differences are wire-state scenarios without a pinned exe dialog frame, so no pair row was added.
+
+The cart gap was the set-card animation phase, not glyph shape: the
+exe's CAvatar paint selects one frame per 66 ms step from a 48-step
+phase counter (file `0x12b9b0`); the pinned cart frame samples frame 9
+while the entry frame samples frame 21. The cart shot restages the
+card bodies at that frame before painting. See
+`docs/parity/shop-cart-pose.md`; no font raster was touched.
 
 The rig states that did reach the bar (`tutorial` in v5; `itemshop-entry`
 and `waiting-master` in v6) came from rig legs, which write
@@ -154,4 +163,4 @@ scripts/rig-provenance.sh cite OUT --claim exe
 between the markers above. It fails if a `Screen`/`SideScreen` variant, a
 `PAIRS` state or a refused frame verdict is not listed, so a new screen
 cannot silently inherit an absent frame. The scene parity gate itself still
-checks size, frame verdict and the 0.99 bar on the four existing rows.
+checks size, frame verdict and the 0.99 bar on the six existing rows.
