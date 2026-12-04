@@ -27,8 +27,12 @@ class PaintInventoryTest(unittest.TestCase):
 
     def test_report_counts_every_reason_letter(self) -> None:
         text = OUTPUT.read_text(encoding="utf-8")
-        for letter in "BNPCRXZ":
-            self.assertRegex(text, rf"(?m)^\| {letter} \|", f"reason {letter} missing from the table")
+        # A reason letter may legitimately reach zero and leave the table (C
+        # did on 2026-12-02), so only the letters still present are counted;
+        # their sum must equal the generator total.
+        letters = set(re.findall(r"(?m)^\| ([A-Z]) \|", text))
+        self.assertLessEqual(letters, set("BNPCRXZ"), "unknown reason letter")
+        self.assertGreaterEqual(len(letters), 1, "no reason rows at all")
         # The reason table's counts must sum to the generator's own total, so a
         # row cannot be dropped without the number changing.
         counts = [int(m.group(1)) for m in re.finditer(r"(?m)^\| [A-Z] \|[^|]*\| (\d+) \|", text)]
