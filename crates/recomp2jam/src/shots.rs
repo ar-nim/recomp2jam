@@ -5036,6 +5036,94 @@ mod tests {
         assert_eq!(master_shot.rgb, guest_shot.rgb, "role changed the shop ink");
     }
 
+    #[test]
+    fn myroom_walk_keeps_one_face_and_selection_for_master_and_guest_roles() {
+        // Exe: neither role byte is read in the MyRoom writer range
+        // `0x4a3730..0x4a998c` (`DAT_0077cd30` xrefs in
+        // `ev_239c3521…`, `DAT_0077cd28` xrefs in `ev_0ba2364e…`).
+        // The entry stages the same player record for both seats, and
+        // the click arms send the same 5004 bodies. Live chain:
+        // main.rs::Command::Shots -> shots::write_shots -> capture_all
+        // -> walk_to_waiting -> stage_side_art -> stage_myroom_shot_scenario
+        // -> visit_side -> ScreenGame::click_myroom_side -> MyRoomState
+        // -> paint_at -> paint_side_scene. CI without data skips cleanly.
+        use o2jam_shell::screens::side::{
+            MyRoomPanel, MYROOM_BAG_FIRST_CODE, MYROOM_SLOT_FIRST_CODE, MYROOM_STATUS_BADGE_CODE,
+        };
+
+        let mut master = seeded_game();
+        walk_to_waiting(&mut master);
+        let mut guest = seeded_guest_game();
+        walk_to_waiting(&mut guest);
+        assert!(master.is_room_master());
+        assert!(!guest.is_room_master());
+        if !stage_side_art(&mut master, SideScreen::MyRoom) {
+            println!(
+                "SKIP myroom_walk_keeps_one_face_and_selection_for_master_and_guest_roles: missing side art"
+            );
+            return;
+        }
+        assert!(stage_side_art(&mut guest, SideScreen::MyRoom));
+        for game in [&mut master, &mut guest] {
+            game.set_myroom_character(o2jam_net::CharacterInfo::default());
+            stage_myroom_shot_scenario(game);
+        }
+        assert!(master.visit_side(SideScreen::MyRoom));
+        assert!(guest.visit_side(SideScreen::MyRoom));
+        assert_eq!(master.myroom().panel(), guest.myroom().panel());
+        let entry_master =
+            shoot_side_native(&mut master, SideScreen::MyRoom).expect("master paints MyRoom");
+        let entry_guest =
+            shoot_side_native(&mut guest, SideScreen::MyRoom).expect("guest paints MyRoom");
+        assert_eq!(
+            entry_master.rgb, entry_guest.rgb,
+            "role changed the entry face"
+        );
+
+        let click_staged = |game: &mut ScreenGame, code: u32| {
+            let rect = game
+                .staged_side_control_rect(code)
+                .unwrap_or_else(|| panic!("no staged MyRoom control for {code:#x}"));
+            let half_width = i32::try_from(rect.w / 2).unwrap_or_default();
+            let half_height = i32::try_from(rect.h / 2).unwrap_or_default();
+            game.ingest_snapshot(&InputSnapshot::click_at(
+                rect.x + half_width,
+                rect.y + half_height,
+            ));
+        };
+        for game in [&mut master, &mut guest] {
+            click_staged(game, MYROOM_STATUS_BADGE_CODE);
+            assert_eq!(game.myroom().panel(), MyRoomPanel::Status);
+        }
+        let status_master =
+            shoot_side_native(&mut master, SideScreen::MyRoom).expect("master paints STATUS");
+        let status_guest =
+            shoot_side_native(&mut guest, SideScreen::MyRoom).expect("guest paints STATUS");
+        assert_eq!(
+            status_master.rgb, status_guest.rgb,
+            "role changed the STATUS face"
+        );
+        assert_ne!(entry_master.rgb, status_master.rgb, "the face toggled");
+
+        for game in [&mut master, &mut guest] {
+            click_staged(game, MYROOM_BAG_FIRST_CODE);
+            click_staged(game, MYROOM_SLOT_FIRST_CODE + 1);
+        }
+        assert_eq!(master.myroom().bag_cell(), guest.myroom().bag_cell());
+        assert_eq!(
+            master.myroom().selected_slot(),
+            guest.myroom().selected_slot()
+        );
+        let picked_master =
+            shoot_side_native(&mut master, SideScreen::MyRoom).expect("master paints the picks");
+        let picked_guest =
+            shoot_side_native(&mut guest, SideScreen::MyRoom).expect("guest paints the picks");
+        assert_eq!(
+            picked_master.rgb, picked_guest.rgb,
+            "role changed the selection ink"
+        );
+    }
+
     /// One RGB triplet from a generated shot (native canvas).
     fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
         let offset = (y * shot.w + x) * 3;

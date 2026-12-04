@@ -37,6 +37,26 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
 
 ## Log
 
+- 2026-12-06 (#423 MyRoom master/guest): static negative like #396. The
+  master byte `DAT_0077cd30` has no xref in VA `0x4a3730..0x4a998c`
+  (MyRoom entry through `FUN_004a9890`'s body end); its first later site
+  is `0x4aad7a`, Waiting. The gender byte `DAT_0077cd28` has none there
+  either. Entry `FUN_004a3730` stages the player record `DAT_0077cd00`
+  into `0x15700012` without a role arm. Selection splits across
+  `FUN_004a3ee0` (bag cell -> `DAT_0077ccc0`, sound `0x18`, no wire) and
+  `FUN_004a49f0` (5004 with derived slot and the same global bag index);
+  neither reads a role byte. Evidence:
+  `ev_239c3521…`, `ev_0ba2364e…`, `ev_499c0df0…`, `ev_a91d2baf…`,
+  `ev_96564b19…`, full read in `docs/parity/myroom-master-role.md`.
+  New guard
+  `shots::tests::myroom_walk_keeps_one_face_and_selection_for_master_and_guest_roles`
+  compares both seats' entry, STATUS and picked frames; it passes with
+  data and no SKIP line. No production fix: #423 reduces to the already
+  gated `myroom` pair at 0.9907 plus that two-seat guard. OPEN: which
+  native gesture reaches the two vtable dispatchers and the writer of
+  `state+0xa4` (next step: stopped-state vtable read plus a paired
+  input-log capture); no qualified master-session exe frame exists, a
+  regression-net gap only. Ticket not closed here.
 - 2026-12-06 (#467/#469 gift/BACK statics): the 7.55 control arms are
   pinned from `FUN_004f3d60` (Payment EXIT, mode `2` sends `0x1392`;
   mode `0` sends `0x1392` at classification `1` and `0x1388` at `0`/`3`),
