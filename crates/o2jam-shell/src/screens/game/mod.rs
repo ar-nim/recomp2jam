@@ -179,9 +179,10 @@ use o2jam_net::rooms::{
     SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 use o2jam_net::shop::{
-    payment_exit_message, BillingPage, ChangeName, EnterShop, EquipItem, ItemPurchaseQuery,
-    ItemPurchaseWebRequest, MusicShopQuery, MusicShopWebRequest, PaymentExitMessage, RefreshBag,
-    SellItem, SyncItemPurchase, SyncMusicPurchase, SyncMusicPurchaseResponse,
+    payment_exit_message, BillingPage, CashChargeWebRequest, ChangeName, EnterShop, EquipItem,
+    ItemPurchaseQuery, ItemPurchaseWebRequest, MusicShopQuery, MusicShopWebRequest,
+    PaymentExitMessage, RefreshBag, SellItem, SyncItemPurchase, SyncMusicPurchase,
+    SyncMusicPurchaseResponse,
 };
 use o2jam_net::wallet::{StartPayment, SyncCashPointResponse, UserFreePassInfo};
 use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialog, whisper};
@@ -1542,6 +1543,11 @@ pub struct ScreenGame {
     /// Form request staged by the Room MusicShop press for the
     /// embedded web panel. `None` before that press.
     music_shop_web_request: Option<MusicShopWebRequest>,
+    /// Shape of the cash-charge page the CASHFILLUP press claims.
+    /// The exe's host selector (`DAT_00768b7c`) and user-index string
+    /// (`VA 0x7689c3`) are OPEN, so no host or value is chosen here.
+    music_shop_cash_charge_host_index: Option<u8>,
+    music_shop_cash_charge_request: Option<CashChargeWebRequest>,
     /// Form request staged when a 5001 item-purchase answer arrives, before
     /// the cart clears. `None` before the first purchase answer.
     item_purchase_web_request: Option<ItemPurchaseWebRequest>,
@@ -2042,6 +2048,8 @@ impl ScreenGame {
             shop_gift_noop: None,
             music_shop: MusicShopState::default(),
             music_shop_web_request: None,
+            music_shop_cash_charge_host_index: None,
+            music_shop_cash_charge_request: None,
             item_purchase_web_request: None,
             payment_exit_message: None,
             side_placements: Vec::new(),
@@ -5933,6 +5941,27 @@ impl ScreenGame {
     #[must_use]
     pub const fn music_shop_web_request(&self) -> &Option<MusicShopWebRequest> {
         &self.music_shop_web_request
+    }
+
+    /// Stage the charge page shape on a CASHFILLUP press. The exe posts
+    /// UI-event type `0x12` only after `FUN_00556680(0)` claims a code-0
+    /// web entry; the WndProc then closes the previous web window and
+    /// opens one of five `cash_bill` hosts with `USER_INDEX_ID=` plus
+    /// `VA 0x7689c3` (`docs/musicshop-search-cashfillup-statics.md`).
+    /// No entry, host or user-index value has a shell-side source, so
+    /// this records the form shape and leaves the navigation target
+    /// unset. Evidence: `ev_cf0bba844f328bb533b0d4150de0e675a6bf2d769e979528f6462c1f1db25ab4`,
+    /// `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+    fn stage_cash_charge_web_request(&mut self) {
+        let request =
+            CashChargeWebRequest::from_staged_host(self.music_shop_cash_charge_host_index);
+        self.music_shop_cash_charge_request = Some(request);
+    }
+
+    /// Charge page shape staged by the last CASHFILLUP press, if any.
+    #[must_use]
+    pub const fn music_shop_cash_charge_request(&self) -> &Option<CashChargeWebRequest> {
+        &self.music_shop_cash_charge_request
     }
 
     /// Answer the staged room chrome control under the click (tickets
@@ -11137,6 +11166,9 @@ impl ScreenGame {
             MusicShopAction::CartGift => Some(super::side::CheckoutMode::Gift),
             _ => None,
         };
+        if action == MusicShopAction::CashFillup {
+            self.stage_cash_charge_web_request();
+        }
         match self.music_shop.apply_action(action) {
             MusicShopEffect::StartDownloads(song_ids) => {
                 for song_id in song_ids {
@@ -34141,6 +34173,48 @@ mod game_tests {
     }
 
     #[test]
+    fn cashfillup_press_stages_the_exe_charge_request_shape_tier0() {
+        // tier 0 seam: the click path stages the pinned charge-page
+        // form shape. The exe posts type `0x12` at VA `0x4c832a` and
+        // its WndProc opens one of five cash_bill hosts with
+        // `USER_INDEX_ID=` at VA `0x45e010`; expected values here are
+        // test-local, not read from production constants.
+        // Evidence: `ev_5dd96bd6fc12c0622f2b62c7351a84ccb20377b1e6359a7d4536de7b2ce9f4b4`,
+        // `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+        let mut game = open_music_shop_cashfillup_board();
+        game.music_shop_cash_charge_host_index = Some(2);
+        game.click_music_shop(620, 30);
+        let request = game
+            .music_shop_cash_charge_request()
+            .as_ref()
+            .expect("the press stages one charge request");
+        assert_eq!(
+            request.url.as_deref(),
+            Some("http://o2jam.gameon.nate.com/client/cash_bill/index.phtml?")
+        );
+        assert_eq!(request.form_key, "USER_INDEX_ID=");
+        assert_eq!(request.form_body(), "USER_INDEX_ID=");
+    }
+
+    #[test]
+    fn music_shop_search_press_keeps_the_web_body_from_the_entry_arm_tier0() {
+        // tier 0 seam: `FUN_004c7f70` case `0x1a20007c` filters the
+        // local vector and never calls `FUN_004d3170`; the two body
+        // builder callers are shop entry and the `0xf`/DOWN_CANCEL
+        // message case at VA `0x4cb012`. The staged body therefore
+        // stays byte-for-byte what the Room tab entry built.
+        // Evidence: `ev_b08f8cce2220d3d2b194f72d67bc9072896c3c3a9a481f9d96578114ab0dafbc`,
+        // `ev_a6808c6a97edd3e5e21ea970183b2a388d2987453b49b8f9fe7eb72614f4a8fe`.
+        let mut game = open_music_shop_search_board();
+        game.stage_music_shop_web_request();
+        let before = game.music_shop_web_request().clone();
+        game.text_input("TuN");
+        game.click_music_shop(640, 30);
+        assert_eq!(game.music_shop_web_request(), &before);
+        assert_eq!(game.music_shop_search_hits().len(), 7);
+    }
+
+    #[test]
     fn music_shop_cashfillup_inks_its_client_side_notice_caption() {
         // The exe's id-0x12 copy is OPEN; this caption is ours-by-design
         // presentation over the staged CASHFILLUP rect.
@@ -34547,10 +34621,19 @@ mod game_tests {
         assert_eq!(game.music_shop_notice(), None);
     }
 
+    // Static pin (#528): `FUN_004c7f70` case `0x1a20007c` (VA
+    // `0x4c8ace`, file `0xc8ace`) posts literals at VAs `0x64a654` and
+    // `0x64a628` on empty/unchanged text and zero hits. Evidence:
+    // `ev_730735812d14d3c1a63a0ac27f9d35ba91ebcc6f3782fa943f346a9a3ce5c8ce`,
+    // `ev_b2d22868a365a4ec6d86edcc53fb1bc47064abc8514738c4e77d522299903b35`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn music_shop_search_reports_empty_text_repeated_queries_and_no_hits() {
+        // Static pin (#528): `FUN_004c7f70` case `0x1a20007c` compares
+        // the edit string with state `+0x95` through `FUN_005f1f70` and
+        // posts the literals at VAs `0x64a654` (empty/unchanged) and
+        // `0x64a628` (no hits). No web body is built on this press;
+        // `docs/musicshop-search-cashfillup-statics.md` records the
+        // full arm and its evidence ids.
         // The exe compares the edit text with its stored query and
         // posts the pinned prompt on empty or unchanged input and on
         // a matched-nothing search.

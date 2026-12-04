@@ -91,6 +91,83 @@ impl MusicShopWebRequest {
     }
 }
 
+/// Hosts of the 7.55 cash-charge page, in the switch order of
+/// `FUN_0045e010` (`VA 0x45e010`, file `0x5e010`) over global
+/// `DAT_00768b7c`. Case `0` is `nopp`, case `4` is `monawa`; there is
+/// no default arm for any other selector. Literal VAs, in the same
+/// order: `0x6467b8`, `0x646780`, `0x646744`, `0x646708`, `0x6466d0`.
+/// Evidence: `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`,
+/// `ev_72a17f410a0e6a15ad16ecfc02d2e0954790f822bba79262001ae610f1ce5be6`.
+pub const CASH_CHARGE_HOSTS: [&str; 5] = [
+    "http://o2jam.nopp.co.kr/client/cash_bill/index.phtml?",
+    "http://o2jam.pdbox.co.kr/client/cash_bill/index.phtml?",
+    "http://o2jam.gameon.nate.com/client/cash_bill/index.phtml?",
+    "http://o2jam.gameangel.com/client/cash_bill/index.phtml?",
+    "http://o2jam.monawa.com/client/cash_bill/index.phtml?",
+];
+
+/// Form key the cash-charge host writes before the runtime user index.
+/// The literal sits at `VA 0x6466c0` (file `0x2466c0`) and is appended
+/// to the value at `VA 0x7689c3`, whose content is OPEN; see
+/// `docs/musicshop-search-cashfillup-statics.md`. Evidence:
+/// `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+pub const CASH_CHARGE_FORM_KEY: &str = "USER_INDEX_ID=";
+
+/// Shape of the charge page the 7.55 CASHFILLUP press causes the
+/// native side to open. No URL is navigated here and no runtime user
+/// index is invented: an unstaged host selector leaves `url` empty,
+/// as does an out-of-range selector, because the exe switch has no
+/// default arm.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CashChargeWebRequest {
+    /// Navigation target once the exe's host selector is staged.
+    pub url: Option<String>,
+    /// Literal key at `VA 0x6466c0`.
+    pub form_key: &'static str,
+    /// Value read from `VA 0x7689c3`; empty until that source is pinned.
+    pub user_index: String,
+}
+
+impl CashChargeWebRequest {
+    /// Stage only the pinned form shape, with no host or value guessed.
+    #[must_use]
+    pub fn pending() -> Self {
+        Self {
+            url: None,
+            form_key: CASH_CHARGE_FORM_KEY,
+            user_index: String::new(),
+        }
+    }
+
+    /// Build one candidate from a pinned host case and a caller value.
+    /// `None` for a selector outside `0..5`, matching the switch's
+    /// missing default arm rather than wrapping or clamping.
+    #[must_use]
+    pub fn from_host_index(host_index: u8, user_index: &str) -> Option<Self> {
+        let host = CASH_CHARGE_HOSTS.get(usize::from(host_index))?;
+        Some(Self {
+            url: Some((*host).to_owned()),
+            form_key: CASH_CHARGE_FORM_KEY,
+            user_index: user_index.to_owned(),
+        })
+    }
+
+    /// Stage one candidate when the runtime selector is known.
+    #[must_use]
+    pub fn from_staged_host(host_index: Option<u8>) -> Self {
+        host_index
+            .and_then(|index| Self::from_host_index(index, ""))
+            .unwrap_or_else(Self::pending)
+    }
+
+    /// Form body the host receives after the URL, with no value invented
+    /// for an unpinned runtime user index.
+    #[must_use]
+    pub fn form_body(&self) -> String {
+        format!("{}{}", self.form_key, self.user_index)
+    }
+}
+
 /// Replicate the exe's ascending 32-bit id sort without claiming dedupe.
 fn sorted_ids(ids: &[i32]) -> Vec<i32> {
     let mut sorted = ids.to_vec();
@@ -1496,6 +1573,58 @@ mod tests {
         // `ev_f168e60ea11189e70d572607e63578ce8a3145ff495a11d96563d7ca66eca495`.
         let request = MusicShopWebRequest::from_query(&MusicShopQuery::default());
         assert_eq!(request.form_body, "mids=&nid=&hid=&wid=");
+    }
+
+    #[test]
+    fn cash_charge_page_pins_all_five_exe_publisher_hosts_tier0() {
+        // tier 0 seam: `FUN_0045e010` (VA `0x45e010`, file `0x5e010`)
+        // picks one host from global `DAT_00768b7c` cases 0..=4; the
+        // literals sit at VAs `0x6467b8`, `0x646780`, `0x646744`,
+        // `0x646708`, `0x6466d0`. Expected values here are test-local:
+        // editing the production host table must fail this guard.
+        // Evidence: `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`,
+        // `ev_72a17f410a0e6a15ad16ecfc02d2e0954790f822bba79262001ae610f1ce5be6`.
+        let hosts: Vec<String> = (0..5)
+            .filter_map(|index| {
+                CashChargeWebRequest::from_host_index(index, "").and_then(|request| request.url)
+            })
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                "http://o2jam.nopp.co.kr/client/cash_bill/index.phtml?",
+                "http://o2jam.pdbox.co.kr/client/cash_bill/index.phtml?",
+                "http://o2jam.gameon.nate.com/client/cash_bill/index.phtml?",
+                "http://o2jam.gameangel.com/client/cash_bill/index.phtml?",
+                "http://o2jam.monawa.com/client/cash_bill/index.phtml?",
+            ]
+        );
+    }
+
+    #[test]
+    fn cash_charge_form_key_and_empty_runtime_value_are_pinned_tier0() {
+        // tier 0 seam: the charge host appends the literal at VA
+        // `0x6466c0` and the runtime string at VA `0x7689c3`, whose
+        // content is OPEN. The staged request uses the key and an
+        // empty value; no user index is invented. Expected key is
+        // test-local, not read from the production constant.
+        // Evidence: `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+        let request = CashChargeWebRequest::from_staged_host(None);
+        assert_eq!(request.form_key, "USER_INDEX_ID=");
+        assert_eq!(request.form_body(), "USER_INDEX_ID=");
+        assert_eq!(request.url, None);
+    }
+
+    // Negative pin: `FUN_0045e010` (VA `0x45e010`, file `0x5e010`) has
+    // selector cases 0..4 and no default arm. Evidence:
+    // `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+    #[test]
+    fn cash_charge_host_selector_without_a_switch_case_has_no_url_tier0() {
+        // tier 0 seam: `FUN_0045e010`'s selector switch has cases 0..4
+        // and no default arm, so an out-of-range selector builds no
+        // navigation target. Evidence:
+        // `ev_aee4b8c73755568b593f82b6eba01ac75b7eb32409f5508ff8fda4cf02260591`.
+        assert!(CashChargeWebRequest::from_host_index(5, "").is_none());
     }
 
     #[test]

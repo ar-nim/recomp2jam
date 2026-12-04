@@ -310,14 +310,23 @@ Guard `music_shop_download_controls_stay_inert_until_a_5012_send_is_pinned`
 pins both rects as inert. The room-song FTP pump's 5012 completion
 (`music_download.rs`) is a different state and is not claimed here.
 
-## Search and CASHFILLUP (#413)
+## Search and CASHFILLUP (#413, statics #528)
 
 The search edit/button (`0x1A30007B`/`0x1A20007C`) and CASHFILLUP
-(`0x1A200009`) stage with the entry frame but dispatch nothing:
-no qualified press frame exists for either (`E-T`). Guard
-`music_shop_search_and_cash_fillup_stay_inert_until_press_frames_exist`
-pins that state. #362's charge plate belongs to the Item Shop and
-is not a Music Shop pixel.
+(`0x1A200009`) stage with the entry frame. A static read now pins both
+arms; see `docs/musicshop-search-cashfillup-statics.md`. SEARCH
+(`FUN_004c7f70`, VA `0x4c8ace..0x4c8f33`) is a local lowercased
+substring filter with two pinned notices, page/search-flag writes and
+no wire or web call: the `mids/nid/hid/wid` body builder is called at
+scene entry and from the `0x1a20000f` DOWN_CANCEL message arm, never
+from SEARCH. CASHFILLUP (`VA 0x4c82f7..0x4c832f`) calls
+`FUN_00556680(0)` and posts UI-event type `0x12` only when that helper
+returns zero (a code-0 web entry was claimed). The WndProc routes the
+event to the native `cash_bill` charge page via `FUN_0045e450` and
+`FUN_0045e010`; our shell stages that request shape and keeps an
+id-only fallback notice, since no qualified press frame or runtime
+host/user-index source exists (`E-T`). #362's charge plate belongs to
+the Item Shop and is not a Music Shop pixel.
 
 ## Rank buttons (#411)
 
