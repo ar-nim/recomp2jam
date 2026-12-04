@@ -968,6 +968,39 @@ fn selected_mode_tab_frame(active_tab_code: Option<u32>, placed: &ScenePlacement
         .then(|| usize::from(active == placed.code))
 }
 
+/// Control-code family of the Room chrome buttons (mode tabs, top
+/// strip, chat tabs, pager, BACK/CREATE/QUICKJOIN, messenger). The
+/// state machine at file `0xf6a30`/`FUN_004f6a30` switches on the
+/// per-control state word's high nibble: the `0x6000` arm arms an
+/// animation and passes zero as the body-mount argument, so an
+/// inactive chrome body is never mounted. Its rest ink is the
+/// `State_Room.ojs` sheet itself: a record-vs-frame comparison of the
+/// pinned 7.55 frame matches the sheet within one level per channel
+/// on all eighteen measured chrome rects (`docs/hover.md`), while the
+/// full-colour body differs by 30-78 levels. The active tab keeps its
+/// mounted frame 1; hover mounts frame 0 through `paint_room_hover`.
+/// Evidence: `ev_bae8a9ea1d52c33e4cf784bdfb8684669c7e3b5fb21c020675b825995a5d0f35`
+/// (state dispatchers), 7.55 sha256 `83a04541…72c823b`.
+pub(crate) const ROOM_CHROME_CODE_PREFIX: u32 = 0x1320_0000;
+
+/// The chat tab that stays on body frame 1 outside the mode tabs
+/// (`docs/hover.md`, EXE-pinned no-change under the pointer).
+pub(crate) const ROOM_ACTIVE_CHAT_TAB_CODE: u32 = 0x1320_100E;
+
+/// Whether a placement mounts a body at rest. Row panels and text
+/// wells are not chrome buttons; an inactive `0x1320` chrome control
+/// keeps the sheet-baked rest instead of its full-colour body.
+#[must_use]
+pub(crate) fn room_chrome_mounts_body_at_rest(
+    placed: &ScenePlacement,
+    active_tab_code: Option<u32>,
+) -> bool {
+    if placed.role != PlacementRole::Single || placed.code >> 16 != ROOM_CHROME_CODE_PREFIX >> 16 {
+        return true;
+    }
+    active_tab_code == Some(placed.code) || placed.code == ROOM_ACTIVE_CHAT_TAB_CODE
+}
+
 pub fn paint_room_scene_with_selection(
     frame: &mut Frame<'_>,
     rooms: &[RoomListEntry],
@@ -983,6 +1016,7 @@ pub fn paint_room_scene_with_selection(
         Screen::Room,
         |placed| {
             room_chrome_visible(placed.code)
+                && room_chrome_mounts_body_at_rest(placed, active_tab_code)
                 && clone_instance_live(placed, &panels, rooms.len())
                 && password_clone_is_locked(placed, &panels, rooms)
         },
@@ -1119,10 +1153,40 @@ pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
     Some(format!(" {}{}위", " ".repeat(pad), digits))
 }
 
+/// Em size of the web-served notice strip at the pinned frame: its
+/// ink run is 105 px wide for the frame's 21-character head at the
+/// `NOTICE_TEXT` rect's right edge `x=780` (`State_Room.bnd` ordinal
+/// `0x3b`, rect `(308,49)-(780,61)`). The caption is a modern raster
+/// presentation of those bytes (owner ruling `e8d01`), so the em is
+/// the width pin, not a claim about the web renderer's glyph faces.
+pub(crate) const ROOM_NOTICE_PX_SCALE: f32 = 10.0;
+/// Exe ink starts 3 px below the notice rect's top edge in the pinned
+/// frame (`y=52` against rect `y=49`).
+pub(crate) const ROOM_NOTICE_TOP_INSET: i32 = 3;
+
+/// Pixel advance of one caption at the notice em, with the same
+/// font/stand-in choice `draw_text` makes.
+#[must_use]
+pub(crate) fn room_notice_width(text: &str, scale: f32) -> usize {
+    let advance = o2jam_text::system_font()
+        .map_or_else(
+            || o2jam_text::measure_text_stand_in(text, scale),
+            |font| o2jam_text::measure_text(font, text, scale),
+        )
+        .ceil()
+        .max(0.0);
+    if advance >= usize::MAX as f32 {
+        usize::MAX
+    } else {
+        advance as usize
+    }
+}
+
 /// Paint one staged top-strip notice caption, right-aligned in the
 /// `IDC_IMAGE_SROOM_NOTICE_TEXT` rect (code `0x1350003b` from the
 /// staged `State_Room.bnd`). The exe's notice text is web-served; the
-/// rect is the only client-side pin, and no text is invented here.
+/// caller stages the bytes read from the 7.55 literal, and this painter
+/// only pins the rect, em and right edge.
 pub fn paint_room_notice_text(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
@@ -1131,23 +1195,44 @@ pub fn paint_room_notice_text(
     let Some(text) = notice.filter(|text| !text.is_empty()) else {
         return;
     };
-    let Some(rect) = staged_field_rect(placements, ROOM_NOTICE_ID) else {
+    let Some(staged) = staged_field_rect(placements, ROOM_NOTICE_ID) else {
         return;
     };
-    let width = u32::try_from(o2jam_render::text_width(text))
-        .unwrap_or(u32::MAX)
-        .min(rect.w);
-    let inset = i32::try_from(rect.w.saturating_sub(width)).unwrap_or(i32::MAX);
-    paint_room_text_into_rect(
-        frame,
-        Rect {
-            x: rect.x.saturating_add(inset),
-            w: width,
-            ..rect
-        },
+    let rect = scale_rect_to_frame(&staged, frame.w, frame.h);
+    let scale = ROOM_NOTICE_PX_SCALE * text_frame_scale(frame);
+    if scale <= 0.0 {
+        return;
+    }
+    let width = room_notice_width(text, scale).min(usize::try_from(rect.w).unwrap_or(usize::MAX));
+    let Ok(width_i32) = i32::try_from(width) else {
+        return;
+    };
+    let top_inset = ROOM_NOTICE_TOP_INSET
+        .saturating_mul(i32::try_from(frame.h).unwrap_or(i32::MAX))
+        .saturating_div(600);
+    let dest = Rect {
+        x: rect
+            .x
+            .saturating_add(rect.w as i32)
+            .saturating_sub(width_i32),
+        y: rect.y.saturating_add(top_inset),
+        w: width as u32,
+        h: rect.h.saturating_sub(top_inset.max(0) as u32),
+    };
+    if dest.w == 0 || dest.h == 0 {
+        return;
+    }
+    let mut image = o2jam_text::Image::blank(dest.w, dest.h);
+    o2jam_text::draw_text(
+        &mut image,
+        o2jam_text::system_font(),
+        0,
+        0,
         text,
         [0x1e, 0xff, 0x46, 0xff],
+        scale,
     );
+    composite_text_image(frame, &dest, &image);
 }
 
 pub fn paint_room_user_panel(
@@ -1291,7 +1376,11 @@ pub(crate) fn paint_room_panel_value(
 
 #[cfg(test)]
 mod static_room_panel_pin {
-    use super::{room_next_up_exp_text, room_rank_caption, ROOM_PANEL_IDS};
+    use super::{
+        room_chrome_mounts_body_at_rest, room_next_up_exp_text, room_notice_width,
+        room_rank_caption, PlacementRole, Rect, ScenePlacement, ROOM_ACTIVE_CHAT_TAB_CODE,
+        ROOM_NOTICE_PX_SCALE, ROOM_PANEL_IDS,
+    };
     use o2jam_net::CharacterInfo;
 
     // Room dispatch allows ids 0x1301201b..0x13012020 (six rows) (file 0x8fd20 -> FUN_0048fd20, ev_fc7dd4fc...).
@@ -1341,5 +1430,61 @@ mod static_room_panel_pin {
             ..CharacterInfo::default()
         };
         assert_eq!(room_next_up_exp_text(&veteran), "?? Next EXP ??");
+    }
+
+    /// Exe evidence: the 7.55 notice bytes at VA `0x648490` (file
+    /// `0x248490`, EV `ev_a24725cea9d23cfba55861229cd14d83c78f4b9b834c339cd4309705e4d86a1d`)
+    /// and the pinned frame's 105 px ink run at the `NOTICE_TEXT`
+    /// right edge (rect `(308,49)-(780,61)`). Our rasterizer's matching
+    /// advance is 111 px for the 21-character head at 10 px/em; a wrong
+    /// em or right-alignment moves the ink off that edge.
+    #[test]
+    fn room_notice_em_matches_the_pinned_frame_head() {
+        assert_eq!(ROOM_NOTICE_PX_SCALE, 10.0);
+        assert_eq!(
+            room_notice_width("오투잼 PC방에서 접속하셨습니다. 오투", ROOM_NOTICE_PX_SCALE),
+            111
+        );
+    }
+
+    /// The `0x6000` arm of the state dispatcher at file `0xf6a30`
+    /// (EV `ev_bae8a9e…`) leaves inactive chrome at rest on the bound
+    /// `State_Room.ojs` sheet; only the selected mode tab and the
+    /// active chat tab mount a body. A row panel is not chrome.
+    #[test]
+    fn inactive_room_chrome_rests_on_the_bound_sheet() {
+        let placement = |code: u32| ScenePlacement {
+            id: String::new(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 10,
+            },
+            role: PlacementRole::Single,
+        };
+        let active_mode = 0x1320_1003;
+        assert!(!room_chrome_mounts_body_at_rest(
+            &placement(0x1320_1004),
+            Some(active_mode)
+        ));
+        assert!(!room_chrome_mounts_body_at_rest(
+            &placement(0x1320_0002),
+            Some(active_mode)
+        ));
+        assert!(room_chrome_mounts_body_at_rest(
+            &placement(active_mode),
+            Some(active_mode)
+        ));
+        assert!(room_chrome_mounts_body_at_rest(
+            &placement(ROOM_ACTIVE_CHAT_TAB_CODE),
+            Some(active_mode)
+        ));
+        assert!(room_chrome_mounts_body_at_rest(
+            &placement(0x1301_201B),
+            Some(active_mode)
+        ));
     }
 }

@@ -565,13 +565,36 @@ const PAIRED_CHAT_NOTICES: [&[u8]; 2] = [
     ],
 ];
 
+/// CP949 notice bytes printed by the pinned Room frame, read from the
+/// exe literal at VA `0x648490` (file `0x248490`, EV
+/// `ev_a24725cea9d23cfba55861229cd14d83c78f4b9b834c339cd4309705e4d86a1d`,
+/// 7.55 sha256 `83a04541…72c823b`). The frame shows this string's head
+/// in the `NOTICE_TEXT` rect; the tail is off the captured strip.
+const PAIRED_ROOM_NOTICE_VISIBLE_CHARS: usize = 21;
+
+const PAIRED_ROOM_NOTICE_CP949: &[u8] = &[
+    0xbf, 0xc0, 0xc5, 0xf5, 0xc0, 0xeb, 0x20, 0x50, 0x43, 0xb9, 0xe6, 0xbf, 0xa1, 0xbc, 0xad, 0x20,
+    0xc1, 0xa2, 0xbc, 0xd3, 0xc7, 0xcf, 0xbc, 0xcc, 0xbd, 0xc0, 0xb4, 0xcf, 0xb4, 0xd9, 0x2e, 0x20,
+    0xbf, 0xc0, 0xc5, 0xf5, 0xc0, 0xeb, 0x20, 0xc0, 0xfc, 0xb0, 0xee, 0xc0, 0xbb, 0x20, 0xb9, 0xab,
+    0xb7, 0xe1, 0xb7, 0xce, 0x20, 0xc0, 0xcc, 0xbf, 0xeb, 0xc7, 0xd2, 0x20, 0xbc, 0xf6, 0x20, 0xc0,
+    0xd6, 0xbd, 0xc0, 0xb4, 0xcf, 0xb4, 0xd9, 0x2e,
+];
+
 /// Stage the Room frame's user panel: the fetched character record
 /// behind every readout, with the default naked figure in its slot.
 fn stage_paired_room_identity(game: &mut ScreenGame) {
     // Web-served captions and the transient row outline are staged
     // from the pinned frame's scenario; no wire writer is claimed.
-    game.set_myroom_rank_word(Some(7));
-    game.stage_room_notice_text("오투잼 PC방에서 진행중입니다");
+    // The frame's rank well reads the exe's fallback literal, so its
+    // staged word sits outside the 1..=300000 window of FUN_00491af0.
+    game.set_myroom_rank_word(Some(0));
+    if let Ok(notice) = o2jam_file::decode_control_text(PAIRED_ROOM_NOTICE_CP949) {
+        let visible: String = notice
+            .chars()
+            .take(PAIRED_ROOM_NOTICE_VISIBLE_CHARS)
+            .collect();
+        game.stage_room_notice_text(&visible);
+    }
     game.stage_room_selected_panel(Some(4));
     game.stage_room_chat_caret(false);
     game.set_myroom_character(o2jam_net::CharacterInfo {
@@ -5052,27 +5075,92 @@ mod tests {
             .find(|shot| shot.name == "room-native")
             .expect("the native room companion is in the shot set");
         let mut notice_ink = 0;
-        for y in 49..60 {
-            for x in 665..780 {
+        let mut notice_right = 0;
+        let mut notice_left = usize::MAX;
+        for y in 50..60 {
+            for x in 660..785 {
                 let [r, g, b] = shot_rgb(shot, x, y);
                 if i32::from(g) > i32::from(r) + 20 && i32::from(g) > i32::from(b) + 20 {
                     notice_ink += 1;
+                    notice_right = notice_right.max(x);
+                    notice_left = notice_left.min(x);
                 }
             }
         }
         assert!(
-            notice_ink > 20,
-            "the notice strip must ink, got {notice_ink}"
+            notice_ink > 150 && notice_right >= 775 && (665..=675).contains(&notice_left),
+            "the exe notice head must ink up to its rect's right edge: {notice_ink} px, \
+             x {notice_left}..{notice_right}"
         );
-        let mut rank_ink = 0;
-        for y in 70..82 {
-            for x in 725..750 {
-                if shot_rgb(shot, x, y)[0] > 150 {
-                    rank_ink += 1;
+        // The frame's rank well prints the exe's fallback literal, not
+        // the staged level-7 rank. Its Korean glyphs carry far more
+        // bright ink in this cell than the old `7위` caption did.
+        let mut fallback_ink = 0;
+        for y in 73..79 {
+            for x in 715..745 {
+                if shot_rgb(shot, x, y).iter().all(|channel| *channel > 150) {
+                    fallback_ink += 1;
                 }
             }
         }
-        assert!(rank_ink > 8, "the rank well must ink, got {rank_ink}");
+        assert!(
+            fallback_ink > 40,
+            "the rank well must print 준비중..., got {fallback_ink} bright px"
+        );
+    }
+
+    /// Inactive chrome rests on the bound `State_Room.ojs` sheet. Live
+    /// chain: `capture_all` -> `paired_room_game` -> `paint_room` ->
+    /// `paint_room_scene_with_selection` ->
+    /// `room_chrome_mounts_body_at_rest` -> `paint_backdrop_live_selected`.
+    /// The state dispatcher at file `0xf6a30` (EV `ev_bae8a9e…`) leaves
+    /// the inactive `0x1320` body unmounted; these sampled pixels are
+    /// the sheet's rest art (7.55 frame, `states/room/exe.png`).
+    #[test]
+    fn room_native_shot_keeps_inactive_chrome_on_the_sheet_rest() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_keeps_inactive_chrome_on_the_sheet_rest: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        for ((x, y), expected) in [
+            ((150, 30), [90, 89, 90]),
+            ((250, 30), [90, 89, 90]),
+            ((350, 20), [107, 32, 8]),
+            ((540, 20), [255, 251, 255]),
+        ] {
+            let painted = shot_rgb(shot, x, y);
+            assert!(
+                painted
+                    .iter()
+                    .zip(expected)
+                    .all(|(value, pin)| (i32::from(*value) - pin).abs() <= 6),
+                "inactive chrome at ({x},{y}) left the sheet rest: {painted:?} vs {expected:?}"
+            );
+        }
+    }
+
+    /// The notice bytes are read from the 7.55 literal at VA `0x648490`
+    /// (file `0x248490`, EV `ev_a24725ce…`), not from a web response.
+    #[test]
+    fn room_notice_stages_the_exe_literal_head() {
+        let notice = o2jam_file::decode_control_text(PAIRED_ROOM_NOTICE_CP949)
+            .expect("the pinned CP949 bytes must decode");
+        assert_eq!(PAIRED_ROOM_NOTICE_CP949.len(), 72);
+        assert_eq!(notice.chars().count(), 42);
+        assert_eq!(
+            notice,
+            "오투잼 PC방에서 접속하셨습니다. 오투잼 전곡을 무료로 이용할 수 있습니다."
+        );
+        let visible: String = notice
+            .chars()
+            .take(PAIRED_ROOM_NOTICE_VISIBLE_CHARS)
+            .collect();
+        assert_eq!(visible, "오투잼 PC방에서 접속하셨습니다. 오투");
     }
 
     /// The transient row outline must paint on the staged panel. Live

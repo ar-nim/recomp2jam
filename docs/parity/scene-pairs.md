@@ -1,6 +1,6 @@
 # Scene pairs — which client screens have a pinned exe frame
 
-Backlog row 4. Base `680e1145`, cart pose port on `lane/scene-cart`.
+Backlog row 4. Base `56313a66`, Room pair port on `lane/scene-room-final`.
 Method: `docs/parity-method.md`. Evidence:
 `scripts/check-scene-parity.py` `PAIRS`/`FRAME_VERDICTS`, the 7.55 exe hash
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
@@ -25,7 +25,7 @@ has one row.
 |---|---|---|---|---|---|---|---|
 | Avi | `Screen::Avi` | — | `~/scratch/avi-completion/win1/exe/artifacts/screenshots/avi-splash.png` (qualified; `docs/captures/journey-audit/287-avi.md`) | `avi.png` (400x300; no native) | not in `FRAME_VERDICTS` | No 800x600 native companion; splash frame is a cited pack artifact, not a `states/` pair | R-AVI |
 | Channel | `Screen::Channel` | `channel` | `~/scratch/paired-shots-v3/states/channel/exe.png` | `channel-native.png` | USABLE | Pair; 0.9913 | — |
-| Room | `Screen::Room` | — | `~/scratch/paired-shots-v3/states/room/exe.png` | `room-native.png` (0.9831); `room.png` (400x300 preview) | USABLE | Native companion emits from `capture_all`; staged notice, rank, outline and caret-off scenario still leave the inactive chrome rest colour (#113) below the 0.99 bar | R-ROOM |
+| Room | `Screen::Room` | `room` | `~/scratch/paired-shots-v3/states/room/exe.png` | `room-native.png` (0.9937); `room.png` (400x300 preview) | USABLE | Pair; 0.9937 after the sheet-baked inactive chrome rest, exe notice bytes and fallback rank | R-ROOM |
 | Waiting | `Screen::Waiting` | `waiting-master`, `music-select` | `~/scratch/paired-shots-v3/states/waiting-master/exe.png`, `music-select/exe.png`; `waiting-guest/exe.png` | `waiting-master-native.png`, `musicselect-native.png` (pairs); `waiting.png`, `waiting-guest.png` (previews) | USABLE | Pairs; 0.9904 / 0.9905; `waiting-guest` has only a preview | R-WAIT |
 | Loading | `Screen::Loading` | — | `~/scratch/paired-shots/states/loading-gate/exe.png`; `~/scratch/p347-ab/pack/frames/ref/loading.png` (`docs/captures/journey-audit/292-loading.md`) | `loading.png` (400x300; no native) | not in `FRAME_VERDICTS` | No native companion; cited Loading frame is a different scenario from the walked shot | R-LOAD |
 | Playing | `Screen::Playing` | — | No frame under `~/scratch/paired-shots*/states`; `~/scratch/p378/guest-playing-1/guest/artifacts/screenshots/guest-playing-entry.png` (`docs/captures/journey-audit/293-playing.md`) | `playing-native.png` | not in `FRAME_VERDICTS` | Only a 3KEY guest pack exists; it measures 0.4928 against our 7KEY shot, and the exe 7KEY highway remained unpainted (#326) | R-PLAY |
@@ -48,7 +48,7 @@ stay in `FRAME_VERDICTS` so a mislabelled or unusable frame can never enter
 | Verdict state | Frame path under `~/scratch/paired-shots-v3/states/` | Client shot | Verdict |
 |---|---|---|---|
 | `channel-popup` | `channel-popup/exe.png` | `channel.png` (preview only) | USABLE |
-| `room-no-hover` | `room-no-hover/exe.png` | `room-native.png` (0.9831 after staging) | USABLE |
+| `room-no-hover` | `room-no-hover/exe.png` | `room-native.png` (0.9937 after the Room pair) | USABLE |
 | `create-room` | `create-room/exe.png` | `room.png` (preview only) | USABLE |
 | `waiting-master` | `waiting-master/exe.png` | `waiting-master-native.png` (0.9904; paired) | USABLE |
 | `waiting-guest` | `waiting-guest/exe.png` | `waiting-guest.png` (preview only) | USABLE |
@@ -59,7 +59,7 @@ stay in `FRAME_VERDICTS` so a mislabelled or unusable frame can never enter
 | `lanking` | `lanking/exe.png` | `lanking-native.png` (0.4045) | MISLABELLED |
 | `payment` | `payment/exe.png` | `payment-native.png` (0.9195) | UNUSABLE |
 
-## Scene measurements behind the `PAIRS` rows (7 states)
+## Scene measurements behind the `PAIRS` rows (8 states)
 
 The scripted native shot set was regenerated at this base with
 `target/debug/recomp2jam shots --out-dir DIR` (env: `CARGO_MANIFEST_DIR` and
@@ -68,7 +68,7 @@ companion was measured with the checker's own structural SSIM:
 
 | Frame state | Native shot | Structural SSIM | Bar 0.99 |
 |---|---|---:|---|
-| `room` | `room-native.png` | 0.9667 at the restored native shot; 0.9831 after staging the pinned scenario | FAIL |
+| `room` | `room-native.png` | 0.9667 at the restored native shot; 0.9831 after the pinned scenario; 0.9937 after the sheet-baked rest, exe notice bytes and fallback rank | PASS (0.9937) |
 | `itemshop-entry` | `shop-native.png` | 0.7804 | FAIL |
 | `itemshop-cart` | `shop-native.png` at base; `shop-cart-native.png` before/after the cart pose port | 0.5939 / 0.9848 / 0.9921 | PASS (0.9921) |
 | `tutorial` | `tutorial-native.png` | 0.9875 | FAIL |
@@ -82,7 +82,7 @@ companion was measured with the checker's own structural SSIM:
 | `waiting-master` | `waiting-master-native.png` | 0.9904 | PASS (new pair) |
 | `music-select` | `musicselect-native.png` | 0.9905 | PASS (paired) |
 
-The music-select gap was mostly scenario: caching the dialog instead of opening it moved structural SSIM 0.4089 → 0.9520; the later scenario port reached 0.9905 and the state entered `PAIRS` (`docs/parity/musicselect-native-scene.md`). Room remains below the bar: 0.9831 after staging the pinned notice, rank, outline and caret-off instant; the inactive chrome rest colour (#113) needs a draw-state pin.
+The music-select gap was mostly scenario: caching the dialog instead of opening it moved structural SSIM 0.4089 → 0.9520; the later scenario port reached 0.9905 and the state entered `PAIRS` (`docs/parity/musicselect-native-scene.md`). Room reached the bar at 0.9937 once inactive `0x1320` chrome rested on the bound `State_Room.ojs` sheet (#113 state dispatch at file `0xf6a30`), the notice head used the exe's own CP949 literal and the rank well printed its fallback. The residual avatar and chat scenario differences stay OPEN in `docs/parity/room.md`.
 
 The cart gap was the set-card animation phase, not glyph shape: the
 exe's CAvatar paint selects one frame per 66 ms step from a 48-step

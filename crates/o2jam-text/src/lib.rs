@@ -33,6 +33,6 @@ pub mod font;
 
 pub use decode::{decode_cp949, decode_cp949_lossy, DecodeError};
 pub use font::{
-    ascii_stand_in, draw_text, draw_text_cp949, measure_text, system_font, Image, Mask, RasterFont,
-    KR_FACE_INDEX,
+    ascii_stand_in, draw_text, draw_text_cp949, measure_text, measure_text_stand_in, system_font,
+    Image, Mask, RasterFont, KR_FACE_INDEX,
 };
