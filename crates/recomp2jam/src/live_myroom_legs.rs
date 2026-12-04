@@ -191,6 +191,76 @@ mod live_myroom_leg_tests {
         finish(session, gateway.server);
     }
 
+    /// #530 Tier 3. Exe statics settle this arm as a no-op: the vtable press
+    /// handler FUN_004a3ee0 (VA `0x4a3ee0`, file `0xa3ee0`) has no case for
+    /// `0x15200005..0F`, its second input arm FUN_004a4c50 (VA `0x4a4c50`,
+    /// file `0xa4c50`) has no matching low-code case, and the bag refresh
+    /// FUN_004a7490 (VA `0x4a7490`, file `0xa7490`) indexes the inventory run
+    /// by `page*10 + cell` from `+0x354` alone — no filter, sort or page
+    /// reset. Evidence: `ev_87fc0d4d6927aefa4047b8d9095f83d87dba573cdd365a7c9fc15291bf14f214`,
+    /// `ev_2e144bc8d7d97f71e5903579834c2fe34a4902709c203fc77dda8496aa4a5db9`,
+    /// `ev_543f9040c3a9e6fbdbca65d41d856aad4c0257c076e64c0e02f3143fa22807a5`.
+    /// Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
+    /// -> boot_live_leg_with_prestaged_art -> join_waiting_by_click ->
+    /// staged Waiting BACK -> staged Room MYROOM tab -> visit_side(MyRoom)
+    /// -> GameLoop::ingest_snapshot -> ScreenGame::click_myroom_side
+    /// -> apply_myroom_action(SelectSlot) -> MyRoomState::record_slot_press
+    /// -> paint_side -> paint_myroom_data.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_myroom_slot_press_leaves_the_bag_rows_painted() {
+        if !archives_present() {
+            println!("SKIP tier3_live_myroom_slot_press_leaves_the_bag_rows_painted: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_master_myroom();
+        assert_eq!(
+            session.game_mut().myroom().panel(),
+            MyRoomPanel::Inventory,
+            "the slot arm is exercised on the exe's default bag face"
+        );
+        // The scripted gateway carries no inventory; dress it from the
+        // installed item table so the bag cell has a name to paint.
+        let avatar_path = crate::install_root().join("O2Jam/Image/avatar.opa");
+        let (_, table) = crate::connect::read_avatar_source(&avatar_path.to_string_lossy())
+            .expect("installed avatar table parses behind the guard");
+        let mut hero = CharacterInfo::default();
+        for row in table.rows.iter().take(3) {
+            if let Ok(id) = i32::try_from(row.item_id) {
+                hero.inventory.push(id);
+            }
+        }
+        session.game_mut().set_myroom_character(hero);
+        let unpicked = paint_frame(&mut session);
+        click_staged_side_code(&mut session, MYROOM_BAG_FIRST_CODE);
+        let picked = session.game_mut().myroom();
+        assert_eq!(picked.bag_cell(), Some(0), "bag pick records a cell");
+        assert_eq!(picked.bag_page(), 0, "bag pick holds the page");
+        let picked_frame = paint_frame(&mut session);
+        wait_for_entry_opcode(&gateway.reports, 5004, "C2S 5004 bag pick");
+        assert_ne!(
+            picked_frame, unpicked,
+            "a picked cell must ink the staged selection frame"
+        );
+
+        click_staged_side_code(&mut session, MYROOM_SLOT_FIRST_CODE + 1);
+        let after_slot = session.game_mut().myroom();
+        assert_eq!(after_slot.selected_slot(), 1, "hair selector records 1");
+        assert_eq!(after_slot.bag_cell(), picked.bag_cell());
+        assert_eq!(after_slot.bag_page(), picked.bag_page());
+        assert_eq!(
+            paint_frame(&mut session),
+            picked_frame,
+            "a slot press repaints no bag rows, no page and no cursor"
+        );
+        let frames = observed(&gateway.reports);
+        assert!(
+            frames.is_empty(),
+            "the inert slot arm queues no wire frame: {frames:?}"
+        );
+        finish(session, gateway.server);
+    }
+
     /// #1098 Tier 3. The constructor's cleared words must reach the
     /// STATUS plate after a real boot, not just the pure default guard.
     /// Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
