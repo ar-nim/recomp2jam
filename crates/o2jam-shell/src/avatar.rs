@@ -194,10 +194,10 @@ impl AvatarFigure {
     }
 
     /// Decode one animation frame of a sprite-55 body as a single
-    /// layer. Set-item cards hold a fixed pose frame, not the whole
+    /// layer. Set-item cards show one pose frame, not the whole
     /// breathing run that [`Self::from_sprite55`] stacks.
     #[must_use]
-    pub fn from_sprite55_frame(sprite: &Sprite55<'_>, frame: usize) -> Self {
+    fn from_sprite55_frame(sprite: &Sprite55<'_>, frame: usize) -> Self {
         let Some(image) = sprite.images.get(frame) else {
             return Self::default();
         };
@@ -215,6 +215,27 @@ impl AvatarFigure {
             dy: i32::from(image.y),
             colorkey: sprite.colorkey,
         }])
+    }
+
+    /// Decode one pose frame with its anchor relative to a reference
+    /// frame. The set-card painter pins the reference frame's image
+    /// origin; another phase moves by the difference between the two
+    /// records' anchors, as the exe's anchor-additive blit does
+    /// (`docs/parity/shop-cart-pose.md`).
+    #[must_use]
+    fn from_sprite55_frame_relative_to(
+        sprite: &Sprite55<'_>,
+        frame: usize,
+        reference: usize,
+    ) -> Self {
+        let mut figure = Self::from_sprite55_frame(sprite, frame);
+        if let (Some(layer), Some(reference_image)) =
+            (figure.layers.first_mut(), sprite.images.get(reference))
+        {
+            layer.dx -= i32::from(reference_image.x);
+            layer.dy -= i32::from(reference_image.y);
+        }
+        figure
     }
 
     /// Stack decoded layers as one body run: single-frame bodies stay
@@ -2302,9 +2323,18 @@ const SHOP_PORTRAIT_SLOT: usize = 0;
 /// Full-body sprite slot of an item row. The card figures in the v3
 /// 7.55 entry frame match this family, not the slot-0 thumbnails.
 const SHOP_FEATURED_FIGURE_SLOT: usize = 2;
-/// Pose frame the exe's set-item cards hold at rest. Pixel-matched to
-/// the v3 entry frame (`060ab2af…de680`) on all four full bodies.
+/// Pose frame the exe's set-item cards hold on the v3 entry capture.
+/// Pixel-matched exactly on all four full bodies in frame
+/// `060ab2af…de680`. This is the anchor reference for every other
+/// card phase, not a fixed pose for all captures.
 pub const SHOP_FEATURED_FIGURE_FRAME: usize = 21;
+/// Pose frame the exe's set-item cards hold on the v3 cart capture.
+/// The two cards not covered by BUYITEM's MESSAGE sheet (`SA0401.ojs`
+/// and `SA0302.ojs`) match frame 9 word-for-word in frame
+/// `c2e056b8…03e45`. The source is CAvatar's phase counter at
+/// `+0x1ec`, 66 ms per step and 48 steps per wrap (paint file
+/// `0x12b9b0`, ev `4b2486be…f23df3`; `docs/parity/shop-cart-pose.md`).
+pub const SHOP_CART_FEATURED_FIGURE_FRAME: usize = 9;
 
 /// Full-body sprite name of one item row (slot 2 of its sprite table).
 #[must_use]
@@ -2314,11 +2344,25 @@ pub fn shop_featured_figure_name(row: &o2jam_file::AvatarItemRow) -> Option<&str
 }
 
 /// Full-body card figures for every catalog row that resolves, keyed
-/// by item id. Only the exe's fixed pose frame is decoded per body.
+/// by item id. Only the entry phase ([`SHOP_FEATURED_FIGURE_FRAME`])
+/// is decoded per body.
 #[must_use]
 pub fn load_shop_featured_figures(
     archive: &[u8],
     table: &AvatarItemTable,
+) -> HashMap<u32, AvatarFigure> {
+    load_shop_featured_figures_at_frame(archive, table, SHOP_FEATURED_FIGURE_FRAME)
+}
+
+/// Full-body card figures at one sampled pose phase. The decoded
+/// layer's anchor is relative to the entry reference frame, so the
+/// painter can hold the pinned card origin while the exe's own frame
+/// anchor shifts the image (file `0x12b9b0`, ev `4b2486be…f23df3`).
+#[must_use]
+pub fn load_shop_featured_figures_at_frame(
+    archive: &[u8],
+    table: &AvatarItemTable,
+    frame: usize,
 ) -> HashMap<u32, AvatarFigure> {
     let Ok(entries) = o2jam_file::parse_opi(archive) else {
         return HashMap::new();
@@ -2330,7 +2374,11 @@ pub fn load_shop_featured_figures(
             let filename = shop_featured_figure_name(row)?;
             let entry = find_opi_entry(&entries, &archive_name(filename))?;
             let sprite = o2jam_file::parse_sprite55(opi_entry_body(archive, entry).ok()?).ok()?;
-            let figure = AvatarFigure::from_sprite55_frame(&sprite, SHOP_FEATURED_FIGURE_FRAME);
+            let figure = AvatarFigure::from_sprite55_frame_relative_to(
+                &sprite,
+                frame,
+                SHOP_FEATURED_FIGURE_FRAME,
+            );
             (!figure.is_empty()).then_some((row.item_id, figure))
         })
         .collect()
@@ -2502,6 +2550,45 @@ mod avatar_figure_tests {
         assert_eq!((layer.image.w, layer.image.h), (127, 168));
         assert_eq!((layer.dx, layer.dy), (81, 40));
         assert_eq!(layer.colorkey, 0x7d5f);
+    }
+
+    #[test]
+    fn cart_card_figure_uses_the_exe_cart_phase_and_relative_anchor() {
+        // Live caller chain: `write_shots` -> `shoot_shop_cart` ->
+        // `stage_shop_cart_game` -> `load_shop_featured_figures_at_frame`
+        // -> `paint_shop_featured_icons`. The v3 cart frame
+        // `c2e056b8…03e45` matches `SA0302.ojs` frame 9, whose record
+        // anchor is two rows above the entry reference frame 21.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+        let Some(source) = super::super::avatar_source::read_installed_avatar(&root) else {
+            println!("SKIP cart_card_figure_uses_the_exe_cart_phase_and_relative_anchor: missing install-root avatar archive");
+            return;
+        };
+        let row = source
+            .table()
+            .rows
+            .iter()
+            .find(|row| shop_featured_figure_name(row) == Some("SA0302.ojs"))
+            .expect("installed table carries the fourth new-arrival row");
+        let cart = load_shop_featured_figures_at_frame(
+            source.archive(),
+            source.table(),
+            SHOP_CART_FEATURED_FIGURE_FRAME,
+        );
+        let cart_layer = cart
+            .get(&row.item_id)
+            .and_then(|figure| figure.layer(0))
+            .expect("cart phase decodes the fourth card body");
+        assert_eq!((cart_layer.image.w, cart_layer.image.h), (69, 144));
+        assert_eq!((cart_layer.dx, cart_layer.dy), (0, -2));
+
+        let entry = load_shop_featured_figures(source.archive(), source.table());
+        let entry_layer = entry
+            .get(&row.item_id)
+            .and_then(|figure| figure.layer(0))
+            .expect("entry phase decodes the fourth card body");
+        assert_eq!((entry_layer.image.w, entry_layer.image.h), (72, 141));
+        assert_eq!((entry_layer.dx, entry_layer.dy), (0, 0));
     }
 
     /// Minimal container: header + one record + blob (mirrors the

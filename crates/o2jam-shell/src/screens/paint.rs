@@ -2131,9 +2131,9 @@ pub fn paint_shop_item_icons(
 }
 
 /// Native blit offsets from each `SETITEM_EX` parent origin to the
-/// pose frame's image top-left. Pinned against the v6 7.55 entry
-/// frame: the four slot-2 bodies draw 1:1. Their last-ink rows are
-/// 233/233/233/234 and exclusive bottoms 234/234/234/235; image
+/// reference pose frame's image top-left. Pinned against the v6 7.55
+/// entry frame: the four slot-2 bodies draw 1:1. Their last-ink rows
+/// are 233/233/233/234 and exclusive bottoms 234/234/234/235; image
 /// origins are (212,66), (380,66), (522,87), (669,94) — not stretched
 /// into the card's `SET_AVATAR` cell. Geometry still
 /// starts from staged parent rects, never literals in the painter
@@ -2141,9 +2141,12 @@ pub fn paint_shop_item_icons(
 const SHOP_FEATURED_FIGURE_BLIT_OFFSETS: [(i32, i32); 4] = [(-1, 4), (26, 4), (27, 25), (33, 32)];
 
 /// Four featured card figures: the exe paints slot-2 full-body sprites
-/// at a fixed pose frame, native size, under their own archive color
-/// key. Geometry is the staged `SETITEM_EX` parent origin plus the
-/// pinned blit offset; a good without a decoded body paints nothing.
+/// at the paint-clock pose frame, native size, under their own archive
+/// color key. Geometry is the staged `SETITEM_EX` parent origin plus
+/// the pinned blit offset; each figure's anchor is relative to the
+/// reference frame, so another phase moves by its own record anchor
+/// (`docs/parity/shop-cart-pose.md`). A good without a decoded body
+/// paints nothing.
 pub fn paint_shop_featured_icons(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
@@ -2157,9 +2160,9 @@ pub fn paint_shop_featured_icons(
         let Some(figure) = figures.get(&good.item_id) else {
             continue;
         };
-        let Some(layer) = figure.layer(0) else {
+        if figure.is_empty() {
             continue;
-        };
+        }
         let parent_code = 0x1401_D088 + u32::try_from(slot).unwrap_or(u32::MAX);
         let Some(parent) = placements
             .iter()
@@ -2168,14 +2171,11 @@ pub fn paint_shop_featured_icons(
         else {
             continue;
         };
-        // The decoded layer carries the archive sprite's placement
-        // anchor; subtract it so `paint` lands the image at the
-        // measured top-left, with the sprite's own color key.
-        figure.paint(
-            frame,
-            parent.x + offset_x - layer.dx,
-            parent.y + offset_y - layer.dy,
-        );
+        // The loader stores this phase's anchor relative to the
+        // entry reference frame. Adding it to the pinned origin
+        // preserves the reference top-left at phase 21 and moves
+        // other phases exactly as the exe's anchor-additive blit does.
+        figure.paint(frame, parent.x + offset_x, parent.y + offset_y);
     }
 }
 
@@ -5478,29 +5478,20 @@ mod paint_tests {
         assert_eq!(tall.first_row(), tight.first_row());
     }
 
-    /// One solid probe figure at a known sprite anchor. Its ink lands
+    /// One solid probe figure with no anchor offset. Its ink lands
     /// where the blit puts the image origin, so the test needs no game
     /// data and can name the pinned pixel coordinates directly.
     fn featured_figure_probe() -> AvatarFigure {
         let pixels = [0x00_u8, 0x7C, 0x00, 0x7C, 0x00, 0x7C, 0x00, 0x7C];
-        let mut blob = Vec::new();
-        blob.extend_from_slice(&0_u16.to_le_bytes());
-        blob.extend_from_slice(&o2jam_file::SPRITE55_MAGIC.to_le_bytes());
-        blob.extend_from_slice(&1_u16.to_le_bytes());
-        blob.extend_from_slice(&0x7D5F_u16.to_le_bytes());
-        for word in [1_u16, 1, 2, 2] {
-            blob.extend_from_slice(&word.to_le_bytes());
-        }
-        blob.extend_from_slice(&0_u32.to_le_bytes());
-        blob.extend_from_slice(
-            &u32::try_from(pixels.len())
-                .expect("probe blob size fits")
-                .to_le_bytes(),
-        );
-        blob.extend_from_slice(&0_u32.to_le_bytes());
-        blob.extend_from_slice(&pixels);
-        let sprite = o2jam_file::parse_sprite55(&blob).expect("synthetic pose frame");
-        AvatarFigure::from_sprite55_frame(&sprite, 0)
+        let image = o2jam_render::Rgb555Image::decode(&pixels, 2, 2).expect("solid probe image");
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(crate::avatar::FigureLayer {
+            image,
+            dx: 0,
+            dy: 0,
+            colorkey: 0x7D5F,
+        });
+        figure
     }
 
     #[test]

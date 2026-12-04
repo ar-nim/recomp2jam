@@ -9031,6 +9031,14 @@ impl ScreenGame {
         self.avatar_source.as_ref()
     }
 
+    /// Restage the set-card figures at another captured paint phase.
+    /// The cart walk calls this after BUYITEM opens its sheet; the
+    /// shared catalog source keeps its entry-phase figures unchanged
+    /// for every other landing (file `0x12b9b0`, `docs/parity/shop-cart-pose.md`).
+    pub fn set_shop_featured_figures(&mut self, figures: &Arc<HashMap<u32, AvatarFigure>>) {
+        self.shop_featured_figures = Arc::clone(figures);
+    }
+
     /// Stage a source decoded once by [`crate::avatar_source`]. The
     /// catalog, portraits, seats, and shop pane read the same shared
     /// bytes; no landing decodes the archive again.

@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use o2jam_file::data_root::install_root;
 use o2jam_game::{RankDelivery, RoomTeams, LIFE_MAX, PEER_SLOT_COUNT, STAT_LIFE};
@@ -13,7 +13,11 @@ use o2jam_net::play::SetRoomMusic;
 use o2jam_net::rooms::{WaitingAdminMessage, WaitingUserMessage};
 use o2jam_net::{ChannelState, GameMode, Gender, JoinedRoom, RoomListEntry, RoomMember, RoomSlot};
 use o2jam_render::{Frame, NATIVE_HEIGHT, NATIVE_WIDTH};
-use o2jam_shell::avatar::{AvatarFigure, ScenePlacement};
+use o2jam_shell::avatar::{
+    load_shop_featured_figures_at_frame, AvatarFigure, ScenePlacement,
+    SHOP_CART_FEATURED_FIGURE_FRAME,
+};
+use o2jam_shell::avatar_source::read_installed_avatar;
 use o2jam_shell::screens::paint::ROOM_HOVER_SPRITE;
 use o2jam_shell::screens::side::{
     SideScreen, SHOP_BUYITEM_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_ITEMBUY_FIRST_CODE,
@@ -1025,10 +1029,11 @@ fn stage_shop_walk_board(game: &mut ScreenGame, checked_rows: usize) {
     }
 }
 
-/// Native cart instant from the same shop walk: one checked row and
-/// the BUYITEM MESSAGE sheet the pinned v3 cart frame shows. This is
-/// a second seeded game, so the entry frame stays byte-identical.
-fn shoot_shop_cart() -> anyhow::Result<Shot> {
+/// Walk one seeded game to the cart instant: one checked row and the
+/// BUYITEM MESSAGE sheet the pinned v3 cart frame shows. The card
+/// figures are restaged at the phase the exe shows in that frame;
+/// a separate walk keeps the entry shot's phase byte-identical.
+fn stage_shop_cart_game() -> ScreenGame {
     let mut game = seeded_game();
     game.menu_key(MenuKey::Back, true);
     game.click_planet(136, 88);
@@ -1049,6 +1054,20 @@ fn shoot_shop_cart() -> anyhow::Result<Shot> {
         Some(SideScreen::Shop),
         "cart shot stays in shop"
     );
+    if let Some(source) = read_installed_avatar(&install_root()) {
+        let figures = Arc::new(load_shop_featured_figures_at_frame(
+            source.archive(),
+            source.table(),
+            SHOP_CART_FEATURED_FIGURE_FRAME,
+        ));
+        game.set_shop_featured_figures(&figures);
+    }
+    game
+}
+
+/// Native cart instant from the same shop walk.
+fn shoot_shop_cart() -> anyhow::Result<Shot> {
+    let mut game = stage_shop_cart_game();
     Ok(shoot_native(&mut game, "shop-cart-native", 0))
 }
 
@@ -2051,6 +2070,35 @@ mod tests {
             "the cart frame reads the pinned level and nickname"
         );
         assert_eq!(game.take_shop_buy(), None, "no invented buy opcode");
+    }
+
+    /// Live caller chain: `write_shots` -> `shoot_shop_cart` ->
+    /// `stage_shop_cart_game` -> `set_shop_featured_figures` ->
+    /// `paint_at` -> `paint_side` -> `paint_shop_featured_icons` ->
+    /// `AvatarFigure::paint`. The fourth card's pixel (702,197) is
+    /// dark in the exe cart frame `c2e056b8…03e45` and bright in the
+    /// entry frame `060ab2af…de680`; the two phases are frame 9 and
+    /// frame 21 of `SA0302.ojs`. No scene frame is read here.
+    #[test]
+    fn cart_shot_paints_the_exe_set_card_phase() {
+        if read_installed_avatar(&install_root()).is_none() {
+            println!("SKIP cart_shot_paints_the_exe_set_card_phase: missing avatar archive");
+            return;
+        }
+        let mut game = stage_shop_cart_game();
+        let painted = paint_native_frame(&mut game, 0);
+        let (width, _) = native_size();
+        let pixel = painted[197 * width + 702];
+        assert_eq!(
+            pixel,
+            o2jam_render::pack_xrgb(49, 49, 49),
+            "cart card must show the exe's frame-9 ink"
+        );
+        assert_ne!(
+            pixel,
+            o2jam_render::pack_xrgb(239, 231, 247),
+            "cart card must not hold the entry frame-21 pose"
+        );
     }
 
     #[test]
