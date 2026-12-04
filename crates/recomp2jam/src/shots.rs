@@ -5124,6 +5124,46 @@ mod tests {
         );
     }
 
+    #[test]
+    fn musicshop_walk_keeps_one_board_for_master_and_guest_roles() {
+        // Exe: the Music Shop state-open writer FUN_004c6d70 (VA
+        // 0x4c6d70, file 0xc6d70) stages one State_MShop.bnd sheet and
+        // one song vector; the only globals it reads are the catalog
+        // at DAT_0077a868 and the scene state at in_ECX. All 50 xrefs
+        // to the master byte DAT_0077cd30 lie outside the shop writer
+        // range 0x4c6d70..0x4d6890 (nearest: FUN_004c47a0 at 0x4c4835,
+        // a Result back/retry arm). Live chain: main.rs::Command::Shots
+        // -> shots::write_shots -> capture_all -> walk_to_waiting ->
+        // stage_side_art -> stage_music_shop_walk_board -> visit_side ->
+        // shoot_side_native -> ScreenGame::paint_at -> paint_side.
+        // CI without data skips cleanly.
+        let mut master = seeded_game();
+        walk_to_waiting(&mut master);
+        let mut guest = seeded_guest_game();
+        walk_to_waiting(&mut guest);
+        assert!(master.is_room_master());
+        assert!(!guest.is_room_master());
+        if !stage_side_art(&mut master, SideScreen::MusicShop) {
+            println!(
+                "SKIP musicshop_walk_keeps_one_board_for_master_and_guest_roles: missing side art"
+            );
+            return;
+        }
+        assert!(stage_side_art(&mut guest, SideScreen::MusicShop));
+        stage_music_shop_walk_board(&mut master);
+        stage_music_shop_walk_board(&mut guest);
+        assert!(master.visit_side(SideScreen::MusicShop));
+        assert!(guest.visit_side(SideScreen::MusicShop));
+        let master_shot = shoot_side_native(&mut master, SideScreen::MusicShop)
+            .expect("master seat paints the music shop");
+        let guest_shot = shoot_side_native(&mut guest, SideScreen::MusicShop)
+            .expect("guest seat paints the music shop");
+        assert_eq!(
+            master_shot.rgb, guest_shot.rgb,
+            "role changed the music shop ink"
+        );
+    }
+
     /// One RGB triplet from a generated shot (native canvas).
     fn shot_rgb(shot: &Shot, x: usize, y: usize) -> [u8; 3] {
         let offset = (y * shot.w + x) * 3;

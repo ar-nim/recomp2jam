@@ -75,6 +75,20 @@ paint ids), `docs/playing-runtime-paint.md` (runtime ink).
   OPEN: code-0 registry producer, runtime host selector and user-index
   string, exe's id-`0x12` copy; next steps are a stopped-state read and
   a hosts-redirect press capture. Ticket not closed by this lane.
+- 2026-12-07 (#401 master/guest Music Shop): static negative, sibling of
+  #396. `FUN_004c6d70` (VA `0x4c6d70`, file `0xc6d70`) stages one
+  `State_MShop.bnd` sheet, reads only the song vector `DAT_0077a868`
+  and sends no role word; all 50 xrefs to the master byte
+  `DAT_0077cd30` fall outside the shop writer range
+  `0x4c6d70..0x4d6890` (nearest: Result `FUN_004c47a0` at `0x4c4835`,
+  Loading send wrapper `FUN_004dd460` at `0x4dd575`). Evidence:
+  `ev_767d75e2…`, `ev_79d0e709…`, `ev_10ffa56a…`. No master-only
+  sheet, catalog, rank vector or TOP100 arm exists, so the story
+  reduces to the gated `musicshop` pair at 0.9906. New guard
+  `shots::tests::musicshop_walk_keeps_one_board_for_master_and_guest_roles`
+  compares master and guest native shop frames from the same boot
+  walk. Full read in `docs/parity/musicshop-master-role.md`. No
+  production fix was needed; no ticket closed.
 - 2026-12-06 (#467/#469 gift/BACK statics): the 7.55 control arms are
   pinned from `FUN_004f3d60` (Payment EXIT, mode `2` sends `0x1392`;
   mode `0` sends `0x1392` at classification `1` and `0x1388` at `0`/`3`),
