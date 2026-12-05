@@ -6770,7 +6770,8 @@ impl PasswordForm {
         self.password.pop();
     }
 }
-/// Room-dialog modal over the Room lobby (create-room or password entry).
+/// Room-dialog modal over the Room lobby (create-room, password entry, or
+/// the whisper peer picker).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoomDialog {
     /// Create-room dialog (`DIALOG_CREATEROOM`).
@@ -6780,6 +6781,9 @@ pub enum RoomDialog {
         /// Room number the password gates.
         number: i32,
     },
+    /// Whisper peer picker (`DIALOG_WHISPER`): the chat tab's type-`0x9`
+    /// mount, which takes a nickname and no message body.
+    Whisper,
 }
 
 /// One lanking board row: catalog position, not a score. No score

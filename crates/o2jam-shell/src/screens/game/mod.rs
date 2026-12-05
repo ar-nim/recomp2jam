@@ -79,6 +79,7 @@ use super::lobby_controls::{
     WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
     WAITING_CHAT_VISIBLE_ROWS,
 };
+use super::messenger_controls::whisper::WhisperRecipient;
 use super::paint::playing_chrome::{
     byname_rects, paint_playing_avatar_animations, paint_playing_chat_bubbles,
     paint_playing_slot_chrome, stage_playing_chrome, PlayingBubble, AVATAR_INFO_BIND,
@@ -116,7 +117,7 @@ use super::paint::{
     StagedPlanetBoard, WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect,
     WaitingLevel, WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep,
     WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
-    ROOM_ACTIVE_CHAT_TAB_CODE, WAITING_MAP_DEFAULT_FRAMES,
+    WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -365,6 +366,10 @@ enum RoomControlAction {
     /// Chat scrollbar arrow: the exe's parent notify arms at files
     /// `0x90690`/`0x906f0` step the staged `LIST_SROOM_CHAT` row store.
     ChatScroll(ChatScroll),
+    /// One of the four chat tabs: the exe lights the chosen tab through
+    /// the four-wide helper, zeroes the room chat draft and (for
+    /// WHISPER) posts the sheet mount.
+    ChatTab(RoomChatTab),
     /// No evidenced target yet: the router records the press and the
     /// evidence step that would wire it. Never a silent drop.
     Unwired {
@@ -417,6 +422,36 @@ struct RoomControl {
     code: u32,
     id: &'static str,
     action: RoomControlAction,
+}
+
+/// Which of the four Room chat tabs the exe holds selected.
+///
+/// The press arm `FUN_0048fb40` (VA `0x48fb40`, file `0x8fb40`,
+/// ev `ev_26e63ef7ff1e1509238818e0f49aa60796fe0b4d89530079deaf935f6a9804af`)
+/// runs the four-wide tab helper `FUN_0048c810` (VA `0x48c810`, file
+/// `0x88c10`, ev `ev_18d3c12884c29eb17d5a5e5decc1f725e0870648521e684772719cfe2e1e03e6`),
+/// which leaves exactly one of `0x1320100e`..`0x13201011` selected. The
+/// arm passes its own code only for WHISPER; ALL, FRIEND and GUILD all
+/// pass the ALL code, so those three presses can only land on `All`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoomChatTab {
+    /// `0x1320100e`: the tab room entry lights (`FUN_0048e990` calls
+    /// `FUN_0048c890(0x1320100e, 1)`).
+    #[default]
+    All,
+    /// `0x13201011`: the only tab whose press mounts a sheet.
+    Whisper,
+}
+
+impl RoomChatTab {
+    /// The staged tab code this selection lights.
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::All => 0x1320_100E,
+            Self::Whisper => 0x1320_1011,
+        }
+    }
 }
 
 /// Record of the last room chrome control that had no evidenced target
@@ -577,7 +612,14 @@ const ROOM_CONTROLS: &[RoomControl] = &[
     unwired(0x1320_100E, "IDC_BUTTON_SROOM_CHAT_ALL", CHAT_TAB_STEP),
     unwired(0x1320_100F, "IDC_BUTTON_SROOM_CHAT_FRIEND", CHAT_TAB_STEP),
     unwired(0x1320_1010, "IDC_BUTTON_SROOM_CHAT_GUILD", CHAT_TAB_STEP),
-    unwired(0x1320_1011, "IDC_BUTTON_SROOM_CHAT_WHISPER", CHAT_TAB_STEP),
+    // WHISPER is the one chat tab with a consequence: its arm passes its
+    // own code to the four-wide tab helper, zeroes the 256-byte chat
+    // draft and posts message type `9`, the `DIALOG_WHISPER` mount.
+    routed(
+        0x1320_1011,
+        "IDC_BUTTON_SROOM_CHAT_WHISPER",
+        RoomControlAction::ChatTab(RoomChatTab::Whisper),
+    ),
 ];
 
 /// One staged control with an evidenced behaviour.
@@ -615,7 +657,6 @@ fn opening_default_title_index() -> usize {
 /// hover (EXE-pinned, `docs/hover.md`). The active mode tab is computed
 /// from [`RoomListFilter`] instead. Hover over an active control resolves
 /// to nothing, so the painter never repaints frame 1 with frame 0.
-const ROOM_ACTIVE_CHROME_CODES: [u32; 1] = [ROOM_ACTIVE_CHAT_TAB_CODE];
 
 /// Unsent chat draft cap (characters, not bytes: multibyte input
 /// counts once per character so no slice ever splits UTF-8).
@@ -1413,8 +1454,14 @@ pub struct ScreenGame {
     /// Caption the select dialog currently shows instead of its status
     /// line: the not-downloaded notice (§3) after a refused pick.
     select_music_notice: Option<&'static str>,
-    /// Open room dialog, if any (create-room or password entry over Room).
+    /// Open room dialog, if any (create-room, password entry, or the
+    /// whisper peer picker, all over Room).
     room_dialog: Option<RoomDialog>,
+    /// Which of the four chat tabs the exe holds selected (`ALL` at
+    /// entry, `WHISPER` after its press; `FRIEND`/`GUILD` relight `ALL`).
+    room_chat_tab: RoomChatTab,
+    /// Recipient edit behind the open whisper sheet.
+    whisper_recipient: WhisperRecipient,
     /// Room-state no-response fuse: our 07DA/07DB wall-clock node and
     /// the type-100 dismissal queue (#367).
     room_no_response: RoomNoResponseFuse,
@@ -1672,8 +1719,9 @@ pub struct ScreenGame {
     /// mounts type `0xa`; Waiting's master request word stays OPEN
     /// (`docs/parked-dialog-mounts.md`).
     change_title_art: Option<SceneArt>,
-    /// `DIALOG_WHISPER` rects parked by the live boot. Room's chat
-    /// button posts exe message type `0x9`; our client opens no sheet.
+    /// `DIALOG_WHISPER` rects parked by the live boot. Room's chat tab
+    /// posts exe message type `0x9`; the press mounts the sheet and its
+    /// recipient edit takes a nickname (`RoomDialog::Whisper`).
     whisper_art: Option<SceneArt>,
     /// `DIALOG_QUESTION2` rects parked by the live boot. Waiting's seat
     /// buttons post exe message type `0x3`; no client sheet opens.
@@ -2033,6 +2081,8 @@ impl ScreenGame {
             premium_time_rows: Vec::new(),
             music_download: MusicDownload::default(),
             room_dialog: None,
+            room_chat_tab: RoomChatTab::All,
+            whisper_recipient: WhisperRecipient::new(),
             room_no_response: RoomNoResponseFuse::default(),
 
             messenger_liveness_open: false,
@@ -4330,6 +4380,31 @@ impl ScreenGame {
         self.password_form = PasswordForm::new();
         self.room_dialog = Some(RoomDialog::Password { number });
     }
+    /// Mount the parked whisper peer picker, the exe's type-`0x9`
+    /// message. The chat-tab arm `FUN_0048fb40` (VA `0x48fb40`, file
+    /// `0x8fb40`) posts the record and the pump's type-`0x9` case builds
+    /// `CDWhisper` through ctor `FUN_004571b0` (VA `0x4571b0`, file
+    /// `0x571b0`); its writer `FUN_004572c0` (VA `0x4572c0`, file
+    /// `0x572c0`) clears and focuses the recipient edit and caps it at
+    /// `0x14` bytes. Without the staged sheet the mount stays shut, like
+    /// the create sheet.
+    pub fn open_whisper_dialog(&mut self) {
+        if self.whisper_art.is_none() {
+            return;
+        }
+        self.whisper_recipient = WhisperRecipient::new();
+        self.room_dialog = Some(RoomDialog::Whisper);
+    }
+    /// Which chat tab the exe holds selected (`ALL` at entry).
+    #[must_use]
+    pub const fn room_chat_tab(&self) -> RoomChatTab {
+        self.room_chat_tab
+    }
+    /// Recipient edit behind the open whisper sheet.
+    #[must_use]
+    pub fn whisper_sheet_recipient(&self) -> &str {
+        self.whisper_recipient.as_str()
+    }
     /// Committed create-room body awaiting the session send (2004).
     pub fn take_create_room(&mut self) -> Option<CreateRoom> {
         self.outbox.take_create_room()
@@ -4405,6 +4480,24 @@ impl ScreenGame {
                     None => {}
                 }
             }
+            Some(RoomDialog::Whisper) => {
+                let placements: &[ScenePlacement] =
+                    self.whisper_art.as_ref().map_or(&[], |art| &art.placements);
+                let Some(code) = dialog_control_code(placements, x, y) else {
+                    return;
+                };
+                // Both arms post the close event; the exe's OK arm gates
+                // the whole body, close included, on a 1..0x15-byte
+                // recipient (`FUN_00457970`, VA `0x457970`, file
+                // `0x57970`, ev `ev_2211eb8f…`), so an empty or overlong
+                // nickname leaves the sheet mounted. Neither arm posts a
+                // wire frame: the sheet hands the name to its parent.
+                match whisper::action_for(code, &self.whisper_recipient.form()) {
+                    Some(whisper::WhisperAction::Send { .. })
+                    | Some(whisper::WhisperAction::Cancel { .. }) => self.room_dialog = None,
+                    None => {}
+                }
+            }
             Some(RoomDialog::Password { number }) => {
                 let placements: &[ScenePlacement] = self
                     .password_art
@@ -4439,6 +4532,9 @@ impl ScreenGame {
         }
         match self.room_dialog {
             Some(RoomDialog::Password { .. }) => self.password_form.push_char(typed),
+            Some(RoomDialog::Whisper) => {
+                self.whisper_recipient.push_char(typed);
+            }
             _ => {
                 if self.create_focus_password {
                     self.create_room_form.push_password_char(typed);
@@ -4456,6 +4552,9 @@ impl ScreenGame {
         }
         match self.room_dialog {
             Some(RoomDialog::Password { .. }) => self.password_form.pop(),
+            Some(RoomDialog::Whisper) => {
+                self.whisper_recipient.pop();
+            }
             _ => {
                 if self.create_focus_password {
                     self.create_room_form.pop_password();
@@ -5436,6 +5535,24 @@ impl ScreenGame {
         true
     }
 
+    /// Select one chat tab: light it, zero the room chat draft and (for
+    /// WHISPER) mount the peer picker.
+    ///
+    /// The exe arm (`FUN_0048fb40`, file `0x8fb40`,
+    /// ev `ev_26e63ef7…`) lights the chosen code through the four-wide
+    /// helper `FUN_0048c810` (file `0x88c10`), and the WHISPER case is
+    /// the only one that zeroes the 256-byte draft at `+0xc0` before it
+    /// posts message type `9`. ALL, FRIEND and GUILD only reset the
+    /// cursor word `+0x78` through `FUN_00492940(0)`; that word's reader
+    /// is not pinned, so those three presses still record an unwired
+    /// click and this arm never moves their ink.
+    fn select_room_chat_tab(&mut self, tab: RoomChatTab) {
+        debug_assert_eq!(tab, RoomChatTab::Whisper);
+        self.room_chat_tab = tab;
+        self.chat.clear_lobby_draft(LobbyChat::Room);
+        self.open_whisper_dialog();
+    }
+
     /// Resolve one parked identity sheet's OK arm. The sheet has no
     /// live mount in the 7.55 captures (ADR-0012), so this seam only
     /// records the accepted value; no wire frame is invented.
@@ -5805,6 +5922,9 @@ impl ScreenGame {
             Some(RoomDialog::Password { .. }) => {
                 Some((DialogHost::RoomPassword, self.password_art.as_ref()?))
             }
+            Some(RoomDialog::Whisper) => {
+                Some((DialogHost::WhisperSheet, self.whisper_art.as_ref()?))
+            }
             None => None,
         }
     }
@@ -6149,6 +6269,7 @@ impl ScreenGame {
             RoomControlAction::ChatScroll(direction) => {
                 self.press_chat_scroll(Screen::Room, direction);
             }
+            RoomControlAction::ChatTab(tab) => self.select_room_chat_tab(tab),
             RoomControlAction::RoomPage(forward) => self.turn_room_page(forward),
             RoomControlAction::RoomFilter(filter) => {
                 self.room_filter = filter;
@@ -6261,9 +6382,8 @@ impl ScreenGame {
         // one resolves to nothing: the hover must not repaint frame 1
         // with frame 0. The active code follows `room_filter`, so the
         // exemption moves with the [W]/[A] selection (#290).
-        (control.code != self.room_filter.tab_code()
-            && !ROOM_ACTIVE_CHROME_CODES.contains(&control.code))
-        .then_some(control)
+        (control.code != self.room_filter.tab_code() && control.code != self.room_chat_tab.code())
+            .then_some(control)
     }
 
     /// Room-row index under a click, staged panels first (see
@@ -12322,6 +12442,7 @@ impl ScreenGame {
                 hovered_code,
                 self.hovered_room_panel().or(self.room_selected_panel),
                 Some(self.room_filter.tab_code()),
+                self.room_chat_tab.code(),
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
                 paint_room_detail_readout(frame, readout, self.room_highlight, &art.placements);
@@ -12430,6 +12551,12 @@ impl ScreenGame {
                 if let Some(art) = self.password_art.as_ref() {
                     paint_dialog_scene(frame, art);
                     self.paint_password_text(frame, &art.placements);
+                }
+            }
+            Some(RoomDialog::Whisper) => {
+                if let Some(art) = self.whisper_art.as_ref() {
+                    paint_dialog_scene(frame, art);
+                    self.paint_whisper_text(frame, &art.placements);
                 }
             }
             None => {}
@@ -12620,6 +12747,36 @@ impl ScreenGame {
             scaled.x,
             scaled.y,
             &self.password_form.password,
+            0xFFFF_FFFF,
+        );
+    }
+
+    /// Type the recipient nickname into the staged whisper edit rect
+    /// (`0x29300003`). Empty fields paint nothing: the staged plate shows
+    /// through, like the other sheet edits.
+    fn paint_whisper_text(&self, frame: &mut Frame<'_>, placements: &[ScenePlacement]) {
+        if self.whisper_recipient.as_str().is_empty() {
+            return;
+        }
+        let Some(placed) = placements
+            .iter()
+            .find(|placed| placed.code == whisper::RECIPIENT_EDIT_CODE)
+        else {
+            return;
+        };
+        let (origin_x, origin_y) = dialog_origin(placements);
+        let placed_rect = Rect {
+            x: placed.rect.x + origin_x,
+            y: placed.rect.y + origin_y,
+            w: placed.rect.w,
+            h: placed.rect.h,
+        };
+        let scaled = scale_rect_to_frame(&placed_rect, frame.w, frame.h);
+        draw_text(
+            frame,
+            scaled.x,
+            scaled.y,
+            self.whisper_recipient.as_str(),
             0xFFFF_FFFF,
         );
     }
