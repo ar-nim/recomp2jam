@@ -1,8 +1,10 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## PAUSED FOR OWNER PLAYTEST (2026-12-06 ~09:45 UTC)
-Loop is paused; resume when the owner says. Main is green: gate quick
-PASS (9 states), pushed, zero lane worktrees left (disk 95% -> 58%).
+## RESUMED (2026-12-06 ~10:15 UTC)
+Owner: continue toward exe parity. Owner mentioned playtest bugs but the
+list did not arrive — triage it first when it comes. Main green, gate
+quick PASS (9 states). 4 lanes running: itemshop-4, channel-3,
+musicshop-4, room-2.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 148 LIVE / 196 SEAM / 94 NONE.
