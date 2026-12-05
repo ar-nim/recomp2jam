@@ -15,6 +15,12 @@ Ghidra 12.2, `VA = file offset + 0x400000`. Fresh decompile batches:
 - `ev_28ffe9c826537bd74ee0f71323ee210cc92bb526e7356e3912d33cb371cd353e`
   — `FUN_004b2540`, `FUN_004ac280`, `FUN_004c0690` (skill-select,
   MUSELECT and messenger dispatch context, second wave).
+- `ev_9546963f212658f83fc751eabcfd81b8b87ccddb514157f850d9b8f12f1f4771`
+  — `FUN_004b7c60`, `FUN_004b8b90`, `FUN_004b81e0` (fresh read of the
+  seat and messenger dispatch path, fourth wave).
+- `ev_603e29eda7157eaf770862522f7e0e175eb7c370282b824133315ca119152a26`
+  — `FUN_004b2540`, `FUN_004c0690`, `FUN_004ac280` (fresh read of the
+  MUSELECT and messenger arms, fourth wave).
 
 This lane ports no new arm logic. It pins three inventory-NONE rows against
 those reads and fixes one inclusive-bound defect the guards exposed.
@@ -182,6 +188,51 @@ no production port change: it pins that mapping through two tier-3
 from-boot guards that stage the owned vectors explicitly, because the
 server fill of those vectors stays OPEN (`docs/caption-sources.md`).
 
+## Fourth wave: seat rows `0x16015023`/`0x16015027`, MUSELECT and MESSENGER
+
+The fourth wave reads the remaining early NONE ids again from the pinned
+executable: `EXTEND2` and `EXTEND6` in the seat grid, `MUSELECT`, and the
+Waiting `MESSENGER` button. It ports no new arm behavior; the shell's seat
+lookup, role-gated song dialog and lamp reset already hold these branches.
+The guards pin those paths from boot with real staged rects.
+
+Fresh batch `ev_9546963…` re-read `FUN_004b7c60` (VA `0x4b7c60`, file
+`0xb7c60`), `FUN_004b8b90` (VA `0x4b8b90`, file `0xb8b90`) and their
+dispatcher `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`). The first arm
+accepts every code in `0x16015022..0x16015029`; the second turns a code into
+a zero-based seat by subtracting `0x16015022`, so `EXTEND2` names seat 1
+and `EXTEND6` names seat 5. Acceptance needs an occupied row, a name of at
+most `0x14` bytes and a name different from the local player's; a target
+then goes to the whisper compose path. Neither arm writes a socket. This
+is the same range already pinned in the seat section above; the fresh read
+confirms the two endpoints the new guards exercise.
+
+Fresh batch `ev_603e29…` re-read `FUN_004ac280` (VA `0x4ac280`, file
+`0xac280`) and `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`; the MUSELECT
+case sits at file `0xb2622`, inside this procedure). The first dispatch
+checks the local-role word at `0x77cd32`: a value of
+`1` posts a refusal through `FUN_00478c90` with control code `0x16200003`;
+otherwise it refreshes the two song controls `0x16500070`/`0x16500074`,
+stops a running lamp animation through the `+0x15c` field, clears the local
+field `+0x14d`, and, when the room-role word `0x77ee86` is `2`, posts the
+scene-type-7 song dialog through the same UI router (with sound `0x22` and
+the ranking notice when latch `0x779964` is set). It then sets `+0x14f` and
+posts UI event `0xfd3`. The seated-in-room dispatch in `FUN_004b2540`
+checks master byte `0x77cd30`; with the ranking latch clear it posts UI
+event `0x7ee`, and with a loaded latch it calls the ranking helper, sound
+`0x22` and the same type-7 dialog post. Both paths end at the UI router;
+neither opens a socket or queues a wire body, which is why a MUSELECT press
+must leave the gateway quiet.
+
+The same batch re-read `FUN_004c0690` (VA `0x4c0690`, file `0xc0690`),
+the arm the dispatcher calls for `0x1620006a`. It stores its argument at
+control `+0x50c`, then loops over the two lamp controls `0x1650006b` and
+`0x1650006c`. An argument of zero calls the animation stopper
+`FUN_0042f4f0`; a nonzero argument starts an `800` ms animation through
+`FUN_0042f400` only while the control field `+0x15c` is zero. There is no
+socket read or write in this arm; the MESSENGER button resets the lamps
+locally (earlier wave pin for the dispatcher case at file `0xb81e0`).
+
 ## Red proof (run, not reasoned)
 
 Each `scripts/mutate.sh` mutation touched one production occurrence, failed an
@@ -211,3 +262,23 @@ Both third-wave mutants exited 101 (`MUTATION RED`) with an assertion
 failure (no `error[` line and no `SKIP` line); then `RESTORE`/`TOUCH`/
 `REBUILD` and `TREE CLEAN` completed. The earlier three mutants also exited
 101 with `TREE CLEAN`.
+
+The fourth-wave mutants ran from the lane worktree with the pinned installed
+archive. Each exited 101 with `MUTATION RED`, an assertion failure, no
+`error[` line and no `SKIP` line; `RESTORE`/`TOUCH`/`REBUILD` and `TREE CLEAN`
+completed after each.
+
+| guard | mutation | failing assertion |
+|---|---|---|
+| `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | `code - WAITING_SEAT_FIRST_CODE` -> `code - WAITING_SEAT_FIRST_CODE - 1` | assertion `left == right` failed: EXTEND2 must name the peer in seat one (`left: None`, `right: Some((1, "peer"))`) |
+| `tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot` | `WAITING_SEAT_CODE_END = 0x1601_502A` -> `0x1601_5027` | assertion `left == right` failed: EXTEND6 must name the peer in seat five (`left: None`, `right: Some((5, "peer"))`) |
+| `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | `if mu_select && self.is_room_master()` -> `if mu_select && !self.is_room_master()` | `the master's staged MUSELECT rect mounts the song dialog` |
+| `tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot` | `self.chat.clear_messenger_lamp()` -> `self.chat.pulse_messenger_lamp(u64::MAX)` | `the MESSENGER press must clear the alert` |
+
+Exact fourth-wave commands, each with one
+`--test live_waiting_input_legs::live_waiting_input_tests::<guard name>`:
+
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'usize::try_from(code - WAITING_SEAT_FIRST_CODE)' --to 'usize::try_from(code - WAITING_SEAT_FIRST_CODE - 1)' --test ...`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5027;' --test ...`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from 'if mu_select && self.is_room_master() {' --to 'if mu_select && !self.is_room_master() {' --test ...`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from '            self.chat.clear_messenger_lamp();' --to '            self.chat.pulse_messenger_lamp(u64::MAX);' --test ...`

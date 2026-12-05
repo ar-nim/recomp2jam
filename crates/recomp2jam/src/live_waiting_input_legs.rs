@@ -8,6 +8,7 @@
 
 #[cfg(test)]
 mod live_waiting_input_tests {
+    use o2jam_net::{RoomSlot, RoomSlotState};
     use o2jam_shell::screens::paint::WaitingSkillItem;
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -20,6 +21,9 @@ mod live_waiting_input_tests {
     const FIRST_SKILL: &str = "IDC_IMAGE_SWAIT_1SKILL";
     const SECOND_SKILL: &str = "IDC_IMAGE_SWAIT_2SKILL";
     const THIRD_SKILL: &str = "IDC_IMAGE_SWAIT_3SKILL";
+    const MUSELECT: &str = "IDC_BUTTON_SWAIT_MUSELECT";
+    const MESSENGER: &str = "IDC_BUTTON_SWAIT_MESSENGER";
+    const MESSENGER_LAMP: &str = "IDC_IMAGE_SWAIT_MESSENGER_ALRAM";
 
     /// Absolute centre of one staged Waiting control. Geometry comes
     /// from the installed `.bnd`, never from a literal point.
@@ -72,6 +76,35 @@ mod live_waiting_input_tests {
             .skill_slots()
             .selected(slot)
             .map(|item| item.id)
+    }
+
+    /// Boot through the real socket to Waiting, then drain the join
+    /// answer frames so a later wire assertion sees only this press.
+    fn boot_waiting(gateway: &LiveLegGateway) -> OnlineSession {
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        join_waiting_by_click(&mut session, &gateway.join_answer_written);
+        while gateway.reports.try_recv().is_ok() {}
+        session
+    }
+
+    /// Scripted 3003 answer whose only peer occupies the named seat.
+    /// The gateway sends this snapshot; no test writes the shell's
+    /// waiting room directly.
+    fn joined_room_with_peer_in_seat(seat: usize) -> o2jam_net::JoinedRoom {
+        let mut room = joined_room(0, true);
+        let peer = room.slots[1]
+            .member
+            .take()
+            .expect("the joined room carries a peer");
+        room.slots[1].state_code = RoomSlotState::Unoccupied as i32;
+        room.slots[seat] = RoomSlot {
+            index: u8::try_from(seat).expect("a Waiting seat fits a byte"),
+            state_code: RoomSlotState::Occupied as i32,
+            member: Some(peer),
+        };
+        room
     }
 
     /// The room's mirrored speed, read from the joined snapshot.
@@ -358,6 +391,191 @@ mod live_waiting_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "a third-ring press stages art without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 `EXTEND2` (`0x16015023`): the exe's `FUN_004b7c60`
+    /// (VA `0x4b7c60`, file `0xb7c60`, `ev_9546963…`) answers every
+    /// seat code through `0x16015029`; `FUN_004b8b90` (VA `0x4b8b90`,
+    /// file `0xb8b90`, same batch) subtracts `0x16015022`, so this
+    /// rect names seat 1. An occupied row with a name other than the
+    /// local player's feeds the whisper compose path and no socket.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI
+    /// has no game data).
+    #[test]
+    fn tier3_live_waiting_extend2_whispers_the_second_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend2_whispers_the_second_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_waiting(&gateway);
+
+        press(&mut session, "IDC_BUTTON_SWAIT_EXTEND2");
+        assert_eq!(
+            session.game_mut().last_waiting_seat_press(),
+            Some((1, "peer")),
+            "EXTEND2 must name the peer in seat one"
+        );
+        assert_eq!(
+            session.game_mut().web_whisper_target(),
+            Some("peer"),
+            "the second seat must stage the whisper recipient"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a seat press stages a whisper target without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 `EXTEND6` (`0x16015027`): the same exe seat arm
+    /// (`FUN_004b7c60` VA `0x4b7c60`, file `0xb7c60`,
+    /// `ev_9546963…`) answers the whole `0x16015022..0x16015029`
+    /// range, and the second arm maps this code to seat 5 (file
+    /// `0xb8b90`). The guard drives the staged rect from the boot
+    /// walk with a peer staged in that seat by the scripted 3003
+    /// answer.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI
+    /// has no game data).
+    #[test]
+    fn tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room_with_peer_in_seat(5));
+        let mut session = boot_waiting(&gateway);
+
+        press(&mut session, "IDC_BUTTON_SWAIT_EXTEND6");
+        assert_eq!(
+            session.game_mut().last_waiting_seat_press(),
+            Some((5, "peer")),
+            "EXTEND6 must name the peer in seat five"
+        );
+        assert_eq!(
+            session.game_mut().web_whisper_target(),
+            Some("peer"),
+            "the sixth seat must stage the whisper recipient"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a seat press stages a whisper target without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 `MUSELECT` (`0x16200003`): `FUN_004ac280` (VA `0x4ac280`,
+    /// file `0xac280`, `ev_603e29…`) refuses when the local role word
+    /// at `0x77cd32` is `1`; otherwise the master posts the type-7
+    /// song dialog through the UI router and event `0xfd3`. The
+    /// seated-in-room dispatch in `FUN_004b2540` (VA `0x4b2540`,
+    /// file `0xb2540`, case at file `0xb2622`) checks master byte
+    /// `0x77cd30` for the same dialog. Both arms route to UI code;
+    /// neither writes a socket.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` ->
+    /// `ScreenGame::load_select_music_scene`. Archives absent ->
+    /// skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_waiting(&gateway);
+        assert!(
+            session.game_mut().is_room_master(),
+            "the seat-zero creator owns MUSELECT"
+        );
+        let before = staged_pixels(&mut session, MUSELECT);
+
+        press(&mut session, MUSELECT);
+        assert!(
+            session.game_mut().select_music_dialog_open(),
+            "the master's staged MUSELECT rect mounts the song dialog"
+        );
+        assert!(
+            staged_pixels(&mut session, MUSELECT) != before,
+            "the mounted song dialog must repaint the staged Waiting rect"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a MUSELECT press mounts a local dialog without a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 `MESSENGER` (`0x1620006a`): `FUN_004c0690` (VA
+    /// `0x4c0690`, file `0xc0690`, `ev_603e29…`) stores its argument
+    /// at control `+0x50c` and loops the two lamp controls
+    /// `0x1650006b`/`0x1650006c`. With argument zero it calls the
+    /// animation stopper; the dispatcher case at file `0xb81e0`
+    /// supplies that zero. No socket is touched. This guard pulses
+    /// the lamp from the named seam, paints the staged rect, then
+    /// presses the staged button through the boot input path.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ChatState::clear_messenger_lamp`
+    /// -> `paint_waiting_messenger_lamps`. Archives absent -> skip
+    /// cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_waiting(&gateway);
+        session.game_mut().enable_fixed_clock(0);
+        let resting = staged_pixels(&mut session, MESSENGER_LAMP);
+
+        session.game_mut().pulse_messenger_lamp(0);
+        let lit = staged_pixels(&mut session, MESSENGER_LAMP);
+        assert_ne!(lit, resting, "the alert must ink the staged lamp rect");
+        assert!(
+            session.game_mut().messenger_lamp_lit_at(0),
+            "the staged alert stands at the fixed clock"
+        );
+
+        press(&mut session, MESSENGER);
+        assert!(
+            !session.game_mut().messenger_lamp_lit_at(0),
+            "the MESSENGER press must clear the alert"
+        );
+        assert_eq!(
+            staged_pixels(&mut session, MESSENGER_LAMP),
+            resting,
+            "the cleared lamp must return to its rest frame"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a MESSENGER press resets local lamps without a wire frame"
         );
         finish(session, gateway.server);
     }
