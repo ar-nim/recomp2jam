@@ -9,8 +9,12 @@ Method: `docs/parity-method.md`.
 |---|---|---|---|---|
 | Question2 YES chrome (`0x23200002`): `FUN_00434bd0` (file `0x34bd0`) plays cue 1, calls the sheet's virtual method with event `0xf`, the object word at `+0x10` and answer 1, then posts close event `(100, 0)`. Guard `question2_yes_chrome_accepts_with_answer_one_then_closes` | `file 0x34bd0` → `FUN_00434bd0` | cue 1, event `0xf`, vtable slot `+8`, answer 1, `FUN_00478c90` | `pinned` | `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86` |
 | Question2 NO chrome (`0x23200003`): same arm with answer 0, but its own cue 2; the notification and close event still fire. Guard `question2_no_chrome_plays_cue_two_refuses_with_answer_zero_then_closes` | `file 0x34bd0` → `FUN_00434bd0` | cue 2, event `0xf`, answer 0, `FUN_00478c90` | `pinned` | `ev_2fbf3f279e7ab61228db3fb9a7c2300176b8011b9bf1aa551e26d26631b8ce86` |
+| MusicInfo CANCEL chrome (`0x81200002`): `FUN_0045d6b0` (file `0x5d6b0`) posts close event `(100, 0)` through `FUN_00478c90` and plays no cue, unlike the SkillInfo OK arm. Arm pinned, sheet mount OPEN, so no guard | `file 0x5d6b0` → `FUN_0045d6b0` | `0x81200002` (one literal site, VA `0x45d6c2`), close event 100, no cue call | `found` | `ev_479431affc4e76afd95da025e7fde1d1f8286906e625f314fb4733069fd8c3a3`, `ev_7676f61a1e5c94e50b82b64efc43a43e1491682ec65054cf37a35cf5f2345a38`, `docs/parity/pool-singles-statics.md` |
+| MusicInfo QUESTION chrome (`0x81200014`): no arm anywhere — a complete dword search of the image finds no `0x81200014`, so the cell is inert even though the bind gives it a rect | none | complete search of 5,251,072 eligible bytes, zero matches | `found` | `ev_547a370fa50ef6db6142512cd0ee7b72b3d34c176564457947dd64233dc164f4`, `docs/parity/pool-singles-statics.md` |
 
 Live mount of `DIALOG_QUESTION2` stays OPEN (ADR-0012): no qualified 7.55 frame mounts this two-choice sheet, so both arms are seam guards. Next evidence step: pin a frame naming its host, then press YES and NO from boot. The meaning of the `+0x10` word stays OPEN; the seam supplies it because its runtime source is not pinned.
+
+`DIALOG_MUSICINFO` is the same class of gap with a different cause: the arm exists (CANCEL) and the bind inks both button cells, but the sheet has no client mount, so neither id can be pressed from boot. A port of `FUN_0045d6b0` would be an orphan function until that mount exists; the blocker and its next evidence step are in `docs/music-info-sheet.md` and `docs/parity/pool-singles-statics.md` §3.
 
 ## Paint-id census
 

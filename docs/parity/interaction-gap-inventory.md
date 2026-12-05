@@ -18,18 +18,63 @@ Version pin: `OTwo.exe` == `AngelO2Jam.exe`, 5,029,888 bytes, SHA-256 `83a045418
 - **SEAM** — only a tier-0 or tier-1 guard exists for the row. A seam cannot certify player-visible input.
 - **NONE** — no existing guard names the row. Phrases such as "Tier 3 click leg" in an `OPEN` cell are next steps, not guards; a name that grep cannot find is not a guard either.
 
-The `basis` column keeps the original status and the static screening verdict. `REFUTED` rows are declared-but-never-staged controls; they are listed for completeness and stay `NONE`. All ten `STATE_*` container self ids are listed because the census calls them interactive; screening marks them `DEAD` (zero low word, no hit area).
+The `basis` column keeps the original status and the static screening verdict. `REFUTED` rows are declared-but-never-staged controls; they are listed for completeness and stay `NONE`. All ten `STATE_*` container self ids are listed because the census calls them interactive; screening marks them `DEAD` (zero low word, no hit area). A `DEAD` container row that cites a tier-0 guard is `SEAM` with basis `VERIFIED · DEAD`: that guard pins the non-interactive verdict (the row takes no rect and stages no placement), not a click leg.
 
 ## Conflicts kept open
 
 - The bare `STATE_CHANNEL` block (`0x12011007`–`0x12011010`, `0x12200002`–`0x12200006`, `0x1220001B`–`0x1220001D`) is `DEAD` in `docs/pins/control-screening.md`: no bind, zero rect, no dispatch arm. `docs/interaction-census.md` nevertheless lists row panels and a pager with a Tier 3 guard on three of those ids. The exe has no bind for this state (`docs/channel-fill.md`, file `0x148a060`); the contradiction is not silently resolved. Next evidence step: one stopped-state hit-test read of a row code over the staged board.
+- The `DEAD` basis every container self row cites (`file 0x148a134` as a "state-open gate" that "drops zero 0xff0000 codes", `docs/pins/control-screening.md`) does not reproduce at that site. VA `0x548134` resolves inside `FUN_00547db0`, the InputManager record reader (`InputManager.cpp` strings, a 4-byte read at `+0x0`, a 2-byte word at `+0x10`, a `×0x10` scratch allocation); it masks no `0xff0000` (ev_83e4f618f7397e4a926b73d0feb63273f4880475ec7b9c84c47e7b6a28c74c91). The verdict itself holds on a different site: the rect getter `FUN_00548640` (VA `0x548640`) computes the ordinal as the unsigned `(code & 0xfff) - 1`, so a zero low word wraps past the rect count and stores the all-zero rect (ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d). Both rows keep `DEAD`; the citation they rest on is not repeated here.
 - `docs/interaction-census.md` names five guards with no `fn` definition in `crates/` or `scripts/`: `item_shop_go_myroom_leaves_without_an_exit_send`, `myroom_back_sends_one_empty_5007_and_goshop_sends_nothing`, `shop_unwired_browse_chrome_lands_nowhere`. Three are named next steps; two appear only in the `CERTIFYING_GUARDS` allowlist in `scripts/check-guard-evidence.sh`. All five are disqualified and never used as proof here.
 
-## Planet — 11 interactive ids (LIVE 5 · SEAM 5 · NONE 1)
+## Sharpened blockers
+
+Two Music Select rows stay `NONE`, and neither is blocked on more decompiled
+code.
+
+### `0x81200002` `IDC_BUTTON_MUSICINFO_CANCEL`
+
+- Arm read: `FUN_0045d6b0` (VA `0x45d6b0`, file `0x5d6b0`) compares the control
+  word with `0x81200002` and, on a match, posts the close event `(100, 0)`
+  through `FUN_00478c90`. It plays no cue, unlike the SkillInfo OK arm
+  (`FUN_0045b280`) which calls `FUN_00551870(1, 0)` first;
+  ev_479431affc4e76afd95da025e7fde1d1f8286906e625f314fb4733069fd8c3a3.
+- The literal occurs once in the image, at VA `0x45d6c2` (file offset 382,658),
+  inside that arm: a complete search of all 5,251,072 eligible initialized
+  bytes; ev_7676f61a1e5c94e50b82b64efc43a43e1491682ec65054cf37a35cf5f2345a38.
+- No resolved caller: `FUN_0045d6b0` has zero incoming call references
+  (ev_d06c98c9c9b1f70d1f519942e2131bdc7b6a3b48265102ad39e8924aeb1b7fef), so
+  the sheet dispatches it indirectly and its host is not pinned statically.
+- The shipped bind does give the id a hit area: the staged `Dialog_MusicInfo.bnd`
+  inks `0x81200002` (guard `music_info_sheet_stages_inking_rects_from_its_bind`;
+  this lane added the code to that guard's list).
+- Blocker: the `DIALOG_MUSICINFO` mount, not the arm. `docs/music-info-sheet.md`
+  records `N-MOUNT`: no client input path posts message type `0x17`. Porting the
+  arm alone would add a `sheet_controls::music_info` dispatch with no non-test
+  caller, which `scripts/reachability-audit.py` reports as a new orphan.
+  Next evidence step: pin one qualified 7.55 frame with `DIALOG_MUSICINFO` open
+  (messenger pop-up action 05), name the host state and its friend record, wire
+  that press to a type-`0x17` mount, then press the staged CANCEL rect and
+  require the close event with no cue.
+
+### `0x81200014` `IDC_BUTTON_MUSICINFO_QUESTION`
+
+- No code reads it: a complete dword search for `0x81200014` over all
+  5,251,072 eligible initialized bytes returns zero matches
+  (ev_547a370fa50ef6db6142512cd0ee7b72b3d34c176564457947dd64233dc164f4). This
+  confirms the earlier literal search `ev_02bea8bd…` independently.
+- The bind still gives it a rect (guard above, same code list), so a player can
+  click the cell; the exe does nothing and the client does nothing, so no
+  divergence exists today.
+- Blocker: none on the exe side — the id is inert by construction. It stays
+  `NONE` until the CANCEL mount exists; the guard then rides in that dispatch as
+  one assertion (`action_for(0x81200014)` is `None`). Next evidence step: none on
+  the exe side; the row depends on the `0x81200002` mount above.
+
+## Planet — 11 interactive ids (LIVE 5 · SEAM 6 · NONE 0)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x19000000` | `IDC_STATE_PLANET` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x19000000` | `IDC_STATE_PLANET` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD |
 | `0x1920000D` | `IDC_BUTTON_SPLANET_PROMOTION_LEFT` | FUN_0048e000 (0x08e000) (file) → VA FUN_0048e4b0 (0x0048e4b0) | **SEAM** | T0 `planet_promo_cells_answer_clicks_at_their_staged_rects` | OPEN · HANDLED |
 | `0x1920000E` | `IDC_BUTTON_SPLANET_PROMOTION_RIGHT` | FUN_0048e000 (0x08e000) (file) → VA FUN_0048e4b0 (0x0048e4b0) | **SEAM** | T0 `planet_promo_cells_answer_clicks_at_their_staged_rects` | OPEN · HANDLED |
 | `0x19200010` | `IDC_BUTTON_SPLANET_EXIT` | FUN_0048e000 (0x08e000) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_planet_options_and_exit_clicks_open_their_dialogs_from_boot`, T0 `planet_dialog_receives_board_messages_before_the_global_listener` | VERIFIED · HANDLED |
@@ -188,8 +233,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2720B082` | `IDC_BUTTON_DSMUSIC_SERACH_NEW` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x2720B083` | `IDC_BUTTON_DSMUSIC_SERACH_SPECIAL1` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x2730004B` | `IDC_EDIT_DSMUSIC_SEARCH` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
-| `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
-| `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE — arm `FUN_0045d6b0` VA `0x45d6b0` posts close `(100, 0)` and no cue; blocked on the sheet mount, see § Sharpened blockers |
+| `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD — no arm and no `0x81200014` dword anywhere in the image; the sheet's bind still gives it a rect, see § Sharpened blockers |
 
 ## Room — 53 interactive ids (LIVE 24 · SEAM 14 · NONE 15)
 
@@ -303,17 +348,17 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x16300014` | `IDC_EDIT_SWAIT_CHAT` | none · UNKNOWN | **SEAM** | T0 `confirm_sends_the_draft_and_stays_waiting` | OPEN · PORTED |
 | `0x1680002B` | `IDC_LIST_SWAIT_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_waiting_chat_team_and_master_emblem_stage_on_both_sides` | VERIFIED · PORTED |
 
-## Playing — 1 interactive ids (LIVE 0 · SEAM 0 · NONE 1)
+## Playing — 1 interactive ids (LIVE 0 · SEAM 1 · NONE 0)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x2D200002` | `IDC_BUTTON_SKILLINFO_OK` | FUN_0045b280 (0x05b280) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+| `0x2D200002` | `IDC_BUTTON_SKILLINFO_OK` | FUN_0045b280 (0x05b280) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100` | VERIFIED · HANDLED |
 
-## Result — 3 interactive ids (LIVE 1 · SEAM 1 · NONE 1)
+## Result — 3 interactive ids (LIVE 1 · SEAM 2 · NONE 0)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x17000000` | `IDC_STATE_RESULT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x17000000` | `IDC_STATE_RESULT` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD |
 | `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
 | `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
 
@@ -621,25 +666,44 @@ The `basis` column keeps the original status and the static screening verdict. `
   exe reads, offsets, evidence ids and the corrected next steps are in
   `docs/parity/itemshop-live-input-statics.md` §12-14.
 
+- Music Select / Planet / Playing / Result, `pool-singles-sweep` lane: the
+  last three open ids of these four pools settled and two sharpened.
+  `0x2D200002` (SkillInfo OK) moved from `NONE` to `SEAM`: the arm was already
+  ported in `crates/o2jam-shell/src/screens/sheet_controls/skill_info.rs` under
+  `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100`; the lane
+  re-read the arm (cue 1 through `FUN_00551870`, then `(100, 0)` through
+  `FUN_00478c90`) and proved the guard red. `0x19000000` (`IDC_STATE_PLANET`)
+  and `0x17000000` (`IDC_STATE_RESULT`) moved from `NONE` to `SEAM` under the
+  new tier-0 guard
+  `state_container_self_rows_take_no_rect_beside_their_sibling_buttons`: both
+  are block-self rows with a zero low word, so the exe's rect getter
+  `FUN_00548640` stores the all-zero rect and no click can reach them.
+  `0x81200002` and `0x81200014` (Music Info CANCEL and QUESTION) stay `NONE`
+  and carry their sharpened blockers in § Sharpened blockers. Every fresh read,
+  the run mutation proofs and the recorded contradiction are in
+  `docs/parity/pool-singles-statics.md`, with the rows mirrored in
+  `docs/parity/coverage/playing.md`, `docs/parity/coverage/planet.md`,
+  `docs/parity/coverage/result.md` and `docs/parity/coverage/dialogs.md`.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
 |---|---:|---:|---:|---:|
-| Planet | 11 | 5 | 5 | 1 |
+| Planet | 11 | 5 | 6 | 0 |
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 24 | 14 | 15 |
 | Waiting | 49 | 28 | 16 | 5 |
-| Playing | 1 | 0 | 0 | 1 |
-| Result | 3 | 1 | 1 | 1 |
+| Playing | 1 | 0 | 1 | 0 |
+| Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 12 | 26 | 8 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 55 | 11 | 21 |
-| **total** | **438** | **177** | **195** | **66** |
+| **total** | **438** | **177** | **198** | **63** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 154 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 156 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`.
 
@@ -718,6 +782,7 @@ The table below is the first census pass; later waves quote guards it does not l
 | `room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none` | `crates/o2jam-shell/src/screens/game/mod.rs:41922:    fn room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none() {` |
 | `select_row_hit_maps_the_search_table_bands` | `crates/o2jam-shell/src/screens/side.rs:10141:    fn select_row_hit_maps_the_search_table_bands() {` |
 | `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | `crates/recomp2jam/src/session.rs:13105:    fn settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022() {` |
+| `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100` | `crates/o2jam-shell/src/screens/sheet_controls/skill_info.rs:48:    fn skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100() {` |
 | `shop_bag_pager_turns_over_staged_owned_inventory` | `crates/o2jam-shell/src/screens/game/mod.rs:32393:    fn shop_bag_pager_turns_over_staged_owned_inventory() {` |
 | `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | `crates/o2jam-shell/src/screens/game/mod.rs:32515:    fn shop_browse_chrome_presses_change_scroll_tabs_and_grid() {` |
 | `shop_pager_turns_eight_row_pages` | `crates/o2jam-shell/src/screens/game/mod.rs:32340:    fn shop_pager_turns_eight_row_pages() {` |
@@ -725,6 +790,7 @@ The table below is the first census pass; later waves quote guards it does not l
 | `staged_retry_click_returns_to_waiting` | `crates/o2jam-shell/src/screens/game/mod.rs:37935:    fn staged_retry_click_returns_to_waiting() {` |
 | `staged_room_chrome_buttons_reach_their_side_views` | `crates/o2jam-shell/src/screens/game/mod.rs:40817:    fn staged_room_chrome_buttons_reach_their_side_views() {` |
 | `staged_room_control_without_a_target_records_a_labelled_noop` | `crates/o2jam-shell/src/screens/game/mod.rs:41884:    fn staged_room_control_without_a_target_records_a_labelled_noop() {` |
+| `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `crates/o2jam-shell/src/staging/tests.rs:2886:fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {` |
 | `status_badge_press_toggles_the_status_plate_and_inventory_body` | `crates/o2jam-shell/src/screens/game/mod.rs:21611:    fn status_badge_press_toggles_the_status_plate_and_inventory_body() {` |
 | `tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:403:    fn tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot() {` |
 | `tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:241:    fn tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot() {` |

@@ -64,6 +64,26 @@ The cancel arm at file `0x5d6b0` (VA `0x45d6b0`) compares its control word
 with `0x81200002` and posts close event `(100, 0)`. That arm is pinned but
 it is not a mount. Evidence: `docs/pins/control-screening.md`.
 
+Fresh read of that arm (ticket #916, `pool-singles-sweep`): it is
+`FUN_0045d6b0`, and it posts the close event through `FUN_00478c90` with no
+cue call — the SkillInfo OK arm (`FUN_0045b280`) is the same shape plus
+`FUN_00551870(1, 0)`, and this one has no such call. The literal
+`0x81200002` occurs exactly once in the whole image, at VA `0x45d6c2` (file
+offset 382,658), inside that compare; a complete search of all 5,251,072
+eligible initialized bytes found no other site
+(ev_7676f61a1e5c94e50b82b64efc43a43e1491682ec65054cf37a35cf5f2345a38,
+arm read `ev_479431affc4e76afd95da025e7fde1d1f8286906e625f314fb4733069fd8c3a3`).
+`FUN_0045d6b0` has no resolved incoming call reference, so even the exe
+reaches this arm through the sheet's dispatch table, not by a named caller.
+The bind does give the id a hit area: the staged `Dialog_MusicInfo.bnd` inks
+`0x81200002`, and `0x81200014` too (guard
+`music_info_sheet_stages_inking_rects_from_its_bind`). The QUESTION id stays
+inert: a complete dword search for `0x81200014` returns zero matches
+(ev_547a370fa50ef6db6142512cd0ee7b72b3d34c176564457947dd64233dc164f4).
+The port of the cancel arm is ready (six instructions, no cue) but has no
+non-test caller until this sheet mounts, so it waits on the mount below.
+See `docs/parity/pool-singles-statics.md` §3.
+
 ## What the client does now
 
 The `.bnd` rect source is staged at boot next to the other parked sheets,
