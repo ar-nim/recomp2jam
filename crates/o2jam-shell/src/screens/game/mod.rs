@@ -15494,12 +15494,12 @@ mod game_tests {
         );
     }
 
+    // Same live chain as the master leg; the exe's non-master arm sends
+    // host message `0xfd3` and emits no one-shot (`FUN_004b2540`, VA
+    // `0x4b2540`, file `0xb2540`). Evidence
+    // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`.
     #[test]
     fn non_master_mu_select_cues_no_effect() {
-        // Same live chain; the exe's non-master arm sends host message
-        // `0xfd3` and emits no one-shot (`FUN_004b2540`, VA `0x4b2540`,
-        // file `0xb2540`, evidence
-        // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`).
         use crate::avatar::{PlacementRole, ScenePlacement};
         use o2jam_render::Rect;
         use std::collections::HashMap;
