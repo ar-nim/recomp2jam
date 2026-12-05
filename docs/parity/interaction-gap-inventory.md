@@ -249,12 +249,12 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 9 · SEAM 12 · NONE 28)
+## Waiting — 49 interactive ids (LIVE 9 · SEAM 15 · NONE 25)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
 | `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x16015022` | `IDC_BUTTON_SWAIT_EXTEND1` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015022` | `IDC_BUTTON_SWAIT_EXTEND1` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **SEAM** | T1 `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | OPEN · HANDLED |
 | `0x16015023` | `IDC_BUTTON_SWAIT_EXTEND2` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015024` | `IDC_BUTTON_SWAIT_EXTEND3` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015025` | `IDC_BUTTON_SWAIT_EXTEND4` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
@@ -262,11 +262,11 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x16015027` | `IDC_BUTTON_SWAIT_EXTEND6` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015028` | `IDC_BUTTON_SWAIT_EXTEND7` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015029` | `IDC_BUTTON_SWAIT_EXTEND8` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
-| `0x1602102A` | `IDC_SCROLL_SWAIT_CHAT` | FUN_004b9a10 (0x0b9a10) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1602102A` | `IDC_SCROLL_SWAIT_CHAT` | FUN_004b9a10 (0x0b9a10) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T1 `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | OPEN · HANDLED |
 | `0x16200002` | `IDC_BUTTON_SWAIT_BACK` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_click_waiting_back_sends_the_room_leave_from_boot` | VERIFIED · HANDLED |
 | `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
-| `0x1620000C` | `IDC_BUTTON_SWAIT_MAPLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
-| `0x1620000D` | `IDC_BUTTON_SWAIT_MAPRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x1620000C` | `IDC_BUTTON_SWAIT_MAPLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
+| `0x1620000D` | `IDC_BUTTON_SWAIT_MAPRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
 | `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |

@@ -107,16 +107,17 @@ pub const fn channel_mode_host(mode: ChannelMode) -> &'static str {
 
 /// First waiting seat template parent (`EXTEND1`).
 pub const WAITING_SEAT_FIRST_CODE: u32 = 0x1601_5022;
-/// One past `EXTEND8`. `FUN_004b8b90` (file `0x18b90`) uses this bound.
+/// One past `EXTEND8`. `FUN_004b8b90` (file `0xb8b90`) uses this bound.
 pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;
 /// Byte cap of the exe's `strncpy` of the row name (file `0xb7e6e`).
 pub const WAITING_SEAT_NAME_CAP: usize = 0x14;
 
 /// Seat slot named by one `EXTEND` code, matching the exe's wrapped
-/// subtraction `code + 0xe9feafde` (file `0x18b90`).
+/// subtraction `code + 0xe9feafde` (file `0xb8b90`,
+/// REA `ev_777e2cb5655febab071cf74da248ce221d2bbb9dcb33ff77c10ad309596dea05`).
 #[must_use]
 pub fn waiting_seat_index(code: u32) -> Option<usize> {
-    if code > WAITING_SEAT_FIRST_CODE && code < WAITING_SEAT_CODE_END {
+    if code >= WAITING_SEAT_FIRST_CODE && code < WAITING_SEAT_CODE_END {
         Some(
             usize::try_from(code - WAITING_SEAT_FIRST_CODE)
                 .expect("waiting seat offset fits usize"),
