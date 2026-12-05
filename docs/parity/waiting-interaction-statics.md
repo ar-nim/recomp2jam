@@ -262,3 +262,23 @@ Both third-wave mutants exited 101 (`MUTATION RED`) with an assertion
 failure (no `error[` line and no `SKIP` line); then `RESTORE`/`TOUCH`/
 `REBUILD` and `TREE CLEAN` completed. The earlier three mutants also exited
 101 with `TREE CLEAN`.
+
+The fourth-wave mutants ran from the lane worktree with the pinned installed
+archive. Each exited 101 with `MUTATION RED`, an assertion failure, no
+`error[` line and no `SKIP` line; `RESTORE`/`TOUCH`/`REBUILD` and `TREE CLEAN`
+completed after each.
+
+| guard | mutation | failing assertion |
+|---|---|---|
+| `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | `code - WAITING_SEAT_FIRST_CODE` -> `code - WAITING_SEAT_FIRST_CODE - 1` | assertion `left == right` failed: EXTEND2 must name the peer in seat one (`left: None`, `right: Some((1, "peer"))`) |
+| `tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot` | `WAITING_SEAT_CODE_END = 0x1601_502A` -> `0x1601_5027` | assertion `left == right` failed: EXTEND6 must name the peer in seat five (`left: None`, `right: Some((5, "peer"))`) |
+| `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | `if mu_select && self.is_room_master()` -> `if mu_select && !self.is_room_master()` | `the master's staged MUSELECT rect mounts the song dialog` |
+| `tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot` | `self.chat.clear_messenger_lamp()` -> `self.chat.pulse_messenger_lamp(u64::MAX)` | `the MESSENGER press must clear the alert` |
+
+Exact fourth-wave commands, each with one
+`--test live_waiting_input_legs::live_waiting_input_tests::<guard name>`:
+
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'usize::try_from(code - WAITING_SEAT_FIRST_CODE)' --to 'usize::try_from(code - WAITING_SEAT_FIRST_CODE - 1)' --test ...`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5027;' --test ...`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from 'if mu_select && self.is_room_master() {' --to 'if mu_select && !self.is_room_master() {' --test ...`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from '            self.chat.clear_messenger_lamp();' --to '            self.chat.pulse_messenger_lamp(u64::MAX);' --test ...`
