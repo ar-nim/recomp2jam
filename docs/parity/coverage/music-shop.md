@@ -81,6 +81,12 @@ with an assertion failure rather than `error[`):
 
 The four `DEAD` inventory rows (`0x1A000000`, `0x1A201010`,
 `0x1A502074`, `0x1A502075`) still have no exe handler and stay `NONE`.
+The block self `0x1A000000` additionally never becomes a control: the
+state-open stager `FUN_0048a060` gates on `code & 0xff0000` at VA `0x48a134`
+/ file `0x8a134`
+(`ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512`),
+and no `.text` instruction carries the literal
+(`ev_925e33d7573ba3ace1870b3b5434f92953945eea071944c66df18140451c84bb`).
 
 ### Second wave (#916)
 
