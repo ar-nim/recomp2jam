@@ -4,7 +4,8 @@
 Owner: continue toward exe parity. Owner mentioned playtest bugs but the
 list did not arrive — triage it first when it comes. Main green, gate
 quick PASS (9 states). 4 lanes on deepseek-v4.1-flash (owner weekend
-ruling): itemshop-4b, channel-3b, musicshop-4b, room-2b.
+ruling): itemshop-4b, channel-3b, musicshop-4b, room-2b — all active on
+REA reads; shared REA session verified bound to OTwo.exe (83a04541).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 148 LIVE / 196 SEAM / 94 NONE.
