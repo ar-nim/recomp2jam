@@ -26,7 +26,9 @@ Method: `docs/parity-method.md`.
 | GIFTITEM `0x14200071` passes the web gate and a nonempty cart, checks two cash pairs and a gem word, then writes mode `+0x969 = 2` and sends virtual `0x1397` (5015) with no body; shortfalls post the pinned `0x648b38` type-2 or `0x648b14` type-1 captions | `VA 0x49a018` / `file 0x9a018` → `FUN_00499760`; `VA 0x556680` → `FUN_00556680` | `FUN_0053bbb0`, `FUN_0053c010` word `+0x14` vs `0x768b4c`/`0x768b50`/`0x768b54`, `FUN_0053c030` vs `0x768b44`, mode word `+0x969` | `pinned` | `ev_2550261248a7b4f459ca62071be9d410cad0d3f659e686e99292572a882b810f`, `ev_7f1ecd8563e211bcf8e47a8d91cf0088f2610d042ea461c213d37d1768bedc40`, `ev_7fdaea5680707873b4d44ac381ca11c0f0dad4bdcae2771023db1a7faf101105` |
 | planet arrows `0x14200008`/`0x14200009` hide the 12x3 grid, wrap theme `+0x17` as 1→12 on UP and 12→1 on DOWN, repaint through one of three context refreshes and reset the three layout words; no send | `VA 0x49a5b0` / `file 0x9a5b0` → `FUN_00499760` | grid pointer `+0x8d1`, theme word `+0x17`, caption control `0x1450002b`, camera via `FUN_0042f870`, reseed words `+0x8d2`/`+0x8d3`/`+0x8d4`/`+0x8d5`/`+0x8d6` | `pinned` | `ev_2550261248a7b4f459ca62071be9d410cad0d3f659e686e99292572a882b810f`, `ev_7f1ecd8563e211bcf8e47a8d91cf0088f2610d042ea461c213d37d1768bedc40` |
 
-| GIRL `0x14202006` writes gender byte `+0x18 = 1`, cues slot `0x1b`, calls `FUN_0052f740(0)` (`+0x16a0`) and `FUN_0049ff10(0x14202007)` to hide BOY, then rebuilds goods through `FUN_0049ead0(theme==12)`; BOY `0x14202007` mirrors the byte and the hidden code, with the same three-way refresher branch on `+0x5a`/`+0x51` | `VA 0x49981a`/`file 0x9981a`, `VA 0x4998a4`/`file 0x998a4` → `FUN_00499760` (`file 0x99760`); `FUN_0049ead0` `VA 0x49ead0`/`file 0x9ead0`, `FUN_0049e2d0` `VA 0x49e2d0`/`file 0x9e2d0`, `FUN_0049f0c0` `VA 0x49f0c0`/`file 0x9f0c0` | gender byte `+0x18`, refresh word `+0x16a0`, caption table `DAT_00648530`, item-gender nibble word `+6 >> 7 & 0xf` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_c81631cfac28cfae8077d467e8afe1d198038203a2b815c416ada0e4395b9a7d`, `ev_ca470043d1e53211f0cb449d7749b54ad60d28db71f23388e0b5abba28c1d8ef`, `ev_3e515c42ff637c0f86644bc0e39364d32b5767a0d3b6e5aa4836eede47463c9e` |
+| GIRL `0x14202006` writes the shop object's gender byte `+0x60 = 1` (VA `0x49a409`), cues slot `0x1b`, calls `FUN_0052f740(0)` (`+0x16a0`) and hands the BOY id to `FUN_0049ff10` (VA `0x49a3f3`), which makes the BOY face the clickable one and hides GIRL, then rebuilds goods through `FUN_0049ead0(theme==12)`; BOY `0x14202007` mirrors the byte `0` (VA `0x49a4f5`) and the GIRL id (VA `0x49a4df`), with the same three-way refresher branch on `+0x5a`/`+0x51`. The third wave's `+0x18` and its "hides the other button" sentence are corrected in §18 of the statics note | `VA 0x49981a`/`file 0x9981a`, `VA 0x4998a4`/`file 0x998a4` → `FUN_00499760` (`file 0x99760`); `FUN_0049ead0` `VA 0x49ead0`/`file 0x9ead0`, `FUN_0049e2d0` `VA 0x49e2d0`/`file 0x9e2d0`, `FUN_0049f0c0` `VA 0x49f0c0`/`file 0x9f0c0`, face pair `FUN_0049ff10` `VA 0x49ff10`/`file 0x9ff10` | gender byte `+0x60`, control flag `+0x24`, refresh word `+0x16a0`, caption table `DAT_00648530`, item-gender nibble word `+6 >> 7 & 0xf` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_c81631cfac28cfae8077d467e8afe1d198038203a2b815c416ada0e4395b9a7d`, `ev_ca470043d1e53211f0cb449d7749b54ad60d28db71f23388e0b5abba28c1d8ef`, `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88`, `ev_3e515c42ff637c0f86644bc0e39364d32b5767a0d3b6e5aa4836eede47463c9e` |
+| press-point walk (`FUN_00546bc0`, the input manager's per-frame click pass): reads the polled cursor from its own `+0x70`/`+0x74`, walks the control group's placed rects in ascending slot order (`PtInRect` at VA `0x546e95`), forms the ordinal `slot + 1` (VA `0x546ea3`), matches it against a control id's low 12 bits with a nonzero high byte (VA `0x5470b5`/`0x5470bf`), requires control flags `+0x24` and `+0x30` nonzero (VA `0x5470fe`/`0x54710a`), and on either zero continues with the **next rect slot** instead of stopping; the surviving control goes to `FUN_005474a0` (VA `0x5471af`). Two controls that share a rect are therefore separated by state, never by geometry | `VA 0x546bc0` / `file 0x146bc0` → `FUN_00546bc0`; `FUN_005474a0` `VA 0x5474a0`; flag accessors `FUN_00409b50`/`FUN_00409bb0`/`FUN_00409bf0`, input-registration pair setter `FUN_00409c30` | cursor point `+0x70`/`+0x74`, group rect array `+0xc`/`+0x10` per group, control `+0x24` (visible), control `+0x30` (click registered) | `pinned` | `ev_3a5bcefcd2989706e9fa77635031b5db84f7d9f41ba3152a22382c3ee9eb9ba3`, `ev_8c6c59df475f20fc3e01580225f932a28ec85c383f438212d6673bde023dbb13`, `ev_4e9c8e54f019be454a3ed9fdc0bd9f0a260828618fc586e229813d968d26c288`, `ev_22160016a1e6cfd6fe67a5a057ffc1d7c01ec413386b154e35ae42da66adf074` |
+| entry gender face: `FUN_004984d0` copies the self member record's gender byte `DAT_0077cd28` (record `+0x28`, stored raw by `FUN_0053fe50`) into object `+0x60` (VA `0x4986ad` load, `0x4986c4` store) and tests it once (VA `0x498778`): zero → `FUN_0049ff10(0x14202006)` leaves the GIRL face clickable (VA `0x498797`), any other value → `FUN_0049ff10(0x14202007)` leaves BOY (VA `0x498785`). The constructor clears the byte (`FUN_00497f60`) | `VA 0x4984d0` / `file 0x984d0` → `FUN_004984d0`; `VA 0x497f60` → `FUN_00497f60`; `VA 0x53fe50` → `FUN_0053fe50` | record byte `+0x28`, object byte `+0x60`, control flag `+0x24` | `pinned` | `ev_6ac5b3fdc349ae22285a9fe169167365584b7046a27a7ab263752642774303d2`, `ev_d1d89ce944fa253ea6106baf16538cf8a47b51483fd6535ea40ef25ae44b298b`, `ev_f55e946e3b0cbec6341a615f11e29666b97d6df4ed3ce03eb6bf81a34a824825`, `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88` |
 | CONFERENCE `0x142000b6` posts a textless type-`0x14` notice through `FUN_00478c90(0x14,0,0,0)`; no state word, no opcode | `file 0x99760` → `FUN_00499760` case | notice type `0x14`, zero host/text | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_7fdaea5680707873b4d44ac381ca11c0f0dad4bdcae2771023db1a7faf101105` |
 | MESSENGER `0x142000b8` calls `FUN_004a3060(0)` then selects one notice from the two words of global `0x7684d8`: both zero → type 2 text, first nonzero/second zero → type 1 text, both nonzero → type `0x15` textless; no opcode | `file 0x99760` → `FUN_00499760` case | global `0x7684d8` words `+4`/`+8`, notice types `2`/`1`/`0x15` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb` |
 | BAGSORT `0x142000b7` calls virtual slot `+0x5c` with `0x13ae` (5038) and a zero body; no cart read and no notice | `file 0x99760` → `FUN_00499760` case | virtual slot `+0x5c`, opcode `0x13ae` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_4053c76feea1b7385e8169d2bd5a4d8e4ce9d7fc4a4cf316ec77b8f76a5b163f` |
@@ -46,8 +48,8 @@ All four guards boot through the recording gateway, press staged
 `.bnd` rects and skip cleanly when `install-root` is absent:
 
 - `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot`
-  (`0x14202006`) — gender byte, hidden BOY code, plain refresher,
-  wire-quiet.
+  (`0x14202006`) — gender byte, BOY face left clickable, plain
+  refresher, wire-quiet.
 - `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot`
   (`0x142000b6`) — type-`0x14` notice, no wire.
 - `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot`
@@ -55,11 +57,11 @@ All four guards boot through the recording gateway, press staged
 - `tier3_live_itemshop_messenger_posts_the_available_notice_from_boot`
   (`0x142000b8`) — staged available branch, type-`0x15` notice, no wire.
 
-BOY (`0x14202007`) stays `NONE`: the two staged button rects are
-identical, so the live click path cannot select the BOY code without
-a pinned visibility rule. Next evidence step: one stopped-state read
-of the `FUN_0048bcf0` hit word for each code at a BOY press, or the
-two sprite anchors.
+BOY (`0x14202007`) was left `NONE` by this wave on the older "the
+arms hide the other button" reading. The sixth wave settles it (guard
+section below): the arms make the *other* face clickable and the press
+walk skips the zero-`+0x24` face, so the identical rects are not a
+blocker.
 
 ## Tier-3 live-input guards (fourth wave)
 
@@ -117,9 +119,31 @@ Still `NONE` in this scene, each on one unpinned word or function
   8 of the object at dialog `+0x178`, nor how our parse derives the
   record's kind byte `+0xd`. Next step: read that slot 8 — it is the
   add `SHOPPINGBAG_ADD_NEXT_STEP` waits for.
-- BOY (`0x14202007`) — `FUN_0048bcf0` resolves by id only, so it
-  cannot separate GIRL from BOY; the discriminator is the press-point
-  walk and the entry `+0x18` byte, both still unpinned.
+- BOY (`0x14202007`) — moved to LIVE by the sixth wave (guard section
+  below); the press walk and the entry gender byte `+0x60` are pinned.
+
+## Tier-3 live-input guards (seventh wave)
+
+`docs/parity/itemshop-live-input-statics.md` §17-20 holds the fresh
+static reads (the press-point walk, the entry gender byte `+0x60`, the
+face-flip rule) and the three run mutation proofs. Both guards boot
+through the recording gateway, press the shared `.bnd` rect and skip
+cleanly when `install-root` is absent:
+
+- `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+  (`0x14202007`) — the two faces pair to one rect; the first press runs
+  the GIRL arm at the entry byte zero, the second press at the same
+  pixel reaches the BOY arm, each flip repaints the rect, no wire frame.
+- `tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot`
+  (`0x14202007`) — a staged male character record makes the BOY face the
+  live one at entry, so the first press already runs the BOY arm.
+
+Seam guards under them: `shop_gendered_press_at_the_shared_rect_flips_the_live_face`
+and `shop_entry_seeds_the_gender_face_from_the_character_record_byte`
+(`crates/o2jam-shell/src/screens/game/mod.rs`), plus the constant pins
+`shop_gender_arms_keep_their_byte_and_hand_the_other_face_the_press` and
+`shop_gender_filter_keeps_only_the_live_face`
+(`crates/o2jam-shell/src/screens/side.rs`).
 
 ## Paint-id census
 

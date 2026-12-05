@@ -410,7 +410,7 @@ fn live_shop_bnd_stages_the_audit_visible_row_and_price_origin() {
     // hidden until EXTMENU_ON (`shop_extmenu_kept`, #178 T7). A closed
     // board must let the click fall through to the figure.
     assert_eq!(
-        shop_action_at_on_board(&art.placements, 260, 195, false),
+        shop_action_at_on_board(&art.placements, 260, 195, false, None),
         None,
         "the raw BND center stays on the figure while filters are hidden"
     );

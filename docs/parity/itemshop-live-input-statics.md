@@ -327,6 +327,9 @@ table, not by a table case. GIRL writes `1` into the object's byte at
 second argument, calls `FUN_0052f740` with `0` on GIRL and `1` on BOY,
 and calls `FUN_0049ff10` with the *other* id as its argument.
 
+*Corrected by the seventh wave, §18: the store is byte `+0x60`, not
+`+0x18`, and the arms leave the **other** face clickable.*
+
 `FUN_0052f740` writes its one argument into dword `+0x16a0`. That word
 is part of the three-way refresh context: together with `+0x5a` and
 `+0x51` it selects which goods-refresh helper the arm calls. The
@@ -1155,3 +1158,262 @@ control set; the same one-line seam test runs in CI without game data.
 | `ShopState::apply_action` arm for the mode-0 default path (returns `false`, touches nothing) | `crates/o2jam-shell/src/screens/game/shop.rs` |
 | two tier-3 legs from boot | `crates/recomp2jam/src/live_itemshop_input_legs.rs` |
 | `EX3`/`EX4` move `NONE` → `LIVE`; `EX1`/`EX2` keep `NONE` on the control-array basis | `docs/parity/interaction-gap-inventory.md`, `docs/parity/coverage/item-shop.md` |
+
+## Seventh wave: the press-point walk, the gender byte `+0x60`, BOY live
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below; each statement describes a freshly
+read arm or table in our own words. Screenshots remain a regression
+net, never the oracle.
+
+This wave executes the fifth wave's corrected BOY next step and the
+walk settles it: BOY does **not** share the GIRL arm's control. The two
+faces are two controls at two rect slots, exactly one of which is
+clickable at a time, and a press flips which one that is. The row moves
+to LIVE on one tier-3 from-boot guard.
+
+### Fresh reads
+
+- The shop state's dispatch field and its class: `FUN_00499760`'s
+  address appears once in the image, as a vtable slot of the class
+  whose RTTI name is `.?AVCStateShop@@` at VA `0x67e004`
+  (`ev_24728784fdc34d9b03c6e0c5b535dc11ddf46dd5ca119516585db5bd38fcb8ed`);
+  the slot pointer sits at VA `0x6485e4` (vtable base `0x6485ac`, slot
+  14, file `0x2485ac`), from the vtable byte slice `0x648580..0x648680`
+  (`ev_a8b18ba0f44480d0b80768ef8976b3c81671eaca3611d7b7440ca49ea6a3933d`).
+  The xref read to the dispatcher address returns that single data site
+  and no code site (`ev_708cc225cab76af29430d46962f07900dc8380804ab178c7b22bdc0be9c3f502`),
+  and `procedure_callers` returns none
+  (`ev_79a532edb31f1177826547cbf94afa6a45ef3715420821d4942d1d0d1b9abd9c`):
+  the dispatcher is reached only through the state vtable, which is why
+  a caller walk from it is blind. The dispatcher takes the pressed code
+  as its one stack argument (entry prologue reads `[ebp+0x8]` into the
+  code local, VA `0x4997a9`).
+- The shop state constructor `FUN_00497f60` (VA `0x497f60`, file
+  `0x97f60`) and destructor `FUN_00498410` (VA `0x498410`, file
+  `0x98410`), the only two installers of that vtable
+  (`ev_d8d38a3c219bb48a73647e0ffee7f8cc03d5f5c7935bc0cc58e1b57ac36dac80`):
+  full decompile batch
+  `ev_d1d89ce944fa253ea6106baf16538cf8a47b51483fd6535ea40ef25ae44b298b`.
+- The shop state's entry/apply function `FUN_004984d0` (VA `0x4984d0`,
+  file `0x984d0`) with the channel and room entries it resembles
+  (`FUN_0048dd10` VA `0x48dd10`, `FUN_0048e990` VA `0x48e990`):
+  `ev_6ac5b3fdc349ae22285a9fe169167365584b7046a27a7ab263752642774303d2`.
+- The gender-face helper `FUN_0049ff10` (VA `0x49ff10`, file `0x9ff10`):
+  `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88`.
+- The press-point walk `FUN_00546bc0` (VA `0x546bc0`, file `0x146bc0`)
+  in full: `ev_3a5bcefcd2989706e9fa77635031b5db84f7d9f41ba3152a22382c3ee9eb9ba3`.
+- The control flag getters and setters the walk reads: `+0x20`
+  (`FUN_00409b30`/`FUN_00409bd0`), `+0x24`
+  (`FUN_00409b50`/`FUN_00409bf0`), `+0x2c` (`FUN_00409b90`), `+0x30`
+  (`FUN_00409bb0`), and the pair setter `FUN_00409c30` that writes
+  `+0x2c` and `+0x30` together with the input queues they own:
+  `ev_8c6c59df475f20fc3e01580225f932a28ec85c383f438212d6673bde023dbb13`,
+  `ev_4e9c8e54f019be454a3ed9fdc0bd9f0a260828618fc586e229813d968d26c288`,
+  `ev_22160016a1e6cfd6fe67a5a057ffc1d7c01ec413386b154e35ae42da66adf074`.
+  The walk's delivery step is `FUN_005474a0` (VA `0x5474a0`, file
+  `0x1474a0`) inside the same batch; the queue push it uses is
+  `FUN_00545910` (VA `0x545910`) with the field getter `FUN_00409b10`
+  (`ev_d3e67910f005ad417c59e14b7eea72a9fc87ffe532571366c39a905e032755ba`).
+- Who reads `+0x24`: six code sites, two of them the walk and the hover
+  sweep (`ev_30007dc4f8f290dcf7b2af60227e910573bc2fcb9df073db95d38a3618b5e2fb`);
+  who writes it: 45 sites, the shop's among them
+  (`ev_3a3ae8ace1796b3886795ad6feb6f5a900ee27cefd5f1272c2f51e2dc6bf198e`).
+  A representative non-shop pair shows what the flag means: the room
+  entry `FUN_004b4d30` (VA `0x4b4d30`) shows a subgroup by setting
+  `+0x24 = 1` on two of its controls and clears it on the four others
+  (`ev_91ae8089667eabd5c105bcea55bbc2de58c36326e08477f8d10ff8dca74a0b50`).
+- The member-record gender setter `FUN_0053fe50` (VA `0x53fe50`, file
+  `0x13fe50`), which stores the wire byte raw at record `+0x28`:
+  `ev_f55e946e3b0cbec6341a615f11e29666b97d6df4ed3ce03eb6bf81a34a824825`.
+
+### 17. The press-point walk: ascending rect slots, one clickable control each
+
+`FUN_00546bc0` is the input manager's per-frame pass (it takes the
+manager critical section at `+0x80`). On the click branch it reads the
+polled cursor point from its own `+0x70`/`+0x74` (VA `0x546e7b`/`0x546e7f`)
+and walks the current control group's placed rect array in **ascending
+slot order** (index starts at zero at `0x546d64`, steps by one at
+`0x546d6d`, stops at the group's `u16` count):
+
+1. `PtInRect(slot, cursor)` on the slot's `0x10`-stride rect at
+   `0x546e95` (IAT `0x63f448`). A miss steps to the next slot.
+2. On a hit it forms the **ordinal** `slot + 1` (VA `0x546ea3`/`0x546ea9`)
+   and scans the group's control list for the control whose virtual slot
+   `0xc` id has `id & 0xfff == ordinal` **and** `id & 0xff000000 != 0`
+   (mask and compare at VA `0x5470b5`/`0x5470ba`, high-byte test at
+   `0x5470bf`). The control pointer is the list value's `+0x10`
+   (VA `0x5470e8`).
+3. It then requires the pointer to be nonzero and **two** control flags
+   to be nonzero: `+0x24` through `FUN_00409b50` (call at VA `0x5470fe`)
+   and `+0x30` through `FUN_00409bb0` (call at VA `0x54710a`). **If
+   either is zero the walk jumps back to the next rect slot**
+   (VA `0x5470f0`/`0x547121`), not out of the loop.
+4. Only when both pass does it record the hit and leave the loop
+   (VA `0x547113`), then deliver that control to `FUN_005474a0`
+   (VA `0x5471a3` compare, call at `0x5471af`). With no hit, a
+   previously pressed control at `+0x5c` takes the release path
+   (VA `0x5471bf`).
+
+So the two gender faces are separated **by state, not by geometry**: the
+rect slot pairs to a control id by ordinal, and a control whose `+0x24`
+is zero never takes the press even though its rect contains the point.
+The flag setter `FUN_00409bf0(x)` writes `+0x24` and nothing else; the
+paired setter `FUN_00409c30(a, b)` writes `+0x2c`/`+0x30` and owns the
+hover and click event queues for each (it allocates a queue when the
+flag turns nonzero and tears it down when it turns zero), so `+0x30` is
+the click-registration flag every clickable control carries.
+
+### 18. The entry gender face: byte `+0x60`, not `+0x18`
+
+The shop state's own byte is `+0x60`; the fifth and third waves read the
+decompiler's dword index `0x18` as a byte offset. The instructions
+decide it:
+
+- constructor `FUN_00497f60` clears it (`ev_d1d89ce…`);
+- entry `FUN_004984d0` loads global `DAT_0077cd28` and stores it at
+  `[state+0x60]` — load VA `0x4986ad` / file `0x986ad`, store VA
+  `0x4986c4` / file `0x986c4`;
+- the GIRL arm writes `1` there (VA `0x49a409` / file `0x9a409`) and the
+  BOY arm writes `0` (VA `0x49a4f5` / file `0x9a4f5`).
+
+`DAT_0077cd28` is the self member record's gender byte (`0x77cd00 +
+0x28`), which `FUN_0053fe50` stores raw from the wire (`ev_f55e946…`).
+The entry then picks the clickable face with one zero/nonzero test of
+that byte (VA `0x498776`/`0x498778`) and calls `FUN_0049ff10`:
+
+- byte **zero** → `FUN_0049ff10(0x14202006)` (VA `0x49878c` push,
+  call `0x498797`): the **GIRL** control's `+0x24` becomes 1 and the BOY
+  control's becomes 0;
+- byte **nonzero** → `FUN_0049ff10(0x14202007)` (VA `0x49877a` push,
+  call `0x498785`): the **BOY** control's `+0x24` becomes 1.
+
+`FUN_0049ff10` walks the pair in the order BOY then GIRL, resolves each
+through the id resolver `FUN_0048bcf0`, sets `+0x24 = 1` and the camera
+call on the id equal to its argument, and sets `+0x24 = 0` plus
+`FUN_004f72b0(0)` on the other. Both arms end symmetrically: the GIRL
+arm calls `FUN_0049ff10(0x14202007)` (VA `0x49a3f3` push, call
+`0x49a3fe`) and the BOY arm calls `FUN_0049ff10(0x14202006)`
+(VA `0x49a4df` push, call `0x49a4ea`).
+
+**The rule, with no free word left:** the clickable face is the one the
+*other* arm writes. While the byte is zero the GIRL control is
+clickable; while it is nonzero the BOY control is. A press always flips
+it.
+
+*Contradiction with the third wave, recorded not resolved:* §7 and the
+inventory row said the arms write `+0x18` and that a press "hides the
+other gender button". The byte is `+0x60`, and the arms make the *other*
+button clickable while the pressed button stops answering. The
+`ShopGender::hidden_button` mapping in `crates/o2jam-shell` was built
+from the older sentence and was inverted; this wave flips it and the
+GIRL guard's assertion with it. The third wave's BOY blocker ("first
+match always returns GIRL, so a live BOY click cannot be driven") fell
+out of that inversion: with both faces eligible, the ascending walk does
+return GIRL forever.
+
+*Same class of correction, one line only (not this lane's port):* the
+LUCKYBAG arm (`0x14600086`, case at VA `0x4999a8`) writes dword
+`+0x5c = 0xc` (VA `0x4999ae`) and **byte `+0x58 = 0`** (VA `0x4999bb`),
+so the `lucky_gender_byte` note's "object byte `+0x16`" is the same
+dword-index reading and names the category byte.
+
+### 19. What the byte values mean in the catalog (supporting, not load-bearing)
+
+The entry copies the record byte, so the byte the arms write is also the
+goods filter: the three refreshers keep records whose item-gender nibble
+(`word +6 >> 7 & 0xf`) equals the byte, or is the unisex value `2`. A
+local parse of the shipped `Itemdata_Korea.dat` (inside `avatar.opa`,
+SHA-256 `ced3ed1e…4b29c16`; 1541 rows, nibble counts `0:466`, `1:442`,
+`2:633`) shows the coding in the names: nibble `0` carries the female
+hairstyles (`단발 머리`, `공주 머리`), nibble `1` the male ones
+(`스포츠 머리`, `쿨 가이즈 썬`), `2` the unisex bodies and instruments.
+The wire gender byte shares that coding (`0` female, `1` male), so a
+female character enters on nibble `0` and the GIRL control is clickable
+there. Nothing in this lane's port depends on the sex naming: it ports
+the numeric rule only, and the catalog filter stays where it already is.
+
+### 20. BOY (`0x14202007`) rows: LIVE
+
+BOY is not a second meaning of GIRL's arm; it is its own control, own
+rect slot (ordinal 7, GIRL is 6), own `+0x24` flag, and own dispatch case
+(compare VA `0x49989e`, case VA `0x49a4c4`, byte store VA `0x49a4f5`,
+face flip VA `0x49a4df`). A live press reaches it whenever the byte is
+nonzero at entry, and whenever the player presses GIRL first: the walk
+then skips the now-ineligible GIRL control and the identical BOY rect
+takes the press at the same pixel.
+
+Guard: `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+in `crates/recomp2jam/src/live_itemshop_input_legs.rs` boots through the
+recording gateway, presses the shared `.bnd` rect twice, and requires
+GIRL then BOY, with the eligibility word flipping each time and no wire
+frame on either press.
+
+### Pixel-net check (not an oracle, one run)
+
+The paint filter changes what the shared rect shows, so it was measured
+on the scene-pair net: `itemshop-entry` structural score **0.9912 with
+the gate and 0.9912 without it** (bar 0.99), same run, same tree
+(`scripts/check-scene-parity.py`). The filter therefore moves no pixel
+the net reads; the fifth wave's 0.9920 row predates later landings.
+Still OPEN: the pinned reference frame was captured on the rig tester
+account (blob gender `"1"`), so a like-for-like entry comparison needs
+the shots walk to stage that record gender.
+
+### What the seventh wave changes for the port
+
+- `ShopGender` gains the pinned rule: `button()` (the control whose
+  press writes this byte), `eligible_button()` (the control that takes
+  the next press) and `for_record_gender_byte(record_gender_byte)`, replacing the
+  inverted `hidden_button()`.
+- `shop_action_at_on_board` and the shop painter share one filter,
+  `shop_gender_kept`, so the ineligible face neither takes the press nor
+  paints over its twin.
+- Shop entry seeds the byte from the staged character record
+  (`ScreenGame::myroom_character().gender`), zero when no character is
+  staged — the constructor's own value.
+- Still OPEN, and not needed for this row: the `+0x30`
+  click-registration writer's call sites on the shop board (every live
+  shop press already proves registration is on) and the paint-path read
+  of `+0x24` (the pair's rects coincide, so the exe cannot draw both;
+  the reader is not pinned, and our filter reuses the dispatch rule).
+
+### Red proofs (seventh wave, run with installed data)
+
+Mutations through `scripts/mutate.sh`, each restored by the script
+(`TREE CLEAN` after every run):
+
+1. `shop_gender_kept` answer forced to `true`
+   (`crates/o2jam-shell/src/screens/side.rs`) — both faces answer again,
+   the first staged face wins forever:
+   `shop_gendered_press_at_the_shared_rect_flips_the_live_face` red
+   (`left: Some(Girl)`, `right: Some(Boy)`) and
+   `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+   red. `MUTATION RED`.
+2. Entry seed pinned to zero
+   (`crates/o2jam-shell/src/screens/game/mod.rs`, `enter_side(0)`) —
+   `shop_entry_seeds_the_gender_face_from_the_character_record_byte` red
+   (`record gender Male seeds the entry byte`, left `Boy`) and
+   `tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot`
+   red. `MUTATION RED`.
+3. Paint gate removed (the `shop_gender_kept` term in the painter's
+   `keep` closure) —
+   `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+   red on `the flip repaints the shared rect`. `MUTATION RED`.
+
+### Lane checks
+
+- `cargo fmt --all --check`: exit 0. `cargo clippy --workspace
+  --all-targets -- -D warnings`: exit 0 (the two pre-existing
+  `wl-smoke-compositor` manifest warnings are not denied).
+- `cargo test --workspace`: exit 0, 46 suites green.
+- `scripts/gate-check.sh --arm quick --no-push`: one red, the known
+  load-sensitive socket redial
+  `session::session_tests::channel_mode_press_dials_each_staged_endpoint_and_refetches_from_it`
+  (`channel_redial_attempts` 2 against 1; recorded as a flake in
+  `docs/parity/playing-edit-control-statics.md` § Row-79 lane checks).
+  All nine scene pairs pass; `itemshop-entry` 0.9912.
+- `python3 scripts/reachability-audit.py`: `NEW ORPHANS: 0`.
+  `scripts/check-guard-evidence.sh`: 330 inert guards, 0 without
+  evidence.

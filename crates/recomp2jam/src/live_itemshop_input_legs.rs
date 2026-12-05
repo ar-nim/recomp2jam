@@ -75,8 +75,27 @@ mod live_itemshop_input_tests {
     /// Boot through the same gateway and pointer path as `main.rs`,
     /// then mount the Item Shop side with its installed goods.
     fn boot_item_shop() -> (OnlineSession, LiveLegGateway) {
+        boot_item_shop_with_record_gender(None)
+    }
+
+    /// Same boot with a character record staged before the shop entry,
+    /// the way `main.rs::stage_online_identity` hands the fetched 2001
+    /// character to `set_myroom_character`. The shop entry copies that
+    /// record's gender byte (`FUN_004984d0`, VA `0x4986c4`).
+    fn boot_item_shop_with_record_gender(
+        record_gender: Option<o2jam_net::Gender>,
+    ) -> (OnlineSession, LiveLegGateway) {
         let gateway = spawn_live_leg_gateway(joined_room(0, true));
         let mut session = boot_live_leg_with_art(gateway.port, false);
+        if let Some(gender) = record_gender {
+            let mut hero = o2jam_net::CharacterInfo {
+                nickname: "Tester".to_owned(),
+                level: 12,
+                ..o2jam_net::CharacterInfo::default()
+            };
+            hero.gender = gender;
+            session.game_mut().set_myroom_character(hero);
+        }
         if let Some(source) = o2jam_shell::read_installed_avatar(&install_root()) {
             session
                 .game_mut()
@@ -95,6 +114,14 @@ mod live_itemshop_input_tests {
         );
         wait_for_shop_entry(&gateway.reports);
         (session, gateway)
+    }
+
+    /// The gender face the next press resolves to (pinned arm rule).
+    fn eligible_gender(session: &mut OnlineSession) -> Option<u32> {
+        session
+            .game_mut()
+            .shop_gender()
+            .map(ShopGender::eligible_button)
     }
 
     /// One staged control rect from the mounted side board or dialog.
@@ -521,12 +548,12 @@ mod live_itemshop_input_tests {
         assert_eq!(
             session.game_mut().shop_gender(),
             Some(ShopGender::Girl),
-            "the staged GIRL tab writes the exe's +0x18 byte as one"
+            "the staged GIRL tab writes the exe's +0x60 byte as one"
         );
         assert_eq!(
-            session.game_mut().shop_hidden_gender_button(),
+            eligible_gender(&mut session),
             Some(SHOP_BOY_CODE),
-            "GIRL hides the BOY face"
+            "GIRL's arm makes the BOY face the clickable one"
         );
         assert_eq!(
             session.game_mut().shop_gender_refresh(),
@@ -545,6 +572,135 @@ mod live_itemshop_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "the gender tab sends no shop frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x14202007` BOY. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP) -> shop entry ->
+    ///   GameLoop::ingest_snapshot (the shared GIRL/BOY rect) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   shop_gender_kept -> ShopAction::SelectGender(Boy) ->
+    ///   ShopState::apply_action.
+    /// Exe evidence: the two faces pair to one pair of `.bnd` corners
+    /// (`State_ItemShop.bnd`), the press walk skips a control whose
+    /// `+0x24` is zero (VA `0x5470fe`), the GIRL arm hands the BOY id to
+    /// `FUN_0049ff10` (VA `0x49a3f3`), the BOY case runs at VA `0x49a4c4`
+    /// and writes byte 0 (VA `0x49a4f5`).
+    /// Evidence: `ev_3a5bcefcd2989706e9fa77635031b5db84f7d9f41ba3152a22382c3ee9eb9ba3`
+    /// (walk), `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88`
+    /// (face helper), `ev_6ac5b3fdc349ae22285a9fe169167365584b7046a27a7ab263752642774303d2`
+    /// (entry). Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let girl_rect = staged_rect(&mut session, SHOP_GIRL_CODE);
+        let boy_rect = staged_rect(&mut session, SHOP_BOY_CODE);
+        assert_eq!(
+            girl_rect, boy_rect,
+            "both faces pair to the same staged corners"
+        );
+        assert!(girl_rect.w > 0 && girl_rect.h > 0);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let before = frame_at(&mut session, 20_000);
+        click_staged(&mut session, SHOP_GIRL_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_gender(),
+            Some(ShopGender::Girl),
+            "the entry leaves the GIRL face live at record gender zero"
+        );
+        assert_eq!(
+            eligible_gender(&mut session),
+            Some(SHOP_BOY_CODE),
+            "the GIRL press hands the BOY face the next press"
+        );
+        let after_girl = frame_at(&mut session, 20_000);
+        assert!(
+            changed_pixels(&before, &after_girl, girl_rect) > 0,
+            "the flip repaints the shared rect"
+        );
+
+        click_staged(&mut session, SHOP_BOY_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_gender(),
+            Some(ShopGender::Boy),
+            "the same pixel reaches the BOY arm once GIRL is ineligible"
+        );
+        assert_eq!(
+            eligible_gender(&mut session),
+            Some(SHOP_GIRL_CODE),
+            "the BOY press hands the GIRL face the next press"
+        );
+        let after_boy = frame_at(&mut session, 20_000);
+        assert!(
+            changed_pixels(&after_girl, &after_boy, girl_rect) > 0,
+            "the second flip repaints the shared rect"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the BOY press stays on the shop board"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "neither gender arm sends a shop frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x14202007` BOY with a male character record. Same live chain as
+    /// the flip leg; here the entry itself makes the BOY face live:
+    /// `FUN_004984d0` reads the record's gender byte (VA `0x4986ad`),
+    /// tests it (VA `0x498778`) and calls `FUN_0049ff10(0x14202007)`
+    /// (VA `0x498785`) for a nonzero value.
+    /// Evidence: `ev_6ac5b3fdc349ae22285a9fe169167365584b7046a27a7ab263752642774303d2`,
+    /// `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88`,
+    /// `ev_f55e946e3b0cbec6341a615f11e29666b97d6df4ed3ce03eb6bf81a34a824825`
+    /// (raw gender-byte store). Archives absent -> skip.
+    #[test]
+    fn tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) =
+            boot_item_shop_with_record_gender(Some(o2jam_net::Gender::Male));
+        let boy_rect = staged_rect(&mut session, SHOP_BOY_CODE);
+        assert_eq!(
+            boy_rect,
+            staged_rect(&mut session, SHOP_GIRL_CODE),
+            "both faces pair to the same staged corners"
+        );
+        assert!(boy_rect.w > 0 && boy_rect.h > 0);
+        while gateway.reports.try_recv().is_ok() {}
+
+        click_staged(&mut session, SHOP_BOY_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_gender(),
+            Some(ShopGender::Boy),
+            "a male record makes the BOY face the live one at entry"
+        );
+        assert_eq!(
+            eligible_gender(&mut session),
+            Some(SHOP_GIRL_CODE),
+            "the BOY press hands the GIRL face the next press"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the BOY press stays on the shop board"
+        );
+        drop(frame_at(&mut session, 20_000));
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the BOY arm sends no shop frame"
         );
         finish(session, gateway.server);
     }
@@ -722,7 +878,7 @@ mod live_itemshop_input_tests {
         (rect.y..rect.y.saturating_add(rows))
             .flat_map(|y| (rect.x..rect.x.saturating_add(columns)).map(move |x| (x, y)))
             .find(|(x, y)| {
-                shop_action_at_on_board(&placements, *x, *y, filter_face_open) == Some(action)
+                shop_action_at_on_board(&placements, *x, *y, filter_face_open, None) == Some(action)
             })
             .unwrap_or_else(|| panic!("no staged point of {code:#x} answers {action:?}"))
     }

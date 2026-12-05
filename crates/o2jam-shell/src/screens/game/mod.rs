@@ -133,22 +133,22 @@ use super::side::{
     select_new_row_matches, select_random_mask_after, select_row_column_text, select_row_hit,
     select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
     shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
-    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_panel_kept,
-    shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot,
-    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
-    whisper_control_at, CreateRoomAction, CreateRoomForm, LankingSong, LankingSort,
-    MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice,
-    MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort,
-    PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo,
-    RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
-    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
-    SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch,
-    ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals,
-    TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow, WalletState,
-    CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE,
-    MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
-    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
-    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
+    shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
+    side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
+    wallet_row_caption, whisper_control_at, CreateRoomAction, CreateRoomForm, LankingSong,
+    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
+    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
+    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
+    PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab,
+    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
+    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey,
+    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
+    WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
+    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
+    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
+    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
     SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
     SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
@@ -10154,6 +10154,12 @@ impl ScreenGame {
             // shortfall sheet can open on the live path (#867).
             self.stage_checkout_bag_capacity(super::side::SHOP_BASE_BAG_SLOTS);
             self.restage_shop_avatar();
+            // Entry `FUN_004984d0` copies the character record's gender
+            // byte (`DAT_0077cd28`, record `+0x28`) into object `+0x60`
+            // (VA `0x4986c4`) and lets it pick the clickable face
+            // (VA `0x498778`): zero shows GIRL, any other value BOY.
+            let record_gender_byte = self.shop_record_gender_byte();
+            self.shop.enter_side(record_gender_byte);
         }
         if side == SideScreen::MusicShop {
             // Entry FUN_004c6d70 writes 0 into the TOP100 control
@@ -10619,16 +10625,21 @@ impl ScreenGame {
         shop_submenu_caption_kept(code, self.shop.gender())
     }
 
-    /// Gender byte `+0x18` staged by the last GIRL/BOY press.
+    /// Gender byte `+0x60`: seeded by the shop entry from the character
+    /// record, then written by each GIRL/BOY press.
     #[must_use]
     pub fn shop_gender(&self) -> Option<super::side::ShopGender> {
         self.shop.gender()
     }
 
-    /// Button hidden by the last gender press.
-    #[must_use]
-    pub fn shop_hidden_gender_button(&self) -> Option<u32> {
-        self.shop.hidden_gender_button()
+    /// The shop entry's gender byte: the self member record's gender
+    /// byte (`DAT_0077cd28`, record `+0x28`), which `FUN_0053fe50`
+    /// (VA `0x53fe50`) stores raw from the wire. No staged character
+    /// leaves the constructor's zero (`FUN_00497f60` clears byte `+0x60`).
+    fn shop_record_gender_byte(&self) -> u8 {
+        self.myroom_character
+            .as_ref()
+            .map_or(0, |character| character.gender.as_byte())
     }
 
     /// Context refresher call made by the last gender press.
@@ -11083,9 +11094,13 @@ impl ScreenGame {
         if self.side != Some(SideScreen::Shop) {
             return;
         }
-        let Some(action) =
-            shop_action_at_on_board(&self.side_placements, x, y, self.shop.ext_menu_open())
-        else {
+        let Some(action) = shop_action_at_on_board(
+            &self.side_placements,
+            x,
+            y,
+            self.shop.ext_menu_open(),
+            self.shop.gender(),
+        ) else {
             return;
         };
         let owned = self.shop.bag_goods(self.shop_inventory());
@@ -12199,6 +12214,7 @@ impl ScreenGame {
                     && shop_cart_type_row_kept(placed, &cart_slots, cart_page, cart_len)
                     && shop_tooltip_kept(placed, shelf_hovered)
                     && shop_submenu_caption_kept(placed.code, gender)
+                    && shop_gender_kept(placed.code, gender)
                     && shop_extmenu_kept(placed, ext_menu_open)
                     && (!featured
                         || shop_category_index(placed.code)
@@ -32496,6 +32512,15 @@ mod game_tests {
     }
 
     fn open_shop_board(good_count: u32) -> ScreenGame {
+        let mut game = shop_board_before_entry(good_count);
+        assert!(game.visit_side(SideScreen::Shop));
+        game
+    }
+
+    /// Same board with its catalog and staged art, still in the lobby:
+    /// a guard can stage the character record before the entry reads
+    /// its gender byte.
+    fn shop_board_before_entry(good_count: u32) -> ScreenGame {
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
         let rows: Vec<o2jam_file::AvatarItemRow> = (1..=good_count)
@@ -32512,8 +32537,32 @@ mod game_tests {
             .collect();
         game.set_shop_catalog(&o2jam_file::AvatarItemTable { rows });
         game.load_side_scene(shop_side_placements(), HashMap::new());
-        assert!(game.visit_side(SideScreen::Shop));
         game
+    }
+
+    /// The gender face the next press resolves to, read through the
+    /// pinned arm rule (`ShopGender::eligible_button`).
+    fn shop_eligible_face(game: &ScreenGame) -> Option<u32> {
+        game.shop_gender().map(ShopGender::eligible_button)
+    }
+
+    /// Both gender faces on the one rect `State_ItemShop.bnd` pairs them
+    /// to (ordinals 6 and 7 carry the same corners).
+    fn stage_shop_shared_gender_rect(game: &mut ScreenGame) {
+        for code in [SHOP_GIRL_CODE, SHOP_BOY_CODE] {
+            game.side_placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code,
+                sprite: None,
+                rect: Rect {
+                    x: 500,
+                    y: 30,
+                    w: 40,
+                    h: 27,
+                },
+            });
+        }
     }
 
     /// Add one staged control to a synthetic shop board.
@@ -34524,7 +34573,11 @@ mod game_tests {
             Some(SHOP_LUCKYBAG_SUBMENU_CODE)
         );
         assert_eq!(game.shop_lucky_gender_byte(), Some(0));
-        assert_eq!(game.shop_gender(), None, "byte +0x16 is not byte +0x18");
+        assert_eq!(
+            game.shop_gender(),
+            Some(ShopGender::Boy),
+            "LUCKYBAG writes the category byte +0x58, not the gender byte +0x60"
+        );
         assert_eq!(game.shop_planet_hidden_cells(), 5);
         assert_eq!(
             game.shop_planet_caption_arg(),
@@ -34769,9 +34822,146 @@ mod game_tests {
         //   main.rs::run_play -> ingest_snapshot -> click_side_screen ->
         //   click_shop(GIRL/BOY 0x14202006/07) ->
         //   ShopState::apply_action(SelectGender). Static arm
-        //   `ev_f3ad15be…` writes `+0x18` (GIRL 1, BOY 0) and hides the
-        //   other button. The live dump stages neither; OPEN (next
-        //   step): before/after frames in shop and myroom contexts.
+        //   `ev_f3ad15be…` writes byte `+0x60` (GIRL 1 at VA `0x49a409`,
+        //   BOY 0 at VA `0x49a4f5`) and hands the *other* face to
+        //   `FUN_0049ff10`, which makes it the clickable one.
+        // Synthetic placement: no install-root data (hidden-arm safe).
+        let mut game = open_shop_board(10);
+        for (code, x) in [(SHOP_GIRL_CODE, 500), (SHOP_BOY_CODE, 540)] {
+            game.side_placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code,
+                sprite: None,
+                rect: Rect {
+                    x,
+                    y: 30,
+                    w: 30,
+                    h: 20,
+                },
+            });
+        }
+
+        assert_eq!(
+            game.shop_gender(),
+            Some(ShopGender::Boy),
+            "entry seeds the byte every visit: zero shows the GIRL face"
+        );
+        game.click_shop(510, 40);
+        assert_eq!(game.shop_gender(), Some(ShopGender::Girl));
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_BOY_CODE));
+        game.click_shop(550, 40);
+        assert_eq!(game.shop_gender(), Some(ShopGender::Boy));
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_GIRL_CODE));
+    }
+
+    #[test]
+    fn shop_gendered_press_at_the_shared_rect_flips_the_live_face() {
+        // Live caller chain: main.rs::run_play -> ingest_snapshot ->
+        // click_side_screen -> ScreenGame::click_shop ->
+        // shop_action_at_on_board -> shop_gender_kept -> SelectGender.
+        // Both `.bnd` ordinals pair to the same corners
+        // (`State_ItemShop.bnd`, codes `0x14202006`/`0x14202007`), so the
+        // press walk skips the face whose `+0x24` is zero
+        // (`FUN_00546bc0`, VA `0x5470fe`) and the twin takes the press at
+        // the same pixel. Synthetic placement: no install-root data.
+        let mut game = open_shop_board(10);
+        for code in [SHOP_GIRL_CODE, SHOP_BOY_CODE] {
+            game.side_placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code,
+                sprite: None,
+                rect: Rect {
+                    x: 500,
+                    y: 30,
+                    w: 40,
+                    h: 27,
+                },
+            });
+        }
+
+        game.click_shop(510, 40);
+        assert_eq!(
+            game.shop_gender(),
+            Some(ShopGender::Girl),
+            "the entry byte zero leaves the GIRL face live"
+        );
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_BOY_CODE));
+
+        game.click_shop(510, 40);
+        assert_eq!(
+            game.shop_gender(),
+            Some(ShopGender::Boy),
+            "the same pixel reaches the BOY face once GIRL is ineligible"
+        );
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_GIRL_CODE));
+
+        game.click_shop(510, 40);
+        assert_eq!(
+            game.shop_gender(),
+            Some(ShopGender::Girl),
+            "a third press flips back to GIRL"
+        );
+    }
+
+    #[test]
+    fn shop_entry_seeds_the_gender_face_from_the_character_record_byte() {
+        // Entry `FUN_004984d0` copies `DAT_0077cd28` into object `+0x60`
+        // (VA `0x4986c4`) and tests it at VA `0x498778`: zero calls
+        // `FUN_0049ff10(0x14202006)` (GIRL face, VA `0x498797`), any
+        // other value calls it with `0x14202007` (BOY face,
+        // VA `0x498785`). The wire gender byte at record `+0x28` is
+        // stored raw by `FUN_0053fe50` (VA `0x53fe50`).
+        // Synthetic placement: no install-root data (hidden-arm safe).
+        for (gender, entry_bytes, live_code, pressed_arm) in [
+            (
+                o2jam_net::Gender::Female,
+                ShopGender::Boy,
+                SHOP_GIRL_CODE,
+                ShopGender::Girl,
+            ),
+            (
+                o2jam_net::Gender::Male,
+                ShopGender::Girl,
+                SHOP_BOY_CODE,
+                ShopGender::Boy,
+            ),
+        ] {
+            let mut game = shop_board_before_entry(10);
+            let mut hero = myroom_test_character((1..=12).collect());
+            hero.gender = gender;
+            game.set_myroom_character(hero);
+            stage_shop_shared_gender_rect(&mut game);
+            assert!(game.visit_side(SideScreen::Shop));
+
+            assert_eq!(
+                game.shop_gender(),
+                Some(entry_bytes),
+                "record gender {gender:?} seeds the entry byte"
+            );
+            assert_eq!(
+                shop_eligible_face(&game),
+                Some(live_code),
+                "record gender {gender:?} leaves that face live"
+            );
+
+            game.click_shop(510, 40);
+            assert_eq!(
+                game.shop_gender(),
+                Some(pressed_arm),
+                "the press reaches the live face, never the hidden twin"
+            );
+        }
+    }
+
+    #[test]
+    fn shop_gender_press_calls_the_context_refresher_for_the_staged_role() {
+        // Same static arm: the three refreshers are selected by two
+        // object words; the argument is 1 at planet 12. OPEN (next
+        // step): frames naming which of our screens maps to each word.
+        // Each press flips the live face, so the guard alternates the
+        // two rects instead of pressing one twice.
         // Synthetic placement: no install-root data (hidden-arm safe).
         let mut game = open_shop_board(10);
         for (code, x) in [(SHOP_GIRL_CODE, 500), (SHOP_BOY_CODE, 540)] {
@@ -34790,34 +34980,6 @@ mod game_tests {
         }
 
         game.click_shop(510, 40);
-        assert_eq!(game.shop_gender(), Some(ShopGender::Girl));
-        assert_eq!(game.shop_hidden_gender_button(), Some(SHOP_BOY_CODE));
-        game.click_shop(550, 40);
-        assert_eq!(game.shop_gender(), Some(ShopGender::Boy));
-        assert_eq!(game.shop_hidden_gender_button(), Some(SHOP_GIRL_CODE));
-    }
-
-    #[test]
-    fn shop_gender_press_calls_the_context_refresher_for_the_staged_role() {
-        // Same static arm: the three refreshers are selected by two
-        // object words; the argument is 1 at planet 12. OPEN (next
-        // step): frames naming which of our screens maps to each word.
-        // Synthetic placement: no install-root data (hidden-arm safe).
-        let mut game = open_shop_board(10);
-        game.side_placements.push(ScenePlacement {
-            role: PlacementRole::Single,
-            id: String::new(),
-            code: SHOP_GIRL_CODE,
-            sprite: None,
-            rect: Rect {
-                x: 500,
-                y: 30,
-                w: 30,
-                h: 20,
-            },
-        });
-
-        game.click_shop(510, 40);
         assert_eq!(
             game.shop_gender_refresh(),
             Some(ShopRefresh {
@@ -34827,7 +34989,7 @@ mod game_tests {
         );
         game.stage_shop_refresh_context(ShopRefreshContext::FigurePane);
         game.stage_shop_lucky_view(true);
-        game.click_shop(510, 40);
+        game.click_shop(550, 40);
         assert_eq!(
             game.shop_gender_refresh(),
             Some(ShopRefresh {
