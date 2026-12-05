@@ -115,16 +115,16 @@ pub const ROOM_FRIEND_PAGE_BOUNDARY_OPEN: &str =
 /// `ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`.
 const ROOM_FRIEND_CONTROL_CODE: u32 = 0x1350_0047;
 
-/// URL prefix appended at VA `0x648398` (file `0x248398`) by the same
-/// builder. The middle URL literal at VA `0x7689c3` has no authoritative
-/// file mapping and stays OPEN; see `docs/web-surfaces.md`.
-const ROOM_FRIEND_URL_PREFIX: &str =
-    "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID=";
-
 /// Gift-off and gift-on suffixes at VA `0x64837c`/`0x648388` (files
-/// `0x24837c`/`0x248388`). The gift count is the gift-record span
-/// divided by its `0x24` stride in `FUN_00495710`.
-const ROOM_FRIEND_GIFT_SUFFIXES: [&str; 2] = ["&GiftOn=F", "&GiftOn=T"];
+/// `0x24837c`/`0x248388`), in the exe's test order: the empty container
+/// takes the off arm first. The values and the record-count rule live
+/// with the request contract in `o2jam_net::web_pages`, which also pins
+/// the URL prefix at file `0x248398` and the account index the builder
+/// appends from the auth blob; see `docs/web-request-contract.md`.
+const ROOM_FRIEND_GIFT_SUFFIXES: [&str; 2] = [
+    o2jam_net::web_pages::ROOM_ROSTER_GIFT_OFF_SUFFIX,
+    o2jam_net::web_pages::ROOM_ROSTER_GIFT_ON_SUFFIX,
+];
 
 /// Heap request made for the control before `FUN_0057f5f0` is called
 /// (VA `0x4958a1`, file `0x958a1`).
@@ -151,6 +151,7 @@ pub struct RoomFriendConstruction {
     control_code: u32,
     url_prefix: &'static str,
     gift_suffixes: [&'static str; 2],
+    user_list_refresh_script: &'static str,
     object_bytes: u32,
     rect_horizontal_margin: i32,
     url_buffer_bytes: u32,
@@ -173,6 +174,14 @@ impl RoomFriendConstruction {
     #[must_use]
     pub const fn gift_suffixes(&self) -> [&'static str; 2] {
         self.gift_suffixes
+    }
+
+    /// Page script the control calls after the user-list page finishes
+    /// loading, resolved through the document script interface by
+    /// `FUN_0057fc50` (VA `0x57fc50`, file `0x17fc50`).
+    #[must_use]
+    pub const fn user_list_refresh_script(&self) -> &'static str {
+        self.user_list_refresh_script
     }
 
     /// Allocation size of the control object.
@@ -217,8 +226,9 @@ impl NativeRoomFriendHost {
             trailing_flags: ROOM_FRIEND_TRAILING_FLAGS,
             construction: RoomFriendConstruction {
                 control_code: ROOM_FRIEND_CONTROL_CODE,
-                url_prefix: ROOM_FRIEND_URL_PREFIX,
+                url_prefix: o2jam_net::web_pages::ROOM_ROSTER_URL_PREFIX,
                 gift_suffixes: ROOM_FRIEND_GIFT_SUFFIXES,
+                user_list_refresh_script: o2jam_net::web_pages::USER_LIST_REFRESH_SCRIPT,
                 object_bytes: ROOM_FRIEND_OBJECT_BYTES,
                 rect_horizontal_margin: ROOM_FRIEND_RECT_HORIZONTAL_MARGIN,
                 url_buffer_bytes: ROOM_FRIEND_URL_BUFFER_BYTES,
@@ -2272,9 +2282,10 @@ mod tests {
         // REA ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059
         // and ev_758b093e1a5b9c7d29c41f388efc4623326395e928ab9ea6020f5b1ea729c16d.
         // No production path opens the user-list sheet, so the seam is the
-        // whole behavior we claim; the middle URL literal at VA `0x7689c3`
-        // has no file mapping and stays OPEN (#405). Expected values are
-        // literals independent of the production constants.
+        // whole behavior we claim; the URL middle value at VA `0x7689c3` is
+        // the auth blob's field 5 text (see `docs/web-request-contract.md`).
+        // Expected values are literals independent of the production
+        // constants.
         let host = NativeRoomFriendHost::mount();
         let construction = host.construction();
         assert_eq!(construction.control_code(), 0x1350_0047);
@@ -2283,6 +2294,11 @@ mod tests {
             "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID="
         );
         assert_eq!(construction.gift_suffixes(), ["&GiftOn=F", "&GiftOn=T"]);
+        assert_eq!(
+            construction.user_list_refresh_script(),
+            "ReloadConnUserList",
+            "the control refreshes the page through its own pinned script name"
+        );
         assert_eq!(construction.object_bytes(), 0x1028);
         assert_eq!(construction.rect_horizontal_margin(), 7);
         assert_eq!(construction.url_buffer_bytes(), 0x800);
