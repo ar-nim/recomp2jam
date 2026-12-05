@@ -249,7 +249,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 9 · SEAM 15 · NONE 25)
+## Waiting — 49 interactive ids (LIVE 13 · SEAM 16 · NONE 20)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -273,14 +273,14 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x16200047` | `IDC_BUTTON_SWAIT_CHANGE_TITLE` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200048` | `IDC_BUTTON_SWAIT_EMOTION` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
-| `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **NONE** | — | OPEN · HANDLED |
-| `0x16200051` | `IDC_BUTTON_SWAIT_1SKILLRIGHT` | FUN_004bb760 (0x0bb760) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
+| `0x16200051` | `IDC_BUTTON_SWAIT_1SKILLRIGHT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
 | `0x16200052` | `IDC_BUTTON_SWAIT_2SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **NONE** | — | OPEN · HANDLED |
 | `0x16200053` | `IDC_BUTTON_SWAIT_2SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **NONE** | — | OPEN · HANDLED |
 | `0x16200054` | `IDC_BUTTON_SWAIT_3SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **NONE** | — | OPEN · HANDLED |
 | `0x16200055` | `IDC_BUTTON_SWAIT_3SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **NONE** | — | OPEN · HANDLED |
-| `0x16200064` | `IDC_BUTTON_SWAIT_SPEED_LEFT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
-| `0x16200065` | `IDC_BUTTON_SWAIT_SPEED_RIGHT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x16200064` | `IDC_BUTTON_SWAIT_SPEED_LEFT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | VERIFIED · HANDLED |
+| `0x16200065` | `IDC_BUTTON_SWAIT_SPEED_RIGHT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | VERIFIED · HANDLED |
 | `0x1620006A` | `IDC_BUTTON_SWAIT_MESSENGER` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004c0690 (0x004c0690) | **NONE** | — | OPEN · HANDLED |
 | `0x16201004` | `IDC_BUTTON_SWAIT_TEAMA` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
 | `0x16201005` | `IDC_BUTTON_SWAIT_TEAMB` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_waiting_team_press_sends_4004_then_4008_from_boot`, T0 `click_staged_team_button_queues_4004_then_4008` | VERIFIED · HANDLED |
@@ -544,13 +544,13 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Channel | 35 | 7 | 12 | 16 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 18 | 15 | 20 |
-| Waiting | 49 | 9 | 12 | 28 |
+| Waiting | 49 | 13 | 16 | 20 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 6 | 19 | 23 |
 | Item Shop | 87 | 42 | 12 | 33 |
-| **total** | **438** | **109** | **193** | **136** |
+| **total** | **438** | **113** | **197** | **128** |
 
 ## Guard existence check
 

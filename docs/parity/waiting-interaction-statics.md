@@ -152,9 +152,11 @@ line appeared in any run.
 | `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | `ChatScroll::Down => (current + 1).min(limit)` to `ChatScroll::Down => current` | DOWN top `left: 0 / right: 1` |
 | `tier1_map_arrows_step_the_room_word_only_for_the_master` | drop the `is_room_master` filter on `map_step` | guest arena `left: Some(6) / right: Some(7)` |
 
-Second wave (speed and skill arrows) proofs: see
-`docs/parity/waiting-second-wave-guards.md` for the exact mutation
-commands and the assertion lines they produced.
+| `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | `Some(-1)` -> `Some(1)` on the staged LEFT rect | `LEFT from the wired speed 1 steps the mirror down to 0` (`left: 2`, `right: 0`) |
+| `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | RIGHT branch `Some(1)` -> `Some(-1)` | `RIGHT from the wired speed 10 reaches the XR ceiling` (`left: 9`, `right: 11`) |
+| `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | `1SKILLLEFT` step `Previous` -> `Next` | `LEFT from the first item wraps to the last owned item` (`left: Some(222)`, `right: Some(333)`) |
+
+Exact commands and full lines: `docs/parity/waiting-second-wave-guards.md`.
 
 All three mutants exited 101 (`MUTATION RED`), then `RESTORE`/`TOUCH`/`REBUILD`
 and `TREE CLEAN` completed.
