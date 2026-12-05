@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::avatar::{
-    is_playing_backdrop_sprite, playing_backdrop_sprite, playing_member_frame,
+    entry_takes_rect, is_playing_backdrop_sprite, playing_backdrop_sprite, playing_member_frame,
     PLAYING_BACKDROP_CODE,
 };
 use crate::screens::side::{
@@ -2858,4 +2858,66 @@ fn set_item_card_children_stage_once_under_each_card_origin() {
         .filter(|placed| placed.code == 0x1440_008E)
         .collect();
     assert_eq!(titles.len(), 4, "one title caption per card");
+}
+
+/// The census lists two state containers as interactive rows:
+/// `IDC_STATE_PLANET` (`0x19000000`) and `IDC_STATE_RESULT` (`0x17000000`).
+/// Neither takes a hit area in 7.55. Both are the block-self row of their
+/// `ControlList` block, and the exe's rect getter (`FUN_00548640`, VA
+/// `0x548640`, file `0x548640`) computes the record ordinal as the unsigned
+/// `(code & 0xfff) - 1`: a zero low word wraps to `0xffffffff`, fails the
+/// rect-count bound and stores the all-zero rect
+/// (ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d).
+/// `avatar::entry_takes_rect` drops such a row before any placement or
+/// click test, while the emblem and back buttons of the same block keep
+/// their rects.
+/// Live caller chain: `main.rs::run_play` -> `assemble_online_session` ->
+/// `OnlineSession::stage_live_art` -> `live_art::stage_live_scenes` ->
+/// `stage_state(State::Planet | State::Result)` -> `read_control_list`.
+/// Install data is local-only: CI skips cleanly.
+#[test]
+fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!(
+            "SKIP state_container_self_rows_take_no_rect_beside_their_sibling_buttons: missing install-root interface archive"
+        );
+        return;
+    };
+    let list = read_control_list(&interface, INTERFACE_LIST).expect("installed ControlList parses");
+    // (state, container self code, one clickable sibling of the same block)
+    let rows = [
+        (State::Planet, 0x1900_0000u32, 0x1920_1002u32),
+        (State::Result, 0x1700_0000u32, 0x1720_0005u32),
+    ];
+    for (state, container, button) in rows {
+        let block_name = state.block_name();
+        let block = scene_block(&list, block_name)
+            .unwrap_or_else(|| panic!("{block_name} is declared in the installed list"));
+        let container_row = block
+            .all_entries()
+            .into_iter()
+            .find(|entry| entry.code == container)
+            .unwrap_or_else(|| panic!("{container:#010x} is the block-self row of {block_name}"));
+        assert!(
+            !entry_takes_rect(container_row),
+            "{container:#010x} carries a zero low word, so the exe stores the all-zero rect"
+        );
+        let button_row = block
+            .all_entries()
+            .into_iter()
+            .find(|entry| entry.code == button)
+            .unwrap_or_else(|| panic!("{button:#010x} is declared in {block_name}"));
+        assert!(
+            entry_takes_rect(button_row),
+            "{button:#010x} keeps its ordinal rect beside the container row"
+        );
+        let art = stage_state(&interface, state, StageContext::default())
+            .art
+            .unwrap_or_else(|| panic!("{block_name} stages from the installed bind file"));
+        assert!(
+            !art.placements.iter().any(|placed| placed.code == container),
+            "the container self row stages no clickable placement"
+        );
+    }
 }
