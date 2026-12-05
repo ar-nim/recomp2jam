@@ -1045,6 +1045,15 @@ impl ChatState {
         self.room_whisper_target.as_deref()
     }
 
+    /// Drop the staged room whisper target: the exe's chat mode word
+    /// `+0x78` falls back to `0` (`FUN_00492940`, VA `0x492940`, file
+    /// `0x92940`), so the next plain line leaves through the public
+    /// 2012 arm instead of the whisper 2017 arm. The remembered peer
+    /// for `/r` is a different store (`0x7795f4`) and survives.
+    pub(super) fn clear_room_whisper_target(&mut self) -> bool {
+        self.room_whisper_target.take().is_some()
+    }
+
     /// Fold one document-complete URL into the named lobby history as
     /// an announcement row; the URL itself is the whole payload.
     pub(super) fn stage_web_document_notice(&mut self, chat: LobbyChat, url: &str) {

@@ -436,3 +436,241 @@ showing an assertion failure, not a compile error):
   that word is pinned yet. Next step: find the reader of the room object's
   `+0x78` (the notify arms step a different field, `+0x6a48` in the row
   store) and show which painted row a zero lands on.
+
+## Fourth wave (this lane): the interface table, the track/thumb press, and the chat mode word
+
+Same pinned oracle (sha256 `83a04541…c823b`, Ghidra 12.2 via REA). Fresh evidence:
+
+- `ev_7d5c1babd9e9f710d74a3053b22f09d9d8a9c6a6dce51f77b991485e4f8b34fb` —
+  bytes at VA `0x647b80` (file `0x247b80`), 164 bytes: both
+  `CStateRoom::vftable` tables and the tooltip literals that follow.
+- `ev_3dc4643b554e3cc992efc0976b92839c97599890f10d816e628513777145d973` —
+  bytes at VA `0x647c00` (file `0x247c00`), the nine dwords this lane's
+  third wave called a table.
+- `ev_ec347fa4c24051120fe5b32d485ac368f7945ee401f9002de14ba3bde9757b5a` —
+  batch decompile of the five interface slots the third wave left unread:
+  `FUN_00489ee0` (`0x489ee0`), `FUN_00490950` (`0x490950`),
+  `FUN_00490660` (`0x490660`), `FUN_00490680` (`0x490680`),
+  `FUN_00491190` (`0x491190`).
+- `ev_cf0a6c35b2eafd0160f79074a7229f0aa3ea38efbd473acf698708a4d972c39f` —
+  whole-region decompile of the Room code (`0x48b000`-`0x494800`, 93
+  functions), used to read every `+0x78` access and the room entry.
+- `ev_6e493335318fd4dd69f3d9c6a2dd7f3d58f6e8246bb70d3d55fe493f26a39799` —
+  whole-region decompile of the scrollbar class (`0x50e000`-`0x511400`,
+  45 functions).
+- `ev_6693197bca7dec6f99e05fea332c86a4adc84912ed1001d372403ca8021b9464` —
+  the readers of the mode word: `FUN_00492960` has exactly one caller.
+- `ev_92700052edcc2cdd10da6cc4fb0a0c0b6cced2c360ce942ddba2b86e5b43eddb` —
+  the writers of the mode word: `FUN_00492940` has three callers.
+- `ev_e487691260eb8d808c0ad286528f1bf2d80bdc8bbfa8e20a5b223351d2f5bef6` —
+  instruction listing of the chat edit's key handler `FUN_0048f3a0`
+  (VA `0x48f3a0`, file `0x8f3a0`).
+- `ev_ff53ee98319622fd372e0de3953358f87e53175f7b60c9039ee0f98892022c0f`,
+  `ev_4a7d7ce13cbe7ed94c3e4c8c383d483e93835bb7a3a890c49e7fafb75bf305ea` —
+  one search hit and the bytes around it: the scrollbar class vtable
+  entry `FUN_0050e7c0` sits at VA `0x64c178`.
+- `ev_cb995ed325ffa1e75e6df9d6f5775ddf705dfb60269c0d5689767b7d9615fddf`,
+  `ev_fc9a3ee581abe5d8f376b1d4e27014314136814eca43c3cbaa3893e82d4f8df1` —
+  the callers of the scrollbar's value setters, and the press helpers
+  `FUN_00548940` (VA `0x548940`) and `FUN_00547cd0` (VA `0x547cd0`).
+- `ev_b214d40af2e5a45ed56f0a9e83c2e52900c07beca5fb5012a3a5e33e292e1fc6`,
+  `ev_6de40d19ed7b28c0ab4d8e93714522738a59fb4a10bbc7bf67667ceb799112d6` —
+  the four `.text` sites that name the room message `0x1bbe`, and their
+  decompiled bodies.
+
+### Contradiction: the interface table is anchored at `0x647bc4`, not `0x647c00`
+
+The third wave said the room chat scrollbar control owns "a nine-slot
+vtable at VA `0x647c00`" whose slots 6 and 7 are the two parent-notify
+methods. The bytes do not support that anchor. `FUN_0048e700` (VA
+`0x48e700`, file `0x8e700`, the `CStateRoom` constructor) stamps two
+vtable pointers, and Ghidra names both `CStateRoom::vftable`: VA
+`0x647bb0` and VA `0x647bc4`. Two independent call sites settle which
+is which:
+
+- the frame method `FUN_0048f090` and the chat edit's Enter arm both send
+  through `[this] + 0x5c`. From an anchor of `0x647bc4` that slot lands
+  on `0x647c20` = `FUN_00491190`, the `CMsg` wire builder — the method
+  the calls expect. From `0x647c00` the same offset would land past the
+  table, inside the tooltip text.
+- the chat edit's four paging keys call `[[this] + 0x3c] + 4`. That field
+  holds the *other* stamped table, anchored `0x647bb0`, whose entry 1 is
+  the message adapter `FUN_0048c130` (VA `0x48c130`, file `0x8c130`) —
+  also what the calls expect. The adapter even recovers its object base
+  as `this - 0x3c`, which is only correct for that anchor.
+
+So the Room state object carries the 24-entry handler table at
+`0x647bc4` (file `0x247bc4`, entries `+0x00`..`+0x5c`) and a three-entry
+message-sink table at `0x647bb0` (entries `FUN_00497e90`,
+`FUN_0048c130`, `FUN_0048c2f0`, then a null word). The nine dwords the
+third wave read from `0x647c00` are entries `+0x3c`..`+0x5c` of the
+first table: the two notify methods are slots 21 and 22 (`+0x54`,
+`+0x58`), not 6 and 7. The inventory rows for `0x13200017`/`0x13200018`
+are corrected below; the guards they cite are unaffected.
+
+### The handler table, slot by slot
+
+Read from the byte dump, in ascending order:
+
+| slot | entry | what the body does |
+|---|---|---|
+| `+0x00` | `FUN_0048e7f0` | constructor half (stamps the class tables, builds the message buffer) |
+| `+0x04` | `FUN_0048f030` | teardown: destroys the room window handle and the message buffer |
+| `+0x08`, `+0x0c`, `+0x1c` | `FUN_004065a0`, `FUN_00409860`, `FUN_00409f30` | shared engine helpers |
+| `+0x10` | `FUN_0048e990` | room entry: sends 2002, copies the six row rects, lights ALL, links the chat list to its scrollbar |
+| `+0x14` | `FUN_0048f090` | per-frame: sends 2000 once, drains the chat queue into the room list with five colour codes |
+| `+0x18` | `FUN_00491120` | room teardown half |
+| `+0x20` | `FUN_00490870` | control notify: the chat-tab code `0x11` press lights WHISPER and writes the mode word `3`, its release lights ALL and writes `0` |
+| `+0x24` | `FUN_0048f330` | mouse-cursor probe |
+| `+0x28` | `FUN_0048fd20` | the board's main control press dispatch (pager, CREATE, BACK, …) |
+| `+0x2c` | `FUN_0048fb40` | the display and chat tab dispatch |
+| `+0x30`..`+0x3c` | `FUN_00489eb0`, `FUN_00489ec0`, `FUN_00489ed0`, `FUN_00489ee0` | small stubs; `FUN_00489ee0` returns zero |
+| `+0x40` | `FUN_00490950` | the UI message handler (`0x7d1`, `0x7d3`, `0x7ed`, `0xbbb`, `0x1bbe`, …) |
+| `+0x44` | `FUN_004905b0` | tooltip text per control code (the four chat tabs, files `0x247ec4`/`0x247ea8`/`0x247e8c`/`0x247e7c`) |
+| `+0x48` | `FUN_00490660` | calls `FUN_005141c0(0)` and nothing else |
+| `+0x4c` | `FUN_00490680` | empty |
+| `+0x50` | `FUN_0048f3a0` | the room chat edit's key handler (Enter, the four paging keys, the mouse) |
+| `+0x54` | `FUN_00490690` | parent notify, positive step: needs parent `0x13021016` and notify `0x13`, then steps the chat row store |
+| `+0x58` | `FUN_004906f0` | parent notify, negative step: the same gate on notify `0x14` |
+| `+0x5c` | `FUN_00491190` | the `CMsg` wire builder (2000, 2002, 2004, 2010, 2012 `0x7dc`, 2015 `0x7df`, 2017 `0x7e1`, 2021 `0x7e5`, 3002 `0xbba`, 5006 `0x138e`, …) |
+
+The message adapter `FUN_0048c130` (with `FUN_0048c2f0` beside it) maps a
+message kind onto those slots: kind 1 sub `10` -> `+0x2c`, kind 1 sub
+`0x23` -> `+0x30`, kind 2 sub `10` -> `+0x28`, kind 2 sub `0x23` ->
+`+0x34`, kind 3 -> `+0x4c`, kind 4 -> `+0x44`, kind 5 -> `+0x48`,
+kind 6 -> `+0x38`, kind 7 -> `+0x3c`, kind `0xd` -> `+0x54`, kind `0xe`
+-> `+0x58`, kind `0x12` -> `+0x40`, kind `0xf` -> the global queue.
+So a scroll step is one kind, not a family of them: `0xd` carries the
+positive direction word `0x13` and `0xe` the negative word `0x14`.
+
+### The chat mode word `+0x78`: writers, and the one reader
+
+Reset: `FUN_0048e8c0` (VA `0x48e8c0`, file `0x8e8c0`, called by the
+constructor) writes `+0x78 = 0` beside `+0x60 = 3`, `+0x70 = 0`,
+`+0x74 = 0` and the draft area.
+
+Three writers reach the field through `FUN_00492940` (VA `0x492940`,
+file `0x92940`, one store and a return):
+
+- `FUN_0048fb40`'s four chat-tab arms. ALL passes its own code to
+  `FUN_0048c810`; FRIEND and GUILD pass `0x1320100e`, so the helper
+  relights ALL; every one of the three then writes `+0x78 = 0`.
+- `FUN_00490750` (VA `0x490750`, file `0x90750`), reached from the UI
+  message `0x1bbe` in `FUN_00490950`: it copies the reported nickname,
+  resolves it through `FUN_00457bc0`, lights WHISPER with
+  `FUN_0048c810(0x13201011, 0x1320100e, 4)` and writes `+0x78 = 3`.
+  The four `.text` sites that name `0x1bbe` include two web-page event
+  forwarders (`FUN_0057f770`, `FUN_00580e40`, both posting type `0x12`),
+  so the peer that turns whisper mode on is the page's nickname
+  report-back — the same arm our client already models as
+  `ChatState::room_whisper_target`.
+- `FUN_00490870` (VA `0x490870`, file `0x90870`, handler slot `+0x20`),
+  the chat-tab control's own press notify: pressed it lights WHISPER and
+  writes `3`, released it relights ALL and writes `0`.
+
+The only reader is `FUN_00492960` (VA `0x492960`, file `0x92960`), a
+one-field getter with a single caller, `FUN_0048f3a0`, the room chat
+edit's Enter arm. The instruction listing shows the whole filter: the
+plain-send path calls the getter, compares the answer against `3`, and
+branches. On `3` it compares the staged peer `FUN_00457600()` with the
+local nickname `0x77cd05`, raises the notice when they are equal, and
+otherwise sends `0x7e1` (2017) through the `+0x5c` builder with the
+staged peer; on any other value it sends `0x7dc` (2012). So `+0x78`
+does not filter rows and paints nothing: it chooses whisper or public
+sending for the player's next line, and the three ALL/FRIEND/GUILD
+presses are what switch it back off.
+
+The same handler's four paging keys (Page Up, Page Down, Up, Down) post
+kind `0xe` with the parent code `0x13021016` and the notify word `1`
+(amounts `-1`, `+1`, `-7`, `+7`). The two notify arms compare that word
+against `0x13`/`0x14`, so the keys reach the adapter and stop there:
+**the keyboard cannot scroll the Room chat list in 7.55**. Only the
+scrollbar's own notify path carries `0x13`/`0x14`.
+
+### The scrollbar class: what a track click and a thumb drag do
+
+The chat scrollbar is a SCROLL control of one shared class. Its press
+pump is `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`): message kind 1
+is a mouse press, and inside it, a point in the track pair rect
+(`+0xa8`..`+0xb0` horizontal, `+0xac`..`+0xb4` vertical) or in the
+control rect at `+0x98` sets the capture word `+0xc4` through
+`FUN_00547cd0` and presses the child face under the cursor with
+`FUN_00548940`; two further sub-rects (`+0x78`, `+0x88`) step the value
+by one unit through `FUN_0050ebf0(±1)`. Message kind 2 releases the
+capture; kind 5 and kind `0xc` clear the pressed face.
+
+While the capture word stands, the motion tick `FUN_0050e7c0` (VA
+`0x50e7c0`, file `0x10e7c0`) clamps the cursor onto the track pair and
+calls `FUN_0050ed00` with the cursor offset. That method, the ±1 step
+wrapper and the absolute setter `FUN_0050ec20` (VA `0x50ec20`, file
+`0x10ec20`) all land in `FUN_0050ee50` (VA `0x50ee50`, file `0x10ee50`):
+it stores the new thumb position `+0xb8` clamped to `[0, +0xbc - +0xc0]`
+(range minus page), lays the thumb rect out, and notifies the parent
+with the delta — kind `0xd` with notify `0x13` for a positive step,
+kind `0xe` with notify `0x14` for a negative one, and the scrollbar's
+own control code (`+0x10`) as the parent-code gate.
+
+So the track and thumb rects are **handled**, by the control, exactly as
+the arrow rects are: none of the four strip codes ever reaches a scene
+dispatch case, and every one of the four becomes a delta on
+`FUN_00490690`/`FUN_004906f0`. `FUN_0050f030` (VA `0x50f030`, file
+`0x10f030`) is what the room entry calls on the control with `(0, 0)` to
+seed its range and page.
+
+### Port and guards (this lane)
+
+Port:
+
+- `ScreenGame::select_room_chat_tab` now runs each arm's one effect:
+  `RoomChatTab::All` clears the staged whisper target through the new
+  `ChatState::clear_room_whisper_target`, `RoomChatTab::Whisper` keeps
+  its zeroed draft and sheet mount. The three staged codes
+  `0x1320100e`/`0f`/`10` all route to `RoomChatTab::All`, matching the
+  exe's relight.
+- `CHAT_TAB_STEP` and the three `unwired` rows are gone: every chat tab
+  now carries an evidenced action.
+
+Guards:
+
+- tier 3, from boot,
+  `tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot`
+  (`crates/recomp2jam/src/live_room_input_legs.rs`): boot, Room, stage
+  the page report-back so the next line leaves as 2017 with that peer,
+  then for each of `0x1320100e`, `0x1320100f` and `0x13201010` re-stage
+  the peer, press the staged rect, assert the mode word is clear and the
+  ALL tab stays lit, and assert the next Enter's **first** frame is 2012
+  rather than 2017.
+- tier 1, seam,
+  `room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode`
+  (`crates/o2jam-shell/src/screens/game/mod.rs`): the same three presses
+  at the input-snapshot seam, plus the two halves the exe does not do —
+  the 256-byte draft survives and no sheet mounts.
+
+Mutation proofs (each run on a clean tree with `scripts/mutate.sh`, each
+an assertion failure, not a compile error):
+
+- empty the `RoomChatTab::All` arm (`RoomChatTab::All => {}`) ->
+  *0x1320100e zeroes the chat mode word the Enter arm reads* fails with
+  `left: Some("WebPeer")`, `right: None` (tier-3 leg), and the tier-1
+  guard fails the same way with `left: Some("Peer")`.
+- make the staged target unusable for the whisper branch
+  (`Some(target) if target.is_empty()`) -> *whisper mode sends the staged
+  peer's 2017, never a public 2012* fails with `left: 2012`,
+  `right: 2017`.
+
+### OPEN (sharper steps than before)
+
+- `0x13200019` (SCROLLBAR, the track) and `0x1320001a` (SCROLLRANGE, the
+  thumb) stay `NONE`. They are no longer `DEAD`: the class handles the
+  press and drives the thumb, but the parent delta is in **thumb pixels**
+  (`+0xb8` is the thumb offset, `+0xbc` its limit, `+0xc0` its length)
+  while our port keeps a row index, and `FUN_0050fcc0` adds the delta
+  straight into the row store's byte field `+0x6a48` with the `0x66`
+  floor. Next evidence step: pin the row store's paint side (the row
+  height the list divides `+0x6a48` by) so one thumb pixel maps to a row,
+  then port the capture word and the track press and guard "track bottom
+  reaches the last page, track top returns to row zero" the way the
+  Channel lane guards `0x8C02100C`.
+- `FUN_00490950`'s `0x7e9` and `0x7db` arms (room-list refresh through a
+  comparator and `FUN_00496cc0`) are unread beyond their call order; they
+  are not needed by the five Room rows this lane touched.

@@ -1060,4 +1060,117 @@ mod tests {
         );
         finish(session, gateway.server);
     }
+
+    /// The next frame the gateway recorded, with a bounded wait so a
+    /// missing frame fails the leg instead of hanging it.
+    fn next_frame(reports: &Receiver<Frame>) -> (u16, Vec<u8>) {
+        let wait = std::time::Duration::from_secs(5);
+        match reports.recv_timeout(wait) {
+            Ok(frame) => (frame.id, frame.payload),
+            Err(error) => panic!("no frame within {wait:?}: {error}"),
+        }
+    }
+
+    /// #916 Room ords `0x1320100E` (`IDC_BUTTON_SROOM_CHAT_ALL`),
+    /// `0x1320100F` (`_FRIEND`) and `0x13201010` (`_GUILD`). Live caller
+    /// chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `ScreenGame::stage_web_whisper_target` (the page's nickname
+    /// report-back, the exe's message `0x1bbe` into
+    /// `FUN_00490750`) -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_room_control` ->
+    /// `ScreenGame::select_room_chat_tab` ->
+    /// `ChatState::clear_room_whisper_target` -> `route_raw_key` ->
+    /// `OnlineSession::room_chat_took_enter` -> `flush_room_chat_action`
+    /// -> `C2S 2012`.
+    ///
+    /// The exe arm is `FUN_0048fb40` (VA `0x48fb40`, file `0x8fb40`,
+    /// ev `ev_26e63ef7…`): all three codes pass `0x1320100e` to the
+    /// four-wide tab helper `FUN_0048c810` (file `0x88c10`) and then
+    /// zero the chat mode word `+0x78` through `FUN_00492940`
+    /// (VA `0x492940`, file `0x92940`, ev `ev_5556883844…`), so FRIEND
+    /// and GUILD relight ALL and never their own code. The word's one
+    /// reader is `FUN_00492960` (VA `0x492960`, file `0x92960`, one
+    /// caller, ev `ev_6693197b…`): the room chat edit's Enter arm
+    /// `FUN_0048f3a0` (VA `0x48f3a0`, file `0x8f3a0`) sends the plain
+    /// line as the whisper `0x7e1` (2017) only while the word reads
+    /// `3`, and as the public `0x7dc` (2012) otherwise. The peer that
+    /// writes `3` is the page report-back handler `FUN_00490750`
+    /// (VA `0x490750`, file `0x90750`, ev
+    /// `ev_ec347fa4c24051120fe5b32d485ac368f7945ee401f9002de14ba3bde9757b5a`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        assert_eq!(session.screen(), Screen::Room, "leg starts on Room");
+        let mut keymap = Keymap::new();
+
+        // The page's nickname report stages mode 3, so the next plain
+        // line leaves as the whisper 2017 the Enter arm picks.
+        assert!(
+            session.game_mut().stage_web_whisper_target("WebPeer"),
+            "the report-back stages one peer"
+        );
+        assert_eq!(session.game_mut().web_whisper_target(), Some("WebPeer"));
+        for (code, text) in [(KeyCode::KeyH, "h"), (KeyCode::KeyI, "i")] {
+            let _ = route_raw_key(&mut session, &mut keymap, code, Some(text));
+        }
+        let _ = route_raw_key(&mut session, &mut keymap, KeyCode::Enter, None);
+        let (id, body) = next_frame(&gateway.reports);
+        assert_eq!(
+            id, 2017,
+            "whisper mode sends the staged peer's 2017, never a public 2012"
+        );
+        let whisper =
+            o2jam_net::rooms::SendWhisper::decode_body(&body).expect("the 2017 body decodes");
+        assert_eq!(whisper.recipient, "WebPeer");
+        assert_eq!(whisper.content, "hi");
+
+        // Each of the three mode tabs zeroes the word, so the very next
+        // line is public again.
+        for code in [0x1320_100E_u32, 0x1320_100F, 0x1320_1010] {
+            assert!(
+                session.game_mut().stage_web_whisper_target("WebPeer"),
+                "the report-back restages the peer before {code:#x}"
+            );
+            let (x, y) = staged_code_centre(&mut session, Screen::Room, code);
+            session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+            assert_eq!(
+                session.game_mut().web_whisper_target(),
+                None,
+                "{code:#x} zeroes the chat mode word the Enter arm reads"
+            );
+            assert_eq!(
+                session.game_mut().room_chat_tab(),
+                RoomChatTab::All,
+                "{code:#x} relights the ALL tab, never its own code"
+            );
+            for (key, text) in [(KeyCode::KeyH, "h"), (KeyCode::KeyI, "i")] {
+                let _ = route_raw_key(&mut session, &mut keymap, key, Some(text));
+            }
+            let _ = route_raw_key(&mut session, &mut keymap, KeyCode::Enter, None);
+            let (id, body) = next_frame(&gateway.reports);
+            assert_eq!(
+                id, 2012,
+                "after {code:#x} the line leaves as the public 2012, never a 2017"
+            );
+            assert_eq!(body, b"hi".to_vec(), "the public body is the draft");
+        }
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the three tab presses queue nothing of their own"
+        );
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
 }
