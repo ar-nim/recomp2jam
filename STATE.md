@@ -1,30 +1,27 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~02:15 UTC)
+## RESUMED (2026-12-07 ~03:40 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
-(9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
-Landed today (18): itemshop-4b/5b, room-2b/3b/4b, myroom-2b, waiting-6b,
+(9 states), pushed at 8ebae6d7. Lanes on deepseek-v4.1-flash.
+Landed today (20): itemshop-4b/5b, room-2b/3b/4b, myroom-2b, waiting-6b,
 npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
 rig-stopped-state, rig-b54-second, itemshop-setitem-ex, itemshop-boy-walk,
-web-contract-750, itemshop-shoppingbag, waiting-none-recheck.
-#301 CLOSED (all 10 stories).
+web-contract-750, itemshop-shoppingbag, waiting-none-recheck,
+myroom-none-sweep, jamcard-750-row20. #301 CLOSED. #750 note posted.
 Infra: mutation runs MUST verify ran>=1; never chain push after land-lane;
-issue comments: no DAT_ tokens, no 8-hex ev prefixes.
-Landed: waiting-none-recheck (Waiting NONE 5→2; SCROLLUP/DOWN LIVE via
-the class pump; state self-row SEAM). Totals 189/199/50.
-Running: jamcard-750-row20, myroom-none-sweep.
-Free slots: 2 — SHOPPINGBAG modal sheet mount (x3's last blocker);
-Waiting SCROLLBAR/SCROLLRANGE pixel→row mapping.
+issue comments: no DAT_ tokens, no 8-hex ev prefixes (merge cites OK).
+Method correction: dword search cannot refute dispatched controls —
+read dispatcher jump tables before DEAD verdicts.
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 189 LIVE / 199 SEAM / 50 NONE.
-Channel + Music Shop pools done (DEAD rows only).
+Interaction pool (#916): 438 ids = 189 LIVE / 200 SEAM / 49 NONE
+(36 of 49 NONE are DEAD-verified; true gaps 13).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 after row 24), #297/#298 (evidence steps). 50 issues open.
 
 ## Next tick
-- Verify+land: jamcard-750-row20, myroom-none-sweep, shoppingbag-mount,
-  waiting-scrollbar-map (all CPU-active at tick 79).
-- slot1's .claimed marker is stale (integrator's) — reap on next setup.
+- Verify+land: shoppingbag-mount, waiting-scrollbar-map, dialog-ok-cancel,
+  unknown-handlers-3 (all running).
+- slot1's .claimed marker stale (integrator's) — reap on next setup.
 - Recompute totals after final rebase (python replace, never sed).
