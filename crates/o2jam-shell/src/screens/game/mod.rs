@@ -18002,6 +18002,111 @@ mod game_tests {
     }
 
     #[test]
+    // Tier 1 (input-snapshot seam, no real window). Live caller chain:
+    // InputSnapshot::click_at -> ScreenGame::ingest_snapshot ->
+    // click_dispatch -> click_waiting -> click_waiting_button ->
+    // cycle_waiting_map -> paint_waiting_mapname.
+    // EXE FUN_004b81e0 (VA 0x4b81e0, file 0xb81e0) calls FUN_004bb570
+    // with -1 for 0x1620000c and +1 for 0x1620000d, gated by
+    // DAT_0077cd30, then FUN_00551870(6, 0).
+    // REA ev_777e2cb5655febab071cf74da248ce221d2bbb9dcb33ff77c10ad309596dea05.
+    fn tier1_map_arrows_step_the_room_word_only_for_the_master() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let placement = |id: &str, code: u32, x: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x,
+                y: 10,
+                w: 20,
+                h: 20,
+            },
+        };
+        let caption = ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_TEXT_SWAIT_MAPNAME".to_owned(),
+            code: 0x1640_0018,
+            sprite: None,
+            rect: Rect {
+                x: 100,
+                y: 10,
+                w: 120,
+                h: 16,
+            },
+        };
+        let staged_game = |member_id: u8| {
+            let mut room = waiting_room();
+            room.member_id = member_id;
+            room.arena = 7;
+            let mut game = ScreenGame::new();
+            game.set_joined_room(room);
+            walk_to_waiting(&mut game);
+            game.load_scene(
+                Screen::Waiting,
+                vec![
+                    placement("IDC_BUTTON_SWAIT_MAPLEFT", 0x1620_000C, 10),
+                    placement("IDC_BUTTON_SWAIT_MAPRIGHT", 0x1620_000D, 40),
+                    ScenePlacement {
+                        role: PlacementRole::Single,
+                        id: "IDC_IMAGE_SWAIT_COVERAVATAR1".to_owned(),
+                        code: 0x1650_003D,
+                        sprite: None,
+                        rect: Rect {
+                            x: 28,
+                            y: 53,
+                            w: 141,
+                            h: 175,
+                        },
+                    },
+                    caption.clone(),
+                ],
+                HashMap::new(),
+            );
+            game
+        };
+        let caption_region = |frame: &[u32]| -> Vec<u32> {
+            (10..26)
+                .flat_map(|y| (100..220).map(move |x| frame[y * 800 + x]))
+                .collect()
+        };
+
+        let mut master = staged_game(0);
+        let before = caption_region(&paint_waiting_frame(&mut master, 800, 600));
+        master.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(
+            master.waiting.as_ref().map(|room| room.arena),
+            Some(6),
+            "MAPLEFT steps the room word down"
+        );
+        let after_left = caption_region(&paint_waiting_frame(&mut master, 800, 600));
+        assert_ne!(before, after_left, "MAPLEFT repaints the map caption");
+        master.ingest_snapshot(&InputSnapshot::click_at(45, 15));
+        assert_eq!(
+            master.waiting.as_ref().map(|room| room.arena),
+            Some(7),
+            "MAPRIGHT steps the room word back"
+        );
+        let after_right = caption_region(&paint_waiting_frame(&mut master, 800, 600));
+        assert_eq!(before, after_right, "MAPRIGHT restores the first caption");
+        assert!(master.has_pending_arena_send());
+
+        let mut guest = staged_game(5);
+        let guest_before = caption_region(&paint_waiting_frame(&mut guest, 800, 600));
+        guest.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(
+            guest.waiting.as_ref().map(|room| room.arena),
+            Some(7),
+            "a guest arrow does not step the room word"
+        );
+        let guest_after = caption_region(&paint_waiting_frame(&mut guest, 800, 600));
+        assert_eq!(guest_before, guest_after, "a guest arrow repaints nothing");
+        assert!(!guest.has_pending_arena_send());
+    }
+
+    #[test]
     fn skill_selector_clicks_cycle_owned_items_with_the_exe_wrap() {
         // Ticket #767, `FUN_004bb760` (evidence `ev_826be834…`):
         // LEFT decrements `+0x35c` and wraps to the last owned item,
@@ -43634,6 +43739,113 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
         assert_eq!(game.last_waiting_seat_press(), Some((2, "SeatTwo")));
         assert_eq!(game.web_whisper_target(), Some("SeatTwo"));
+    }
+
+    #[test]
+    // Tier 1 (input-snapshot seam, no real window). Live caller chain:
+    // InputSnapshot::click_at -> ScreenGame::ingest_snapshot ->
+    // click_dispatch -> click_waiting -> click_waiting_button ->
+    // waiting_seat_at -> waiting_seat_index.
+    // EXE FUN_004b7c60 (VA 0x4b7c60, file 0xb7c60) accepts
+    // 0x16015022..0x1601502a exclusively; FUN_004b8b90 (VA 0x4b8b90,
+    // file 0xb8b90) subtracts 0x16015022, so EXTEND1 is slot 0.
+    // REA ev_777e2cb5655febab071cf74da248ce221d2bbb9dcb33ff77c10ad309596dea05.
+    fn tier1_extend1_click_names_the_guest_seat_zero_whisper_target() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let mut room = waiting_room();
+        room.member_id = 5;
+        let mut peer = room.slots[0].member.clone().expect("seat zero");
+        peer.nickname = "SeatZero".to_owned();
+        room.slots[0].member = Some(peer);
+        let mut game = ScreenGame::new();
+        game.set_joined_room(room);
+        walk_to_waiting(&mut game);
+        game.load_scene(
+            Screen::Waiting,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_SWAIT_EXTEND1".to_owned(),
+                code: 0x1601_5022,
+                sprite: None,
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 20,
+                    h: 20,
+                },
+            }],
+            HashMap::new(),
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(game.last_waiting_seat_press(), Some((0, "SeatZero")));
+        assert_eq!(game.web_whisper_target(), Some("SeatZero"));
+    }
+
+    #[test]
+    // Tier 1 (input-snapshot seam, no real window). Live caller chain:
+    // InputSnapshot::click_at -> ScreenGame::ingest_snapshot ->
+    // click_dispatch -> click_waiting -> click_waiting_button ->
+    // press_chat_scroll -> paint_waiting_chat_from_top.
+    // EXE FUN_004b9a10/FUN_004b9a60 (VA 0x4b9a10/0x4b9a60, files
+    // 0xb9a10/0xb9a60) require parent 0x1602102a and notify 0x13/0x14;
+    // FUN_0050fcc0 (VA 0x50fcc0, file 0x10fcc0) uses row stride 0x6a5c,
+    // field +0x6a48 and floor -0x66.
+    // REA ev_ef0333c3955679df7c8ecda51d69be0746b54757cb7a2da50b1c0579a8633135.
+    fn tier1_waiting_chat_scroll_arrows_move_the_painted_rows() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let mut game = ScreenGame::new();
+        game.set_joined_room(waiting_room());
+        walk_to_waiting(&mut game);
+        let placement = |id: &str, code: u32, x: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x,
+                y: 10,
+                w: 20,
+                h: 20,
+            },
+        };
+        game.load_scene(
+            Screen::Waiting,
+            vec![
+                placement("IDC_LIST_SWAIT_CHAT", 0x1680_002B, 200),
+                placement("IDC_BUTTON_SWAIT_SCROLLUP", 0x1620_0038, 10),
+                placement("IDC_BUTTON_SWAIT_SCROLLDOWN", 0x1620_0039, 40),
+            ],
+            HashMap::new(),
+        );
+        for index in 0..8 {
+            game.push_waiting_user_message(&chat_user(&format!("peer{index}"), "line"));
+        }
+        let list_region = |frame: &[u32]| -> Vec<u32> {
+            (10..30)
+                .flat_map(|y| (200..260).map(move |x| frame[y * 800 + x]))
+                .collect()
+        };
+        let before = list_region(&paint_waiting_frame(&mut game, 800, 600));
+        game.ingest_snapshot(&InputSnapshot::click_at(45, 15));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Waiting),
+            1,
+            "DOWN steps one row"
+        );
+        let after_down = list_region(&paint_waiting_frame(&mut game, 800, 600));
+        assert_ne!(
+            before, after_down,
+            "the painted list moves with the viewport"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+        assert_eq!(game.chat_viewport_top(Screen::Waiting), 0, "UP steps back");
+        let after_up = list_region(&paint_waiting_frame(&mut game, 800, 600));
+        assert_eq!(
+            before, after_up,
+            "the painted list returns to the newest rows"
+        );
     }
 
     #[test]
