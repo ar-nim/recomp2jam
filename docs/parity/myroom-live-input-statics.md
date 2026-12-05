@@ -436,13 +436,40 @@ list's live lines consume ordinal 46 and 47 as the page-number digits and
 ordinal 43 as a bag cell. Both names are authored for one ordinal; only the
 page-number ids appear in code.
 
-OPEN, with the next evidence step: whether the exe's control-list text
-reader drops a `//`-prefixed line is not pinned (our parser does; the exe
-reader body is unread). The input verdict does not rest on it. One
-stopped-state read of the staged MyRoom control table looking for code
-`0x1520002F`, or a rig drag across the digit rect with no page change,
-settles the staging leg; note the drag target under Xvfb needs the SendInput
-helper, not XTEST.
+CLOSED 2026-12-06: the exe's own text reader drops `//`-prefixed lines, so
+the exe stages exactly what our parser stages.
+
+- The one line reader the ControlList loader uses is `FUN_0040ab40` (VA
+  `0x40ab40`, file `0xab40`; whole function
+  `ev_29656755effdb0b947b8658b7dee0c77a8a0195f7d7940dd007f81960d01ab0f`).
+  It appends one byte at a time and counts `/` bytes (`0x2F` compare at VA
+  `0x40ac1c`); the **second** slash (`0x40ac2e`) blanks the two bytes it
+  just wrote, subtracts two from the line length (`0x40ac67`) and consumes
+  the rest of that physical line without appending anything. So a line is
+  truncated at its first `//` and the comment tail never reaches a reader.
+- A truncated line of one byte or less is skipped rather than returned:
+  the blank-line test `FUN_0040ad10` (VA `0x40ad10`,
+  `ev_da37fb186b08fc71833d78fe75c5cab479e401c844565ddc2bb357a014eaa601`)
+  clears a short buffer and answers `1`, and the reader turns that into
+  "read the next line".
+- The entry reader `FUN_004115f0` (VA `0x4115f0`,
+  `ev_77c4d8f76493e6d4151b1b968d175b4282a476e6557e844cff342779be2c157c`)
+  and the block reader `FUN_00411310` (VA `0x411310`,
+  `ev_4eb0df39dc5de3e7ba18cf312c66444910c65385178290bfa037621d159c57f0`)
+  therefore never see a commented member; their formats sit at `0x643f58`
+  (`%s%x`), `0x643f60` (`%s%s`), `0x643f68` (`%s%x%x`), `0x643f70`
+  (`SET`) and `0x643f74` (`%s%x%s`, `ev_687bad4076444351ed7d8e7b33814a8c13ea6010390a9da2266eda7243c1fd93`).
+
+The runtime leg agrees. One Wine boot stopped in the live MyRoom (state
+vtable `0x649154` → `.?AVCStateMyroom@@`, block record 3, 106 entries,
+control vector 106 slots) carries entry 43 = `0x1560002C`
+(`MYBAGITEM10`), entry 46 = `0x1550002F` and entry 47 = `0x15500030` (the
+two page-number digits, `+0x30 = 0`), and **no** entry and **no** control
+with `0x1520002F`, `0x15200030` or `0x1502102C`. The live `SET` children of
+the same authored block, `0x1520002D`/`0x1520002E`, are staged
+(`+0x30 = 1`), which is the contrast that makes the absence meaningful:
+the reader dropped the commented lines, not the family
+(`~/scratch/rig-stopped-state-2/findings.md`, pack `room/myroom-a`).
 
 ## Guard map
 
@@ -475,11 +502,11 @@ message boxes (owner code and button set). Each guard below pins only
 what the decompiled case states: the branch taken, the pinned bytes,
 the staged paint, and the wire quiet.
 
-Wave 4 adds two OPEN items and closes none silently: the exe control-list
-reader's treatment of `//`-prefixed lines (the staging leg of the three
-refuted tokens), and the arithmetic-derivation escape for those codes — a
-handler could only name them through a base-plus-delta computation, which no
-read function shows. Wave 3 (GiftView) mounts the sheet and keeps four
+Wave 4 added two OPEN items: the exe control-list reader's treatment of
+`//`-prefixed lines (closed in the section above: the reader truncates at
+`//` and skips what is left), and the arithmetic-derivation escape for
+those codes — a handler could only name them through a base-plus-delta
+computation, which no read function shows. Wave 3 (GiftView) mounts the sheet and keeps four
 things OPEN:
 
 - which word makes `FUN_00556680(0)` (VA `0x556680`) report an open gift

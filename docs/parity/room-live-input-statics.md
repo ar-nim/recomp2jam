@@ -852,15 +852,37 @@ the two setters are one-store each, VA `0x409bd0`/`0x409bf0`,
 The same tail does this for `0x13200038` and `0x13200039`, and the three
 triples sit after the setup's one `if/else`, so they run on both branches.
 
-What stays `OPEN` is the *input* half: this read proves which object loses
-its two words, not that a control with zeroed words is also skipped by the
-hit test. The paint side is pinned elsewhere (`room_chrome_visible`, ticket
-`#169`: the reference room capture shows none of the three), so the row
-keeps `NONE` and the honest reason is "the button never draws, and whether
-the exe would still answer a click on its rect is not settled". The next
-evidence step is a stopped-state read of those two words and of the hit-test
-walk in a live Room. A port is still not justified today: no non-test caller
-can exist for an arm no visible control reaches.
+**The input half is settled (2026-12-06, stopped-state read).** The press
+walk `FUN_00546bc0` (VA `0x546bc0`) requires **two** control flags to be
+nonzero before a hit rect may deliver: `+0x24` through the getter at VA
+`0x409b50` (call site VA `0x5470fe`,
+`ev_505aae1ab4ffa8002c54b573e9d48c252464e53619c5a37dcafac9304329ad41`)
+and `+0x30` through the getter at VA `0x409bb0` (call site VA `0x54710a`,
+`ev_9a50bff8772ffd7901b62936830bfa0de22b6c3efafd7d3eb4e8d66368536cda`).
+Either zero jumps back to the next rect slot, so such a control never
+takes a press even when its rect contains the point.
+
+One Wine boot stopped in the live room list (`STATE_ROOM`, state vtable
+`0x647bc4` → `.?AVCStateRoom@@`, control vector 54 slots) measured the
+three tail-zeroed buttons against live chrome
+(`~/scratch/rig-stopped-state-2/findings.md`, pack `room/room-c`):
+
+| slot | code | object | `+0x20` | `+0x24` | `+0x30` |
+|---|---|---|---:|---:|---:|
+| 34 | `0x13200038` MYCAPSULE | `0x580a698` | 0 | **0** | 1 |
+| 35 | `0x13200039` EVENT | `0x580a718` | 0 | **0** | 1 |
+| **36** | **`0x1320003A` MYBAND** | **`0x580a798`** | **0** | **0** | **1** |
+| 1 | `0x13200002` BACK | `0x19c7f20` | 1 | 1 | 1 |
+| 8 | `0x13200009` MYROOM | `0x19c82a0` | 1 | 1 | 1 |
+| 39 | `0x1320003D` CONFERENCE | `0x580a918` | 1 | 1 | 1 |
+
+MYBAND is staged (room block entry 36 carries `0x1320003A`), so the object
+exists and only its press word is zero. A press inside its `.bnd` rect
+`(411,1)-(482,33)` therefore reaches no control: the row is `NONE` on an
+**exe-verified dead** basis — "the walk skips it" — not merely on "the
+button never draws". The paint side stays pinned elsewhere
+(`room_chrome_visible`, ticket `#169`). A port is still not justified: no
+non-test caller can exist for an arm no delivered press reaches.
 
 ### What stays OPEN
 
