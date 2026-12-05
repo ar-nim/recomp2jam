@@ -83,9 +83,10 @@ use super::lobby_controls::{
 };
     WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
+use super::sheet_controls::change_nickname;
 use super::sheet_controls::change_nickname::{
-    self as change_nickname, ChangeNicknameAction, ChangeNicknamePrelude, ChangeNicknameSheet,
-    SheetInputs,
+    action_for, caption_text, control_at, ChangeNicknameAction,
+    ChangeNicknamePrelude, ChangeNicknameSheet, SheetInputs,
 };
 
 use super::messenger_controls::whisper::WhisperRecipient;
@@ -5857,20 +5858,6 @@ impl ScreenGame {
         self.change_nickname.as_ref()
     }
 
-    /// Draft inside the sheet's edit. The writer prefills it with the
-    /// staged nickname, so a fresh sheet already holds that name.
-    #[must_use]
-    pub fn change_nickname_draft(&self) -> Option<&str> {
-        Some(self.change_nickname.as_ref()?.draft())
-    }
-
-    /// Text address the sheet's label shows: the opening caption, or the
-    /// gate that last refused a press.
-    #[must_use]
-    pub fn change_nickname_caption(&self) -> Option<u32> {
-        Some(self.change_nickname.as_ref()?.caption())
-    }
-
     /// Dispatch one press on the mounted change-nickname sheet. OK and the
     /// messenger SEARCH id share one validation arm; CANCEL closes without a
     /// request; a refused gate rewrites the label and keeps the sheet.
@@ -5882,15 +5869,15 @@ impl ScreenGame {
         let Some(art) = self.change_nickname_art.as_ref() else {
             return;
         };
-        let Some(code) = change_nickname::control_at(&art.placements, x, y) else {
+        let Some(code) = control_at(&art.placements, x, y) else {
             return;
         };
-        let Some(sheet) = self.change_nickname.as_ref() else {
+        let Some(sheet) = self.change_nickname_sheet() else {
             return;
         };
         let request = sheet.request(SheetInputs::default());
         let draft = sheet.draft().to_owned();
-        match change_nickname::action_for(code, &request, 0) {
+        match action_for(code, &request, 0) {
             Some(ChangeNicknameAction::Accept { .. }) => {
                 self.outbox.pending_check_name = Some(CheckName { name: draft });
                 self.change_nickname = None;
@@ -12829,10 +12816,10 @@ impl ScreenGame {
         if self.billing_failure_notice_open() {
             paint_billing_failure_notice(frame);
         }
-        if let Some(sheet) = self.change_nickname.as_ref() {
+        if let Some(art) = self.change_nickname_art.as_ref() {
             // The 5033 mount layers over whichever side state is up: the
             // exe's dialog pump is global, so Shop and MyRoom both show it.
-            if let Some(art) = self.change_nickname_art.as_ref() {
+            if let Some(sheet) = self.change_nickname_sheet() {
                 paint_dialog_scene(frame, art);
                 self.paint_change_nickname_text(frame, &art.placements, sheet);
             }
@@ -13183,8 +13170,8 @@ impl ScreenGame {
         // A 5033 answer mounts `DIALOG_CHANGENICKNAME` over whatever side
         // state the player stands in: the exe's pump is global, so the
         // sheet layers over the board like the one-OK sheets below.
-        if let Some(sheet) = self.change_nickname.as_ref() {
-            if let Some(art) = self.change_nickname_art.as_ref() {
+        if let Some(art) = self.change_nickname_art.as_ref() {
+            if let Some(sheet) = self.change_nickname_sheet() {
                 paint_dialog_scene(frame, art);
                 self.paint_change_nickname_text(frame, &art.placements, sheet);
             }
@@ -13401,7 +13388,7 @@ impl ScreenGame {
                 })
         };
         if let Some(rect) = absolute(change_nickname::LABEL_CODE) {
-            if let Some(caption) = change_nickname::caption_text(sheet.caption()) {
+            if let Some(caption) = caption_text(sheet.caption()) {
                 let scaled = scale_rect_to_frame(&rect, frame.w, frame.h);
                 paint_cp949_into_rect(frame, scaled, caption);
             }
@@ -45507,21 +45494,19 @@ mod game_tests {
         });
         stage_change_nickname_sheet(&mut game);
         assert!(game.open_change_nickname_sheet(ChangeNicknamePrelude::Unavailable));
-        assert_eq!(game.change_nickname_draft(), Some("OLD"));
+        let sheet = game.change_nickname_sheet().expect("the answer mounts it");
+        assert_eq!(sheet.draft(), "OLD");
         assert_eq!(
-            game.change_nickname_caption(),
-            Some(change_nickname::ChangeNicknamePrelude::Unavailable.caption())
+            sheet.caption(),
+            ChangeNicknamePrelude::Unavailable.caption()
         );
 
         game.ingest_snapshot(&InputSnapshot::click_at(30, 165));
-        assert!(
-            game.change_nickname_sheet().is_some(),
-            "a refused OK keeps the sheet mounted"
-        );
         assert_eq!(
-            game.change_nickname_caption(),
+            game.change_nickname_sheet()
+                .map(ChangeNicknameSheet::caption),
             Some(nickname::NOTICE_SAME_AS_CURRENT),
-            "the label carries the gate's own text"
+            "a refused OK keeps the sheet and the label carries the gate's text"
         );
         assert!(
             game.take_check_name().is_none(),
@@ -45541,7 +45526,10 @@ mod game_tests {
         for typed in ["n", "e", "w"] {
             game.push_lobby_char(typed.chars().next().expect("one char"));
         }
-        assert_eq!(game.change_nickname_draft(), Some("new"));
+        assert_eq!(
+            game.change_nickname_sheet().map(ChangeNicknameSheet::draft),
+            Some("new")
+        );
         game.ingest_snapshot(&InputSnapshot::click_at(30, 165));
         assert!(
             game.change_nickname_sheet().is_none(),

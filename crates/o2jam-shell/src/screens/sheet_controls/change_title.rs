@@ -42,15 +42,12 @@ pub enum ChangeTitleNotice {
     BannedWord,
 }
 
-impl ChangeTitleNotice {
-    /// Text address the arm pushes before returning.
-    #[must_use]
-    pub const fn address(self) -> u32 {
-        match self {
-            Self::EmptyOrTooLong => NOTICE_EMPTY_OR_TOO_LONG,
-            Self::Unchanged => NOTICE_UNCHANGED,
-            Self::BannedWord => NOTICE_BANNED_WORD,
-        }
+/// Text address the arm pushes for one notice.
+const fn notice_text(notice: ChangeTitleNotice) -> u32 {
+    match notice {
+        ChangeTitleNotice::EmptyOrTooLong => NOTICE_EMPTY_OR_TOO_LONG,
+        ChangeTitleNotice::Unchanged => NOTICE_UNCHANGED,
+        ChangeTitleNotice::BannedWord => NOTICE_BANNED_WORD,
     }
 }
 
@@ -76,7 +73,12 @@ pub enum ChangeTitleAction {
         notification: ParentNotification,
     },
     /// Show one notice and leave the sheet open.
-    Refuse(ChangeTitleNotice),
+    Refuse {
+        /// Rejection branch the arm took.
+        reason: ChangeTitleNotice,
+        /// Text address the arm pushes before it returns.
+        text: u32,
+    },
     /// Close and notify the parent, posting no request.
     Cancel {
         /// Close event the arm posts.
@@ -117,7 +119,10 @@ pub fn action_for(
                 event: CLOSE_EVENT,
                 notification: notify(dialog_word),
             },
-            Err(notice) => ChangeTitleAction::Refuse(notice),
+            Err(reason) => ChangeTitleAction::Refuse {
+                reason,
+                text: notice_text(reason),
+            },
         }),
         CANCEL_CODE => Some(ChangeTitleAction::Cancel {
             event: CLOSE_EVENT,
@@ -196,11 +201,17 @@ mod tests {
     fn change_title_refuses_an_empty_or_over_cap_draft_with_one_notice() {
         assert_eq!(
             action_for(OK_CODE, &draft("", "old", 20), 0),
-            Some(ChangeTitleAction::Refuse(ChangeTitleNotice::EmptyOrTooLong))
+            Some(ChangeTitleAction::Refuse {
+                reason: ChangeTitleNotice::EmptyOrTooLong,
+                text: 0x0064_4f04,
+            })
         );
         assert_eq!(
             action_for(OK_CODE, &draft("123456", "old", 5), 0),
-            Some(ChangeTitleAction::Refuse(ChangeTitleNotice::EmptyOrTooLong))
+            Some(ChangeTitleAction::Refuse {
+                reason: ChangeTitleNotice::EmptyOrTooLong,
+                text: 0x0064_4f04,
+            })
         );
         assert_eq!(
             action_for(OK_CODE, &draft("12345", "old", 5), 0),
@@ -213,7 +224,6 @@ mod tests {
                 },
             })
         );
-        assert_eq!(ChangeTitleNotice::EmptyOrTooLong.address(), 0x0064_4f04);
     }
 
     // Guard: the unchanged title is refused before the banned-word scan
@@ -226,16 +236,20 @@ mod tests {
         banned_and_equal.banned_word = true;
         assert_eq!(
             action_for(OK_CODE, &banned_and_equal, 0),
-            Some(ChangeTitleAction::Refuse(ChangeTitleNotice::Unchanged))
+            Some(ChangeTitleAction::Refuse {
+                reason: ChangeTitleNotice::Unchanged,
+                text: 0x0064_5ea8,
+            })
         );
         let mut banned_spaces = draft("   ", "old", 20);
         banned_spaces.banned_word = true;
         assert_eq!(
             action_for(OK_CODE, &banned_spaces, 0),
-            Some(ChangeTitleAction::Refuse(ChangeTitleNotice::BannedWord))
+            Some(ChangeTitleAction::Refuse {
+                reason: ChangeTitleNotice::BannedWord,
+                text: 0x0064_4f1c,
+            })
         );
-        assert_eq!(ChangeTitleNotice::Unchanged.address(), 0x0064_5ea8);
-        assert_eq!(ChangeTitleNotice::BannedWord.address(), 0x0064_4f1c);
     }
 
     // Guard: an all-space draft is an OK-only refusal that reuses the
@@ -246,7 +260,10 @@ mod tests {
     fn change_title_refuses_an_all_space_draft_with_the_empty_notice() {
         assert_eq!(
             action_for(OK_CODE, &draft("   ", "old", 20), 0),
-            Some(ChangeTitleAction::Refuse(ChangeTitleNotice::EmptyOrTooLong))
+            Some(ChangeTitleAction::Refuse {
+                reason: ChangeTitleNotice::EmptyOrTooLong,
+                text: 0x0064_4f04,
+            })
         );
         // A title that merely contains a space is accepted, so the branch
         // counts every byte rather than finding one.

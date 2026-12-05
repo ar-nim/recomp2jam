@@ -21,7 +21,9 @@ mod live_myroom_input_tests {
     use o2jam_net::{CharacterInfo, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::game::ScreenGame;
+
     use o2jam_shell::screens::paint::dialog_origin;
+    use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknameSheet;
     use o2jam_shell::screens::side::{
         MyRoomNotice, SideScreen, INFORMATION_OK_CODE, MYROOM_BACK_CODE, MYROOM_BAGSORT_CODE,
         MYROOM_CONFERENCE_CODE, MYROOM_GOSHOP_CODE, MYROOM_MESSENGER_CODE,
@@ -1194,7 +1196,10 @@ mod live_scripted_sheet_input_tests {
         // Answer 1 mounts the sheet with the "name in use" prelude.
         push_nickname_answer(&mut session, &gateway, 1, "peer");
         assert_eq!(
-            session.game_mut().change_nickname_draft(),
+            session
+                .game_mut()
+                .change_nickname_sheet()
+                .map(ChangeNicknameSheet::draft),
             Some(""),
             "the sheet opens on the staged nickname, which this boot has none of"
         );
@@ -1233,7 +1238,10 @@ mod live_scripted_sheet_input_tests {
             let _ = route_raw_key(&mut session, &mut keymap, code, Some(text));
         }
         assert_eq!(
-            session.game_mut().change_nickname_draft(),
+            session
+                .game_mut()
+                .change_nickname_sheet()
+                .map(ChangeNicknameSheet::draft),
             Some("peer"),
             "the open sheet's edit takes the typed nickname"
         );
