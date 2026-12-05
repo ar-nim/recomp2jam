@@ -452,7 +452,24 @@ when it reads `1`, and the render messages `(0x12, 100, lane, ·)` and
 disp32, so its writer works through a computed base. Next evidence step:
 read `FUN_005c18d0`'s caller (chart init) for a base-plus-index store, then
 one stopped-state read of `+0xb54` in a normal play against an observe
-frame. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
+frame.
+
+**Hypothesis 2026-12-06 (senior read, `ev_c7e8c85e…`).** The only caller
+of `FUN_005c18d0` is `FUN_005c2b80` (VA `0x5c2b80` / file `0x1c2b80`), a
+Huffman-tree builder over the note-symbol frequency array. It keeps one
+shared dword array at object `+0xb5c`: a bottom heap grows up
+(`+0xb5c + k*4`, k = 1,2,…, count word `+0x1450`) and a top output stack
+grows down from k = 0x23c (top pointer word `+0x1454` starts at `0x23d`,
+decrement-then-store, two stores per merge). When merges reach 288 the
+top pointer passes k = −1 (`+0xb58`) and k = −2 (`+0xb54`): the store
+`*(int *)(obj + 0xb5c + top*4)` with a computed base is exactly the
+store shape the byte sweep could not see. The stored values are node
+indices, so `+0xb54 == 1` would mean the 288th merge's second pop is
+node 1 — chart-dependent, which conflicts with the field reading as a
+plain flag. Unresolved: whether the reader `FUN_0056ddf0` and this
+builder share one object (ESI identity), and whether real charts reach
+288 merges. Next step: assembly-level check of the `+0xb5c` base and
+the `0x23d` init, then the stopped-state read. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
 (`FUN_0056ddf0`), `ev_3d5ed5a07973f88477ea8221934e04089d2cfadfba72937a4b166a43dddeebb2`
 (`FUN_005c18d0`), `ev_43411550dfd545efa0ab969554005ead4c29af4b9b3527bf9808910bbd2d2163`
 (byte sweep for the `0xb54` displacement).
