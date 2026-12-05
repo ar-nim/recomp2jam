@@ -437,6 +437,30 @@ frame for the dialog's measured near-white panel at x=330..694, y=315..479
 over a black backdrop: a failed gate says `wine component prompt present`
 when that panel is there and `scene did not paint` when it is not.
 
+### Stopped-state reads under winedbg (2026-12-06)
+
+Four boot facts a winedbg memory-read lane must have (all measured on the
+rig; method and transcripts in `~/scratch/rig-stopped-state/findings.md`):
+
+- **Start the display at 800x600.** `rig-run.sh` starts Xvfb at 1024x768;
+  the exe sets an 800x600 display mode, `NtUserChangeDisplaySettings`
+  returns -2, and the client exits before any window paints. Start an
+  800x600 Xvfb yourself and let `rig-run.sh run <display>` reuse it (its
+  display-ready probe passes and its own start is skipped).
+- **Presses need the SendInput helper; motion may use XTEST.** An XTEST
+  press on the same point changes nothing. The first reliable canvas click
+  lands ~18 s after `cont`, not at 9 s.
+- **`winedbg quit` detaches, it does not kill the game.** A surviving exe
+  stream moves to the owner's default sink when the run sink unloads, and
+  the next boot's pre-boot guard refuses with exit 12. Kill the debuggee by
+  PID (the `OTwo.exe` whose `/proc/<pid>/environ` carries this run's
+  `WINEPREFIX`) before `quit`.
+- **Playing is reachable.** The host script's `4048` tick-sync (#378)
+  carries the guest past Loading, which retires the Attempt-13 wedge note
+  in `docs/overnight-evidence/e2-attempt13-wedge.md`. The song ends early
+  when nothing is hit, so a mid-song stop must land within seconds of the
+  guest's `4012`, not tens of seconds later.
+
 ### Loading gate timing (#1178)
 
 A 4012 answer once failed as `pixels did not match` although the judged

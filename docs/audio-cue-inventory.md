@@ -509,6 +509,44 @@ in a normal play against an observe frame. Evidence `ev_a4efc604c6cb8e040349df65
 (`FUN_005c18d0`), `ev_43411550dfd545efa0ab969554005ead4c29af4b9b3527bf9808910bbd2d2163`
 (byte sweep for the `0xb54` displacement).
 
+**Rig read 2026-12-06 (lane `rig-stopped-state`): NEGATIVE, blocker named.**
+Two Wine boots reached the gameplay stage under `winedbg` and were stopped
+once each (`~/scratch/rig-stopped-state/play1`, `play3`; pack `play3`
+provenanced, manifest sha256 `3fa8b806a98c…`). Playing **is** reachable now —
+the host's `4048` tick-sync (#378) carries the guest past Loading, so the
+Attempt-13 wedge note in `docs/overnight-evidence/e2-attempt13-wedge.md` is
+stale. The read still failed on the object base: `[0x762b44]` → parent
+`0x0205bb38`, `[P+0xF6C]` → current state `0x058269a0` (vtable `0x64b39c`, RTTI
+`.?AVCStateNormalPlaying@@`, evidence `ev_773e4fcf3fee1789f960c569918a1f2dbb9d9a3ecab9e0f9981fb4e4f627ae74`),
+but that object's `+0x7e4` holds MSVC debug-heap filler
+(`0xbaadf00d`) and `+0xb54` is `0`, so the state object is **not** the object
+the lane pass and the builder work on; reporting `0` would be a false datum.
+The word at `0x77ee84` read `0` in both stops (word at `0x77ee86` = 3,
+MemberRole), both taken outside play — the life bar empties with no input and
+the stop landed after `GAME OVER`.
+
+Static pins that name the base for the next attempt: the chart loader
+`FUN_00571d60` (VA `0x571d60`, file `0x171d60`) and its only caller
+`FUN_0056ffa0` (VA `0x56ffa0`, file `0x16ffa0`) are **member functions of the
+game object** — the loader builds the note channels at `+0x42c + n*0xc`,
+fills the 1000-byte chart-id map at `+0x704`, writes the vector
+self-reference `*(obj+0x4fc) = obj+0x4f0`, then calls the table writer
+`FUN_005734e0`; the rating sink `FUN_0056e170` (VA `0x56e170`) receives the
+same object as `param_5` and forwards `+0xb54` into its `(0x12, 100, lane, ·)`
+message. Evidence `ev_4ec151abb00953b8148e394250eb4d534406567e933ef4a1325758b1ec3bcb03`,
+`ev_8c55da50fdac36f75fc1889be269a486d696bd63f17dcd8a2fc41a427cf1f145`,
+`ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
+caller edge `ev_397a599d613905c28449d395e7faa3839fecb71916ef38b963cb9d461a711359`.
+Next step: one REA hop to the caller of `FUN_0056ffa0`, then a stopped read of
+`game+0xb54` cross-checked against `game+0x4fc == game+0x4f0`,
+`game+0x1450` (count word) and `game+0x7e4` (bank directory string), taken
+within seconds of the `4012` load rather than after `GAME OVER`. Method and
+full transcript: `~/scratch/rig-stopped-state/findings.md`.
+Four Playing boots were attempted; three reached Playing (all stopped after
+`GAME OVER`) and one stayed in the Waiting room — the `4010` → Loading step
+is not deterministic per boot, so a Playing stop must be detected from the
+painted play stage, not assumed from a fixed wait.
+
 ## OPEN-7 — resolved as a misattribution (fresh read)
 
 Re-read of `FUN_004a3eb0` (VA `0x4a3eb0`, file `0xa3eb0`): the whole body
