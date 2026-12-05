@@ -73,11 +73,11 @@ use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
     channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_top,
-    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, ChannelMode, ChannelReconnect,
-    ChatScroll, IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
-    ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE,
-    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
-    WAITING_CHAT_VISIBLE_ROWS,
+    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
+    ChannelMode, ChannelReconnect, ChatScroll, IdentityEdit, IdentityVerdict,
+    CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE,
+    ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE,
+    WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_VISIBLE_ROWS,
 };
 use super::messenger_controls::whisper::WhisperRecipient;
 use super::paint::playing_chrome::{
@@ -7364,7 +7364,7 @@ impl ScreenGame {
             .skill_slots
             .selected(0)
             .map_or(u8::MAX, |item| item.kind);
-        if super::lobby_controls::waiting_skill_press_notices(kind, self.waiting_skill_word) {
+        if waiting_skill_press_notices(kind, self.waiting_skill_word) {
             self.stage_waiting_wire_caption(WaitingWireCaption::SuperManagerSkillInUse);
         }
     }
