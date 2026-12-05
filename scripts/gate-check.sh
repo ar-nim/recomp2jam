@@ -226,6 +226,14 @@ run_control_screening_check() {
     python3 "$REPO_ROOT/scripts/gen-control-screening.py" --check
 }
 
+# The interaction census is a second ledger with the same drift risk: a row that
+# cites a guard no test declares, or that still says OPEN for an id the inventory
+# already classes LIVE, means its close-time re-read never happened (#916).
+run_census_consistency() {
+    step "interaction census agrees with its guards and the inventory"
+    python3 "$REPO_ROOT/scripts/check-census-consistency.py"
+}
+
 # Skip-budget canaries (retro #870 companion, 2026-11-22): archive-gated
 # canary tests must RUN when install-root is present and SKIP cleanly
 # when it is hidden. A canary that silently skips in the present arm
@@ -358,6 +366,7 @@ case "$arm" in
         run_script_tests
         run_reachability_audit
         run_control_screening_check
+        run_census_consistency
         run_pin_audit
         run_parity_ledger
         if [ "$per_ticket" -eq 1 ]; then
@@ -384,6 +393,7 @@ case "$arm" in
         run_guard_evidence
         run_shell_patterns
         run_control_screening_check
+        run_census_consistency
         run_build
         run_scene_parity
         run_push_verify

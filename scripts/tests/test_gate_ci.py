@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gate_fixtures import copy_generated_screening_fixture
+from gate_fixtures import copy_census_fixture, copy_generated_screening_fixture
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SCRIPTS_DIR.parent
@@ -48,6 +48,7 @@ class GateCiArmTest(unittest.TestCase):
         (self.repo / "fixtures").mkdir()
         shutil.copy(GATE_SCRIPT, self.repo / "scripts" / "gate-check.sh")
         copy_generated_screening_fixture(self.repo)
+        copy_census_fixture(self.repo)
         shutil.copy(
             SCRIPTS_DIR / "check-guard-evidence.sh",
             self.repo / "scripts" / "check-guard-evidence.sh",
