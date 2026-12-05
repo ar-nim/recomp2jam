@@ -134,13 +134,10 @@ someone wants them live: one stopped-state hit-test read of a row
 code over the staged board, to test the contradiction kept in
 `docs/parity/interaction-gap-inventory.md` § Conflicts kept open.
 
-The other live-looking rows left `NONE` after the two waves —
-`0x8C02100C`, `0x8C200002`, `0x8C20001B` and `0x8C201015` — are not
-claimed here. The four extend ids `0x8C01A003..06` were taken by the
-second wave above. The X/`INFO_CLOSE` surface is
-already guarded by `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot`
-at its pinned native point, but its `0x8C200002` id has no separate
-exe arm evidence in this batch; it stays `NONE` pending that read.
+The other live-looking rows left `NONE` after the first two waves —
+`0x8C02100C`, `0x8C200002`, `0x8C20001B` and `0x8C201015` — are taken by
+the third wave below. The four extend ids `0x8C01A003..06` were taken by
+the second wave above.
 
 ## Second wave: the four row extend ids
 
@@ -204,16 +201,128 @@ pool by design.
 Evidence `ev_d4d3bc166f006d59236b2e3d871c76ed46590a3eab20f5c5453c0b8852191472`,
 exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`.
 
+## Third wave: the sheet's close, its exit power button, the bar drag and DRUM
+
+The second wave finished the four extend cells. Exactly four non-`DEAD`
+ids were still `NONE` in the Channel block, and all four are controls on
+the open sheet a player reaches without leaving it: the X, the power
+button at the sheet's bottom-right corner, the scrollbar composite, and
+the fifth family button. The other eight `NONE` ids stay `DEAD` (see the
+negative above).
+
+| id | control | bnd rect (`Dialog_ChannelInfo.bnd`) | exe site | guard subject |
+|---|---|---|---|---|
+| `0x8C200002` | `IDC_BUTTON_CHANNEL_INFO_CLOSE` | (541,151) 48x38 | `FUN_00474800` VA `0x474800` / file `0x74800` | the close rect answers only inside the record |
+| `0x8C20001B` | `IDC_BUTTON_CHANNEL_INFO_EXIT` | (750,561) 38x38 | `FUN_00474800` VA `0x474800` / file `0x74800` | the quit question opens, captioned by the transfer flag |
+| `0x8C02100C` | `IDC_SCROLL_CHANNEL_INFO` | (573,213) 21x216 | notify arms `FUN_004749a0`/`FUN_004749f0` VA `0x4749a0`/`0x4749f0`, file `0x749a0`/`0x749f0` | a bar drag absolute-sets the list top |
+| `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | (510,32) 99x112 | `FUN_00474630` VA `0x474630` / file `0x74630` + `FUN_0058c6c0` VA `0x58c6c0` / file `0x18c6c0` | host index 2, port `0x998f` |
+
+Evidence: `ev_f8e1b07890033adc4f4d4f66036e08f518b7c2f2e6861010446d257f09906bda`
+(the close/exit dispatch, both scroll notify arms and the rect re-stage),
+`ev_c011358ef9d08347ef8b35d32e45b942516088a6f6cd5766f99ae6213299eeb9`
+(the download predicate, the drag tick and the bar position setter) and
+`ev_ea1661756c1c44c91ab346a18305e08d4f797eac4edbf3b357917bc65b215853`
+(the reconnect helper). All four rects are the sheet's own records: the
+parsed sheet declares `0x8c200002` at rect 1, `0x8c02100c` at rect 11 and
+`0x8c20001b` at the corner record, and the three scrollbar children
+`0x8c20000d..10` nest inside the composite's track.
+
+### Close and exit: `FUN_00474800`, VA `0x474800` / file `0x74800`
+
+The function takes one control code and compares it against exactly two
+words, `0x8c200002` and `0x8c20001b`. Every other code falls through.
+
+- **Close.** It posts the client message with category `100`, subcode
+  `0`, and no text, then calls the sheet's child window at vtable slot 2
+  with message `0x0f` and its own control code. The sheet's own state,
+  the list and the socket are untouched here: the screen step belongs to
+  whoever owns that child.
+- **Exit.** It plays UI effect slot `5` — the same slot the planet exit
+  disc emits — then calls the sheet's own virtual at vtable `+0x28` with
+  the CLOSE code, so the corner button reuses the X's close path. Then it
+  posts the notice with subcode `0xffe`. The text comes from the download
+  predicate `FUN_004f7a10` (VA `0x4f7a10` / file `0xf7a10`), which returns
+  one dword read at `+0x58` of its object: while that word is `1` the
+  caption is the two-line cancel-and-exit text at file `0x247278`
+  (`다운로드 받고 있는 곡이 있습니다. 다운로드를 취소하고 게임을
+  종료하시겠습니까?`), otherwise the plain quit text at file `0x247258`
+  (`게임을 종료하시겠습니까?`).
+
+What neither branch reads: a row number, a channel id, a key code, a
+chart, or the room list. The only inputs are the control word and the
+one transfer word, which is why a boot leg can assert the sheet and its
+caption without a server-side fixture.
+
+The same predicate gates the family arm: while a transfer stands, a mode
+press raises the notice at file `0x247210` (`다운받고 있는 곡이
+있습니다.` … move planet) instead of staging an endpoint. Our port models
+that condition as a relay socket probe (`recomp2jam::relay_gate`),
+while the exe reads a field; the contradiction is kept open. Next
+evidence step: one stopped-state read of `+0x58` on the object passed to
+`FUN_004f7a10`, or an xref walk of its writers, before renaming the port
+rule.
+
+### Scroll notify arms: `FUN_004749a0` / `FUN_004749f0`
+
+Both arms sit on the sheet's notify path and take the same three
+arguments (control code, notify id, delta). The up arm enters only for
+notify id `0x13`, the down arm only for `0x14`, and both require the
+control code `0x8c02100c`. The body is the same in the two: add the
+delta to the dialog's list top at `this+0x184` and call the re-stage
+`FUN_00475000(0)` (VA `0x475000` / file `0x75000`).
+
+The re-stage is what makes a scroll visible. It composes the family
+offset `DAT_0076fc38 * 300` with the list top, walks the four extend
+slots, resolves each extend control by code `0x8c01a003 + slot`, and
+copies that control's two rect pairs into the sheet's own arrays at
+`this+0x188` and `this+0x1c8` — the extend hit areas and the family hit
+areas. A row whose 16-byte-stride flag byte is clear zeroes both rects
+instead. Nothing is painted here: the four visible cells take new hit
+areas and the next paint follows them.
+
+The bar drag reuses that notify through an absolute set. The motion tick
+`FUN_0050e7c0` (VA `0x50e7c0` / file `0x10e7c0`) returns at once while
+the captured flag at `this+0xc4` is clear; with capture it clamps the
+cursor to the track pair (vertical: `+0xac`..`+0xb4`), takes the offset
+and calls the position setter `FUN_0050ec20` (VA `0x50ec20` / file
+`0x10ec20`). The setter clamps its position to `[0, max - page]`
+(`+0xb8` against `+0xbc`/`+0xc0`) and notifies with the difference, so
+the same two arms receive a drag step. Our port keeps the shell
+arithmetic in `ChannelScene::drag_to` and the capture arm in
+`ChannelScene::arm_drag`.
+
+### DRUM: the fifth family code
+
+The reconnect helper re-states the wave-one table for the last code: the
+switch case `0x8c201015` stores port `0x998f` and host index `2`, which is
+`203.238.136.184`, the same pair EASY and FREE take between them. The
+family arm above admits it through the same five-entry range, so the
+press has no branch of its own; it is the fifth value of one arm, and the
+leg asserts the full staged pair rather than a new constant.
+
+### Negative (revised)
+
+The four ids this wave took were the only non-`DEAD` `NONE` rows in the
+Channel block, so the block now holds only the eight `DEAD` rows as
+`NONE`: `0x12000000`, `0x1220001B..1D` and `0x8C20000D..10`. A click guard
+on those would invent the rect it then asserts (they stage a zero rect),
+so they stay `NONE` with the next evidence step in the section above:
+one stopped-state hit-test read of a row code over the staged board.
+
 ## Tier-3 guard mapping
 
-All eight legs boot through `connect::connect_and_login_with_transport`
+All twelve legs boot through `connect::connect_and_login_with_transport`
 (`main.rs::run_play` path), dismiss the splash, click the staged
 emblem to enter Channel, and drive the pointer through
-`GameLoop::ingest_snapshot`. The four family legs read each button's
+`GameLoop::ingest_snapshot`. The five family legs read each button's
 centre from the `Dialog_ChannelInfo.bnd` placement staged by live boot
 and assert the family, exact host/port pair, cleared row view, painted
 pixels in the row band and no premature wire frame. The four extend
 legs click the exe-pinned row face centres and assert the exact 1004
-gateway/channel pair their rows stage. Missing `install-root` skips
-each leg cleanly (CI has no game data). Guard names are in
+gateway/channel pair their rows stage. The three sheet legs read the X,
+the bar track and the power button from the same parsed sheet (the live
+scene stages the mode rects only), assert the one-pixel close boundary,
+the drag's first/last page and the quit sheet with its transfer
+caption. Missing `install-root` skips each leg cleanly (CI has no game
+data). Guard names are in
 `crates/recomp2jam/src/live_channel_input_legs.rs`.

@@ -64,6 +64,7 @@ row-rect match, `docs/channel-fill.md`).
 | Constant | Value | Candidate | Pairing evidence | Verdict | Proposed action |
 |---|---|---|---|---|---|
 | paint.rs:115 `CHANNEL_DIALOG_X_RECT` | (541,151,48,38) | `Dialog_ChannelInfo.bnd` r1 (541,151)-(589,189) | `IDC_BUTTON_CHANNEL_INFO_CLOSE 0x8c200002`, ord 1 | DONE | None (`docs/channel-fill.md`) |
+| paint.rs:251 `CHANNEL_DIALOG_EXIT_RECT` | (750,561,38,38) | `Dialog_ChannelInfo.bnd` record (750,561)-(788,599), parsed placement match | `IDC_BUTTON_CHANNEL_INFO_EXIT 0x8c20001b` | DONE | None (`docs/parity/channel-live-input-statics.md`) |
 | paint.rs:319 `CHANNEL_ROW_H` | 8 | none | shell text pitch under pinned row bands | RUNTIME | Keep |
 | paint.rs:329 `CHANNEL_ROW_RECTS` | 4 rows (216,224)…(216,375,572,436) | `Dialog_ChannelInfo.bnd` r2–5, exact 4/4 | exe memory read 2026-11-09 + bnd match | DONE | None (`docs/channel-fill.md`) |
 | paint.rs:374 `CHANNEL_BAR_INSET` | 1 | row origin +1 (bnd method) | `docs/channel-fill.md` METHOD CORRECTION | DONE | None |

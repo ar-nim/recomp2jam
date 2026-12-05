@@ -5921,6 +5921,17 @@ impl ScreenGame {
                 self.cue_ui_effect(UiEffectId::ChannelExit);
                 self.enter(Screen::Planet);
             }
+            // The dialog's EXIT power button is the quit question, not a
+            // plain close: the exe arm plays effect slot 5, forwards the
+            // CLOSE code to the sheet, then raises the two-caption quit
+            // notice (`FUN_00474800` VA `0x474800` / file `0x74800`, REA
+            // `ev_f8e1b07890033adc4f4d4f66036e08f518b7c2f2e6861010446d257f09906bda`).
+            ChannelPress::Exit => {
+                self.cue_ui_effect(UiEffectId::PlanetExit);
+                self.quit_confirm_outcome = None;
+                self.enter(Screen::Planet);
+                self.planet_board.open_modal(PlanetModal::QuitConfirm);
+            }
             ChannelPress::Enter => {
                 self.cue_ui_effect(UiEffectId::ChannelRowJoin);
                 self.enter(Screen::Room);

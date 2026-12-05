@@ -242,6 +242,25 @@ pub(crate) fn channel_dialog_x_hit(x: i32, y: i32) -> bool {
     rect_hit(&CHANNEL_DIALOG_X_RECT, x, y)
 }
 
+/// Channel-dialog EXIT power button: `Dialog_ChannelInfo.bnd` rect
+/// `(750,561)-(788,599)`, the record whose code is
+/// `IDC_BUTTON_CHANNEL_INFO_EXIT 0x8c20001b` (dispatch
+/// `FUN_00474800` VA `0x474800` / file `0x74800`, REA
+/// `ev_f8e1b07890033adc4f4d4f66036e08f518b7c2f2e6861010446d257f09906bda`).
+/// The rect never paints: the sheet body bakes the power glyph.
+pub(crate) const CHANNEL_DIALOG_EXIT_RECT: Rect = Rect {
+    x: 750,
+    y: 561,
+    w: 38,
+    h: 38,
+};
+
+/// True while native pixel (`x`, `y`) sits inside the channel-dialog
+/// EXIT zone (see [`CHANNEL_DIALOG_EXIT_RECT`]).
+pub(crate) fn channel_dialog_exit_hit(x: i32, y: i32) -> bool {
+    rect_hit(&CHANNEL_DIALOG_EXIT_RECT, x, y)
+}
+
 /// Slot of one screen in the per-scene art table.
 #[must_use]
 pub const fn scene_index(screen: Screen) -> usize {
