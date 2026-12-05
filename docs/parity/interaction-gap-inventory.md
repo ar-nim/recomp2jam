@@ -41,7 +41,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x19201006` | `IDC_BUTTON_SPLANET_DRUM` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `planet_side_and_tutorial_clicks_land_nowhere` | PARITY · HANDLED |
 | `0x1920C00F` | `IDC_BUTTON_SPLANET_PROMOTION_PLAYSTOP` | FUN_0048e000 (0x08e000) (file) → inline | **SEAM** | T0 `promo_stop_click_swaps_the_playstop_face_both_ways` | OPEN · HANDLED |
 
-## Channel — 35 interactive ids (LIVE 3 · SEAM 12 · NONE 20)
+## Channel — 35 interactive ids (LIVE 7 · SEAM 12 · NONE 16)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -75,10 +75,10 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x8C20000F` | `IDC_BUTTON_CHANNEL_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x8C200010` | `IDC_BUTTON_CHANNEL_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x8C20001B` | `IDC_BUTTON_CHANNEL_INFO_EXIT` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
-| `0x8C201011` | `IDC_BUTTON_CHANNEL_INFO_HARD` | none · UNKNOWN | **NONE** | — | OPEN · PORTED |
-| `0x8C201012` | `IDC_BUTTON_CHANNEL_INFO_NORMAL` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
-| `0x8C201013` | `IDC_BUTTON_CHANNEL_INFO_EASY` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
-| `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x8C201011` | `IDC_BUTTON_CHANNEL_INFO_HARD` | FUN_00474630 (0x74630) (file) → FUN_0058c6c0 (0x18c6c0) (file) | **LIVE** | T3 `tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot` | VERIFIED · PORTED |
+| `0x8C201012` | `IDC_BUTTON_CHANNEL_INFO_NORMAL` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | VERIFIED · HANDLED |
+| `0x8C201013` | `IDC_BUTTON_CHANNEL_INFO_EASY` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot` | VERIFIED · HANDLED |
+| `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | VERIFIED · HANDLED |
 | `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
 
 ## Music Select — 105 interactive ids (LIVE 0 · SEAM 103 · NONE 2)
@@ -528,7 +528,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
 |---|---:|---:|---:|---:|
 | Planet | 11 | 5 | 5 | 1 |
-| Channel | 35 | 3 | 12 | 20 |
+| Channel | 35 | 7 | 12 | 16 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 18 | 15 | 20 |
 | Waiting | 49 | 9 | 12 | 28 |
@@ -537,11 +537,11 @@ The `basis` column keeps the original status and the static screening verdict. `
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 2 | 19 | 27 |
 | Item Shop | 87 | 38 | 12 | 37 |
-| **total** | **438** | **97** | **193** | **148** |
+| **total** | **438** | **101** | **193** | **144** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 84 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 88 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 | guard | first source match |
 |---|---|
@@ -626,6 +626,10 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `staged_room_chrome_buttons_reach_their_side_views` | `crates/o2jam-shell/src/screens/game/mod.rs:40817:    fn staged_room_chrome_buttons_reach_their_side_views() {` |
 | `staged_room_control_without_a_target_records_a_labelled_noop` | `crates/o2jam-shell/src/screens/game/mod.rs:41884:    fn staged_room_control_without_a_target_records_a_labelled_noop() {` |
 | `status_badge_press_toggles_the_status_plate_and_inventory_body` | `crates/o2jam-shell/src/screens/game/mod.rs:21611:    fn status_badge_press_toggles_the_status_plate_and_inventory_body() {` |
+| `tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:162:    fn tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot() {` |
+| `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:170:    fn tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot() {` |
+| `tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:146:    fn tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot() {` |
+| `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:154:    fn tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot() {` |
 | `tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:200:    fn tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot() {` |
 | `tier3_live_music_select_ok_sends_the_staged_4000_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:275:    fn tier3_live_music_select_ok_sends_the_staged_4000_from_boot() {` |
 | `tier3_live_music_select_row_pick_commits_the_song_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:137:    fn tier3_live_music_select_row_pick_commits_the_song_from_boot() {` |
