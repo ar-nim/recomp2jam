@@ -165,6 +165,7 @@ use crate::screens::messenger::{
     NATIVE_EVENT_NOTICE_TONE, RESULT_EVENT_MODE_BATTLE,
 };
 use crate::screens::sheet_controls::gift_view::GiftViewSheet;
+use crate::screens::sheet_controls::payment2::{action_for as payment2_action, Payment2Action};
 use crate::staging::{MessengerSheet, SHOP_MASTER_MASCOT_CODE};
 use crate::{menu_of, InputEdge, InputSnapshot, MenuKey};
 use o2jam_audio::{
@@ -3843,9 +3844,9 @@ impl ScreenGame {
         control: u32,
         user_index: &str,
     ) -> Option<BillingWebPage> {
-        let page = match super::sheet_controls::payment2::action_for(control)? {
-            super::sheet_controls::payment2::Payment2Action::OpenPage(page) => page,
-            super::sheet_controls::payment2::Payment2Action::CloseWeb { .. } => return None,
+        let page = match payment2_action(control)? {
+            Payment2Action::OpenPage(page) => page,
+            Payment2Action::CloseWeb { .. } => return None,
         };
         let opened = match page {
             BillingWebPage::JamCard => {
@@ -3876,6 +3877,7 @@ impl ScreenGame {
         self.native_event_page = None;
         hidden.both_hidden
     }
+
     /// Named rows currently staged for the Room user sheet.
     #[must_use]
     pub fn room_user_sheet(&self) -> &[RoomUserListEntry] {
