@@ -1168,6 +1168,17 @@ pub const SHOP_CART_ROWS: usize = 5;
 pub const SHOP_SETITEM_CARD_FIRST_CODE: u32 = 0x1401_D088;
 /// Card slots in the exe's `+0x148` table (four entries, stride 8).
 pub const SHOP_SETITEM_CARDS: usize = 4;
+/// Lowest card slot the live Shop state carries a control for. The
+/// dispatcher admits all four codes, but a press can only carry a code
+/// whose control exists, and the card writer fills the slots above the
+/// featured count `+0x16c` only. The stopped-state read of the entry
+/// face found controls for slots 2 and 3 and none for slots 0 and 1
+/// (`~/scratch/rig-stopped-state/findings.md`, 2026-12-06). Our staging
+/// pairs four card rects out of `State_ItemShop.bnd`, so this gate is
+/// what keeps the press set equal to the exe's control set. OPEN (next
+/// step): model `+0x16c` so the run widens on a face with fewer featured
+/// goods.
+pub const SHOP_SETITEM_CARD_FIRST_LIVE_SLOT: usize = 2;
 /// Ten kind-0 records is the exe's cart-add cap (`FUN_0x53bd70 < 10`,
 /// `ev_b965d39…`). Kind-2 sets use a separate count.
 pub const SHOP_KIND0_CART_LIMIT: usize = 10;
@@ -2196,14 +2207,15 @@ fn shop_cart_row_slot(code: u32) -> Option<ShopAction> {
 }
 
 /// Featured card behind one `SETITEM_EX` code (`None` outside the four
-/// staged cards). The exe subtracts the run base from the pressed code
-/// at VA `0x49b423` / file `0x9b423` (`ev_1e5e95a7…`) and uses the
-/// result as the `+0x148` slot index at VA `0x49b43b` / file `0x9b43b`
-/// (`ev_f2281c13…`); the four ids are admitted before the primary jump
-/// table, so the slot never wraps.
+/// staged cards, and `None` for a slot the live state does not carry).
+/// The exe subtracts the run base from the pressed code at VA `0x49b423`
+/// / file `0x9b423` (`ev_1e5e95a7…`) and uses the result as the `+0x148`
+/// slot index at VA `0x49b43b` / file `0x9b43b` (`ev_f2281c13…`).
 fn shop_setitem_card_slot(code: u32) -> Option<ShopAction> {
     let slot = shop_row_slot(SHOP_SETITEM_CARD_FIRST_CODE, code)?;
-    (slot < SHOP_SETITEM_CARDS).then_some(ShopAction::SetItemCard(slot))
+    (SHOP_SETITEM_CARD_FIRST_LIVE_SLOT..SHOP_SETITEM_CARDS)
+        .contains(&slot)
+        .then_some(ShopAction::SetItemCard(slot))
 }
 
 /// Row toggle behind one `ITEMBUY` code (`None` outside the eight).
