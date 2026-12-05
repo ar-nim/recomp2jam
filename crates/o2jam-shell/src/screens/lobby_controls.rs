@@ -117,7 +117,7 @@ pub const WAITING_SEAT_NAME_CAP: usize = 0x14;
 /// REA `ev_777e2cb5655febab071cf74da248ce221d2bbb9dcb33ff77c10ad309596dea05`).
 #[must_use]
 pub fn waiting_seat_index(code: u32) -> Option<usize> {
-    if code >= WAITING_SEAT_FIRST_CODE && code < WAITING_SEAT_CODE_END {
+    if (WAITING_SEAT_FIRST_CODE..WAITING_SEAT_CODE_END).contains(&code) {
         Some(
             usize::try_from(code - WAITING_SEAT_FIRST_CODE)
                 .expect("waiting seat offset fits usize"),
