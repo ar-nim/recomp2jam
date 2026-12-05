@@ -4,15 +4,14 @@
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
-Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4,
-room-2b/3b/4b, audio-cue-statics, myroom-2b, waiting-6b, npc-voice-bank,
-pool-singles-sweep, dead-basis-audit, myroom-giftview, rig-stopped-state
-(+0x70=0 read; +0xb54 negative — CStateNormalPlaying is NOT the reader's
-object, next hop: REA to the game object + stop near 4012).
-Infra: guard-evidence scans inert names, comment block ABOVE fn only;
-mutation runs MUST verify ran>=1 (a wrong module path matches zero
-tests and exits 0).
-Running: itemshop-boy-walk, itemshop-shoppingbag.
+Landed today (13): musicshop-4b, channel-3b, itemshop-4b/5b,
+playing-spec-4, room-2b/3b/4b, audio-cue-statics, myroom-2b, waiting-6b,
+npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
+rig-stopped-state (+0x70=0 read; +0xb54 negative — the state object is
+NOT the reader's object; next hop REA + stop near 4012).
+Infra: mutation runs MUST verify ran>=1 (a wrong path matches zero).
+Running: itemshop-boy-walk, itemshop-shoppingbag, itemshop-setitem-ex
+(default arm — +0x70=0 read landed), rig-b54-second (game-object hop).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 184 LIVE / 198 SEAM / 56 NONE.
