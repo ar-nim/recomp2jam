@@ -228,10 +228,13 @@ Value-source detail:
   `ev_79e0db5afb3c5787522e3317d8fb9dbe9f124bc1ae5156717b875eeefa382335`,
   `ev_45869e0c5e6601ec5f1ff0f52264894f6cad8283850998b8c46c52aeaf91449b`,
   `ev_78545610d8b7b897e754dfd11cc69b37c1692c1d44957967e61d1758fa5ff8ee`.
-- The two Payment2 control codes that name the pages are `0x1e20200a`
-  (Jamcard) and `0x1e20200b` (coupon) in `FUN_004f4ac0` (VA `0x4f4ac0`, file
-  `0xf4ac0`), which re-navigates the stored host. An unlisted code sends no
-  message. Evidence:
+- The two Payment2 control codes that name the pages are `0x1e20200a` and
+  `0x1e20200b` in `FUN_004f4ac0` (VA `0x4f4ac0`, file `0xf4ac0`), which
+  re-navigates the stored host. The authored names disagree with the arms:
+  the census names `0x1e20200a` `IDC_BUTTON_SPAYMENT2_FREEPASS` and its arm
+  opens `client/jamcard.asp`, while `0x1e20200b` is
+  `IDC_BUTTON_SPAYMENT2_COUPON` and opens the coupon page. The port follows
+  the arm. An unlisted code sends no message. Evidence:
   `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
 - The host creator `FUN_0057dac0` (VA `0x57dac0`, file `0x17dac0`) makes a
   `WebCtrl32` window from the control rectangle, this URL and a second

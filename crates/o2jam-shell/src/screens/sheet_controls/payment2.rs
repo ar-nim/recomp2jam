@@ -12,14 +12,21 @@
 //! navigates the stored host; an unlisted code sends no message at all.
 //! Evidence:
 //! `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+//!
+//! Authored names and runtime behavior disagree on the first code: the
+//! census names `0x1e20200a` `IDC_BUTTON_SPAYMENT2_FREEPASS`, and the arm
+//! still navigates to `client/jamcard.asp`. The page the arm opens is what
+//! this client ports; the label is recorded, never resolved by assumption.
 
 use crate::screens::messenger::BillingWebPage;
 
 /// `IDC_BUTTON_SPAYMENT2_EXIT`. File `0xf5150`, `FUN_004f5150`.
 pub const EXIT_CODE: u32 = 0x1e20_0004;
-/// Payment2 Jamcard entry. File `0xf4ac0`, `FUN_004f4ac0`.
+/// Payment2 code whose arm opens the Jamcard page. Authored name
+/// `IDC_BUTTON_SPAYMENT2_FREEPASS`. File `0xf4ac0`, `FUN_004f4ac0`.
 pub const JAMCARD_CODE: u32 = 0x1e20_200a;
-/// Payment2 coupon entry. File `0xf4ac0`, `FUN_004f4ac0`.
+/// Payment2 code whose arm opens the coupon page. Authored name
+/// `IDC_BUTTON_SPAYMENT2_COUPON`. File `0xf4ac0`, `FUN_004f4ac0`.
 pub const COUPON_CODE: u32 = 0x1e20_200b;
 /// Message sent to the billing host. File `0xf5150`; `0x13a1` = 5025
 /// `SyncFreePass` (`docs/shop-buy.md`).
