@@ -317,7 +317,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
 | `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
 
-## MyRoom — 46 interactive ids (LIVE 6 · SEAM 26 · NONE 14)
+## MyRoom — 46 interactive ids (LIVE 9 · SEAM 26 · NONE 11)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -328,9 +328,9 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1501C04D` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX4` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
 | `0x1501C04E` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX5` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
 | `0x1502102C` | `IDC_SCROLL_SMYROOM_MYBAG` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x15200002` | `IDC_BUTTON_SMYROOM_BACK` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED · cited-guard-absent |
-| `0x15200003` | `IDC_BUTTON_SMYROOM_GOSHOP` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c50 (0x00478c50) | **NONE** | — | PARITY · HANDLED · cited-guard-absent |
-| `0x15200004` | `IDC_BUTTON_SMYROOM_ITEMSELL` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0045b040 (0x0045b040) | **NONE** | — | OPEN · HANDLED |
+| `0x15200002` | `IDC_BUTTON_SMYROOM_BACK` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot` | VERIFIED · HANDLED |
+| `0x15200003` | `IDC_BUTTON_SMYROOM_GOSHOP` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c50 (0x00478c50) | **LIVE** | T3 `tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot` | VERIFIED · HANDLED |
+| `0x15200004` | `IDC_BUTTON_SMYROOM_ITEMSELL` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0045b040 (0x0045b040) | **LIVE** | T3 `tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot` | VERIFIED · HANDLED |
 | `0x15200005` | `IDC_BUTTON_SMYROOM_INSTRUMENT` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x15200006` | `IDC_BUTTON_SMYROOM_HAIR` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x15200007` | `IDC_BUTTON_SMYROOM_ARTICLE` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
