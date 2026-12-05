@@ -294,11 +294,11 @@ code.
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 28 · SEAM 16 · NONE 5)
+## Waiting — 49 interactive ids (LIVE 30 · SEAM 17 · NONE 2)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x16000000` literal in .text (ev_92f92e86…) |
+| `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` (this lane added the Waiting row beside `IDC_BUTTON_SWAIT_BACK`) | VERIFIED · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; the only four-byte `.text` match for `0x16000000` is VA `0x5d9e85`, the immediate `0x16` of `MOV dword ptr [ESI + 0x88],0x16` (ev_36c21057…, ev_d40f9353…) |
 | `0x16015022` | `IDC_BUTTON_SWAIT_EXTEND1` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **SEAM** | T1 `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | OPEN · HANDLED |
 | `0x16015023` | `IDC_BUTTON_SWAIT_EXTEND2` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | VERIFIED · HANDLED |
 | `0x16015024` | `IDC_BUTTON_SWAIT_EXTEND3` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot` | VERIFIED · HANDLED |
@@ -312,10 +312,10 @@ code.
 | `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | VERIFIED · HANDLED |
 | `0x1620000C` | `IDC_BUTTON_SWAIT_MAPLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
 | `0x1620000D` | `IDC_BUTTON_SWAIT_MAPRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
-| `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · the scrollbar control's own press pump `FUN_0050e8d0` (VA `0x50e8d0`) handles both arrow sub-rects one line at a time (`+0x78` down a unit, `+0x88` up a unit) and notifies the parent with kind `0xe`/word `0x14` for the negative step and kind `0xd`/word `0x13` for the positive one; the Waiting arms `FUN_004b9a10`/`FUN_004b9a60` then add the delta to the row store `FUN_0050fcc0` | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · the press is the control's, not a dispatch case (wave eight reclassified it from `DEAD`); zero `0x16200038` literal in `.text` (ev_5dbee59b…); our port keys the step on the staged code and holds a row index, and which sub-rect slot owns this code stays OPEN (`docs/parity/waiting-interaction-statics.md` § eighth wave) |
+| `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · the same pump and the same two parent arms; the two arrow sub-rects and their notify kinds/words are the ones named on the SCROLLUP row | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · same basis and the same slot-mapping caveat as SCROLLUP; zero `0x16200039` literal in `.text` (ev_a76d018e…) |
+| `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · the same pump: a point in the track pair `+0xa8` sets the capture word `+0xc4`, and the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) absolute-sets the thumb from the cursor | **NONE** | — | OPEN · HANDLED · the track press is handled by the control, not by a dispatch case (wave eight reclassified it from `DEAD`); it stays `NONE` because the parent delta is in thumb pixels while our port keeps a row index, and the row height of the waiting list is not pinned yet (`docs/parity/waiting-interaction-statics.md` § eighth wave); zero `0x1620003A` literal in `.text` (ev_36137849…) |
+| `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · same pump: the capture word `+0xc4` plus the motion tick `FUN_0050e7c0` absolute-set the thumb through `FUN_0050ed00` | **NONE** | — | OPEN · HANDLED · same reason as SCROLLBAR; next evidence step is the one the Room lane named — the row height the list divides `+0x6a48` by, so one thumb pixel maps to a row; zero `0x1620003B` literal in `.text` (ev_f01e8c5b…) |
 | `0x16200047` | `IDC_BUTTON_SWAIT_CHANGE_TITLE` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200048` | `IDC_BUTTON_SWAIT_EMOTION` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
@@ -724,6 +724,26 @@ code.
   `docs/parity/coverage/playing.md`, `docs/parity/coverage/planet.md`,
   `docs/parity/coverage/result.md` and `docs/parity/coverage/dialogs.md`.
 
+- Waiting, `waiting-none-recheck` lane: the last five `NONE` rows settled into
+  three classes. `0x16200038` (`SWAIT_SCROLLUP`) and `0x16200039`
+  (`SWAIT_SCROLLDOWN`) moved to `LIVE` under a new tier-3 leg,
+  `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot`
+  (`crates/recomp2jam/src/live_waiting_input_legs.rs`), which boots, joins
+  Waiting, waits for twelve wire chat rows, presses each staged arrow rect and
+  reads the viewport index and the staged list ink. `0x16000000`
+  (`IDC_STATE_WAIT`) moved to `SEAM` under the tier-0 guard
+  `state_container_self_rows_take_no_rect_beside_their_sibling_buttons`, which
+  now also stages the Waiting block beside `IDC_BUTTON_SWAIT_BACK`.
+  `0x1620003A` (`SWAIT_SCROLLBAR`) and `0x1620003B` (`SWAIT_SCROLLRANGE`) stay
+  `NONE` but their basis moved from `DEAD` to `HANDLED`: the scrollbar class
+  consumes the track and thumb presses (`FUN_0050e8d0` VA `0x50e8d0`, file
+  `0x10e8d0`; motion tick `FUN_0050e7c0` VA `0x50e7c0`, file `0x10e7c0`), so
+  what blocks them is the pixel-to-row mapping, not reachability. Every read,
+  both mutation proofs and the one contradiction kept open (which sub-rect slot
+  owns each staged arrow code) are in
+  `docs/parity/waiting-interaction-statics.md` § eighth wave, with the rows
+  mirrored in `docs/parity/coverage/waiting.md`.
+
 - Pool singles follow-up, `dead-basis-audit` lane: **no class change** (the
   scene tables below sum to the same 438 · 177 · 198 · 63). The lane
   re-audited the basis the 11 container self rows of
@@ -786,17 +806,23 @@ code.
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 27 | 14 | 12 |
-| Waiting | 49 | 28 | 16 | 5 |
+| Waiting | 49 | 30 | 17 | 2 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 26 | 4 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 58 | 11 | 18 |
-| **total** | **438** | **187** | **198** | **53** |
+| **total** | **438** | **189** | **199** | **50** |
+
+The total sums the class cells of all 438 scene rows, not the section
+headers. One header disagrees with its own rows: the Item Shop section
+header reads `LIVE 57 · SEAM 11 · NONE 19` while its 87 rows and the
+counts row read `58 · 11 · 18`. The eighth Waiting wave recorded this
+rather than resolving it; the Item Shop lanes own that count.
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 171 distinct cited names resolve to a `fn` definition (the three disqualified names in § Conflicts kept open have none, and two of the backticked tokens are evidence ids). First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 171 distinct cited names resolved to a `fn` definition when that count was taken, and the eighth Waiting wave added `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` to the list (the three disqualified names in § Conflicts kept open have none, and two of the backticked tokens are evidence ids). First definition match for each:
 
 The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`. The sixth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` and `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`. The eighth Item Shop wave added three, all `rg -n -w` verified: `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot` (`crates/recomp2jam/src/live_itemshop_input_legs.rs:1271`), `row_pick_stages_the_cart_record_the_catalog_class_allows` (`crates/o2jam-shell/src/screens/game/shop.rs:1464`) and `installed_purchase_kinds_pair_with_exactly_one_price_word` (`crates/o2jam-file/src/tables/shop.rs:439`).
 
@@ -883,7 +909,7 @@ The table below is the first census pass; later waves quote guards it does not l
 | `staged_retry_click_returns_to_waiting` | `crates/o2jam-shell/src/screens/game/mod.rs:37935:    fn staged_retry_click_returns_to_waiting() {` |
 | `staged_room_chrome_buttons_reach_their_side_views` | `crates/o2jam-shell/src/screens/game/mod.rs:40817:    fn staged_room_chrome_buttons_reach_their_side_views() {` |
 | `staged_room_control_without_a_target_records_a_labelled_noop` | `crates/o2jam-shell/src/screens/game/mod.rs:41884:    fn staged_room_control_without_a_target_records_a_labelled_noop() {` |
-| `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `crates/o2jam-shell/src/staging/tests.rs:2886:fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {` |
+| `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `crates/o2jam-shell/src/staging/tests.rs:2893:fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {` |
 | `status_badge_press_toggles_the_status_plate_and_inventory_body` | `crates/o2jam-shell/src/screens/game/mod.rs:21611:    fn status_badge_press_toggles_the_status_plate_and_inventory_body() {` |
 | `tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:403:    fn tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot() {` |
 | `tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:241:    fn tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot() {` |
@@ -920,6 +946,7 @@ The table below is the first census pass; later waves quote guards it does not l
 | `tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot` | `crates/recomp2jam/src/live_room_input_legs.rs:697:    fn tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot() {` |
 | `tier3_live_room_create_sheet_commit_posts_one_2004_from_boot` | `crates/recomp2jam/src/live_room_input_legs.rs:592:    fn tier3_live_room_create_sheet_commit_posts_one_2004_from_boot() {` |
 | `tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot` | `crates/recomp2jam/src/live_room_input_legs.rs:771:    fn tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot() {` |
+| `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:1022:    fn tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot() {` |
 | `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:414:    fn tier3_live_waiting_extend2_whispers_the_second_seat_from_boot() {` |
 | `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:531:    fn tier3_live_waiting_extend3_whispers_the_third_seat_from_boot() {` |
 | `tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:554:    fn tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot() {` |
