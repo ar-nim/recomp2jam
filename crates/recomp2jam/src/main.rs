@@ -47,6 +47,7 @@ mod live_session_replay_legs;
 mod live_session_tail_legs;
 mod live_shop_control_legs;
 mod live_stats;
+mod live_waiting_input_legs;
 mod live_waiting_seat_legs;
 mod live_waiting_wire_legs;
 mod live_web_native_legs;
