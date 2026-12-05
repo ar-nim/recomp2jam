@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-06 ~23:35 UTC)
+## RESUMED (2026-12-07 ~00:55 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
@@ -24,7 +24,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 after row 24), #297/#298 (evidence steps). 50 issues open.
 
 ## Next tick
-- Verify+land: waiting-none-recheck, jamcard-750-row20, myroom-none-sweep.
-- Free slot: 1 — SHOPPINGBAG modal sheet mount (the x3's last blocker).
+- Verify+land: jamcard-750-row20, myroom-none-sweep, shoppingbag-mount,
+  waiting-scrollbar-map (all CPU-active at tick 79).
 - slot1's .claimed marker is stale (integrator's) — reap on next setup.
 - Recompute totals after final rebase (python replace, never sed).
