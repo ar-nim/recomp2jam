@@ -72,12 +72,13 @@ use super::super::playing::{
 use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
-    channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_top,
-    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
-    ChannelMode, ChannelReconnect, ChatScroll, IdentityEdit, IdentityVerdict,
-    CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE,
-    ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE,
-    WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_VISIBLE_ROWS,
+    channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_offset, chat_scroll_top,
+    identity_ok_verdict, parse_scroll_spec, waiting_seat_index, waiting_seat_recipient,
+    waiting_skill_press_notices, ChannelMode, ChannelReconnect, ChatScroll, ChatScrollTrack,
+    IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
+    ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE,
+    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
+    WAITING_CHAT_THUMB_CODE, WAITING_CHAT_TRACK_CODE, WAITING_CHAT_VISIBLE_ROWS,
     WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
 use super::messenger_controls::whisper::WhisperRecipient;
@@ -5585,10 +5586,99 @@ impl ScreenGame {
         }
     }
 
+    /// The Waiting chat scrollbar's unit chain, built from the staged
+    /// `ControlList` parameter and the two staged lengths. `None` when
+    /// the scene carries no scroll control (nothing to press).
+    fn waiting_chat_scroll_track(&self, rows: usize) -> Option<ChatScrollTrack> {
+        let placements = &self.scene_art(Screen::Waiting)?.placements;
+        let spec = parse_scroll_spec(
+            placements
+                .iter()
+                .find(|placed| placed.code == WAITING_CHAT_PARENT_CODE)?
+                .sprite
+                .as_deref()?,
+        )?;
+        let track = placements
+            .iter()
+            .find(|placed| placed.code == WAITING_CHAT_TRACK_CODE)?
+            .rect;
+        let thumb = placements
+            .iter()
+            .find(|placed| placed.code == WAITING_CHAT_THUMB_CODE)?
+            .rect;
+        let (track_len, thumb_len) = if spec.vertical {
+            (track.h, thumb.h)
+        } else {
+            (track.w, thumb.w)
+        };
+        let travel = i32::try_from(track_len).unwrap_or(i32::MAX)
+            - i32::try_from(thumb_len).unwrap_or(i32::MAX);
+        Some(ChatScrollTrack::new(spec.page, travel, rows))
+    }
+
+    /// One arrow press of the Waiting chat scrollbar: the class steps its
+    /// child by one line scaled through the `+0xc8` double, so the press
+    /// adds `trunc(pixels per row)` rows.
+    fn waiting_chat_scroll_step(&self, rows: usize, direction: ChatScroll) -> Option<usize> {
+        let step = self.waiting_chat_scroll_track(rows)?.line_step();
+        Some(chat_scroll_top(
+            self.waiting_chat_top,
+            direction,
+            step,
+            rows,
+            WAITING_CHAT_VISIBLE_ROWS,
+        ))
+    }
+
+    /// One press on the Waiting chat scrollbar's track or thumb face.
+    ///
+    /// The press pump (`FUN_0050e8d0`, VA `0x50e8d0`, file `0x10e8d0`,
+    /// ev `ev_bedf98f7…`) sets the capture word for a hit inside the
+    /// track pair (`+0xa8`) or the thumb rect (`+0x98`); the motion tick
+    /// (`FUN_0050e7c0`, VA `0x50e7c0`, file `0x10e7c0`,
+    /// ev `ev_94f0a859…`) then absolute-sets the thumb to the cursor's
+    /// distance below the track top and the parent adds that pixel
+    /// delta as rows. The thumb jumps to the cursor: there is no grab
+    /// offset, and pressing the thumb face takes the track branch too.
+    fn press_waiting_chat_track(&mut self, y: i32) -> bool {
+        let Some(placements) = self
+            .scene_art(Screen::Waiting)
+            .map(|art| art.placements.clone())
+        else {
+            return false;
+        };
+        let Some(track_rect) = placements
+            .iter()
+            .find(|placed| placed.code == WAITING_CHAT_TRACK_CODE)
+            .map(|placed| placed.rect)
+        else {
+            return false;
+        };
+        let rows = self.chat.waiting_history().len();
+        let Some(track) = self.waiting_chat_scroll_track(rows) else {
+            return false;
+        };
+        let delta = track.track_press_rows(y - track_rect.y, self.waiting_chat_top);
+        let next = chat_scroll_offset(
+            i64::try_from(self.waiting_chat_top).unwrap_or(0) + delta,
+            rows,
+            WAITING_CHAT_VISIBLE_ROWS,
+        );
+        self.waiting_chat_top = next;
+        true
+    }
+
     /// Apply one staged chat scrollbar arrow press. The exe's two
     /// parent notify arms (`0x13021016`/`0x1602102a`) look up their own
     /// list before adding the delta to the row store; a missing list
     /// consumes nothing.
+    ///
+    /// The Waiting arm steps `trunc(pixels per row)` rows, not one: the
+    /// class scales one line through the `+0xc8` double and the parent
+    /// adds the resulting thumb pixels as rows. The Room arm still
+    /// steps one row because its own list writer (the analogue of
+    /// `FUN_00510730` for `0x13800014`) is unread — OPEN in
+    /// `docs/parity/waiting-interaction-statics.md`.
     fn press_chat_scroll(&mut self, screen: Screen, direction: ChatScroll) -> bool {
         let (parent, list, visible) = match screen {
             Screen::Room => (
@@ -5621,7 +5711,15 @@ impl ScreenGame {
             Screen::Room => self.room_chat_top,
             _ => self.waiting_chat_top,
         };
-        let next = chat_scroll_top(top, direction, rows, visible);
+        let next = match screen {
+            Screen::Waiting => {
+                let Some(next) = self.waiting_chat_scroll_step(rows, direction) else {
+                    return false;
+                };
+                next
+            }
+            _ => chat_scroll_top(top, direction, 1, rows, visible),
+        };
         match screen {
             Screen::Room => self.room_chat_top = next,
             _ => self.waiting_chat_top = next,
@@ -7212,6 +7310,17 @@ impl ScreenGame {
         };
 
         let placements = &placements;
+
+        // Chat scrollbar track and thumb: the press pump tests the track
+        // pair (`+0xa8`) first, then the thumb rect (`+0x98`), and both
+        // set the capture word so the motion tick absolute-sets the thumb
+        // (`FUN_0050e8d0`, files `0x10e8d0`/`0x10e7c0`).
+        for code in [WAITING_CHAT_TRACK_CODE, WAITING_CHAT_THUMB_CODE] {
+            if staged_code_hit(placements, code, x, y) {
+                self.press_waiting_chat_track(y);
+                return;
+            }
+        }
 
         // Chat scrollbar arrows: the exe's parent notification arms
         // (`0x1602102a` with 0x13/0x14) look up `LIST_SWAIT_CHAT`

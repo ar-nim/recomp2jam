@@ -18,7 +18,7 @@ mod live_waiting_input_tests {
         RoomSlot, RoomSlotState, WireMessage,
     };
     use o2jam_shell::screens::lobby_controls::{
-        WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
+        WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_TRACK_CODE,
     };
     use o2jam_shell::screens::paint::WaitingSkillItem;
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
@@ -62,6 +62,18 @@ mod live_waiting_input_tests {
     fn staged_pixels(session: &mut OnlineSession, id: &str) -> Vec<u32> {
         let rect = staged_rect(session, id);
         staged_rect_pixels(session, rect)
+    }
+
+    /// One staged Waiting control's rect, by control code: the chat
+    /// scrollbar's children carry no `ControlList` id of their own here.
+    fn staged_code_rect(session: &mut OnlineSession, code: u32) -> o2jam_render::Rect {
+        session
+            .game_mut()
+            .scene_placements(Screen::Waiting)
+            .iter()
+            .find(|placed| placed.code == code)
+            .unwrap_or_else(|| panic!("Waiting does not stage {code:#x}"))
+            .rect
     }
 
     /// Click a staged rect through the live input seam.
@@ -1004,9 +1016,21 @@ mod live_waiting_input_tests {
     /// for a negative one (`ev_e3843f57…`). The Waiting arms `FUN_004b9a10`
     /// (word `0x13`) and `FUN_004b9a60` (word `0x14`) require the parent
     /// code `0x1602102a` and the list lookup `0x1680002b`, then add the
-    /// delta to the row store `FUN_0050fcc0` (`ev_ef0333c3…`). Our port
-    /// keys the step on the staged strip code and holds a row index; the
-    /// parent notify path is the pinned half.
+    /// delta to the row store `FUN_0050fcc0` (`ev_ef0333c3…`).
+    ///
+    /// The step is not one row. `FUN_0050e4e0` copies the composite's
+    /// children in ordinal order into `+0x78 + index * 0x10`, so `+0x78`
+    /// is the staged top arrow (18x18 at the scrollbar's `(0,0)`) and
+    /// `+0x88` the staged bottom arrow; the one that steps `-1` therefore
+    /// notifies the **negative** word `0x14`. The class scales one line by
+    /// the `+0xc8` double, `(track - thumb) / (range - page)`, and
+    /// `FUN_0050ec20` adds only its whole pixel part; the parent then adds
+    /// those thumb pixels straight onto its row offset. For this scene
+    /// the page is `5` (the authored `"O2_SBS_VERT 5 35"`), the range is
+    /// the live row count (`FUN_004ba6c0` seeds zero, `FUN_00510730` adds
+    /// one per row), the track is `69` px and the thumb `18` px: twelve
+    /// rows give `51 / 7 = 7.28` px per row, so one press moves **7** rows
+    /// and lands on the last page.
     ///
     /// Live caller chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
@@ -1048,8 +1072,8 @@ mod live_waiting_input_tests {
         session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            1,
-            "the staged DOWN arrow steps one row"
+            7,
+            "the staged DOWN arrow steps trunc(51 / (12 - 5)) rows to the last page"
         );
         let after_down = paint_frame(&mut session);
         assert_ne!(
@@ -1071,6 +1095,117 @@ mod live_waiting_input_tests {
             staged_ink(&mut session, &after_up, CHAT_LIST),
             list_before,
             "UP restores the newest rows"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the scrollbar is local: no opcode is queued"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `IDC_BUTTON_SWAIT_SCROLLBAR` (`0x1620003A`, the thumb face) and
+    /// `IDC_BUTTON_SWAIT_SCROLLRANGE` (`0x1620003B`, the track face).
+    ///
+    /// The press pump (`FUN_0050e8d0`, VA `0x50e8d0`, file `0x10e8d0`,
+    /// `ev_bedf98f7…`) tests the track pair `+0xa8` first and the thumb
+    /// rect `+0x98` second; both set the capture word `+0xc4` and press
+    /// the child face under the cursor, and neither steps. The motion
+    /// tick (`FUN_0050e7c0`, VA `0x50e7c0`, file `0x10e7c0`) then reads
+    /// the cursor, returns while it is outside the track's `+0xac`..`+0xb4`
+    /// span, and passes `cursorY - +0xac` to the absolute setter
+    /// (`FUN_0050ed00`, VA `0x50ed00`, file `0x10ed00`). The setter clamps
+    /// the thumb to `[0, +0xbc - +0xc0]` and `FUN_0050ee50` reports the
+    /// difference in thumb pixels; the parent arm adds it as rows. So a
+    /// track press jumps the view by as many rows as the cursor is pixels
+    /// below the track top, and the thumb snaps to the cursor: there is no
+    /// grab offset, and the thumb face behaves like the track.
+    ///
+    /// Twelve rows, page `5`, track `69` px, thumb `18` px: a press one
+    /// pixel above the track bottom asks for thumb `68`, clamps to the
+    /// limit `12 - 5 = 7`, and lands on the last page; a press on the track
+    /// top returns to row zero.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` -> scripted
+    /// `WaitingUserMessage` rows -> `OnlineSession::poll_waiting_chat` ->
+    /// `ScreenGame::push_waiting_user_message` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` ->
+    /// `ScreenGame::press_waiting_chat_track` ->
+    /// `paint_waiting_chat_from_top`. Archives absent -> skip cleanly
+    /// (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot: missing install-root interface archive");
+            return;
+        }
+        let rows: Vec<WaitingUserMessage> = (0..CHAT_ROWS)
+            .map(|index| WaitingUserMessage {
+                sender: format!("peer{index}"),
+                content: format!("line {index}").into_bytes(),
+                member_id: 1,
+            })
+            .collect();
+        let gateway = spawn_waiting_chat_gateway(joined_room(0, true), rows);
+        let mut session = boot_waiting(&gateway);
+        session.game_mut().enable_fixed_clock(0);
+        paint_until_waiting_chat_rows(&mut session, CHAT_ROWS);
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            0,
+            "the Waiting chat list starts at row zero"
+        );
+        let list_before = {
+            let frame = paint_frame(&mut session);
+            staged_ink(&mut session, &frame, CHAT_LIST)
+        };
+        let track = staged_code_rect(&mut session, WAITING_CHAT_TRACK_CODE);
+        assert_eq!(
+            track.h, 69,
+            "the staged track is the 69 px SCROLLRANGE face"
+        );
+
+        // One pixel above the track bottom: the thumb asks for pixel 68,
+        // clamps to the limit 7, and the parent adds seven rows.
+        let x = track.x + i32::try_from(track.w).unwrap() / 2;
+        let bottom = track.y + i32::try_from(track.h).unwrap() - 1;
+        session.ingest_snapshot(&InputSnapshot::click_at(x, bottom));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            7,
+            "a press at the track bottom reaches the last page"
+        );
+        let after_bottom = paint_frame(&mut session);
+        assert_ne!(
+            staged_ink(&mut session, &after_bottom, CHAT_LIST),
+            list_before,
+            "the jumped viewport re-inks the staged chat list"
+        );
+
+        // The track top: thumb pixel 0, the difference is -7, row zero.
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            0,
+            "a press at the track top returns to row zero"
+        );
+        let after_top = paint_frame(&mut session);
+        assert_eq!(
+            staged_ink(&mut session, &after_top, CHAT_LIST),
+            list_before,
+            "row zero restores the newest rows"
+        );
+
+        // Two pixels down the track is two rows, not a page: the pixel is
+        // the row, which is why the class needs no row height here.
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 2));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            2,
+            "two pixels down the track step two rows"
         );
         assert!(
             observed(&gateway.reports).is_empty(),
