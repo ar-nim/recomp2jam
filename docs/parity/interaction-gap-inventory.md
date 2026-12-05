@@ -554,7 +554,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 88 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 91 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 | guard | first source match |
 |---|---|
@@ -652,6 +652,9 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:288:    fn tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot() {` |
 | `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:355:    fn tier3_live_musicshop_download_confirm_and_cancel_from_boot() {` |
 | `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:217:    fn tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot() {` |
+| `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:172:    fn tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot() {` |
+| `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:75:    fn tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot() {` |
+| `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:117:    fn tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot() {` |
 | `typing_on_the_room_scene_fills_the_room_chat_draft` | `crates/o2jam-shell/src/screens/game/mod.rs:42112:    fn typing_on_the_room_scene_fills_the_room_chat_draft() {` |
 | `waiting_create_room_commit_stages_room_over_scripted_gateway` | `crates/recomp2jam/src/session.rs:16099:    fn waiting_create_room_commit_stages_room_over_scripted_gateway() {` |
 | `waiting_top_buttons_sit_on_their_own_block_rects` | `crates/o2jam-shell/tests/real_art.rs:702:fn waiting_top_buttons_sit_on_their_own_block_rects() {` |
