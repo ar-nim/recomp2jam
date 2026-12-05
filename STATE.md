@@ -9,19 +9,20 @@ playing-spec-4, room-2b/3b/4b, audio-cue-statics, myroom-2b, waiting-6b,
 npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
 rig-stopped-state, rig-b54-second (+0xb54 = 0 read; OPEN-6 closed).
 #301 CLOSED (all 10 stories). Infra: mutation runs MUST verify ran>=1.
-Landed: itemshop-setitem-ex (EX3/EX4 LIVE — mode-0 arm is a full no-op,
-whole-face silence guard), rig-b54-second (+0xb54=0; #301 CLOSED).
-Running: itemshop-boy-walk, itemshop-shoppingbag, web-contract-750,
-waiting-none-recheck.
+Landed: itemshop-setitem-ex, rig-b54-second (+0xb54=0; #301 CLOSED),
+itemshop-boy-walk (BOY LIVE; press walk + byte +0x60; wave-3 mapping was
+inverted). Running: itemshop-shoppingbag (NO install-root in worktree —
+prove data-gated guards RAN before landing), web-contract-750,
+waiting-none-recheck. NEVER chain push after land-lane — check LANDED.
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 186 LIVE / 198 SEAM / 54 NONE.
+Interaction pool (#916): 438 ids = 187 LIVE / 198 SEAM / 53 NONE.
 Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (4), #297/#298 (evidence steps). 50 issues open.
 #301 CLOSED this wave (all 10 stories; +0xb54 = 0 read, writer refuted).
 
 ## Next tick
-- Verify+land: all four running lanes. After: #750 row 20 (Jamcard
-  statics, pin 0x4f4bd0), MyRoom remaining NONE (4 non-GiftView).
+- Verify+land: shoppingbag (data proof first), web-contract-750,
+  waiting-none-recheck. Then: #750 row 20 (Jamcard statics).
 - Recompute totals after final rebase (python replace, never sed).
