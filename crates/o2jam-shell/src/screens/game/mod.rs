@@ -325,7 +325,7 @@ const MEMBER_MUSIC_ID_MASK: u16 = 0x0FFF;
 const MAX_MAIN_ROOM_CHAT_ROWS: usize = 50;
 
 use RoomControlAction::{
-    Back, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin, RoomFilter, Side,
+    Back, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin, RoomFilter, RoomPage, Side,
     TutorialEntry,
 };
 
@@ -358,6 +358,10 @@ enum RoomControlAction {
     /// Select one of the staged mode-filter tabs; the row list changes
     /// locally while the exe's 2002 parameter stays unpinned (#416).
     RoomFilter(RoomListFilter),
+    /// Room row pager: the exe steps its `+0x70` start by six and
+    /// repaints the six staged row panels (files `0x901e6`/`0x90244`).
+    /// The bool selects the RIGHT arm.
+    RoomPage(bool),
     /// Chat scrollbar arrow: the exe's parent notify arms at files
     /// `0x90690`/`0x906f0` step the staged `LIST_SROOM_CHAT` row store.
     ChatScroll(ChatScroll),
@@ -543,8 +547,8 @@ const ROOM_CONTROLS: &[RoomControl] = &[
     // The block spells this code `0x1320C04B` (the `0xC0` nibble rides in
     // the low word), unlike its neighbours.
     unwired(0x1320_C04B, "IDC_BUTTON_SROOM_WATINGVIEW", HANDLER_STEP),
-    unwired(0x1320_000C, "IDC_BUTTON_SROOM_LEFT", HANDLER_STEP),
-    unwired(0x1320_000D, "IDC_BUTTON_SROOM_RIGHT", HANDLER_STEP),
+    routed(0x1320_000C, "IDC_BUTTON_SROOM_LEFT", RoomPage(false)),
+    routed(0x1320_000D, "IDC_BUTTON_SROOM_RIGHT", RoomPage(true)),
     routed(
         0x1320_1003,
         "IDC_BUTTON_SROOM_SHOW_ALLMODE",
@@ -1110,6 +1114,9 @@ pub struct ScreenGame {
     all_rooms: Vec<RoomListEntry>,
     /// Family selected by the staged mode tabs.
     room_filter: RoomListFilter,
+    /// First filtered row shown by the six-panel pager (`+0x70` in
+    /// `FUN_0048fd20`, files `0x901e6`/`0x90244`).
+    room_page_start: usize,
     rooms: Vec<RoomListEntry>,
     room_highlight: usize,
     /// Top-strip notice caption staged for a scripted room instant.
@@ -1946,6 +1953,7 @@ impl ScreenGame {
             last_room_control_noop: None,
             all_rooms: Vec::new(),
             room_filter: RoomListFilter::All,
+            room_page_start: 0,
             rooms: Vec::new(),
             room_highlight: 0,
             room_detail_target: None,
@@ -3275,23 +3283,70 @@ impl ScreenGame {
     /// the 7.55 display rule itself stays OPEN.
     pub fn set_rooms(&mut self, rooms: Vec<RoomListEntry>) -> &mut Self {
         self.all_rooms = rooms.into_iter().filter(Self::is_listed_room).collect();
+        self.room_page_start = 0;
         self.room_highlight = 0;
         self.refresh_visible_rooms();
         self
     }
 
-    /// Rebuild the rows the lobby paints and clicks from the wire list
-    /// and the active tab, keeping the highlight on a live row.
+    /// Number of room panels the exe fills per page: its repaint helper
+    /// walks `row = 0..6` (VA `0x492300`, file `0x92300`, ev
+    /// `9d0a831dea6433a27cc297187dd285ae0b59c026dd576f493d32b0e9ccb43ca3`).
+    const ROOM_ROWS_PER_PAGE: usize = 6;
+
+    /// First row of the page the Room painter currently shows.
+    #[must_use]
+    pub const fn room_page_start(&self) -> usize {
+        self.room_page_start
+    }
+
+    /// Rebuild the rows the lobby paints and clicks from the wire list,
+    /// the active tab and the pager start, keeping the highlight on a
+    /// live row. The exe fills the six panels from its `+0x70` start
+    /// through the end of the list, so the last page may be short.
     fn refresh_visible_rooms(&mut self) {
         let filter = self.room_filter;
-        self.rooms = self
+        let filtered: Vec<RoomListEntry> = self
             .all_rooms
             .iter()
             .filter(|room| filter.keeps(room))
             .cloned()
             .collect();
+        let last_start = filtered.len().saturating_sub(1);
+        self.room_page_start = self.room_page_start.min(last_start);
+        self.rooms = filtered
+            .into_iter()
+            .skip(self.room_page_start)
+            .take(Self::ROOM_ROWS_PER_PAGE)
+            .collect();
         self.room_highlight = self.room_highlight.min(self.rooms.len().saturating_sub(1));
         self.bind_room_detail();
+    }
+
+    /// Turn the six-panel room page one step, clamped at the exe's
+    /// bounds: zero at the front and list-size minus one at the back
+    /// (`FUN_0048fd20` files `0x901e6`/`0x90244`). A turn clears the
+    /// bound detail readout, matching the repaint helper's reset of all
+    /// six row panels; it sends no wire frame.
+    fn turn_room_page(&mut self, forward: bool) {
+        let count = self
+            .all_rooms
+            .iter()
+            .filter(|room| self.room_filter.keeps(room))
+            .count();
+        let last_start = count.saturating_sub(1);
+        self.room_page_start = if forward {
+            self.room_page_start
+                .saturating_add(Self::ROOM_ROWS_PER_PAGE)
+                .min(last_start)
+        } else {
+            self.room_page_start
+                .saturating_sub(Self::ROOM_ROWS_PER_PAGE)
+        };
+        self.room_highlight = 0;
+        self.room_detail_target = None;
+        self.room_detail_readout = None;
+        self.refresh_visible_rooms();
     }
 
     /// Bound row and its enable word, pinned by `0x5251b0` (file
@@ -6073,8 +6128,10 @@ impl ScreenGame {
             RoomControlAction::ChatScroll(direction) => {
                 self.press_chat_scroll(Screen::Room, direction);
             }
+            RoomControlAction::RoomPage(forward) => self.turn_room_page(forward),
             RoomControlAction::RoomFilter(filter) => {
                 self.room_filter = filter;
+                self.room_page_start = 0;
                 self.refresh_visible_rooms();
                 // The staged tab changed the local family; the wire half
                 // stays a labeled no-op until a 2002 body pins it.
@@ -41196,6 +41253,39 @@ mod game_tests {
     /// 2002 parameter the exe may send on a tab press stays OPEN — no
     /// pack pins one — so this guard covers the staged-rect click and
     /// the rows the lobby paints, not a wire send.
+    #[test]
+    fn room_pager_steps_six_rows_and_clamps_at_the_last_start() {
+        use o2jam_net::rooms::RoomListEntry;
+
+        let base = two_rooms()[0].clone();
+        let rooms: Vec<RoomListEntry> = (0..13)
+            .map(|index| RoomListEntry {
+                number: index + 3,
+                title: format!("Room {index}"),
+                ..base.clone()
+            })
+            .collect();
+        let mut game = ScreenGame::new();
+        game.set_rooms(rooms);
+        assert_eq!(
+            game.listed_rooms().len(),
+            6,
+            "the first page fills six panels"
+        );
+        game.turn_room_page(true);
+        assert_eq!(game.room_page_start(), 6, "RIGHT steps six rows");
+        game.turn_room_page(true);
+        assert_eq!(
+            game.room_page_start(),
+            12,
+            "the last start is count minus one"
+        );
+        game.turn_room_page(true);
+        assert_eq!(game.room_page_start(), 12, "RIGHT clamps at the end");
+        game.turn_room_page(false);
+        assert_eq!(game.room_page_start(), 6, "LEFT steps six rows back");
+    }
+
     #[test]
     fn room_filter_tabs_keep_only_their_family_of_rows() {
         use o2jam_net::GameMode;

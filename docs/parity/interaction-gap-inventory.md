@@ -191,7 +191,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 | `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Room — 53 interactive ids (LIVE 14 · SEAM 15 · NONE 24)
+## Room — 53 interactive ids (LIVE 18 · SEAM 15 · NONE 20)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -202,16 +202,16 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1301201E` | `IDC_BUTTON_SROOM_EXBUTTON5` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
 | `0x1301201F` | `IDC_BUTTON_SROOM_EXBUTTON4` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
 | `0x13012020` | `IDC_BUTTON_SROOM_EXBUTTON6` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
-| `0x13021016` | `IDC_SCROLL_SROOM_CHAT` | FUN_00490690 (0x090690) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x13021016` | `IDC_SCROLL_SROOM_CHAT` | FUN_00490690 (0x090690) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot`, T0 `room_chat_arrow_press_steps_the_staged_list_viewport` | VERIFIED · HANDLED |
 | `0x13200002` | `IDC_BUTTON_SROOM_BACK` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_room_back_returns_to_channel` | OPEN · HANDLED |
 | `0x13200006` | `IDC_BUTTON_SROOM_QUICKJOIN` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_004944c0 (0x004944c0) | **LIVE** | T3 `live_room_quickjoin_click_posts_3002_from_boot`, T0 `room_quickjoin_queues_one_3002_for_an_eligible_row_and_nothing_for_none` | VERIFIED · HANDLED |
-| `0x13200007` | `IDC_BUTTON_SROOM_CREATE` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **NONE** | T3 `live_staged_create_sheet_commits_a_title`, T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | OPEN · HANDLED |
+| `0x13200007` | `IDC_BUTTON_SROOM_CREATE` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_room_create_click_mounts_the_create_sheet_from_boot`, T3 `live_staged_create_sheet_commits_a_title`, T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | VERIFIED · HANDLED |
 | `0x13200008` | `IDC_BUTTON_SROOM_ITEMSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_itemshop_click_mounts_the_shop_side_from_boot`, T0 `staged_room_chrome_buttons_reach_their_side_views` | VERIFIED · HANDLED |
 | `0x13200009` | `IDC_BUTTON_SROOM_MYROOM` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_myroom_click_mounts_the_myroom_side_from_boot`, T0 `staged_room_chrome_buttons_reach_their_side_views` | VERIFIED · HANDLED |
 | `0x1320000A` | `IDC_BUTTON_SROOM_COUPON` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
 | `0x1320000B` | `IDC_BUTTON_SROOM_OPTION` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00431e80 (0x00431e80) | **LIVE** | T3 `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane`, T3 `live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane` | VERIFIED · HANDLED |
-| `0x1320000C` | `IDC_BUTTON_SROOM_LEFT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
-| `0x1320000D` | `IDC_BUTTON_SROOM_RIGHT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED |
+| `0x1320000C` | `IDC_BUTTON_SROOM_LEFT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_room_pager_clicks_step_six_rows_and_repaint_from_boot`, T0 `room_pager_steps_six_rows_and_clamps_at_the_last_start` | VERIFIED · HANDLED |
+| `0x1320000D` | `IDC_BUTTON_SROOM_RIGHT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_room_pager_clicks_step_six_rows_and_repaint_from_boot`, T0 `room_pager_steps_six_rows_and_clamps_at_the_last_start` | VERIFIED · HANDLED |
 | `0x13200017` | `IDC_BUTTON_SROOM_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x13200018` | `IDC_BUTTON_SROOM_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
@@ -220,13 +220,13 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x13200037` | `IDC_BUTTON_SROOM_MUSICSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_chrome_buttons_reach_their_side_views` | OPEN · HANDLED |
 | `0x13200038` | `IDC_BUTTON_SROOM_MYCAPSULE` | none · UNKNOWN | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · DEAD |
 | `0x13200039` | `IDC_BUTTON_SROOM_EVENT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
-| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · no live stage (exe clears the chrome draw word at room setup; static in `docs/parity/room-live-input-statics.md`) |
 | `0x1320003D` | `IDC_BUTTON_SROOM_CONFERENCE` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
 | `0x13200048` | `IDC_BUTTON_SROOM_MESSENGER` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495c10 (0x00495c10) | **SEAM** | T1 `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | VERIFIED · HANDLED |
 | `0x13201003` | `IDC_BUTTON_SROOM_SHOW_ALLMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
 | `0x13201004` | `IDC_BUTTON_SROOM_SHOW_NORMALMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
 | `0x13201005` | `IDC_BUTTON_SROOM_SHOW_BATTLEMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **SEAM** | T0 `room_filter_tabs_keep_only_their_family_of_rows` | OPEN · HANDLED |
-| `0x1320100E` | `IDC_BUTTON_SROOM_CHAT_ALL` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
+| `0x1320100E` | `IDC_BUTTON_SROOM_CHAT_ALL` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · rest ink already active; only the cursor word moves (`docs/parity/room-live-input-statics.md`) |
 | `0x1320100F` | `IDC_BUTTON_SROOM_CHAT_FRIEND` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
 | `0x13201010` | `IDC_BUTTON_SROOM_CHAT_GUILD` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
 | `0x13201011` | `IDC_BUTTON_SROOM_CHAT_WHISPER` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
@@ -530,7 +530,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Planet | 11 | 5 | 5 | 1 |
 | Channel | 35 | 3 | 12 | 20 |
 | Music Select | 105 | 12 | 91 | 2 |
-| Room | 53 | 14 | 15 | 24 |
+| Room | 53 | 18 | 15 | 20 |
 | Waiting | 49 | 9 | 12 | 28 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
