@@ -1155,6 +1155,100 @@ mod live_itemshop_input_tests {
         before
     }
 
+    /// `0x1401d088` SETITEM_EX1 (slot 0 of the card table). Live caller
+    /// chain: the same one the two later cards use —
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, two ITEMBUY picks,
+    ///   then the first card) -> ScreenGame::click_shop ->
+    ///   shop_action_at_on_board -> shop_action_for_code ->
+    ///   shop_setitem_card_slot -> ShopAction::SetItemCard ->
+    ///   ShopState::apply_action.
+    /// Exe evidence: the arm at VA `0x49b1f7` / file `0x9b1f7`
+    /// (`ev_c62e11ad…`) resolves the pressed control, requires its
+    /// `+0x6c` data flag, reads mode `+0x70` and item word `+0x74`, and
+    /// leaves a mode-0 card through the jump at VA `0x49b866` to the
+    /// epilogue at VA `0x49bfc0`. The stopped-state read of 2026-12-06
+    /// measured the control in the live entry face (control-array slot
+    /// 126, data flag `1`, mode `0`, item word `0x605`), so a press here
+    /// reaches the arm exactly as the later cards do
+    /// (`~/scratch/rig-stopped-state-2/findings.md`). Archives absent ->
+    /// skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        for slot in 0_u32..2 {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + slot,
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let picked = session.game_mut().shop_cart();
+        assert_eq!(picked.len(), 2, "two row picks put two records in the cart");
+        while gateway.reports.try_recv().is_ok() {}
+
+        let before = press_silent_setitem_card(&mut session, 0);
+        assert_eq!(
+            before.cart, picked,
+            "the card press leaves both records in place"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the silent card press keeps the shop board mounted"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mode-0 card press sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x1401d089` SETITEM_EX2 (slot 1 of the card table). The same live
+    /// caller chain and the same exe arm as the EX1 leg; the stopped-state
+    /// read of 2026-12-06 measured this control at control-array slot 127
+    /// with data flag `1`, mode `0` and item word `0x604`. Archives
+    /// absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        for slot in 0_u32..2 {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + slot,
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let picked = session.game_mut().shop_cart();
+        assert_eq!(picked.len(), 2, "two row picks put two records in the cart");
+        while gateway.reports.try_recv().is_ok() {}
+
+        let before = press_silent_setitem_card(&mut session, 1);
+        assert_eq!(
+            before.cart, picked,
+            "the card press leaves both records in place"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the silent card press keeps the shop board mounted"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mode-0 card press sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
     /// `0x1401d08a` SETITEM_EX3 (slot 2 of the card table). Live caller
     /// chain:
     ///   main.rs::run_play -> connect::connect_and_login_with_transport
