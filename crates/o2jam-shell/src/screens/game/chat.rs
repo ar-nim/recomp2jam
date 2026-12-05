@@ -135,6 +135,84 @@ impl MessengerLamp {
     }
 }
 
+/// Result of an IME composition cancel (`FUN_00519fe0`, VA `0x519fe0`
+/// / file `0x119fe0`): no context means no notification is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum ImeCancelOutcome {
+    #[default]
+    NoContext,
+    Cancelled,
+}
+
+/// The caret/selection pair of one edit control. The exe stores these
+/// as two words and clamps both against a maximum (`FUN_00519640`,
+/// VA `0x519640` / file `0x119640`); typed text extends the end word
+/// by its byte count (`FUN_0051a080`, VA `0x51a080` / file `0x11a080`).
+#[derive(Debug, Clone, Default)]
+struct EditCursor {
+    selection_start: i32,
+    selection_end: i32,
+    composition_pending: bool,
+}
+
+impl EditCursor {
+    /// Move the caret to the end when this control is active; a
+    /// different active control leaves an empty selection
+    /// (`FUN_00518fa0`, VA `0x518fa0` / file `0x118fa0`).
+    fn activate(&mut self, active: bool, text_len: usize, maximum: usize) {
+        let end = if active { text_len } else { 0 };
+        self.set_range(0, end, maximum);
+    }
+
+    /// Clamp both words into `0..=maximum` (`FUN_00519640`).
+    fn set_range(&mut self, start: usize, end: usize, maximum: usize) {
+        let maximum = i32::try_from(maximum).unwrap_or(i32::MAX);
+        let start = i32::try_from(start).unwrap_or(i32::MAX).min(maximum);
+        let end = i32::try_from(end).unwrap_or(i32::MAX).min(maximum);
+        self.selection_start = start.max(0);
+        self.selection_end = end.max(0);
+    }
+
+    /// Append typed bytes and advance the end word by that count
+    /// (`FUN_0051a080`).
+    fn append_typed(&mut self, typed: &str) -> usize {
+        let appended = typed.len();
+        let byte_count = i32::try_from(appended).unwrap_or(i32::MAX);
+        self.selection_end = self.selection_end.saturating_add(byte_count);
+        self.selection_start = self.selection_end;
+        appended
+    }
+
+    /// Pull the end word back over one erased character.
+    fn erase_last(&mut self, byte_count: usize) {
+        let removed = i32::try_from(byte_count).unwrap_or(i32::MAX);
+        self.selection_end = self.selection_end.saturating_sub(removed).max(0);
+        self.selection_start = self.selection_end;
+    }
+
+    /// Cancel a pending composition only when a context exists
+    /// (`FUN_00519fe0`).
+    fn cancel_composition(&mut self, has_context: bool) -> ImeCancelOutcome {
+        if !has_context {
+            return ImeCancelOutcome::NoContext;
+        }
+        let was_pending = self.composition_pending;
+        self.composition_pending = false;
+        if was_pending {
+            ImeCancelOutcome::Cancelled
+        } else {
+            ImeCancelOutcome::NoContext
+        }
+    }
+
+    /// Reset the draft with a composition flag of zero.
+    fn reset_to_end(&mut self, byte_len: usize) {
+        self.selection_start = 0;
+        self.selection_end = i32::try_from(byte_len).unwrap_or(i32::MAX);
+        self.composition_pending = false;
+    }
+}
+
 /// One lobby chat panel that carries the main-room feed: the unsent
 /// draft line plus the live history, oldest first. The Channel scene
 /// and the Room lobby each own one (the room's chat IS the main-room
@@ -145,6 +223,7 @@ impl MessengerLamp {
 pub struct LobbyChatPanel {
     draft: String,
     history: Vec<ChannelChatMessage>,
+    edit: EditCursor,
 }
 
 impl LobbyChatPanel {
@@ -167,23 +246,31 @@ impl LobbyChatPanel {
         if typed.is_control() || self.draft.chars().count() >= MAX_CHAT_INPUT_CHARS {
             return;
         }
+        self.edit.activate(true, self.draft.len(), self.draft.len());
+        let mut encoded = [0u8; 4];
+        self.edit.append_typed(typed.encode_utf8(&mut encoded));
         self.draft.push(typed);
     }
 
     /// Erase the last draft character (Backspace; one whole character,
     /// never half of a multibyte one).
     fn erase_char(&mut self) {
-        self.draft.pop();
+        if let Some(removed) = self.draft.pop() {
+            self.edit.erase_last(removed.len_utf8());
+        }
     }
 
     /// Stage the draft line, truncated to [`MAX_CHAT_INPUT_CHARS`].
     fn set_draft(&mut self, line: &str) {
         self.draft = line.chars().take(MAX_CHAT_INPUT_CHARS).collect();
+        self.edit.reset_to_end(self.draft.len());
     }
 
-    /// Forget the unsent draft.
+    /// Forget the unsent draft, including an unfinished composition.
     fn clear_draft(&mut self) {
+        let _ = self.edit.cancel_composition(false);
         self.draft.clear();
+        self.edit = EditCursor::default();
     }
 
     /// Append one row and bound the history to
@@ -1151,5 +1238,85 @@ impl ChatState {
     /// first open or after teardown clears it.
     pub(super) const fn room_friend_host(&self) -> Option<&NativeRoomFriendHost> {
         self.room_friend_host.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod edit_cursor_statics {
+    use super::*;
+
+    /// Tier 0 seam: the caret helper is pure selection arithmetic,
+    /// independent of the real active-control global.
+    /// Exe: FUN_00518fa0 at VA `0x518fa0` / file `0x118fa0`,
+    /// ev_626f.7bca.33bd.0548.20a8.1b26.f8f9.af7c.f1fa.d2aa.a2a5.
+    /// dcfc.94b3.6cab.0da3.8d87.
+    #[test]
+    fn tier0_edit_activation_moves_the_caret_to_the_end_only_when_active() {
+        let mut cursor = EditCursor::default();
+        cursor.activate(true, 5, 9);
+        assert_eq!((cursor.selection_start, cursor.selection_end), (0, 5));
+
+        cursor.activate(false, 5, 9);
+        assert_eq!(
+            (cursor.selection_start, cursor.selection_end),
+            (0, 0),
+            "another active control leaves an empty selection"
+        );
+    }
+
+    /// Tier 0 seam: both clamps are pure word math against a supplied
+    /// maximum.
+    /// Exe: FUN_00519640 at VA `0x519640` / file `0x119640`,
+    /// ev_237f.3704.0cca.1aa9.aeb6.810b.b0bb.8495.3aa0.c05b.1658.
+    /// 387f.7a80.4303.4882.0e4c.
+    #[test]
+    fn tier0_edit_caret_and_selection_clamp_at_zero_and_the_maximum() {
+        let mut cursor = EditCursor::default();
+        cursor.set_range(0, usize::MAX, 12);
+        assert_eq!((cursor.selection_start, cursor.selection_end), (0, 12));
+        cursor.set_range(usize::MAX, 0, 12);
+        assert_eq!((cursor.selection_start, cursor.selection_end), (12, 0));
+    }
+
+    /// Tier 0 seam: the cross-platform shell holds no IMM context, so
+    /// the null-context arm is the live arm; the cancel notification
+    /// arm is pinned here for an IME-backed host.
+    /// Exe: FUN_00519fe0 at VA `0x519fe0` / file `0x119fe0`,
+    /// ev_7e1b.49cc.7448.7def.7e21.1af8.0b05.ba26.6e61.82c0.724e.
+    /// 57e5.bdbf.e705.2034.713d.
+    #[test]
+    fn tier0_ime_composition_cancel_needs_a_context() {
+        let mut cursor = EditCursor {
+            composition_pending: true,
+            ..EditCursor::default()
+        };
+        assert_eq!(
+            cursor.cancel_composition(false),
+            ImeCancelOutcome::NoContext
+        );
+        assert!(
+            cursor.composition_pending,
+            "no context leaves the draft alone"
+        );
+        assert_eq!(cursor.cancel_composition(true), ImeCancelOutcome::Cancelled);
+        assert!(
+            !cursor.composition_pending,
+            "the notification clears the flag"
+        );
+        assert_eq!(cursor.cancel_composition(true), ImeCancelOutcome::NoContext);
+    }
+
+    /// Tier 0 seam: one typed string advances the end word by its byte
+    /// count, including a multibyte character.
+    /// Exe: FUN_0051a080 at VA `0x51a080` / file `0x11a080`,
+    /// ev_6770.c7c4.b5a1.78a4.7bf8.dade.aa0e.2123.77cd.8ca1.5397.
+    /// 4de8.d934.3ed7.664a.fb88.
+    #[test]
+    fn tier0_typed_bytes_extend_the_edit_end_pointer() {
+        let mut cursor = EditCursor::default();
+        assert_eq!(cursor.append_typed("가"), 3);
+        assert_eq!((cursor.selection_start, cursor.selection_end), (3, 3));
+        assert_eq!(cursor.append_typed("b"), 1);
+        assert_eq!((cursor.selection_start, cursor.selection_end), (4, 4));
     }
 }

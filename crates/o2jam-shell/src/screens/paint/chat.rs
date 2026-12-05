@@ -54,6 +54,114 @@ pub(crate) const WAITING_CHAT_CARET_INSET: (i32, i32) = (3, 7);
 /// 570..578 (rig session 2026-11-09, same capture).
 pub(crate) const WAITING_CHAT_CARET_SIZE: (u32, u32) = (2, 9);
 
+/// Padding the exe adds to the text rectangle before it checks the
+/// screen edges (`FUN_00517dd0`, file `0x117dd0`).
+const EDIT_TEXT_PADDING: i32 = 4;
+/// Flag word that primes the caret at `0x2a` on edit open
+/// (`FUN_00514990`, file `0x114990`).
+const EDIT_CARET_INIT_FLAG: u32 = 0x100;
+/// Primed caret word (`FUN_00514990`, file `0x114990`).
+const EDIT_CARET_INIT_WORD: usize = 0x2a;
+
+/// Clamped text rectangle and its enabled arm.
+///
+/// The exe copies four bounds, raises the right and bottom edges by
+/// one character plus [EDIT_TEXT_PADDING], then disables the box when
+/// an origin is negative or an expanded edge passes the screen size
+/// (`FUN_00517dd0`, VA `0x517dd0` / file `0x117dd0`). The screen
+/// extent comes from the caller; no fixed desktop size is invented.
+#[must_use]
+pub(crate) fn clamp_edit_rect(
+    bounds: [i32; 4],
+    char_size: (i32, i32),
+    screen_size: (i32, i32),
+) -> (Rect, bool) {
+    let [left, top, supplied_right, supplied_bottom] = bounds;
+    let right = supplied_right.max(left.saturating_add(EDIT_TEXT_PADDING + char_size.0));
+    let bottom = supplied_bottom.max(top.saturating_add(EDIT_TEXT_PADDING + char_size.1));
+    let enabled = left >= 0 && top >= 0 && screen_size.0 >= right && screen_size.1 >= bottom;
+    (
+        Rect {
+            x: left,
+            y: top,
+            w: u32::try_from(right.saturating_sub(left)).unwrap_or(0),
+            h: u32::try_from(bottom.saturating_sub(top)).unwrap_or(0),
+        },
+        enabled,
+    )
+}
+
+/// Visible line count derived from the clamped rectangle.
+///
+/// The exe divides the width minus [EDIT_TEXT_PADDING] by the average
+/// character width; a negative stored count or a smaller derived count
+/// replaces it, otherwise the caller's fallback wins
+/// (`FUN_00517f00`, VA `0x517f00` / file `0x117f00`).
+#[must_use]
+pub(crate) fn edit_line_count(rect: Rect, char_width: i32, current: i32, fallback: i32) -> i32 {
+    if char_width <= 0 {
+        return fallback;
+    }
+    let derived = (i64::from(rect.w) - i64::from(EDIT_TEXT_PADDING)) / i64::from(char_width);
+    if current < 0 || derived < i64::from(current) {
+        i32::try_from(derived).unwrap_or(i32::MAX)
+    } else {
+        fallback
+    }
+}
+
+/// State assembled by the edit-control opener before the first key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EditOpenState {
+    /// Clamped text rectangle.
+    pub rect: Rect,
+    /// Derived or fallback line count.
+    pub lines: i32,
+    /// Initial caret word.
+    pub caret_word: usize,
+    /// Whether any origin is negative or an edge is off screen.
+    pub enabled: bool,
+}
+
+impl EditOpenState {
+    /// Whether the painter may ink a focus caret for this open state.
+    #[must_use]
+    pub(crate) fn caret_ready(self, visible: bool) -> bool {
+        visible && self.enabled && self.lines >= 0 && self.caret_word == 0
+    }
+}
+
+/// Open an edit control from its bounds and font metrics.
+///
+/// `FUN_00514990` (VA `0x514990` / file `0x114990`) stores the identity
+/// word, asks for conversion and composition state, copies four bounds,
+/// builds the font, then clamps the rectangle, derives the line count
+/// with fallback zero, and primes the caret when the flag word carries
+/// `0x100`. A font with no metrics fails to open. Bare font rasterization
+/// stays a presentation choice; only these control words are ported.
+#[must_use]
+pub(crate) fn open_edit_control(
+    bounds: [i32; 4],
+    char_size: (i32, i32),
+    screen_size: (i32, i32),
+    flag_word: u32,
+) -> Option<EditOpenState> {
+    if char_size.0 <= 0 || char_size.1 <= 0 {
+        return None;
+    }
+    let (rect, enabled) = clamp_edit_rect(bounds, char_size, screen_size);
+    Some(EditOpenState {
+        rect,
+        lines: edit_line_count(rect, char_size.0, 0, 0),
+        caret_word: if flag_word & EDIT_CARET_INIT_FLAG != 0 {
+            EDIT_CARET_INIT_WORD
+        } else {
+            0
+        },
+        enabled,
+    })
+}
+
 /// One waiting-room chat row from a live 3012/3013 packet
 /// (`ScreenGame` converts `WaitingUserMessage`/`WaitingAdminMessage`
 /// into this display form; the painter never decodes the wire).
@@ -506,7 +614,23 @@ pub fn paint_room_chat_from_top_with_caret(
     if !input.is_empty() {
         draw_text(frame, edit.x, edit.y, input, art_title_ink());
     }
-    if !caret_visible {
+    // The staged edit rectangle doubles as the opener's bounds. No
+    // font is loaded here: one-cell metrics keep the existing caret
+    // geometry while the open/clamp/line-count arms decide readiness.
+    let opened = open_edit_control(
+        [
+            edit.x,
+            edit.y,
+            edit.x
+                .saturating_add(i32::try_from(edit.w).unwrap_or(i32::MAX)),
+            edit.y
+                .saturating_add(i32::try_from(edit.h).unwrap_or(i32::MAX)),
+        ],
+        (1, 1),
+        (frame_w as i32, frame_h as i32),
+        0,
+    );
+    if !opened.is_some_and(|state| state.caret_ready(caret_visible)) {
         return;
     }
     let caret_x = edit
@@ -535,4 +659,76 @@ pub fn paint_room_chat_from_top(
     top: usize,
 ) {
     paint_room_chat_from_top_with_caret(frame, messages, input, placements, top, true);
+}
+
+#[cfg(test)]
+mod edit_open_statics {
+    use super::*;
+
+    /// Tier 0 seam: the opener is a pure word-and-bounds calculation;
+    /// the window's real font and IME context are outside this pin.
+    /// Exe: FUN_00514990 at VA `0x514990` / file `0x114990`,
+    /// ev_32d2.cddf.6e07.196a.e546.8444.e48e.8420.1921.5b68.9361.
+    /// 5572.a163.2fa1.1fee.0015.
+    #[test]
+    fn tier0_edit_open_pins_bounds_metrics_and_caret_word() {
+        let opened = open_edit_control([20, 563, 460, 583], (6, 12), (800, 600), 0x100)
+            .expect("a font with metrics opens");
+        assert_eq!((opened.rect.x, opened.rect.y), (20, 563));
+        assert_eq!((opened.rect.w, opened.rect.h), (440, 20));
+        assert_eq!(
+            opened.lines, 0,
+            "open passes a zero fallback and current count"
+        );
+        assert_eq!(opened.caret_word, 0x2a);
+        assert!(opened.enabled);
+        assert!(!opened.caret_ready(true), "a primed caret is not at zero");
+
+        let plain = open_edit_control([20, 563, 460, 583], (6, 12), (800, 600), 0)
+            .expect("plain flags still open");
+        assert_eq!(plain.caret_word, 0);
+        assert!(plain.caret_ready(true));
+        assert_eq!(
+            open_edit_control([20, 563, 460, 583], (0, 12), (800, 600), 0),
+            None,
+            "no font metrics means no open"
+        );
+    }
+
+    /// Tier 0 seam: rectangle expansion and the disable arm are pure
+    /// arithmetic on supplied bounds.
+    /// Exe: FUN_00517dd0 at VA `0x517dd0` / file `0x117dd0`,
+    /// ev_7b11.9d44.8ec3.0328.67a3.7a31.2c55.a3cc.2dc9.9aee.ead1.
+    /// cb62.ce7c.c933.3ae4.40b8.
+    #[test]
+    fn tier0_edit_rect_expands_by_four_and_disables_offscreen() {
+        let (rect, enabled) = clamp_edit_rect([10, 20, 12, 24], (6, 12), (800, 600));
+        assert_eq!((rect.x, rect.y, rect.w, rect.h), (10, 20, 10, 16));
+        assert!(enabled);
+
+        let (_, off_right) = clamp_edit_rect([10, 20, 900, 24], (6, 12), (800, 600));
+        assert!(!off_right, "a right edge past the screen disables");
+        let (_, off_bottom) = clamp_edit_rect([10, 20, 12, 700], (6, 12), (800, 600));
+        assert!(!off_bottom, "a bottom edge past the screen disables");
+        let (_, negative) = clamp_edit_rect([-1, 20, 12, 24], (6, 12), (800, 600));
+        assert!(!negative, "a negative origin disables");
+    }
+
+    /// Tier 0 seam: the line-count choice is pure integer math.
+    /// Exe: FUN_00517f00 at VA `0x517f00` / file `0x117f00`,
+    /// ev_2021.efc5.2874.a258.5664.30aa.6b7f.ffa9.d4c8.2788.16a6.
+    /// 3d94.44b4.355b.9d00.90b6.
+    #[test]
+    fn tier0_edit_line_count_uses_derived_or_fallback() {
+        let rect = Rect {
+            x: 0,
+            y: 0,
+            w: 99,
+            h: 20,
+        };
+        assert_eq!(edit_line_count(rect, 8, 3, 7), 7);
+        assert_eq!(edit_line_count(rect, 8, -1, 7), 11, "(99-4)/8");
+        assert_eq!(edit_line_count(rect, 8, 20, 7), 11);
+        assert_eq!(edit_line_count(rect, 0, 3, 7), 7);
+    }
 }

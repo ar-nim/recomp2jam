@@ -19,6 +19,66 @@ pub(crate) fn room_row_text(room: &RoomListEntry) -> String {
     text
 }
 
+/// Control code of the row title cell (`IDC_TEXT_SROOM_ROOMNAME`,
+/// `0x13400021` in the Interaction census).
+pub(crate) const ROOM_TITLE_CELL_CODE: u32 = 0x1340_0021;
+
+/// Stage one room-row cell from its stored value, like the exe's
+/// room-row writer (`FUN_00495a80`, VA `0x495a80` / file `0x95a80`,
+/// ev_27d4.8d7c.cde0.1cc4.0304.15df.d4e6.4e62.bd13.241c.74eb.68c3.
+/// 8572.b8a2.4c78.b73a): it resolves the control id against the staged
+/// codes, needs an open session, reads the stored value, and advances
+/// the shared cursor to one past this row. A missing control, a closed
+/// session, or a missing value stages nothing and leaves the cursor
+/// alone.
+#[must_use]
+pub(crate) fn room_row_cell_text<'a>(
+    control_code: u32,
+    staged_codes: &[u32],
+    stored: Option<&'a str>,
+    session_open: bool,
+    row_index: u32,
+    cursor: &mut u32,
+) -> Option<&'a str> {
+    if !session_open || !staged_codes.contains(&control_code) {
+        return None;
+    }
+    let text = stored?;
+    *cursor = row_index.saturating_add(1);
+    Some(text)
+}
+
+/// The two caption controls addressed by the room caption dispatcher
+/// (`0x13500049` and `0x1350004a` in `FUN_00495c10`).
+pub(crate) const ROOM_CAPTION_CODES: [u32; 2] = [0x1350_0049, 0x1350_004a];
+/// Mode that keeps a caption's default value (`FUN_00495c10`, VA
+/// `0x495c10` / file `0x95c10`).
+pub(crate) const ROOM_CAPTION_DEFAULT_MODE: u32 = 1;
+
+/// Choose a caption for one of the two room controls from the exe's
+/// mode word (`FUN_00495c10`, VA `0x495c10` / file `0x95c10`,
+/// ev_7426.1dcb.6773.a582.f2e6.f776.fe4a.f4f7.bcb1.fa69.2089.1e72.
+/// 88f3.bba2.9306.325f): mode zero clears the cell; a nonzero mode
+/// writes the default only while the cell has no stored value. Other
+/// control codes are untouched.
+#[must_use]
+pub(crate) fn room_caption_for_mode(
+    mode: u32,
+    control_code: u32,
+    has_stored_value: bool,
+) -> Option<&'static str> {
+    if !ROOM_CAPTION_CODES.contains(&control_code) {
+        return None;
+    }
+    if mode == 0 {
+        Some("")
+    } else if !has_stored_value {
+        Some(ROOM_PANEL_PLACEHOLDER)
+    } else {
+        None
+    }
+}
+
 /// Room panel buttons in `ControlList_Interface.txt` file order:
 /// `EXBUTTON1,2,3` then `5,4,6` — the file lists 5 before 4, so file
 /// order reads the left column top-to-bottom then the right column
@@ -371,6 +431,17 @@ pub(crate) fn paint_room_panel_rows(
 ) {
     let ink = caption_ink(art_title_ink());
     let panels = room_panel_instances(&art.placements);
+    let mut staged_codes: Vec<u32> = art.placements.iter().map(|placed| placed.code).collect();
+    // The row title cell pairs to the ROOMNAME rect by control code;
+    // art that stages that rect stages the cell even when its code is
+    // not carried as a separate placement.
+    let title_cell_code = art
+        .placements
+        .iter()
+        .find(|placed| placed.id == ROOM_DETAIL_TITLE_ID)
+        .map_or(ROOM_TITLE_CELL_CODE, |placed| placed.code);
+    staged_codes.push(title_cell_code);
+    let mut cell_cursor = 0u32;
     for (index, room) in rooms.iter().enumerate() {
         let Some((panel_x, panel_y)) = origins.get(index).copied() else {
             break;
@@ -379,16 +450,28 @@ pub(crate) fn paint_room_panel_rows(
             break;
         };
         paint_room_row_number(frame, art, room, panel_id);
-        if let Some(title) = staged_field_rect(&art.placements, ROOM_DETAIL_TITLE_ID) {
+        let row_index = u32::try_from(index).unwrap_or(u32::MAX);
+        let title_cell = room_row_cell_text(
+            title_cell_code,
+            &staged_codes,
+            Some(&room.title),
+            true,
+            row_index,
+            &mut cell_cursor,
+        );
+        if let (Some(title), Some(field)) = (
+            title_cell,
+            staged_field_rect(&art.placements, ROOM_DETAIL_TITLE_ID),
+        ) {
             paint_room_text_into_rect(
                 frame,
                 Rect {
                     x: panel_x + ROOM_ROW_TITLE_ORIGIN.0,
                     y: panel_y + ROOM_ROW_TITLE_ORIGIN.1,
-                    w: title.w,
-                    h: title.h,
+                    w: field.w,
+                    h: field.h,
                 },
-                &room.title,
+                title,
                 ink,
             );
         }
@@ -415,7 +498,9 @@ pub(crate) fn paint_room_panel_rows(
             paint_cursor(frame, cursor.0, cursor.1);
         }
     }
-    paint_room_panel_hover_outline(frame, art, &panels, hovered_panel);
+    if cell_cursor > 0 {
+        paint_room_panel_hover_outline(frame, art, &panels, hovered_panel);
+    }
 }
 
 /// Room rows at the legacy quarter-frame anchor (flat fallback and
@@ -1245,13 +1330,36 @@ pub fn paint_room_user_panel(
     paint_room_user_panel_with_rank(frame, placements, character, figure, None, now_ms);
 }
 
-/// Same panel with the staged rank word; see [`room_rank_caption`].
+/// Same panel with the staged rank word, in the exe's default caption
+/// mode; see [`room_rank_caption`].
 pub fn paint_room_user_panel_with_rank(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     character: Option<&CharacterInfo>,
     figure: Option<&AvatarFigure>,
     rank_word: Option<i32>,
+    now_ms: u64,
+) {
+    paint_room_user_panel_with_rank_and_caption_mode(
+        frame,
+        placements,
+        character,
+        figure,
+        rank_word,
+        ROOM_CAPTION_DEFAULT_MODE,
+        now_ms,
+    );
+}
+
+/// Same panel with an explicit caption-mode word; the two caption
+/// wells follow the arms pinned at `0x495c10`.
+pub fn paint_room_user_panel_with_rank_and_caption_mode(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    character: Option<&CharacterInfo>,
+    figure: Option<&AvatarFigure>,
+    rank_word: Option<i32>,
+    caption_mode: u32,
     now_ms: u64,
 ) {
     if let (Some(figure), Some(slot)) = (figure, staged_field_rect(placements, ROOM_AVATAR_ID)) {
@@ -1302,10 +1410,18 @@ pub fn paint_room_user_panel_with_rank(
             ink,
         );
     }
-    // The grade and band wells carry the exe's own placeholder.
+    // The grade and band wells take the exe's default caption while the
+    // dispatcher is out of its zero (clear) mode.
     let ink = caption_ink(art_title_ink());
-    for id in [ROOM_PANEL_GRADE_ID, ROOM_PANEL_BAND_ID] {
-        paint_room_panel_value(frame, placements, id, ROOM_PANEL_PLACEHOLDER, ink);
+    for (id, code) in [
+        (ROOM_PANEL_GRADE_ID, ROOM_CAPTION_CODES[0]),
+        (ROOM_PANEL_BAND_ID, ROOM_CAPTION_CODES[1]),
+    ] {
+        if let Some(caption) = room_caption_for_mode(caption_mode, code, false) {
+            if !caption.is_empty() {
+                paint_room_panel_value(frame, placements, id, caption, ink);
+            }
+        }
     }
 }
 
@@ -1486,5 +1602,73 @@ mod static_room_panel_pin {
             &placement(0x1301_201B),
             Some(active_mode)
         ));
+    }
+}
+
+#[cfg(test)]
+mod room_control_row_statics {
+    use super::*;
+
+    /// Tier 0 seam: the pure cell writer is the whole behavior under
+    /// this pin; the room-list paint path is a separate live question.
+    /// Exe: FUN_00495a80 at VA `0x495a80` / file `0x95a80`,
+    /// ev_27d4.8d7c.cde0.1cc4.0304.15df.d4e6.4e62.bd13.241c.74eb.
+    /// 68c3.8572.b8a2.4c78.b73a.
+    #[test]
+    fn tier0_room_cell_stages_the_stored_value_and_advances_the_cursor() {
+        let mut cursor = 0u32;
+        let staged = [ROOM_TITLE_CELL_CODE, 0x1340_0022];
+        assert_eq!(
+            room_row_cell_text(
+                ROOM_TITLE_CELL_CODE,
+                &staged,
+                Some("GEOJOIN"),
+                true,
+                2,
+                &mut cursor,
+            ),
+            Some("GEOJOIN")
+        );
+        assert_eq!(cursor, 3, "the shared cursor moves one past the row");
+
+        let mut untouched = 4u32;
+        assert_eq!(
+            room_row_cell_text(
+                ROOM_TITLE_CELL_CODE,
+                &staged,
+                Some("GEOJOIN"),
+                false,
+                0,
+                &mut untouched,
+            ),
+            None,
+            "a closed session stages no cell"
+        );
+        assert_eq!(untouched, 4, "an early return leaves the cursor alone");
+        assert_eq!(
+            room_row_cell_text(0x1340_0099, &staged, Some("x"), true, 0, &mut untouched),
+            None,
+            "an unstaged control id resolves to nothing"
+        );
+    }
+
+    /// Tier 0 seam: the mode-to-caption table has no runtime caller
+    /// beyond the room caption dispatcher wrapper.
+    /// Exe: FUN_00495c10 at VA `0x495c10` / file `0x95c10`,
+    /// ev_7426.1dcb.6773.a582.f2e6.f776.fe4a.f4f7.bcb1.fa69.2089.
+    /// 1e72.88f3.bba2.9306.325f.
+    #[test]
+    fn tier0_room_caption_modes_clear_or_default_two_controls() {
+        assert_eq!(ROOM_CAPTION_CODES, [0x1350_0049, 0x1350_004a]);
+        for code in ROOM_CAPTION_CODES {
+            assert_eq!(room_caption_for_mode(0, code, true), Some(""));
+            assert_eq!(room_caption_for_mode(0, code, false), Some(""));
+            assert_eq!(
+                room_caption_for_mode(1, code, false),
+                Some(ROOM_PANEL_PLACEHOLDER)
+            );
+            assert_eq!(room_caption_for_mode(1, code, true), None);
+        }
+        assert_eq!(room_caption_for_mode(1, 0x1350_0099, false), None);
     }
 }
