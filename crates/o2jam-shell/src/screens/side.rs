@@ -1159,6 +1159,15 @@ pub const SHOP_CART_RIGHT_CODE: u32 = 0x1420_0073;
 pub const SHOP_CART_TOGGLE_FIRST_CODE: u32 = 0x1401_B076;
 /// Visible cart rows per page (five staged `CART_EX` hit areas).
 pub const SHOP_CART_ROWS: usize = 5;
+/// First featured set-item card (`IDC_BUTTON_SSHOP_SETITEM_EX1`); four
+/// run contiguously through `+3`. Exe `FUN_00499760` (VA `0x499760`,
+/// file `0x99760`) admits the run with two compares and then derives the
+/// card slot as `code - 0x1401d088`: the subtract at VA `0x49b423` /
+/// file `0x9b423` (`ev_1e5e95a7…`) indexes the `+0x148` table at VA
+/// `0x49b43b` / file `0x9b43b` (`ev_f2281c13…`).
+pub const SHOP_SETITEM_CARD_FIRST_CODE: u32 = 0x1401_D088;
+/// Card slots in the exe's `+0x148` table (four entries, stride 8).
+pub const SHOP_SETITEM_CARDS: usize = 4;
 /// Ten kind-0 records is the exe's cart-add cap (`FUN_0x53bd70 < 10`,
 /// `ev_b965d39…`). Kind-2 sets use a separate count.
 pub const SHOP_KIND0_CART_LIMIT: usize = 10;
@@ -1985,6 +1994,16 @@ pub enum ShopAction {
     /// totals from what is left, then repaints the five rows. No notice
     /// and no wire frame belong to the arm.
     RemoveCartRow(usize),
+    /// One featured set-item card pressed (`SETITEM_EX1..4`). The exe
+    /// arm resolves the pressed control, requires its `+0x6c` data flag
+    /// and then dispatches on the control's `+0x70` mode word: `1` is
+    /// the cart-add branch and `2` the wear branch. A card whose mode is
+    /// `0` takes neither: the arm jumps to the shared epilogue at VA
+    /// `0x49b866` / file `0x9b866` (`ev_6a170a12…`) with no store, no
+    /// notice and no send. The entry face measured mode `0` on both live
+    /// cards (rig read 2026-12-06), so the press lands nowhere until the
+    /// mode writer is pinned; see `docs/parity/itemshop-live-input-statics.md`.
+    SetItemCard(usize),
     /// MYBACK face: clears the cart flag (exe object `+0x8cd`).
     ShowMyBag,
     /// MYCART face: sets the cart flag (exe object `+0x8cd`).
@@ -2095,6 +2114,7 @@ fn shop_action_for_code(code: u32) -> Option<ShopAction> {
         SHOP_GIFTITEM_CODE => Some(ShopAction::GiftCart),
         SHOP_ITEMBACK_CODE => Some(ShopAction::RevertTryOn),
         _ => shop_cart_row_slot(code)
+            .or_else(|| shop_setitem_card_slot(code))
             .or_else(|| shop_row_toggle(code))
             .or_else(|| shop_gender_action(code))
             .or_else(|| shop_bag_item_slot(code))
@@ -2173,6 +2193,17 @@ fn shop_row_slot(first: u32, code: u32) -> Option<usize> {
 fn shop_cart_row_slot(code: u32) -> Option<ShopAction> {
     let slot = shop_row_slot(SHOP_CART_TOGGLE_FIRST_CODE, code)?;
     (slot < SHOP_CART_ROWS).then_some(ShopAction::RemoveCartRow(slot))
+}
+
+/// Featured card behind one `SETITEM_EX` code (`None` outside the four
+/// staged cards). The exe subtracts the run base from the pressed code
+/// at VA `0x49b423` / file `0x9b423` (`ev_1e5e95a7…`) and uses the
+/// result as the `+0x148` slot index at VA `0x49b43b` / file `0x9b43b`
+/// (`ev_f2281c13…`); the four ids are admitted before the primary jump
+/// table, so the slot never wraps.
+fn shop_setitem_card_slot(code: u32) -> Option<ShopAction> {
+    let slot = shop_row_slot(SHOP_SETITEM_CARD_FIRST_CODE, code)?;
+    (slot < SHOP_SETITEM_CARDS).then_some(ShopAction::SetItemCard(slot))
 }
 
 /// Row toggle behind one `ITEMBUY` code (`None` outside the eight).

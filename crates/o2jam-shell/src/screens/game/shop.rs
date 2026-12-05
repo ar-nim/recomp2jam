@@ -1157,6 +1157,23 @@ impl ShopState {
                 self.remove_cart_row(slot);
                 false
             }
+            ShopAction::SetItemCard(_) => {
+                // Static arm `0x1401d088..0x1401d08b` (VA `0x49b1f7`,
+                // file `0x9b1f7`, `ev_c62e11ad…`): after the control
+                // resolves and its `+0x6c` data flag is set
+                // (`ev_852d2fec…`), the arm reads mode `+0x70`
+                // (`ev_384aa6b1…`) and item word `+0x74`
+                // (`ev_eb4c8a7e…`). Mode `1` jumps away at VA `0x49b252`
+                // and any mode other than `2` falls to the jump at VA
+                // `0x49b866` / file `0x9b866` (`ev_6a170a12…`), which
+                // lands on the shared stack-cookie epilogue at VA
+                // `0x49bfc0` (`ev_86930ff5…`). So a mode-0 card press
+                // stores nothing, posts no notice, sends no frame and
+                // repaints nothing; the item word it read is unused.
+                // The entry face measured mode `0` on both live cards
+                // (rig read 2026-12-06), so this is that path.
+                false
+            }
             ShopAction::ShowMyBag => {
                 self.panel = ShopPanel::MyBag;
                 false

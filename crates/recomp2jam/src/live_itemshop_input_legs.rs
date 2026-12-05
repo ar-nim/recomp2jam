@@ -18,14 +18,14 @@ mod live_itemshop_input_tests {
     use o2jam_net::{wallet::StartPayment, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        shop_action_at_on_board, CheckoutMode, ShopAction, ShopChromeNotice, ShopGender,
-        ShopMessengerNotice, ShopMessengerState, ShopRefresh, SideScreen, SHOP_BAGSORT_CODE,
-        SHOP_BOY_CODE, SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE,
+        shop_action_at_on_board, CheckoutMode, CheckoutNotice, ShopAction, ShopChromeNotice,
+        ShopGender, ShopMessengerNotice, ShopMessengerState, ShopRefresh, SideScreen,
+        SHOP_BAGSORT_CODE, SHOP_BOY_CODE, SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE,
         SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE, SHOP_CART_ROWS,
         SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y,
         SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE, SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE,
         SHOP_ITEMVACATE_CODE, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX,
-        SHOP_PLANET_UP_CODE, SHOP_STATIC_BACK_CODE,
+        SHOP_PLANET_UP_CODE, SHOP_SETITEM_CARD_FIRST_CODE, SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -695,19 +695,36 @@ mod live_itemshop_input_tests {
         let code = SHOP_CART_TOGGLE_FIRST_CODE
             .checked_add(u32::try_from(slot).expect("cart slot fits u32"))
             .expect("cart slot code adds");
-        let placements = session.game_mut().staged_side_placements().to_vec();
-        let rect = staged_rect(session, code);
-        let rows = i32::try_from(rect.h).expect("row height fits i32");
-        let columns = i32::try_from(rect.w).expect("row width fits i32");
-        let point = (rect.y..rect.y.saturating_add(rows))
-            .flat_map(|y| (rect.x..rect.x.saturating_add(columns)).map(move |x| (x, y)))
-            .find(|(x, y)| {
-                shop_action_at_on_board(&placements, *x, *y, filter_face_open)
-                    == Some(ShopAction::RemoveCartRow(slot))
-            })
-            .unwrap_or_else(|| panic!("no staged point answers the row arm for {code:#x}"));
+        let point = point_answering(
+            session,
+            code,
+            ShopAction::RemoveCartRow(slot),
+            filter_face_open,
+        );
         session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
         session.game_mut().shop_cart()
+    }
+
+    /// A point inside the staged rect of `code` that the board's own hit
+    /// test maps to `action`. Overlapping `.bnd` plates can take a
+    /// control's centre, so a leg searches the rect instead of trusting
+    /// its centre to reach the arm it means to press.
+    fn point_answering(
+        session: &mut OnlineSession,
+        code: u32,
+        action: ShopAction,
+        filter_face_open: bool,
+    ) -> (i32, i32) {
+        let placements = session.game_mut().staged_side_placements().to_vec();
+        let rect = staged_rect(session, code);
+        let rows = i32::try_from(rect.h).expect("rect height fits i32");
+        let columns = i32::try_from(rect.w).expect("rect width fits i32");
+        (rect.y..rect.y.saturating_add(rows))
+            .flat_map(|y| (rect.x..rect.x.saturating_add(columns)).map(move |x| (x, y)))
+            .find(|(x, y)| {
+                shop_action_at_on_board(&placements, *x, *y, filter_face_open) == Some(action)
+            })
+            .unwrap_or_else(|| panic!("no staged point of {code:#x} answers {action:?}"))
     }
 
     /// Bounding rect over the five staged cart rows, so a repaint
@@ -907,6 +924,166 @@ mod live_itemshop_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "no cart-row press sends a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// Everything a mode-0 `SETITEM_EX` card press could touch, read as
+    /// one comparable record: the cart records, both summed totals, the
+    /// cart page, the three local notices the add and wear branches post,
+    /// and the mounted side.
+    #[derive(Debug, PartialEq, Eq)]
+    struct ShopCardFace {
+        cart: Vec<u32>,
+        money: u32,
+        gem: u32,
+        cart_page: usize,
+        cart_pages: usize,
+        chrome: Option<ShopChromeNotice>,
+        messenger: Option<ShopMessengerNotice>,
+        checkout: Option<CheckoutNotice>,
+        side: Option<SideScreen>,
+    }
+
+    /// Read one shop face. Called before and after a card press, so a
+    /// mutation that gives the arm an effect changes the record.
+    fn shop_card_face(session: &mut OnlineSession) -> ShopCardFace {
+        let game = session.game_mut();
+        ShopCardFace {
+            cart: game.shop_cart(),
+            money: game.shop_cart_money_total(),
+            gem: game.shop_cart_gem_total(),
+            cart_page: game.shop_cart_page(),
+            cart_pages: game.shop_cart_pages(),
+            chrome: game.shop_chrome_notice(),
+            messenger: game.shop_messenger_notice(),
+            checkout: game.shop_checkout_notice(),
+            side: game.side(),
+        }
+    }
+
+    /// Press one staged `SETITEM_EX` card at a point that really resolves
+    /// to that card's slot, then prove the exe's mode-0 default path: the
+    /// press changes no shop record and paints no pixel at the same paint
+    /// clock. Returns the face the guard read before the press.
+    fn press_silent_setitem_card(session: &mut OnlineSession, slot: usize) -> ShopCardFace {
+        let code = SHOP_SETITEM_CARD_FIRST_CODE
+            .checked_add(u32::try_from(slot).expect("card slot fits u32"))
+            .expect("card slot code adds");
+        let point = point_answering(session, code, ShopAction::SetItemCard(slot), false);
+        let before = shop_card_face(session);
+        let pixels_before = frame_at(session, 20_000);
+        session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
+        let after = shop_card_face(session);
+        assert_eq!(
+            after, before,
+            "the staged card {code:#x} is pressed at its mode-0 default path, which stores nothing"
+        );
+        let pixels_after = frame_at(session, 20_000);
+        let board = Rect {
+            x: 0,
+            y: 0,
+            w: u32::try_from(NATIVE_WIDTH).expect("native width fits u32"),
+            h: u32::try_from(NATIVE_HEIGHT).expect("native height fits u32"),
+        };
+        assert_eq!(
+            changed_pixels(&pixels_before, &pixels_after, board),
+            0,
+            "the mode-0 card press repaints no pixel of the board"
+        );
+        before
+    }
+
+    /// `0x1401d08a` SETITEM_EX3 (slot 2 of the card table). Live caller
+    /// chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, two ITEMBUY picks,
+    ///   then the third card) -> ScreenGame::click_shop ->
+    ///   shop_action_at_on_board -> shop_action_for_code ->
+    ///   shop_setitem_card_slot -> ShopAction::SetItemCard ->
+    ///   ShopState::apply_action.
+    /// Exe evidence: the arm starts at VA `0x49b1f7` / file `0x9b1f7`
+    /// (`ev_c62e11ad…`), reads the control's `+0x70` mode at VA
+    /// `0x49b22f` (`ev_384aa6b1…`) and its `+0x74` item word at VA
+    /// `0x49b240` (`ev_eb4c8a7e…`), then leaves a mode-0 card through the
+    /// jump at VA `0x49b866` / file `0x9b866` (`ev_6a170a12…`) to the
+    /// shared epilogue at VA `0x49bfc0` (`ev_86930ff5…`). The rig read of
+    /// the entry face measured mode `0` on this card with item word
+    /// `0x603` (~/scratch/rig-stopped-state/findings.md). Archives
+    /// absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        for slot in 0_u32..2 {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + slot,
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let picked = session.game_mut().shop_cart();
+        assert_eq!(picked.len(), 2, "two row picks put two records in the cart");
+        while gateway.reports.try_recv().is_ok() {}
+
+        let before = press_silent_setitem_card(&mut session, 2);
+        assert_eq!(
+            before.cart, picked,
+            "the card press leaves both records in place"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the silent card press keeps the shop board mounted"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mode-0 card press sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x1401d08b` SETITEM_EX4 (slot 3 of the card table). The same live
+    /// caller chain and the same exe arm as the EX3 leg; the rig read of
+    /// the entry face measured mode `0` on this card with item word
+    /// `0x601`. A card press here must change nothing either, so the two
+    /// present cards are guarded separately. Archives absent -> skip
+    /// cleanly.
+    #[test]
+    fn tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        for slot in 0_u32..2 {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + slot,
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let picked = session.game_mut().shop_cart();
+        assert_eq!(picked.len(), 2, "two row picks put two records in the cart");
+        while gateway.reports.try_recv().is_ok() {}
+
+        let before = press_silent_setitem_card(&mut session, 3);
+        assert_eq!(
+            before.cart, picked,
+            "the card press leaves both records in place"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the silent card press keeps the shop board mounted"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mode-0 card press sends no wire frame"
         );
         finish(session, gateway.server);
     }
