@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~03:40 UTC)
+## RESUMED (2026-12-07 ~04:40 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8ebae6d7. Lanes on deepseek-v4.1-flash.
@@ -21,7 +21,8 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 after row 24), #297/#298 (evidence steps). 50 issues open.
 
 ## Next tick
-- Verify+land: shoppingbag-mount, waiting-scrollbar-map, dialog-ok-cancel,
-  unknown-handlers-3 (all running).
+- Verify+land: shoppingbag-mount (3 commits, in final test run),
+  waiting-scrollbar-map (4 commits, final gate), dialog-ok-cancel +
+  unknown-handlers-3 (fresh, REA phase).
 - slot1's .claimed marker stale (integrator's) — reap on next setup.
 - Recompute totals after final rebase (python replace, never sed).
