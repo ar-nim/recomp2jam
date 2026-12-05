@@ -292,7 +292,7 @@ mod tests {
     /// A native point on the Room board that no staged control covers:
     /// both frames of a before/after comparison park the pointer here so
     /// the diff can only come from the dialog, never from hover ink.
-    const DEAD_ROOM_POINT: (i32, i32) = (3, 596);
+    const BARE_BOARD_POINT: (i32, i32) = (3, 596);
 
     /// Boot through the live gateway, splash, and the emblem/row click
     /// path, then press the staged CREATE chrome button so the
@@ -706,8 +706,8 @@ mod tests {
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
         session.ingest_snapshot(&InputSnapshot::motion_to(
-            DEAD_ROOM_POINT.0,
-            DEAD_ROOM_POINT.1,
+            BARE_BOARD_POINT.0,
+            BARE_BOARD_POINT.1,
         ));
         let bare_board = paint_frame(&mut session);
 
@@ -732,8 +732,8 @@ mod tests {
             "the CANCEL press closes the sheet without a commit"
         );
         session.ingest_snapshot(&InputSnapshot::motion_to(
-            DEAD_ROOM_POINT.0,
-            DEAD_ROOM_POINT.1,
+            BARE_BOARD_POINT.0,
+            BARE_BOARD_POINT.1,
         ));
         assert_eq!(
             paint_frame(&mut session),
