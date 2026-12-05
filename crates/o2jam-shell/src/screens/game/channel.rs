@@ -2,9 +2,9 @@
 //! (#259 row cluster).
 
 use super::super::paint::{
-    channel_dialog_x_hit, channel_face_hit, channel_row_hit, channel_scroll_hit,
-    channel_viewport_from_top, paint_channel_list, paint_channel_scene, ChannelScroll, SceneArt,
-    StagedPlanetBoard, CHANNEL_VISIBLE_ROWS,
+    channel_dialog_exit_hit, channel_dialog_x_hit, channel_face_hit, channel_row_hit,
+    channel_scroll_hit, channel_viewport_from_top, paint_channel_list, paint_channel_scene,
+    ChannelScroll, SceneArt, StagedPlanetBoard, CHANNEL_VISIBLE_ROWS,
 };
 use o2jam_net::ChannelState;
 use o2jam_render::Frame;
@@ -22,6 +22,9 @@ const DRAG_BODY_Y: std::ops::RangeInclusive<i32> = 233..=364;
 pub(crate) enum ChannelPress {
     /// The bnd-pinned X closes the dialog to the bare board.
     Close,
+    /// The bnd-pinned EXIT power button closes the dialog and asks the
+    /// quit question (exe `FUN_00474800` file `0x74800`).
+    Exit,
     /// An active row's enter face enters the room lobby.
     Enter,
     /// The enter face landed while a slash draft owned the click.
@@ -105,7 +108,10 @@ impl ChannelScene {
     /// side-effect-free twin of the click path's enter arm (#30).
     /// A slash draft owns the click instead of entering (#163).
     pub(crate) fn enter_at(&self, x: i32, y: i32, draft_busy: bool) -> Option<ChannelState> {
-        if channel_dialog_x_hit(x, y) || channel_scroll_hit(x, y).is_some() {
+        if channel_dialog_x_hit(x, y)
+            || channel_dialog_exit_hit(x, y)
+            || channel_scroll_hit(x, y).is_some()
+        {
             return None;
         }
         let (top, shown) = channel_viewport_from_top(self.top, self.rows.len());
@@ -128,13 +134,17 @@ impl ChannelScene {
         }
     }
 
-    /// Resolve one press: X closes, scroll arrows step the viewport,
-    /// a row body moves the highlight, and only the enter face of an
-    /// active row enters. A slash draft consumes a face click before
-    /// it can enter (the game seam takes the draft on `ConsumeDraft`).
+    /// Resolve one press: X closes, the EXIT power button quits, scroll
+    /// arrows step the viewport, a row body moves the highlight, and
+    /// only the enter face of an active row enters. A slash draft
+    /// consumes a face click before it can enter (the game seam takes
+    /// the draft on `ConsumeDraft`).
     pub(crate) fn press(&mut self, x: i32, y: i32, draft_busy: bool) -> ChannelPress {
         if channel_dialog_x_hit(x, y) {
             return ChannelPress::Close;
+        }
+        if channel_dialog_exit_hit(x, y) {
+            return ChannelPress::Exit;
         }
         if let Some(scroll) = channel_scroll_hit(x, y) {
             self.step(scroll);
