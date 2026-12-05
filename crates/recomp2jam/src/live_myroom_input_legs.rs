@@ -1,10 +1,12 @@
-//! Tier 3 live-input legs for three MyRoom controls (#916).
+//! Tier 3 live-input legs for six MyRoom controls (#916).
 //!
 //! Each leg boots through `connect::connect_and_login_with_transport`,
 //! enters MyRoom from the staged Room tab, presses the `.bnd`-paired
 //! control through `InputSnapshot`, and reads the painted or wire
-//! outcome. Missing `install-root` skips the leg cleanly (CI has no
-//! game data). The exe arms are pinned in
+//! outcome. Wave 1 covers BACK, GOSHOP and ITEMSELL; wave 2 covers
+//! the three board chrome controls CONFERENCE, BAGSORT and MESSENGER.
+//! Missing `install-root` skips the leg cleanly (CI has no game data).
+//! The exe arms are pinned in
 //! `docs/parity/myroom-live-input-statics.md`.
 
 #[cfg(test)]
@@ -14,13 +16,14 @@ mod live_myroom_input_tests {
 
     use crate::live_leg_support::*;
 
-    use o2jam_net::shop::EnterShop;
+    use o2jam_net::shop::{EnterShop, RefreshBag};
     use o2jam_net::{CharacterInfo, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::game::ScreenGame;
     use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::side::{
-        SideScreen, INFORMATION_OK_CODE, MYROOM_BACK_CODE, MYROOM_GOSHOP_CODE,
+        MyRoomNotice, SideScreen, INFORMATION_OK_CODE, MYROOM_BACK_CODE, MYROOM_BAGSORT_CODE,
+        MYROOM_CONFERENCE_CODE, MYROOM_GOSHOP_CODE, MYROOM_MESSENGER_CODE,
         MYROOM_SLOT_IMAGE_FIRST_CODE, MYROOM_VACATE_CODE, SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::staging::{
@@ -331,6 +334,216 @@ mod live_myroom_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "ITEMSELL's local clear sends no invented wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// Press the one-OK sheet's staged accept plate and hand back the
+    /// repainted frame. The dismissal is part of every notice arm: a box
+    /// the click could not clear would swallow the board.
+    fn dismiss_staged_information_ok(session: &mut OnlineSession, ok_rect: Rect) -> Vec<u32> {
+        let (ok_x, ok_y) = rect_centre(ok_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
+        paint_frame(session)
+    }
+
+    /// #916 CONFERENCE (`0x1520006b`). Live caller chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_live_leg_with_prestaged_art` -> staged Room MYROOM tab
+    /// -> `ScreenGame::visit_side(MyRoom)` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_myroom_side` -> `MyRoomAction::OpenConference`
+    /// -> `ScreenGame::post_myroom_notice` -> `ScreenGame::paint_at`
+    /// -> `paint_information_message` -> staged OK ->
+    /// `ScreenGame::click_dispatch` clears the box.
+    /// Exe pin: the dispatcher case calls the message poster
+    /// `FUN_00478c90` (VA `0x478c90`, file `0x78c90`) with type `0x14`
+    /// and three zero words, so the box has no caption, no owner
+    /// control and no wire (`ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_into_myroom();
+        let conference_rect = session
+            .game_mut()
+            .staged_side_control_rect(MYROOM_CONFERENCE_CODE)
+            .expect("STATE_MYROOM stages the CONFERENCE control");
+        let ok_rect = staged_information_ok_rect();
+        let before = paint_frame(&mut session);
+
+        let (x, y) = rect_centre(conference_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        let posted = paint_frame(&mut session);
+
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            Some(&MyRoomNotice::Conference),
+            "the staged CONFERENCE rect posts the exe's type-20 box"
+        );
+        assert_eq!(
+            session
+                .game_mut()
+                .myroom_notice()
+                .map(MyRoomNotice::message),
+            Some(Vec::new()),
+            "the exe's type-20 call passes no caption string"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MyRoom),
+            "the box paints over the MyRoom board, not another side"
+        );
+        assert!(
+            changed_pixels(&before, &posted, ok_rect) > 0,
+            "the type-20 box must ink the staged one-OK plate"
+        );
+
+        let cleared = dismiss_staged_information_ok(&mut session, ok_rect);
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "the staged OK plate clears the box"
+        );
+        assert!(
+            changed_pixels(&posted, &cleared, ok_rect) > 0,
+            "clearing the box must repaint the plate back to the board"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "CONFERENCE changes no state and sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 BAGSORT (`0x1520006c`). Live caller chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_live_leg_with_prestaged_art` -> staged Room MYROOM tab
+    /// -> `ScreenGame::visit_side(MyRoom)` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_myroom_side` -> `MyRoomAction::BagSort`
+    /// -> `ScreenGame::apply_myroom_bag_sort` -> `queue_myroom_send(5038)`
+    /// -> `OnlineSession::flush_myroom_sends` -> C2S 5038.
+    /// Exe pin: the dispatcher case calls the send builder
+    /// `FUN_004a4df0` (VA `0x4a4df0`, file `0xa4df0`) with `0x13ae`
+    /// and two zero words; its `0x13ae` case appends no body word, so
+    /// the frame is header-only (`ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_into_myroom();
+        let sort_rect = session
+            .game_mut()
+            .staged_side_control_rect(MYROOM_BAGSORT_CODE)
+            .expect("STATE_MYROOM stages the BAGSORT control");
+
+        let (x, y) = rect_centre(sort_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        paint(&mut session);
+
+        let body = wait_for_opcode(
+            &gateway.reports,
+            RefreshBag::COMMAND,
+            "C2S 5038 MyRoom BAGSORT",
+        );
+        assert!(body.is_empty(), "MyRoom BAGSORT sends an empty 5038 body");
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MyRoom),
+            "the exe's BAGSORT case changes no state, so the board stays"
+        );
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "the exe's BAGSORT case posts no message box"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "one BAGSORT press sends exactly one frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 MESSENGER (`0x1520006d`). Live caller chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_live_leg_with_prestaged_art` -> staged Room MYROOM tab
+    /// -> `ScreenGame::visit_side(MyRoom)` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_myroom_side` -> `MyRoomAction::MessengerLiveness`
+    /// -> `ScreenGame::post_myroom_notice` -> `ScreenGame::paint_at`
+    /// -> `paint_information_message`.
+    /// Exe pin: the dispatcher case calls the plate helper `FUN_004a9990`
+    /// (VA `0x4a9990`, file `0xa9990`) and then posts one box from the
+    /// messenger singleton `DAT_007684d8`: with word `+8` zero it is the
+    /// type-2 box carrying control `0x13200048` and the CP949 text at
+    /// VA `0x647dc0` (file `0x247dc0`); with `+8` set and `+4` zero it
+    /// is the type-1 box at file `0x247e08`; both set is modal `0x15`.
+    /// The live boot leaves word `+8` zero (`ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_into_myroom();
+        let messenger_rect = session
+            .game_mut()
+            .staged_side_control_rect(MYROOM_MESSENGER_CODE)
+            .expect("STATE_MYROOM stages the MESSENGER control");
+        let ok_rect = staged_information_ok_rect();
+        let before = paint_frame(&mut session);
+
+        let (x, y) = rect_centre(messenger_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        let posted = paint_frame(&mut session);
+
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            Some(&MyRoomNotice::MessengerUnavailable),
+            "the default messenger branch posts the no-connection box"
+        );
+        let message = session
+            .game_mut()
+            .myroom_notice()
+            .map(MyRoomNotice::message)
+            .unwrap_or_default();
+        // Bytes 7..13 of the exe text at file `0x247dc0` read "server":
+        // the loading branch's text at file `0x247e08` carries its own
+        // different word there, so this pins the branch, not only the
+        // length.
+        assert_eq!(
+            message.get(7..13),
+            Some(&[0xBC, 0xAD, 0xB9, 0xF6, 0xBF, 0xCD][..]),
+            "the copy is the exe's no-connection text at file 0x247dc0"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MyRoom),
+            "the box paints over the MyRoom board, not another side"
+        );
+        assert!(
+            changed_pixels(&before, &posted, ok_rect) > 0,
+            "the no-connection box must ink the staged one-OK plate"
+        );
+
+        let cleared = dismiss_staged_information_ok(&mut session, ok_rect);
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "the staged OK plate clears the box"
+        );
+        assert!(
+            changed_pixels(&posted, &cleared, ok_rect) > 0,
+            "clearing the box must repaint the plate back to the board"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "MESSENGER sends no wire frame on any branch"
         );
         finish(session, gateway.server);
     }

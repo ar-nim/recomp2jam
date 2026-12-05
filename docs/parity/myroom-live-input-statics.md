@@ -1,7 +1,8 @@
 # MyRoom live-input statics (#916 interaction pool)
 
-Static-first spec for the three non-DEAD MyRoom NONE ids with exe handlers.
-Target: `OTwo.exe`, SHA-256
+Static-first spec for the non-DEAD MyRoom NONE ids with exe handlers.
+Wave 1 covers BACK, GOSHOP and ITEMSELL; wave 2 covers the three board
+chrome controls CONFERENCE, BAGSORT and MESSENGER. Target: `OTwo.exe`, SHA-256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
 5,029,888 bytes, REA 6.10.1 / Ghidra 12.2, image base `0x400000`, so
 `VA = file offset + 0x400000`. No decompiled text or original bytes are
@@ -10,12 +11,16 @@ copied here; CP949 strings are named by their VA and meaning.
 ## Dispatcher site
 
 `FUN_004a3ee0` (VA `0x4a3ee0`, file `0xa3ee0`) is the MyRoom control
-dispatcher. The three codes below are separate early cases, not a
+dispatcher. The six codes below are separate early cases, not a
 shared handler: BACK sits below `0x15200003`, GOSHOP is the first case
-of the middle switch, ITEMSELL is its next case. Evidence:
+of the middle switch, ITEMSELL is its next case, and CONFERENCE,
+BAGSORT and MESSENGER are three adjacent cases further down the same
+switch. Evidence:
 `ev_87fc0d4d6927aefa4047b8d9095f83d87dba573cdd365a7c9fc15291bf14f214`
-(dispatcher batch) and `ev_b3859ef1c1cceadd4c32d67493da87e1cc0d1a96757d005b551b9147b98647fd`
-(fresh read back of the same function).
+(dispatcher batch), `ev_b3859ef1c1cceadd4c32d67493da87e1cc0d1a96757d005b551b9147b98647fd`
+(fresh read back of the same function) and
+`ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`
+(wave-2 batch: the dispatcher plus the three callees read in one pass).
 
 ## BACK — `0x15200002` (`IDC_BUTTON_SMYROOM_BACK`)
 
@@ -99,6 +104,89 @@ pinned in `docs/equip.md` and `docs/myroom.md`. Our shell clears the
 local worn slot on that OK and keeps the exe's send shape OPEN rather
 than inventing a request.
 
+## CONFERENCE — `0x1520006b` (`IDC_BUTTON_SMYROOM_CONFERENCE`)
+
+The dispatcher case makes one call: the message poster `FUN_00478c90`
+(VA `0x478c90`, file `0x78c90`) with type `0x14` (20) and three zero
+arguments. The poster packs its first word as `type << 16 | (target &
+0xfff)`, copies the target word and the fourth argument, copies a
+0x100-byte string buffer only when the third argument is non-null, and
+posts the record through `FUN_0047edf0` (VA `0x47edf0`, file `0x7edf0`).
+With all three payload arguments zero the box is type 20 with no owner
+control, no word and no text. The case plays no cue and calls neither
+`FUN_00551870` nor `FUN_004a4df0`, so the arm is wire-quiet and changes
+no state.
+
+Two facts stay OPEN and are not guessed here: what the exe's type-20
+box paints (no caption string is passed, so no text is pinned) and
+whether it owns the board's input. Our shell posts
+`MyRoomNotice::Conference`, whose message vector is empty, and paints
+the staged one-OK Information sheet over the board. Evidence for the
+arm and the poster: `ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`. The same type `0x14` is pinned
+for the Music Shop CONFERENCE arm (`FUN_004c7f70` case `0x1a200087`,
+evidence `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`,
+`ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`).
+
+## BAGSORT — `0x1520006c` (`IDC_BUTTON_SMYROOM_BAGSORT`)
+
+The case makes one call: the send builder `FUN_004a4df0` (VA
+`0x4a4df0`, file `0xa4df0`) with `0x13ae` (5038) and two zero words.
+The builder's `0x13ae` case writes the opcode word into a fresh header,
+appends no body word, and posts the record through `FUN_00556270`. The
+5007 case in the same switch differs only in that call's first argument
+(`0` there, `1` here) while both append nothing, so that word is not a
+body length; what it selects stays OPEN. The wire frame is therefore
+header-only — an empty 5038 body — which is the shape
+`o2jam_net::shop::RefreshBag` already encodes. The case reads no
+lower-tab word, no bag field and no selection, so BAGSORT answers on
+either MyRoom face.
+
+Our chain: `MyRoomAction::BagSort` → `ScreenGame::apply_myroom_bag_sort`
+→ `queue_myroom_send(5038, empty body)` →
+`OnlineSession::flush_myroom_sends` → C2S 5038. The same builder case
+serves the Item Shop BAGSORT arm (`0x142000b7`), pinned at
+`ev_4053c76feea1b7385e8169d2bd5a4d8e4ce9d7fc4a4cf316ec77b8f76a5b163f` in
+`crates/o2jam-net/src/shop.rs`. Evidence for this arm:
+`ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`.
+
+## MESSENGER — `0x1520006d` (`IDC_BUTTON_SMYROOM_MESSENGER`)
+
+The case calls the plate helper `FUN_004a9990` (VA `0x4a9990`, file
+`0xa9990`) with `0`, then posts exactly one message box chosen from the
+messenger singleton `DAT_007684d8`. The helper stores `0` into its
+parent word `+0x35c` and walks the two sub-controls `0x1550006e` and
+`0x1550006f`: each is looked up through `FUN_0048bcf0`/`FUN_0050dd90`
+and, for the zero argument, receives `FUN_0042f4f0` (a nonzero argument
+instead reads the object's `+0x15c` and calls
+`FUN_0042f400(0, 800, 0, 0)`). That is a two-plate UI refresh; it sends
+no wire frame.
+
+The branch reads the singleton's words `+8` and `+4`:
+
+- `+8 == 0`, whatever `+4` holds: a type-2 box carrying the Room
+  board's messenger control `0x13200048` and the CP949 text at VA
+  `0x647dc0` (file `0x247dc0`) — "the messenger server is not
+  connected; try to connect again?".
+- `+8 != 0` and `+4 == 0`: a type-1 box with the text at VA `0x647e08`
+  (file `0x247e08`) — "messenger information is loading; try again in
+  a moment".
+- both words nonzero: type `0x15` (21) with no owner, no word and no
+  text.
+
+Our shell stages the branch as `MyRoomMessengerState` and posts
+`MessengerUnavailable`, `MessengerLoading` or `MessengerModal` for the
+three cases, each carrying the same pinned bytes; the live boot leaves
+the first branch, so a player with no messenger backend reads the
+no-connection copy. Who writes the two singleton words stays OPEN (no
+wire reader is pinned for either), and so does the difference between
+the exe's type-1 and type-2 boxes: our painter draws every MyRoom notice
+as the staged one-OK Information sheet. Evidence for the arm and its
+callee: `ev_ca9c824b263a4a7b8dd8a9c0f9c2c2e87e22622d3179afeedafdf225663fc7f9`. The Music Shop MESSENGER arm reads the same
+singleton and the same two strings (`FUN_004c7f70` case `0x1a200088`,
+evidence `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`,
+`ev_b53bb18b626efd4db86767f63b39d3f7e841b8b81bf6f691e5359bd6ee48e71b`),
+which corroborates the branch words.
+
 ## Guard map
 
 | Id | Live leg | Outcome pinned from boot |
@@ -106,6 +194,9 @@ than inventing a request.
 | `0x15200002` | `tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot` | side closes, Room board repaints, one empty C2S 5007 |
 | `0x15200003` | `tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot` | staged Item Shop board paints, no wire |
 | `0x15200004` | `tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot` | exe confirm opens, staged OK clears the worn slot and repaints, no wire |
+| `0x1520006B` | `tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot` | type-20 box (no text, no owner, no wire) inks the one-OK sheet, OK clears it, board kept |
+| `0x1520006C` | `tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot` | one empty C2S 5038, board kept, no second frame |
+| `0x1520006D` | `tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot` | default branch's no-connection copy inks the one-OK sheet, OK clears it, no wire |
 
 ## Limits
 
@@ -114,3 +205,12 @@ are not needed by these arms and stay OPEN. Whether the 5002 sell body
 on confirm matches the shipped reply handler is pinned separately in
 `docs/equip.md`; this lane only guards the click-to-confirm leg and the
 local clear our client performs on OK.
+
+Wave 2 leaves three things OPEN on purpose: the caption of the exe's
+type-20 CONFERENCE box, the writer of the messenger singleton's `+4`
+and `+8` words, and the difference between its type-1 and type-2
+message boxes (owner code and button set). Each guard below pins only
+what the decompiled case states: the branch taken, the pinned bytes,
+the staged paint, and the wire quiet. The four GiftView chrome ids
+(`0x2C200002..05`) stay NONE because no live path mounts that sheet
+yet; their statics live in `docs/parity/coverage/myroom.md`.
