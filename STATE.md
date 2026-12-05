@@ -21,6 +21,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #301 CLOSED this wave (all 10 stories; +0xb54 = 0 read, writer refuted).
 
 ## Next tick
-- Verify+land: itemshop-boy-walk, itemshop-shoppingbag.
-- Free slots: 2 — waiting 5 NONE re-check; #750 next row.
+- Verify+land: itemshop-boy-walk, itemshop-shoppingbag,
+  web-contract-750 (#750 row 24 URL/request contract),
+  waiting-none-recheck (last 5 waiting NONE).
 - Recompute totals after final rebase (python replace, never sed).
