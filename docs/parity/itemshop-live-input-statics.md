@@ -1417,3 +1417,233 @@ Mutations through `scripts/mutate.sh`, each restored by the script
 - `python3 scripts/reachability-audit.py`: `NEW ORPHANS: 0`.
   `scripts/check-guard-evidence.sh`: 330 inert guards, 0 without
   evidence.
+
+## Eighth wave: the slot-8 add is a local cart record, and `+0xd` is a purchase class
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below; each statement describes a freshly
+read arm, table or field in our own words. The instruction-level
+statements are a walk of the bytes at the addresses given, also in our
+own words.
+
+This wave settles both of the fifth wave's `SHOPPINGBAG_ADD_*`
+blockers. The add behind dialog `+0x178` is **not a wire opcode**: it
+is a local cart record built by the same helper the row-buy arm uses.
+The `+0xd` byte is the item's **purchase class**, and the shipped
+table pairs it exactly with the two price words. One inventory row
+group therefore stops being blocked on evidence; it is now blocked on
+the modal mount alone. No inventory row flips, because the port still
+mounts no sheet.
+
+### Fresh reads
+
+- Full decompile of the `Itemdata_Korea.dat` loader `FUN_0052cff0` (VA
+  `0x52cff0`, file `0x12cff0`):
+  `ev_575d9d19e827b0a79ce6fc76d0cbed39853de577019c9b5be512c2f43733c442`.
+  Its per-row reads were read as instructions too, because the
+  decompiler drops the read destinations: count-1 read into record
+  `+0xd` at VA `0x52d247` / file `0x12d247` (destination computed at VA
+  `0x52d249` / file `0x12d249`), the two 4-byte reads into `+0x10` and
+  `+0x14` at VA `0x52d25b` / file `0x12d25b` and VA `0x52d26f` /
+  file `0x12d26f`.
+- The add sheet's control handler `FUN_0045da70` (VA `0x45da70`) and
+  the `CDShoppingBagAdd` constructor `FUN_0045d7c0` (VA `0x45d7c0`):
+  `ev_74509275ba43ec679c189fc4aa00e2b806f4b2c34ddb7928b3c0fefcfa95a338`.
+- The dialog base constructor `FUN_00432230` (VA `0x432230`,
+  `ev_6e6fe7e1b1abb8ba0e604e5827a6b98d303835d369f097fc064e61704aea2713`)
+  and its tail `FUN_004324b0` (VA `0x4324b0`,
+  `ev_a0496591e6685600430db97a6c26677f182507595e6714b3f6b2885e8645a0df`).
+- `CDShoppingBagAdd`'s vtable slice at `0x6465a4` (slot `0x68` at
+  `0x64660c`, slot `0x58` at `0x6465fc`) and its four slot bodies:
+  `ev_ac5fbe1b6be08024ae9d5d40f91da0195a4bcf2f7aab1e02e71dd56736829845`
+  (the init setter `FUN_0045dba0` at VA `0x45dba0`, the show arm
+  `FUN_0045d890` at VA `0x45d890`, the destructor chain
+  `FUN_0045dbc0`).
+- The dialog's `+0x178` setter `FUN_00433a20` (VA `0x433a20`, file
+  `0x33a20`; one call site, in the modal pump) with its single caller
+  `0x476330`:
+  `ev_5a56bd4c6cefe0c416c5e7d2a9f0bd0d3debef75b0f5235f8b4dbc93e9b5492d`.
+- The state manager `FUN_00477990` (VA `0x477990`) that builds the
+  current screen object at `+0xf6c` and drains the task queue:
+  `ev_d6a8ea7f6a06fe7d34d824c0f31fe08613b76533442faa558c68ec7cf9d71c23`.
+  The drain helpers `FUN_00478fd0` (queue size, VA `0x478fd0`) and
+  `FUN_00478df0` (extract one record by id, VA `0x478df0`) with the
+  notice queue pair `FUN_00478c90`/`FUN_0047edf0`:
+  `ev_fb05c8d60f706d7c3db09fe7ba483ad19fe297f3c0eeeb0c536a94804cce67ae`.
+- `CStateShop`'s constructor `FUN_00497f60` (VA `0x497f60`, file
+  `0x97f60`):
+  `ev_db25df0fee5da70edfa64c39c52374720e87c555452d27c73704db3059dedce4`.
+  Its two vtable slates, read as bytes: primary `0x6485bc`
+  (`ev_72f6011878c35bcfd2ca1cc65f5d31348fcf6e841178b38465808843aa35eac8`)
+  and secondary `0x6485ac`
+  (`ev_fa3218f27043c6ced76605a57722218c6fd870caa65f4bc6f3abd84b1365808e`).
+- The secondary slot 2 body `FUN_0048c2f0` (VA `0x48c2f0`) and slot 1
+  `FUN_0048c130` (VA `0x48c130`):
+  `ev_7323e65b7cd250dc6357e94e655c6414dc5879d888711725cf20750ebacc0ac1`
+  and `ev_787e48dcd16741447b71cf8d8a4fbd682bdc18e2a6fd527852126376e5982f55`.
+- The command push `FUN_00478d50` (VA `0x478d50`) and the screen task
+  entry `FUN_0049c960` (VA `0x49c960`, primary slot `0x20`):
+  `ev_17a9e6ea600cb2bce975f2fc04f1cc5426dcc2165a9e35f659cc88f76fedca2a`
+  and `ev_6d206b69e014ac092c98df7ab39c13569e1c3efe13ddc7ab9b20781dc14daacc`.
+- The shared cart-record helper `FUN_0053ad10` (VA `0x53ad10`) and the
+  screen's generic arm `FUN_0048c360` (VA `0x48c360`):
+  `ev_69e97f81ad5218f1d8c7e5a0056dcfd580bd127f4eb93eae6b06d4ff178e9f40`.
+- The board painter's price arm `FUN_004a21a0` (VA `0x4a21a0`):
+  `ev_8c9dfd4d88c3a368ccb70025ad823c19d58d2a2f1bd1ad7ee7479cce69ae7011`.
+- Byte scans for the two displacements the chain turns on: writers of
+  `+0x178` (`89 ?? 78 01 00 00`,
+  `ev_10d41781b07cc2378fb5e6af943447d33c0df463b9e3d4078d6a04244f38a6f3`)
+  and writers of `+0xf6c` (`89 ?? 6c 0f 00 00`,
+  `ev_df5ca2f6ffb3e4cc7b99e3e3f99ebabadae8b23ca983a5cbdb0b7fa0933b838f`).
+- Data walk of the installed table (`avatar.opa` slot 7148,
+  `Itemdata_Korea.dat`, 740,945 B, 1,541 rows): our own parser lands
+  exactly at EOF on all 1,541 rows, so this is a corroboration of the
+  static read, not the source of it.
+
+### 21. `SHOPPINGBAG_ADD_GEM/CASH/CANCEL`: what slot 8 really is
+
+The fifth wave left two words open here: the object at dialog `+0x178`
+and what its slot 2 (byte offset 8) does. Both are pinned now, and the
+answer is not an opcode.
+
+1. **The pump writes `+0x178`.** In `FUN_00476330`, right after the
+   case has built or found its dialog, the pump tests the state
+   manager's screen pointer at `+0xf6c` (VA `0x4776d4` / file `0x776d4`)
+   and stores **`*(manager + 0xf6c) + 0x3c`**, or zero, into the dialog
+   through `FUN_00433a20` at VA `0x47770b` / file `0x7770b`. So dialog
+   `+0x178` is the **current screen's secondary interface**, not a shop
+   helper object.
+2. **That interface is `CStateShop`'s secondary vtable.** The shop
+   state constructor installs two slate pointers: `0x6485bc` at `+0`
+   and `0x6485ac` at `+0x3c` (VA `0x497fa3` / file `0x97fa3`). The
+   second slate has exactly three entries; entry at byte offset 8 is
+   `FUN_0048c2f0` (VA `0x48c2f0`).
+3. **Slot 8 is a command forwarder.** `FUN_0048c2f0(command, a, b, c)`
+   handles command `0xf` by pushing `{0xf, a, b, c}` onto the manager's
+   task queue and command `0x12` by calling the screen's primary slot
+   `0x40`. The queue is the global object at `0x762b44`: the push sets
+   `ECX = [0x762b44]` at VA `0x48c31d` / file `0x8c31d` and calls
+   `FUN_00478d50`, which copies a 16-byte record and grows a vector of
+   0x10-byte elements. Nothing on this path touches the socket.
+4. **The queue drain calls the screen's task entry.** The manager
+   `FUN_00477990` extracts the first record whose first dword is `0xf`
+   (`FUN_00478df0`) and calls the **current screen's primary slot
+   `0x20`** with `(record[1] >> 16, record[1] & 0xffff, record[2],
+   record[3])`. For `CStateShop` that slot is `FUN_0049c960`
+   (VA `0x49c960`).
+5. **The record's code is `0x00110018`.** The sheet's show arm
+   `FUN_0045d890` stores the queued notice's first dword at dialog
+   `+0x10` and then formats-controls the item from the notice text with
+   `atol`. `FUN_00478c90` builds that first dword as
+   `(type << 16) | (host & 0xfff)`, so the type-`0x11` notice with host
+   `0x14200018` yields exactly **`0x00110018`** — the pair
+   `(0x11, 0x18)` that `FUN_0049c960` branches on.
+6. **The add itself is a local cart record.** `FUN_0049c960` handles
+   `(0x11, 0x18)` by mode: mode `3` (cash button) and mode `2` (gem
+   button) both gate on the ten-record ceiling (`FUN_0053bd70` < `0xa`,
+   literal `0x648940` on the miss), set object `+0x2334 = 1`, repaint
+   twice, run the kind-2 set-component walk, and then call the cart
+   helper `FUN_0053ad10(0, screen+0x25b0, 0x43)` for cash and
+   `(0, screen+0x25b0, 0x47)` for gem. The gem arm additionally refuses
+   the add when the gem wallet `0x768b44` cannot cover the cart's gem
+   sum plus the item's gem word (literal `0x64897c`). Mode `0` (cancel)
+   matches neither branch and falls into `FUN_0048c360`, which returns
+   at once for a mode other than `1`: **cancel adds nothing**, and the
+   only closing effect is the dialog handler's own textless type-`0x64`
+   notice.
+7. **`FUN_0053ad10` fills both price words.** For kind 0 it looks the
+   item up in the catalog and, for currency `'C'`, writes the record's
+   won word `+0xc` from catalog `+0x14` and the gem word `+0x10` from
+   catalog `+0x10`; for `'G'` it swaps which word lands in which slot.
+   A record whose selected-currency price is zero is not added.
+
+So the sheet's three buttons differ only in that mode word, and the
+whole effect is **local**: a 0x118-byte cart record, a repaint, and a
+self-click of the cart-RIGHT code. `SHOPPINGBAG_ADD_NEXT_STEP`'s
+original premise — "a 5000/5001 body naming the added item" — is
+refuted: this path sends nothing, so no wire body exists to capture.
+
+### 22. The catalog `+0xd` byte is a purchase class, and the data agrees
+
+The loader copies file row byte `+12` into catalog record `+0xd`
+(one-byte read, VA `0x52d249`). The row-buy arm `0x49aa05` reads that
+byte at VA `0x49ab0f` / file `0x9ab0f` and takes four branches:
+
+| class | arm | effect |
+|---|---|---|
+| `3` | VA `0x49ab16` / file `0x9ab16` | format the item word with literal `0x646550`, post type `0x11` with host `0x14200018`, return (mounts the add sheet) |
+| `2` | VA `0x49ad10` / file `0x9ad10` | add one kind-0 cart record with currency `0x43` (cash) |
+| `1` | VA `0x49ad40` / file `0x9ad40` | add one kind-0 cart record with currency `0x47` (gem) |
+| other | falls to VA `0x49ad67` / file `0x9ad67` | **no add call exists on this path** |
+
+Before those branches the arm also copies the slot pair from
+`screen+0x7c + slot*8` into `screen+0x25b0`/`+0x25b4`, refuses an empty
+slot, posts a type-1 notice for item words `0x23`/`0x24` (literal
+`0x648a6c`) and for `0x5bc` (literal `0x6489a0`), gates the gem wallet
+(literal `0x64897c`) and the ten-record ceiling (literal `0x648940`).
+The class-3 return sits **above** the wallet gate (VA `0x49ab72` /
+file `0x9ab72`) and the ceiling (VA `0x49ab9a` / file `0x9ab9a`), so a
+full cart still opens the sheet; only a class-1/2 pick is capped.
+The sheet reads the item from the same `+0x25b0` word, so a sheet add
+and a direct add stage the same record.
+
+*Recorded defect, not copied:* for a class the table never uses, and
+for class `0`, the arm reaches the add-result test at VA `0x49ad67`
+with the result word never written (only the class 1/2 arms set it at
+VA `0x49ad31` and VA `0x49ad61`). The original therefore reads an
+unwritten stack word and either posts the failure literal `0x64890c`
+or repaints and self-clicks the cart pager. No add happens either way,
+because both add calls sit inside the class 1/2 arms. Our port adds
+nothing for class `0` and copies neither undefined outcome.
+
+**The shipped table confirms the class against the prices.** Over all
+1,541 rows of `Itemdata_Korea.dat` (740,945 B, `avatar.opa` slot 7148),
+exactly one price word is set for a single-currency class and both (or
+neither) otherwise:
+
+| class | rows | gem word `+0x10` (file `+13`) | won word `+0x14` (file `+17`) |
+|---|---:|---|---|
+| `0` | 94 | `0` | `0` |
+| `1` | 351 | nonzero | `0` |
+| `2` | 58 | `0` | nonzero |
+| `3` | 1,038 | nonzero | nonzero |
+
+That is why the add sheet exists: only a class-3 row has two prices to
+choose between. It is also the pin that names the two price words —
+`+0x10` is the **gem** word and `+0x14` the **won** word, which
+`FUN_0053ad10`'s currency arms and the board painter `FUN_004a21a0`
+(grid face: `0x1440005c+slot` from `+0x10`, `0x14400054+slot` from
+`+0x14`) agree on.
+
+*Contradiction recorded, not resolved:* our `ShopGood::price` carries
+file row `+13`, i.e. the catalog's **gem** word, while
+`paint_shop_board` inks it into the `ITEMWON` cell (the won word's
+cell). That inversion is ticket #395's; this wave names both words and
+leaves the ink where it is, so no guard moves.
+
+### What the eighth wave changes for the port
+
+`crates/o2jam-file`: `ItemPurchaseKind` with
+`AvatarItemRow::purchase_kind()`, `gem_price_word()` and
+`won_price_word()`, each pinned to its file offset and loader VA.
+`crates/o2jam-shell`: `ShopGood` carries the class and both record
+words; `ShopChromeNotice::AddSheet(item)` is the type-`0x11` /
+host-`0x14200018` notice; `ShopState::toggle_row` stages the record the
+class allows (class 3 posts the notice and adds nothing, class 0 adds
+nothing); `CartRecord::from_good` takes the currency and both words
+from the class when the good is staged.
+
+| group | pinned this wave | still missing |
+|---|---|---|
+| `SHOPPINGBAG_ADD_*` | the whole chain from the button to the cart record: pump `+0x178`, screen secondary slot 8, task `0xf`, screen slot `0x20`, both modes, cancel, and that it sends nothing; the record's two price words | the modal mount and its click routing (a feature, not evidence) |
+| `ITEMBUY1..8` / catalog | the purchase class `+0xd`, its four arms, and the class↔price pairing over all 1,541 shipped rows | the class-0/unknown failure notice (undefined in the original) and the gem-wallet gate, which our pick still defers to checkout |
+
+Guards: `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`
+(T3, boot), `row_pick_stages_the_cart_record_the_catalog_class_allows`
+(T1 seam, with the class-3 mount reason stated) and
+`installed_purchase_kinds_pair_with_exactly_one_price_word` (data-gated
+on the shipped table). Each was proven red with `scripts/mutate.sh`:
+currency `Gem`→`Won` on the gem-only arm, the class-0 refusal removed,
+the class-3 notice replaced by a record add, and the class byte map
+`1`→cash-only.

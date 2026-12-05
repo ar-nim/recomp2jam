@@ -36,7 +36,11 @@ Method: `docs/parity-method.md`.
 | `SETITEM_EX` card table: four entries at object `+0x148`, stride 8, cleared (0x20 bytes) and filled by `FUN_0049e8d0` from the goods vector (pointer `+0x68`, first index `+0xcc`), slot index starting at the featured count `+0x16c`; the first dword is a catalog item word (0 = empty card) and the second dword is never written | `VA 0x49e8d0` / `file 0x9e8d0` → `FUN_0049e8d0`; card writer `VA 0x529230` / `file 0x129230` → `FUN_00529230` | state `+0x148`/`+0xcc`/`+0x16c`/`+0x68`/`+0x6c`, `DAT_00648530` row limit at `+0xdc`, control `+0x6c`/`+0x74` | `pinned` | `ev_f5a5731f208aa4fb892ff52bbbdc81d848747dc45e18c2ac39bcac64043a903a`, `ev_0e9cfe378fd2b4c9890d160b38eb8bbbf2f440aabe8b3e57c22ffe16a1543102` |
 | `SETITEM_EX1..4` arm `0x1401d088..0x1401d08b`: the arm resolves the control, requires its `+0x6c` data flag, then reads mode `+0x70` and item word `+0x74`; mode `1` is the cart-add face (set half on `+0x168`, card half on `+0x168` zero and `+0x144` set, the card half copying the `+0x148` slot pair instead of the item word and capping kind-0 records at ten via `FUN_0053bd70`) and mode `2` the wear face (both halves gate on `+0x168` and check a record gender field against `0x77cd28`, then restage `FUN_0052b480`); **any other mode value, including 0, jumps to the epilogue at VA `0x49bfc0` with no store, notice, send or repaint**. The entry face measured mode `0` on both present cards | `VA 0x49b1f7` / `file 0x9b1f7` arm; mode call `VA 0x49b22f`, item-word call `VA 0x49b240`, mode-2 branch `VA 0x49b61f`/`0x49b626`, default jump `VA 0x49b866` / file `0x9b866` → epilogue `VA 0x49bfc0`, slot subtract `VA 0x49b423` / file `0x9b423` | `+0x6c`/`+0x70`/`+0x74` control words, `+0x144`/`+0x168`/`+0x2334`/`+0x22b4`/`+0x22b8` state words, `+0x148` slot pair (index = code − `0x1401d088`), `0x77cd28` gender byte | `pinned` | `ev_ab77bfb0ce2d19dba2e44d2639b7ba435b5f78c2f3f0044a8fa4fea503c23887`, `ev_c62e11ada97e5f341b93d9ee1f828b2ba5a895a92ce0bb066c36006f40ad453b`, `ev_384aa6b173367ed3652729048cc336e0b02fbf7bb9feba1411687c98b9054e90`, `ev_eb4c8a7ed8ea9a7872184314833494bc78dbd88142de70fb49c260d99d1a0c1e`, `ev_6a170a12e463596208fee7616f5fab05740a9afc745f9b9ad194f03da04fafe4`, `ev_1e5e95a725780e93c34e19b32c234947740f7f8568d7f32d04af22963e23a0c8` |
 | shopping-bag-add sheet mount: the modal pump `FUN_00476330` builds `CDShoppingBagAdd` in its case 17 (100-entry type table at `0x477928`), and the Item Shop posts type-`0x11` notices for a kind-3 catalog record in two places: the `SETITEM_EX` card branch and the `ITEMBUY1..8` row-buy arm | pump `VA 0x476330` / `file 0x76330`, constructor call `VA 0x476d8e` → `FUN_0045d7c0`; posters `VA 0x49b5b9` / `file 0x9b5b9`, `VA 0x49ab47` / `file 0x9ab47` | notice type `0x11`, host `0x14200018`, literal `0x646550`, record kind byte `+0xd` | `pinned` | `ev_a74f34a10ff90cf40b10fff179e5d943efa0229fcc7e63368a7a82bf2ec3d75d`, `ev_843026ee6319dccd567661cbd7f13a2b0691bd9ee75b80131f62dfc66cfb5826`, `ev_0c42796ad69a9d42913e5c68f09aa394e7e96a3d7ced1ffaa1b2e32b54978fbb`, `ev_3714bea568458aae2a9180752a2ba9861a1fc307451dd7d8648610787a9f52c1` |
-| shopping-bag-add buttons `0x82200002..04`: the dialog's handler posts a textless type-`0x64` notice and calls virtual slot 8 of the object at dialog `+0x178` with modes 2 (gem), 3 (cash), 0 (cancel); the add implementation itself stays OPEN | `VA 0x45da70` / `file 0x5da70` → `FUN_0045da70` | dialog `+0x10` word, dialog `+0x178` object, notice type `0x64`, mode arguments `2`/`3`/`0` | `pinned` | `ev_a4ca090237c9b0a9f99f4f2d920a2f3a0e6200786d457b585a20c3fbe23dfa58`, `ev_53ee455d1a08ffead807b2f070f8c8dc082259e7c5b7c3ca87e7a6af064feb76` |
+| shopping-bag-add buttons `0x82200002..04`: the dialog's handler posts a textless type-`0x64` notice and calls slot 2 (byte offset 8) of the object at dialog `+0x178` with modes 2 (gem), 3 (cash), 0 (cancel) | `VA 0x45da70` / `file 0x5da70` → `FUN_0045da70` | dialog `+0x10` word, dialog `+0x178` object, notice type `0x64`, mode arguments `2`/`3`/`0` | `pinned` | `ev_a4ca090237c9b0a9f99f4f2d920a2f3a0e6200786d457b585a20c3fbe23dfa58`, `ev_53ee455d1a08ffead807b2f070f8c8dc082259e7c5b7c3ca87e7a6af064feb76` |
+| dialog `+0x178` is the current screen's secondary interface: the modal pump stores `*(manager+0xf6c) + 0x3c` through `FUN_00433a20` (`VA 0x47770b` / `file 0x7770b`), and `CStateShop` installs its second slate `0x6485ac` at `+0x3c`; its entry at byte offset 8 is the command forwarder `FUN_0048c2f0`, which pushes the 16-byte task `{0xf, code, mode, 0}` onto the manager queue at `0x762b44` and sends nothing | pump `VA 0x476330`; setter `VA 0x433a20` / `file 0x33a20`; state ctor `VA 0x497f60` / `file 0x97f60`; forwarder `VA 0x48c2f0` / `file 0x8c2f0`; queue push `VA 0x478d50` | manager `+0xf6c`, dialog `+0x178`, slate words `0x6485bc`/`0x6485ac`, task id `0xf`, global `0x762b44` | `pinned` | `ev_5a56bd4c6cefe0c416c5e7d2a9f0bd0d3debef75b0f5235f8b4dbc93e9b5492d`, `ev_10d41781b07cc2378fb5e6af943447d33c0df463b9e3d4078d6a04244f38a6f3`, `ev_db25df0fee5da70edfa64c39c52374720e87c555452d27c73704db3059dedce4`, `ev_fa3218f27043c6ced76605a57722218c6fd870caa65f4bc6f3abd84b1365808e`, `ev_7323e65b7cd250dc6357e94e655c6414dc5879d888711725cf20750ebacc0ac1` |
+| the task `0xf` drain calls the screen's primary slot `0x20` with `(code>>16, code&0xffff, mode, 0)`; for `CStateShop` that is `FUN_0049c960`, whose `(0x11,0x18)` arm adds a kind-0 cart record with currency `0x43` (cash) or `0x47` (gem) through `FUN_0053ad10`, gates the ten-record ceiling (`0xa`, literal `0x648940`) and the gem wallet (`0x768b44`, literal `0x64897c`), repaints, and self-clicks cart-RIGHT `0x14200073`; mode 0 (cancel) reaches `FUN_0048c360`, which returns at once — **the add sends no opcode** | drain `VA 0x477990` / `file 0x77990`; entry `VA 0x49c960` / `file 0x9c960`; cart helper `VA 0x53ad10` / `file 0x13ad10`; generic arm `VA 0x48c360` / `file 0x8c360` | task record `{0xf, 0x00110018, mode, 0}`, screen `+0x25b0` item word, `+0x2334`, cart helper currency byte, catalog `+0x10`/`+0x14` | `ported` | `ev_d6a8ea7f6a06fe7d34d824c0f31fe08613b76533442faa558c68ec7cf9d71c23`, `ev_6d206b69e014ac092c98df7ab39c13569e1c3efe13ddc7ab9b20781dc14daacc`, `ev_69e97f81ad5218f1d8c7e5a0056dcfd580bd127f4eb93eae6b06d4ff178e9f40`; guarded from the row pick, not the buttons |
+| the sheet's two price cells: the show arm `FUN_0045d890` parses the queued notice text with `atol` into an item id, resolves it through `FUN_0052dba0`, and inks control `0x82400005` from record `+0x1c` (name), `0x82400006` from `+0x10` (gem word) and `0x82400007` from `+0x14` (won word) | `VA 0x45d890` / `file 0x5d890` → `FUN_0045d890` | notice text, catalog record `+0x10`/`+0x14`/`+0x1c`, controls `0x82400005..07` | `pinned` | `ev_ac5fbe1b6be08024ae9d5d40f91da0195a4bcf2f7aab1e02e71dd56736829845` |
+| catalog purchase class `+0xd` (file row byte `+12`): the row-buy arm `0x49aa05` reads it at `VA 0x49ab0f`; class 3 posts the sheet notice and returns above the wallet and ceiling gates, class 2 adds currency `0x43`, class 1 currency `0x47`, and no add call exists for any other class; the shipped table pairs class 1 with a gem word only (351 rows), class 2 with a won word only (58), class 3 with both (1,038) and class 0 with neither (94) over all 1,541 rows | loader `VA 0x52cff0` / `file 0x12cff0` (class read `VA 0x52d249`); arm `VA 0x49aa05` / `file 0x9aa05` | descriptor `+0xd`, gem word `+0x10`, won word `+0x14`, catalog word `0x77b540`, wallet `0x768b44` | `ported` | `ev_575d9d19e827b0a79ce6fc76d0cbed39853de577019c9b5be512c2f43733c442`, `ev_68a0f76f00eb40e182eb558d91a285636e81599b3a60585aee2333c4784464d7`; guards `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`, `row_pick_stages_the_cart_record_the_catalog_class_allows`, `installed_purchase_kinds_pair_with_exactly_one_price_word` |
 | control resolver: `FUN_0048bcf0` returns a control by one-based ordinal for a code with zero high bits, else walks the control list comparing each control's virtual slot `0xc` id; it resolves by id only and never by point, so it cannot separate two controls that share a rect | `VA 0x48bcf0` / `file 0x8bcf0` → `FUN_0048bcf0` | control array `+0x44`/`+0x48`, virtual slot `0xc` | `pinned` | `ev_70be12d489fd9b78e091587c13bd5d6d057ee0b462716d6ffb8430473ae68c04` |
 | SHOPMASTER `0x14600053` cues the NPC greeting voices: `FUN_00498bc0` calls `0x551870(DAT_0067e018 + 0x28, 0)`, then advances the global and wraps it to `4` once it passes `6`; the shipped value is `4`, so presses cycle slots `0x2c`/`0x2d`/`0x2e` (`O2PlanetNPC.ojm` mode-2 indices `4`/`5`/`6`, boot row 1 base `0x28`, one merged `0x34`-slot one-shot cache with `bgEffect.ojm`) | `VA 0x498bc0` / `file 0x98bc0` → `FUN_00498bc0`; emitter `VA 0x551870` → `FUN_00551870`; bank loader `VA 0x550db0` → `FUN_00550db0` | `DAT_0067e018` (initial `4`), boot-table row 1 mode-2 base `0x28`, cache `+0x34150 + slot*4`, flag `+0x2354` (`+0x8d5`) | `pinned` | `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`, `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`, `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`, `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`; guards in `docs/audio-cue-inventory.md` §Shopmaster greeting guards |
 
@@ -97,9 +101,21 @@ not 1 or 2:
   the whole shop face plus the board's pixels at one paint clock are
   unchanged, with no wire frame.
 
+The eighth wave adds the row pick's purchase-class gate and the path
+behind the cart-add sheet's buttons:
+
+- `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`
+  (`0x14200018` / `0x1420001f`) — the shipped featured board's gem-only
+  row adds 9500 gem and its cash-only row 4500 won, with no wire frame;
+  the seam companion
+  `row_pick_stages_the_cart_record_the_catalog_class_allows` pins the
+  class-3 sheet notice, the class-0 refusal and the ceiling order, and
+  `installed_purchase_kinds_pair_with_exactly_one_price_word` pins the
+  shipped class↔price pairing over all 1,541 rows.
+
 Still `NONE` in this scene, each on one unpinned word or function
-(the fifth and sixth waves pin the rest around them, see
-`docs/parity/itemshop-live-input-statics.md` §12-16):
+(the fifth to eighth waves pin the rest around them, see
+`docs/parity/itemshop-live-input-statics.md` §12-22):
 
 - `SETITEM_EX1`/`EX2` (`0x1401d088`/`0x1401d089`) — the fifth wave left
   all four cards on the unpinned `+0x70` writer. The sixth wave spends
@@ -113,12 +129,17 @@ Still `NONE` in this scene, each on one unpinned word or function
   What stays open is the writer of `+0x70`: while it is 0, the mode-1
   add face and the mode-2 wear face cannot be pressed from any live
   boot. Next step: read `+0x70` at a set-item buy face.
-- `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` (`0x82200002..04`) — reachability
-  is settled: a kind-3 pick posts a type-`0x11` notice and the pump
-  builds `CDShoppingBagAdd`. What is not is the add behind virtual slot
-  8 of the object at dialog `+0x178`, nor how our parse derives the
-  record's kind byte `+0xd`. Next step: read that slot 8 — it is the
-  add `SHOPPINGBAG_ADD_NEXT_STEP` waits for.
+- `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` (`0x82200002..04`) — evidence is
+  done: the pump stores the screen's secondary interface at dialog
+  `+0x178`, its entry at byte offset 8 is a command forwarder, the
+  drained task runs `FUN_0049c960`, and the three buttons differ only in
+  a mode word that picks a local cart record (currency `0x47` gem /
+  `0x43` cash) or nothing (cancel). **No opcode exists on this path.**
+  `SHOPPINGBAG_ADD_NEXT_STEP`'s 5000/5001 premise is refuted. What is
+  still missing is a feature, not evidence: the modal mount of
+  `Dialog_Shopping_Add.bnd` and click routing for the three buttons.
+  Until that lands the rows stay `NONE` — the port stages no modal, so
+  no live chain reaches the buttons.
 - BOY (`0x14202007`) — moved to LIVE by the sixth wave (guard section
   below); the press walk and the entry gender byte `+0x60` are pinned.
 
@@ -144,6 +165,23 @@ and `shop_entry_seeds_the_gender_face_from_the_character_record_byte`
 `shop_gender_arms_keep_their_byte_and_hand_the_other_face_the_press` and
 `shop_gender_filter_keeps_only_the_live_face`
 (`crates/o2jam-shell/src/screens/side.rs`).
+
+## Tier-3 live-input guards (eighth wave)
+
+`docs/parity/itemshop-live-input-statics.md` §21-22 holds the fresh
+static reads (the `+0x178` chain, the task drain, the purchase class)
+and the four run mutation proofs:
+
+- `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`
+  (`0x14200018` / `0x1420001f`) — on the shipped featured board the
+  gem-only row adds 9500 gem and a cash-only row 4500 won, the two cart
+  records ink the strip, and no wire frame leaves.
+- Seam guards: `row_pick_stages_the_cart_record_the_catalog_class_allows`
+  (class 3 posts the sheet notice above the ceiling, class 0 adds
+  nothing, both currency words land in the right column) and
+  `installed_purchase_kinds_pair_with_exactly_one_price_word` (the
+  shipped table's class↔price pairing, all 1,541 rows; skips cleanly
+  without `install-root`).
 
 ## Paint-id census
 

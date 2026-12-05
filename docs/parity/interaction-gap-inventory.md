@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 57 · SEAM 11 · NONE 19)
+## Item Shop — 87 interactive ids (LIVE 58 · SEAM 11 · NONE 18)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -488,14 +488,14 @@ code.
 | `0x14200005` | `IDC_BUTTON_SSHOP_ITEMVACATE` | FUN_00499760 (0x099760) (file) → VA FUN_0045b040 (0x0045b040) | **LIVE** | T3 `tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot` | VERIFIED · HANDLED |
 | `0x14200008` | `IDC_BUTTON_SSHOP_PLANET_UP` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **LIVE** | T3 `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | VERIFIED · HANDLED |
 | `0x14200009` | `IDC_BUTTON_SSHOP_PLANET_DOWN` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **LIVE** | T3 `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | VERIFIED · HANDLED |
-| `0x14200018` | `IDC_BUTTON_SSHOP_ITEMBUY1` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `a_repeated_row_pick_appends_a_fresh_cart_record`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x14200018` | `IDC_BUTTON_SSHOP_ITEMBUY1` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `a_repeated_row_pick_appends_a_fresh_cart_record`, T0 `row_pick_stages_the_cart_record_the_catalog_class_allows`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x14200019` | `IDC_BUTTON_SSHOP_ITEMBUY2` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x1420001A` | `IDC_BUTTON_SSHOP_ITEMBUY3` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x1420001B` | `IDC_BUTTON_SSHOP_ITEMBUY4` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x1420001C` | `IDC_BUTTON_SSHOP_ITEMBUY5` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x1420001D` | `IDC_BUTTON_SSHOP_ITEMBUY6` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x1420001E` | `IDC_BUTTON_SSHOP_ITEMBUY7` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
-| `0x1420001F` | `IDC_BUTTON_SSHOP_ITEMBUY8` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
+| `0x1420001F` | `IDC_BUTTON_SSHOP_ITEMBUY8` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `row_pick_stages_the_cart_record_the_catalog_class_allows`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14200020` | `IDC_BUTTON_SSHOP_ITEMGIFT1` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
 | `0x14200021` | `IDC_BUTTON_SSHOP_ITEMGIFT2` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
 | `0x14200022` | `IDC_BUTTON_SSHOP_ITEMGIFT3` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
@@ -554,9 +554,9 @@ code.
 | `0x14208015` | `IDC_BUTTON_SSHOP_SUBMENU4` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208016` | `IDC_BUTTON_SSHOP_SUBMENU5` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208017` | `IDC_BUTTON_SSHOP_SUBMENU6` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
-| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the sheet mounts from a type-`0x11` notice (pump case 17 → `CDShoppingBagAdd`); the add behind dialog `+0x178` slot 8 stays unpinned (see `docs/parity/itemshop-live-input-statics.md` §13) |
-| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · same handler, mode argument `3` instead of `2` |
-| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · same handler, mode argument `0` (cancel) |
+| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the add is pinned and is local: dialog `+0x178` slot 2 → command `0xf` → screen slot `0x20` (`FUN_0049c960`) → cart record with currency `0x47`; it sends no opcode. `NONE` stands because no live chain reaches the button: the port mounts no sheet (eighth wave, `docs/parity/itemshop-live-input-statics.md` §21) |
+| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · same handler, mode `3` → cart record with currency `0x43`; no opcode, no live chain until the sheet mounts |
+| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · mode `0` matches neither add branch and `FUN_0048c360` returns at once: cancel adds nothing, so only the handler's type-`0x64` close notice is left |
 
 ## Conversion log
 
@@ -752,6 +752,32 @@ code.
   per-code search ids:
   `docs/parity/pool-singles-statics.md` § 1.
 
+- Item Shop, eighth wave (`itemshop-shoppingbag` lane): **no row
+  moves**. `0x82200002..04` stay `NONE`, but their blocker is no longer
+  evidence: dialog `+0x178` is the current screen's secondary interface
+  (the modal pump writes it), its entry at byte offset 8 posts task
+  `0xf`, the drained task runs `FUN_0049c960`, and the three buttons
+  differ only in a mode word that stages a **local** cart record
+  (currency `0x47` gem / `0x43` cash) or nothing (cancel) — the path
+  sends no opcode, so `SHOPPINGBAG_ADD_NEXT_STEP`'s 5000/5001 premise is
+  refuted. The rows stay `NONE` because the port mounts no sheet, so no
+  live chain reaches the buttons; the remaining work is the modal mount
+  and its click routing. The same wave ports the catalog purchase class
+  `+0xd` (file row byte `+12`) that decides those currencies and guards
+  it from the live row pick: `0x14200018`/`0x1420001F` keep `LIVE` and
+  gain T3 `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot`
+  plus T0 `row_pick_stages_the_cart_record_the_catalog_class_allows`;
+  the data pin is
+  `installed_purchase_kinds_pair_with_exactly_one_price_word` over all
+  1,541 shipped rows. Fresh reads, the recorded original defect (the
+  class-0 arm tests an unwritten result word) and four run mutation
+  proofs are in `docs/parity/itemshop-live-input-statics.md` §21-22.
+  Housekeeping in the same pass: the Item Shop scene header still said
+  `LIVE 57 · NONE 19` while the BOY row (flipped by the press-walk wave)
+  and the Counts table already said `58 · 18`; the header now matches
+  the 87 rows it summarises, and `438 / 187 / 198 / 53` is the sum over
+  all ten scene rows.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
@@ -772,7 +798,7 @@ code.
 
 Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 171 distinct cited names resolve to a `fn` definition (the three disqualified names in § Conflicts kept open have none, and two of the backticked tokens are evidence ids). First definition match for each:
 
-The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`. The sixth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` and `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`.
+The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`. The sixth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` and `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`. The eighth Item Shop wave added three, all `rg -n -w` verified: `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot` (`crates/recomp2jam/src/live_itemshop_input_legs.rs:1271`), `row_pick_stages_the_cart_record_the_catalog_class_allows` (`crates/o2jam-shell/src/screens/game/shop.rs:1464`) and `installed_purchase_kinds_pair_with_exactly_one_price_word` (`crates/o2jam-file/src/tables/shop.rs:439`).
 
 | guard | first source match |
 |---|---|
