@@ -10,11 +10,10 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 
 ## Landed (recent)
 - two-member-statics: CLOSED #672/#673/#686; 4 tickets commented CAPTURE-GATED.
-- waiting-live-guards: 3 tier-1 guards + seat-zero fix.
-- music-select-live-guards: 3 tier-3 guards, 0 -> 12 LIVE.
+- waiting + music-select + myroom + room live-guard lanes landed (12 tier-3
+  guards, seat-zero fix); pools now Waiting 9, MusicSelect 12, MyRoom 9,
+  Room 18 LIVE.
 - playing-spec-2: #293 rows 20/21/22 statics + ports. #293 annotated.
-- myroom-live-guards: 3 tier-3 guards (BACK/GOSHOP/ITEMSELL), 9 LIVE.
-- room-live-guards: 3 tier-3 guards (pager/CREATE/chat scroll), 18 LIVE.
 - Lessons: live-chain declaration when a caller exists; kill stuck test
   binaries; lanes keep missing the inventory totals row — check it at landing.
 
