@@ -102,9 +102,11 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
-    /// #916 speed RIGHT: the same exe arm increments only while its
-    /// global is below `0xb`, so a second press at the ceiling stays
-    /// on `XR`. The guard drives two real presses on the staged rect.
+    /// #916 speed RIGHT: the same exe arm (`FUN_004b7c60`, VA
+    /// `0x4b7c60`, file `0xb7c60`, `ev_737b6e4c…`) increments only
+    /// while its global is below `0xb`, so a second press at the
+    /// ceiling stays on `XR`. The guard drives two real presses on
+    /// the staged rect.
     ///
     /// Live caller chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
