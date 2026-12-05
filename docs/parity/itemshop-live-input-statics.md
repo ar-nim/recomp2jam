@@ -130,8 +130,30 @@ RIGHT rects, and checks the page word both ways plus the changed
 current-page digit pixels and no wire frame. The separate inventory
 rows for both arrow ids are flipped to LIVE by the same guard.
 
-## Red proofs
+## Red proofs (run, not reasoned)
 
-The guard names, mutation commands and observed assertion lines are
-recorded in the close packet after the mutation runs. A guard without
-an observed red assertion is not a guard.
+All three guards were green with installed data and no `SKIP` line
+(`scripts/t.sh <full path>`), then each was red-proved with
+`scripts/mutate.sh`. Every `--from` occurred exactly once, every
+`--to` compiled, and each failure below is an assertion failure, not
+`error[` or a refusal path. The script restored the source and
+rebuilt the test binary after each run.
+
+| guard | mutation | observed failure |
+|---|---|---|
+| `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `ShopAction::OpenCashCharge` arm `if self.leave_side() { self.visit_side(SideScreen::Payment); }` -> `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:163:9: assertion `left == right` failed: the staged charge rect leaves the shop for the Cash Charge view`; `left: None / right: Some(Payment)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `Some(ShopChromeNotice::VacateItem(self.vacate_item_word))` -> `None` | `panicked ... live_itemshop_input_legs.rs:220:9: the vacate rect posts the ordinary item notice: None`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.shop_cart_page = (self.shop_cart_page + 1) % self.cart_pages();` -> `self.shop_cart_page = self.shop_cart_page;` | `panicked ... live_itemshop_input_legs.rs:279:9: assertion `left == right` failed: the staged RIGHT rect advances the cart page`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
+
+## What stays OPEN
+
+- The CHARGEMONEY busy-gate notice at `0x499c2f` has no live press:
+  next step is a stopped-state read of the web list at the press with
+  a qualified busy-frame capture.
+- The vacate confirmation pair and the `0x23`/`0x24` special-item
+  notices stay seam-only; the live guard pins the ordinary type-2
+  branch from a fresh boot.
+- BAGSORT (`0x142000b7`) remains NONE in the inventory: its virtual
+  send `0x13ae` is statically pinned in
+  `docs/parity/coverage/item-shop.md`, but this lane did not add a
+  live wire guard for it.
