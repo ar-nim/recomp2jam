@@ -249,22 +249,22 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 17 · SEAM 16 · NONE 16)
+## Waiting — 49 interactive ids (LIVE 21 · SEAM 16 · NONE 12)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
 | `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x16015022` | `IDC_BUTTON_SWAIT_EXTEND1` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **SEAM** | T1 `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | OPEN · HANDLED |
-| `0x16015023` | `IDC_BUTTON_SWAIT_EXTEND2` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015023` | `IDC_BUTTON_SWAIT_EXTEND2` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | VERIFIED · HANDLED |
 | `0x16015024` | `IDC_BUTTON_SWAIT_EXTEND3` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015025` | `IDC_BUTTON_SWAIT_EXTEND4` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015026` | `IDC_BUTTON_SWAIT_EXTEND5` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
-| `0x16015027` | `IDC_BUTTON_SWAIT_EXTEND6` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015027` | `IDC_BUTTON_SWAIT_EXTEND6` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot` | VERIFIED · HANDLED |
 | `0x16015028` | `IDC_BUTTON_SWAIT_EXTEND7` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x16015029` | `IDC_BUTTON_SWAIT_EXTEND8` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
 | `0x1602102A` | `IDC_SCROLL_SWAIT_CHAT` | FUN_004b9a10 (0x0b9a10) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T1 `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | OPEN · HANDLED |
 | `0x16200002` | `IDC_BUTTON_SWAIT_BACK` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_click_waiting_back_sends_the_room_leave_from_boot` | VERIFIED · HANDLED |
-| `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
+| `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | VERIFIED · HANDLED |
 | `0x1620000C` | `IDC_BUTTON_SWAIT_MAPLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
 | `0x1620000D` | `IDC_BUTTON_SWAIT_MAPRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
 | `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
@@ -281,7 +281,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x16200055` | `IDC_BUTTON_SWAIT_3SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **LIVE** | T3 `tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
 | `0x16200064` | `IDC_BUTTON_SWAIT_SPEED_LEFT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_004b7c60 (0x004b7c60) | **LIVE** | T3 `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | VERIFIED · HANDLED |
 | `0x16200065` | `IDC_BUTTON_SWAIT_SPEED_RIGHT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_004b7c60 (0x004b7c60) | **LIVE** | T3 `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | VERIFIED · HANDLED |
-| `0x1620006A` | `IDC_BUTTON_SWAIT_MESSENGER` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004c0690 (0x004c0690) | **NONE** | — | OPEN · HANDLED |
+| `0x1620006A` | `IDC_BUTTON_SWAIT_MESSENGER` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004c0690 (0x004c0690) | **LIVE** | T3 `tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot` | VERIFIED · HANDLED |
 | `0x16201004` | `IDC_BUTTON_SWAIT_TEAMA` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
 | `0x16201005` | `IDC_BUTTON_SWAIT_TEAMB` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_waiting_team_press_sends_4004_then_4008_from_boot`, T0 `click_staged_team_button_queues_4004_then_4008` | VERIFIED · HANDLED |
 | `0x16201006` | `IDC_BUTTON_SWAIT_TEAMC` | FUN_004b22d0 (0x0b22d0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `click_staged_team_button_queues_4004_then_4008` | OPEN · HANDLED |
@@ -574,17 +574,17 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Channel | 35 | 7 | 12 | 16 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 18 | 15 | 20 |
-| Waiting | 49 | 17 | 16 | 16 |
+| Waiting | 49 | 21 | 16 | 12 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 10 | 19 | 19 |
 | Item Shop | 87 | 50 | 11 | 26 |
-| **total** | **438** | **129** | **196** | **113** |
+| **total** | **438** | **133** | **196** | **109** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 102 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 106 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 | guard | first source match |
 |---|---|
@@ -689,7 +689,11 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:288:    fn tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot() {` |
 | `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:355:    fn tier3_live_musicshop_download_confirm_and_cancel_from_boot() {` |
 | `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:217:    fn tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot() {` |
+| `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:414:    fn tier3_live_waiting_extend2_whispers_the_second_seat_from_boot() {` |
+| `tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:457:    fn tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot() {` |
 | `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:199:    fn tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot() {` |
+| `tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:548:    fn tier3_live_waiting_messenger_clears_the_lit_lamps_from_boot() {` |
+| `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:501:    fn tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot() {` |
 | `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:100:    fn tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot() {` |
 | `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:144:    fn tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot() {` |
 | `tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:271:    fn tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot() {` |
