@@ -72,13 +72,12 @@ use super::super::playing::{
 use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
-    channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_offset, chat_scroll_top,
-    parse_scroll_spec, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
-    ChannelMode, ChannelReconnect, ChatScroll, ChatScrollTrack, CHAT_SCROLL_DOWN_NOTIFY,
-    CHAT_SCROLL_UP_NOTIFY, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS,
-    WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE,
-    WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_THUMB_CODE, WAITING_CHAT_TRACK_CODE,
-    WAITING_CHAT_VISIBLE_ROWS, WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
+    channel_mode_for_code, channel_mode_host, chat_hidden_from_offset, chat_offset_from_hidden,
+    chat_scroll_for, chat_scroll_offset, chat_scroll_top, parse_scroll_spec, waiting_seat_index,
+    waiting_seat_recipient, waiting_skill_press_notices, ChannelMode, ChannelReconnect, ChatScroll,
+    ChatScrollFaces, ChatScrollTrack, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
+    WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_GUEST_SKILL_CODE,
+    WAITING_MASTER_SKILL_CODE,
 };
 use super::sheet_controls::change_nickname;
 use super::sheet_controls::change_nickname::{
@@ -383,6 +382,12 @@ enum RoomControlAction {
     /// Chat scrollbar arrow: the exe's parent notify arms at files
     /// `0x90690`/`0x906f0` step the staged `LIST_SROOM_CHAT` row store.
     ChatScroll(ChatScroll),
+    /// Chat scrollbar track or thumb face: the control's own press pump
+    /// captures the press and its motion tick absolute-sets the thumb to
+    /// the cursor, which the parent adds as rows (`FUN_0050e8d0`,
+    /// VA `0x50e8d0`, file `0x10e8d0`; `FUN_0050e7c0`, VA `0x50e7c0`,
+    /// file `0x10e7c0`).
+    ChatScrollTrack,
     /// One of the four chat tabs: the exe lights the chosen tab through
     /// the four-wide helper, zeroes the room chat draft and (for
     /// WHISPER) posts the sheet mount.
@@ -529,9 +534,10 @@ const PREFERRED_ROOM_TYPE: u8 = 1;
 ///
 /// Not listed: the row templates (`IDC_BUTTON_SROOM_EXBUTTON1..6`, the
 /// `SET` clone parents) whose rects ARE the room rows and therefore
-/// fall through to the row hit test, the stage images (`0x135…`), and
-/// the scroll widgets (`0x13200017..1A`), whose behaviour belongs to the
-/// scrollbar ticket.
+/// fall through to the row hit test, and the stage images (`0x135…`).
+/// The four scroll widgets `0x13200017..1A` are routed here: the two
+/// arrows ride the parent notify arms, the track and thumb the control's
+/// own press pump.
 #[rustfmt::skip]
 const ROOM_CONTROLS: &[RoomControl] = &[
     routed(0x1320_0002, "IDC_BUTTON_SROOM_BACK", Back),
@@ -629,6 +635,22 @@ const ROOM_CONTROLS: &[RoomControl] = &[
         0x1320_0018,
         "IDC_BUTTON_SROOM_SCROLLDOWN",
         RoomControlAction::ChatScroll(ChatScroll::Down),
+    ),
+    // The strip's two faces: `SCROLLRANGE` stages 18x89 (the track pair
+    // `+0xa8`) and `SCROLLBAR` 18x18 (the thumb rect `+0x98`), so the
+    // press pump tests the track first. A press on either one moves the
+    // list by the cursor's distance from the track top, one row per
+    // pixel (`FUN_0050e8d0`, file `0x10e8d0`; `FUN_0050e7c0`, file
+    // `0x10e7c0`; store `FUN_0050fcc0`, file `0x10fcc0`).
+    routed(
+        0x1320_001A,
+        "IDC_BUTTON_SROOM_SCROLLRANGE",
+        RoomControlAction::ChatScrollTrack,
+    ),
+    routed(
+        0x1320_0019,
+        "IDC_BUTTON_SROOM_SCROLLBAR",
+        RoomControlAction::ChatScrollTrack,
     ),
     // The three ALL/FRIEND/GUILD arms pass `0x1320100e` to the four-wide tab
     // helper, so the press relights ALL and then zeroes the chat mode word
@@ -5661,7 +5683,11 @@ impl ScreenGame {
         true
     }
 
-    /// Scrolled row of one chat list, exposed for the paint seam.
+    /// Scrolled row of one chat list, exposed for the paint seam: rows
+    /// hidden below the newest line, the unit both painters index with.
+    /// The exe keeps the other end (`+0x6a48` names the first visible
+    /// row), so every gesture converts through
+    /// [`chat_offset_from_hidden`]/[`chat_hidden_from_offset`].
     #[must_use]
     pub const fn chat_viewport_top(&self, screen: Screen) -> usize {
         match screen {
@@ -5671,26 +5697,65 @@ impl ScreenGame {
         }
     }
 
-    /// The Waiting chat scrollbar's unit chain and the staged track face
-    /// it was built from, read off the staged `ControlList` parameter and
-    /// the two staged lengths. `None` when the scene carries no scroll
-    /// control (nothing to press).
-    fn waiting_chat_scroll_track(&self, rows: usize) -> Option<(ChatScrollTrack, Rect)> {
-        let placements = &self.scene_art(Screen::Waiting)?.placements;
+    /// Rows on screen for one of the two chat scrollbars.
+    fn chat_scroll_faces(screen: Screen) -> Option<ChatScrollFaces> {
+        match screen {
+            Screen::Room => Some(ChatScrollFaces::ROOM),
+            Screen::Waiting => Some(ChatScrollFaces::WAITING),
+            _ => None,
+        }
+    }
+
+    /// Live rows of one chat list: what `FUN_00510730` counts into the
+    /// control's range (`+0xbc`), capped at the 100-row ring by
+    /// [`ChatScrollTrack::range`].
+    fn chat_rows(&self, screen: Screen) -> usize {
+        match screen {
+            Screen::Room => self.chat.panel(LobbyChat::Room).history().len(),
+            _ => self.chat.waiting_history().len(),
+        }
+    }
+
+    /// The first visible row (`+0x6a48`) that our hidden-row field stands
+    /// for, at the given row count.
+    fn chat_scroll_offset_of(&self, screen: Screen, rows: usize, visible: usize) -> usize {
+        chat_offset_from_hidden(self.chat_viewport_top(screen), rows, visible)
+    }
+
+    /// Store one row-store offset back into the hidden-row field.
+    fn set_chat_scroll_offset(&mut self, screen: Screen, offset: usize, rows: usize, visible: usize) {
+        let hidden = chat_hidden_from_offset(offset, rows, visible);
+        match screen {
+            Screen::Room => self.room_chat_top = hidden,
+            _ => self.waiting_chat_top = hidden,
+        }
+    }
+
+    /// One scene's chat scrollbar: the unit chain built from the staged
+    /// `ControlList` parameter (page and style) and the two staged
+    /// lengths, plus the staged track face the pixels are measured from.
+    /// `None` when the scene carries no scroll control (nothing to press).
+    fn chat_scroll_track(
+        &self,
+        screen: Screen,
+        rows: usize,
+    ) -> Option<(ChatScrollTrack, Rect)> {
+        let faces = Self::chat_scroll_faces(screen)?;
+        let placements = &self.scene_art(screen)?.placements;
         let spec = parse_scroll_spec(
             placements
                 .iter()
-                .find(|placed| placed.code == WAITING_CHAT_PARENT_CODE)?
+                .find(|placed| placed.code == faces.parent)?
                 .sprite
                 .as_deref()?,
         )?;
         let track = placements
             .iter()
-            .find(|placed| placed.code == WAITING_CHAT_TRACK_CODE)?
+            .find(|placed| placed.code == faces.track)?
             .rect;
         let thumb = placements
             .iter()
-            .find(|placed| placed.code == WAITING_CHAT_THUMB_CODE)?
+            .find(|placed| placed.code == faces.thumb)?
             .rect;
         let (track_len, thumb_len) = if spec.vertical {
             (track.h, thumb.h)
@@ -5702,21 +5767,7 @@ impl ScreenGame {
         Some((ChatScrollTrack::new(spec.page, travel, rows), track))
     }
 
-    /// One arrow press of the Waiting chat scrollbar: the class steps its
-    /// child by one line scaled through the `+0xc8` double, so the press
-    /// adds `trunc(pixels per row)` rows.
-    fn waiting_chat_scroll_step(&self, rows: usize, direction: ChatScroll) -> Option<usize> {
-        let step = self.waiting_chat_scroll_track(rows)?.0.line_step();
-        Some(chat_scroll_top(
-            self.waiting_chat_top,
-            direction,
-            step,
-            rows,
-            WAITING_CHAT_VISIBLE_ROWS,
-        ))
-    }
-
-    /// One press on the Waiting chat scrollbar's track or thumb face.
+    /// One press on a chat scrollbar's track or thumb face.
     ///
     /// The press pump (`FUN_0050e8d0`, VA `0x50e8d0`, file `0x10e8d0`,
     /// ev `ev_bedf98f7…`) sets the capture word for a hit inside the
@@ -5726,18 +5777,28 @@ impl ScreenGame {
     /// distance below the track top and the parent adds that pixel
     /// delta as rows. The thumb jumps to the cursor: there is no grab
     /// offset, and pressing the thumb face takes the track branch too.
-    fn press_waiting_chat_track(&mut self, y: i32) -> bool {
-        let rows = self.chat.waiting_history().len();
-        let top = self.waiting_chat_top;
-        let Some((track, track_rect)) = self.waiting_chat_scroll_track(rows) else {
+    ///
+    /// Both scenes answer through the same control class, so the pixel
+    /// is measured from the staged track face of whichever scene was
+    /// pressed; the delta is spent in the store's offset unit and the
+    /// result is stored back as rows hidden below the newest line.
+    fn press_chat_track(&mut self, screen: Screen, y: i32) -> bool {
+        let Some(faces) = Self::chat_scroll_faces(screen) else {
             return false;
         };
-        let delta = track.track_press_rows(y - track_rect.y, top);
-        self.waiting_chat_top = chat_scroll_offset(
-            i64::try_from(top).unwrap_or(0) + delta,
+        let rows = self.chat_rows(screen);
+        let visible = faces.visible_rows;
+        let Some((track, track_rect)) = self.chat_scroll_track(screen, rows) else {
+            return false;
+        };
+        let offset = self.chat_scroll_offset_of(screen, rows, visible);
+        let delta = track.track_press_rows(y - track_rect.y, offset);
+        let next = chat_scroll_offset(
+            i64::try_from(offset).unwrap_or(0) + delta,
             rows,
-            WAITING_CHAT_VISIBLE_ROWS,
+            visible,
         );
+        self.set_chat_scroll_offset(screen, next, rows, visible);
         true
     }
 
@@ -5746,25 +5807,14 @@ impl ScreenGame {
     /// list before adding the delta to the row store; a missing list
     /// consumes nothing.
     ///
-    /// The Waiting arm steps `trunc(pixels per row)` rows, not one: the
-    /// class scales one line through the `+0xc8` double and the parent
-    /// adds the resulting thumb pixels as rows. The Room arm still
-    /// steps one row because its own list writer (the analogue of
-    /// `FUN_00510730` for `0x13800014`) is unread — OPEN in
-    /// `docs/parity/waiting-interaction-statics.md`.
+    /// Both scenes step `trunc(pixels per row)` rows, not one: the class
+    /// scales one line through the `+0xc8` double and the parent adds the
+    /// resulting thumb pixels as rows. Room and Waiting share one list
+    /// writer (`FUN_00510730`, reached from the Room arm `FUN_0048f360`
+    /// and from the Waiting arm alike), so the same chain applies.
     fn press_chat_scroll(&mut self, screen: Screen, direction: ChatScroll) -> bool {
-        let (parent, list, visible) = match screen {
-            Screen::Room => (
-                ROOM_CHAT_PARENT_CODE,
-                ROOM_CHAT_LIST_CODE,
-                ROOM_CHAT_VISIBLE_ROWS,
-            ),
-            Screen::Waiting => (
-                WAITING_CHAT_PARENT_CODE,
-                WAITING_CHAT_LIST_CODE,
-                WAITING_CHAT_VISIBLE_ROWS,
-            ),
-            _ => return false,
+        let Some(faces) = Self::chat_scroll_faces(screen) else {
+            return false;
         };
         let notify = match direction {
             ChatScroll::Up => CHAT_SCROLL_UP_NOTIFY,
@@ -5772,31 +5822,18 @@ impl ScreenGame {
         };
         let staged = self
             .scene_art(screen)
-            .is_some_and(|art| art.placements.iter().any(|placed| placed.code == list));
-        if chat_scroll_for(parent, notify, list).is_none() || !staged {
+            .is_some_and(|art| art.placements.iter().any(|placed| placed.code == faces.list));
+        if chat_scroll_for(faces.parent, notify, faces.list).is_none() || !staged {
             return false;
         }
-        let rows = match screen {
-            Screen::Room => self.chat.panel(LobbyChat::Room).history().len(),
-            _ => self.chat.waiting_history().len(),
+        let rows = self.chat_rows(screen);
+        let visible = faces.visible_rows;
+        let Some((track, _)) = self.chat_scroll_track(screen, rows) else {
+            return false;
         };
-        let top = match screen {
-            Screen::Room => self.room_chat_top,
-            _ => self.waiting_chat_top,
-        };
-        let next = match screen {
-            Screen::Waiting => {
-                let Some(next) = self.waiting_chat_scroll_step(rows, direction) else {
-                    return false;
-                };
-                next
-            }
-            _ => chat_scroll_top(top, direction, 1, rows, visible),
-        };
-        match screen {
-            Screen::Room => self.room_chat_top = next,
-            _ => self.waiting_chat_top = next,
-        }
+        let offset = self.chat_scroll_offset_of(screen, rows, visible);
+        let next = chat_scroll_top(offset, direction, track.line_step(), rows, visible);
+        self.set_chat_scroll_offset(screen, next, rows, visible);
         true
     }
 
@@ -6584,6 +6621,12 @@ impl ScreenGame {
             RoomControlAction::QuickJoin => self.queue_quickjoin(),
             RoomControlAction::ChatScroll(direction) => {
                 self.press_chat_scroll(Screen::Room, direction);
+            }
+            // Track and thumb share one arm: the track rect contains the
+            // thumb, so the pump takes the track branch for both and the
+            // press moves the list by its distance from the track top.
+            RoomControlAction::ChatScrollTrack => {
+                self.press_chat_track(Screen::Room, y);
             }
             RoomControlAction::ChatTab(tab) => self.select_room_chat_tab(tab),
             RoomControlAction::RoomPage(forward) => self.turn_room_page(forward),
@@ -7442,9 +7485,12 @@ impl ScreenGame {
         // pair (`+0xa8`) first, then the thumb rect (`+0x98`), and both
         // set the capture word so the motion tick absolute-sets the thumb
         // (`FUN_0050e8d0`, files `0x10e8d0`/`0x10e7c0`).
-        for code in [WAITING_CHAT_TRACK_CODE, WAITING_CHAT_THUMB_CODE] {
+        for code in [
+            ChatScrollFaces::WAITING.track,
+            ChatScrollFaces::WAITING.thumb,
+        ] {
             if staged_code_hit(placements, code, x, y) {
-                self.press_waiting_chat_track(y);
+                self.press_chat_track(Screen::Waiting, y);
                 return;
             }
         }
@@ -45182,45 +45228,142 @@ mod game_tests {
         }
     }
 
-    #[test]
-    // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
-    // click_room_row -> click_room_control -> press_chat_scroll; EXE parent notify
-    // FUN_00490690/FUN_004906f0 files 0x90690/0x906f0,
-    // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
-    fn room_chat_arrow_press_steps_the_staged_list_viewport() {
+    /// Room lobby with the chat scrollbar staged the way `State_Room.bnd`
+    /// carries it: the composite parent (with its `ControlList` value),
+    /// an 18x89 track, an 18x18 thumb, the list, and the two arrows.
+    /// Sizes and the authored page are the shipped numbers
+    /// (`Interface1.opi` file `0x46fe93a`, `o2jam-dump rect`).
+    fn room_chat_scroll_game(rows: usize) -> ScreenGame {
         use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
         let mut game = ScreenGame::new();
         game.enter(Screen::Planet);
         game.enter(Screen::Channel);
         game.enter(Screen::Room);
-        let placement = |id: &str, code: u32, x: i32| ScenePlacement {
+        let placement = |id: &str, code: u32, x: i32, y: i32, w: u32, h: u32| ScenePlacement {
             role: PlacementRole::Single,
             id: id.to_owned(),
             code,
             sprite: None,
-            rect: o2jam_render::Rect {
-                x,
-                y: 10,
-                w: 20,
-                h: 20,
-            },
+            rect: Rect { x, y, w, h },
         };
+        let mut scroll_control = placement("IDC_SCROLL_SROOM_CHAT", 0x1302_1016, 300, 400, 20, 127);
+        scroll_control.sprite = Some("O2_SBS_VERT\t7\t\t100".to_owned());
         game.load_scene(
             Screen::Room,
             vec![
-                placement("IDC_LIST_SROOM_CHAT", 0x1380_0014, 200),
-                placement("IDC_BUTTON_SROOM_SCROLLDOWN", 0x1320_0018, 10),
+                placement("IDC_LIST_SROOM_CHAT", 0x1380_0014, 200, 10, 412, 119),
+                placement("IDC_BUTTON_SROOM_SCROLLUP", 0x1320_0017, 10, 10, 18, 18),
+                placement("IDC_BUTTON_SROOM_SCROLLDOWN", 0x1320_0018, 40, 10, 18, 18),
+                scroll_control,
+                placement("IDC_BUTTON_SROOM_SCROLLBAR", 0x1320_0019, 300, 409, 18, 18),
+                placement("IDC_BUTTON_SROOM_SCROLLRANGE", 0x1320_001A, 300, 409, 18, 89),
             ],
             HashMap::new(),
         );
-        for index in 0..12 {
+        for index in 0..rows {
             game.push_lobby_user_message(
                 LobbyChat::Room,
                 &channel_user(&format!("peer{index}"), "line"),
             );
         }
+        game
+    }
+
+    /// Pixel block the staged `IDC_LIST_SROOM_CHAT` rect inks.
+    fn room_chat_list_region(frame: &[u32]) -> Vec<u32> {
+        (10..40)
+            .flat_map(|y| (200..300).map(move |x| frame[y * 800 + x]))
+            .collect()
+    }
+
+    #[test]
+    // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
+    // click_room_row -> click_room_control -> press_chat_scroll ->
+    // paint_room_chat_from_top_with_caret; EXE parent notify
+    // FUN_00490690/FUN_004906f0 (files 0x90690/0x906f0,
+    // ev_32be928180795cee81f96581631bdcc701ea38c1d12aa8c9375b9f91dea133ea)
+    // hand the pixel delta to FUN_0050fcc0 (file 0x10fcc0,
+    // ev_df1699b928149e7bf458f1102f9e0cf72763cefe04d4a4f8269e0da7e4ea8436),
+    // which adds it to the first-visible-row offset `+0x6a48`.
+    //
+    // Twenty rows with page 7 and a 71 px travel (89 - 18) scale to
+    // trunc(71 / (20 - 7)) = 5 rows per press, so the arrows step five
+    // rows and not one.
+    fn room_chat_arrow_press_steps_the_staged_list_viewport() {
+        let mut game = room_chat_scroll_game(20);
+        let before = room_chat_list_region(&painted_room_frame(&mut game));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            0,
+            "the list opens on the newest rows"
+        );
+
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
-        assert_eq!(game.chat_viewport_top(Screen::Room), 1);
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            5,
+            "UP steps trunc((89 - 18) / (20 - 7)) rows back"
+        );
+        let after_up = room_chat_list_region(&painted_room_frame(&mut game));
+        assert_ne!(before, after_up, "the stepped list re-inks its rows");
+
+        game.ingest_snapshot(&InputSnapshot::click_at(45, 15));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            0,
+            "DOWN returns to the newest rows"
+        );
+        let after_down = room_chat_list_region(&painted_room_frame(&mut game));
+        assert_eq!(before, after_down, "row zero restores the newest rows");
+    }
+
+    #[test]
+    // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
+    // click_room_row -> click_room_control -> RoomControlAction::
+    // ChatScrollTrack -> press_chat_track -> paint_room_chat_from_top_with_caret.
+    //
+    // EXE: the press pump FUN_0050e8d0 (VA 0x50e8d0, file 0x10e8d0) tests
+    // the track pair `+0xa8` before the thumb rect `+0x98`; the motion
+    // tick FUN_0050e7c0 (VA 0x50e7c0, file 0x10e7c0) absolute-sets the
+    // thumb to `cursorY - +0xac` through FUN_0050ed00 (VA 0x50ed00, file
+    // 0x10ed00), and the parent adds the difference as rows (store
+    // FUN_0050fcc0, file 0x10fcc0). One track pixel is one row.
+    //
+    // Twenty rows, page 7, 71 px travel: the list opens on the last page
+    // (offset 13, thumb 13 = the limit). The track top puts the thumb on
+    // pixel 0 and the list on the oldest row; four pixels further down
+    // add four rows, because one pixel is one row; a pixel above the
+    // bottom saturates the thumb at the limit and returns the newest
+    // window.
+    fn room_chat_track_press_maps_pixels_to_rows() {
+        let mut game = room_chat_scroll_game(20);
+        let before = room_chat_list_region(&painted_room_frame(&mut game));
+
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 409));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            13,
+            "the track top reaches the oldest row the ring holds"
+        );
+        let after_track = room_chat_list_region(&painted_room_frame(&mut game));
+        assert_ne!(before, after_track, "the jumped viewport re-inks the list");
+
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 413));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            9,
+            "four pixels down the track are four rows"
+        );
+
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 497));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            0,
+            "the track bottom saturates the thumb and returns the newest rows"
+        );
+        let after_bottom = room_chat_list_region(&painted_room_frame(&mut game));
+        assert_eq!(before, after_bottom, "the follow window repaints as before");
     }
 
     #[test]
@@ -45375,11 +45518,13 @@ mod game_tests {
     // EXE FUN_004b9a10/FUN_004b9a60 (VA 0x4b9a10/0x4b9a60, files
     // 0xb9a10/0xb9a60) require parent 0x1602102a and notify 0x14 (up) /
     // 0x13 (down); FUN_0050fcc0 (VA 0x50fcc0, file 0x10fcc0) adds the
-    // notify delta to the row offset `+0x6a48` and clamps it to
-    // `rows - visible` with the `-0x66` ring floor. The step is the
-    // `+0xc8` double's whole-pixel part: (69 - 18) / (8 - 5) = 17 rows
-    // here, clamped to the last page.
-    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904.
+    // notify delta to the row offset `+0x6a48`, which names the FIRST
+    // VISIBLE row, and clamps it to `[rows - 0x66, rows - visible]`. The
+    // step is the `+0xc8` double's whole-pixel part: (69 - 18) / (8 - 5)
+    // = 17 rows. Eight rows therefore open on the last page (offset 3):
+    // the down arrow has nowhere to go, and the up arrow steps back to
+    // the oldest row. REA
+    // ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904.
     fn tier1_waiting_chat_scroll_arrows_move_the_painted_rows() {
         use crate::avatar::{PlacementRole, ScenePlacement};
         use o2jam_render::Rect;
@@ -45438,19 +45583,34 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(45, 15));
         assert_eq!(
             game.chat_viewport_top(Screen::Waiting),
-            3,
-            "DOWN steps trunc((69 - 18) / (8 - 5)) rows, clamped to the last page"
+            0,
+            "DOWN at the last page holds: the store may not pass rows - visible"
         );
         let after_down = list_region(&paint_waiting_frame(&mut game, 800, 600));
-        assert_ne!(
+        assert_eq!(
             before, after_down,
-            "the painted list moves with the viewport"
+            "a held down arrow repaints nothing"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
-        assert_eq!(game.chat_viewport_top(Screen::Waiting), 0, "UP steps back");
-        let after_up = list_region(&paint_waiting_frame(&mut game, 800, 600));
         assert_eq!(
+            game.chat_viewport_top(Screen::Waiting),
+            3,
+            "UP steps trunc((69 - 18) / (8 - 5)) rows back to the oldest row"
+        );
+        let after_up = list_region(&paint_waiting_frame(&mut game, 800, 600));
+        assert_ne!(
             before, after_up,
+            "the painted list moves with the viewport"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(45, 15));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Waiting),
+            0,
+            "DOWN returns to the newest rows"
+        );
+        let after_follow = list_region(&paint_waiting_frame(&mut game, 800, 600));
+        assert_eq!(
+            before, after_follow,
             "the painted list returns to the newest rows"
         );
     }
