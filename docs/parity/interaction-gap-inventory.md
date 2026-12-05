@@ -317,7 +317,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
 | `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
 
-## MyRoom — 46 interactive ids (LIVE 9 · SEAM 26 · NONE 11)
+## MyRoom — 46 interactive ids (LIVE 12 · SEAM 26 · NONE 8)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -347,9 +347,9 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x15200048` | `IDC_BUTTON_SMYROOM_GIFT_LEFT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
 | `0x15200049` | `IDC_BUTTON_SMYROOM_GIFT_RIGHT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
 | `0x15200058` | `IDC_BUTTON_SMYROOM_WEBABATAR` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a7010 (0x004a7010) | **SEAM** | T0 `myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim` | VERIFIED · HANDLED |
-| `0x1520006B` | `IDC_BUTTON_SMYROOM_CONFERENCE` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
-| `0x1520006C` | `IDC_BUTTON_SMYROOM_BAGSORT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a4df0 (0x004a4df0) | **NONE** | — | OPEN · HANDLED |
-| `0x1520006D` | `IDC_BUTTON_SMYROOM_MESSENGER` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a9990 (0x004a9990) | **NONE** | — | OPEN · HANDLED |
+| `0x1520006B` | `IDC_BUTTON_SMYROOM_CONFERENCE` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot` | VERIFIED · HANDLED |
+| `0x1520006C` | `IDC_BUTTON_SMYROOM_BAGSORT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a4df0 (0x004a4df0) | **LIVE** | T3 `tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot` | VERIFIED · HANDLED |
+| `0x1520006D` | `IDC_BUTTON_SMYROOM_MESSENGER` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a9990 (0x004a9990) | **LIVE** | T3 `tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot` | VERIFIED · HANDLED |
 | `0x15203034` | `IDC_BUTTON_SMYROOM_INVENTORY` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `live_click_on_the_baked_status_badge_opens_the_status_plate_from_boot`, T1 `status_badge_press_toggles_the_status_plate_and_inventory_body` | VERIFIED · HANDLED |
 | `0x1A019047` | `IDC_BUTTON_MY_EX1` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
 | `0x1A019048` | `IDC_BUTTON_MY_EX2` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
@@ -632,14 +632,14 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Waiting | 49 | 25 | 16 | 8 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
-| MyRoom | 46 | 9 | 26 | 11 |
+| MyRoom | 46 | 12 | 26 | 8 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 55 | 11 | 21 |
 | **total** | **438** | **171** | **195** | **72** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 116 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 154 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`.
 
@@ -772,6 +772,9 @@ The table below is the first census pass; later waves quote guards it does not l
 | `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:144:    fn tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot() {` |
 | `tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:271:    fn tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot() {` |
 | `tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:328:    fn tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot() {` |
+| `tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot` | `crates/recomp2jam/src/live_myroom_input_legs.rs:434:    fn tier3_live_myroom_bagsort_click_sends_the_empty_5038_from_boot() {` |
+| `tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot` | `crates/recomp2jam/src/live_myroom_input_legs.rs:364:    fn tier3_live_myroom_conference_click_posts_the_type_20_sheet_from_boot() {` |
+| `tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot` | `crates/recomp2jam/src/live_myroom_input_legs.rs:488:    fn tier3_live_myroom_messenger_click_posts_the_no_connection_sheet_from_boot() {` |
 | `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:1066:    fn tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot() {` |
 | `typing_on_the_room_scene_fills_the_room_chat_draft` | `crates/o2jam-shell/src/screens/game/mod.rs:42112:    fn typing_on_the_room_scene_fills_the_room_chat_draft() {` |
 | `waiting_create_room_commit_stages_room_over_scripted_gateway` | `crates/recomp2jam/src/session.rs:16099:    fn waiting_create_room_commit_stages_room_over_scripted_gateway() {` |
