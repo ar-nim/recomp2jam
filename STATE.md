@@ -19,8 +19,7 @@ Interaction pool (#916): 438 ids = 200 LIVE / 201 SEAM / 37 NONE
 (~30 of 37 NONE are DEAD-verified; true gaps ~7: MUSICINFO_CANCEL,
 MYBAND — mounts pinned, no live emitter; Item Shop DEAD-row blockers;
 Music Select DSMUSIC family). Waiting pool DONE (0 NONE).
-Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
-#750 (3 rows), #297/#298 (evidence steps). 50 issues open.
+Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
 - Verify+land: web-750-row9 (1 commit), rig-stopped-state-2 (4 commits,
