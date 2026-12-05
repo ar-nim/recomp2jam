@@ -770,10 +770,13 @@ so the control pump reaches it through the slot.
 
 Port:
 
-- `crates/o2jam-shell/src/screens/sheet_controls/conference.rs`: the three
-  writer ids, the close event `(100, 0)`, the `+0x32` show-time shift, the
-  one-arm dispatch `action_for`, and `mounted_placements` (the parked bind
-  rects with only the close control translated).
+- `crates/o2jam-shell/src/screens/sheet_controls/conference.rs`: the close
+  id, the close event `(100, 0)`, the `+0x32` show-time shift, the one-arm
+  dispatch `action_for`, and `mounted_placements` (the parked bind rects
+  with only the close control translated). The frame plate `0x85100001` and
+  the web plate `0x85500002` stay prose in the module doc: they are paint
+  targets with no arm, and a constant nothing consumes is a tautology pin
+  (`pin-audit` rejected the first cut).
 - `ScreenGame::open_conference_dialog` mounts the parked sheet;
   `RoomControlAction::ConferenceSheet` routes the staged
   `IDC_BUTTON_SROOM_CONFERENCE` press to it; `ScreenGame::click_room_dialog`
