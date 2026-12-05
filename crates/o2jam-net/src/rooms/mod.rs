@@ -3669,3 +3669,122 @@ mod notice_tests {
         );
     }
 }
+
+/// The eight-entry Waiting seat table: a 3003 answer states seven seats,
+/// a later 3004 join may name the eighth (`FUN_0055d420` file `0x15d420`).
+#[cfg(test)]
+mod seat_table_tests {
+    use super::*;
+
+    fn vacant(index: u8) -> RoomSlot {
+        RoomSlot {
+            index,
+            state_code: RoomSlotState::Unoccupied as i32,
+            member: None,
+        }
+    }
+
+    fn room_with_seats(seats: &[u8]) -> JoinedRoom {
+        JoinedRoom {
+            member_id: 0,
+            team: 0,
+            title: String::new(),
+            music_id: 0,
+            arena: 0,
+            key_mode: 0,
+            game_mode: 0,
+            difficulty: 0,
+            speed: 0,
+            has_super_manager: false,
+            user_count: 0,
+            slots: seats.iter().copied().map(vacant).collect(),
+            skills: Vec::new(),
+            premium: false,
+            champion: None,
+            champion_streak: None,
+        }
+    }
+
+    fn member(nickname: &str) -> RoomMember {
+        RoomMember {
+            nickname: nickname.to_owned(),
+            level: 1,
+            gender: 0,
+            gem: 0,
+            master: false,
+            team: 0,
+            ready: false,
+            music_state: 0,
+            equipment: [0; 17],
+            music_ids: Vec::new(),
+            cash_point: 0,
+            free_pass: 0,
+            playing_state: 0,
+            administrator: false,
+            super_manager: false,
+        }
+    }
+
+    // The exe's table is eight seats wide (docs/claims.md B42).
+    #[test]
+    fn the_seat_table_is_eight_wide() {
+        assert_eq!(WAITING_SEAT_COUNT, 8);
+    }
+
+    // The 3004 arm accepts a seat the 3003 answer never listed.
+    #[test]
+    fn a_join_seats_the_eighth_seat_the_answer_omitted() {
+        let mut room = room_with_seats(&[0, 1, 2, 3, 4, 5, 6]);
+        room.seat_member(7, member("eighth"));
+        assert_eq!(room.slots.len(), WAITING_SEAT_COUNT);
+        assert_eq!(
+            room.slots.last().map(|slot| slot.index),
+            Some(7),
+            "the added seat keeps the table in index order"
+        );
+        assert_eq!(room.user_count, 1, "a seated peer raises the headcount");
+    }
+
+    // A seat below an existing one sorts in, instead of appending.
+    #[test]
+    fn a_low_join_inserts_in_index_order() {
+        let mut room = room_with_seats(&[0, 2, 3]);
+        room.seat_member(1, member("peer"));
+        let indices: Vec<u8> = room.slots.iter().map(|slot| slot.index).collect();
+        assert_eq!(indices, vec![0, 1, 2, 3]);
+    }
+
+    // The one refusal the 3004 arm carries: a seat at or past the table.
+    #[test]
+    fn a_seat_at_or_past_the_table_is_refused() {
+        let mut room = room_with_seats(&[0, 1]);
+        room.seat_member(8, member("wide"));
+        let indices: Vec<u8> = room.slots.iter().map(|slot| slot.index).collect();
+        assert_eq!(indices, vec![0, 1], "seat 8 must not grow the table");
+        assert_eq!(room.user_count, 0);
+    }
+
+    // The event decoder drops the same width, so a wide seat never
+    // reaches the seat table.
+    #[test]
+    fn a_wide_3004_body_is_refused() {
+        let body = UserJoinedWaiting {
+            member_id: 8,
+            member: member("wide"),
+        }
+        .encode_body();
+        assert_eq!(
+            UserJoinedWaiting::decode_body(&body),
+            Err(Error::InvalidField {
+                field: "joined member seat",
+                reason: "seat at or past the eight-entry member table",
+            })
+        );
+        let inside = UserJoinedWaiting {
+            member_id: 7,
+            member: member("eighth"),
+        }
+        .encode_body();
+        assert!(UserJoinedWaiting::decode_body(&inside).is_ok());
+    }
+}
