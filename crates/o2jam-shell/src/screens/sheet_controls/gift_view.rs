@@ -54,12 +54,14 @@ pub const FIRST_DIGIT_FRAME: u32 = 1;
 /// `i32` (VA `0x4919c2`, file `0x919c2`).
 pub const READ_GIFT_MESSAGE_COMMAND: u16 = 5019;
 
-/// Write-date text control the row writer fills from record `+0x1d`.
-/// File `0x5a620`, `FUN_0045a620`.
-pub const DATE_CODE: u32 = 0x2c40_0006;
-/// Sender text control the row writer fills from record `+5`.
-/// File `0x5a620`, `FUN_0045a620`.
-pub const SENDER_CODE: u32 = 0x2c40_0007;
+/// Sender text control. The row writer fills it from record `+0x1d`,
+/// the run's second string (`FUN_0045a620`, file `0x5a620`); the census
+/// control name `IDC_TEXT_GIFT_SEND_NICKNAME` agrees.
+pub const SENDER_CODE: u32 = 0x2c40_0006;
+/// Write-date text control. The row writer fills it from record `+5`,
+/// the run's first string (`FUN_0045a620`, file `0x5a620`); the census
+/// control name `IDC_TEXT_GIFT_SEND_DATETIME` agrees.
+pub const DATE_CODE: u32 = 0x2c40_0007;
 /// First of the two title text controls (record `+0x35` line run).
 /// File `0x5a620`, `FUN_0045a620`.
 pub const TITLE_CODE: u32 = 0x2c40_0008;

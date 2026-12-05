@@ -43,8 +43,9 @@ pub struct GiftViewPage<'a> {
 /// dialog-origin helpers do not apply here.
 ///
 /// Row text lands in the controls the row writer resolves (file `0x5a620`):
-/// write date `0x2c400006`, sender `0x2c400007`, title `0x2c400008`, body
-/// `0x2c40000a`. The exe splits the title and body runs into one control
+/// sender `0x2c400006` (record `+0x1d`), write date `0x2c400007` (record
+/// `+5`), title `0x2c400008` (record `+0x35`) and body `0x2c40000a`
+/// (record `+0x65`). The exe splits the title and body runs into one control
 /// per line; our client inks one control per field — line breaking is
 /// presentation, not a gameplay value (`docs/gift-view-sheet.md`).
 pub fn paint_gift_view_sheet(frame: &mut Frame<'_>, art: &SceneArt, page: &GiftViewPage<'_>) {
@@ -62,8 +63,8 @@ pub fn paint_gift_view_sheet(frame: &mut Frame<'_>, art: &SceneArt, page: &GiftV
         return;
     };
     for (code, text) in [
-        (DATE_CODE, row.write_date.as_str()),
         (SENDER_CODE, row.sender.as_str()),
+        (DATE_CODE, row.write_date.as_str()),
         (TITLE_CODE, row.title.as_str()),
         (CONTENT_CODE, row.content.as_str()),
     ] {

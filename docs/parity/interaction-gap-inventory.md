@@ -362,7 +362,7 @@ code.
 | `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
 | `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
 
-## MyRoom — 46 interactive ids (LIVE 12 · SEAM 26 · NONE 8)
+## MyRoom — 46 interactive ids (LIVE 16 · SEAM 26 · NONE 4)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -408,10 +408,10 @@ code.
 | `0x1A019050` | `IDC_BUTTON_MY_EX10` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
 | `0x1A019051` | `IDC_BUTTON_MY_EX11` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
 | `0x1A019052` | `IDC_BUTTON_MY_EX12` | none · UNKNOWN | **SEAM** | T0 `music_shop_my_title_sort_orders_owned_rows_and_clears_marks` | OPEN · RANGE |
-| `0x2C200002` | `IDC_BUTTON_GIFT_OK` | FUN_0045a430 (0x05a430) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
-| `0x2C200003` | `IDC_BUTTON_GIFT_GOGIFTBOX` | FUN_0045a430 (0x05a430) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
-| `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
-| `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
+| `0x2C200002` | `IDC_BUTTON_GIFT_OK` | FUN_0045a430 (0x05a430) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_gift_view_ok_press_reads_the_shown_message_from_boot`, T0 `gift_view_ok_chrome_closes_and_queues_the_0x12_0xc_message` | OPEN · HANDLED |
+| `0x2C200003` | `IDC_BUTTON_GIFT_GOGIFTBOX` | FUN_0045a430 (0x05a430) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_gift_view_go_to_box_press_reenters_myroom_with_5006_from_boot`, T0 `gift_view_go_to_box_chrome_navigates_only_while_the_box_is_closed` | OPEN · HANDLED |
+| `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **LIVE** | T3 `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`, T0 `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` | OPEN · HANDLED |
+| `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **LIVE** | T3 `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`, T0 `gift_view_right_chrome_advances_the_page_and_refreshes_the_plates` | OPEN · HANDLED |
 
 ## Music Shop — 48 interactive ids (LIVE 25 · SEAM 19 · NONE 4)
 
@@ -751,16 +751,16 @@ code.
 | Waiting | 49 | 28 | 16 | 5 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
-| MyRoom | 46 | 12 | 26 | 8 |
+| MyRoom | 46 | 16 | 26 | 4 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 55 | 11 | 21 |
-| **total** | **438** | **180** | **198** | **60** |
+| **total** | **438** | **184** | **198** | **56** |
 
 ## Guard existence check
 
 Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 156 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
-The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`.
+The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`.
 
 | guard | first source match |
 |---|---|

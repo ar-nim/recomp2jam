@@ -61,21 +61,44 @@ are `frame + child`.
 ## What the client does now
 
 The live boot stages the block through
-`live_art::stage_gift_view_sheet_parked` into a `ScreenGame` slot. No
-5018 answer opens it, no writer fills its rows, and no input owns its
-chrome. Guards:
-`gift_view_sheet_stages_inking_rects_from_its_bind` (geometry and four
-independent rect pins),
-`live_boot_stages_everything_paint_and_dispatch_consume` (boot chain to
-the parked slot), and
-`paint_declared_ids_are_staged_or_documented_open` (15 of 16 ids ink;
-the block-self id stays OPEN by design).
+`live_art::stage_gift_view_sheet_parked` into a `ScreenGame` slot. The
+5018 answer now mounts it: `apply_gift_message_list` hands the decoded
+rows to `ScreenGame::mount_gift_view`, which opens the sheet at page 0
+(`GiftViewSheet::mount`), and `ScreenGame::paint_gift_view` inks the
+staged frame, the row's write date, sender, title and body, and the four
+pager plates. The four chrome ids answer their staged rects through
+`click_dispatch` -> `click_gift_view` -> `GiftViewSheet::press`:
 
-## OPEN — exact missing piece
+- OK closes the sheet and, while no gift-box sheet is open, queues one
+  `ReadGiftMessage` (5019, one `i32` id) per message the player has seen
+  and drops those records from the staged run.
+- GO TO GIFT BOX does the same read-out, closes, and re-enters MyRoom
+  with the exe's empty `5006`.
+- LEFT steps one page back and holds on the first page; RIGHT steps one
+  forward and wraps past the last row. Both re-ink the row cells and the
+  plates and send no wire.
 
-`N-MOUNT`: the missing piece is the client's 5018-to-sheet mount, not a
-rect source or a writer. Next evidence step: pin one qualified 7.55
-frame with a non-empty gift list, name the host and its gift rows, then
-wire a 5018 answer from boot through the staged slot and connect the
-four chrome arms. Until then the staged sheet is geometry only
-(ADR-0012).
+Guards: `gift_view_sheet_stages_inking_rects_from_its_bind` (geometry and
+four independent rect pins), `live_boot_stages_everything_paint_and_dispatch_consume`
+(boot chain to the parked slot), `paint_declared_ids_are_staged_or_documented_open`
+(15 of 16 ids ink; the block-self id stays OPEN by design), and the four
+tier-3 legs `tier3_live_gift_view_5018_answer_mounts_the_sheet_from_boot`,
+`tier3_live_gift_view_ok_press_reads_the_shown_message_from_boot`,
+`tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`,
+`tier3_live_gift_view_go_to_box_press_reenters_myroom_with_5006_from_boot`.
+Statics: `docs/parity/myroom-live-input-statics.md` § GiftView mount.
+
+## OPEN
+
+- `N-BOXGATE`: which word makes `FUN_00556680(0)` report an open gift box.
+  No client path opens a gift-box sheet, so the gate never holds here and
+  both read-out arms always run. Next evidence step: one stopped-state
+  read of the `+0x4348` dialog list while a present-box sheet is up.
+- `N-REMAINING`: the reader of `DAT_00768b74`, where the read-out stores
+  the remaining row count.
+- `N-LINEBREAK`: the line split the row writer applies to the title
+  (`+0x35`) and body (`+0x65`) runs. Our client inks one control per
+  field; the split is presentation, not a gameplay value.
+- No qualified 7.55 frame of the mounted sheet exists yet, so no pixel
+  parity is claimed for it; the tier-3 legs prove the wiring and the ink,
+  not the look.

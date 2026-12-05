@@ -47,8 +47,9 @@ Cross-scene notes (one sheet, not a state):
   messenger mount for `DIALOG_MUSICINFO`; client geometry staged, input
   mount still OPEN.
 - [Gift view sheet](docs/gift-view-sheet.md) — the exe's 5018 scene
-  type-`0xc` mount for `DIALOG_GIFTVIEW`; client geometry staged, wire
-  mount still OPEN.
+  type-`0xc` mount for `DIALOG_GIFTVIEW`; client geometry staged, the
+  5018 answer mounts the sheet, and the four chrome arms answer from
+  boot (gift-box gate, remaining-count reader and line split stay OPEN).
 - [Parked dialog sheets](docs/parked-dialog-mounts.md) — real exe
   mounts on message types `0xb`/`0xd` (Emotion/SkillInfo) and `0xe`/`0xa`/
   `0x9`/`0x3` (ChangeNickname/ChangeTitle/Whisper/Question2); client
