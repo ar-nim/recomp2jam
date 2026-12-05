@@ -4,8 +4,8 @@
 Static-first port of O2Jam 7.55 into Rust. Main is green at 06d3d2dd+
 (pushed), gate `PASS: 9 state(s)`, reachability orphans 0. 54 issues stay
 open. The spec census is complete: #287-#290, #299, #300, #315 fully ticked;
-#293 has 18 rows left, #294 has 3, #301 has 1, #750 has 4; #297/#298 stay
-open on named evidence steps (billing session join, t240 arms).
+#293: 18 rows left, #294: 3, #301: 1, #750: 4; #297/#298 stay open on
+their named evidence steps.
 Interaction pool (#916): 438 ids = 78 LIVE / 205 SEAM / 155 NONE; Waiting
 pool +3 LIVE this wave (seat-zero fix included), Music Select lane running.
 
