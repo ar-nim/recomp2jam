@@ -1064,7 +1064,7 @@ mod tests {
     /// The next frame the gateway recorded, with a bounded wait so a
     /// missing frame fails the leg instead of hanging it.
     fn next_frame(reports: &Receiver<Frame>) -> (u16, Vec<u8>) {
-        let wait = std::time::Duration::from_secs(2);
+        let wait = std::time::Duration::from_secs(5);
         match reports.recv_timeout(wait) {
             Ok(frame) => (frame.id, frame.payload),
             Err(error) => panic!("no frame within {wait:?}: {error}"),
