@@ -245,8 +245,14 @@ our own words:
    vector entry through the send slot `+0x5c`, erases each matching
    record from the run, and returns the remaining count, which the
    handler stores in `DAT_00768b74`. The GO case runs the same read-out,
-   then calls `FUN_00551870(10, 0)` (scene 10, MyRoom), sends `0x138e`
-   (5006, empty), sets `DAT_00779924`, and posts message type `4`.
+   then requests pending state `4` through `FUN_00478c50` (VA `0x478c50`,
+   file `0x78c50`: `+0x54 = id`, `+0x4c = +0x50`, the helper the BACK arm
+   calls with `2` and GOSHOP with `3`, so `4` is the MyRoom board in that
+   mapping), plays cue slot `10` through `FUN_00551870`, sends `0x138e`
+   (5006, empty), sets `DAT_00779924`, and posts message type `4`. The
+   exe's state table itself is not read here: the state-to-side mapping is
+   the client's, and our port keeps the side it is on and models only the
+   empty `5006`.
 8. **LEFT and RIGHT step the cursor.** LEFT writes
    `(cursor - 1 + count) % count` only while the cursor is not zero;
    RIGHT requires a non-empty run and writes `(cursor + 1) % count`.
@@ -266,7 +272,10 @@ Evidence:
 `ev_2706b79fc8917d60e01c95e9c769f6597a3ddc451ff25765799ce4aa73cb1d0f`
 (pager writer),
 `ev_97cf9f79bb526c400061e97f305d73c572a2c54b4fdfe7e5d8243a81131cf2fd`
-(id vector append, read-out, already-open gate).
+(id vector append, read-out, already-open gate),
+`ev_88a99874dd05cf7ff2d094f663d879dd7617518db09bc83cf986a1a0216ca4dd`
+(pending-state helper), and the cue emitter `FUN_00551870` from the BACK
+section's evidence.
 
 Contradiction kept: the earlier seam note in
 `docs/parity/coverage/myroom.md` reads LEFT as a wrap "by

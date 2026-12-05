@@ -629,8 +629,9 @@ mod tests {
     }
 
     // Tier 0 seam guard. Exe: the GO arm's handler case calls
-    // `FUN_004953f0` (the same read-out) before `FUN_00551870(10, 0)` and
-    // the 0x138e send (VA 0x490950, file 0x90950).
+    // `FUN_004953f0` (the same read-out) before the pending-state
+    // request `FUN_00478c50(4)` (VA 0x478c50, file 0x78c50) and the
+    // 0x138e send (VA 0x490950, file 0x90950).
     // ev_5794f2e44f2959c2e1d28f884a3c4bd40aba2397f6a48be64c5c95777288492f
     #[test]
     fn go_to_box_press_reads_out_then_leaves_for_myroom() {

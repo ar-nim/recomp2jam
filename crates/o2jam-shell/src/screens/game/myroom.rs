@@ -724,7 +724,8 @@ impl ScreenGame {
     /// OK closes and (while no gift box sheet is open) reads the viewed
     /// messages out; GO_TO_GIFTBOX does the same read-out, closes, and
     /// re-enters MyRoom with the exe's empty `5006` send
-    /// (`FUN_00490950` case `0xc` calls `FUN_00551870(10, 0)` and then
+    /// (`FUN_00490950` case `0xc` requests state `4` through
+    /// `FUN_00478c50`, plays cue slot `10` through `FUN_00551870`, then
     /// sends `0x138e`); LEFT and RIGHT restage the page.
     fn press_gift_view(&mut self, code: u32) {
         // No client path opens a gift-box sheet, so the exe's
@@ -773,8 +774,12 @@ impl ScreenGame {
         }
     }
 
-    /// GO_TO_GIFTBOX navigation: the exe switches to scene `10` (MyRoom)
-    /// and sends one empty `5006`. Already on MyRoom it only re-enters.
+    /// GO_TO_GIFTBOX navigation: the exe requests pending state `4`
+    /// through `FUN_00478c50` (VA `0x478c50`, file `0x78c50`: `+0x54 = id`,
+    /// `+0x4c = +0x50`) and sends one empty `5006` (`0x138e`). State `4`
+    /// is the MyRoom board in our mapping — the same helper carries `2`
+    /// for the Room board and `3` for the Item Shop — and this client
+    /// keeps the side it is on, so only the send is modelled.
     fn reenter_myroom_from_gift_view(&mut self) {
         if self.side != Some(SideScreen::MyRoom) {
             self.visit_side(SideScreen::MyRoom);

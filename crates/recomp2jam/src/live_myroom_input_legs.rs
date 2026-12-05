@@ -1037,8 +1037,10 @@ mod live_gift_view_input_tests {
     /// -> C2S 5006.
     /// Exe pin: the arm queues its control message only while
     /// `FUN_00556680(0)` reports no open gift box (VA `0x45a430`); the
-    /// handler arm reads out the seen ids, calls `FUN_00551870(10, 0)`
-    /// and sends `0x138e` (VA `0x490950`, file `0x90950`).
+    /// handler arm reads out the seen ids, requests pending state `4`
+    /// through `FUN_00478c50` (VA `0x478c50`, file `0x78c50`), plays cue
+    /// slot `10` through `FUN_00551870`, and sends `0x138e` (VA
+    /// `0x490950`, file `0x90950`).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_gift_view_go_to_box_press_reenters_myroom_with_5006_from_boot() {
