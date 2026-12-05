@@ -1,4 +1,4 @@
-# Waiting interaction statics — seat, chat scroll and map arrows
+# Waiting interaction statics — seat, chat scroll, map arrows, speed and skill ring
 
 Version pin: `OTwo.exe` 5,029,888 bytes, SHA-256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`.
@@ -9,6 +9,12 @@ Ghidra 12.2, `VA = file offset + 0x400000`. Fresh decompile batches:
   `FUN_004bb760`.
 - `ev_ef0333c3955679df7c8ecda51d69be0746b54757cb7a2da50b1c0579a8633135`
   — `FUN_004b9a10`, `FUN_004b9a60`, `FUN_0050fcc0`.
+- `ev_737b6e4c2d6067d1abe4ae15e2d3347d618c87b04460e314ffd8ad498bce2f48`
+  — `FUN_004b7c60`, `FUN_004bb760`, `FUN_004bbb30`, `FUN_004bbf20`,
+  `FUN_004b81e0` (speed and skill-ring arms, second wave).
+- `ev_28ffe9c826537bd74ee0f71323ee210cc92bb526e7356e3912d33cb371cd353e`
+  — `FUN_004b2540`, `FUN_004ac280`, `FUN_004c0690` (skill-select,
+  MUSELECT and messenger dispatch context, second wave).
 
 This lane ports no new arm logic. It pins three inventory-NONE rows against
 those reads and fixes one inclusive-bound defect the guards exposed.
@@ -70,6 +76,70 @@ arrows plus `TEXT_SWAIT_MAPNAME`, checks the painted caption moves on LEFT and
 returns on RIGHT for a master, then checks a guest click leaves both the room
 word and the caption unchanged. Removing the role filter makes it fail.
 
+## Second wave: speed arrows `0x16200064`/`0x16200065`
+
+`FUN_004ac280` (VA `0x4ac280`, file `0xac280`, batch
+`ev_28ffe9c8…`) forwards codes it does not own to `FUN_004b81e0`; the
+Waiting dispatcher `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`,
+batch `ev_737b6e4c…`) in turn leaves the two speed codes to the first
+arm `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`, same batch).
+
+`FUN_004b7c60` answers code `0x16200064` only while the global speed
+word at `0x779808` is nonzero: it subtracts one, copies the result to
+the second speed word `0x7789e9`, and rebuilds the LEVEL caption word
+at `0x768570` as `0x7789e7 * 0xc + 1 + speed` (the `& 0xff` form on the
+first write). When the high nibble mask of the mode word `0x7789d8`
+is set, the caption instead uses `speed + 0x25`. Code `0x16200065`
+answers only while the same global is below `0xb`; it adds one and
+repeats the mirror. The arm ends after the caption refresh: it writes
+no outgoing packet, which is why a speed press must leave the wire
+quiet. Our `step_waiting_speed` uses `0..=11`, mirrors the room speed
+and any staged pick, and never queues a send.
+
+`FUN_0048bcf0`/`FUN_0050dd90` lookups in this arm only refresh control
+art; no room field or socket write follows them. The guard presses the
+two staged `.bnd` rects, then reads the mirrored room byte and the
+repainted `IDC_IMAGE_SWAIT_SPEED_NUM` region.
+
+## Second wave: first skill ring `0x16200050`/`0x16200051`
+
+In `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`, batch
+`ev_737b6e4c…`) the pair `0x16200050`/`0x16200051` reaches
+`FUN_004bb760` only when both the control word at `+0xda` and the
+global at `0x778a5c` are zero; the second and third pairs go to
+`FUN_004bbb30` (VA `0x4bbb30`, file `0xbbb30`) and `FUN_004bbf20`
+(VA `0x4bbf20`, file `0xbbf20`) under the same control-word check.
+The two globals gate skill-readiness notices, not the ring selection
+itself.
+
+`FUN_004bb760` (VA `0x4bb760`, file `0xbb760`, batch
+`ev_737b6e4c…`) holds the selection word at control `+0x35c`. The
+owned-item vector runs from `0x779610` to `0x779614` with a `0xc`
+stride: the item id is the word at `+4` and the count is the 16-bit
+word at `+8`. LEFT (`0x16200050`) decrements and wraps to `count - 1`
+when the word goes negative; RIGHT (`0x16200051`) increments and wraps
+to zero once the word reaches `count`. The selection then drives ring
+control `0x16500058` and the count caption `0x1640005e`, whose digits
+are padded to three characters; zero count prints the all-blank form.
+Slots two and three use the same rule at control words `+0x360` and
+`+0x364`, vectors `0x779620..0x779624` and `0x779630..0x779634`, and
+captions `0x1640005f`/`0x16400060`; both rewrite a `999` caption with
+a fixed format. None of these arms sends a packet.
+
+`FUN_004b2540` (VA `0x4b2540`, file `0xb2540`, batch
+`ev_28ffe9c8…`) owns the two skill-select codes `0x16202056` and
+`0x16202057` separately: it reads the first byte of the item vector,
+checks readiness and role words (`0x778a5c`, `0x77cd30`), and posts
+animation ids `0xfb7`/`0xfd9`. That pair stays NONE in this lane: the
+server fill of the item vector is still OPEN, so no from-boot guard
+would pin an exe-owned item selection.
+
+`FUN_004c0690` (VA `0x4c0690`, file `0xc0690`, batch
+`ev_28ffe9c8…`) is the messenger arm for `0x1620006a`: it stores the
+argument at control `+0x50c`, refreshes the two badge figures, then
+the dispatcher posts one of its notice branches from the words at
+`0x7684d8 + 4`/`+8`. That row also stays NONE here.
+
 ## Red proof (run, not reasoned)
 
 Each `scripts/mutate.sh` mutation touched one production occurrence, failed an
@@ -81,6 +151,10 @@ line appeared in any run.
 | `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | seat range start moved to `WAITING_SEAT_FIRST_CODE + 1` | `left: None / right: Some((0, "SeatZero"))` |
 | `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | `ChatScroll::Down => (current + 1).min(limit)` to `ChatScroll::Down => current` | DOWN top `left: 0 / right: 1` |
 | `tier1_map_arrows_step_the_room_word_only_for_the_master` | drop the `is_room_master` filter on `map_step` | guest arena `left: Some(6) / right: Some(7)` |
+
+Second wave (speed and skill arrows) proofs: see
+`docs/parity/waiting-second-wave-guards.md` for the exact mutation
+commands and the assertion lines they produced.
 
 All three mutants exited 101 (`MUTATION RED`), then `RESTORE`/`TOUCH`/`REBUILD`
 and `TREE CLEAN` completed.
