@@ -52,13 +52,6 @@ pub const SHOPPING_BAG_ADD_GEMPRICE_CODE: u32 = 0x8240_0006;
 /// `IDC_TEXT_SHOPPINGBAG_ADD_CASHPRICE`: inks catalog row `+0x14`.
 pub const SHOPPING_BAG_ADD_CASHPRICE_CODE: u32 = 0x8240_0007;
 
-/// The three buttons, in control-code order.
-pub const SHOPPING_BAG_ADD_BUTTON_CODES: [u32; 3] = [
-    SHOPPING_BAG_ADD_GEM_CODE,
-    SHOPPING_BAG_ADD_CASH_CODE,
-    SHOPPING_BAG_ADD_CANCEL_CODE,
-];
-
 /// One button of the sheet, named by the currency it adds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShopAddSheetButton {
@@ -159,26 +152,26 @@ mod tests {
         }
     }
 
+    /// Each button's control code and the mode word the handler
+    /// forwards. Exe `FUN_0045da70` (VA `0x45da70`): code `0x82200002`
+    /// forwards mode `2`, `0x82200003` mode `3`, `0x82200004` mode `0`;
+    /// `FUN_0049c960`'s `(0x11, 0x18)` arm takes the `2` and `3`
+    /// branches only.
     #[test]
     fn buttons_forward_the_pinned_modes_and_cancel_orders_none() {
-        // Exe: `FUN_0045da70` (VA `0x45da70`) forwards (0xf, code, mode, 0)
-        // with 2 / 3 / 0 for gem / cash / cancel; `FUN_0049c960`'s
-        // (0x11,0x18) arm takes the 2 and 3 branches only.
+        assert_eq!(ShopAddSheetButton::Gem.code(), 0x8220_0002);
+        assert_eq!(ShopAddSheetButton::Cash.code(), 0x8220_0003);
+        assert_eq!(ShopAddSheetButton::Cancel.code(), 0x8220_0004);
         assert_eq!(ShopAddSheetButton::Gem.mode(), 2);
         assert_eq!(ShopAddSheetButton::Cash.mode(), 3);
         assert_eq!(ShopAddSheetButton::Cancel.mode(), 0);
-        assert_eq!(
-            SHOPPING_BAG_ADD_BUTTON_CODES,
-            [
-                ShopAddSheetButton::Gem.code(),
-                ShopAddSheetButton::Cash.code(),
-                ShopAddSheetButton::Cancel.code(),
-            ]
-        );
-        assert_eq!(
-            ShopAddSheetButton::from_code(0x8220_0002),
-            Some(ShopAddSheetButton::Gem)
-        );
+        for button in [
+            ShopAddSheetButton::Gem,
+            ShopAddSheetButton::Cash,
+            ShopAddSheetButton::Cancel,
+        ] {
+            assert_eq!(ShopAddSheetButton::from_code(button.code()), Some(button));
+        }
         assert_eq!(
             ShopAddSheetButton::from_code(SHOPPING_BAG_ADD_ITEMNAME_CODE),
             None,
