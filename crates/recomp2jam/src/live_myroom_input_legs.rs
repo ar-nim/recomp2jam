@@ -573,7 +573,7 @@ mod live_myroom_input_tests {
 #[cfg(test)]
 mod live_gift_view_input_tests {
     use std::io::Write;
-    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+    use std::sync::mpsc::{self, Receiver, Sender};
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
@@ -711,12 +711,11 @@ mod live_gift_view_input_tests {
             Some(SideScreen::MyRoom),
             "the staged Room tab mounts MyRoom"
         );
-        let body = wait_for_frame(
-            &gateway.reports,
-            EnterShop::COMMAND,
-            "C2S 5006 MyRoom entry",
+        let body = wait_for_frame(&gateway.reports, EnterShop::COMMAND);
+        assert!(
+            body.as_deref() == Some(&[][..]),
+            "MyRoom entry sends one empty 5006"
         );
-        assert!(body.is_empty(), "MyRoom entry sends an empty 5006");
         session
     }
 
@@ -788,15 +787,15 @@ mod live_gift_view_input_tests {
             .count()
     }
 
-    /// Read gateway frames until every wanted opcode arrived once.
-    /// A missing frame inside the budget fails the leg, never hangs it.
-    fn wait_for_frame(reports: &Receiver<Frame>, want: u16, name: &str) -> Vec<u8> {
+    /// One gateway frame of the wanted opcode, or `None` when it did not
+    /// arrive inside the budget (a closed gateway is `None` too). The
+    /// caller asserts, so a missing frame reads as an assertion.
+    fn wait_for_frame(reports: &Receiver<Frame>, want: u16) -> Option<Vec<u8>> {
         loop {
             match reports.recv_timeout(Duration::from_secs(3)) {
-                Ok(frame) if frame.id == want => return frame.payload,
+                Ok(frame) if frame.id == want => return Some(frame.payload),
                 Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => panic!("{name} did not arrive within 3s"),
-                Err(RecvTimeoutError::Disconnected) => panic!("gateway closed before {name}"),
+                Err(_) => return None,
             }
         }
     }
@@ -913,14 +912,14 @@ mod live_gift_view_input_tests {
             changed_in(&sheet_px, &board_px, frame_rect) > 0,
             "closing the sheet repaints the board under it"
         );
-        let body = wait_for_frame(
-            &gateway.reports,
-            ReadGiftMessage::COMMAND,
-            "C2S 5019 ReadGiftMessage",
+        let read = wait_for_frame(&gateway.reports, ReadGiftMessage::COMMAND);
+        assert!(
+            read.is_some(),
+            "C2S 5019 ReadGiftMessage did not arrive within 3s"
         );
         assert_eq!(
-            body,
-            7i32.to_le_bytes().to_vec(),
+            read,
+            Some(7i32.to_le_bytes().to_vec()),
             "OK reads out the message the cursor showed"
         );
         assert_eq!(
@@ -1072,20 +1071,20 @@ mod live_gift_view_input_tests {
             ) > 0,
             "the closed sheet gives the board back"
         );
-        let entry = wait_for_frame(
-            &gateway.reports,
-            EnterShop::COMMAND,
-            "C2S 5006 gift-box entry",
+        let entry = wait_for_frame(&gateway.reports, EnterShop::COMMAND);
+        assert!(
+            entry.is_some(),
+            "C2S 5006 gift-box entry did not arrive within 3s"
         );
-        assert!(entry.is_empty(), "the gift-box entry sends an empty 5006");
-        let read = wait_for_frame(
-            &gateway.reports,
-            ReadGiftMessage::COMMAND,
-            "C2S 5019 read-out",
+        assert!(
+            entry.as_deref() == Some(&[][..]),
+            "the gift-box entry sends an empty 5006"
         );
+        let read = wait_for_frame(&gateway.reports, ReadGiftMessage::COMMAND);
+        assert!(read.is_some(), "C2S 5019 read-out did not arrive within 3s");
         assert_eq!(
             read,
-            7i32.to_le_bytes().to_vec(),
+            Some(7i32.to_le_bytes().to_vec()),
             "the navigate arm reads out the shown message first"
         );
         finish_gift(session, gateway);
