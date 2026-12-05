@@ -85,7 +85,7 @@ the OPEN ledger.
 | `STATE_PAYMENT 0x09` / `STATE_PAYMENT2 0x0C` / `CDPayment` | `(3, loop)` → `BGM.ojm` mode-3 entry 2, `bgRoom.ogg` (same record as Room); exe calls at files `0xF3622` (`CStatePayment`) and `0xF47D5` (`CStatePayment2`), each pushing `(3, 1)` (REA `ev_253910337fd05717afa792b478774a28238a67c78ccb7be96939fdeb56234196`, `ev_ece2f2f0c79d9624e7fa50610dc33411bdf4c12c922c90f2f2c7d6d86f405ec6`) | No `0x551870` call in either v4 body, either tick, or the web-billing arms (OPEN-2 (a)) | Music **PINNED**; cue set **PINNED negative** |
 | `STATE_TUTORIAL 0x00` stub / `CStateTutorial` | No `BGM.ojm` cue. Exe state helper loads `Tutorial.ojm` at file `0xF0A50` and calls its playback helper at `0xF0AB0` (`ev_c9875194…`). Our shell cues `Tutorial.ojm` mode-3 entry 0 (`bgsplit-01.ogg`) at entry and advances record N at page deadline (`0x4F19E0` → `FUN_0042F870`, table `0x67E2C0`, file `0x27E2C0`) | No `0x551870` call in the tutorial tick `FUN_004f19e0` (file `0xF19E0`) or its callees; the only audio-adjacent calls are the tutorial playback helpers above | Hook **PINNED** (`firststep_tutorial_entry_cues_the_pinned_tutorial_ojm_record`, `tutorial_ojm_advances_at_the_pinned_page_deadline`); record map **PINNED** page `P` → record `P−1` (OPEN-3); cue set **PINNED negative** (OPEN-4 resolved 2026-12-02) |
 | Loading gate (overlay, no state header) | No `0x551820`/`0x551870` call in init `0x4E47A0` or tick `0x4EA8B0`/mode branches (`0x4EACF0`/`0x4EAD50`/`0x4EAE40`); silence stand-in is an exe-supported negative (mode branches send wire `0xFCC`/`0xFAC`/`0xFD0` only) | No `0x551870` call in the gate chain; the only audio-adjacent calls are the wire sends above | **PINNED (negative)** (`ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047`) |
-| `STATE_PLAYING` / `CStateNormalPlaying`, `CStateLivePlaying` | No scene selector cue pinned; shell uses `-1`. Song audio is chart-timed through `0x5703f0`: M30 `o2ma*.ojm` music ids `980–991` (`[WAV980]mr1`…`[WAV991]mr12`), or mode-3 splits on new-variant charts | Note/strike ids come from the chart (`decode_note_value`: value − 1, bit26 → +`0x3E8`), not from the UI emitter | **OPEN-6**: sample table writer **PINNED** (`FUN_005734e0` → `FUN_00551250`, ids + `+1000` group, 2000 slots); `+0xb54` writer still OPEN. Negative scene cue from coverage-audit §Cue-map coverage |
+| `STATE_PLAYING` / `CStateNormalPlaying`, `CStateLivePlaying` | No scene selector cue pinned; shell uses `-1`. Song audio is chart-timed through `0x5703f0`: M30 `o2ma*.ojm` music ids `980–991` (`[WAV980]mr1`…`[WAV991]mr12`), or mode-3 splits on new-variant charts | Note/strike ids come from the chart (`decode_note_value`: value − 1, bit26 → +`0x3E8`), not from the UI emitter | **OPEN-6 resolved 2026-12-06 (negative for `+0xb54`)**: sample table writer **PINNED** (`FUN_005734e0` → `FUN_00551250`, ids + `+1000` group, 2000 slots); the lane-pass guard word `+0xb54` reads **0** in a live NORMAL-mode song and has no displacement-based writer in the image. Negative scene cue from coverage-audit §Cue-map coverage |
 | `STATE_RESULT 0x07` / `CStateResult` | `(0x13, once)` → **worker slot `0x13`**, not a `BGM.ojm` record. `0x4C1B90` calls `0x551820(0x13, 0)` at file `0xC1CAF` (pushes `0xC1CA5`/`0xC1CA7`). Slot `0x13 = 0x0d + 6` → `BGMwinter.ojm` mode-3 entry 6, `bgResult.ogg`. Retry re-cues the selector | `0x23` BACK/RETRY (`0xC2D34`, `0xC2E98`); generic modal `1` (`0xCAA39`/`0xF5B43`); `0xd` "Result/other confirm" lacks a Result-specific host pin | Music **PINNED** (#904, `1bb4525`/`4f1606e`, guard `result_cue_plays_bg_result_from_the_winter_worker_bank`); `0xd` row **resolved** as a MyRoom WEBAVATAR misattribution (OPEN-7) |
 | `STATE_LANKING 0x37` (display-only, no state class) | No `0x551820` caller pinned; shell uses `-1` (silence). The `//StateLanking` block builder `FUN_00504a40` (file `0x104A40`) contains no `0x551820`/`0x551870` call | No `0x551870` call pinned in the lanking block; negative | **PINNED (negative)** (`unpinned_screens_stay_silent`; OPEN-8 resolved 2026-12-02) |
 | Option/song preview (selector caller, not a state) | `FUN_0043af70` (VA `0x43af70`, file `0x3af70`) calls stop `0x551850(1)` then selector `(0, 1)` on Sound-tab entry; id 0 has no `BGM.ojm` record (mode-3 base 1), so silence is the only outcome | The tab-switch one-shot stays slot `9`; the exe's optional stop flag also touches the one-shot worker (no backend stop API here) | **OPEN-9 ported 2026-12-02**: `OPTION_SOUND_TAB_CUE` in `ScreenGame::click_options_dialog`; guard `sound_tab_entry_stops_the_lobby_track_before_the_sound_knobs`; read in `docs/audio-open-items-statics.md` |
@@ -442,7 +442,7 @@ no port was made. Residual, stated rather than hidden: the exe holds
 page without a deadline; our pump cues at the deadline table directly.
 Both are timing-only and need the owned-sink capture to be worth changing.
 
-## OPEN-6 — Playing sample table pinned; `+0xb54` stayed half-open
+## OPEN-6 — Playing sample table pinned; `+0xb54` read and closed
 
 **Table writer (pinned).** `FUN_005734e0` (VA `0x5734e0`, file `0x1734e0`)
 is the only caller of the sample inserter `FUN_00551250` (VA `0x551250`,
@@ -470,16 +470,18 @@ the 2000-slot chart table, split into the chart-id group and the `+1000`
 group, and `decode_note_value`'s `value − 1` / `+0x3e8` arithmetic
 (`0x5703f0`) reads exactly those two groups.
 
-**`+0xb54` (still OPEN).** The strike path refuses when it reads `1`.
-It is one word, not a per-lane array: `FUN_005c18d0` clears it with
-`+0xb3c..+0xb58` at chart start, the lane pass `FUN_0056ddf0` returns early
-when it reads `1`, and the render messages `(0x12, 100, lane, ·)` and
-`(0x12, 0x65, lane, ·)` forward its value. The only literal store in
-`.text` is that zero; no instruction stores `1` to it through a plain
-disp32, so its writer works through a computed base. Next evidence step:
-read `FUN_005c18d0`'s caller (chart init) for a base-plus-index store, then
-one stopped-state read of `+0xb54` in a normal play against an observe
-frame.
+**`+0xb54` (closed 2026-12-06).** The strike path refuses when it reads `1`.
+It is one word, not a per-lane array: the lane pass `FUN_0056ddf0` returns
+early when it reads `1`, and the render messages `(0x12, 100, lane, ·)`
+and `(0x12, 0x65, lane, ·)` forward its value. A live stopped read of the
+song object gives **0**, and the only `+0xb54` displacement store in the
+whole image belongs to a libvorbis codebook state (see the second rig read
+below).
+
+The history of that search follows, kept so the refuted hypothesis stays
+visible: the only literal store in `.text` writes that zero, no instruction
+stores `1` to it through a plain disp32, and the search then went looking for
+a base-plus-index store in `FUN_005c18d0`'s caller.
 
 **Hypothesis 2026-12-06 (senior read, `ev_c7e8c85e…`).** The only caller
 of `FUN_005c18d0` is `FUN_005c2b80` (VA `0x5c2b80` / file `0x1c2b80`), a
@@ -503,8 +505,12 @@ ends at `+0x144c`, count word at `+0x1450` — k = −2 is exactly
 `+0xb54`. Threshold: n ≥ 288 leaf symbols (leaf count = chart header
 word, `param_1[2]+0xc`). Unresolved: whether the reader's `param_1`
 and the builder's ESI are one object, and whether real charts reach
-288 distinct symbols. Next step: the stopped-state read of `+0xb54`
-in a normal play against an observe frame. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
+288 distinct symbols. **Refuted 2026-12-06 (lane `rig-b54-second`)**:
+the builder's base is a libvorbis codebook state, not the song object —
+`FUN_005c30e0` builds two codebooks at `+0x2c6`/`+0x2c9` and bit-packs them
+into an output buffer, and `FUN_005c18d0` clears `+0xb48`, which on the song
+object is the lane-sink pointer. The equal offsets are a coincidence. The
+read below settles the field itself. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
 (`FUN_0056ddf0`), `ev_3d5ed5a07973f88477ea8221934e04089d2cfadfba72937a4b166a43dddeebb2`
 (`FUN_005c18d0`), `ev_43411550dfd545efa0ab969554005ead4c29af4b9b3527bf9808910bbd2d2163`
 (byte sweep for the `0xb54` displacement).
@@ -537,15 +543,48 @@ message. Evidence `ev_4ec151abb00953b8148e394250eb4d534406567e933ef4a1325758b1ec
 `ev_8c55da50fdac36f75fc1889be269a486d696bd63f17dcd8a2fc41a427cf1f145`,
 `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
 caller edge `ev_397a599d613905c28449d395e7faa3839fecb71916ef38b963cb9d461a711359`.
-Next step: one REA hop to the caller of `FUN_0056ffa0`, then a stopped read of
-`game+0xb54` cross-checked against `game+0x4fc == game+0x4f0`,
-`game+0x1450` (count word) and `game+0x7e4` (bank directory string), taken
-within seconds of the `4012` load rather than after `GAME OVER`. Method and
-full transcript: `~/scratch/rig-stopped-state/findings.md`.
 Four Playing boots were attempted; three reached Playing (all stopped after
 `GAME OVER`) and one stayed in the Waiting room — the `4010` → Loading step
 is not deterministic per boot, so a Playing stop must be detected from the
-painted play stage, not assumed from a fixed wait.
+painted play stage, not assumed from a fixed wait. Method and full
+transcript: `~/scratch/rig-stopped-state/findings.md`.
+
+**Rig read 2026-12-06, second attempt (lane `rig-b54-second`): `+0xb54` = 0,
+and the writer is refuted.** The base took one static hop. The Playing
+state's enter method `FUN_004db6e0` (VA `0x4db6e0`, file `0xdb6e0`) fans out
+on the mode word `word [0x77ee84]` and hands `*(this+0x620)` to the song-start
+method `FUN_005702b0` (VA `0x5702b0`), so **the song object is
+`[state+0x620]`**; `[state+0x6d8]` is the second song on the two-song arms.
+That method stores the lane sink at `+0xb48`, a self-pointer at `+0x958` and
+the word 2 at `+0x3c`; the chart loader is the sub-object at `+0x134` (its
+`+0x42c` lanes, `+0x4f0` vector and `+0x7e4` bank string land at `G+0x560`,
+`G+0x624` and `G+0x918`). Evidence `ev_532e261f…` (state enter),
+`ev_1b8a4395…` (song start), `ev_0ccdb81e…` (loader `+0x134`).
+
+One stop in a live NORMAL-mode 7-key song (`o2ma757.ojm`, room music id 757)
+6.8 s after the play HUD, `Ctrl-C` latency 0.1 s (pack
+`~/scratch/rig-stopped-state/play9`), read: `[0x762b44]` → `0x0205bb38`,
+`[P+0xF6C]` → `0x02dc2700` = S, `[S+0x620]` → **`0x057e13c8` = G**; on G
+`+0xb48` = `0x0056e170` (lane sink), `+0x958` = G, word `+0x3c` = 2,
+`+0x10..0x2c` = seven ints of 2 (the lane speeds the sink reads), `+0x630` =
+`G+0x624` (loader self-reference), `+0x960` = 7 lanes, `+0x918` =
+`"o2ma757.ojm"` — so the base is the loaded song; **`+0xb54` = 0**, with
+`+0xb50` = `+0xb58` = 0 and the whole `+0xb40..+0xb5c` block zeroed while
+untouched neighbours hold debug filler `0xbaadf00d`, so 0 is a written zero.
+Word `0x77ee84` = **0** (NORMAL), word `0x77ee86` = 3 (MemberRole), byte
+`0x77cd33` = 5.
+
+The writer is refuted, not merely unfound: the mode-0 arm returns before it
+reads `+0xb54` (`0x56de3d`..`0x56de51`), and a full-image byte search finds
+exactly one instruction storing to a `+0xb54` displacement — `0x5c1917`
+inside `FUN_005c18d0`, the Vorbis codebook cleaner, whose base also carries
+`+0xb48`/`+0x1454`/`+0x16a8` and is the encoder state, not the song object.
+So `G+0xb54` has no displacement writer reachable from the song object: the
+early return at `0x56de62` is dead code in this build and the port needs no
+branch on it. Evidence `ev_e04570e1…`
+(the one store), `ev_00a22543…` (no imm32 form), `ev_d82a2e68…` and
+`ev_058f55ee…` (the object split). Method, transcript and the four
+discarded boots: `~/scratch/rig-stopped-state/findings-b54.md`.
 
 ## OPEN-7 — resolved as a misattribution (fresh read)
 
@@ -652,7 +691,7 @@ UI one-shot shares that gap.
 | OPEN-3 | Which `Tutorial.ojm` mode-3 record the exe plays at entry and on page N | **Resolved 2026-12-05**: the mounted player selects record `page − 1` through `FUN_0042f870` → `FUN_0041e0f0`; our port cues the same map. Residual: the exe's `1000` ms hold and its last-page immediate rule are timing-only, and only a capture contradiction reopens them |
 | OPEN-4 | UI-effect calls inside `CStateTutorial` handlers | **Resolved 2026-12-02 (negative)**: tick `FUN_004f19e0` (file `0xF19E0`) and its callees contain no `0x551870` call; evidence `ev_5470ee667be2e9d124f509e5315805edd2bae2a1cc9facfca9a6b4ffb26a2657` |
 | OPEN-5 | Loading-gate music and cue set | **Resolved 2026-12-02**: static read of `0x4E47A0` + tick `0x4EA8B0` found no `0x551820`/`0x551870` calls; silence stand-in is an exe-supported negative. Evidence `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
-| OPEN-6 | Per-song Playing bank entry and in-song scene/gain path | **Half resolved 2026-12-05**: the `+0x34220` writer is `FUN_005734e0` → `FUN_00551250`, ids from the entry plus the `+1000` group, 2000 slots, reset by `FUN_00550820`. `+0xb54` stays OPEN: next step is its computed-base writer via `FUN_005c18d0`'s caller, then one stopped-state read in a normal play |
+| OPEN-6 | Per-song Playing bank entry and in-song scene/gain path | **Resolved 2026-12-06**: the `+0x34220` writer is `FUN_005734e0` → `FUN_00551250`, ids from the entry plus the `+1000` group, 2000 slots, reset by `FUN_00550820`. `+0xb54` is a word of the song object `[state+0x620]`: a live stopped read in a NORMAL-mode song gives **0**, the only `+0xb54` displacement store in the image is the Vorbis codebook cleaner on its own object, and the lane pass never reads the word on mode 0 — so the port needs no branch; evidence `ev_e04570e1…` |
 | OPEN-7 | Host for effect id `0xd` at `0x4A3ED4` | **Resolved 2026-12-05**: `FUN_004a3eb0` tests control `0x15200058` (MyRoom WEBAVATAR) and cues `0xd` only there; Result has no `0xd` host. Evidence `ev_8dcd4ad7…` |
 | OPEN-8 | Lanking music and cue set | **Resolved 2026-12-02 (negative)**: block builder `FUN_00504a40` (file `0x104A40`) contains no `0x551820`/`0x551870` call; shell stays silent (`-1`); evidence `ev_bb78ffa2197316a0e66fb07204970ea679d82b3f0d7ff16ba6db9b12dc5190d8` and `ev_ede022c153dd33f86598a84d1e3db5787f97baba0f042b42e73609ac7ea4eb14` |
 | OPEN-9 | PCM behind preview id `(0, loop)` | **Resolved 2026-12-02**: id 0 has no mode-3 record; `FUN_0043af70` silences on Sound-tab entry and the native gap is ported with a red-proved guard. **Residual closed 2026-12-05 (negative)**: the stop helper `FUN_0054bce0` writes its extra bit on the music player's own flag word, and the one-shot player shares neither that word nor that object, so no port is needed |
@@ -695,10 +734,10 @@ UI one-shot shares that gap.
 13 state/screen rows plus the preview selector caller. After this lane
 every row's entry music **and** cue set carries a static pin: 9 rows name
 a `BGM.ojm`/`BGMwinter.ojm` record, Tutorial names its own `Tutorial.ojm`
-record map, and Loading/Playing/Lanking are pinned negatives. Of the 11
-numbered OPEN items, 10 are resolved statically (OPEN-1, 2, 3, 4, 5, 7,
-8, 9, 10, 11) and one keeps a narrow open field: OPEN-6's `+0xb54`
-writer. "Resolved" here means the exe pin exists; one wiring gap stays
+record map, and Loading/Playing/Lanking are pinned negatives. All 11
+numbered OPEN items are resolved (OPEN-6 closed 2026-12-06 by a live
+stopped read of `+0xb54` plus the refutation of its candidate writer).
+"Resolved" here means the exe pin exists; one wiring gap stays
 recorded and unclaimed — the Shop buy/sell cluster. The shopmaster
 greeting voice (`0x2c..0x2e`) is wired as of 2026-12-06: `O2PlanetNPC.ojm`
 stages into the same one-shot cache as `bgEffect.ojm` (OPEN-11).

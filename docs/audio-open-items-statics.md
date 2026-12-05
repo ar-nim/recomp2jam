@@ -149,13 +149,18 @@ in `0..=0x21` is then passed to `FUN_0052590(sample, channel)`. Evidence
 `ev_fcaab3a558f5002270c45919eec4faa436e89321ec482bcc3f775a26934dcb17`,
 pseudocode page `ev_b066fb8c66edc75453cfa0f927c90d3f93876f0d8515ac621faf6e9abac42341`.
 
-This pins the note-to-sample id arithmetic and the two gain sources, but
-not which OJM file fills the `0x34220` table for a given song, nor which
-value reaches `+0xb54`. `InSongMix::song_bgm_gain` in our client still has
-no song-PCM consumer (`docs/options.md` keeps that application OPEN). Next
-evidence step: read the writer of `state + 0x34220` from the song-load path
-and `+0xb54` from the Playing state, then compare one chart-timed play's
-cue log with the decoded OJM entries. No port is claimed in this lane.
+This pins the note-to-sample id arithmetic and the two gain sources.
+
+**Both open halves closed (2026-12-05 and 2026-12-06).** The `0x34220` writer
+is `FUN_005734e0` → `FUN_00551250` (bank directory from the chart path, ids
+from the entry plus the `+1000` group). `+0xb54` is a word of the song object
+`[state+0x620]`: a live stopped read in a NORMAL-mode song gives **0**
+(`~/scratch/rig-stopped-state/play9`), and the only `+0xb54` displacement
+store in the image belongs to a libvorbis codebook state, so the song object's
+word has no reachable writer and this refusal branch is dead in practice. `InSongMix::song_bgm_gain`
+in our client still has no song-PCM consumer (`docs/options.md` keeps that
+application OPEN), and no port is claimed here. Details:
+`docs/audio-cue-inventory.md` §OPEN-6.
 
 ## Team-arrow slot `0x21` host — unchanged OPEN
 
