@@ -878,8 +878,7 @@ mod live_itemshop_input_tests {
         (rect.y..rect.y.saturating_add(rows))
             .flat_map(|y| (rect.x..rect.x.saturating_add(columns)).map(move |x| (x, y)))
             .find(|(x, y)| {
-                shop_action_at_on_board(&placements, *x, *y, filter_face_open, None)
-                    == Some(action)
+                shop_action_at_on_board(&placements, *x, *y, filter_face_open, None) == Some(action)
             })
             .unwrap_or_else(|| panic!("no staged point of {code:#x} answers {action:?}"))
     }

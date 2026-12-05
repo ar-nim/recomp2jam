@@ -323,11 +323,12 @@ Screenshots remain a regression net, never the oracle.
 
 The two ids are checked by bounded compares before the primary jump
 table, not by a table case. GIRL writes `1` into the object's byte at
-`+0x18`; BOY writes `0`.
-*(Corrected by the sixth wave, §16: the store is byte `+0x60`, not
-`+0x18`, and the arms leave the *other* face clickable.)* Each then cues sound state `0x1b` with a zero
+`+0x18`; BOY writes `0`. Each then cues sound state `0x1b` with a zero
 second argument, calls `FUN_0052f740` with `0` on GIRL and `1` on BOY,
 and calls `FUN_0049ff10` with the *other* id as its argument.
+
+*Corrected by the seventh wave, §18: the store is byte `+0x60`, not
+`+0x18`, and the arms leave the **other** face clickable.*
 
 `FUN_0052f740` writes its one argument into dword `+0x16a0`. That word
 is part of the three-way refresh context: together with `+0x5a` and
@@ -1149,7 +1150,7 @@ control set; the same one-line seam test runs in CI without game data.
 - The sound cue on a card press belongs to the button base class, not to
   this arm, and stays out of the port.
 
-### What the seventh wave changes for the port
+### What the sixth wave changes for the port
 
 | change | where |
 |---|---|
@@ -1378,7 +1379,7 @@ the shots walk to stage that record gender.
   of `+0x24` (the pair's rects coincide, so the exe cannot draw both;
   the reader is not pinned, and our filter reuses the dispatch rule).
 
-### Red proofs (sixth wave, run with installed data)
+### Red proofs (seventh wave, run with installed data)
 
 Mutations through `scripts/mutate.sh`, each restored by the script
 (`TREE CLEAN` after every run):
