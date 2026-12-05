@@ -170,6 +170,16 @@ pub const CHAT_SCROLL_DOWN_NOTIFY: u32 = 0x13;
 /// Room chat list parent code read by `FUN_00490690`/`FUN_004906f0`
 /// (files `0x90690`/`0x906f0`).
 pub const ROOM_CHAT_PARENT_CODE: u32 = 0x1302_1016;
+/// Thumb face of the Room chat scrollbar (`IDC_BUTTON_SROOM_SCROLLBAR`):
+/// the `State_Room.bnd` rect `(1,19)-(19,37)` is 18x18, the size that
+/// names a thumb, so it occupies the `+0x98` child slot the press pump
+/// tests second (`FUN_0050e8d0`, file `0x10e8d0`).
+pub const ROOM_CHAT_THUMB_CODE: u32 = 0x1320_0019;
+/// Track face of the Room chat scrollbar (`IDC_BUTTON_SROOM_SCROLLRANGE`):
+/// the `State_Room.bnd` rect `(1,19)-(19,108)` is 18x89, the pair whose
+/// top `+0xac` and bottom `+0xb4` bound the cursor, so it occupies the
+/// `+0xa8` child slot the pump tests first (`FUN_0050e8d0`).
+pub const ROOM_CHAT_TRACK_CODE: u32 = 0x1320_001A;
 /// Waiting chat list parent code read by `FUN_004b9a10`/`FUN_004b9a60`
 /// (files `0xb9a10`/`0xb9a60`).
 pub const WAITING_CHAT_PARENT_CODE: u32 = 0x1602_102A;
@@ -186,10 +196,83 @@ pub const CHAT_RING_ROWS: usize = 100;
 /// (`FUN_0050fcc0`, VA `0x50fcc0`, file `0x10fcc0`, ev `ev_94f0a859…`):
 /// the offset never names a row the ring has already overwritten.
 pub const CHAT_RING_FLOOR: usize = 0x66;
-/// Visible rows of the room chat box (the paint seam's six-row box).
-pub const ROOM_CHAT_VISIBLE_ROWS: usize = 6;
-/// Visible rows of the waiting chat box (`WAITING_CHAT_VISIBLE_ROWS`).
+/// Visible rows of the room chat box: the exe's list reset fills the
+/// group's visible word `+0x6a4c` from `(rect bottom - rect top) / 0x11`
+/// (`FUN_00511ce0`, VA `0x511ce0`, file `0x111ce0`,
+/// ev `ev_a3cd9a8e173444fdb94d08afe0ff936a027c82e07c8ed2a02a8759a1e0d118e6`),
+/// and `IDC_LIST_SROOM_CHAT 0x13800014` stages 119 px tall, so
+/// `119 / 17 = 7`. The scroll control's authored page agrees: its
+/// `ControlList` value is `"O2_SBS_VERT 7 100"` (`Interface1.opi` file
+/// `0x46fe93a`).
+pub const ROOM_CHAT_VISIBLE_ROWS: usize = 7;
+/// Visible rows of the waiting chat box: `IDC_LIST_SWAIT_CHAT` stages
+/// 98 px tall, so `98 / 17 = 5` through the same reset division, and the
+/// scroll control's authored page is `5` (`"O2_SBS_VERT 5 35"`).
 pub const WAITING_CHAT_VISIBLE_ROWS: usize = 5;
+
+/// One scene's chat-scrollbar faces: the composite parent whose
+/// `ControlList` value carries the authored `style page range` string,
+/// the two parts of the strip, the list it scrolls, and the rows that
+/// list box inks.
+///
+/// Both scenes read the same control class: the parent lookup seeds the
+/// range (`FUN_0050f030`, VA `0x50f030`, file `0x10f030`), every appended
+/// row raises it (`FUN_00510730`, VA `0x510730`, file `0x110730`), and the
+/// two notify arms hand the pixel delta to the same row store
+/// (`FUN_0050fcc0`, VA `0x50fcc0`, file `0x10fcc0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatScrollFaces {
+    /// Composite parent carrying the scrollbar and its parameter string.
+    pub parent: u32,
+    /// List control the parent notify arm looks up first.
+    pub list: u32,
+    /// Thumb face, second child slot (`+0x98`).
+    pub thumb: u32,
+    /// Track face, third child slot (`+0xa8`).
+    pub track: u32,
+    /// Rows the staged list box inks (`+0x6a4c`).
+    pub visible_rows: usize,
+}
+
+impl ChatScrollFaces {
+    /// `STATE_ROOM`: `IDC_SCROLL_SROOM_CHAT`, `IDC_LIST_SROOM_CHAT`.
+    pub const ROOM: Self = Self {
+        parent: ROOM_CHAT_PARENT_CODE,
+        list: ROOM_CHAT_LIST_CODE,
+        thumb: ROOM_CHAT_THUMB_CODE,
+        track: ROOM_CHAT_TRACK_CODE,
+        visible_rows: ROOM_CHAT_VISIBLE_ROWS,
+    };
+
+    /// `STATE_WAITING`: `IDC_SCROLL_SWAIT_CHAT`, `IDC_LIST_SWAIT_CHAT`.
+    pub const WAITING: Self = Self {
+        parent: WAITING_CHAT_PARENT_CODE,
+        list: WAITING_CHAT_LIST_CODE,
+        thumb: WAITING_CHAT_THUMB_CODE,
+        track: WAITING_CHAT_TRACK_CODE,
+        visible_rows: WAITING_CHAT_VISIBLE_ROWS,
+    };
+}
+
+/// Convert the exe's row-store offset into the rows hidden below the
+/// newest line, which is what our painters index with.
+///
+/// The store's offset (`+0x6a48`) names the **first visible row**: `0` is
+/// the oldest row the ring still holds, the clamp ceiling `rows -
+/// visible` is the row that follows the newest line, and the reset seeds
+/// it to zero (`FUN_00511da0`, VA `0x511da0`, file `0x111da0`). Our
+/// viewport fields count the other way: `0` is the newest window.
+#[must_use]
+pub fn chat_hidden_from_offset(offset: usize, rows: usize, visible: usize) -> usize {
+    rows.saturating_sub(visible).saturating_sub(offset)
+}
+
+/// Convert rows hidden below the newest line into the exe's row-store
+/// offset; the inverse of [`chat_hidden_from_offset`].
+#[must_use]
+pub fn chat_offset_from_hidden(hidden: usize, rows: usize, visible: usize) -> usize {
+    rows.saturating_sub(visible).saturating_sub(hidden)
+}
 
 /// Direction carried by the parent's 0x13/0x14 notification. `0x14` is
 /// the up word: the class steps its first child slot (`+0x78`, the
@@ -655,6 +738,69 @@ mod tests {
                 .vertical
         );
         assert_eq!(parse_scroll_spec("Wait_Scroll_Up.ojs"), None);
+    }
+
+    #[test]
+    // Guard: the Room chat scrollbar carries its own page, not the
+    // Waiting one. `IDC_SCROLL_SROOM_CHAT` (`0x13021016`) names
+    // `"O2_SBS_VERT 7 100"` at `Interface1.opi` file `0x46fe93a`
+    // (`o2jam-dump rect --id IDC_SCROLL_SROOM_CHAT`: block `STATE_ROOM`,
+    // 20x127 at (591,428)); the parser is `FUN_0050e320` (VA `0x50e320`,
+    // file `0x10e320`, ev `ev_e82807b3e2cca01ab1cb2a2986ada201aa411a478ed3e7de44aec58ded578b0c`).
+    fn scroll_spec_parses_the_room_chat_parameter_string() {
+        let spec = parse_scroll_spec("O2_SBS_VERT\t7\t\t100").expect("the Room chat spec");
+        assert!(spec.vertical);
+        assert_eq!(spec.page, 7, "the Room bar treats seven rows as visible");
+        assert_eq!(
+            spec.range, 100,
+            "the authored range is replaced by the row count"
+        );
+    }
+
+    #[test]
+    // Guard: the shipped list boxes agree with their authored pages. The
+    // list reset divides its own rect by `0x11` (`FUN_00511ce0`, VA
+    // `0x511ce0`, file `0x111ce0`, ev
+    // `ev_a3cd9a8e173444fdb94d08afe0ff936a027c82e07c8ed2a02a8759a1e0d118e6`):
+    // `IDC_LIST_SROOM_CHAT` stages 119 px and `IDC_LIST_SWAIT_CHAT` 98 px,
+    // so 7 and 5 rows; the scroll controls author the same 7 and 5.
+    fn chat_visible_rows_match_the_staged_list_heights() {
+        let room_list_height = 551 - 432;
+        let waiting_list_height = 553 - 455;
+        assert_eq!(
+            room_list_height / 0x11,
+            ROOM_CHAT_VISIBLE_ROWS,
+            "the Room list box inks seven rows"
+        );
+        assert_eq!(
+            waiting_list_height / 0x11,
+            WAITING_CHAT_VISIBLE_ROWS,
+            "the Waiting list box inks five rows"
+        );
+    }
+
+    #[test]
+    // Guard: the exe names the FIRST visible row, our painters count rows
+    // hidden below the newest one, so the two conversions must be exact
+    // inverses over the store's window. Store clamp
+    // `FUN_0050fcc0` (VA `0x50fcc0`, file `0x10fcc0`, ev
+    // `ev_df1699b928149e7bf458f1102f9e0cf72763cefe04d4a4f8269e0da7e4ea8436`);
+    // reset seed of the offset `FUN_00511da0` (VA `0x511da0`, file
+    // `0x111da0`, ev `ev_bc1a365abfc35b5d778512cb0566b83ba13ea4ea97ebd0b625fb14b850dd8b2d`).
+    fn chat_hidden_and_offset_are_inverses_over_the_store_window() {
+        // Twenty Room rows, seven of them in the box: the last page is
+        // offset 13, the newest window hides nothing below it.
+        assert_eq!(chat_offset_from_hidden(0, 20, 7), 13);
+        assert_eq!(chat_hidden_from_offset(13, 20, 7), 0);
+        // The oldest row the store reaches hides the whole window.
+        assert_eq!(chat_offset_from_hidden(13, 20, 7), 0);
+        assert_eq!(chat_hidden_from_offset(0, 20, 7), 13);
+        // A list shorter than the box has one page, whatever the offset.
+        assert_eq!(chat_offset_from_hidden(0, 4, 7), 0);
+        assert_eq!(chat_hidden_from_offset(0, 4, 7), 0);
+        // Five Waiting rows in a twelve-row history: page limit 7.
+        assert_eq!(chat_offset_from_hidden(0, 12, 5), 7);
+        assert_eq!(chat_hidden_from_offset(7, 12, 5), 0);
     }
 
     #[test]

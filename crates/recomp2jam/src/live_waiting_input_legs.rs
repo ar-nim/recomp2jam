@@ -1029,8 +1029,11 @@ mod live_waiting_input_tests {
     /// the page is `5` (the authored `"O2_SBS_VERT 5 35"`), the range is
     /// the live row count (`FUN_004ba6c0` seeds zero, `FUN_00510730` adds
     /// one per row), the track is `69` px and the thumb `18` px: twelve
-    /// rows give `51 / 7 = 7.28` px per row, so one press moves **7** rows
-    /// and lands on the last page.
+    /// rows give `51 / 7 = 7.28` px per row, so one press moves **7** rows.
+    /// The store's offset names the first visible row and the row store
+    /// clamps it to `[rows - 0x66, rows - visible]`, so a twelve-row chat
+    /// sits on the last page already: the down arrow holds, and the up
+    /// arrow steps seven rows back.
     ///
     /// Live caller chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
@@ -1067,19 +1070,23 @@ mod live_waiting_input_tests {
         let before = paint_frame(&mut session);
         let list_before = staged_ink(&mut session, &before, CHAT_LIST);
 
+        // The store's offset names the first visible row, so a twelve-row
+        // chat opens on the last page (`12 - 5 = 7`): the DOWN arrow has
+        // nowhere to go, and UP steps `trunc(51 / 7) = 7` rows back to the
+        // oldest row.
         let (down_x, down_y) =
             staged_code_centre(&mut session, Screen::Waiting, WAITING_CHAT_SCROLL_DOWN_CODE);
         session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            7,
-            "the staged DOWN arrow steps trunc(51 / (12 - 5)) rows to the last page"
+            0,
+            "the staged DOWN arrow cannot pass the newest row"
         );
-        let after_down = paint_frame(&mut session);
-        assert_ne!(
-            staged_ink(&mut session, &after_down, CHAT_LIST),
+        let after_held = paint_frame(&mut session);
+        assert_eq!(
+            staged_ink(&mut session, &after_held, CHAT_LIST),
             list_before,
-            "the stepped viewport re-inks the staged chat list"
+            "a held DOWN arrow repaints nothing"
         );
 
         let (up_x, up_y) =
@@ -1087,14 +1094,27 @@ mod live_waiting_input_tests {
         session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            0,
-            "the staged UP arrow steps back to row zero"
+            7,
+            "the staged UP arrow steps trunc(51 / (12 - 5)) rows back to the oldest row"
         );
         let after_up = paint_frame(&mut session);
-        assert_eq!(
+        assert_ne!(
             staged_ink(&mut session, &after_up, CHAT_LIST),
             list_before,
-            "UP restores the newest rows"
+            "the stepped viewport re-inks the staged chat list"
+        );
+
+        session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            0,
+            "DOWN returns to the newest rows"
+        );
+        let after_down = paint_frame(&mut session);
+        assert_eq!(
+            staged_ink(&mut session, &after_down, CHAT_LIST),
+            list_before,
+            "the follow window restores the newest rows"
         );
         assert!(
             observed(&gateway.reports).is_empty(),
@@ -1120,10 +1140,11 @@ mod live_waiting_input_tests {
     /// below the track top, and the thumb snaps to the cursor: there is no
     /// grab offset, and the thumb face behaves like the track.
     ///
-    /// Twelve rows, page `5`, track `69` px, thumb `18` px: a press one
-    /// pixel above the track bottom asks for thumb `68`, clamps to the
-    /// limit `12 - 5 = 7`, and lands on the last page; a press on the track
-    /// top returns to row zero.
+    /// Twelve rows, page `5`, track `69` px, thumb `18` px: the list opens
+    /// on the last page, so a press one pixel above the track bottom asks
+    /// for thumb `68`, clamps back to the limit `12 - 5 = 7`, and holds; a
+    /// press on the track top puts the thumb on zero and the list on the
+    /// oldest row.
     ///
     /// Live caller chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
@@ -1133,7 +1154,7 @@ mod live_waiting_input_tests {
     /// `ScreenGame::push_waiting_user_message` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
     /// `ScreenGame::click_waiting_button` ->
-    /// `ScreenGame::press_waiting_chat_track` ->
+    /// `ScreenGame::press_chat_track` ->
     /// `paint_waiting_chat_from_top`. Archives absent -> skip cleanly
     /// (CI has no game data).
     #[test]
@@ -1168,44 +1189,47 @@ mod live_waiting_input_tests {
             "the staged track is the 69 px SCROLLRANGE face"
         );
 
-        // One pixel above the track bottom: the thumb asks for pixel 68,
-        // clamps to the limit 7, and the parent adds seven rows.
+        // Twelve rows open on the last page: the store's offset is 7 and
+        // the thumb sits on its limit, 7. One pixel above the track bottom
+        // therefore asks for pixel 68, which clamps back to 7: the list
+        // holds.
         let x = track.x + i32::try_from(track.w).unwrap() / 2;
         let bottom = track.y + i32::try_from(track.h).unwrap() - 1;
         session.ingest_snapshot(&InputSnapshot::click_at(x, bottom));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            7,
-            "a press at the track bottom reaches the last page"
+            0,
+            "the last page is where a twelve-row chat already sits"
         );
         let after_bottom = paint_frame(&mut session);
-        assert_ne!(
+        assert_eq!(
             staged_ink(&mut session, &after_bottom, CHAT_LIST),
+            list_before,
+            "a press that holds the thumb repaints nothing"
+        );
+
+        // The track top: thumb pixel 0, the difference is -7, so the list
+        // jumps to the oldest row the store still holds.
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            7,
+            "a press at the track top reaches the oldest row"
+        );
+        let after_top = paint_frame(&mut session);
+        assert_ne!(
+            staged_ink(&mut session, &after_top, CHAT_LIST),
             list_before,
             "the jumped viewport re-inks the staged chat list"
         );
 
-        // The track top: thumb pixel 0, the difference is -7, row zero.
-        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y));
-        assert_eq!(
-            session.game_mut().chat_viewport_top(Screen::Waiting),
-            0,
-            "a press at the track top returns to row zero"
-        );
-        let after_top = paint_frame(&mut session);
-        assert_eq!(
-            staged_ink(&mut session, &after_top, CHAT_LIST),
-            list_before,
-            "row zero restores the newest rows"
-        );
-
-        // Two pixels down the track is two rows, not a page: the pixel is
+        // Two pixels down the track are two rows, not a page: the pixel is
         // the row, which is why the class needs no row height here.
         session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 2));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
-            2,
-            "two pixels down the track step two rows"
+            5,
+            "two pixels down the track step two rows back"
         );
         assert!(
             observed(&gateway.reports).is_empty(),

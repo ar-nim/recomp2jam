@@ -1043,13 +1043,15 @@ leg with `left: 0`, `right: 7`.
 
 OPEN:
 
-- **Room keeps a one-row arrow step.** Its arms
-  (`FUN_00490690`/`FUN_004906f0`) add the delta exactly as the Waiting
-  arms do, so the same unit chain applies, but the Room chat's own
-  writer (the analogue of `FUN_00510730` for list `0x13800014`) and its
-  entry seeding are unread. Next evidence step: read `FUN_0048f090`'s
-  list writer and `FUN_0048e990`'s `FUN_0050f030(0,0)` seed, then step
-  the Room arrows by its own `(track - thumb) / (rows - page)`.
+- **Room keeps a one-row arrow step.** *Settled by the Room lane:*
+  `FUN_0048f360` calls `FUN_00510730` itself, so there is no Room-only
+  writer, and `FUN_0048e990` seeds the same `FUN_0050f030(0,0)` pair. The
+  Room page is `7`, its travel `71` px and its list box `119 / 17 = 7`
+  rows, so it steps `trunc(71 / (rows - 7))` rows. The same lane found
+  that both scenes fed a first-visible-row offset into a field their
+  painters read as rows-hidden-below-the-newest; the conversion now sits
+  in `chat_offset_from_hidden`/`chat_hidden_from_offset`. Record:
+  `docs/parity/room-live-input-statics.md` § fifth wave.
 - **The ring bound above 100 rows** (`offset` lifted to `rows - 0x66`)
   is ported, but no capture has exercised a chat longer than 102 rows;
   the paint side of the ring (`offset % 100`) is not ported at all —

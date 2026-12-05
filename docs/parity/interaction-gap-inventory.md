@@ -236,7 +236,7 @@ code.
 | `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE — arm `FUN_0045d6b0` VA `0x45d6b0` posts close `(100, 0)` and no cue; blocked on the sheet mount, see § Sharpened blockers |
 | `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD — no arm and no `0x81200014` dword anywhere in the image; the sheet's bind still gives it a rect, see § Sharpened blockers |
 
-## Room — 53 interactive ids (LIVE 31 · SEAM 15 · NONE 7)
+## Room — 53 interactive ids (LIVE 33 · SEAM 15 · NONE 5)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -259,8 +259,8 @@ code.
 | `0x1320000D` | `IDC_BUTTON_SROOM_RIGHT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_room_pager_clicks_step_six_rows_and_repaint_from_boot`, T0 `room_pager_steps_six_rows_and_clamps_at_the_last_start` | VERIFIED · HANDLED |
 | `0x13200017` | `IDC_BUTTON_SROOM_SCROLLUP` | none · room handler table slot 21 (`+0x54`, `FUN_00490690`, notify `0x13`) | **LIVE** | T3 `tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot` | VERIFIED · HANDLED · the code never appears in the exe `.text`, so the chat scrollbar control owns the rect; its own pump turns the press into the parent's positive delta, and the notify arm steps the staged list (`docs/parity/room-live-input-statics.md`; anchor corrected in wave 4) |
 | `0x13200018` | `IDC_BUTTON_SROOM_SCROLLDOWN` | none · room handler table slot 22 (`+0x58`, `FUN_004906f0`, notify `0x14`) | **LIVE** | T3 `tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot`, T0 `room_chat_arrow_press_steps_the_staged_list_viewport` | VERIFIED · HANDLED · same control-object route as SCROLLUP; the staged DOWN rect drives the list viewport from boot |
-| `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR` | none · the scrollbar control's own press pump `FUN_0050e8d0` (VA `0x50e8d0`) drives the thumb and notifies the parent's `+0x54`/`+0x58` arms | **NONE** | — | OPEN · HANDLED · the track press is handled by the control, not by a dispatch case (wave 4 reclassified it from `DEAD`); it stays `NONE` because the parent delta is in thumb pixels while our port keeps a row index (`docs/parity/room-live-input-statics.md` § fourth wave) |
-| `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE` | none · same pump: the capture word `+0xc4` plus the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) absolute-set the thumb | **NONE** | — | OPEN · HANDLED · same reason as SCROLLBAR; next evidence step is the row store's row height so one thumb pixel maps to a row before a drag-capture port |
+| `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR` | none · the scrollbar control's own press pump `FUN_0050e8d0` (VA `0x50e8d0`) drives the thumb and notifies the parent's `+0x54`/`+0x58` arms | **LIVE** | T3 `tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot`, T0 `room_chat_track_press_maps_pixels_to_rows` | VERIFIED · HANDLED · the 18x18 thumb face shares one arm with the track: the track rect contains the thumb, so the pump takes the track branch and the press is an absolute thumb set of one pixel to one row (`docs/parity/room-live-input-statics.md` § fifth wave) |
+| `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE` | none · same pump: the capture word `+0xc4` plus the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) absolute-set the thumb | **LIVE** | T3 `tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot`, T0 `room_chat_track_press_maps_pixels_to_rows` | VERIFIED · HANDLED · the 18x89 track face: one track pixel is one row, the delta is measured from the thumb pixel the store derives, and the store then clamps it like any other step (`docs/parity/room-live-input-statics.md` § fifth wave) |
 | `0x13200032` | `IDC_BUTTON_SROOM_FIRSTSTEP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495110 (0x00495110) | **SEAM** | T0 `only_the_pinned_firststep_dispatch_can_enter_the_tutorial`, T0 `staged_firststep_button_enters_the_tutorial_flow` | OPEN · HANDLED |
 | `0x13200037` | `IDC_BUTTON_SROOM_MUSICSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_chrome_buttons_reach_their_side_views` | OPEN · HANDLED |
 | `0x13200038` | `IDC_BUTTON_SROOM_MYCAPSULE` | none · UNKNOWN | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · DEAD |
@@ -608,8 +608,16 @@ code.
   (SCROLLBAR/SCROLLRANGE) from `DEAD` to `HANDLED`: the scrollbar
   control's own press pump captures the press and the motion tick
   absolute-sets the thumb, notifying the room through the same two
-  `0x13`/`0x14` arms — they stay `NONE` because the delta is in thumb
-  pixels and our port keeps a row index. It also read the two handler
+  `0x13`/`0x14` arms — they stayed `NONE` then because the delta is in
+  thumb pixels while our port kept a row index. The `room-scrollrange`
+  lane moved both to `LIVE` (Room is now `LIVE 29 · SEAM 14 · NONE 10`):
+  it read the strip's shipped rects (18x89 track, 18x18 thumb), the
+  author's `"O2_SBS_VERT 7 100"`, and the Room chat's own writer
+  (`FUN_0048f360` calls `FUN_00510730`, the Waiting append, so no
+  Room-only writer exists), then found that both screens fed a
+  first-visible-row offset into a field the painters read as
+  rows-hidden-below-the-newest line. The gesture now converts units
+  instead of stepping one row. It also read the two handler
   tables the earlier wave cited (`0x647bc4`, 24 entries, and the
   `0x647bb0` message adapter), which corrected the slot numbers of
   `0x13200017`/`0x13200018` and showed that the room chat edit's four
@@ -898,14 +906,14 @@ code.
 | Planet | 11 | 5 | 6 | 0 |
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
-| Room | 53 | 31 | 15 | 7 |
+| Room | 53 | 33 | 15 | 5 |
 | Waiting | 49 | 32 | 17 | 0 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 61 | 11 | 15 |
-| **total** | **438** | **198** | **201** | **39** |
+| **total** | **438** | **200** | **201** | **37** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never

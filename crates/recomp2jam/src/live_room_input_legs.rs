@@ -27,6 +27,7 @@ mod tests {
     use o2jam_shell::options::{self, MouseCursorMode};
     use o2jam_shell::screens::game::RoomChatTab;
     use o2jam_shell::screens::game::{LobbyChat, ScreenGame};
+    use o2jam_shell::screens::lobby_controls::ROOM_CHAT_TRACK_CODE;
     use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::sheet_controls::conference::{
         CLOSE_CODE as CONFERENCE_CLOSE_CODE, CLOSE_RECT_X_SHIFT as CONFERENCE_CLOSE_X_SHIFT,
@@ -628,42 +629,157 @@ mod tests {
         );
         let list_rect = staged_room_id_rect(&mut session, "IDC_LIST_SROOM_CHAT");
         let before = paint_frame(&mut session);
-        let (x, y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0018);
-        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
-        assert_eq!(
-            session.game_mut().chat_viewport_top(Screen::Room),
-            1,
-            "DOWN steps the cursor"
-        );
-        let after = paint_frame(&mut session);
-        assert!(
-            changed_pixels(&before, &after, list_rect) > 0,
-            "the stepped viewport must re-ink the staged chat list"
-        );
-        // The other half of the pair: the staged UP arrow (`0x13200017`)
-        // is the same scrollbar control rect, and its parent notify arm
-        // (`FUN_00490690`, notify `0x13`) steps the cursor back. Neither
-        // arrow code appears in the exe's `.text`, so the control object
-        // owns both clicks (vtable at VA `0x647c00`,
-        // ev `ev_d1192d96069843f655effa2f3fd344611e0206ff5d7c8ad5b953427a36df5ea2`;
-        // notify arms VA `0x490690`/`0x4906f0`, file `0x90690`/`0x906f0`,
-        // ev `ev_32be928180795cee81f96581631bdcc701ea38c1d12aa8c9375b9f91dea133ea`).
-        let (subsection_x, subsection_y) =
-            staged_code_centre(&mut session, Screen::Room, 0x1320_0017);
-        session.ingest_snapshot(&InputSnapshot::click_at(subsection_x, subsection_y));
+        // The Room page is `7` (`"O2_SBS_VERT 7 100"`), the track 89 px and
+        // the thumb 18 px, so twelve rows scale to `trunc(71 / (12 - 7)) =
+        // 14` rows per press. The store's offset names the first visible
+        // row and clamps to `[rows - 0x66, rows - visible]`, so the list
+        // opens on the last page: DOWN holds, UP steps back.
+        let (down_x, down_y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0018);
+        session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
             0,
-            "UP steps the cursor back to the first row"
+            "DOWN cannot pass the newest row"
+        );
+        let after_held = paint_frame(&mut session);
+        assert_eq!(
+            changed_pixels(&before, &after_held, list_rect),
+            0,
+            "a held DOWN arrow repaints nothing"
+        );
+        // The other half of the pair: the staged UP arrow (`0x13200017`)
+        // is the same scrollbar control rect, and its parent notify arm
+        // steps the cursor back. Neither arrow code appears in the exe's
+        // `.text`, so the control object owns both clicks (vtable at VA
+        // `0x647c00`,
+        // ev `ev_d1192d96069843f655effa2f3fd344611e0206ff5d7c8ad5b953427a36df5ea2`;
+        // notify arms VA `0x490690`/`0x4906f0`, file `0x90690`/`0x906f0`,
+        // ev `ev_32be928180795cee81f96581631bdcc701ea38c1d12aa8c9375b9f91dea133ea`).
+        let (up_x, up_y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0017);
+        session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            5,
+            "UP steps fourteen rows back, clamped to the oldest row"
         );
         let stepped_back = paint_frame(&mut session);
         assert!(
-            changed_pixels(&after, &stepped_back, list_rect) > 0,
+            changed_pixels(&before, &stepped_back, list_rect) > 0,
             "the UP press must re-ink the staged chat list"
+        );
+        session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            0,
+            "DOWN returns to the newest rows"
         );
         assert!(
             observed(&gateway.reports).is_empty(),
             "the chat scroll sends no opcode"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x13200019`/`0x1320001A`
+    /// (`IDC_BUTTON_SROOM_SCROLLBAR`, the 18x18 thumb face, and
+    /// `IDC_BUTTON_SROOM_SCROLLRANGE`, the 18x89 track face). Neither code
+    /// appears in the exe `.text`; the chat scrollbar control owns both
+    /// rects and its own press pump turns the click into a parent delta.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_room_input_session` -> `enter_room_by_clicks` -> scripted 2013
+    /// rows -> `OnlineSession::poll_lobby_chat` ->
+    /// `ScreenGame::push_lobby_user_message` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_room_control` -> `RoomControlAction::
+    /// ChatScrollTrack` -> `ScreenGame::press_chat_track` ->
+    /// `paint_room_chat_from_top_with_caret`.
+    ///
+    /// Twelve rows, page `7`, track `89` px, thumb `18` px: the list opens
+    /// on the last page (store offset `5`, thumb on its limit `5`). The
+    /// track top puts the thumb on zero and the list on the oldest row;
+    /// two pixels further down are two rows; a pixel above the track
+    /// bottom saturates the thumb and returns the newest window.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let lines: Vec<MainRoomUserMessage> = (0..12)
+            .map(|index| MainRoomUserMessage {
+                sender: format!("peer{index}"),
+                content: format!("line {index}").into_bytes(),
+            })
+            .collect();
+        let gateway = spawn_room_input_gateway(vec![room_row()], lines);
+        let mut session = boot_room_input_session(gateway.port);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        for _ in 0..MAX_SCREEN_PAINTS {
+            if session
+                .game_mut()
+                .lobby_chat(LobbyChat::Room)
+                .history()
+                .len()
+                == 12
+            {
+                break;
+            }
+            paint(&mut session);
+        }
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            0,
+            "the Room chat list starts on the newest rows"
+        );
+        let list_rect = staged_room_id_rect(&mut session, "IDC_LIST_SROOM_CHAT");
+        let track = staged_room_code_rect(&mut session, ROOM_CHAT_TRACK_CODE);
+        assert_eq!(
+            track.h, 89,
+            "the staged track is the 89 px SCROLLRANGE face"
+        );
+        let before = paint_frame(&mut session);
+        let x = track.x + i32::try_from(track.w).unwrap() / 2;
+        let bottom = track.y + i32::try_from(track.h).unwrap() - 1;
+
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            5,
+            "the track top reaches the oldest row the store keeps"
+        );
+        let after_top = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&before, &after_top, list_rect) > 0,
+            "the jumped viewport must re-ink the staged chat list"
+        );
+
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 2));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            3,
+            "two pixels down the track are two rows"
+        );
+
+        session.ingest_snapshot(&InputSnapshot::click_at(x, bottom));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            0,
+            "the track bottom saturates the thumb and returns the newest rows"
+        );
+        let after_bottom = paint_frame(&mut session);
+        assert_eq!(
+            changed_pixels(&before, &after_bottom, list_rect),
+            0,
+            "the follow window repaints exactly as before"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the scrollbar is local: no opcode is queued"
         );
         finish(session, gateway.server);
     }
