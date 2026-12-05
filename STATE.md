@@ -11,9 +11,12 @@ rig-stopped-state, rig-b54-second (+0xb54 = 0 read; OPEN-6 closed).
 #301 CLOSED (all 10 stories). Infra: mutation runs MUST verify ran>=1.
 Landed: itemshop-setitem-ex, rig-b54-second (+0xb54=0; #301 CLOSED),
 itemshop-boy-walk (BOY LIVE; press walk + byte +0x60; wave-3 mapping was
-inverted). Running: itemshop-shoppingbag (NO install-root in worktree —
-prove data-gated guards RAN before landing), web-contract-750,
-waiting-none-recheck. NEVER chain push after land-lane — check LANDED.
+inverted). Landed: web-contract-750 (row 24: friend-list line exe-built + pinned,
+gameUser_list URL is server-sent → #944; publisher word pinned).
+Running: itemshop-shoppingbag (NO install-root in worktree —
+prove data-gated guards RAN before landing), waiting-none-recheck.
+NEVER chain push after land-lane — check LANDED. Issue comments: no
+DAT_ tokens, no 8-hex ev prefixes (gate reads them as stale commits).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 187 LIVE / 198 SEAM / 53 NONE.
@@ -23,7 +26,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #301 CLOSED this wave (all 10 stories; +0xb54 = 0 read, writer refuted).
 
 ## Next tick
-- Verify+land: shoppingbag (data proof first — asked, awaiting
-  answer), web-contract-750, waiting-none-recheck (all CPU-active).
-- Then: #750 row 20 (Jamcard statics, pin 0x4f4bd0); MyRoom 4 NONE.
+- Verify+land: shoppingbag (data proof first), waiting-none-recheck.
+- Free slots: 2 — #750 row 20 (Jamcard statics, pin 0x4f4bd0);
+  MyRoom 4 non-GiftView NONE.
 - Recompute totals after final rebase (python replace, never sed).
