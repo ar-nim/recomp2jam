@@ -155,6 +155,33 @@ pub struct AvatarItemRow {
 }
 
 impl AvatarItemRow {
+    /// Ring kind the 7.55 skill rings read as the owned record's first
+    /// byte: `Itemdata_Korea.dat` row byte `+10`, the second byte of
+    /// `params[0]`. The loader copies file bytes `+8`/`+9` then `+10`
+    /// and `+11` into the in-memory record at `+8`, `+9`, `+10`, `+11`
+    /// (`FUN_0052cff0` VA `0x52cff0`, file `0x12cff0`, evidence
+    /// `ev_575d9d19e827b0a79ce6fc76d0cbed39853de577019c9b5be512c2f43733c442`), and the 2001 filler stores that byte as the
+    /// owned record's `+0` (`FUN_0055a350` VA `0x55a350`, file
+    /// `0x15a350`, evidence
+    /// `ev_92deb3c524c55a5963b50f188fed61d9591a8e13bf404bb4ff1d25b665f9a1db`). Kind `8` is the
+    /// super-manager ring whose selector notice is pinned at VA
+    /// `0x649a58`.
+    #[must_use]
+    pub const fn ring_kind(&self) -> u8 {
+        ((self.params[0] >> 16) & 0xFF) as u8
+    }
+
+    /// Ring category that picks the owned vector: `Itemdata_Korea.dat`
+    /// row byte `+11`, the top byte of `params[0]`. The 2001 filler
+    /// shifts it by four and adds the vector base `0x7795fc`, so only
+    /// `0..=3` address a real list (`FUN_0055a350` file `0x15a350`);
+    /// the shipped table uses `1..=3` for the three skill rings and
+    /// `0` for every other item.
+    #[must_use]
+    pub const fn ring_category(&self) -> u8 {
+        ((self.params[0] >> 24) & 0xFF) as u8
+    }
+
     /// Costume bonuses inked by the 7.55 set-item card renderer.
     ///
     /// `FUN_00529230` prints record words `+0x24` and `+0x28` as the

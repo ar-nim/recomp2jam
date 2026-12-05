@@ -2251,15 +2251,33 @@ fn paint_waiting_speed_arrows(frame: &mut Frame<'_>, art: &SceneArt) {
     }
 }
 
-/// One owned skill in a Waiting selector: id at owned-vector `+4`,
-/// count at `+8` (stride `0xc`, handler `FUN_004bb760`, evidence
+/// One owned skill in a Waiting selector: kind byte at owned-vector
+/// `+0`, id at `+4`, count at `+8` (stride `0xc`, handler
+/// `FUN_004bb760`, evidence
 /// `ev_826be8349ca6a899ad81a9c9c0825f83c0b58c0d5167e1e90b0a511a8a7af56a`).
+///
+/// The 2001 filler builds the record from the local item catalog, not
+/// from the wire: the kind byte is `Itemdata_Korea.dat` row byte `+10`
+/// and the record's list is chosen by row byte `+11`
+/// (`FUN_0055a350` VA `0x55a350`, file `0x15a350`, evidence
+/// `ev_92deb3c524c55a5963b50f188fed61d9591a8e13bf404bb4ff1d25b665f9a1db`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WaitingSkillItem {
-    /// Owned-item id the exe turns into the ring art.
+    /// Owned-item id the exe turns into the ring art (`+4`).
     pub id: i32,
-    /// Owned-item count the exe prints at the `SKILLCOUNT` rect.
+    /// Owned-item count the exe prints at the `SKILLCOUNT` rect (`+8`).
     pub count: u32,
+    /// Catalog ring kind the selector's readiness branch tests (`+0`);
+    /// `8` is the super-manager ring.
+    pub kind: u8,
+}
+
+impl WaitingSkillItem {
+    /// One owned record as the exe's list holds it.
+    #[must_use]
+    pub const fn owned(id: i32, count: u32, kind: u8) -> Self {
+        Self { id, count, kind }
+    }
 }
 
 /// Direction of one `1/2/3SKILLLEFT/RIGHT` press.
@@ -2272,9 +2290,10 @@ pub enum WaitingSkillStep {
 }
 
 /// Locally staged owned-skill selectors, one list per Waiting slot.
-/// The server fill of the three owned-item vectors stays OPEN
-/// (`docs/caption-sources.md` OPEN 4), so an empty list leaves the
-/// existing caption sources untouched instead of inventing items.
+/// The exe fills the three owned vectors from the 2001 attributive
+/// item list through the local catalog (`ScreenGame::stage_owned_ring_items`),
+/// so an empty list means the player owns no ring of that category --
+/// never an invented item.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WaitingSkillSlots {
     items: [Vec<WaitingSkillItem>; 3],

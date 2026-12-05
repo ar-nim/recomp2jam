@@ -16565,8 +16565,8 @@ mod paint_tests {
         assert!(slots.set_slot(
             0,
             vec![
-                WaitingSkillItem { id: 11, count: 7 },
-                WaitingSkillItem { id: 22, count: 42 },
+                WaitingSkillItem::owned(11, 7, 0),
+                WaitingSkillItem::owned(22, 42, 0),
             ]
         ));
         assert!(slots.cycle(0, WaitingSkillStep::Next));

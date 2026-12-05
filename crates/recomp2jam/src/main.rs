@@ -1650,12 +1650,37 @@ fn stage_identity_avatar(
     game.set_decoded_avatar_source(source);
 
     game.set_decoded_avatar_source(source);
+    stage_owned_skill_rings(game, character);
     // #861: the Item Shop's state-3 catalog is the exe's new-arrivals
     // bucket walk (FUN_0049ead0 -> FUN_0052dc90 -> FUN_0049ee90),
     // not the raw Itemdata_Korea.dat order staged above. The Room
     // ITEMSHOP and MyRoom GOSHOP arms both mount state 3, so this one
     // landing feeds both entries. Seam-only setters keep raw order.
     game.stage_exe_item_shop_catalog(source.table());
+}
+
+/// Fill the three Waiting skill rings from the hero's 2001 attributive
+/// item list. The exe pushes each owned record into the vector its
+/// `Itemdata_Korea.dat` row byte `+11` names, so the catalog join (and
+/// its kind byte `+10`) happens here, not on the wire: `FUN_0055a350`
+/// (VA `0x55a350`, file `0x15a350`, evidence
+/// `ev_92deb3c524c55a5963b50f188fed61d9591a8e13bf404bb4ff1d25b665f9a1db`).
+fn stage_owned_skill_rings(
+    game: &mut o2jam_shell::ScreenGame,
+    character: Option<&o2jam_net::CharacterInfo>,
+) {
+    let Some(hero) = character else {
+        return;
+    };
+    let owned: Vec<(i32, u32)> = hero
+        .attributive_items
+        .iter()
+        .map(|item| (item.item_id, u32::try_from(item.item_count).unwrap_or(0)))
+        .collect();
+    let staged = game.stage_owned_ring_items(&owned);
+    if staged > 0 {
+        tracing::info!(staged, "waiting skill rings staged from the 2001 item list");
+    }
 }
 
 /// Fold the channel-entry 5029 answer into the boot wallet. The exe

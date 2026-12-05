@@ -61,7 +61,7 @@ mod live_waiting_input_tests {
     fn stage_skill_slot(session: &mut OnlineSession, slot: usize, ids: [i32; 3]) {
         let items = ids
             .into_iter()
-            .map(|id| WaitingSkillItem { id, count: 7 })
+            .map(|id| WaitingSkillItem::owned(id, 7, 0))
             .collect();
         assert!(
             session.game_mut().set_skill_slot_items(slot, items),
@@ -242,7 +242,7 @@ mod live_waiting_input_tests {
         while gateway.reports.try_recv().is_ok() {}
         let items = [111, 222, 333]
             .into_iter()
-            .map(|id| WaitingSkillItem { id, count: 0 })
+            .map(|id| WaitingSkillItem::owned(id, 0, 0))
             .collect();
         assert!(
             session.game_mut().set_skill_slot_items(0, items),
