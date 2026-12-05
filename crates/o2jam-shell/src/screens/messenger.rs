@@ -151,6 +151,7 @@ pub struct RoomFriendConstruction {
     control_code: u32,
     url_prefix: &'static str,
     gift_suffixes: [&'static str; 2],
+    user_list_refresh_script: &'static str,
     object_bytes: u32,
     rect_horizontal_margin: i32,
     url_buffer_bytes: u32,
@@ -173,6 +174,14 @@ impl RoomFriendConstruction {
     #[must_use]
     pub const fn gift_suffixes(&self) -> [&'static str; 2] {
         self.gift_suffixes
+    }
+
+    /// Page script the control calls after the user-list page finishes
+    /// loading, resolved through the document script interface by
+    /// `FUN_0057fc50` (VA `0x57fc50`, file `0x17fc50`).
+    #[must_use]
+    pub const fn user_list_refresh_script(&self) -> &'static str {
+        self.user_list_refresh_script
     }
 
     /// Allocation size of the control object.
@@ -219,6 +228,7 @@ impl NativeRoomFriendHost {
                 control_code: ROOM_FRIEND_CONTROL_CODE,
                 url_prefix: o2jam_net::web_pages::ROOM_ROSTER_URL_PREFIX,
                 gift_suffixes: ROOM_FRIEND_GIFT_SUFFIXES,
+                user_list_refresh_script: o2jam_net::web_pages::USER_LIST_REFRESH_SCRIPT,
                 object_bytes: ROOM_FRIEND_OBJECT_BYTES,
                 rect_horizontal_margin: ROOM_FRIEND_RECT_HORIZONTAL_MARGIN,
                 url_buffer_bytes: ROOM_FRIEND_URL_BUFFER_BYTES,
@@ -2283,6 +2293,11 @@ mod tests {
             "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID="
         );
         assert_eq!(construction.gift_suffixes(), ["&GiftOn=F", "&GiftOn=T"]);
+        assert_eq!(
+            construction.user_list_refresh_script(),
+            "ReloadConnUserList",
+            "the control refreshes the page through its own pinned script name"
+        );
         assert_eq!(construction.object_bytes(), 0x1028);
         assert_eq!(construction.rect_horizontal_margin(), 7);
         assert_eq!(construction.url_buffer_bytes(), 0x800);

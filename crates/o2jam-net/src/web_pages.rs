@@ -138,12 +138,12 @@ pub fn is_game_user_list_page(target: &str) -> bool {
 mod tests {
     use super::*;
 
+    // tier 0 seam: the exe's web host is dead, so nothing in this client
+    // mounts the page; the pinned builder math is the whole behavior.
+    // `FUN_00495710` VA `0x495710` / file `0x95710`,
+    // `ev_506dd7ad84903af5ef843a27782ae03fc780016388a33259a602728de362d34d`.
     #[test]
     fn room_roster_request_names_the_exe_page_and_account_index_tier0() {
-        // tier 0 seam: the exe's web host is dead, so nothing in this
-        // client mounts the page; the pinned builder math is the whole
-        // behavior. `FUN_00495710` VA `0x495710` / file `0x95710`,
-        // `ev_506dd7ad84903af5ef843a27782ae03fc780016388a33259a602728de362d34d`.
         let view = RoomRosterView {
             user_index: "12345".to_owned(),
             gift_rows: 0,
@@ -160,12 +160,12 @@ mod tests {
         );
     }
 
+    // tier 0 seam: `FUN_00495710` VA `0x495710` divides the gift container
+    // span by its `0x24` stride and tests for zero, so an empty container
+    // sends the off arm. Evidence:
+    // `ev_506dd7ad84903af5ef843a27782ae03fc780016388a33259a602728de362d34d`.
     #[test]
     fn room_roster_gift_arm_follows_the_exe_record_count_tier0() {
-        // tier 0 seam: `FUN_00495710` VA `0x495710` divides the gift
-        // container span by its `0x24` stride and tests for zero, so an
-        // empty container sends the off arm. Evidence:
-        // `ev_506dd7ad84903af5ef843a27782ae03fc780016388a33259a602728de362d34d`.
         let with_gift = RoomRosterView {
             user_index: "7".to_owned(),
             gift_rows: 1,
@@ -184,12 +184,13 @@ mod tests {
         );
     }
 
+    // tier 0 seam: the exe's comparators `FUN_0057f690` VA `0x57f690` / file
+    // `0x17f690` and `FUN_00580d70` VA `0x580d70` / file `0x180d70` search the
+    // whole address with `FUN_005f7310`; the returned script name is the one
+    // the completion arm calls. Evidence:
+    // `ev_8f0c84b9ea7c41134c4a93b2d4d2da879ae810954d8003c2f2f505796bfbdeb8`.
     #[test]
     fn game_user_list_page_identity_is_a_case_sensitive_substring_test_tier0() {
-        // tier 0 seam: the exe's comparators `FUN_0057f690` VA `0x57f690`
-        // / file `0x17f690` and `FUN_00580d70` VA `0x580d70` / file
-        // `0x180d70` search the whole address with `FUN_005f7310`.
-        // Evidence: `ev_8f0c84b9ea7c41134c4a93b2d4d2da879ae810954d8003c2f2f505796bfbdeb8`.
         assert!(
             !is_game_user_list_page("http://game1.o2jam.com/gamefind_new/GAMEUSER_LIST.ASP"),
             "the exe helper is case-sensitive, so the upper-case page name must not match"
@@ -202,7 +203,9 @@ mod tests {
             is_game_user_list_page("http://game1.o2jam.com/gamefind_new/gameUser_list.asp?page=2"),
             "a full address carrying the page name must be recognised"
         );
-        assert_eq!(GAME_USER_LIST_PAGE_SUFFIX, "gameUser_list.asp");
-        assert_eq!(USER_LIST_REFRESH_SCRIPT, "ReloadConnUserList");
+        assert_eq!(
+            GAME_USER_LIST_PAGE_SUFFIX, "gameUser_list.asp",
+            "the pinned page name is the exe's mixed-case literal"
+        );
     }
 }
