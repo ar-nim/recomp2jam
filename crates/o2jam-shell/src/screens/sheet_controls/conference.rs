@@ -99,12 +99,14 @@ mod tests {
         }
     }
 
-    // Tier 0 seam guard. File 0x5f4e0,
+    // Tier 0 seam guard. The ids are spelled as literals: a test that reads
+    // them back through the constants would stay green under a wrong
+    // constant. File 0x5f4e0,
     // ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9.
     #[test]
     fn conference_close_chrome_closes_the_sheet_with_event_100() {
         assert_eq!(
-            action_for(CLOSE_CODE),
+            action_for(0x8520_0003),
             Some(ConferenceAction::Close {
                 event: SheetEvent::new(100, 0)
             })
@@ -112,19 +114,23 @@ mod tests {
     }
 
     // The writer resolves the frame and web plates as paint ids only, and
-    // the arm reads nothing but the close code. File 0x5f4e0 and 0x5f5d0,
+    // the arm reads nothing but the close code. Files 0x5f4e0 and 0x5f5d0,
     // ev_4dad00e8fcd13157d83ad227e2c1015ae016dad7e1e8be94da1c0eb34f1b63a6.
     #[test]
     fn conference_frame_and_web_plates_carry_no_click_arm() {
-        for code in [FRAME_CODE, WEB_CODE, 0x8500_0000, 0] {
+        for code in [0x8510_0001, 0x8550_0002, 0x8500_0000, 0] {
             assert_eq!(action_for(code), None, "0x{code:08X} must have no arm");
         }
     }
 
-    // The arm's whole body is the one close event, so the constants are
-    // the behaviour. File 0x5f4e0.
+    // The arm's whole body is the one close event, so the constants are the
+    // behaviour: the shipped close id, the event word, and the show-time
+    // shift the writer applies to that control. Files 0x5f4e0 and 0x5f5d0.
     #[test]
     fn conference_close_event_is_the_pinned_event_word() {
+        assert_eq!(CLOSE_CODE, 0x8520_0003);
+        assert_eq!(FRAME_CODE, 0x8510_0001);
+        assert_eq!(WEB_CODE, 0x8550_0002);
         assert_eq!(CLOSE_EVENT.code, 100);
         assert_eq!(CLOSE_EVENT.subtype, 0);
         assert_eq!(CLOSE_RECT_X_SHIFT, 0x32);
@@ -137,15 +143,15 @@ mod tests {
     #[test]
     fn conference_mount_shifts_only_the_close_control_in_x() {
         let bind = [
-            placed(FRAME_CODE, 300, 150, 200, 300),
-            placed(WEB_CODE, 320, 170, 160, 240),
-            placed(CLOSE_CODE, 500, 150, 40, 20),
+            placed(0x8510_0001, 300, 150, 200, 300),
+            placed(0x8550_0002, 320, 170, 160, 240),
+            placed(0x8520_0003, 500, 150, 40, 20),
         ];
         let mounted = mounted_placements(&bind);
         assert_eq!(mounted, vec![
-            placed(FRAME_CODE, 300, 150, 200, 300),
-            placed(WEB_CODE, 320, 170, 160, 240),
-            placed(CLOSE_CODE, 550, 150, 40, 20),
+            placed(0x8510_0001, 300, 150, 200, 300),
+            placed(0x8550_0002, 320, 170, 160, 240),
+            placed(0x8520_0003, 550, 150, 40, 20),
         ]);
     }
 }
