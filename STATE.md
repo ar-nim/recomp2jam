@@ -9,9 +9,11 @@ Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
 Landed also: myroom-2b (conference/bagsort/messenger), waiting-6b
 (owned-list writer FUN_0055a350 + eighth seat — both blockers down).
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
-Running: npc-voice-bank, myroom-giftview (5018 + 4 chrome ids),
-room-4b (scrollbar track/thumb + cursor word), pool-singles-sweep
-(MS 2, Planet 1, Playing 1, Result 1).
+Running: npc-voice-bank (long suite, CPU-progressing — not deadlocked),
+myroom-giftview (5018 + 4 chrome ids), room-4b (scrollbar track/thumb +
+cursor word), pool-singles-sweep (MS 2, Planet 1, Playing 1, Result 1).
+Senior: +0xb54 hypothesis ASM-CONFIRMED (threshold n>=288 leaf symbols,
+reader on mode-1 arm); only the stopped-state read remains.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 177 LIVE / 195 SEAM / 66 NONE.
