@@ -85,8 +85,8 @@ use super::lobby_controls::{
 };
 use super::sheet_controls::change_nickname;
 use super::sheet_controls::change_nickname::{
-    action_for, caption_text, control_at, ChangeNicknameAction,
-    ChangeNicknamePrelude, ChangeNicknameSheet, SheetInputs,
+    action_for, caption_text, control_at, ChangeNicknameAction, ChangeNicknamePrelude,
+    ChangeNicknameSheet, SheetInputs,
 };
 
 use super::messenger_controls::whisper::WhisperRecipient;
