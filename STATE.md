@@ -1,26 +1,30 @@
 # STATE — recomp2jam parity loop (read this first)
 
+## PAUSED FOR OWNER PLAYTEST (2026-12-06 ~09:45 UTC)
+Loop is paused; resume when the owner says. Main is green: gate quick
+PASS (9 states), pushed, zero lane worktrees left (disk 95% -> 58%).
+
 ## Where the loop is
-Static-first port of O2Jam 7.55 into Rust. Main is green (pushed), gate
-`PASS: 9 state(s)`, orphans 0. 51 issues open. Spec trackers: all CLOSED
-except #293 (18 rows), #301 (1), #750 (4), #297/#298 (evidence steps).
-Interaction pool (#916): 438 ids = 133 LIVE / 196 SEAM / 109 NONE.
-Spec closes this wave: #294 (Result), #315 (Messenger), #290 (Room).
-Close-gate note: chain tokens must grep-resolve to symbols under crates/.
+Interaction pool (#916): 438 ids = 148 LIVE / 196 SEAM / 94 NONE.
+Spec trackers: all CLOSED except #293 (11 rows: 10 capture-gated + row 79
+IME mode — statics-tickable), #301 (1), #750 (4), #297/#298 (evidence
+steps). 51 issues open.
 
-## Landed (recent)
-- two-member-statics: CLOSED #672/#673/#686; 4 tickets commented CAPTURE-GATED.
-- Five live-guard lanes landed (waiting, music-select, myroom, room,
-  musicshop): 15 tier-3 guards + seat-zero fix; 101 LIVE of 438 ids.
-- Lessons: land-lane does not push — push manually; check totals + duplicate
-  rows after conflict resolution; every guard doc comment needs its ev cite.
+## This wave (56)
+- Landed channel-2, playing-spec-3 (10 rows ticked), musicshop-3,
+  waiting-5. Totals 148/196/94.
+- land-lane.sh bug fixed (30fe7179): bin-only `cargo test --lib --bins`
+  error aborted the script silently after merge — no push, no worktree
+  cleanup since ~2026-12-02. 269 stale worktrees removed.
+- Regression caught by the repaired script + fixed: room hover outline
+  was gated on the title-cell cursor (ba8b97d7).
+- Screening TSV rows for graduated ids must be dropped when the census
+  flips them HANDLED (gen-control-screening.py enforces).
 
-## Running lanes (subagent names)
-- channel-2, musicshop-3, playing-spec-3, waiting-5: running.
-
-## Next tick
-Land the four running lanes; totals + fmt check at every landing.
-playing-spec-3 dispatched (#293 rows 57+70-78, tier-0 guards). BOY
-(0x14202007) OPEN: .bnd stages GIRL/BOY at one rect, first-match wins.
-OPEN follow-ups: random-mask ALL latch, #293 row 18 verdict-byte writer,
-`settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
+## Next tick (after the pause)
+- Dispatch: itemshop-4 (26 NONE), channel-3 (12 NONE), musicshop-4
+  (12 NONE), myroom-2 (11 NONE), room-2 (20 NONE), #293 row 79.
+- OPEN follow-ups: BOY shared-rect question, random-mask ALL latch,
+  #293 row 18 verdict-byte writer, `settle_payment` pump, #605
+  invalid-pick frame, lanking re-capture, Waiting EXTEND8 + 2
+  skill-select arms (animation-helper semantics unpinned).
