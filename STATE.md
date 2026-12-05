@@ -7,7 +7,7 @@ open. The spec census is complete: #287-#290, #299, #300, #315 fully ticked;
 #293: 18 rows left, #294: 3, #301: 1, #750: 4; #297/#298 stay open on
 their named evidence steps.
 Interaction pool (#916): 438 ids = 78 LIVE / 205 SEAM / 155 NONE; Waiting
-pool +3 LIVE this wave (seat-zero fix included), Music Select lane running.
+pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 
 ## Just landed (this wave)
 - two-member-statics: sort of 7 tickets; CLOSED #672/#673/#686 (Result rows
@@ -19,8 +19,9 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select lane running.
 - Flake: a stuck test binary deadlocks its lane; kill it (%CPU check).
 
 ## Running lanes (subagent names)
-- music-select-live-guards: tier-2/3 guards for top Music Select controls.
 - playing-spec-2: next 3 unchecked #293 rows (skipping 9/17/18).
+- room-live-guards: top non-DEAD Room NONE ids (24-pool), tier-3 from boot.
+- myroom-live-guards: top 3 MyRoom NONE ids (14-pool), tier-3 from boot.
 
 ## Next tick
 Land the two running lanes; verify guards + one mutation each. Then the
