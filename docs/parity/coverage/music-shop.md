@@ -11,6 +11,40 @@ Method: `docs/parity-method.md`.
 | web control navigates to `http://game1.o2jam.com/gamemusic/gamemusic.asp` and receives a form POST body, never a `?`-joined URL | `file 0xd2ff0` → `FUN_004d2ff0`, literal `file 0x24a9e8` | VA `0x64a9e8` literal, `FUN_0057dac0` buffers, `FUN_0057de00` content type | `pinned` | `ev_9e6e6b560da4b8018be1581a493cdf7b760e6d684f3ed3bbad3b64094e22c36c`, `ev_0510bdcf15e9daf2e07258a78df06aec70993b54d6049af0e13517eac906dfef`, `docs/web-request-shape.md` |
 | form body serializes `mids`/`nid`/`hid`/`wid` in that order from sorted base-10 32-bit id lists, commas inside a list, empty value for an empty list | `file 0xd3170` → `FUN_004d3170` | record fields `+0x134/+0x148/+0x14c`, `FUN_004d6d10` sort, `FUN_004d0ee0` comparator | `pinned` | `ev_03a56736d38489e2fd76f231e75b8c01b2024cae06d58caea5f1c965cadebe1b`, `ev_c0a176c8accdb73142e512861ea1e862c26e97456be1dc48bdf77f61c37506ab`, `docs/web-request-shape.md` |
 | `gameUser_list.asp` full URL: only a bare suffix literal is pinned; host, path and query need a browser-navigation capture | `file 0x24df20` → consumers `FUN_0057f690`/`FUN_00580d70` | `FUN_005f7310` suffix test, object word `+0x1020` | `found` | `ev_52381b8650dd27228056f01446653508432d218f4b32715da662d07d47123e66`, `ev_fd660489aaaab606a846989f8e7cb207792e25b7f2c12dd1481e215e719553c9`, `docs/web-request-shape.md` |
+| preview plate `0x1A200003` clears its plate, the six rank frames and the row mark, then refills five rows | `FUN_004c7f70` case `VA 0x4c8092..0x4c8173` (file `0xc8092..0xc8173`) | control lookup `FUN_0048bcf0`, `FUN_0042f560(0/1)`, `FUN_004d3cc0`, `FUN_004d4b10` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `docs/parity/musicshop-live-input-statics.md` |
+| first cart row `0x1A01B060` resolves a row, passes two scalar fields to the bag writer, then refreshes the cart without a wire frame | `FUN_004c7f70` case `VA 0x4c8663` (file `0xc8663`) | `FUN_0048bcf0`, row words `+0x68`/`+0x64`, `FUN_00529c50`, `FUN_00529c70`, `FUN_0053b9b0`, `FUN_004cf960` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_bb2d1598f84fcc2ef32679f1b1ef5ec14b422466680aca56b9b7604b5ab88f53` |
+| `0x1A20000E` DOWN_START gates on busy flag `+0x448` and the transfer getter, clears two progress plates and starts the worker; `0x1A20000F` DOWN_CANCEL posts type 2 with one CP949 confirm literal only while a transfer stands | `FUN_004c7f70` cases `VA 0x4c8178..0x4c8240` / `0x4c8240..0x4c8271` (file `0xc8178..0xc8271`) | `FUN_004f7a10` word `+0x58`, queue vector `+0x64/+0x68/+0x6c`, `FUN_004cef60`, `FUN_004f9410`, literal `VA 0x64a710` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_355e0e330d36b12b28e79b6a74fa4d65747d29fbc8607c97abf0bf8c2ad9a7e7` |
+
+### Live-input legs (#916)
+
+The four pressed controls above are now `LIVE` in
+`docs/parity/interaction-gap-inventory.md`. Three tier-3 guards boot
+through `connect::connect_and_login_with_transport`, walk Room → Music
+Shop with pointer snapshots, click staged `.bnd` rects and assert paint
+and wire outcomes. They live in
+`crates/recomp2jam/src/live_musicshop_input_legs.rs`:
+
+- `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot`
+  — previews only clear; the producer for `0x1A200003` stays OPEN (#814).
+- `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot`.
+- `tier3_live_musicshop_download_confirm_and_cancel_from_boot` — the exe's
+  confirmed message arm (`FUN_004caa20`, `param_3 == 1`) stays OPEN; our
+  shell pins the two local presses without inventing that condition.
+
+Red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`, exit 101,
+with an assertion failure rather than `error[`):
+
+- `musicshop.rs`: clear-preview arm's `self.clear_page_plates();` removed →
+  `assertion left == right failed: the staged preview plate must clear`.
+- `musicshop.rs`: cart `retain` predicate changed to always true →
+  `the staged cart row must drop the picked song`.
+- `game/mod.rs`: the `StartDownloads` loop replaced with `let _ = song_ids;`
+  → `DOWN_START must arm the staged transfer`.
+- `game/mod.rs`: `CancelDownloads` clear replaced with an empty arm →
+  `the confirmed DOWN_CANCEL drops the staged queue`.
+
+The four `DEAD` inventory rows (`0x1A000000`, `0x1A201010`,
+`0x1A502074`, `0x1A502075`) still have no exe handler and stay `NONE`.
 
 ### Tier selector (#1210)
 

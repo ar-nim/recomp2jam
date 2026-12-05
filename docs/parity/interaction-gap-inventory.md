@@ -368,7 +368,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
 | `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
 
-## Music Shop — 48 interactive ids (LIVE 2 · SEAM 19 · NONE 27)
+## Music Shop — 48 interactive ids (LIVE 6 · SEAM 19 · NONE 23)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -378,20 +378,20 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A01802F` | `IDC_BUTTON_MS_EX_3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
 | `0x1A018030` | `IDC_BUTTON_MS_EX_4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
 | `0x1A018031` | `IDC_BUTTON_MS_EX_5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
-| `0x1A01B060` | `IDC_BUTTON_MSHOP_CART_EX1` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1A01B060` | `IDC_BUTTON_MSHOP_CART_EX1` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | VERIFIED · HANDLED |
 | `0x1A01B061` | `IDC_BUTTON_MSHOP_CART_EX2` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
 | `0x1A01B062` | `IDC_BUTTON_MSHOP_CART_EX3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
 | `0x1A01B063` | `IDC_BUTTON_MSHOP_CART_EX4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
 | `0x1A01B064` | `IDC_BUTTON_MSHOP_CART_EX5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1A200003` | `IDC_BUTTON_MSHOP_OPENVIEW` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200003` | `IDC_BUTTON_MSHOP_OPENVIEW` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | VERIFIED · HANDLED |
 | `0x1A200008` | `IDC_BUTTON_MSHOP_EXIT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `music_shop_hand_session_sorts_pages_and_stages_the_cart` | OPEN · HANDLED |
 | `0x1A200009` | `IDC_BUTTON_MSHOP_CASHFILLUP` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
 | `0x1A20000A` | `IDC_BUTTON_MSHOP_MSALL_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet`, T0 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | VERIFIED · HANDLED |
 | `0x1A20000B` | `IDC_BUTTON_MSHOP_MSALL_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | VERIFIED · HANDLED |
 | `0x1A20000C` | `IDC_BUTTON_MSHOP_MYALL_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cfe10 (0x004cfe10) | **SEAM** | T0 `music_shop_myall_left_wraps_and_right_clamps_across_owned_pages` | VERIFIED · HANDLED |
 | `0x1A20000D` | `IDC_BUTTON_MSHOP_MYALL_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cfe10 (0x004cfe10) | **SEAM** | T0 `music_shop_myall_left_wraps_and_right_clamps_across_owned_pages` | VERIFIED · HANDLED |
-| `0x1A20000E` | `IDC_BUTTON_MSHOP_DOWN_START` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004f7a10 (0x004f7a10) | **NONE** | — | OPEN · HANDLED |
-| `0x1A20000F` | `IDC_BUTTON_MSHOP_DOWN_CANCEL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004f7a10 (0x004f7a10) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20000E` | `IDC_BUTTON_MSHOP_DOWN_START` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004f7a10 (0x004f7a10) | **LIVE** | T3 `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | VERIFIED · HANDLED |
+| `0x1A20000F` | `IDC_BUTTON_MSHOP_DOWN_CANCEL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004f7a10 (0x004f7a10) | **LIVE** | T3 `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | VERIFIED · HANDLED |
 | `0x1A200016` | `IDC_BUTTON_MSHOP_MY_TITLE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_my_title_sort_toggles_direction_on_the_second_press` | VERIFIED · HANDLED |
 | `0x1A200017` | `IDC_BUTTON_MSHOP_MY_PLAYTIME` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_owned_header_flips_the_new_keys_direction_word` | VERIFIED · HANDLED |
 | `0x1A200018` | `IDC_BUTTON_MSHOP_MY_DOWNSTATUS` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_owned_header_flips_the_new_keys_direction_word` | VERIFIED · HANDLED |
@@ -515,6 +515,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 ## Conversion log
 
+- Music Shop, `musicshop-live-guards` lane: `0x1A01B060` (first cart row), `0x1A200003` (preview plate), `0x1A20000E` (DOWN_START) and `0x1A20000F` (DOWN_CANCEL) moved from `NONE` to `LIVE`. Three tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert painted/wire outcomes. Fresh exe reads with VAs, file offsets and evidence ids are in `docs/parity/musicshop-live-input-statics.md`; the four `DEAD` rows (`0x1A000000`, `0x1A201010`, `0x1A502074`, `0x1A502075`) stay `NONE` with no exe handler.
+
 - Music Select, `music-select-live-guards` lane: the ten `EXTEND` row ids,
   `STEP1_HIGHEST` and `OK` moved from `SEAM` to `LIVE`. The three new
   tier-3 guards boot into Waiting, open MUSELECT, press staged rects and
@@ -535,13 +537,13 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
-| Music Shop | 48 | 2 | 19 | 27 |
+| Music Shop | 48 | 6 | 19 | 23 |
 | Item Shop | 87 | 38 | 12 | 37 |
-| **total** | **438** | **97** | **193** | **148** |
+| **total** | **438** | **101** | **193** | **144** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 84 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 87 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 | guard | first source match |
 |---|---|
@@ -629,6 +631,9 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:200:    fn tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot() {` |
 | `tier3_live_music_select_ok_sends_the_staged_4000_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:275:    fn tier3_live_music_select_ok_sends_the_staged_4000_from_boot() {` |
 | `tier3_live_music_select_row_pick_commits_the_song_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:137:    fn tier3_live_music_select_row_pick_commits_the_song_from_boot() {` |
+| `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:288:    fn tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot() {` |
+| `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:355:    fn tier3_live_musicshop_download_confirm_and_cancel_from_boot() {` |
+| `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:217:    fn tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot() {` |
 | `typing_on_the_room_scene_fills_the_room_chat_draft` | `crates/o2jam-shell/src/screens/game/mod.rs:42112:    fn typing_on_the_room_scene_fills_the_room_chat_draft() {` |
 | `waiting_create_room_commit_stages_room_over_scripted_gateway` | `crates/recomp2jam/src/session.rs:16099:    fn waiting_create_room_commit_stages_room_over_scripted_gateway() {` |
 | `waiting_top_buttons_sit_on_their_own_block_rects` | `crates/o2jam-shell/tests/real_art.rs:702:fn waiting_top_buttons_sit_on_their_own_block_rects() {` |
