@@ -21,6 +21,12 @@ Ghidra 12.2, `VA = file offset + 0x400000`. Fresh decompile batches:
 - `ev_603e29eda7157eaf770862522f7e0e175eb7c370282b824133315ca119152a26`
   — `FUN_004b2540`, `FUN_004c0690`, `FUN_004ac280` (fresh read of the
   MUSELECT and messenger arms, fourth wave).
+- `ev_2cabcbfa9f61c5325104a29f71274ffbf732ba64afa17446656660adff8d8e21`
+  — `FUN_004b7c60`, `FUN_004b8b90` (fresh read of the seat range and
+  seat-number arithmetic, fifth wave).
+- `ev_cf0c26de85c725eaed0d78b7041ccfe9c6b87aa962e29a71febc11c8b5b28be1`
+  — `FUN_004b2540` (fresh read of the two skill-select arms, fifth
+  wave; both stay OPEN).
 
 This lane ports no new arm logic. It pins three inventory-NONE rows against
 those reads and fixes one inclusive-bound defect the guards exposed.
@@ -282,3 +288,73 @@ Exact fourth-wave commands, each with one
 - `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5027;' --test ...`
 - `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from 'if mu_select && self.is_room_master() {' --to 'if mu_select && !self.is_room_master() {' --test ...`
 - `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from '            self.chat.clear_messenger_lamp();' --to '            self.chat.pulse_messenger_lamp(u64::MAX);' --test ...`
+
+## Fifth wave: remaining early seat rows `0x16015024`/`25`/`26`/`28`
+
+Fresh REA batch `ev_2cabcbfa9f61c5325104a29f71274ffbf732ba64afa17446656660adff8d8e21`
+re-read `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`) and
+`FUN_004b8b90` (VA `0x4b8b90`, file `0xb8b90`) from the pinned 7.55
+artifact. The first arm accepts a code strictly above `0x16015021`
+and strictly below `0x1601502a`, so `EXTEND3` (`0x16015024`),
+`EXTEND4` (`0x16015025`), `EXTEND5` (`0x16015026`) and `EXTEND7`
+(`0x16015028`) all reach the whisper path. It copies at most `0x14`
+bytes of the row name, discards an empty name or one equal to the
+global nickname word at `0x77cd05`, and hands a surviving name to
+the compose helper at `0x457bc0`.
+
+The second arm requires the master byte `0x77cd30` and an idle
+`FUN_00556680(0)`. It forms the seat by adding the wrapped constant
+`0xe9feafde` to the code and taking the low byte, which is the
+subtraction of `0x16015022`: `EXTEND3` names slot 2, `EXTEND4` slot 3,
+`EXTEND5` slot 4 and `EXTEND7` slot 6. A seat record at stride
+`0x2190` from `0x780fc1` must be occupied and carry a name other than
+the local member's; otherwise the arm posts a notice instead. Neither
+arm opens a socket, so these four presses leave the gateway quiet.
+
+Our `waiting_seat_index` already has the inclusive lower bound and
+the exclusive `0x1601_502a` end; `waiting_seat_at` derives the code
+from the staged seat-parent ordinal. This wave ports no new arm
+logic. It adds four tier-3 from-boot guards that drive the staged
+`.bnd` rects and a scripted 3003 snapshot whose single peer sits in
+the named seat. This pins the four remaining early rows that a
+player reaches before the room's lower controls.
+
+The two other non-DEAD NONE ids stay OPEN here. Fresh batch
+`ev_cf0c26de85c725eaed0d78b7041ccfe9c6b87aa962e29a71febc11c8b5b28be1`
+re-read `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`). Its
+`0x16202056` case uses animation id `0xfb7`, checks the local master
+byte `0x77cd30` and the owned-vector count at `0x779610`/`0x779614`,
+and posts the animation only when the control's ready word `+0xda`
+is clear. The `0x16202057` case uses animation id `0xfd9` with the
+same vector bounds but no master-byte test. Both cases read control
+words `+0xd7`/`+0xdb`/`+0xdd` and call the animation helpers
+`FUN_004f72e0`/`FUN_004f72b0`; neither writes a socket. The helper
+frame semantics and the server fill of the owned vector are still
+OPEN (`docs/caption-sources.md`), so no from-boot guard would pin
+an exe-owned press. Next evidence step: decompile the two animation
+helpers and capture a master/guest press pair against a staged
+owned item before porting these two codes.
+
+### Fifth-wave red proof (run, not reasoned)
+
+Each command ran from the lane worktree with the pinned installed
+archive. Every mutant compiled, failed one named guard with an
+assertion, and was restored to a clean tree. No `error[` line and no
+`SKIP` line appeared in any run.
+
+| guard | mutation | failing assertion |
+|---|---|---|
+| `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot` | `WAITING_SEAT_CODE_END` `0x1601_502A` -> `0x1601_5024` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND3 must name the peer in seat two`` (`left: None`, `right: Some((2, "peer"))`) |
+| `tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot` | staged seat code `+ ordinal as u32` -> `+ ordinal as u32 + 1` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND4 must name the peer in seat three`` (`left: None`, `right: Some((3, "peer"))`) |
+| `tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot` | `code - WAITING_SEAT_FIRST_CODE` -> `code - WAITING_SEAT_FIRST_CODE + 1` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND5 must name the peer in seat four`` (`left: None`, `right: Some((4, "peer"))`) |
+| `tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot` | `WAITING_SEAT_CODE_END` `0x1601_502A` -> `0x1601_5028` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND7 must name the peer in seat six`` (`left: None`, `right: Some((6, "peer"))`) |
+
+Exact commands (`<guard>` is the row's guard name):
+
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5024;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend3_whispers_the_third_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from 'let code = super::lobby_controls::WAITING_SEAT_FIRST_CODE + ordinal as u32;' --to 'let code = super::lobby_controls::WAITING_SEAT_FIRST_CODE + ordinal as u32 + 1;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'usize::try_from(code - WAITING_SEAT_FIRST_CODE)' --to 'usize::try_from(code - WAITING_SEAT_FIRST_CODE + 1)' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5028;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot`
+
+All four exited 101 (`MUTATION RED`), then printed `RESTORE`, `TOUCH`,
+`REBUILD`, and `TREE CLEAN`.
