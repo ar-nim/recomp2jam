@@ -332,8 +332,8 @@ const MEMBER_MUSIC_ID_MASK: u16 = 0x0FFF;
 const MAX_MAIN_ROOM_CHAT_ROWS: usize = 50;
 
 use RoomControlAction::{
-    Back, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin, RoomFilter, RoomPage, Side,
-    TutorialEntry,
+    Back, ConferenceSheet, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin,
+    RoomFilter, RoomPage, Side, TutorialEntry,
 };
 
 /// How the room lobby answers one staged `IDC_BUTTON_SROOM_*` control.
@@ -358,6 +358,11 @@ enum RoomControlAction {
     /// MESSENGER press: mount the wave-2 one-OK liveness sheet over
     /// the Room board. No Messenger opcode is evidenced (#859).
     MessengerLiveness,
+    /// CONFERENCE press: the exe posts message type `0x14` and the pump
+    /// mounts the `DIALOG_CONFERENCE` sheet. The press opens the parked
+    /// sheet locally; no wire frame. Only the sheet's CLOSE chrome has
+    /// an arm (`FUN_0045f4e0`), so the sheet closes and nothing else.
+    ConferenceSheet,
     /// Join an eligible staged row through the exe's QUICKJOIN arm:
     /// one `JoinWaiting` 3002 queued for the session bridge (census
     /// Room ord 5, ticket #916).
@@ -554,11 +559,14 @@ const ROOM_CONTROLS: &[RoomControl] = &[
         "IDC_BUTTON_SROOM_MUSICSHOP",
         EnterShopSide(SideScreen::MusicShop),
     ),
-    // `MYBAND` opens the ranking board: the band standings board the tree
-    // ships is `SideScreen::Lanking` (the room has no band view). The
-    // exe hides the button on room setup, so `room_control_at` holds
-    // this route out of dispatch — it documents where the press would
-    // go, never a live edge.
+    // `MYBAND` has no live edge in 7.55: the room setup tail zeroes the
+    // control's draw words `+0x20`/`+0x24` (file `0x8ee4e`, setters
+    // `0x409bd0`/`0x409bf0`), and `room_chrome_visible` holds the code out
+    // of dispatch for the same reason. Its dispatch case does exist: the
+    // room switch at file `0x8fd20` maps `0x1320003a` to the arm at file
+    // `0x90323`, which posts the information sheet `(1, 0, caption,
+    // 3000)`. The route below is a placeholder, not a port: the exe never
+    // stages the button, so no press can reach it.
     routed(0x1320_003A, "IDC_BUTTON_SROOM_MYBAND", Side(SideScreen::Lanking)),
     // QUICKJOIN: the exe arm at files `0x902ab`-`0x902b1` calls
     // `FUN_004944c0`, whose eligible-row pick posts 3002 with the
@@ -572,7 +580,11 @@ const ROOM_CONTROLS: &[RoomControl] = &[
     unwired(0x1320_000A, "IDC_BUTTON_SROOM_COUPON", HANDLER_STEP),
     unwired(0x1320_0038, "IDC_BUTTON_SROOM_MYCAPSULE", HANDLER_STEP),
     unwired(0x1320_0039, "IDC_BUTTON_SROOM_EVENT", HANDLER_STEP),
-    unwired(0x1320_003D, "IDC_BUTTON_SROOM_CONFERENCE", HANDLER_STEP),
+    // CONFERENCE: the exe arm posts message type `0x14` for this code
+    // (file `0x8fd20`, the table body of `docs/parked-dialog-mounts.md`)
+    // and the pump's type-`0x14` case builds `CDConference`. The press
+    // mounts the parked sheet; its only arm closes it.
+    routed(0x1320_003D, "IDC_BUTTON_SROOM_CONFERENCE", ConferenceSheet),
     // Wave-2 tap `w2-messenger-exe` (frame `0ac774e9…`) pins this
     // host press to the one-OK liveness sheet. The B8/B6 MyRoom
     // sheet is the same exe response family; no Messenger wire frame
@@ -1766,9 +1778,14 @@ pub struct ScreenGame {
     /// posts exe message type `0x13`; our client opens no sheet.
     event_art: Option<SceneArt>,
     /// `DIALOG_CONFERENCE` rects parked by the live boot. Room, Shop,
-    /// MyRoom and MusicShop buttons post exe message type `0x14`;
-    /// our client opens no sheet.
+    /// MyRoom and MusicShop buttons post exe message type `0x14`. The
+    /// Room CONFERENCE press mounts the sheet from these rects; Shop,
+    /// MyRoom and MusicShop still post nothing.
     conference_art: Option<SceneArt>,
+    /// The mounted conference sheet: the parked rects with the CLOSE
+    /// control translated by the exe's show-time writer, so paint and
+    /// hit test read one source. `None` while the sheet is shut.
+    conference_sheet: Option<SceneArt>,
     scene_art: [Option<SceneArt>; 12],
 }
 
@@ -2213,6 +2230,7 @@ impl ScreenGame {
             question2_art: None,
             event_art: None,
             conference_art: None,
+            conference_sheet: None,
             scene_art: std::array::from_fn(|_| None),
         }
     }
@@ -4490,6 +4508,36 @@ impl ScreenGame {
         self.whisper_recipient = WhisperRecipient::new();
         self.room_dialog = Some(RoomDialog::Whisper);
     }
+    /// Mount the parked conference sheet, the exe's type-`0x14`
+    /// message. Room's `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`)
+    /// posts that type for `0x1320003d`; the pump case constructs
+    /// `CDConference` through `FUN_0045ee30` (file `0x5ee30`) and its
+    /// writer `FUN_0045f5d0` (file `0x5f5d0`) resolves the frame, web
+    /// and close ids. The writer also translates the CLOSE control
+    /// `+0x32` native px in x at show time, so the mounted placements
+    /// are the parked rects with that one rect moved. Without the
+    /// staged sheet the mount stays shut, like the create sheet.
+    pub fn open_conference_dialog(&mut self) {
+        let Some(parked) = self.conference_art.as_ref() else {
+            return;
+        };
+        self.conference_sheet = Some(SceneArt {
+            placements: o2jam_shell::screens::sheet_controls::conference::mounted_placements(
+                &parked.placements,
+            ),
+            figures: parked.figures.clone(),
+        });
+        self.room_dialog = Some(RoomDialog::Conference);
+    }
+
+    /// The mounted conference sheet's placements, for guards. Empty
+    /// while the sheet is shut.
+    #[must_use]
+    pub fn mounted_conference_sheet_placements(&self) -> &[ScenePlacement] {
+        self.conference_sheet
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
     /// Which chat tab the exe holds selected (`ALL` at entry).
     #[must_use]
     pub const fn room_chat_tab(&self) -> RoomChatTab {
@@ -4591,6 +4639,21 @@ impl ScreenGame {
                     Some(whisper::WhisperAction::Send { .. })
                     | Some(whisper::WhisperAction::Cancel { .. }) => self.room_dialog = None,
                     None => {}
+                }
+            }
+            Some(RoomDialog::Conference) => {
+                let placements: &[ScenePlacement] = self.mounted_conference_sheet_placements();
+                let Some(code) = dialog_control_code(placements, x, y) else {
+                    return;
+                };
+                // The class' command virtual owns one arm: a CLOSE press
+                // posts the sheet-close event `(100, 0)` and nothing
+                // else — no cue, no wire frame, no text write
+                // (`FUN_0045f4e0`, VA `0x45f4e0`, file `0x5f4e0`). The
+                // frame and web plates stay inert.
+                if o2jam_shell::screens::sheet_controls::conference::action_for(code).is_some() {
+                    self.room_dialog = None;
+                    self.conference_sheet = None;
                 }
             }
             Some(RoomDialog::Password { number }) => {
@@ -6116,6 +6179,9 @@ impl ScreenGame {
             Some(RoomDialog::Whisper) => {
                 Some((DialogHost::WhisperSheet, self.whisper_art.as_ref()?))
             }
+            Some(RoomDialog::Conference) => {
+                Some((DialogHost::ConferenceSheet, self.conference_sheet.as_ref()?))
+            }
             None => None,
         }
     }
@@ -6486,6 +6552,20 @@ impl ScreenGame {
             // queued because Memoryer has no Messenger endpoint.
             RoomControlAction::MessengerLiveness => {
                 self.post_myroom_notice(MyRoomNotice::MessengerUnavailable);
+            }
+            // CONFERENCE: the exe posts message type `0x14` and the
+            // scene pump mounts the sheet. Without the staged sheet the
+            // modal would own input it cannot paint, so the click keeps
+            // the staged-art gate the create sheet uses.
+            RoomControlAction::ConferenceSheet => {
+                if self.conference_art.is_some() {
+                    self.open_conference_dialog();
+                } else {
+                    self.last_room_control_noop = Some(RoomControlNoop {
+                        id: "IDC_BUTTON_SROOM_CONFERENCE",
+                        next_step: DIALOG_STAGE_STEP,
+                    });
+                }
             }
             // No evidenced target: record the press and its next
             // evidence step — never a silent drop.
@@ -12934,6 +13014,13 @@ impl ScreenGame {
                 if let Some(art) = self.whisper_art.as_ref() {
                     paint_dialog_scene(frame, art);
                     self.paint_whisper_text(frame, &art.placements);
+                }
+            }
+            // The conference sheet carries no edit: the writer resolves
+            // the frame plate, the web plate and the close chrome only.
+            Some(RoomDialog::Conference) => {
+                if let Some(art) = self.conference_sheet.as_ref() {
+                    paint_dialog_scene(frame, art);
                 }
             }
             None => {}

@@ -99,3 +99,49 @@ or a rect source. Next evidence step: pin one qualified 7.55 frame with
 state and its friend record, then wire that one press from boot through
 the staged rect to a `type 0x17` mount. Until then the staged sheet is
 geometry only (ADR-0012).
+
+## Fresh read (2026-12-06, `unknown-handlers-3` lane): the arm is a class virtual, and the emitters are pinned to the byte
+
+This pass re-read the two ends of the chain. It changes no verdict — the
+row stays `NONE` — but it removes the last "capture-gated" phrasing and
+names the exact missing port.
+
+**The arm is a vtable slot, not a scene case.** `FUN_0045d6b0`
+(VA `0x45d6b0`, file `0x5d6b0`) takes the pressed code, compares it with
+`0x81200002` and posts `FUN_00478c90(100, 0, 0, 0)`. Its address is stored
+at `0x6463b4`, which is slot 10 (offset `+0x28`) of the `CDMusicInfo`
+primary vftable at `0x64638c`, the pair the constructor `FUN_0045c480`
+stamps (`ev_f681a40ed16eb4fb355d80a3bf961b60e882c01d9ef64348efc1c3ae200f1a33`
+for the constructor instructions,
+`ev_5f5e73ff2f7650aacfb382b7748c475dbd32e33b0d8c687f3a838d295c2f2ab2`
+for the data reference). `CDConference`'s close arm sits in the same slot
+of its own class (`docs/parity/room-live-input-statics.md` § fifth wave),
+so "the sheet dispatches it indirectly" is now a named mechanism: the
+control pump hands the code to the sheet object's command virtual.
+
+**The emitters post only after a failed friend scan.** The messenger
+pop-up arm `FUN_00473280` (VA `0x473280`, file `0x73280`,
+`ev_53c809b4fb95045b956e9986a759fe0d88fae4b7d0f3ad3d39560be9921cc274`)
+routes five controls `0x8a200002`..`0x8a200006`. Each arm walks the
+messenger record vector (element stride `0x6a88`, row stride `0x3c` at
+element `+4`), compares a row's first byte with the object's `+0x62` and
+the row's name with the CString at `+0x189`, and on a **hit** closes the
+sheet (`100`) and posts type `0x1a` with its own literal. Only the miss
+path mounts the music-info sheet: `0x8a200006` closes the sheet, formats
+two object words into a buffer and posts type `0x17` with sender `3`.
+So `IDC_BUTTON_MESSENGER_POPUPMENU05` (`0x8A200006`) is **not** an
+"action unpinned" no-op: its action is a local sheet mount with no wire.
+The friend-list arm `FUN_004629c0` (file `0x429c0`) posts the same type
+with sender `2`.
+
+**What this means for the row.** `0x81200002` stays `NONE`, and the
+blocker is now the messenger module, not a capture: our client has the
+friend-list and popup sheets only as stand-ins (`crates/o2jam-shell/src/screens/game/messenger_control_dispatch.rs`,
+`crates/o2jam-shell/src/screens/messenger.rs`), keeps no messenger friend
+record vector, and posts no type-`0x17` mount. Next evidence step, in
+order: (1) pin the messenger record vector's live reader in our client
+(the friend rows the pop-up scans), (2) post the type-`0x17` mount from
+the popup press, (3) port `FUN_0045c560`'s writer text (song title,
+artist, genre, level, note count from the global song vector at stride
+`0x1b4`), and (4) let the CANCEL arm ride in that dispatch — its behaviour
+is already fully read and needs no new evidence.

@@ -325,7 +325,7 @@ code	verdict	evidence
 0x82200004	ELSEWHERE	file 0x45da70 arm: shopping-bag CANCEL closes the add sheet
 0x83200003	ELSEWHERE	file 0x45e4b0 arm: CHARGECASH CLOSE closes the billing sheet
 0x84200003	ELSEWHERE	file 0x45ed30 arm: EVENT CLOSE closes the event sheet
-0x85200003	ELSEWHERE	file 0x45f4e0 arm: CONFERENCE CLOSE closes the conference sheet
+0x85200003	PORTED	crates/o2jam-shell/src/screens/sheet_controls/conference.rs action_for over the arm at file 0x45f4e0 (FUN_0045f4e0, CDConference command virtual slot +0x28, pointer at 0x64690c): a CLOSE press posts the sheet-close event (100, 0) and nothing else; the sheet's show-time writer file 0x45f5d0 moves that control +0x32 px in x
 0x86021041	ELSEWHERE	file 0x462840 arm: friend-list scroll notify steps the friend viewport
 0x86022046	ELSEWHERE	file 0x4628d0 arm: chat-list scroll notify steps the chat viewport
 0x86041004	PORTED	file 0x460730/0x460f50/0x462670 arm: picks a friend row and highlights its face
