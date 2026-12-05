@@ -275,11 +275,11 @@ code	verdict	evidence
 0x2730004B	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_CHROME_FAMILY_NEEDLES search -> select_search_draft; exe file 0x43d4b0 stages the edit
 0x28300003	DEAD	password edit: no arm; EXE only creates/reads it at file 0x456af0
 0x29300003	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
-0x2A200004	PORTED	file 0x459750 arm: reads the typed title and posts the change-title request
-0x2A200005	PORTED	file 0x459750 arm: reads the typed title, posts the change request, or closes the sheet
+0x2A200004	PORTED	file 0x459750 arm: four gates (empty/over the edit's computed +0xc8 cap, the staged title at +0x18c, a banned-word hit, an all-space draft) then request 3000 at file 0x59972, edit clear, close (100,0) and the parent call (0xf,[+0x10]); ported in crates/o2jam-shell/src/screens/sheet_controls/change_title.rs — the sheet has NO emitter (no code posts pump type 10), so it stays a parked seam
+0x2A200005	PORTED	file 0x459750 arm 0x59a26: close (100,0) plus the parent call (0xf,[+0x10]); reads no draft, posts no request; same dead mount as the OK arm
 0x2A300003	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
-0x2E200005	PORTED	file 0x45bd50 arm: validates the typed nickname and posts the change request
-0x2E200006	PORTED	file 0x45bd50 arm: validates the nickname, posts the change request, or closes the sheet
+0x2E200005	PORTED	file 0x45bd50 arm 0x5c225: forwards to 0x2e200004 through the control virtual, so OK runs the SEARCH gates and queues 0x13a8 (5032 CheckName) then closes; a 5033 answer 1/-99 mounts the sheet; live leg tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot
+0x2E200006	PORTED	file 0x45bd50 arm 0x5c23f: close (100,0) plus the parent call (0xf,[+0x10]), no frame; same live leg as the OK arm
 0x2E300002	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
 0x52000000	DEAD	display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea…
 0x52041023	DEAD	display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea…

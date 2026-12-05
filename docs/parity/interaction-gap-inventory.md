@@ -236,7 +236,7 @@ code.
 | `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE — arm `FUN_0045d6b0` VA `0x45d6b0` posts close `(100, 0)` and no cue; blocked on the sheet mount, see § Sharpened blockers |
 | `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD — no arm and no `0x81200014` dword anywhere in the image; the sheet's bind still gives it a rect, see § Sharpened blockers |
 
-## Room — 53 interactive ids (LIVE 29 · SEAM 13 · NONE 11)
+## Room — 53 interactive ids (LIVE 31 · SEAM 15 · NONE 7)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -286,11 +286,11 @@ code.
 | `0x2420B007` | `IDC_BUTTON_DCROOM_7KEY_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
 | `0x24300008` | `IDC_EDIT_DCROOM_TITLE` | none · UNKNOWN | **SEAM** | T0 `create_room_commit_stages_the_typed_title` | OPEN · DEAD |
 | `0x24300009` | `IDC_EDIT_DCROOM_PASSWORD` | none · UNKNOWN | **NONE** | T2 `create_room_form` | OPEN · DEAD |
-| `0x2A200004` | `IDC_BUTTON_CHANGETITLE_OK` | FUN_00459750 (0x059750) (file) → VA FUN_00517fb0 (0x00517fb0) | **NONE** | — | OPEN · PORTED |
-| `0x2A200005` | `IDC_BUTTON_CHANGETITLE_CANCEL` | FUN_00459750 (0x059750) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · PORTED |
+| `0x2A200004` | `IDC_BUTTON_CHANGETITLE_OK` | FUN_00459750 (0x059750) (file) → VA FUN_00517fb0 (0x00517fb0) | **SEAM** | T0 `change_title_ok_posts_request_3000_then_closes_and_notifies_the_parent`, T0 `change_title_refuses_an_empty_or_over_cap_draft_with_one_notice` | OPEN · PORTED · the sheet has no emitter: no code posts pump type `10`, so no live leg can reach it (`docs/parity/room-live-input-statics.md` § fifth wave) |
+| `0x2A200005` | `IDC_BUTTON_CHANGETITLE_CANCEL` | FUN_00459750 (0x059750) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_cancel_closes_and_notifies_without_a_request` | OPEN · PORTED · same dead mount as the OK arm |
 | `0x2A300003` | `IDC_EDIT_CHANGETITLE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x2E200005` | `IDC_BUTTON_CHANGENICKNAME_OK` | FUN_0045bd50 (0x05bd50) (file) → inline | **NONE** | — | OPEN · PORTED |
-| `0x2E200006` | `IDC_BUTTON_CHANGENICKNAME_CANCEL` | FUN_0045bd50 (0x05bd50) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · PORTED |
+| `0x2E200005` | `IDC_BUTTON_CHANGENICKNAME_OK` | FUN_0045bd50 (0x05bd50) (file) → object virtual `+0x28` with `0x2e200004` (files `0x5c225..0x5c23d`) | **LIVE** | T3 `tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot`, T0 `change_nickname_ok_forwards_to_the_search_arm_and_posts_request_5032`, T0 `nickname_sheet_ok_queues_one_check_name_and_cancel_queues_none` | VERIFIED · HANDLED · a 5033 answer `1`/`-99` mounts the sheet; OK re-enters the SEARCH arm, queues 5032 `CheckName` and closes |
+| `0x2E200006` | `IDC_BUTTON_CHANGENICKNAME_CANCEL` | FUN_0045bd50 (0x05bd50) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot`, T0 `change_nickname_cancel_closes_and_notifies_the_parent_without_a_request` | VERIFIED · HANDLED · closes and notifies the parent with `(0xf, [+0x10])`, posts no frame |
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | VA FUN_0045f4e0 (0x0045f4e0) · `CDConference` command virtual slot `+0x28` (pointer at `0x64690c`) | **LIVE** | T3 `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot` | VERIFIED · PORTED · the arm posts the sheet-close event `(100, 0)` and nothing else (no cue, no wire); the sheet's writer moves this control `+0x32` px in x at show time, so the moved rect is the hit area (`docs/parity/room-live-input-statics.md` § fifth wave). The pin's screening row read `none · UNKNOWN` — refuted here: the arm is a class virtual, not a scene-switch case |
 
@@ -898,14 +898,14 @@ code.
 | Planet | 11 | 5 | 6 | 0 |
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
-| Room | 53 | 29 | 13 | 11 |
+| Room | 53 | 31 | 15 | 7 |
 | Waiting | 49 | 32 | 17 | 0 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 61 | 11 | 15 |
-| **total** | **438** | **196** | **199** | **43** |
+| **total** | **438** | **198** | **201** | **39** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
