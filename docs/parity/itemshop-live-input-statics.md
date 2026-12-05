@@ -816,6 +816,47 @@ sibling; (b) one stopped-state read of `+0x70` for the four cards at the
 entry face to confirm the copied value; then the card branch ports and
 guards from a live boot.
 
+**Live read 2026-12-06 (next step (b), done).** One Wine boot was stopped
+inside the live Item Shop under `winedbg` (pack
+`~/scratch/rig-stopped-state/shop3`, pair `wine-x11-sendinput`, manifest
+sha256 `1b2bac418499…`, `run-manifest.sh verify` PASS, `rig-audio.sh verify`
+PASS on the run's own sink). Object base derivation, all read while stopped:
+`x/4x 0x762b44` → ControlList parent `0x0205bb38`; `x/24x P+0xF60` dword 3 →
+current state `0x019a7cd0`, whose vtable `0x6485bc` carries the RTTI name
+`.?AVCStateShop@@`; `x/8x S+0x40` → the control vector `02b328f0`/`02b32b80`
+(the `+0x44`/`+0x48` pair `FUN_0048bcf0` walks); `x/164x` at that base gave
+164 pointers, 84 non-null, each control then dumped with `x/32x`, so its code
+(`+0x10`, getter VA `0x409860`) and its `+0x6c`/`+0x70`/`+0x74` words are in
+`shop3/dbg.log` and `shop3/controls.json`. The state is the Item Shop by its
+control inventory (`0x14700034` avatar, `0x142000b7` BAGSORT, `0x142000b8`
+MESSENGER, `0x14200099` EXTMENU_ON, `0x1401b076..78` CART_EX1..3), not by a
+label.
+
+| control | code | object | vtable (RTTI) | `+0x6c` | **`+0x70`** | `+0x74` |
+|---|---|---|---:|---:|---:|---:|
+| `SETITEM_EX3` | `0x1401d08a` | `0x5710660` | `0x64c688` (`.?AVCCBtnSetItem@@`) | 1 | **0** | `0x603` |
+| `SETITEM_EX4` | `0x1401d08b` | `0x57106f0` | `0x64c688` (`.?AVCCBtnSetItem@@`) | 1 | **0** | `0x601` |
+
+`SETITEM_EX1`/`EX2` (`0x1401d088`/`89`) were **absent from the control array**
+at the entry face — the shipped `ControlList_Interface.txt` names all four
+(`IDC_BUTTON_SSHOP_SETITEM_EX1..4` `0X1401D088..08B`), so the two present
+slots are the ones the card writer fills (the featured `+0x16c` pair is
+elsewhere).
+
+Reading: at the entry face the mode word is **0**, not 1 and not 2, so
+neither the cart-add branch nor the wear branch of the `0x49b1f7` arm can
+fire on a card press there — the cards carry data (`+0x6c` = 1, item words
+`0x603`/`0x601`) but no mode. Next step for the writer is unchanged and now
+narrower: find what raises `+0x70` to 1 (or 2) before a set-item buy/wear
+face, and read it again in that face. RTTI pins:
+`ev_7a390ef413b9df3c1fdb680338bcbd57de00d81e8ac87bd0d8fe1d6257a674a2`
+(vtable-4 → locator), `ev_761dccfc2c81e8e721145989a613e4fa997ce05c147e4556ecf853b06cdeaeff`
+(locator → type descriptor), `ev_827147a26cb87c5cca0bd6fa33a92bf2f90bf54ead326adcbcf51b5e31e90cd4`
+(`.?AVCCBtnSetItem@@`), `ev_876ff8b7ddafd94667e422b9fff67dd2b2de1cefdf462d0cc28c8f1a89cfb6da` /
+`ev_f141e2f2a30c8d37de598ee625fc8200835182b1ce22a357674d09c334b3a6c2`
+(`.?AVCStateShop@@`), and the id getter `ev_33d8d662b5c6a76ded4d1df066919ca242a14952da93d502772205188fd0e8d5`.
+Full transcript and method: `~/scratch/rig-stopped-state/findings.md`.
+
 ### 13. SHOPPINGBAG_ADD_GEM/CASH/CANCEL (`0x82200002..04`): the sheet does mount
 
 `SHOPPINGBAG_ADD_NEXT_STEP` assumed no exe site mounts
