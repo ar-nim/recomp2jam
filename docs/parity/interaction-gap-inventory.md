@@ -431,10 +431,10 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B079` | `IDC_BUTTON_SSHOP_CART_EX4` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B07A` | `IDC_BUTTON_SSHOP_CART_EX5` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
-| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
-| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
-| `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
-| `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
+| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · card table `+0x148` (4 slots, stride 8), the ten-record ceiling and both mode-1 branches pinned; next evidence step: the writer of the pressed card control's `+0x70` mode word (see `docs/parity/itemshop-live-input-statics.md` §12) |
+| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm as EX1, slot 1 of the `+0x148` table |
+| `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm as EX1, slot 2 of the `+0x148` table |
+| `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm as EX1, slot 3 of the `+0x148` table |
 | `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x14023048` | `IDC_SCROLL_SSHOP_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
 | `0x14200002` | `IDC_BUTTON_SSHOP_BACK` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot`, T0 `item_shop_back_sends_the_empty_5007_exit` | VERIFIED · HANDLED |
@@ -502,16 +502,16 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x142010A5` | `IDC_BUTTON_SSHOP_EXTMENU_DRACONIC` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x142010A6` | `IDC_BUTTON_SSHOP_EXTMENU_EVENT` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14202006` | `IDC_BUTTON_SSHOP_GIRL` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot` | VERIFIED · HANDLED |
-| `0x14202007` | `IDC_BUTTON_SSHOP_BOY` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED · GIRL and BOY stage the same rect `(363,16,40,27)`; next evidence step: `FUN_0048bcf0` hit word per code at a BOY press (see `docs/parity/itemshop-live-input-statics.md`) |
+| `0x14202007` | `IDC_BUTTON_SSHOP_BOY` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED · GIRL and BOY stage the same rect `(363,16,40,27)`; `FUN_0048bcf0` pinned as an id-only resolver, so the discriminator is the press-point walk plus the entry `+0x18` byte (see `docs/parity/itemshop-live-input-statics.md` §14) |
 | `0x14208012` | `IDC_BUTTON_SSHOP_SUBMENU1` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208013` | `IDC_BUTTON_SSHOP_SUBMENU2` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208014` | `IDC_BUTTON_SSHOP_SUBMENU3` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208015` | `IDC_BUTTON_SSHOP_SUBMENU4` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208016` | `IDC_BUTTON_SSHOP_SUBMENU5` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208017` | `IDC_BUTTON_SSHOP_SUBMENU6` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
-| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
-| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
-| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the sheet mounts from a type-`0x11` notice (pump case 17 → `CDShoppingBagAdd`); the add behind dialog `+0x178` slot 8 stays unpinned (see `docs/parity/itemshop-live-input-statics.md` §13) |
+| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · same handler, mode argument `3` instead of `2` |
+| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · same handler, mode argument `0` (cancel) |
 
 ## Conversion log
 
@@ -592,6 +592,18 @@ The `basis` column keeps the original status and the static screening verdict. `
   `docs/parity/itemshop-live-input-statics.md`. The five codes are one
   inclusive admittance range in `FUN_00499760`, so the lane covered
   the whole run and not an arbitrary prefix of it.
+
+- Item Shop, `itemshop-live-guards-5b` lane: **no class change** (the
+  scene row stays LIVE 55 · SEAM 11 · NONE 21). The lane pinned the
+  `SETITEM_EX` card table at `+0x148` (four slots, stride 8, written by
+  `FUN_0049e8d0`), the ten-record ceiling and both mode-1 branches; the
+  sheet-mount chain behind `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` (notice
+  type `0x11` → pump case 17 → `CDShoppingBagAdd`, then
+  `FUN_0045da70`); and `FUN_0048bcf0` as an id-only resolver, which
+  refutes the BOY next step that named it. Each of the three groups
+  still waits on one unpinned word, so no row claimed a press. Fresh
+  exe reads, offsets, evidence ids and the corrected next steps are in
+  `docs/parity/itemshop-live-input-statics.md` §12-14.
 
 ## Counts by scene
 
