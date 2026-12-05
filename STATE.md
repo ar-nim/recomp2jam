@@ -4,10 +4,8 @@
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
-Landed today: musicshop-4b, channel-3b, itemshop-4b, playing-spec-4
-(#293 row 79 ticked), room-2b, itemshop-5b (docs-only), audio-cue-statics
-(OPEN-2/3/7/9r/11 resolved, 2 cues wired), room-3b (whisper picker +
-chat scroll, SCROLLUP/DOWN DEAD->LIVE).
+Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
+(row 79), room-2b/3b, audio-cue-statics, myroom-2b, waiting-6b.
 Landed also: myroom-2b (conference/bagsort/messenger), waiting-6b
 (owned-list writer FUN_0055a350 + eighth seat — both blockers down).
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
