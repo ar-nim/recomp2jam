@@ -586,10 +586,13 @@ mod live_itemshop_input_tests {
     ///   ShopState::apply_action.
     /// Exe evidence: the two faces pair to one pair of `.bnd` corners
     /// (`State_ItemShop.bnd`), the press walk skips a control whose
-    /// `+0x24` is zero (VA `0x5470fe`, ev_3a5bcefc…), the GIRL arm hands
-    /// the BOY id to `FUN_0049ff10` (VA `0x49a3f3`), the BOY case runs at
-    /// VA `0x49a4c4` and writes byte 0 (VA `0x49a4f5`). Archives absent
-    /// -> skip cleanly.
+    /// `+0x24` is zero (VA `0x5470fe`), the GIRL arm hands the BOY id to
+    /// `FUN_0049ff10` (VA `0x49a3f3`), the BOY case runs at VA `0x49a4c4`
+    /// and writes byte 0 (VA `0x49a4f5`).
+    /// Evidence: `ev_3a5bcefcd2989706e9fa77635031b5db84f7d9f41ba3152a22382c3ee9eb9ba3`
+    /// (walk), `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88`
+    /// (face helper), `ev_6ac5b3fdc349ae22285a9fe169167365584b7046a27a7ab263752642774303d2`
+    /// (entry). Archives absent -> skip cleanly.
     #[test]
     fn tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press() {
         if !archives_present() {
@@ -656,7 +659,11 @@ mod live_itemshop_input_tests {
     /// the flip leg; here the entry itself makes the BOY face live:
     /// `FUN_004984d0` reads the record's gender byte (VA `0x4986ad`),
     /// tests it (VA `0x498778`) and calls `FUN_0049ff10(0x14202007)`
-    /// (VA `0x498785`) for a nonzero value. Archives absent -> skip.
+    /// (VA `0x498785`) for a nonzero value.
+    /// Evidence: `ev_6ac5b3fdc349ae22285a9fe169167365584b7046a27a7ab263752642774303d2`,
+    /// `ev_4ee9f570dd3054b49a18b5212d455b240486a910b32cc1935b4861c3cb33eb88`,
+    /// `ev_f55e946e3b0cbec6341a615f11e29666b97d6df4ed3ce03eb6bf81a34a824825`
+    /// (raw gender-byte store). Archives absent -> skip.
     #[test]
     fn tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot() {
         if !archives_present() {

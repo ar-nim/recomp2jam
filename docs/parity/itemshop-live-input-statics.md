@@ -323,7 +323,9 @@ Screenshots remain a regression net, never the oracle.
 
 The two ids are checked by bounded compares before the primary jump
 table, not by a table case. GIRL writes `1` into the object's byte at
-`+0x18`; BOY writes `0`. Each then cues sound state `0x1b` with a zero
+`+0x18`; BOY writes `0`.
+*(Corrected by the sixth wave, §16: the store is byte `+0x60`, not
+`+0x18`, and the arms leave the *other* face clickable.)* Each then cues sound state `0x1b` with a zero
 second argument, calls `FUN_0052f740` with `0` on GIRL and `1` on BOY,
 and calls `FUN_0049ff10` with the *other* id as its argument.
 

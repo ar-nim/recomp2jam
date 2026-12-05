@@ -547,7 +547,7 @@ code.
 | `0x142010A5` | `IDC_BUTTON_SSHOP_EXTMENU_DRACONIC` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x142010A6` | `IDC_BUTTON_SSHOP_EXTMENU_EVENT` | FUN_00498bc0 (0x098bc0) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14202006` | `IDC_BUTTON_SSHOP_GIRL` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot` | VERIFIED · HANDLED |
-| `0x14202007` | `IDC_BUTTON_SSHOP_BOY` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **NONE** | — | OPEN · HANDLED · GIRL and BOY stage the same rect `(363,16,40,27)`; `FUN_0048bcf0` pinned as an id-only resolver, so the discriminator is the press-point walk plus the entry `+0x18` byte (see `docs/parity/itemshop-live-input-statics.md` §14) |
+| `0x14202007` | `IDC_BUTTON_SSHOP_BOY` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press` + T3 `tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot` | VERIFIED · HANDLED · GIRL and BOY stage the same rect `(363,16,40,27)` but have their own rect slots (ordinals 6/7) and their own `+0x24` flag: the press walk (`FUN_00546bc0`, VA `0x5470fe`) skips the face whose flag is zero, the arms hand the other face the press (`FUN_0049ff10`, VA `0x49a3f3`/`0x49a4df`), and the entry picks the face from the record gender byte at object `+0x60` (`FUN_004984d0`, VA `0x4986c4`/`0x498778`); see `docs/parity/itemshop-live-input-statics.md` §17-20 |
 | `0x14208012` | `IDC_BUTTON_SSHOP_SUBMENU1` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208013` | `IDC_BUTTON_SSHOP_SUBMENU2` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208014` | `IDC_BUTTON_SSHOP_SUBMENU3` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
@@ -666,9 +666,8 @@ code.
   the type-`0x15` messenger notice. Fresh exe reads, offsets, evidence
   ids and the run mutation proofs are in
   `docs/parity/itemshop-live-input-statics.md`. BOY (`0x14202007`)
-  stays NONE: its staged rect is the same as GIRL's, so a live BOY
-  click cannot be driven without inventing which face is visible;
-  next evidence step is a hit-test or sprite-anchor read.
+  stayed NONE in this lane on the older "the arms hide the other
+  button" reading; the seventh wave below moved it to LIVE.
 
 - Item Shop, `itemshop-live-guards-4b` lane: the five cart-strip rows
   `0x1401B076..0x1401B07A` (`CART_EX1..5`) moved from `NONE` to `LIVE`.
@@ -680,6 +679,19 @@ code.
   `docs/parity/itemshop-live-input-statics.md`. The five codes are one
   inclusive admittance range in `FUN_00499760`, so the lane covered
   the whole run and not an arbitrary prefix of it.
+
+- Item Shop, `itemshop-boy-walk` lane: BOY (`0x14202007`) moved from
+  `NONE` to `LIVE`. The press-point walk (`FUN_00546bc0`) walks placed
+  rects in ascending slot order and skips a control whose `+0x24` flag is
+  zero, so the two faces that share one rect are separated by state; each
+  gender arm hands the *other* face the press (`FUN_0049ff10`), and the
+  entry seeds the byte from the character record (`FUN_004984d0`, object
+  `+0x60`). Two new tier-3 guards boot to the shop and press the shared
+  rect: the first requires GIRL then BOY at the same pixel, the second
+  stages a male record and requires BOY at entry. Fresh exe reads,
+  offsets, evidence ids, the corrected `+0x18`→`+0x60` and inverted
+  hidden-button readings, and three run mutation proofs are in
+  `docs/parity/itemshop-live-input-statics.md` §17-20.
 
 - Item Shop, `itemshop-live-guards-5b` lane: **no class change** (the
   scene row stays LIVE 55 · SEAM 11 · NONE 21). The lane pinned the
@@ -753,8 +765,8 @@ code.
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 26 | 4 |
 | Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 57 | 11 | 19 |
-| **total** | **438** | **186** | **198** | **54** |
+| Item Shop | 87 | 58 | 11 | 18 |
+| **total** | **438** | **187** | **198** | **53** |
 
 ## Guard existence check
 
@@ -860,6 +872,8 @@ The table below is the first census pass; later waves quote guards it does not l
 | `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:204:    fn tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot() {` |
 | `tier3_live_channel_x_close_answers_only_inside_the_bnd_close_rect_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:347:    fn tier3_live_channel_x_close_answers_only_inside_the_bnd_close_rect_from_boot() {` |
 | `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:658:    fn tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot() {` |
+| `tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:668:    fn tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot() {` |
+| `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:597:    fn tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press() {` |
 | `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:253:    fn tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot() {` |
 | `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:613:    fn tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot() {` |
 | `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:763:    fn tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot() {` |

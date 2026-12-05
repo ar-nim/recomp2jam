@@ -727,7 +727,7 @@ pub const SHOP_AVATAR_CODE: u32 = 0x1470_0034;
 /// (VA `0x49ff10`), and calls one of three context refreshers. The two
 /// faces pair to the same `.bnd` corners, so which one answers a press
 /// is decided by the state flag `+0x24` the press walk reads
-/// (`docs/parity/itemshop-live-input-statics.md` §15-17).
+/// (`docs/parity/itemshop-live-input-statics.md` §17-19).
 pub const SHOP_GIRL_CODE: u32 = 0x1420_2006;
 pub const SHOP_BOY_CODE: u32 = 0x1420_2007;
 /// UI-effect slot the two gender arms cue (`FUN_00551870(0x1b,0)`).

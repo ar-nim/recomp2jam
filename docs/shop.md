@@ -539,19 +539,29 @@ wire tap to name the destination and confirm opcode absence.
 ## #178 enrichment — gender switch (#776)
 
 `FUN_00499760` (`ev_f3ad15be…`) answers GIRL `0x14202006` and BOY
-`0x14202007`: the GIRL arm writes byte `+0x18 = 1`, hides BOY; the BOY
-arm writes `0` and hides GIRL. Both cue slot `0x1b` and call one of
-three refreshers by two object words (both zero → `FUN_0049ead0`, first
-zero/second nonzero → `FUN_0049e2d0`, first nonzero → `FUN_0049f0c0`),
-passing 1 when planet index `0x17` is 12. Our board now stages the
-byte, the hidden button code, and a resolved refresher call; the staged
-context and lucky word are seams for the still-unmapped object words.
-The sound slot is recorded here, not invented in the UI-effect layer.
-Guards: `shop_gender_press_writes_the_byte_and_hides_the_other_button`
-and `shop_gender_press_calls_the_context_refresher_for_the_staged_role`
-(synthetic placements, hidden-arm safe). The live dump stages neither
-button (absence, #195); **OPEN (next step):** before/after exe frame
-pair for each press, in shop and myroom contexts.
+`0x14202007`: the GIRL arm writes object byte **`+0x60 = 1`** (VA
+`0x49a409`) and hands the BOY id to `FUN_0049ff10`, which makes BOY the
+clickable face; the BOY arm writes `0` (VA `0x49a4f5`) and hands GIRL
+the press. Both cue slot `0x1b` and call one of three refreshers by two
+object words (both zero → `FUN_0049ead0`, first zero/second nonzero →
+`FUN_0049e2d0`, first nonzero → `FUN_0049f0c0`), passing 1 when planet
+index `0x17` is 12. Our board seeds the byte at entry from the
+character record (`FUN_004984d0` copies `DAT_0077cd28`; zero → GIRL
+face, nonzero → BOY face), writes it on a press, and keeps only the live
+face clickable and painted (`shop_gender_kept`); the staged context and
+lucky word are seams for the still-unmapped object words. The sound slot
+is recorded here, not invented in the UI-effect layer.
+Guards: `shop_gender_arms_keep_their_byte_and_hand_the_other_face_the_press`,
+`shop_gender_filter_keeps_only_the_live_face`,
+`shop_gendered_press_at_the_shared_rect_flips_the_live_face`,
+`shop_entry_seeds_the_gender_face_from_the_character_record_byte`
+(synthetic placements) and the two tier-3 legs
+`tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+and `tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot`
+(boot through the recording gateway). Static pins:
+`docs/parity/itemshop-live-input-statics.md` §17-20. **OPEN (next
+step):** a before/after exe frame pair per press naming both button
+sprites' art.
 
 ## #178 enrichment — planet carousel (#777)
 
