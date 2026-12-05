@@ -4,7 +4,8 @@
 //! walks Room -> Item Shop with pointer snapshots, presses a `.bnd`-
 //! paired control and asserts the painted or wire outcome. Missing
 //! `install-root` skips the leg cleanly (CI has no game data). The
-//! static spec is `docs/parity/itemshop-live-input-statics.md`.
+//! static spec is `docs/parity/itemshop-live-input-statics.md`; the
+//! second wave adds gift confirm, the theme arrows and static BACK.
 
 #[cfg(test)]
 mod live_itemshop_input_tests {
@@ -13,13 +14,15 @@ mod live_itemshop_input_tests {
     use std::sync::mpsc::{Receiver, RecvTimeoutError};
     use std::time::Duration;
 
-    use o2jam_net::shop::EnterShop;
-    use o2jam_net::{EmptyMessage, Frame};
+    use o2jam_net::shop::{EnterShop, SyncItemPurchasePrefix, SyncItemPurchaseWallets};
+    use o2jam_net::{wallet::StartPayment, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        ShopChromeNotice, SideScreen, SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE,
-        SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE, SHOP_CHARGE_MONEY_CODE,
-        SHOP_CHILD_ORIGIN_Y, SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEMVACATE_CODE,
+        CheckoutMode, ShopChromeNotice, SideScreen, SHOP_CART_LEFT_CODE,
+        SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE,
+        SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_GIFTITEM_CODE, SHOP_ITEMBUY_FIRST_CODE,
+        SHOP_ITEMVACATE_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE,
+        SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -27,6 +30,23 @@ mod live_itemshop_input_tests {
 
     /// Room top tab `IDC_BUTTON_SROOM_ITEMSHOP` (`0x13200008`).
     const ROOM_ITEMSHOP_CODE: u32 = 0x1320_0008;
+
+    /// Wait for one opcode with a deadline: a missed dispatch must
+    /// fail the guard, never park the test binary on `recv`.
+    fn wait_for_live_opcode(reports: &Receiver<Frame>, opcode: u16, name: &str) -> Vec<u8> {
+        loop {
+            match reports.recv_timeout(Duration::from_secs(5)) {
+                Ok(frame) if frame.id == opcode => return frame.payload,
+                Ok(_) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    panic!("{name} must reach the gateway within 5s")
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    panic!("gateway closed before {name}")
+                }
+            }
+        }
+    }
 
     /// Wait for the 5006 entry with a deadline: a missed dispatch
     /// must fail the guard, never park the test binary on `recv`.
@@ -306,6 +326,162 @@ mod live_itemshop_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "neither pager arrow sends a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x14200002` static BACK. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::BackToLobby -> ScreenGame::leave_side ->
+    ///   PendingOutbox::pending_exit_shop -> OnlineSession::paint ->
+    ///   flush_exit_shop -> C2S 5007.
+    /// The exe's virtual `0x138f` is the same opcode. Archives absent
+    /// -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let back_rect = staged_rect(&mut session, SHOP_STATIC_BACK_CODE);
+        assert!(back_rect.w > 0 && back_rect.h > 0);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let (x, y) = rect_centre(back_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().side(),
+            None,
+            "the staged static BACK rect leaves the shop board"
+        );
+        drop(paint_frame(&mut session));
+        let body = wait_for_live_opcode(
+            &gateway.reports,
+            o2jam_net::shop::ExitShop::COMMAND,
+            "C2S 5007 Item Shop BACK",
+        );
+        assert!(body.is_empty(), "Item Shop BACK sends an empty 5007");
+        finish(session, gateway.server);
+    }
+
+    /// `0x14200071` GIFTITEM. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (ITEMBUY row, GIFTITEM) ->
+    ///   ScreenGame::click_shop -> ShopAction::GiftCart ->
+    ///   ScreenGame::run_checkout(CheckoutMode::Gift) ->
+    ///   ShopState::approve_checkout -> PendingOutbox::pending_start_payment
+    ///   -> OnlineSession::paint -> flush_start_payment -> C2S 5015.
+    /// The staged wallet and price are wire-shaped inputs, not a staged
+    /// verdict. Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let gift_rect = staged_rect(&mut session, SHOP_GIFTITEM_CODE);
+        assert!(gift_rect.w > 0 && gift_rect.h > 0);
+        click_staged(&mut session, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y);
+        let item_id = *session
+            .game_mut()
+            .shop_cart()
+            .first()
+            .expect("the staged row enters the cart");
+        session.game_mut().stage_item_gem_price(item_id, 25);
+        session.game_mut().stage_checkout_bag_capacity(150);
+        session
+            .game_mut()
+            .apply_shop_purchase_prefix(&SyncItemPurchasePrefix {
+                gem: i32::MAX,
+                point: 0,
+                o2_cash: i32::MAX,
+                cash_point: i32::MAX,
+            });
+        session
+            .game_mut()
+            .apply_shop_purchase_wallets(&SyncItemPurchaseWallets {
+                music_cash: i32::MAX,
+                item_cash: i32::MAX,
+            });
+        assert_eq!(session.game_mut().shop_cart().len(), 1);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let (x, y) = rect_centre(gift_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().shop_payment_mode(),
+            Some(CheckoutMode::Gift),
+            "the staged GIFTITEM rect takes the gift ladder"
+        );
+        drop(paint_frame(&mut session));
+        let body = wait_for_live_opcode(
+            &gateway.reports,
+            StartPayment::COMMAND,
+            "C2S 5015 Item Shop gift",
+        );
+        assert!(body.is_empty(), "the gift ladder sends an empty 5015");
+        finish(session, gateway.server);
+    }
+
+    /// `0x14200008` / `0x14200009` PLANET_UP / PLANET_DOWN. Live
+    /// caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (both planet arrow rects) ->
+    ///   ScreenGame::click_shop -> ShopAction::PlanetUp / PlanetDown ->
+    ///   ShopState::apply_action -> shop_next_planet_index.
+    /// The exe wraps 1 to 12 on UP and 12 to 1 on DOWN. Archives absent
+    /// -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert!(staged_rect(&mut session, SHOP_PLANET_UP_CODE).w > 0);
+        assert!(staged_rect(&mut session, SHOP_PLANET_DOWN_CODE).w > 0);
+        session.game_mut().stage_shop_planet_grid(3);
+        session.game_mut().stage_shop_planet_caption(true);
+        assert_eq!(session.game_mut().shop_planet_index(), 1);
+        while gateway.reports.try_recv().is_ok() {}
+
+        click_staged(&mut session, SHOP_PLANET_UP_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_planet_index(),
+            SHOP_PLANET_LAST_INDEX,
+            "the staged UP rect wraps the first theme to the last"
+        );
+        assert_eq!(
+            session.game_mut().shop_planet_caption_arg(),
+            Some(SHOP_PLANET_LAST_INDEX),
+            "the wrapped theme inks the staged caption"
+        );
+        assert_eq!(session.game_mut().shop_planet_hidden_cells(), 3);
+        assert_eq!(session.game_mut().shop_planet_reseeds(), 2);
+
+        click_staged(&mut session, SHOP_PLANET_DOWN_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_planet_index(),
+            1,
+            "the staged DOWN rect wraps the last theme to the first"
+        );
+        assert_eq!(
+            session.game_mut().shop_planet_caption_arg(),
+            Some(1),
+            "the first theme inks the staged caption after DOWN"
+        );
+        assert_eq!(session.game_mut().shop_planet_reseeds(), 4);
+        assert_eq!(session.game_mut().shop_planet_layout_flags(), [0, 0, 1]);
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "neither planet arrow sends a wire frame"
         );
         finish(session, gateway.server);
     }
