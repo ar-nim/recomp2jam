@@ -62,6 +62,74 @@ const EDIT_TEXT_PADDING: i32 = 4;
 const EDIT_CARET_INIT_FLAG: u32 = 0x100;
 /// Primed caret word (`FUN_00514990`, file `0x114990`).
 const EDIT_CARET_INIT_WORD: usize = 0x2a;
+/// Conversion flag the opener hands the IME setter: it asks for
+/// conversion on, so the next typed character starts in the input
+/// language's composed state (`FUN_00514990` file `0x114990` calls
+/// `FUN_0051a4f0`; VA `0x51a4f0` / file `0x11a4f0`).
+pub(crate) const EDIT_OPEN_CONVERSION_FLAG: i32 = 1;
+/// This host owns no Windows input-method context, so every edit open
+/// takes the setter's null-context arm: the exe still calls the release
+/// helper there, and no conversion word can be written (the same arm the
+/// composition reset takes, `FUN_00519fe0`).
+pub(crate) const SHELL_HAS_IME_CONTEXT: bool = false;
+
+/// Conversion and sentence words of one edit control's input-method
+/// status.
+///
+/// `FUN_0051a4f0` (VA `0x51a4f0` / file `0x11a4f0`) reads both words off
+/// the context, replaces the conversion word with the supplied flag
+/// normalized to `0`/`1`, hands the sentence word back untouched, and
+/// releases the context. A missing context writes nothing and the
+/// release still runs — unlike the composition cancel, this function has
+/// no null-context return.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ImeConversionStatus {
+    /// Conversion word as the exe stores it: `0` off, `1` on.
+    pub conversion: u8,
+    /// Sentence word, read then written back unchanged.
+    pub sentence: u32,
+}
+
+/// One conversion switch: the words after the call, the word handed to
+/// the IME (absent when no context exists), and the release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImeConversionSwitch {
+    /// The stored words after the call.
+    pub status: ImeConversionStatus,
+    /// The conversion word written, `None` when no context answered.
+    pub written: Option<u8>,
+    /// Whether the context release ran. The exe releases on every arm.
+    pub released: bool,
+    /// Whether the sentence word went back as it was read.
+    pub sentence_preserved: bool,
+}
+
+impl ImeConversionStatus {
+    /// Apply one mode switch. `flag_word` is a flag and never a word:
+    /// any nonzero value asks for conversion on, so a caller cannot
+    /// write a value the exe never stores.
+    #[must_use]
+    pub(crate) fn switched(self, has_context: bool, flag_word: i32) -> ImeConversionSwitch {
+        if !has_context {
+            return ImeConversionSwitch {
+                status: self,
+                written: None,
+                released: true,
+                sentence_preserved: true,
+            };
+        }
+        let written = u8::from(flag_word != 0);
+        ImeConversionSwitch {
+            status: ImeConversionStatus {
+                conversion: written,
+                sentence: self.sentence,
+            },
+            written: Some(written),
+            released: true,
+            sentence_preserved: true,
+        }
+    }
+}
 
 /// Clamped text rectangle and its enabled arm.
 ///
@@ -121,6 +189,9 @@ pub(crate) struct EditOpenState {
     pub caret_word: usize,
     /// Whether any origin is negative or an edge is off screen.
     pub enabled: bool,
+    /// Input-method conversion switch the opener runs before the first
+    /// key (`FUN_00514990` calls `FUN_0051a4f0`).
+    pub ime: ImeConversionSwitch,
 }
 
 impl EditOpenState {
@@ -159,6 +230,8 @@ pub(crate) fn open_edit_control(
             0
         },
         enabled,
+        ime: ImeConversionStatus::default()
+            .switched(SHELL_HAS_IME_CONTEXT, EDIT_OPEN_CONVERSION_FLAG),
     })
 }
 
@@ -730,5 +803,70 @@ mod edit_open_statics {
         assert_eq!(edit_line_count(rect, 8, -1, 7), 11, "(99-4)/8");
         assert_eq!(edit_line_count(rect, 8, 20, 7), 11);
         assert_eq!(edit_line_count(rect, 0, 3, 7), 7);
+    }
+}
+
+#[cfg(test)]
+mod ime_conversion_statics {
+    use super::*;
+
+    /// Guard: the conversion switch writes the flag normalized to `0`/`1`,
+    /// keeps the sentence word, and releases the context on both arms.
+    ///
+    /// Tier 0 seam: the setter is a pure word calculation here because
+    /// this host holds no input-method context — the live chat open
+    /// (`main.rs::run_play` -> `ScreenGame::paint` ->
+    /// `paint_room_chat_from_top_with_caret` -> `open_edit_control`)
+    /// therefore takes the null-context arm, where the exe writes no
+    /// conversion word either. The context arm is pinned as the seam an
+    /// IME-backed host would drive; the Tier 3 IME key leg stays OPEN.
+    /// Exe: FUN_0051a4f0 at VA `0x51a4f0` / file `0x11a4f0`,
+    /// ev_605880d533f9cb55c2312b522c86aac04844421fce9ff6e1b8c74193b46f24bf.
+    #[test]
+    fn tier0_ime_conversion_follows_the_mode_flag_and_releases_the_context() {
+        let read_back = ImeConversionStatus {
+            conversion: 0,
+            sentence: 0x9,
+        };
+
+        let on = read_back.switched(true, 5);
+        assert_eq!(
+            on.written,
+            Some(1),
+            "any nonzero flag asks for conversion on"
+        );
+        assert_eq!(on.status.conversion, 1);
+        assert_eq!(
+            on.status.sentence, 0x9,
+            "the sentence word goes back unchanged"
+        );
+        assert!(on.sentence_preserved);
+        assert!(on.released, "a context is released after the write");
+
+        let off = ImeConversionStatus {
+            conversion: 1,
+            sentence: 0x9,
+        }
+        .switched(true, 0);
+        assert_eq!(off.written, Some(0), "a zero flag turns conversion off");
+        assert_eq!(off.status.conversion, 0);
+        assert_eq!(off.status.sentence, 0x9);
+
+        let no_context = read_back.switched(false, 5);
+        assert_eq!(no_context.written, None, "no context means no write");
+        assert_eq!(
+            no_context.status, read_back,
+            "no context leaves both words as they were read"
+        );
+        assert!(
+            no_context.released,
+            "the exe releases the context even when none answered"
+        );
+
+        let opened = open_edit_control([20, 563, 460, 583], (6, 12), (800, 600), 0)
+            .expect("plain flags still open");
+        assert_eq!(opened.ime.written, None);
+        assert!(opened.ime.released);
+        assert_eq!(opened.ime.status.conversion, 0);
     }
 }
