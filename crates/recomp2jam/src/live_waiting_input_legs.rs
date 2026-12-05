@@ -702,6 +702,86 @@ mod live_waiting_input_tests {
         panic!("the 3004 join of {nickname} never reached the waiting board");
     }
 
+    /// #916 `MASTER_SKILLSEL` (`0x16202056`) / `SKILLSEL`
+    /// (`0x16202057`): `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`,
+    /// evidence
+    /// `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`)
+    /// indexes its `+0x35c` selection word into the first owned vector
+    /// (record stride `0xc`, id at `+4`) and checks the record's FIRST
+    /// byte. When that byte is `8` — the super-manager ring's catalog
+    /// kind, `Itemdata_Korea.dat` row byte `+10` — and the 4024 word at
+    /// `0x778a5c` is nonzero, it posts the notice at VA `0x649a58` and
+    /// arms nothing; the selection word at `+0x35c` is left alone. Ring
+    /// rows come from the 2001 item list resolved through the staged
+    /// catalog, so the leg stages a real shipped ring id (1531, kind 8,
+    /// category 1) instead of a synthetic record, then repeats with a
+    /// kind-1 ring (808) to show the test reads the byte and not the
+    /// press.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` ->
+    /// `ScreenGame::waiting_skill_selector_hit` ->
+    /// `ScreenGame::press_waiting_skill_selector` ->
+    /// `ScreenGame::stage_waiting_wire_caption`. Archives absent ->
+    /// skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_waiting(&gateway);
+        assert!(
+            session.game_mut().is_room_master(),
+            "the seat-zero creator owns the master skill selector"
+        );
+        assert_eq!(
+            session.game_mut().stage_owned_ring_items(&[(1531, 10)]),
+            1,
+            "the shipped super-manager ring resolves through the staged catalog"
+        );
+        assert_eq!(
+            session
+                .game_mut()
+                .skill_slots()
+                .selected(0)
+                .map(|item| (item.id, item.kind)),
+            Some((1531, 8)),
+            "catalog row byte +10 stages as the owned record's kind byte"
+        );
+        session.game_mut().set_waiting_skill_word(1);
+
+        press(&mut session, "IDC_BUTTON_SWAIT_MASTER_SKILLSEL");
+        assert_eq!(
+            session.game_mut().waiting_notice(),
+            Some("\u{c774}\u{bbf8} \u{c288}\u{d37c}\u{bc29}\u{c7a5}\u{c774} \u{c801}\u{c6a9}\u{b41c} \u{c0c1}\u{d0dc}\u{c5d0}\u{c11c}\u{b294} \u{c288}\u{d37c}\u{bc29}\u{c7a5} \u{c544}\u{c774}\u{d15c}\u{c744} \u{c0ac}\u{c6a9}\u{d560} \u{c218} \u{c5c6}\u{c2b5}\u{b2c8}\u{b2e4}.."),
+            "the master selector must post the pinned 0x649a58 notice"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the notice branch writes no socket"
+        );
+
+        session.game_mut().clear_waiting_notice();
+        assert_eq!(
+            session.game_mut().stage_owned_ring_items(&[(808, 10)]),
+            1,
+            "a kind-1 ring resolves through the same catalog join"
+        );
+        press(&mut session, "IDC_BUTTON_SWAIT_MASTER_SKILLSEL");
+        assert_eq!(
+            session.game_mut().waiting_notice(),
+            None,
+            "a ring whose kind is not 8 must not post the super-manager notice"
+        );
+        finish(session, gateway.server);
+    }
+
     /// #916 `MUSELECT` (`0x16200003`): `FUN_004ac280` (VA `0x4ac280`,
     /// file `0xac280`, `ev_603e29…`) refuses when the local role word
     /// at `0x77cd32` is `1`; otherwise the master posts the type-7
