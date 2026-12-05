@@ -18,10 +18,11 @@ mod live_web_native_leg_tests {
     use o2jam_render::{Frame, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::game::LobbyChat;
     use o2jam_shell::screens::messenger::{
-        coupon_host_arm, result_event_page, CouponHostArm, CouponKind, CouponReportBack,
-        CouponSubmit, NativeEventPage, WebSheet, WebSheetHost, CASH_BILL_UI_EVENT,
-        COUPON_FORM_RECT, COUPON_HOST_STATE_WORD, COUPON_PAGE_SELECTOR, COUPON_UI_EVENT,
-        EXE_SCENE_ROOM, NATIVE_EVENT_NOTICE_RECT, NATIVE_EVENT_NOTICE_TONE, PLAYING_QA_UI_EVENT,
+        coupon_host_arm, jamcard_host_arm, result_event_page, CouponHostArm, CouponKind,
+        CouponReportBack, CouponSubmit, JamcardHostArm, NativeEventPage, WebSheet, WebSheetHost,
+        CASH_BILL_UI_EVENT, COUPON_FORM_RECT, COUPON_HOST_STATE_WORD, COUPON_PAGE_SELECTOR,
+        COUPON_UI_EVENT, EXE_SCENE_ROOM, JAMCARD_CHECK_RECT, JAMCARD_PAGE_SELECTOR,
+        NATIVE_EVENT_NOTICE_RECT, NATIVE_EVENT_NOTICE_TONE, PLAYING_QA_UI_EVENT,
         WM_APP_HIDE_WEB_SHEETS,
     };
     use o2jam_shell::screens::side::{
@@ -1132,6 +1133,80 @@ mod live_web_native_leg_tests {
         assert_eq!(
             wire_after, wire_before,
             "a coupon submit must send no opcode"
+        );
+    }
+
+    /// Boot-to-surface leg: a stored web handle arms the state-13 hub
+    /// with page selector zero, the native Jamcard check surface inks
+    /// the exe's page line, and the arm stays wire-quiet.
+    #[test]
+    fn tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet() {
+        // Live caller chain (Tier 3): main.rs::run_play ->
+        // connect::connect_and_login_with_transport -> boot_live_leg_with_art
+        // -> enter_room_by_clicks -> ScreenGame::stage_native_web_ui_event(0x12)
+        // -> ScreenGame::stage_jamcard_host(0x232, state 13, selector 0)
+        // -> JamcardCheck::new -> ScreenGame::paint_at ->
+        // paint_jamcard_check_surface. The dead page host has no live
+        // caller, so the pinned request line is the whole surface.
+        // Archives absent -> skip cleanly (CI has no game data).
+        if !archives_present() {
+            println!("SKIP tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        session
+            .game_mut()
+            .stage_native_web_ui_event(CASH_BILL_UI_EVENT, EXE_SCENE_ROOM);
+        let rest = staged_rect_pixels(&mut session, JAMCARD_CHECK_RECT);
+        let quiet_before = observed(&gateway.reports).is_empty();
+
+        let opened =
+            session
+                .game_mut()
+                .stage_jamcard_host(COUPON_UI_EVENT, JAMCARD_PAGE_SELECTOR, "1147");
+        let inked = staged_rect_pixels(&mut session, JAMCARD_CHECK_RECT);
+        let url = session
+            .game_mut()
+            .jamcard_check()
+            .map(|check| check.url().to_owned());
+        let note = session
+            .game_mut()
+            .jamcard_check()
+            .map(|check| check.open_note());
+        let sent_after_open = observed(&gateway.reports);
+        finish(session, gateway.server);
+
+        assert!(
+            quiet_before,
+            "a page-open UI event must send no frame before the arm runs"
+        );
+        assert!(opened, "the state-13 Jamcard arm opens the native surface");
+        assert_eq!(
+            jamcard_host_arm(
+                COUPON_UI_EVENT,
+                COUPON_HOST_STATE_WORD,
+                JAMCARD_PAGE_SELECTOR,
+                true
+            ),
+            JamcardHostArm::OpenNativeCheck,
+            "the pinned hub gate names the Jamcard branch"
+        );
+        assert_eq!(
+            url.as_deref(),
+            Some("http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=1147"),
+            "the surface must carry the exe's page literal and its one parameter"
+        );
+        assert!(
+            note.is_some_and(|note| note.starts_with("OPEN:")),
+            "the surface must label the uncaptured page body"
+        );
+        assert_ne!(inked, rest, "the check surface must ink its band");
+        assert!(
+            sent_after_open.is_empty(),
+            "the Jamcard page arm must send no opcode; only the coupon command sends 5015"
         );
     }
 }
