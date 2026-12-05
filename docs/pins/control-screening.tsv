@@ -368,10 +368,6 @@ code	verdict	evidence
 0x89300004	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
 0x89300005	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
 0x8B200002	ELSEWHERE	file 0x472940 arm: messenger information OK closes the sheet
-0x8C01A003	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
-0x8C01A004	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
-0x8C01A005	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
-0x8C01A006	PORTED	crates/o2jam-shell/src/screens/game/channel.rs channel_row_hit; exe file 0x474570 range 0x8c01a002..0x07
 0x8C02100C	ELSEWHERE	file 0x4749a0/0x4749f0 arm: channel-info scroll notify steps the list
 0x8C200002	ELSEWHERE	file 0x474800 arm: channel-info X closes the sheet
 0x8C20000D	DEAD	scrollbar composite child: no arm; EXE steps the viewport through the parent notify at file 0x4749a0
