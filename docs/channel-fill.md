@@ -24,7 +24,7 @@ refuted as the fill.
 ## The host (no `CStateChannel`)
 
 RTTI holds no `CStateChannel` class (lifecycle §6, unknown #2). The stager
-is the generic state-open `0x48A060` (file `0x148A060`,
+is the generic state-open `0x48A060` (file `0x8A060`,
 `ev_9e526b62…`): block = `0x762B44+0xF80+(n−1)×0x118`, bind loaded only
 when the stem field is non-empty (bare `BOUND` → skipped, so all rects
 miss to all-zero), one control per entry gated on `code & 0xFF0000 ≠ 0`

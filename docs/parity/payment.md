@@ -22,7 +22,12 @@ Source: `ControlList_Interface.txt` `STATE_PAYMENT` (decl 9) paired with
 exe 7.55 SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
 Rects are native corners; `code & 0xFFF − 1` selects the `.bnd` record. The
 block-self row `IDC_STATE_PAYMENT` (`0x1D000000`) has no rect and is not a
-placement. `staging::stage_payment_pages` stages the sheet;
+placement: the state-open stager `FUN_0048a060` gates on `code & 0xff0000`
+at VA `0x48a134` / file `0x8a134`
+(`ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512`), so a
+state-letter code with a zero middle byte is never built, and no `.text`
+instruction carries the literal
+(`ev_e4c485f82d6f896424b9af8d490d55664edcc857f9332a3a7daf46bfaf50412b`). `staging::stage_payment_pages` stages the sheet;
 `staging::payment_page_placements` maps staged rects by the declaration's
 `0x1D` code family, and the live boot stages through that seam.
 
@@ -47,7 +52,9 @@ that frame and xref before claiming which rect receives a live page notice.
 
 Same source and method as above, with `STATE_PAYMENT2` (decl 12) paired with
 `State_Payment2.bnd` (12 rects). The block-self row `IDC_STATE_PAYMENT2`
-(`0x1E000000`) has no rect. The declaration gives FREEPASS and COUPON the
+(`0x1E000000`) has no rect, for the same stager-gate reason and with no
+literal in `.text`
+(`ev_20afd44cab92d82e41239e9703c4cb32af6b439d0be83918f454f675e743544d`). The declaration gives FREEPASS and COUPON the
 same rect; the map keeps both rows rather than inventing a separation.
 
 | Control | Code | Rect |

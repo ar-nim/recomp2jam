@@ -46,7 +46,13 @@ These are the first non-dead Item Shop controls a player reaches that
 had no guard named in `docs/parity/interaction-gap-inventory.md`: the
 wallet charge plate, the vacate button, and the two cart pager arrows.
 The `DEAD` / `REFUTED` NONE rows were **not** selected and stay NONE:
-`0x14000000` (state self, zero low word), `0x14200020..0x14200027`
+`0x14000000` (state self: the state-open stager `FUN_0048a060` skips it at its `code & 0xff0000` test, VA `0x48a134` /
+file `0x8a134` because its middle byte is zero, the rect getter would answer
+the all-zero rect for its zero low word, and no `.text` instruction carries the
+literal — ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512,
+ev_e4eb219fe49b1def739ff39888407ce7fb65bdac5b5d551cdf2503faa1f1c431,
+ev_6485e4bdf3b9bfde4dd430f7ec10dc54ebe550aec49cff0b401a1221f16a7fbf),
+`0x14200020..0x14200027`
 (gift cells with no exe arm), `0x1420004E/4F/50` and `0x14023048`
 (refuted bag pager), and `0x82200002..0x82200004` (elsewhere). No
 guard is claimed for a control with no hit area or no dispatch arm.

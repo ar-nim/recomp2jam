@@ -18,12 +18,12 @@ Version pin: `OTwo.exe` == `AngelO2Jam.exe`, 5,029,888 bytes, SHA-256 `83a045418
 - **SEAM** — only a tier-0 or tier-1 guard exists for the row. A seam cannot certify player-visible input.
 - **NONE** — no existing guard names the row. Phrases such as "Tier 3 click leg" in an `OPEN` cell are next steps, not guards; a name that grep cannot find is not a guard either.
 
-The `basis` column keeps the original status and the static screening verdict. `REFUTED` rows are declared-but-never-staged controls; they are listed for completeness and stay `NONE`. All ten `STATE_*` container self ids are listed because the census calls them interactive; screening marks them `DEAD` (zero low word, no hit area). A `DEAD` container row that cites a tier-0 guard is `SEAM` with basis `VERIFIED · DEAD`: that guard pins the non-interactive verdict (the row takes no rect and stages no placement), not a click leg.
+The `basis` column keeps the original status and the static screening verdict. `REFUTED` rows are declared-but-never-staged controls; they are listed for completeness and stay `NONE`. All eight `STATE_*` container self rows of these scenes are listed because the census calls them interactive; screening marks them `DEAD` (zero low word, no hit area). The pin also screens three container selfs outside these scenes (`IDC_STATE_AVI` `0x18000000`, `IDC_STATE_PAYMENT` `0x1D000000`, `IDC_STATE_PAYMENT2` `0x1E000000`); they carry the same corrected basis. A `DEAD` container row that cites a tier-0 guard is `SEAM` with basis `VERIFIED · DEAD`: that guard pins the non-interactive verdict (the row takes no rect and stages no placement), not a click leg.
 
 ## Conflicts kept open
 
-- The bare `STATE_CHANNEL` block (`0x12011007`–`0x12011010`, `0x12200002`–`0x12200006`, `0x1220001B`–`0x1220001D`) is `DEAD` in `docs/pins/control-screening.md`: no bind, zero rect, no dispatch arm. `docs/interaction-census.md` nevertheless lists row panels and a pager with a Tier 3 guard on three of those ids. The exe has no bind for this state (`docs/channel-fill.md`, file `0x148a060`); the contradiction is not silently resolved. Next evidence step: one stopped-state hit-test read of a row code over the staged board.
-- The `DEAD` basis every container self row cites (`file 0x148a134` as a "state-open gate" that "drops zero 0xff0000 codes", `docs/pins/control-screening.md`) does not reproduce at that site. VA `0x548134` resolves inside `FUN_00547db0`, the InputManager record reader (`InputManager.cpp` strings, a 4-byte read at `+0x0`, a 2-byte word at `+0x10`, a `×0x10` scratch allocation); it masks no `0xff0000` (ev_83e4f618f7397e4a926b73d0feb63273f4880475ec7b9c84c47e7b6a28c74c91). The verdict itself holds on a different site: the rect getter `FUN_00548640` (VA `0x548640`) computes the ordinal as the unsigned `(code & 0xfff) - 1`, so a zero low word wraps past the rect count and stores the all-zero rect (ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d). Both rows keep `DEAD`; the citation they rest on is not repeated here.
+- The bare `STATE_CHANNEL` block (`0x12011007`–`0x12011010`, `0x12200002`–`0x12200006`, `0x1220001B`–`0x1220001D`) is `DEAD` in `docs/pins/control-screening.md`: no bind, zero rect, no dispatch arm. `docs/interaction-census.md` nevertheless lists row panels and a pager with a Tier 3 guard on three of those ids. The exe has no bind for this state (`docs/channel-fill.md`; state-open VA `0x48a060` / file `0x8a060`); the contradiction is not silently resolved. Next evidence step: one stopped-state hit-test read of a row code over the staged board.
+- The container self rows' `DEAD` basis is **corrected; no verdict moved**. The pin used to give all 11 of them one basis: "state-open gate file `0x148a134` drops zero `0xff0000` codes". That number is the gate's VA with a stray leading `1`. The gate is real at VA `0x48a134` (file `0x8a134`): `AND EDX,0xff0000`, inside the state-open stager `FUN_0048a060` (VA `0x48a060`, file `0x8a060`; ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512, ev_0ea9e0d0d2b876b42aff9edbd4cc7091bfa92264961720626a3afe9e35a8c051). Its entry loop builds a control only when `entry.code & 0xff0000` is non-zero (ev_9f7cb4e7ab4530941f7d770154016bc5eb16c0f24da10325f8a283abd56b6246), so a state-letter code with a zero middle byte is never constructed. The earlier refutation reproduces only because it read the number as a file offset and raised it by the base: VA `0x548134` (file `0x148134`) sits in the bind rect reader `FUN_00547db0`, which carries no `0xff0000` test at that site (ev_e4cab7add14be6f969aa4f4b64ae86591b663d1845996c72edc9cb2251f82242, ev_bf4af342fabc28c253a59a2999dd22ae6abd48840e6b63350f3b4f44fc26f029) — and that reader is the stager's own bind loader (its asserts name `.\Input\InputManager.cpp`). The second leg is unchanged: the rect getter `FUN_00548640` (VA `0x548640`) computes the ordinal as the unsigned `(code & 0xfff) - 1`, so a zero low word wraps past the rect count and stores the all-zero rect (ev_e4eb219fe49b1def739ff39888407ce7fb65bdac5b5d551cdf2503faa1f1c431), and the constructor `FUN_0048a620` calls it (ev_b5609e002f75d2deda74c437fd12a665b73ace11f4b1866f50300c165bb214cc). Third leg, per row: no instruction in `.text` carries that row's own code. The pin rows now name the corrected site and each row's search id; `docs/parity/pool-singles-statics.md` § 1 holds the full record and the per-code ids. The same pass fixed the same mis-typed offset in the 18 `STATE_CHANNEL` rows and the 37 lanking rows of the pin.
 - `docs/interaction-census.md` names five guards with no `fn` definition in `crates/` or `scripts/`: `item_shop_go_myroom_leaves_without_an_exit_send`, `myroom_back_sends_one_empty_5007_and_goshop_sends_nothing`, `shop_unwired_browse_chrome_lands_nowhere`. Three are named next steps; two appear only in the `CERTIFYING_GUARDS` allowlist in `scripts/check-guard-evidence.sh`. All five are disqualified and never used as proof here.
 
 ## Sharpened blockers
@@ -74,7 +74,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x19000000` | `IDC_STATE_PLANET` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD |
+| `0x19000000` | `IDC_STATE_PLANET` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x19000000` literal in .text (ev_3750854c…) |
 | `0x1920000D` | `IDC_BUTTON_SPLANET_PROMOTION_LEFT` | FUN_0048e000 (0x08e000) (file) → VA FUN_0048e4b0 (0x0048e4b0) | **SEAM** | T0 `planet_promo_cells_answer_clicks_at_their_staged_rects` | OPEN · HANDLED |
 | `0x1920000E` | `IDC_BUTTON_SPLANET_PROMOTION_RIGHT` | FUN_0048e000 (0x08e000) (file) → VA FUN_0048e4b0 (0x0048e4b0) | **SEAM** | T0 `planet_promo_cells_answer_clicks_at_their_staged_rects` | OPEN · HANDLED |
 | `0x19200010` | `IDC_BUTTON_SPLANET_EXIT` | FUN_0048e000 (0x08e000) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_planet_options_and_exit_clicks_open_their_dialogs_from_boot`, T0 `planet_dialog_receives_board_messages_before_the_global_listener` | VERIFIED · HANDLED |
@@ -90,7 +90,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x12000000` | `IDC_STATE_CHANNEL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x12000000` | `IDC_STATE_CHANNEL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x12000000` literal in .text (ev_6fca6cae…) |
 | `0x12011007` | `IDC_BUTTON_SCHANNEL_EXBUTTON1` | none · UNKNOWN | **LIVE** | T3 `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot` | VERIFIED · DEAD |
 | `0x12011008` | `IDC_BUTTON_SCHANNEL_EXBUTTON2` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
 | `0x12011009` | `IDC_BUTTON_SCHANNEL_EXBUTTON3` | none · UNKNOWN | **SEAM** | T0 `face_click_enters_the_highlighted_channel` | OPEN · DEAD |
@@ -240,7 +240,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x13000000` | `IDC_STATE_ROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x13000000` | `IDC_STATE_ROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x13000000` literal in .text (ev_97304983…) |
 | `0x1301201B` | `IDC_BUTTON_SROOM_EXBUTTON1` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · HANDLED |
 | `0x1301201C` | `IDC_BUTTON_SROOM_EXBUTTON2` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · HANDLED |
 | `0x1301201D` | `IDC_BUTTON_SROOM_EXBUTTON3` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not`, T3 `live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board`, T3 `live_room_wire_2009_user_count_repaints_the_row_from_boot`, T3 `live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot` | VERIFIED · PORTED |
@@ -298,7 +298,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x16000000` | `IDC_STATE_WAIT` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x16000000` literal in .text (ev_92f92e86…) |
 | `0x16015022` | `IDC_BUTTON_SWAIT_EXTEND1` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **SEAM** | T1 `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | OPEN · HANDLED |
 | `0x16015023` | `IDC_BUTTON_SWAIT_EXTEND2` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | VERIFIED · HANDLED |
 | `0x16015024` | `IDC_BUTTON_SWAIT_EXTEND3` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot` | VERIFIED · HANDLED |
@@ -358,7 +358,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x17000000` | `IDC_STATE_RESULT` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD |
+| `0x17000000` | `IDC_STATE_RESULT` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x17000000` literal in .text (ev_8e559585…) |
 | `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
 | `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
 
@@ -366,7 +366,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x15000000` | `IDC_STATE_MYROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x15000000` | `IDC_STATE_MYROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x15000000` literal in .text (ev_5e8eeefe…) |
 | `0x1501C04A` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX1` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · HANDLED |
 | `0x1501C04B` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX2` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
 | `0x1501C04C` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX3` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
@@ -417,7 +417,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x1A000000` | `IDC_STATE_MSHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1A000000` | `IDC_STATE_MSHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x1A000000` literal in .text (ev_925e33d7…) |
 | `0x1A01802D` | `IDC_BUTTON_MS_EX_1` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · HANDLED |
 | `0x1A01802E` | `IDC_BUTTON_MS_EX_2` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
 | `0x1A01802F` | `IDC_BUTTON_MS_EX_3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
@@ -470,7 +470,7 @@ code.
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x14000000` | `IDC_STATE_SHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x14000000` | `IDC_STATE_SHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x14000000` literal in .text (ev_6485e4bd…) |
 | `0x1401B076` | `IDC_BUTTON_SSHOP_CART_EX1` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | VERIFIED · HANDLED |
 | `0x1401B077` | `IDC_BUTTON_SSHOP_CART_EX2` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
@@ -711,6 +711,34 @@ code.
   `docs/parity/pool-singles-statics.md`, with the rows mirrored in
   `docs/parity/coverage/playing.md`, `docs/parity/coverage/planet.md`,
   `docs/parity/coverage/result.md` and `docs/parity/coverage/dialogs.md`.
+
+- Pool singles follow-up, `dead-basis-audit` lane: **no class change** (the
+  scene tables below sum to the same 438 · 177 · 198 · 63). The lane
+  re-audited the basis the 11 container self rows of
+  `docs/pins/control-screening.md` (8 of them inventory rows) rest on, after
+  the `pool-singles-sweep` pass reported that "state-open gate file
+  `0x148a134` drops zero `0xff0000` codes" does not reproduce. It does
+  reproduce, one digit off: VA `0x48a134` (file `0x8a134`) is
+  `AND EDX,0xff0000` inside the state-open stager `FUN_0048a060` (VA
+  `0x48a060`, file `0x8a060`), and its entry loop constructs a control only
+  when `code & 0xff0000` is non-zero, so a state-letter code with a zero
+  middle byte is never built
+  (ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512,
+  ev_9f7cb4e7ab4530941f7d770154016bc5eb16c0f24da10325f8a283abd56b6246). The
+  earlier refutation held only because it read the pin's number as a file
+  offset and added the base, which lands in the bind reader `FUN_00547db0`
+  (VA `0x548134`, file `0x148134`) where no mask exists
+  (ev_e4cab7add14be6f969aa4f4b64ae86591b663d1845996c72edc9cb2251f82242).
+  Every row keeps the rect-getter leg as well
+  (ev_e4eb219fe49b1def739ff39888407ce7fb65bdac5b5d551cdf2503faa1f1c431), and
+  gains a per-row `.text` search for its own literal, which no instruction
+  carries. All 11 keep `DEAD`: no port, no guard and no row class moved. The
+  pin's verdict source was edited and regenerated, and the same pass fixed
+  the same mis-typed offset in the 18 `STATE_CHANNEL` rows and the 37
+  lanking rows; those 18 channel codes also each got a fresh `.text` search,
+  which returns zero matches for every one of them. Full record and the
+  per-code search ids:
+  `docs/parity/pool-singles-statics.md` § 1.
 
 ## Counts by scene
 

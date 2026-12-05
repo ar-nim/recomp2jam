@@ -7,7 +7,7 @@ Method: `docs/parity-method.md`.
 |---|---|---|---|---|
 | emblem board: five button rects (HARD/NORMAL/EASY/FREE/DRUM) in `State_Planet.bnd` rects 1..5, hit-tested by `planet_hit` | `docs/parity/planet.md` (bnd walk) | `PLANET_*_RECT` (side.rs) | `pinned` | shell constants + `static_planet_emblem_tests` |
 | emblem pick cues ui effect slot 1 and enters Channel | `mod.rs` `planet_emblem_pick_cues_effect_one` | PlanetAction::Emblem | `ported` | shell test |
-| state container self `0x19000000` (`IDC_STATE_PLANET`): block-self row, zero low word, so the rect getter stores the all-zero rect and never hit-tests it. Guard `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `file 0x548640` → `FUN_00548640` | `(code & 0xfff) - 1` as unsigned; rect count at bind `+0x10`; rect stride `0x10` | `pinned` | `ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d`, `docs/parity/pool-singles-statics.md` |
+| state container self `0x19000000` (`IDC_STATE_PLANET`): block-self row, zero low word, so the rect getter stores the all-zero rect and never hit-tests it. Guard `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `file 0x548640` → `FUN_00548640` | `(code & 0xfff) - 1` as unsigned; rect count at bind `+0x10`; rect stride `0x10` | `pinned` | `ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d`, state-open stager gate `FUN_0048a060` VA `0x48a134` / file `0x8a134` (`ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512`), `docs/parity/pool-singles-statics.md` |
 
 ## Paint-id census
 

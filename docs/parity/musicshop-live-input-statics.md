@@ -126,6 +126,15 @@ from boot, without inventing the missing exe message condition.
 `0x1A502074` (`SHOWALL`) and `0x1A502075` (`SHOWNOTBUY`) are marked
 `OPEN · DEAD` in `docs/parity/interaction-gap-inventory.md`: no exe handler
 is listed for them. This note adds no handler and leaves them `NONE`. The
+block self `0x1A000000` rests on three exe legs, re-read 2026-12-06: the
+state-open stager builds a control only when `code & 0xff0000` is non-zero
+(test VA `0x48a134` / file `0x8a134`,
+ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512), so a
+zero middle byte is skipped; the rect getter would answer the all-zero rect for
+its zero low word
+(ev_e4eb219fe49b1def739ff39888407ce7fb65bdac5b5d551cdf2503faa1f1c431); and no
+`.text` instruction carries the literal
+(ev_925e33d7573ba3ace1870b3b5434f92953945eea071944c66df18140451c84bb). The
 `0x1A201011..15` tier codes and `0x1A20007C` SEARCH are already covered by
 live guards in `live_input_legs.rs`; they are not part of this lane's flips.
 

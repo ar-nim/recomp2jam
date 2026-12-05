@@ -127,7 +127,19 @@ and `0x8C20000D..10` (SCROLLUP/SCROLLDOWN/SCROLLBAR/SCROLLRANGE).
 `docs/pins/control-screening.md` records no hit area for them, and
 `docs/parity/coverage/channel.md` records the bare `BOUND`
 `STATE_CHANNEL` block as staged with zero rects (exe
-`FUN_0048a060` / `FUN_0048a620`, `ev_9c996398…`). A click guard on
+`FUN_0048a060` / `FUN_0048a620`, `ev_9c996398…`). For the block self
+`0x12000000` the basis gets sharper than "zero rect": the stager's entry loop
+builds a control only when `code & 0xff0000` is non-zero (test at VA `0x48a134`
+/ file `0x8a134`,
+ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512), so a
+state-letter code with a zero middle byte is never constructed, and no `.text`
+instruction carries the literal
+(ev_6fca6cae1a1027f96ac36b9f88445e59105ef7fbad2e5a4b232dc96d2bef74e3). The
+other 17 codes the pin cites for this block (the ten `EXBUTTON` ids, the five
+`BACK`/`RANK`/`CONTESTRANK`/`LEFT`/`RIGHT` ids and `CHOBO`/`JUNGSU`/`GOSU`)
+likewise return zero byte matches in `.text`; each pin row carries its own
+search id. A click
+guard on
 those ids would be tautological: the guard would have to invent the
 rect it then asserts. They stay `NONE · DEAD`. Next evidence step, if
 someone wants them live: one stopped-state hit-test read of a row
