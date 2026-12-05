@@ -806,13 +806,19 @@ code.
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 27 | 14 | 12 |
-| Waiting | 49 | 28 | 16 | 5 |
+| Waiting | 49 | 30 | 17 | 2 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 26 | 4 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 58 | 11 | 18 |
-| **total** | **438** | **187** | **198** | **53** |
+| **total** | **438** | **189** | **199** | **50** |
+
+The total sums the class cells of all 438 scene rows, not the section
+headers. One header disagrees with its own rows: the Item Shop section
+header reads `LIVE 57 · SEAM 11 · NONE 19` while its 87 rows and the
+counts row read `58 · 11 · 18`. The eighth Waiting wave recorded this
+rather than resolving it; the Item Shop lanes own that count.
 
 ## Guard existence check
 
