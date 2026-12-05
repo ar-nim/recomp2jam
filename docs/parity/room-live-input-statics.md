@@ -137,7 +137,8 @@ ported `messenger_controls::whisper::action_for` before a tier-3 leg names it.
 - `IDC_BUTTON_SROOM_MYBAND` `0x1320003A`: the arm at VA `0x490323` / file `0x90323` calls `FUN_00478c90(1, 0, <literal at VA 0x647e40 / file 0x247e40>, 3000)` — a web/information sheet with a 3000 ms value. The shell holds this chrome button out of dispatch with `room_chrome_visible` because the exe clears its draw word at room setup; no staged rect can be pressed on the live Room board, so no tier-3 guard can legitimately name it. Keeping it `NONE` is the evidence-aligned outcome, not a missing port.
 - `IDC_BUTTON_SROOM_CHAT_ALL` `0x1320100E`: the arm starts at VA `0x48fc36` / file `0x8fc36` in `FUN_0048fb40` (instruction read `ev_a03c8232240798c3b5d3e11d152faa7208a4b50a3ca1c361f424d3def6ad11e7`; decompiled view `ev_71c87cac4e0ec08a83efc2234f5c0294633ca204c315beb1c649c3a7a594e241`). It calls `FUN_0048c810(code, 0x1320100e, 4)` to light one of the four chat tabs and zero the chat cursor with `FUN_00492940(0)`; the mode helper (VA `0x48c810`, file `0x88c10`, view `ev_04ca7d6a5cdc86b8855865de1b01f0de91ed677dd7c2557a6a0b8ba7e29d8d80`) walks four consecutive codes, flips each tab's on/off word, and returns the selected index. `FUN_00492940` (VA `0x492940`, file `0x92940`, view `ev_c11d9083427c41ae643a60b2dee0c64e25d642687741c7a51dcace4ce550d1fb`) only writes `caller + 0x78 = 0`; it does not clear rows and sends no wire frame. The Room painter already keeps this tab on body frame 1 at rest (`ROOM_ACTIVE_CHAT_TAB_CODE`), so a painted diff on this press would be a tautology. It stays `NONE` until a capture names a second visible consequence of the cursor word.
 
-Skipped as `DEAD` in the inventory (no exe handler to port): `0x13000000` `IDC_STATE_ROOM` (the state-open stager `FUN_0048a060` skips it at its `code & 0xff0000` test, VA `0x48a134`, because its middle byte is zero, its zero low word would take the all-zero rect from the getter, and no `.text` instruction carries the literal — ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512, ev_e4eb219fe49b1def739ff39888407ce7fb65bdac5b5d551cdf2503faa1f1c431, ev_97304983bca6c9d5ae333be81597af3d910b2e7ca3302929825180009aecb4a2); `0x13200017`..`0x1320001A` `SCROLLUP`/`SCROLLDOWN`/`SCROLLBAR`/`SCROLLRANGE`; `0x13200038` `IDC_BUTTON_SROOM_MYCAPSULE`; `0x24300008`/`0x24300009` DCROOM title/password edits; `0x2A300003` CHANGETITLE edit; `0x2E300002` CHANGENICKNAME edit. A DEAD row has no decompiled arm and therefore no static spec or live guard; `0x85200003` `IDC_BUTTON_CONFERENCE_CLOSE` stays `OPEN · ELSEWHERE`, outside the Room board.
+Skipped as `DEAD` in the inventory (no exe handler to port): `0x13000000` `IDC_STATE_ROOM` (the state-open stager `FUN_0048a060` skips it at its `code & 0xff0000` test, VA `0x48a134`, because its middle byte is zero, its zero low word would take the all-zero rect from the getter, and no `.text` instruction carries the literal — ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512, ev_e4eb219fe49b1def739ff39888407ce7fb65bdac5b5d551cdf2503faa1f1c431, ev_97304983bca6c9d5ae333be81597af3d910b2e7ca3302929825180009aecb4a2); `0x13200038` `IDC_BUTTON_SROOM_MYCAPSULE`; `0x24300008`/`0x24300009` DCROOM title/password edits; `0x2A300003` CHANGETITLE edit; `0x2E300002` CHANGENICKNAME edit. A DEAD row has no decompiled arm and therefore no static spec or live guard.
+  *Superseded for three entries*: `0x13200017`/`0x13200018` graduated in the third/fourth waves (the scrollbar control owns the rect) and `0x13200019`/`0x1320001A` in the seventh wave (wave 80-83 `room-scrollrange`); `0x85200003` `IDC_BUTTON_CONFERENCE_CLOSE` is `LIVE` since the fifth wave (wave 80-83 `unknown-handlers-3`), a class virtual arm. Both are corrected in `docs/interaction-census.md` and the screening pin.
 
 Rows flipped to LIVE by the first wave: `0x1320000C`, `0x1320000D`, `0x13200007`, `0x13021016`. Rows kept `NONE` with the negative reason recorded above: `0x1320003A`, `0x1320100E`.
 
@@ -351,11 +352,16 @@ strip has no dispatch arm because the control owns the click.
 Consequence for the inventory: `0x13200017`/`0x13200018` are **handled**,
 not dead. Our client already presses the staged arrow rects and steps the
 staged list, and this lane added the UP half to the from-boot leg.
-`0x13200019`/`0x1320001a` stay `DEAD`: no arm reads their codes, the
-track/thumb arms among the remaining vtable slots (`0x489ee0`, `0x490950`,
-`0x4905b0`, `0x490660`, `0x490680`, `0x48f3a0`, `0x491190`) are only
-partly read here (slot 2's tooltips and slot 5's keys), and our client has
-no drag capture on the room strip. Next evidence step: read the remaining
+`0x13200019`/`0x1320001a` stayed `DEAD` in this wave: no arm reads their
+codes, the track/thumb arms among the remaining vtable slots (`0x489ee0`,
+`0x490950`, `0x4905b0`, `0x490660`, `0x490680`, `0x48f3a0`, `0x491190`) were
+only partly read at that point, and our client had no drag capture on the
+room strip.
+
+> *Superseded* by the seventh wave (wave 80-83 `room-scrollrange`): both codes
+> are `LIVE` there — one track pixel is one row — and the shipped rect sizes
+> name `0x13200019` the **thumb** and `0x1320001A` the **track**. The rows in
+> `docs/interaction-census.md` and the screening pin carry the settled verdict. Next evidence step: read the remaining
 slots and name a page/track step before any guard claims a drag.
 
 ### Port and guards (this lane)
@@ -661,7 +667,7 @@ an assertion failure, not a compile error):
 ### OPEN (sharper steps than before)
 
 - `0x13200019` (SCROLLBAR, the track) and `0x1320001a` (SCROLLRANGE, the
-  thumb) stay `NONE`. They are no longer `DEAD`: the class handles the
+  thumb) stay `NONE` in this wave. They are no longer `DEAD`: the class handles the
   press and drives the thumb, but the parent delta is in **thumb pixels**
   (`+0xb8` is the thumb offset, `+0xbc` its limit, `+0xc0` its length)
   while our port keeps a row index, and `FUN_0050fcc0` adds the delta
@@ -671,6 +677,10 @@ an assertion failure, not a compile error):
   then port the capture word and the track press and guard "track bottom
   reaches the last page, track top returns to row zero" the way the
   Channel lane guards `0x8C02100C`.
+  *Superseded* by the seventh wave (wave 80-83 `room-scrollrange`), which did
+  exactly that: the rows are `LIVE`, and the rect sizes settle the roles —
+  `0x13200019` is the thumb and `0x1320001A` the track, the reverse of the
+  naming in this bullet.
 - `FUN_00490950`'s `0x7e9` and `0x7db` arms (room-list refresh through a
   comparator and `FUN_00496cc0`) are unread beyond their call order; they
   are not needed by the five Room rows this lane touched.

@@ -99,11 +99,11 @@ rects**: **37 interactive rows** and **39 static/container rows** below, plus
 | 18 | `IDC_IMAGE_SROOM_AVATA` (`0x13700013`) | static art | Worn-figure slot | `OPEN: Tier 3 live-art figure pin; seam room_user_panel_paints_the_worn_figure_in_its_slot (Tier 0)` |
 | 19 | `IDC_LIST_SROOM_CHAT` (`0x13800014`) | list | Chat rows inside the staged list rect, per-sender ink (user `0xdedede`, admin `0x71e6`) | `VERIFIED: live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot (Tier 3; two wire senders, exact inks on the staged rect) + room_chat_rows_paint_user_gray_and_admin_amber_ink (Tier 0)` |
 | 20 | `IDC_EDIT_SROOM_CHAT` (`0x13300015`) | edit / key-path | Chat edit created and focused on entry (`0x48ef00`); one 2012 send per Enter (`#37`) | `VERIFIED: live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot (Tier 3; boot→Room→four key edges→edit-rect ink→Enter→one 2012 body) + typing_on_the_room_scene_fills_the_room_chat_draft (Tier 0)` |
-| 21 | `IDC_SCROLL_SROOM_CHAT` (`0x13021016`) | scrollbar | Chat scroll; behavior untraced; parent of `SET 0x00021000` | `OPEN: REA scroll dispatch plus Tier 3 drag/click` |
-| 22 | `IDC_BUTTON_SROOM_SCROLLUP` (`0x13200017`) | button (`SET` child) | Scroll-up arrow; untraced | `OPEN: REA arrow dispatch plus Tier 3 click/viewport` |
-| 23 | `IDC_BUTTON_SROOM_SCROLLDOWN` (`0x13200018`) | button (`SET` child) | Scroll-down arrow; untraced | `OPEN: REA arrow dispatch plus Tier 3 click/viewport` |
-| 24 | `IDC_BUTTON_SROOM_SCROLLBAR` (`0x13200019`) | button (`SET` child) | Scroll thumb; untraced | `OPEN: REA thumb dispatch plus Tier 3 drag/viewport` |
-| 25 | `IDC_BUTTON_SROOM_SCROLLRANGE` (`0x1320001A`) | button (`SET` child) | Scroll track/hit range; untraced | `OPEN: REA track dispatch plus Tier 3 click/viewport` |
+| 21 | `IDC_SCROLL_SROOM_CHAT` (`0x13021016`) | scrollbar | Chat-scroll composite, parent of `SET 0x00021000`: its two notify arms read the chat list `0x13800014` and step the row store (`FUN_00490690`/`FUN_004906f0`, files `0x90690`/`0x906f0`, handler-table slots 21/22 at `0x647bc4`; word `0x14` = up, `0x13` = down). The strip stages 18x18 up at (1,1), 18x18 down at (1,108), 18x89 track and 18x18 thumb, authored `"O2_SBS_VERT 7 100"` | `VERIFIED: tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot (Tier 3) + room_chat_arrow_press_steps_the_staged_list_viewport (Tier 0)` — settled in wave 64 (`room-live-guards-3b`) and wave 80-83 (`room-scrollrange`) |
+| 22 | `IDC_BUTTON_SROOM_SCROLLUP` (`0x13200017`) | button (`SET` child) | Staged 18x18 top arrow, and the code never appears in the exe `.text`: the scrollbar control's press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) owns the rect and notifies the parent with word `0x14` for the negative step | `VERIFIED: tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot (Tier 3) + room_chat_arrow_press_steps_the_staged_list_viewport (Tier 0)` — settled in wave 64 (`room-live-guards-3b`) |
+| 23 | `IDC_BUTTON_SROOM_SCROLLDOWN` (`0x13200018`) | button (`SET` child) | Staged 18x18 bottom arrow on the same route as ord 22: the pump notifies word `0x13` for the positive step | `VERIFIED: tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot (Tier 3) + room_chat_arrow_press_steps_the_staged_list_viewport (Tier 0)` — settled in wave 64 (`room-live-guards-3b`) |
+| 24 | `IDC_BUTTON_SROOM_SCROLLBAR` (`0x13200019`) | button (`SET` child) | Staged 18x18 thumb (second child slot `+0x98`). The track pair `+0xa8` contains that rect, so the pump takes the track branch: capture word `+0xc4`, and the motion tick `FUN_0050e7c0` (VA `0x50e7c0`, file `0x10e7c0`) absolute-sets the thumb to the cursor's pixel, one pixel to one row | `VERIFIED: tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot (Tier 3) + room_chat_track_press_maps_pixels_to_rows (Tier 0)` — settled in wave 80-83 (`room-scrollrange`) |
+| 25 | `IDC_BUTTON_SROOM_SCROLLRANGE` (`0x1320001A`) | button (`SET` child) | Staged 18x89 track pair (`+0xa8`): the same capture word and motion tick, with the cursor clamped into `+0xac`..`+0xb4`, so a press at the bottom saturates at `range - page` and a press at the top returns to row zero | `VERIFIED: tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot (Tier 3) + room_chat_track_press_maps_pixels_to_rows (Tier 0)` — settled in wave 80-83 (`room-scrollrange`) |
 | 26 | `IDC_BUTTON_SROOM_EXBUTTON1` (`0x1301201B`) | row panel (`SET` parent) | Row 1: entry face enters Waiting, body highlights (`#56`); children clone per populated row (`#35`) | `VERIFIED: live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not (Tier 3; boot→row press→3002→3003→Waiting, refused row stages the pinned one-OK sheet with no 3002) + live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board / live_room_wire_2009_user_count_repaints_the_row_from_boot / live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot (Tier 3 wire repaints)` |
 | 27 | `IDC_BUTTON_SROOM_EXBUTTON2` (`0x1301201C`) | row panel (`SET` parent) | Row 2: same entry-face/body split and clone rule | `VERIFIED: live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not (Tier 3; boot→row press→3002→3003→Waiting, refused row stages the pinned one-OK sheet with no 3002) + live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board / live_room_wire_2009_user_count_repaints_the_row_from_boot / live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot (Tier 3 wire repaints)` |
 | 28 | `IDC_BUTTON_SROOM_EXBUTTON3` (`0x1301201D`) | row panel (`SET` parent) | Row 3: same entry-face/body split and clone rule | `VERIFIED: live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not (Tier 3; boot→row press→3002→3003→Waiting, refused row stages the pinned one-OK sheet with no 3002) + live_room_wire_2008_descriptor_rewrite_reaches_the_painted_board / live_room_wire_2009_user_count_repaints_the_row_from_boot / live_room_wire_2020_state_and_2025_skills_change_the_row_from_boot (Tier 3 wire repaints)` |
@@ -138,7 +138,7 @@ rects**: **37 interactive rows** and **39 static/container rows** below, plus
 | 57 | `IDC_BUTTON_SROOM_MYBAND` (`0x1320003A`) | button | Exe hides on room setup; the Lanking route in `ROOM_CONTROLS` is held out of dispatch. Lanking surface is inert in 7.55: no Lanking state is installed and its sort/pager codes have no literal handler (`FUN_0055B230` only folds the 2028 reply rows; findings-lanking P3, `ev_*` therein) | `OPEN: REA visibility/unhide condition plus Tier 3 click; destination half answered as exe-inert` |
 | 58 | `IDC_IMAGE_SROOM_NOTICE_TEXT` (`0x1350003B`) | static art | Notice line | `OPEN: statics pin plus Tier 3 live-art text pin` |
 | 59 | `IDC_IMAGE_SROOM_PCROOMMARK` (`0x1350003C`) | static art | PC-room mark | `OPEN: statics pin plus Tier 3 live-art pin` |
-| 60 | `IDC_BUTTON_SROOM_CONFERENCE` (`0x1320003D`) | button | Web/promo or hidden chrome | `OPEN: REA click dispatch plus Tier 3 click; seam staged_room_control_without_a_target_records_a_labelled_noop (Tier 0)` |
+| 60 | `IDC_BUTTON_SROOM_CONFERENCE` (`0x1320003D`) | button | Room switch maps the code to table entry 12 (file `0x90363`), which clears the word `0x67dfd4` and posts message type `0x14`; the pump's type-`0x14` case builds `CDConference`, whose writer resolves `0x85100001`/`0x85500002`/`0x85200003`. The press mounts the parked sheet and sends no wire | `VERIFIED: tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot (Tier 3)` — settled in wave 80-83 (`unknown-handlers-3`) |
 | 61 | `IDC_TEXT_SROOM_MYLEVEL` (`0x1340003E`) | static text | Level readout | `OPEN: statics pin plus Tier 3 live-art text pin` |
 | 62 | `IDC_TEXT_SROOM_EXP` (`0x1340003F`) | static text | Experience readout | `OPEN: statics pin plus Tier 3 live-art text pin` |
 | 63 | `IDC_TEXT_SROOM_WINLOSE` (`0x13400040`) | static text | Win/lose readout | `OPEN: statics pin plus Tier 3 live-art text pin` |
@@ -1204,15 +1204,15 @@ Source: block `DIALOG_QUESTION2` in the pinned ControlList; see the family note 
 
 ### shop confirm / DIALOG_SHOPPINGBAG_ADD
 
-Source: block `DIALOG_SHOPPINGBAG_ADD` in the pinned ControlList; see the family note above.
+Source: block `DIALOG_SHOPPINGBAG_ADD` in the pinned ControlList; see the family note above. The two add buttons and CANCEL were pinned in wave 80-83 (`shoppingbag-mount`); the add request is a local cart record, not an opcode.
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
 | -1 | `IDC_DIALOG_SHOPPINGBAG_ADD` (`0x82000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
 | 0 | `IDC_BACK_SHOPPINGBAG_ADD` (`0x82100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
-| 1 | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` (`0x82200002`) | button | Gem-price purchase choice; sheet parked with no exe mount or add opcode (#316 / #685). | OPEN: one qualified cart-add click + add/reply opcode capture (#316 story 11, #685) |
-| 2 | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` (`0x82200003`) | button | Cash-price purchase choice; same parked-sheet rule. | OPEN: one qualified cart-add click + add/reply opcode capture (#316 story 11, #685) |
-| 3 | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` (`0x82200004`) | button | Cancels the parked add sheet; no live exe frame. | OPEN: one qualified cart-add dismissal capture (#316 story 11) |
+| 1 | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` (`0x82200002`) | button | The class-3 row pick mounts the sheet (`CDShoppingBagAdd`, pump case 16 at VA `0x476d5c`); GEM forwards mode `2`: one local gem-currency cart record, sheet closed by the handler's type-`0x64` notice, no opcode | `VERIFIED: tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot (Tier 3)` — settled in wave 80-83 (`shoppingbag-mount`) |
+| 2 | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` (`0x82200003`) | button | Same handler, mode `3` → one local won-currency record (currency `'C'`), sheet closed, no opcode | `VERIFIED: tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot (Tier 3)` — settled in wave 80-83 (`shoppingbag-mount`) |
+| 3 | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` (`0x82200004`) | button | Mode `0` matches neither add branch: CANCEL adds nothing, and the handler's type-`0x64` notice only closes the sheet | `VERIFIED: tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot (Tier 3)` — settled in wave 80-83 (`shoppingbag-mount`) |
 | 4 | `IDC_TEXT_SHOPPINGBAG_ADD_ITEMNAME` (`0x82400005`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 5 | `IDC_TEXT_SHOPPINGBAG_ADD_GEMPRICE` (`0x82400006`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 6 | `IDC_TEXT_SHOPPINGBAG_ADD_CASHPRICE` (`0x82400007`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
@@ -1396,7 +1396,7 @@ Source: `Dialog_Whisper.bnd` block in the pinned ControlList (lines 1507–1516;
 
 ### DIALOG_CHANGETITLE
 
-Source: `Dialog_ChangeTitle.bnd` block in the pinned ControlList (lines 1520–1529; 6 entries / 5 rects). Exe wiring for this family is unpinned; every row carries a named next step.
+Source: `Dialog_ChangeTitle.bnd` block in the pinned ControlList (lines 1520–1529; 6 entries / 5 rects). Both buttons are ported, but the sheet has no emitter: no code posts pump type `10` (wave 80-83 `dialog-ok-cancel`), so the two click rows carry that mount as their next step.
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
@@ -1404,8 +1404,8 @@ Source: `Dialog_ChangeTitle.bnd` block in the pinned ControlList (lines 1520–1
 | 0 | `IDC_BACK_CHANGETITLE` (`0x2A100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 1 | `IDC_TEXT_CHANGETITLE` (`0x2A400002`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 2 | `IDC_EDIT_CHANGETITLE` (`0x2A300003`) | edit / key-path | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
-| 3 | `IDC_BUTTON_CHANGETITLE_OK` (`0x2A200004`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
-| 4 | `IDC_BUTTON_CHANGETITLE_CANCEL` (`0x2A200005`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 3 | `IDC_BUTTON_CHANGETITLE_OK` (`0x2A200004`) | button | `FUN_00459750` (file `0x59750`) → `FUN_00517fb0`: OK posts request 3000, closes the sheet and notifies the parent, and refuses an empty or over-cap draft with one notice. The sheet is unreachable because no code posts pump type `10` | `OPEN: mount the sheet; no code posts pump type 10`; seams `change_title_ok_posts_request_3000_then_closes_and_notifies_the_parent` and `change_title_refuses_an_empty_or_over_cap_draft_with_one_notice` (Tier 0) — recorded in wave 80-83 (`dialog-ok-cancel`) |
+| 4 | `IDC_BUTTON_CHANGETITLE_CANCEL` (`0x2A200005`) | button | `FUN_00459750` (file `0x59750`) → `FUN_00478c90`: CANCEL closes the sheet and notifies the parent with no request; the same missing mount keeps it unreachable | `OPEN: mount the sheet; no code posts pump type 10`; seam `change_title_cancel_closes_and_notifies_without_a_request` (Tier 0) — recorded in wave 80-83 (`dialog-ok-cancel`) |
 
 
 ### DIALOG_EMOTION
@@ -1476,7 +1476,7 @@ Source: `Dialog_SkillInfo.bnd` block in the pinned ControlList (lines 1577–159
 
 ### DIALOG_CHANGENICKNAME
 
-Source: `Dialog_ChangeNickName.bnd` block in the pinned ControlList (lines 1597–1607; 7 entries / 6 rects). Exe wiring for this family is unpinned; every row carries a named next step.
+Source: `Dialog_ChangeNickName.bnd` block in the pinned ControlList (lines 1597–1607; 7 entries / 6 rects). The sheet mounts on a 5033 answer `1`/`-99`, and its OK and CANCEL arms were pinned in wave 80-83 (`dialog-ok-cancel`); the edit and text rows carry their own next step.
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
@@ -1485,8 +1485,8 @@ Source: `Dialog_ChangeNickName.bnd` block in the pinned ControlList (lines 1597�
 | 1 | `IDC_EDIT_CHANGENICKNAME` (`0x2E300002`) | edit / key-path | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
 | 2 | `IDC_TEXT_CHANGENICKNAME` (`0x2E400003`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 3 | `IDC_BUTTON_SEARCHNICKNAME` (`0x2E200004`) | button | Validates forbidden bytes, ASCII/DBCS shape, length, current name and two word lists; posts event 0x13a8 then 100. | pinned (static): file 0x5bd50, `ev_b023b934233eb6aaf8d14f7a6210e845a6ac84b23a7bd37e593d44aceaaf431c`; Guard: `screens::messenger_controls::nickname::tests::valid_lowercase_nickname_posts_search_event_5032_then_close`; live mount OPEN: no qualified exe sheet capture (ADR-0012; next: pin mount frame); dead all-spaces arm re-screened |
-| 4 | `IDC_BUTTON_CHANGENICKNAME_OK` (`0x2E200005`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
-| 5 | `IDC_BUTTON_CHANGENICKNAME_CANCEL` (`0x2E200006`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 4 | `IDC_BUTTON_CHANGENICKNAME_OK` (`0x2E200005`) | button | `FUN_0045bd50` (file `0x5bd50`) → object virtual `+0x28` with `0x2e200004` (files `0x5c225..0x5c23d`): OK re-enters the SEARCH arm, queues 5032 `CheckName` and closes; a 5033 answer `1`/`-99` mounts the sheet | `VERIFIED: tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot (Tier 3) + change_nickname_ok_forwards_to_the_search_arm_and_posts_request_5032 / nickname_sheet_ok_queues_one_check_name_and_cancel_queues_none (Tier 0)` — settled in wave 80-83 (`dialog-ok-cancel`) |
+| 5 | `IDC_BUTTON_CHANGENICKNAME_CANCEL` (`0x2E200006`) | button | `FUN_0045bd50` (file `0x5bd50`) → `FUN_00478c90`: CANCEL closes and notifies the parent with `(0xf, [+0x10])`, and posts no frame | `VERIFIED: tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot (Tier 3) + change_nickname_cancel_closes_and_notifies_the_parent_without_a_request (Tier 0)` — settled in wave 80-83 (`dialog-ok-cancel`) |
 
 
 ### DIALOG_MUSICINFO
@@ -1534,14 +1534,14 @@ Source: `Dialog_Event.bnd` block in the pinned ControlList (lines 1701–1709; 4
 
 ### DIALOG_CONFERENCE
 
-Source: `Dialog_Conference.bnd` block in the pinned ControlList (lines 1713–1720; 4 entries / 3 rects). Exe wiring for this family is unpinned; every row carries a named next step.
+Source: `Dialog_Conference.bnd` block in the pinned ControlList (lines 1713–1720; 4 entries / 3 rects). The CLOSE arm is a class virtual, not a scene case: the fifth wave of `docs/parity/room-live-input-statics.md` (wave 80-83 `unknown-handlers-3`) pins it; the static rows carry their own next step.
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
 | -1 | `IDC_DIALOG_CONFERENCE` (`0x85000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
 | 0 | `IDC_BACK_CONFERENCE` (`0x85100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 1 | `IDC_IMAGE_CONFERENCE_WEB` (`0x85500002`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
-| 2 | `IDC_BUTTON_CONFERENCE_CLOSE` (`0x85200003`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 2 | `IDC_BUTTON_CONFERENCE_CLOSE` (`0x85200003`) | button | The sheet's `CDConference` command virtual slot `+0x28` (pointer at `0x64690c`, VA `0x45f4e0`), not a scene dispatch case: the press posts the sheet-close event `(100, 0)` and nothing else (no cue, no wire), and the show-time writer moves the control `+0x32` px in x, so the moved rect is the hit area | `VERIFIED: tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot (Tier 3)` — settled in wave 80-83 (`unknown-handlers-3`) |
 
 
 ### DIALOG_CHARGECASH

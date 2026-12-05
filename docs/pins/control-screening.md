@@ -98,9 +98,9 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x14208015 | IDC_BUTTON_SSHOP_SUBMENU4 | item-shop | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range |
 | 0x14208016 | IDC_BUTTON_SSHOP_SUBMENU5 | item-shop | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range |
 | 0x14208017 | IDC_BUTTON_SSHOP_SUBMENU6 | item-shop | UNKNOWN | RANGE | crates/o2jam-shell/src/screens/side.rs SHOP_SUBMENU_FIRST_CODE (0x14208012); exe file 0x498bc0 range |
-| 0x82200002 | IDC_BUTTON_SHOPPINGBAG_ADD_GEM | item-shop | UNKNOWN | ELSEWHERE | file 0x45da70 arm: shopping-bag GEM button opens the gem charge page |
-| 0x82200003 | IDC_BUTTON_SHOPPINGBAG_ADD_CASH | item-shop | UNKNOWN | ELSEWHERE | file 0x45da70 arm: shopping-bag CASH button opens the cash charge page |
-| 0x82200004 | IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL | item-shop | UNKNOWN | ELSEWHERE | file 0x45da70 arm: shopping-bag CANCEL closes the add sheet |
+| 0x82200002 | IDC_BUTTON_SHOPPINGBAG_ADD_GEM | item-shop | UNKNOWN | PORTED | file 0x5da70 arm (`FUN_0045da70`) over the mounted add sheet: GEM forwards mode `2`, which adds ONE local gem-currency cart record and sends no opcode — not the charge page these rows named before. Port: `crates/o2jam-shell/src/screens/sheet_controls/shopping_bag_add.rs` (`ShopAddSheetButton::Gem`, `SHOPPING_BAG_ADD_GEM_CODE`); graduated in wave 80-83 (`shoppingbag-mount`) |
+| 0x82200003 | IDC_BUTTON_SHOPPINGBAG_ADD_CASH | item-shop | UNKNOWN | PORTED | file 0x5da70 arm (`FUN_0045da70`): CASH forwards mode `3`, one local won-currency cart record (currency `'C'`) and no opcode — not the charge page. Port: `crates/o2jam-shell/src/screens/sheet_controls/shopping_bag_add.rs` (`ShopAddSheetButton::Cash`); graduated in wave 80-83 (`shoppingbag-mount`) |
+| 0x82200004 | IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL | item-shop | UNKNOWN | PORTED | file 0x5da70 arm (`FUN_0045da70`): CANCEL forwards mode `0`, which matches neither add branch and adds nothing; the handler's type-`0x64` notice only closes the sheet. Port: `crates/o2jam-shell/src/screens/sheet_controls/shopping_bag_add.rs` (`ShopAddSheetButton::Cancel`); graduated in wave 80-83 (`shoppingbag-mount`) |
 | 0x52000000 | IDC_STATE_LANKING | lanking | UNKNOWN | DEAD | display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea… |
 | 0x52041023 | IDC_BUTTON_LVIEW_EX_1 | lanking | UNKNOWN | DEAD | display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea… |
 | 0x52041024 | IDC_BUTTON_LVIEW_EX_2 | lanking | UNKNOWN | DEAD | display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea… |
@@ -353,10 +353,10 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x1301201E | IDC_BUTTON_SROOM_EXBUTTON5 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
 | 0x1301201F | IDC_BUTTON_SROOM_EXBUTTON4 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
 | 0x13012020 | IDC_BUTTON_SROOM_EXBUTTON6 | room | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/game/mod.rs room row hit on staged EXBUTTON rects; exe file 0x48fd20 range 0x1301201a..0x21 |
-| 0x13200017 | IDC_BUTTON_SROOM_SCROLLUP | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
-| 0x13200018 | IDC_BUTTON_SROOM_SCROLLDOWN | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
-| 0x13200019 | IDC_BUTTON_SROOM_SCROLLBAR | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
-| 0x1320001A | IDC_BUTTON_SROOM_SCROLLRANGE | room | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x13021016 notify at file 0x490690 |
+| 0x13200017 | IDC_BUTTON_SROOM_SCROLLUP | room | UNKNOWN | PORTED | scrollbar composite child, no per-id arm and no `.text` literal: the chat scrollbar control's press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) owns the rect and notifies the room parent `0x13021016` word `0x14` (the negative step); the parent notify arms `FUN_00490690`/`FUN_004906f0` (files `0x90690`/`0x906f0`, table `0x647bc4` slots 21/22) step the row store. The shell routes the code in `ROOM_CONTROLS` over `ChatScrollFaces::ROOM` (`crates/o2jam-shell/src/screens/game/mod.rs`, `crates/o2jam-shell/src/screens/lobby_controls.rs`); graduated in wave 64 (`room-live-guards-3b`) and wave 80-83 (`room-scrollrange`) |
+| 0x13200018 | IDC_BUTTON_SROOM_SCROLLDOWN | room | UNKNOWN | PORTED | scrollbar composite child, no per-id arm and no `.text` literal: the chat scrollbar control's press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) owns the rect and notifies the room parent `0x13021016` word `0x13` (the positive step); the parent notify arms `FUN_00490690`/`FUN_004906f0` (files `0x90690`/`0x906f0`, table `0x647bc4` slots 21/22) step the row store. The shell routes the code in `ROOM_CONTROLS` over `ChatScrollFaces::ROOM` (`crates/o2jam-shell/src/screens/game/mod.rs`, `crates/o2jam-shell/src/screens/lobby_controls.rs`); graduated in wave 64 (`room-live-guards-3b`) and wave 80-83 (`room-scrollrange`) |
+| 0x13200019 | IDC_BUTTON_SROOM_SCROLLBAR | room | UNKNOWN | PORTED | scrollbar composite child: the staged 18x18 thumb (`+0x98`), which the track pair `+0xa8` contains, so the pump takes the track branch — capture word `+0xc4` and the motion tick `FUN_0050e7c0` (VA `0x50e7c0`, file `0x10e7c0`) absolute-set the thumb, one pixel to one row; our port names the code (`ROOM_CHAT_THUMB_CODE` in `crates/o2jam-shell/src/screens/lobby_controls.rs`, `ChatScrollFaces::ROOM`) and dispatches it in `crates/o2jam-shell/src/screens/game/mod.rs` (`RoomControlAction::ChatScrollTrack`); graduated in wave 80-83 (`room-scrollrange`) |
+| 0x1320001A | IDC_BUTTON_SROOM_SCROLLRANGE | room | UNKNOWN | PORTED | scrollbar composite child: the staged 18x89 track pair (`+0xa8`), the same capture word and motion tick with the cursor clamped into `+0xac`..`+0xb4`; our port names the code (`ROOM_CHAT_TRACK_CODE` in `crates/o2jam-shell/src/screens/lobby_controls.rs`, `ChatScrollFaces::ROOM`) and dispatches it in `crates/o2jam-shell/src/screens/game/mod.rs` (`RoomControlAction::ChatScrollTrack`); graduated in wave 80-83 (`room-scrollrange`) |
 | 0x13200038 | IDC_BUTTON_SROOM_MYCAPSULE | room | UNKNOWN | DEAD | full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal |
 | 0x13300015 | IDC_EDIT_SROOM_CHAT | room | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/game/mod.rs typing_on_the_room_scene_fills_the_room_chat_draft; exe file 0x48ef00 |
 | 0x13800014 | IDC_LIST_SROOM_CHAT | room | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/paint/chat.rs chat history rows in the staged LIST rect; exe file 0x48e990 |
@@ -366,10 +366,10 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2E300002 | IDC_EDIT_CHANGENICKNAME | room | UNKNOWN | DEAD | edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0 |
 | 0x85200003 | IDC_BUTTON_CONFERENCE_CLOSE | room | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/sheet_controls/conference.rs action_for over the arm at file 0x45f4e0 (FUN_0045f4e0, CDConference command virtual slot +0x28, pointer at 0x64690c): a CLOSE press posts the sheet-close event (100, 0) and nothing else; the sheet's show-time writer file 0x45f5d0 moves that control +0x32 px in x |
 | 0x16000000 | IDC_STATE_WAIT | waiting | UNKNOWN | DEAD | container self: the state-open stager FUN_0048a060 (VA 0x48a060, file 0x8a060) constructs a control only when the record's code & 0xff0000 is non-zero (test VA 0x48a134, file 0x8a134); a state-letter code with a zero middle byte is skipped, and the pairing getter FUN_00548640 (VA 0x548640, file 0x148640) answers the all-zero rect for the zero low word, so no hit area exists and no .text instruction carries the literal (ev_9f7cb4e7…, ev_76548028…, ev_e4eb219f…, ev_92f92e86668837e866755a2a3e88c63f2bbfb727216fe8272e3e49d8f08301ab); docs/parity/pool-singles-statics.md |
-| 0x16200038 | IDC_BUTTON_SWAIT_SCROLLUP | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
-| 0x16200039 | IDC_BUTTON_SWAIT_SCROLLDOWN | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
-| 0x1620003A | IDC_BUTTON_SWAIT_SCROLLBAR | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
-| 0x1620003B | IDC_BUTTON_SWAIT_SCROLLRANGE | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
+| 0x16200038 | IDC_BUTTON_SWAIT_SCROLLUP | waiting | UNKNOWN | PORTED | scrollbar composite child, no per-id arm and no `.text` literal: the same class press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) owns the rect and notifies the waiting parent `0x1602102a` word `0x14` (the negative step, top arrow in child slot `+0x78`); the parent notify arms `FUN_004b9a10`/`FUN_004b9a60` (files `0xb9a10`/`0xb9a60`) add the pixel step as rows. Our port names the code in `crates/o2jam-shell/src/screens/lobby_controls.rs` (`WAITING_CHAT_SCROLL_UP_CODE`/`WAITING_CHAT_SCROLL_DOWN_CODE`, `WAITING_CHAT_THUMB_CODE`/`WAITING_CHAT_TRACK_CODE`) and dispatches it in `crates/o2jam-shell/src/screens/game/mod.rs`; graduated in wave 76 and wave 79 (`waiting-scrollbar-map`) |
+| 0x16200039 | IDC_BUTTON_SWAIT_SCROLLDOWN | waiting | UNKNOWN | PORTED | scrollbar composite child, no per-id arm and no `.text` literal: the same class press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) owns the rect and notifies the waiting parent `0x1602102a` word `0x13` (the positive step, bottom arrow in child slot `+0x88`); the parent notify arms `FUN_004b9a10`/`FUN_004b9a60` (files `0xb9a10`/`0xb9a60`) add the pixel step as rows. Our port names the code in `crates/o2jam-shell/src/screens/lobby_controls.rs` (`WAITING_CHAT_SCROLL_UP_CODE`/`WAITING_CHAT_SCROLL_DOWN_CODE`, `WAITING_CHAT_THUMB_CODE`/`WAITING_CHAT_TRACK_CODE`) and dispatches it in `crates/o2jam-shell/src/screens/game/mod.rs`; graduated in wave 76 and wave 79 (`waiting-scrollbar-map`) |
+| 0x1620003A | IDC_BUTTON_SWAIT_SCROLLBAR | waiting | UNKNOWN | PORTED | scrollbar composite child: the staged 18x18 thumb face (`+0x98`); the track pair contains it, so the pump takes the track branch — capture word `+0xc4`, and the motion tick `FUN_0050e7c0` (VA `0x50e7c0`, file `0x10e7c0`) absolute-sets the thumb to the cursor's pixel, one pixel to one row. Our port names the code (`WAITING_CHAT_THUMB_CODE` in `crates/o2jam-shell/src/screens/lobby_controls.rs`) and dispatches it in `crates/o2jam-shell/src/screens/game/mod.rs`; graduated in wave 79 (`waiting-scrollbar-map`, role swap: this code is the thumb, not the track) |
+| 0x1620003B | IDC_BUTTON_SWAIT_SCROLLRANGE | waiting | UNKNOWN | PORTED | scrollbar composite child: the staged 18x69 track pair (`+0xa8`), the same capture word and the same absolute set with the cursor clamped into `+0xac`/`+0xb4`; our port names the code (`WAITING_CHAT_TRACK_CODE` in `crates/o2jam-shell/src/screens/lobby_controls.rs`) and dispatches it in `crates/o2jam-shell/src/screens/game/mod.rs`; graduated in wave 79 (`waiting-scrollbar-map`, role swap: this code is the track, not the thumb) |
 | 0x16300014 | IDC_EDIT_SWAIT_CHAT | waiting | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/paint/chat.rs chat history rows in the staged LIST rect; exe file 0x4baf10 |
 | 0x1680002B | IDC_LIST_SWAIT_CHAT | waiting | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/paint/chat.rs waiting chat history rows; exe file 0x4ba6c0 |
 
@@ -379,11 +379,11 @@ Counts per verdict:
 
 | verdict | ids |
 |---|---:|
-| DEAD | 122 |
+| DEAD | 114 |
 | RANGE | 143 |
-| ELSEWHERE | 18 |
+| ELSEWHERE | 15 |
 | UNPORTED | 0 |
-| PORTED | 75 |
+| PORTED | 86 |
 | **total** | **358** |
 
 Per scene:
@@ -393,7 +393,7 @@ Per scene:
 | avi | 1 | 0 | 0 | 0 | 0 | 1 |
 | channel | 23 | 0 | 3 | 0 | 1 | 27 |
 | event | 0 | 0 | 1 | 0 | 0 | 1 |
-| item-shop | 15 | 38 | 3 | 0 | 2 | 58 |
+| item-shop | 15 | 38 | 0 | 0 | 5 | 58 |
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
 | messenger | 15 | 0 | 8 | 0 | 18 | 41 |
 | music-select | 2 | 60 | 1 | 0 | 37 | 100 |
@@ -404,8 +404,8 @@ Per scene:
 | payment | 3 | 0 | 2 | 0 | 0 | 5 |
 | planet | 1 | 0 | 0 | 0 | 0 | 1 |
 | result | 1 | 0 | 0 | 0 | 0 | 1 |
-| room | 10 | 0 | 0 | 0 | 7 | 17 |
-| waiting | 5 | 0 | 0 | 0 | 2 | 7 |
+| room | 6 | 0 | 0 | 0 | 11 | 17 |
+| waiting | 1 | 0 | 0 | 0 | 6 | 7 |
 
 ## Residual queue
 
