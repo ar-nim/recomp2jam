@@ -8,8 +8,8 @@ Landed today (25, see PROGRESS.md): latest wave = unknown-handlers-3,
 shoppingbag-mount, dialog-ok-cancel, room-scrollrange (each verified:
 t.sh guards, one mutation re-run red, totals re-summed post-rebase).
 #301 CLOSED. #750 note posted (merge 8ebae6d7).
-Infra: mutation runs MUST verify ran>=1; never chain push after land-lane;
-issue comments: no DAT_ tokens, no 8-hex ev prefixes (merge cites OK).
+Infra: mutations MUST verify ran>=1; never chain push after land-lane;
+issue comments: no DAT_ tokens, no 8-hex ev prefixes.
 Method: read jump tables, not just literals; class-virtual arms are
 invisible to scene-dispatcher searches. land-lane flaked twice (binary
 dies early, partial suite) — full re-run green; gate then push manually.
