@@ -11550,8 +11550,13 @@ mod side_tests {
     #[test]
     fn myroom_bag_pager_frames_spell_the_exe_01_of_03() {
         // Live caller chain: `paint_side` -> `paint_scene_figures_selected`
-        // -> this digit frame selector. The v3 exe frame reads 01/03;
-        // stacking the ten stored digit frames reads 9/9/9/9.
+        // -> this digit frame selector. The exe stamps the four digits from
+        // the page word `+0x354` and the page count `+0x358` in `FUN_004a9050`
+        // (VA `0x4a9050`, file `0xa9050`,
+        // ev_f4a4d8d79069cda853fe8a315618d544a6aa499a7486c225987bf5d62710d06c):
+        // current page frames `0x1550002F`/`0x15500030`, count frames
+        // `0x15500031`/`0x15500032`, each digit as frame value+1. The v3
+        // frame reads 01/03; stacking the ten digit frames reads 9/9/9/9.
         use super::super::side::myroom::{MYROOM_BAG_PAGE_DIGITS, MYROOM_BAG_PAGE_FIRST_CODE};
         assert_eq!(
             myroom_bag_page_digit(MYROOM_BAG_PAGE_FIRST_CODE, 0, 3),

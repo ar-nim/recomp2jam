@@ -109,9 +109,11 @@ pub fn myroom_notice_board_frame(
 /// MY BAG and frame 2 for PRESENT BOX on the four `0x15500054..57`
 /// digits. `None` for every other placement and when that body has no
 /// such layer, so the normal staged stack still paints. The bag pager's
-/// own digit run `0x1520002F..32` is untouched by that function and
-/// keeps its normal art. OPEN: no live frame pair pins the digit frame
-/// yet; only this static tab selection is claimed.
+/// own digit run `0x1550002F..32` is untouched by that function; the exe
+/// stamps it from the page word and page count in `FUN_004a9050` (VA
+/// `0x4a9050`, file `0xa9050`, ev_f4a4d8d79069cda853fe8a315618d544a6aa499a7486c225987bf5d62710d06c),
+/// whose frames our `myroom_bag_page_digit` selects. OPEN: no live frame
+/// pair pins this tab selection yet; only its static reading is claimed.
 #[must_use]
 pub fn myroom_page_number_frame(
     placed: &ScenePlacement,

@@ -362,17 +362,17 @@ code.
 | `0x17200005` | `IDC_BUTTON_SRESULT_BACK` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_click_result_back_sends_4021_and_installs_waiting_from_boot`, T2 `settled_solo_result_back_sends_4021_and_lands_in_waiting_after_4022` | VERIFIED · HANDLED |
 | `0x17202006` | `IDC_BUTTON_SRESULT_RETRY` | FUN_004c2cf0 (0x0c2cf0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_retry_click_returns_to_waiting` | OPEN · HANDLED |
 
-## MyRoom — 46 interactive ids (LIVE 16 · SEAM 26 · NONE 4)
+## MyRoom — 46 interactive ids (LIVE 16 · SEAM 27 · NONE 3)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x15000000` | `IDC_STATE_MYROOM` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · stager gate VA 0x48a134 (file 0x8a134) plus rect getter VA 0x548640; no `0x15000000` literal in .text (ev_5e8eeefe…) |
+| `0x15000000` | `IDC_STATE_MYROOM` | none · UNKNOWN | **SEAM** | T0 `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | VERIFIED · DEAD · stager gate VA 0x48a134 (file 0x8a134) skips the zero middle byte; rect getter VA 0x548640 stores the all-zero rect for the zero low word; complete `.text` search returns zero matches (ev_364ab5a8…, ev_76548028…, ev_eb6aa234…) |
 | `0x1501C04A` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX1` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · HANDLED |
 | `0x1501C04B` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX2` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
 | `0x1501C04C` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX3` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
 | `0x1501C04D` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX4` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
 | `0x1501C04E` | `IDC_BUTTON_SMYROOM_GIFTBOX_EX5` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T2 `gift_list_5018_zero_flag_rows_stage_the_present_box`, T3 `my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot` | VERIFIED · RANGE |
-| `0x1502102C` | `IDC_SCROLL_SMYROOM_MYBAG` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1502102C` | `IDC_SCROLL_SMYROOM_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token (ControlList lines 498, 503–506); ordinal 43 is the live bag cell `0x1560002C`; no arm in the dispatch case set and no image literal (ev_d79a6f52…) |
 | `0x15200002` | `IDC_BUTTON_SMYROOM_BACK` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot` | VERIFIED · HANDLED |
 | `0x15200003` | `IDC_BUTTON_SMYROOM_GOSHOP` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_00478c50 (0x00478c50) | **LIVE** | T3 `tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot` | VERIFIED · HANDLED |
 | `0x15200004` | `IDC_BUTTON_SMYROOM_ITEMSELL` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_0045b040 (0x0045b040) | **LIVE** | T3 `tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot` | VERIFIED · HANDLED |
@@ -387,8 +387,8 @@ code.
 | `0x1520000D` | `IDC_BUTTON_SMYROOM_EARRING` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x1520000E` | `IDC_BUTTON_SMYROOM_CLOTHINGART` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x1520000F` | `IDC_BUTTON_SMYROOM_SHOES` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
-| `0x1520002F` | `IDC_BUTTON_SMYROOM_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x15200030` | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1520002F` | `IDC_BUTTON_SMYROOM_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token; ordinal 46 is the live page-number digit `0x1550002F` that `FUN_004a9050` stamps from the page word (ev_f4a4d8d7…); no arm and no image literal (ev_d715bc74…) |
+| `0x15200030` | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token; ordinal 47 is the live page-number digit `0x15500030` that `FUN_004a9050` stamps from the page word (ev_f4a4d8d7…); no arm and no image literal (ev_54eee1f4…) |
 | `0x15200048` | `IDC_BUTTON_SMYROOM_GIFT_LEFT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
 | `0x15200049` | `IDC_BUTTON_SMYROOM_GIFT_RIGHT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
 | `0x15200058` | `IDC_BUTTON_SMYROOM_WEBABATAR` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a7010 (0x004a7010) | **SEAM** | T0 `myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim` | VERIFIED · HANDLED |
@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 58 · SEAM 11 · NONE 18)
+## Item Shop — 87 interactive ids (LIVE 57 · SEAM 11 · NONE 19)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -743,6 +743,22 @@ code.
   owns each staged arrow code) are in
   `docs/parity/waiting-interaction-statics.md` § eighth wave, with the rows
   mirrored in `docs/parity/coverage/waiting.md`.
+- MyRoom, `myroom-none-sweep` lane: the last four MyRoom `NONE` rows settled,
+  and none of the four is clickable. `0x15000000` (`IDC_STATE_MYROOM`) moved
+  from `NONE` to `SEAM` under the container-self guard the pool-singles lane
+  built; the guard now lists the MyRoom self row beside its BACK sibling, and
+  the run mutation (`avatar::entry_takes_rect` admitting only `0x15000000`)
+  fails it at the `0x15000000` assertion while the PLANET and RESULT rows stay
+  green. `0x1502102C`, `0x1520002F` and `0x15200030` stay `NONE` with a
+  `REFUTED · DEAD` basis: they are `//`-commented tokens in the shipped
+  `ControlList_Interface.txt`, their ordinals 43/46/47 are held by the live
+  `0x1560002C` bag cell and the `0x1550002F`/`0x15500030` page-number digits
+  (stamped from the page word by `FUN_004a9050`), and neither the dispatch
+  case set nor a complete image search carries the three codes. Fresh reads,
+  the kept contradiction and the one open leg (the exe control-list reader's
+  treatment of `//` lines) are in
+  `docs/parity/myroom-live-input-statics.md` § Wave 4, mirrored in
+  `docs/parity/coverage/myroom.md`.
 
 - Pool singles follow-up, `dead-basis-audit` lane: **no class change** (the
   scene tables below sum to the same 438 · 177 · 198 · 63). The lane
@@ -809,10 +825,10 @@ code.
 | Waiting | 49 | 30 | 17 | 2 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
-| MyRoom | 46 | 16 | 26 | 4 |
+| MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 58 | 11 | 18 |
-| **total** | **438** | **189** | **199** | **50** |
+| **total** | **438** | **189** | **200** | **49** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. One header disagrees with its own rows: the Item Shop section
