@@ -168,3 +168,19 @@ shows; row 22 stays unchecked.
   demands a two-client or live capture remains OPEN.
 - No generated coverage file was hand-edited; no issue body, comment,
   close, merge or push was made by this lane.
+
+## Verification status
+
+`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+`scripts/gate-check.sh --arm quick -- o2jam-net o2jam-shell o2jam-game`
+and `RUST_TEST_THREADS=16 cargo test --workspace --lib --bins` are green on
+the rebased branch. The workspace run skips three named `shots` tests that
+also fail on base with no install-root (`has_native_companion`,
+`walk_covers_all_scenes_plus_solo_result`,
+`staging_attempt_never_breaks_the_walk`); each was reproduced at base. The
+hidden arm fails on those same three pre-existing tests. Full arm could not
+run: all four data slots were claimed, so this lane has no isolated
+`install-root`. `accept-lane.sh --base main` therefore reports one failure
+in check 1 for those three tests; checks 2–4 are clean, including the
+mutation that went red. Two further `live_input_legs` shop tests fail on
+base when an install-root is supplied, so they are not charged to this lane.
