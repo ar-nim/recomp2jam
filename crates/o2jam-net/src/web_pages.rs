@@ -191,18 +191,18 @@ mod tests {
         // `0x180d70` search the whole address with `FUN_005f7310`.
         // Evidence: `ev_8f0c84b9ea7c41134c4a93b2d4d2da879ae810954d8003c2f2f505796bfbdeb8`.
         assert!(
-            is_game_user_list_page(
-                "http://game1.o2jam.com/gamefind_new/gameUser_list.asp?page=2"
-            ),
-            "a full address carrying the page name must be recognised"
-        );
-        assert!(
             !is_game_user_list_page("http://game1.o2jam.com/gamefind_new/GAMEUSER_LIST.ASP"),
             "the exe helper is case-sensitive, so the upper-case page name must not match"
         );
         assert!(
             !is_game_user_list_page("http://game1.o2jam.com/gamemusic/gamemusic.asp"),
             "another page must not be mistaken for the user list"
+        );
+        assert!(
+            is_game_user_list_page(
+                "http://game1.o2jam.com/gamefind_new/gameUser_list.asp?page=2"
+            ),
+            "a full address carrying the page name must be recognised"
         );
         assert_eq!(GAME_USER_LIST_PAGE_SUFFIX, "gameUser_list.asp");
         assert_eq!(USER_LIST_REFRESH_SCRIPT, "ReloadConnUserList");
