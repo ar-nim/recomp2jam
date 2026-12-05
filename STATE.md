@@ -3,12 +3,13 @@
 ## RESUMED (2026-12-06 ~10:15 UTC)
 Owner: continue toward exe parity. Owner mentioned playtest bugs but the
 list did not arrive — triage it first when it comes. Main green, gate
-quick PASS (9 states). 4 lanes on deepseek-v4.1-flash (owner weekend
-ruling): itemshop-4b, channel-3b, musicshop-4b, room-2b — all active on
-REA reads; shared REA session verified bound to OTwo.exe (83a04541).
+quick PASS (9 states). Lanes on deepseek-v4.1-flash (owner weekend
+ruling). Landed: musicshop-4b, channel-3b. Running: itemshop-4b,
+room-2b, myroom-2b, playing-spec-4.
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 148 LIVE / 196 SEAM / 94 NONE.
+Interaction pool (#916): 438 ids = 160 LIVE / 196 SEAM / 82 NONE.
+Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 capture-gated + row 79 tickable), #301
 (1), #750 (4), #297/#298 (evidence steps). 51 issues open.
 
