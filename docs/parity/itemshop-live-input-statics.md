@@ -273,3 +273,131 @@ The script restored the source and rebuilt the binary after each run.
 | `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: the `ShopAction::BackToLobby` arm `if self.leave_side() { self.outbox.pending_exit_shop = Some(o2jam_net::shop::ExitShop); }` → `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:368:9: assertion left == right failed: Item Shop BACK sends an empty 5007`; `left: None / right: Some([])`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `self.run_checkout(super::side::CheckoutMode::Gift, owned_len);` → `let _ = owned_len;` | `panicked ... live_itemshop_input_legs.rs:418:9: assertion left == right failed: the staged GIFTITEM rect takes the gift ladder`; `left: None / right: Some(Gift)`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.planet_index = shop_next_planet_index(self.planet_index(), action);` → `self.planet_index = self.planet_index;` | `panicked ... live_itemshop_input_legs.rs:461:9: assertion left == right failed: the staged UP rect wraps the first theme to the last`; `left: 1 / right: 12`; `MUTATION RED`, exit 101 |
+
+## Third wave: GIRL/BOY, CONFERENCE, BAGSORT
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA/Ghidra 12.2, `VA = file offset + 0x400000`. No decompiled text is
+copied below; each statement is a description of a freshly read arm.
+Screenshots remain a regression net, never the oracle.
+
+### Fresh reads
+
+- A fresh full decompile of the Item Shop dispatch `FUN_00499760`
+  (VA `0x499760`, file `0x99760`), entered through the section that
+  contains the GIRL/BOY compares, the CONFERENCE and BAGSORT switch
+  cases: `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`.
+  The same read covers the earlier waves' arms; no separate function
+  owns these three cases.
+- Jump-table boundaries and case targets for the same dispatch:
+  `ev_7f1ecd8563e211bcf8e47a8d91cf0088f2610d042ea461c213d37d1768bedc40`.
+  The indirect dispatch is VA `0x49985f` / file `0x9985f`, with tables
+  at VA `0x49bfd0` / file `0x9bfd0` and VA `0x49c018` / file `0x9c018`.
+  A separate boundary read of the parsed API is
+  `ev_aa237e3175eb8c7eb2d1dc00e5cfd7985b9ee9b89a1ceb7a4dd82d130431485b`.
+- Immediate-byte searches inside the dispatch body:
+  `ev_c81631cfac28cfae8077d467e8afe1d198038203a2b815c416ada0e4395b9a7d`
+  finds `0x14202006` at VA `0x49981a` and `0x499826` (files `0x9981a`,
+  `0x99826`);
+  `ev_ca470043d1e53211f0cb449d7749b54ad60d28db71f23388e0b5abba28c1d8ef`
+  finds `0x14202007` at VA `0x4998a4` / file `0x998a4`. The CONFERENCE
+  and BAGSORT cases have no standalone immediate in the searched range;
+  their case labels come from the decompiled switch above (negative
+  byte searches: `ev_d551ff89765a7e618b9689f92c5d8ec36f5e741ae8eac92de92d79232b1b4912`,
+  `ev_a2c3252728f6e0f758e001d9e1fd0b6a8e3d73b72fcada84450cffb8bf52c337`).
+- Batch decompile of five helpers reached by the gender arms:
+  `ev_3e515c42ff637c0f86644bc0e39364d32b5767a0d3b6e5aa4836eede47463c9e`
+  (`FUN_0052f740` VA `0x52f740`/file `0x12f740`;
+  `FUN_0049ff10` VA `0x49ff10`/file `0x9ff10`;
+  `FUN_0049ead0` VA `0x49ead0`/file `0x9ead0`;
+  `FUN_0049e2d0` VA `0x49e2d0`/file `0x9e2d0`;
+  `FUN_0049f0c0` VA `0x49f0c0`/file `0x9f0c0`).
+
+### 7. GIRL (`0x14202006`) and BOY (`0x14202007`)
+
+The two ids are checked by bounded compares before the primary jump
+table, not by a table case. GIRL writes `1` into the object's byte at
+`+0x18`; BOY writes `0`. Each then cues sound state `0x1b` with a zero
+second argument, calls `FUN_0052f740` with `0` on GIRL and `1` on BOY,
+and calls `FUN_0049ff10` with the *other* id as its argument.
+
+`FUN_0052f740` writes its one argument into dword `+0x16a0`. That word
+is part of the three-way refresh context: together with `+0x5a` and
+`+0x51` it selects which goods-refresh helper the arm calls. The
+decompiled sequence is exactly three branches: with `+0x5a == 0` and
+`+0x51 == 0` it rebuilds the plain browse list through `FUN_0049ead0`;
+with `+0x5a == 0` and `+0x51 != 0` it sets `+0x16a0 = 1` and rebuilds
+through `FUN_0049e2d0`; otherwise it sets `+0x16a0 = 1` and rebuilds
+through `FUN_0049f0c0`. Every helper receives `1` at planet index
+`0xc` and `0` at any other index. All three rebuilders read the
+four-byte caption-table word at `DAT_00648530 + submenu byte (+0x59)*4
++ category byte (+0x58)*0x18`, and keep only records whose item-gender
+nibble (word `+6`, shifted right seven and masked with `0xf`) matches
+the object byte `+0x60` or equals the unisex value `2`. Two of them
+zero a count word (`+0x74` or `+0xcc`) and call a row writer
+(`FUN_0049ee90` or `FUN_0049f620`). No opcode is sent by any of these
+calls.
+
+`FUN_0049ff10` walks both gender ids with `FUN_0048bcf0`. For the id
+equal to its argument it shows that face (`FUN_00409bf0(1)`) and asks
+the camera through `FUN_0050dd90` before setting theme `1`; for the
+other id it hides the face (`FUN_00409bf0(0)`, `FUN_004f72b0(0)`) and
+asks the camera before setting theme `0`. So a press hides the other
+gender button and selects the matching theme, without sending a
+frame.
+
+Port and guard: `ShopAction::SelectGender(ShopGender::Girl|Boy)` writes
+our gender byte, hides the other staged button through
+`ShopGender::hidden_button`, and chooses a `ShopRefresh` from
+`ShopRefreshContext` that mirrors the three exe branches. Two tier-3
+guards press the staged rects from a live boot and assert the byte,
+the hidden code and the refresh, plus a wire-quiet frame. The sound
+slot, camera calls and caption details stay seam/OPEN; the guard does
+not claim them.
+
+### 8. CONFERENCE (`0x142000b6`)
+
+The switch case passes four words to the notice helper
+`FUN_00478c90`: type `0x14`, zero host, zero text and zero final word.
+The helper is the same local-message gate the other chrome notices
+use; this arm writes no object state and sends no opcode. Our port maps
+the code to `ShopAction::Conference` and then
+`ShopChromeNotice::Conference`, whose `notice_type()` is `0x14`. The
+tier-3 guard presses the staged rect and asserts that notice while the
+shop board stays mounted and no wire frame appears.
+
+### 9. BAGSORT (`0x142000b7`)
+
+The switch case calls the object's virtual slot at `+0x5c` with
+`0x13ae` (decimal `5038`) and a zero body. It reads no cart words and
+posts no notice. This is the same static send already pinned in
+`docs/parity/coverage/item-shop.md` (`ev_4053c76f…`); the fresh read
+confirms it lives in the dispatch arm, not in a helper. Our port maps
+the code to `ShopAction::SortBag`, stages `PendingOutbox::pending_refresh_bag`,
+and `OnlineSession::flush_refresh_bag` sends the empty `5038`. The
+tier-3 guard clicks the staged rect from a live boot and waits for
+that opcode with an empty body. The `5039` reply stays outside this
+lane: Memoryer has no pinned answer body for the shop-side press.
+
+### Port and guard map (third wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x14202006` | `ShopAction::SelectGender(Girl)` → `ShopState::apply_action` → `ShopRefreshContext::resolve` | `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot` |
+| `0x14202007` | `ShopAction::SelectGender(Boy)` → `ShopState::apply_action` → `ShopRefreshContext::resolve` | `tier3_live_itemshop_boy_tab_writes_the_byte_from_boot` |
+| `0x142000b6` | `ShopAction::Conference` → `ShopState::apply_action` → `ShopChromeNotice::Conference` | `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` |
+| `0x142000b7` | `ShopAction::SortBag` → `PendingOutbox::pending_refresh_bag` → `OnlineSession::flush_refresh_bag` | `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` |
+
+All four guards live in `crates/recomp2jam/src/live_itemshop_input_legs.rs`,
+boot through the recording gateway, press staged `.bnd` rects and skip
+cleanly without installed data. No new production symbol was needed:
+the arms above were already ported by earlier static lanes. This wave
+adds the live caller proof and red proofs, then flips the four
+inventory rows.
+
+### Red proofs (third wave, run with installed data)
+
+Filled in below after each guard is green (`scripts/t.sh`) and then
+red-proved with `scripts/mutate.sh` from a clean tree. Every `--from`
+must occur exactly once; every `--to` must compile; the observed
+failure must be an assertion, never `error[` or a refusal.
