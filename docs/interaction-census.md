@@ -511,7 +511,7 @@ with panel-face and STATUS flip pins in `docs/myroom.md`. Ordinal is
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
-| -1 | `IDC_STATE_MYROOM` (`0x15000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
+| -1 | `IDC_STATE_MYROOM` (`0x15000000`) | container | Block self; zero middle byte so the state-open stager `FUN_0048a060` never builds it (`AND EDX,0xff0000`, VA `0x48a134`), and its zero low word takes the all-zero rect from `FUN_00548640` | VERIFIED · DEAD: tier-0 guard `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` (`ev_76548028…`, `ev_eb6aa234…`); no input row |
 | 0 | `IDC_BACK_SMYROOM_1` (`0x15100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 1 | `IDC_BUTTON_SMYROOM_BACK` (`0x15200002`) | button | Returns to the lobby side; #178 T8 disputes side-destination pins generally. | OPEN: live Back + destination leg; seam item_shop_go_myroom_leaves_without_an_exit_send (Tier 0) |
 | 2 | `IDC_BUTTON_SMYROOM_GOSHOP` (`0x15200003`) | button | Goes to Item Shop side; exe arm does exactly one `ChangeState(3)` with no send and no category/context (`FUN_0x4a3ee0` arm at `0xa4082`, `ev_a91d2baf…`/`ev_f44df913…`) — parity (findings-c1c2 P3); replaces the P0 note in `docs/myroom.md`. | PARITY: statics pin 2026-11-25 + seam `myroom_back_sends_one_empty_5007_and_goshop_sends_nothing` (Tier 0); OPEN: Tier 3 click/destination leg `live_myroom_goshop_click_mounts_shop_with_no_frame` (named next step) |
@@ -624,16 +624,16 @@ with panel-face and STATUS flip pins in `docs/myroom.md`. Ordinal is
 | 109 | `IDC_IMAGE_SMYROOM_MESSENGER_ALRAM` (`0x1550006E`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 110 | `IDC_IMAGE_SMYROOM_MESSENGER_ALRAM1` (`0x1550006F`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 
-Commented-out MY BAG scroll-bar family (raw IDC tokens at lines 498, 503–506; counted by the raw block walk, but authored with a `//` prefix). Each ordinal collides with a live entry above; do not resolve the collision silently. The exe does not have a pinned consumer for the commented codes.
+Commented-out MY BAG scroll-bar family (raw IDC tokens at lines 498, 503–506; counted by the raw block walk, but authored with a `//` prefix). Each ordinal collides with a live entry above; do not resolve the collision silently. Static sweep (`docs/parity/myroom-live-input-statics.md` § Wave 4): the two arrow codes are consumed as the live bag pager buttons, and the scroll, bar and range codes have no consumer — no arm in the dispatch case set and no image literal.
 
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
-| 43 | `IDC_SCROLL_SMYROOM_MYBAG` (`0x1502102C`) | scrollbar | Authored comment `O2_SBS_HORZ 5 15`; ordinal 43 is already held by `MYBAGITEM10`. Exe consumption unpinned. | OPEN: REA statics pin of the commented scrollbar code plus Tier 3 drag/click leg; #180 |
-| 44 | `IDC_BUTTON_SMYROOM_SMYBAGLEFT` (`0x1520002D`) | scrollbar (SET child) | Authored comment `Myroom_MybagScroll_Left.ojs`; ordinal 44 is already held by `BAGLEFT`. | OPEN: REA statics pin of the commented arrow code plus Tier 3 click; #180 |
-| 45 | `IDC_BUTTON_SMYROOM_SMYBAGRIGHT` (`0x1520002E`) | scrollbar (SET child) | Authored comment `Myroom_MybagScroll_Right.ojs`; ordinal 45 is already held by `BAGRIGHT`. | OPEN: REA statics pin of the commented arrow code plus Tier 3 click; #180 |
-| 46 | `IDC_BUTTON_SMYROOM_SMYBAGBAR` (`0x1520002F`) | scrollbar (SET child) | Authored comment `Myroom_MybagScroll_Bar.ojs`; ordinal 46 is already held by `LPAGECNT_10`. | OPEN: REA statics pin of the commented thumb code plus Tier 3 drag; #180 |
-| 47 | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` (`0x15200030`) | scrollbar (SET child) | Authored comment with no sprite; ordinal 47 is already held by `LPAGECNT_1`. | OPEN: REA statics pin of the commented track code plus Tier 3 click; #180 |
+| 43 | `IDC_SCROLL_SMYROOM_MYBAG` (`0x1502102C`) | scrollbar | Authored comment `O2_SBS_HORZ 5 15`; ordinal 43 is held by the live bag cell `0x1560002C` (`MYBAGITEM10`). No arm in the `FUN_004a3ee0` case set and no image literal (`ev_d79a6f52…`), and the page word `+0x354` has no scroll writer (`ev_504e55b5…`) | REFUTED (static sweep): never staged, no consumer; only the control-list reader's `//` handling stays OPEN (#180) |
+| 44 | `IDC_BUTTON_SMYROOM_SMYBAGLEFT` (`0x1520002D`) | scrollbar (SET child) | Authored comment `Myroom_MybagScroll_Left.ojs`; ordinal 44 is held by the live pager button `IDC_BUTTON_SMYROOM_BAGLEFT`, and the exe arm for the code is the `0x1520002d` pager case (previous page, held at page 0) | CODE LIVE as the bag pager button (`ev_e8c91223…`, `ev_a91d2baf…`); the commented arrow adds no consumer |
+| 45 | `IDC_BUTTON_SMYROOM_SMYBAGRIGHT` (`0x1520002E`) | scrollbar (SET child) | Authored comment `Myroom_MybagScroll_Right.ojs`; ordinal 45 is held by the live pager button `IDC_BUTTON_SMYROOM_BAGRIGHT`, and the exe arm for the code is the `0x1520002e` pager case (next page, clamped at the last) | CODE LIVE as the bag pager button (`ev_e8c91223…`, `ev_a91d2baf…`); the commented arrow adds no consumer |
+| 46 | `IDC_BUTTON_SMYROOM_SMYBAGBAR` (`0x1520002F`) | scrollbar (SET child) | Authored comment `Myroom_MybagScroll_Bar.ojs`; ordinal 46 is held by the live page-number digit `0x1550002F` (`LPAGECNT_10`), which `FUN_004a9050` stamps from the page word. No arm in the case set and no image literal (`ev_d715bc74…`) | REFUTED (static sweep): never staged, no consumer; the thumb drag has nothing to move (`ev_f4a4d8d7…`) |
+| 47 | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` (`0x15200030`) | scrollbar (SET child) | Authored comment with no sprite; ordinal 47 is held by the live page-number digit `0x15500030` (`LPAGECNT_1`), which `FUN_004a9050` stamps from the page word. No arm and no image literal (`ev_54eee1f4…`) | REFUTED (static sweep): never staged, no consumer |
 
 Input edges with no matching ControlList entry:
 

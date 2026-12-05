@@ -2868,25 +2868,34 @@ fn set_item_card_children_stage_once_under_each_card_origin() {
 }
 
 /// The census lists eight state containers as interactive rows; this guard
-/// pins three of them: `IDC_STATE_PLANET` (`0x19000000`),
-/// `IDC_STATE_RESULT` (`0x17000000`) and `IDC_STATE_WAIT` (`0x16000000`).
-/// None takes a hit area in 7.55. Each is the block-self row of its
-/// `ControlList` block, and the exe's rect getter (`FUN_00548640`, VA
-/// `0x548640`, file `0x548640`) computes the record ordinal as the unsigned
-/// `(code & 0xfff) - 1`: a zero low word wraps to `0xffffffff`, fails the
-/// rect-count bound and stores the all-zero rect
-/// (ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d).
+/// pins four of them: `IDC_STATE_PLANET` (`0x19000000`),
+/// `IDC_STATE_RESULT` (`0x17000000`), `IDC_STATE_WAIT` (`0x16000000`) and
+/// `IDC_STATE_MYROOM` (`0x15000000`). None takes a hit area in 7.55. Each is
+/// the block-self row of its `ControlList` block. The state-open stager
+/// `FUN_0048a060` (VA `0x48a060`, file `0x8a060`) builds a control only for a
+/// record whose middle byte is non-zero (`AND EDX,0xff0000` at VA `0x48a134`,
+/// file `0x8a134`,
+/// ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512),
+/// and the exe's rect getter `FUN_00548640` (VA `0x548640`, file `0x548640`)
+/// computes the record ordinal as the unsigned `(code & 0xfff) - 1`: a zero
+/// low word wraps to `0xffffffff`, fails the rect-count bound and stores the
+/// all-zero rect
+/// (ev_a06221c3a7c4a669cde688aa36ea69c42d0d55914fc6ccc813fe8ab9a3c0a04d,
+/// ev_eb6aa2341f0d2217879c3b66b56d76ff6621348a98e193ec9d3c5ff70e5b18c0).
 /// A four-byte search for the Waiting code over `.text` matches once, at
 /// VA `0x5d9e85` (file `0x1d9e85`), where the listing reads
 /// `MOV dword ptr [ESI + 0x88],0x16`: the match is the small immediate
 /// `0x16`, not the code (ev_36c21057bdd57e4c0601203004f3d3538c9a135568c67293e57ffc5efe67e593,
 /// ev_d40f93532c850e837a48f06dbe9848f0c6be783a57e8a5a251eeaf8a50553db9).
+/// The MyRoom literal has no such match at all: the complete 2,351,104-byte
+/// `.text` search returns zero
+/// (ev_364ab5a8388cb49979e4538053aab2e7bcaead927b03cef1b734f55636e9b7d6).
 /// `avatar::entry_takes_rect` drops such a row before any placement or
 /// click test, while the emblem and back buttons of the same block keep
 /// their rects.
 /// Live caller chain: `main.rs::run_play` -> `assemble_online_session` ->
 /// `OnlineSession::stage_live_art` -> `live_art::stage_live_scenes` ->
-/// `stage_state(State::Planet | State::Result | State::Waiting)` ->
+/// `stage_state(State::Planet | State::Result | State::Waiting | State::MyRoom)` ->
 /// `read_control_list`.
 /// Install data is local-only: CI skips cleanly.
 #[test]
@@ -2904,6 +2913,7 @@ fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {
         (State::Planet, 0x1900_0000u32, 0x1920_1002u32),
         (State::Result, 0x1700_0000u32, 0x1720_0005u32),
         (State::Waiting, 0x1600_0000u32, 0x1620_0002u32),
+        (State::MyRoom, 0x1500_0000u32, 0x1520_0002u32),
     ];
     for (state, container, button) in rows {
         let block_name = state.block_name();

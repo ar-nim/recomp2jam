@@ -3,7 +3,10 @@
 Static-first spec for the non-DEAD MyRoom NONE ids with exe handlers.
 Wave 1 covers BACK, GOSHOP and ITEMSELL; wave 2 covers the three board
 chrome controls CONFERENCE, BAGSORT and MESSENGER; wave 3 covers the four
-`DIALOG_GIFTVIEW` chrome ids, which need the sheet's 5018 mount first.
+`DIALOG_GIFTVIEW` chrome ids, which need the sheet's 5018 mount first;
+wave 4 re-reads the four remaining NONE ids (the board's container self
+row and three commented scroll-bar tokens) and finds none of them
+clickable.
 Target: `OTwo.exe`, SHA-256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
 5,029,888 bytes, REA 6.10.1 / Ghidra 12.2, image base `0x400000`, so
@@ -300,6 +303,147 @@ instead of wrapping to the last page. The exe wins; the seam test
 `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` and the
 tier-3 page leg pin the held cursor.
 
+## Wave 4 — the four remaining NONE ids
+
+Wave 3 left four MyRoom rows `NONE`. Wave 4 re-read each blocker against
+the dispatcher, the state-open stager and the rect getter, and none of the
+four has an exe input path: the container self row is never built, and the
+three scroll-bar tokens are authored comments whose codes no instruction
+carries. Nothing is ported. The container self row moves to `SEAM` under
+the container-self guard (which pins the non-interactive verdict, not a
+click leg); the three tokens keep `NONE` with a `REFUTED` basis.
+
+Fresh reads behind this wave: the dispatcher decompile
+`ev_a91d2bafdedbaac396701fbb5f0dedd1221b98f1e8edf03ec15794e92dcd6030`
+and its two jump tables
+`ev_e8c91223229f85d374d4f83f2f8eb015bb7ae05af2a32190275142a4e664c060`;
+the bag refresh, bag highlight and dialog-OK neighbours in one batch
+`ev_0283c49b9b15d19bb541492e61ada6fcde762545db49476a408a3598305cf7e4`;
+the state-open gate instruction
+`ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512`;
+the rect getter
+`ev_eb6aa2341f0d2217879c3b66b56d76ff6621348a98e193ec9d3c5ff70e5b18c0`;
+and the bag page-number writer
+`ev_f4a4d8d79069cda853fe8a315618d544a6aa499a7486c225987bf5d62710d06c`.
+
+### Method note — the case set, not the literal
+
+The dispatcher's two jumps (dispatch VAs `0x4a3fa9` and `0x4a3fdc`; case
+tables at VAs `0x4a4894`/`0x4a48c0` and `0x4a492c`/`0x4a493c`) enumerate
+exactly these case values: `0x15200003`, `0x15200004`, `0x1520002d`,
+`0x1520002e`, `0x15200048`, `0x15200049`, `0x15200058`, `0x1520006b`,
+`0x1520006c`, `0x1520006d`, `0x15600023..0x1560002c`, `0x15600045` and
+`0x15600046`, beside the early arms `0x15200002`, the
+`0x1501c04a..0x1501c04e` range and `0x15203034`
+(`ev_e8c91223229f85d374d4f83f2f8eb015bb7ae05af2a32190275142a4e664c060`,
+`ev_a91d2bafdedbaac396701fbb5f0dedd1221b98f1e8edf03ec15794e92dcd6030`).
+None of the four wave-4 codes is among them.
+
+A dword search alone cannot refute a *dispatched* control: the live cases
+`0x1520006b`, `0x1520002d` and `0x1520002e` carry no such immediate
+either, because the compiler subtracts a base and jumps through the case
+table. The table read above is the proof; the literal searches below are
+corroboration only. The dispatcher itself has no resolved direct caller
+(`ev_76d3b31b8f147f3f6f3f89f6a7f669797cd4c431f913ad37e186fd5861295517`),
+so the board reaches it through a slot, as the earlier waves assumed.
+
+### `0x15000000` `IDC_STATE_MYROOM` — container self, `VERIFIED · DEAD`
+
+1. The state-open stager `FUN_0048a060` (VA `0x48a060`, file `0x8a060`)
+   builds a control only for a record whose middle byte is non-zero
+   (`AND EDX,0xff0000` at VA `0x48a134`, file `0x8a134`,
+   `ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512`).
+   The code's middle byte is zero, so no control is built.
+2. The rect getter `FUN_00548640` (VA `0x548640`, file `0x148640`) pairs a
+   record by the unsigned `(code & 0xfff) - 1`; a zero low word wraps to
+   `0xffffffff`, fails the rect-count bound and stores the all-zero rect
+   (`ev_eb6aa2341f0d2217879c3b66b56d76ff6621348a98e193ec9d3c5ff70e5b18c0`).
+3. No `.text` instruction carries the code: the complete 2,351,104-byte
+   search returns zero matches
+   (`ev_364ab5a8388cb49979e4538053aab2e7bcaead927b03cef1b734f55636e9b7d6`).
+
+So the row is a container body with no hit area, and `avatar::entry_takes_rect`
+drops it before any placement or click test, exactly as it drops the PLANET
+and RESULT self rows. The tier-0 guard
+`state_container_self_rows_take_no_rect_beside_their_sibling_buttons` now
+lists all three (`crates/o2jam-shell/src/staging/tests.rs`). Mutation proof:
+making `avatar::entry_takes_rect` admit only `0x15000000` fails the guard at
+`0x15000000 carries a zero low word, so the exe stores the all-zero rect`
+while the other two rows stay green — the assertion is row-specific.
+
+### `0x1502102C`, `0x1520002F`, `0x15200030` — commented tokens, `REFUTED · DEAD`
+
+The three codes are the MyRoom MY BAG scroll-bar family: the scroll control
+`IDC_SCROLL_SMYROOM_MYBAG` (`0x1502102C`, authored `O2_SBS_HORZ 5 15`) and
+two `SET` children `IDC_BUTTON_SMYROOM_SMYBAGBAR` / `SMYBAGRANGE`
+(`0x1520002F` / `0x15200030`). Four facts settle them:
+
+1. **Authored as comments.** In the pinned 1,979-line
+   `ControlList_Interface.txt` body the five scroll-bar tokens sit on
+   `//`-prefixed lines (498 and 503–506); the entries that follow on lines
+   508–513 are live and carry different ids for two of the same codes. Our
+   parser therefore never builds these three, and the click mapping has no
+   arm for them.
+2. **Their ordinals are already consumed.** The rect is chosen by
+   `(code & 0xfff) - 1`, so the commented aliases would land on live
+   records: ordinal 43 (`0x1502102C`) is the live bag cell `0x1560002C`
+   (`IDC_IMAGE_SMYROOM_MYBAGITEM10`), ordinal 46 (`0x1520002F`) is the live
+   page-number image `0x1550002F` (`LPAGECNT_10`) and ordinal 47
+   (`0x15200030`) is `0x15500030` (`LPAGECNT_1`).
+3. **The exe reads those two ordinals as the page number.** The bag
+   page-number writer `FUN_004a9050` (VA `0x4a9050`, file `0xa9050`) reads
+   the page word `+0x354` and the page count `+0x358` and stamps one sprite
+   frame on each of the four live digits `0x1550002F`, `0x15500030` (current
+   page: frame `page + 1`, split into tens and ones) and `0x15500031`,
+   `0x15500032` (page count: frame `count + 1`), hiding the tens digit to
+   frame 1 while the value is below 10. `FUN_004a7490` (VA `0x4a7490`, file
+   `0xa7490`) calls it at the end of every row rebuild
+   (`ev_0283c49b9b15d19bb541492e61ada6fcde762545db49476a408a3598305cf7e4`,
+   `ev_f4a4d8d79069cda853fe8a315618d544a6aa499a7486c225987bf5d62710d06c`).
+   Our shell already selects those frames from the same two words
+   (`myroom_bag_page_digit`, guard
+   `myroom_bag_pager_frames_spell_the_exe_01_of_03`); this read supplies the
+   static pin that guard's comment was missing, and the exe's own formula
+   matches ours (`tens = value / 10`, `ones = value % 10`, layer =
+   frame `- 1`). The exe does not clamp the digit; our `.min(9)` covers a
+   page count the 30-slot bag cannot reach (3 pages).
+4. **No code can match them.** A complete search of all 5,251,072 eligible
+   initialized bytes returns zero matches for each of `0x1520002f`
+   (`ev_d715bc742b422fe650493ec59d9597acaf24dee5782f9b6994de464c3a922f54`),
+   `0x15200030`
+   (`ev_54eee1f4e4e7956fb91f343536b821a6bd9c642c214d629aa78157af13850cc0`)
+   and `0x1502102c`
+   (`ev_d79a6f52ed137ce12d2ceb28bcbaa2b7839821659e718b898e3da7a9945f3129`),
+   and the dispatcher's case set has no arm for any of the three. The page
+   word `+0x354` is written in exactly three places: the entry clears it
+   (`FUN_004a3560`, VA `0x4a3560`, file `0xa3560`, store at VA `0x4a3637`,
+   file `0xa3637`,
+   `ev_65e94886db9477077530ada2229015f8f83743495704239bd8d0ddffda4301b8`)
+   and the two pager arms move it; every other MyRoom touch of the offset
+   reads it. A complete `.text` displacement search for `+0x354` returns 38
+   sites, all inside those functions or outside the MyRoom region
+   (`ev_504e55b51b2d56117cc9c5cb50688812d92de7106431b21caed221b392cdb351`),
+   so no scroll path can move the bag page.
+
+Verdict: `REFUTED · DEAD` — declared in the raw text, never staged, no
+consumer. The rows stay `NONE` because a refuted row claims no guard, the
+same disposition the Item Shop gave its five tokens in #178 T7
+(`docs/parity/itemshop-live-input-statics.md` § Selected ids and why).
+
+Contradiction kept, not resolved: the census labels `0x1520002F`/`0x15200030`
+as scrollbar children and `0x1502102C` as the scroll control, while the same
+list's live lines consume ordinal 46 and 47 as the page-number digits and
+ordinal 43 as a bag cell. Both names are authored for one ordinal; only the
+page-number ids appear in code.
+
+OPEN, with the next evidence step: whether the exe's control-list text
+reader drops a `//`-prefixed line is not pinned (our parser does; the exe
+reader body is unread). The input verdict does not rest on it. One
+stopped-state read of the staged MyRoom control table looking for code
+`0x1520002F`, or a rig drag across the digit rect with no page change,
+settles the staging leg; note the drag target under Xvfb needs the SendInput
+helper, not XTEST.
+
 ## Guard map
 
 | Id | Live leg | Outcome pinned from boot |
@@ -331,7 +475,12 @@ message boxes (owner code and button set). Each guard below pins only
 what the decompiled case states: the branch taken, the pinned bytes,
 the staged paint, and the wire quiet.
 
-Wave 3 (GiftView) mounts the sheet and keeps four things OPEN:
+Wave 4 adds two OPEN items and closes none silently: the exe control-list
+reader's treatment of `//`-prefixed lines (the staging leg of the three
+refuted tokens), and the arithmetic-derivation escape for those codes — a
+handler could only name them through a base-plus-delta computation, which no
+read function shows. Wave 3 (GiftView) mounts the sheet and keeps four
+things OPEN:
 
 - which word makes `FUN_00556680(0)` (VA `0x556680`) report an open gift
   box. No client path opens a gift-box sheet, so the gate never holds
