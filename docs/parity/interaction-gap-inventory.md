@@ -554,11 +554,6 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 87 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
-| **total** | **438** | **105** | **193** | **140** |
-
-## Guard existence check
-
 Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 88 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 | guard | first source match |
