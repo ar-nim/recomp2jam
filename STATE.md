@@ -10,10 +10,9 @@ t.sh guards, one mutation re-run red, totals re-summed post-rebase).
 #301 CLOSED. #750 note posted (merge 8ebae6d7).
 Infra: mutation runs MUST verify ran>=1; never chain push after land-lane;
 issue comments: no DAT_ tokens, no 8-hex ev prefixes (merge cites OK).
-Method: dword search cannot refute dispatched controls — read jump
-tables; class-virtual arms are invisible to scene-dispatcher searches.
-land-lane flaked twice (test binary dies early, partial suite) — full
-recomp2jam re-run green both times; gate then push manually.
+Method: read jump tables, not just literals; class-virtual arms are
+invisible to scene-dispatcher searches. land-lane flaked twice (binary
+dies early, partial suite) — full re-run green; gate then push manually.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 200 LIVE / 201 SEAM / 37 NONE
