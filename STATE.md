@@ -4,16 +4,13 @@
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
-Landed today (16): itemshop-4b/5b, room-2b/3b/4b, myroom-2b, waiting-6b,
+Landed today (18): itemshop-4b/5b, room-2b/3b/4b, myroom-2b, waiting-6b,
 npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
 rig-stopped-state, rig-b54-second, itemshop-setitem-ex, itemshop-boy-walk,
-web-contract-750 (#750 row 24), itemshop-shoppingbag (slot-8 add is a
-LOCAL cart record; +0xd = purchase class, paired with price words on all
-1541 shipped rows; x3 stay NONE pending the sheet mount).
+web-contract-750, itemshop-shoppingbag, waiting-none-recheck.
 #301 CLOSED (all 10 stories).
-Infra: mutation runs MUST verify ran>=1 (wrong path = zero tests); never
-chain push after land-lane; issue comments carry no DAT_ tokens and no
-8-hex ev prefixes (gate reads them as stale commits).
+Infra: mutation runs MUST verify ran>=1; never chain push after land-lane;
+issue comments: no DAT_ tokens, no 8-hex ev prefixes.
 Landed: waiting-none-recheck (Waiting NONE 5→2; SCROLLUP/DOWN LIVE via
 the class pump; state self-row SEAM). Totals 189/199/50.
 Running: jamcard-750-row20, myroom-none-sweep.
