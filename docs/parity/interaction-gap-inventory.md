@@ -249,7 +249,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 13 · SEAM 16 · NONE 20)
+## Waiting — 49 interactive ids (LIVE 17 · SEAM 16 · NONE 16)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -275,10 +275,10 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x16200048` | `IDC_BUTTON_SWAIT_EMOTION` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
 | `0x16200051` | `IDC_BUTTON_SWAIT_1SKILLRIGHT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
-| `0x16200052` | `IDC_BUTTON_SWAIT_2SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **NONE** | — | OPEN · HANDLED |
-| `0x16200053` | `IDC_BUTTON_SWAIT_2SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **NONE** | — | OPEN · HANDLED |
-| `0x16200054` | `IDC_BUTTON_SWAIT_3SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **NONE** | — | OPEN · HANDLED |
-| `0x16200055` | `IDC_BUTTON_SWAIT_3SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **NONE** | — | OPEN · HANDLED |
+| `0x16200052` | `IDC_BUTTON_SWAIT_2SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **LIVE** | T3 `tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
+| `0x16200053` | `IDC_BUTTON_SWAIT_2SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbb30 (0x004bbb30) | **LIVE** | T3 `tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
+| `0x16200054` | `IDC_BUTTON_SWAIT_3SKILLLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **LIVE** | T3 `tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
+| `0x16200055` | `IDC_BUTTON_SWAIT_3SKILLRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004bbf20 (0x004bbf20) | **LIVE** | T3 `tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
 | `0x16200064` | `IDC_BUTTON_SWAIT_SPEED_LEFT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_004b7c60 (0x004b7c60) | **LIVE** | T3 `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | VERIFIED · HANDLED |
 | `0x16200065` | `IDC_BUTTON_SWAIT_SPEED_RIGHT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_004b7c60 (0x004b7c60) | **LIVE** | T3 `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | VERIFIED · HANDLED |
 | `0x1620006A` | `IDC_BUTTON_SWAIT_MESSENGER` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_004c0690 (0x004c0690) | **NONE** | — | OPEN · HANDLED |
@@ -515,6 +515,14 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 ## Conversion log
 
+- Waiting, `waiting-live-guards-3` lane: `0x16200052`/`0x16200053`
+  (second skill ring) and `0x16200054`/`0x16200055` (third skill ring)
+  moved from `NONE` to `LIVE`. Two tier-3 guards boot into Waiting,
+  stage the owned vectors explicitly, press the installed `.bnd`
+  rects and assert the wrap plus the repainted ring; both stay
+  wire-quiet. Fresh exe reads with VAs, file offsets and evidence id
+  are in `docs/parity/waiting-interaction-statics.md`.
+
 - Music Shop, `musicshop-live-guards` lane: `0x1A01B060` (first cart row), `0x1A200003` (preview plate), `0x1A20000E` (DOWN_START) and `0x1A20000F` (DOWN_CANCEL) moved from `NONE` to `LIVE`. Three tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert painted/wire outcomes. Fresh exe reads with VAs, file offsets and evidence ids are in `docs/parity/musicshop-live-input-statics.md`; the four `DEAD` rows (`0x1A000000`, `0x1A201010`, `0x1A502074`, `0x1A502075`) stay `NONE` with no exe handler.
 
 - Music Select, `music-select-live-guards` lane: the ten `EXTEND` row ids,
@@ -554,17 +562,17 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Channel | 35 | 7 | 12 | 16 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 18 | 15 | 20 |
-| Waiting | 49 | 13 | 16 | 20 |
+| Waiting | 49 | 17 | 16 | 16 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 10 | 19 | 19 |
 | Item Shop | 87 | 46 | 11 | 30 |
-| **total** | **438** | **121** | **196** | **121** |
+| **total** | **438** | **125** | **196** | **117** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 100 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 102 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 | guard | first source match |
 |---|---|
@@ -665,9 +673,11 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:288:    fn tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot() {` |
 | `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:355:    fn tier3_live_musicshop_download_confirm_and_cancel_from_boot() {` |
 | `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:217:    fn tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot() {` |
-| `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:172:    fn tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot() {` |
-| `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:75:    fn tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot() {` |
-| `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:117:    fn tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot() {` |
+| `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:199:    fn tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot() {` |
+| `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:100:    fn tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot() {` |
+| `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:144:    fn tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot() {` |
+| `tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:271:    fn tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot() {` |
+| `tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:328:    fn tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot() {` |
 | `typing_on_the_room_scene_fills_the_room_chat_draft` | `crates/o2jam-shell/src/screens/game/mod.rs:42112:    fn typing_on_the_room_scene_fills_the_room_chat_draft() {` |
 | `waiting_create_room_commit_stages_room_over_scripted_gateway` | `crates/recomp2jam/src/session.rs:16099:    fn waiting_create_room_commit_stages_room_over_scripted_gateway() {` |
 | `waiting_top_buttons_sit_on_their_own_block_rects` | `crates/o2jam-shell/tests/real_art.rs:702:fn waiting_top_buttons_sit_on_their_own_block_rects() {` |
