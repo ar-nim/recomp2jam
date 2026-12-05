@@ -461,8 +461,10 @@ handler our session already names. It reads a count, then per item one
 32-bit word: the high nibble is a flag (the record's count word is zero
 when the nibble is nonzero) and the low 28 bits are the item id. It looks
 each id up in the catalog (`FUN_0052dba0`) and takes the catalog bytes at
-`+10`/`+11`, appends or finds the record in the equipped list at
-`0x778a30`, and stores the 16-bit count at record `+4`. It then reads a
+`+10`/`+11`, finds or appends the record in the equipped list at
+`0x778a30`, and stores a 16-bit count at record `+4` that is `1` when the
+word's high nibble is zero and `0` when it is set — the nibble is a flag,
+not part of the id. It then reads a
 four-byte readiness word into `0x778a5c` and a one-byte seat. A seat below
 8 that matches the local member stores the word at `0x77ee34`, otherwise
 the arm scans **eight** member records (`0x77ee94 + i*0x2190`) for the
@@ -524,8 +526,8 @@ here.
 
 ### Checks run
 
-No new guard was added and no production file changed for this wave, so
-there is no mutation to quote: the two remaining blockers are missing
+No new Waiting guard was added and no Waiting production file changed in
+this wave, so there is no new Waiting mutation to quote: the two remaining blockers are missing
 evidence, not missing assertions. `scripts/mutate.sh` proofs quoted in the
 earlier waves still hold. The row-79 lane that shares this branch ran its
 own three mutants; they are recorded in
