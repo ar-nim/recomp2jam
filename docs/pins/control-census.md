@@ -6,7 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=257 UNHANDLED=163 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=261 UNHANDLED=159 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -16,9 +16,9 @@ TOTALS: ids=619 mapped=420 HANDLED=257 UNHANDLED=163 UNKNOWN=199
 | item-shop | 32 |
 | messenger | 14 |
 | music-shop | 14 |
-| room | 8 |
 | options | 6 |
 | myroom | 4 |
+| room | 4 |
 
 BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 
@@ -660,11 +660,11 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x2420B007 | IDC_BUTTON_DCROOM_7KEY_MODE | room | `FUN_00435aa0` (`0x035aa0`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x24300008 | IDC_EDIT_DCROOM_TITLE | room | none | inline | UNKNOWN | no arm; searched `FUN_0048fd20` (file `0x08fd20`) |
 | 0x24300009 | IDC_EDIT_DCROOM_PASSWORD | room | none | inline | UNKNOWN | no arm; searched `FUN_0048fd20` (file `0x08fd20`) |
-| 0x2A200004 | IDC_BUTTON_CHANGETITLE_OK | room | `FUN_00459750` (`0x059750`) | `FUN_00517fb0` (`0x00517fb0`) | UNHANDLED | arm read in exe |
-| 0x2A200005 | IDC_BUTTON_CHANGETITLE_CANCEL | room | `FUN_00459750` (`0x059750`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
+| 0x2A200004 | IDC_BUTTON_CHANGETITLE_OK | room | `FUN_00459750` (`0x059750`) | `FUN_00517fb0` (`0x00517fb0`) | HANDLED | arm read in exe |
+| 0x2A200005 | IDC_BUTTON_CHANGETITLE_CANCEL | room | `FUN_00459750` (`0x059750`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x2A300003 | IDC_EDIT_CHANGETITLE | room | none | inline | UNKNOWN | no arm; searched `FUN_0048fd20` (file `0x08fd20`) |
-| 0x2E200005 | IDC_BUTTON_CHANGENICKNAME_OK | room | `FUN_0045bd50` (`0x05bd50`) | inline | UNHANDLED | arm read in exe |
-| 0x2E200006 | IDC_BUTTON_CHANGENICKNAME_CANCEL | room | `FUN_0045bd50` (`0x05bd50`) | `FUN_00478c90` (`0x00478c90`) | UNHANDLED | arm read in exe |
+| 0x2E200005 | IDC_BUTTON_CHANGENICKNAME_OK | room | `FUN_0045bd50` (`0x05bd50`) | inline | HANDLED | arm read in exe |
+| 0x2E200006 | IDC_BUTTON_CHANGENICKNAME_CANCEL | room | `FUN_0045bd50` (`0x05bd50`) | `FUN_00478c90` (`0x00478c90`) | HANDLED | arm read in exe |
 | 0x2E300002 | IDC_EDIT_CHANGENICKNAME | room | none | inline | UNKNOWN | no arm; searched `FUN_0048fd20` (file `0x08fd20`) |
 | 0x85200003 | IDC_BUTTON_CONFERENCE_CLOSE | room | none | inline | UNKNOWN | no arm; searched `FUN_0048fd20` (file `0x08fd20`) |
 | 0x16000000 | IDC_STATE_WAIT | waiting | none | inline | UNKNOWN | no arm; searched `FUN_004b7c60` (file `0x0b7c60`) |
