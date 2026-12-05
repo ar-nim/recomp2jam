@@ -22,10 +22,9 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated now),
 - land-lane.sh fix (30fe7179) + outline regression fix (ba8b97d7) from
   wave 56 hold; landings now self-clean worktrees end-to-end.
 
-## Next tick (after the pause)
-- Dispatch: itemshop-4 (26 NONE), channel-3 (12 NONE), musicshop-4
-  (12 NONE), myroom-2 (11 NONE), room-2 (20 NONE), #293 row 79.
-- OPEN follow-ups: BOY shared-rect question, random-mask ALL latch,
-  #293 row 18 verdict-byte writer, `settle_payment` pump, #605
-  invalid-pick frame, lanking re-capture, Waiting EXTEND8 + 2
-  skill-select arms (animation-helper semantics unpinned).
+## Next tick
+- Verify+land: myroom-2b, room-3b, waiting-6b when they report.
+- Free slot: NPC voice-bank wiring (OPEN-11) or +0xb54 writer pin.
+- OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer
+  (stopped-state read), random-mask ALL latch, #293 row 18 byte,
+  `settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
