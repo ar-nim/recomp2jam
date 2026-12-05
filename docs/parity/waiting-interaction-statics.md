@@ -775,21 +775,24 @@ The last five Waiting `NONE` rows of
 
 `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) drains the control's
 message queue. On mouse message kind `1`, while the capture word
-`+0x31` is clear, it tests four rects in order:
+`+0xc4` is clear, it tests four rects in order (the decompiler spells that
+field as `in_ECX[0x31]`):
 
 | rect | field | hit effect |
 |---|---|---|
-| track pair | `+0xa8` | set capture `+0x31`, `FUN_00547cd0`, press the child face under the cursor (`FUN_00548940`) |
-| control | `+0x98` | set capture `+0x31`, `FUN_00547cd0` |
+| track pair | `+0xa8` | set capture `+0xc4`, `FUN_00547cd0`, press the child face under the cursor (`FUN_00548940`) |
+| control | `+0x98` | set capture `+0xc4`, `FUN_00547cd0` |
 | first arrow | `+0x78` | press face 0 (`+0x14` array), repaint, step `FUN_0050ebf0(-1)` |
 | second arrow | `+0x88` | press face 1 (`+0x14 + 4`), repaint, step `FUN_0050ebf0(1)` |
 
 Kind `2` clears the capture, and kinds `5`/`0xc` clear the pressed face.
 The step wrapper `FUN_0050ebf0` (VA `0x50ebf0`, file `0x10ebf0`) calls
 `FUN_0050ec20` (VA `0x50ec20`, file `0x10ec20`) with `n * ` the double
-at `+0xc8`: the setter moves the thumb `+0xb8` by that amount, clamps it
-to `[0, +0xbc - +0xc0]` (range minus page) and notifies through
-`FUN_0050ee50(delta, 1)`. The double is seeded by
+at `+0xc8`. The setter keeps the thumb `+0xb8` where it stands unless the
+requested amount is at least one whole line wide, then adds the whole
+pixel part of that amount, clamps the result to `[0, +0xbc - +0xc0]`
+(range minus page) and notifies the difference through
+`FUN_0050ee50(thumb_delta, 1)`. The double is seeded by
 `FUN_0050f030(param_1 = range, param_2 = page)`: with `+0xbc > +0xc0` it
 stores `(track length - thumb length) / (range - page)`, else `0`.
 
