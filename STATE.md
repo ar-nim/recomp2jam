@@ -9,10 +9,9 @@ Interaction pool (#916): 438 ids = 78 LIVE / 205 SEAM / 155 NONE; Waiting
 pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 
 ## Landed (recent)
-- two-member-statics: CLOSED #672/#673/#686; #623/#655/#657/#659 commented
-  CAPTURE-GATED with two-client next steps.
+- two-member-statics: CLOSED #672/#673/#686; 4 tickets commented CAPTURE-GATED.
 - waiting-live-guards: 3 tier-1 guards + seat-zero fix.
-- music-select-live-guards: 3 tier-3 from-boot guards, 0 -> 12 LIVE. #916 x2.
+- music-select-live-guards: 3 tier-3 guards, 0 -> 12 LIVE.
 - playing-spec-2: #293 rows 20/21/22 statics + ports. #293 annotated.
 - myroom-live-guards: 3 tier-3 guards (BACK/GOSHOP/ITEMSELL), 9 LIVE.
 - Lessons: live-chain declaration required when a caller exists; kill a
