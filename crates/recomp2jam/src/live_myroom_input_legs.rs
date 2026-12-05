@@ -175,6 +175,8 @@ mod live_myroom_input_tests {
     /// -> `ScreenGame::click_myroom_side` -> `MyRoomAction::BackToLobby`
     /// -> `ScreenGame::leave_side` -> `ScreenGame::paint_at` -> Room board
     /// -> `OnlineSession::flush_exit_shop` -> `C2S 5007`.
+    /// Exe pin: `ev_87fc0d4d6927aefa4047b8d9095f83d87dba573cdd365a7c9fc15291bf14f214`,
+    /// `ev_b68d6e3c084e5eda3dd047f4383f09477e459e3ca3c34d71f7aeaee7d5f86aa0`.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_myroom_back_click_leaves_the_side_and_sends_5007_from_boot() {
@@ -215,6 +217,8 @@ mod live_myroom_input_tests {
     /// -> `ScreenGame::leave_side` -> `ScreenGame::visit_side(Shop)`
     /// -> `ScreenGame::mount_staged_side_art` -> `ScreenGame::paint_at`
     /// -> `paint_side` staged `STATE_SHOP` board.
+    /// Exe pin: `ev_87fc0d4d6927aefa4047b8d9095f83d87dba573cdd365a7c9fc15291bf14f214`,
+    /// `ev_ea8bd6f1abf7ff07e140425842a2dcffa114129d8f097b9181b12c6199a8db36`.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_myroom_goshop_click_mounts_the_shop_board_without_a_send_from_boot() {
@@ -265,6 +269,8 @@ mod live_myroom_input_tests {
     /// -> `ScreenGame::apply_myroom_vacate` -> `ScreenGame::paint_at`
     /// -> `paint_information_message` -> staged OK ->
     /// `ScreenGame::confirm_myroom_action` -> `restage_worn_figure`.
+    /// Exe pin: `ev_6de3b219f0661b002f5ae6fdb86c97cf0d94367ba5e6005af1f820b586fbf4c0`,
+    /// `ev_b8a9c6933d9c6919ff031589b0db18d056f3b5d0f5aafbb061789f520ec40c5d`.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_myroom_itemsell_click_asks_then_clears_the_worn_slot_from_boot() {
