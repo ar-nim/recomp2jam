@@ -406,13 +406,16 @@ fn live_shop_bnd_stages_the_audit_visible_row_and_price_origin() {
         Some(ShopAction::ToggleRow(0)),
         "the exe row-pick pixel reaches the first staged buy control"
     );
-    // The twelve ext-menu theme tabs overlap the raw row art but are
-    // hidden until EXTMENU_ON (`shop_extmenu_kept`, #178 T7). A closed
-    // board must let the click fall through to the figure.
+    // The twelve ext-menu theme tabs overlap this point but are hidden
+    // until EXTMENU_ON (`shop_extmenu_kept`, #178 T7). A closed board
+    // must let the click fall through them: the point then sits on the
+    // first card column, and the exe carries a `SETITEM_EX1` control
+    // there (stopped-state read 2026-12-06, item word 1541, mode 0), so
+    // the card answers and no tab does.
     assert_eq!(
         shop_action_at_on_board(&art.placements, 260, 195, false, None),
-        None,
-        "the raw BND center stays on the figure while filters are hidden"
+        Some(ShopAction::SetItemCard(0)),
+        "the raw BND center falls through the hidden filters to the first carried card"
     );
     let won = art
         .placements
