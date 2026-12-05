@@ -24,8 +24,7 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
 
 ## Next tick
-Land the two running lanes; verify guards + one mutation each. Then the
-Room (15 NONE) and Result NONE pools from the interaction inventory, and
-#293's remaining rows. OPEN follow-ups: random-mask ALL latch read
-(`0x2720004e` in the sort handler), #293 row 18 verdict-byte writer,
-`settle_payment` pump fix, #605 invalid-pick frame, lanking re-capture.
+Land the three running lanes; then the Item Shop (24 live-gap) and Channel
+(12) waves. OPEN follow-ups: random-mask ALL latch read, #293 row 18
+verdict-byte writer, `settle_payment` pump, #605 invalid-pick frame,
+lanking re-capture.
