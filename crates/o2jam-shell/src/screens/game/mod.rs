@@ -4365,11 +4365,21 @@ impl ScreenGame {
                     .as_ref()
                     .map_or(&[], |art| &art.placements);
                 match create_room_action_at(placements, x, y) {
+                    // Either mode press also resets the key word: the exe
+                    // writes its untouched sentinel `+0x20d = 3` beside
+                    // the family byte `+0x20e = 0/1` (`FUN_00435aa0`,
+                    // VA `0x435aa0`, file `0x35aa0`), so a picked key
+                    // face goes dark again and CREATE refuses until the
+                    // player picks one of the two keys. The key arms do
+                    // not touch the mode word (`+0x20d = 0/2` only), so
+                    // the asymmetry is the exe's, not ours.
                     Some(CreateRoomAction::NormalMode) => {
                         self.create_room_form.live_battle = Some(false);
+                        self.create_room_form.seven_key = None;
                     }
                     Some(CreateRoomAction::LiveMode) => {
                         self.create_room_form.live_battle = Some(true);
+                        self.create_room_form.seven_key = None;
                     }
                     Some(CreateRoomAction::ThreeKey) => {
                         self.create_room_form.seven_key = Some(false);
