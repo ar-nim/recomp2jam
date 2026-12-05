@@ -11,15 +11,14 @@
 //! live score snapshot (row 0 of [`ScreenGame::result_rank_rows`] carries
 //! the local points, jam level, and hold bonus, plus [`ScreenGame::life`]
 //! for the life word row 0 never carries) and sends one 4014 jam tick
-//! through [`live_stats::jam_tick_for_score`] plus one 4014 life tick
-//! through [`live_stats::life_tick_for_live_play`] when the snapshot moved
-//! since the last send — the per-hit shape: the wire only moves when play
-//! does. The same paint then drains waiting 4015 echoes under a short
-//! timeout ([`connect::run_song_flow`]'s peer-bar window shape) and folds
-//! each into the owned [`PeerBars`] through
-//! [`live_stats::apply_peer_update`] and into the shell through
-//! [`ScreenGame::apply_peer_echo`], so the Playing paint shows the live
-//! gauges. Chat stays send-on-action, as-is.
+//! through [`live_stats::jam_tick_for_score`] on a Cool/Good level rise,
+//! plus one 4014 life tick through [`live_stats::life_tick_for_live_play`]
+//! when the snapshot moved since the last send. The same paint then
+//! drains waiting 4015 echoes under a short timeout
+//! ([`connect::run_song_flow`]'s peer-bar window shape) and folds each
+//! into the shell through [`ScreenGame::apply_stats_exchange`], copying
+//! the resulting [`PeerBars`] back to the session mirror, so the Playing
+//! paint shows the live gauges. Chat stays send-on-action, as-is.
 //!
 //! Room join (Room scene): with `--online-join-room` the session
 //! queues a `JoinWaiting` (3002) attempt on Room Confirm and stages
@@ -643,9 +642,9 @@ enum BlockedLoadingConfirm {
 /// both live here, never shared), so no lock ordering applies.
 ///
 /// The stats mirror (`peers`, `peer_queue`, `peer_ranks`) is session-owned:
-/// 4015 echoes fold in through [`apply_peer_update`] every `Playing` paint
-/// and forward into the shell through [`ScreenGame::apply_peer_echo`], so
-/// the Playing paint shows the live gauges and result rows.
+/// 4015 echoes fold into [`ScreenGame::apply_stats_exchange`] every
+/// `Playing` paint and are copied back here, so the paint shows the live
+/// gauges and result rows from the same handler read.
 pub struct OnlineSession {
     game: ScreenGame,
     gateway: GatewayConnection,
@@ -654,6 +653,10 @@ pub struct OnlineSession {
     peer_ranks: Vec<RankDelivery>,
     stats_sequence: i32,
     last_tick: Option<TickSnapshot>,
+    /// Last jam level sent on the 4014 channel. The exe's Cool/Good
+    /// send arms fire only when the scorer raises this level
+    /// (`FUN_0056e170`, ev `ev_8d12957…`).
+    last_jam_level: u32,
     pending_room: Option<PendingRoomJoin>,
     pending_song: Option<SongChoice>,
     /// Live channel login (`None` while no Confirm/press entry is in
@@ -829,6 +832,7 @@ impl OnlineSession {
             peer_ranks: Vec::new(),
             stats_sequence: 0,
             last_tick: None,
+            last_jam_level: 0,
             pending_room: None,
             pending_song: None,
             login_attempt: None,
@@ -2570,13 +2574,14 @@ impl OnlineSession {
         })
     }
 
-    /// Send one 4014 jam tick plus one 4014 life tick when the live
-    /// snapshot moved since the last send (jam first on the current
-    /// sequence, life on the next — one sequence step per channel).
-    /// A failed send keeps the snapshot unsent, so the next paint
-    /// retries it (same keep-on-failure shape as [`flush_chat`]): a
-    /// life failure after a sent jam resends the jam once, which the
-    /// per-hit dedupe tolerates.
+    /// Send a 4014 life tick whenever the live snapshot moved, and a
+    /// 4014 jam tick only when the jam level rose since the last send.
+    /// The exe's Cool/Good arms (`FUN_0056e170`, files `0x16e660`/
+    /// `0x16e7dd`, ev `ev_8d12957…`) reach the send only when the scorer
+    /// reports a level-up; Bad and Miss arms send no jam channel. Each
+    /// sent channel takes one sequence step, jam before life. A failed
+    /// send keeps the snapshot unsent, so the next paint retries it
+    /// (same keep-on-failure shape as [`flush_chat`]).
     fn maybe_send_tick(&mut self) {
         let Some(snapshot) = self.stats_snapshot() else {
             return;
@@ -2584,31 +2589,33 @@ impl OnlineSession {
         if self.last_tick == Some(snapshot) {
             return;
         }
-        let jam = jam_tick_for_score(
-            u64::from(snapshot.points),
-            snapshot.jam_level,
-            self.stats_sequence,
-            saturate_bonus(snapshot.bonus),
-        );
-        let life = life_tick_for_live_play(
-            self.game.live_play(),
-            snapshot.life,
-            self.stats_sequence.saturating_add(1),
-        );
-        if let Err(source) = self
-            .gateway
-            .send_frame(Request::UpdateGameStats.id(), &jam.encode_body())
-        {
-            tracing::debug!(%source, "stats tick send failed; retrying next paint");
-            return;
+        let jam_level_rose = snapshot.jam_level > self.last_jam_level;
+        let mut sequence = self.stats_sequence;
+        if jam_level_rose {
+            let jam = jam_tick_for_score(
+                u64::from(snapshot.points),
+                snapshot.jam_level,
+                sequence,
+                saturate_bonus(snapshot.bonus),
+            );
+            if let Err(source) = self
+                .gateway
+                .send_frame(Request::UpdateGameStats.id(), &jam.encode_body())
+            {
+                tracing::debug!(%source, "stats tick send failed; retrying next paint");
+                return;
+            }
+            sequence = sequence.saturating_add(1);
+            self.last_jam_level = snapshot.jam_level;
         }
+        let life = life_tick_for_live_play(self.game.live_play(), snapshot.life, sequence);
         match self
             .gateway
             .send_frame(Request::UpdateGameStats.id(), &life.encode_body())
         {
             Ok(()) => {
                 self.last_tick = Some(snapshot);
-                self.stats_sequence = self.stats_sequence.saturating_add(2);
+                self.stats_sequence = sequence.saturating_add(1);
             }
             Err(source) => {
                 tracing::debug!(%source, "stats tick send failed; retrying next paint");
@@ -14957,17 +14964,16 @@ pub(super) mod session_tests {
     }
 
     #[test]
-    fn tick_sends_jam_channel_with_live_score() {
+    fn tier2_life_tick_carries_live_score_without_a_jam_level_up() {
+        // The exe sends Jam only from Cool/Good level-up arms
+        // (`FUN_0056e170`, file `0x16e660`/`0x16e7dd`, `ev_8d12957…`).
+        // A first Cool leaves level 0, so only Life reaches the wire.
         let (mut session, server) = playing_session(|mut stream| {
-            let jam = read_tick(&mut stream);
-            assert_eq!(jam.kind, StatKind::Jam);
-            assert_eq!(jam.score, 200);
-            assert_eq!(jam.sequence, 0);
             let life = read_tick(&mut stream);
             assert_eq!(life.kind, StatKind::Life);
             assert_eq!(life.value, 1000);
             assert_eq!(life.score, 200);
-            assert_eq!(life.sequence, 1);
+            assert_eq!(life.sequence, 0);
             assert_quiet(&mut stream);
         });
         session.game.load_chart(vec![(0, 1000, 7)]);
@@ -14980,9 +14986,8 @@ pub(super) mod session_tests {
     }
 
     #[test]
-    fn tick_skips_repeat_snapshots() {
+    fn tier2_repeat_snapshots_send_no_ticks() {
         let (mut session, server) = playing_session(|mut stream| {
-            read_tick(&mut stream);
             read_tick(&mut stream);
             assert_quiet(&mut stream);
         });
@@ -14994,23 +14999,17 @@ pub(super) mod session_tests {
     }
 
     #[test]
-    fn tick_resends_after_score_changes() {
+    fn tier2_score_change_without_a_jam_level_up_stays_on_one_channel() {
         let (mut session, server) = playing_session(|mut stream| {
-            let first_jam = read_tick(&mut stream);
-            assert_eq!(first_jam.kind, StatKind::Jam);
-            assert_eq!(first_jam.score, 200);
-            assert_eq!(first_jam.sequence, 0);
-            let first_life = read_tick(&mut stream);
-            assert_eq!(first_life.kind, StatKind::Life);
-            assert_eq!(first_life.value, 1000);
-            assert_eq!(first_life.sequence, 1);
-            let second_jam = read_tick(&mut stream);
-            assert_eq!(second_jam.score, 400);
-            assert_eq!(second_jam.sequence, 2);
-            let second_life = read_tick(&mut stream);
-            assert_eq!(second_life.kind, StatKind::Life);
-            assert_eq!(second_life.score, 400);
-            assert_eq!(second_life.sequence, 3);
+            let first = read_tick(&mut stream);
+            assert_eq!(first.kind, StatKind::Life);
+            assert_eq!(first.score, 200);
+            assert_eq!(first.sequence, 0);
+            let second = read_tick(&mut stream);
+            assert_eq!(second.kind, StatKind::Life);
+            assert_eq!(second.score, 400);
+            assert_eq!(second.sequence, 1);
+            assert_quiet(&mut stream);
         });
         session.game.load_chart(vec![(0, 1000, 7), (0, 2000, 7)]);
         session.game.strike_at(0, 1000);
@@ -15021,18 +15020,44 @@ pub(super) mod session_tests {
     }
 
     #[test]
-    fn life_tick_follows_a_life_drain() {
-        // A Miss drains the Easy bar 1000 -> 950; the moved snapshot
-        // resends both channels, and the Life tick carries the bar
-        // word the avatar gauge paints.
+    fn tier2_jam_4014_fires_when_the_cool_streak_raises_the_level() {
+        // Twenty-six Cools feed 52 progress; the exe grants level 1
+        // only past the 50 threshold (`JamState::grant_while_covered`,
+        // `FUN_00570260`). The granting note still scores at level 0
+        // (26 × 200 = 5200), so the jam value and score are pinned.
         let (mut session, server) = playing_session(|mut stream| {
             let jam = read_tick(&mut stream);
             assert_eq!(jam.kind, StatKind::Jam);
-            assert_eq!(jam.score, 0);
+            assert_eq!(jam.value, 1);
+            assert_eq!(jam.score, 5200);
+            assert_eq!(jam.sequence, 0);
+            let life = read_tick(&mut stream);
+            assert_eq!(life.kind, StatKind::Life);
+            assert_eq!(life.sequence, 1);
+            assert_quiet(&mut stream);
+        });
+        let notes = (0u64..26)
+            .map(|index| (0, 1000 + index * 10, 7))
+            .collect::<Vec<_>>();
+        session.game.load_chart(notes);
+        for index in 0u64..26 {
+            session.game.strike_at(0, 1000 + index * 10);
+        }
+        paint_frame(&mut session);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn tier2_life_tick_after_a_miss_carries_no_jam_channel() {
+        // A Miss drains the Easy bar 1000 -> 950. The exe's Bad/Miss
+        // arms in `FUN_0056e170` send no 4014 jam (`ev_8d12957…`), so
+        // only the life channel moves; its value paints the bar.
+        let (mut session, server) = playing_session(|mut stream| {
             let life = read_tick(&mut stream);
             assert_eq!(life.kind, StatKind::Life);
             assert_eq!(life.value, 950);
             assert_eq!(life.score, 0);
+            assert_quiet(&mut stream);
         });
         session.game.load_chart(vec![(0, 1000, 7)]);
         session.game.strike_at(0, 1000 + 25 + 1);
@@ -15065,8 +15090,6 @@ pub(super) mod session_tests {
         };
         let (mut session, server) = playing_session(move |mut stream| {
             stream.write_all(&echo.encode()).unwrap();
-            let jam = read_tick(&mut stream);
-            assert_eq!(jam.kind, StatKind::Jam);
             let life = read_tick(&mut stream);
             assert_eq!(life.kind, StatKind::Life);
         });
@@ -15110,7 +15133,6 @@ pub(super) mod session_tests {
         let (mut session, server) = playing_session(move |mut stream| {
             stream.write_all(&echo.encode()).unwrap();
             read_tick(&mut stream);
-            read_tick(&mut stream);
         });
         paint_until(&mut session, |s| s.peer_ranks().len() == 1);
         server.join().unwrap();
@@ -15135,7 +15157,6 @@ pub(super) mod session_tests {
         let (mut session, server) = playing_session(move |mut stream| {
             stream.write_all(&encode_frame(6001, &[])).unwrap();
             stream.write_all(&echo.encode()).unwrap();
-            read_tick(&mut stream);
             read_tick(&mut stream);
         });
         session.game.load_chart(vec![(0, 1000, 7)]);
