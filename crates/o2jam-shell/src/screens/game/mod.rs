@@ -7872,39 +7872,41 @@ impl ScreenGame {
         (queue, ranks)
     }
 
-    /// Apply the 4015 rank-exchange form (handler VA `0x55fa20`,
-    /// ev `f5391cd3…`; place setter VA `0x5414a0`, ev `859d8bd1…`).
-    /// Rank `0`/`1` selects the life/jam helper for the local member;
-    /// each known id is then delivered its zero-based place, while an
-    /// unknown id writes nothing.
-    pub fn apply_rank_exchange(
+    /// Apply the exe's 13-byte 4015 handler body (`FUN_0055fa20`, VA
+    /// `0x55fa20` / file `0x15fa20`, `ev_f5391cd3…`). The Life/Jam
+    /// selector writes its `u16` value into the named member and posts
+    /// `(0x12, selector, member, 0)`; the eight place bytes then seat
+    /// their members through setter `FUN_005414a0` (`ev_1365dfff…`).
+    pub fn apply_stats_exchange(
         &mut self,
         member: u8,
-        rank: u16,
-        ranked_members: [u8; PEER_SLOT_COUNT],
+        kind: u16,
+        value: u16,
+        place_members: [u8; PEER_SLOT_COUNT],
     ) -> RankExchangeOutcome {
-        let queue = self.select_rank_helper(member, rank);
-        let deliveries = self.seat_ranked_members(ranked_members);
+        let queue = self.playing.apply_peer_stats(member, kind, value);
+        let deliveries = self.seat_ranked_members(place_members);
         RankExchangeOutcome { queue, deliveries }
     }
 
-    /// Select the pinned helper and forward its queue event. The
-    /// addendum names the selector only, so the staged channel word
-    /// is zero: no gate value is invented for this wire form.
-    fn select_rank_helper(&mut self, member: u8, rank: u16) -> Option<QueueEvent> {
-        rank_member_slot(member)?;
-        match rank {
-            o2jam_game::STAT_LIFE | o2jam_game::STAT_JAM => {
-                self.playing.apply_peer_stats(member, rank, 0)
-            }
-            _ => None,
+    /// Apply the exe's 11-byte 4015 form: the selector is neither Life
+    /// nor Jam, so no setter runs and no queue event is posted, but the
+    /// eight place bytes still reach the member table (`ev_f5391cd3…`).
+    pub fn apply_rank_exchange(
+        &mut self,
+        place_members: [u8; PEER_SLOT_COUNT],
+    ) -> RankExchangeOutcome {
+        RankExchangeOutcome {
+            queue: None,
+            deliveries: self.seat_ranked_members(place_members),
         }
     }
 
     /// Deliver each place byte to the member holding it. The rank
     /// mirror matches packet bytes against member-held ranks, so the
     /// members are temporarily seeded with their own id; the broadcast
-    /// then writes the zero-based place into that member's slot.
+    /// then writes the zero-based place into that member's slot. Both
+    /// 4015 widths reach this loop in the exe.
     fn seat_ranked_members(&mut self, ranked_members: [u8; PEER_SLOT_COUNT]) -> Vec<RankDelivery> {
         let mut holders = [RANK_EXCHANGE_UNMATCHED; PEER_SLOT_COUNT];
         for (slot, holder) in holders.iter_mut().enumerate() {
@@ -7918,6 +7920,11 @@ impl ScreenGame {
             else {
                 continue;
             };
+            // The exe stops its inner scan on the first match; a repeated
+            // member id cannot move that member to a later place.
+            if places[slot] != RANK_EXCHANGE_UNMATCHED {
+                continue;
+            }
             places[slot] = place;
             deliveries.push(RankDelivery {
                 position: place,
@@ -14283,15 +14290,16 @@ mod game_tests {
     }
 
     #[test]
-    fn rank_exchange_rank_one_posts_the_pinned_helper_event() {
+    fn tier0_4015_jam_value_reaches_the_member_word_and_queue() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
         // -> OnlineSession::paint -> poll_wire_at -> poll_stats ->
-        // drain_peer_echoes -> apply_4015_frame -> apply_rank_exchange
-        // -> ScreenGame::apply_rank_exchange.
-        // Pin: rank 1 selects the jam helper and posts
-        // `(0x12, 1, member, 0)` (VA `0x55fa20`, ev `f5391cd3…`).
+        // drain_peer_echoes -> apply_stats_exchange ->
+        // ScreenGame::apply_stats_exchange.
+        // Pin: selector 1 reads a `u16` value before the place bytes and
+        // posts `(0x12, 1, member, 0)` (VA `0x55fa20`, ev `f5391cd3…`).
         let mut game = ScreenGame::new();
-        let outcome = game.apply_rank_exchange(2, 1, [0xff; PEER_SLOT_COUNT]);
+        let outcome =
+            game.apply_stats_exchange(2, o2jam_game::STAT_JAM, 42, [0xff; PEER_SLOT_COUNT]);
         assert_eq!(
             outcome.queue,
             Some(QueueEvent {
@@ -14301,30 +14309,28 @@ mod game_tests {
                 flag: 0,
             })
         );
+        assert_eq!(game.live_play().peers().jam(2), Some(42));
     }
 
     #[test]
-    fn rank_exchange_rank_zero_posts_the_life_helper_event() {
-        // Live caller chain: main.rs::run_play -> assemble_online_session
-        // -> OnlineSession::paint -> poll_wire_at -> poll_stats ->
-        // drain_peer_echoes -> apply_4015_frame -> apply_rank_exchange
-        // -> ScreenGame::apply_rank_exchange (rank 0 selects life).
+    fn tier0_4015_life_value_reaches_the_member_word_and_queue() {
+        // Live caller chain is the tier-0 seam of the 13-byte form.
         let mut game = ScreenGame::new();
-        let outcome = game.apply_rank_exchange(3, 0, [0xff; PEER_SLOT_COUNT]);
+        let outcome =
+            game.apply_stats_exchange(3, o2jam_game::STAT_LIFE, 777, [0xff; PEER_SLOT_COUNT]);
         assert_eq!(
             outcome.queue.map(|event| event.stat_kind),
             Some(o2jam_game::STAT_LIFE)
         );
+        assert_eq!(game.live_play().peers().life(3), Some(777));
     }
 
     #[test]
-    fn rank_exchange_ignores_an_unhandled_rank_word() {
-        // Live caller chain: main.rs::run_play -> assemble_online_session
-        // -> OnlineSession::paint -> poll_wire_at -> poll_stats ->
-        // drain_peer_echoes -> apply_4015_frame -> apply_rank_exchange
-        // -> ScreenGame::apply_rank_exchange (unknown rank: no helper).
+    fn tier0_11_byte_4015_unhandled_selector_posts_no_helper_event() {
+        // The exe skips both setters for selectors outside 0/1, then
+        // still walks the eight place bytes (`ev_f5391cd3…`).
         let mut game = ScreenGame::new();
-        let outcome = game.apply_rank_exchange(2, 2, [0xff; PEER_SLOT_COUNT]);
+        let outcome = game.apply_rank_exchange([0xff; PEER_SLOT_COUNT]);
         assert_eq!(outcome.queue, None);
     }
 
@@ -14449,18 +14455,16 @@ mod game_tests {
     }
 
     #[test]
-    fn rank_exchange_ignores_an_out_of_range_member() {
-        // Live caller chain: main.rs::run_play -> assemble_online_session
-        // -> OnlineSession::paint -> poll_wire_at -> poll_stats ->
-        // drain_peer_echoes -> apply_4015_frame -> apply_rank_exchange
-        // -> ScreenGame::apply_rank_exchange (seat guard first).
+    fn tier0_rank_loop_ignores_an_out_of_range_member_id() {
+        // The exe's inner scan compares against eight seated members;
+        // id 8 cannot match any of them (`ev_f5391cd3…`).
         let mut game = ScreenGame::new();
-        let outcome = game.apply_rank_exchange(8, 1, [0xff; PEER_SLOT_COUNT]);
-        assert_eq!(outcome.queue, None);
+        let outcome = game.apply_rank_exchange([8; PEER_SLOT_COUNT]);
+        assert!(outcome.deliveries.is_empty());
     }
 
     #[test]
-    fn rank_exchange_delivers_each_known_member_at_its_place() {
+    fn tier0_rank_loop_delivers_each_known_member_at_its_place() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
         // -> OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> apply_4015_frame -> apply_rank_exchange
@@ -14469,7 +14473,7 @@ mod game_tests {
         // place as notify argument (setter VA `0x5414a0`, ev `859d8bd1…`).
         let mut game = ScreenGame::new();
         let ids = [1u8, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
-        let outcome = game.apply_rank_exchange(0, 0, ids);
+        let outcome = game.apply_rank_exchange(ids);
         assert_eq!(
             outcome.deliveries,
             vec![
@@ -14496,7 +14500,7 @@ mod game_tests {
         // Pin: `+0x217d` is mirrored as the member slot's rank-row
         // byte; unknown ids must leave their row alone.
         let mut game = ScreenGame::new();
-        game.apply_rank_exchange(0, 1, [1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+        game.apply_rank_exchange([1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
         assert_eq!(game.live_play().peers().rank_row(1), Some(0));
         assert_eq!(game.live_play().peers().rank_row(0), Some(1));
         assert_eq!(game.live_play().peers().rank_row(2), Some(0));

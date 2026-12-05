@@ -155,7 +155,7 @@ use o2jam_net::myroom::{BagExpansionResponse, PenaltyResetResponse, PointSyncRes
 use o2jam_net::play::{
     GameRankUpdate, MusicListAnswer, RoomArenaEcho, ScoreCompleted, ScoreSubmission,
 };
-use o2jam_net::play::{RankExchange, RANK_EXCHANGE_BODY_LEN};
+use o2jam_net::play::{RankExchange, GAME_STATS_UPDATE_BODY_LEN, RANK_EXCHANGE_BODY_LEN};
 use o2jam_net::relay::{
     decode_premium_time_rows, stored_team_from_wire, LatencyAnswer, LatencyProbe,
     LiveStateResponse, MemberInfo, PREMIUM_TIME_COMMAND,
@@ -208,7 +208,7 @@ mod room_wire_tests;
 #[cfg(test)]
 mod waiting_wire_tests;
 use crate::live_art::restage_live_playing;
-use crate::live_stats::{apply_peer_update, jam_tick_for_score, life_tick_for_live_play};
+use crate::live_stats::{jam_tick_for_score, life_tick_for_live_play};
 use crate::loading::{
     load_sound_bank, loading_phase_status, prepare_chart, stage_loading_cover, LoadingGateArm,
     LoadingGateCue, LoadingGatePacing, PreparedChart, LOADING_GATE_STEPS,
@@ -2774,29 +2774,43 @@ impl OnlineSession {
         self.game.push_playing_user_message(&message);
     }
 
-    /// Route 4015 by body width: Memoryer's 13-byte echo keeps the
-    /// peer-bar fold, while the pinned 11-byte rank form takes the
-    /// rank-exchange arm. Undecodable bodies drop in the chosen arm.
+    /// Route 4015 by the width the exe handler reads. Selectors 0/1
+    /// consume a `u16` value before the eight place bytes, so their
+    /// body is 13 bytes; any other selector consumes 11 bytes. Other
+    /// widths drop with a trace (`FUN_0055fa20`, `ev_f5391cd3…`).
     fn apply_4015_frame(&mut self, frame: &Frame) {
-        if frame.payload.len() == RANK_EXCHANGE_BODY_LEN {
-            self.apply_rank_exchange(frame);
-            return;
+        match frame.payload.len() {
+            GAME_STATS_UPDATE_BODY_LEN => self.apply_stats_exchange(frame),
+            RANK_EXCHANGE_BODY_LEN => self.apply_rank_exchange(frame),
+            other => tracing::debug!(id = frame.id, other, "dropping alien 4015 width"),
         }
-        self.apply_echo(frame);
     }
 
-    /// Fold the pinned rank exchange into the shell: rank `0`/`1`
-    /// selects its helper and posts `(0x12, rank, member, 0)`; the
-    /// eight ids seat their zero-based place at each member slot.
+    /// Fold the 11-byte form: no setter and no queue event for its
+    /// unhandled selector, but the eight place bytes still seat their
+    /// members.
     fn apply_rank_exchange(&mut self, frame: &Frame) {
         let Ok(exchange) = RankExchange::decode_frame(frame) else {
             tracing::debug!(id = frame.id, "dropping undecodable rank exchange");
             return;
         };
-        let outcome = self.game.apply_rank_exchange(
-            exchange.member_id,
-            exchange.rank,
-            exchange.ranked_members,
+        let outcome = self.game.apply_rank_exchange(exchange.ranked_members);
+        self.sync_peer_mirror(outcome.queue, outcome.deliveries);
+    }
+
+    /// Fold the 13-byte form: the selector's value reaches the named
+    /// member word and its queue event, then the eight place bytes seat
+    /// their members (`ev_f5391cd3…`, `ev_1365dfff…`).
+    fn apply_stats_exchange(&mut self, frame: &Frame) {
+        let Ok(update) = GameStatsUpdate::decode_frame(frame) else {
+            tracing::debug!(id = frame.id, "dropping undecodable peer echo");
+            return;
+        };
+        let outcome = self.game.apply_stats_exchange(
+            update.member_id,
+            update.kind_code,
+            update.value,
+            update.rank_packet(),
         );
         if let Some(event) = outcome.queue {
             playing_wire_tests::observe(playing_wire_tests::PlayingWireObservation::UiEvent((
@@ -2806,26 +2820,19 @@ impl OnlineSession {
                 event.flag,
             )));
         }
+        self.sync_peer_mirror(outcome.queue, outcome.deliveries);
     }
 
-    /// Fold one 4015 frame into the mirror (undecodable bodies drop with
-    /// a trace; the socket position is already past them) and forward
-    /// it into the shell, so the Playing paint shows the live gauges
-    /// and result rows from the same echo.
-    fn apply_echo(&mut self, frame: &Frame) {
-        let Ok(update) = GameStatsUpdate::decode_frame(frame) else {
-            tracing::debug!(id = frame.id, "dropping undecodable peer echo");
-            return;
-        };
-        let applied = apply_peer_update(&mut self.peers, update);
-        self.peer_queue = applied.queue;
-        self.peer_ranks = applied.ranks;
-        let _ = self.game.apply_peer_echo(
-            update.member_id,
-            update.kind_code,
-            update.value,
-            update.rank_packet(),
-        );
+    /// The shell's `PeerBars` is the painted mirror, so the session
+    /// mirror follows it instead of running a second rank transform.
+    fn sync_peer_mirror(
+        &mut self,
+        queue: Option<o2jam_game::QueueEvent>,
+        deliveries: Vec<o2jam_game::RankDelivery>,
+    ) {
+        self.peers = self.game.live_play().peers().clone();
+        self.peer_queue = queue;
+        self.peer_ranks = deliveries;
     }
 
     /// Result tally section: the first paint in Result after a joined
@@ -15105,14 +15112,14 @@ pub(super) mod session_tests {
             read_tick(&mut stream);
             read_tick(&mut stream);
         });
-        paint_until(&mut session, |s| s.peer_ranks().len() == PEER_SLOT_COUNT);
+        paint_until(&mut session, |s| s.peer_ranks().len() == 1);
         server.join().unwrap();
         assert_eq!(session.peer_queue(), None);
         assert_eq!(session.peers().life(1), Some(0));
         assert_eq!(session.peers().jam(1), Some(0));
-        assert_eq!(session.peer_ranks().len(), PEER_SLOT_COUNT);
-        // The shell mirror follows the same rule: no stats write, no
-        // seated gauge — but the all-zero broadcast still resolves.
+        // The eight place bytes all name member 0; the exe's inner
+        // scan stops at its first match, so only place 0 is seated.
+        assert_eq!(session.peer_ranks().len(), 1);
         assert_eq!(session.game.live_play().peers().life(1), Some(0));
         assert_eq!(session.game.live_play().peers().rank_row(0), Some(0));
     }
@@ -15137,9 +15144,9 @@ pub(super) mod session_tests {
         server.join().unwrap();
         assert_eq!(session.peers().jam(0), Some(3));
         assert_eq!(session.game.live_play().peers().jam(0), Some(3));
-        // All-zero packet matches the fresh mirror's zero holders, so
-        // every position delivers (same shape `run_song_flow` proves).
-        assert_eq!(session.peer_ranks().len(), PEER_SLOT_COUNT);
+        // All-zero place bytes name member 0; its first match is
+        // place 0 and the exe's inner scan stops there (`ev_f5391cd3…`).
+        assert_eq!(session.peer_ranks().len(), 1);
         assert_eq!(session.peers().rank_row(0), Some(0));
     }
 
