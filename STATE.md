@@ -26,6 +26,6 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated now),
 ## Next tick
 - Verify+land: myroom-2b, waiting-6b, npc-voice-bank.
 - Free slot: +0xb54 writer pin (OPEN-6 residual).
-- OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer
-  (stopped-state read), random-mask ALL latch, #293 row 18 byte,
-  `settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
+- OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer,
+  random-mask ALL latch, #293 row 18 byte, `settle_payment` pump,
+  #605 invalid-pick frame, lanking re-capture.
