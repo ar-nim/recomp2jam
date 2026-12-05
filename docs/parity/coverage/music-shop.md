@@ -68,6 +68,18 @@ The exe's three checkout comparison globals and the meaning of its raw
 `+0x450` value stay OPEN; the guards stage ours and claim only the observed
 toggle. Full reads are in `docs/parity/musicshop-live-input-statics.md`.
 
+Second-wave red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`,
+exit 101, with an assertion failure rather than `error[`):
+
+- `musicshop.rs`: LEFT page assignment replaced with a no-op →
+  `assertion left == right failed: LEFT must step back from the second cart page`.
+- `musicshop.rs`: RIGHT page assignment replaced with a no-op →
+  `assertion left == right failed: RIGHT must reach the second cart page`.
+- `game/mod.rs`: `CartGift` mode changed to `None` →
+  `assertion left == right failed: the staged GIFTITEM rect must write exe mode 2`.
+- `musicshop.rs`: select-all mark writer changed to always false →
+  `no staged owned row survives unmarked`.
+
 ### Tier selector (#1210)
 
 Static read on 7.55 SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.

@@ -258,3 +258,17 @@ names the observed toggle, not the word's semantic label.
 | `0x1A20005E` / `0x1A20005F` | `MusicShopAction::CartPrev` / `CartNext` → `MusicShopState::apply_action` | `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` |
 | `0x1A200073` | `MusicShopAction::CartGift` → `ScreenGame::click_music_shop` → `run_music_shop_checkout` → `MusicShopState::approve_checkout` | `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` |
 | `0x1A200084` | `MusicShopAction::SelectAll` → `MusicShopState::apply_action` | `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` |
+
+### Red proofs (second wave)
+
+All four ran from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure, and zero `error[` lines. The
+`--from` text occurred exactly once in the named file and every `--to`
+compiled; the script restored and rebuilt the tree afterwards.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `musicshop.rs`: LEFT assignment `self.music_shop_cart_page = (self.music_shop_cart_page + pages - 1) % pages;` → `self.music_shop_cart_page = self.music_shop_cart_page;` | `assertion left == right failed: LEFT must step back from the second cart page` |
+| `musicshop.rs`: RIGHT assignment `self.music_shop_cart_page = self.music_shop_cart_page.saturating_add(1);` → `self.music_shop_cart_page = self.music_shop_cart_page;` | `assertion left == right failed: RIGHT must reach the second cart page` |
+| `game/mod.rs`: `MusicShopAction::CartGift => Some(super::side::CheckoutMode::Gift),` → `MusicShopAction::CartGift => None,` | `assertion left == right failed: the staged GIFTITEM rect must write exe mode 2` |
+| `musicshop.rs`: `self.music_shop_owned_marks = [select_all; MSHOP_OWNED_ROWS];` → `self.music_shop_owned_marks = [false; MSHOP_OWNED_ROWS];` | `no staged owned row survives unmarked` |
