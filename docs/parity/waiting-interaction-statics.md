@@ -657,9 +657,11 @@ join `ScreenGame::stage_owned_ring_items` (called from
 `0x778a5c` word (`ScreenGame::set_waiting_skill_word`, written by the
 4024 arm), and the branch-3 notice
 (`waiting_skill_press_notices` + `WaitingWireCaption::SuperManagerSkillInUse`).
-Branch 4 stays OPEN: it needs the `+0xda` frame word, the `+0x544`
-vector and the animation consumer of `0xfb7`/`0xfd9`, and this client
-has no ring-select dialog to arm.
+The press is resolved the way the dispatcher resolves it: by the role's
+control code (`0x16202056` for the master, `0x16202057` otherwise), not
+by a rect id. Branch 4 stays OPEN: it needs the `+0xda` frame word, the
+`+0x544` vector and the animation consumer of `0xfb7`/`0xfd9`, and this
+client has no ring-select dialog to arm.
 
 ### The eighth seat: seven records, eight seats, and the 3004 arm
 
