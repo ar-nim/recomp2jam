@@ -248,6 +248,19 @@ mod tests {
             action_for(OK_CODE, &draft("   ", "old", 20), 0),
             Some(ChangeTitleAction::Refuse(ChangeTitleNotice::EmptyOrTooLong))
         );
+        // A title that merely contains a space is accepted, so the branch
+        // counts every byte rather than finding one.
+        assert_eq!(
+            action_for(OK_CODE, &draft("new title", "old", 20), 0),
+            Some(ChangeTitleAction::Accept {
+                request: 3_000,
+                event: CLOSE_EVENT,
+                notification: ParentNotification {
+                    event: 0xf,
+                    dialog_word: 0,
+                },
+            })
+        );
     }
 
     // Guard: CANCEL reads no draft, posts no request, and emits the same
