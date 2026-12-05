@@ -104,7 +104,7 @@ fi
 # stale rlib: `cannot find function` for something that is plainly in the tree.
 # Touching the merged sources forces the crates that consume them to rebuild.
 git diff --name-only "$touched_before".."$touched_after" -- 'crates/*.rs' 'crates/*' \
-    | grep -E '\.rs$' | while IFS= read -r file; do [ -f "$file" ] && touch "$file"; done
+    | { grep -E '\.rs$' || true; } | while IFS= read -r file; do [ -f "$file" ] && touch "$file"; done
 
 # 3. targeted tests for the crates the lane touched
 crates=$(git diff --name-only "$touched_before".."$touched_after" -- 'crates/*' \
@@ -116,9 +116,20 @@ if [ -n "${crates// /}" ]; then
         # `--verify` gate. Running every target per lane was most of a landing's
         # wall time (measured 2026-12-02: ~2000 shell tests per lane, four lanes
         # at once, each compiling its own target dir).
-        cargo test -p "$c" --lib --bins >"$log" 2>&1 || true
-        passed=$(grep -oE '^test result: ok\. [0-9]+ passed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
-        failed=$(grep -oE '[0-9]+ failed' "$log" | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
+        # `--lib --bins` ERRORS on a bin-only package (recomp2jam has no lib
+        # target): fall back to `--bins`. Before this fallback the error was
+        # swallowed and the grep below aborted the whole script silently, so
+        # merges landed but pushes and worktree cleanup never ran (2026-12-06).
+        if ! cargo test -p "$c" --lib --bins >"$log" 2>&1; then
+            if grep -q 'no library targets found' "$log"; then
+                cargo test -p "$c" --bins >"$log" 2>&1 || true
+            fi
+        fi
+        # The `|| true` inside the substitution keeps a no-match grep from
+        # aborting the script under pipefail before the die checks below can
+        # print their reason.
+        passed=$( { grep -oE '^test result: ok\. [0-9]+ passed' "$log" || true; } | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
+        failed=$( { grep -oE '[0-9]+ failed' "$log" || true; } | grep -oE '[0-9]+' | awk '{s+=$1} END {print s+0}')
         suites=$(grep -cE '^test result' "$log" || true)
         echo "   $c: $passed passed, $failed failed across $suites suite(s)"
         note_step "tests $c"
@@ -146,7 +157,7 @@ fi
 
 # 4. push, then release the lane
 git push -q origin main
-worktree=$(git worktree list | grep -F "[$lane]" | awk '{print $1}' | head -1)
+worktree=$(git worktree list | { grep -F "[$lane]" || true; } | awk '{print $1}' | head -1)
 [ -n "$worktree" ] && [ "$worktree" != "$MAIN_WORKTREE" ] && {
     # The release script drops the slot claim; without it four stale landings
     # held all data slots and a fifth lane could not run the census check
