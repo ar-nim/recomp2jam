@@ -274,7 +274,7 @@ The script restored the source and rebuilt the binary after each run.
 | `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `self.run_checkout(super::side::CheckoutMode::Gift, owned_len);` → `let _ = owned_len;` | `panicked ... live_itemshop_input_legs.rs:418:9: assertion left == right failed: the staged GIFTITEM rect takes the gift ladder`; `left: None / right: Some(Gift)`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.planet_index = shop_next_planet_index(self.planet_index(), action);` → `self.planet_index = self.planet_index;` | `panicked ... live_itemshop_input_legs.rs:461:9: assertion left == right failed: the staged UP rect wraps the first theme to the last`; `left: 1 / right: 12`; `MUTATION RED`, exit 101 |
 
-## Third wave: GIRL/BOY, CONFERENCE, BAGSORT
+## Third wave: GIRL, MESSENGER, CONFERENCE, BAGSORT
 
 Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
 REA/Ghidra 12.2, `VA = file offset + 0x400000`. No decompiled text is
@@ -349,11 +349,21 @@ frame.
 Port and guard: `ShopAction::SelectGender(ShopGender::Girl|Boy)` writes
 our gender byte, hides the other staged button through
 `ShopGender::hidden_button`, and chooses a `ShopRefresh` from
-`ShopRefreshContext` that mirrors the three exe branches. Two tier-3
-guards press the staged rects from a live boot and assert the byte,
-the hidden code and the refresh, plus a wire-quiet frame. The sound
-slot, camera calls and caption details stay seam/OPEN; the guard does
-not claim them.
+`ShopRefreshContext` that mirrors the three exe branches. The tier-3
+GIRL guard presses the staged rect from a live boot and asserts the
+byte, the hidden code and the refresh, plus a wire-quiet frame. The
+sound slot, camera calls and caption details stay seam/OPEN; the
+guard does not claim them.
+
+The BOY arm is specced above but stays `NONE` in the inventory. The
+installed `.bnd` stages `Shop_Btn_Girl.ojs` and `Shop_Btn_Boy.ojs` at
+the same rect `(363,16,40,27)`, so our first-match hit resolution
+always returns the GIRL code; a live BOY click cannot be driven from
+boot without inventing which face is visible. A guard that stages a
+separate BOY rect would be tautological. Next evidence step: one
+stopped-state read of `FUN_0048bcf0` for each code at a BOY press, or
+the two sprite anchors, to learn how the exe separates the shared
+hit area.
 
 ### 8. CONFERENCE (`0x142000b6`)
 
@@ -366,7 +376,20 @@ the code to `ShopAction::Conference` and then
 tier-3 guard presses the staged rect and asserts that notice while the
 shop board stays mounted and no wire frame appears.
 
-### 9. BAGSORT (`0x142000b7`)
+### 9. MESSENGER (`0x142000b8`)
+
+The switch case first calls `FUN_004a3060` with zero, then reads two
+words of global `0x7684d8`. With both words zero it posts a type-2
+notice with a text literal; with the second word zero and the first
+nonzero it posts a different type-1 literal; with both nonzero it
+posts a type `0x15` notice with no text. The writer of those global
+words is not pinned, so the branch is a staged input. No opcode leaves
+this arm. Our port maps the code to `ShopAction::OpenMessenger` and
+`ShopMessengerNotice::Available`, whose `notice_type()` is `0x15`. The
+tier-3 guard stages the available branch, presses the staged rect and
+asserts that notice with no wire frame.
+
+### 10. BAGSORT (`0x142000b7`)
 
 The switch case calls the object's virtual slot at `+0x5c` with
 `0x13ae` (decimal `5038`) and a zero body. It reads no cart words and
@@ -384,13 +407,14 @@ lane: Memoryer has no pinned answer body for the shop-side press.
 | control | shell symbol | guard |
 |---|---|---|
 | `0x14202006` | `ShopAction::SelectGender(Girl)` → `ShopState::apply_action` → `ShopRefreshContext::resolve` | `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot` |
-| `0x14202007` | `ShopAction::SelectGender(Boy)` → `ShopState::apply_action` → `ShopRefreshContext::resolve` | `tier3_live_itemshop_boy_tab_writes_the_byte_from_boot` |
+| `0x142000b8` | `ShopAction::OpenMessenger` → `ShopState::apply_action` → `ShopMessengerNotice::Available` | `tier3_live_itemshop_messenger_posts_the_available_notice_from_boot` |
 | `0x142000b6` | `ShopAction::Conference` → `ShopState::apply_action` → `ShopChromeNotice::Conference` | `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` |
 | `0x142000b7` | `ShopAction::SortBag` → `PendingOutbox::pending_refresh_bag` → `OnlineSession::flush_refresh_bag` | `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` |
 
 All four guards live in `crates/recomp2jam/src/live_itemshop_input_legs.rs`,
 boot through the recording gateway, press staged `.bnd` rects and skip
-cleanly without installed data. No new production symbol was needed:
+cleanly without installed data. BOY stays OPEN for the shared-rect
+reason above. No new production symbol was needed:
 the arms above were already ported by earlier static lanes. This wave
 adds the live caller proof and red proofs, then flips the four
 inventory rows.
