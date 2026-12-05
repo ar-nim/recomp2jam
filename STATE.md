@@ -25,7 +25,6 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - channel-live-guards: top 3-4 Channel live-gap NONE ids (12-pool).
 
 ## Next tick
-Land the three running lanes; then the Item Shop (24 live-gap) and Channel
-(12) waves. OPEN follow-ups: random-mask ALL latch read, #293 row 18
-verdict-byte writer, `settle_payment` pump, #605 invalid-pick frame,
-lanking re-capture.
+Land musicshop/itemshop/channel lanes; totals check at every landing.
+OPEN follow-ups: random-mask ALL latch, #293 row 18 verdict-byte writer,
+`settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
