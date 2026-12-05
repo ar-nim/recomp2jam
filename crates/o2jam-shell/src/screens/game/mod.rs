@@ -78,6 +78,7 @@ use super::lobby_controls::{
     CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE,
     ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE,
     WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_VISIBLE_ROWS,
+    WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
 use super::messenger_controls::whisper::WhisperRecipient;
 use super::paint::playing_chrome::{
@@ -7338,22 +7339,27 @@ impl ScreenGame {
     }
 
     /// Whether the press landed on the role's skill-selector rect. The
-    /// exe mounts one of the two faces per role: `0x16202056` needs the
+    /// exe answers the two codes separately: `0x16202056` needs the
     /// master byte `0x77cd30`, `0x16202057` answers for either role
-    /// (`FUN_004b2540` file `0xb2540`).
+    /// (`FUN_004b2540` file `0xb2540`), so the staged placement is
+    /// looked up by its code, as the dispatcher does.
+    fn waiting_skill_selector_code(&self) -> u32 {
+        if self.is_room_master() {
+            WAITING_MASTER_SKILL_CODE
+        } else {
+            WAITING_GUEST_SKILL_CODE
+        }
+    }
+
     fn waiting_skill_selector_hit(&self, x: i32, y: i32) -> bool {
-        let Some(placements) = self
-            .scene_art(Screen::Waiting)
-            .map(|art| art.placements.clone())
-        else {
+        let Some(art) = self.scene_art(Screen::Waiting) else {
             return false;
         };
-        let id = if self.is_room_master() {
-            "IDC_BUTTON_SWAIT_MASTER_SKILLSEL"
-        } else {
-            "IDC_BUTTON_SWAIT_SKILLSEL"
-        };
-        staged_rect_hit(&placements, id, x, y)
+        let code = self.waiting_skill_selector_code();
+        art.placements
+            .iter()
+            .filter(|placed| placed.code == code)
+            .any(|placed| rect_hit(&placed.rect, x, y))
     }
 
     /// Apply the skill-selector arm's readiness branch to the staged

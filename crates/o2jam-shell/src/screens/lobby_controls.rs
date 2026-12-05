@@ -391,13 +391,13 @@ pub const fn waiting_skill_press_notices(kind: u8, room_word: u32) -> bool {
 mod skill_selector_tests {
     use super::*;
 
-    #[test]
     // Guard: the selector's readiness branch needs the super-manager
-    // kind byte AND a nonzero 4024 word (FUN_004b2540, file 0xb2540,
+    // kind byte AND a nonzero 0x778a5c word (FUN_004b2540, file 0xb2540,
     // REA ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826).
-    // Seam suffices: it is a pure two-input test. The live leg
+    // Seam suffices: a pure two-input test; the tier-3 leg
     // `tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot`
     // drives the same arm from boot.
+    #[test]
     fn the_super_manager_notice_needs_the_kind_byte_and_the_room_word() {
         assert!(waiting_skill_press_notices(8, 1));
         assert!(!waiting_skill_press_notices(8, 0));

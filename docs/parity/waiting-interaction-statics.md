@@ -609,7 +609,7 @@ The shipped `Itemdata_Korea.dat` (740 945 B) corroborates that join
 without any binary: across all 1541 rows, `params[0] >> 24` takes only
 `0..3` — exactly the four vector slots — and `params[0] >> 16` takes
 `0..11`, with `0` for the 1487 non-ring rows. Category `1..3` holds only
-the 68 ring rows, kind `8` only `절대잼짱반지x10/30/50/∞` (ids
+54 ring rows (6 / 18 / 30), kind `8` only `절대잼짱반지x10/30/50/∞` (ids
 1531..1534).
 
 **Consequence for this repo:** the owned-ring lists arrive with the
