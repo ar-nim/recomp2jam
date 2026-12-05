@@ -322,6 +322,9 @@ pin does not close a player-visible leg.
   other crates green. No SKIP lines in the shell suite.
 - `python3 scripts/reachability-audit.py --baseline
   scripts/reachability-baseline.txt`: `NEW ORPHANS: 0`, `PASS`.
+- `scripts/accept-lane.sh --base origin/main --mutation "<row 78 mutate
+  command>"`: `ACCEPT: 0 failure(s)`, with 2,062 o2jam-shell tests green,
+  pin-audit clean, nine new `#[test]` fns, and the row-78 mutation red.
 - Ten `scripts/mutate.sh` runs, each exit 101 with an assertion failure and
   `TREE CLEAN` after restore. Full logs:
   `~/scratch/playing-spec-3-mutations/row{57,70,71,72,73,74,75,76,77,78}.log`.
