@@ -591,3 +591,310 @@ proves the row-to-record identity and not merely that some record left.
   screening places their arm at file `0x45da70`, but
   `SHOPPINGBAG_ADD_NEXT_STEP` still forbids mounting that sheet without
   a qualified capture, so no live press can reach them yet.
+
+## Fifth wave: the SETITEM_EX array, the add sheet's mount, the BOY resolver
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below; each statement describes a freshly
+read arm or table in our own words. Screenshots remain a regression
+net, never the oracle.
+
+This wave settles the fourth wave's three named blockers as far as the
+statics reach and **flips no inventory row**: two of the three groups
+stay `NONE` on a blocker that is now one function wide, and the third
+stays `NONE` because the premise of its next step was wrong. What the
+wave adds is the pin, the contradiction, and a next step a later lane
+can execute in one sitting.
+
+### Fresh reads
+
+- Admission compares and the arm entry of the four `SETITEM_EX` codes
+  inside the dispatch `FUN_00499760` (VA `0x499760`, file `0x99760`):
+  a compare of the pressed code against `0x1401d08b` at VA `0x4997ce`
+  / file `0x997ce` (`ev_ab77bfb0ce2d19dba2e44d2639b7ba435b5f78c2f3f0044a8fa4fea503c23887`),
+  a compare against `0x1401d088` at VA `0x4997da` / file `0x997da`
+  (`ev_b785b92b4789db87075129278b1a19fbd7bf64f4e02e99338ff7ab528b176b00`),
+  the carry test that enters the arm at VA `0x4997e4` / file `0x997e4`
+  (`ev_2b8fc6e86d40d42677c4927ab44812ba7d0f7f9b163545ec887c94da5e519490`),
+  and the arm's first instruction at VA `0x49b1f7` / file `0x9b1f7`
+  (`ev_c62e11ada97e5f341b93d9ee1f828b2ba5a895a92ce0bb066c36006f40ad453b`).
+  The admitted run is those four codes inclusive; the higher bound
+  falls through to the same default as every unnamed code.
+- Full decompile of the card-array writer `FUN_0049e8d0` (VA
+  `0x49e8d0`, file `0x9e8d0`):
+  `ev_f5a5731f208aa4fb892ff52bbbdc81d848747dc45e18c2ac39bcac64043a903a`.
+- Full decompile of the card-record writer `FUN_00529230` (VA
+  `0x529230`, file `0x129230`):
+  `ev_0e9cfe378fd2b4c9890d160b38eb8bbbf2f440aabe8b3e57c22ffe16a1543102`.
+- Batch decompile of the record-add helper `FUN_0053ad10` (VA
+  `0x53ad10`, file `0x13ad10`) and the catalog lookup `FUN_0049c130`
+  (VA `0x49c130`, file `0x9c130`):
+  `ev_68a0f76f00eb40e182eb558d91a285636e81599b3a60585aee2333c4784464d7`.
+- Batch decompile of the record field getters `FUN_005296c0` (VA
+  `0x5296c0`), `FUN_00529640` (VA `0x529640`) and `FUN_00529660` (VA
+  `0x529660`) with the kind-0 counter `FUN_0053bd70` (VA `0x53bd70`,
+  file `0x13bd70`):
+  `ev_6c8e32b49fd58ec8d581aa60c7e218105bb6c81239b14b0589a08d5057d11ea6`.
+- The ten-record ceiling compares, one instruction each: VA
+  `0x49b4be` / file `0x9b4be` in the card path
+  (`ev_dd1f3844accf4d74db1933cbfe92762a09b425bdbc5f0e4b14544a7525bb8442`)
+  and VA `0x49ab9a` / file `0x9ab9a` in the row-buy arm
+  (`ev_10db40d57ddbd4a04327d09f84a45d71e9ecd8fa8dc95c17189299c1f18c0553`).
+- The two face words the arm gates on, and their writer: the
+  sub-tab-1 branch of `FUN_00498bc0` clears `+0x168` at VA `0x49902b`
+  / file `0x9902b`
+  (`ev_4679b764b2b92f3f70b4ec3b7e907af9b872b2b1436d340b1b8af894b9a40013`)
+  and sets `+0x144 = 1` at VA `0x499038` / file `0x99038`
+  (`ev_1e77850faf35d871b09dbb1aac42761a842cb7d6d00e2bfc96616405e6031434`);
+  the arm's own tests are VA `0x49b25e` / file `0x9b25e`
+  (`ev_0fd347f5f63288c4da32883f3d584cc6fcd3f4f064f75a12eb171ac6c2196841`)
+  and VA `0x49b413` / file `0x9b413`
+  (`ev_5f92410eeb6c3bbc6c296b8c5429b845fbb79d23831d5bdeec26cd38143fc53a`).
+- The cart-add path's array read and second face: VA `0x49b43b`
+  (`ev_f2281c13ef20c91f094026fd7f52b0bf56e73250441836b10a4851d7da6143af`),
+  the empty-card exit VA `0x49b46a`
+  (`ev_5238114e6a1c5e5c584e178c5a93643f70bc070783bde78584bc16d551022215`),
+  the cart-RIGHT sub-click VA `0x49b602`
+  (`ev_f0f155f3baab623983223c2ef39b916a942f48c6cef7959e0255ba4b08b1f5e9`)
+  and the failure-notice push VA `0x49b5d4`
+  (`ev_6664d0f4c9fd7130ec3f82ee871c725abaadb2530567e6e4c3b1b6993ae7cfc8`).
+- The row-buy array, for the shape comparison: arm start VA `0x49aa05`
+  / file `0x9aa05`
+  (`ev_515472cd84f3960e4a18de374ecb962aafd005dd3eeeb4f0ce1ca621ceab31a1`)
+  and its stride-8 slot read VA `0x49aa20`
+  (`ev_cb39f64e83410f29418430bff4692522491fd387a0f723badbc6fe2b41dec969`).
+- Jump-table and dispatch metadata of the modal pump `FUN_00476330`
+  (VA `0x476330`, file `0x76330`): the dispatch at VA `0x476701` reads
+  a 100-entry byte table at `0x477928`; case 17 maps to VA `0x476d5c`
+  (`ev_a74f34a10ff90cf40b10fff179e5d943efa0229fcc7e63368a7a82bf2ec3d75d`).
+  The case's constructor call is VA `0x476d8e` / file `0x76d8e`
+  (`ev_843026ee6319dccd567661cbd7f13a2b0691bd9ee75b80131f62dfc66cfb5826`).
+- Full decompile of `FUN_0045d7c0` (VA `0x45d7c0`, file `0x5d7c0`,
+  the `CDShoppingBagAdd` constructor):
+  `ev_0c42796ad69a9d42913e5c68f09aa394e7e96a3d7ced1ffaa1b2e32b54978fbb`;
+  of its control handler `FUN_0045da70` (VA `0x45da70`, file `0x5da70`):
+  `ev_a4ca090237c9b0a9f99f4f2d920a2f3a0e6200786d457b585a20c3fbe23dfa58`;
+  and of the dialog base constructor `FUN_00432230` (VA `0x432230`):
+  `ev_6e6fe7e1b1abb8ba0e604e5827a6b98d303835d369f097fc064e61704aea2713`.
+  The class vtable slice at VA `0x6465a0` is
+  `ev_1b4cb04c253f3e96dc6568051b2591ad6326146f05a95a46146b62a8c52280de`
+  and the RTTI type name `.?AVCDShoppingBagAdd@@` at `0x67da8c` is
+  `ev_53ee455d1a08ffead807b2f070f8c8dc082259e7c5b7c3ca87e7a6af064feb76`.
+- Byte scan for the notice helper's type-0x11 push pattern, which
+  lists every type-0x11 poster inside the dispatch: two sites, VA
+  `0x49ab47` / file `0x9ab47`
+  (`ev_e8faf953fd234fabf0b8e7904fcc2b0e9f2d0052e4870698d3eed8162811eca8`)
+  and VA `0x49b5b9` / file `0x9b5b9`
+  (`ev_0ed5d2d4254f1539b28092c5bfb2d7d83594d7a5d5b24241032f61fe6f38a2db`),
+  scan `ev_3714bea568458aae2a9180752a2ba9861a1fc307451dd7d8648610787a9f52c1`.
+- Full decompile of the control resolver `FUN_0048bcf0` (VA
+  `0x48bcf0`, file `0x8bcf0`):
+  `ev_70be12d489fd9b78e091587c13bd5d6d057ee0b462716d6ffb8430473ae68c04`.
+
+### 12. SETITEM_EX1..4 (`0x1401d088..0x1401d08b`): the array, the cap, the two arms
+
+**The array is pinned now.** The four codes are admitted by the two
+bounded compares above and land at the arm entry `0x49b1f7`. The arm
+first resolves the pressed control through `FUN_0048bcf0`; a null
+resolution ends it with no effect. It then reads three words of that
+control: `+0x6c` (a "has data" flag, via `FUN_005296c0`), `+0x70` (a
+mode, via `FUN_00529640`) and `+0x74` (the card's item word, via
+`FUN_00529660`, which returns zero whenever `+0x6c` is zero).
+
+The "indexed component array" the fourth wave could not place is the
+card table at **object `+0x148`**: four entries, **stride 8**, two
+dwords each. A displacement scan finds one writer, `FUN_0049e8d0`, and
+two readers that index the same table with the same stride: the
+`SETITEM_EX` arm below and the price writer `FUN_004a21a0` (empty-card
+test at VA `0x4a25de`, `ev_d39136c3d5b6d9eda351a1b48365771e57f4778eafed8b873baec213f3943829`,
+item-word load at VA `0x4a25f5`,
+`ev_0387295f36dc844bfb7d390143d51663eebd29b19bebcb52d6fa89cdbd7e02f1`).
+The writer is straightforward:
+
+1. it derives a row limit from the category table at object `+0xdc`, at
+   gender byte `+0x60` times `0x30` plus sub-tab byte `+0x5c` times four,
+   and raises that limit by the featured count `+0x16c` when the count is
+   nonzero and the derived word exceeds three;
+2. it clears exactly `0x20` bytes at `+0x148`, so all four entries and
+   both dwords start zeroed;
+3. it walks goods indices from object `+0xcc` for `4 - featured_count`
+   passes, and for the slot whose index is the featured count `+0x16c`
+   plus the pass counter it stores the goods vector's dword (base
+   pointer `+0x68`) when the goods index is below the row limit, and
+   zero otherwise — an index at or past the vector's end is a debug
+   assertion, not a silent zero;
+4. it repaints that slot's card by resolving `0x1401d088 + slot`
+   through `FUN_0048bcf0` and handing the slot's item word (or null) to
+   `FUN_00529230`.
+
+So the first dword of a slot is a catalog item word and `0` means an
+empty card. **The second dword is never written by the writer** — it
+stays zero, and the arm copies it to `+0x25b4` without ever reading it
+back. The card writer `FUN_00529230` then stores the control's `+0x6c`
+(1 for a real card, 0 for an empty one) and `+0x74` (the item word), and
+paints the name, the two bonus lines and the figure. It does **not**
+write `+0x70`.
+
+*Contradiction with the fourth wave, recorded not resolved:* that note
+said the arm copies the pair into object words `+0x96c`/`+0x96d`. The
+fresh read shows `+0x25b0`/`+0x25b4` — store at VA `0x49b44f` / file
+`0x9b44f`
+(`ev_86d7bd59485b0646b242abeb35d24da41c231cabee4fa3798d8bda29bd0504a0`),
+read-back at VA `0x49b461` / file `0x9b461`
+(`ev_d0b774148c99cc3ffc623da46d67fe1038c10616facb2fe5887c4774be4e2820`).
+The cited instructions decide it; the older `+0x96c` pair appears
+nowhere in this arm.
+
+**The ten-record ceiling is pinned.** `FUN_0053bd70` walks the cart
+container and counts only the records whose first 16-bit word is zero —
+the record kind, which the add helper writes from its first argument.
+The card path compares that count against `0xa` at VA `0x49b4be`; the
+row-buy arm uses the same helper and the same `0xa` at VA `0x49ab9a`.
+That is the source of our `SHOP_KIND0_CART_LIMIT`, and the helper's
+`0`-only counting is why a kind-2 set record does not consume the cap.
+
+**What a press does depends on the control's mode word `+0x70`, and
+that word's writer is not pinned.** With the mode equal to 1 the arm
+takes one of two branches:
+
+- `+0x168` nonzero: the set branch. It resolves the catalog record
+  through `FUN_0049c130`, sums five record price words, compares them
+  plus the gem total (`FUN_0053c030`) against global `0x768b44` and
+  posts the type-1 shortfall literal `0x64897c`; asks `FUN_0053bf30`
+  whether the cart already holds two or more set records and posts
+  `0x6486d4` when it does; otherwise it sets object `+0x2334 = 1`,
+  repaints through `FUN_0049fa10`/`FUN_004a1010`, erases the record of
+  every child id the control lists (byte `+0x42` count, dword ids at
+  `+0x4 + i*4`), and adds one kind-2 record through `FUN_0053ad10` with
+  currency `0x47` when the control's byte `+0x4c` is set and `0x43`
+  otherwise.
+- `+0x168` zero and `+0x144` nonzero: the card branch. It reads the
+  slot pair into `+0x25b0`/`+0x25b4`, ends silently on an empty card,
+  resolves the catalog record, posts the ten-record ceiling literal
+  `0x648940` when the kind-0 count has reached ten, otherwise sets
+  `+0x2334 = 1`, repaints, and adds one kind-0 record with currency
+  `0x43` or `0x47` picked by the record's byte `+0x4c` — except when
+  the record's kind byte `+0xd` is 3, where it instead formats the
+  item word with the literal `0x646550` and posts a **type-`0x11`
+  notice with host `0x14200018`**. On a null add result it posts the
+  type-1 literal `0x6486a4`; on success it repaints and then calls the
+  object's own virtual slot with the cart-RIGHT code `0x14200073`,
+  i.e. the card press pages the cart strip forward by itself.
+
+With the mode equal to 2 the arm takes a third branch: it resolves the
+`+0x74` item word, extracts the record's gender nibble (word `+6`
+shifted right seven, masked `0xf`), and compares it with the character
+gender byte `0x77cd28`; a mismatch that is not the unisex value 2 posts
+the type-1 literal `0x648678`. That branch is the wear/try-on gate,
+which is how we read mode 1 as the cart-add mode and mode 2 as the wear
+mode.
+
+**Why this still is not a guard.** A live press on one of the four
+cards executes exactly one of those branches, and which one is decided
+by `+0x70`, a word written neither by the card writer nor by any
+immediate store the byte scan can find. The two face words do not help:
+the entry face is pinned (`FUN_00498bc0` leaves `+0x168 = 0` and sets
+`+0x144 = 1` when the sub-tab byte is 1, which is the sub-tab our entry
+staging already selects), so the card branch is the live one *given*
+mode 1 — but "given mode 1" is the unpinned part. Porting the card
+branch now would pin an effect to a press whose exe branch is unknown,
+so the four rows stay `NONE`.
+
+Next evidence step, in order: (a) find the writer of a `SETITEM_EX`
+control's `+0x70` — the byte scan excludes every immediate store to
+that displacement, so the candidates are the `CControlList` record
+loader (pairing step VA `0x548640`, `docs/bnd-semantics.md`) copying a
+per-control action word, or a later state writer that copies it from a
+sibling; (b) one stopped-state read of `+0x70` for the four cards at the
+entry face to confirm the copied value; then the card branch ports and
+guards from a live boot.
+
+### 13. SHOPPINGBAG_ADD_GEM/CASH/CANCEL (`0x82200002..04`): the sheet does mount
+
+`SHOPPINGBAG_ADD_NEXT_STEP` assumed no exe site mounts
+`Dialog_Shopping_Add.bnd`. The statics say otherwise, and the mount is
+reachable from the Item Shop:
+
+1. The modal pump `FUN_00476330` (VA `0x476330`, file `0x76330`)
+   dispatches on the queued notice type through the 100-entry byte table
+   at `0x477928`. **Case 17 constructs the sheet's dialog**: it
+   allocates `0x184` bytes, calls `FUN_0045d7c0` (VA `0x476d8e`) and
+   hands the queued event to the new dialog's slot `0x68`. The class is
+   `CDShoppingBagAdd` — its constructor installs the vtable at
+   `0x6465a4`, and the RTTI name at `0x67da8c` says so.
+2. Inside the dispatch `FUN_00499760` the type-`0x11` notice is posted
+   in exactly two places, both with host `0x14200018` (`ITEMBUY1`) and
+   the literal `0x646550`: VA `0x49b5b9` in the `SETITEM_EX` card
+   branch above, and VA `0x49ab47` inside the `ITEMBUY1..8` row-buy arm
+   (arm start VA `0x49aa05`). Both fire only for a catalog record whose
+   kind byte `+0xd` is 3.
+3. The three button codes are handled by `FUN_0045da70` (VA `0x45da70`,
+   file `0x5da70`), the dialog's control handler: `0x82200002` (gem)
+   posts a textless type-`0x64` notice and calls virtual slot 8 of the
+   object at dialog `+0x178` with the arguments `0xf`, the dialog's own
+   word `+0x10`, `2`, `0`; `0x82200003` (cash) the same with `3`;
+   `0x82200004` (cancel) the same with `0`. So the three buttons differ
+   only in that mode argument, and **the actual add is whatever
+   implements slot 8 of dialog `+0x178`** — which is not pinned.
+
+**Why the three rows still stay `NONE`.** Reachability is now known and
+it is not the blocker: a kind-3 pick posts type `0x11` and the sheet
+mounts. The blockers are (a) the add action itself — slot 8 of the
+object at dialog `+0x178` is unidentified, so no opcode can be named;
+and (b) the kind byte `+0xd` in *our* data path — our catalog parse
+keeps the file row's type/price/params but no `+0xd`, and the loader
+that builds the exe's in-memory record from `Itemdata_Korea.dat` is not
+pinned, so our port cannot yet decide whether a parsed good is kind 3.
+
+Next evidence step, in order: (a) read the object the dialog stores at
+`+0x178` and its vtable slot 8 — that is the add, and it is exactly the
+"5000/5001 body naming the added item" `SHOPPINGBAG_ADD_NEXT_STEP`
+waits for; (b) pin the catalog loader's `+0xd` derivation from the
+`Itemdata_Korea.dat` row, so a parsed good can be classified.
+
+`docs/bnd-consumption.md`'s note that the sheet has "no exe mount" is
+corrected by point 1 above; the port still mounts nothing and sends
+nothing, so the constant's own gate is unchanged.
+
+### 14. BOY (`0x14202007`): the resolver is not the discriminator
+
+The named next step for BOY was "one stopped-state read of
+`FUN_0048bcf0` for each code at a BOY press, or the two sprite anchors,
+to learn how the exe separates the shared hit area". A full read of
+`FUN_0048bcf0` settles that it **cannot** separate the two faces:
+
+- for a code whose bits 12 and above are zero it treats the code as a
+  one-based ordinal into the scene's control array and returns that
+  entry;
+- otherwise it walks the control array, asks each control for its id
+  through its virtual slot `0xc`, and returns the first control whose id
+  equals the argument, or zero when none matches.
+
+It is a pure id resolver keyed by the code it is given; both
+`0x14202006` and `0x14202007` resolve to their own controls whenever the
+scene holds them. The separation therefore happens **before** the
+dispatch: in whatever maps a press point to a control code. That walk
+(order, and any visibility flag it honours) is the discriminator, and
+the entry gender byte `+0x18` decides which of the two faces is
+reachable at all — our staging leaves it `None` because no 7.55 writer
+sets it at entry.
+
+BOY stays `NONE`, and the corrected next step is: pin the shop scene's
+press-point-to-control walk (does it skip a hidden control, and in what
+order does it visit two controls that share a rect), then pin the entry
+writer of object `+0x18`. The two sprite anchors stay a cross-check, not
+the answer.
+
+## What the fifth wave changes for the port
+
+Nothing in `crates/`: no guard, no port and no inventory row moves this
+wave, because each of the three groups still lacks one pinned word
+before a press can be claimed. The wave's value is that each of the
+three blockers is now a single named function or field:
+
+| group | pinned this wave | still missing |
+|---|---|---|
+| `SETITEM_EX1..4` | array base/stride/count/empty rule and its writer; the ten-record ceiling and its kind-0 counter; both mode-1 arms, their literals, hosts, currency codes and the self-clicks | the writer of the `SETITEM_EX` control's `+0x70` mode word |
+| `SHOPPINGBAG_ADD_*` | the mounting pump case (type `0x11` → `CDShoppingBagAdd`), both Item Shop posters, the three buttons' handler and their mode arguments | the slot-8 add implementation behind dialog `+0x178`; the catalog record's `+0xd` derivation |
+| `BOY` | that `FUN_0048bcf0` is an id resolver, so it cannot separate the faces | the press-point-to-control walk and the entry `+0x18` writer |
