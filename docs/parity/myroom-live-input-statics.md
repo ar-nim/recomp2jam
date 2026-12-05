@@ -415,8 +415,15 @@ two `SET` children `IDC_BUTTON_SMYROOM_SMYBAGBAR` / `SMYBAGRANGE`
    and `0x1502102c`
    (`ev_d79a6f52ed137ce12d2ceb28bcbaa2b7839821659e718b898e3da7a9945f3129`),
    and the dispatcher's case set has no arm for any of the three. The page
-   word is written only by the `0x1520002d`/`0x1520002e` arms and read by
-   the three refresh functions above; no other MyRoom writer touches it.
+   word `+0x354` is written in exactly three places: the entry clears it
+   (`FUN_004a3560`, VA `0x4a3560`, file `0xa3560`, store at VA `0x4a3637`,
+   file `0xa3637`,
+   `ev_65e94886db9477077530ada2229015f8f83743495704239bd8d0ddffda4301b8`)
+   and the two pager arms move it; every other MyRoom touch of the offset
+   reads it. A complete `.text` displacement search for `+0x354` returns 38
+   sites, all inside those functions or outside the MyRoom region
+   (`ev_504e55b51b2d56117cc9c5cb50688812d92de7106431b21caed221b392cdb351`),
+   so no scroll path can move the bag page.
 
 Verdict: `REFUTED · DEAD` — declared in the raw text, never staged, no
 consumer. The rows stay `NONE` because a refuted row claims no guard, the
