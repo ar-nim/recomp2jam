@@ -18,6 +18,8 @@ mod live_waiting_input_tests {
     const SPEED_RIGHT: &str = "IDC_BUTTON_SWAIT_SPEED_RIGHT";
     const SPEED_NUM: &str = "IDC_IMAGE_SWAIT_SPEED_NUM";
     const FIRST_SKILL: &str = "IDC_IMAGE_SWAIT_1SKILL";
+    const SECOND_SKILL: &str = "IDC_IMAGE_SWAIT_2SKILL";
+    const THIRD_SKILL: &str = "IDC_IMAGE_SWAIT_3SKILL";
 
     /// Absolute centre of one staged Waiting control. Geometry comes
     /// from the installed `.bnd`, never from a literal point.
@@ -47,6 +49,29 @@ mod live_waiting_input_tests {
     fn press(session: &mut OnlineSession, id: &str) {
         let (x, y) = staged_centre(session, id);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// Stage one owned ring explicitly; the exe's server item fill
+    /// is still OPEN (`docs/caption-sources.md`), so the test names
+    /// its source instead of inventing a wire reply.
+    fn stage_skill_slot(session: &mut OnlineSession, slot: usize, ids: [i32; 3]) {
+        let items = ids
+            .into_iter()
+            .map(|id| WaitingSkillItem { id, count: 7 })
+            .collect();
+        assert!(
+            session.game_mut().set_skill_slot_items(slot, items),
+            "slot {slot} accepts the staged owned ring"
+        );
+    }
+
+    /// Selected owned-item id of one staged ring.
+    fn selected_skill_id(session: &mut OnlineSession, slot: usize) -> Option<i32> {
+        session
+            .game_mut()
+            .skill_slots()
+            .selected(slot)
+            .map(|item| item.id)
     }
 
     /// The room's mirrored speed, read from the joined snapshot.
@@ -219,6 +244,120 @@ mod live_waiting_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "a skill press stages art without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 second skill ring: the exe arm `FUN_004bbb30` (VA
+    /// `0x4bbb30`, file `0xbbb30`,
+    /// `ev_f07c9022d989b1d5b2511bbc657c548bf4b5769f88a4b39deb39f91d2cef94ff`)
+    /// owns `0x16200052`/`0x16200053`. Its selection word is control
+    /// `+0x360`; the owned vector runs `0x779620..0x779624` with a
+    /// `0xc` stride (id at `+4`, count halfword at `+8`). LEFT wraps
+    /// to the last item and RIGHT wraps to zero; the chosen id paints
+    /// ring `0x16500059` and count caption `0x1640005f`, with no wire
+    /// send. The ready gate at control `+0xda` comes from
+    /// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`, same evidence).
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::skill_step_at` -> `WaitingSkillSlots::cycle` ->
+    /// `paint_waiting_skills` -> `paint_waiting_skillcounts`.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        join_waiting_by_click(&mut session, &gateway.join_answer_written);
+        while gateway.reports.try_recv().is_ok() {}
+        stage_skill_slot(&mut session, 1, [444, 555, 666]);
+        let ring_before = staged_pixels(&mut session, SECOND_SKILL);
+
+        press(&mut session, "IDC_BUTTON_SWAIT_2SKILLLEFT");
+        assert_eq!(
+            selected_skill_id(&mut session, 1),
+            Some(666),
+            "LEFT from the second-ring first item wraps to the last owned item"
+        );
+        assert!(
+            staged_pixels(&mut session, SECOND_SKILL) != ring_before,
+            "the wrapped second ring must repaint its selected id"
+        );
+        press(&mut session, "IDC_BUTTON_SWAIT_2SKILLRIGHT");
+        assert_eq!(
+            selected_skill_id(&mut session, 1),
+            Some(444),
+            "RIGHT from the second-ring last item wraps to the first owned item"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a second-ring press stages art without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 third skill ring: the exe arm `FUN_004bbf20` (VA
+    /// `0x4bbf20`, file `0xbbf20`,
+    /// `ev_f07c9022d989b1d5b2511bbc657c548bf4b5769f88a4b39deb39f91d2cef94ff`)
+    /// owns `0x16200054`/`0x16200055`. Its selection word is control
+    /// `+0x364`; the owned vector runs `0x779630..0x779634` with a
+    /// `0xc` stride (id at `+4`, count halfword at `+8`). LEFT wraps
+    /// to the last item and RIGHT wraps to zero; the chosen id paints
+    /// ring `0x1650005a` and count caption `0x16400060`, with no wire
+    /// send. The ready gate at control `+0xda` comes from
+    /// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`, same evidence).
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::skill_step_at` -> `WaitingSkillSlots::cycle` ->
+    /// `paint_waiting_skills` -> `paint_waiting_skillcounts`.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        join_waiting_by_click(&mut session, &gateway.join_answer_written);
+        while gateway.reports.try_recv().is_ok() {}
+        stage_skill_slot(&mut session, 2, [777, 888, 999]);
+        let ring_before = staged_pixels(&mut session, THIRD_SKILL);
+
+        press(&mut session, "IDC_BUTTON_SWAIT_3SKILLLEFT");
+        assert_eq!(
+            selected_skill_id(&mut session, 2),
+            Some(999),
+            "LEFT from the third-ring first item wraps to the last owned item"
+        );
+        assert!(
+            staged_pixels(&mut session, THIRD_SKILL) != ring_before,
+            "the wrapped third ring must repaint its selected id"
+        );
+        press(&mut session, "IDC_BUTTON_SWAIT_3SKILLRIGHT");
+        assert_eq!(
+            selected_skill_id(&mut session, 2),
+            Some(777),
+            "RIGHT from the third-ring last item wraps to the first owned item"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a third-ring press stages art without sending a wire frame"
         );
         finish(session, gateway.server);
     }

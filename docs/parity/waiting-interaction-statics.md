@@ -142,7 +142,45 @@ the dispatcher posts one of its notice branches from the words at
 
 ## Third wave: second and third skill rings `0x16200052..0x16200055`
 
-Pending fresh decompile reads of `FUN_004bbb30` and `FUN_004bbf20`.
+Fresh REA batch
+`ev_f07c9022d989b1d5b2511bbc657c548bf4b5769f88a4b39deb39f91d2cef94ff`
+read `FUN_004bbb30` (VA `0x4bbb30`, file `0xbbb30`), `FUN_004bbf20`
+(VA `0x4bbf20`, file `0xbbf20`) and their dispatcher `FUN_004b81e0`
+(VA `0x4b81e0`, file `0xb81e0`) from the pinned 7.55 artifact.
+
+The dispatcher splits the six skill codes at `0x16200052`: the first
+pair reaches the arm already specced above, the second pair reaches
+`FUN_004bbb30`, and the third pair reaches `FUN_004bbf20`. Both later
+arms run only when the control word at `+0xda` is zero. Unlike the
+first pair, these two branches do not test the readiness global at
+`0x778a5c` before calling the arm; that global gates a different
+notice path in the earlier branch of the dispatcher.
+
+`FUN_004bbb30` owns `0x16200052` (LEFT) and `0x16200053` (RIGHT).
+Its selection word lives at the control's `+0x360`. LEFT subtracts
+one and, once the word goes negative, reloads `count - 1`; RIGHT adds
+one and resets to zero when the word reaches `count`. The count comes
+from the owned-item vector whose begin and end words are `0x779620`
+and `0x779624`, divided by the `0xc` record stride. Each record holds
+the item id in the word at `+4` and the count in the halfword at
+`+8`. The chosen record drives ring control `0x16500059`; its count
+text is written at caption `0x1640005f`, decimal, padded to three
+characters. A zero count selects the no-skill art instead; the
+all-nines caption is rewritten with the fixed rdata format.
+
+`FUN_004bbf20` repeats the same pair rule for `0x16200054` (LEFT)
+and `0x16200055` (RIGHT). Its selection word is `+0x364`, its vector
+bounds are `0x779630`/`0x779634` with the same `0xc` stride, its ring
+control is `0x1650005a`, and its caption is `0x16400060`. Both arms
+end after the art and caption refresh. Neither reads a socket, queues
+a packet, or writes an outgoing 4000 body, so a press is wire-quiet.
+
+The in-repo `ScreenGame::skill_step_at` already maps the four codes
+to slots 1 and 2 with `Previous`/`Next`; `WaitingSkillSlots::cycle`
+uses the same decrement-wrap and increment-reset rule. This lane adds
+no production port change: it pins that mapping through two tier-3
+from-boot guards that stage the owned vectors explicitly, because the
+server fill of those vectors stays OPEN (`docs/caption-sources.md`).
 
 ## Red proof (run, not reasoned)
 
