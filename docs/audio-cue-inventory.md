@@ -349,8 +349,27 @@ The earlier `0x23` label "side-scene confirm" was loose: the arm is EXIT.
    `ScreenGame::click_music_shop` on `MusicShopAction::BackToLobby` before
    the 5007 stage.
 
-Guards and mutation quotes are in the "Guards added by this lane" section
-at the end of this file.
+## Guards added by this lane (2026-12-05)
+
+All four run without game data (synthetic marker banks, null sink).
+
+| Guard | Live chain | Exe pin |
+|---|---|---|
+| `screens::game::game_tests::waiting_mu_select_cues_the_pinned_music_select_open_slot` | `window.rs::route_mouse_edge` → `InputSnapshot` → `ScreenGame::ingest_snapshot` → `click_waiting_button` → master MUSELECT branch → `ScreenGame::cue_ui_effect` → `AudioBackend::play_key` | `FUN_004b2540` file `0xb2673` (slot `0x22`), evidence `ev_d16af81d…` |
+| `screens::game::game_tests::non_master_mu_select_cues_no_effect` | same chain, guest room | `FUN_004b2540` non-master arm (host message `0xfd3`, no cue) |
+| `screens::game::game_tests::music_shop_exit_cues_the_pinned_back_slot` | `main.rs::run_play` → `GameLoop::ingest_snapshot` → `ScreenGame::click_music_shop` → `music_shop_action_at` → `BackToLobby` → `cue_ui_effect` | `FUN_004c7f70` file `0xc827b` (slot `0x23`), evidence `ev_fdc5400c…` |
+| `screens::game::ui_effect::tests::waiting_music_select_and_music_shop_exit_name_their_slots` | seam: the slot table is the whole behavior of the two new variants | both call sites above |
+
+Mutation proofs (`scripts/mutate.sh`, both exit 101, assertion failures,
+tree restored clean):
+
+1. `--file crates/o2jam-shell/src/screens/game/mod.rs --from '            self.cue_ui_effect(UiEffectId::WaitingMusicSelect);' --to '            let _ = UiEffectId::WaitingMusicSelect;' --test screens::game::game_tests::waiting_mu_select_cues_the_pinned_music_select_open_slot`
+   → `assertion left == right failed: master MUSELECT cues cache slot 0x22`,
+   `left: [1, 9]`, `right: [1, 9, 34]`.
+2. `--file crates/o2jam-shell/src/screens/game/mod.rs --from '            self.cue_ui_effect(UiEffectId::MusicShopExit);' --to '            let _ = UiEffectId::MusicShopExit;' --test screens::game::game_tests::music_shop_exit_cues_the_pinned_back_slot`
+   → `assertion left == right failed: MusicShop EXIT cues slot 0x23`,
+   `left: [1, 9]`, `right: [1, 9, 35]`.
+
 
 ## OPEN-3 — Tutorial record map pinned: page P plays record P−1 (2026-12-05)
 
