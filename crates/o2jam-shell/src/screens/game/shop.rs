@@ -374,11 +374,6 @@ impl ShopState {
         self.gender
     }
 
-    /// The gender face the next press resolves to (`None` before entry).
-    pub(crate) fn eligible_gender_button(&self) -> Option<u32> {
-        self.gender.map(ShopGender::eligible_button)
-    }
-
     /// Shop entry (`FUN_004984d0`): copy the character record's gender
     /// byte into object `+0x60` and let it pick the clickable face. A
     /// fresh visit carries no press, so the last refresher clears too.

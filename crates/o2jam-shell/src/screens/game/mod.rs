@@ -134,22 +134,21 @@ use super::side::{
     select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
     shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
     shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
-    shop_panel_kept,
-    shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot,
-    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
-    whisper_control_at, CreateRoomAction, CreateRoomForm, LankingSong, LankingSort,
-    MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice,
-    MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort,
-    PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo,
-    RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
-    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
-    SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch,
-    ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals,
-    TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow, WalletState,
-    CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE,
-    MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
-    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
-    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
+    side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
+    wallet_row_caption, whisper_control_at, CreateRoomAction, CreateRoomForm, LankingSong,
+    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
+    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
+    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
+    PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab,
+    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
+    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey,
+    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
+    WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
+    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
+    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
+    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
     SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
     SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
@@ -10640,13 +10639,6 @@ impl ScreenGame {
         self.myroom_character
             .as_ref()
             .map_or(0, |character| character.gender.as_byte())
-    }
-
-    /// The gender face the next press resolves to: the two faces share
-    /// one rect, so this names which of them is live.
-    #[must_use]
-    pub fn shop_eligible_gender_button(&self) -> Option<u32> {
-        self.shop.eligible_gender_button()
     }
 
     /// Context refresher call made by the last gender press.
@@ -32547,6 +32539,12 @@ mod game_tests {
         game
     }
 
+    /// The gender face the next press resolves to, read through the
+    /// pinned arm rule (`ShopGender::eligible_button`).
+    fn shop_eligible_face(game: &ScreenGame) -> Option<u32> {
+        game.shop_gender().map(ShopGender::eligible_button)
+    }
+
     /// Both gender faces on the one rect `State_ItemShop.bnd` pairs them
     /// to (ordinals 6 and 7 carry the same corners).
     fn stage_shop_shared_gender_rect(game: &mut ScreenGame) {
@@ -34850,10 +34848,10 @@ mod game_tests {
         );
         game.click_shop(510, 40);
         assert_eq!(game.shop_gender(), Some(ShopGender::Girl));
-        assert_eq!(game.shop_eligible_gender_button(), Some(SHOP_BOY_CODE));
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_BOY_CODE));
         game.click_shop(550, 40);
         assert_eq!(game.shop_gender(), Some(ShopGender::Boy));
-        assert_eq!(game.shop_eligible_gender_button(), Some(SHOP_GIRL_CODE));
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_GIRL_CODE));
     }
 
     #[test]
@@ -34888,7 +34886,7 @@ mod game_tests {
             Some(ShopGender::Girl),
             "the entry byte zero leaves the GIRL face live"
         );
-        assert_eq!(game.shop_eligible_gender_button(), Some(SHOP_BOY_CODE));
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_BOY_CODE));
 
         game.click_shop(510, 40);
         assert_eq!(
@@ -34896,7 +34894,7 @@ mod game_tests {
             Some(ShopGender::Boy),
             "the same pixel reaches the BOY face once GIRL is ineligible"
         );
-        assert_eq!(game.shop_eligible_gender_button(), Some(SHOP_GIRL_CODE));
+        assert_eq!(shop_eligible_face(&game), Some(SHOP_GIRL_CODE));
 
         game.click_shop(510, 40);
         assert_eq!(
@@ -34942,7 +34940,7 @@ mod game_tests {
                 "record gender {gender:?} seeds the entry byte"
             );
             assert_eq!(
-                game.shop_eligible_gender_button(),
+                shop_eligible_face(&game),
                 Some(live_code),
                 "record gender {gender:?} leaves that face live"
             );

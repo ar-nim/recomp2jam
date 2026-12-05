@@ -116,6 +116,14 @@ mod live_itemshop_input_tests {
         (session, gateway)
     }
 
+    /// The gender face the next press resolves to (pinned arm rule).
+    fn eligible_gender(session: &mut OnlineSession) -> Option<u32> {
+        session
+            .game_mut()
+            .shop_gender()
+            .map(ShopGender::eligible_button)
+    }
+
     /// One staged control rect from the mounted side board or dialog.
     fn staged_rect(session: &mut OnlineSession, code: u32) -> Rect {
         session
@@ -543,7 +551,7 @@ mod live_itemshop_input_tests {
             "the staged GIRL tab writes the exe's +0x60 byte as one"
         );
         assert_eq!(
-            session.game_mut().shop_eligible_gender_button(),
+            eligible_gender(&mut session),
             Some(SHOP_BOY_CODE),
             "GIRL's arm makes the BOY face the clickable one"
         );
@@ -606,8 +614,9 @@ mod live_itemshop_input_tests {
             "the entry leaves the GIRL face live at record gender zero"
         );
         assert_eq!(
-            session.game_mut().shop_eligible_gender_button(),
-            Some(SHOP_BOY_CODE)
+            eligible_gender(&mut session),
+            Some(SHOP_BOY_CODE),
+            "the GIRL press hands the BOY face the next press"
         );
         let after_girl = frame_at(&mut session, 20_000);
         assert!(
@@ -622,8 +631,9 @@ mod live_itemshop_input_tests {
             "the same pixel reaches the BOY arm once GIRL is ineligible"
         );
         assert_eq!(
-            session.game_mut().shop_eligible_gender_button(),
-            Some(SHOP_GIRL_CODE)
+            eligible_gender(&mut session),
+            Some(SHOP_GIRL_CODE),
+            "the BOY press hands the GIRL face the next press"
         );
         let after_boy = frame_at(&mut session, 20_000);
         assert!(
@@ -653,7 +663,8 @@ mod live_itemshop_input_tests {
             println!("SKIP tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot: missing install-root interface archive");
             return;
         }
-        let (mut session, gateway) = boot_item_shop_with_record_gender(Some(o2jam_net::Gender::Male));
+        let (mut session, gateway) =
+            boot_item_shop_with_record_gender(Some(o2jam_net::Gender::Male));
         let boy_rect = staged_rect(&mut session, SHOP_BOY_CODE);
         assert_eq!(
             boy_rect,
@@ -670,8 +681,9 @@ mod live_itemshop_input_tests {
             "a male record makes the BOY face the live one at entry"
         );
         assert_eq!(
-            session.game_mut().shop_eligible_gender_button(),
-            Some(SHOP_GIRL_CODE)
+            eligible_gender(&mut session),
+            Some(SHOP_GIRL_CODE),
+            "the BOY press hands the GIRL face the next press"
         );
         assert_eq!(
             session.game_mut().side(),

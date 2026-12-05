@@ -7907,7 +7907,10 @@ mod side_tests {
         assert!(shop_gender_kept(SHOP_BOY_CODE, Some(ShopGender::Girl)));
         assert!(shop_gender_kept(SHOP_GIRL_CODE, None));
         assert!(shop_gender_kept(SHOP_BOY_CODE, None));
-        assert!(shop_gender_kept(SHOP_CART_RIGHT_CODE, Some(ShopGender::Girl)));
+        assert!(shop_gender_kept(
+            SHOP_CART_RIGHT_CODE,
+            Some(ShopGender::Girl)
+        ));
     }
 
     #[test]
