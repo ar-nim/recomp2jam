@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~08:45 UTC)
+## RESUMED (2026-12-07 ~09:20 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -23,8 +23,10 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 rows), #297/#298 (evidence steps). 50 issues open.
 
 ## Next tick
-- Verify+land: web-750-row9, rig-stopped-state-2 (rig lane, findings
-  in ~/scratch/rig-stopped-state-2/), census-consistency (docs-only).
-- Only 4 non-DEAD NONE rows remain, all evidence-gated (MUSICINFO_CANCEL,
-  MYBAND, SETITEM_EX1/EX2) — the rig lane answers 3 of them.
-- slot5-rig-ports4 stays claimed (rig). Recompute totals post-rebase.
+- Verify+land: web-750-row9 (1 commit), rig-stopped-state-2 (4 commits,
+  findings 264 lines). census-consistency LANDED 9cd9c91a.
+- Follow-ups from census lane: 94 stale census OPEN rows (close-time
+  re-read); 0x1420004A/4B inventory-LIVE vs screening-DEAD; consider a
+  census<->inventory machine guard.
+- land-lane.sh: pass full lane/<name> ref if bare name says no branch.
+- slot5-rig-ports4 stays claimed. Recompute totals post-rebase.
