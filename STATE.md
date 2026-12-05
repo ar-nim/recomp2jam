@@ -22,9 +22,10 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #297/#298 (evidence steps). 51 issues open.
 
 ## Next tick
-- Verify+land: npc-voice-bank, myroom-giftview, room-4b,
-  pool-singles-sweep. Recompute totals after final rebase (python
-  replace, never sed with escaped pipes).
+- Verify+land: myroom-giftview, room-4b, dead-basis-audit (DEAD rows
+  citing the refuted 0x148a134 gate), rig-stopped-state-reads (+0xb54
+  in Playing, itemshop +0x70 — findings to ~/scratch/rig-stopped-state/).
+- Recompute totals after final rebase (python replace, never sed).
 - OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer,
   random-mask ALL latch, #293 row 18 byte, `settle_payment` pump,
   #605 invalid-pick frame, lanking re-capture.
