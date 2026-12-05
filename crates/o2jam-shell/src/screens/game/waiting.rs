@@ -4,7 +4,7 @@
 use o2jam_net::gift::ClaimGift;
 use o2jam_net::play::{SetRoomArena, SetRoomMusic};
 use o2jam_net::shop::{
-    EnterShop, EquipItem, ExitShop, RefreshBag, SyncItemPurchase, SyncMusicPurchase,
+    CheckName, EnterShop, EquipItem, ExitShop, RefreshBag, SyncItemPurchase, SyncMusicPurchase,
 };
 use o2jam_net::wallet::StartPayment;
 use o2jam_net::{CreateRoom, ExitPlaying, ExitWaiting, JoinRoom, Ready, SetRoomTeam, StartGame};
@@ -100,6 +100,10 @@ pub(crate) struct PendingOutbox {
     pub(crate) pending_create_room: Option<CreateRoom>,
     /// Committed locked-room join awaiting the session send (3002).
     pub(crate) pending_join: Option<JoinRoom>,
+    /// Draft accepted by the change-nickname sheet's OK arm awaiting the
+    /// session send (5032 `CheckName`; the exe queues `0x13a8` at file
+    /// `0x5c200`).
+    pub(crate) pending_check_name: Option<CheckName>,
     /// Queued team send awaiting the session (4004; the toggle owns it).
     pub(crate) pending_room_team: Option<SetRoomTeam>,
     /// Queued ready-clear awaiting the session (4008; the team switch owns it).
@@ -269,6 +273,15 @@ impl PendingOutbox {
     /// Committed locked-room join awaiting the session send (3002).
     pub(crate) fn take_join(&mut self) -> Option<JoinRoom> {
         self.pending_join.take()
+    }
+    /// Draft accepted by the change-nickname sheet awaiting the session
+    /// send (5032). One take sends once.
+    pub(crate) fn take_check_name(&mut self) -> Option<CheckName> {
+        self.pending_check_name.take()
+    }
+    /// Put a failed 5032 back so the next paint retries the same draft.
+    pub(crate) fn requeue_check_name(&mut self, request: CheckName) {
+        self.pending_check_name = Some(request);
     }
     /// Committed equip send for the session bridge, if any (5004).
     /// One take sends once; the next apply replaces the queued send.

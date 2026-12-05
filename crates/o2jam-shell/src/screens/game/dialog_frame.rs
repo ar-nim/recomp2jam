@@ -37,6 +37,9 @@ pub(super) enum DialogHost {
     MessengerLiveness,
     /// Item-shop BUYITEM O2CASH shortfall (`Dialog_Question1`, OK/CANCEL).
     ShopChargeConfirm,
+    /// Change-nickname sheet (`Dialog_ChangeNickName`), mounted by a
+    /// 5033 answer over Shop or MyRoom.
+    ChangeNickname,
 }
 
 /// One control's frame state. Rest leaves the staged stack alone,

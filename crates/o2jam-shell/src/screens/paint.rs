@@ -3362,7 +3362,7 @@ fn caption_ink(ink: u32) -> [u8; 4] {
 /// fixed GDI cell; multiline messages keep their own fit. Geometry
 /// comes from the caller's staged or dialog-relative rect, never
 /// from a literal here.
-fn paint_cp949_into_rect(frame: &mut Frame<'_>, native_rect: Rect, cp949_bytes: &[u8]) {
+pub fn paint_cp949_into_rect(frame: &mut Frame<'_>, native_rect: Rect, cp949_bytes: &[u8]) {
     let text = o2jam_text::decode_cp949_lossy(cp949_bytes);
     paint_text_into_rect(frame, native_rect, &text, CP949_INK);
 }

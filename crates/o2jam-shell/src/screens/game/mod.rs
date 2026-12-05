@@ -72,15 +72,22 @@ use super::super::playing::{
 use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
+use super::lobby_controls::{
     channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_offset, chat_scroll_top,
-    identity_ok_verdict, parse_scroll_spec, waiting_seat_index, waiting_seat_recipient,
-    waiting_skill_press_notices, ChannelMode, ChannelReconnect, ChatScroll, ChatScrollTrack,
-    IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
-    ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE,
-    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
-    WAITING_CHAT_THUMB_CODE, WAITING_CHAT_TRACK_CODE, WAITING_CHAT_VISIBLE_ROWS,
+    parse_scroll_spec, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
+    ChannelMode, ChannelReconnect, ChatScroll, ChatScrollTrack, CHAT_SCROLL_DOWN_NOTIFY,
+    CHAT_SCROLL_UP_NOTIFY, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS,
+    WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE,
+    WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_THUMB_CODE, WAITING_CHAT_TRACK_CODE,
+    WAITING_CHAT_VISIBLE_ROWS, WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
+};
     WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
+use super::sheet_controls::change_nickname::{
+    self as change_nickname, ChangeNicknameAction, ChangeNicknamePrelude, ChangeNicknameSheet,
+    SheetInputs,
+};
+
 use super::messenger_controls::whisper::WhisperRecipient;
 use super::paint::playing_chrome::{
     byname_rects, paint_playing_avatar_animations, paint_playing_chat_bubbles,
@@ -92,7 +99,7 @@ use super::paint::{
     information_cancel_fallback_rect, information_ok_fallback_rect, is_dialog_backdrop,
     list_row_hit, myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
     myroom_pc_room_mark_kept, paint_avi_scene, paint_billing_failure_notice,
-    paint_cash_charge_frame, paint_channel_button_pair, paint_channel_chat,
+    paint_cash_charge_frame, paint_channel_button_pair, paint_channel_chat, paint_cp949_into_rect,
     paint_dialog_frame_record, paint_dialog_frame_record_at_anchor_of, paint_dialog_scene,
     paint_dialog_scene_filtered, paint_information_message, paint_lanking_board,
     paint_lanking_scene, paint_loading_scene, paint_loading_scene_with_status,
@@ -188,8 +195,8 @@ use o2jam_net::rooms::{
     SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 use o2jam_net::shop::{
-    payment_exit_message, BillingPage, CashChargeWebRequest, ChangeName, EnterShop, EquipItem,
-    ItemPurchaseQuery, ItemPurchaseWebRequest, MusicShopQuery, MusicShopWebRequest,
+    payment_exit_message, BillingPage, CashChargeWebRequest, ChangeName, CheckName, EnterShop,
+    EquipItem, ItemPurchaseQuery, ItemPurchaseWebRequest, MusicShopQuery, MusicShopWebRequest,
     PaymentExitMessage, RefreshBag, SellItem, SyncItemPurchase, SyncMusicPurchase,
     SyncMusicPurchaseResponse, WebFormNavigation,
 };
@@ -1421,10 +1428,10 @@ pub struct ScreenGame {
     /// row store byte fields (`FUN_0050fcc0` file `0x10fcc0`).
     room_chat_top: usize,
     waiting_chat_top: usize,
-    /// Identity drafts accepted by the parked CHANGETITLE /
-    /// CHANGENICKNAME sheets. No live mount pins these yet.
-    room_title_override: Option<String>,
-    local_nickname_override: Option<String>,
+    /// Mounted `DIALOG_CHANGENICKNAME` sheet: the exe's pump type `0xe`,
+    /// which a 5033 answer mounts over Shop or MyRoom
+    /// (`FUN_0049d560` file `0x9d560`, `FUN_004a54e0` file `0xa54e0`).
+    change_nickname: Option<ChangeNicknameSheet>,
     /// Announced room master from a 3007 leave event (`docs/relay.md`
     /// section 10: the sibling handler compares the local member id to
     /// the announced master id for its `+0x30` flag). `None` keeps the
@@ -2161,8 +2168,7 @@ impl ScreenGame {
             room_selected_panel: None,
             room_chat_caret_visible: true,
             waiting_chat_top: 0,
-            room_title_override: None,
-            local_nickname_override: None,
+            change_nickname: None,
             create_room_form: CreateRoomForm::new(),
             password_form: PasswordForm::new(),
             create_room_art: None,
@@ -4557,6 +4563,15 @@ impl ScreenGame {
     pub fn take_join(&mut self) -> Option<JoinRoom> {
         self.outbox.take_join()
     }
+    /// Draft the change-nickname sheet's OK arm accepted, awaiting the
+    /// session send (5032). One take sends once.
+    pub fn take_check_name(&mut self) -> Option<CheckName> {
+        self.outbox.take_check_name()
+    }
+    /// Put a failed 5032 back so the next paint retries the same draft.
+    pub fn requeue_check_name(&mut self, request: CheckName) {
+        self.outbox.requeue_check_name(request);
+    }
     /// `CreateRoom` form behind the open dialog.
     #[must_use]
     pub fn create_room_form(&self) -> &CreateRoomForm {
@@ -5023,6 +5038,10 @@ impl ScreenGame {
     /// scene owns. An open room dialog owns the keyboard first
     /// (ticket #37).
     pub fn push_lobby_char(&mut self, typed: char) {
+        if let Some(sheet) = self.change_nickname.as_mut() {
+            sheet.push_char(typed);
+            return;
+        }
         if self.room_dialog.is_some() {
             self.push_room_dialog_char(typed);
             return;
@@ -5047,6 +5066,10 @@ impl ScreenGame {
     /// Erase the last character of the on-screen lobby draft. The
     /// open room dialog owns Backspace first.
     pub fn delete_lobby_char(&mut self) {
+        if let Some(sheet) = self.change_nickname.as_mut() {
+            sheet.pop();
+            return;
+        }
         if self.room_dialog.is_some() {
             self.delete_room_dialog_char();
             return;
@@ -5808,37 +5831,78 @@ impl ScreenGame {
         }
     }
 
-    /// Resolve one parked identity sheet's OK arm. The sheet has no
-    /// live mount in the 7.55 captures (ADR-0012), so this seam only
-    /// records the accepted value; no wire frame is invented.
-    pub fn resolve_identity_edit(
-        &mut self,
-        edit: IdentityEdit,
-        draft: &str,
-        current: &str,
-        field: usize,
-        lookup_ok: bool,
-    ) -> IdentityVerdict {
-        let verdict = identity_ok_verdict(edit, draft, current, field, lookup_ok);
-        if verdict == IdentityVerdict::Accept {
-            match edit {
-                IdentityEdit::Title => self.room_title_override = Some(draft.to_owned()),
-                IdentityEdit::Nickname => self.local_nickname_override = Some(draft.to_owned()),
-            }
+    /// Mount `DIALOG_CHANGENICKNAME` for one 5033 answer. The exe's pump
+    /// case `0xe` builds `CDChangeNickName` (`FUN_0045b6e0`, file
+    /// `0x5b6e0`) after Shop `FUN_0049d560` (file `0x9d560`) or MyRoom
+    /// `FUN_004a54e0` (file `0xa54e0`) posts the record; the writer then
+    /// prefills the edit with the staged nickname and shows the caption
+    /// the answer word selects (`FUN_0045b7e0`, file `0x5b7e0`).
+    /// Without the staged sheet the mount stays shut, like the other
+    /// parked dialogs. `false` means the sheet art is not staged.
+    pub fn open_change_nickname_sheet(&mut self, prelude: ChangeNicknamePrelude) -> bool {
+        if self.change_nickname_art.is_none() {
+            return false;
         }
-        verdict
+        let current = self
+            .myroom_character
+            .as_ref()
+            .map_or_else(String::new, |character| character.nickname.clone());
+        self.change_nickname = Some(ChangeNicknameSheet::new(&current, prelude));
+        true
     }
 
-    /// Accepted room title from an identity sheet, if one answered.
+    /// The mounted change-nickname sheet, if one owns input.
     #[must_use]
-    pub fn room_title_override(&self) -> Option<&str> {
-        self.room_title_override.as_deref()
+    pub const fn change_nickname_sheet(&self) -> Option<&ChangeNicknameSheet> {
+        self.change_nickname.as_ref()
     }
 
-    /// Accepted nickname from an identity sheet, if one answered.
+    /// Draft inside the sheet's edit. The writer prefills it with the
+    /// staged nickname, so a fresh sheet already holds that name.
     #[must_use]
-    pub fn local_nickname_override(&self) -> Option<&str> {
-        self.local_nickname_override.as_deref()
+    pub fn change_nickname_draft(&self) -> Option<&str> {
+        Some(self.change_nickname.as_ref()?.draft())
+    }
+
+    /// Text address the sheet's label shows: the opening caption, or the
+    /// gate that last refused a press.
+    #[must_use]
+    pub fn change_nickname_caption(&self) -> Option<u32> {
+        Some(self.change_nickname.as_ref()?.caption())
+    }
+
+    /// Dispatch one press on the mounted change-nickname sheet. OK and the
+    /// messenger SEARCH id share one validation arm; CANCEL closes without a
+    /// request; a refused gate rewrites the label and keeps the sheet.
+    ///
+    /// The parent notification's second argument is the dialog's own word at
+    /// `+0x10`; no writer of that field is pinned for this sheet, so it rides
+    /// as zero exactly as the seam models elsewhere do.
+    fn click_change_nickname(&mut self, x: i32, y: i32) {
+        let Some(art) = self.change_nickname_art.as_ref() else {
+            return;
+        };
+        let Some(code) = change_nickname::control_at(&art.placements, x, y) else {
+            return;
+        };
+        let Some(sheet) = self.change_nickname.as_ref() else {
+            return;
+        };
+        let request = sheet.request(SheetInputs::default());
+        let draft = sheet.draft().to_owned();
+        match change_nickname::action_for(code, &request, 0) {
+            Some(ChangeNicknameAction::Accept { .. }) => {
+                self.outbox.pending_check_name = Some(CheckName { name: draft });
+                self.change_nickname = None;
+            }
+            Some(ChangeNicknameAction::Refuse(reason)) => {
+                if let Some(sheet) = self.change_nickname.as_mut() {
+                    sheet.show(reason.notice_address());
+                }
+            }
+            Some(ChangeNicknameAction::Cancel { .. }) => self.change_nickname = None,
+            None => {}
+        }
     }
 
     /// Stage the room song the 4001 event names (the exe's staged room
@@ -6164,12 +6228,21 @@ impl ScreenGame {
             Some((DialogHost::MessengerLiveness, self.relay_down_art.as_ref()?))
         } else if self.room_no_response_dialog_open() {
             Some((DialogHost::RoomFuse, self.relay_down_art.as_ref()?))
+        } else if self.change_nickname.is_some() {
+            self.change_nickname_dialog_art()
         } else {
             None
         }
     }
 
     /// Room's form sheets, when one owns input.
+    fn change_nickname_dialog_art(&self) -> Option<(DialogHost, &SceneArt)> {
+        Some((
+            DialogHost::ChangeNickname,
+            self.change_nickname_art.as_ref()?,
+        ))
+    }
+
     fn room_dialog_art(&self) -> Option<(DialogHost, &SceneArt)> {
         match self.room_dialog {
             Some(RoomDialog::CreateRoom) => {
@@ -9339,6 +9412,14 @@ impl ScreenGame {
 
     /// One click through every dialog/scene owner.
     fn click_dispatch(&mut self, x: i32, y: i32) {
+        if self.change_nickname.is_some() {
+            // A mounted `DIALOG_CHANGENICKNAME` owns every click before any
+            // state handler: the exe's dialog pump sits above the states, so
+            // OK/SEARCH queues 5032, CANCEL closes, and a refused gate
+            // rewrites the label (`FUN_0045bd50`, file `0x5bd50`).
+            self.click_change_nickname(x, y);
+            return;
+        }
         if self.gift_view_open() {
             // The mounted gift-view sheet is a modal dialog of the game
             // object: its four chrome arms own the click and every
@@ -12748,6 +12829,14 @@ impl ScreenGame {
         if self.billing_failure_notice_open() {
             paint_billing_failure_notice(frame);
         }
+        if let Some(sheet) = self.change_nickname.as_ref() {
+            // The 5033 mount layers over whichever side state is up: the
+            // exe's dialog pump is global, so Shop and MyRoom both show it.
+            if let Some(art) = self.change_nickname_art.as_ref() {
+                paint_dialog_scene(frame, art);
+                self.paint_change_nickname_text(frame, &art.placements, sheet);
+            }
+        }
         if let Some(notice) = self.myroom_notice.as_ref() {
             // Same staged Information sheet and Information origin as
             // the relay notice; the pinned copy replaces its TEXT.
@@ -13091,6 +13180,15 @@ impl ScreenGame {
         if self.room_no_response_dialog_open() {
             paint_room_no_response_dialog(frame, self.relay_down_art.as_ref());
         }
+        // A 5033 answer mounts `DIALOG_CHANGENICKNAME` over whatever side
+        // state the player stands in: the exe's pump is global, so the
+        // sheet layers over the board like the one-OK sheets below.
+        if let Some(sheet) = self.change_nickname.as_ref() {
+            if let Some(art) = self.change_nickname_art.as_ref() {
+                paint_dialog_scene(frame, art);
+                self.paint_change_nickname_text(frame, &art.placements, sheet);
+            }
+        }
         // The MESSENGER host press mounts the wave-2 one-OK sheet on
         // the same staged Information art; the pinned copy replaces
         // its text, so the Room board stays visible behind it (#859).
@@ -13279,6 +13377,43 @@ impl ScreenGame {
     /// Type the recipient nickname into the staged whisper edit rect
     /// (`0x29300003`). Empty fields paint nothing: the staged plate shows
     /// through, like the other sheet edits.
+    /// Change-nickname sheet text: the label's caption (the opening prelude
+    /// or the gate that last refused) and the draft in the edit. Both rects
+    /// come from `Dialog_ChangeNickName.bnd`; the label code is
+    /// `0x2e400003` and the edit `0x2e300002` (`FUN_0045b7e0`, file
+    /// `0x5b7e0`).
+    fn paint_change_nickname_text(
+        &self,
+        frame: &mut Frame<'_>,
+        placements: &[ScenePlacement],
+        sheet: &ChangeNicknameSheet,
+    ) {
+        let (origin_x, origin_y) = dialog_origin(placements);
+        let absolute = |code: u32| {
+            placements
+                .iter()
+                .find(|placed| placed.code == code)
+                .map(|placed| Rect {
+                    x: placed.rect.x + origin_x,
+                    y: placed.rect.y + origin_y,
+                    w: placed.rect.w,
+                    h: placed.rect.h,
+                })
+        };
+        if let Some(rect) = absolute(change_nickname::LABEL_CODE) {
+            if let Some(caption) = change_nickname::caption_text(sheet.caption()) {
+                let scaled = scale_rect_to_frame(&rect, frame.w, frame.h);
+                paint_cp949_into_rect(frame, scaled, caption);
+            }
+        }
+        if let Some(rect) = absolute(change_nickname::EDIT_CODE) {
+            if !sheet.draft().is_empty() {
+                let scaled = scale_rect_to_frame(&rect, frame.w, frame.h);
+                draw_text(frame, scaled.x, scaled.y, sheet.draft(), 0xFFFF_FFFF);
+            }
+        }
+    }
+
     fn paint_whisper_text(&self, frame: &mut Frame<'_>, placements: &[ScenePlacement]) {
         let recipient = self.whisper_sheet_recipient();
         if recipient.is_empty() {
@@ -45336,23 +45471,92 @@ mod game_tests {
         );
     }
 
+    /// Staged `Dialog_ChangeNickName.bnd` placements with the two ids the
+    /// sheet's text painter reads, so a canvas click lands on a parsed rect.
+    fn stage_change_nickname_sheet(game: &mut ScreenGame) {
+        let placement = |code: u32, x: i32, y: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: format!("{code:08X}"),
+            code,
+            sprite: None,
+            rect: Rect { x, y, w: 40, h: 16 },
+        };
+        let art = SceneArt {
+            placements: vec![
+                placement(change_nickname::LABEL_CODE, 20, 120),
+                placement(change_nickname::EDIT_CODE, 20, 140),
+                placement(change_nickname::OK_CODE, 20, 160),
+                placement(change_nickname::CANCEL_CODE, 80, 160),
+            ],
+            figures: HashMap::new(),
+        };
+        let _ = game.load_change_nickname_sheet(art);
+    }
+
     #[test]
-    // seam: the two parked identity sheets have no live mount in the 7.55
-    // captures (ADR-0012, docs/dialog-frame-states.md), so this is the whole
-    // OK/CANCEL contract. EXE FUN_00459750 file 0x59750 and FUN_0045bd50
-    // file 0x5bd50, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559.
-    fn identity_sheet_ok_stages_only_an_accepted_new_value() {
-        use crate::screens::lobby_controls::IdentityEdit;
+    // Guard: a 5033 answer mounts the sheet with the staged nickname in its
+    // edit and the answer's caption in its label; OK on that unchanged name
+    // is refused, rewrites the label and queues no 5032
+    // (FUN_0045b7e0 file 0x5b7e0 prefill, FUN_0045bd50 file 0x5bd50 gate 4,
+    // ev_a0784c645e5640da271f0889e80c151752e68078226c81cc64984a83a7efa80a).
+    fn the_mounted_nickname_sheet_refuses_its_own_prefilled_name() {
         let mut game = ScreenGame::new();
+        game.set_myroom_character(CharacterInfo {
+            nickname: "OLD".to_owned(),
+            ..CharacterInfo::default()
+        });
+        stage_change_nickname_sheet(&mut game);
+        assert!(game.open_change_nickname_sheet(ChangeNicknamePrelude::Unavailable));
+        assert_eq!(game.change_nickname_draft(), Some("OLD"));
         assert_eq!(
-            game.resolve_identity_edit(IdentityEdit::Title, "old", "old", 0, true),
-            crate::screens::lobby_controls::IdentityVerdict::EmptyOrRepeated
+            game.change_nickname_caption(),
+            Some(change_nickname::ChangeNicknamePrelude::Unavailable.caption())
         );
-        assert_eq!(game.room_title_override(), None);
+
+        game.ingest_snapshot(&InputSnapshot::click_at(30, 165));
+        assert!(
+            game.change_nickname_sheet().is_some(),
+            "a refused OK keeps the sheet mounted"
+        );
         assert_eq!(
-            game.resolve_identity_edit(IdentityEdit::Nickname, "NEW7", "old", 0, true),
-            crate::screens::lobby_controls::IdentityVerdict::Accept
+            game.change_nickname_caption(),
+            Some(nickname::NOTICE_SAME_AS_CURRENT),
+            "the label carries the gate's own text"
         );
-        assert_eq!(game.local_nickname_override(), Some("NEW7"));
+        assert!(
+            game.take_check_name().is_none(),
+            "a refused OK queues no 5032"
+        );
+    }
+
+    #[test]
+    // Guard: OK on a new name queues exactly one 5032 with that name and
+    // closes the sheet, while CANCEL closes without a frame
+    // (FUN_0045bd50 file 0x5bd50 arms at files 0x5c1fc and 0x5c23f,
+    // ev_a0784c645e5640da271f0889e80c151752e68078226c81cc64984a83a7efa80a).
+    fn nickname_sheet_ok_queues_one_check_name_and_cancel_queues_none() {
+        let mut game = ScreenGame::new();
+        stage_change_nickname_sheet(&mut game);
+        assert!(game.open_change_nickname_sheet(ChangeNicknamePrelude::Refused));
+        for typed in ["n", "e", "w"] {
+            game.push_lobby_char(typed.chars().next().expect("one char"));
+        }
+        assert_eq!(game.change_nickname_draft(), Some("new"));
+        game.ingest_snapshot(&InputSnapshot::click_at(30, 165));
+        assert!(
+            game.change_nickname_sheet().is_none(),
+            "OK closes the sheet"
+        );
+        let request = game.take_check_name().expect("OK queues one 5032");
+        assert_eq!(request.name, "new");
+        assert!(game.take_check_name().is_none(), "one take sends once");
+
+        assert!(game.open_change_nickname_sheet(ChangeNicknamePrelude::Unavailable));
+        game.ingest_snapshot(&InputSnapshot::click_at(90, 165));
+        assert!(
+            game.change_nickname_sheet().is_none(),
+            "CANCEL closes the sheet"
+        );
+        assert!(game.take_check_name().is_none(), "CANCEL queues no frame");
     }
 }
