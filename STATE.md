@@ -5,11 +5,11 @@ Owner: continue toward exe parity. Owner mentioned playtest bugs but the
 list did not arrive — triage it first when it comes. Main green, gate
 quick PASS (9 states). Lanes on deepseek-v4.1-flash (owner weekend
 ruling). Landed: musicshop-4b, channel-3b, itemshop-4b, playing-spec-4
-(#293 row 79 ticked). Running: room-2b, myroom-2b, itemshop-5b,
-audio-cue-statics (#301 OPEN items).
+(#293 row 79 ticked), room-2b (create-sheet trio). Running:
+myroom-2b, itemshop-5b, audio-cue-statics, room-3b (WHISPER mount).
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 165 LIVE / 196 SEAM / 77 NONE.
+Interaction pool (#916): 438 ids = 168 LIVE / 195 SEAM / 75 NONE.
 Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated now),
 #301 (1, audio-cue lane running), #750 (4), #297/#298 (evidence steps).
