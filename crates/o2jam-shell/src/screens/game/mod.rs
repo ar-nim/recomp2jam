@@ -10625,7 +10625,8 @@ impl ScreenGame {
         shop_submenu_caption_kept(code, self.shop.gender())
     }
 
-    /// Gender byte `+0x18` staged by the last GIRL/BOY press.
+    /// Gender byte `+0x60`: seeded by the shop entry from the character
+    /// record, then written by each GIRL/BOY press.
     #[must_use]
     pub fn shop_gender(&self) -> Option<super::side::ShopGender> {
         self.shop.gender()

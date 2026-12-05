@@ -2020,8 +2020,8 @@ pub enum ShopAction {
     PlanetUp,
     /// Planet DOWN (`0x14200009`): increment index, 12 wraps to 1.
     PlanetDown,
-    /// Gender button pressed (`+0x18` byte, other button hidden,
-    /// context refresher called).
+    /// Gender button pressed (`+0x60` byte written, the other face made
+    /// clickable, context refresher called).
     SelectGender(ShopGender),
     /// Category tab selected (0-based in the five-button row). The
     /// FASHION press frame pins the highlight, not a filter rule.
