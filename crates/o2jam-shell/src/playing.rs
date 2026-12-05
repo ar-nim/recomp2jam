@@ -5561,6 +5561,53 @@ mod live_play_tests {
     }
 
     #[test]
+    fn tier0_battle_hold_uses_the_exe_bit_masks_for_every_seat() {
+        // Exe pin: `FUN_00576540` (VA `0x576540` / file `0x176540`,
+        // `ev_9d2a86414d8c44eac0a4447128225a0d0a0bd53d81fab4a4627e0b2961fde11b`)
+        // heads on bit 25 with bit 24 clear (file `0x176e60`), rates the
+        // one-shot tail cursor at `+0x864 + lane*4` and clears it
+        // (files `0x176646`–`0x176709`). The function reads no team,
+        // player-count or member field, so a battle seat keeps the same
+        // hold machine. The negative claim is exe-pinned here; who
+        // writes the lane cells stays OPEN.
+        assert_eq!(HoldSpan::HOLD_HEAD_TEST_MASK, 0x0300_0000);
+        assert_eq!(HoldSpan::HOLD_HEAD_TEST_BITS, 0x0200_0000);
+        assert_eq!(HoldSpan::HOLD_TAIL_TEST_MASK, 0x0100_0000);
+
+        let mut solo = LivePlay::new_holds(&[(2, 1_000, 2_000, 7)]);
+        let mut battle = LivePlay::new_holds(&[(2, 1_000, 2_000, 7)]);
+        // A seated room's rank/gauge state lives in the same mirror;
+        // neither the head nor the tail judge may consult it.
+        battle.set_rank_holders(1, [0, 1, 2, 3, 4, 5, 6, 7]);
+        battle.apply_peer_stats(1, o2jam_game::STAT_JAM, 3);
+
+        assert_eq!(solo.strike_lane(2, 1_000), Some(Judgement::Cool));
+        assert_eq!(battle.strike_lane(2, 1_000), Some(Judgement::Cool));
+        assert_eq!(solo.release_lane(2, 2_000), Some(Judgement::Cool));
+        assert_eq!(battle.release_lane(2, 2_000), Some(Judgement::Cool));
+        assert_eq!(solo.score(), battle.score());
+
+        let paint = |live: &mut LivePlay, now_ms: u64| {
+            let mut buf = vec![0u32; 800 * 600];
+            live.paint(
+                &mut o2jam_render::Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &HighwayGeometry::centered(800, 600),
+                now_ms,
+            );
+            buf
+        };
+        let solo_before = paint(&mut solo, 1_500);
+        let solo_after = paint(&mut solo, 2_100);
+        assert_ne!(solo_before, solo_after, "the hold tail must move on screen");
+        assert_eq!(paint(&mut battle, 1_500), solo_before);
+        assert_eq!(paint(&mut battle, 2_100), solo_after);
+    }
+
+    #[test]
     fn tail_judgement_is_one_shot_per_armed_cursor() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));

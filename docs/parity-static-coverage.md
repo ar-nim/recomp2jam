@@ -38,6 +38,7 @@ Each state owns ONE file, so two lanes never edit the same ledger file and a mer
 Cross-scene notes (one sheet, not a state):
 
 - [Playing spec rows 9/17/18](docs/parity/playing-battle-result-statics.md) — key routing, the 4016 build and Result row arms, and the verdict-source contradiction, with the live legs each row still needs.
+- [Playing spec rows 20–22](docs/parity/playing-battle-stats-hold-statics.md) — the 4015 value word before the place bytes, the Cool/Good-only 4014 jam gate, and the seat-local hold machine, with each live leg still OPEN.
 - [Messenger open arms](docs/parity/messenger-open-statics.md) — the
   Q&A scene-2 x/w deltas, the Room friend-control construction and the
   resolved-call negative for BGM coexistence, with tier-0/tier-3 guards.

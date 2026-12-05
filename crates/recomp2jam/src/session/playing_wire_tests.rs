@@ -576,12 +576,37 @@ mod wire_guards {
     }
 
     #[test]
-    fn rank_exchange_4015_posts_the_helper_event_and_seats_both_places() {
+    fn tier2_11_byte_4015_rank_only_form_seats_places_without_a_helper_event() {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> apply_rank_exchange ->
         // ScreenGame::apply_rank_exchange -> PeerBars::apply_rank_broadcast.
-        let body = [1u8, 1, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        // The exe reads no value word for selector 2 (`ev_f5391cd3…`).
+        let body = [1u8, 2, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        let (mut session, server, written) =
+            playing_gateway_session(joined_snapshot(), move |stream| {
+                stream.write_all(&encode_frame(4015, &body)).unwrap();
+            });
+        written.recv_timeout(Duration::from_secs(5)).unwrap();
+        paint_frame(&mut session);
+        server.join().unwrap();
+        assert!(!take_observations()
+            .iter()
+            .any(|event| matches!(event, PlayingWireObservation::UiEvent(_))));
+        assert_eq!(session.peer_queue(), None);
+        assert_eq!(session.game.live_play().peers().rank_row(1), Some(0));
+        assert_eq!(session.game.live_play().peers().rank_row(0), Some(1));
+    }
+
+    #[test]
+    fn tier2_4015_value_word_reaches_the_peer_jam_bar() {
+        // Live chain: main.rs::run_play -> assemble_online_session ->
+        // OnlineSession::paint -> poll_wire_at -> poll_stats ->
+        // drain_peer_echoes -> apply_stats_exchange ->
+        // ScreenGame::apply_stats_exchange -> LivePlay::apply_peer_stats.
+        // FUN_0055fa20 reads the value through the Jam setter before
+        // the eight place bytes (VA `0x55fa20`, `ev_f5391cd3…`).
+        let body = [2u8, 1, 0, 42, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
         let (mut session, server, written) =
             playing_gateway_session(joined_snapshot(), move |stream| {
                 stream.write_all(&encode_frame(4015, &body)).unwrap();
@@ -591,10 +616,29 @@ mod wire_guards {
         server.join().unwrap();
         assert_eq!(
             take_observations(),
-            vec![PlayingWireObservation::UiEvent((0x12, 1, 1, 0))]
+            vec![PlayingWireObservation::UiEvent((0x12, 1, 2, 0))]
         );
-        assert_eq!(session.game.live_play().peers().rank_row(1), Some(0));
-        assert_eq!(session.game.live_play().peers().rank_row(0), Some(1));
+        assert_eq!(session.game.live_play().peers().jam(2), Some(42));
+    }
+
+    #[test]
+    fn tier2_11_byte_4015_with_a_handled_selector_is_not_applied() {
+        // Same live caller chain as above. Selectors 0/1 make the exe
+        // advance two more bytes through the setter before the place
+        // bytes, so an 11-byte frame carrying selector 1 is not a
+        // rank exchange and must not stage a jam bar or helper event.
+        let body = [2u8, 1, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        let (mut session, server, written) =
+            playing_gateway_session(joined_snapshot(), move |stream| {
+                stream.write_all(&encode_frame(4015, &body)).unwrap();
+            });
+        written.recv_timeout(Duration::from_secs(5)).unwrap();
+        paint_frame(&mut session);
+        server.join().unwrap();
+        assert!(!take_observations()
+            .iter()
+            .any(|event| matches!(event, PlayingWireObservation::UiEvent(_))));
+        assert_eq!(session.game.live_play().peers().jam(2), Some(0));
     }
 
     #[test]

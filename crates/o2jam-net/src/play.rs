@@ -364,9 +364,11 @@ impl WireMessage for UpdateGameStats {
 
 /// `GameStatsUpdate` 4015: server echo of one member's stats.
 ///
-/// Peer lifebar plus live ranks in one packet (Memoryer layout);
-/// the exe handler is unlocated, so this is a decode stub the play
-/// loop will consume for peer bars.
+/// Exe body read by `FUN_0055fa20` (VA `0x55fa20`, file `0x15fa20`,
+/// `ev_f5391cd3…`): member `u8`, selector `u16`, `u16` value read by
+/// the Life/Jam setter, then eight member ids in place order. Memoryer's
+/// 13-byte echo has the same width and field order; the rank bytes are
+/// member ids, not stored ranks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameStatsUpdate {
     /// Member slot the stats belong to.
@@ -383,7 +385,7 @@ pub struct GameStatsUpdate {
 ///
 /// Wire width is live-proven: the gateway broadcasts 13 bytes with
 /// the channel as Memoryer's `GameUpdateStatsType` (`ushort`).
-const GAME_STATS_UPDATE_BODY_LEN: usize = 13;
+pub const GAME_STATS_UPDATE_BODY_LEN: usize = 13;
 
 impl GameStatsUpdate {
     /// Interpret the channel word. `None` means unknown.
@@ -443,13 +445,15 @@ impl WireMessage for GameStatsUpdate {
     }
 }
 
-/// Rank-remap form of 4015, pinned by the senior REA pass on handler
-/// VA `0x55fa20` (file `0x15fa20`, ev `f5391cd3…`). Body: local
-/// member `u8`, rank word `u16`, then eight member ids in place order.
-/// The member must name one of the eight seats. Rank `0`/`1` selects
-/// the pinned helper and posts `(0x12, rank, member, 0)`; any other
-/// word leaves the helper uncalled. This form coexists with the
-/// 13-byte [`GameStatsUpdate`] wire image captured from Memoryer.
+/// Short 4015 form for an unhandled selector, read from handler
+/// `FUN_0055fa20` (VA `0x55fa20`, file `0x15fa20`;
+/// `ev_f5391cd3192dfca5a48e2442a0d68e1ca601a606bb720a92618202df8c338de4`).
+/// Body: local member `u8`, selector `u16`, then eight member ids in
+/// place order. The handler advances the packet cursor by two more
+/// bytes for selectors `0` (Life) and `1` (Jam) before the eight ids,
+/// so only a selector outside that pair can be this 11-byte form; the
+/// handled pair uses the 13-byte [`GameStatsUpdate`] image. Every
+/// selector still runs the eight-place rank loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RankExchange {
     /// Local member slot the exchange names.
@@ -490,6 +494,12 @@ impl WireMessage for RankExchange {
             return Err(Error::InvalidField {
                 field: "rank-exchange member slot",
                 reason: "not below 8",
+            });
+        }
+        if matches!(word_at(body, 1), 0 | 1) {
+            return Err(Error::InvalidField {
+                field: "rank-exchange selector",
+                reason: "handled selectors carry a value word and need 13 bytes",
             });
         }
         let mut ranked_members = [0u8; 8];
@@ -2295,10 +2305,10 @@ mod song_sync_tests {
         // drain_peer_echoes -> apply_4015_frame ->
         // RankExchange::decode_body (handler VA `0x55fa20`,
         // file `0x15fa20`, ev `f5391cd3…`).
-        let body = [3u8, 1, 0, 2, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        let body = [3u8, 2, 0, 2, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
         let exchange = RankExchange::decode_body(&body).unwrap();
         assert_eq!(exchange.member_id, 3);
-        assert_eq!(exchange.rank, 1);
+        assert_eq!(exchange.rank, 2);
         assert_eq!(
             exchange.ranked_members,
             [2, 1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]
@@ -2307,6 +2317,26 @@ mod song_sync_tests {
         let frame = decode_frame(&exchange.encode()).unwrap();
         assert_eq!(frame.id, 4015);
         assert_eq!(RankExchange::decode_frame(&frame), Ok(exchange));
+    }
+
+    #[test]
+    fn tier0_rank_exchange_rejects_a_handled_selector_without_its_value_word() {
+        // Seam: RankExchange::decode_body. Handler `FUN_0055fa20`
+        // (VA `0x55fa20`, file `0x15fa20`, ev `f5391cd3…`) advances the
+        // packet cursor two bytes through the Life/Jam setters before
+        // the eight rank bytes, so a selector of 0 or 1 cannot be an
+        // 11-byte rank exchange.
+        let mut body = [0xffu8; RANK_EXCHANGE_BODY_LEN];
+        body[0] = 2;
+        body[1] = 1;
+        body[2] = 0;
+        assert_eq!(
+            RankExchange::decode_body(&body),
+            Err(Error::InvalidField {
+                field: "rank-exchange selector",
+                reason: "handled selectors carry a value word and need 13 bytes",
+            })
+        );
     }
 
     #[test]

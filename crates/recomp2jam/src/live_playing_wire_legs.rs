@@ -193,9 +193,10 @@ fn live_4015_rank_exchange_seats_both_member_places_from_boot() {
     // connect::connect_and_login_with_transport -> assemble_online_session
     // -> boot pointer walk -> Waiting Confirm -> Loading Confirm ->
     // OnlineSession::paint -> poll_wire_at -> poll_stats ->
-    // drain_peer_echoes -> apply_4015_frame -> apply_rank_exchange ->
-    // ScreenGame::apply_rank_exchange -> PeerBars::apply_rank_broadcast.
-    // Archives absent -> skip cleanly (CI has no game data).
+    // drain_peer_echoes -> apply_4015_frame -> apply_stats_exchange ->
+    // ScreenGame::apply_stats_exchange -> PeerBars::apply_rank_broadcast.
+    // The Jam value word (42) precedes the eight place bytes in the
+    // exe handler (`ev_f5391cd3…`). Archives absent -> skip cleanly.
     if !archives_present() {
         println!("SKIP live_4015_rank_exchange_seats_both_member_places_from_boot: missing install-root interface archive");
         return;
@@ -205,7 +206,7 @@ fn live_4015_rank_exchange_seats_both_member_places_from_boot() {
     assert_eq!(session.screen(), Screen::Playing);
     gateway.push(encode_frame(
         4015,
-        &[1u8, 1, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+        &[1u8, 1, 0, 42, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
     ));
     for _ in 0..MAX_SCREEN_PAINTS {
         if session.game_mut().live_play().peers().rank_row(1) == Some(0)
