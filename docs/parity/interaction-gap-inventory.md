@@ -368,7 +368,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
 | `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
 
-## Music Shop — 48 interactive ids (LIVE 6 · SEAM 19 · NONE 23)
+## Music Shop — 48 interactive ids (LIVE 10 · SEAM 19 · NONE 19)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -396,9 +396,9 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A200017` | `IDC_BUTTON_MSHOP_MY_PLAYTIME` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_owned_header_flips_the_new_keys_direction_word` | VERIFIED · HANDLED |
 | `0x1A200018` | `IDC_BUTTON_MSHOP_MY_DOWNSTATUS` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d2660 (0x004d2660) | **SEAM** | T0 `music_shop_owned_header_flips_the_new_keys_direction_word` | VERIFIED · HANDLED |
 | `0x1A20005D` | `IDC_BUTTON_MSHOP_BUYITEM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet`, T0 `music_shop_row_pick_stages_the_cart_and_cart_buy_sends_one_empty_5015` | VERIFIED · HANDLED |
-| `0x1A20005E` | `IDC_BUTTON_MSHOP_MYCART_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cf960 (0x004cf960) | **NONE** | — | OPEN · HANDLED |
-| `0x1A20005F` | `IDC_BUTTON_MSHOP_MYCART_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0053bbb0 (0x0053bbb0) | **NONE** | — | OPEN · HANDLED |
-| `0x1A200073` | `IDC_BUTTON_MSHOP_GIFTITEM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20005E` | `IDC_BUTTON_MSHOP_MYCART_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cf960 (0x004cf960) | **LIVE** | T3 `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` | VERIFIED · HANDLED |
+| `0x1A20005F` | `IDC_BUTTON_MSHOP_MYCART_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0053bbb0 (0x0053bbb0) | **LIVE** | T3 `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` | VERIFIED · HANDLED |
+| `0x1A200073` | `IDC_BUTTON_MSHOP_GIFTITEM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` | VERIFIED · HANDLED |
 | `0x1A20007A` | `IDC_BUTTON_MSHOP_MUSICDELETE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004fbd10 (0x004fbd10) | **NONE** | — | OPEN · HANDLED |
 | `0x1A20007C` | `IDC_BUTTON_MSHOP_SEARCH` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
 | `0x1A20007D` | `IDC_BUTTON_MSHOP_TOP100` | none · UNKNOWN | **SEAM** | T0 `music_shop_top100_arm_stages_eight_rects_and_answer_each_press` | OPEN · PORTED |
@@ -408,7 +408,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A200081` | `IDC_BUTTON_MSHOP_MS_DIFF` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
 | `0x1A200082` | `IDC_BUTTON_MSHOP_MS_BPM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
 | `0x1A200083` | `IDC_BUTTON_MSHOP_MS_PRICE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
-| `0x1A200084` | `IDC_BUTTON_MSHOP_SELECTALL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cd310 (0x004cd310) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200084` | `IDC_BUTTON_MSHOP_SELECTALL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cd310 (0x004cd310) | **LIVE** | T3 `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` | VERIFIED · HANDLED |
 | `0x1A200087` | `IDC_BUTTON_MSHOP_CONFERENCE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
 | `0x1A200088` | `IDC_BUTTON_MSHOP_MESSENGER` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d6890 (0x004d6890) | **NONE** | — | OPEN · HANDLED |
 | `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
@@ -548,9 +548,9 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
-| Music Shop | 48 | 6 | 19 | 23 |
+| Music Shop | 48 | 10 | 19 | 19 |
 | Item Shop | 87 | 42 | 12 | 33 |
-| **total** | **438** | **113** | **197** | **128** |
+| **total** | **438** | **117** | **197** | **124** |
 
 ## Guard existence check
 
