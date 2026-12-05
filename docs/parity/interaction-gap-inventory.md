@@ -191,7 +191,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 | `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Room — 53 interactive ids (LIVE 21 · SEAM 14 · NONE 18)
+## Room — 53 interactive ids (LIVE 24 · SEAM 14 · NONE 15)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -212,8 +212,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1320000B` | `IDC_BUTTON_SROOM_OPTION` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00431e80 (0x00431e80) | **LIVE** | T3 `live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane`, T3 `live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane` | VERIFIED · HANDLED |
 | `0x1320000C` | `IDC_BUTTON_SROOM_LEFT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_room_pager_clicks_step_six_rows_and_repaint_from_boot`, T0 `room_pager_steps_six_rows_and_clamps_at_the_last_start` | VERIFIED · HANDLED |
 | `0x1320000D` | `IDC_BUTTON_SROOM_RIGHT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_room_pager_clicks_step_six_rows_and_repaint_from_boot`, T0 `room_pager_steps_six_rows_and_clamps_at_the_last_start` | VERIFIED · HANDLED |
-| `0x13200017` | `IDC_BUTTON_SROOM_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x13200018` | `IDC_BUTTON_SROOM_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x13200017` | `IDC_BUTTON_SROOM_SCROLLUP` | none · scrollbar control vtable slot 6 (`FUN_00490690`, notify `0x13`) | **LIVE** | T3 `tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot` | VERIFIED · HANDLED · the code never appears in the exe `.text`, so the chat scrollbar control owns the rect; the parent notify steps the staged list (`docs/parity/room-live-input-statics.md`) |
+| `0x13200018` | `IDC_BUTTON_SROOM_SCROLLDOWN` | none · scrollbar control vtable slot 7 (`FUN_004906f0`, notify `0x14`) | **LIVE** | T3 `tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot`, T0 `room_chat_arrow_press_steps_the_staged_list_viewport` | VERIFIED · HANDLED · same control-object route as SCROLLUP; the staged DOWN rect drives the list viewport from boot |
 | `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x13200032` | `IDC_BUTTON_SROOM_FIRSTSTEP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495110 (0x00495110) | **SEAM** | T0 `only_the_pinned_firststep_dispatch_can_enter_the_tutorial`, T0 `staged_firststep_button_enters_the_tutorial_flow` | OPEN · HANDLED |
@@ -229,7 +229,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1320100E` | `IDC_BUTTON_SROOM_CHAT_ALL` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · rest ink already active; only the cursor word moves (`docs/parity/room-live-input-statics.md`) |
 | `0x1320100F` | `IDC_BUTTON_SROOM_CHAT_FRIEND` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · exe relights the ALL tab (the arm passes `0x1320100e`, never its own code), so no distinct ink exists; static in `docs/parity/room-live-input-statics.md` |
 | `0x13201010` | `IDC_BUTTON_SROOM_CHAT_GUILD` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · same arm as FRIEND: it relights ALL, so no distinct ink exists |
-| `0x13201011` | `IDC_BUTTON_SROOM_CHAT_WHISPER` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · the exe lights the WHISPER tab, clears the 256-byte draft and mounts `DIALOG_WHISPER` (message type `9`); our boot parks that sheet and nothing opens it, so the mount is the next port |
+| `0x13201011` | `IDC_BUTTON_SROOM_CHAT_WHISPER` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) → pump type `9` → FUN_004571b0 (0x0571b0) / FUN_004572c0 (0x0572c0) | **LIVE** | T3 `tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot`, T3 `tier3_live_room_whisper_sheet_ok_needs_a_one_to_twenty_byte_nickname_from_boot`, T0 `whisper_recipient_edit_stops_at_the_exe_byte_cap` | VERIFIED · HANDLED · the press lights the WHISPER tab, zeroes the 256-byte chat draft and mounts the parked `DIALOG_WHISPER` peer picker; OK closes it only for a 1..20-byte nickname and CANCEL closes it, neither posting a frame |
 | `0x1320C04B` | `IDC_BUTTON_SROOM_WATINGVIEW` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00492300 (0x00492300) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
 | `0x13300015` | `IDC_EDIT_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot`, T0 `typing_on_the_room_scene_fills_the_room_chat_draft` | VERIFIED · PORTED |
 | `0x13800014` | `IDC_LIST_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot`, T0 `room_chat_rows_paint_user_gray_and_admin_amber_ink` | VERIFIED · PORTED |
@@ -529,6 +529,22 @@ The `basis` column keeps the original status and the static screening verdict. `
   ported. Fresh exe reads, offsets, evidence ids and the three run
   mutation proofs are in `docs/parity/room-live-input-statics.md`.
 
+- Room, `room-live-guards-3b` lane: `0x13201011` (chat tab WHISPER)
+  moved from `NONE` to `LIVE`, and `0x13200017`/`0x13200018` (chat strip
+  SCROLLUP/SCROLLDOWN) moved from `NONE · DEAD` to `LIVE · HANDLED`.
+  The WHISPER press now lights its tab, zeroes the room chat draft and
+  mounts the parked `DIALOG_WHISPER` peer picker; OK closes it only for
+  a 1..20-byte nickname and CANCEL closes it, with no wire frame on
+  either arm. The two scroll arrows are not exe-dead: their codes never
+  appear in `.text`, because the chat scrollbar control object owns both
+  rects and its two parent-notify methods (vtable slots 6 and 7 at VA
+  `0x647c00`) step the staged list. `0x13200019`/`0x1320001a` stay `DEAD`
+  (track/thumb unread) and `0x1320100E`/`0x1320100F`/`0x13201010` stay
+  `NONE` (their only effect is the still-unpinned cursor word `+0x78`).
+  Fresh exe reads, offsets, evidence ids, the port notes, the five run
+  mutation proofs and the OPEN steps are in
+  `docs/parity/room-live-input-statics.md`.
+
 - Waiting, `waiting-live-guards-3` lane: `0x16200052`/`0x16200053`
   (second skill ring) and `0x16200054`/`0x16200055` (third skill ring)
   moved from `NONE` to `LIVE`. Two tier-3 guards boot into Waiting,
@@ -612,14 +628,14 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Planet | 11 | 5 | 5 | 1 |
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
-| Room | 53 | 21 | 14 | 18 |
+| Room | 53 | 24 | 14 | 15 |
 | Waiting | 49 | 25 | 16 | 8 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 55 | 11 | 21 |
-| **total** | **438** | **168** | **195** | **75** |
+| **total** | **438** | **171** | **195** | **72** |
 
 ## Guard existence check
 

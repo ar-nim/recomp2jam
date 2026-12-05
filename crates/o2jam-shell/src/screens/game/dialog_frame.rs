@@ -27,6 +27,8 @@ pub(super) enum DialogHost {
     RoomCreate,
     /// Room password sheet.
     RoomPassword,
+    /// Room whisper peer picker.
+    WhisperSheet,
     /// Room 07DA poll-starve one-OK sheet.
     RoomFuse,
     /// MyRoom Messenger liveness one-OK sheet.

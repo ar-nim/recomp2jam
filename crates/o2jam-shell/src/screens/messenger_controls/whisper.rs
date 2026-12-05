@@ -1,10 +1,15 @@
 //! Whisper-sheet dispatch, ported from file `0x57970` in 7.55.
 //!
-//! OK reads the typed recipient, accepts a non-empty string shorter than
-//! 0x15 bytes, copies 0x40 bytes of the edit buffer and hands the pair to
-//! the whisper send path (2017 in `docs/net-protocol.md`). CANCEL posts
-//! the close event and stores the control's word at `+0x18c` into the
-//! global at `0x7795f4`. Batch evidence: `ev_96765d47…`.
+//! The sheet is a peer picker, not a message composer: its mount record
+//! carries a nickname prompt (literal at file `0x247d70`), and the
+//! writer focuses one recipient edit capped at `0x14` bytes. OK reads
+//! that edit, accepts a non-empty string shorter than `0x15` bytes,
+//! posts the close event, copies the name out and resolves it against
+//! the user list. CANCEL posts the same close event and stores the
+//! sheet's word at `+0x18c` into the global at `0x7795f4`. Neither arm
+//! posts a wire frame: the sheet's OK reaches the parent sink as event
+//! `0xf`, and no 2017 is built here. Batch evidence: `ev_96765d47…`,
+//! fresh read `ev_2211eb8f41faed9254864e38faf192f8fdf2079d45e4168a0e66ad48a9b97457`.
 
 use super::SheetEvent;
 
@@ -12,10 +17,19 @@ use super::SheetEvent;
 pub const OK_CODE: u32 = 0x2920_0004;
 /// Cancel button. File `0x57970`, ev `ev_96765d47…`.
 pub const CANCEL_CODE: u32 = 0x2920_0005;
+/// Recipient edit the writer focuses on the mount (`0x29300003`).
+/// Writer `FUN_004572c0` VA `0x4572c0` / file `0x572c0`, ev
+/// `ev_2211eb8f41faed9254864e38faf192f8fdf2079d45e4168a0e66ad48a9b97457`.
+pub const RECIPIENT_EDIT_CODE: u32 = 0x2930_0003;
+/// Byte cap the writer writes into that edit (`0x14`), the same limit the
+/// OK arm reads back. File `0x572c0`, ev `ev_2211eb8f…`.
+pub const RECIPIENT_EDIT_MAX_BYTES: usize = 0x14;
 /// The exe rejects a recipient of length 0 or 0x15 and above. File `0x57970`, ev `ev_96765d47…`.
 pub const RECIPIENT_LENGTH_EXCLUSIVE_MAX: usize = 0x15;
-/// Bytes copied from the edit buffer before the send. File `0x57970`, ev `ev_96765d47…`.
-pub const EDIT_COPY_BYTES: usize = 0x40;
+/// Bytes copied from the edit buffer before the name is resolved: the
+/// exe copies `0x40` dwords, so `0x100` bytes. File `0x57970`, ev
+/// `ev_2211eb8f…`.
+pub const EDIT_COPY_BYTES: usize = 0x100;
 /// Word saved by CANCEL. File `0x57970`, ev `ev_96765d47…`.
 pub const CANCEL_WORD_OFFSET: u32 = 0x18c;
 /// Global receiving that word. File `0x57970`, ev `ev_96765d47…`.
@@ -34,12 +48,64 @@ pub struct WhisperForm {
     pub content: String,
 }
 
+/// The sheet's one edit: the recipient nickname the player types.
+///
+/// The mount writer clears the edit, focuses it and caps it at
+/// [`RECIPIENT_EDIT_MAX_BYTES`] bytes (`FUN_004572c0`, file `0x572c0`,
+/// ev `ev_2211eb8f…`). The cap counts bytes, not characters, because the
+/// exe hands the buffer to a byte-count gate.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WhisperRecipient {
+    recipient: String,
+}
+
+impl WhisperRecipient {
+    /// A freshly mounted sheet starts with an empty edit.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Typed recipient so far.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.recipient
+    }
+
+    /// Type one char. Returns `false` when the byte cap refuses it.
+    pub fn push_char(&mut self, typed: char) -> bool {
+        let grown = self.recipient.len() + typed.len_utf8();
+        if typed.is_control() || grown > RECIPIENT_EDIT_MAX_BYTES {
+            return false;
+        }
+        self.recipient.push(typed);
+        true
+    }
+
+    /// Erase one char. Returns `false` when the edit was empty.
+    pub fn pop(&mut self) -> bool {
+        self.recipient.pop().is_some()
+    }
+
+    /// The form the OK/CANCEL arms read. The sheet carries no message
+    /// body (its record text asks for a nickname), so `content` stays
+    /// empty.
+    #[must_use]
+    pub fn form(&self) -> WhisperForm {
+        WhisperForm {
+            recipient: self.recipient.clone(),
+            content: String::new(),
+        }
+    }
+}
+
 /// One whisper-sheet arm's outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WhisperAction {
     /// Send the addressed whisper through the existing codec.
     Send {
-        /// Existing whisper opcode.
+        /// Existing whisper opcode. The sheet's own arms post no frame;
+        /// this stays the codec the resolved peer later rides.
         opcode: u16,
         /// Validated recipient.
         recipient: String,
@@ -57,6 +123,15 @@ pub enum WhisperAction {
         /// Global receiving the saved word.
         word_global: u32,
     },
+}
+
+/// True for the two control codes the sheet dispatches (`OK`, `CANCEL`).
+/// The sheet's other three rects are its frame, list and edit
+/// (`0x29100001`, `0x29400002`, `0x29300003`), which only the writer
+/// touches.
+#[must_use]
+pub const fn is_sheet_control(code: u32) -> bool {
+    matches!(code, OK_CODE | CANCEL_CODE)
 }
 
 /// Resolve one whisper button. An invalid recipient has no OK arm.
@@ -104,7 +179,7 @@ mod tests {
                 opcode: 2017,
                 recipient: "네임".to_owned(),
                 content: "안녕".to_owned(),
-                copied_bytes: 0x40,
+                copied_bytes: 0x100,
             })
         );
     }
@@ -128,6 +203,42 @@ mod tests {
             action_for(OK_CODE, &last_valid),
             Some(WhisperAction::Send { .. })
         ));
+    }
+
+    // tier 0 seam: the byte cap is the whole behavior of the edit until
+    // the sheet mounts from boot (the Room leg
+    // `tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot`
+    // drives the same field through the staged rects). Writer
+    // `FUN_004572c0`, file `0x572c0`, ev `ev_2211eb8f…`.
+    #[test]
+    fn whisper_recipient_edit_stops_at_the_exe_byte_cap() {
+        let mut edit = WhisperRecipient::new();
+        for typed in "abcdefghij".chars() {
+            assert!(edit.push_char(typed), "ten ASCII bytes fit");
+        }
+        // The cap counts bytes: each Hangul syllable costs three, so the
+        // third one reaches nineteen bytes and the fourth cannot enter.
+        for _ in 0..3 {
+            assert!(
+                edit.push_char('\u{c544}'),
+                "three more bytes stay under 0x14"
+            );
+        }
+        assert!(
+            !edit.push_char('\u{c544}'),
+            "twenty-two bytes overflow 0x14"
+        );
+        assert_eq!(edit.as_str().len(), 10 + 9, "only whole chars enter");
+        assert!(edit.pop());
+        assert_eq!(edit.as_str().len(), 10 + 6, "one erase removes one char");
+        assert_eq!(
+            edit.form(),
+            WhisperForm {
+                recipient: "abcdefghij\u{c544}\u{c544}".to_owned(),
+                content: String::new(),
+            },
+            "the sheet carries a nickname and no message body"
+        );
     }
 
     // tier 0 seam: no live sheet mount; CANCEL saves +0x18c and closes.

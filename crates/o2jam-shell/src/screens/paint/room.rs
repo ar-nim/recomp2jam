@@ -1031,7 +1031,7 @@ pub fn paint_room_scene_with_hover(
         art,
         hovered_code,
         hovered_panel,
-        None,
+        RoomTabSelection::default(),
     );
 }
 
@@ -1042,6 +1042,11 @@ pub fn paint_room_scene_with_hover(
 /// `docs/hover.md` measures frame 1 on the active tab. Thus a mode
 /// switch moves the frame with the selection (#290). `None` keeps the
 /// older all-layers stack for callers that pin no tab.
+///
+/// `active_chat_tab_code` is the one of the four chat tabs (`0x1320100e`
+/// upward) whose selected word the press arm set: the exe mounts that
+/// tab's body and leaves its three siblings on the sheet-baked rest, so
+/// the choice moves with the whisper mount.
 /// Staged mode-filter tab codes, paired by `(code & 0xFFF) - 1` with
 /// the `State_Room.bnd` entries (owner rule `0c6c3`).
 pub(crate) const ROOM_MODE_TAB_CODES: [u32; 3] = [0x1320_1003, 0x1320_1004, 0x1320_1005];
@@ -1070,22 +1075,57 @@ fn selected_mode_tab_frame(active_tab_code: Option<u32>, placed: &ScenePlacement
 /// (state dispatchers), 7.55 sha256 `83a04541…72c823b`.
 pub(crate) const ROOM_CHROME_CODE_PREFIX: u32 = 0x1320_0000;
 
-/// The chat tab that stays on body frame 1 outside the mode tabs
-/// (`docs/hover.md`, EXE-pinned no-change under the pointer).
+/// The chat tab the exe lights at room entry: `FUN_0048e990` calls the
+/// one-code writer `FUN_0048c890(0x1320100e, 1)` on the tab helper
+/// (VA `0x48e990`/`0x48c890`, file `0x8e990`/`0x88c90`,
+/// ev `ev_5556883844027b268c0b18f1b5ef428052cd89e4b28d2be5b693d5a2c2a0bf2c`),
+/// so `ALL` is the only tab mounted at rest (`docs/hover.md`).
+///
+/// One of the four consecutive tabs from this code carries the selected
+/// word at any time: the press arm `FUN_0048fb40` (file `0x8fb40`) runs
+/// the four-wide helper `FUN_0048c810` (file `0x88c10`), which sets the
+/// chosen code's word to one and clears the other three
+/// (ev `ev_18d3c12884c29eb17d5a5e5decc1f725e0870648521e684772719cfe2e1e03e6`).
 pub(crate) const ROOM_ACTIVE_CHAT_TAB_CODE: u32 = 0x1320_100E;
+
+/// Which tab of each radio group the Room board shows selected.
+///
+/// The mode group is `0x13201003`..`0x13201005` and the chat group is
+/// `0x1320100e`..`0x13201011`; the exe mounts exactly one frame-1 body
+/// per group (`FUN_0048c810`, file `0x88c10`), and room entry lights the
+/// first code of each (`FUN_0048e990`, file `0x8e990`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoomTabSelection {
+    /// Selected mode-filter tab code; `None` keeps the older
+    /// all-layers stack for callers that pin no tab.
+    pub mode: Option<u32>,
+    /// Selected chat tab code, one of the four from `0x1320100e`.
+    pub chat: u32,
+}
+
+impl Default for RoomTabSelection {
+    fn default() -> Self {
+        Self {
+            mode: None,
+            chat: ROOM_ACTIVE_CHAT_TAB_CODE,
+        }
+    }
+}
 
 /// Whether a placement mounts a body at rest. Row panels and text
 /// wells are not chrome buttons; an inactive `0x1320` chrome control
-/// keeps the sheet-baked rest instead of its full-colour body.
+/// keeps the sheet-baked rest instead of its full-colour body. The
+/// selected mode tab and the selected chat tab are the two exceptions:
+/// the exe mounts exactly one frame-1 body per radio group.
 #[must_use]
 pub(crate) fn room_chrome_mounts_body_at_rest(
     placed: &ScenePlacement,
-    active_tab_code: Option<u32>,
+    tabs: RoomTabSelection,
 ) -> bool {
     if placed.role != PlacementRole::Single || placed.code >> 16 != ROOM_CHROME_CODE_PREFIX >> 16 {
         return true;
     }
-    active_tab_code == Some(placed.code) || placed.code == ROOM_ACTIVE_CHAT_TAB_CODE
+    tabs.mode == Some(placed.code) || placed.code == tabs.chat
 }
 
 pub fn paint_room_scene_with_selection(
@@ -1095,7 +1135,7 @@ pub fn paint_room_scene_with_selection(
     art: &SceneArt,
     hovered_code: Option<u32>,
     hovered_panel: Option<usize>,
-    active_tab_code: Option<u32>,
+    tabs: RoomTabSelection,
 ) {
     let panels = room_panel_instances(&art.placements);
     art.paint_backdrop_live_selected(
@@ -1103,11 +1143,11 @@ pub fn paint_room_scene_with_selection(
         Screen::Room,
         |placed| {
             room_chrome_visible(placed.code)
-                && room_chrome_mounts_body_at_rest(placed, active_tab_code)
+                && room_chrome_mounts_body_at_rest(placed, tabs)
                 && clone_instance_live(placed, &panels, rooms.len())
                 && password_clone_is_locked(placed, &panels, rooms)
         },
-        |placed| selected_mode_tab_frame(active_tab_code, placed),
+        |placed| selected_mode_tab_frame(tabs.mode, placed),
     );
     paint_room_row_icons(frame, art, rooms);
     paint_room_details(frame, rooms, highlight, Some(art));
@@ -1496,8 +1536,8 @@ pub(crate) fn paint_room_panel_value(
 mod static_room_panel_pin {
     use super::{
         room_chrome_mounts_body_at_rest, room_next_up_exp_text, room_notice_width,
-        room_rank_caption, PlacementRole, Rect, ScenePlacement, ROOM_ACTIVE_CHAT_TAB_CODE,
-        ROOM_NOTICE_PX_SCALE, ROOM_PANEL_IDS,
+        room_rank_caption, PlacementRole, Rect, RoomTabSelection, ScenePlacement,
+        ROOM_ACTIVE_CHAT_TAB_CODE, ROOM_NOTICE_PX_SCALE, ROOM_PANEL_IDS,
     };
     use o2jam_net::CharacterInfo;
 
@@ -1584,25 +1624,44 @@ mod static_room_panel_pin {
             role: PlacementRole::Single,
         };
         let active_mode = 0x1320_1003;
+        let whisper_tab = 0x1320_1011;
+        let normal = RoomTabSelection {
+            mode: Some(active_mode),
+            chat: ROOM_ACTIVE_CHAT_TAB_CODE,
+        };
         assert!(!room_chrome_mounts_body_at_rest(
             &placement(0x1320_1004),
-            Some(active_mode)
+            normal
         ));
         assert!(!room_chrome_mounts_body_at_rest(
             &placement(0x1320_0002),
-            Some(active_mode)
+            normal
         ));
         assert!(room_chrome_mounts_body_at_rest(
             &placement(active_mode),
-            Some(active_mode)
+            normal
         ));
         assert!(room_chrome_mounts_body_at_rest(
             &placement(ROOM_ACTIVE_CHAT_TAB_CODE),
-            Some(active_mode)
+            normal
         ));
         assert!(room_chrome_mounts_body_at_rest(
             &placement(0x1301_201B),
-            Some(active_mode)
+            normal
+        ));
+        // The chat group moves with its own selection: the WHISPER press
+        // mounts that tab's body and sends ALL back to the baked rest.
+        let whisper = RoomTabSelection {
+            mode: Some(active_mode),
+            chat: whisper_tab,
+        };
+        assert!(room_chrome_mounts_body_at_rest(
+            &placement(whisper_tab),
+            whisper
+        ));
+        assert!(!room_chrome_mounts_body_at_rest(
+            &placement(ROOM_ACTIVE_CHAT_TAB_CODE),
+            whisper
         ));
     }
 }
