@@ -109,7 +109,8 @@ use super::paint::{
     paint_room_user_panel_with_rank, paint_screen, paint_shop_avatar, paint_shop_bag_pager,
     paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
     paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
-    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
+    paint_shop_add_sheet, paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top,
+    paint_waiting_members,
     paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
     playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
@@ -144,7 +145,7 @@ use super::side::{
     PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab,
     SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
     SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey,
-    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    CartRecord, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
     INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
@@ -167,6 +168,7 @@ use crate::screens::messenger::{
 };
 use crate::screens::sheet_controls::gift_view::GiftViewSheet;
 use crate::screens::sheet_controls::payment2::{action_for as payment2_action, Payment2Action};
+use crate::screens::sheet_controls::shopping_bag_add::{add_sheet_button_at, ShopAddSheet};
 use crate::staging::{MessengerSheet, SHOP_MASTER_MASCOT_CODE};
 use crate::{menu_of, InputEdge, InputSnapshot, MenuKey};
 use o2jam_audio::{
@@ -6079,6 +6081,7 @@ impl ScreenGame {
             || self.planet_modal().is_some()
             || self.room_dialog.is_some()
             || self.select_music_dialog_open()
+            || self.shop_add_sheet_item().is_some()
     }
 
     /// The one press-kind word for the session gate. Staged rect
@@ -9281,6 +9284,18 @@ impl ScreenGame {
         self.staged_side_control_rects(code).into_iter().next()
     }
 
+    /// One staged rect of the parked cart-add sheet, by control code
+    /// (`None` while the sheet's `.bnd` is unstaged).
+    #[must_use]
+    pub fn shopping_bag_add_control_rect(&self, code: u32) -> Option<Rect> {
+        self.shopping_bag_add_art
+            .as_ref()?
+            .placements
+            .iter()
+            .find(|placed| placed.code == code)
+            .map(|placed| placed.rect)
+    }
+
     /// Every staged side rect for one control code, in placement
     /// order. Clone children share a code, so a guard can check all
     /// four featured-card cells without literal coordinates.
@@ -9485,7 +9500,13 @@ impl ScreenGame {
             return true;
         }
         if self.side == Some(SideScreen::Shop) {
-            if self.shop_charge_confirm_open {
+            if self.shop_add_sheet_item().is_some() {
+                // The mounted cart-add sheet is a modal: its three
+                // buttons answer, every other press is swallowed (the
+                // exe's pump keeps the dialog up until a button posts
+                // the type-0x64 close).
+                self.click_shop_add_sheet(x, y);
+            } else if self.shop_charge_confirm_open {
                 self.click_shop_charge_confirm(x, y);
             } else {
                 self.click_shop(x, y);
@@ -10710,6 +10731,34 @@ impl ScreenGame {
         self.shop.messenger_notice()
     }
 
+    /// The mounted cart-add sheet's item word (`None` while nothing
+    /// mounts).
+    #[must_use]
+    pub fn shop_add_sheet_item(&self) -> Option<u32> {
+        self.shop.add_sheet().map(ShopAddSheet::item_id)
+    }
+
+    /// Staged placements of the `Dialog_Shopping_Add.bnd` sheet, for
+    /// the press resolver and for guards.
+    #[must_use]
+    pub fn shopping_bag_add_placements(&self) -> &[ScenePlacement] {
+        self.shopping_bag_add_art
+            .as_ref()
+            .map_or(&[], |art| art.placements.as_slice())
+    }
+
+    /// The modal pump's cart-add pass: mount the sheet a staged
+    /// type-`0x11` notice names. The exe runs this per frame
+    /// (`FUN_00476330`, VA `0x476330`); the session's per-frame poll
+    /// calls it, so the mount has a live caller chain from boot.
+    /// Returns whether a sheet mounted on this pass.
+    pub fn pump_shop_add_sheet(&mut self) -> bool {
+        if self.side != Some(SideScreen::Shop) {
+            return false;
+        }
+        self.shop.pump_add_sheet()
+    }
+
     /// Stage the branch read from messenger global `0x7684d8`.
     pub fn stage_shop_messenger_state(&mut self, state: super::side::ShopMessengerState) {
         self.shop.stage_messenger_state(state);
@@ -10922,10 +10971,10 @@ impl ScreenGame {
         self.shop.visible_goods()
     }
 
-    /// Checked cart goods on the current cart page (toggle order,
+    /// Checked cart records on the current cart page (toggle order,
     /// five rows at most; unknown ids drop out).
     #[must_use]
-    pub fn shop_visible_cart(&self) -> Vec<ShopGood> {
+    pub fn shop_visible_cart(&self) -> Vec<CartRecord> {
         self.shop.visible_cart()
     }
 
@@ -11437,6 +11486,21 @@ impl ScreenGame {
                 self.shop.apply_action(action, &owned);
             }
         }
+    }
+
+    /// One press on the mounted cart-add sheet. The three buttons are
+    /// the only pinned exits; a press off every staged button does
+    /// nothing, exactly like the exe's dialog owning the click.
+    ///
+    /// Live caller chain: `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::apply_pointer_down` -> `click_dispatch` ->
+    /// `click_side_screen` -> `click_shop_add_sheet` ->
+    /// `add_sheet_button_at` -> `ShopState::press_add_sheet`.
+    fn click_shop_add_sheet(&mut self, x: i32, y: i32) {
+        let Some(button) = add_sheet_button_at(self.shopping_bag_add_placements(), x, y) else {
+            return;
+        };
+        self.shop.press_add_sheet(button);
     }
 
     /// Run the BUYITEM/GIFTITEM ladder and queue its static 5015
@@ -12559,6 +12623,14 @@ impl ScreenGame {
             );
             self.shop_rows_painted = rows_inked;
             paint_shop_preview(frame, &self.side_placements, self.shop_preview().as_ref());
+            if let (Some(item_id), Some(art)) = (
+                self.shop_add_sheet_item(),
+                self.shopping_bag_add_art.as_ref(),
+            ) {
+                if let Some(good) = self.shop.good(item_id) {
+                    paint_shop_add_sheet(frame, art, &CartRecord::from_good(&good));
+                }
+            }
             paint_shop_notice_text(frame, &self.side_placements, self.shop.notice_text());
             paint_shop_identity_captions(
                 frame,
@@ -14219,8 +14291,15 @@ fn observable_state_hash(game: &ScreenGame) -> u64 {
     hash_u64(&mut hash, game.shop.shop_page as u64);
     hash_u64(&mut hash, game.shop.shop_cart_page as u64);
     hash_u64(&mut hash, game.shop.shop_goods.len() as u64);
-    for id in &game.shop.shop_cart {
-        hash_u64(&mut hash, u64::from(*id));
+    for entry in &game.shop.shop_cart {
+        hash_u64(&mut hash, u64::from(entry.item_id));
+        hash_u64(
+            &mut hash,
+            match entry.currency {
+                crate::screens::side::CartCurrency::Won => 0,
+                crate::screens::side::CartCurrency::Gem => 1,
+            },
+        );
     }
     hash_u64(
         &mut hash,
@@ -40091,8 +40170,13 @@ mod game_tests {
         // folds only once a choice is made (this walk makes none).
         // P2 re-pin: BUYITEM no longer queues 5010; the reply probe
         // is staged explicitly to keep every outbox arm populated.
+        // Cart-add sheet re-pin: each cart record folds the currency
+        // byte its add call chose beside the item id, because the 7.55
+        // 0x118-byte record stores that byte at `+2` and the totals
+        // writer sums by it (`FUN_0053c050`). The cart fold therefore
+        // gains one step per record; no other field moved.
         assert_eq!(
-            populated, 0xDD17_F139_C3A2_C463,
+            populated, 0x0131_BCA3_800D_8A83,
             "outbox+lanking+shop+musicshop+planet population must not move the observable hash"
         );
 

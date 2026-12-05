@@ -1,10 +1,15 @@
-//! Static dispatch for the four parked small-dialog control families (#1209).
+//! Static dispatch for the parked small-dialog control families (#1209).
 //!
 //! The GiftView, Question2, Payment2 and SkillInfo sheets have no live mount
 //! frame in the pinned 7.55 captures (ADR-0012, `docs/dialog-frame-states.md`).
 //! These modules port the decompiled dispatch arms as seam models and pin
 //! their constants. A qualified exe mount is the next evidence step before
 //! any of these arms can claim a player-visible leg.
+//!
+//! The ShoppingBagAdd sheet is the exception: its mount trigger is pinned
+//! statically (a queued type-`0x11` notice reaches pump case 16), so its
+//! module carries the real mount, press routes and paint
+//! (`docs/parity/itemshop-live-input-statics.md` §23-24).
 
 pub use crate::screens::messenger_controls::SheetEvent;
 
@@ -36,4 +41,5 @@ pub mod conference;
 pub mod gift_view;
 pub mod payment2;
 pub mod question2;
+pub mod shopping_bag_add;
 pub mod skill_info;

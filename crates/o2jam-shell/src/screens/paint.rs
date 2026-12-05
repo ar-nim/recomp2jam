@@ -51,6 +51,10 @@ use super::super::avatar::{
 use super::super::playing::{HighwayGeometry, PlayingView};
 use super::super::screen::Screen;
 use super::game::OwnedRow;
+use super::sheet_controls::shopping_bag_add::{
+    SHOPPING_BAG_ADD_CASHPRICE_CODE, SHOPPING_BAG_ADD_GEMPRICE_CODE,
+    SHOPPING_BAG_ADD_ITEMNAME_CODE,
+};
 use super::side::{
     cart_pager_digits_from_pages, cart_row_cells, lanking_bpm_caption, lanking_diff_caption,
     lanking_genre_caption, lanking_lview_slots, lanking_rank_cells, lanking_rview_slots,
@@ -1394,8 +1398,8 @@ pub struct ShopBoard<'a> {
     pub goods: &'a [ShopGood],
     /// Shared wallet behind the two currency cells.
     pub wallet: &'a WalletState,
-    /// Checked cart goods behind the cart rows.
-    pub cart: &'a [ShopGood],
+    /// Checked cart records behind the cart rows and totals.
+    pub cart: &'a [CartRecord],
     /// Current cart page (zero-based).
     pub cart_page: usize,
     /// Cart page count (at least one). Kept for board callers; the
@@ -1935,7 +1939,7 @@ fn paint_shop_wallet(frame: &mut Frame<'_>, placements: &[ScenePlacement], walle
 fn paint_shop_cart(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
-    cart: &[ShopGood],
+    cart: &[CartRecord],
     cart_page: usize,
     cart_pages: usize,
 ) {
@@ -1969,7 +1973,7 @@ fn paint_shop_cart(
 fn paint_shop_cart_rows(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
-    cart: &[ShopGood],
+    cart: &[CartRecord],
     cart_page: usize,
 ) {
     let slots = shop_cart_slots(placements);
@@ -1982,9 +1986,9 @@ fn paint_shop_cart_rows(
     let Some(price) = shop_template_rect(placements, SHOP_CART_PRICE_CODE) else {
         return;
     };
-    for (index, (slot, good)) in slots.iter().zip(cart.iter()).enumerate() {
+    for (index, (slot, record)) in slots.iter().zip(cart.iter()).enumerate() {
         let cells = cart_row_cells(
-            &CartRecord::from_good(good),
+            record,
             cart_page.saturating_mul(SHOP_CART_ROWS) + index + 1,
         );
         paint_text_into_rect(
@@ -2022,6 +2026,33 @@ pub fn paint_shop_preview(
     };
     if let Some(rect) = shop_template_rect(placements, SHOP_ITEMCOMMENT_CODE) {
         paint_text_into_rect(frame, rect, &good.name, CP949_INK);
+    }
+}
+
+/// The mounted cart-add sheet over the shop board: its staged
+/// `Dialog_Shopping_Add.bnd` figures at their parsed rects, then the
+/// three text cells the show arm inks.
+///
+/// Exe `FUN_0045d890` (VA `0x45d890`): after the control pass it inks
+/// `0x82400005` from the catalog row's name `+0x1c`, `0x82400006` from
+/// the gem word `+0x10` and `0x82400007` from the won word `+0x14`
+/// (`ev_ce0df505d9bce22934c9262017f59ae37c7df6f2c8392c7791cbb3576b47e203`).
+/// A sheet whose `.bnd` staged no decoded body still inks its two price
+/// cells and the name from the catalog row.
+pub fn paint_shop_add_sheet(frame: &mut Frame<'_>, art: &SceneArt, record: &CartRecord) {
+    if art.has_figures() {
+        paint_scene_figures_selected(frame, &art.placements, &art.figures, |_| true, |_| None);
+    }
+    let gem = record.gem_price.to_string();
+    let won = record.won_price.to_string();
+    for (code, text) in [
+        (SHOPPING_BAG_ADD_ITEMNAME_CODE, record.name.as_str()),
+        (SHOPPING_BAG_ADD_GEMPRICE_CODE, gem.as_str()),
+        (SHOPPING_BAG_ADD_CASHPRICE_CODE, won.as_str()),
+    ] {
+        if let Some(placed) = art.placements.iter().find(|placed| placed.code == code) {
+            paint_text_into_rect(frame, placed.rect, text, CP949_INK);
+        }
     }
 }
 
@@ -2091,11 +2122,15 @@ pub fn paint_shop_identity_captions(
 /// (file `0xa21a0`, `ev_4a226a16…`) inks the W and G sums from the
 /// cart object's `+0x14`/`+0x18` on the cart face; both are computed,
 /// so even an empty vector prints `0`, never a placeholder.
-fn paint_shop_cart_totals(frame: &mut Frame<'_>, placements: &[ScenePlacement], cart: &[ShopGood]) {
+fn paint_shop_cart_totals(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    cart: &[CartRecord],
+) {
     let Some((gem_cell, money_cell)) = shop_cart_total_rects(placements) else {
         return;
     };
-    let totals = CartTotals::from_goods(cart);
+    let totals = CartTotals::from_records(cart);
     paint_caption_in_cell(
         frame,
         gem_cell,
@@ -6440,6 +6475,7 @@ mod paint_tests {
             gem: Some(1200),
             ..WalletState::default()
         };
+        let records = vec![CartRecord::from_good(&goods[0])];
         let mut buf = vec![0u32; 800 * 600];
         paint_shop_board(
             &mut Frame {
@@ -6454,7 +6490,7 @@ mod paint_tests {
                 panel: ShopPanel::ShoppingBag,
                 goods: &goods,
                 wallet: &wallet,
-                cart: &goods[..1],
+                cart: &records,
                 cart_page: 0,
                 cart_pages: 1,
             },
@@ -6742,16 +6778,12 @@ mod paint_tests {
             o2_cash: Some(50),
             ..WalletState::default()
         };
-        let cart = vec![ShopGood {
-            item_id: 1,
+        let cart = vec![CartRecord {
+            kind: 0,
+            currency: crate::screens::side::CartCurrency::Won,
+            won_price: 1000,
+            gem_price: 0,
             name: "Hair".to_owned(),
-            price: 1000,
-            won_price_word: 0,
-            gem_price_word: 0,
-            purchase_kind: None,
-            gem_price: None,
-            experience_bonus_percent: 0,
-            jam_money_bonus_percent: 0,
         }];
         let mut buf = vec![0u32; 800 * 600];
         paint_shop_board(
@@ -6803,7 +6835,7 @@ mod paint_tests {
             experience_bonus_percent: 0,
             jam_money_bonus_percent: 0,
         };
-        let cells_ink = |cart: &[ShopGood]| {
+        let cells_ink = |cart: &[CartRecord]| {
             let mut buf = vec![0u32; 800 * 600];
             let mut frame = Frame {
                 buf: &mut buf,
@@ -6835,8 +6867,9 @@ mod paint_tests {
             (true, true),
             "an empty cart prints two zeroes"
         );
+        let record = CartRecord::from_good(&good);
         assert_eq!(
-            cells_ink(std::slice::from_ref(&good)),
+            cells_ink(std::slice::from_ref(&record)),
             (true, true),
             "the vector sum inks both cells"
         );
@@ -6868,7 +6901,7 @@ mod paint_tests {
             experience_bonus_percent: 0,
             jam_money_bonus_percent: 0,
         };
-        let visible_page = vec![good; 5];
+        let visible_page = vec![CartRecord::from_good(&good); 5];
         let mut buf = vec![0u32; 800 * 600];
         paint_shop_board(
             &mut Frame {
