@@ -5,9 +5,16 @@
 
 use std::collections::HashMap;
 
-use super::{paint_text_into_rect, paint_wallet_numeral_digits, SceneArt, CP949_INK};
+use super::{
+    paint_scene_figures_selected, paint_text_into_rect, paint_wallet_numeral_digits, SceneArt,
+    CP949_INK,
+};
 use crate::avatar::{paint_placement_layer, AvatarFigure, ScenePlacement};
 use crate::screen::Screen;
+use crate::screens::sheet_controls::gift_view::{
+    PageDigits, CONTENT_CODE, COUNT_ONES_CODE, COUNT_TENS_CODE, CURRENT_ONES_CODE,
+    CURRENT_TENS_CODE, DATE_CODE, SENDER_CODE, TITLE_CODE,
+};
 use crate::screens::side::{
     myroom_action_for_code, MyRoomAction, MyRoomLowerTab, MyRoomState, MYROOM_AVATAR_CODE,
     MYROOM_BAG_FIRST_CODE, MYROOM_GIFT_FIRST_CODE, MYROOM_GIFT_PAGE_DIGITS,
@@ -15,7 +22,71 @@ use crate::screens::side::{
     MYROOM_MUSICCASH_CODE, MYROOM_NOTICEBOARD_CODE, MYROOM_O2CASH_CODE, MYROOM_O2JAM_MONEY_CODE,
     MYROOM_PCROOMMARK_CODE, MYROOM_SELECT_CODE, MYROOM_SLOT_IMAGE_FIRST_CODE,
 };
+use o2jam_net::gift::GiftMessage;
 use o2jam_render::{scale_rect_to_frame, Frame, Rect};
+
+/// One `DIALOG_GIFTVIEW` page: the row the cursor shows and the four
+/// pager frames the refresh writes. The sheet reads the row run itself,
+/// so a page without a row inks no text (ADR-0003).
+pub struct GiftViewPage<'a> {
+    /// Row at `+0x184`, when the run carries it.
+    pub row: Option<&'a GiftMessage>,
+    /// Pager frames from `FUN_0045ad30`.
+    pub digits: PageDigits,
+}
+
+/// Paint the mounted `DIALOG_GIFTVIEW` sheet over its host board.
+///
+/// The block stages through `stage_parked_sheet_with_frame`
+/// (`stage_gift_view_sheet`), which rebases every child onto the parsed
+/// frame origin, so these placements are already canvas-absolute and the
+/// dialog-origin helpers do not apply here.
+///
+/// Row text lands in the controls the row writer resolves (file `0x5a620`):
+/// sender `0x2c400006` (record `+0x1d`), write date `0x2c400007` (record
+/// `+5`), title `0x2c400008` (record `+0x35`) and body `0x2c40000a`
+/// (record `+0x65`). The exe splits the title and body runs into one control
+/// per line; our client inks one control per field — line breaking is
+/// presentation, not a gameplay value (`docs/gift-view-sheet.md`).
+pub fn paint_gift_view_sheet(frame: &mut Frame<'_>, art: &SceneArt, page: &GiftViewPage<'_>) {
+    if !art.has_figures() {
+        return;
+    }
+    paint_scene_figures_selected(
+        frame,
+        &art.placements,
+        &art.figures,
+        |_| true,
+        |placed| gift_view_plate_frame(placed.code, page.digits),
+    );
+    let Some(row) = page.row else {
+        return;
+    };
+    for (code, text) in [
+        (SENDER_CODE, row.sender.as_str()),
+        (DATE_CODE, row.write_date.as_str()),
+        (TITLE_CODE, row.title.as_str()),
+        (CONTENT_CODE, row.content.as_str()),
+    ] {
+        if let Some(placed) = art.placements.iter().find(|placed| placed.code == code) {
+            paint_text_into_rect(frame, placed.rect, text, CP949_INK);
+        }
+    }
+}
+
+/// Pager plate frames: `FUN_0045ad30` writes `FUN_0042f870` frames, and
+/// frame 1 is the empty plate, so the staged record is the frame minus
+/// one. `None` keeps the plate's own staged stack.
+fn gift_view_plate_frame(code: u32, digits: PageDigits) -> Option<usize> {
+    let frame = match code {
+        COUNT_TENS_CODE => digits.page_tens,
+        COUNT_ONES_CODE => digits.page_ones,
+        CURRENT_TENS_CODE => digits.current_tens,
+        CURRENT_ONES_CODE => digits.current_ones,
+        _ => return None,
+    };
+    usize::try_from(frame.checked_sub(1)?).ok()
+}
 
 /// NOTICEBOARD frame selected by the exe's notice writer
 /// (`FUN_004a9890`, file `0xa9890`, EV `ev_f3b4a8b0…`): frame 2 when

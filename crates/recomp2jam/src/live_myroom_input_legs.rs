@@ -6,8 +6,9 @@
 //! outcome. Wave 1 covers BACK, GOSHOP and ITEMSELL; wave 2 covers
 //! the three board chrome controls CONFERENCE, BAGSORT and MESSENGER.
 //! Missing `install-root` skips the leg cleanly (CI has no game data).
-//! The exe arms are pinned in
-//! `docs/parity/myroom-live-input-statics.md`.
+//! Wave 3 mounts the `DIALOG_GIFTVIEW` sheet from a scripted 5018
+//! answer and presses each of its four staged chrome rects. The exe
+//! arms are pinned in `docs/parity/myroom-live-input-statics.md`.
 
 #[cfg(test)]
 mod live_myroom_input_tests {
@@ -546,5 +547,548 @@ mod live_myroom_input_tests {
             "MESSENGER sends no wire frame on any branch"
         );
         finish(session, gateway.server);
+    }
+}
+
+/// Tier 3 legs for the mounted `DIALOG_GIFTVIEW` sheet (#916).
+///
+/// The exe mounts that sheet from a 5018 answer: the wire handler
+/// `FUN_00490950` (VA `0x490950`, file `0x90950`) posts scene type
+/// `0xc` off the gift-row run, and the pump `FUN_00476330` (file
+/// `0x76330`) constructs `CDGiftView` (`FUN_0045a0d0`, file `0x5a0d0`).
+/// The four chrome arms are `FUN_0045a430` (file `0x5a430`).
+///
+/// Each leg boots through `connect::connect_and_login_with_transport`,
+/// enters MyRoom from the staged Room tab, pushes a scripted 5018
+/// answer over the same socket, and presses the staged chrome rect by
+/// its parsed code. Missing `install-root` skips cleanly.
+///
+/// Evidence: batch
+/// `ev_5794f2e44f2959c2e1d28f884a3c4bd40aba2397f6a48be64c5c95777288492f`
+/// (handler), `ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`
+/// (pump and chrome arm), `ev_5e92f4ad6c4af8458f746116ad25584d5599ff9c4c150dc998e52b41ba2840d4`
+/// (constructor and row writer), `ev_2706b79fc8917d60e01c95e9c769f6597a3ddc451ff25765799ce4aa73cb1d0f`
+/// (pager writer), `ev_97cf9f79bb526c400061e97f305d73c572a2c54b4fdfe7e5d8243a81131cf2fd`
+/// (remembered-id vector and read-out).
+#[cfg(test)]
+mod live_gift_view_input_tests {
+    use std::io::Write;
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::thread::{self, JoinHandle};
+    use std::time::Duration;
+
+    use crate::live_leg_support::*;
+
+    use o2jam_net::gift::{GetGiftMessageListResponse, GiftMessage, GiftType, ReadGiftMessage};
+    use o2jam_net::shop::EnterShop;
+    use o2jam_net::testing::{fake_gateway, read_frame};
+    use o2jam_net::{
+        AuthResponse, ChannelList, ChannelLoginResponse, EmptyMessage, Frame, JoinRoomResponse,
+        Request, RoomList, WireMessage,
+    };
+    use o2jam_render::{Rect, NATIVE_WIDTH};
+    use o2jam_shell::screens::game::ScreenGame;
+    use o2jam_shell::screens::sheet_controls::gift_view::{
+        CONTENT_CODE, CURRENT_ONES_CODE, DATE_CODE, GO_TO_GIFT_BOX_CODE, LEFT_CODE, OK_CODE,
+        RIGHT_CODE, SENDER_CODE,
+    };
+    use o2jam_shell::screens::side::SideScreen;
+    use o2jam_shell::{GameLoop, InputSnapshot, Screen};
+
+    use crate::session::OnlineSession;
+
+    /// Boot gateway plus a scripted-frame writer, so a leg can deliver
+    /// the 5018 answer the exe's own fetch path would send. The writer is
+    /// its own thread: a waiting client sends nothing between boot and
+    /// the press, so a read-only loop could never reach a queued answer.
+    struct GiftViewGateway {
+        port: u16,
+        reports: Receiver<Frame>,
+        script: Sender<Vec<u8>>,
+        script_written: Receiver<()>,
+        server: JoinHandle<()>,
+    }
+
+    impl GiftViewGateway {
+        /// Push one whole wire frame and wait until the socket wrote it.
+        fn push(&self, bytes: Vec<u8>) {
+            self.script.send(bytes).expect("gateway writer is alive");
+            self.script_written
+                .recv()
+                .expect("gateway wrote the scripted frame");
+        }
+    }
+
+    /// The live boot handshake, the 3003 join answer, and the scripted
+    /// writer. Frames the client sends stay recorded for the guards.
+    fn spawn_gift_view_gateway() -> GiftViewGateway {
+        let (reported_tx, reports) = mpsc::channel();
+        let (script, script_rx) = mpsc::channel::<Vec<u8>>();
+        let (script_written_tx, script_written) = mpsc::channel();
+        let joined = joined_room(0, true);
+        let (port, server) = fake_gateway(move |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::Authorize.id());
+            stream
+                .write_all(
+                    &AuthResponse {
+                        result_code: 0,
+                        tail: Vec::new(),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelList.id());
+            stream
+                .write_all(
+                    &ChannelList {
+                        channels: vec![channel_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ChannelLogin.id());
+            stream
+                .write_all(
+                    &ChannelLoginResponse {
+                        result_code: 0,
+                        restricted: Some(false),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelInfo.id());
+            stream
+                .write_all(
+                    &RoomList {
+                        rooms: vec![room_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+
+            let mut writer = stream.try_clone().unwrap();
+            let writer = thread::spawn(move || {
+                for frame in script_rx {
+                    writer.write_all(&frame).unwrap();
+                    script_written_tx.send(()).unwrap();
+                }
+            });
+            while let Some(frame) = read_frame_until_eof(&mut stream) {
+                if frame.id == Request::JoinWaiting.id() {
+                    stream
+                        .write_all(
+                            &JoinRoomResponse {
+                                result_code: 0,
+                                room: Some(joined.clone()),
+                            }
+                            .encode(),
+                        )
+                        .unwrap();
+                }
+                let _ = reported_tx.send(frame);
+            }
+            writer.join().unwrap();
+        });
+        GiftViewGateway {
+            port,
+            reports,
+            script,
+            script_written,
+            server,
+        }
+    }
+
+    /// Boot to the staged MYROOM tab on the scripted gateway and drain
+    /// the 5006 entry frame, so later wire checks read only the arms.
+    fn boot_into_myroom_with(gateway: &GiftViewGateway) -> OnlineSession {
+        let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        click_staged(&mut session, Screen::Room, "IDC_BUTTON_SROOM_MYROOM");
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MyRoom),
+            "the staged Room tab mounts MyRoom"
+        );
+        let body = wait_for_frame(&gateway.reports, EnterShop::COMMAND);
+        assert!(
+            body.as_deref() == Some(&[][..]),
+            "MyRoom entry sends one empty 5006"
+        );
+        session
+    }
+
+    /// Three gift messages with distinct ids and texts: the run the
+    /// sheet pages through.
+    fn gift_rows() -> Vec<GiftMessage> {
+        [7, 8, 9]
+            .into_iter()
+            .map(|id| GiftMessage {
+                message_id: id,
+                gift_type: GiftType::Item,
+                write_date: format!("2026-12-0{id}"),
+                sender: format!("Giver{id}"),
+                title: format!("Title{id}"),
+                content: format!("Body{id}"),
+            })
+            .collect()
+    }
+
+    /// Deliver one 5018 answer and paint until the sheet mounts. The
+    /// exe posts scene type `0xc` only for a non-empty row run.
+    fn push_gift_list(
+        session: &mut OnlineSession,
+        gateway: &GiftViewGateway,
+        rows: Vec<GiftMessage>,
+    ) {
+        let reply = GetGiftMessageListResponse {
+            invalid: false,
+            messages: rows,
+        };
+        gateway.push(reply.encode());
+        for _ in 0..8 {
+            if session.game_mut().gift_view_open() {
+                return;
+            }
+            paint(session);
+        }
+        panic!("the 5018 answer did not mount the gift-view sheet");
+    }
+
+    /// Canvas rect of one staged gift-view control. That block stages
+    /// rebased (`stage_gift_view_sheet`), so its placements are already
+    /// absolute and no dialog origin is added.
+    fn gift_view_rect(game: &ScreenGame, code: u32) -> Rect {
+        game.gift_view_sheet_placements()
+            .iter()
+            .find(|placed| placed.code == code)
+            .map(|placed| placed.rect)
+            .unwrap_or_else(|| panic!("gift-view control {code:#08X} is not staged"))
+    }
+
+    /// Press one staged gift-view chrome rect by its parsed geometry.
+    fn press_gift_chrome(session: &mut OnlineSession, code: u32) {
+        let rect = gift_view_rect(session.game_mut(), code);
+        let (x, y) = rect_centre(rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// Changed pixels inside one staged rectangle.
+    fn changed_in(before: &[u32], after: &[u32], rect: Rect) -> usize {
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let left = usize::try_from(rect.x).expect("rect left fits usize");
+        let top = usize::try_from(rect.y).expect("rect top fits usize");
+        let columns = usize::try_from(rect.w).expect("rect width fits usize");
+        let rows = usize::try_from(rect.h).expect("rect height fits usize");
+        (top..top + rows)
+            .flat_map(|y| (left..left + columns).map(move |x| y * width + x))
+            .filter(|index| before[*index] != after[*index])
+            .count()
+    }
+
+    /// One gateway frame of the wanted opcode, or `None` when it did not
+    /// arrive inside the budget (a closed gateway is `None` too). The
+    /// caller asserts, so a missing frame reads as an assertion.
+    fn wait_for_frame(reports: &Receiver<Frame>, want: u16) -> Option<Vec<u8>> {
+        loop {
+            match reports.recv_timeout(Duration::from_secs(3)) {
+                Ok(frame) if frame.id == want => return Some(frame.payload),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+    }
+
+    /// Drop the client first, then the script sender, so the writer
+    /// thread ends and `join` cannot hang.
+    fn finish_gift(session: OnlineSession, gateway: GiftViewGateway) {
+        drop(session);
+        drop(gateway.script);
+        gateway.server.join().unwrap();
+    }
+
+    /// #916 M-MOUNT (`0x2C200002..05` host). Live caller chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_live_leg_with_prestaged_art` -> staged Room MYROOM tab
+    /// -> `OnlineSession::paint` -> `apply_payment_frame` (5018) ->
+    /// `ScreenGame::apply_gift_message_list` -> `mount_gift_view` ->
+    /// `GiftViewSheet::mount` -> `paint_at` -> `paint_side` ->
+    /// `ScreenGame::paint_gift_view`.
+    /// Exe pin: the 5018 handler derives the gift-run count and posts
+    /// scene type `0xc` when it is not zero (VA `0x490e86`, file
+    /// `0x90e86`); the pump constructs `CDGiftView` (VA `0x45a0d0`) and
+    /// shows it (VA `0x45a210`, file `0x5a210`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_gift_view_5018_answer_mounts_the_sheet_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_gift_view_5018_answer_mounts_the_sheet_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_gift_view_gateway();
+        let mut session = boot_into_myroom_with(&gateway);
+        let board = paint_frame(&mut session);
+        assert!(
+            !session.game_mut().gift_view_open(),
+            "no sheet is mounted before a 5018 answer"
+        );
+
+        push_gift_list(&mut session, &gateway, gift_rows());
+        let mounted = paint_frame(&mut session);
+
+        let game = session.game_mut();
+        let sheet = game
+            .gift_view()
+            .expect("the non-empty 5018 run mounts the sheet");
+        assert_eq!(sheet.rows().len(), 3, "the answer's three rows staged");
+        assert_eq!(sheet.current_page(), 0, "the constructor opens on page 0");
+        assert_eq!(
+            sheet.shown().map(|row| row.message_id),
+            Some(7),
+            "the row writer shows the first record"
+        );
+        assert_eq!(sheet.viewed(), &[7], "the mount refresh remembers row 7");
+        for code in [DATE_CODE, SENDER_CODE, CONTENT_CODE, CURRENT_ONES_CODE] {
+            let rect = gift_view_rect(game, code);
+            assert!(
+                changed_in(&board, &mounted, rect) > 0,
+                "the mounted sheet inks control {code:#08X}"
+            );
+        }
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "mounting the sheet sends no wire frame"
+        );
+        finish_gift(session, gateway);
+    }
+
+    /// #916 M-OK (`0x2C200002`). Live caller chain:
+    /// `main.rs::run_play` -> boot -> 5018 mount -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_dispatch` -> `click_gift_view` ->
+    /// `GiftViewSheet::press(OK)` -> `read_out_gift_messages` ->
+    /// `OnlineSession::flush_myroom_sends` -> C2S 5019.
+    /// Exe pin: the OK arm posts close `(100, 0)` and queues its control
+    /// message (VA `0x45a430`); the handler arm calls `FUN_004953f0`
+    /// (VA `0x4953f0`, file `0x953f0`), which sends `0x139b` per
+    /// remembered id and erases those `0x168`-stride records while no
+    /// gift-box sheet is open (`FUN_00556680`, file `0x556680`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_gift_view_ok_press_reads_the_shown_message_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_gift_view_ok_press_reads_the_shown_message_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_gift_view_gateway();
+        let mut session = boot_into_myroom_with(&gateway);
+        // The live boot stages the character record when the login
+        // carries one (`stage_identity_records` -> `set_myroom_character`);
+        // this boot script sends none, so the leg stages the same record
+        // to give the read-out a present box to shrink.
+        session
+            .game_mut()
+            .set_myroom_character(o2jam_net::CharacterInfo::default());
+        push_gift_list(&mut session, &gateway, gift_rows());
+        assert_eq!(
+            session
+                .game_mut()
+                .myroom_character()
+                .map(|hero| hero.item_gifts.len()),
+            Some(3),
+            "the same 5018 answer stages the present box"
+        );
+        let sheet_px = paint_frame(&mut session);
+
+        press_gift_chrome(&mut session, OK_CODE);
+        let board_px = paint_frame(&mut session);
+
+        assert!(
+            !session.game_mut().gift_view_open(),
+            "the OK chrome closes the sheet"
+        );
+        let frame_rect = gift_view_rect(session.game_mut(), DATE_CODE);
+        assert!(
+            changed_in(&sheet_px, &board_px, frame_rect) > 0,
+            "closing the sheet repaints the board under it"
+        );
+        let read = wait_for_frame(&gateway.reports, ReadGiftMessage::COMMAND);
+        assert!(
+            read.is_some(),
+            "C2S 5019 ReadGiftMessage did not arrive within 3s"
+        );
+        assert_eq!(
+            read,
+            Some(7i32.to_le_bytes().to_vec()),
+            "OK reads out the message the cursor showed"
+        );
+        assert_eq!(
+            session
+                .game_mut()
+                .myroom_character()
+                .map(|hero| hero.item_gifts.len()),
+            Some(2),
+            "the read record leaves the staged run"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "one OK press sends exactly the one read-out frame"
+        );
+        finish_gift(session, gateway);
+    }
+
+    /// #916 M-LEFT / M-RIGHT (`0x2C200004`, `0x2C200005`). Live caller
+    /// chain: `main.rs::run_play` -> boot -> 5018 mount ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_gift_view`
+    /// -> `GiftViewSheet::press` -> `paint_side` -> `paint_gift_view`.
+    /// Exe pin: RIGHT wraps `(cursor + 1) % count` only for a non-empty
+    /// run, LEFT writes `(cursor - 1 + count) % count` only while the
+    /// cursor is not zero, and both then run the row and pager writers
+    /// (VA `0x45a430`, file `0x5a430`; writers `0x5a620`, `0x5ad30`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_gift_view_gateway();
+        let mut session = boot_into_myroom_with(&gateway);
+        push_gift_list(&mut session, &gateway, gift_rows());
+        let page_zero = paint_frame(&mut session);
+        let date_rect = gift_view_rect(session.game_mut(), DATE_CODE);
+        let plate_rect = gift_view_rect(session.game_mut(), CURRENT_ONES_CODE);
+
+        press_gift_chrome(&mut session, RIGHT_CODE);
+        let page_one = paint_frame(&mut session);
+        assert_eq!(
+            session
+                .game_mut()
+                .gift_view()
+                .map(|sheet| sheet.current_page()),
+            Some(1),
+            "RIGHT advances one page"
+        );
+        assert_eq!(
+            session
+                .game_mut()
+                .gift_view()
+                .and_then(|sheet| sheet.shown().map(|row| row.message_id)),
+            Some(8),
+            "the second row is on screen"
+        );
+        assert!(
+            changed_in(&page_zero, &page_one, date_rect) > 0,
+            "the page turn re-inks the write-date cell"
+        );
+        assert!(
+            changed_in(&page_zero, &page_one, plate_rect) > 0,
+            "the page turn re-inks the current-page plate"
+        );
+
+        press_gift_chrome(&mut session, RIGHT_CODE);
+        paint(&mut session);
+        assert_eq!(
+            session
+                .game_mut()
+                .gift_view()
+                .map(|sheet| sheet.current_page()),
+            Some(2),
+            "RIGHT reaches the last of three rows"
+        );
+        press_gift_chrome(&mut session, RIGHT_CODE);
+        paint(&mut session);
+        assert_eq!(
+            session
+                .game_mut()
+                .gift_view()
+                .map(|sheet| sheet.current_page()),
+            Some(0),
+            "RIGHT past the last row wraps to the first"
+        );
+
+        press_gift_chrome(&mut session, LEFT_CODE);
+        paint(&mut session);
+        assert_eq!(
+            session
+                .game_mut()
+                .gift_view()
+                .map(|sheet| sheet.current_page()),
+            Some(0),
+            "LEFT on the first page keeps the cursor, it does not wrap to the last"
+        );
+        assert_eq!(
+            session.game_mut().gift_view().map(|sheet| sheet.viewed()),
+            Some(&[7i32, 8, 9][..]),
+            "every shown row is remembered once, in first-seen order"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "paging sends no wire frame"
+        );
+        finish_gift(session, gateway);
+    }
+
+    /// #916 M-GOGIFTBOX (`0x2C200003`). Live caller chain:
+    /// `main.rs::run_play` -> boot -> 5018 mount ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_gift_view`
+    /// -> `GiftViewSheet::press` -> `read_out_gift_messages` +
+    /// `reenter_myroom_from_gift_view` -> `OnlineSession::flush_enter_shop`
+    /// -> C2S 5006.
+    /// Exe pin: the arm queues its control message only while
+    /// `FUN_00556680(0)` reports no open gift box (VA `0x45a430`); the
+    /// handler arm reads out the seen ids, requests pending state `4`
+    /// through `FUN_00478c50` (VA `0x478c50`, file `0x78c50`), plays cue
+    /// slot `10` through `FUN_00551870`, and sends `0x138e` (VA
+    /// `0x490950`, file `0x90950`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_gift_view_go_to_box_press_reenters_myroom_with_5006_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_gift_view_go_to_box_press_reenters_myroom_with_5006_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_gift_view_gateway();
+        let mut session = boot_into_myroom_with(&gateway);
+        push_gift_list(&mut session, &gateway, gift_rows());
+        let sheet_px = paint_frame(&mut session);
+
+        press_gift_chrome(&mut session, GO_TO_GIFT_BOX_CODE);
+        let board_px = paint_frame(&mut session);
+
+        assert!(
+            !session.game_mut().gift_view_open(),
+            "the navigate arm ends the sheet"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::MyRoom),
+            "the exe's scene-10 switch lands on MyRoom"
+        );
+        assert!(
+            changed_in(
+                &sheet_px,
+                &board_px,
+                gift_view_rect(session.game_mut(), SENDER_CODE)
+            ) > 0,
+            "the closed sheet gives the board back"
+        );
+        let entry = wait_for_frame(&gateway.reports, EnterShop::COMMAND);
+        assert!(
+            entry.is_some(),
+            "C2S 5006 gift-box entry did not arrive within 3s"
+        );
+        assert!(
+            entry.as_deref() == Some(&[][..]),
+            "the gift-box entry sends an empty 5006"
+        );
+        let read = wait_for_frame(&gateway.reports, ReadGiftMessage::COMMAND);
+        assert!(read.is_some(), "C2S 5019 read-out did not arrive within 3s");
+        assert_eq!(
+            read,
+            Some(7i32.to_le_bytes().to_vec()),
+            "the navigate arm reads out the shown message first"
+        );
+        finish_gift(session, gateway);
     }
 }

@@ -1428,16 +1428,16 @@ Source: `Dialog_EmotionHelp.bnd` block in the pinned ControlList (lines 1533–1
 
 ### DIALOG_GIFTVIEW
 
-Source: `Dialog_GiftView.bnd` block in the pinned ControlList (lines 1550–1573; 20 entries / 19 rects). Exe wiring for this family is unpinned; every row carries a named next step.
+Source: `Dialog_GiftView.bnd` block in the pinned ControlList (lines 1550–1573; 20 entries / 19 rects). The chrome family is wired: `FUN_0045a430` (file `0x5a430`) dispatches the four button codes, the 5018 answer mounts the sheet (`FUN_00490950` case `0x139a` → pump case `0xc` → `FUN_0045a0d0`), and `docs/parity/myroom-live-input-statics.md` § GiftView mount carries the offsets and evidence. Text rows keep their own next steps.
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
 | -1 | `IDC_DIALOG_GIFTVIEW` (`0x2C000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
 | 0 | `IDC_BACK_GIFTVIEW` (`0x2C100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
-| 1 | `IDC_BUTTON_GIFT_OK` (`0x2C200002`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
-| 2 | `IDC_BUTTON_GIFT_GOGIFTBOX` (`0x2C200003`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
-| 3 | `IDC_BUTTON_GIFT_LEFT` (`0x2C200004`) | pager | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
-| 4 | `IDC_BUTTON_GIFT_RIGHT` (`0x2C200005`) | pager | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 1 | `IDC_BUTTON_GIFT_OK` (`0x2C200002`) | button | Chrome arm `FUN_0045a430` closes and queues the read-out; mounted by a 5018 answer. | pinned (static + live): file `0x5a430`, `ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`; Guard: `tier3_live_gift_view_ok_press_reads_the_shown_message_from_boot` |
+| 2 | `IDC_BUTTON_GIFT_GOGIFTBOX` (`0x2C200003`) | button | Chrome arm `FUN_0045a430` queues the navigate only while `FUN_00556680(0)` reports no open box; the handler re-enters MyRoom with 5006. | pinned (static + live): file `0x5a430`, `ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`; Guard: `tier3_live_gift_view_go_to_box_press_reenters_myroom_with_5006_from_boot` |
+| 3 | `IDC_BUTTON_GIFT_LEFT` (`0x2C200004`) | pager | Chrome arm `FUN_0045a430` steps the cursor back, held at page 0, then reruns the row and pager writers. | pinned (static + live): file `0x5a430`, `ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`; Guard: `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot` |
+| 4 | `IDC_BUTTON_GIFT_RIGHT` (`0x2C200005`) | pager | Chrome arm `FUN_0045a430` advances the cursor for a non-empty run and wraps past the last row. | pinned (static + live): file `0x5a430`, `ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`; Guard: `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot` |
 | 5 | `IDC_TEXT_GIFT_SEND_NICKNAME` (`0x2C400006`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 6 | `IDC_TEXT_GIFT_SEND_DATETIME` (`0x2C400007`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 7 | `IDC_TEXT_GIFT_SEND_TITLE1` (`0x2C400008`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |

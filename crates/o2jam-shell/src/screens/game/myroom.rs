@@ -13,8 +13,8 @@ use crate::avatar::{avatar_item_by_id, AvatarFigure, ScenePlacement};
 use crate::screen::Screen;
 use crate::screens::paint::{
     myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
-    myroom_pc_room_mark_kept, paint_myroom_data, paint_myroom_figure, paint_myroom_slot_icons,
-    paint_screen,
+    myroom_pc_room_mark_kept, paint_gift_view_sheet, paint_myroom_data, paint_myroom_figure,
+    paint_myroom_slot_icons, paint_screen, rect_hit, GiftViewPage,
 };
 use crate::screens::side::{
     myroom_action_at, myroom_bag_page_digit, myroom_bag_pages, myroom_bag_rows, myroom_equip_slot,
@@ -26,10 +26,12 @@ use crate::screens::side::{
     MYROOM_NOTICE_TEXT_CODE, MYROOM_RANK_CODE,
 };
 use o2jam_file::AvatarItemTable;
-use o2jam_net::gift::{ClaimGift, GiftType};
-use o2jam_net::shop::{EquipItem, EquipItemResponse, ExitShop};
-use o2jam_net::CharacterInfo;
+use o2jam_net::gift::{ClaimGift, GiftMessage, GiftType, ReadGiftMessage};
+use o2jam_net::shop::{EnterShop, EquipItem, EquipItemResponse, ExitShop};
+use o2jam_net::{CharacterInfo, WireMessage};
 use o2jam_render::Frame;
+
+use crate::screens::sheet_controls::gift_view::{GiftViewPress, GiftViewSheet, CHROME_CODES};
 
 /// Notice posted when a worn well's id has no owned-bag record.
 /// Exact bytes read from the oracle at file `0x2491f4` (VA
@@ -673,6 +675,157 @@ impl ScreenGame {
             &bag,
             &gifts,
             &captions,
+        );
+    }
+
+    /// Mount the `DIALOG_GIFTVIEW` sheet from a 5018 answer's row run.
+    ///
+    /// Exe chain: the wire handler (`FUN_00490950`, VA `0x490950`, file
+    /// `0x90950`) derives the gift-run count and posts scene message
+    /// `0xc` when it is not zero; the pump (`FUN_00476330`, VA `0x476330`,
+    /// file `0x76330`) constructs `CDGiftView` (`FUN_0045a0d0`) and shows
+    /// it. The answer body itself carries nothing the sheet reads — the
+    /// rows come from the run the reader staged, so our client mounts
+    /// from the decoded rows and no byte layout is invented.
+    ///
+    /// A second answer leaves an open sheet alone: the pump dispatches
+    /// only when the packed scene word differs from the last one at
+    /// `+0x178` (VA `0x476330`, file `0x76330`), and it constructs a
+    /// fresh dialog for a changed word, which always opens at page `0`.
+    pub fn mount_gift_view(&mut self, rows: &[GiftMessage]) {
+        if rows.is_empty() || self.gift_view.is_some() {
+            return;
+        }
+        self.gift_view = Some(GiftViewSheet::mount(rows.to_vec()));
+    }
+
+    /// True while the gift-view sheet owns input and paints.
+    #[must_use]
+    pub const fn gift_view_open(&self) -> bool {
+        self.gift_view.is_some()
+    }
+
+    /// The mounted gift-view page state, for paint and for guards.
+    #[must_use]
+    pub fn gift_view(&self) -> Option<&GiftViewSheet> {
+        self.gift_view.as_ref()
+    }
+
+    /// Close the sheet. The four chrome arms are the only pinned exits
+    /// in our client: no exe teardown site for a state change is read.
+    fn close_gift_view(&mut self) {
+        self.gift_view = None;
+    }
+
+    /// Apply one staged gift-view chrome press.
+    ///
+    /// OK closes and (while no gift box sheet is open) reads the viewed
+    /// messages out; GO_TO_GIFTBOX does the same read-out, closes, and
+    /// re-enters MyRoom with the exe's empty `5006` send
+    /// (`FUN_00490950` case `0xc` requests state `4` through
+    /// `FUN_00478c50`, plays cue slot `10` through `FUN_00551870`, then
+    /// sends `0x138e`); LEFT and RIGHT restage the page.
+    fn press_gift_view(&mut self, code: u32) {
+        // No client path opens a gift-box sheet, so the exe's
+        // already-open gate never holds here (`FUN_00556680`, file
+        // `0x556680`). Which word makes it true stays OPEN.
+        let gift_box_open = false;
+        let Some(sheet) = self.gift_view.as_mut() else {
+            return;
+        };
+        match sheet.press(code, gift_box_open) {
+            GiftViewPress::Closed { read } => {
+                self.close_gift_view();
+                self.read_out_gift_messages(&read);
+            }
+            GiftViewPress::ReenteredMyRoom { read } => {
+                self.close_gift_view();
+                self.read_out_gift_messages(&read);
+                self.reenter_myroom_from_gift_view();
+            }
+            GiftViewPress::Paged | GiftViewPress::Kept => {}
+        }
+    }
+
+    /// One `ReadGiftMessage` 5019 per remembered id, then erase those
+    /// records from the staged run. `FUN_004953f0` (VA `0x4953f0`, file
+    /// `0x953f0`) sends `0x139b` through the send slot and removes the
+    /// matching `0x168`-stride record; its returned remaining count feeds
+    /// `DAT_00768b74`, whose reader stays OPEN.
+    fn read_out_gift_messages(&mut self, ids: &[i32]) {
+        if ids.is_empty() {
+            return;
+        }
+        for id in ids {
+            let read = ReadGiftMessage {
+                gift_message_id: *id,
+            };
+            self.queue_myroom_send(ReadGiftMessage::COMMAND, read.encode_body());
+        }
+        if let Some(character) = self.myroom_character.as_mut() {
+            character
+                .item_gifts
+                .retain(|row| !ids.contains(&row.gift_id));
+            character
+                .music_gifts
+                .retain(|row| !ids.contains(&row.gift_id));
+        }
+    }
+
+    /// GO_TO_GIFTBOX navigation: the exe requests pending state `4`
+    /// through `FUN_00478c50` (VA `0x478c50`, file `0x78c50`: `+0x54 = id`,
+    /// `+0x4c = +0x50`) and sends one empty `5006` (`0x138e`). State `4`
+    /// is the MyRoom board in our mapping — the same helper carries `2`
+    /// for the Room board and `3` for the Item Shop — and this client
+    /// keeps the side it is on, so only the send is modelled.
+    fn reenter_myroom_from_gift_view(&mut self) {
+        if self.side != Some(SideScreen::MyRoom) {
+            self.visit_side(SideScreen::MyRoom);
+        }
+        self.outbox.pending_enter_shop = Some(EnterShop);
+    }
+
+    /// Gift-view chrome code under a native pointer, from the staged
+    /// rects. The block stages rebased (`stage_gift_view_sheet`), so
+    /// these placements are canvas-absolute. `None` for every other
+    /// placement: the sheet still swallows the click as a modal dialog.
+    #[must_use]
+    pub fn gift_view_control_at(&self, x: i32, y: i32) -> Option<u32> {
+        let art = self
+            .gift_view_art
+            .as_ref()
+            .filter(|art| art.has_figures())?;
+        art.placements
+            .iter()
+            .filter(|placed| CHROME_CODES.contains(&placed.code))
+            .find(|placed| rect_hit(&placed.rect, x, y))
+            .map(|placed| placed.code)
+    }
+
+    /// One click on the mounted sheet: a chrome hit runs its arm, every
+    /// other press is swallowed.
+    pub fn click_gift_view(&mut self, x: i32, y: i32) {
+        if let Some(code) = self.gift_view_control_at(x, y) {
+            self.press_gift_view(code);
+        }
+    }
+
+    /// Paint the mounted sheet over the host board. The gift-view art
+    /// carries no fallback: without staged figures nothing paints.
+    pub(super) fn paint_gift_view(&self, frame: &mut Frame<'_>) {
+        let (Some(sheet), Some(art)) = (
+            self.gift_view(),
+            self.gift_view_art.as_ref().filter(|art| art.has_figures()),
+        ) else {
+            return;
+        };
+        paint_gift_view_sheet(
+            frame,
+            art,
+            &GiftViewPage {
+                row: sheet.shown(),
+                digits: sheet.digits(),
+            },
         );
     }
 }

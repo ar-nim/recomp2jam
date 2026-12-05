@@ -5106,7 +5106,12 @@ impl OnlineSession {
             // pinned 5015 answer must land here as well as in the
             // Waiting drain. This is the same body-ignored payment
             // arm that synthesizes the native 5010 (#1128).
-            5016 => {
+            //
+            // The 5018 gift-list answer takes the same route: the exe's
+            // message switch (`FUN_00490950`, VA `0x490950`, file
+            // `0x90950`) answers `0x139a` in whatever scene is up, and
+            // its arm mounts the gift-view sheet off that row run.
+            5016 | 5018 => {
                 self.apply_payment_frame(&frame);
             }
             _ => {
