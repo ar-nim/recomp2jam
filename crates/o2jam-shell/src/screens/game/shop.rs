@@ -16,6 +16,8 @@ use super::super::side::{
 use o2jam_net::{CharacterInfo, EQUIPMENT_SLOTS};
 use std::collections::HashMap;
 
+use super::ui_effect::ShopGreeting;
+
 /// Item category byte selected by each of the five shop tabs.
 /// Exe `DAT_00648530` (VA `0x648530`, file `0x248530`) holds six
 /// category words per tab; a category press resets the submenu word to
@@ -191,6 +193,12 @@ pub(crate) struct ShopState {
     lucky_gender_byte: Option<u8>,
     /// Object flag `+0x8d5` set by SHOPMASTER.
     shopmaster_flag: bool,
+    /// The greeting voice the next SHOPMASTER press cues. The exe keeps
+    /// this counter in global `DAT_0067e018` (shipped value `4`), so it
+    /// lives as long as the process does — outside any one shop visit.
+    /// Evidence
+    /// `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`.
+    shopmaster_greeting: ShopGreeting,
     /// Level and nickname read from the live character record
     /// (exe globals `0x77cd20` / `0x77cd05`).
     player_identity: Option<(i32, String)>,
@@ -689,6 +697,18 @@ impl ShopState {
     /// Object flag `+0x8d5` staged by SHOPMASTER.
     pub(crate) fn shopmaster_flag(&self) -> bool {
         self.shopmaster_flag
+    }
+
+    /// The greeting voice this press cues, advancing the cycle. The exe
+    /// arm `0x14600053` in `FUN_00498bc0` (file `0x98bc0`) cues
+    /// `0x551870(DAT_0067e018 + 0x28, 0)` first and only then increments
+    /// the global (wrapping it to `4` once it passes `6`), so the cue
+    /// carries the pre-increment index. Evidence
+    /// `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`.
+    pub(crate) fn take_shopmaster_greeting(&mut self) -> ShopGreeting {
+        let greeting = self.shopmaster_greeting;
+        self.shopmaster_greeting = greeting.next();
+        greeting
     }
 
     /// Stage the level and nickname the exe reads from globals.

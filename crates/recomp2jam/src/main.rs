@@ -1916,9 +1916,17 @@ fn boot_bank_path(index: usize) -> std::path::PathBuf {
 }
 
 /// Bank index holding the UI one-shot archive in the exe's boot table
-/// (`0x67f728`, stride `0x48`): row 0 is `bgEffect.ojm`, row 1 is
-/// `O2PlanetNPC.ojm` (voice lines, out of this cluster).
+/// (`0x67f728`, stride `0x48`): row 0 is `bgEffect.ojm`.
 const UI_EFFECT_BANK_INDEX: usize = 0;
+
+/// Bank index holding the planet NPC voice archive `O2PlanetNPC.ojm`
+/// (boot-table row 1, name at file `0x27f778`). Its mode-2 base is `0x28`,
+/// so its first seven entries land in the same one-shot cache as the
+/// `bgEffect` slots (loader `FUN_00550db0`, evidence
+/// `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`;
+/// row bases
+/// `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`).
+const NPC_VOICE_BANK_INDEX: usize = 1;
 
 /// Cache-slot base of the UI effect bank (row `+0` of the executable's
 /// boot table). The fetcher (`0x54eca0`) writes each mode-2 entry's
@@ -1927,12 +1935,23 @@ const UI_EFFECT_BANK_INDEX: usize = 0;
 /// sample names.
 const UI_EFFECT_BANK_BASE: usize = 0;
 
+/// Cache-slot base of the NPC voice bank (`O2PlanetNPC.ojm`, boot-table
+/// row 1). Single source: the shell's effect-id module, which also
+/// derives the greeting slot from it.
+const NPC_VOICE_BANK_BASE: usize = o2jam_shell::screens::game::NPC_VOICE_BANK_BASE as usize;
+
 /// Emitter bound from `0x551870`: ids `>= 0x34` are rejected.
 const UI_EFFECT_EMITTER_BOUND: usize = o2jam_shell::screens::game::UI_EFFECT_SLOT_COUNT;
 
 /// Descriptor version for `bgEffect.ojm`: 2.8 selects the exe's 17-way
 /// de-interleave plus zeroed-NOT pass (`docs/file-formats/ojm.md`).
 const UI_EFFECT_BANK_VERSION: f32 = 2.8;
+
+/// Descriptor version for `O2PlanetNPC.ojm`: plain PCM. The archive is
+/// an `OJM` container whose mode-2 bodies are already raw PCM16 (`flags
+/// 0`, `docs/file-formats/ojm.md`); a 16/17-way descriptor turns the same
+/// bodies into noise, so the plain read is the only one that decodes them.
+const NPC_VOICE_BANK_VERSION: f32 = 0.0;
 
 #[allow(dead_code)]
 /// Named UI one-shot cue, beside the scene cue. Returns `None` for a
@@ -2085,25 +2104,60 @@ pub(crate) fn load_tutorial_ojm_bank() -> Vec<Option<o2jam_audio::PcmSamples>> {
         .collect()
 }
 
-/// Decode the first boot bank (`Music/bgEffect.ojm`) into the exe's UI
-/// effect slots. The fetcher writes each mode-2 entry's ordinal into the
-/// field the UI bank loader reads as an id (#718 correction to
+/// Decode the two banks the exe's UI one-shot cache holds into one slot
+/// table: `Music/bgEffect.ojm` (boot row 0, mode-2 base 0) fills slots
+/// `0..` and `Music/O2PlanetNPC.ojm` (boot row 1, mode-2 base `0x28`)
+/// fills `0x28..`. The exe loads both rows into a single `0x34`-slot
+/// array (`+0x34150 + slot*4`, loader `FUN_00550db0`) and the one-shot
+/// emitter (`FUN_00551870`) reads that same array, so the voices share
+/// the effect slot space and need no second bank handle. Evidence
+/// `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`.
+///
+/// The fetcher writes each mode-2 entry's ordinal into the field the UI
+/// bank loader reads as an id (#718 correction to
 /// `docs/file-formats/ojm.md`), so ordinal N lands in slot
-/// `bank base + N`. Slots the install does not decode stay empty: no
-/// synthetic sample is ever substituted for a missing bank entry.
-/// Missing or unparsable data yields an all-empty bank so CI stays
-/// green without game data.
+/// `bank base + N`. Slots neither bank decodes stay empty: no synthetic
+/// sample is ever substituted for a missing bank entry. Missing or
+/// unparsable data leaves the whole table empty, so CI stays green
+/// without game data.
 pub(crate) fn load_ui_effect_bank() -> Vec<Option<o2jam_audio::PcmSamples>> {
     let mut slots = vec![None; UI_EFFECT_EMITTER_BOUND];
-    let Ok(bytes) = std::fs::read(boot_bank_path(UI_EFFECT_BANK_INDEX)) else {
-        tracing::debug!("UI effect bank missing; effect cues stay silent");
-        return slots;
+    stage_ui_effect_records(
+        &mut slots,
+        UI_EFFECT_BANK_INDEX,
+        UI_EFFECT_BANK_BASE,
+        UI_EFFECT_BANK_VERSION,
+    );
+    stage_ui_effect_records(
+        &mut slots,
+        NPC_VOICE_BANK_INDEX,
+        NPC_VOICE_BANK_BASE,
+        NPC_VOICE_BANK_VERSION,
+    );
+    slots
+}
+
+/// Decode one boot bank's mode-2 records into the shared one-shot cache
+/// at `base + fetch ordinal`. Records that would land past the emitter's
+/// bound, and the `load_sound_bank` strike aliases, never enter.
+fn stage_ui_effect_records(
+    slots: &mut [Option<o2jam_audio::PcmSamples>],
+    bank_index: usize,
+    base: usize,
+    version: f32,
+) {
+    let Ok(bytes) = std::fs::read(boot_bank_path(bank_index)) else {
+        tracing::debug!(
+            bank = BOOT_BGM_BANK_FILES[bank_index],
+            "UI effect bank missing; its cue slots stay silent"
+        );
+        return;
     };
-    let decoded = loading::load_sound_bank(&bytes, UI_EFFECT_BANK_VERSION);
+    let decoded = loading::load_sound_bank(&bytes, version);
     for (ordinal, pcm) in decoded {
         let Some(slot) = usize::try_from(ordinal)
             .ok()
-            .and_then(|ordinal| UI_EFFECT_BANK_BASE.checked_add(ordinal))
+            .and_then(|ordinal| base.checked_add(ordinal))
         else {
             continue;
         };
@@ -2111,7 +2165,6 @@ pub(crate) fn load_ui_effect_bank() -> Vec<Option<o2jam_audio::PcmSamples>> {
             *entry = Some(pcm);
         }
     }
-    slots
 }
 
 /// Load a chart plus its key sounds into a windowed game, if requested.
@@ -3060,10 +3113,10 @@ mod scene_bgm_tests {
 #[cfg(test)]
 mod ui_effect_tests {
     use super::{
-        boot_bank_path, load_ui_effect_bank, ui_effect_cue, UI_EFFECT_BANK_BASE,
-        UI_EFFECT_BANK_INDEX, UI_EFFECT_EMITTER_BOUND,
+        boot_bank_path, load_ui_effect_bank, ui_effect_cue, NPC_VOICE_BANK_BASE,
+        NPC_VOICE_BANK_INDEX, UI_EFFECT_BANK_BASE, UI_EFFECT_BANK_INDEX, UI_EFFECT_EMITTER_BOUND,
     };
-    use o2jam_shell::screens::game::UiEffectId;
+    use o2jam_shell::screens::game::{ShopGreeting, UiEffectId};
 
     #[test]
     fn pinned_ui_effect_ids_name_the_exe_handler_cues() {
@@ -3111,6 +3164,77 @@ mod ui_effect_tests {
             assert!(
                 bank[usize::from(slot)].is_some(),
                 "slot {slot:#04x} has no decoded PCM"
+            );
+        }
+    }
+
+    #[test]
+    fn installed_npc_voice_bank_fills_the_greeting_slots() {
+        // Live chain: main.rs::run_play -> session::attach_initial_audio
+        // -> load_ui_effect_bank -> ScreenGame::stage_ui_effect_bank ->
+        // ScreenGame::click_shop -> cue_ui_effect -> play_key.
+        //
+        // The exe stages both UI bank rows into ONE slot array: the loader
+        // `FUN_00550db0` (VA `0x550db0`) adds each row's mode-2 base to the
+        // entry's fetch ordinal and writes `+0x34150 + slot*4`; row 1
+        // (`O2PlanetNPC.ojm`) has base `0x28`, and the shopmaster greeting
+        // cues `0x28 + index` (indices `4..6`). Evidence
+        // `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`
+        // (loader + emitter share the array),
+        // `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`
+        // (row bases), `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`
+        // (greeting arm).
+        //
+        // Install-guarded: no game data leaves this unclaimed (CI has no
+        // install-root). The expected PCM is decoded straight from the
+        // installed archive, so a bank row swap or a wrong base cannot pass.
+        let path = boot_bank_path(NPC_VOICE_BANK_INDEX);
+        let Ok(bytes) = std::fs::read(&path) else {
+            println!(
+                "SKIP installed_npc_voice_bank_fills_the_greeting_slots: missing {}",
+                path.display()
+            );
+            return;
+        };
+        let Ok(tables) = o2jam_file::parse_new_variant_entries(&bytes) else {
+            println!(
+                "SKIP installed_npc_voice_bank_fills_the_greeting_slots: unparsable {}",
+                path.display()
+            );
+            return;
+        };
+        // `O2PlanetNPC` bodies are plain PCM16 (`flags 0`), so the plain
+        // descriptor is the read (`docs/file-formats/ojm.md`).
+        let descriptor = o2jam_file::ojm_descriptor_for_version(0.0);
+        let bank = load_ui_effect_bank();
+        assert_eq!(bank.len(), UI_EFFECT_EMITTER_BOUND);
+        assert_eq!(NPC_VOICE_BANK_BASE, 0x28, "row 1's mode-2 base");
+        for greeting in [
+            ShopGreeting::First,
+            ShopGreeting::Second,
+            ShopGreeting::Third,
+        ] {
+            let slot = usize::from(UiEffectId::ShopMasterGreeting(greeting).slot());
+            let ordinal = usize::from(greeting.index());
+            let entry = tables.mode2.get(ordinal).expect("greeting entry stages");
+            let body = entry.sample_bytes(&bytes).expect("greeting body reads");
+            let samples = o2jam_file::decode_new_variant_pcm(body, descriptor)
+                .expect("greeting body decodes as plain PCM");
+            assert!(
+                bank[slot].is_some(),
+                "slot {slot:#04x} must carry the O2PlanetNPC greeting entry {ordinal}"
+            );
+            let staged = bank[slot].as_ref().expect("asserted above");
+            assert_eq!(
+                staged.samples, samples,
+                "slot {slot:#04x} must carry O2PlanetNPC entry {ordinal}"
+            );
+            assert_eq!(staged.sample_rate, entry.sample_rate);
+        }
+        for slot in [0x01_u8, 0x02, 0x05, 0x09, 0x23] {
+            assert!(
+                bank[usize::from(slot)].is_some(),
+                "staging the NPC row must not clobber bgEffect slot {slot:#04x}"
             );
         }
     }
