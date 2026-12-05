@@ -688,17 +688,15 @@ impl ScreenGame {
     /// rows come from the run the reader staged, so our client mounts
     /// from the decoded rows and no byte layout is invented.
     ///
-    /// A second answer re-shows the open sheet (the pump reuses its
-    /// dialog slot) instead of reopening it at page zero, so the row
-    /// writer's cursor clamp still runs.
+    /// A second answer leaves an open sheet alone: the pump dispatches
+    /// only when the packed scene word differs from the last one at
+    /// `+0x178` (VA `0x476330`, file `0x76330`), and it constructs a
+    /// fresh dialog for a changed word, which always opens at page `0`.
     pub fn mount_gift_view(&mut self, rows: &[GiftMessage]) {
-        if rows.is_empty() {
+        if rows.is_empty() || self.gift_view.is_some() {
             return;
         }
-        match self.gift_view.as_mut() {
-            Some(sheet) => sheet.refill(rows.to_vec()),
-            None => self.gift_view = Some(GiftViewSheet::mount(rows.to_vec())),
-        }
+        self.gift_view = Some(GiftViewSheet::mount(rows.to_vec()));
     }
 
     /// True while the gift-view sheet owns input and paints.

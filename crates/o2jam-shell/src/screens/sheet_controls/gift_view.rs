@@ -275,15 +275,6 @@ impl GiftViewSheet {
         sheet
     }
 
-    /// Re-show the mounted sheet with a fresh row run. The pump reuses an
-    /// open `CDGiftView` and calls its show method again (case `0xc`
-    /// constructs only while its dialog slot is empty), so the row writer
-    /// recomputes `+0x180` and clamps the cursor at `+0x184` into the run.
-    pub fn refill(&mut self, rows: Vec<GiftMessage>) {
-        self.rows = rows;
-        self.refresh();
-    }
-
     /// The staged row run (`DAT_0076fc7c..DAT_0076fc80`).
     #[must_use]
     pub fn rows(&self) -> &[GiftMessage] {
@@ -365,13 +356,13 @@ impl GiftViewSheet {
         }
     }
 
-    /// Row writer `FUN_0045a620` over the mounted run: clamp the cursor
-    /// into the row count, then remember the shown message id.
+    /// Row writer `FUN_0045a620` over the mounted run: remember the shown
+    /// message id (the step that fills the `+0xa0` vector). Its first
+    /// step, clamping a cursor equal to the row count back by one, has no
+    /// reachable state here: the constructor always opens at cursor `0`
+    /// and a page step never lands on the count, so the client does not
+    /// carry a clamp nothing can trip (`docs/parity/myroom-live-input-statics.md`).
     fn refresh(&mut self) {
-        let count = u32::try_from(self.rows.len()).unwrap_or(u32::MAX);
-        if count == self.current_page() && self.current_page() != 0 {
-            self.current_page -= 1;
-        }
         let Some(id) = self.shown().map(|row| row.message_id) else {
             return;
         };
@@ -648,24 +639,20 @@ mod tests {
         );
     }
 
-    // Tier 0 seam guard. Exe: row writer `FUN_0045a620` clamps the cursor
-    // back by one when it equals the row count, so a refreshed sheet
-    // never shows an index past its run (VA 0x45a620, file 0x5a620).
-    // ev_5e92f4ad6c4af8458f746116ad25584d5599ff9c4c150dc998e52b41ba2840d4
+    // Tier 0 seam guard. Exe: the pump builds `CDGiftView` only for a
+    // changed scene word (`FUN_00476330` compares it with `+0x178`) and
+    // the constructor always stores cursor `0` at `+0x184`, so a repeat
+    // answer can never re-open on a stale page (VA 0x476330, file
+    // 0x76330). ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b
     #[test]
-    fn reshown_sheet_clamps_a_cursor_that_equals_the_new_row_count() {
+    fn a_fresh_mount_opens_on_the_first_row_and_forgets_earlier_reads() {
         let mut sheet = mounted();
         assert_eq!(sheet.press(RIGHT_CODE, false), GiftViewPress::Paged);
-        assert_eq!(sheet.press(RIGHT_CODE, false), GiftViewPress::Paged);
-        assert_eq!(sheet.current_page(), 2, "the last row of a three-row run");
+        assert_eq!(sheet.current_page(), 1);
 
-        sheet.refill(vec![row(1), row(2)]);
+        let remounted = GiftViewSheet::mount(vec![row(4), row(5)]);
 
-        assert_eq!(
-            sheet.current_page(),
-            1,
-            "a cursor equal to the shorter run steps back inside it"
-        );
-        assert_eq!(sheet.shown().map(|row| row.message_id), Some(2));
+        assert_eq!(remounted.current_page(), 0, "the constructor opens at 0");
+        assert_eq!(remounted.viewed(), &[4], "the seen list starts over");
     }
 }

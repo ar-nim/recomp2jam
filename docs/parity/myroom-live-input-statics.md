@@ -223,7 +223,10 @@ our own words:
    then calls the row writer `FUN_0045a620` (file `0x5a620`) and the pager
    writer `FUN_0045ad30` (file `0x5ad30`).
 5. **The row writer reads one record per page.** It recomputes the count
-   into `+0x180`, steps the cursor back by one when it equals the count,
+   into `+0x180` and steps the cursor back by one when it equals the count
+   (a step our client has no reachable state for: every construct opens at
+   cursor `0` and a page step never lands on the count, so it is recorded
+   here without a port), then
    writes record `+0x1d` (the run's second string, the sender) into
    `0x2c400006` and record `+5` (the run's first string, the write date)
    into `0x2c400007` — the wire record order is id, type byte, date,
