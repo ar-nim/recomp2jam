@@ -44106,6 +44106,8 @@ mod game_tests {
         );
     }
 
+    // Jamcard page open: `FUN_004f4bd0` VA `0x4f4bd0` / file `0xf4bd0`,
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
     #[test]
     fn jamcard_host_arm_stages_the_exe_page_line_and_queues_no_wire() {
         // Live caller chain: main.rs::run_play -> ScreenGame::new ->
@@ -44146,6 +44148,8 @@ mod game_tests {
         );
     }
 
+    // Payment2 page dispatch: `FUN_004f4ac0` VA `0x4f4ac0` / file `0xf4ac0`,
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
     #[test]
     fn payment2_jamcard_press_opens_the_native_surface_behind_its_control() {
         // Live caller chain: main.rs::run_play -> ScreenGame::new ->

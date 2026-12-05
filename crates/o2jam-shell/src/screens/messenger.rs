@@ -2016,6 +2016,8 @@ mod tests {
         );
     }
 
+    // Jamcard surface: `FUN_004f4bd0` VA `0x4f4bd0` / file `0xf4bd0`,
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
     #[test]
     fn jamcard_check_carries_the_exe_page_line_and_no_verdict() {
         // seam: the exe's page host is dead, so the pinned request

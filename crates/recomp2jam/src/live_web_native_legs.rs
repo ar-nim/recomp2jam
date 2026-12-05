@@ -1136,6 +1136,9 @@ mod live_web_native_leg_tests {
         );
     }
 
+    // Jamcard page open: `FUN_004f4bd0` VA `0x4f4bd0` / file `0xf4bd0`,
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+    //
     /// Boot-to-surface leg: a stored web handle arms the state-13 hub
     /// with page selector zero, the native Jamcard check surface inks
     /// the exe's page line, and the arm stays wire-quiet.
