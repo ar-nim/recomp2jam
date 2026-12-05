@@ -18,13 +18,13 @@ use o2jam_render::Rect;
 // this family's live legs drive through the public messenger seam.
 pub use crate::window::{
     billing_window_arm, coupon_host_arm, display_mode_plan, double_click_notice,
-    error_popup_from_code, error_popup_from_supplied, print_screen_file_name,
+    error_popup_from_code, error_popup_from_supplied, jamcard_host_arm, print_screen_file_name,
     print_screen_relative_path, web_sheet_visibility_arm, window_close_disposition,
-    BillingWindowArm, CouponHostArm, ErrorPopup, PrintScreenAction, QuitDisposition,
-    ScreenShotCounter, WebSheetVisibilityArm, WindowHandler, BILLING_PAYMENT2_STATE_WORD,
-    BILLING_PAYMENT_STATE_WORD, COUPON_HOST_STATE_WORD, COUPON_PAGE_SELECTOR,
-    PRINT_SCREEN_SUPPRESSED_STATES, SCREENSHOT_DIMENSIONS, SCREENSHOT_FOLDER_SUFFIX,
-    SCREENSHOT_QUALITY, WM_APP_HIDE_WEB_SHEETS,
+    BillingWindowArm, CouponHostArm, ErrorPopup, JamcardHostArm, PrintScreenAction,
+    QuitDisposition, ScreenShotCounter, WebSheetVisibilityArm, WindowHandler,
+    BILLING_PAYMENT2_STATE_WORD, BILLING_PAYMENT_STATE_WORD, COUPON_HOST_STATE_WORD,
+    COUPON_PAGE_SELECTOR, JAMCARD_PAGE_SELECTOR, PRINT_SCREEN_SUPPRESSED_STATES,
+    SCREENSHOT_DIMENSIONS, SCREENSHOT_FOLDER_SUFFIX, SCREENSHOT_QUALITY, WM_APP_HIDE_WEB_SHEETS,
 };
 
 /// One lobby hosting the Messenger control family. The five codes
@@ -1105,6 +1105,76 @@ fn has_archived_groups(value: &str) -> bool {
     }
 }
 
+/// Band for the native Jamcard check surface. Presentation is ours by
+/// design (owner decision `e8d01`); it sits below the coupon band so
+/// the two state-13 surfaces never overlap.
+pub const JAMCARD_CHECK_RECT: Rect = Rect {
+    x: 100,
+    y: 176,
+    w: 600,
+    h: 64,
+};
+
+/// Page-only evidence the native Jamcard surface cannot pin.
+///
+/// The exe hands the page one navigation string and no parameter of
+/// its own; the archived siblings `popup/Layer_Jamcard/ajax_buy.php`
+/// and `ajax_id_check.php` abort at `AES2DecryptString(NULL)`, so the
+/// purchase/check request shape exists only page-side. No `Crypt*`
+/// import and no `ajax` literal exists in the image (`objdump -p`
+/// import table; string sweep `docs/parity/web-frame-request-statics.md`),
+/// so no reply field can feed that parameter either.
+pub const JAMCARD_REQUEST_OPEN_NOTE: &str =
+    "OPEN: jamcard.asp body; ajax_id_check/ajax_buy parameters (#1147)";
+
+/// Native stand-in for the dead `client/jamcard.asp` page (#1147).
+///
+/// The surface carries the one request line the exe builds
+/// (`FUN_004f4bd0`, VA `0x4f4bd0`) and the OPEN note for everything
+/// the dead page owned. It never claims a purchase, a check verdict
+/// or a page body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JamcardCheck {
+    page: o2jam_net::web_pages::JamcardPageOpen,
+}
+
+impl JamcardCheck {
+    /// Build the surface for the account index the client holds.
+    #[must_use]
+    pub fn new(user_index: &str) -> Self {
+        let view = o2jam_net::web_pages::JamcardPageView {
+            user_index: user_index.to_owned(),
+        };
+        Self {
+            page: view.request(),
+        }
+    }
+
+    /// The navigation string the exe's page host receives.
+    #[must_use]
+    pub fn url(&self) -> &str {
+        &self.page.url
+    }
+
+    /// Caption naming the native stand-in, never the dead page.
+    #[must_use]
+    pub const fn caption(&self) -> &'static str {
+        NativeWebStandIn::Jamcard.caption()
+    }
+
+    /// The page-only evidence that stays OPEN.
+    #[must_use]
+    pub const fn open_note(&self) -> &'static str {
+        JAMCARD_REQUEST_OPEN_NOTE
+    }
+}
+
+impl Default for JamcardCheck {
+    fn default() -> Self {
+        Self::new("")
+    }
+}
+
 /// C→S opcode of the relay UHP report (empty body).
 pub const UHP_REPORT_OPCODE: u16 = 4046;
 
@@ -1943,6 +2013,34 @@ mod tests {
             report.notice().contains("no acceptance claim"),
             "{}",
             report.notice()
+        );
+    }
+
+    #[test]
+    fn jamcard_check_carries_the_exe_page_line_and_no_verdict() {
+        // seam: the exe's page host is dead, so the pinned request
+        // line plus the OPEN note are the whole surface. Evidence:
+        // `FUN_004f4bd0` VA `0x4f4bd0`,
+        // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+        let check = JamcardCheck::new("12345");
+        assert_eq!(
+            check.url(),
+            "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=12345",
+            "the surface must show the exe's page literal and its one parameter"
+        );
+        assert_eq!(check.caption(), "Jamcard check - native stand-in");
+        assert!(
+            check.open_note().starts_with("OPEN:"),
+            "the surface must label the uncaptured page body"
+        );
+        assert!(
+            !check.open_note().contains("accept") && !check.open_note().contains("complete"),
+            "the stand-in must never claim a verdict"
+        );
+        assert_eq!(
+            JamcardCheck::default().url(),
+            "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=",
+            "an unstaged index keeps the empty value the exe copies from an empty buffer"
         );
     }
 
