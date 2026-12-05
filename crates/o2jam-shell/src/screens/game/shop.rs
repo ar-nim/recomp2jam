@@ -120,8 +120,8 @@ pub(crate) struct ShopState {
     planet_layout_flags: [u8; 3],
     /// Refresher call made by the last planet press.
     last_planet_refresh: Option<ShopRefresh>,
-    /// Gender byte `+0x18` written by the GIRL/BOY arms (`None`
-    /// before the first press — the entry byte is unpinned).
+    /// Gender byte `+0x60` (seeded at entry, then written by the
+    /// GIRL/BOY arms).
     gender: Option<ShopGender>,
     /// Which context refresher the object state selects.
     refresh_context: ShopRefreshContext,
@@ -188,8 +188,9 @@ pub(crate) struct ShopState {
     messenger_notice: Option<ShopMessengerNotice>,
     /// Submenu control forced by LUCKYBAG (`0x14208015`).
     selected_submenu: Option<u32>,
-    /// Object byte `+0x16` written by LUCKYBAG. It is not the
-    /// GIRL/BOY gender byte `+0x18`.
+    /// Object **byte `+0x58`** (the category byte) written by LUCKYBAG
+    /// at VA `0x4999bb`; it is not the GIRL/BOY gender byte `+0x60`.
+    /// The field name keeps the older decompiler dword-index reading.
     lucky_gender_byte: Option<u8>,
     /// Object flag `+0x8d5` set by SHOPMASTER.
     shopmaster_flag: bool,
@@ -367,14 +368,23 @@ impl ShopState {
         self.planet_caption_armed = armed;
     }
 
-    /// Gender byte `+0x18` staged by the last GIRL/BOY press.
+    /// Gender byte `+0x60`: seeded at entry from the character record
+    /// and rewritten by the GIRL/BOY arms.
     pub(crate) fn gender(&self) -> Option<ShopGender> {
         self.gender
     }
 
-    /// Button the last gender press hides (the "other" button).
-    pub(crate) fn hidden_gender_button(&self) -> Option<u32> {
-        self.gender.map(ShopGender::hidden_button)
+    /// The gender face the next press resolves to (`None` before entry).
+    pub(crate) fn eligible_gender_button(&self) -> Option<u32> {
+        self.gender.map(ShopGender::eligible_button)
+    }
+
+    /// Shop entry (`FUN_004984d0`): copy the character record's gender
+    /// byte into object `+0x60` and let it pick the clickable face. A
+    /// fresh visit carries no press, so the last refresher clears too.
+    pub(crate) fn enter_side(&mut self, record_gender_byte: u8) {
+        self.gender = Some(ShopGender::for_record_gender_byte(record_gender_byte));
+        self.last_gender_refresh = None;
     }
 
     /// Refresher call made by the last gender press.
@@ -689,7 +699,7 @@ impl ShopState {
         self.entry_catalog
     }
 
-    /// Object byte `+0x16` written by LUCKYBAG.
+    /// Object byte `+0x58` written by LUCKYBAG.
     pub(crate) fn lucky_gender_byte(&self) -> Option<u8> {
         self.lucky_gender_byte
     }
@@ -1064,9 +1074,10 @@ impl ShopState {
             }
             ShopAction::SelectGender(gender) => {
                 // Static arm `0x14202006/07` (`ev_f3ad15be…`): write
-                // byte `+0x18`, hide the other button (derived from the
-                // byte), and call the context refresher the object
-                // state selects. The sound slot is not modeled here.
+                // byte `+0x60`, hand the *other* face to `FUN_0049ff10`
+                // (which makes it the clickable one), and call the
+                // context refresher the object state selects. The sound
+                // slot is not modeled here.
                 self.gender = Some(gender);
                 self.last_gender_refresh = Some(self.refresh_context.resolve(self.lucky_view));
                 false

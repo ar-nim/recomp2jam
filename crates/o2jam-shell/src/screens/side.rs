@@ -721,26 +721,31 @@ pub const SHOP_CART_CHECKMONEY_CODE: u32 = 0x1440_0075;
 /// figure paints here on the paint clock, like the room slot.
 pub const SHOP_AVATAR_CODE: u32 = 0x1470_0034;
 /// Gender buttons (`IDC_BUTTON_SSHOP_GIRL/BOY`). The static dispatcher
-/// `FUN_00499760` (`ev_f3ad15be…`) writes gender byte `+0x18` (GIRL 1,
-/// BOY 0), cues slot `0x1b`, hides the other button, and calls one of
-/// three context refreshers. The live dump stages neither button
-/// (absence, ticket #195), so the arms only answer a staged control.
+/// `FUN_00499760` (`ev_f3ad15be…`) writes the shop object's gender byte
+/// `+0x60` (GIRL 1 at VA `0x49a409`, BOY 0 at VA `0x49a4f5`), cues slot
+/// `0x1b`, makes the *other* face clickable through `FUN_0049ff10`
+/// (VA `0x49ff10`), and calls one of three context refreshers. The two
+/// faces pair to the same `.bnd` corners, so which one answers a press
+/// is decided by the state flag `+0x24` the press walk reads
+/// (`docs/parity/itemshop-live-input-statics.md` §15-17).
 pub const SHOP_GIRL_CODE: u32 = 0x1420_2006;
 pub const SHOP_BOY_CODE: u32 = 0x1420_2007;
 /// UI-effect slot the two gender arms cue (`FUN_00551870(0x1b,0)`).
 pub const SHOP_GENDER_SOUND_SLOT: u8 = 0x1b;
 
-/// Gender byte written at object `+0x18` by the GIRL/BOY arms.
+/// Gender byte written at object `+0x60` by the GIRL/BOY arms. The
+/// variants name the arm (and so the byte value), not the fashions the
+/// catalog then filters for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShopGender {
-    /// `0x14202006`: byte 1, latest fashions.
+    /// `0x14202006` GIRL arm: byte 1.
     Girl,
-    /// `0x14202007`: byte 0, latest fashions.
+    /// `0x14202007` BOY arm: byte 0.
     Boy,
 }
 
 impl ShopGender {
-    /// Value written to the exe's gender byte at `+0x18`.
+    /// Value written to the exe's gender byte at `+0x60`.
     #[must_use]
     pub const fn byte(self) -> u8 {
         match self {
@@ -749,18 +754,43 @@ impl ShopGender {
         }
     }
 
-    /// Row of the submenu caption table (`+0x58` stride `0x18`).
+    /// Row of the caption table (`DAT_00648530`, `+0x58` stride `0x18`).
     #[must_use]
     pub const fn table_row(self) -> usize {
         self.byte() as usize
     }
 
-    /// The button the press hides (the "other" button).
+    /// The control whose press writes this byte (GIRL arm VA `0x49a409`,
+    /// BOY arm VA `0x49a4f5`).
     #[must_use]
-    pub const fn hidden_button(self) -> u32 {
+    pub const fn button(self) -> u32 {
+        match self {
+            Self::Girl => SHOP_GIRL_CODE,
+            Self::Boy => SHOP_BOY_CODE,
+        }
+    }
+
+    /// The control that takes a press while this byte stands. Each arm
+    /// hands the *other* id to `FUN_0049ff10` (GIRL arm VA `0x49a3f3`,
+    /// BOY arm VA `0x49a4df`), which sets that control's `+0x24` to 1 and
+    /// this one's to 0.
+    #[must_use]
+    pub const fn eligible_button(self) -> u32 {
         match self {
             Self::Girl => SHOP_BOY_CODE,
             Self::Boy => SHOP_GIRL_CODE,
+        }
+    }
+
+    /// The byte the shop entry seeds from the character record's gender
+    /// byte (`FUN_004984d0`: zero picks GIRL at VA `0x498797`, any other
+    /// value picks BOY at VA `0x498785`).
+    #[must_use]
+    pub const fn for_record_gender_byte(record_gender_byte: u8) -> Self {
+        if record_gender_byte == 0 {
+            Self::Boy
+        } else {
+            Self::Girl
         }
     }
 }
@@ -970,6 +1000,24 @@ pub fn shop_shop_frame_for(
         return Some(1);
     }
     None
+}
+
+/// Whether one staged control still answers a press and paints for the
+/// staged gender byte. Of the two faces (`0x14202006`/`0x14202007`) only
+/// the eligible one is live: the press walk skips a control whose
+/// `+0x24` is zero and moves to the next rect slot
+/// (`FUN_00546bc0`, VA `0x5470fe` / `0x5470f0`), and the two rects carry
+/// the same corners. `None` (a board with no staged gender state) keeps
+/// both, so staging helpers stay usable.
+#[must_use]
+pub fn shop_gender_kept(code: u32, gender: Option<ShopGender>) -> bool {
+    if code != SHOP_GIRL_CODE && code != SHOP_BOY_CODE {
+        return true;
+    }
+    let Some(gender) = gender else {
+        return true;
+    };
+    code == gender.eligible_button()
 }
 
 /// Whether one staged control paints with the ext-menu state. The
@@ -2032,16 +2080,19 @@ pub enum ShopAction {
 }
 
 /// Board click under native pixel (`x`, `y`) on the entry face, where
-/// the ext-menu filters are hidden. Live callers use
-/// [`Self::shop_action_at_on_board`] with the staged ext-menu word.
+/// the ext-menu filters are hidden and no staged gender byte stands.
+/// Live callers use [`Self::shop_action_at_on_board`] with the staged
+/// ext-menu word and the shop's gender byte.
 #[must_use]
 pub fn shop_action_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<ShopAction> {
-    shop_action_at_on_board(placements, x, y, false)
+    shop_action_at_on_board(placements, x, y, false, None)
 }
 
 /// Board click on the face the painter actually shows. Hidden ext-menu
 /// filters never swallow a press over the goods underneath; the same
-/// visibility rule that hides their art gates their hit rects.
+/// visibility rule that hides their art gates their hit rects. The two
+/// gender faces share one rect, so `gender` decides which of them is
+/// live (`shop_gender_kept`); `None` leaves both.
 /// The scroll parent has no button code, so its bare track is tested
 /// after the named children and routed to the same page step as an
 /// arrow press.
@@ -2051,10 +2102,13 @@ pub fn shop_action_at_on_board(
     x: i32,
     y: i32,
     ext_menu_open: bool,
+    gender: Option<ShopGender>,
 ) -> Option<ShopAction> {
     let visible: Vec<&ScenePlacement> = placements
         .iter()
-        .filter(|placed| shop_extmenu_kept(placed, ext_menu_open))
+        .filter(|placed| {
+            shop_extmenu_kept(placed, ext_menu_open) && shop_gender_kept(placed.code, gender)
+        })
         .collect();
     for placed in &visible {
         let rect = shop_click_rect(placed);
@@ -7814,6 +7868,47 @@ mod side_tests {
     use super::*;
     use crate::avatar::PlacementRole;
     use o2jam_net::{GiftItemInfo, GiftMusicInfo};
+
+    #[test]
+    fn shop_gender_arms_keep_their_byte_and_hand_the_other_face_the_press() {
+        // Exe pins: GIRL arm writes byte 1 (VA `0x49a409`) and BOY arm
+        // byte 0 (VA `0x49a4f5`) at object `+0x60`; each arm hands the
+        // *other* id to `FUN_0049ff10` (VA `0x49a3f3` / `0x49a4df`),
+        // which sets that control's `+0x24` to 1; the press walk skips a
+        // zero `+0x24` (VA `0x5470fe`). Entry: `FUN_004984d0` tests the
+        // record byte and calls GIRL at zero (VA `0x498797`), BOY
+        // otherwise (VA `0x498785`).
+        assert_eq!(ShopGender::Girl.byte(), 1);
+        assert_eq!(ShopGender::Boy.byte(), 0);
+        assert_eq!(ShopGender::Girl.button(), SHOP_GIRL_CODE);
+        assert_eq!(ShopGender::Boy.button(), SHOP_BOY_CODE);
+        assert_eq!(
+            ShopGender::Girl.eligible_button(),
+            SHOP_BOY_CODE,
+            "the GIRL arm leaves the BOY face live"
+        );
+        assert_eq!(
+            ShopGender::Boy.eligible_button(),
+            SHOP_GIRL_CODE,
+            "the BOY arm leaves the GIRL face live"
+        );
+        assert_eq!(ShopGender::for_record_gender_byte(0), ShopGender::Boy);
+        assert_eq!(ShopGender::for_record_gender_byte(1), ShopGender::Girl);
+        assert_eq!(ShopGender::for_record_gender_byte(2), ShopGender::Girl);
+    }
+
+    #[test]
+    fn shop_gender_filter_keeps_only_the_live_face() {
+        // Only the two gender codes are state-gated; every other staged
+        // control answers on both byte values.
+        assert!(shop_gender_kept(SHOP_GIRL_CODE, Some(ShopGender::Boy)));
+        assert!(!shop_gender_kept(SHOP_BOY_CODE, Some(ShopGender::Boy)));
+        assert!(!shop_gender_kept(SHOP_GIRL_CODE, Some(ShopGender::Girl)));
+        assert!(shop_gender_kept(SHOP_BOY_CODE, Some(ShopGender::Girl)));
+        assert!(shop_gender_kept(SHOP_GIRL_CODE, None));
+        assert!(shop_gender_kept(SHOP_BOY_CODE, None));
+        assert!(shop_gender_kept(SHOP_CART_RIGHT_CODE, Some(ShopGender::Girl)));
+    }
 
     #[test]
     fn tutorial_guide_frames_pin_page_records_and_coach_wrap() {
