@@ -28,7 +28,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 ## Sharpened blockers
 
-Two Music Select rows stay `NONE`, and neither waits on more exe reading.
+Two Music Select rows stay `NONE`, and neither is blocked on more decompiled
+code.
 
 ### `0x81200002` `IDC_BUTTON_MUSICINFO_CANCEL`
 
