@@ -7,21 +7,19 @@ received — triage first when it comes. Main green, gate quick PASS
 Landed today (13): musicshop-4b, channel-3b, itemshop-4b/5b,
 playing-spec-4, room-2b/3b/4b, audio-cue-statics, myroom-2b, waiting-6b,
 npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
-rig-stopped-state (+0x70=0 read; +0xb54 negative — the state object is
-NOT the reader's object; next hop REA + stop near 4012).
-Infra: mutation runs MUST verify ran>=1 (a wrong path matches zero).
-Running: itemshop-boy-walk, itemshop-shoppingbag, itemshop-setitem-ex
-(default arm — +0x70=0 read landed), rig-b54-second (game-object hop).
+rig-stopped-state, rig-b54-second (+0xb54 = 0 read; OPEN-6 closed).
+#301 CLOSED (all 10 stories). Infra: mutation runs MUST verify ran>=1.
+Running: itemshop-boy-walk, itemshop-shoppingbag, itemshop-setitem-ex.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 184 LIVE / 198 SEAM / 56 NONE.
 Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
-#301 (1 — last item: +0xb54 stopped-state read), #750 (4),
-#297/#298 (evidence steps). 51 issues open.
+#750 (4), #297/#298 (evidence steps). 50 issues open.
+#301 CLOSED this wave (all 10 stories; +0xb54 = 0 read, writer refuted).
 
 ## Next tick
 - Verify+land: itemshop-boy-walk, itemshop-shoppingbag,
-  itemshop-setitem-ex, rig-b54-second (findings-b54.md).
-- Free slots: none — 4 running. Next: waiting 5 NONE re-check.
+  itemshop-setitem-ex.
+- Free slot: 1 — waiting 5 NONE re-check, or #750 next row.
 - Recompute totals after final rebase (python replace, never sed).
