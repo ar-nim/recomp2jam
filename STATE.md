@@ -21,7 +21,6 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select lane running.
 ## Running lanes (subagent names)
 - music-select-live-guards: tier-2/3 guards for top Music Select controls.
 - playing-spec-2: next 3 unchecked #293 rows (skipping 9/17/18).
-Both were nudged after stuck binaries were killed; expect re-runs.
 
 ## Next tick
 Land the two running lanes; verify guards + one mutation each. Then the
