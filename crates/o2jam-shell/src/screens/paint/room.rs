@@ -498,9 +498,11 @@ pub(crate) fn paint_room_panel_rows(
             paint_cursor(frame, cursor.0, cursor.1);
         }
     }
-    if cell_cursor > 0 {
-        paint_room_panel_hover_outline(frame, art, &panels, hovered_panel);
-    }
+    // The outline follows the hovered staged panel, not the title-cell
+    // cursor: gating it on `cell_cursor` blanked the shot outline
+    // (regression from 27a72e55, caught by the fixed land-lane tests).
+    let _ = cell_cursor;
+    paint_room_panel_hover_outline(frame, art, &panels, hovered_panel);
 }
 
 /// Room rows at the legacy quarter-frame anchor (flat fallback and
