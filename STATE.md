@@ -3,8 +3,8 @@
 ## RESUMED (2026-12-06 ~10:15 UTC)
 Owner: continue toward exe parity. Owner mentioned playtest bugs but the
 list did not arrive — triage it first when it comes. Main green, gate
-quick PASS (9 states). 4 lanes running: itemshop-4, channel-3,
-musicshop-4, room-2.
+quick PASS (9 states). 4 lanes on deepseek-v4.1-flash (owner weekend
+ruling): itemshop-4b, channel-3b, musicshop-4b, room-2b.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 148 LIVE / 196 SEAM / 94 NONE.
