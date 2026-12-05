@@ -12,16 +12,15 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - two-member-statics: CLOSED #672/#673/#686; 4 tickets commented CAPTURE-GATED.
 - Five live-guard lanes landed (waiting, music-select, myroom, room,
   musicshop): 15 tier-3 guards + seat-zero fix; 101 LIVE of 438 ids.
-- Lessons: kill stuck binaries; check inventory totals AND duplicate rows
-  after conflict resolution; cargo fmt --check after main.rs merges.
+- Lessons: land-lane does not push — push manually; check totals + duplicate
+  rows after conflict resolution; every guard doc comment needs its ev cite.
 
 ## Running lanes (subagent names)
 - room-live-guards: top non-DEAD Room NONE ids (24-pool), tier-3 from boot.
 - myroom-live-guards: top 3 MyRoom NONE ids (14-pool), tier-3 from boot.
 - musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
 - itemshop-live-guards: top 3-4 Item Shop live-gap NONE ids (24-pool).
-- waiting-live-guards-2, musicshop-live-guards-2, itemshop-live-guards-2,
-  channel-live-guards-2: second waves on the four remaining pools.
+- itemshop-2, channel-2, musicshop-3, waiting-3: pool waves running.
 
 ## Next tick
 Land the four running lanes; totals + fmt check at every landing.
