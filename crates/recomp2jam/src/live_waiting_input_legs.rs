@@ -638,7 +638,8 @@ mod live_waiting_input_tests {
             println!("SKIP tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_live_leg_gateway_with_peer_join(joined_room(0, true), 7, eighth_member());
+        let gateway =
+            spawn_live_leg_gateway_with_peer_join(joined_room(0, true), 7, eighth_member());
         let mut session = boot_waiting(&gateway);
         wait_for_join_notice(&mut session, "eighth");
 
