@@ -34,12 +34,14 @@ and wire outcomes. They live in
 Red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`, exit 101,
 with an assertion failure rather than `error[`):
 
-| mutation | assertion line |
-|---|---|
-| `musicshop.rs`: clear-preview arm's `self.clear_page_plates();` removed | `assertion left == right failed: the staged preview plate must clear` |
-| `musicshop.rs`: cart `retain(|id| *id != song_id)` → `retain(|_| true)` | `the staged cart row must drop the picked song` |
-| `game/mod.rs`: `for song_id in song_ids { self.begin_music_download(song_id); }` → `let _ = song_ids;` | `DOWN_START must arm the staged transfer` |
-| `game/mod.rs`: `CancelDownloads => self.music_download.clear()` → `{}` | `the confirmed DOWN_CANCEL drops the staged queue` |
+- `musicshop.rs`: clear-preview arm's `self.clear_page_plates();` removed →
+  `assertion left == right failed: the staged preview plate must clear`.
+- `musicshop.rs`: cart `retain` predicate changed to always true →
+  `the staged cart row must drop the picked song`.
+- `game/mod.rs`: the `StartDownloads` loop replaced with `let _ = song_ids;`
+  → `DOWN_START must arm the staged transfer`.
+- `game/mod.rs`: `CancelDownloads` clear replaced with an empty arm →
+  `the confirmed DOWN_CANCEL drops the staged queue`.
 
 The four `DEAD` inventory rows (`0x1A000000`, `0x1A201010`,
 `0x1A502074`, `0x1A502075`) still have no exe handler and stay `NONE`.
