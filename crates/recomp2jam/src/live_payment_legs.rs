@@ -47,8 +47,9 @@ mod live_payment_spec_leg_tests {
         assert_eq!(handle.handle(), Some(62));
         assert!(steps.iter().any(|step| matches!(
             step,
-            BillingWebEvent::Mounted { url, .. }
-                if url.ends_with("payment_input.aspx?USER_INDEX_ID=2")
+            BillingWebEvent::Mounted { request, .. }
+                if request.target.ends_with("payment_input.aspx?")
+                    && request.body.as_deref() == Some("USER_INDEX_ID=2")
         )));
         assert_eq!(session.screen(), Screen::Planet);
 
@@ -84,16 +85,18 @@ mod live_payment_spec_leg_tests {
         assert_eq!(jamcard.first(), Some(&BillingWebEvent::ClosedPrevious(71)));
         assert!(jamcard.iter().any(|step| matches!(
             step,
-            BillingWebEvent::Mounted { url, .. }
-                if url == "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=2"
+            BillingWebEvent::Mounted { request, .. }
+                if request.target
+                    == "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=2"
         )));
 
         let coupon = handle.rebuild(BillingWebPage::Coupon, "2", 73);
         assert_eq!(coupon.first(), Some(&BillingWebEvent::ClosedPrevious(72)));
         assert!(coupon.iter().any(|step| matches!(
             step,
-            BillingWebEvent::Mounted { url, .. }
-                if url == "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=2"
+            BillingWebEvent::Mounted { request, .. }
+                if request.target
+                    == "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=2"
         )));
         assert_eq!(session.screen(), Screen::Planet);
 
@@ -317,17 +320,19 @@ mod live_cash_bill_host_leg_tests {
             let mounted = steps
                 .last()
                 .and_then(|step| match step {
-                    BillingWebEvent::Mounted { url, .. } => Some(url.as_str()),
+                    BillingWebEvent::Mounted { request, .. } => Some(request),
                     BillingWebEvent::ClosedPrevious(_) => None,
                 })
                 .expect("a live charge arm mounts one page");
             assert_eq!(
-                mounted,
-                format!(
-                    "http://{}/{PINNED_CASH_PATH}?USER_INDEX_ID=2",
-                    PINNED_CASH_HOSTS[index]
-                ),
-                "booted publisher {publisher:?} must mount its pinned URL"
+                mounted.target,
+                format!("http://{}/{PINNED_CASH_PATH}?", PINNED_CASH_HOSTS[index]),
+                "booted publisher {publisher:?} must mount its pinned URL literal"
+            );
+            assert_eq!(
+                mounted.body.as_deref(),
+                Some("USER_INDEX_ID=2"),
+                "the charge index travels in the form body"
             );
             assert_eq!(
                 steps.first(),

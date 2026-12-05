@@ -65,7 +65,10 @@ Cross-scene notes (one sheet, not a state):
 - [Web-frame request statics](docs/parity/web-frame-request-statics.md) —
   `FUN_0057de00`'s POST/header navigation arm, the Jamcard/coupon control
   arms, and the negative ajax sweep; exact request line and page bodies stay
-  OPEN.
+  OPEN. 2026-12-06 follow-up: the per-arm body split (`FUN_0045e010`
+  cash-charge switch, `FUN_0045ea60` bingo, `FUN_0045f190` Q&A, `FUN_004c1b90`
+  / `FUN_004f5730` Result arm, `FUN_004f38b0` billing) is specced, ported as
+  `PageRequest` and pinned by two tier-0 guards; page bodies stay OPEN.
 - [Music-select sort, bulk and random statics](docs/parity/music-select-control-statics.md)
   — fresh reads of the `0x3e9b0` dispatcher, `0x4e4d0` sorter and
   `0x4ac50` CHECKALL arm. CHECKALL gained the exe's `+0x218` download

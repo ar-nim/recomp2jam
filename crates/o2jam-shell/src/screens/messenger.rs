@@ -517,8 +517,8 @@ impl NativeWebStandIn {
             Self::Coupon => "OPEN: page body beyond the archived form; no acceptance claim (#1146)",
             Self::Bingo => "rules, rewards and page fields OPEN",
             Self::InGameQa => "questions and outbound links OPEN",
-            Self::HotTime => "caller appends <id>; separator/key OPEN",
-            Self::TicketAdd => "USER_INDEX_ID=<id>&title=<title>; title source OPEN",
+            Self::HotTime => "OPEN: hot_time.php page body; the arm sends no parameter",
+            Self::TicketAdd => "OPEN: ticket_add.php page body; title = shop record +0x6c",
             Self::CashBill => "OPEN: publisher host-selection condition at 0x45e010 (#1143)",
             Self::Payment => "OPEN: payment_input.aspx body and wizard steps (#944)",
             Self::Gift => "OPEN: gift_input.aspx body and four-step flow (#944)",
@@ -572,23 +572,24 @@ impl NativeEventPage {
         stand_in.caption()
     }
 
-    /// The literal URL shape the exe pins. `<id>` stays a placeholder:
-    /// the shell stores no user-index value for these pages. The two
-    /// event-time arms keep only their literal path because their
-    /// assembled suffix and title source are OPEN.
+    /// The request the exe pins for this page, with no account index and
+    /// no title staged: the shell stores neither value for these pages, and
+    /// the builder leaves both empty exactly as the exe would copy an empty
+    /// buffer. The literal, the join and the arm's method come from
+    /// `o2jam_net::web_pages`.
     #[must_use]
-    pub const fn pinned_url(self) -> &'static str {
+    pub fn pinned_request(self) -> o2jam_net::web_pages::PageRequest {
+        self.event_page().request("", "")
+    }
+
+    /// The pinned arm behind this notice.
+    #[must_use]
+    pub const fn event_page(self) -> o2jam_net::web_pages::EventPage {
         match self {
-            Self::Bingo => concat!(
-                "http://o2jam.nopp.co.kr/client/event/2009/01/01_bingo/index.asp",
-                "?USER_INDEX_ID=<id>"
-            ),
-            Self::InGameQa => concat!(
-                "http://o2jam.nopp.co.kr/client/mtm/ingame_1n1qna01.phtml",
-                "?USER_INDEX_ID=<id>"
-            ),
-            Self::HotTime => "http://o2jam.nopp.co.kr/client/event/2009/06_moa/hot_time.php",
-            Self::TicketAdd => "http://o2jam.nopp.co.kr/client/event/2009/06_moa/ticket_add.php",
+            Self::Bingo => o2jam_net::web_pages::EventPage::Bingo,
+            Self::InGameQa => o2jam_net::web_pages::EventPage::InGameQuestion,
+            Self::HotTime => o2jam_net::web_pages::EventPage::HotTime,
+            Self::TicketAdd => o2jam_net::web_pages::EventPage::TicketAdd,
         }
     }
 
@@ -820,8 +821,13 @@ pub use o2jam_net::wallet::{
 pub enum BillingWebEvent {
     /// The stored handle was closed and cleared.
     ClosedPrevious(u16),
-    /// The rebuilt URL was mounted on a new handle.
-    Mounted { handle: u16, url: String },
+    /// The rebuilt page was mounted on a new handle.
+    Mounted {
+        /// Handle the rebuilt page was mounted on.
+        handle: u16,
+        /// Target, form body and method the exe's arm builds.
+        request: o2jam_net::web_pages::PageRequest,
+    },
 }
 
 /// The one billing web-window handle word, held across rebuilds.
@@ -861,7 +867,7 @@ impl BillingWebHandle {
         self.handle = Some(handle);
         steps.push(BillingWebEvent::Mounted {
             handle,
-            url: page.url(user_index_id),
+            request: o2jam_net::web_pages::billing_page_request(page, user_index_id),
         });
         steps
     }
@@ -1682,11 +1688,12 @@ mod tests {
     fn live_billing_url_reads_the_pinned_host_page_and_session_join() {
         // Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
         // -> window hub 0x5a5190 (WM_APP+0x32) -> billing_window_arm
-        // -> BillingWebHandle::rebuild -> BillingWebPage::url.
+        // -> BillingWebHandle::rebuild ->
+        // o2jam_net::web_pages::billing_page_request.
         // The expected literals below are the doc-pinned values, not
-        // values read back from the source under test. Cash-bill's
-        // publisher gate at 0x45e010 stays OPEN; the guard asserts only
-        // the five hosts the docs pin.
+        // values read back from the source under test. The publisher word
+        // at 0x45e010 is pinned to the auth field, so the guard asserts the
+        // five hosts the docs pin.
         const PAYMENT_HOST: &str = "game1.o2jam.com";
         const GIFT_HOST: &str = "game1.o2jam.com";
         const CASH_BILL_HOSTS: [&str; 5] = [
@@ -1721,13 +1728,14 @@ mod tests {
         for (page, expected_path, pinned_host, name) in cases {
             let mut handle = BillingWebHandle::with_handle(41);
             let steps = handle.rebuild(name, "7", 42);
-            let url = steps
+            let request = steps
                 .iter()
                 .find_map(|step| match step {
-                    BillingWebEvent::Mounted { url, .. } => Some(url.as_str()),
+                    BillingWebEvent::Mounted { request, .. } => Some(request),
                     _ => None,
                 })
                 .unwrap();
+            let url = request.target.as_str();
             let after_scheme = url.strip_prefix("http://").unwrap();
             let (host, with_path) = after_scheme.split_once('/').unwrap();
             let path = with_path.split('?').next().unwrap();
@@ -1740,10 +1748,12 @@ mod tests {
                 url.contains(page),
                 "{page}: live URL {url} must name the pinned page"
             );
-            assert!(
-                url.ends_with("?USER_INDEX_ID=7"),
-                "{page}: live URL {url} must join session 7"
+            assert_eq!(
+                request.body.as_deref(),
+                Some("USER_INDEX_ID=7"),
+                "{page}: the form body must carry session 7"
             );
+            assert_eq!(request.method(), "POST", "{page}: a form body is a POST");
             match pinned_host {
                 Some(expected) => assert_eq!(
                     host, expected,
@@ -2197,29 +2207,43 @@ mod tests {
         assert_eq!(result_event_page(0, 0), Some(NativeEventPage::HotTime));
         assert_eq!(result_event_page(0, 1), Some(NativeEventPage::TicketAdd));
         assert_eq!(result_event_page(2, 1), None, "battle skips both arms");
+        let bingo = NativeEventPage::Bingo.pinned_request();
         assert_eq!(
-            NativeEventPage::Bingo.pinned_url(),
-            "http://o2jam.nopp.co.kr/client/event/2009/01/01_bingo/index.asp?USER_INDEX_ID=<id>"
+            bingo.target, "http://o2jam.nopp.co.kr/client/event/2009/01/01_bingo/index.asp?",
+            "the bingo arm appends nothing to its literal target"
         );
+        assert_eq!(bingo.body.as_deref(), Some("USER_INDEX_ID="));
+        assert_eq!(bingo.method(), "POST", "a form body makes the arm a POST");
+        let qna = NativeEventPage::InGameQa.pinned_request();
         assert_eq!(
-            NativeEventPage::InGameQa.pinned_url(),
-            "http://o2jam.nopp.co.kr/client/mtm/ingame_1n1qna01.phtml?USER_INDEX_ID=<id>"
+            qna.target,
+            "http://o2jam.nopp.co.kr/client/mtm/ingame_1n1qna01.phtml?"
         );
+        assert_eq!(qna.body.as_deref(), Some("USER_INDEX_ID="));
+        let hot_time = NativeEventPage::HotTime.pinned_request();
         assert_eq!(
-            NativeEventPage::HotTime.pinned_url(),
+            hot_time.target,
             "http://o2jam.nopp.co.kr/client/event/2009/06_moa/hot_time.php"
         );
+        assert_eq!(hot_time.body, None, "the hot-time arm passes no body");
+        assert_eq!(hot_time.method(), "GET");
+        let ticket = NativeEventPage::TicketAdd.pinned_request();
+        assert_eq!(
+            ticket.target,
+            "http://o2jam.nopp.co.kr/client/event/2009/06_moa/ticket_add.php?USER_INDEX_ID=&title="
+        );
+        assert_eq!(ticket.body, None, "the armed ticket arm passes no body");
         assert!(
             NativeEventPage::HotTime
                 .open_note()
-                .contains("separator/key OPEN"),
-            "the hot-time query must not be invented"
+                .contains("no parameter"),
+            "the hot-time arm carries no query, and the note must say so"
         );
         assert!(
             NativeEventPage::TicketAdd
                 .open_note()
-                .contains("title source OPEN"),
-            "the armed title must not be invented"
+                .contains("shop record +0x6c"),
+            "the armed title's source is the pinned shop record field"
         );
         assert!(NativeEventPage::InGameQa
             .open_note()

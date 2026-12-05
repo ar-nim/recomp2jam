@@ -582,24 +582,31 @@ fn billing_page_names_keep_the_pinned_hosts_and_request_paths() {
     // seam: the URL inventory is a static host/path pin; this client
     // creates no browser object and sends no HTTP request, so the
     // literal request-line join is the whole observable behavior here.
+    // `FUN_004f38b0` (VA `0x4f38b0`) puts the parameter in the form body
+    // and `FUN_004f4bd0` (VA `0x4f4bd0`) puts it in the URL.
+    use o2jam_net::web_pages::billing_page_request;
     use o2jam_shell::screens::messenger::{BillingWebPage, BILLING_HOST, COUPON_HOST};
 
     assert_eq!(BILLING_HOST, "game1.o2jam.com");
     assert_eq!(COUPON_HOST, "o2jam.nopp.co.kr");
+    let payment = billing_page_request(BillingWebPage::Payment, "7");
     assert_eq!(
-        BillingWebPage::Payment.url("7"),
-        "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?USER_INDEX_ID=7"
+        payment.target,
+        "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?"
     );
+    assert_eq!(payment.body.as_deref(), Some("USER_INDEX_ID=7"));
+    let gift = billing_page_request(BillingWebPage::GiftInput, "7");
     assert_eq!(
-        BillingWebPage::GiftInput.url("7"),
-        "http://game1.o2jam.com/np/billing/gift/gift_input.aspx?USER_INDEX_ID=7"
+        gift.target,
+        "http://game1.o2jam.com/np/billing/gift/gift_input.aspx?"
     );
+    assert_eq!(gift.body.as_deref(), Some("USER_INDEX_ID=7"));
     assert_eq!(
-        BillingWebPage::JamCard.url("7"),
+        billing_page_request(BillingWebPage::JamCard, "7").target,
         "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=7"
     );
     assert_eq!(
-        BillingWebPage::Coupon.url("7"),
+        billing_page_request(BillingWebPage::Coupon, "7").target,
         "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=7"
     );
 }
@@ -625,12 +632,15 @@ fn payment_web_rebuild_closes_the_old_window_before_the_new_page_mounts() {
 
     let mut handle = BillingWebHandle::new();
     let first = handle.rebuild(BillingWebPage::Payment, "2", 41);
+    let expected = o2jam_net::web_pages::PageRequest::form(
+        "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?".to_owned(),
+        "USER_INDEX_ID=2".to_owned(),
+    );
     assert_eq!(
         first,
         vec![BillingWebEvent::Mounted {
             handle: 41,
-            url: "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?USER_INDEX_ID=2"
-                .to_owned(),
+            request: expected.clone(),
         }]
     );
 
@@ -640,8 +650,7 @@ fn payment_web_rebuild_closes_the_old_window_before_the_new_page_mounts() {
         second.get(1),
         Some(&BillingWebEvent::Mounted {
             handle: 42,
-            url: "http://game1.o2jam.com/np/billing/payment/payment_input.aspx?USER_INDEX_ID=2"
-                .to_owned(),
+            request: expected,
         })
     );
 }
@@ -672,7 +681,9 @@ fn gift_web_rebuild_reuses_the_user_index_id_on_both_gift_branches() {
         jamcard.get(1),
         Some(&BillingWebEvent::Mounted {
             handle: 51,
-            url: "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=55".to_owned(),
+            request: o2jam_net::web_pages::PageRequest::navigation(
+                "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=55".to_owned()
+            ),
         })
     );
 
@@ -682,7 +693,9 @@ fn gift_web_rebuild_reuses_the_user_index_id_on_both_gift_branches() {
         coupon.get(1),
         Some(&BillingWebEvent::Mounted {
             handle: 52,
-            url: "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=55".to_owned(),
+            request: o2jam_net::web_pages::PageRequest::navigation(
+                "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=55".to_owned()
+            ),
         })
     );
 }
@@ -1537,14 +1550,19 @@ fn tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow() {
         let mounted = steps
             .last()
             .and_then(|step| match step {
-                BillingWebEvent::Mounted { url, .. } => Some(url.as_str()),
+                BillingWebEvent::Mounted { request, .. } => Some(request),
                 BillingWebEvent::ClosedPrevious(_) => None,
             })
             .expect("a charge arm mounts one page");
         assert_eq!(
-            mounted,
-            format!("http://{expected_host}/{PINNED_CASH_PATH}?USER_INDEX_ID=1143"),
-            "publisher {publisher:?} must use its pinned host and path"
+            mounted.target,
+            format!("http://{expected_host}/{PINNED_CASH_PATH}?"),
+            "publisher {publisher:?} must use its pinned host and path literal"
+        );
+        assert_eq!(
+            mounted.body.as_deref(),
+            Some("USER_INDEX_ID=1143"),
+            "the charge index travels in the form body"
         );
         assert_eq!(steps.first(), Some(&BillingWebEvent::ClosedPrevious(90)));
         assert!(sent.is_empty(), "a charge arm sends no game wire");
