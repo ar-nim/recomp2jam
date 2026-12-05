@@ -22,10 +22,18 @@ non-zero it posts scene message type `0xc` with no payload through
 
 The scene pump `FUN_00476330` (file `0x76330`) walks its queue at stride
 `0x110` and switches on the high word of the last record. Case `0xc`
-allocates `CDGiftView`, calls its constructor `FUN_0045a0d0` (file
-`0x5a0d0`) and invokes virtual slot `+0x68` with the record. The
-`CDGiftView` vftable at VA `0x645f5c` (file `0x245f5c`) stores
-`FUN_0045a210` (file `0x5a210`) in that slot. The constructor stamps the
+allocates `CDGiftView` and calls its constructor `FUN_0045a0d0` (file
+`0x5a0d0`). The `CDGiftView` vftable at VA `0x645f5c` (file `0x245f5c`)
+stores `FUN_0045a210` (file `0x5a210`) at `+0x68` and the chrome arm
+`FUN_0045a430` at `+0x38`.
+
+**Correction (2026-12-06, re-read):** the pump's case `0xc` does not call
+`+0x68`; its common tail hands the record to the base virtual `+0x58`
+(`FUN_00432330`, VA `0x432330`, an empty base method), which the earlier
+text described as the show. The show body, its controls and its writers
+are read (`docs/parity/myroom-live-input-statics.md` § GiftView mount);
+which caller reaches `+0x68` for `CDGiftView` stays OPEN. Vftable bytes:
+`ev_39b354a88d1139dae00b52309dcc9869d0b21f3975ecdd075568ed882cbb6f5`. The constructor stamps the
 two vftable pointers at object offsets `0` and `0x3c` and derives the
 page count from the same `0x168`-stride gift run.
 

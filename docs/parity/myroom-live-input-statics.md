@@ -206,14 +206,22 @@ our own words:
    carrier of the rows is the run the reader filled, never a field the
    handler reads; our client mounts from the decoded rows and invents no
    byte layout.
-2. **The pump constructs and shows the sheet.** `FUN_00476330` (VA
-   `0x476330`, file `0x76330`) walks its scene queue at stride `0x110`,
-   keeps the last record, compares its high word with the word at
-   `+0x178`, and on `0xc` constructs `CDGiftView` through `FUN_0045a0d0`
-   (VA `0x45a0d0`, file `0x5a0d0`) only while its dialog slot is empty.
-   The common tail then calls the dialog's virtual `+0x58` with the
-   record, i.e. the show. A high word of `100` pops the top dialog
-   instead — that is the close event.
+2. **The pump constructs the sheet.** `FUN_00476330` (VA `0x476330`,
+   file `0x76330`) walks its scene queue at stride `0x110`, keeps the
+   last record, dispatches only when its packed word differs from the
+   word at `+0x178`, and on `0xc` constructs `CDGiftView` through
+   `FUN_0045a0d0` (VA `0x45a0d0`, file `0x5a0d0`). The common tail then
+   hands the record to the dialog's virtual `+0x58`, which the vftable
+   holds as `FUN_00432330` (VA `0x432330`) — an empty base method — so
+   that call is not the show. A high word of `100` pops the top dialog
+   instead: that is the close event.
+   Contradiction kept: the earlier note in `docs/gift-view-sheet.md` says
+   the pump "invokes virtual slot `+0x68` with the record". The vftable
+   bytes and the switch body say otherwise for `0xc`: `+0x68` holds the
+   show `FUN_0045a210` (data ref VA `0x645fc4`) and the pump calls that
+   slot for the other dialog families, not for `0xc`. Which caller
+   invokes `+0x68` for `CDGiftView` stays OPEN; the constructor, the
+   count/cursor words and the show body are read below.
 3. **The constructor pins the page state.** `FUN_0045a0d0` stamps the two
    vftable words at `+0` and `+0x3c`, stores the `0x168`-stride run count
    at `+0x180`, and zeroes the cursor at `+0x184`.
@@ -277,8 +285,12 @@ Evidence:
 `ev_97cf9f79bb526c400061e97f305d73c572a2c54b4fdfe7e5d8243a81131cf2fd`
 (id vector append, read-out, already-open gate),
 `ev_88a99874dd05cf7ff2d094f663d879dd7617518db09bc83cf986a1a0216ca4dd`
-(pending-state helper), and the cue emitter `FUN_00551870` from the BACK
-section's evidence.
+(pending-state helper), `ev_39b354a88d1139dae00b52309dcc9869d0b21f3975ecdd075568ed882cbb6f5`
+(`CDGiftView` vftable bytes: `+0x38` = the chrome arm `FUN_0045a430`,
+`+0x58` = the empty base method), `ev_9e5a7805bee1ca1e31cc959b528b93bbc6da79df281633d5ea45a2abf8a8957a`
+(the empty base method), `ev_36664341bafb87b0fe9c4813709249c57cec6bdfcb0194d67dd6b57f25bc3228`
+(the show's only reference is the vftable slot `+0x68`), and the cue
+emitter `FUN_00551870` from the BACK section's evidence.
 
 Contradiction kept: the earlier seam note in
 `docs/parity/coverage/myroom.md` reads LEFT as a wrap "by

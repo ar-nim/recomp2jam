@@ -9,10 +9,12 @@
 //!
 //! The 5018 answer mounts this sheet: the wire handler derives the run
 //! count and posts scene message `0xc` (VA `0x490e86`, file `0x90e86`);
-//! the pump constructs `CDGiftView` (`FUN_0045a0d0`, file `0x5a0d0`)
-//! and shows it (`FUN_0045a210`, file `0x5a210`), which runs the row
-//! writer (`FUN_0045a620`, file `0x5a620`) and the pager writer
-//! (`FUN_0045ad30`, file `0x5ad30`).
+//! the pump (`FUN_00476330`, file `0x76330`) constructs `CDGiftView`
+//! (`FUN_0045a0d0`, file `0x5a0d0`) for that word. The show
+//! (`FUN_0045a210`, file `0x5a210`, vftable `+0x68`) runs the row writer
+//! (`FUN_0045a620`, file `0x5a620`) and the pager writer (`FUN_0045ad30`,
+//! file `0x5ad30`); which caller invokes that slot for this class stays
+//! OPEN in `docs/parity/myroom-live-input-statics.md`.
 //!
 //! Batch evidence (chrome arm, show, row and pager writers, mount arms):
 //! `ev_fc65c16940c0ec9a80f64ed3541f476ea59da5fa67fac5db16364c31ef84866b`,
