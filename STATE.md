@@ -13,11 +13,12 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
   CAPTURE-GATED with two-client next steps.
 - waiting-live-guards: 3 tier-1 guards + seat-zero fix.
 - music-select-live-guards: 3 tier-3 from-boot guards, 0 -> 12 LIVE. #916 x2.
+- playing-spec-2: #293 rows 20/21/22 statics + ports (4015 value word, jam
+  level-rise gate, hold masks). No ticks; 18 boxes stay open. #293 annotated.
 - Lessons: live-chain declaration required when a caller exists; kill a
   stuck test binary (%CPU check) — it deadlocks its own lane.
 
 ## Running lanes (subagent names)
-- playing-spec-2: next 3 unchecked #293 rows (skipping 9/17/18).
 - room-live-guards: top non-DEAD Room NONE ids (24-pool), tier-3 from boot.
 - myroom-live-guards: top 3 MyRoom NONE ids (14-pool), tier-3 from boot.
 - musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
