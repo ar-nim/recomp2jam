@@ -311,14 +311,20 @@ both handlers read the Waiting control block `0x162xxxxx`.
   host message `0xfd3` and no effect.
 - `FUN_004b6620` (VA `0x4b6620`, file `0xb6620`) carries the same trio on
   its message `0x7ef` arm (file `0xB6A1C`): restage, cue `0x22`, modal `7`
-  for `0x16200003`, then set `0x779964 = 1`. So slot `0x22` is the
-  music-select **open** cue, reached from two Waiting hosts.
+  for `0x16200003`, then set `0x779964 = 1`.
+- `FUN_004ac280` (VA `0x4ac280`, file `0xac280`) is the dialog-restore
+  handler for the same control: it clears the `0x16500070`/`0x16500074`
+  plates, and when the held-dialog word `0x77ee86 == 2` it restages, cues
+  `0x22` at file `0xAC456` and posts modal `7` (evidence
+  `ev_00f1c4d01b025534d209a400a2d97a14c4ab1d7c22cd9737900ff29074bb5eb6`).
+  So slot `0x22` is the music-select **open** cue, reached from three
+  Waiting hosts.
 - Slot `0x21` (file `0xB24A1`) is the team-arrow cue in `FUN_004b22d0`,
   already pinned with its `0x77cd30`/`0x77cd32` exception in
   `docs/audio-cue-entry-stop-statics.md`.
 
 Evidence `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`.
-Both `0x22` hosts are Waiting; no Shop handler carries `0x22`.
+All three `0x22` hosts are Waiting; no Shop handler carries `0x22`.
 
 ### (e) MusicShop preview and EXIT
 
@@ -548,12 +554,16 @@ recorded as a follow-up rather than guessed here.
 
 ## Coverage summary
 
-13 state/screen rows plus the preview selector caller: 9 state rows have
-a fully pinned entry music record; 4 state rows plus preview have an
-OPEN music/cue field. Of the 11 numbered OPEN items, 10 are resolved
-statically (OPEN-1, 2, 3, 4, 5, 7, 8, 9, 10, 11) and one keeps a narrow
-open field: OPEN-6's `+0xb54` writer. Every resolved item carries its
-evidence ids and the next step that would reopen it.
+13 state/screen rows plus the preview selector caller. After this lane
+every row's entry music **and** cue set carries a static pin: 9 rows name
+a `BGM.ojm`/`BGMwinter.ojm` record, Tutorial names its own `Tutorial.ojm`
+record map, and Loading/Playing/Lanking are pinned negatives. Of the 11
+numbered OPEN items, 10 are resolved statically (OPEN-1, 2, 3, 4, 5, 7,
+8, 9, 10, 11) and one keeps a narrow open field: OPEN-6's `+0xb54`
+writer. "Resolved" here means the exe pin exists; two wiring gaps stay
+recorded and unclaimed — the Shop buy/sell cluster and the shopmaster
+greeting voice (`0x2c..0x2e`, which needs `O2PlanetNPC.ojm` staged as a
+second effect bank).
 Result's `0x13` entry matches #904 exactly (mode-3 entry 6 of
 `BGMwinter.ojm`, worker slot `0x0d+6`), and the dialog-open re-cue is
 closed as a static negative (OPEN-10, `docs/audio-open-items-statics.md`).
