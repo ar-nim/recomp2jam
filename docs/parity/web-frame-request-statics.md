@@ -117,6 +117,42 @@ surface behind that control with a labeled OPEN for the page body and ajax
 parameters. A hosts-redirect capture can add the encrypted parameter shape,
 but cannot invent it from the archived PHP error alone.
 
+### Follow-up: the Jamcard control is wired, the selector latch is pinned
+
+Lane `jamcard-750-row20` closed the "native side has no payment2 control
+dispatch and no Jamcard form" gap above.
+
+- `DAT_0076fc5c` has exactly one writer in the image: the coupon command
+  `0x1320000a` in `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`, store at
+  VA `0x490314`), which sends 5015 through `FUN_00491190` (case at VA
+  `0x491436`) and then stores `1`. The word is zero-initialised `.data`, so
+  Jamcard is the state-13 arm until a coupon press latches the other page.
+  Nothing writes it back to zero. Evidence:
+  `ev_79e0db5afb3c5787522e3317d8fb9dbe9f124bc1ae5156717b875eeefa382335`,
+  `ev_45869e0c5e6601ec5f1ff0f52264894f6cad8283850998b8c46c52aeaf91449b`,
+  `ev_78545610d8b7b897e754dfd11cc69b37c1692c1d44957967e61d1758fa5ff8ee`.
+- The exe has no Jamcard purchase/check request to port. The `ajax` literal
+  sweep returns nothing (`ev_2d109047831d6fea20d5b126b57c84dffcdd1f09f11cdfbfb611dc9f99cdfd74`)
+  and the PE import table carries no `Crypt*` entry, so the
+  `AES2DecryptString` parameter cannot come from a reply field. The two
+  archived endpoints stay page-side, and their shape stays OPEN behind a
+  hosts-redirect capture.
+- Port: `JamcardPageView` / `JamcardPageOpen` (net contract),
+  `window.rs::jamcard_host_arm` + selector, `Payment2Action::OpenPage`
+  (control decode), `JamcardCheck` and `paint_jamcard_check_surface`
+  (shell surface). `ScreenGame::open_payment2_native_page` connects the
+  control press to the surface.
+- Guards: tier 0 `jamcard_page_open_appends_the_shared_index_key_verbatim_tier0`,
+  `jamcard_host_arm_opens_only_on_the_zero_selector_tier0`,
+  `payment2_page_codes_name_the_jamcard_and_coupon_pages`,
+  `jamcard_check_carries_the_exe_page_line_and_no_verdict`,
+  `jamcard_host_arm_stages_the_exe_page_line_and_queues_no_wire`; tier 2
+  `tier_2_jamcard_page_arm_keeps_the_exe_parameter_shape_and_is_wire_quiet`;
+  tier 3
+  `tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet`.
+- Still OPEN: the page body, the purchase/check parameter shape, and the
+  request method (the second navigation argument is the calling object's
+  `+0x68` member, whose writer is not pinned).
 ## Story 22 — page-content recovery stays OPEN
 
 Only `client/coupon2/coupon.phtml` has exact captures; the other 15 direct
