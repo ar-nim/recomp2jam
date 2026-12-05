@@ -1064,3 +1064,253 @@ assertion failure (never a compile error):
 - The nickname sheet's parent-notification word at `+0x10` has no pinned
   writer, so the port passes `0`; the CANCEL notification therefore carries
   zero.
+
+## Seventh wave (room-scrollrange lane): the Room chat's writer, its page, and the track press
+
+Same version pin. Both scenes turn out to share one chat list; the Room
+strip's two lower faces move from `NONE` to `LIVE`. Fresh read batches:
+
+| batch | functions read | evidence |
+|---|---|---|
+| N | `FUN_0048e990` (Room scene entry), `FUN_0048f090` (room poll loop) | `ev_c533a44256617ff3bc0e13dfc4e5e0efdfe64919e02235d1e4e0ebd0c61294c1` |
+| O | `FUN_0048f360` (Room chat append), `FUN_0050f030` (range seed), `FUN_00511ce0` (list reset) | `ev_a3cd9a8e173444fdb94d08afe0ff936a027c82e07c8ed2a02a8759a1e0d118e6` |
+| P | `FUN_00510730` (append one row), `FUN_00512080` (append a group) | `ev_087c881e66ebd650c363252230df1b7ffdc9d1d4ca303572c51939296a28f08f` |
+| Q | `FUN_0050fcc0` (row store) | `ev_df1699b928149e7bf458f1102f9e0cf72763cefe04d4a4f8269e0da7e4ea8436` |
+| R | `FUN_0050f990` (paint the rows), `FUN_00513190` | `ev_6bf35d16afd77f8f8d879e77ecbaeadb81daadc2741f30e7e741e1527db01131` |
+| S | `FUN_00460480`, `FUN_00511da0` (group ctor and copy ctor) | `ev_bc1a365abfc35b5d778512cb0566b83ba13ea4ea97ebd0b625fb14b850dd8b2d` |
+| T | `FUN_00462440` (field-wise copy), `FUN_00408810` | `ev_59d11e4c966c47147b536c58933939b0ef1f435d4a1a7a2b9433d972d977a1fb` |
+| U | `FUN_00490690`/`FUN_004906f0` (the two notify arms, re-read) | `ev_32be928180795cee81f96581631bdcc701ea38c1d12aa8c9375b9f91dea133ea` |
+| V | byte sweep of the visible-rows word `+0x6a4c` over `.text` | `ev_b2530ba195c10aaeea73028dd05961a39e3f362434c23ab0152710f5db2c2892` |
+
+Shipped-data reads (no exe bytes; `o2jam-dump rect` against
+`Interface1.opi` sha256
+`d66541198965d622ff0177b306d916885ae4d64ae07b2c2264fcbdd850d50584`):
+
+| control | block | rect | authored value |
+|---|---|---|---|
+| `IDC_SCROLL_SROOM_CHAT` `0x13021016` | `STATE_ROOM` | 20x127 at (591,428) | `"O2_SBS_VERT 7 100"` (file `0x46fe93a`) |
+| `IDC_LIST_SROOM_CHAT` `0x13800014` | `STATE_ROOM` | 412x119 at (171,432) | — |
+| `IDC_BUTTON_SROOM_SCROLLUP` `0x13200017` | `STATE_ROOM` | 18x18 at (1,1) | — |
+| `IDC_BUTTON_SROOM_SCROLLDOWN` `0x13200018` | `STATE_ROOM` | 18x18 at (1,108) | — |
+| `IDC_BUTTON_SROOM_SCROLLBAR` `0x13200019` | `STATE_ROOM` | 18x18 at (1,19) | — |
+| `IDC_BUTTON_SROOM_SCROLLRANGE` `0x1320001A` | `STATE_ROOM` | 18x89 at (1,19) | — |
+
+### The Room chat has no writer of its own: both scenes call `FUN_00510730`
+
+`FUN_0048f090` (VA `0x48f090`, file `0x8f090`, batch N) drains the room
+poll queue and hands every message to `FUN_0048f360` with a colour word
+(`0xdedede` for a peer line, `0x129fc9` for a system line, `0x71e6` for an
+admin line, `0xffc800` and `0xffff` for the two notice kinds; the peer and
+admin words match `docs/channel-fill.md`).
+
+`FUN_0048f360` (VA `0x48f360`, file `0x8f360`, batch O) does exactly two
+things: it looks up control `0x13800014`, and when that lookup hits it
+calls **`FUN_00510730`** — the same append routine `State_Waiting` uses
+(`docs/parity/waiting-interaction-statics.md` § ninth wave). So the
+"Room analogue of `FUN_00510730`" the fourth wave left OPEN does not
+exist: the third wave's list reset and the fourth wave's notify arms
+already share one class with Waiting, and the append shares it too.
+Everything that `FUN_00510730` does therefore holds for the Room list
+unchanged:
+
+- the message word and the row text live in 100-slot rings indexed by the
+  row count modulo 100;
+- the row counter at group `+0x6a44` rises by one per appended row, and so
+  does the second counter at `+0x6a54`;
+- while the control's range `+0xbc` is below 100 the append seeds it with
+  `range + 1` through `FUN_0050f030`, which also recomputes the
+  pixels-per-row double `+0xc8` and repositions the thumb to the word the
+  call carries (`+0xb8`);
+- past 100 rows the append instead nudges the offset by one row and then
+  pins `rows - offset` to exactly 100, which is the same ring bound the
+  store floor `-0x66` expresses from the other side.
+
+### The Room entry seeds the same zero range, and links the same pair
+
+`FUN_0048e990` (VA `0x48e990`, file `0x8e990`, batch N) is the Room scene
+entry. After the shared base entry it looks up `0x13021016` and, when that
+hits, calls `FUN_0050f030(0, 0)`; then it looks up `0x13800014` and, when
+that hits, resets the list through `FUN_00511ce0(0)` and stores the scroll
+control's address in the list's `+0x1a8` word. That is the Waiting entry's
+own pair, code for code (`FUN_004ba6c0` seeds `FUN_0050f030(0,0)` and
+links `+0x1a8`).
+
+`FUN_0050f030` (VA `0x50f030`, file `0x10f030`, batch O) takes the range
+and the thumb pixel. It stores the range at `+0xbc`, computes the
+pixels-per-row double as `(track length - thumb length) / (range - page)`
+when the page is below the range and zero otherwise, then repositions the
+thumb and repaints. The vertical branch reads the thumb length from
+`+0x9c`/`+0xa4` and the track length from `+0xac`/`+0xb4`, the two rects
+the child arrange copied there.
+
+So for the Room chat, with the shipped numbers:
+
+> page = 7 (authored), range = rows (capped at 100), travel = 89 - 18 = 71,
+> and the scale at `+0xc8` is `71 / (rows - 7)` pixels per row.
+
+An arrow press spends `trunc(scale)` rows, exactly as the ninth wave
+pinned for Waiting:
+
+| rows | scale `71 / (rows - 7)` | rows per arrow press |
+|---:|---:|---:|
+| 7 or fewer | 0 (range not above page) | 0 |
+| 8 | 71 | 71, clamped to the last page |
+| 12 | 14.2 | 14 |
+| 20 | 5.46 | 5 |
+| 78 | 1.0 | 1 |
+| 79 or more | below 1 | 0 |
+
+The old Room arm stepped one row because the port had no scale; the
+chapter below is why the step only became reachable once the viewport
+model was corrected.
+
+### The visible-rows word, and the one static contradiction it carries
+
+The group's visible word `+0x6a4c` bounds the paint loop
+(`FUN_0050f990`, VA `0x50f990`, file `0x10f990`, batch R: it inks rows
+from `offset % 100` while `start + visible > row`), bounds the store's
+ceiling (`FUN_0050fcc0`: `field > rows - visible` is clamped to
+`rows - visible`), and sets the append's follow threshold
+(`(rows - visible) - 2 < offset`).
+
+The reset `FUN_00511ce0` (VA `0x511ce0`, file `0x111ce0`, batch O)
+divides the list's own rect — top `+0x40`, bottom `+0x48` — by `0x11` and
+hands that count to the ring reset, and the byte sweep (batch V) finds
+only 11 accesses to the word anywhere in `.text`: two inside the copy
+constructor `FUN_00460480`, two in `FUN_00462440`, one read in the paint,
+two reads in the store, three reads in the append, and the zero store in
+the group constructor `FUN_00511da0`. **No instruction stores a computed
+value there**, so the reset's count reaches the group through the copied
+temporary and cannot be traced field by field with the code we have.
+
+The shipped numbers settle it without that trace: `119 / 17 = 7` for the
+Room list and `98 / 17 = 5` for the Waiting list, and both equal the
+page each scroll control authors (7 and 5). Our port reads the same 7 and
+5 from the list heights — the Room constant was `6`, a paint-seam
+literal, and is corrected here to 7; the Room painter already derived its
+own seven rows from the same rect, so the store and the paint agree now.
+
+### The store offset is the first visible row, and our field was its mirror
+
+The fourth wave left the track press OPEN because "the parent delta is in
+thumb pixels while our port keeps a row index". The gate is not a row
+height; it is a sign.
+
+`FUN_0050fcc0` adds the notify delta to `+0x6a48`, then clamps it three
+ways: to `rows - visible` from above, to `rows - 0x66` from below, and to
+zero; finally it lifts the offset to `rows - range` (the control's own
+range word) and re-derives the thumb as `range - (rows - offset)` without
+a notify. Together with the append's follow branch and the paint's
+`offset % 100` start, that fixes the meaning: **`+0x6a48` is the index of
+the first visible row**, `0` is the oldest row the ring still holds, and
+the following state is `rows - visible`. A twelve-row chat therefore sits
+on offset 7 from the moment the eighth line arrives.
+
+Our viewport fields count the other way (`top` = rows hidden below the
+newest line, the unit both painters index with), yet both gestures fed
+them straight into the offset arithmetic — the arrows through
+`chat_scroll_top` and the track through `ChatScrollTrack::thumb_for_top`.
+The result was a mirrored list: the down arrow walked back into the
+history and the up arrow could not move, and a track press measured its
+delta from a thumb that sat at the top of the track while the exe's sat
+at the bottom.
+
+Both screens now convert at the boundary
+(`chat_offset_from_hidden` / `chat_hidden_from_offset` in
+`crates/o2jam-shell/src/screens/lobby_controls.rs`), so the exe's
+arithmetic stays in the exe's unit and the painters keep theirs:
+
+- a twelve-row Room chat opens on offset 5 (hidden 0);
+- the down arrow holds, the up arrow steps 14 rows back to the oldest;
+- the track top reaches the oldest row, and a pixel above the track
+  bottom returns the newest window.
+
+Two further facts stay pinned but **unported**, and both are named in
+OPEN below: after its `rows - 0x66` floor the store also lifts the offset
+to `rows - range`, which is the tighter bound once the range saturates at
+100 (so the ring bound is really `rows - 100`), and the append's follow
+branch (`(rows - visible) - 2 < offset`) is not modelled — our field stays
+`N` rows behind the newest line, so a reader who scrolled back keeps
+trailing the log instead of freezing where the exe freezes.
+
+### The two notify arms are identical apart from their word
+
+Re-read (batch U) rather than trusting the earlier paraphrase:
+`FUN_00490690` fires on notify `0x13` and `FUN_004906f0` on notify
+`0x14`; both require parent `0x13021016` and the list lookup
+`0x13800014`, then pass **the caller's delta** to `FUN_0050fcc0`. Neither
+arm adds a constant, so the direction lives entirely in the sign the
+control sends. `0x13` carries the positive step (bottom arrow, slot
+`+0x88`) and `0x14` the negative one (top arrow, `+0x78`), the ninth
+wave's reading.
+
+This contradicts the sentence at the head of this file that called `0x13`
+"up" and `0x14` "down". That naming came from the third wave, which never
+compared the two arms' literals with the step signs; the arms are
+symmetric, so nothing in them supports it. The ninth wave's slot table is
+the oracle here: `0x13` is **down**, `0x14` is **up**, which is what our
+constants already say (`CHAT_SCROLL_UP_NOTIFY = 0x14`).
+
+### Port and guards (this lane)
+
+Port (`crates/o2jam-shell/src/screens/lobby_controls.rs`):
+
+- `ChatScrollFaces` with `ROOM` and `WAITING` constants: parent, list,
+  thumb, track and visible rows per scene, so no code in the shell names
+  a scroll code as a literal.
+- `ROOM_CHAT_THUMB_CODE` (`0x13200019`), `ROOM_CHAT_TRACK_CODE`
+  (`0x1320001A`), and `ROOM_CHAT_VISIBLE_ROWS = 7`.
+- `chat_hidden_from_offset` / `chat_offset_from_hidden`.
+
+Port (`crates/o2jam-shell/src/screens/game/mod.rs`):
+
+- `chat_scroll_track(screen, rows)` replaces the Waiting-only builder: the
+  spec comes from the parent's staged parameter string, the travel from
+  the staged track and thumb lengths.
+- `press_chat_track(screen, y)` replaces `press_waiting_chat_track`; it is
+  the control's press pump plus motion tick, in the store's unit.
+- `press_chat_scroll` loses the Room one-row special case and reads its
+  faces from `ChatScrollFaces`.
+- `RoomControlAction::ChatScrollTrack`, routed from `0x1320001A` and
+  `0x13200019` (track first, the order the pump tests them).
+
+Guards:
+
+| guard | file | mutation run (assertion, not a compile error) |
+|---|---|---|
+| `scroll_spec_parses_the_room_chat_parameter_string` | `lobby_controls.rs` | swap the two field reads -> `left: 100`, `right: 7` |
+| `chat_visible_rows_match_the_staged_list_heights` | `lobby_controls.rs` | `ROOM_CHAT_VISIBLE_ROWS = 6` -> `left: 7`, `right: 6` |
+| `chat_hidden_and_offset_are_inverses_over_the_store_window` | `lobby_controls.rs` | `chat_offset_from_hidden` returns `hidden` -> `left: 0`, `right: 13` |
+| `room_chat_track_press_maps_pixels_to_rows` | `game/mod.rs` | ignore the press pixel (`track_press_rows(0, offset)`) -> `left: 13`, `right: 9` |
+| `room_chat_arrow_press_steps_the_staged_list_viewport` | `game/mod.rs` | step one row instead of `line_step()` -> `left: 1`, `right: 5`; drop the hidden-to-offset conversion -> `left: 13`, `right: 5` |
+| `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | `game/mod.rs` | swap the two arrow codes -> `left: 3`, `right: 0` |
+| `tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot` | `live_room_input_legs.rs` | (tier 3, real archives) |
+| `tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | `live_room_input_legs.rs` | (tier 3, real archives) |
+
+A note on what each guard can and cannot catch, because a track press is
+an **absolute** thumb set: with `range == rows` the target pixel decides
+the new offset on its own, so the hidden/offset mirror cancels out of a
+track press and only the arrow guards can pin the conversion. The track
+guards pin the pixel-to-row mapping, the clamp at the thumb limit and the
+paint move.
+
+### OPEN
+
+- **The append's follow branch is not modelled.** `FUN_00510730` steps the
+  offset down when `(rows - visible) - 2 < offset`, so the exe keeps
+  following the log only while the reader is within two rows of the
+  bottom and freezes the window otherwise. Our field keeps a fixed
+  distance from the newest line, so a reader who scrolled back still
+  trails. Next evidence step: store the offset instead of the hidden
+  count (the conversion helpers already carry the arithmetic) and port the
+  two branches of the append, then guard "a line that arrives while the
+  reader is scrolled back leaves the window alone".
+- **The strip's faces are staged template-local.** `(1,19)-(19,108)` is
+  the composite's own frame; the absolute screen position of the strip is
+  still a geometry-audit row, and every leg clicks the staged frame.
+- **The thumb's painted position is not ported.** The exe stores it at
+  `+0xb8` and the store re-derives it after every change; our painter
+  leaves both faces where the `.bnd` puts them.
+- **The ring above 100 rows** is still unexercised by any capture; the
+  store's `rows - range` lift is the bound the exe enforces there, and the
+  paint's `offset % 100` side is not ported at all.

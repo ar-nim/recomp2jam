@@ -5723,7 +5723,13 @@ impl ScreenGame {
     }
 
     /// Store one row-store offset back into the hidden-row field.
-    fn set_chat_scroll_offset(&mut self, screen: Screen, offset: usize, rows: usize, visible: usize) {
+    fn set_chat_scroll_offset(
+        &mut self,
+        screen: Screen,
+        offset: usize,
+        rows: usize,
+        visible: usize,
+    ) {
         let hidden = chat_hidden_from_offset(offset, rows, visible);
         match screen {
             Screen::Room => self.room_chat_top = hidden,
@@ -5735,11 +5741,7 @@ impl ScreenGame {
     /// `ControlList` parameter (page and style) and the two staged
     /// lengths, plus the staged track face the pixels are measured from.
     /// `None` when the scene carries no scroll control (nothing to press).
-    fn chat_scroll_track(
-        &self,
-        screen: Screen,
-        rows: usize,
-    ) -> Option<(ChatScrollTrack, Rect)> {
+    fn chat_scroll_track(&self, screen: Screen, rows: usize) -> Option<(ChatScrollTrack, Rect)> {
         let faces = Self::chat_scroll_faces(screen)?;
         let placements = &self.scene_art(screen)?.placements;
         let spec = parse_scroll_spec(
@@ -5793,11 +5795,7 @@ impl ScreenGame {
         };
         let offset = self.chat_scroll_offset_of(screen, rows, visible);
         let delta = track.track_press_rows(y - track_rect.y, offset);
-        let next = chat_scroll_offset(
-            i64::try_from(offset).unwrap_or(0) + delta,
-            rows,
-            visible,
-        );
+        let next = chat_scroll_offset(i64::try_from(offset).unwrap_or(0) + delta, rows, visible);
         self.set_chat_scroll_offset(screen, next, rows, visible);
         true
     }
@@ -5820,9 +5818,11 @@ impl ScreenGame {
             ChatScroll::Up => CHAT_SCROLL_UP_NOTIFY,
             ChatScroll::Down => CHAT_SCROLL_DOWN_NOTIFY,
         };
-        let staged = self
-            .scene_art(screen)
-            .is_some_and(|art| art.placements.iter().any(|placed| placed.code == faces.list));
+        let staged = self.scene_art(screen).is_some_and(|art| {
+            art.placements
+                .iter()
+                .any(|placed| placed.code == faces.list)
+        });
         if chat_scroll_for(faces.parent, notify, faces.list).is_none() || !staged {
             return false;
         }
@@ -45257,7 +45257,14 @@ mod game_tests {
                 placement("IDC_BUTTON_SROOM_SCROLLDOWN", 0x1320_0018, 40, 10, 18, 18),
                 scroll_control,
                 placement("IDC_BUTTON_SROOM_SCROLLBAR", 0x1320_0019, 300, 409, 18, 18),
-                placement("IDC_BUTTON_SROOM_SCROLLRANGE", 0x1320_001A, 300, 409, 18, 89),
+                placement(
+                    "IDC_BUTTON_SROOM_SCROLLRANGE",
+                    0x1320_001A,
+                    300,
+                    409,
+                    18,
+                    89,
+                ),
             ],
             HashMap::new(),
         );
@@ -45587,10 +45594,7 @@ mod game_tests {
             "DOWN at the last page holds: the store may not pass rows - visible"
         );
         let after_down = list_region(&paint_waiting_frame(&mut game, 800, 600));
-        assert_eq!(
-            before, after_down,
-            "a held down arrow repaints nothing"
-        );
+        assert_eq!(before, after_down, "a held down arrow repaints nothing");
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
         assert_eq!(
             game.chat_viewport_top(Screen::Waiting),
@@ -45598,10 +45602,7 @@ mod game_tests {
             "UP steps trunc((69 - 18) / (8 - 5)) rows back to the oldest row"
         );
         let after_up = list_region(&paint_waiting_frame(&mut game, 800, 600));
-        assert_ne!(
-            before, after_up,
-            "the painted list moves with the viewport"
-        );
+        assert_ne!(before, after_up, "the painted list moves with the viewport");
         game.ingest_snapshot(&InputSnapshot::click_at(45, 15));
         assert_eq!(
             game.chat_viewport_top(Screen::Waiting),

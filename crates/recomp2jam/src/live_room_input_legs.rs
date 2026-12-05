@@ -26,8 +26,8 @@ mod tests {
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::options::{self, MouseCursorMode};
     use o2jam_shell::screens::game::RoomChatTab;
-    use o2jam_shell::screens::lobby_controls::ROOM_CHAT_TRACK_CODE;
     use o2jam_shell::screens::game::{LobbyChat, ScreenGame};
+    use o2jam_shell::screens::lobby_controls::ROOM_CHAT_TRACK_CODE;
     use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::sheet_controls::conference::{
         CLOSE_CODE as CONFERENCE_CLOSE_CODE, CLOSE_RECT_X_SHIFT as CONFERENCE_CLOSE_X_SHIFT,
@@ -738,7 +738,10 @@ mod tests {
         );
         let list_rect = staged_room_id_rect(&mut session, "IDC_LIST_SROOM_CHAT");
         let track = staged_room_code_rect(&mut session, ROOM_CHAT_TRACK_CODE);
-        assert_eq!(track.h, 89, "the staged track is the 89 px SCROLLRANGE face");
+        assert_eq!(
+            track.h, 89,
+            "the staged track is the 89 px SCROLLRANGE face"
+        );
         let before = paint_frame(&mut session);
         let x = track.x + i32::try_from(track.w).unwrap() / 2;
         let bottom = track.y + i32::try_from(track.h).unwrap() - 1;

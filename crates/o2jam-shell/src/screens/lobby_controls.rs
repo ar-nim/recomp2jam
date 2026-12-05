@@ -751,7 +751,10 @@ mod tests {
         let spec = parse_scroll_spec("O2_SBS_VERT\t7\t\t100").expect("the Room chat spec");
         assert!(spec.vertical);
         assert_eq!(spec.page, 7, "the Room bar treats seven rows as visible");
-        assert_eq!(spec.range, 100, "the authored range is replaced by the row count");
+        assert_eq!(
+            spec.range, 100,
+            "the authored range is replaced by the row count"
+        );
     }
 
     #[test]
