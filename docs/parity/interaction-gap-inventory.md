@@ -81,7 +81,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | VERIFIED · HANDLED |
 | `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
 
-## Music Select — 105 interactive ids (LIVE 0 · SEAM 103 · NONE 2)
+## Music Select — 105 interactive ids (LIVE 12 · SEAM 91 · NONE 2)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
