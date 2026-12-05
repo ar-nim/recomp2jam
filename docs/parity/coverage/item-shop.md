@@ -103,8 +103,9 @@ Still `NONE` in this scene, each on one unpinned word or function
   all four cards on the unpinned `+0x70` writer. The sixth wave spends
   the rig read: the closed state carries **no control** for these two
   ids at the entry face, so no pressing player reaches the arm through
-  them (the card writer filled the two slots the state carries, `EX3`
-  and `EX4`). Those two are now `LIVE` on their mode-0 default path
+  them (the card writer fills the slots above the featured count
+  `+0x16c`, and the entry face filled slots 2 and 3 only). Those two —
+  `EX3` and `EX4` — are now `LIVE` on their mode-0 default path
   (guard `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` /
   `..._ex4_...`, `docs/parity/itemshop-live-input-statics.md` §15).
   What stays open is the writer of `+0x70`: while it is 0, the mode-1

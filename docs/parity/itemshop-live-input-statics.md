@@ -1080,7 +1080,7 @@ silently:
 
 | control | shell symbol | guard |
 |---|---|---|
-| `0x1401d08a` (`EX3`, card slot 2) | `ShopAction::SetItemCard(2)` → `shop_action_for_code` → `shop_setitem_card_slot` → `ShopState::apply_action` (mode-0 default path) | `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` |
+| `0x1401d08a` (`EX3`, card slot 2) | `ShopAction::SetItemCard(2)` → `shop_action_for_code` → `shop_setitem_card_slot` (gated by `SHOP_SETITEM_CARD_FIRST_LIVE_SLOT`) → `ShopState::apply_action` (mode-0 default path) | `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` |
 | `0x1401d08b` (`EX4`, card slot 3) | the same chain with `SetItemCard(3)` | `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` |
 
 Both legs live in `crates/recomp2jam/src/live_itemshop_input_legs.rs`,
@@ -1094,14 +1094,21 @@ pixels at one paint clock before and after the press.
 `EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stay `NONE`, on a sharper basis
 than the fifth wave's: the stopped-state read of the live entry face
 found **no control** for those two ids in the state's control array, so
-no live press can reach the arm through them (the card writer filled the
-two slots the state carries). Our staging still pairs four card rects
-out of `State_ItemShop.bnd`, and the code run maps all four ids, so a
-press over the first two staged card faces resolves to a silent
-`SetItemCard(0..1)`; the exe has nothing there to press. That
-divergence (four staged rects, two exe controls) is recorded, not
-resolved; next evidence step is one cross-check of the entry capture for
-how many card frames the exe actually paints.
+no live press can reach the arm through them. The card writer fills only
+the slots above the featured count `+0x16c`, and at the entry face that
+filled slots 2 and 3. The port therefore admits the dispatch's whole
+code run — the exe's own range — and gates the press on
+`SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` = 2, so only the two slots the state
+carries answer. That keeps our press set equal to the exe's control set
+even though our staging pairs four card rects out of
+`State_ItemShop.bnd`: without the gate a press over the first card
+column would name a card the exe has not built (the staging guard
+`live_shop_bnd_stages_the_audit_visible_row_and_price_origin` pins that
+fall-through on the closed entry face). The remaining divergence — four
+staged rects, two exe controls — is recorded, not resolved. Next
+evidence step: model `+0x16c` so a face with fewer featured goods widens
+the press run, and cross-check the entry capture for how many card
+frames the exe paints.
 
 ### Red proofs (sixth wave, run with installed data)
 
@@ -1132,7 +1139,8 @@ not merely that some card press stays silent.
 - `EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stay `NONE`; the state carried
   no control for them at the entry face.
 - The staged-rect count divergence above (four `.bnd` card rects, two exe
-  controls) is recorded, not resolved.
+  controls) is recorded, not resolved; the press gate names the two
+  slots the read measured, and modelling `+0x16c` is the next step.
 - The sound cue on a card press belongs to the button base class, not to
   this arm, and stays out of the port.
 
@@ -1140,7 +1148,7 @@ not merely that some card press stays silent.
 
 | change | where |
 |---|---|
-| new `ShopAction::SetItemCard(usize)` and the code run mapping `0x1401d088..0x1401d08b` → slot `code - base` | `crates/o2jam-shell/src/screens/side.rs` |
+| new `ShopAction::SetItemCard(usize)`, the code run `0x1401d088..0x1401d08b` → slot `code - base`, and the `SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` gate that keeps the press set equal to the exe's control set | `crates/o2jam-shell/src/screens/side.rs` |
 | `ShopState::apply_action` arm for the mode-0 default path (returns `false`, touches nothing) | `crates/o2jam-shell/src/screens/game/shop.rs` |
 | two tier-3 legs from boot | `crates/recomp2jam/src/live_itemshop_input_legs.rs` |
 | `EX3`/`EX4` move `NONE` → `LIVE`; `EX1`/`EX2` keep `NONE` on the control-array basis | `docs/parity/interaction-gap-inventory.md`, `docs/parity/coverage/item-shop.md` |
