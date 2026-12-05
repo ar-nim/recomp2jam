@@ -32,7 +32,7 @@ that cover every distinct exe host/port pair:
 | `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | host 2, high port | `Dialog_ChannelInfo.bnd` mode rect |
 
 `0x8C201015` (`DRUM`, host 2 + low port) reuses a pair already covered
-by EASY and FREE and stays `NONE`. The two scroll arrows declared in
+by EASY and FREE and stays `NONE`. The four scroll controls declared in
 the same state are `DEAD` in the screening inventory, so they are not
 candidates (negative below).
 
