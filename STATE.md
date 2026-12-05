@@ -4,7 +4,7 @@
 Static-first port of O2Jam 7.55 into Rust. Main is green (pushed), gate
 `PASS: 9 state(s)`, orphans 0. 51 issues open. Spec trackers: all CLOSED
 except #293 (18 rows), #301 (1), #750 (4), #297/#298 (evidence steps).
-Interaction pool (#916): 438 ids = 125 LIVE / 196 SEAM / 117 NONE.
+Interaction pool (#916): 438 ids = 129 LIVE / 196 SEAM / 113 NONE.
 Spec closes this wave: #294 (Result), #315 (Messenger), #290 (Room).
 Close-gate note: chain tokens must grep-resolve to symbols under crates/.
 
@@ -16,13 +16,11 @@ Close-gate note: chain tokens must grep-resolve to symbols under crates/.
   rows after conflict resolution; every guard doc comment needs its ev cite.
 
 ## Running lanes (subagent names)
-- channel-2, musicshop-3, itemshop-3, waiting-4: pool waves running.
+- channel-2, musicshop-3, waiting-4, playing-spec-3: running.
 
 ## Next tick
 Land the four running lanes; totals + fmt check at every landing.
-NEXT DISPATCH when a slot frees: playing-spec-3 lane — #293 rows 57+70-78
-(room-row cells, captions, edit-control arms; pins already in the issue
-body, verify clauses want only a Tier 0 guard; Tier 3 leg stays OPEN by
-the row's own text). Port missing arms, guard, tick.
+playing-spec-3 dispatched (#293 rows 57+70-78, tier-0 guards). BOY
+(0x14202007) OPEN: .bnd stages GIRL/BOY at one rect, first-match wins.
 OPEN follow-ups: random-mask ALL latch, #293 row 18 verdict-byte writer,
 `settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
