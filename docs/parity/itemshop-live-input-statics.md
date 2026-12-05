@@ -421,7 +421,15 @@ inventory rows.
 
 ### Red proofs (third wave, run with installed data)
 
-Filled in below after each guard is green (`scripts/t.sh`) and then
-red-proved with `scripts/mutate.sh` from a clean tree. Every `--from`
-must occur exactly once; every `--to` must compile; the observed
-failure must be an assertion, never `error[` or a refusal.
+Each guard was green with no `SKIP` line via `scripts/t.sh <full path>`.
+Each mutation then ran from a clean tree with `scripts/mutate.sh`; every
+`--from` occurred exactly once, every `--to` compiled, and each failure
+below is a runtime assertion panic, not `error[` or a refusal. The
+script restored the source and rebuilt the binary after each run.
+
+| guard | mutation command (file, `--from` → `--to`) | exact assertion line |
+|---|---|---|
+| `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.gender = Some(gender);` → `let _ = gender; self.gender = None;` | `panicked ... live_itemshop_input_legs.rs:519:9: assertion left == right failed: the staged GIRL tab writes the exe's +0x18 byte as one`; `left: None / right: Some(Girl)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_messenger_posts_the_available_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the `ShopAction::OpenMessenger` arm's four-line `self.messenger_notice = Some(match self.messenger_state { ... });` → `self.messenger_notice = Some(ShopMessengerNotice::Disconnected);` | `panicked ... live_itemshop_input_legs.rs:578:9: assertion left == right failed: the staged MESSENGER rect posts the available-session notice`; `left: Some(Disconnected) / right: Some(Available)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.chrome_notice = Some(ShopChromeNotice::Conference);` → `self.chrome_notice = None;` | `panicked ... live_itemshop_input_legs.rs:624:9: the staged CONFERENCE rect posts the local notice: None`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `self.outbox.pending_refresh_bag = Some(RefreshBag);` → `self.outbox.pending_refresh_bag = None;` | `panicked ... live_itemshop_input_legs.rs:675:9: assertion left == right failed: the live BAGSORT press sends one empty 5038`; `left: None / right: Some([])`; `MUTATION RED`, exit 101 |
