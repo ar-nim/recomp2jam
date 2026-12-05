@@ -32,7 +32,7 @@ Method: `docs/parity-method.md`.
 | BAGSORT `0x142000b7` calls virtual slot `+0x5c` with `0x13ae` (5038) and a zero body; no cart read and no notice | `file 0x99760` → `FUN_00499760` case | virtual slot `+0x5c`, opcode `0x13ae` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_4053c76feea1b7385e8169d2bd5a4d8e4ce9d7fc4a4cf316ec77b8f76a5b163f` |
 | cart rows `0x1401b076..0x1401b07a`: the press resolves the row control, reads its cached record key (`+0x64` 16-bit, `+0x68` 32-bit), erases the matching 0x118-byte cart record and resums the two totals from what is left, then repaints the five rows; no notice, no send | `VA 0x4997ea` / `file 0x997ea` and `VA 0x4997fa` / `file 0x997fa` → `FUN_00499760`; `FUN_0053b9b0` call at `VA 0x499ed3` / `file 0x99ed3`; `VA 0x53f170` find, `VA 0x53e100` erase, `VA 0x53c050` resum | row key `+0x64`/`+0x68`, record key `+0`/`+4`, kind byte `+2`, amounts `+0xc`/`+0x10`, totals `+0x14`/`+0x18`, five-row repaint | `pinned` | `ev_c0d239310f6ca5702d3a6eb259b06e9391f667a753f31fa6f570981975f7dc76`, `ev_e5a1b89d48925f88cc674a30d6bed36da145a7c03c9b9b48e15224c980433599`, `ev_61299a25f11e2566a0c85cc28ce17abdbf01233816c3fd9596acb1e2e0626edb`, `ev_f78cf17ddda910e46319ac98d10b6d997687e4077e8654beeb3727f489cdd8b8`, `ev_0004afe47c400a91bfa956de4d14a3ddc5bbfc781b42714f94e8a474bc238fd2`, `ev_3cbbffec6797781f578197a17d134afc62e08e504a6cfadb7ce0c6b12d48221b` |
 | `SETITEM_EX` card table: four entries at object `+0x148`, stride 8, cleared (0x20 bytes) and filled by `FUN_0049e8d0` from the goods vector (pointer `+0x68`, first index `+0xcc`), slot index starting at the featured count `+0x16c`; the first dword is a catalog item word (0 = empty card) and the second dword is never written | `VA 0x49e8d0` / `file 0x9e8d0` → `FUN_0049e8d0`; card writer `VA 0x529230` / `file 0x129230` → `FUN_00529230` | state `+0x148`/`+0xcc`/`+0x16c`/`+0x68`/`+0x6c`, `DAT_00648530` row limit at `+0xdc`, control `+0x6c`/`+0x74` | `pinned` | `ev_f5a5731f208aa4fb892ff52bbbdc81d848747dc45e18c2ac39bcac64043a903a`, `ev_0e9cfe378fd2b4c9890d160b38eb8bbbf2f440aabe8b3e57c22ffe16a1543102` |
-| `SETITEM_EX1..4` arm `0x1401d088..0x1401d08b`: mode word `+0x70` selects the cart-add (1) and wear (2) branches; the add branch gates on face words `+0x168`/`+0x144`, reads the `+0x148` slot, caps kind-0 records at ten (`FUN_0053bd70`, `0xa`), posts literals `0x64897c`/`0x6486d4`/`0x648678`/`0x648940`/`0x6486a4`, sends a type-`0x11` notice (host `0x14200018`) on a kind-3 record, adds through `FUN_0053ad10` with currency `0x43`/`0x47`, and pages the cart strip itself with `0x14200073` | `VA 0x4997ce`/`0x4997da`/`0x4997e4` compares → arm `VA 0x49b1f7` / `file 0x9b1f7`; `VA 0x53bd70` count, `VA 0x53ad10` add | `+0x6c`/`+0x70`/`+0x74` control words, `+0x144`/`+0x168`/`+0x2334` state words, `+0x25b0`/`+0x25b4` slot copy, `+0x4c` currency byte, `+0xd` kind byte, `0x768b44`/`0x77cd28` globals | `pinned` | `ev_ab77bfb0ce2d19dba2e44d2639b7ba435b5f78c2f3f0044a8fa4fea503c23887`, `ev_c62e11ada97e5f341b93d9ee1f828b2ba5a895a92ce0bb066c36006f40ad453b`, `ev_6c8e32b49fd58ec8d581aa60c7e218105bb6c81239b14b0589a08d5057d11ea6`, `ev_68a0f76f00eb40e182eb558d91a285636e81599b3a60585aee2333c4784464d7` |
+| `SETITEM_EX1..4` arm `0x1401d088..0x1401d08b`: the arm resolves the control, requires its `+0x6c` data flag, then reads mode `+0x70` and item word `+0x74`; mode `1` is the cart-add face (set half on `+0x168`, card half on `+0x168` zero and `+0x144` set, the card half copying the `+0x148` slot pair instead of the item word and capping kind-0 records at ten via `FUN_0053bd70`) and mode `2` the wear face (both halves gate on `+0x168` and check a record gender field against `0x77cd28`, then restage `FUN_0052b480`); **any other mode value, including 0, jumps to the epilogue at VA `0x49bfc0` with no store, notice, send or repaint**. The entry face measured mode `0` on both present cards | `VA 0x49b1f7` / `file 0x9b1f7` arm; mode call `VA 0x49b22f`, item-word call `VA 0x49b240`, mode-2 branch `VA 0x49b61f`/`0x49b626`, default jump `VA 0x49b866` / file `0x9b866` → epilogue `VA 0x49bfc0`, slot subtract `VA 0x49b423` / file `0x9b423` | `+0x6c`/`+0x70`/`+0x74` control words, `+0x144`/`+0x168`/`+0x2334`/`+0x22b4`/`+0x22b8` state words, `+0x148` slot pair (index = code − `0x1401d088`), `0x77cd28` gender byte | `pinned` | `ev_ab77bfb0ce2d19dba2e44d2639b7ba435b5f78c2f3f0044a8fa4fea503c23887`, `ev_c62e11ada97e5f341b93d9ee1f828b2ba5a895a92ce0bb066c36006f40ad453b`, `ev_384aa6b173367ed3652729048cc336e0b02fbf7bb9feba1411687c98b9054e90`, `ev_eb4c8a7ed8ea9a7872184314833494bc78dbd88142de70fb49c260d99d1a0c1e`, `ev_6a170a12e463596208fee7616f5fab05740a9afc745f9b9ad194f03da04fafe4`, `ev_1e5e95a725780e93c34e19b32c234947740f7f8568d7f32d04af22963e23a0c8` |
 | shopping-bag-add sheet mount: the modal pump `FUN_00476330` builds `CDShoppingBagAdd` in its case 17 (100-entry type table at `0x477928`), and the Item Shop posts type-`0x11` notices for a kind-3 catalog record in two places: the `SETITEM_EX` card branch and the `ITEMBUY1..8` row-buy arm | pump `VA 0x476330` / `file 0x76330`, constructor call `VA 0x476d8e` → `FUN_0045d7c0`; posters `VA 0x49b5b9` / `file 0x9b5b9`, `VA 0x49ab47` / `file 0x9ab47` | notice type `0x11`, host `0x14200018`, literal `0x646550`, record kind byte `+0xd` | `pinned` | `ev_a74f34a10ff90cf40b10fff179e5d943efa0229fcc7e63368a7a82bf2ec3d75d`, `ev_843026ee6319dccd567661cbd7f13a2b0691bd9ee75b80131f62dfc66cfb5826`, `ev_0c42796ad69a9d42913e5c68f09aa394e7e96a3d7ced1ffaa1b2e32b54978fbb`, `ev_3714bea568458aae2a9180752a2ba9861a1fc307451dd7d8648610787a9f52c1` |
 | shopping-bag-add buttons `0x82200002..04`: the dialog's handler posts a textless type-`0x64` notice and calls virtual slot 8 of the object at dialog `+0x178` with modes 2 (gem), 3 (cash), 0 (cancel); the add implementation itself stays OPEN | `VA 0x45da70` / `file 0x5da70` → `FUN_0045da70` | dialog `+0x10` word, dialog `+0x178` object, notice type `0x64`, mode arguments `2`/`3`/`0` | `pinned` | `ev_a4ca090237c9b0a9f99f4f2d920a2f3a0e6200786d457b585a20c3fbe23dfa58`, `ev_53ee455d1a08ffead807b2f070f8c8dc082259e7c5b7c3ca87e7a6af064feb76` |
 | control resolver: `FUN_0048bcf0` returns a control by one-based ordinal for a code with zero high bits, else walks the control list comparing each control's virtual slot `0xc` id; it resolves by id only and never by point, so it cannot separate two controls that share a rect | `VA 0x48bcf0` / `file 0x8bcf0` → `FUN_0048bcf0` | control array `+0x44`/`+0x48`, virtual slot `0xc` | `pinned` | `ev_70be12d489fd9b78e091587c13bd5d6d057ee0b462716d6ffb8430473ae68c04` |
@@ -83,16 +83,34 @@ when `install-root` is absent. The page-relative index
 `cart_row_press_erases_the_record_at_the_page_relative_slot` in
 `crates/o2jam-shell/src/screens/game/shop.rs`.
 
-Still `NONE` in this scene, each on one unpinned word or function
-(the fifth wave pins the rest around it, see
-`docs/parity/itemshop-live-input-statics.md` §12-14):
+The sixth wave adds the two featured cards the entry face really
+carries, on the mode-0 default path the arm takes when the mode word is
+not 1 or 2:
 
-- `SETITEM_EX1..4` (`0x1401d088..0x1401d08b`) — the card table, the
-  ten-record ceiling and both mode-1 branches are pinned; what is not
-  is the writer of the pressed control's `+0x70` mode word, which picks
-  the branch a live press executes. Next step: find that writer
-  (`CControlList` record load at `0x548640` is the first candidate) and
-  read `+0x70` for the four cards at the entry face.
+- `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot`
+  (`0x1401d08a`, card slot 2) and
+  `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`
+  (`0x1401d08b`, card slot 3) — each fills two cart records, presses a
+  point the board's hit test maps to that card's own slot, and asserts
+  the whole shop face plus the board's pixels at one paint clock are
+  unchanged, with no wire frame.
+
+Still `NONE` in this scene, each on one unpinned word or function
+(the fifth and sixth waves pin the rest around them, see
+`docs/parity/itemshop-live-input-statics.md` §12-16):
+
+- `SETITEM_EX1`/`EX2` (`0x1401d088`/`0x1401d089`) — the fifth wave left
+  all four cards on the unpinned `+0x70` writer. The sixth wave spends
+  the rig read: the closed state carries **no control** for these two
+  ids at the entry face, so no pressing player reaches the arm through
+  them (the card writer fills the slots above the featured count
+  `+0x16c`, and the entry face filled slots 2 and 3 only). Those two —
+  `EX3` and `EX4` — are now `LIVE` on their mode-0 default path
+  (guard `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` /
+  `..._ex4_...`, `docs/parity/itemshop-live-input-statics.md` §15).
+  What stays open is the writer of `+0x70`: while it is 0, the mode-1
+  add face and the mode-2 wear face cannot be pressed from any live
+  boot. Next step: read `+0x70` at a set-item buy face.
 - `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` (`0x82200002..04`) — reachability
   is settled: a kind-3 pick posts a type-`0x11` notice and the pump
   builds `CDShoppingBagAdd`. What is not is the add behind virtual slot
