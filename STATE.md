@@ -21,6 +21,7 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - playing-spec-2: next 3 unchecked #293 rows (skipping 9/17/18).
 - room-live-guards: top non-DEAD Room NONE ids (24-pool), tier-3 from boot.
 - myroom-live-guards: top 3 MyRoom NONE ids (14-pool), tier-3 from boot.
+- musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
 
 ## Next tick
 Land the two running lanes; verify guards + one mutation each. Then the
