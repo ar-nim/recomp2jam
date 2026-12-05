@@ -15,10 +15,8 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select lane running.
   commented CAPTURE-GATED with two-client next steps.
 - waiting-live-guards: 3 tier-1 guards + seat-zero fix. #916 commented.
 - Close-gate lesson: a guard whose subject has a live caller must be
-  declared with its live chain, not "tier 0 seam" — the gate refuses the
-  ambiguity. Cite the tier-3 painter guard when one exists.
-- Flake: stuck test binaries can deadlock a lane waiting on its own bash
-  call; kill the binary (check %CPU first), the lane resumes on return.
+  declared with its live chain, not "tier 0 seam"; cite the tier-3 painter.
+- Flake: a stuck test binary deadlocks its lane; kill it (%CPU check).
 
 ## Running lanes (subagent names)
 - music-select-live-guards: tier-2/3 guards for top Music Select controls.
