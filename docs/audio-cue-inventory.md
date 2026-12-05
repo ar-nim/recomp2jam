@@ -466,10 +466,18 @@ top pointer passes k = −1 (`+0xb58`) and k = −2 (`+0xb54`): the store
 store shape the byte sweep could not see. The stored values are node
 indices, so `+0xb54 == 1` would mean the 288th merge's second pop is
 node 1 — chart-dependent, which conflicts with the field reading as a
-plain flag. Unresolved: whether the reader `FUN_0056ddf0` and this
-builder share one object (ESI identity), and whether real charts reach
-288 merges. Next step: assembly-level check of the `+0xb5c` base and
-the `0x23d` init, then the stopped-state read. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
+plain flag. Asm check 2026-12-06 (`ev_4f91e92e…`, `ev_36c4e9b9…`):
+CONFIRMED — `MOV [ESI+0x1454], 0x23d` (file `0x1c2bab`), both top
+stores `MOV [ESI+ECX*4+0xb5c], …` (file `0x1c2cc0`/`0x1c2cd3`), the
+post-loop root store (file `0x1c2d53`, so 2n−1 top stores total), and
+the reader `MOV EDX, [ECX+0xb54]; CMP …, 1` at file `0x16de59` on the
+mode-1 arm (word `0x77ee84` == 1). Layout is tight: array k ∈ [0,572]
+ends at `+0x144c`, count word at `+0x1450` — k = −2 is exactly
+`+0xb54`. Threshold: n ≥ 288 leaf symbols (leaf count = chart header
+word, `param_1[2]+0xc`). Unresolved: whether the reader's `param_1`
+and the builder's ESI are one object, and whether real charts reach
+288 distinct symbols. Next step: the stopped-state read of `+0xb54`
+in a normal play against an observe frame. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
 (`FUN_0056ddf0`), `ev_3d5ed5a07973f88477ea8221934e04089d2cfadfba72937a4b166a43dddeebb2`
 (`FUN_005c18d0`), `ev_43411550dfd545efa0ab969554005ead4c29af4b9b3527bf9808910bbd2d2163`
 (byte sweep for the `0xb54` displacement).
