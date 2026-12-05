@@ -905,6 +905,13 @@ send object `0x76835c` (`FUN_00556270`, VA `0x556270`, file `0x156270`), posts t
 event `(100, 0)` through `FUN_00478c90` (VA `0x478c90`, file `0x78c90`) and finally calls
 the parent virtual `+8` with `(0xf, [+0x10], 0, 0)`.
 
+The message record is the exe's `CMsg`: a vtable, a pointer to the word `4`,
+a pointer to the opcode word, a body pointer and a write cursor. The **opcode
+is the word at `+8`** — the one `FUN_00556270` (VA `0x556270`, file `0x156270`)
+reads as its queue key, dedupes against the set at `+0x4348` and hands to the
+transport virtual `+0x24`. The word `4` at `+4` is written by both sheets and
+by the nickname sender, and its role is not pinned (OPEN).
+
 **CANCEL (`0x2A200005`, arm at file `0x59a26`)** posts the same close event
 and the same parent call. It never reads the draft and posts no request.
 
