@@ -68,7 +68,10 @@ Commands were run from this worktree with `scripts/t.sh` (full path from
 - `session::session_tests::result_retry_restages_the_walked_loading_cover_from_the_second_4011` — green with installed data; no SKIP line.
 - `screens::game::result_records::tests::both_result_rows_use_the_pinned_4018_fields` — green (existing guard for #672/#673).
 
-Mutation results are recorded after the run below.
+Mutation proofs (both ran; both restored a clean tree):
+
+- #686 — `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from '.insert(LOADING_COVER_SPRITE.to_owned(), figure);' --to '.insert("MUTANT_COVER_SPRITE".to_owned(), figure);' --test session::session_tests::result_retry_restages_the_walked_loading_cover_from_the_second_4011` exited 101 with the assertion message `the first guest gate stages the room song's cover`; `TREE CLEAN` after restore. The mutant compiled and the failure was an ASSERTION, not a build error.
+- #672/#673 — `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/result_records.rs --from 'room_master: entry.member_id == room_master,' --to 'room_master: true,' --test screens::game::result_records::tests::both_result_rows_use_the_pinned_4018_fields` exited 101 with `assertion failed: !peer_view.room_master`; `TREE CLEAN` after restore.
 
 ## OPEN
 
