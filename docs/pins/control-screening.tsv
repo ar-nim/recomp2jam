@@ -163,8 +163,6 @@ code	verdict	evidence
 0x1D200004	ELSEWHERE	file 0x4f3d60 arm: PAYMENT EXIT closes the billing sheet
 0x1E000000	DEAD	container self: the state-open stager FUN_0048a060 (VA 0x48a060, file 0x8a060) constructs a control only when the record's code & 0xff0000 is non-zero (test VA 0x48a134, file 0x8a134); a state-letter code with a zero middle byte is skipped, and the pairing getter FUN_00548640 (VA 0x548640, file 0x148640) answers the all-zero rect for the zero low word, so no hit area exists and no .text instruction carries the literal (ev_9f7cb4e7…, ev_76548028…, ev_e4eb219f…, ev_20afd44cab92d82e41239e9703c4cb32af6b439d0be83918f454f675e743544d); docs/parity/pool-singles-statics.md
 0x1E20000C	DEAD	full export ev_f10e43ea… (11,103 functions, 0x401000+): no arm or literal
-0x1E20200A	PORTED	crates/o2jam-shell/src/window.rs coupon_host_arm (state 13, selector 1); exe file 0x4f4ac0
-0x1E20200B	PORTED	crates/o2jam-shell/src/window.rs coupon_host_arm (state 13, selector 1); exe file 0x4f4ac0
 0x24300008	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
 0x24300009	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
 0x25209008	RANGE	crates/o2jam-shell/src/screens/side.rs OPTION_KEY_3KEY_FIRST (0x25209008); exe file 0x383d0

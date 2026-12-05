@@ -156,14 +156,16 @@ use super::side::{
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
-    coupon_host_arm, result_event_page, web_sheet_visibility_arm, CouponForm, CouponHostArm,
-    CouponKind, CouponReportBack, CouponSubmit, MessengerHost, NativeEventPage,
-    NativeRoomFriendHost, WebSheet, WebSheetHost, WebSheetTransition, WebSheetVisibilityArm,
-    COUPON_FORM_RECT, COUPON_HOST_STATE_WORD, COUPON_ID_FIELD, COUPON_NUMBER_FIELD,
-    NATIVE_EVENT_NOTICE_LINE_PITCH, NATIVE_EVENT_NOTICE_RECT, NATIVE_EVENT_NOTICE_TONE,
-    RESULT_EVENT_MODE_BATTLE,
+    coupon_host_arm, jamcard_host_arm, result_event_page, web_sheet_visibility_arm, BillingWebPage,
+    CouponForm, CouponHostArm, CouponKind, CouponReportBack, CouponSubmit, JamcardCheck,
+    JamcardHostArm, MessengerHost, NativeEventPage, NativeRoomFriendHost, WebSheet, WebSheetHost,
+    WebSheetTransition, WebSheetVisibilityArm, COUPON_FORM_RECT, COUPON_HOST_STATE_WORD,
+    COUPON_ID_FIELD, COUPON_NUMBER_FIELD, COUPON_PAGE_SELECTOR, JAMCARD_CHECK_RECT,
+    JAMCARD_PAGE_SELECTOR, NATIVE_EVENT_NOTICE_LINE_PITCH, NATIVE_EVENT_NOTICE_RECT,
+    NATIVE_EVENT_NOTICE_TONE, RESULT_EVENT_MODE_BATTLE,
 };
 use crate::screens::sheet_controls::gift_view::GiftViewSheet;
+use crate::screens::sheet_controls::payment2::{action_for as payment2_action, Payment2Action};
 use crate::staging::{MessengerSheet, SHOP_MASTER_MASCOT_CODE};
 use crate::{menu_of, InputEdge, InputSnapshot, MenuKey};
 use o2jam_audio::{
@@ -1438,6 +1440,9 @@ pub struct ScreenGame {
     coupon_form: Option<CouponForm>,
     /// Local report-back shown after a valid coupon submit.
     coupon_report_back: Option<CouponReportBack>,
+    /// Native Jamcard check surface opened by the state-13 Jamcard
+    /// host arm (selector zero). No page body is held here.
+    jamcard_check: Option<JamcardCheck>,
     /// Exe selector word `0x77ee50`; its writer stays OPEN. Zero takes
     /// hot-time, nonzero takes the ticket arm.
     result_event_selector: u32,
@@ -2090,6 +2095,7 @@ impl ScreenGame {
             native_event_page: None,
             coupon_form: None,
             coupon_report_back: None,
+            jamcard_check: None,
             result_event_selector: 0,
             web_sheets: WebSheetHost::new(),
             select_page: 0,
@@ -3802,6 +3808,60 @@ impl ScreenGame {
             CouponSubmit::Rejected(_) => None,
         };
         Some(outcome)
+    }
+
+    /// Open the native Jamcard check surface for one state-13 hub
+    /// arm. The gate is the pinned selector read of `FUN_004f4bd0`
+    /// (VA `0x4f4bd0`, file `0xf4bd0`); the surface carries the exe's
+    /// page line and no page body (`#1147`).
+    pub fn stage_jamcard_host(
+        &mut self,
+        message: u32,
+        page_selector_word: u32,
+        user_index: &str,
+    ) -> bool {
+        if jamcard_host_arm(
+            message,
+            COUPON_HOST_STATE_WORD,
+            page_selector_word,
+            self.web_sheets.has_stored_handle(),
+        ) != JamcardHostArm::OpenNativeCheck
+        {
+            return false;
+        }
+        self.jamcard_check = Some(JamcardCheck::new(user_index));
+        true
+    }
+
+    /// One Payment2 control press (`FUN_004f4ac0`, VA `0x4f4ac0`). The
+    /// two pinned control codes name the two page branches; the native
+    /// client opens its own surface behind the code and reports which
+    /// page the code named, or nothing for an unlisted code. Other
+    /// Payment2 chrome keeps its own arm.
+    pub fn open_payment2_native_page(
+        &mut self,
+        message: u32,
+        control: u32,
+        user_index: &str,
+    ) -> Option<BillingWebPage> {
+        let page = match payment2_action(control)? {
+            Payment2Action::OpenPage(page) => page,
+            Payment2Action::CloseWeb { .. } => return None,
+        };
+        let opened = match page {
+            BillingWebPage::JamCard => {
+                self.stage_jamcard_host(message, JAMCARD_PAGE_SELECTOR, user_index)
+            }
+            BillingWebPage::Coupon => self.stage_coupon_host(message, COUPON_PAGE_SELECTOR),
+            _ => return None,
+        };
+        opened.then_some(page)
+    }
+
+    /// The Jamcard check surface staged by the host arm, if any.
+    #[must_use]
+    pub fn jamcard_check(&self) -> Option<&JamcardCheck> {
+        self.jamcard_check.as_ref()
     }
 
     /// Apply the `WM_APP+0x31` host visibility arm. Hide clears the
@@ -11966,6 +12026,7 @@ impl ScreenGame {
         self.paint_start_payment_answer_band(frame);
         self.paint_native_event_surface(frame);
         self.paint_coupon_form_surface(frame);
+        self.paint_jamcard_check_surface(frame);
         // The UHP caption is the exe's battle-only text sink. Our
         // presentation uses the staged Information cell with the
         // exact UTF-8 literal; no exe glyph rasterization is claimed.
@@ -12077,6 +12138,24 @@ impl ScreenGame {
             &field_line,
             0x0000_0000,
         );
+    }
+
+    /// Ink the native Jamcard check surface: the labeled stand-in
+    /// caption, the exe's page line and the OPEN note for the page body
+    /// and its ajax parameters (`#1147`). No verdict is drawn.
+    fn paint_jamcard_check_surface(&self, frame: &mut Frame<'_>) {
+        let Some(check) = &self.jamcard_check else {
+            return;
+        };
+        let band = scale_rect_to_frame(&JAMCARD_CHECK_RECT, frame.w, frame.h);
+        fill_rect(frame, &band, NATIVE_EVENT_NOTICE_TONE);
+        for (row, line) in [check.caption(), check.url(), check.open_note()]
+            .into_iter()
+            .enumerate()
+        {
+            let offset = 8 + i32::try_from(row).unwrap_or(0) * NATIVE_EVENT_NOTICE_LINE_PITCH;
+            draw_text(frame, band.x + 8, band.y + offset, line, 0x0000_0000);
+        }
     }
 
     /// Ink the labeled native stand-in over the pinned notice band.
@@ -14119,12 +14198,14 @@ mod game_tests {
     use crate::avatar::{AvatarFigure, FigureLayer};
     use crate::screen::Screen;
     use crate::screens::messenger::{
-        EXE_SCENE_ROOM, PLAYING_QA_UI_EVENT, QA_PLAYING_RECT_SHIFT, WM_APP_HIDE_WEB_SHEETS,
+        CASH_BILL_UI_EVENT, EXE_SCENE_ROOM, PLAYING_QA_UI_EVENT, QA_PLAYING_RECT_SHIFT,
+        WM_APP_HIDE_WEB_SHEETS,
     };
     use crate::screens::side::{
         SelectMusicSong, SHOP_MYCART_BACK_CODE, SHOP_TOOLTIP_CODES, TUTORIAL_INSTRUCTION_SPRITE,
     };
     use crate::staging::{stage_state, StageContext, State};
+    use crate::window::WM_APP_UI_EVENT;
     use crate::{GameLoop, MenuKey};
     use o2jam_file::ChartMask;
     use o2jam_net::play::MusicListEntry;
@@ -44025,6 +44106,119 @@ mod game_tests {
             None,
             "mode word 2 skips both web arms"
         );
+    }
+
+    // Jamcard page open: `FUN_004f4bd0` VA `0x4f4bd0` / file `0xf4bd0`,
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+    #[test]
+    fn jamcard_host_arm_stages_the_exe_page_line_and_queues_no_wire() {
+        // Live caller chain: main.rs::run_play -> ScreenGame::new ->
+        // ScreenGame::stage_native_web_ui_event(0x12) stores the host
+        // handle -> window.rs::jamcard_host_arm (state 13, selector 0)
+        // -> ScreenGame::stage_jamcard_host -> paint_at ->
+        // paint_jamcard_check_surface. Evidence: `FUN_004f4bd0` VA
+        // `0x4f4bd0` / file `0xf4bd0`,
+        // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+        let mut game = ScreenGame::new();
+        let rest = paint_jamcard_band(&mut game);
+        assert!(
+            !game.stage_jamcard_host(WM_APP_UI_EVENT, JAMCARD_PAGE_SELECTOR, "12345"),
+            "no stored host handle means no page to navigate"
+        );
+        game.stage_native_web_ui_event(CASH_BILL_UI_EVENT, EXE_SCENE_ROOM)
+            .expect("0x12 stores a host handle");
+        assert!(
+            !game.stage_jamcard_host(WM_APP_UI_EVENT, COUPON_PAGE_SELECTOR, "12345"),
+            "the coupon selector must not open the Jamcard surface"
+        );
+        assert_eq!(game.jamcard_check(), None);
+        assert!(game.stage_jamcard_host(WM_APP_UI_EVENT, JAMCARD_PAGE_SELECTOR, "12345"));
+        let check = game
+            .jamcard_check()
+            .expect("the host arm stages the surface");
+        assert_eq!(
+            check.url(),
+            "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=12345",
+            "the native surface must carry the exe's page line"
+        );
+        let inked = paint_jamcard_band(&mut game);
+        assert_ne!(inked, rest, "the check surface must ink its own band");
+        assert_eq!(
+            game.take_start_payment(),
+            None,
+            "the Jamcard page open queues no 5015; only the coupon command sends it"
+        );
+    }
+
+    // Payment2 page dispatch: `FUN_004f4ac0` VA `0x4f4ac0` / file `0xf4ac0`,
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+    #[test]
+    fn payment2_jamcard_press_opens_the_native_surface_behind_its_control() {
+        // Live caller chain: main.rs::run_play -> ScreenGame::new ->
+        // stage_native_web_ui_event(0x12) -> ScreenGame::open_payment2_native_page
+        // -> window.rs::payment2_page_for_control (0x1e20200a) ->
+        // stage_jamcard_host. Evidence: `FUN_004f4ac0` VA `0x4f4ac0`,
+        // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+        let mut game = ScreenGame::new();
+        game.stage_native_web_ui_event(CASH_BILL_UI_EVENT, EXE_SCENE_ROOM)
+            .expect("0x12 stores a host handle");
+        assert_eq!(
+            game.open_payment2_native_page(
+                WM_APP_UI_EVENT,
+                super::super::sheet_controls::payment2::JAMCARD_CODE,
+                "77"
+            ),
+            Some(BillingWebPage::JamCard),
+            "control 0x1e20200a names the Jamcard page"
+        );
+        assert_eq!(
+            game.jamcard_check().map(JamcardCheck::url),
+            Some("http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=77")
+        );
+        assert_eq!(
+            game.open_payment2_native_page(
+                WM_APP_UI_EVENT,
+                super::super::sheet_controls::payment2::COUPON_CODE,
+                "77"
+            ),
+            Some(BillingWebPage::Coupon),
+            "control 0x1e20200b names the coupon page"
+        );
+        assert!(
+            game.open_payment2_native_page(WM_APP_UI_EVENT, 0x1e20_200c, "77")
+                .is_none(),
+            "an unlisted Payment2 code opens nothing"
+        );
+        assert_eq!(
+            game.take_start_payment(),
+            None,
+            "a page press queues no wire"
+        );
+    }
+
+    /// Pixels of the Jamcard check band, for the ink guards above.
+    fn paint_jamcard_band(game: &mut ScreenGame) -> Vec<u32> {
+        let rect = JAMCARD_CHECK_RECT;
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            0,
+        );
+        let (left, top) = (
+            usize::try_from(rect.x).unwrap_or(0),
+            usize::try_from(rect.y).unwrap_or(0),
+        );
+        let width = usize::try_from(rect.w).unwrap_or(0);
+        let height = usize::try_from(rect.h).unwrap_or(0);
+        buf.chunks(800)
+            .skip(top)
+            .take(height)
+            .flat_map(|row| row[left..left + width].iter().copied())
+            .collect()
     }
 
     #[test]

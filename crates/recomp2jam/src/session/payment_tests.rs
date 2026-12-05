@@ -1575,6 +1575,97 @@ fn tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open()
     );
 }
 
+// --- #1147: native Jamcard purchase/check surface ----------------------
+//
+// exe pin: `FUN_004f4bd0` (VA `0x4f4bd0`, file `0xf4bd0`) appends the
+// shared `USER_INDEX_ID` key and the account index to the
+// `client/jamcard.asp` literal (`VA 0x64b87c` / file `0x24b87c`), and
+// `FUN_004f4ac0` (VA `0x4f4ac0`) names that page for Payment2 control
+// `0x1e20200a`. No `ajax` literal and no `Crypt*` import exists in the
+// image, so the page-side purchase/check parameters stay OPEN.
+
+use o2jam_shell::screens::messenger::{jamcard_host_arm, JamcardHostArm, JAMCARD_PAGE_SELECTOR};
+
+/// Opcode list a scripted Jamcard gateway recorded while the arm ran.
+type JamcardWire = (Receiver<Vec<u16>>, thread::JoinHandle<()>);
+
+/// A gateway with no scripted answer: the Jamcard arm is wire-quiet,
+/// so the recording socket is the whole witness.
+fn jamcard_gateway() -> (u16, JamcardWire) {
+    let (wire_tx, wire_rx) = mpsc::channel();
+    let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream: TcpStream| {
+        stream
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .unwrap();
+        let mut sent = Vec::new();
+        while let Some(frame) = read_purchase_frame(&mut stream) {
+            sent.push(frame.id);
+        }
+        wire_tx.send(sent).unwrap();
+    });
+    (port, (wire_rx, server))
+}
+
+/// Drive one Jamcard page arm through the Payment2 control code on a
+/// real scripted-gateway session.
+fn jamcard_arm_through_session(
+    user_index: &str,
+) -> (
+    Option<o2jam_shell::screens::messenger::BillingWebPage>,
+    Option<String>,
+    Vec<u16>,
+) {
+    const APP_UI_EVENT: u32 = 0x232;
+    use o2jam_shell::screens::messenger::{CASH_BILL_UI_EVENT, EXE_SCENE_ROOM};
+    let (port, (wire, server)) = jamcard_gateway();
+    let mut game = ScreenGame::new();
+    game.stage_native_web_ui_event(CASH_BILL_UI_EVENT, EXE_SCENE_ROOM)
+        .expect("0x12 stores a web host handle");
+    let mut session = payment_session(game, port);
+    let page = session.game_mut().open_payment2_native_page(
+        APP_UI_EVENT,
+        o2jam_shell::screens::sheet_controls::payment2::JAMCARD_CODE,
+        user_index,
+    );
+    let url = session
+        .game_mut()
+        .jamcard_check()
+        .map(|check| check.url().to_owned());
+    paint_payment_frame(&mut session);
+    drop(session);
+    let sent = wire.recv_timeout(Duration::from_secs(5)).unwrap();
+    server.join().unwrap();
+    (page, url, sent)
+}
+
+#[test]
+fn tier_2_jamcard_page_arm_keeps_the_exe_parameter_shape_and_is_wire_quiet() {
+    // Live caller chain:
+    //   main.rs::run_play -> connect::connect_and_login_with_transport
+    //   -> ScreenGame::stage_native_web_ui_event(0x12) ->
+    //   window.rs::jamcard_host_arm (state 13, selector 0) ->
+    //   ScreenGame::stage_jamcard_host -> JamcardCheck::new ->
+    //   paint_jamcard_check_surface. One scripted gateway arm, no
+    //   scripted reply: the exe's Jamcard page open sends no opcode.
+    use o2jam_shell::screens::messenger::BillingWebPage;
+
+    let (page, url, sent) = jamcard_arm_through_session("1147");
+    assert_eq!(page, Some(BillingWebPage::JamCard));
+    assert_eq!(
+        jamcard_host_arm(0x232, 13, JAMCARD_PAGE_SELECTOR, true),
+        JamcardHostArm::OpenNativeCheck
+    );
+    assert_eq!(
+        url.as_deref(),
+        Some("http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=1147"),
+        "the navigation must be the page literal, the shared key and the index text"
+    );
+    assert!(
+        sent.is_empty(),
+        "the Jamcard page open sends no game wire; got {sent:?}"
+    );
+}
+
 // --- Purchased song completion (#520) ----------------------------------
 //
 // The exe send site for 5012 stays OPEN (`docs/music-availability.md` §5:

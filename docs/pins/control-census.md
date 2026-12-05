@@ -6,7 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=255 UNHANDLED=165 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=257 UNHANDLED=163 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -19,7 +19,6 @@ TOTALS: ids=619 mapped=420 HANDLED=255 UNHANDLED=165 UNKNOWN=199
 | room | 8 |
 | options | 6 |
 | myroom | 4 |
-| payment | 2 |
 
 BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 
@@ -593,8 +592,8 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x1E000000 | IDC_STATE_PAYMENT2 | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
 | 0x1E200004 | IDC_BUTTON_SPAYMENT2_EXIT | payment | `FUN_004f5150` (`0x0f5150`) | inline | HANDLED | arm read in exe |
 | 0x1E20000C | IDC_BUTTON_SPAYMENT2_CASHCHARGE | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
-| 0x1E20200A | IDC_BUTTON_SPAYMENT2_FREEPASS | payment | `FUN_004f4ac0` (`0x0f4ac0`) | inline | UNHANDLED | arm read in exe |
-| 0x1E20200B | IDC_BUTTON_SPAYMENT2_COUPON | payment | `FUN_004f5150` (`0x0f5150`) | `FUN_004f4ac0` (`0x004f4ac0`) | UNHANDLED | arm read in exe |
+| 0x1E20200A | IDC_BUTTON_SPAYMENT2_FREEPASS | payment | `FUN_004f4ac0` (`0x0f4ac0`) | inline | HANDLED | arm read in exe |
+| 0x1E20200B | IDC_BUTTON_SPAYMENT2_COUPON | payment | `FUN_004f5150` (`0x0f5150`) | `FUN_004f4ac0` (`0x004f4ac0`) | HANDLED | arm read in exe |
 | 0x83200003 | IDC_BUTTON_CHARGECASH_CLOSE | payment | none | inline | UNKNOWN | no arm; searched `FUN_004f5150` (file `0x0f5150`) |
 | 0x19000000 | IDC_STATE_PLANET | planet | none | inline | UNKNOWN | no arm; searched `FUN_0048e280` (file `0x08e280`) |
 | 0x1920000D | IDC_BUTTON_SPLANET_PROMOTION_LEFT | planet | `FUN_0048e000` (`0x08e000`) | `FUN_0048e4b0` (`0x0048e4b0`) | HANDLED | arm read in exe |

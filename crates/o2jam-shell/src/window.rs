@@ -132,6 +132,52 @@ pub const fn coupon_host_arm(
     }
 }
 
+/// Opener selector that names the Jamcard page.
+///
+/// `DAT_0076fc5c` is a zero-initialised `.data` word, so the Jamcard
+/// page is the arm the state-13 opener takes before any coupon press.
+/// Its only writer is the coupon command `0x1320000a` in
+/// `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`, write at VA
+/// `0x490314`), which stores `1` and never restores zero; no other
+/// write exists in the image. Evidence:
+/// `ev_79e0db5afb3c5787522e3317d8fb9dbe9f124bc1ae5156717b875eeefa382335`,
+/// `ev_45869e0c5e6601ec5f1ff0f52264894f6cad8283850998b8c46c52aeaf91449b`.
+pub const JAMCARD_PAGE_SELECTOR: u32 = 0;
+
+/// Native replacement for the dead Jamcard page branch. The gate is
+/// the state-13 hub arm reading selector zero; the surface itself is
+/// ours by design, and the page body stays OPEN.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JamcardHostArm {
+    /// No Jamcard page branch was selected.
+    None,
+    /// Open the native Jamcard check surface.
+    OpenNativeCheck,
+}
+
+/// Decode the state-13 hub arm for the Jamcard page.
+///
+/// Same hub gate as [`coupon_host_arm`], read with
+/// [`JAMCARD_PAGE_SELECTOR`]: the two arms are exclusive by selector
+/// value, never by message or state word.
+#[must_use]
+pub const fn jamcard_host_arm(
+    message: u32,
+    state_word: u32,
+    page_selector_word: u32,
+    web_handle_set: bool,
+) -> JamcardHostArm {
+    if message == WM_APP_UI_EVENT
+        && state_word == COUPON_HOST_STATE_WORD
+        && page_selector_word == JAMCARD_PAGE_SELECTOR
+        && web_handle_set
+    {
+        JamcardHostArm::OpenNativeCheck
+    } else {
+        JamcardHostArm::None
+    }
+}
+
 /// What the exe's `WM_APP+0x31` window arm does to the web sheets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WebSheetVisibilityArm {
@@ -1635,6 +1681,49 @@ mod tests {
         assert_eq!(
             coupon_host_arm(WM_APP_UI_EVENT, COUPON_HOST_STATE_WORD, 0, true),
             CouponHostArm::None
+        );
+    }
+
+    // Evidence: `FUN_004f4bd0` VA `0x4f4bd0` reads `DAT_0076fc5c` and
+    // compares it against zero (jamcard) then one (coupon); the only
+    // writer stores one. `ev_79e0db5afb3c5787522e3317d8fb9dbe9f124bc1ae5156717b875eeefa382335`.
+    #[test]
+    fn jamcard_host_arm_opens_only_on_the_zero_selector_tier0() {
+        // seam: this Win32 hub arm has no message pump in this client;
+        // the pinned gate is the whole behavior a headless leg drives.
+        assert_eq!(
+            jamcard_host_arm(
+                WM_APP_UI_EVENT,
+                COUPON_HOST_STATE_WORD,
+                JAMCARD_PAGE_SELECTOR,
+                true
+            ),
+            JamcardHostArm::OpenNativeCheck
+        );
+        assert_eq!(
+            jamcard_host_arm(
+                WM_APP_UI_EVENT,
+                COUPON_HOST_STATE_WORD,
+                COUPON_PAGE_SELECTOR,
+                true
+            ),
+            JamcardHostArm::None,
+            "the coupon selector must not open the Jamcard surface"
+        );
+        assert_eq!(
+            jamcard_host_arm(WM_APP_UI_EVENT, COUPON_HOST_STATE_WORD, 2, true),
+            JamcardHostArm::None,
+            "a selector the exe never writes opens no page at all"
+        );
+        assert_eq!(
+            jamcard_host_arm(WM_APP_HIDE_WEB_SHEETS, COUPON_HOST_STATE_WORD, 0, true),
+            JamcardHostArm::None,
+            "another hub message never opens the page"
+        );
+        assert_eq!(
+            jamcard_host_arm(WM_APP_UI_EVENT, COUPON_HOST_STATE_WORD, 0, false),
+            JamcardHostArm::None,
+            "no stored host handle means no page to navigate"
         );
     }
 

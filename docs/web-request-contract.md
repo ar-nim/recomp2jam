@@ -13,7 +13,7 @@ Oracle: OTwo.exe 7.55, 5,029,888 B, SHA-256
 The earlier music-shop read is `docs/web-request-shape.md`; it keeps the
 per-function walkthrough, this file keeps the contract table.
 
-## The three lines, at a glance
+## The lines, at a glance
 
 ```text
 POST http://game1.o2jam.com/gamemusic/gamemusic.asp
@@ -22,6 +22,9 @@ POST http://game1.o2jam.com/gamemusic/gamemusic.asp
 
 GET  http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID=<index>&GiftOn=<T|F>
   (no form body, so no content type)
+
+page http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=<index>
+  (one query parameter; the exe passes no page parameter of its own, §4)
 
 recognised, never requested: <any address containing "gameUser_list.asp">
 ```
@@ -196,6 +199,70 @@ Evidence: `ev_1b69611d322857013d298016dbff8a96efcb0664a088bdaa771e00cb9521a61c`,
 `ev_2890aeeaad8ff7c47d09e57ba1ca278266e3325ca309e88499ebdf0c904bde9b`,
 `ev_3503331f01ce508a9aec963f8bdf3a3f51e9d7a4016829198707a2ea50ba0da6`.
 
+## 4. Jamcard page: `client/jamcard.asp`, one parameter
+
+`FUN_004f4bd0` (VA `0x4f4bd0`, file `0xf4bd0`) is the state-13 opener. It
+builds one navigation string and creates the web host with it. Evidence:
+`ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`,
+`ev_1b9a175d82209b03aa973faa6b60d5026531df8d0267d55fa151a4358f4d288a`.
+
+| part | exe source | value |
+|---|---|---|
+| prefix | literal VA `0x64b87c` (file `0x24b87c`) | `http://game1.o2jam.com/client/jamcard.asp?` |
+| index key | literal VA `0x6466c0` (file `0x2466c0`) | `USER_INDEX_ID=` |
+| account index | global buffer VA `0x7689c3` | the account index text, copied byte for byte |
+| page selector | `.data` word `DAT_0076fc5c` | `0` = Jamcard, `1` = coupon; any other value opens no page |
+
+Value-source detail:
+
+- The literal ends in `?`, so the query is opened by the key, never by the
+  literal. The exe appends the two parts with no separator and no
+  percent-escaping, exactly as the Room roster arm does (§1).
+- The selector is a one-way latch. Only the coupon command `0x1320000a` in
+  `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`, store at VA `0x490314`)
+  writes it, always `1`; the word is zero-initialised `.data`, so Jamcard is
+  the state-13 arm until a coupon press latches the other page. The same
+  command first sends `StartPayment` 5015 through the querying arm
+  `FUN_00491190` (VA `0x491190`, case at VA `0x491436`), so the coupon press
+  is the only one of the two that has a game wire. Evidence:
+  `ev_79e0db5afb3c5787522e3317d8fb9dbe9f124bc1ae5156717b875eeefa382335`,
+  `ev_45869e0c5e6601ec5f1ff0f52264894f6cad8283850998b8c46c52aeaf91449b`,
+  `ev_78545610d8b7b897e754dfd11cc69b37c1692c1d44957967e61d1758fa5ff8ee`.
+- The two Payment2 control codes that name the pages are `0x1e20200a` and
+  `0x1e20200b` in `FUN_004f4ac0` (VA `0x4f4ac0`, file `0xf4ac0`), which
+  re-navigates the stored host. The authored names disagree with the arms:
+  the census names `0x1e20200a` `IDC_BUTTON_SPAYMENT2_FREEPASS` and its arm
+  opens `client/jamcard.asp`, while `0x1e20200b` is
+  `IDC_BUTTON_SPAYMENT2_COUPON` and opens the coupon page. The port follows
+  the arm. An unlisted code sends no message. Evidence:
+  `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+- The host creator `FUN_0057dac0` (VA `0x57dac0`, file `0x17dac0`) makes a
+  `WebCtrl32` window from the control rectangle, this URL and a second
+  string that is the calling object's own member at `+0x68`. `FUN_0057de00`
+  (VA `0x57de00`, file `0x17de00`) turns a non-empty second string into a
+  POST with `Content-Type: application/x-www-form-urlencoded`. No writer of
+  that member is pinned, so this client builds the URL arm only: the
+  request method and any body stay OPEN.
+
+### Purchase/check stay page-side
+
+The exe builds no Jamcard purchase or card-check request. A whole-image
+string sweep finds no `ajax` literal, and the import table names no
+`Crypt*` function (DDRAW, DINPUT, DSOUND, IMM32, WS2_32, WININET, SHLWAPI,
+SHELL32, GDI32, ADVAPI32, USER32, WINMM, iphlpapi, VERSION, ole32, OLEAUT32,
+KERNEL32), so the `AES2DecryptString` parameter the archived siblings expect
+cannot come from any reply field either. Evidence for the negative: the
+`ajax` sweep `ev_2d109047831d6fea20d5b126b57c84dffcdd1f09f11cdfbfb611dc9f99cdfd74`.
+
+Therefore the native surface carries the pinned page line and labels the
+purchase/check contract OPEN. Its own inputs are ours by design (#750: the
+dialog is ours, the wires are the specification).
+
+Contradiction note, recorded not resolved: the archived siblings live under
+`popup/Layer_Jamcard/` on `o2jam.nopp.co.kr`, while the page literal names
+`game1.o2jam.com`. The sibling adjacency is cross-host, so it is weak
+evidence that `jamcard.asp` itself calls those two endpoints.
+
 ## Port and guards
 
 `crates/o2jam-net/src/web_pages.rs`:
@@ -207,12 +274,23 @@ Evidence: `ev_1b69611d322857013d298016dbff8a96efcb0664a088bdaa771e00cb9521a61c`,
 | `RoomRosterView`, `RoomRosterWebRequest` | the assembled line, one arm per gift state, no body |
 | `GAME_USER_LIST_PAGE_SUFFIX`, `is_game_user_list_page` | §3 case-sensitive page identity |
 | `USER_LIST_REFRESH_SCRIPT` | the script name the completion arm calls (`file 0x24df5c`), carried into the shell's `RoomFriendConstruction` |
+| `JAMCARD_PAGE_URL_PREFIX`, `USER_INDEX_ID_KEY` | §4 literals and their order |
+| `JamcardPageView`, `JamcardPageOpen` | the Jamcard page line, one arm, no body |
+| `JamcardCheck`, `JAMCARD_CHECK_RECT` | the shell surface: caption, page line, OPEN note |
+| `jamcard_host_arm`, `JAMCARD_PAGE_SELECTOR`, `Payment2Action::OpenPage` | §4 selector decode and the two control codes |
 
 Guards (Tier 0, `scripts/t.sh web_pages::tests::<name>`):
 
 - `room_roster_request_names_the_exe_page_and_account_index_tier0`
 - `room_roster_gift_arm_follows_the_exe_record_count_tier0`
 - `game_user_list_page_identity_is_a_case_sensitive_substring_test_tier0`
+- `jamcard_page_open_appends_the_shared_index_key_verbatim_tier0`
+- `jamcard_host_arm_opens_only_on_the_zero_selector_tier0` (`window::tests`)
+- `payment2_page_codes_name_the_jamcard_and_coupon_pages` (`sheet_controls`)
+- `jamcard_check_carries_the_exe_page_line_and_no_verdict` (`messenger::tests`)
+- `jamcard_host_arm_stages_the_exe_page_line_and_queues_no_wire` (`game_tests`)
+- Tier 2: `tier_2_jamcard_page_arm_keeps_the_exe_parameter_shape_and_is_wire_quiet`
+- Tier 3: `tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet`
 
 Seam reason: the exe's web host is dead, so nothing in this client mounts
 the page; the pinned builder math is the whole behavior, as for the
@@ -220,6 +298,19 @@ music-shop request in `docs/web-request-shape.md`.
 
 Mutation proofs (`scripts/mutate.sh`, tree restored, each exited `101` on an
 assertion failure, no `error[`):
+
+- `--from 'pub const USER_INDEX_ID_KEY: &str = "USER_INDEX_ID=";' --to
+  '"user_index_id="'` → `left: "...jamcard.asp?user_index_id=12345"`,
+  `right: "...?USER_INDEX_ID=12345"`, message `the page literal, the shared
+  key and the index text must join in that order`.
+- `--from 'pub const JAMCARD_PAGE_SELECTOR: u32 = 0;' --to '= 1;'` → the
+  coupon selector opened the Jamcard surface, message `the coupon selector
+  must not open the Jamcard surface`.
+- `--from 'self.jamcard_check = Some(JamcardCheck::new(user_index));' --to
+  'self.jamcard_check = None;'` → `left: None`, `right:
+  Some("http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=1147")`,
+  message `the surface must carry the exe's page literal and its one
+  parameter`.
 
 - `--from '"&GiftOn=F"' --to '"&GiftOn=f"'` → `left: "...USER_INDEX_ID=12345&GiftOn=f"`,
   `right: "...&GiftOn=F"`, message `the navigation must be the pinned prefix,
@@ -244,6 +335,9 @@ assertion failure, no `error[`):
 | producer of the gift container at `DAT_0076fc8c` | not read | follow the gift-list reply handler |
 | writer of control flag `+0x101c` | not read; only its two clearers are pinned | vtable-slot read plus the hosts-redirect capture |
 | exact HTTP request line (protocol version, extra headers) | the browser wrote it, not the exe | a capture; the exe pins method, target, body and one header only |
+| Jamcard purchase/check request shape (`ajax_id_check.php`, `ajax_buy.php`) | the exe builds neither endpoint; no `ajax` literal, no `Crypt*` import | a hosts-redirect capture of the embedded navigation, or a surviving page script with the parameter names |
+| Jamcard navigation method and body | the second argument is the calling object's `+0x68` member and no writer is pinned | vtable/ctor read of that class, then one qualified capture |
+| who latches `DAT_0076fc5c` back to zero | no writer found; the coupon command writes `1` only | a capture across a coupon press and a later Jamcard press |
 
 A note on the row's brief: `docs/web-pages.md` does not exist in this repo.
 The page inventory is `docs/web-url-archive-audit.md` (16 URL templates on
