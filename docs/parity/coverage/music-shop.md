@@ -14,6 +14,9 @@ Method: `docs/parity-method.md`.
 | preview plate `0x1A200003` clears its plate, the six rank frames and the row mark, then refills five rows | `FUN_004c7f70` case `VA 0x4c8092..0x4c8173` (file `0xc8092..0xc8173`) | control lookup `FUN_0048bcf0`, `FUN_0042f560(0/1)`, `FUN_004d3cc0`, `FUN_004d4b10` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `docs/parity/musicshop-live-input-statics.md` |
 | first cart row `0x1A01B060` resolves a row, passes two scalar fields to the bag writer, then refreshes the cart without a wire frame | `FUN_004c7f70` case `VA 0x4c8663` (file `0xc8663`) | `FUN_0048bcf0`, row words `+0x68`/`+0x64`, `FUN_00529c50`, `FUN_00529c70`, `FUN_0053b9b0`, `FUN_004cf960` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_bb2d1598f84fcc2ef32679f1b1ef5ec14b422466680aca56b9b7604b5ab88f53` |
 | `0x1A20000E` DOWN_START gates on busy flag `+0x448` and the transfer getter, clears two progress plates and starts the worker; `0x1A20000F` DOWN_CANCEL posts type 2 with one CP949 confirm literal only while a transfer stands | `FUN_004c7f70` cases `VA 0x4c8178..0x4c8240` / `0x4c8240..0x4c8271` (file `0xc8178..0xc8271`) | `FUN_004f7a10` word `+0x58`, queue vector `+0x64/+0x68/+0x6c`, `FUN_004cef60`, `FUN_004f9410`, literal `VA 0x64a710` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_355e0e330d36b12b28e79b6a74fa4d65747d29fbc8607c97abf0bf8c2ad9a7e7` |
+| cart pager `0x1A20005E`/`0x1A20005F`: LEFT wraps the page word `+0x4ec` modulo the count at `+0x4f0` when the face flag `+0x4e8` is set; RIGHT first checks the bag count and clamps at the last page; both refresh five cart rows | `FUN_004c7f70` cases `VA 0x4ca29d..0x4ca2fc` / `0x4ca301..0x4ca375` (file `0xc829d..0xc82fc` / `0xc8301..0xc8375`) | `FUN_0053bbb0` stride `0x118`, `FUN_004cf960` five-row loop, no wire | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_f9edc3afe35a61ba3fbd59ba7ada8d7721dc515a6b01ee8bbc6749be1f784011` |
+| gift button `0x1A200073` runs the BUYITEM bag comparisons, writes mode `2` at `+0x534` and sends empty `0x1397`; the three cash/gem globals behind those comparisons stay OPEN | `FUN_004c7f70` case `VA 0x4c850f..0x4c865e` (file `0xc850f..0xc865e`) | `FUN_00556680`, `FUN_0053bbb0`, `FUN_0053c010` `+0x14`, `FUN_0053c030` `+0x18`, `DAT_00768b4c/50/54/44`, vtable slot `+0x5c` | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56` |
+| select-all `0x1A200084` flips state byte `+0x450`, calls `FUN_004cd310(1/0)` on both owned boards, and turns off six row frames; a five-row cap is read on the marked path | `FUN_004c7f70` case `VA 0x4ca37a..0x4ca52b` (file `0xc837a..0xc852b`), `FUN_004cd310` `VA 0x4cd310` (file `0xcd310`) | `DAT_0077a868 + 0x94`, mark words `+0x450/+0x454`, `FUN_004f87f0`/`FUN_004f8860`/`FUN_004fb9d0`/`FUN_004fb960`, row codes `0x1a019047..0x52` | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56` |
 
 ### Live-input legs (#916)
 
@@ -45,6 +48,37 @@ with an assertion failure rather than `error[`):
 
 The four `DEAD` inventory rows (`0x1A000000`, `0x1A201010`,
 `0x1A502074`, `0x1A502075`) still have no exe handler and stay `NONE`.
+
+### Second wave (#916)
+
+Four more non-DEAD ids are now `LIVE`: cart left/right (`0x1A20005E`,
+`0x1A20005F`), GIFTITEM (`0x1A200073`) and SELECTALL (`0x1A200084`).
+Their tier-3 legs are in the same module:
+
+- `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` —
+  a ten-song staged cart proves RIGHT reaches page 2 and clamps, LEFT steps
+  back and wraps, and the staged page digit and cart row re-ink wire-quiet.
+- `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` —
+  the live GIFTITEM rect writes mode 2 and sends one empty 5015, never 5010.
+- `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` —
+  the staged SELECTALL rect marks then clears the owned rows on two presses
+  and re-inks the staged row cells without a wire frame.
+
+The exe's three checkout comparison globals and the meaning of its raw
+`+0x450` value stay OPEN; the guards stage ours and claim only the observed
+toggle. Full reads are in `docs/parity/musicshop-live-input-statics.md`.
+
+Second-wave red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`,
+exit 101, with an assertion failure rather than `error[`):
+
+- `musicshop.rs`: LEFT page assignment replaced with a no-op →
+  `assertion left == right failed: LEFT must step back from the second cart page`.
+- `musicshop.rs`: RIGHT page assignment replaced with a no-op →
+  `assertion left == right failed: RIGHT must reach the second cart page`.
+- `game/mod.rs`: `CartGift` mode changed to `None` →
+  `assertion left == right failed: the staged GIFTITEM rect must write exe mode 2`.
+- `musicshop.rs`: select-all mark writer changed to always false →
+  `no staged owned row survives unmarked`.
 
 ### Tier selector (#1210)
 

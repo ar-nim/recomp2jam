@@ -18,10 +18,12 @@ mod live_musicshop_input_tests {
     use o2jam_net::{EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        music_shop_action_at, MusicShopAction, MusicShopFace, MusicShopNotice, SideScreen,
+        music_shop_action_at, CheckoutMode, MusicShopAction, MusicShopFace, MusicShopNotice,
+        SideScreen, MSHOP_CART_LEFT_CODE, MSHOP_CART_PAGE_CUR_TENS_CODE, MSHOP_CART_RIGHT_CODE,
         MSHOP_CART_TOGGLE_FIRST_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DOWN_CANCEL_CODE,
-        MSHOP_DOWN_START_CODE, MSHOP_EX_FIRST_CODE, MSHOP_OWNED_FIRST_CODE,
-        MSHOP_PREVIEW_PLATE_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
+        MSHOP_DOWN_START_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_OWNED_FIRST_CODE,
+        MSHOP_PREVIEW_PLATE_CODE, MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE,
+        MSHOP_TAB_DOWN_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -38,7 +40,26 @@ mod live_musicshop_input_tests {
     /// make the first row's repaint unambiguous; no chart bytes enter
     /// the board. Installed archives still supply every clicked rect.
     fn stage_catalog(session: &mut OnlineSession) {
-        let names = ["Zulu", "Alpha", "Mike", "Delta", "Echo", "Foxtrot", "Golf"];
+        stage_catalog_names(
+            session,
+            &["Zulu", "Alpha", "Mike", "Delta", "Echo", "Foxtrot", "Golf"],
+        );
+    }
+
+    /// Two cart pages of synthetic songs, so a pager press has a real
+    /// second page to reach. Row picks from this catalog remain the
+    /// producer staged by the first-wave cart guard.
+    fn stage_two_page_catalog(session: &mut OnlineSession) {
+        stage_catalog_names(
+            session,
+            &[
+                "Zulu", "Alpha", "Mike", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India",
+                "Juliet", "Kilo", "Lima",
+            ],
+        );
+    }
+
+    fn stage_catalog_names(session: &mut OnlineSession, names: &[&str]) {
         let mut blob = Vec::new();
         for (index, name) in names.iter().enumerate() {
             let song_id = FIRST_SONG_ID + u32::try_from(index).expect("catalog index fits a code");
@@ -426,6 +447,281 @@ mod live_musicshop_input_tests {
             "no transfer request survives the confirm"
         );
         assert_no_new_frames(&gateway.reports, "download confirm/cancel");
+        finish(session, gateway.server);
+    }
+
+    /// #916 cart pager: `FUN_004c7f70` cases `0x1a20005e` at
+    /// `VA 0x4ca29d..0x4ca2fc` and `0x1a20005f` at
+    /// `VA 0x4ca301..0x4ca375` (files `0xc829d..0xc82fc` and
+    /// `0xc8301..0xc8375`). LEFT wraps the page word `+0x4ec` modulo
+    /// the count at `+0x4f0`; RIGHT clamps at the count and checks the
+    /// bag count through `FUN_0053bbb0`. Both refresh the five rows via
+    /// `FUN_004cf960`. Evidence
+    /// `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`,
+    /// `ev_f9edc3afe35a61ba3fbd59ba7ada8d7721dc515a6b01ee8bbc6749be1f784011`.
+    ///
+    /// Live caller chain: `main.rs::run_play` -> staged Room tab ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_music_shop`
+    /// -> `music_shop_action_at` -> `MusicShopState::apply_action(CartNext
+    /// / CartPrev)` -> `paint_music_shop_cart`. Archives absent -> skip
+    /// cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_two_page_catalog(&mut session);
+        // Row picks are the first wave's producer. Here they are staged
+        // at the seam so this guard isolates the pager arms.
+        for song_id in FIRST_SONG_ID..FIRST_SONG_ID + 10 {
+            session.game_mut().music_shop_cart_push(song_id);
+        }
+        click_staged_action(&mut session, MSHOP_TAB_DELETE_CODE, |action| {
+            action == MusicShopAction::Face(MusicShopFace::Cart)
+        });
+        assert_eq!(
+            session.game_mut().music_shop_cart_pages(),
+            2,
+            "ten staged songs make two cart pages"
+        );
+        assert_eq!(session.game_mut().music_shop_cart_page(), 0);
+
+        let digit_rect = staged_rect(&mut session, MSHOP_CART_PAGE_CUR_TENS_CODE);
+        let row_rect = staged_rect(&mut session, MSHOP_CART_TOGGLE_FIRST_CODE);
+        let before: Vec<Vec<u32>> = PAINT_TIMES_MS
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+        click_staged_action(&mut session, MSHOP_CART_RIGHT_CODE, |action| {
+            action == MusicShopAction::CartNext
+        });
+        assert_eq!(
+            session.game_mut().music_shop_cart_page(),
+            1,
+            "RIGHT must reach the second cart page"
+        );
+        assert_eq!(
+            session.game_mut().music_shop_visible_cart()[0].title,
+            "Foxtrot",
+            "the second page must show the sixth staged cart song"
+        );
+        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
+            let after = paint_at_frame(&mut session, *now_ms);
+            assert!(
+                changed_pixels(&before[index], &after, digit_rect) > 0,
+                "the stepped cart digit must re-ink at {now_ms} ms"
+            );
+            assert!(
+                changed_pixels(&before[index], &after, row_rect) > 0,
+                "the second page's cart row must re-ink at {now_ms} ms"
+            );
+        }
+
+        click_staged_action(&mut session, MSHOP_CART_RIGHT_CODE, |action| {
+            action == MusicShopAction::CartNext
+        });
+        assert_eq!(
+            session.game_mut().music_shop_cart_page(),
+            1,
+            "RIGHT must clamp at the last cart page"
+        );
+        click_staged_action(&mut session, MSHOP_CART_LEFT_CODE, |action| {
+            action == MusicShopAction::CartPrev
+        });
+        assert_eq!(
+            session.game_mut().music_shop_cart_page(),
+            0,
+            "LEFT must step back from the second cart page"
+        );
+        click_staged_action(&mut session, MSHOP_CART_LEFT_CODE, |action| {
+            action == MusicShopAction::CartPrev
+        });
+        assert_eq!(
+            session.game_mut().music_shop_cart_page(),
+            1,
+            "LEFT from the first cart page must wrap"
+        );
+        assert_no_new_frames(&gateway.reports, "cart pager presses");
+        finish(session, gateway.server);
+    }
+
+    /// #916 gift checkout: `FUN_004c7f70` case `0x1a200073` at
+    /// `VA 0x4c850f..0x4c865e` (file `0xc850f..0xc865e`) gates on
+    /// `FUN_00556680(0)`, runs the BUYITEM bag comparisons, writes `2`
+    /// to state byte `+0x534`, and sends empty opcode `0x1397` via the
+    /// state vtable slot `+0x5c`. Evidence
+    /// `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`,
+    /// `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56`.
+    ///
+    /// Live caller chain: `main.rs::run_play` -> staged Room tab ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_music_shop`
+    /// -> `MusicShopAction::CartGift` -> `ScreenGame::run_music_shop_checkout`
+    /// -> `MusicShopState::approve_checkout` -> `PendingOutbox` ->
+    /// `OnlineSession::poll_wire` -> empty C2S 5015. Archives absent ->
+    /// skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_catalog(&mut session);
+        click_staged_action(&mut session, MSHOP_EX_FIRST_CODE, |action| {
+            action == MusicShopAction::SelectRow(0)
+        });
+        let picked_song = session.game_mut().music_shop_cart()[0];
+        // The installed .bnd stages row-buy rects absolute; the live
+        // hit-test needs row-local templates. The bag producer is
+        // staged at the seam, as in the first-wave BUYITEM leg.
+        session.game_mut().music_shop_bag_push(picked_song, true);
+        let prices: Vec<o2jam_file::OjnMidParamEntry> = (FIRST_SONG_ID..FIRST_SONG_ID + 7)
+            .map(|song_id| o2jam_file::OjnMidParamEntry {
+                song_id,
+                param_a: 0,
+                param_b: 40,
+                anchor: o2jam_file::OJN_MID_TABLE3_ANCHOR,
+            })
+            .collect();
+        session.game_mut().stage_music_shop_prices(&prices);
+        session
+            .game_mut()
+            .set_myroom_character(o2jam_net::CharacterInfo {
+                gem: 500,
+                o2_cash: 500,
+                music_cash: 500,
+                item_cash: 500,
+                ..o2jam_net::CharacterInfo::default()
+            });
+        paint(&mut session);
+        assert_no_new_frames(&gateway.reports, "gift staging");
+
+        let gift_point = staged_action_point(&mut session, MSHOP_GIFT_CODE, |action| {
+            action == MusicShopAction::CartGift
+        });
+        session.ingest_snapshot(&InputSnapshot::click_at(gift_point.0, gift_point.1));
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_payment_mode(),
+            Some(CheckoutMode::Gift),
+            "the staged GIFTITEM rect must write exe mode 2"
+        );
+        let body = wait_for_opcode(&gateway.reports, 5015);
+        assert!(body.is_empty(), "GIFTITEM sends one empty 5015");
+        assert_no_new_frames(&gateway.reports, "the frame after GIFTITEM");
+        assert_eq!(
+            session.game_mut().take_music_buy(),
+            None,
+            "GIFTITEM must not queue the 5010 reply opcode"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 select-all: `FUN_004c7f70` case `0x1a200084` at
+    /// `VA 0x4ca37a..0x4ca52b` (file `0xc837a..0xc852b`) flips the
+    /// state byte `+0x450`, calls `FUN_004cd310(1/0)` for mark/clear,
+    /// and turns off the six owned-row frames. `FUN_004cd310`
+    /// (`VA 0x4cd310`, file `0xcd310`) walks both owned boards, with a
+    /// five-row cap on the marked path. Evidence
+    /// `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`,
+    /// `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56`.
+    ///
+    /// Live caller chain: `main.rs::run_play` -> staged Room tab ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_music_shop`
+    /// -> `music_shop_action_at` -> `MusicShopState::apply_action(SelectAll)`
+    /// -> `paint_music_shop_owned_rows`. Archives absent -> skip cleanly
+    /// (CI has no game data).
+    #[test]
+    fn tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_catalog(&mut session);
+        stage_owned_board(&mut session);
+        click_staged_action(&mut session, MSHOP_TAB_DOWN_CODE, |action| {
+            action == MusicShopAction::Face(MusicShopFace::Download)
+        });
+        click_staged_action(&mut session, MSHOP_OWNED_FIRST_CODE, |action| {
+            action == MusicShopAction::OwnedRow(0)
+        });
+        assert!(
+            session.game_mut().music_shop_owned_rows()[0].marked,
+            "a real row press marks one owned row first"
+        );
+
+        // The Download face paints the transfer panel, not owned
+        // rows. Turn to the cart face, where the marked owned rows
+        // are inked, before reading pixels.
+        click_staged_action(&mut session, MSHOP_TAB_DELETE_CODE, |action| {
+            action == MusicShopAction::Face(MusicShopFace::Cart)
+        });
+        // Row 0 is already marked, so the all-on change is read on
+        // row 1; row 0 is the right cell for the later clear.
+        let mark_rect = staged_rect(&mut session, MSHOP_OWNED_FIRST_CODE + 1);
+        let clear_rect = staged_rect(&mut session, MSHOP_OWNED_FIRST_CODE);
+        let before: Vec<Vec<u32>> = PAINT_TIMES_MS
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+        click_staged_action(&mut session, MSHOP_SELECT_ALL_CODE, |action| {
+            action == MusicShopAction::SelectAll
+        });
+        assert_eq!(
+            session.game_mut().music_shop_select_all(),
+            Some(true),
+            "the first SELECTALL press must mark every owned row"
+        );
+        assert!(
+            session
+                .game_mut()
+                .music_shop_owned_rows()
+                .iter()
+                .all(|row| row.marked),
+            "no staged owned row survives unmarked"
+        );
+        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
+            let after = paint_at_frame(&mut session, *now_ms);
+            assert!(
+                changed_pixels(&before[index], &after, mark_rect) > 0,
+                "the marked rows must re-ink at {now_ms} ms"
+            );
+        }
+
+        let before_clear: Vec<Vec<u32>> = PAINT_TIMES_MS
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+        click_staged_action(&mut session, MSHOP_SELECT_ALL_CODE, |action| {
+            action == MusicShopAction::SelectAll
+        });
+        assert_eq!(
+            session.game_mut().music_shop_select_all(),
+            Some(false),
+            "the second SELECTALL press must clear the marks"
+        );
+        assert!(
+            session
+                .game_mut()
+                .music_shop_owned_rows()
+                .iter()
+                .all(|row| !row.marked),
+            "no staged owned row stays marked"
+        );
+        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
+            let after = paint_at_frame(&mut session, *now_ms);
+            assert!(
+                changed_pixels(&before_clear[index], &after, clear_rect) > 0,
+                "the cleared rows must re-ink at {now_ms} ms"
+            );
+        }
+        assert_no_new_frames(&gateway.reports, "select-all presses");
         finish(session, gateway.server);
     }
 }

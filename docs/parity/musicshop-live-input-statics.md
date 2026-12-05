@@ -156,3 +156,119 @@ The `--from` text occurred exactly once in the named file, and every
 | `musicshop.rs`: `retain(|id| *id != song_id)` → `retain(|_| true)` | `the staged cart row must drop the picked song` |
 | `game/mod.rs`: `for song_id in song_ids { self.begin_music_download(song_id); }` → `let _ = song_ids;` | `DOWN_START must arm the staged transfer` |
 | `game/mod.rs`: `CancelDownloads => self.music_download.clear()` → `{}` | `the confirmed DOWN_CANCEL drops the staged queue` |
+
+## Second wave: cart paging, gift checkout and mark-all (#916)
+
+This wave reads four more non-DEAD rows from the Music Shop section of
+`docs/parity/interaction-gap-inventory.md`: `0x1A20005E` (MYCART_LEFT),
+`0x1A20005F` (MYCART_RIGHT), `0x1A200073` (GIFTITEM) and `0x1A200084`
+(SELECTALL). Same version pin as above. All four are switch cases inside
+`FUN_004c7f70` (`VA 0x4c7f70`, file `0xc7f70`). The complete dispatch read is
+`ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`; its
+instruction read, used for the case-body ranges below, is
+`ev_4d7ba6253a486178acf86fcc337897ebcecafbd2407ac175d8abea09e89afa1f`. Four
+case bodies are disjoint: `VA 0x4ca29d..0x4ca2fc`, `0x4ca301..0x4ca375`,
+`0x4c850f..0x4c865e` and `0x4ca37a..0x4ca52b`; their file offsets are those
+addresses minus `0x400000` (`0xc829d..0xc82fc`, `0xc8301..0xc8375`,
+`0xc850f..0xc865e`, `0xc837a..0xc852b`).
+
+Helper reads for this wave: cart refresh/count
+`ev_f9edc3afe35a61ba3fbd59ba7ada8d7721dc515a6b01ee8bbc6749be1f784011`,
+mark-all/cash globals/bag totals
+`ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56`. The
+folded batch of the same four helper selectors is
+`ev_3f61b47fb559fe5624009489c17ffa019f6870a37ad7c32f9084d239e6900e00`.
+
+### `0x1A20005E` and `0x1A20005F` — the cart pager walks five-song pages
+
+The LEFT arm (`VA 0x4ca29d..0x4ca2fc`, file `0xc829d..0xc82fc`) first reads
+the current page word at state `+0x4ec` and the cart-face flag at `+0x4e8`.
+Only a nonzero page with a nonzero face flag is stepped: the next index is
+the current page plus the page count at `+0x4f0`, minus one, reduced modulo
+that count. It always ends in `FUN_004cf960`, even when the gate refuses, so
+the cart art is rebuilt on every press. RIGHT (`VA 0x4ca301..0x4ca375`,
+file `0xc8301..0xc8375`) instead asks the bag helper `FUN_0053bbb0` for a
+nonempty cart first. Its step is the current page plus one, but it happens
+only while that sum is below the page count and the face flag is nonzero;
+there is no wrap forward. Both use the same final refresh. No wire frame
+rides either arm.
+
+`FUN_004cf960` (`VA 0x4cf960`, file `0xcf960`) computes the page count by
+integer division of the bag count by five, rounds up with one extra page when
+a remainder exists, and pulls a nonzero page back by one when it equals the
+count. It then walks the five cart codes `0x1a01b060..0x1a01b064`, fills each
+existing slot with its one-based label through `FUN_0053bb50`/`FUN_005299b0`,
+and blanks absent slots through `FUN_005298e0`. The count helper
+`FUN_0053bbb0` (`VA 0x53bbb0`, file `0x13bbb0`) divides the vector gap at
+`+0xc - +0x8` by the record stride `0x118`; an empty vector returns zero.
+Our shell keeps the cart page in `music_shop_cart_page`, derives the count
+from the cart length in five-song pages, wraps LEFT and clamps RIGHT, then
+paints the staged cart rows and page digit. The guard uses a ten-song
+synthetic cart so both directions have a real page to reach.
+
+### `0x1A200073` — GIFTITEM is the same checkout ladder as BUYITEM, with mode 2
+
+The arm (`VA 0x4c850f..0x4c865e`, file `0xc850f..0xc865e`) first asks
+`FUN_00556680(0)` whether a sheet already owns the screen; a nonzero answer
+ends the press. It then asks `FUN_0053bbb0` twice for a nonempty bag before
+and after a cart refresh through `FUN_004cf960`. The comparison ladder reads
+the same three globals as BUYITEM: the word at `+0x14` twice against
+`DAT_00768b4c`/`DAT_00768b50` and then `DAT_00768b4c`/`DAT_00768b54`
+(`FUN_0053c010`, `VA 0x53c010`, file `0x13c010`), and the word at `+0x18`
+against `DAT_00768b44` (`FUN_0053c030`, `VA 0x53c030`, file `0x13c030`).
+Two failed cash comparisons post the notice carried at VA `0x648b38` with
+event code `0x1a200009`; a failed gem comparison posts the literal at VA
+`0x64a66c` under the pressed code and clears the three bag totals through
+`FUN_0053acd0` (`VA 0x53acd0`, file `0x13acd0`). On approval it writes `2`
+to state byte `+0x534` — BUYITEM writes `1` in the neighbouring case — and
+calls the state vtable slot `+0x5c` with `0x1397`, the empty 5015 send.
+Our shell mirrors that mode word as `CheckoutMode::Gift`, shares the
+buy/gift cash-and-gem decision, and queues the same empty 5015. The guard
+reaches the arm from boot, stages a bag with a synthetic price and a funded
+wallet, and checks both the mode and the wire frame. The exe's source for the
+three comparison globals stays OPEN; the guard stages ours, it does not
+claim their runtime values.
+
+### `0x1A200084` — SELECTALL toggles both owned boards and clears the frames
+
+The arm (`VA 0x4ca37a..0x4ca52b`, file `0xc837a..0xc852b`) is refused while
+`+0x448` marks a running transfer. It reads the state byte at `+0x450`: zero
+calls `FUN_004cd310(1)`, nonzero calls `FUN_004cd310(0)`. Afterwards it walks
+the six owned-row codes `0x1a019047..0x1a019052` through `FUN_0048bcf0` and
+turns each solved frame off with `FUN_00524210(0)`; the same walk runs for
+the server-owned board branch too.
+
+`FUN_004cd310` (`VA 0x4cd310`, file `0xcd310`) branches on
+`DAT_0077a868 + 0x94`, which selects the marked-row board or the
+server-owned board. On the marked board, argument `1` walks the marked rows
+and writes their state word at `+0x450` through `FUN_004f87f0`, but only while
+that word is at most four — a five-row cap; argument `0` clears the word
+through `FUN_004f8860`. On the server board it writes the parallel word at
+`+0x454` through `FUN_004fb9d0` (clear) or `FUN_004fb960` (mark), reading the
+label word at `+0x354` on the mark path. Both paths skip records whose bit
+`8` is set. Our shell holds twelve owned-row marks, toggles them all on the
+first press and off on the next, and paints the changed marks over their
+staged rects. Which raw state value the exe calls "all" is OPEN: the guard
+names the observed toggle, not the word's semantic label.
+
+### Port and guard map (second wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1A20005E` / `0x1A20005F` | `MusicShopAction::CartPrev` / `CartNext` → `MusicShopState::apply_action` | `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` |
+| `0x1A200073` | `MusicShopAction::CartGift` → `ScreenGame::click_music_shop` → `run_music_shop_checkout` → `MusicShopState::approve_checkout` | `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` |
+| `0x1A200084` | `MusicShopAction::SelectAll` → `MusicShopState::apply_action` | `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` |
+
+### Red proofs (second wave)
+
+All four ran from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure, and zero `error[` lines. The
+`--from` text occurred exactly once in the named file and every `--to`
+compiled; the script restored and rebuilt the tree afterwards.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `musicshop.rs`: LEFT assignment `self.music_shop_cart_page = (self.music_shop_cart_page + pages - 1) % pages;` → `self.music_shop_cart_page = self.music_shop_cart_page;` | `assertion left == right failed: LEFT must step back from the second cart page` |
+| `musicshop.rs`: RIGHT assignment `self.music_shop_cart_page = self.music_shop_cart_page.saturating_add(1);` → `self.music_shop_cart_page = self.music_shop_cart_page;` | `assertion left == right failed: RIGHT must reach the second cart page` |
+| `game/mod.rs`: `MusicShopAction::CartGift => Some(super::side::CheckoutMode::Gift),` → `MusicShopAction::CartGift => None,` | `assertion left == right failed: the staged GIFTITEM rect must write exe mode 2` |
+| `musicshop.rs`: `self.music_shop_owned_marks = [select_all; MSHOP_OWNED_ROWS];` → `self.music_shop_owned_marks = [false; MSHOP_OWNED_ROWS];` | `no staged owned row survives unmarked` |
