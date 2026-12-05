@@ -229,6 +229,15 @@ mod tests {
                 close: CLOSE_EVENT,
             })
         );
+        assert_eq!((DBCS_LEAD_MIN, DBCS_LEAD_MAX), (0xb0, 0xc8));
+        assert_eq!((DBCS_TRAIL_MIN, DBCS_TRAIL_MAX), (0xa1, 0xfe));
+        // A lead above the Hangul block (`0xc9`) is not a syllable pair.
+        assert_eq!(
+            action_for(SEARCH_CODE, &request(&[0xc9, 0xa1])),
+            Some(NicknameLookupOutcome::Rejected(
+                NicknameRejection::InvalidCharacter
+            ))
+        );
         assert_eq!(
             action_for(SEARCH_CODE, &request(b"a!")),
             Some(NicknameLookupOutcome::Rejected(
