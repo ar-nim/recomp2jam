@@ -4,14 +4,15 @@
 use super::super::side::{
     exe_new_arrivals_goods, lanking_page_window, shop_checkout_decision, shop_goods,
     shop_next_planet_index, shop_page_count, shop_try_on_decision, CartTotals, CheckoutDecision,
-    CheckoutGate, CheckoutMode, CheckoutNotice, ShopAction, ShopBagNotice, ShopChromeNotice,
-    ShopGender, ShopGood, ShopMessengerNotice, ShopMessengerState, ShopPanel, ShopRefresh,
-    ShopRefreshContext, TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_BAG_CELLS,
-    SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS,
-    SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
-    SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX, SHOP_LUCKYBAG_SUBMENU_CODE,
-    SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS, SHOP_PLANET_LAST_INDEX,
-    SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
+    CheckoutGate, CheckoutMode, CheckoutNotice, ItemPurchaseKind, ShopAction, ShopBagNotice,
+    ShopChromeNotice, ShopGender, ShopGood, ShopMessengerNotice, ShopMessengerState, ShopPanel,
+    ShopRefresh, ShopRefreshContext, TryOnDecision, TryOnGate, TryOnNotice, WalletState,
+    SHOP_BAG_CELLS, SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE,
+    SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX,
+    SHOP_LUCKYBAG_CATEGORY_CODE, SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX,
+    SHOP_LUCKYBAG_SUBMENU_CODE, SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS,
+    SHOP_PLANET_LAST_INDEX, SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS,
+    SHOP_SUBMENU_FIRST_CODE,
 };
 use o2jam_net::{CharacterInfo, EQUIPMENT_SLOTS};
 use std::collections::HashMap;
@@ -904,13 +905,27 @@ impl ShopState {
             .count()
     }
 
-    /// Row pick through the control-code dispatch: append a fresh
-    /// cart record. Only a set-component pick is refused, and ten
-    /// kind-0 records cap ordinary picks. Never commits.
+    /// Row pick through the control-code dispatch: stage the cart record
+    /// the catalog row's purchase class allows. A row whose class is 3
+    /// (both price words set) stages the cart-add sheet notice and adds
+    /// no record; a row whose class is 0 (no price) adds none either.
+    /// Only then is a set-component pick refused, and ten kind-0 records
+    /// cap ordinary picks. Never commits.
     pub(crate) fn toggle_row(&mut self, slot: usize) {
         let Some(good) = self.visible_goods().get(slot).cloned() else {
             return;
         };
+        match good.purchase_kind {
+            // Class 3 returns from the arm before the ceiling and wallet
+            // gates, so a full cart still opens the sheet.
+            Some(ItemPurchaseKind::GemOrCash) => {
+                self.chrome_notice = Some(ShopChromeNotice::AddSheet(good.item_id));
+                return;
+            }
+            // Class 0 never reaches an add call.
+            Some(ItemPurchaseKind::Unpriced) => return,
+            Some(ItemPurchaseKind::GemOnly | ItemPurchaseKind::CashOnly) | None => {}
+        }
         if self.is_cart_set_component(good.item_id)
             || self.kind0_cart_records() >= SHOP_KIND0_CART_LIMIT
         {
@@ -1225,6 +1240,7 @@ impl ShopState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::screens::side::{CartCurrency, CartRecord};
     use o2jam_file::AvatarItemRow;
 
     /// Synthetic table with one row per id. The category byte is the
@@ -1244,8 +1260,9 @@ mod tests {
                     item_id: u32::try_from(item_id).expect("fixture id fits u32"),
                     item_type: u32::from(category) | (u32::from(submenu) << 8),
                     price: 100,
-                    params: [0; 4],
-                    flags: (0, 0),
+                    // Cash-only class: the won word carries the same value.
+                    params: [0, 100, 0, 0],
+                    flags: (2, 0),
                     name: format!("Good{item_id}"),
                     description: String::new(),
                     sprites: Vec::new(),
@@ -1272,8 +1289,9 @@ mod tests {
                     item_id: u32::try_from(index + 1).expect("fixture id fits u32"),
                     item_type: u32::from(categories[index / 4]) | (1 << 8),
                     price: 100,
-                    params: [0; 4],
-                    flags: (0, 0),
+                    // Cash-only class: the won word carries the same value.
+                    params: [0, 100, 0, 0],
+                    flags: (2, 0),
                     name: format!("Good{}", index + 1),
                     description: String::new(),
                     sprites: Vec::new(),
@@ -1402,5 +1420,116 @@ mod tests {
         board.apply_action(ShopAction::RemoveCartRow(0), &[]);
         assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5]);
         assert_eq!(board.shop_cart_page, 0);
+    }
+
+    /// One row per purchase class `+0xd`: gem only (1), cash only (2),
+    /// both (3), neither (0).
+    fn class_catalog() -> o2jam_file::AvatarItemTable {
+        o2jam_file::AvatarItemTable {
+            rows: [
+                (1u8, 9_500u32, 0u32),
+                (2, 0, 4_500),
+                (3, 3_000, 300),
+                (0, 0, 0),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(index, (class, gem, won))| AvatarItemRow {
+                item_id: u32::try_from(index + 1).expect("fixture id fits u32"),
+                item_type: 0x13 | (1 << 8),
+                price: gem,
+                params: [0, won, 0, 0],
+                flags: (class, 0),
+                name: format!("Good{}", index + 1),
+                description: String::new(),
+                sprites: Vec::new(),
+            })
+            .collect(),
+        }
+    }
+
+    /// The row pick stages what the catalog class `+0xd` allows.
+    /// Arm: `FUN_00499760` VA `0x49aa05` / file `0x9aa05` reads the
+    /// class at VA `0x49ab0f` / file `0x9ab0f`; class 3 posts the
+    /// type-`0x11` notice (push at VA `0x49ab47` / file `0x9ab47`) and returns
+    /// at VA `0x49ab54`; class 2 adds currency `0x43` (VA `0x49ad15` /
+    /// file `0x9ad15`) and class 1 currency `0x47` (VA `0x49ad45` /
+    /// file `0x9ad45`) through `FUN_0053ad10`, which no class-0 row
+    /// ever reaches (both add calls sit inside the class 1/2 arms).
+    /// Seam suffices: the class-3 live chain needs the sheet modal
+    /// mount, which this build does not stage yet
+    /// (`SHOPPINGBAG_ADD_NEXT_STEP`), so the decision is guarded where
+    /// the click arm reaches it.
+    #[test]
+    fn row_pick_stages_the_cart_record_the_catalog_class_allows() {
+        let mut board = ShopState::default();
+        board.set_catalog(&class_catalog());
+        let goods = board.visible_goods();
+        assert_eq!(
+            CartRecord::from_good(&goods[0]),
+            CartRecord {
+                kind: 0,
+                currency: CartCurrency::Gem,
+                won_price: 0,
+                gem_price: 9_500,
+                name: "Good1".to_owned(),
+            },
+            "a gem-only row fills the record's gem word"
+        );
+        assert_eq!(
+            CartRecord::from_good(&goods[1]),
+            CartRecord {
+                kind: 0,
+                currency: CartCurrency::Won,
+                won_price: 4_500,
+                gem_price: 0,
+                name: "Good2".to_owned(),
+            },
+            "a cash-only row fills the record's won word"
+        );
+
+        assert!(!board.apply_action(ShopAction::ToggleRow(0), &[]));
+        assert!(!board.apply_action(ShopAction::ToggleRow(1), &[]));
+        assert_eq!(board.shop_cart, vec![1, 2], "one record per priced pick");
+
+        assert!(!board.apply_action(ShopAction::ToggleRow(2), &[]));
+        assert_eq!(
+            board.shop_cart,
+            vec![1, 2],
+            "a both-price row opens the sheet instead of adding"
+        );
+        assert_eq!(
+            board.chrome_notice(),
+            Some(ShopChromeNotice::AddSheet(3)),
+            "the row pick posts the sheet notice with the row's item word"
+        );
+
+        assert!(!board.apply_action(ShopAction::ToggleRow(3), &[]));
+        assert_eq!(board.shop_cart, vec![1, 2], "an unpriced row adds nothing");
+
+        // The class-3 arm returns before the ten-record ceiling, so a
+        // full cart still opens the sheet; an ordinary pick on that cart
+        // adds nothing.
+        for _ in 0..SHOP_KIND0_CART_LIMIT {
+            board.apply_action(ShopAction::ToggleRow(0), &[]);
+        }
+        assert_eq!(
+            board.shop_cart.len(),
+            SHOP_KIND0_CART_LIMIT,
+            "ten kind-0 records fill the cart"
+        );
+        board.chrome_notice = None;
+        board.apply_action(ShopAction::ToggleRow(0), &[]);
+        assert_eq!(
+            board.shop_cart.len(),
+            SHOP_KIND0_CART_LIMIT,
+            "the eleventh ordinary pick is refused"
+        );
+        board.apply_action(ShopAction::ToggleRow(2), &[]);
+        assert_eq!(
+            board.chrome_notice(),
+            Some(ShopChromeNotice::AddSheet(3)),
+            "a both-price pick opens the sheet even on a full cart"
+        );
     }
 }

@@ -162,6 +162,12 @@ pub enum ShopChromeNotice {
     VacateItem(u32),
     /// CONFERENCE: type `0x14`, no text.
     Conference,
+    /// Cart-add sheet notice for a catalog row whose kind byte `+0xd` is
+    /// 3 (both price words set): type `0x11`, host `0x14200018`, text
+    /// formatted with the literal at VA `0x646550`, carrying the row's
+    /// item word. The 7.55 modal pump `FUN_00476330` case 17 turns it
+    /// into `CDShoppingBagAdd` (VA `0x476d8e` / file `0x76d8e`).
+    AddSheet(u32),
 }
 
 impl ShopChromeNotice {
@@ -172,6 +178,20 @@ impl ShopChromeNotice {
             Self::VacateConfirmed | Self::VacateSpecialItem => 1,
             Self::VacateItem(_) => 2,
             Self::Conference => 0x14,
+            Self::AddSheet(_) => 0x11,
+        }
+    }
+
+    /// Exe notice host word (`FUN_00478c90` second argument); zero for
+    /// a notice the arms post without a host control.
+    #[must_use]
+    pub const fn host(self) -> u32 {
+        match self {
+            Self::AddSheet(_) => 0x1420_0018,
+            Self::VacateConfirmed
+            | Self::VacateSpecialItem
+            | Self::VacateItem(_)
+            | Self::Conference => 0,
         }
     }
 }
@@ -1251,14 +1271,19 @@ pub const SHOP_CART_PAGE_CUR_ONES_CODE: u32 = 0x1450_0080;
 pub const SHOP_CART_PAGE_TOT_TENS_CODE: u32 = 0x1450_0083;
 pub const SHOP_CART_PAGE_TOT_ONES_CODE: u32 = 0x1450_0082;
 /// Cart-add sheet block (`DIALOG_SHOPPINGBAG_ADD`, 7 `Dialog_Shopping_Add.bnd`
-/// rects, spec #316 story 11). The block stages geometry only: no
-/// qualified cart-add frame pins a live mount or a wire opcode.
+/// rects, spec #316 story 11). The block stages geometry only: the
+/// sheet's add is pinned (a local cart record), the modal mount and its
+/// three button clicks are not.
 pub const SHOPPINGBAG_ADD_DIALOG_BLOCK: &str = "DIALOG_SHOPPINGBAG_ADD";
-/// Why the cart-add sheet stays parked: the exe's row pick is pinned
-/// only to the SHOPPING BAG panel face (audit D4), not to this sheet;
-/// 5001 has no verdict field and 5000 carries no item id, so a sheet
-/// mount or a per-item add frame would be invented.
-pub const SHOPPINGBAG_ADD_NEXT_STEP: &str = "Capture a qualified exe ITEMBUY press with Dialog_Shopping_Add.bnd mounted, or a 5000/5001 body naming the added item, before mounting the sheet or sending an add opcode; the pinned row-pick panel switch stays local";
+/// Why the cart-add sheet is still parked. The exe's row pick posts a
+/// type-`0x11` notice with host `0x14200018` for a kind-3 catalog row
+/// (`FUN_00499760`, push at VA `0x49ab47` / file `0x9ab47`) and the modal pump
+/// case 17 builds `CDShoppingBagAdd`; its GEM/CASH buttons add a local
+/// cart record with currency `0x47`/`0x43` through `FUN_0053ad10` and
+/// send nothing. So no sheet mount, button route or cart-add opcode is
+/// invented; what is missing is the modal mount and its click routing,
+/// not evidence.
+pub const SHOPPINGBAG_ADD_NEXT_STEP: &str = "Mount Dialog_Shopping_Add.bnd as the modal the type-0x11 notice opens (pump case 17, CDShoppingBagAdd), route its three buttons 0x82200002..04 to the pinned local cart record (currency 0x47 gem / 0x43 cash, none on cancel) and repaint the cart strip; the add itself is pinned and sends no opcode";
 /// Next evidence step for a staged shop gift control press: the gift
 /// send has no TCP shape (web-only `gift_input.aspx`, `docs/gifts.md`),
 /// `Dialog_GiftView.bnd` stages nowhere (census bucket E,
@@ -1276,6 +1301,10 @@ pub struct ShopGiftNoop {
     /// Next evidence step that would wire the control.
     pub next_step: &'static str,
 }
+/// Purchase-currency class of one catalog row; the format crate reads
+/// the byte, this module names what a row pick may stage.
+pub use o2jam_file::ItemPurchaseKind;
+
 /// Wallet gem text (`IDC_TEXT_SSHOP_GEMMONEY`): the exe displays
 /// balances alongside gem (`docs/shop-buy.md`), so the staged gem
 /// word paints here (`--` until wire data). `MGASH` stays OPEN.
@@ -1296,8 +1325,24 @@ pub struct ShopGood {
     pub item_id: u32,
     /// Korean item name.
     pub name: String,
-    /// Parsed price (inks the WON cell).
+    /// Parsed price: the exe catalog record's `+0x10` word (file row
+    /// bytes `+13..+16`), which is the **gem** price word. It inks the
+    /// WON cell today; that inversion is `#395`'s, recorded in
+    /// `docs/parity/itemshop-live-input-statics.md`.
     pub price: u32,
+    /// Won price word: the exe catalog record's `+0x14` (file row bytes
+    /// `+17..+20`), the word a cash (`0x43`) cart record carries at its
+    /// own `+0xc`.
+    pub won_price_word: u32,
+    /// Gem price word: the exe catalog record's `+0x10` (file row bytes
+    /// `+13..+16`), the word a gem (`0x47`) cart record carries at its
+    /// own `+0x10`. Distinct from [`Self::price`], which is the board's
+    /// ink word and substitutes the won word for a zero table price.
+    pub gem_price_word: u32,
+    /// Purchase-currency class of the exe catalog record's `+0xd` (file
+    /// row byte `+12`): which of the two price words a row pick may use.
+    /// `None` for a hand-built good that stages no class.
+    pub purchase_kind: Option<ItemPurchaseKind>,
     /// Exe's second price (entry `+0x18`, inks the GEM cell). Stays
     /// `None` in the parsed catalog: the gifted boot showed gem `0`
     /// beside won `4500`, so no table→entry map is pinned yet. Only
@@ -1309,6 +1354,32 @@ pub struct ShopGood {
     /// Jam-money bonus percent from the item row's exe-pinned word
     /// `+0x28`; inks the card's `잼머니` line.
     pub jam_money_bonus_percent: u32,
+}
+
+impl ShopGood {
+    /// Cart record words a row pick stages: the currency byte and the
+    /// two record words. A staged catalog row uses its pinned class
+    /// `+0xd` and both record words (`+0xc` won from `+0x14`, `+0x10`
+    /// gem from `+0x10`); the classes that stage no record at all (both
+    /// prices, no price) are refused before this runs, so they keep the
+    /// explicit-price mapping of a hand-built good.
+    #[must_use]
+    pub const fn cart_record_words(&self) -> (CartCurrency, u32, u32) {
+        match self.purchase_kind {
+            Some(ItemPurchaseKind::GemOnly) => {
+                (CartCurrency::Gem, self.won_price_word, self.gem_price_word)
+            }
+            Some(ItemPurchaseKind::CashOnly) => {
+                (CartCurrency::Won, self.won_price_word, self.gem_price_word)
+            }
+            Some(ItemPurchaseKind::GemOrCash | ItemPurchaseKind::Unpriced) | None => {
+                match self.gem_price {
+                    Some(gem) => (CartCurrency::Gem, self.price, gem),
+                    None => (CartCurrency::Won, self.price, 0),
+                }
+            }
+        }
+    }
 }
 
 /// Width of the right-aligned price field in cart child 3
@@ -1346,15 +1417,12 @@ impl CartRecord {
     /// set-item kind needs an entry-frame capture (OPEN).
     #[must_use]
     pub fn from_good(good: &ShopGood) -> Self {
+        let (currency, won_price, gem_price) = good.cart_record_words();
         Self {
             kind: 0,
-            currency: if good.gem_price.is_some() {
-                CartCurrency::Gem
-            } else {
-                CartCurrency::Won
-            },
-            won_price: good.price,
-            gem_price: good.gem_price.unwrap_or(0),
+            currency,
+            won_price,
+            gem_price,
             name: good.name.clone(),
         }
     }
@@ -1868,7 +1936,10 @@ pub fn shop_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
         .map(|row| ShopGood {
             item_id: row.item_id,
             name: row.name.clone(),
-            price: row.price,
+            price: row.gem_price_word(),
+            won_price_word: row.won_price_word(),
+            gem_price_word: row.gem_price_word(),
+            purchase_kind: row.purchase_kind(),
             gem_price: None,
             experience_bonus_percent: 0,
             jam_money_bonus_percent: 0,
@@ -1912,6 +1983,9 @@ pub fn exe_new_arrivals_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
             } else {
                 row.price
             },
+            won_price_word: row.won_price_word(),
+            gem_price_word: row.gem_price_word(),
+            purchase_kind: row.purchase_kind(),
             gem_price: None,
             experience_bonus_percent: row.costume_bonus_percent().0,
             jam_money_bonus_percent: row.costume_bonus_percent().1,
@@ -11931,6 +12005,9 @@ mod cart_cell_mapping_tests {
             item_id: 1,
             name: "Hair".to_owned(),
             price,
+            won_price_word: 0,
+            gem_price_word: 0,
+            purchase_kind: None,
             gem_price,
             experience_bonus_percent: 0,
             jam_money_bonus_percent: 0,

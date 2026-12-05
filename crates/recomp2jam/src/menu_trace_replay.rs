@@ -452,8 +452,10 @@ pub fn menu_test_catalog(row_count: u32) -> AvatarItemTable {
                 item_id,
                 item_type: 2,
                 price: 100,
-                params: [0, 0, (item_id - 1) << 24, 0],
-                flags: (0, 0),
+                // Cash-only purchase class: the won word `+0x14` carries
+                // the price, so a row pick stages a won cart record.
+                params: [0, 100, (item_id - 1) << 24, 0],
+                flags: (2, 0),
                 name: format!("Gear{item_id}"),
                 description: String::new(),
                 sprites: Vec::new(),
