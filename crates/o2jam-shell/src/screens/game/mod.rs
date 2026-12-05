@@ -55,7 +55,7 @@ pub use self::result_records::{ResultMemberRecord, ResultRankSeat};
 pub use self::room_fuse::FuseClock;
 use self::room_fuse::{DialogLayer, RoomNoResponseFuse};
 use self::shop::{EquippedAvatarBlock, ShopState};
-pub use self::ui_effect::{UiEffectId, UI_EFFECT_SLOT_COUNT};
+pub use self::ui_effect::{ShopGreeting, UiEffectId, NPC_VOICE_BANK_BASE, UI_EFFECT_SLOT_COUNT};
 pub use self::waiting::MyRoomWireSend;
 use self::waiting::PendingOutbox;
 pub use self::waiting::WaitingAmbientRequest;
@@ -11070,6 +11070,18 @@ impl ScreenGame {
                 }
             }
             ShopAction::GiftRow(_) => self.record_shop_gift_noop(action),
+            ShopAction::ShopMaster => {
+                // Exe arm `0x14600053` in `FUN_00498bc0` (file `0x98bc0`)
+                // cues `0x551870(DAT_0067e018 + 0x28, 0)`, advances and
+                // wraps the index past `6`, then sets flag `+0x2354`
+                // (`+0x8d5`). The voice is one of the three
+                // `O2PlanetNPC.ojm` greetings, slots `0x2c`/`0x2d`/`0x2e`.
+                // Evidence
+                // `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`.
+                let greeting = self.shop.take_shopmaster_greeting();
+                self.shop.apply_action(action, &owned);
+                self.cue_ui_effect(UiEffectId::ShopMasterGreeting(greeting));
+            }
             ShopAction::GiftCart => {
                 // The web-only gift record stays; the static arm also
                 // sets mode 2 and sends 5015 when its ladder passes.
@@ -31368,6 +31380,54 @@ mod game_tests {
         })
     }
 
+    /// Null sink that keeps the decoded PCM of every one-shot push, so a
+    /// data-gated guard can compare the cued voice against the installed
+    /// archive's own decode. Never opens a device.
+    struct VoiceLog {
+        inner: o2jam_audio::NullBackend,
+        voices: Rc<RefCell<Vec<PcmSamples>>>,
+    }
+
+    impl AudioBackend for VoiceLog {
+        fn play_pcm(&mut self, pcm: &PcmSamples) -> Result<(), o2jam_audio::AudioError> {
+            self.inner.play_pcm(pcm)
+        }
+
+        fn play_key(&mut self, pcm: &PcmSamples, gain: f32) -> Result<(), o2jam_audio::AudioError> {
+            self.voices.borrow_mut().push(pcm.clone());
+            self.inner.play_key(pcm, gain)
+        }
+
+        fn samples_played(&self) -> u64 {
+            self.inner.samples_played()
+        }
+    }
+
+    /// Installed `Music/O2PlanetNPC.ojm` mode-2 entries `4`, `5`, `6` as
+    /// PCM, or `None` when the archive is absent (CI has no game data).
+    /// `O2PlanetNPC` bodies are plain PCM16 (`flags 0`,
+    /// `docs/file-formats/ojm.md`), so the plain descriptor is the read;
+    /// a 16/17-way descriptor turns these bodies into noise.
+    fn installed_npc_greetings() -> Option<[PcmSamples; 3]> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Music/O2PlanetNPC.ojm");
+        let bytes = std::fs::read(&path).ok()?;
+        let tables = o2jam_file::parse_new_variant_entries(&bytes).ok()?;
+        let descriptor = o2jam_file::ojm_descriptor_for_version(0.0);
+        let mut greetings = Vec::new();
+        for ordinal in [4usize, 5, 6] {
+            let entry = tables.mode2.get(ordinal)?;
+            let body = entry.sample_bytes(&bytes).ok()?;
+            let samples = o2jam_file::decode_new_variant_pcm(body, descriptor).ok()?;
+            greetings.push(PcmSamples {
+                samples,
+                sample_rate: entry.sample_rate,
+                channels: u8::try_from(entry.num_channels).ok()?,
+            });
+        }
+        greetings.try_into().ok()
+    }
+
     /// A bank whose samples carry their own id as the marker sample, so
     /// a cue log names which sample the song-BGM pump played.
     fn song_marker_bank(ids: &[u32]) -> HashMap<u32, PcmSamples> {
@@ -34280,6 +34340,106 @@ mod game_tests {
             Some(" Lv.42:Alice")
         );
         assert_eq!(game.shop_skill_counts()[9], Some(999));
+    }
+
+    #[test]
+    fn shopmaster_press_cycles_the_npc_greeting_voice_slots() {
+        // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+        // click_side_screen -> ScreenGame::click_shop ->
+        // shop_action_at_on_board(SHOPMASTER 0x14600053) ->
+        // ShopState::take_shopmaster_greeting ->
+        // ScreenGame::cue_ui_effect -> AudioBackend::play_key.
+        //
+        // Exe pin: `FUN_00498bc0` (VA `0x498bc0`, file `0x98bc0`) case
+        // `0x14600053` calls `0x551870(DAT_0067e018 + 0x28, 0)`, then
+        // `DAT_0067e018 += 1` and wraps it to `4` once it passes `6`; the
+        // shipped value of the global is `4`. Slots `0x2c`/`0x2d`/`0x2e`
+        // are `O2PlanetNPC.ojm` mode-2 indices `4`/`5`/`6` (boot row 1,
+        // mode-2 base `0x28`). Evidence
+        // `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`
+        // (body), `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`
+        // (initial `4`), `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`
+        // (row bases). Synthetic marker bank: no install data.
+        use super::super::side::SHOP_SHOPMASTER_CODE;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_waiting(&mut game);
+        game.load_side_scene(shop_side_placements(), HashMap::new());
+        assert!(game.visit_side(SideScreen::Shop));
+        stage_shop_control(&mut game, SHOP_SHOPMASTER_CODE, 740);
+        let before = effects.borrow().len();
+
+        for _ in 0..4 {
+            game.click_shop(750, 40);
+        }
+
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x2c, 0x2d, 0x2e, 0x2c],
+            "the shopmaster voice cycles O2PlanetNPC slots 0x2c/0x2d/0x2e and wraps to 0x2c"
+        );
+        assert!(game.shop_master_flag(), "the press also sets +0x8d5");
+    }
+
+    #[test]
+    fn shopmaster_greeting_plays_the_installed_npc_voice_bank() {
+        // Live chain: main.rs::run_play -> session::attach_initial_audio
+        // -> load_ui_effect_bank (boot rows 0+1 into one cache) ->
+        // ScreenGame::stage_ui_effect_bank -> GameLoop::ingest_snapshot ->
+        // click_side_screen -> ScreenGame::click_shop ->
+        // ShopState::take_shopmaster_greeting -> cue_ui_effect ->
+        // AudioBackend::play_key.
+        //
+        // Exe pins: `FUN_00498bc0` (file `0x98bc0`) cues
+        // `0x551870(DAT_0067e018 + 0x28, 0)` and wraps the index past `6`
+        // to `4` (`ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`,
+        // initial value `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`);
+        // the bank loader `FUN_00550db0` adds row 1's mode-2 base `0x28`
+        // to each `O2PlanetNPC.ojm` fetch ordinal
+        // (`ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`).
+        //
+        // The staging here places the archive's own entries at the pinned
+        // slots because the loader lives in the binary crate; the loader
+        // side is guarded by `main.rs::ui_effect_tests::
+        // installed_npc_voice_bank_fills_the_greeting_slots`.
+        use super::super::side::SHOP_SHOPMASTER_CODE;
+        let Some(greetings) = installed_npc_greetings() else {
+            println!(
+                "SKIP shopmaster_greeting_plays_the_installed_npc_voice_bank: missing install-root O2PlanetNPC.ojm"
+            );
+            return;
+        };
+        let mut bank = vec![None; UI_EFFECT_SLOT_COUNT];
+        for (offset, pcm) in greetings.iter().enumerate() {
+            bank[NPC_VOICE_BANK_BASE as usize + 4 + offset] = Some(pcm.clone());
+        }
+        let voices = Rc::new(RefCell::new(Vec::new()));
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            Box::new(VoiceLog {
+                inner: o2jam_audio::NullBackend::new(),
+                voices: Rc::clone(&voices),
+            }),
+            HashMap::new(),
+        );
+        game.stage_ui_effect_bank(bank);
+        walk_to_waiting(&mut game);
+        game.load_side_scene(shop_side_placements(), HashMap::new());
+        assert!(game.visit_side(SideScreen::Shop));
+        stage_shop_control(&mut game, SHOP_SHOPMASTER_CODE, 740);
+
+        for _ in 0..4 {
+            game.click_shop(750, 40);
+        }
+
+        let [first, second, third] = greetings.clone();
+        let expected = vec![first, second, third, greetings[0].clone()];
+        assert_eq!(
+            *voices.borrow(),
+            expected,
+            "the four presses play the installed NPC voices 4, 5, 6, 4"
+        );
     }
 
     #[test]

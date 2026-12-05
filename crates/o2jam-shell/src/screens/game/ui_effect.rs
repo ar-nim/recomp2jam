@@ -14,6 +14,58 @@
 /// Highest cache slot the 7.55 emitter accepts (ids `0..0x33`).
 pub const UI_EFFECT_SLOT_COUNT: usize = 0x34;
 
+/// Cache-slot base of boot bank 1 `O2PlanetNPC.ojm` (mode-2 base field of
+/// boot-table row 1, file `0x27f76c`). The bank loader adds it to each
+/// entry's fetch ordinal, and the one-shot emitter reads the same cache
+/// (`+0x34150 + slot*4`), so the NPC voices share the `bgEffect` slot space
+/// rather than needing a second bank handle. Evidence
+/// `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`
+/// (loader `FUN_00550db0`, emitter `FUN_00551870`),
+/// `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`
+/// (row bases).
+pub const NPC_VOICE_BANK_BASE: u8 = 0x28;
+
+/// One shopmaster greeting voice index. The Item Shop press on
+/// `IDC_IMAGE_SSHOP_SHOPMASTER` (`0x14600053`) cues slot
+/// `0x28 + index`, then advances the index and wraps it to `4` once it
+/// passes `6`. The exe keeps the counter in global `DAT_0067e018`, whose
+/// value in the shipped image is `4`, so the greetings cycle
+/// `4 → 5 → 6 → 4`. Evidence
+/// `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`
+/// (`FUN_00498bc0`, file `0x98bc0`; the arm's five `DAT_0067e018` reads
+/// and writes are `ev_028d2a07575a39b5718afa7837a82627c21d9185760fd4541e8afb72248eb04c`,
+/// the initial value `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShopGreeting {
+    /// Mode-2 index 4 of `O2PlanetNPC.ojm`, cache slot `0x2c`.
+    #[default]
+    First = 4,
+    /// Mode-2 index 5, cache slot `0x2d`.
+    Second = 5,
+    /// Mode-2 index 6, cache slot `0x2e`.
+    Third = 6,
+}
+
+impl ShopGreeting {
+    /// The greeting's index in the exe's mode-2 bank.
+    #[must_use]
+    pub const fn index(self) -> u8 {
+        self as u8
+    }
+
+    /// The index the next press cues, exactly the exe's wrap
+    /// (`index + 1`, and `> 6` returns to `4`; modeled as the cycle
+    /// rather than arithmetic so the wrap cannot drift).
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::First => Self::Second,
+            Self::Second => Self::Third,
+            Self::Third => Self::First,
+        }
+    }
+}
+
 /// One pinned UI-effect cache slot: the id the exe passes to `0x551870`
 /// from the handler branch named by the variant. Several branches share
 /// a slot; the variant keeps the caller's intent at the call site.
@@ -57,6 +109,14 @@ pub enum UiEffectId {
     /// `0x138f` (5007). Evidence
     /// `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
     MusicShopExit,
+    /// Item Shop shopmaster press (`IDC_IMAGE_SSHOP_SHOPMASTER`
+    /// `0x14600053`): one of the three NPC greeting voices, slots
+    /// `0x2c`/`0x2d`/`0x2e` (`O2PlanetNPC.ojm` mode-2 indices `4`/`5`/`6`).
+    /// Exe host `FUN_00498bc0` (file `0x98bc0`) cues
+    /// `0x551870(DAT_0067e018 + 0x28, 0)`, advances the index and wraps it
+    /// past `6` to `4`. Evidence
+    /// `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`.
+    ShopMasterGreeting(ShopGreeting),
 }
 
 impl UiEffectId {
@@ -72,6 +132,9 @@ impl UiEffectId {
             Self::WebAvatarNotice => 0x0D,
             Self::WaitingStart => 0x20,
             Self::WaitingMusicSelect => 0x22,
+            Self::ShopMasterGreeting(greeting) => {
+                NPC_VOICE_BANK_BASE.saturating_add(greeting.index())
+            }
         }
     }
 
@@ -89,6 +152,9 @@ impl UiEffectId {
             0x20 => Some(Self::WaitingStart),
             0x22 => Some(Self::WaitingMusicSelect),
             0x23 => Some(Self::ChannelExit),
+            0x2C => Some(Self::ShopMasterGreeting(ShopGreeting::First)),
+            0x2D => Some(Self::ShopMasterGreeting(ShopGreeting::Second)),
+            0x2E => Some(Self::ShopMasterGreeting(ShopGreeting::Third)),
             _ => None,
         }
     }
@@ -96,7 +162,7 @@ impl UiEffectId {
 
 #[cfg(test)]
 mod tests {
-    use super::{UiEffectId, UI_EFFECT_SLOT_COUNT};
+    use super::{ShopGreeting, UiEffectId, NPC_VOICE_BANK_BASE, UI_EFFECT_SLOT_COUNT};
 
     #[test]
     fn pinned_effects_round_trip_through_their_cache_slots() {
@@ -110,6 +176,9 @@ mod tests {
             UiEffectId::WaitingStart,
             UiEffectId::WaitingMusicSelect,
             UiEffectId::MusicShopExit,
+            UiEffectId::ShopMasterGreeting(ShopGreeting::First),
+            UiEffectId::ShopMasterGreeting(ShopGreeting::Second),
+            UiEffectId::ShopMasterGreeting(ShopGreeting::Third),
         ] {
             let named = UiEffectId::from_slot(effect.slot())
                 .expect("every pinned caller names a slot the reverse map knows");
@@ -169,6 +238,47 @@ mod tests {
         assert_eq!(
             UiEffectId::MusicShopExit.slot(),
             UiEffectId::ChannelExit.slot()
+        );
+    }
+
+    #[test]
+    fn shopmaster_greeting_names_the_three_npc_voice_slots() {
+        // Exe pins: `FUN_00498bc0` (file `0x98bc0`) cues
+        // `0x551870(DAT_0067e018 + 0x28, 0)`, advances the global and wraps
+        // it to `4` past `6`; the boot loader (`FUN_00550db0`) adds row 1's
+        // mode-2 base `0x28` to each `O2PlanetNPC.ojm` fetch ordinal. The
+        // shipped value of `DAT_0067e018` is `4`. Evidence
+        // `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`,
+        // `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`,
+        // `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`.
+        assert_eq!(NPC_VOICE_BANK_BASE, 0x28);
+        assert_eq!(
+            UiEffectId::ShopMasterGreeting(ShopGreeting::First).slot(),
+            0x2c
+        );
+        assert_eq!(
+            UiEffectId::ShopMasterGreeting(ShopGreeting::Second).slot(),
+            0x2d
+        );
+        assert_eq!(
+            UiEffectId::ShopMasterGreeting(ShopGreeting::Third).slot(),
+            0x2e
+        );
+        assert_eq!(ShopGreeting::default(), ShopGreeting::First, "initial 4");
+        assert_eq!(
+            [
+                ShopGreeting::First,
+                ShopGreeting::First.next(),
+                ShopGreeting::First.next().next(),
+                ShopGreeting::First.next().next().next(),
+            ],
+            [
+                ShopGreeting::First,
+                ShopGreeting::Second,
+                ShopGreeting::Third,
+                ShopGreeting::First,
+            ],
+            "the press cycle is 4 -> 5 -> 6 -> 4"
         );
     }
 
