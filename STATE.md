@@ -10,8 +10,9 @@ npc-voice-bank, pool-singles-sweep, dead-basis-audit (the 0x148a134
 basis was a digit typo — VA 0x48a134 gate confirmed, no verdict moved).
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
 Running: myroom-giftview (5018 + 4 chrome ids), rig-stopped-state-reads
-(+0xb54 in Playing = #301's last item; itemshop +0x70; findings to
-~/scratch/rig-stopped-state/).
+(+0xb54 = #301 last item; itemshop +0x70), itemshop-boy-walk (press-point
+walk + entry +0x18 writer), itemshop-shoppingbag (slot-8 add opcode +
+Itemdata +0xd derivation).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 180 LIVE / 198 SEAM / 60 NONE.
@@ -21,9 +22,9 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #297/#298 (evidence steps). 51 issues open.
 
 ## Next tick
-- Verify+land: myroom-giftview, rig-stopped-state-reads.
-- Free slots: itemshop BOY press-point walk; Music Select remaining
-  NONE (largest pool); waiting 5 NONE re-check.
+- Verify+land: myroom-giftview, rig-stopped-state-reads,
+  itemshop-boy-walk, itemshop-shoppingbag.
+- Then: waiting 5 NONE re-check; SETITEM_EX x4 once +0x70 read lands.
 - Recompute totals after final rebase (python replace, never sed).
 - OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer,
   random-mask ALL latch, #293 row 18 byte, `settle_payment` pump,
