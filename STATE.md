@@ -23,8 +23,9 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - itemshop-live-guards: top 3-4 Item Shop live-gap NONE ids (24-pool).
 - channel-live-guards: top 3-4 Channel live-gap NONE ids (12-pool).
 - waiting-live-guards-2: next 3-4 Waiting live-gap NONE ids (19-pool).
+- musicshop-live-guards-2: next 3-4 Music Shop live-gap NONE ids (19-pool).
 
 ## Next tick
-Land musicshop/itemshop/channel lanes; totals check at every landing.
+Land the four running lanes; totals + fmt check at every landing.
 OPEN follow-ups: random-mask ALL latch, #293 row 18 verdict-byte writer,
 `settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
