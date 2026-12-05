@@ -142,3 +142,17 @@ registered in `main.rs` like `live_music_select_input_legs.rs`. Each guard
 boots through `connect::connect_and_login_with_transport`, walks Room →
 Music Shop with pointer snapshots, clicks the staged `.bnd` rect, and
 asserts a painted and/or wire outcome. Missing `install-root` skips cleanly.
+
+## Red proofs
+
+Every mutation ran from a clean tree with `scripts/mutate.sh`; each
+exited `101` with `MUTATION RED`, an assertion failure, and no `error[`.
+The `--from` text occurred exactly once in the named file, and every
+`--to` compiled.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `musicshop.rs`: clear-preview arm `self.clear_page_plates();` → removed | `assertion left == right failed: the staged preview plate must clear` (`left: Some(438304771)`, `right: None`) |
+| `musicshop.rs`: `retain(|id| *id != song_id)` → `retain(|_| true)` | `the staged cart row must drop the picked song` |
+| `game/mod.rs`: `for song_id in song_ids { self.begin_music_download(song_id); }` → `let _ = song_ids;` | `DOWN_START must arm the staged transfer` |
+| `game/mod.rs`: `CancelDownloads => self.music_download.clear()` → `{}` | `the confirmed DOWN_CANCEL drops the staged queue` |
