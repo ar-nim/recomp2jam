@@ -26,6 +26,5 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
   itemshop-boy-walk, itemshop-shoppingbag.
 - Then: waiting 5 NONE re-check; SETITEM_EX x4 once +0x70 read lands.
 - Recompute totals after final rebase (python replace, never sed).
-- OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer,
-  random-mask ALL latch, #293 row 18 byte, `settle_payment` pump,
-  #605 invalid-pick frame, lanking re-capture.
+- OPEN follow-ups: random-mask ALL latch, #293 row 18 byte,
+  `settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
