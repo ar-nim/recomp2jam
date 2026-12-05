@@ -14,15 +14,16 @@ mod live_itemshop_input_tests {
     use std::sync::mpsc::{Receiver, RecvTimeoutError};
     use std::time::Duration;
 
-    use o2jam_net::shop::{EnterShop, SyncItemPurchasePrefix, SyncItemPurchaseWallets};
+    use o2jam_net::shop::{EnterShop, RefreshBag, SyncItemPurchasePrefix, SyncItemPurchaseWallets};
     use o2jam_net::{wallet::StartPayment, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        CheckoutMode, ShopChromeNotice, SideScreen, SHOP_CART_LEFT_CODE,
+        CheckoutMode, ShopChromeNotice, ShopGender, ShopMessengerNotice, ShopMessengerState,
+        ShopRefresh, SideScreen, SHOP_BAGSORT_CODE, SHOP_BOY_CODE, SHOP_CART_LEFT_CODE,
         SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE,
-        SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_GIFTITEM_CODE, SHOP_ITEMBUY_FIRST_CODE,
-        SHOP_ITEMVACATE_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE,
-        SHOP_STATIC_BACK_CODE,
+        SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE,
+        SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEMVACATE_CODE, SHOP_MESSENGER_CODE,
+        SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE, SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -487,6 +488,194 @@ mod live_itemshop_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "neither planet arrow sends a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x14202006` GIRL. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, GIRL rect) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::SelectGender(Girl) -> ShopState::apply_action ->
+    ///   ShopRefreshContext::resolve.
+    /// Exe evidence: `FUN_00499760` VA `0x499760`/file `0x99760`, GIRL
+    /// immediate VA `0x49981a`/file `0x9981a`, `FUN_0052f740` VA
+    /// `0x52f740`/file `0x12f740`, `FUN_0049ff10` VA `0x49ff10`/file
+    /// `0x9ff10`, `FUN_0049ead0` VA `0x49ead0`/file `0x9ead0`;
+    /// `ev_9c17ae13…`, `ev_c81631cf…`, `ev_3e515c42…`. Archives absent
+    /// -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_girl_tab_writes_the_byte_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_girl_tab_writes_the_byte_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert!(staged_rect(&mut session, SHOP_GIRL_CODE).w > 0);
+        while gateway.reports.try_recv().is_ok() {}
+
+        click_staged(&mut session, SHOP_GIRL_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_gender(),
+            Some(ShopGender::Girl),
+            "the staged GIRL tab writes the exe's +0x18 byte as one"
+        );
+        assert_eq!(
+            session.game_mut().shop_hidden_gender_button(),
+            Some(SHOP_BOY_CODE),
+            "GIRL hides the BOY face"
+        );
+        assert_eq!(
+            session.game_mut().shop_gender_refresh(),
+            Some(ShopRefresh {
+                helper: "FUN_0049ead0",
+                argument: 0,
+            }),
+            "the plain refresh context rebuilds the gender-filtered goods"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the gender tab stays on the shop board"
+        );
+        drop(frame_at(&mut session, 20_000));
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the gender tab sends no shop frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x142000b8` MESSENGER. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, MESSENGER rect) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::OpenMessenger -> ShopState::apply_action ->
+    ///   ShopMessengerNotice::Available (type 0x15).
+    /// Exe evidence: `FUN_00499760` VA `0x499760`/file `0x99760`, the
+    /// case calling `FUN_004a3060` VA `0x4a3060`/file `0xa3060` then
+    /// branching on global `0x7684d8` to post one notice;
+    /// `ev_9c17ae13…`, `ev_7fdaea56…`. The notice-word writer stays
+    /// OPEN, so the branch is staged from the live boot. Archives absent
+    /// -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_messenger_posts_the_available_notice_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_messenger_posts_the_available_notice_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert!(staged_rect(&mut session, SHOP_MESSENGER_CODE).w > 0);
+        session
+            .game_mut()
+            .stage_shop_messenger_state(ShopMessengerState::Available);
+        while gateway.reports.try_recv().is_ok() {}
+
+        click_staged(&mut session, SHOP_MESSENGER_CODE, 0);
+        let notice = session.game_mut().shop_messenger_notice();
+        assert_eq!(
+            notice,
+            Some(ShopMessengerNotice::Available),
+            "the staged MESSENGER rect posts the available-session notice"
+        );
+        assert_eq!(
+            notice.map(|entry| entry.notice_type()),
+            Some(0x15),
+            "the exe's available-session notice type is 0x15"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the notice stays on the shop board"
+        );
+        drop(frame_at(&mut session, 20_000));
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "MESSENGER sends no wire frame from the shop board"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x142000b6` CONFERENCE. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, CONFERENCE rect) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::Conference -> ShopState::apply_action ->
+    ///   ShopChromeNotice::Conference (type 0x14).
+    /// Exe evidence: `FUN_00499760` VA `0x499760`/file `0x99760`, the
+    /// case calling `FUN_00478c90` VA `0x478c90`/file `0x78450` with
+    /// type `0x14` and three zero words; `ev_9c17ae13…`,
+    /// `ev_7fdaea56…`. Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert!(staged_rect(&mut session, SHOP_CONFERENCE_CODE).w > 0);
+        while gateway.reports.try_recv().is_ok() {}
+
+        click_staged(&mut session, SHOP_CONFERENCE_CODE, 0);
+        let notice = session.game_mut().shop_chrome_notice();
+        assert!(
+            matches!(notice, Some(ShopChromeNotice::Conference)),
+            "the staged CONFERENCE rect posts the local notice: {notice:?}"
+        );
+        assert_eq!(
+            notice.map(|entry| entry.notice_type()),
+            Some(0x14),
+            "the exe's CONFERENCE type is 0x14"
+        );
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "the notice stays on the shop board"
+        );
+        drop(frame_at(&mut session, 20_000));
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "CONFERENCE sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x142000b7` BAGSORT. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, BAGSORT rect) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::SortBag -> PendingOutbox::pending_refresh_bag ->
+    ///   OnlineSession::flush_refresh_bag -> C2S 5038.
+    /// Exe evidence: `FUN_00499760` VA `0x499760`/file `0x99760`, the
+    /// case calling virtual slot `+0x5c` with `0x13ae` and a zero body
+    /// (static pin `ev_4053c76f…`); fresh dispatch read `ev_9c17ae13…`.
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert!(staged_rect(&mut session, SHOP_BAGSORT_CODE).w > 0);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let (x, y) = rect_centre(staged_rect(&mut session, SHOP_BAGSORT_CODE));
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        drop(paint_frame(&mut session));
+        let body = wait_for_live_opcode(
+            &gateway.reports,
+            RefreshBag::COMMAND,
+            "C2S 5038 Item Shop BAGSORT",
+        );
+        assert_eq!(
+            body,
+            Some(Vec::new()),
+            "the live BAGSORT press sends one empty 5038"
         );
         finish(session, gateway.server);
     }
