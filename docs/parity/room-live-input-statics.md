@@ -797,6 +797,30 @@ Guards:
   `conference_close_event_is_the_pinned_event_word` and
   `conference_mount_shifts_only_the_close_control_in_x`.
 
+Mutation proofs (each run with `scripts/mutate.sh` on a clean tree; each an
+assertion failure, not a compile error; each named guard verified to run
+before the mutation with `scripts/t.sh`):
+
+- `CLOSE_CODE: u32 = 0x8520_0003` -> `0x8520_0004` in `conference.rs`:
+  `conference_close_chrome_closes_the_sheet_with_event_100` fails
+  `left: None / right: Some(Close { event: SheetEvent { code: 100, subtype: 0 } })`
+  and `conference_close_event_is_the_pinned_event_word` fails
+  `left: 2233466884 / right: 2233466883` (the decimal form of
+  `0x8520_0004` against the pinned id).
+- `CLOSE_RECT_X_SHIFT: i32 = 0x32` -> `0x0`:
+  `conference_mount_shifts_only_the_close_control_in_x` fails on the moved
+  placement (`x: 500` where the exe writes `x: 550`) and
+  `conference_close_event_is_the_pinned_event_word` fails `left: 0 /
+  right: 50`.
+- drop the shift from `mounted_placements` (`mounted.rect.x += 0`): the
+  tier-3 leg fails at *the bind rect of a moved CLOSE control answers
+  nothing* with `left: None / right: Some(Conference)` — without the shift
+  the bind centre would close the sheet, so the leg also pins the move.
+- make the sheet's click arm a no-op (`action_for(code).is_some() && false`
+  in `click_room_dialog`): the same leg fails at *the written CLOSE rect
+  closes the sheet* with `left: Some(Conference) / right: None`.
+
+
 ### `0x1320003A` `IDC_BUTTON_SROOM_MYBAND`: the case exists, the button does not
 
 The case is table entry 11 (file `0x90323`): push `0xbb8` (3000), push the

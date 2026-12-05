@@ -27,15 +27,9 @@ use crate::avatar::ScenePlacement;
 
 use super::SheetEvent;
 
-/// `IDC_BACK_CONFERENCE`: the sheet frame plate the writer resolves.
-/// File `0x5f5d0`, `FUN_0045f5d0`.
-pub const FRAME_CODE: u32 = 0x8510_0001;
 /// `IDC_BUTTON_CONFERENCE_CLOSE`: the sheet's only click arm. File
 /// `0x5f4e0`, `FUN_0045f4e0`.
 pub const CLOSE_CODE: u32 = 0x8520_0003;
-/// `IDC_IMAGE_CONFERENCE_WEB`: the sheet's web plate. File `0x5f5d0`,
-/// `FUN_0045f5d0`.
-pub const WEB_CODE: u32 = 0x8550_0002;
 /// Close event posted through `FUN_00478c90`. File `0x5f4e0`,
 /// `FUN_0045f4e0`.
 pub const CLOSE_EVENT: SheetEvent = SheetEvent::new(100, 0);
@@ -127,8 +121,6 @@ mod tests {
     #[test]
     fn conference_close_event_is_the_pinned_event_word() {
         assert_eq!(CLOSE_CODE, 0x8520_0003);
-        assert_eq!(FRAME_CODE, 0x8510_0001);
-        assert_eq!(WEB_CODE, 0x8550_0002);
         assert_eq!(CLOSE_EVENT.code, 100);
         assert_eq!(CLOSE_EVENT.subtype, 0);
         assert_eq!(CLOSE_RECT_X_SHIFT, 0x32);

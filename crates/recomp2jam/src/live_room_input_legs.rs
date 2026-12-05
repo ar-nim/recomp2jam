@@ -30,8 +30,12 @@ mod tests {
     use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::sheet_controls::conference::{
         CLOSE_CODE as CONFERENCE_CLOSE_CODE, CLOSE_RECT_X_SHIFT as CONFERENCE_CLOSE_X_SHIFT,
-        FRAME_CODE as CONFERENCE_FRAME_CODE,
     };
+
+    /// `IDC_BACK_CONFERENCE`, the sheet's frame plate (writer `FUN_0045f5d0`,
+    /// file `0x5f5d0`): paint only, no arm, so it lives here as the rect the
+    /// mount-inks assertion samples.
+    const CONFERENCE_FRAME_CODE: u32 = 0x8510_0001;
     use o2jam_shell::screens::side::{
         RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
         CREATE_ROOM_NORMAL_MODE_CODE,
