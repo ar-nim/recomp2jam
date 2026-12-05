@@ -1949,6 +1949,17 @@ restored the source and rebuilt after each run.
 | `item_shop_setitem_cards_map_all_four_staged_slots_and_no_other` (tier 0) | `crates/o2jam-shell/src/screens/side.rs`: `ShopAction::SetItemCard(slot)` → `ShopAction::SetItemCard(slot + 1)` | `panicked ... side.rs:12400:9: assertion left == right failed: the run adds every card slot the live state built`; `left: [Some(SetItemCard(1)), Some(SetItemCard(2)), Some(SetItemCard(3)), Some(SetItemCard(4))] / right: [Some(SetItemCard(0)), Some(SetItemCard(1)), Some(SetItemCard(2)), Some(SetItemCard(3))]`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the `SetItemCard` arm body `false` → `self.remove_cart_row(0);` + `false` | `panicked ... live_itemshop_input_legs.rs:1139:9: assertion left == right failed: the staged card 0x1401d088 is pressed at its mode-0 default path, which stores nothing`; `left: cart: [1540], money: 4500 … / right: cart: [1541, 1540], money: 9000 …`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/side.rs`: `SetItemCard(slot)` → `SetItemCard(slot.saturating_sub(1))` | `panicked ... live_itemshop_input_legs.rs:888:32: no staged point of 0x1401d089 answers SetItemCard(1)`; `MUTATION RED`, exit 101 |
+| `staging::staging_tests::live_shop_bnd_stages_the_audit_visible_row_and_price_origin` (its closed-board assertion had to move with the port) | `crates/o2jam-shell/src/screens/side.rs`: `(slot < SHOP_SETITEM_CARDS)` → `(slot < SHOP_SETITEM_CARDS && slot > 0)` | `panicked ... staging/tests.rs:415:5: assertion left == right failed: the raw BND center falls through the hidden filters to the first carried card`; `left: None / right: Some(SetItemCard(0))`; `MUTATION RED`, exit 101 |
+
+That staging guard's closed-board point `(260,195)` sits on the first card
+column and asserted `None` while the gate existed. It now asserts
+`Some(SetItemCard(0))`, which is what the measured control implies. A
+first attempt to prove it with the ext-menu rule (`shop_extmenu_kept`'s
+`return open` → `return true`) came back `MUTATION NOT RED`: a hidden tab
+at that point has no action of its own, so the walk falls through to the
+card either way. The assertion therefore pins the card's presence, not the
+tab rule, and the mutation above is the one coupled to it. Recorded, not
+smoothed over.
 
 The `EX2` mutation keeps the press inside the card faces but moves it to
 the neighbouring slot, so that leg proves the card-to-slot identity and
