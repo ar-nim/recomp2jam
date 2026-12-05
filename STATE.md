@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~10:15 UTC)
+## RESUMED (2026-12-07 ~11:05 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -22,9 +22,10 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land: web-750-row9 (only lane left). rig-stopped-state-2
-  LANDED 435080f3 (EX1/EX2 LIVE, MYBAND + 0x1520002F VERIFIED DEAD).
-- Follow-ups: 94 stale census OPEN rows (close-time re-read);
-  0x1420004A/4B inventory-LIVE vs screening-DEAD; maybe a census guard.
-- land-lane.sh: pass full lane/<name> ref if bare name fails.
-- slot5-rig stays claimed. Recompute totals post-rebase.
+- Verify+land wave 85 (census close-time re-read, deepseek): census-reread-a
+  (Music Shop 21 + Waiting 19), census-reread-b (Item Shop 18 + CH_INFO 12
+  + SELECTMUSIC 12 + 0x1420004A/4B which-side-lags), census-reread-c
+  (MyRoom 6 + Room 3 + CREATE 3 + check-census-consistency.py tool).
+- web-750-row9 LANDED 28bc5217; #750 note POSTED (strip truncated ev_
+  hex from notes — the gate reads them as git hashes).
+- land-lane.sh: pass full lane/<name> ref. slot5-rig stays claimed.
