@@ -368,7 +368,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
 | `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **NONE** | — | OPEN · HANDLED |
 
-## Music Shop — 48 interactive ids (LIVE 10 · SEAM 19 · NONE 19)
+## Music Shop — 48 interactive ids (LIVE 17 · SEAM 19 · NONE 12)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -379,10 +379,10 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A018030` | `IDC_BUTTON_MS_EX_4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
 | `0x1A018031` | `IDC_BUTTON_MS_EX_5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `music_shop_row_pick_feedback_stages_cart_without_a_buy_wire` | OPEN · RANGE |
 | `0x1A01B060` | `IDC_BUTTON_MSHOP_CART_EX1` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | VERIFIED · HANDLED |
-| `0x1A01B061` | `IDC_BUTTON_MSHOP_CART_EX2` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1A01B062` | `IDC_BUTTON_MSHOP_CART_EX3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1A01B063` | `IDC_BUTTON_MSHOP_CART_EX4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1A01B064` | `IDC_BUTTON_MSHOP_CART_EX5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1A01B061` | `IDC_BUTTON_MSHOP_CART_EX2` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | VERIFIED · RANGE |
+| `0x1A01B062` | `IDC_BUTTON_MSHOP_CART_EX3` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | VERIFIED · RANGE |
+| `0x1A01B063` | `IDC_BUTTON_MSHOP_CART_EX4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | VERIFIED · RANGE |
+| `0x1A01B064` | `IDC_BUTTON_MSHOP_CART_EX5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | VERIFIED · RANGE |
 | `0x1A200003` | `IDC_BUTTON_MSHOP_OPENVIEW` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | VERIFIED · HANDLED |
 | `0x1A200008` | `IDC_BUTTON_MSHOP_EXIT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `music_shop_hand_session_sorts_pages_and_stages_the_cart` | OPEN · HANDLED |
 | `0x1A200009` | `IDC_BUTTON_MSHOP_CASHFILLUP` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
@@ -399,7 +399,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A20005E` | `IDC_BUTTON_MSHOP_MYCART_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cf960 (0x004cf960) | **LIVE** | T3 `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` | VERIFIED · HANDLED |
 | `0x1A20005F` | `IDC_BUTTON_MSHOP_MYCART_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0053bbb0 (0x0053bbb0) | **LIVE** | T3 `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` | VERIFIED · HANDLED |
 | `0x1A200073` | `IDC_BUTTON_MSHOP_GIFTITEM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` | VERIFIED · HANDLED |
-| `0x1A20007A` | `IDC_BUTTON_MSHOP_MUSICDELETE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004fbd10 (0x004fbd10) | **NONE** | — | OPEN · HANDLED |
+| `0x1A20007A` | `IDC_BUTTON_MSHOP_MUSICDELETE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004fbd10 (0x004fbd10) | **LIVE** | T3 `tier3_live_musicshop_music_delete_asks_then_clears_owned_marks_from_boot` | VERIFIED · HANDLED |
 | `0x1A20007C` | `IDC_BUTTON_MSHOP_SEARCH` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
 | `0x1A20007D` | `IDC_BUTTON_MSHOP_TOP100` | none · UNKNOWN | **SEAM** | T0 `music_shop_top100_arm_stages_eight_rects_and_answer_each_press` | OPEN · PORTED |
 | `0x1A20007E` | `IDC_BUTTON_MSHOP_MS_3KEY` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
@@ -409,8 +409,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A200082` | `IDC_BUTTON_MSHOP_MS_BPM` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
 | `0x1A200083` | `IDC_BUTTON_MSHOP_MS_PRICE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_sort_and_pager_answer_their_staged_buttons` | OPEN · HANDLED |
 | `0x1A200084` | `IDC_BUTTON_MSHOP_SELECTALL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cd310 (0x004cd310) | **LIVE** | T3 `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` | VERIFIED · HANDLED |
-| `0x1A200087` | `IDC_BUTTON_MSHOP_CONFERENCE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
-| `0x1A200088` | `IDC_BUTTON_MSHOP_MESSENGER` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d6890 (0x004d6890) | **NONE** | — | OPEN · HANDLED |
+| `0x1A200087` | `IDC_BUTTON_MSHOP_CONFERENCE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot` | VERIFIED · HANDLED |
+| `0x1A200088` | `IDC_BUTTON_MSHOP_MESSENGER` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d6890 (0x004d6890) | **LIVE** | T3 `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` | VERIFIED · HANDLED |
 | `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A201011` | `IDC_BUTTON_MSHOP_MS_GOLD` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
 | `0x1A201012` | `IDC_BUTTON_MSHOP_MS_BLACK` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **NONE** | — | OPEN · PORTED |
@@ -525,6 +525,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 - Music Shop, `musicshop-live-guards` lane: `0x1A01B060` (first cart row), `0x1A200003` (preview plate), `0x1A20000E` (DOWN_START) and `0x1A20000F` (DOWN_CANCEL) moved from `NONE` to `LIVE`. Three tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert painted/wire outcomes. Fresh exe reads with VAs, file offsets and evidence ids are in `docs/parity/musicshop-live-input-statics.md`; the four `DEAD` rows (`0x1A000000`, `0x1A201010`, `0x1A502074`, `0x1A502075`) stay `NONE` with no exe handler.
 
+- Music Shop, `musicshop-live-guards-3` lane: MUSICDELETE (`0x1A20007A`), CONFERENCE (`0x1A200087`), MESSENGER (`0x1A200088`) and the four remaining cart rows (`0x1A01B061..64`) moved from `NONE` to `LIVE`. Four tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert notices, mark clears, cart removals and repaint, all wire-quiet. The installed board stages DOWN_START and MUSICDELETE on one rect, so the click path now disambiguates by the exe's face word `+0x90`. Fresh exe reads, offsets, evidence ids and run mutation proofs are in `docs/parity/musicshop-live-input-statics.md`. The four `DEAD` rows stay `NONE`.
+
 - Music Select, `music-select-live-guards` lane: the ten `EXTEND` row ids,
   `STEP1_HIGHEST` and `OK` moved from `SEAM` to `LIVE`. The three new
   tier-3 guards boot into Waiting, open MUSELECT, press staged rects and
@@ -578,9 +580,15 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
-| Music Shop | 48 | 10 | 19 | 19 |
+<<<<<<< HEAD
+| Music Shop | 48 | 17 | 19 | 12 |
 | Item Shop | 87 | 50 | 11 | 26 |
-| **total** | **438** | **137** | **196** | **105** |
+| **total** | **438** | **140** | **196** | **102** |
+=======
+| Music Shop | 48 | 17 | 19 | 12 |
+| Item Shop | 87 | 42 | 12 | 33 |
+| **total** | **438** | **140** | **196** | **102** |
+>>>>>>> c25814b8 (feat(musicshop): guard delete, notices and cart range from boot)
 
 ## Guard existence check
 

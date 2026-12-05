@@ -17,6 +17,10 @@ Method: `docs/parity-method.md`.
 | cart pager `0x1A20005E`/`0x1A20005F`: LEFT wraps the page word `+0x4ec` modulo the count at `+0x4f0` when the face flag `+0x4e8` is set; RIGHT first checks the bag count and clamps at the last page; both refresh five cart rows | `FUN_004c7f70` cases `VA 0x4ca29d..0x4ca2fc` / `0x4ca301..0x4ca375` (file `0xc829d..0xc82fc` / `0xc8301..0xc8375`) | `FUN_0053bbb0` stride `0x118`, `FUN_004cf960` five-row loop, no wire | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_f9edc3afe35a61ba3fbd59ba7ada8d7721dc515a6b01ee8bbc6749be1f784011` |
 | gift button `0x1A200073` runs the BUYITEM bag comparisons, writes mode `2` at `+0x534` and sends empty `0x1397`; the three cash/gem globals behind those comparisons stay OPEN | `FUN_004c7f70` case `VA 0x4c850f..0x4c865e` (file `0xc850f..0xc865e`) | `FUN_00556680`, `FUN_0053bbb0`, `FUN_0053c010` `+0x14`, `FUN_0053c030` `+0x18`, `DAT_00768b4c/50/54/44`, vtable slot `+0x5c` | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56` |
 | select-all `0x1A200084` flips state byte `+0x450`, calls `FUN_004cd310(1/0)` on both owned boards, and turns off six row frames; a five-row cap is read on the marked path | `FUN_004c7f70` case `VA 0x4ca37a..0x4ca52b` (file `0xc837a..0xc852b`), `FUN_004cd310` `VA 0x4cd310` (file `0xcd310`) | `DAT_0077a868 + 0x94`, mark words `+0x450/+0x454`, `FUN_004f87f0`/`FUN_004f8860`/`FUN_004fb9d0`/`FUN_004fb960`, row codes `0x1a019047..0x52` | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56` |
+| MUSICDELETE `0x1A20007A` asks once when the transfer gate is clear and the eight-byte-stride count at `+0x88/+0x8c` is nonzero; no file write or wire frame is in the arm | `FUN_004c7f70` case `VA 0x4ca530..0x4ca56f` (file `0xca530..0x4ca56f`) | `+0x448`, `FUN_004fbd10`, literal `VA 0x64a5d4`, `FUN_00478c90`; face word `+0x90` from `FUN_004c7d50` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`, `ev_cfaeb4078970d65f5978837ae4b1d2475c24e07d5680b47fb452529844083afd`, `ev_4899c84f8648d8535b71f8d95a46d73b9c9296dc7b6570bf8d4dd06414fd3d59` |
+| CONFERENCE `0x1A200087` posts notice id `0x14` with no code or text | `FUN_004c7f70` case `VA 0x4ca57a..0x4ca591` (file `0xca57a..0x4ca591`) | `FUN_00478c90(0x14,0,0,0)` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9` |
+| MESSENGER `0x1A200088` runs `FUN_004d6890(0)` and reads `DAT_007684d8 + 8/+4`; it posts id `0x15` when both are set, else one of two pinned CP949 strings | `FUN_004c7f70` case `VA 0x4ca592..0x4ca6c8` (file `0xca592..0x4ca6c8`) | `FUN_004d6890` words `+0x45c` and lamp codes `0x1a500089/8a`, literals `VA 0x647dc0`/`0x647e08` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`, `ev_b3d1f32dd1e4c4f954b756b011c8ae610e8f137f7d03381f39d3edba9344b5fa`, `ev_b53bb18b626efd4db86767f63b39d3f7e841b8b81bf6f691e5359bd6ee48e71b` |
+| cart rows 2-5 `0x1A01B061..64` share the first row's arm: control lookup, two scalar fields to `FUN_0053b9b0`, then `FUN_004cf960` refresh; no wire | range compare `VA 0x4c7ff6..0x4c8016`, case `VA 0x4c8663` (files `0xc7ff6..0xc8016`, `0xc8663`) | row words `+0x68/+0x64`, `FUN_0053b9b0`, `FUN_004cf960` five-row loop | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_a4b3db522d21c4bccfc6c7a1ded1a29323a86dfe13316d0a5c4a337d7533ed3f` |
 
 ### Live-input legs (#916)
 
@@ -67,6 +71,34 @@ Their tier-3 legs are in the same module:
 The exe's three checkout comparison globals and the meaning of its raw
 `+0x450` value stay OPEN; the guards stage ours and claim only the observed
 toggle. Full reads are in `docs/parity/musicshop-live-input-statics.md`.
+
+### Third wave (#916)
+
+Four more non-DEAD ids are now `LIVE`: MUSICDELETE (`0x1A20007A`),
+CONFERENCE (`0x1A200087`), MESSENGER (`0x1A200088`) and cart rows 2-5
+(`0x1A01B061..64`). Their tier-3 legs are in the same module:
+
+- `tier3_live_musicshop_music_delete_asks_then_clears_owned_marks_from_boot`
+  — a real owned-row press stages the selection, the staged delete rect
+  asks once and the second press clears the marks, wire-quiet.
+- `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot`
+  — the staged press posts notice id `0x14` and re-inks its rect.
+- `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot`
+  — Disconnected and Loading stages post the two pinned CP949 strings
+  and re-ink the staged rect, with no wire frame.
+- `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot`
+  — descending presses of cart codes 2-5 drop their songs and re-ink
+  their rows, leaving the first-wave row intact.
+
+The installed board stages DOWN_START and MUSICDELETE on one native
+rect. `ScreenGame::music_shop_action_with_face` resolves that rect to
+MUSICDELETE on the delete face, using the `+0x90` face word written by
+`FUN_004c7d50` (`VA 0x4c7d50`, file `0xc7d50`). This is a shell
+disambiguation of two staged codes, not an exe hit-test claim. The
+exe's confirmed message arm for MUSICDELETE and the two messenger
+globals stay OPEN; the guards stage ours and claim only the local
+notices and marks. Full reads are in
+`docs/parity/musicshop-live-input-statics.md`.
 
 Second-wave red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`,
 exit 101, with an assertion failure rather than `error[`):
