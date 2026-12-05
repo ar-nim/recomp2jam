@@ -17,15 +17,20 @@ mod live_itemshop_input_tests {
     use o2jam_net::shop::{EnterShop, RefreshBag, SyncItemPurchasePrefix, SyncItemPurchaseWallets};
     use o2jam_net::{wallet::StartPayment, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
+    use o2jam_shell::screens::sheet_controls::shopping_bag_add::{
+        SHOPPING_BAG_ADD_CANCEL_CODE, SHOPPING_BAG_ADD_CASH_CODE, SHOPPING_BAG_ADD_GEMPRICE_CODE,
+        SHOPPING_BAG_ADD_GEM_CODE, SHOPPING_BAG_ADD_ITEMNAME_CODE,
+    };
     use o2jam_shell::screens::side::{
-        shop_action_at_on_board, CheckoutMode, CheckoutNotice, ShopAction, ShopChromeNotice,
-        ShopGender, ShopMessengerNotice, ShopMessengerState, ShopRefresh, SideScreen,
-        SHOP_BAGSORT_CODE, SHOP_BOY_CODE, SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE,
-        SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE, SHOP_CART_ROWS,
-        SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y,
+        shop_action_at_on_board, CheckoutMode, CheckoutNotice, ItemPurchaseKind, ShopAction,
+        ShopChromeNotice, ShopGender, ShopMessengerNotice, ShopMessengerState, ShopRefresh,
+        SideScreen, SHOP_BAGSORT_CODE, SHOP_BOY_CODE, SHOP_CART_LEFT_CODE,
+        SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE,
+        SHOP_CART_ROWS, SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y,
         SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE, SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE,
         SHOP_ITEMVACATE_CODE, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX,
-        SHOP_PLANET_UP_CODE, SHOP_SETITEM_CARD_FIRST_CODE, SHOP_STATIC_BACK_CODE,
+        SHOP_PLANET_UP_CODE, SHOP_SCROLL_RIGHT_CODE, SHOP_SETITEM_CARD_FIRST_CODE,
+        SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -1326,6 +1331,333 @@ mod live_itemshop_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "a row pick sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// One sheet rect from the staged `Dialog_Shopping_Add.bnd`
+    /// placements, or a panic naming the code.
+    fn add_sheet_rect(session: &mut OnlineSession, code: u32) -> Rect {
+        session
+            .game_mut()
+            .shopping_bag_add_placements()
+            .iter()
+            .find(|placed| placed.code == code)
+            .map(|placed| placed.rect)
+            .unwrap_or_else(|| panic!("Dialog_Shopping_Add.bnd stages no {code:#x}"))
+    }
+
+    /// Press one staged cart-add sheet control.
+    fn click_add_sheet(session: &mut OnlineSession, code: u32) {
+        let rect = add_sheet_rect(session, code);
+        let (x, y) = rect_centre(rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// Press the first visible class-3 row, paging the browse list
+    /// until one shows. Returns the item word the row carries; the
+    /// shipped table holds 1,038 of them (`Itemdata_Korea.dat`).
+    fn click_first_class3_row(session: &mut OnlineSession) -> u32 {
+        let pages = session.game_mut().shop_list_pages();
+        for _ in 0..pages {
+            let board = session.game_mut().shop_visible_goods();
+            if let Some(slot) = board
+                .iter()
+                .position(|good| good.purchase_kind == Some(ItemPurchaseKind::GemOrCash))
+            {
+                let item_id = board[slot].item_id;
+                let code = SHOP_ITEMBUY_FIRST_CODE
+                    .checked_add(u32::try_from(slot).expect("row slot fits u32"))
+                    .expect("row code adds");
+                click_staged(session, code, SHOP_CHILD_ORIGIN_Y);
+                return item_id;
+            }
+            click_staged(session, SHOP_SCROLL_RIGHT_CODE, 0);
+        }
+        panic!("the shipped new-arrivals board holds no class-3 row");
+    }
+
+    /// `0x14200018` ITEMBUY1..8 on a class-3 row (both price words
+    /// set): the pick mounts the cart-add sheet instead of adding a
+    /// record.
+    ///
+    /// Exe: the row-buy arm `FUN_00499760` reads the catalog class at VA
+    /// `0x49ab0f` / file `0x9ab0f`; class 3 formats literal `0x646550`
+    /// for host `0x14200018` at VA `0x49ab16` / file `0x9ab16` and
+    /// returns above the wallet and ceiling gates. The modal pump
+    /// `FUN_00476330` (VA `0x476330`) walks the notice queue at
+    /// `manager + 0x168`, takes `(type << 16) | (host & 0xfff)`, and
+    /// dispatches only when that code differs from the mounted one at
+    /// `manager + 0x178` (VA `0x4766a2`); the type word minus one
+    /// indexes the case map at VA `0x477928`, whose value `0x10` selects
+    /// case 16 at VA `0x476d5c` — `new(0x184)` and the `CDShoppingBagAdd`
+    /// constructor at VA `0x476d8e`. The show arm `FUN_0045d890` inks
+    /// `0x82400005`/`0x82400006`/`0x82400007` from the catalog row's
+    /// name `+0x1c` and its two price words. Evidence
+    /// `ev_a74f34a10ff90cf40b10fff179e5d943efa0229fcc7e63368a7a82bf2ec3d75d`,
+    /// `ev_9264052a8ecedc72184bd8cef9643d69e5de0ed7799935727cff36eba945320e`,
+    /// `ev_08427f7b400ad277d9586d7050843dcccb268a73e36e0901a035d824f2f0058a`,
+    /// `ev_ee51fc4d7380e20be06273aaf3c2777198ed1b3be2f94dccd695681d71953287`,
+    /// `ev_6f0dac4a91a5d0591d3294e609941eb9d7d972d0e204868dfea3fa3353fa0a5e`,
+    /// `ev_ce0df505d9bce22934c9262017f59ae37c7df6f2c8392c7791cbb3576b47e203`.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport ->
+    ///   assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, list pager, ITEMBUY row) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::ToggleRow -> ShopState::toggle_row ->
+    ///   ShopChromeNotice::AddSheet -> OnlineSession::paint -> poll_wire ->
+    ///   ScreenGame::pump_shop_add_sheet -> ShopState::pump_add_sheet ->
+    ///   ScreenGame::paint_side -> paint_shop_add_sheet.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            None,
+            "no sheet at entry"
+        );
+        let before = paint_frame(&mut session);
+
+        let item_id = click_first_class3_row(&mut session);
+        assert!(
+            session.game_mut().shop_cart().is_empty(),
+            "the class-3 return sits above the add call: the pick adds no record"
+        );
+        assert_eq!(
+            session.game_mut().shop_chrome_notice(),
+            Some(ShopChromeNotice::AddSheet(item_id)),
+            "the pick posts the type-0x11/host-0x18 notice for that row"
+        );
+
+        // The pump runs on the session's per-frame poll, so the first
+        // painted frame after the pick is what mounts the sheet.
+        let painted = paint_frame(&mut session);
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            Some(item_id),
+            "the notice mounts the cart-add sheet for the picked item"
+        );
+
+        let good = session
+            .game_mut()
+            .shop_visible_goods()
+            .into_iter()
+            .find(|good| good.item_id == item_id)
+            .expect("the picked row is still on the visible page");
+        assert!(
+            good.won_price_word > 0 && good.gem_price_word > 0,
+            "a class-3 row carries both price words: {good:?}"
+        );
+        let name_cell = add_sheet_rect(&mut session, SHOPPING_BAG_ADD_ITEMNAME_CODE);
+        let gem_cell = add_sheet_rect(&mut session, SHOPPING_BAG_ADD_GEMPRICE_CODE);
+        assert!(
+            white_ink(&painted, name_cell) > 0,
+            "the sheet inks the item name the notice named"
+        );
+        assert!(
+            white_ink(&painted, gem_cell) > 0,
+            "the sheet inks the row's gem word"
+        );
+        let frame_rect = add_sheet_rect(&mut session, 0x8210_0001);
+        assert!(
+            changed_pixels(&before, &painted, frame_rect) > 0,
+            "the sheet paints over the shop board it owns"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mount sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// The sheet's GEM button (`0x82200002`) adds one gem-currency
+    /// record for the sheet's item and closes the sheet.
+    ///
+    /// Exe: the handler `FUN_0045da70` (VA `0x45da70`) posts a textless
+    /// type-`0x64` notice — the close, pump case 27 at VA `0x47748f` —
+    /// and forwards `(0xf, code, 2, 0)`; the drained task entry
+    /// `FUN_0049c960` (VA `0x49c960`) takes its mode-2 arm: the gem
+    /// wallet gate, then the ten-record ceiling, then
+    /// `FUN_0053ad10(0, item, 'G')`, which fills the 0x118-byte record's
+    /// won word `+0xc` from catalog `+0x14` and gem word `+0x10` from
+    /// `+0x10`. Evidence `ev_13d4a69d2ede31c45002cb4600194318472cdd5416fb22355c891a0bde900558`,
+    /// `ev_ce0df505d9bce22934c9262017f59ae37c7df6f2c8392c7791cbb3576b47e203`.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport ->
+    ///   assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, ITEMBUY row, sheet GEM) ->
+    ///   ScreenGame::click_dispatch -> click_side_screen ->
+    ///   click_shop_add_sheet -> add_sheet_button_at ->
+    ///   ShopState::press_add_sheet -> paint_side -> paint_shop_cart_rows.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let item_id = click_first_class3_row(&mut session);
+        drop(paint_frame(&mut session));
+        assert_eq!(session.game_mut().shop_add_sheet_item(), Some(item_id));
+
+        let good = session
+            .game_mut()
+            .shop_visible_goods()
+            .into_iter()
+            .find(|good| good.item_id == item_id)
+            .expect("the picked row is still visible");
+        let strip = cart_strip_rect(&mut session);
+        let empty = paint_frame(&mut session);
+
+        click_add_sheet(&mut session, SHOPPING_BAG_ADD_GEM_CODE);
+        assert_eq!(
+            session.game_mut().shop_cart(),
+            vec![item_id],
+            "the GEM button adds the sheet's item"
+        );
+        assert_eq!(
+            (
+                session.game_mut().shop_cart_gem_total(),
+                session.game_mut().shop_cart_money_total()
+            ),
+            (good.gem_price_word, 0),
+            "mode 2 adds the gem word into the G total, never the won cell"
+        );
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            None,
+            "the handler's type-0x64 notice closes the sheet"
+        );
+        let painted = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&empty, &painted, strip) > 0,
+            "the gem record inks the cart strip"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the add is local: no opcode leaves"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// The sheet's CASH button (`0x82200003`) adds one won-currency
+    /// record for the sheet's item and closes the sheet.
+    ///
+    /// Exe: the same handler forwards mode `3`; `FUN_0049c960`'s mode-3
+    /// arm runs the ten-record ceiling and the kind-2 set-component walk
+    /// and then calls `FUN_0053ad10(0, item, 'C')` — no gem-wallet
+    /// gate. Evidence
+    /// `ev_13d4a69d2ede31c45002cb4600194318472cdd5416fb22355c891a0bde900558`.
+    ///
+    /// Live caller chain: the gem guard's chain with the CASH control in
+    /// place of GEM. Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let item_id = click_first_class3_row(&mut session);
+        drop(paint_frame(&mut session));
+        assert_eq!(session.game_mut().shop_add_sheet_item(), Some(item_id));
+
+        let good = session
+            .game_mut()
+            .shop_visible_goods()
+            .into_iter()
+            .find(|good| good.item_id == item_id)
+            .expect("the picked row is still visible");
+
+        click_add_sheet(&mut session, SHOPPING_BAG_ADD_CASH_CODE);
+        assert_eq!(
+            session.game_mut().shop_cart(),
+            vec![item_id],
+            "the CASH button adds the sheet's item"
+        );
+        assert_eq!(
+            (
+                session.game_mut().shop_cart_gem_total(),
+                session.game_mut().shop_cart_money_total()
+            ),
+            (0, good.won_price_word),
+            "mode 3 adds the won word into the W total, never the gem cell"
+        );
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            None,
+            "the handler's type-0x64 notice closes the sheet"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the add is local: no opcode leaves"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// The sheet's CANCEL button (`0x82200004`) adds nothing: its mode
+    /// `0` matches neither add branch of `FUN_0049c960` and the generic
+    /// arm returns at once for any mode but `1`.
+    ///
+    /// Exe: `FUN_0045da70` (VA `0x45da70`) forwards mode `0`;
+    /// `FUN_0049c960` takes the `param_3 == 3` and `param_3 == 2` arms
+    /// only, so the cart vector is untouched. The remaining effect is
+    /// the close. Evidence
+    /// `ev_13d4a69d2ede31c45002cb4600194318472cdd5416fb22355c891a0bde900558`,
+    /// `ev_ce0df505d9bce22934c9262017f59ae37c7df6f2c8392c7791cbb3576b47e203`.
+    ///
+    /// Live caller chain: the gem guard's chain with the CANCEL control.
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let item_id = click_first_class3_row(&mut session);
+        drop(paint_frame(&mut session));
+        assert_eq!(session.game_mut().shop_add_sheet_item(), Some(item_id));
+
+        click_add_sheet(&mut session, SHOPPING_BAG_ADD_CANCEL_CODE);
+        assert!(
+            session.game_mut().shop_cart().is_empty(),
+            "cancel adds no cart record"
+        );
+        assert_eq!(
+            (
+                session.game_mut().shop_cart_gem_total(),
+                session.game_mut().shop_cart_money_total()
+            ),
+            (0, 0),
+            "both totals stay zero after cancel"
+        );
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            None,
+            "the handler's type-0x64 notice is the only effect: it closes the sheet"
+        );
+        // The board answers again once the sheet is gone: the same
+        // class-3 row re-mounts it instead of being swallowed.
+        click_first_class3_row(&mut session);
+        drop(paint_frame(&mut session));
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            Some(item_id),
+            "the closed sheet hands the board back"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "cancel sends no wire frame"
         );
         finish(session, gateway.server);
     }

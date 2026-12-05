@@ -5545,6 +5545,11 @@ impl OnlineSession {
             session.poll_sell_response();
         });
         self.poll_wallet_answer();
+        // The 7.55 modal pump runs every frame: a queued type-`0x11`
+        // notice becomes the cart-add sheet here (`FUN_00476330`, VA
+        // `0x476330`; case 16 at VA `0x476d5c`). The mount therefore
+        // reaches the player from the same per-frame pass that paints.
+        self.game.pump_shop_add_sheet();
         if self.game.screen() == Screen::Room {
             self.poll_room_user_list_fuse();
         }

@@ -1,18 +1,19 @@
 //! Item-shop goods, pages, and the checked cart behind the shop
 //! side screen (#139 cluster 3).
 
+use super::super::sheet_controls::shopping_bag_add::{ShopAddSheet, ShopAddSheetButton};
 use super::super::side::{
     exe_new_arrivals_goods, lanking_page_window, shop_checkout_decision, shop_goods,
-    shop_next_planet_index, shop_page_count, shop_try_on_decision, CartTotals, CheckoutDecision,
-    CheckoutGate, CheckoutMode, CheckoutNotice, ItemPurchaseKind, ShopAction, ShopBagNotice,
-    ShopChromeNotice, ShopGender, ShopGood, ShopMessengerNotice, ShopMessengerState, ShopPanel,
-    ShopRefresh, ShopRefreshContext, TryOnDecision, TryOnGate, TryOnNotice, WalletState,
-    SHOP_BAG_CELLS, SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE,
-    SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX,
-    SHOP_LUCKYBAG_CATEGORY_CODE, SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX,
-    SHOP_LUCKYBAG_SUBMENU_CODE, SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS,
-    SHOP_PLANET_LAST_INDEX, SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS,
-    SHOP_SUBMENU_FIRST_CODE,
+    shop_next_planet_index, shop_page_count, shop_try_on_decision, CartCurrency, CartRecord,
+    CartTotals, CheckoutDecision, CheckoutGate, CheckoutMode, CheckoutNotice, ItemPurchaseKind,
+    ShopAction, ShopBagNotice, ShopCartEntry, ShopChromeNotice, ShopGender, ShopGood,
+    ShopMessengerNotice, ShopMessengerState, ShopPanel, ShopRefresh, ShopRefreshContext,
+    TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_BAG_CELLS, SHOP_CART_ROWS,
+    SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS,
+    SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
+    SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX, SHOP_LUCKYBAG_SUBMENU_CODE,
+    SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS, SHOP_PLANET_LAST_INDEX,
+    SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
 };
 use o2jam_net::{CharacterInfo, EQUIPMENT_SLOTS};
 use std::collections::HashMap;
@@ -89,10 +90,11 @@ pub(crate) struct ShopState {
     /// page. The arrow's notify delta stays OPEN (next step: a
     /// stopped-state read of `+0x78` per staged arrow press).
     pub(crate) shop_page: usize,
-    /// Cart record item ids in append order. A repeated ordinary
-    /// pick pushes another id; it never removes or merges
+    /// Checked cart records in append order: the item id plus the
+    /// currency byte its add call chose. A repeated ordinary pick
+    /// pushes another record; it never removes or merges
     /// (`FUN_0x53dff0`, ev_de12588e…).
-    pub(crate) shop_cart: Vec<u32>,
+    pub(crate) shop_cart: Vec<ShopCartEntry>,
     /// Component ids of the kind-2 sets in `shop_cart`. The exe
     /// reads these from its 0x118 set records; no file→set map is
     /// pinned for our catalog, so callers stage them explicitly.
@@ -183,6 +185,12 @@ pub(crate) struct ShopState {
     ext_menu_secondary_word: u8,
     /// Notice posted by ITEMVACATE or CONFERENCE.
     chrome_notice: Option<ShopChromeNotice>,
+    /// The mounted cart-add sheet: the item word its type-`0x11` notice
+    /// carried. `None` while nothing mounts. The exe keeps the notice
+    /// queued and mounts once per distinct queued code (pump compare at
+    /// VA `0x4766a2`), which is the same "one sheet per notice" rule
+    /// this field models.
+    add_sheet: Option<ShopAddSheet>,
     /// Messenger branch selected by the staged read of global `0x7684d8`.
     messenger_state: ShopMessengerState,
     /// Notice posted by the last MESSENGER press.
@@ -280,6 +288,7 @@ impl ShopState {
         self.bag_selection = None;
         self.bag_notice = None;
         self.chrome_notice = None;
+        self.add_sheet = None;
         self.messenger_notice = None;
     }
 
@@ -444,7 +453,16 @@ impl ShopState {
 
     /// Checked cart item ids in toggle order.
     pub(crate) fn cart(&self) -> Vec<u32> {
-        self.shop_cart.clone()
+        self.shop_cart.iter().map(|entry| entry.item_id).collect()
+    }
+
+    /// One catalog good by item id, for the cart strip and the add
+    /// sheet's text cells.
+    pub(crate) fn good(&self, item_id: u32) -> Option<ShopGood> {
+        self.shop_goods
+            .iter()
+            .find(|good| good.item_id == item_id)
+            .cloned()
     }
 
     /// Stage the exe's try-on gate words for one catalog good.
@@ -514,12 +532,7 @@ impl ShopState {
         let cart: Vec<ShopGood> = self
             .shop_cart
             .iter()
-            .filter_map(|item_id| {
-                self.shop_goods
-                    .iter()
-                    .find(|good| good.item_id == *item_id)
-                    .cloned()
-            })
+            .filter_map(|entry| self.good(entry.item_id))
             .collect();
         let decision = shop_checkout_decision(&cart, wallet, &self.checkout_gate, mode);
         match decision {
@@ -550,15 +563,23 @@ impl ShopState {
     }
 
     /// Local cart-vector totals by currency (saturating; unknown ids
-    /// drop out like the cart rows do).
+    /// drop out like the cart rows do). Each record sums the word its
+    /// own currency byte selects (`FUN_0053c050`).
     fn cart_totals(&self) -> CartTotals {
-        let goods: Vec<ShopGood> = self
-            .shop_cart
+        let records = self.cart_records();
+        CartTotals::from_records(&records)
+    }
+
+    /// Every checked record resolved against the staged goods, in
+    /// toggle order; records whose id left the catalog drop out.
+    fn cart_records(&self) -> Vec<CartRecord> {
+        self.shop_cart
             .iter()
-            .filter_map(|item_id| self.shop_goods.iter().find(|good| good.item_id == *item_id))
-            .cloned()
-            .collect();
-        CartTotals::from_goods(&goods)
+            .filter_map(|entry| {
+                self.good(entry.item_id)
+                    .map(|good| CartRecord::from_good_in(&good, entry.currency))
+            })
+            .collect()
     }
 
     /// Summed won prices over the checked cart.
@@ -612,12 +633,14 @@ impl ShopState {
     }
 
     /// Check one catalog good into the cart (id must exist; the
-    /// click seam feeds the same cart — this stages restores).
+    /// click seam feeds the same cart — this stages restores). The
+    /// record's currency is the catalog class's default.
     pub(crate) fn cart_push(&mut self, item_id: u32) {
-        if self.shop_goods.iter().any(|good| good.item_id == item_id)
-            && !self.shop_cart.contains(&item_id)
-        {
-            self.shop_cart.push(item_id);
+        if let Some(good) = self.good(item_id) {
+            if !self.shop_cart.iter().any(|entry| entry.item_id == item_id) {
+                let (currency, _, _) = good.cart_record_words();
+                self.shop_cart.push(ShopCartEntry::new(item_id, currency));
+            }
         }
     }
 
@@ -847,21 +870,13 @@ impl ShopState {
         self.shop_goods[start..end].to_vec()
     }
 
-    /// Checked cart goods on the current cart page (toggle order,
-    /// five rows at most; unknown ids drop out).
-    pub(crate) fn visible_cart(&self) -> Vec<ShopGood> {
-        let goods: Vec<ShopGood> = self
-            .shop_cart
-            .iter()
-            .filter_map(|item_id| {
-                self.shop_goods
-                    .iter()
-                    .find(|good| good.item_id == *item_id)
-                    .cloned()
-            })
-            .collect();
-        let (start, end) = lanking_page_window(goods.len(), SHOP_CART_ROWS, self.shop_cart_page);
-        goods[start..end].to_vec()
+    /// Checked cart records on the current cart page (toggle order,
+    /// five rows at most; unknown ids drop out). The strip paints the
+    /// 0x118-byte record fields, so it reads records, not goods.
+    pub(crate) fn visible_cart(&self) -> Vec<CartRecord> {
+        let records = self.cart_records();
+        let (start, end) = lanking_page_window(records.len(), SHOP_CART_ROWS, self.shop_cart_page);
+        records[start..end].to_vec()
     }
 
     /// Cart page count (at least one: the pager paints `1/1` on an
@@ -885,7 +900,11 @@ impl ShopState {
             .insert(set_item_id, components.to_vec())
             .is_none()
         {
-            self.shop_cart.push(set_item_id);
+            let currency = self
+                .good(set_item_id)
+                .map_or(CartCurrency::Won, |good| good.cart_record_words().0);
+            self.shop_cart
+                .push(ShopCartEntry::new(set_item_id, currency));
         }
     }
 
@@ -901,7 +920,7 @@ impl ShopState {
     fn kind0_cart_records(&self) -> usize {
         self.shop_cart
             .iter()
-            .filter(|id| !self.cart_set_components.contains_key(*id))
+            .filter(|entry| !self.cart_set_components.contains_key(&entry.item_id))
             .count()
     }
 
@@ -931,7 +950,93 @@ impl ShopState {
         {
             return;
         }
-        self.shop_cart.push(good.item_id);
+        let (currency, _, _) = good.cart_record_words();
+        self.push_cart_record(good.item_id, currency);
+    }
+
+    /// Append one 0x118-byte cart record: the exe's append call
+    /// `FUN_0053dff0` (file `0x13dff0`) after the resum writer
+    /// `FUN_0053c050`. Both prices come from the catalog row and the
+    /// currency byte from the arm that calls the helper.
+    fn push_cart_record(&mut self, item_id: u32, currency: CartCurrency) {
+        self.shop_cart.push(ShopCartEntry::new(item_id, currency));
+    }
+
+    /// The mounted cart-add sheet, if any.
+    pub(crate) fn add_sheet(&self) -> Option<ShopAddSheet> {
+        self.add_sheet
+    }
+
+    /// The modal pump's cart-add pass: mount the sheet when the staged
+    /// notice is a type-`0x11`/host-`0x18` cart-add notice and no sheet
+    /// covers that code yet.
+    ///
+    /// Exe: `FUN_00476330` walks the notice queue at `manager + 0x168`,
+    /// takes the record's code `(type << 16) | (host & 0xfff)`, and
+    /// dispatches only when it differs from the mounted dialog's own
+    /// code at `manager + 0x178` (VA `0x4766a2`–`0x4766c0`). The type
+    /// word minus one indexes the case map at VA `0x477928`, which
+    /// sends type `0x11` to the `CDShoppingBagAdd` block at VA `0x476d5c`
+    /// (constructor call VA `0x476d8e`). Two class-3 picks carry the
+    /// same code, so the second one does not restack the sheet.
+    ///
+    /// Returns whether a sheet mounted on this pass.
+    pub(crate) fn pump_add_sheet(&mut self) -> bool {
+        let Some(ShopChromeNotice::AddSheet(item_id)) = self.chrome_notice else {
+            return false;
+        };
+        if self.add_sheet.is_some() {
+            // One sheet at a time: the exe pops the top dialog on the
+            // type-0x64 notice and only a later pass builds the next
+            // one, and two class-3 picks carry the same code anyway.
+            return false;
+        }
+        self.add_sheet = Some(ShopAddSheet::mount(item_id));
+        true
+    }
+
+    /// One press on the mounted sheet's three buttons.
+    ///
+    /// Exe: the handler `FUN_0045da70` posts a textless type-`0x64`
+    /// notice (the close, pump case 27 at VA `0x47748f`) and forwards
+    /// `(0xf, dialog code, mode, 0)` to the screen's secondary slot,
+    /// which drains into `FUN_0049c960`'s `(0x11, 0x18)` arm. Mode `3`
+    /// (cash) adds currency `'C'`, mode `2` (gem) currency `'G'`, and
+    /// mode `0` matches neither branch. The arm sets the cart-face flag
+    /// `+0x8cd`, adds through `FUN_0053ad10`, repaints and self-clicks
+    /// cart-RIGHT; a kind-2 set component and a full ten-record cart are
+    /// refused before the add.
+    ///
+    /// Our gem arm defers the exe's gem-wallet gate (`DAT_00768b44`) to
+    /// checkout, the same recorded gap the class-1 row pick carries.
+    ///
+    /// Returns whether a cart record was added.
+    pub(crate) fn press_add_sheet(&mut self, button: ShopAddSheetButton) -> bool {
+        let Some(sheet) = self.add_sheet.take() else {
+            return false;
+        };
+        let item_id = sheet.item_id();
+        // Closing consumes the queued notice: the close case drops the
+        // front record and re-points `+0x178` at the new head (VA
+        // `0x47748f`–`0x4776b7`).
+        self.chrome_notice = None;
+        let currency = match button {
+            ShopAddSheetButton::Cancel => return false,
+            ShopAddSheetButton::Gem => CartCurrency::Gem,
+            ShopAddSheetButton::Cash => CartCurrency::Won,
+        };
+        // The arm's gates run in the exe's order: ceiling first, then
+        // the set-component walk; both sit above the add call.
+        if self.kind0_cart_records() >= SHOP_KIND0_CART_LIMIT
+            || self.is_cart_set_component(item_id)
+            || self.good(item_id).is_none()
+        {
+            return false;
+        }
+        self.panel = ShopPanel::ShoppingBag;
+        self.push_cart_record(item_id, currency);
+        self.refresh_cart_rows();
+        true
     }
 
     /// Board action through the control-code dispatch: row toggles
@@ -1409,16 +1514,16 @@ mod tests {
         board.shop_cart_page = 1;
 
         assert!(!board.apply_action(ShopAction::RemoveCartRow(2), &[]));
-        assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(board.cart(), vec![1, 2, 3, 4, 5, 6, 7]);
 
         // An empty row carries the cleared key: nothing is erased.
         assert!(!board.apply_action(ShopAction::RemoveCartRow(4), &[]));
-        assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(board.cart(), vec![1, 2, 3, 4, 5, 6, 7]);
 
         // Five records leave one page, so the page cannot stand at 1.
         board.apply_action(ShopAction::RemoveCartRow(0), &[]);
         board.apply_action(ShopAction::RemoveCartRow(0), &[]);
-        assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5]);
+        assert_eq!(board.cart(), vec![1, 2, 3, 4, 5]);
         assert_eq!(board.shop_cart_page, 0);
     }
 
@@ -1456,10 +1561,11 @@ mod tests {
     /// file `0x9ad15`) and class 1 currency `0x47` (VA `0x49ad45` /
     /// file `0x9ad45`) through `FUN_0053ad10`, which no class-0 row
     /// ever reaches (both add calls sit inside the class 1/2 arms).
-    /// Seam suffices: the class-3 live chain needs the sheet modal
-    /// mount, which this build does not stage yet
-    /// (`SHOPPINGBAG_ADD_NEXT_STEP`), so the decision is guarded where
-    /// the click arm reaches it.
+    /// Seam suffices here: the class-3 live chain (row pick, mount,
+    /// button press) is covered by the tier-3 leg
+    /// `tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`;
+    /// this guard pins the class decision itself against a four-row
+    /// fixture, which no shipped page is guaranteed to show.
     #[test]
     fn row_pick_stages_the_cart_record_the_catalog_class_allows() {
         let mut board = ShopState::default();
@@ -1490,11 +1596,11 @@ mod tests {
 
         assert!(!board.apply_action(ShopAction::ToggleRow(0), &[]));
         assert!(!board.apply_action(ShopAction::ToggleRow(1), &[]));
-        assert_eq!(board.shop_cart, vec![1, 2], "one record per priced pick");
+        assert_eq!(board.cart(), vec![1, 2], "one record per priced pick");
 
         assert!(!board.apply_action(ShopAction::ToggleRow(2), &[]));
         assert_eq!(
-            board.shop_cart,
+            board.cart(),
             vec![1, 2],
             "a both-price row opens the sheet instead of adding"
         );
@@ -1505,7 +1611,7 @@ mod tests {
         );
 
         assert!(!board.apply_action(ShopAction::ToggleRow(3), &[]));
-        assert_eq!(board.shop_cart, vec![1, 2], "an unpriced row adds nothing");
+        assert_eq!(board.cart(), vec![1, 2], "an unpriced row adds nothing");
 
         // The class-3 arm returns before the ten-record ceiling, so a
         // full cart still opens the sheet; an ordinary pick on that cart
@@ -1531,5 +1637,111 @@ mod tests {
             Some(ShopChromeNotice::AddSheet(3)),
             "a both-price pick opens the sheet even on a full cart"
         );
+        board.apply_action(ShopAction::ToggleRow(2), &[]);
+        assert_eq!(
+            board.chrome_notice(),
+            Some(ShopChromeNotice::AddSheet(3)),
+            "a both-price pick opens the sheet even on a full cart"
+        );
+    }
+
+    /// The modal pump turns the staged type-`0x11` notice into one
+    /// sheet, and a button press consumes both.
+    ///
+    /// Exe: `FUN_00476330` (VA `0x476330`) dispatches a queued notice
+    /// only when its code differs from the mounted dialog's own code at
+    /// `manager + 0x178` (compare at VA `0x4766a2`), and type `0x11`
+    /// maps to the `CDShoppingBagAdd` block at VA `0x476d5c` (constructor
+    /// call VA `0x476d8e`). The close case 27 (type `0x64`, VA
+    /// `0x47748f`) drops the queued record and pops the dialog. Evidence
+    /// `ev_9264052a8ecedc72184bd8cef9643d69e5de0ed7799935727cff36eba945320e`,
+    /// `ev_08427f7b400ad277d9586d7050843dcccb268a73e36e0901a035d824f2f0058a`,
+    /// `ev_ee51fc4d7380e20be06273aaf3c2777198ed1b3be2f94dccd695681d71953287`.
+    /// Seam suffices: the live chain from boot is the tier-3 leg
+    /// `tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`;
+    /// this guard pins the one-sheet-per-notice rule and the press's
+    /// two effects (close plus record decision) without game data.
+    #[test]
+    fn add_sheet_mounts_once_per_notice_code_and_closes_on_the_next_press() {
+        let mut board = ShopState::default();
+        board.set_catalog(&class_catalog());
+        assert_eq!(board.add_sheet(), None, "nothing mounts before a notice");
+
+        board.apply_action(ShopAction::ToggleRow(2), &[]);
+        assert!(
+            board.pump_add_sheet(),
+            "the class-3 notice mounts the sheet"
+        );
+        assert_eq!(
+            board.add_sheet().map(ShopAddSheet::item_id),
+            Some(3),
+            "the sheet shows the item the notice carried"
+        );
+        assert!(
+            !board.pump_add_sheet(),
+            "a second pass over the same notice does not restack the sheet"
+        );
+        assert_eq!(board.add_sheet().map(ShopAddSheet::item_id), Some(3));
+
+        assert!(!board.press_add_sheet(ShopAddSheetButton::Cancel));
+        assert_eq!(board.add_sheet(), None, "cancel closes the sheet");
+        assert_eq!(
+            board.chrome_notice(),
+            None,
+            "the close consumes the queued notice"
+        );
+        assert!(
+            !board.pump_add_sheet(),
+            "a consumed notice cannot remount the sheet"
+        );
+    }
+
+    /// Each button adds the record its mode picks, and cancel adds
+    /// nothing.
+    ///
+    /// Exe: `FUN_0045da70` (VA `0x45da70`) forwards modes 2 / 3 / 0 and
+    /// `FUN_0049c960`'s `(0x11, 0x18)` arm adds currency `'G'` for mode
+    /// 2 and `'C'` for mode 3 through `FUN_0053ad10`, matching neither
+    /// branch for mode 0 (evidence `ev_13d4a69d…`). The helper copies
+    /// both catalog words into the 0x118-byte record, so the buttons
+    /// differ only in the record's currency byte and therefore in the
+    /// total cell that grows.
+    /// Seam suffices: the live chain from boot is the tier-3 legs
+    /// `tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot`
+    /// and `..._cash_button_...`; this guard pins the mode mapping on a
+    /// fixture whose row carries both price words.
+    #[test]
+    fn add_sheet_buttons_add_their_pinned_currency_and_cancel_adds_nothing() {
+        let mounted = || {
+            let mut board = ShopState::default();
+            board.set_catalog(&class_catalog());
+            board.apply_action(ShopAction::ToggleRow(2), &[]);
+            assert!(board.pump_add_sheet());
+            board
+        };
+
+        let mut gem = mounted();
+        assert!(gem.press_add_sheet(ShopAddSheetButton::Gem));
+        assert_eq!(gem.cart(), vec![3], "the gem button adds one record");
+        assert_eq!(
+            (gem.cart_gem_total(), gem.cart_total()),
+            (3_000, 0),
+            "the gem button sums the row's gem word"
+        );
+        assert!(gem.cart_face_open(), "the arm sets the cart face `+0x8cd`");
+
+        let mut cash = mounted();
+        assert!(cash.press_add_sheet(ShopAddSheetButton::Cash));
+        assert_eq!(cash.cart(), vec![3]);
+        assert_eq!(
+            (cash.cart_gem_total(), cash.cart_total()),
+            (0, 300),
+            "the cash button sums the row's won word"
+        );
+
+        let mut cancel = mounted();
+        assert!(!cancel.press_add_sheet(ShopAddSheetButton::Cancel));
+        assert!(cancel.cart().is_empty(), "mode 0 matches no add branch");
+        assert_eq!(cancel.add_sheet(), None);
     }
 }

@@ -1647,3 +1647,237 @@ on the shipped table). Each was proven red with `scripts/mutate.sh`:
 currency `Gem`→`Won` on the gem-only arm, the class-0 refusal removed,
 the class-3 notice replaced by a record add, and the class byte map
 `1`→cash-only.
+
+## Ninth wave: the modal pump's case table, and the add sheet mounts
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below; each statement describes a freshly
+read table, field or arm in our own words, and the instruction-level
+statements are a walk of the bytes at the addresses given.
+
+This wave closes the eighth wave's last blocker. The mount trigger is
+**the notice itself**: a queued type-`0x11` notice is what the modal
+pump turns into `CDShoppingBagAdd`, and the three buttons are the only
+thing that closes it. Nothing else raises the sheet, and nothing on the
+sheet's path touches the socket.
+
+### Fresh reads
+
+- The modal pump `FUN_00476330` (VA `0x476330`, file `0x76330`, body
+  `0x476330..0x4778b0`, 242 basic blocks, 5,505 B):
+  `ev_9264052a8ecedc72184bd8cef9643d69e5de0ed7799935727cff36eba945320e`
+  (procedure assembly walk), `ev_1899c00f1b29caee0e98a7788d4fa5e088838cf5d3294a3c5cd3aa809693e890`
+  (entry, extents, locals).
+- The dispatch bytes at VA `0x4766c1`–`0x476704` (the current-code
+  compare, the type extraction, the `−1` and its `0x63` bound, the case
+  map read and the 4-byte case jump):
+  `ev_7ba785f24d447aa99f4321c23e33163ca8a2ba703e8bbe892e6218862274fc6f`.
+- The 100-byte case map at VA `0x477928` (file `0x77928`) and the
+  29-entry 4-byte case table at VA `0x4778b4` (file `0x778b4`):
+  `ev_08427f7b400ad277d9586d7050843dcccb268a73e36e0901a035d824f2f0058a`,
+  `ev_ee51fc4d7380e20be06273aaf3c2777198ed1b3be2f94dccd695681d71953287`.
+  The one reference that loads the case map is at VA `0x4766fd`
+  (`ev_e1bdd623a765e892fe1cc4eb6de9410b86619af72cef66784d3e19016ec7220a`,
+  the only match of the map's 4-byte address immediate in
+  `0x460000..0x479000`).
+- The type-`0x11` case block at VA `0x476d5c`–`0x476de3` (the `new`
+  size, the constructor call at VA `0x476d8e`, the text-buffer push and
+  the jump into the shared tail):
+  `ev_6f0dac4a91a5d0591d3294e609941eb9d7d972d0e204868dfea3fa3353fa0a5e`.
+- The sheet's constructor `FUN_0045d7c0` (VA `0x45d7c0`), its show arm
+  `FUN_0045d890` (VA `0x45d890`) and its control handler `FUN_0045da70`
+  (VA `0x45da70`): `ev_ce0df505d9bce22934c9262017f59ae37c7df6f2c8392c7791cbb3576b47e203`.
+- The screen task entry `FUN_0049c960` (VA `0x49c960`, the
+  `(0x11, 0x18)` arm), the cart-record helper `FUN_0053ad10`
+  (VA `0x53ad10`) and the command forwarder `FUN_0048c2f0`
+  (VA `0x48c2f0`): `ev_13d4a69d2ede31c45002cb4600194318472cdd5416fb22355c891a0bde900558`.
+- The `.bnd` control rects for the seven declared ids, resolved from
+  the installed Interface archive through the control-list ordinal
+  pairing (`o2jam-dump rect`): gem `(41,207,127,38)`, cash
+  `(171,207,127,38)`, cancel `(107,265,123,32)`).
+
+### 23. The mount trigger: a queued notice, and how the pump picks a case
+
+The pump walks the modal notice queue on the state manager, builds one
+dialog per distinct queued code, and pops it on a close code. The whole
+trigger chain is:
+
+1. **The queue.** The queue object at `manager + 0x168` holds
+   0x110-byte records; its element count is `(end - begin) / 0x110`
+   (VA `0x4763bc`–`0x476412` for the walk's own count, and the same
+   division at VA `0x4764c7`–`0x4764e1`). A record's first dword is
+   `(type << 16) | (host & 0xfff)`.
+2. **The close codes are consumed by the walk, not by the switch.** For
+   each record the walk reads `code >> 16` and compares it with `0x64`
+   (VA `0x47648e`–`0x476497`). A type-`0x64` record that is **not** the
+   last queued one is erased and one dialog is popped (VA `0x4764fc`:
+   fetch, erase, pop the top of `manager + 0xf70`, destroy it, clear
+   dialog `+0x178`); a type-`0x64` record that **is** the last one is
+   copied out to the walk's record buffer (VA `0x4764e7`–`0x4764f6`,
+   then VA `0x476648`).
+3. **One dialog per distinct code.** After the walk the pump compares
+   the copied record's code with the mounted dialog's own code at
+   `manager + 0x178` (VA `0x4766a2`–`0x4766ae`); equal means "already
+   showing this" and the pump returns. A different code is stored at
+   `+0x178` first, **before** any case body runs (VA `0x4766ba`–`0x4766c0`).
+4. **The case is a two-step table.** The type word `(code >> 16)` is
+   decremented by one (VA `0x4766cc`–`0x4766e1`) and bounded by `0x63`
+   (VA `0x4766e7`); the bound failing jumps straight past every case.
+   The bounded index is a **byte** into the 100-entry map at
+   `0x477928`, whose value is the case number (VA `0x4766f4`–`0x476701`),
+   and the case number indexes the 4-byte table at `0x4778b4`.
+5. **The map's shape** (our own decode of the 100 bytes): type `t` maps
+   to case `t` for `t = 1..=26`, to case **28** (the shared default) for
+   `t = 27..=99`, and to case **27** for `t = 0x64`. Case 27 is
+   therefore not dead code: it is the close case, reachable only by the
+   notice type `0x64`.
+
+The case numbers **do not** follow address order (case 16 sits at
+`0x476d5c`, case 17 at `0x476bc7`), so the table is the only source of
+truth for which body a notice type runs. Our own decode of the 29
+entries:
+
+| case | body | case | body |
+|---:|---|---:|---|
+| 0 | `0x476de3` | 15 | `0x476cd5` |
+| 1 | `0x476e6a` | 16 | `0x476d5c` |
+| 2 | `0x476ef1` | 17 | `0x476bc7` |
+| 3 | `0x476f78` | 18 | `0x476b40` |
+| 4 | `0x476fff` | 19 | `0x476ab9` |
+| 5 | `0x47706c` | 20 | `0x476a32` |
+| 6 | `0x4771cd` | 21 | `0x4769ab` |
+| 7 | `0x477146` | 22 | `0x476924` |
+| 8 | `0x47723a` | 23 | `0x47689d` |
+| 9 | `0x4772c1` | 24 | `0x476816` |
+| 10 | `0x477348` | 25 | `0x47678f` |
+| 11 | `0x4773b5` | 26 | `0x476708` |
+| 12 | `0x477422` | 27 | `0x47748f` (close) |
+| 13 | `0x476c4e` | 28 | `0x4767c1` (default) |
+| 14 | `0x4770d9` | | |
+
+**Type `0x11` lands on case 16.** The case body allocates `0x184` bytes
+(VA `0x476d65`), calls the `CDShoppingBagAdd` constructor at VA
+`0x476d8e` (VA `0x476d88`–`0x476ddc` in the block read), calls the
+dialog's virtual slot `+0x68` with the notice's text buffer, and jumps
+into the shared mount tail at `0x4776c1`. The constructor
+`FUN_0045d7c0` itself only calls the dialog base constructor and
+installs two vtable pointers: the class's own at object `+0` and again
+at `+0x3c` (the dialog's second interface).
+
+**The shared tail is the mount.** For a freshly built dialog it:
+
+1. stores the current screen's secondary interface, `*(manager + 0xf6c)
+   + 0x3c` or zero, at dialog `+0x178` through `FUN_00433a20`
+   (VA `0x4776ce`–`0x47770b`) — the eighth wave's pin, re-read here;
+2. copies the queued 0x110-byte record to the stack and calls the
+   dialog's virtual slot `+0x58` with it (VA `0x477710`–`0x477736`);
+   that slot is the show arm `FUN_0045d890` (vtable `0x6465a4` slot
+   `0x58` at `0x6465fc`);
+3. on a **zero** return destroys the dialog and clears `+0x178`
+   (VA `0x47773c`–`0x47778c`); on a **nonzero** return calls
+   `FUN_00433ab0` with the tail's spare word (VA `0x477798`–`0x4777a5`);
+4. pushes the dialog onto the dialog stack at `manager + 0xf70`
+   (VA `0x4777aa`–`0x4777bd`).
+
+**The show arm reads the item out of the notice text.**
+`FUN_0045d890` first calls the dialog's virtual slot `+0x20`, which is
+`FUN_0045d850` (vtable `0x6465a4` slot `0x20` at `0x6465a4 + 0x20`);
+only a nonzero return continues. It then stores the record's code at
+dialog `+0x10`, plays cue `0x304` through `FUN_005426d0`, calls
+`FUN_00543e20`, registers the input pair with `FUN_00409c30(1, 0)`,
+reads the item id from the stored text with `atol`, resolves the
+catalog row with `FUN_0052dba0`, and inks the three text cells: the
+name control `0x82400005` from row `+0x1c`, `0x82400006` from the gem
+word `+0x10`, `0x82400007` from the won word `+0x14`.
+
+**A second class-3 pick does not restack the sheet.** Two type-`0x11`
+notices carry the same code `0x00110018`, so the step-3 compare holds
+and the pump returns without building anything. The mounted sheet keeps
+showing the first item until something closes it.
+
+**Unmount is the notice type `0x64`.** Type `0x64` maps to case 27
+(our decode above), whose body drops one record from the queue at
+`manager + 0x168`, pops the top dialog from `manager + 0xf70` and calls
+its virtual slot `+4` (the destructor), then re-points `+0x178` at the
+new head record's code or clears it (VA `0x47748f`–`0x4776b7`). The same
+type is what the walk's step 2 consumes for a record that is not last,
+so the two paths agree: one type-`0x64` notice closes exactly one
+sheet.
+
+### 24. The three buttons inside the screen task entry
+
+The handler `FUN_0045da70` is the eighth wave's pin and stays unchanged:
+each of the three button codes posts a textless type-`0x64` notice and
+then calls the screen's secondary slot at byte offset 8 with
+`(0xf, dialog code, mode, 0)` where the mode is `2` (gem), `3` (cash)
+and `0` (cancel). The forwarder `FUN_0048c2f0` pushes that as a
+`{0xf, a, b, c}` record and sends nothing. The drain calls the screen's
+primary slot `0x20` with `(a >> 16, a & 0xffff, b, c)`, which is
+`FUN_0049c960` for `CStateShop`.
+
+A fresh read of that function's `(0x11, 0x18)` arm, in its own order:
+
+| step | cash (mode `3`) | gem (mode `2`) |
+|---|---|---|
+| 1 | — | resolve the row (`FUN_0052dba0`) and compare the gem wallet `DAT_00768b44` with the cart's gem sum (`FUN_0053c030`) plus the row's gem word `+0x10`; a shortfall posts `FUN_00478c90(1, 0x11, 0x64897c, 0)` and the arm ends |
+| 2 | kind-0 record count `FUN_0053bd70() < 0xa`; at the cap formats `0x648940` with `10` and posts `FUN_00478c90(1, 0x11, text, 0)` | same cap, same literal, same notice |
+| 3 | object `+0x8cd = 1` (the cart face), then two repaints `FUN_0049fa10` / `FUN_004a1010` | same |
+| 4 | if the cart holds a kind-2 set (`FUN_0053bf30`), walk its records and refuse silently when the picked item is one of the set's components (`+4 + i*4`, count byte `+0x42`) | same |
+| 5 | `FUN_0053ad10(0, item, 'C')`; a zero return posts `FUN_00478c90(1, 0, 0x64890c, 0)` and repaints, a nonzero return repaints and self-clicks `0x14200073` (cart RIGHT) | `FUN_0053ad10(0, item, 'G')`, same two outcomes |
+
+Any other mode — cancel (`0`) included — matches neither branch, so the
+arm only reaches the generic queue call `FUN_0048c360` at its end,
+which returns at once for a mode other than `1`: **cancel adds
+nothing**.
+
+The item the arm adds is the screen's staged word at `+0x25b0` (dword
+index `0x96c`), the same word the row-buy arm copies its slot pair
+into. So a sheet add and a direct row add stage the same record.
+
+`FUN_0053ad10`'s kind-0 arm fills the 0x118-byte record from the
+catalog row and appends it: kind `0`, item id, currency byte (the
+`'C'`/`'G'` argument), won word `+0xc` from row `+0x14`, gem word
+`+0x10` from row `+0x10`, name from row `+0x1c`; then `FUN_0053dff0`
+appends and `FUN_0053c050` resums. **Both price words are copied
+whatever the currency is**; the currency byte decides which one the
+totals sum.
+
+*Contradiction recorded, not resolved:* the eighth wave wrote that "a
+record whose selected-currency price is zero is not added". This read
+finds that zero test only in the helper's **kind-1** arm (the
+discount-price branch, `local_134 == 0 && 'C'` / `local_130 == 0 &&
+'G'`). The kind-0 arm has no zero test; it refuses only when the
+catalog row is missing. Our port keeps the eighth wave's behaviour for
+hand-built kind-1 records and follows the kind-0 arm for catalog rows.
+
+**Still missing after this wave:** the ceiling and gem-wallet notices
+are posted to a message queue our port models only as `chrome_notice`,
+and the gem-wallet gate itself is still deferred to checkout (the same
+recorded gap the class-1 pick carries, `+0x768b44` being unread by our
+wallet model). The set-component refusal is ported.
+
+### What the ninth wave changes for the port
+
+`crates/o2jam-shell`: a `sheet_controls::shopping_bag_add` module
+(button codes, the mode word each button forwards, the press resolver
+over the staged `Dialog_Shopping_Add.bnd` rects, the three text cell
+ids), `ShopState::pump_add_sheet` (mount on a distinct staged notice
+code), `ShopState::press_add_sheet` (unmount, then the mode's record),
+the cart record's currency as an add-time field
+(`ShopCartEntry`/`CartRecord::from_good_in`), and a paint arm that
+shows the sheet's figures plus the three text cells.
+`crates/recomp2jam`: the modal pump seam on the session's per-frame poll
+(`OnlineSession::paint` → `poll_wire` → `pump_shop_add_sheet`), so the
+mount has a live caller chain from boot.
+
+| group | pinned this wave | still missing |
+|---|---|---|
+| `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` | the mount trigger (a queued type-`0x11` notice → case 16 → constructor → show arm), the remount rule (equal code does not restack), the unmount (type `0x64` → case 27), each mode's gate order and its local record, and that the whole path sends nothing | the ceiling/gem-wallet notice ink (message-queue model), and the gem-wallet gate itself (deferred to checkout, recorded) |
+
+Guards: `tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`,
+`tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot`,
+`tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot`,
+`tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot`, plus the
+seam guard `add_sheet_buttons_forward_their_pinned_modes_and_cancel_adds_nothing`
+and the pump guard `add_sheet_mounts_once_per_notice_code_and_closes_on_the_next_press`.

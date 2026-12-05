@@ -309,15 +309,21 @@ room slot).
   and queue nothing. Gift send has no TCP shape (web-only
   `gift_input.aspx`, `docs/gifts.md`); `Dialog_GiftView.bnd`
   stages nowhere (census bucket E, `docs/bnd-consumption.md`).
-- Cart add (#685): the live boot parks the seven parent-relative
-  `Dialog_Shopping_Add.bnd` rects in a hidden slot; no painter mounts
-  them. The exe pin is the D4 row-pick face switch (MY BAG → SHOPPING
-  BAG), so `ITEMBUY` checks the row and switches the face locally; the
-  W-a NULL pin shows `BUYITEM` emits no game opcode; the exe posts a
-  native MESSAGE sheet (#867), not an add opcode.
-  A per-item add opcode would be invented (`SHOPPINGBAG_ADD_NEXT_STEP`).
-  Guards: `cart_add_opens_the_cart_face_without_mounting_the_parked_sheet`,
-  `shopping_bag_add_sheet_stages_seven_parent_relative_rects`.
+- Cart add (#685): the live boot stages the seven parent-relative
+  `Dialog_Shopping_Add.bnd` rects; a class-3 row pick's type-`0x11`
+  notice mounts them as the `CDShoppingBagAdd` sheet and its three
+  buttons add a local cart record (gem / cash) or nothing (cancel).
+  The exe pin is the D4 row-pick face switch (MY BAG → SHOPPING BAG),
+  so `ITEMBUY` checks the row and switches the face locally; the W-a
+  NULL pin shows `BUYITEM` emits no game opcode; the exe posts a native
+  MESSAGE sheet (#867), not an add opcode. A per-item add opcode would
+  be invented (`SHOPPINGBAG_ADD_NEXT_STEP`).
+  Guards: `cart_add_opens_the_cart_face_without_mounting_the_sheet`,
+  `shopping_bag_add_sheet_stages_seven_parent_relative_rects`,
+  `tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`,
+  `tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot`,
+  `tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot`,
+  `tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot`.
 - Gem price (#395, partial): `ShopGood::gem_price` is an explicit
   `Option<u32>` and the staged `ITEMGEM1..8` cells ink it when a word
   is pinned. The parsed catalog still stages `None`: the gifted boot

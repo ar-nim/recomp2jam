@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 57 · SEAM 11 · NONE 19)
+## Item Shop — 87 interactive ids (LIVE 61 · SEAM 11 · NONE 15)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -554,9 +554,9 @@ code.
 | `0x14208015` | `IDC_BUTTON_SSHOP_SUBMENU4` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208016` | `IDC_BUTTON_SSHOP_SUBMENU5` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x14208017` | `IDC_BUTTON_SSHOP_SUBMENU6` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
-| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the add is pinned and is local: dialog `+0x178` slot 2 → command `0xf` → screen slot `0x20` (`FUN_0049c960`) → cart record with currency `0x47`; it sends no opcode. `NONE` stands because no live chain reaches the button: the port mounts no sheet (eighth wave, `docs/parity/itemshop-live-input-statics.md` §21) |
-| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · same handler, mode `3` → cart record with currency `0x43`; no opcode, no live chain until the sheet mounts |
-| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | FUN_0045da70 (0x05da70) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · mode `0` matches neither add branch and `FUN_0048c360` returns at once: cancel adds nothing, so only the handler's type-`0x64` close notice is left |
+| `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | FUN_0045da70 (0x05da70) (file) → VA FUN_0049c960 (0x0049c960) | **LIVE** | T3 `tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot` | VERIFIED · HANDLED · the class-3 row pick mounts the sheet (`CDShoppingBagAdd`, pump case 16 at VA `0x476d5c`) and the GEM button forwards mode `2`: one local gem-currency cart record, sheet closed by the handler's type-`0x64` notice, no opcode (ninth wave, `docs/parity/itemshop-live-input-statics.md` §23-24) |
+| `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | FUN_0045da70 (0x05da70) (file) → VA FUN_0049c960 (0x0049c960) | **LIVE** | T3 `tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot` | VERIFIED · HANDLED · same handler, mode `3` → one local won-currency record (currency `'C'` through `FUN_0053ad10`), sheet closed, no opcode (§24) |
+| `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | FUN_0045da70 (0x05da70) (file) → VA FUN_0049c960 (0x0049c960) | **LIVE** | T3 `tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot` | VERIFIED · HANDLED · mode `0` matches neither add branch and `FUN_0048c360` returns at once: cancel adds nothing and the handler's type-`0x64` notice only closes the sheet; the closed sheet hands the board back (§24) |
 
 ## Conversion log
 
@@ -859,6 +859,37 @@ code.
   the mount. Reads, tables and run mutation proofs:
   `docs/parity/room-live-input-statics.md` § fifth wave and
   `docs/parity/music-info-sheet.md` § emitters.
+- Item Shop, ninth wave (`shoppingbag-mount` lane):
+  `0x82200002` (GEM), `0x82200003` (CASH) and `0x82200004` (CANCEL) move
+  from `NONE` to `LIVE`. The blocker was a missing feature, and it is
+  now ported: the class-3 row pick's type-`0x11` notice is the mount
+  trigger (the modal pump's case map at VA `0x477928` sends type `0x11`
+  to the `CDShoppingBagAdd` block at VA `0x476d5c`), the sheet owns the
+  press while it is up, and each button's mode (`2` gem / `3` cash / `0`
+  cancel) reaches the local cart record through `FUN_0049c960`'s
+  `(0x11, 0x18)` arm. The mount has a live caller chain from boot:
+  `OnlineSession::paint` → `poll_wire` → `ScreenGame::pump_shop_add_sheet`.
+  Four tier-3 guards boot to the Item Shop, page the browse list to a
+  class-3 row and press the staged `Dialog_Shopping_Add.bnd` rects:
+  `tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`
+  (sheet mounts, name and gem cells ink, no record, no wire),
+  `tier3_live_itemshop_add_sheet_gem_button_adds_a_gem_record_from_boot`,
+  `tier3_live_itemshop_add_sheet_cash_button_adds_a_won_record_from_boot`
+  and `tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot`.
+  Seam guards under them:
+  `add_sheet_mounts_once_per_notice_code_and_closes_on_the_next_press`,
+  `add_sheet_buttons_add_their_pinned_currency_and_cancel_adds_nothing`,
+  `buttons_forward_the_pinned_modes_and_cancel_orders_none`,
+  `the_press_resolves_only_inside_a_staged_button_rect` and
+  `cart_totals_follow_the_add_time_currency_not_the_catalog_class`.
+  Each of the four tier-3 guards was proven red with
+  `scripts/mutate.sh`: the session pump call removed, gem→won on the GEM
+  arm, won→gem on the CASH arm, and cancel turned into an add — every
+  run matched exactly the one named test and failed by assertion. The
+  seam mount guard was proven red the same way (`if self.add_sheet.
+  is_some()` → `if false`). Fresh reads, the case table and the
+  recorded contradictions are in `docs/parity/itemshop-live-input-
+  statics.md` §23-24.
 
 ## Counts by scene
 
@@ -873,14 +904,16 @@ code.
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 58 | 11 | 18 |
-| **total** | **438** | **193** | **199** | **46** |
+| Item Shop | 87 | 61 | 11 | 15 |
+| **total** | **438** | **196** | **199** | **43** |
 
 The total sums the class cells of all 438 scene rows, not the section
-headers. One header disagrees with its own rows: the Item Shop section
-header reads `LIVE 57 · SEAM 11 · NONE 19` while its 87 rows and the
-counts row read `58 · 11 · 18`. The eighth Waiting wave recorded this
-rather than resolving it; the Item Shop lanes own that count.
+headers. Counted with a script over the class cells of every row (never
+by adding the header numbers): `438 / 194 / 200 / 44` after the ninth
+Item Shop wave, rebased onto the MyRoom and Waiting census waves. The
+earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
+`58 · 18`) is closed: that wave re-derived every Item Shop cell from the
+rows and both the header and this table now read the same numbers.
 
 ## Guard existence check
 

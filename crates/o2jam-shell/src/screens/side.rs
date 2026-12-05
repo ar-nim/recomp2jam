@@ -1271,19 +1271,21 @@ pub const SHOP_CART_PAGE_CUR_ONES_CODE: u32 = 0x1450_0080;
 pub const SHOP_CART_PAGE_TOT_TENS_CODE: u32 = 0x1450_0083;
 pub const SHOP_CART_PAGE_TOT_ONES_CODE: u32 = 0x1450_0082;
 /// Cart-add sheet block (`DIALOG_SHOPPINGBAG_ADD`, 7 `Dialog_Shopping_Add.bnd`
-/// rects, spec #316 story 11). The block stages geometry only: the
-/// sheet's add is pinned (a local cart record), the modal mount and its
-/// three button clicks are not.
+/// rects, spec #316 story 11). The block stages the sheet's geometry;
+/// the type-`0x11` notice now mounts it and its three buttons route to
+/// the pinned local cart record (`sheet_controls::shopping_bag_add`).
 pub const SHOPPINGBAG_ADD_DIALOG_BLOCK: &str = "DIALOG_SHOPPINGBAG_ADD";
-/// Why the cart-add sheet is still parked. The exe's row pick posts a
-/// type-`0x11` notice with host `0x14200018` for a kind-3 catalog row
-/// (`FUN_00499760`, push at VA `0x49ab47` / file `0x9ab47`) and the modal pump
-/// case 17 builds `CDShoppingBagAdd`; its GEM/CASH buttons add a local
-/// cart record with currency `0x47`/`0x43` through `FUN_0053ad10` and
-/// send nothing. So no sheet mount, button route or cart-add opcode is
-/// invented; what is missing is the modal mount and its click routing,
-/// not evidence.
-pub const SHOPPINGBAG_ADD_NEXT_STEP: &str = "Mount Dialog_Shopping_Add.bnd as the modal the type-0x11 notice opens (pump case 17, CDShoppingBagAdd), route its three buttons 0x82200002..04 to the pinned local cart record (currency 0x47 gem / 0x43 cash, none on cancel) and repaint the cart strip; the add itself is pinned and sends no opcode";
+/// What the cart-add sheet still does not model. The exe's row pick
+/// posts a type-`0x11` notice with host `0x14200018` for a kind-3
+/// catalog row (`FUN_00499760`, push at VA `0x49ab47` / file `0x9ab47`)
+/// and the modal pump's case 16 builds `CDShoppingBagAdd` (map at VA
+/// `0x477928`, case table at VA `0x4778b4`, block at VA `0x476d5c`); its
+/// GEM/CASH buttons add a local cart record with currency `0x47`/`0x43`
+/// through `FUN_0053ad10` and send nothing. The mount and both add
+/// routes are ported; the ceiling (literal `0x648940`) and gem-wallet
+/// (literal `0x64897c`) notices have no message-queue ink in our port,
+/// and the gem-wallet gate itself is still deferred to checkout.
+pub const SHOPPINGBAG_ADD_NEXT_STEP: &str = "Ink the cart-add sheet's two refusal notices (ceiling literal 0x648940, gem-wallet literal 0x64897c, both type-1) through the message queue, and read the gem wallet global 0x768b44 so mode 2 gates the add instead of deferring it to checkout; the mount of Dialog_Shopping_Add.bnd and the three button routes are ported and guard-named";
 /// Next evidence step for a staged shop gift control press: the gift
 /// send has no TCP shape (web-only `gift_input.aspx`, `docs/gifts.md`),
 /// `Dialog_GiftView.bnd` stages nowhere (census bucket E,
@@ -1396,6 +1398,29 @@ pub enum CartCurrency {
     Gem,
 }
 
+/// One checked cart record as the add call left it: the item id plus
+/// the currency byte chosen at add time.
+///
+/// The 7.55 cart vector holds 0x118-byte records whose currency byte is
+/// at `+2` (`FUN_0053dff0` appends, file `0x13dff0`); a row pick's byte
+/// comes from the catalog purchase class, while the cart-add sheet's
+/// two buttons pass it to `FUN_0053ad10` themselves (`'C'`/`'G'`, VA
+/// `0x49d013` / `0x49d3cc`, `ev_13d4a69d…`). The byte is therefore an
+/// add-time field, not a property of the catalog row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopCartEntry {
+    pub item_id: u32,
+    pub currency: CartCurrency,
+}
+
+impl ShopCartEntry {
+    /// One record with the currency its add call chose.
+    #[must_use]
+    pub const fn new(item_id: u32, currency: CartCurrency) -> Self {
+        Self { item_id, currency }
+    }
+}
+
 /// The cart record fields the row painter and totals writer read.
 /// Offsets are the pinned 7.55 record (`FUN_0x5299b0`): kind `+0`,
 /// currency `+2`, won `+0xc`, gem `+0x10`, name `+0x14`. Our data is
@@ -1418,6 +1443,27 @@ impl CartRecord {
     #[must_use]
     pub fn from_good(good: &ShopGood) -> Self {
         let (currency, won_price, gem_price) = good.cart_record_words();
+        Self {
+            kind: 0,
+            currency,
+            won_price,
+            gem_price,
+            name: good.name.clone(),
+        }
+    }
+
+    /// Same record with the currency byte the add call chose instead of
+    /// the catalog class's default. The cart-add sheet's two buttons
+    /// call the helper `FUN_0053ad10` with `'C'` (won) or `'G'` (gem)
+    /// (VA `0x49d013` / `0x49d3cc`, `ev_13d4a69d…`); the helper copies
+    /// **both** catalog price words into the 0x118-byte record and the
+    /// byte only decides which one the totals sum (`FUN_0053c050`).
+    /// The words are the catalog's (`+0xc` from row `+0x14`, `+0x10`
+    /// from row `+0x10`), never the board's row price, which the class
+    /// stand-in only fills for a hand-built good.
+    #[must_use]
+    pub fn from_good_in(good: &ShopGood, currency: CartCurrency) -> Self {
+        let (won_price, gem_price) = (good.won_price_word, good.gem_price_word);
         Self {
             kind: 0,
             currency,
@@ -1482,12 +1528,12 @@ pub struct CartTotals {
 }
 
 impl CartTotals {
-    /// Sum the cart records by currency; an empty vector yields two
-    /// zeroes (the exe prints the computed gem integer, never `--`).
+    /// Sum the cart records by their currency bytes; an empty vector
+    /// yields two zeroes (the exe prints the computed gem integer,
+    /// never `--`).
     #[must_use]
-    pub fn from_goods(goods: &[ShopGood]) -> Self {
-        goods.iter().fold(Self::default(), |sum, good| {
-            let record = CartRecord::from_good(good);
+    pub fn from_records(records: &[CartRecord]) -> Self {
+        records.iter().fold(Self::default(), |sum, record| {
             let (won, gem) = match record.currency {
                 CartCurrency::Won => (sum.won.saturating_add(record.won_price), sum.gem),
                 CartCurrency::Gem => (sum.won, sum.gem.saturating_add(record.gem_price)),
@@ -2416,18 +2462,16 @@ pub fn shop_cart_type_row_kept(
 pub fn shop_cart_type_frame(
     placed: &ScenePlacement,
     slots: &[Rect],
-    cart: &[ShopGood],
+    cart: &[CartRecord],
     cart_page: usize,
 ) -> Option<usize> {
     if placed.sprite.as_deref() != Some(SHOP_CART_TYPE_SPRITE) {
         return None;
     }
     let row = slots.iter().position(|slot| slot.y == placed.rect.y)?;
-    let good = cart.get(cart_page.saturating_mul(SHOP_CART_ROWS) + row)?;
+    let record = cart.get(cart_page.saturating_mul(SHOP_CART_ROWS) + row)?;
     Some(usize::from(
-        cart_row_cells(&CartRecord::from_good(good), row + 1)
-            .type_frame
-            .saturating_sub(1),
+        cart_row_cells(record, row + 1).type_frame.saturating_sub(1),
     ))
 }
 
@@ -12073,7 +12117,7 @@ mod cart_cell_mapping_tests {
     #[test]
     fn cart_type_icon_uses_the_occupied_record_frame() {
         let (slots, icons) = cart_type_rows();
-        let cart = [good(4500, None)];
+        let cart = [CartRecord::from_good(&good(4500, None))];
         assert_eq!(shop_cart_type_frame(&icons[0], &slots, &cart, 0), Some(0));
         assert_eq!(shop_cart_type_frame(&icons[1], &slots, &cart, 0), None);
     }
@@ -12105,12 +12149,15 @@ mod cart_cell_mapping_tests {
     #[test]
     fn cart_totals_sum_the_local_vector_by_currency_including_zero() {
         // Live chain: ScreenGame::paint_side -> paint_shop_board ->
-        // paint_shop_cart_totals -> CartTotals::from_goods.
+        // paint_shop_cart_totals -> CartTotals::from_records.
         // Statics: FUN_0x53c050 sums +0xc into W on 'C' and +0x10
         // into G on 'G' (ev_14b6e27c…); empty cart prints zeroes.
-        let cart = [good(4500, None), good(200, Some(3000))];
+        let cart = [
+            CartRecord::from_good(&good(4500, None)),
+            CartRecord::from_good(&good(200, Some(3000))),
+        ];
         assert_eq!(
-            CartTotals::from_goods(&cart),
+            CartTotals::from_records(&cart),
             CartTotals {
                 won: 4500,
                 gem: 3000
@@ -12118,9 +12165,35 @@ mod cart_cell_mapping_tests {
             "W and G come from the cart vector's currency bytes"
         );
         assert_eq!(
-            CartTotals::from_goods(&[]),
+            CartTotals::from_records(&[]),
             CartTotals::default(),
             "an empty vector prints zero, never a placeholder"
+        );
+    }
+
+    #[test]
+    fn cart_totals_follow_the_add_time_currency_not_the_catalog_class() {
+        // The cart-add sheet's two buttons pass the currency byte to
+        // the helper themselves (`FUN_0053ad10`, VA `0x49d013` /
+        // `0x49d3cc`, ev_13d4a69d…): a row whose class is GemOrCash
+        // holds both words, and the record's own byte picks the cell.
+        let mut two_prices = good(0, Some(0));
+        two_prices.gem_price_word = 9500;
+        two_prices.won_price_word = 4500;
+        two_prices.purchase_kind = Some(ItemPurchaseKind::GemOrCash);
+        let gem = CartRecord::from_good_in(&two_prices, CartCurrency::Gem);
+        let won = CartRecord::from_good_in(&two_prices, CartCurrency::Won);
+        assert_eq!(gem.won_price, 4500, "both words land in the record");
+        assert_eq!(gem.gem_price, 9500);
+        assert_eq!(
+            CartTotals::from_records(&[gem]),
+            CartTotals { won: 0, gem: 9500 },
+            "the gem button sums the gem word"
+        );
+        assert_eq!(
+            CartTotals::from_records(&[won]),
+            CartTotals { won: 4500, gem: 0 },
+            "the cash button sums the won word"
         );
     }
 
