@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-06 ~22:20 UTC)
+## RESUMED (2026-12-06 ~23:05 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
@@ -23,6 +23,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #301 CLOSED this wave (all 10 stories; +0xb54 = 0 read, writer refuted).
 
 ## Next tick
-- Verify+land: shoppingbag (data proof first), web-contract-750,
-  waiting-none-recheck. Then: #750 row 20 (Jamcard statics).
+- Verify+land: shoppingbag (data proof first — asked, awaiting
+  answer), web-contract-750, waiting-none-recheck (all CPU-active).
+- Then: #750 row 20 (Jamcard statics, pin 0x4f4bd0); MyRoom 4 NONE.
 - Recompute totals after final rebase (python replace, never sed).
