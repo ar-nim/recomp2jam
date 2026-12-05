@@ -80,7 +80,7 @@ same style of offset against `DAT_00769e70`, reads the pointer from
 calling `FUN_00475260` on a hit. Its rect array begins sixteen bytes
 before the family handler's `this+0x1c8 + i*0x10` array in
 `FUN_00474630`; the two blocks are separate. The four extend ids
-`0x8C01A003..06` still have no tier-2/3 leg in this lane.
+`0x8C01A003..06` are specced and guarded in the second-wave section below.
 
 ## Reconnect helper: `FUN_0058c6c0`, VA `0x58c6c0` / file `0x18c6c0`
 
@@ -145,7 +145,7 @@ exe arm evidence in this batch; it stays `NONE` pending that read.
 ## Second wave: the four row extend ids
 
 The next controls after a family press are the four extend cells over the
-channel list. The inventory leaves them `NONE`, but the exe gives each a
+channel list. The inventory now marks them `LIVE`; the exe gives each a
 live arm and they are not in the eight `DEAD` rows.
 
 | id | control | hit site | guard subject |
