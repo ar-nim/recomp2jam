@@ -191,7 +191,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 | `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Room — 53 interactive ids (LIVE 18 · SEAM 15 · NONE 20)
+## Room — 53 interactive ids (LIVE 21 · SEAM 14 · NONE 18)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -227,15 +227,15 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x13201004` | `IDC_BUTTON_SROOM_SHOW_NORMALMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
 | `0x13201005` | `IDC_BUTTON_SROOM_SHOW_BATTLEMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **SEAM** | T0 `room_filter_tabs_keep_only_their_family_of_rows` | OPEN · HANDLED |
 | `0x1320100E` | `IDC_BUTTON_SROOM_CHAT_ALL` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · rest ink already active; only the cursor word moves (`docs/parity/room-live-input-statics.md`) |
-| `0x1320100F` | `IDC_BUTTON_SROOM_CHAT_FRIEND` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
-| `0x13201010` | `IDC_BUTTON_SROOM_CHAT_GUILD` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
-| `0x13201011` | `IDC_BUTTON_SROOM_CHAT_WHISPER` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED |
+| `0x1320100F` | `IDC_BUTTON_SROOM_CHAT_FRIEND` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · exe relights the ALL tab (the arm passes `0x1320100e`, never its own code), so no distinct ink exists; static in `docs/parity/room-live-input-statics.md` |
+| `0x13201010` | `IDC_BUTTON_SROOM_CHAT_GUILD` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · same arm as FRIEND: it relights ALL, so no distinct ink exists |
+| `0x13201011` | `IDC_BUTTON_SROOM_CHAT_WHISPER` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **NONE** | — | OPEN · HANDLED · the exe lights the WHISPER tab, clears the 256-byte draft and mounts `DIALOG_WHISPER` (message type `9`); our boot parks that sheet and nothing opens it, so the mount is the next port |
 | `0x1320C04B` | `IDC_BUTTON_SROOM_WATINGVIEW` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00492300 (0x00492300) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
 | `0x13300015` | `IDC_EDIT_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot`, T0 `typing_on_the_room_scene_fills_the_room_chat_draft` | VERIFIED · PORTED |
 | `0x13800014` | `IDC_LIST_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot`, T0 `room_chat_rows_paint_user_gray_and_admin_amber_ink` | VERIFIED · PORTED |
-| `0x24200002` | `IDC_BUTTON_DCROOM_CREATE` | FUN_00436360 (0x036360) (file) → VA FUN_00436ac0 (0x00436ac0) | **NONE** | T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | OPEN · HANDLED |
-| `0x24200003` | `IDC_BUTTON_DCROOM_CANCEL` | FUN_00436360 (0x036360) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED |
-| `0x2420B004` | `IDC_BUTTON_DCROOM_NORMAL_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
+| `0x24200002` | `IDC_BUTTON_DCROOM_CREATE` | FUN_00436360 (0x036360) (file) → VA FUN_00436ac0 (0x00436ac0) | **LIVE** | T3 `tier3_live_room_create_sheet_commit_posts_one_2004_from_boot`, T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | VERIFIED · HANDLED |
+| `0x24200003` | `IDC_BUTTON_DCROOM_CANCEL` | FUN_00436360 (0x036360) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot` | VERIFIED · HANDLED |
+| `0x2420B004` | `IDC_BUTTON_DCROOM_NORMAL_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_004337c0 (0x004337c0) | **LIVE** | T3 `tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot`, T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | VERIFIED · HANDLED |
 | `0x2420B005` | `IDC_BUTTON_DCROOM_LIVEBATTLE_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
 | `0x2420B006` | `IDC_BUTTON_DCROOM_3KEY_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
 | `0x2420B007` | `IDC_BUTTON_DCROOM_7KEY_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
@@ -515,6 +515,20 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 ## Conversion log
 
+- Room, `room-live-guards-2b` lane: `0x24200002`
+  (create-sheet CREATE) and `0x24200003` (create-sheet CANCEL) moved
+  from `NONE` to `LIVE`; `0x2420B004` (create-sheet NORMAL mode) moved
+  from `SEAM` to `LIVE`. Three tier-3 guards boot to the Room board,
+  press the staged CREATE chrome rect and then drive the parsed
+  `Dialog_CreateRoom` rects: one 2004 with the dialog title and both
+  mode bytes, a cancel that leaves the bare board and hands the
+  keyboard back to the chat edit, and a mode press that resets the key
+  word to the exe's untouched sentinel. `0x1320100F`/`0x13201010`
+  stay `NONE` as cited negatives (the exe relights the ALL tab) and
+  `0x13201011` stays `NONE` because the whisper sheet mount is not
+  ported. Fresh exe reads, offsets, evidence ids and the three run
+  mutation proofs are in `docs/parity/room-live-input-statics.md`.
+
 - Waiting, `waiting-live-guards-3` lane: `0x16200052`/`0x16200053`
   (second skill ring) and `0x16200054`/`0x16200055` (third skill ring)
   moved from `NONE` to `LIVE`. Two tier-3 guards boot into Waiting,
@@ -586,14 +600,14 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Planet | 11 | 5 | 5 | 1 |
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
-| Room | 53 | 18 | 15 | 20 |
+| Room | 53 | 21 | 14 | 18 |
 | Waiting | 49 | 25 | 16 | 8 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 55 | 11 | 21 |
-| **total** | **438** | **165** | **196** | **77** |
+| **total** | **438** | **168** | **195** | **75** |
 
 ## Guard existence check
 
@@ -714,6 +728,9 @@ The table below is the first census pass; later waves quote guards it does not l
 | `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:288:    fn tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot() {` |
 | `tier3_live_musicshop_download_confirm_and_cancel_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:355:    fn tier3_live_musicshop_download_confirm_and_cancel_from_boot() {` |
 | `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | `crates/recomp2jam/src/live_musicshop_input_legs.rs:217:    fn tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot() {` |
+| `tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot` | `crates/recomp2jam/src/live_room_input_legs.rs:697:    fn tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot() {` |
+| `tier3_live_room_create_sheet_commit_posts_one_2004_from_boot` | `crates/recomp2jam/src/live_room_input_legs.rs:592:    fn tier3_live_room_create_sheet_commit_posts_one_2004_from_boot() {` |
+| `tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot` | `crates/recomp2jam/src/live_room_input_legs.rs:771:    fn tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot() {` |
 | `tier3_live_waiting_extend2_whispers_the_second_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:414:    fn tier3_live_waiting_extend2_whispers_the_second_seat_from_boot() {` |
 | `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:531:    fn tier3_live_waiting_extend3_whispers_the_third_seat_from_boot() {` |
 | `tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot` | `crates/recomp2jam/src/live_waiting_input_legs.rs:554:    fn tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot() {` |
