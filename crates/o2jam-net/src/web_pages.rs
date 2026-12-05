@@ -136,6 +136,79 @@ pub fn is_game_user_list_page(target: &str) -> bool {
     target.contains(GAME_USER_LIST_PAGE_SUFFIX)
 }
 
+/// Page the Payment2 state-13 hub opens when its page selector word is
+/// zero: the Jamcard check surface.
+///
+/// `FUN_004f4bd0` (VA `0x4f4bd0`, file `0xf4bd0`) copies this literal,
+/// then [`USER_INDEX_ID_KEY`], then the account-index text at
+/// VA `0x7689c3`. The literal at VA `0x64b87c` (file `0x24b87c`) ends
+/// in `?`, so the query is opened by the two appended parts, never by
+/// the literal alone. The sibling re-navigation `FUN_004f4ac0`
+/// (VA `0x4f4ac0`, file `0xf4ac0`) picks the same literal for control
+/// `0x1e20200a`. Evidence:
+/// `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+pub const JAMCARD_PAGE_URL_PREFIX: &str = "http://game1.o2jam.com/client/jamcard.asp?";
+
+/// Account-index key every page builder appends before the index text.
+///
+/// Literal at VA `0x6466c0` (file `0x2466c0`), immediately before the
+/// five cash-bill URL literals. `FUN_004f4bd0` appends it for the
+/// Jamcard page and `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`) for
+/// the payment and gift pages, so one key serves the family. The value
+/// that follows is copied byte for byte: no percent-escaping and no
+/// integer formatting. Evidence:
+/// `ev_2bbbe0eb0c6c463b1d532b2a8bb1f2f447c9022d5c99e37618730af60596c2d9`.
+pub const USER_INDEX_ID_KEY: &str = "USER_INDEX_ID=";
+
+/// Inputs the Jamcard page open reads.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JamcardPageView {
+    /// Account user-index text, copied verbatim by the auth-blob parser
+    /// `FUN_005aa8b0` (VA `0x5aa8b0`, file `0x1aa8b0`) from reply field
+    /// `5` into the global buffer at VA `0x7689c3`. The Jamcard arm
+    /// reads that buffer directly, as the Room roster arm does.
+    pub user_index: String,
+}
+
+impl JamcardPageView {
+    /// The navigation string this view produces.
+    #[must_use]
+    pub fn request(&self) -> JamcardPageOpen {
+        JamcardPageOpen {
+            url: format!(
+                "{}{}{}",
+                JAMCARD_PAGE_URL_PREFIX, USER_INDEX_ID_KEY, self.user_index
+            ),
+        }
+    }
+}
+
+/// The one navigation string the Jamcard web host receives.
+///
+/// This arm passes the calling object's own string member as the
+/// second navigation argument, not a page parameter: whether that
+/// member is empty at run time is not pinned, so this client builds
+/// the URL arm only and claims no `Content-Type` body. `FUN_0057dac0`
+/// (VA `0x57dac0`, file `0x17dac0`) creates the `WebCtrl32` host from
+/// the rectangle, this URL and that second string; `FUN_0057de00`
+/// (VA `0x57de00`, file `0x17de00`) turns a non-empty second string
+/// into a POST with `Content-Type: application/x-www-form-urlencoded`.
+/// Evidence:
+/// `ev_1b9a175d82209b03aa973faa6b60d5026531df8d0267d55fa151a4358f4d288a`,
+/// `ev_8f0ce37a1c7c80ef82f63dd6ce7565dae4b4922305607a374b178b38732088ca`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JamcardPageOpen {
+    /// Full navigation target, the page literal first and the index
+    /// text last.
+    pub url: String,
+}
+
+impl From<&JamcardPageView> for JamcardPageOpen {
+    fn from(view: &JamcardPageView) -> Self {
+        view.request()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +232,49 @@ mod tests {
             RoomRosterWebRequest::from(&view).url,
             view.request().url,
             "the From impl must produce the same navigation string"
+        );
+    }
+
+    // tier 0 seam: `FUN_004f4bd0` VA `0x4f4bd0` / file `0xf4bd0` appends the
+    // shared index key to the Jamcard literal and then the index text, so
+    // the page open is one query parameter and nothing else. Evidence:
+    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`,
+    // `ev_2bbbe0eb0c6c463b1d532b2a8bb1f2f447c9022d5c99e37618730af60596c2d9`.
+    #[test]
+    fn jamcard_page_open_appends_the_shared_index_key_verbatim_tier0() {
+        let view = JamcardPageView {
+            user_index: "12345".to_owned(),
+        };
+        assert_eq!(
+            view.request().url,
+            "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=12345",
+            "the page literal, the shared key and the index text must join in that order"
+        );
+        assert_eq!(
+            JamcardPageOpen::from(&view).url,
+            view.request().url,
+            "the From impl must produce the same navigation string"
+        );
+        assert_eq!(
+            JAMCARD_PAGE_URL_PREFIX, "http://game1.o2jam.com/client/jamcard.asp?",
+            "the exe literal ends in a question mark, not in an ampersand"
+        );
+        assert_eq!(
+            USER_INDEX_ID_KEY, "USER_INDEX_ID=",
+            "the shared key carries its own equals sign and no trailing separator"
+        );
+        let spaced = JamcardPageView {
+            user_index: "12 34".to_owned(),
+        };
+        assert_eq!(
+            spaced.request().url,
+            "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=12 34",
+            "the exe copies the index text verbatim, so a port must not percent-escape it"
+        );
+        assert_eq!(
+            view.request().url,
+            crate::wallet::BillingWebPage::JamCard.url("12345"),
+            "the Jamcard page open and the pinned wallet row must name one URL"
         );
     }
 
