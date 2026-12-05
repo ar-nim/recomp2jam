@@ -78,7 +78,7 @@ line appeared in any run.
 
 | guard | mutation | failing assertion |
 |---|---|---|
-| `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | `>=` back to `>` on `WAITING_SEAT_FIRST_CODE` | `left: None / right: Some((0, "SeatZero"))` |
+| `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | seat range start moved to `WAITING_SEAT_FIRST_CODE + 1` | `left: None / right: Some((0, "SeatZero"))` |
 | `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | `ChatScroll::Down => (current + 1).min(limit)` to `ChatScroll::Down => current` | DOWN top `left: 0 / right: 1` |
 | `tier1_map_arrows_step_the_room_word_only_for_the_master` | drop the `is_room_master` filter on `map_step` | guest arena `left: Some(6) / right: Some(7)` |
 
