@@ -1032,10 +1032,12 @@ Guards:
 | `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | `live_waiting_input_legs.rs` | hard-code a one-row step -> `left: 1`, `right: 7` |
 | `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | `live_waiting_input_legs.rs` | ignore the press pixel -> `left: 0`, `right: 7` |
 
-The eighth wave's own tier-3 leg asserted one row for a twelve-row chat
-under the same mutation; that expectation came from our port, not from
-the exe, and is corrected here to 7 (all three presses of the new leg
-agree: bottom -> 7, top -> 0, two pixels -> 2).
+The eighth wave's leg asserted one row for a twelve-row chat because the
+port stepped one row; the exe steps 7. The expectation is corrected
+here, and both mutations are recorded: hard-coding a one-row step gives
+`left: 1`, `right: 7`, while the eighth wave's own direction swap
+(`WAITING_CHAT_SCROLL_DOWN_CODE` -> `ChatScroll::Up`) still reddens the
+leg with `left: 0`, `right: 7`.
 
 OPEN:
 
