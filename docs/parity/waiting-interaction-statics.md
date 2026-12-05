@@ -197,8 +197,17 @@ line appeared in any run.
 | `tier3_live_waiting_speed_left_mirrors_and_repaints_the_lower_step_from_boot` | `Some(-1)` -> `Some(1)` on the staged LEFT rect | `LEFT from the wired speed 1 steps the mirror down to 0` (`left: 2`, `right: 0`) |
 | `tier3_live_waiting_speed_right_stays_at_the_eleven_ceiling_from_boot` | RIGHT branch `Some(1)` -> `Some(-1)` | `RIGHT from the wired speed 10 reaches the XR ceiling` (`left: 9`, `right: 11`) |
 | `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | `1SKILLLEFT` step `Previous` -> `Next` | `LEFT from the first item wraps to the last owned item` (`left: Some(222)`, `right: Some(333)`) |
+| `tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot` | `2SKILLLEFT` step `Previous` -> `Next` | `LEFT from the second-ring first item wraps to the last owned item` (`left: Some(555)`, `right: Some(666)`) |
+| `tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot` | `3SKILLRIGHT` step `Next` -> `Previous` | `RIGHT from the third-ring last item wraps to the first owned item` (`left: Some(888)`, `right: Some(777)`) |
 
-Exact commands and full lines: `docs/parity/waiting-second-wave-guards.md`.
+Exact commands and full lines for the speed/first-ring mutants:
+`docs/parity/waiting-second-wave-guards.md`. The two third-wave commands
+ran from the lane worktree with the pinned installed archive:
 
-All three mutants exited 101 (`MUTATION RED`), then `RESTORE`/`TOUCH`/`REBUILD`
-and `TREE CLEAN` completed.
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from '("IDC_BUTTON_SWAIT_2SKILLLEFT", 1, WaitingSkillStep::Previous)' --to '("IDC_BUTTON_SWAIT_2SKILLLEFT", 1, WaitingSkillStep::Next)' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_second_skill_arrows_wrap_the_staged_ring_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from '("IDC_BUTTON_SWAIT_3SKILLRIGHT", 2, WaitingSkillStep::Next)' --to '("IDC_BUTTON_SWAIT_3SKILLRIGHT", 2, WaitingSkillStep::Previous)' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_third_skill_arrows_wrap_the_staged_ring_from_boot`
+
+Both third-wave mutants exited 101 (`MUTATION RED`) with an assertion
+failure (no `error[` line and no `SKIP` line); then `RESTORE`/`TOUCH`/
+`REBUILD` and `TREE CLEAN` completed. The earlier three mutants also exited
+101 with `TREE CLEAN`.
