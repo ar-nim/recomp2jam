@@ -79,7 +79,7 @@ the OPEN ledger.
 | `STATE_PLANET 0x11` + `STATE_CHANNEL 0x27` dialog over Planet / `CStatePlanet` | `(9, loop)` → `BGM.ojm` mode-3 entry 8, `bgMainRoom.ogg`; file `0x8DE28`, `CStatePlanet::v4 0x48DD10` | `1` emblem/family pick (`0x8E316`, `0x47476B`), `5` exit/confirm (`0x8E087`, `0x47488A`), `9` row pick (`0x47530D`), `0x23` channel BACK/EXIT (`0x8FF45`), `1` quick-join (`0x8FF8B`), `0xa` scene shortcut (`0x900FF`…`0x902F5`), `6` chat paging (`0x901F0`, `0x9024E`), `2` dialog decline; hover and 1005 refusal silent | **PINNED** (`docs/overnight-evidence/e1-channel-dialog-trigger.md`; #718 survey §2/§3/§4); dialog-open edge OPEN-10 |
 | `STATE_ROOM 0x36` / `CStateRoom` | `(3, loop)` → `BGM.ojm` mode-3 entry 2, `bgRoom.ogg`; file `0x8EB87` | `9` row join (`0x47530D`); `0x23` + `0x29` exit+voice (`0x998F7`, `0x99906`); `0x29`/`0x1b`/`0x1c`/`0x18` enter/retry voices (`0x99BB7`…`0x9B090`); `1`/`2` generic dialogs | **PINNED** for listed ids (#718 survey §2, dossiers `ev_357d6b03…`, `ev_a02e8e06…`); create/password dialogs **silent** (OPEN-2, static negative) |
 | `STATE_WAITING 0x63` / `CNormalWaiting`, `CLiveWaiting` | `(6, loop)` → `BGM.ojm` mode-3 entry 5, `bgWaiting.ogg`; file `0xB62C3` | `0x23` + `0x18` exit/list pick (`0xA4057`, `0xA415E`); `0x20` START (`0xB235E`, after the seat word `+0x141` and the modal probe `FUN_00556680(0xfc2)`); `0x22` master MUSELECT open (`0xB2673`, `0xB6A1C`); `0x21` team arrows (`0xB24A1`) | **PINNED** for listed ids (#718 survey §2; `docs/music-availability.md` §4a; OPEN-2 (c) for the START gate detail). `0x22` ported 2026-12-05 |
-| `STATE_SHOP 0xA4` / `CStateShop` | `(4, loop)` → `BGM.ojm` mode-3 entry 3, `bgItemShop.ogg`; file `0x987BE` | `0xa` tab/confirm (`0x98C8F`, `0x98F93`); `0x2c..0x2e` shopmaster greeting voice (`0x99360`, cycle 4→5→6, wraps; OPEN-11); `0x1c` equip/gender (`0x9941E`); `0x14`/`0x13` buy/sell (`0x9C653`, `0x9C853`); `0x28` finish (`0xA0357`); `6`/`0x23` dialog scroll (`0xB8344`…`0xB840C`) | **PINNED** statically (#718 survey §2, dossier `ev_5bee92ef…`); the old `0x22`/`0x21` rows were Waiting hosts, not Shop (OPEN-2 (d)); buy/sell and NPC-voice wiring OPEN (coverage-audit §Cue-map coverage) |
+| `STATE_SHOP 0xA4` / `CStateShop` | `(4, loop)` → `BGM.ojm` mode-3 entry 3, `bgItemShop.ogg`; file `0x987BE` | `0xa` tab/confirm (`0x98C8F`, `0x98F93`); `0x2c..0x2e` shopmaster greeting voice (`0x99360`, cycle 4→5→6, wraps; OPEN-11, **ported 2026-12-06**) | `0x1c` equip/gender (`0x9941E`); `0x14`/`0x13` buy/sell (`0x9C653`, `0x9C853`); `0x28` finish (`0xA0357`); `6`/`0x23` dialog scroll (`0xB8344`…`0xB840C`) | **PINNED** statically (#718 survey §2, dossier `ev_5bee92ef…`); the old `0x22`/`0x21` rows were Waiting hosts, not Shop (OPEN-2 (d)); buy/sell wiring OPEN (coverage-audit §Cue-map coverage), NPC voice wired |
 | `STATE_MUSICSHOP 0x6B` / `CStateMShop` | `(10, loop)` → `BGM.ojm` mode-3 entry 9, `bgMusicShop.ogg`; file `0xC6E51`. Decimal 10, not hex `0x10` | `0x23` on EXIT (`0xC827B`, control `0x1a200008`); preview `0x1a200003` and the row/pager arms are silent (OPEN-2 (e)). The `0x22`/`0x21` slots belong to Waiting, not here | Music **PINNED** (exe push `0xA`); cue set **PINNED**; EXIT cue ported 2026-12-05 |
 | `STATE_MYROOM 0x6A` / `CStateMyroom` | `(5, loop)` → `BGM.ojm` mode-3 entry 4, `bgMyroom.ogg`; file `0xA3911` | `0xd` WEBAVATAR (`0xA3ED4`, `docs/myroom.md` §WEBAVATAR); `0x1f` dress/equip (`0xA4AB9`); `0x23`/`0x18` exit/list (`0xA4057`, `0xA415E`) | **PINNED** (#718 survey §2, dossier `ev_94d5c641…`; `docs/myroom.md`) |
 | `STATE_PAYMENT 0x09` / `STATE_PAYMENT2 0x0C` / `CDPayment` | `(3, loop)` → `BGM.ojm` mode-3 entry 2, `bgRoom.ogg` (same record as Room); exe calls at files `0xF3622` (`CStatePayment`) and `0xF47D5` (`CStatePayment2`), each pushing `(3, 1)` (REA `ev_253910337fd05717afa792b478774a28238a67c78ccb7be96939fdeb56234196`, `ev_ece2f2f0c79d9624e7fa50610dc33411bdf4c12c922c90f2f2c7d6d86f405ec6`) | No `0x551870` call in either v4 body, either tick, or the web-billing arms (OPEN-2 (a)) | Music **PINNED**; cue set **PINNED negative** |
@@ -140,7 +140,7 @@ are pinned statically, not claimed as implemented.
 | `0x21` | `bgEffect.ojm` mode-2 index 33 (entry 34, `34`) | `0xB24A1` (team arrows in `FUN_004b22d0`; the master-byte exception skips the cue) | `ev_ac6a40ed…`; `docs/audio-cue-entry-stop-statics.md` |
 | `0x22` | `bgEffect.ojm` mode-2 index 34 (entry 35, `35`) | `0xAC456`, `0xB2673`, `0xB6A1C` — all three are the Waiting music-select **open** (control `0x16200003`, master only) | `ev_4cc0d025…`, `ev_219d02ea…`, `ev_8e8941ea…`; re-attributed 2026-12-05 in §OPEN-2 (d) |
 | `0x23` | `bgEffect.ojm` mode-2 index 35 (entry 36, `36`) | `0x8FF45`, `0x998F7`, `0xA4057`, `0xB840C`, `0xC2D34`, `0xC2E98`, `0xC827B` | `ev_ac6983f7…`, `ev_357d6b03…`, `ev_138a6bae…`, `ev_edb84748…`, `ev_4c1e77d4…`, `ev_26ac6479…` |
-| `0x28..0x2e` | `O2PlanetNPC.ojm` mode-2 index `0..6` (boot row 1 base `0x28`) | `0x99360` (shopmaster press `0x14600053`: slot `0x28 + index`, index cycles `4→5→6→4`), `0x99906` (`0x29`), `0x9A3E2`…`0x9B090` | `ev_5bee92ef…`, `ev_357d6b03…`; greeting cycle resolved 2026-12-05 (OPEN-11) |
+| `0x28..0x2e` | `O2PlanetNPC.ojm` mode-2 index `0..6` (boot row 1 base `0x28`) | `0x99360` (shopmaster press `0x14600053`: slot `0x28 + index`, index cycles `4→5→6→4`) — **ported 2026-12-06**, `0x99906` (`0x29`), `0x9A3E2`…`0x9B090` | `ev_5bee92ef…`, `ev_357d6b03…`; greeting cycle resolved 2026-12-05 (OPEN-11), bank + wiring 2026-12-06 |
 
 Silent paths (pinned negatives, not missing rows): hover updaters `0x439000`
 and `0x48E530`; queue posters `0x478D50`/`0x478C90`; the 1005
@@ -376,6 +376,33 @@ tree restored clean):
    → `assertion left == right failed: MusicShop EXIT cues slot 0x23`,
    `left: [1, 9]`, `right: [1, 9, 35]`.
 
+## Shopmaster greeting guards (2026-12-06, OPEN-11 wiring)
+
+| Guard | Live chain | Exe pin |
+|---|---|---|
+| `screens::game::game_tests::shopmaster_press_cycles_the_npc_greeting_voice_slots` | `main.rs::run_play` → `GameLoop::ingest_snapshot` → `click_side_screen` → `ScreenGame::click_shop` → `shop_action_at_on_board(0x14600053)` → `ShopState::take_shopmaster_greeting` → `cue_ui_effect` → `AudioBackend::play_key` | `FUN_00498bc0` file `0x98bc0` (slots `0x2c/0x2d/0x2e`), `ev_b236b6fb…`; initial `4`, `ev_82458183…` |
+| `screens::game::game_tests::shopmaster_greeting_plays_the_installed_npc_voice_bank` | same chain, with the installed `O2PlanetNPC.ojm` PCM staged at the pinned slots and every `play_key` push compared against the archive's own decode | same pins; data-gated on `install-root/O2Jam/Music/O2PlanetNPC.ojm` (skips cleanly without) |
+| `recomp2jam::ui_effect_tests::installed_npc_voice_bank_fills_the_greeting_slots` | `main.rs::run_play` → `session::attach_initial_audio` → `load_ui_effect_bank` → `stage_ui_effect_bank` | loader `FUN_00550db0` `ev_23e47534…` (one merged `0x34`-slot cache), row bases `ev_a9fb8aef…`; data-gated |
+| `screens::game::ui_effect::tests::shopmaster_greeting_names_the_three_npc_voice_slots` | seam: the slot table plus the press cycle is the whole behaviour of the new variant | pins above |
+
+Mutation proofs (`scripts/mutate.sh`, all exit 101, assertion failures,
+tree restored clean):
+
+1. `--file crates/o2jam-shell/src/screens/game/mod.rs --from '                self.cue_ui_effect(UiEffectId::ShopMasterGreeting(greeting));' --to '                let _ = UiEffectId::ShopMasterGreeting(greeting);' --test screens::game::game_tests::shopmaster_press_cycles_the_npc_greeting_voice_slots`
+   → `assertion left == right failed: the shopmaster voice cycles
+   O2PlanetNPC slots 0x2c/0x2d/0x2e and wraps to 0x2c`, `left: []`,
+   `right: [44, 45, 46, 44]`.
+2. Same mutation against
+   `--test screens::game::game_tests::shopmaster_greeting_plays_the_installed_npc_voice_bank`
+   → `assertion left == right failed: the four presses play the installed
+   NPC voices 4, 5, 6, 4`, `left: []`.
+3. `--file crates/o2jam-shell/src/screens/game/ui_effect.rs --from '            Self::Third => Self::First,' --to '            Self::Third => Self::Third,' --test screens::game::game_tests::shopmaster_press_cycles_the_npc_greeting_voice_slots`
+   → `assertion left == right failed: the shopmaster voice cycles …`,
+   `left: [44, 45, 46, 46]`, `right: [44, 45, 46, 44]` (the wrap).
+4. `--file crates/recomp2jam/src/main.rs --from '        NPC_VOICE_BANK_BASE,` + newline + `        NPC_VOICE_BANK_VERSION,' --to '        UI_EFFECT_BANK_BASE,` + newline + `        NPC_VOICE_BANK_VERSION,' --test ui_effect_tests::installed_npc_voice_bank_fills_the_greeting_slots`
+   → `assertion failed: slot 0x2c must carry the O2PlanetNPC greeting entry 4`
+   (the row-1 base mis-mount).
+
 
 ## OPEN-3 — Tutorial record map pinned: page P plays record P−1 (2026-12-05)
 
@@ -508,9 +535,9 @@ closed as a negative rather than ported as a guessed stop API. Evidence
 `ev_39ec2ae941a7d4e132b6e82f559d8114d263d280a5d5faed8fee7805a5c198d2`,
 `ev_c3d02c72f5cecfa2d13abbdaf2141a6e01b9921a587bf122ed87545ca59bf747`.
 
-## OPEN-11 — resolved: the shopmaster greeting cycles 0x2c → 0x2d → 0x2e
+## OPEN-11 — resolved and WIRED: the shopmaster greeting cycles 0x2c → 0x2d → 0x2e
 
-Control `0x14600053` (`IDC_IMAGE_SSHOP_SHOPMASTER`, the art-less Item Shop
+Control `0x14600053` (`IDC_IMAGE_SSHOP_SHOPMASTER`, the Item Shop
 shopmaster plate) is handled in `FUN_00498bc0` (VA `0x498bc0`, file
 `0x98bc0`). That arm cues `0x551870(DAT_0067e018 + 0x28, 0)`, then
 increments the global and wraps it to `4` once it exceeds `6`, and sets
@@ -523,10 +550,48 @@ Evidence
 (the five `DAT_0067e018` sites in `.text`, all inside this function),
 `ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`
 (the initial value `4`).
-Not wired in our client: the shopmaster press has no cue, and our UI-effect
-bank stages `bgEffect.ojm` only, while slots `0x2c..0x2e` live in
-`O2PlanetNPC.ojm`. Wiring it needs that second bank staged first, so it is
-recorded as a follow-up rather than guessed here.
+
+### The bank: one merged one-shot cache, not a second handle
+
+2026-12-06 REA read (batch
+`ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`):
+the per-row loader `FUN_00550db0` walks one archive's entries and, for a
+mode-2 entry, computes `slot = fetch ordinal + row-base` and writes
+`+0x34150 + slot*4` inside a single array of `0x34` pointers, freeing any
+pointer already there; `slot >= 0x34` is skipped. The mode-3 branch uses
+the row's `+4` base and its own `0x17`-slot cache. `FUN_00550ae0` runs the
+loader for rows `0..6`. The one-shot emitter `0x551870` reads that same
+`+0x34150 + id*4` array, so `bgEffect.ojm` (row 0, base 0) and
+`O2PlanetNPC.ojm` (row 1, base `0x28`) share one namespace: slots
+`0..0x27` come from `bgEffect`, `0x28..` from the NPC bank and the later
+rows. No second bank handle exists to mount.
+
+`O2PlanetNPC.ojm` is plain PCM16 (`OJM` container, `flags 0`,
+`docs/file-formats/ojm.md`): read through the plain descriptor, its seven
+mode-2 bodies decode as natural onsets, while the 16/17-way descriptors
+turn the same bodies into full-scale noise. Our loader therefore decodes
+row 1 with version `0` (`NPC_VOICE_BANK_VERSION`) and row 0 with `2.8`.
+
+**Wired 2026-12-06.** `main.rs::load_ui_effect_bank` stages both rows into
+one `0x34`-slot table; `UiEffectId::ShopMasterGreeting(ShopGreeting)`
+names slots `0x2c`/`0x2d`/`0x2e` and `ShopGreeting::next` is the pinned
+`4 → 5 → 6 → 4` cycle; `ScreenGame::click_shop`'s `ShopAction::ShopMaster`
+arm cues it (state kept in `ShopState`, the analogue of `DAT_0067e018`).
+Guards: `shopmaster_press_cycles_the_npc_greeting_voice_slots` (live
+chain, synthetic bank), `shopmaster_greeting_plays_the_installed_npc_voice_bank`
+(data-gated on `O2PlanetNPC.ojm`: the four presses push the archive's own
+entries 4/5/6/4 through `play_key`),
+`installed_npc_voice_bank_fills_the_greeting_slots` (data-gated: the
+loader puts those entries at `0x2c..0x2e` and leaves the `bgEffect`
+slots intact), and `shopmaster_greeting_names_the_three_npc_voice_slots`
+(seam). Mutation proofs in §Guards added by this lane.
+
+Residual, recorded not guessed: the shop dispatcher stops the NPC slots
+`0x28..0x2e` before every control dispatch (`FUN_00551a90` per slot at the
+head of `FUN_00498bc0`), so in the exe a greeting voice is cut when any
+further shop control is pressed. `AudioBackend::play_key` mixes over the
+playhead and has no per-slot stop, so our greeting plays out; every other
+UI one-shot shares that gap.
 
 ## OPEN ledger
 
@@ -544,7 +609,7 @@ recorded as a follow-up rather than guessed here.
 | OPEN-8 | Lanking music and cue set | **Resolved 2026-12-02 (negative)**: block builder `FUN_00504a40` (file `0x104A40`) contains no `0x551820`/`0x551870` call; shell stays silent (`-1`); evidence `ev_bb78ffa2197316a0e66fb07204970ea679d82b3f0d7ff16ba6db9b12dc5190d8` and `ev_ede022c153dd33f86598a84d1e3db5787f97baba0f042b42e73609ac7ea4eb14` |
 | OPEN-9 | PCM behind preview id `(0, loop)` | **Resolved 2026-12-02**: id 0 has no mode-3 record; `FUN_0043af70` silences on Sound-tab entry and the native gap is ported with a red-proved guard. **Residual closed 2026-12-05 (negative)**: the stop helper `FUN_0054bce0` writes its extra bit on the music player's own flag word, and the one-shot player shares neither that word nor that object, so no port is needed |
 | OPEN-10 | Dialog-open re-cue / visibility edge | **Resolved 2026-12-02 (negative)**: vtable-pointer sweep over all initialized bytes plus the stager decompile; no re-cue path. Regression watch only if a capture contradicts it |
-| OPEN-11 | Exact NPC voice for a dynamic greeting index | **Resolved 2026-12-05**: the shopmaster press `0x14600053` cycles slots `0x2c`/`0x2d`/`0x2e` (wraps to `4`, initial value `4`) in `FUN_00498bc0`; wiring it waits on staging `O2PlanetNPC.ojm` as a second effect bank |
+| OPEN-11 | Exact NPC voice for a dynamic greeting index | **Resolved and wired 2026-12-06**: the shopmaster press `0x14600053` cycles slots `0x2c`/`0x2d`/`0x2e` (wraps to `4`, initial value `4`) in `FUN_00498bc0`; the loader `FUN_00550db0` fills one merged `0x34`-slot one-shot cache from both UI rows, so `O2PlanetNPC.ojm` needed no second handle. Ported and mutation-proved (§OPEN-11) |
 
 ## Contradictions kept visible (exe arbitrates)
 
@@ -585,10 +650,10 @@ a `BGM.ojm`/`BGMwinter.ojm` record, Tutorial names its own `Tutorial.ojm`
 record map, and Loading/Playing/Lanking are pinned negatives. Of the 11
 numbered OPEN items, 10 are resolved statically (OPEN-1, 2, 3, 4, 5, 7,
 8, 9, 10, 11) and one keeps a narrow open field: OPEN-6's `+0xb54`
-writer. "Resolved" here means the exe pin exists; two wiring gaps stay
-recorded and unclaimed — the Shop buy/sell cluster and the shopmaster
-greeting voice (`0x2c..0x2e`, which needs `O2PlanetNPC.ojm` staged as a
-second effect bank).
+writer. "Resolved" here means the exe pin exists; one wiring gap stays
+recorded and unclaimed — the Shop buy/sell cluster. The shopmaster
+greeting voice (`0x2c..0x2e`) is wired as of 2026-12-06: `O2PlanetNPC.ojm`
+stages into the same one-shot cache as `bgEffect.ojm` (OPEN-11).
 Result's `0x13` entry matches #904 exactly (mode-3 entry 6 of
 `BGMwinter.ojm`, worker slot `0x0d+6`), and the dialog-open re-cue is
 closed as a static negative (OPEN-10, `docs/audio-open-items-statics.md`).

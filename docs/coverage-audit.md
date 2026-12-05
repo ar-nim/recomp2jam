@@ -255,16 +255,29 @@ that turns an effect id into a cache slot. All pins below are for OTwo.exe
   The earlier "shared shop-confirm/tab families carry `0x22`/`0x21`" note
   is corrected: all three `0x22` hosts read the Waiting control
   `0x16200003`, and `0x21` is the Waiting team arrow.
-- **OPEN, not claimed by this coverage:** buy/sell `0x14/0x13` and the
-  shopmaster greeting voice `0x2c..0x2e` (cycle pinned 2026-12-05: press
-  `0x14600053`, index `4→5→6→4`, `O2PlanetNPC.ojm` slots `0x2c..0x2e`) are
-  pinned but have no wiring ticket — the NPC voice needs a second effect
-  bank staged. Per-volume SFX levels (`0x67ed60`), the emitter's
-  second-argument semantics, and audio capture by ear stay OPEN with the
-  next evidence steps in the #718 survey. The Result `0x13` worker bank is
-  no longer OPEN (#904 below), and Payment/Payment2 plus the Room
-  create/password dialogs are pinned **silent** (no emitter call in any of
-  their handlers; `docs/audio-cue-inventory.md` §OPEN-2).
+  **2026-12-06 additions (#301 row 1, OPEN-11):** the Item Shop
+  shopmaster press `0x14600053` cues the NPC greeting voices `0x2c/0x2d/0x2e`
+  (`UiEffectId::ShopMasterGreeting`, cycle `4→5→6→4`) from
+  `O2PlanetNPC.ojm`. No second bank handle was needed: the loader
+  `0x550db0` fills ONE `0x34`-slot cache (`+0x34150 + slot*4`) from both UI
+  rows, `bgEffect` at base 0 and `O2PlanetNPC` at base `0x28`
+  (`ev_23e47534…`), so `load_ui_effect_bank` stages both rows into one
+  table. Guards: `shopmaster_press_cycles_the_npc_greeting_voice_slots`,
+  `shopmaster_greeting_plays_the_installed_npc_voice_bank` (data-gated),
+  `installed_npc_voice_bank_fills_the_greeting_slots` (data-gated) and
+  `shopmaster_greeting_names_the_three_npc_voice_slots`; all four mutation
+  proofs are quoted in `docs/audio-cue-inventory.md` §Shopmaster greeting
+  guards.
+- **OPEN, not claimed by this coverage:** buy/sell `0x14/0x13` are pinned
+  but have no wiring ticket. The shopmaster greeting voice `0x2c..0x2e`
+  (press `0x14600053`, index `4→5→6→4`, `O2PlanetNPC.ojm` slots
+  `0x2c..0x2e`) is no longer OPEN: it is wired above. Per-volume SFX
+  levels (`0x67ed60`), the emitter's second-argument semantics, and audio
+  capture by ear stay OPEN with the next evidence steps in the #718
+  survey. The Result `0x13` worker bank is no longer OPEN (#904 below), and
+  Payment/Payment2 plus the Room create/password dialogs are pinned
+  **silent** (no emitter call in any of their handlers;
+  `docs/audio-cue-inventory.md` §OPEN-2).
 
 ## Fresh pin — Result worker bank (#904, static)
 
