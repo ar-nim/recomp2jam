@@ -577,6 +577,16 @@ one `0x34`-slot table; `UiEffectId::ShopMasterGreeting(ShopGreeting)`
 names slots `0x2c`/`0x2d`/`0x2e` and `ShopGreeting::next` is the pinned
 `4 → 5 → 6 → 4` cycle; `ScreenGame::click_shop`'s `ShopAction::ShopMaster`
 arm cues it (state kept in `ShopState`, the analogue of `DAT_0067e018`).
+
+**Two hosts read the control, one cues.** `FUN_00499760` (VA `0x499760`,
+file `0x99760`) also has a `0x14600053` arm, and it does exactly one write
+— `+0x8d5 = 1` — with no emitter call anywhere in it (evidence
+`ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`).
+The voice cue lives only in `FUN_00498bc0`. This corrects the `docs/shop.md`
+#877 note that placed "sound slots `0x28+`, flag `+0x2354`" in
+`FUN_00499760` at file `0x4998b3`: that offset sits in the bag-cell case
+`0x1460003d..46`, which cues slot `0x18` (`FUN_00551870(0x18, 0)`), not an
+NPC voice. Our port therefore sets the flag and cues once, in one press.
 Guards: `shopmaster_press_cycles_the_npc_greeting_voice_slots` (live
 chain, synthetic bank), `shopmaster_greeting_plays_the_installed_npc_voice_bank`
 (data-gated on `O2PlanetNPC.ojm`: the four presses push the archive's own
