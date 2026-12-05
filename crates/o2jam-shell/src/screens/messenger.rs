@@ -2282,9 +2282,10 @@ mod tests {
         // REA ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059
         // and ev_758b093e1a5b9c7d29c41f388efc4623326395e928ab9ea6020f5b1ea729c16d.
         // No production path opens the user-list sheet, so the seam is the
-        // whole behavior we claim; the middle URL literal at VA `0x7689c3`
-        // has no file mapping and stays OPEN (#405). Expected values are
-        // literals independent of the production constants.
+        // whole behavior we claim; the URL middle value at VA `0x7689c3` is
+        // the auth blob's field 5 text (see `docs/web-request-contract.md`).
+        // Expected values are literals independent of the production
+        // constants.
         let host = NativeRoomFriendHost::mount();
         let construction = host.construction();
         assert_eq!(construction.control_code(), 0x1350_0047);

@@ -188,8 +188,8 @@ mod tests {
 
     // tier 0 seam: the exe's comparators `FUN_0057f690` VA `0x57f690` / file
     // `0x17f690` and `FUN_00580d70` VA `0x580d70` / file `0x180d70` search the
-    // whole address with `FUN_005f7310`; the returned script name is the one
-    // the completion arm calls. Evidence:
+    // whole address with `FUN_005f7310`, so the match is a case-sensitive
+    // substring of the whole address. Evidence:
     // `ev_8f0c84b9ea7c41134c4a93b2d4d2da879ae810954d8003c2f2f505796bfbdeb8`.
     #[test]
     fn game_user_list_page_identity_is_a_case_sensitive_substring_test_tier0() {
