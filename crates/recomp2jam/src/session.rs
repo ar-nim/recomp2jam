@@ -14985,6 +14985,7 @@ pub(super) mod session_tests {
         assert_eq!(session.peers().life_levels(), [0; PEER_SLOT_COUNT]);
     }
 
+    // Exe pin: 4014 arms in `FUN_0056e170`, files `0x16e660`/`0x16e7dd`, `ev_8d12957…`.
     #[test]
     fn tier2_repeat_snapshots_send_no_ticks() {
         let (mut session, server) = playing_session(|mut stream| {
@@ -14998,6 +14999,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    // Exe pin: Cool/Good-only 4014 sends in `FUN_0056e170`, file `0x16e170`, `ev_8d12957…`.
     #[test]
     fn tier2_score_change_without_a_jam_level_up_stays_on_one_channel() {
         let (mut session, server) = playing_session(|mut stream| {
@@ -15047,6 +15049,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    // Exe pin: Bad/Miss arms send no 4014, files `0x16e660`/`0x16e7dd`, `ev_8d12957…`.
     #[test]
     fn tier2_life_tick_after_a_miss_carries_no_jam_channel() {
         // A Miss drains the Easy bar 1000 -> 950. The exe's Bad/Miss

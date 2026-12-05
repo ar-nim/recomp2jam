@@ -14325,6 +14325,7 @@ mod game_tests {
         assert_eq!(game.live_play().peers().life(3), Some(777));
     }
 
+    // Exe pin: `FUN_0055fa20`, VA `0x55fa20` / file `0x15fa20`, `ev_f5391cd3…`.
     #[test]
     fn tier0_11_byte_4015_unhandled_selector_posts_no_helper_event() {
         // The exe skips both setters for selectors outside 0/1, then
