@@ -163,6 +163,7 @@ use crate::screens::messenger::{
     NATIVE_EVENT_NOTICE_LINE_PITCH, NATIVE_EVENT_NOTICE_RECT, NATIVE_EVENT_NOTICE_TONE,
     RESULT_EVENT_MODE_BATTLE,
 };
+use crate::screens::sheet_controls::gift_view::GiftViewSheet;
 use crate::staging::{MessengerSheet, SHOP_MASTER_MASCOT_CODE};
 use crate::{menu_of, InputEdge, InputSnapshot, MenuKey};
 use o2jam_audio::{
@@ -1728,6 +1729,10 @@ pub struct ScreenGame {
     /// the sheet from a 5018 answer; our client stages the bound rects
     /// only, with no wire mount or painter (`docs/gift-view-sheet.md`).
     gift_view_art: Option<SceneArt>,
+    /// Mounted `DIALOG_GIFTVIEW` page state, opened by a 5018 answer with
+    /// a non-empty gift run (`FUN_0045a0d0` construction from the pump's
+    /// scene type `0xc`). `None` while the sheet is closed.
+    gift_view: Option<GiftViewSheet>,
     /// `DIALOG_EMOTION` rects parked by the live boot. Waiting's button
     /// posts exe message type `0xb`; our client records the word but
     /// opens no sheet (`docs/parked-dialog-mounts.md`).
@@ -2192,6 +2197,7 @@ impl ScreenGame {
             shopping_bag_add_art: None,
             music_info_art: None,
             gift_view_art: None,
+            gift_view: None,
             emotion_art: None,
             skill_info_art: None,
             change_nickname_art: None,
@@ -9092,6 +9098,14 @@ impl ScreenGame {
 
     /// One click through every dialog/scene owner.
     fn click_dispatch(&mut self, x: i32, y: i32) {
+        if self.gift_view_open() {
+            // The mounted gift-view sheet is a modal dialog of the game
+            // object: its four chrome arms own the click and every
+            // other press is swallowed (the exe posts the arm's
+            // control message instead of falling through).
+            self.click_gift_view(x, y);
+            return;
+        }
         if self.myroom_confirm.is_some() {
             let (ok_hit, cancel_hit) = self.myroom_confirm_button_hits(x, y);
             if ok_hit {
@@ -10792,7 +10806,13 @@ impl ScreenGame {
     /// Stage the gift-box rows decoded from a 5018 list. The exe
     /// appends its `0x168`-stride rows to the present box; new message
     /// ids join the staged character and existing rows stay put.
+    ///
+    /// The same answer mounts the gift-view sheet: the exe's `5018`
+    /// handler posts scene type `0xc` off that row run, and the pump
+    /// constructs `CDGiftView` (`docs/gift-view-sheet.md`). The mount
+    /// reads the decoded rows, so it does not need a staged character.
     pub fn apply_gift_message_list(&mut self, messages: &[GiftMessage]) -> &mut Self {
+        self.mount_gift_view(messages);
         let (items, songs) = myroom_gift_rows_from_messages(messages);
         let Some(character) = self.myroom_character.as_mut() else {
             return self;
@@ -11949,6 +11969,7 @@ impl ScreenGame {
         }
         self.paint_create_room_toggle_selection(frame);
         self.paint_options_key_area_over_hover(frame);
+        self.paint_gift_view(frame);
     }
 
     /// Bound key faces for one Key-sheet repaint, read from the dialog.
@@ -12410,6 +12431,10 @@ impl ScreenGame {
             paint_shop_charge_confirm(frame, self.question1_dialog_art());
         }
         self.paint_dialog_frame_states(frame);
+        // A 5018 answer mounts the gift-view sheet over whatever board
+        // is up: the exe's `CDGiftView` is a dialog of the game object,
+        // not of one scene (`docs/gift-view-sheet.md`).
+        self.paint_gift_view(frame);
     }
 
     /// Item shop: staged art when present, else the flat card. Buy,
