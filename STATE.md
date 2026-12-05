@@ -7,7 +7,7 @@ is append-only history.
 ## Where the loop is
 
 Every measurable axis is at zero. All 9 paired scenes pass the 0.99 bar. Main is
-green, gate `PASS: 9 state(s)`, reachability orphans 0. 63 issues stay open and
+green, gate `PASS: 9 state(s)`, reachability orphans 0. 57 issues stay open and
 they are the right ones: per-state specs, owner-gated rig (#233/#242), web
 surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
