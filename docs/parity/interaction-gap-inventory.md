@@ -537,7 +537,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 2 | 19 | 27 |
 | Item Shop | 87 | 38 | 12 | 37 |
-| **total** | **438** | **101** | **193** | **144** |
+| **total** | **438** | **105** | **193** | **140** |
 
 ## Guard existence check
 
