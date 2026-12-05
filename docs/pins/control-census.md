@@ -6,7 +6,7 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=251 UNHANDLED=169 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=255 UNHANDLED=165 UNKNOWN=199
 
 ## UNHANDLED by scene
 
@@ -18,7 +18,6 @@ TOTALS: ids=619 mapped=420 HANDLED=251 UNHANDLED=169 UNKNOWN=199
 | music-shop | 14 |
 | room | 8 |
 | options | 6 |
-| channel | 4 |
 | myroom | 4 |
 | payment | 2 |
 
@@ -119,10 +118,10 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x1220001B | IDC_BUTTON_SCHANNEL_CHOBO | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
 | 0x1220001C | IDC_BUTTON_SCHANNEL_JUNGSU | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
 | 0x1220001D | IDC_BUTTON_SCHANNEL_GOSU | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
-| 0x8C01A003 | IDC_BUTTON_CHANNEL_INFO_EXTEND1 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x8C01A004 | IDC_BUTTON_CHANNEL_INFO_EXTEND2 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x8C01A005 | IDC_BUTTON_CHANNEL_INFO_EXTEND3 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
-| 0x8C01A006 | IDC_BUTTON_CHANNEL_INFO_EXTEND4 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | UNHANDLED | arm read in exe |
+| 0x8C01A003 | IDC_BUTTON_CHANNEL_INFO_EXTEND1 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
+| 0x8C01A004 | IDC_BUTTON_CHANNEL_INFO_EXTEND2 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
+| 0x8C01A005 | IDC_BUTTON_CHANNEL_INFO_EXTEND3 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
+| 0x8C01A006 | IDC_BUTTON_CHANNEL_INFO_EXTEND4 | channel | `FUN_00474570` (`0x074570`) | `FUN_005488f0` (`0x005488f0`) | HANDLED | arm read in exe |
 | 0x8C02100C | IDC_SCROLL_CHANNEL_INFO | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
 | 0x8C200002 | IDC_BUTTON_CHANNEL_INFO_CLOSE | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
 | 0x8C20000D | IDC_BUTTON_CHANNEL_SCROLLUP | channel | none | inline | UNKNOWN | no arm; searched `FUN_00474570` (file `0x074570`) |
