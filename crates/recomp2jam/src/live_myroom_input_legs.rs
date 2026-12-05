@@ -23,7 +23,6 @@ mod live_myroom_input_tests {
     use o2jam_shell::screens::game::ScreenGame;
 
     use o2jam_shell::screens::paint::dialog_origin;
-    use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknameSheet;
     use o2jam_shell::screens::side::{
         MyRoomNotice, SideScreen, INFORMATION_OK_CODE, MYROOM_BACK_CODE, MYROOM_BAGSORT_CODE,
         MYROOM_CONFERENCE_CODE, MYROOM_GOSHOP_CODE, MYROOM_MESSENGER_CODE,
@@ -593,6 +592,7 @@ mod live_scripted_sheet_input_tests {
     use o2jam_render::{Rect, NATIVE_WIDTH};
     use o2jam_shell::screens::game::ScreenGame;
     use o2jam_shell::screens::paint::dialog_origin;
+    use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknameSheet;
     use o2jam_shell::screens::sheet_controls::gift_view::{
         CONTENT_CODE, CURRENT_ONES_CODE, DATE_CODE, GO_TO_GIFT_BOX_CODE, LEFT_CODE, OK_CODE,
         RIGHT_CODE, SENDER_CODE,
