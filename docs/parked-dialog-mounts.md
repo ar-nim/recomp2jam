@@ -158,14 +158,29 @@ No client path opens any of the four sheets.
 
 ## OPEN — four more input mounts
 
-`N-MOUNT` (ChangeNickname): Shop and MyRoom posts are pinned; the client
-posts no type `0xe`. Next evidence step: name the live name-answer control
-and wire it to the staged slot.
+**Mounted (ChangeNickname).** The emitter is the **5033** nickname-check
+answer, not a client control: Shop `FUN_0049d560` (file `0x9d560`) and MyRoom
+`FUN_004a54e0` (file `0xa54e0`) post pump type `0xe` in their `0x13a9` arm
+for the answer bytes `1` and `-99`, while answer `0` posts a type-`2` cell
+notice to `0x1460003d` / `0x15600023`. The client now decodes 5033
+(`OnlineSession::apply_payment_frame`), mounts the sheet over the side state
+(`ScreenGame::open_change_nickname_sheet`), takes the typed draft, and sends
+5032 `CheckName` on OK. Tier 3:
+`tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot`.
+The sheet's opening caption is keyed by the answer word (`_atol` on the
+record text, captions `0x6461a8`/`0x646168`/`0x646120`).
 
-`N-MOUNT` (ChangeTitle): the type-`0xa` mount is pinned but no emitter is
-found; Waiting's type-4 word contradicts it. Next evidence step: pin one
-qualified frame with the title sheet open, then name the message that
-mounts it.
+`N-MOUNT`, and it cannot close by code (ChangeTitle): the type-`0xa` case
+exists in the pump, but **no code in the image posts type `10`**. The queue
+has exactly two feeders (`FUN_00478c90` VA `0x478c90` file `0x78c90`, `FUN_00478d50`
+VA `0x478d50` file `0x8d50`); a sweep of every call site in the full decompiled corpus
+(11,103 functions) finds the first argument `1`..`9`, `0xb`..`0x1b`, `100`
+and two forwarded values, never `10`. Waiting's type-`4` word builds
+`CDCreateRoom` and stays the contradiction above. Its OK/CANCEL arms are
+ported as parked seams; the two inventory rows stay `SEAM`. Next evidence
+step: one qualified frame with `DIALOG_CHANGETITLE` up, or a stopped-state
+read of the pump queue holding a type-`10` record — a code change cannot
+make the sheet reachable.
 
 `N-MOUNT` (Whisper): the Room chat button posts type `0x9` in the exe;
 our client records no such dialog request. Next evidence step: wire the

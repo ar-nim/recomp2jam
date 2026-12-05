@@ -187,6 +187,7 @@ use o2jam_shell::screens::game::{
     StartGateVerdict, StartRequest, WaitingRoomDescriptor, WaitingWireCaption,
 };
 use o2jam_shell::screens::paint::{paint_music_shop_top100_board, WaitingSkillItem};
+use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknamePrelude;
 use o2jam_shell::screens::side::MyRoomNotice;
 use o2jam_shell::screens::SideScreen;
 use o2jam_shell::{GameLoop, InputEdge, InputSnapshot, MenuKey, Screen, ScreenGame};
@@ -2380,6 +2381,24 @@ impl OnlineSession {
     /// `resolve_room_join` without re-running the origin replay (the
     /// shell already moved to Waiting). No second join send beyond the
     /// existing 3002 shape is invented.
+    /// Send the draft the change-nickname sheet's OK arm accepted. The exe
+    /// queues request `0x13a8` (5032 `CheckName`) from inside the sheet
+    /// (`FUN_0045c330`, file `0x5c330`, push at file `0x5c200`) and closes
+    /// the sheet; the answer arrives later as 5033 and mounts the sheet
+    /// again or posts the availability notice.
+    pub(crate) fn flush_check_name(&mut self) {
+        let Some(request) = self.game.take_check_name() else {
+            return;
+        };
+        if let Err(source) = self
+            .gateway
+            .send_frame(o2jam_net::shop::CheckName::COMMAND, &request.encode_body())
+        {
+            tracing::warn!(%source, "5032 nickname check send failed; staging the draft again");
+            self.game.requeue_check_name(request);
+        }
+    }
+
     pub fn flush_join(&mut self) {
         let Some(body) = self.game.take_join() else {
             return;
@@ -4065,6 +4084,33 @@ impl OnlineSession {
                 }
                 true
             }
+            5033 => {
+                match o2jam_net::shop::CheckNameResponse::decode_body(&frame.payload) {
+                    Ok(reply) => {
+                        // The exe sign-extends the answer's low byte and posts
+                        // pump type `0xe` for 1 and -99, a cell notice for 0
+                        // (Shop `FUN_0049d560` file `0x9d560`, MyRoom
+                        // `FUN_004a54e0` file `0xa54e0`, both case `0x13a9`).
+                        let answer = i32::from(reply.result_code.to_le_bytes()[0] as i8);
+                        match ChangeNicknamePrelude::for_answer(answer) {
+                            Some(prelude) if prelude != ChangeNicknamePrelude::Available => {
+                                if !self.game.open_change_nickname_sheet(prelude) {
+                                    tracing::debug!("5033 answer with no staged nickname sheet");
+                                }
+                            }
+                            Some(_) => {
+                                self.game
+                                    .apply_myroom_notice(MyRoomNotice::NicknameAvailable {
+                                        name: reply.name,
+                                    })
+                            }
+                            None => tracing::debug!(answer, "5033 answer has no pinned arm"),
+                        }
+                    }
+                    Err(_) => tracing::debug!(id = frame.id, "dropping undecodable 5033 answer"),
+                }
+                true
+            }
             5037 => {
                 match BagExpansionResponse::decode_body(&frame.payload) {
                     Ok(BagExpansionResponse {
@@ -5111,7 +5157,10 @@ impl OnlineSession {
             // message switch (`FUN_00490950`, VA `0x490950`, file
             // `0x90950`) answers `0x139a` in whatever scene is up, and
             // its arm mounts the gift-view sheet off that row run.
-            5016 | 5018 => {
+            // The 5033 nickname-check answer rides the same arm: the exe
+            // mounts `DIALOG_CHANGENICKNAME` from whichever side state is
+            // up (Shop `FUN_0049d560`, MyRoom `FUN_004a54e0`).
+            5016 | 5018 | 5033 => {
                 self.apply_payment_frame(&frame);
             }
             _ => {

@@ -21,6 +21,7 @@ mod live_myroom_input_tests {
     use o2jam_net::{CharacterInfo, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::game::ScreenGame;
+
     use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::side::{
         MyRoomNotice, SideScreen, INFORMATION_OK_CODE, MYROOM_BACK_CODE, MYROOM_BAGSORT_CODE,
@@ -559,9 +560,11 @@ mod live_myroom_input_tests {
 /// The four chrome arms are `FUN_0045a430` (file `0x5a430`).
 ///
 /// Each leg boots through `connect::connect_and_login_with_transport`,
-/// enters MyRoom from the staged Room tab, pushes a scripted 5018
+/// enters MyRoom from the staged Room tab, pushes a scripted server
 /// answer over the same socket, and presses the staged chrome rect by
-/// its parsed code. Missing `install-root` skips cleanly.
+/// its parsed code: wave 3 answers 5018 and presses `DIALOG_GIFTVIEW`,
+/// wave 4 answers 5033 and presses `DIALOG_CHANGENICKNAME`.
+/// Missing `install-root` skips cleanly.
 ///
 /// Evidence: batch
 /// `ev_5794f2e44f2959c2e1d28f884a3c4bd40aba2397f6a48be64c5c95777288492f`
@@ -571,7 +574,7 @@ mod live_myroom_input_tests {
 /// (pager writer), `ev_97cf9f79bb526c400061e97f305d73c572a2c54b4fdfe7e5d8243a81131cf2fd`
 /// (remembered-id vector and read-out).
 #[cfg(test)]
-mod live_gift_view_input_tests {
+mod live_scripted_sheet_input_tests {
     use std::io::Write;
     use std::sync::mpsc::{self, Receiver, Sender};
     use std::thread::{self, JoinHandle};
@@ -580,7 +583,7 @@ mod live_gift_view_input_tests {
     use crate::live_leg_support::*;
 
     use o2jam_net::gift::{GetGiftMessageListResponse, GiftMessage, GiftType, ReadGiftMessage};
-    use o2jam_net::shop::EnterShop;
+    use o2jam_net::shop::{CheckName, CheckNameResponse, EnterShop};
     use o2jam_net::testing::{fake_gateway, read_frame};
     use o2jam_net::{
         AuthResponse, ChannelList, ChannelLoginResponse, EmptyMessage, Frame, JoinRoomResponse,
@@ -588,12 +591,15 @@ mod live_gift_view_input_tests {
     };
     use o2jam_render::{Rect, NATIVE_WIDTH};
     use o2jam_shell::screens::game::ScreenGame;
+    use o2jam_shell::screens::paint::dialog_origin;
+    use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknameSheet;
     use o2jam_shell::screens::sheet_controls::gift_view::{
         CONTENT_CODE, CURRENT_ONES_CODE, DATE_CODE, GO_TO_GIFT_BOX_CODE, LEFT_CODE, OK_CODE,
         RIGHT_CODE, SENDER_CODE,
     };
     use o2jam_shell::screens::side::SideScreen;
-    use o2jam_shell::{GameLoop, InputSnapshot, Screen};
+    use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
+    use winit::keyboard::KeyCode;
 
     use crate::session::OnlineSession;
 
@@ -806,6 +812,65 @@ mod live_gift_view_input_tests {
         drop(session);
         drop(gateway.script);
         gateway.server.join().unwrap();
+    }
+
+    /// Deliver one 5033 nickname-check answer and paint until the sheet
+    /// mounts. The exe's Shop and MyRoom arms post pump type `0xe` for the
+    /// answer words 1 and -99 (`FUN_0049d560` file `0x9d560`,
+    /// `FUN_004a54e0` file `0xa54e0`, both case `0x13a9`).
+    fn push_nickname_answer(
+        session: &mut OnlineSession,
+        gateway: &GiftViewGateway,
+        answer: i32,
+        name: &str,
+    ) {
+        let reply = CheckNameResponse {
+            result_code: answer,
+            name: name.to_owned(),
+        };
+        gateway.push(reply.encode());
+        for _ in 0..8 {
+            if session.game_mut().change_nickname_sheet().is_some() {
+                return;
+            }
+            paint(session);
+        }
+        panic!("the 5033 answer {answer} did not mount the nickname sheet");
+    }
+
+    /// Canvas rect of one staged `Dialog_ChangeNickName.bnd` control. The
+    /// parked block stages dialog-relative, so the dialog origin is added
+    /// exactly as the sheet's own text painter does.
+    fn nickname_sheet_rect(game: &ScreenGame, code: u32) -> Rect {
+        let placements = game.change_nickname_sheet_placements();
+        let origin = dialog_origin(placements);
+        placements
+            .iter()
+            .find(|placed| placed.code == code)
+            .map(|placed| Rect {
+                x: placed.rect.x + origin.0,
+                y: placed.rect.y + origin.1,
+                w: placed.rect.w,
+                h: placed.rect.h,
+            })
+            .unwrap_or_else(|| panic!("nickname sheet control {code:#08X} is not staged"))
+    }
+
+    /// Press one staged nickname-sheet control by its parsed geometry.
+    fn press_nickname_sheet(session: &mut OnlineSession, code: u32) {
+        let rect = nickname_sheet_rect(session.game_mut(), code);
+        let (x, y) = rect_centre(rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// Drain every frame the gateway recorded after `count`, so a leg can
+    /// assert that an arm sent nothing at all.
+    fn drain_frames(gateway: &GiftViewGateway) -> Vec<Frame> {
+        let mut frames = Vec::new();
+        while let Ok(frame) = gateway.reports.try_recv() {
+            frames.push(frame);
+        }
+        frames
     }
 
     /// #916 M-MOUNT (`0x2C200002..05` host). Live caller chain:
@@ -1088,6 +1153,131 @@ mod live_gift_view_input_tests {
             read,
             Some(7i32.to_le_bytes().to_vec()),
             "the navigate arm reads out the shown message first"
+        );
+        finish_gift(session, gateway);
+    }
+
+    /// #916 MyRoom wave 4: the `DIALOG_CHANGENICKNAME` sheet (`0x2E200005`
+    /// OK, `0x2E200006` CANCEL) from a scripted 5033 answer.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `enter_room_by_clicks` ->
+    /// staged Room MYROOM tab -> `OnlineSession::ingest_snapshot` ->
+    /// `OnlineSession::paint` -> `apply_lobby_frame` -> `apply_payment_frame`
+    /// (5033) -> `ScreenGame::open_change_nickname_sheet` ->
+    /// `ScreenGame::click_dispatch` -> `ScreenGame::click_change_nickname`
+    /// -> `GameOutbox.pending_check_name` -> `OnlineSession::flush_check_name`
+    /// -> `C2S 5032 CheckName`.
+    ///
+    /// The exe arms are `FUN_0045bd50` (file `0x5bd50`): the sheet's OK
+    /// re-enters the SEARCH arm (file `0x5c225`), the accepted bind queues
+    /// `0x13a8` and closes (files `0x5c1fc..0x5c223`), and CANCEL closes
+    /// without a frame (file `0x5c23f`). A refused gate rewrites the
+    /// sheet's own label instead of a popup (files `0x5bee8`/`0x5c0d5`).
+    /// Evidence: `ev_a0784c645e5640da271f0889e80c151752e68078226c81cc64984a83a7efa80a`
+    /// (handler), `ev_e930f38a15f147cf43666033d9456e2257ee6117e842e17a8f734e7e88419508`
+    /// (mounts and sender).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_gift_view_gateway();
+        let mut session = boot_into_myroom_with(&gateway);
+        assert!(
+            session.game_mut().change_nickname_sheet().is_none(),
+            "MyRoom entry mounts no nickname sheet on its own"
+        );
+        let label = nickname_sheet_rect(session.game_mut(), 0x2e40_0003);
+        let before = paint_frame(&mut session);
+
+        // Answer 1 mounts the sheet with the "name in use" prelude.
+        push_nickname_answer(&mut session, &gateway, 1, "peer");
+        assert_eq!(
+            session
+                .game_mut()
+                .change_nickname_sheet()
+                .map(ChangeNicknameSheet::draft),
+            Some(""),
+            "the sheet opens on the staged nickname, which this boot has none of"
+        );
+        let mounted = paint_frame(&mut session);
+        assert!(
+            changed_in(&before, &mounted, label) > 0,
+            "the mounted sheet inks its own label rect"
+        );
+
+        // OK on the unchanged empty draft is refused: the label takes the
+        // empty/too-long gate's text and no frame leaves the client.
+        press_nickname_sheet(&mut session, 0x2e20_0005);
+        paint(&mut session);
+        assert!(
+            session.game_mut().change_nickname_sheet().is_some(),
+            "a refused OK keeps the sheet mounted"
+        );
+        assert!(
+            drain_frames(&gateway).is_empty(),
+            "the refused OK posts no 5032"
+        );
+        let refused = paint_frame(&mut session);
+        assert!(
+            changed_in(&mounted, &refused, label) > 0,
+            "the refusal rewrites the sheet's label text"
+        );
+
+        // A typed name passes every gate; OK queues exactly one 5032.
+        let mut keymap = Keymap::new();
+        for (code, text) in [
+            (KeyCode::KeyP, "p"),
+            (KeyCode::KeyE, "e"),
+            (KeyCode::KeyE, "e"),
+            (KeyCode::KeyR, "r"),
+        ] {
+            let _ = route_raw_key(&mut session, &mut keymap, code, Some(text));
+        }
+        assert_eq!(
+            session
+                .game_mut()
+                .change_nickname_sheet()
+                .map(ChangeNicknameSheet::draft),
+            Some("peer"),
+            "the open sheet's edit takes the typed nickname"
+        );
+        press_nickname_sheet(&mut session, 0x2e20_0005);
+        assert!(
+            session.game_mut().change_nickname_sheet().is_none(),
+            "an accepted OK closes the sheet"
+        );
+        let closed = paint_frame(&mut session);
+        assert!(
+            changed_in(&refused, &closed, label) > 0,
+            "the closed sheet stops inking its label"
+        );
+        let body = wait_for_frame(&gateway.reports, 5032).expect("OK posts one 5032");
+        let request = CheckName::decode_body(&body).expect("the 5032 body decodes");
+        assert_eq!(request.name, "peer", "the 5032 carries the typed name");
+
+        // CANCEL closes the sheet and posts nothing.
+        push_nickname_answer(&mut session, &gateway, -99, "peer");
+        assert!(
+            session.game_mut().change_nickname_sheet().is_some(),
+            "a second answer mounts the sheet again"
+        );
+        paint(&mut session);
+        press_nickname_sheet(&mut session, 0x2e20_0006);
+        assert!(
+            session.game_mut().change_nickname_sheet().is_none(),
+            "CANCEL closes the sheet"
+        );
+        paint(&mut session);
+        assert!(
+            drain_frames(&gateway).is_empty(),
+            "CANCEL posts no frame at all"
         );
         finish_gift(session, gateway);
     }

@@ -37,9 +37,19 @@ impl ControlMessage {
     }
 }
 
+pub mod change_nickname;
+pub mod change_title;
 pub mod conference;
 pub mod gift_view;
 pub mod payment2;
 pub mod question2;
 pub mod shopping_bag_add;
 pub mod skill_info;
+
+/// Opening caption for the change-nickname sheet when the answer word is
+/// `0`. File `0x6461a8`.
+pub const NOTICE_NICKNAME_AVAILABLE: u32 = 0x0064_61a8;
+/// Opening caption when the answer word is `1`. File `0x646168`.
+pub const NOTICE_NICKNAME_UNAVAILABLE: u32 = 0x0064_6168;
+/// Opening caption when the answer word is `-99`. File `0x646120`.
+pub const NOTICE_NICKNAME_REFUSED: u32 = 0x0064_6120;

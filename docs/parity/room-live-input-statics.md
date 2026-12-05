@@ -675,7 +675,7 @@ an assertion failure, not a compile error):
   comparator and `FUN_00496cc0`) are unread beyond their call order; they
   are not needed by the five Room rows this lane touched.
 
-## Fifth wave (this lane): the scene switch table, the conference pair, and the two rows that stay `NONE`
+## Fifth wave (unknown-handlers-3 lane): the scene switch table, the conference pair, and the two rows that stay `NONE`
 
 Oracle and version pin are unchanged (`OTwo.exe` 7.55, sha256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`,
@@ -864,3 +864,203 @@ can exist for an arm no visible control reaches.
   arm`; that row is generated from a decompile export that does not include
   `FUN_0045f4e0`, and this lane did not regenerate it. The contradiction is
   recorded here and in the inventory row.
+
+## Sixth wave (dialog-ok-cancel lane): the two identity sheets, and a dead mount
+
+The four OK/CANCEL ids of `DIALOG_CHANGETITLE` and `DIALOG_CHANGENICKNAME`
+had handler names and no statics. Both handlers are now read in full, one
+sheet each has a single home in `crates/o2jam-shell/src/screens/sheet_controls/`,
+and the nickname sheet runs from a tier-3 live leg. The title sheet does not:
+whether any 7.55 code opens it is answered below.
+
+Evidence: assembly `ev_6994228c4b7ee0e0c51b113e6caf52202b77f538b70a8c1cea828339fbf10e0a`
+(title handler), `ev_a0784c645e5640da271f0889e80c151752e68078226c81cc64984a83a7efa80a`
+(nickname handler), sender `ev_1e483f3b8ac3842dc5144c263c091209ab43ecf5daa55733b3b55fe0783887d5`,
+pump `ev_2f3361247351b2d408ebe2adf420643b4be490da331a34aa55cc3d26305d0d29`,
+mounts `ev_e930f38a15f147cf43666033d9456e2257ee6117e842e17a8f734e7e88419508`,
+batch `ev_cb3d20402f34bb31cb416c3ed6d6ce1ebaaff6ddfb42056609ed51643433606e`.
+Version pin: `OTwo.exe` SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+`VA = file offset + 0x400000`.
+
+### `0x2A200004` / `0x2A200005` — change title (`FUN_00459750`, file `0x59750`)
+
+The dispatcher compares the pressed code at file `0x597cf` and `0x597db`.
+
+**OK (`0x2A200004`)** reads the title edit through the object at `+0x28c`
+(`FUN_00517fb0`, file `0x117fb0`) and runs four gates in this order:
+
+1. file `0x5980d`/`0x5982e`: the draft is empty, or longer than the edit's own
+   character cap at `+0xc8` — one notice, text VA `0x644f04`;
+2. file `0x59870`: the draft equals the title staged at `+0x18c` (`strcmp`,
+   `FUN_005f1f70`) — text VA `0x645ea8`;
+3. file `0x598af`: the banned-word scan (`FUN_00402930`, file `0x402930`) hit
+   — text VA `0x644f1c`;
+4. file `0x59949`: every byte of the draft is a space — back to the first
+   notice (`0x644f04`).
+
+The accepted arm writes request `3000` (`MOV word ptr [..], 0xbb8`, file
+`0x59972`), appends the draft with its terminator (`FUN_00555e30`, file
+`0x155e30`), clears the edit (`FUN_00518000(0)`), queues the message on the
+send object `0x76835c` (`FUN_00556270`, VA `0x556270`, file `0x156270`), posts the close
+event `(100, 0)` through `FUN_00478c90` (VA `0x478c90`, file `0x78c90`) and finally calls
+the parent virtual `+8` with `(0xf, [+0x10], 0, 0)`.
+
+The message record is the exe's `CMsg`: a vtable, a pointer to the word `4`,
+a pointer to the opcode word, a body pointer and a write cursor. The **opcode
+is the word at `+8`** — the one `FUN_00556270` (VA `0x556270`, file `0x156270`)
+reads as its queue key, dedupes against the set at `+0x4348` and hands to the
+transport virtual `+0x24`. The word `4` at `+4` is written by both sheets and
+by the nickname sender, and its role is not pinned (OPEN).
+
+**CANCEL (`0x2A200005`, arm at file `0x59a26`)** posts the same close event
+and the same parent call. It never reads the draft and posts no request.
+
+The cap is not a constant: `+0xc8` is recomputed by `FUN_00517f00` (file
+`0x117f00`) from the control's rectangle (`+0xa8`..`+0xb0`) divided by its
+character advance (`+0xa0`), so its number depends on the staged `.bnd` rect
+and the font. Our port takes it as an input and never invents it.
+
+### `0x2E200004` / `0x2E200005` / `0x2E200006` — change nickname (`FUN_0045bd50`, file `0x5bd50`)
+
+The dispatcher compares three codes at files `0x5bdcf`, `0x5bddb` and
+`0x5bdeb`.
+
+- `0x2E200004` is `IDC_BUTTON_SEARCHNICKNAME`, the messenger's search button,
+  and carries the whole lookup.
+- `0x2E200005` — the sheet's OK — **re-enters that same arm** through the
+  object's control virtual (`+0x28`) with `0x2e200004` (files
+  `0x5c225..0x5c23d`). It has no body of its own.
+- `0x2E200006` — CANCEL — posts the close event and the parent call
+  `(0xf, [+0x10], 0, 0)` (files `0x5c23f..0x5c281`).
+
+The lookup gates, in order (files in brackets): the four forbidden bytes
+`'`, `"`, space, `&` on the uppercased draft [`0x5be00`..`0x5bedd`]; the
+character class — A-Z or 0-9, or a double-byte pair with lead `0xb0..=0xc8`
+and trail `0xa1..=0xfe` [`0x5bf10`..`0x5c02d`]; empty or longer than the
+edit's `+0xc8` cap [`0x5c062`]; equal to the staged nickname at `+0x188`
+[`0x5c0a6`]; word list A [`0x5c0eb`, text `0x646228`]; word list B
+[`0x5c127`, text `0x6461f4`]; an all-space draft [`0x5c163`]. Each gate
+rewrites the sheet's **own label** (`FUN_0050f520` on the object at
+`+0x38c`), it does not open a popup. The trailing all-space gate is
+unreachable: the space byte is already refused by gate one.
+
+The accepted arm queues request `0x13a8` (5032 `CheckName`) through
+`FUN_0045c330` (file `0x5c330`), which copies the raw draft and sends it;
+then it posts the close event. Unlike the title arm it does **not** clear the
+edit and does **not** call the parent virtual.
+
+Both word scans are substring tests, not equality: `FUN_005f1d0a` (VA `0x5f1d0a`, file
+`0x1f1d0a`) is a wide `wcsstr`-shaped walk of the table entry inside the
+draft, and the tables live in the shared object `0x762b40` (vector at `+8`..
+`+0xc` for `FUN_00402930`, `+0x1c`..`+0x20` for `FUN_00402eb0`, stride
+`0x1c`, entry string at `+4` with its reserve word at `+0x18`). The table
+contents are data-side; no local copy ships.
+
+### The mount: 5033 carries it, and 0xa has no emitter
+
+The dialog pump `FUN_00476330` (file `0x76330`) reads a queued record's high
+word as a message type and constructs one dialog per case; case `0xe` builds
+`CDChangeNickName` (`FUN_0045b6e0`, file `0x5b6e0`, writer `FUN_0045b7e0`,
+file `0x5b7e0`) and case `0xa` builds `CDChangeTitle` (`FUN_00459210`, file
+`0x59210`, writer `FUN_00459310`, file `0x59310`).
+
+- **Nickname**: Shop `FUN_0049d560` (file `0x9d560`) and MyRoom `FUN_004a54e0`
+  (file `0xa54e0`) post type `0xe` in their `0x13a9` arm — the **5033**
+  nickname-check answer — for the answer bytes `1` and `-99` (sign-extended),
+  while answer `0` posts a type-`2` cell notice to `0x1460003d` / `0x15600023`.
+  The record's text is the answer as a string (`"1"`, `"-99"`), which the
+  writer parses with `_atol` to pick one of three opening captions
+  (`0x6461a8`, `0x646168`, `0x646120`).
+- **Title**: **no code in the image posts pump type `10`.** The queue has
+  exactly two feeders, `FUN_00478c90` (VA `0x478c90`, file `0x78c90`) and
+  `FUN_00478d50` (VA `0x478d50`, file `0x8d50`), and a sweep of every call site in the full decompiled
+  corpus (11,103 functions, target SHA-256 as above) finds first arguments
+  1, 2, 3, 4, 5, 6, 7, 8, 9, `0xb`, `0xc`, `0xd`, `0xe`, `0xf`, `0x10`,
+  `0x11`, `0x12`, `0x13`, `0x14`, `0x15`, `0x16`, `0x17`, `0x18`, `0x19`,
+  `0x1a`, `0x1b`, `100` and two forwarded values — and never `10`. The
+  type-`10` case therefore exists in the pump and constructs a sheet nothing
+  can open: **the change-title sheet is unreachable in 7.55**, and the
+  Waiting master's type-`4` word is a different contradiction, kept OPEN in
+  `docs/parked-dialog-mounts.md`.
+
+### Port and guards (this lane)
+
+- `crates/o2jam-shell/src/screens/sheet_controls/change_title.rs` — codes,
+  request `3000`, parent event `0xf`, close event `(100, 0)`, the three
+  notice text addresses, and the gate order. Guards
+  `change_title_ok_posts_request_3000_then_closes_and_notifies_the_parent`,
+  `change_title_refuses_an_empty_or_over_cap_draft_with_one_notice`,
+  `change_title_gate_order_is_unchanged_then_banned_word_then_spaces`,
+  `change_title_refuses_an_all_space_draft_with_the_empty_notice`,
+  `change_title_cancel_closes_and_notifies_without_a_request`.
+- `crates/o2jam-shell/src/screens/sheet_controls/change_nickname.rs` —
+  the three codes, request `0x13a8`, the sheet state (draft prefilled with
+  the staged nickname, label caption), the answer-word preludes, the CP949
+  text of the five captions it paints, and `control_at`, which the shared
+  dialog hit test cannot supply because this block frames its buttons with
+  `Dialog_*` sprites. Guards
+  `change_nickname_ok_forwards_to_the_search_arm_and_posts_request_5032`,
+  `change_nickname_ok_refusals_keep_the_sheet_and_name_their_gate`,
+  `change_nickname_cancel_closes_and_notifies_the_parent_without_a_request`,
+  `change_nickname_preludes_are_keyed_by_the_answer_word`.
+- `crates/o2jam-shell/src/screens/messenger_controls/nickname.rs` keeps the
+  single home of the lookup gates and gains `notice_address` (one text
+  address per gate) and the `0xc8` lead bound pin.
+- Shell wiring: `ScreenGame::open_change_nickname_sheet`, the click arm at
+  the head of `click_dispatch` (a mounted sheet owns input ahead of every
+  state handler, like the exe's pump), the keyboard funnels
+  (`push_lobby_char` / `delete_lobby_char`), the paint layer beside the
+  one-OK sheets and in `paint_side`, `DialogHost::ChangeNickname`, and the
+  `5032` outbox (`GameOutbox::pending_check_name` → `OnlineSession::flush_check_name`).
+  Session side: `apply_payment_frame` decodes 5033 and mounts the sheet for
+  answers `1` and `-99`, posting the availability notice for `0`; `5033`
+  also joins the scene-agnostic `5016 | 5018` lobby arm so it lands in
+  MyRoom.
+- Guards at the shell seam:
+  `the_mounted_nickname_sheet_refuses_its_own_prefilled_name` and
+  `nickname_sheet_ok_queues_one_check_name_and_cancel_queues_none`.
+- Tier 3,
+  `tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot`
+  (`crates/recomp2jam/src/live_myroom_input_legs.rs`): boot → Room → staged
+  MYROOM tab → a scripted 5033 answer `1` mounts the sheet (label rect
+  re-inks) → OK on the prefilled draft is refused (label rewrites, no frame)
+  → typing `peer` and OK closes the sheet and sends one `5032` whose body
+  decodes to `CheckName { name: "peer" }` → a second answer `-99` remounts it
+  and CANCEL closes it with nothing sent.
+
+Mutation proofs, each run on a clean tree with `scripts/mutate.sh`, each an
+assertion failure (never a compile error):
+
+| mutation | guard that failed |
+|---|---|
+| `DBCS_LEAD_MAX` `0xc8` → `0xd8` | `korean_dbcs_pairs_pass_but_bad_or_truncated_pairs_fail` |
+| title cap test `length > cap` → `length > cap + 1` | `change_title_refuses_an_empty_or_over_cap_draft_with_one_notice` |
+| `REQUEST_ID` `3_000` → `3_001` | `change_title_ok_posts_request_3000_then_closes_and_notifies_the_parent` |
+| `CANCEL_CODE` `0x2a200005` → `0x2a200006` | `change_title_cancel_closes_and_notifies_without_a_request` |
+| `all(...)` → `any(...)` in the all-space gate | `change_title_refuses_an_all_space_draft_with_the_empty_notice` |
+| swap the unchanged and banned-word gates | `change_title_gate_order_is_unchanged_then_banned_word_then_spaces` |
+| `NOTICE_FORBIDDEN_CHARACTER` `0x6462cc` → `0x6462c0` | `change_nickname_ok_refusals_keep_the_sheet_and_name_their_gate` |
+| drop the `5032` queue on accept | the tier-3 leg |
+| CANCEL arm `=> self.change_nickname = None` → `=> {}` | the tier-3 leg |
+| drop the edit prefill (`draft: String::new()`) | `the_mounted_nickname_sheet_refuses_its_own_prefilled_name` |
+
+### OPEN (sharper steps than before)
+
+- `0x2A200004` / `0x2A200005` are **SEAM, not LIVE, and cannot become LIVE by
+  more code**: no emitter posts pump type `10`. A live leg needs evidence
+  that some 7.55 path opens the sheet — a qualified frame with
+  `DIALOG_CHANGETITLE` up, or a stopped-state read of the pump queue holding
+  a type-`10` record. Until then the ported arm is a parked seam and the
+  inventory says so.
+- The sheet's edit cap (`+0xc8`) is a computed value, not a constant. Next
+  evidence step: a stopped-state read of `[edit+0xc8]` with either sheet
+  open, so the port can take the number the writer computed instead of
+  `usize::MAX`.
+- The staged `Dialog_ChangeNickName.bnd` rects are stored dialog-relative and
+  the label/id rects sit far right of the frame once the dialog origin is
+  added (label at `origin + (298, 259)`). Whether that is the exe's own
+  layout or our ordinal pairing is not settled here: next evidence step is
+  one qualified frame of the sheet.
+- The nickname sheet's parent-notification word at `+0x10` has no pinned
+  writer, so the port passes `0`; the CANCEL notification therefore carries
+  zero.

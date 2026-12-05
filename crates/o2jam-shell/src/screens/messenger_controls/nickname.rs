@@ -3,10 +3,14 @@
 //! SEARCH uppercases the typed name, rejects the four forbidden bytes
 //! (`'`, `"`, space, `&`), then accepts only A-Z/0-9 or a Korean DBCS pair
 //! with lead `0xb0..=0xc8` and trail `0xa1..=0xfe`. It also rejects empty
-//! names, names longer than the object's `+0x388` limit, the current name
-//! at `+0x62`, and names in the two word lists scanned at files `0x402930`
-//! and `0x402eb0`. A valid name posts event `0x13a8` and closes the sheet.
-//! Batch evidence: `ev_b023b934…`.
+//! names, names longer than the edit control's computed cap at `+0xc8`, the
+//! current name at `+0x188`, and names that contain an entry of either word
+//! list scanned at files `0x402930` and `0x402eb0`. A valid name posts event
+//! `0x13a8` and closes the sheet. Both scans are substring tests of the raw
+//! draft against a wide table entry (`FUN_005f1d0a`, a `wcsstr`), so a
+//! rejected name contains a listed word rather than equalling it.
+//! Batch evidence: `ev_b023b934…`, assembly
+//! `ev_a0784c645e5640da271f0889e80c151752e68078226c81cc64984a83a7efa80a`.
 
 use super::SheetEvent;
 
@@ -57,6 +61,36 @@ pub enum NicknameRejection {
     BadWord,
     /// Second word-list scan matched.
     ReservedWord,
+}
+
+/// Text the label shows for the forbidden-byte gate. File `0x5bedd`.
+pub const NOTICE_FORBIDDEN_CHARACTER: u32 = 0x0064_62cc;
+/// Text for the character-class gate. File `0x5c036`.
+pub const NOTICE_INVALID_CHARACTER: u32 = 0x0064_6294;
+/// Text for the empty or over-cap gate. File `0x5c08b`.
+pub const NOTICE_EMPTY_OR_TOO_LONG: u32 = 0x0064_6278;
+/// Text for the unchanged-name gate. File `0x5c0d0`.
+pub const NOTICE_SAME_AS_CURRENT: u32 = 0x0064_6260;
+/// Text for the first word list. File `0x5c10c`.
+pub const NOTICE_BAD_WORD: u32 = 0x0064_6228;
+/// Text for the second word list. File `0x5c148`.
+pub const NOTICE_RESERVED_WORD: u32 = 0x0064_61f4;
+
+impl NicknameRejection {
+    /// Text address the label shows for this gate. The exe writes the text
+    /// into the sheet's own label control (`FUN_0050f520` on `+0x38c`), so a
+    /// refusal changes the label and leaves the sheet mounted.
+    #[must_use]
+    pub const fn notice_address(self) -> u32 {
+        match self {
+            Self::ForbiddenCharacter => NOTICE_FORBIDDEN_CHARACTER,
+            Self::InvalidCharacter => NOTICE_INVALID_CHARACTER,
+            Self::EmptyOrTooLong => NOTICE_EMPTY_OR_TOO_LONG,
+            Self::SameAsCurrent => NOTICE_SAME_AS_CURRENT,
+            Self::BadWord => NOTICE_BAD_WORD,
+            Self::ReservedWord => NOTICE_RESERVED_WORD,
+        }
+    }
 }
 
 /// Outcome of one nickname search press.
@@ -194,6 +228,15 @@ mod tests {
                 event_code: 0x13a8,
                 close: CLOSE_EVENT,
             })
+        );
+        assert_eq!((DBCS_LEAD_MIN, DBCS_LEAD_MAX), (0xb0, 0xc8));
+        assert_eq!((DBCS_TRAIL_MIN, DBCS_TRAIL_MAX), (0xa1, 0xfe));
+        // A lead above the Hangul block (`0xc9`) is not a syllable pair.
+        assert_eq!(
+            action_for(SEARCH_CODE, &request(&[0xc9, 0xa1])),
+            Some(NicknameLookupOutcome::Rejected(
+                NicknameRejection::InvalidCharacter
+            ))
         );
         assert_eq!(
             action_for(SEARCH_CODE, &request(b"a!")),

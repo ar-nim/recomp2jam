@@ -275,11 +275,7 @@ code	verdict	evidence
 0x2730004B	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_CHROME_FAMILY_NEEDLES search -> select_search_draft; exe file 0x43d4b0 stages the edit
 0x28300003	DEAD	password edit: no arm; EXE only creates/reads it at file 0x456af0
 0x29300003	DEAD	messenger edit/list: no arm; EXE only creates/looks it up at file 0x45fb60
-0x2A200004	PORTED	file 0x459750 arm: reads the typed title and posts the change-title request
-0x2A200005	PORTED	file 0x459750 arm: reads the typed title, posts the change request, or closes the sheet
 0x2A300003	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
-0x2E200005	PORTED	file 0x45bd50 arm: validates the typed nickname and posts the change request
-0x2E200006	PORTED	file 0x45bd50 arm: validates the nickname, posts the change request, or closes the sheet
 0x2E300002	DEAD	edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0
 0x52000000	DEAD	display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea…
 0x52041023	DEAD	display-only lanking block: generic open at VA 0x48a060 / file 0x8a060; no id arm or literal in ev_f10e43ea…
