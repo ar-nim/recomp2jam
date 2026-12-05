@@ -1,6 +1,7 @@
-# Playing spec rows 57 and 70–78 — edit-control and room-caption statics
+# Playing spec rows 57 and 70–79 — edit-control, room-caption and IME statics
 
-Scope: the ten unchecked rows of #293 named in the lane brief. The oracle is
+Scope: the eleven unchecked rows of #293 named in the lane briefs (rows 57 and
+70–79; row 79 is the second lane's addition). The oracle is
 `OTwo.exe` 7.55, 5,029,888 B, SHA-256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
 Ghidra 12.2 through REA 6.10.1. File offset = VA − `0x400000`.
@@ -14,6 +15,7 @@ Fresh REA reads (all through the MCP, no CLI, one bound shared target):
 | C | `FUN_00518fa0`, `FUN_00519640`, `FUN_00519fe0`, `FUN_0051a080` | `ev_a5e497c780b5f8115e2e9872e6eb5285561aa4abce3603b322e5f120ff4bac1c` |
 | D | `FUN_0051a470`, `FUN_0051b650`, `FUN_0042f4f0`, `FUN_0042f400`, `FUN_0042fc70`, `FUN_0042f870` | `ev_7ddaaa1d267ae4fe4222deeed7859eb057c19633d92781c8a9814c6c38b712f4` |
 | E | `FUN_00415c80`, `FUN_00415ca0`, `FUN_00517d10`, `FUN_0051a4f0` | `ev_a60e6df91ab047a7b9673f3f41a262ffe5222a98c392b967e1640f997826cdbd` |
+| F | `FUN_0051a4f0` (fresh read for row 79) | `ev_605880d533f9cb55c2312b522c86aac04844421fce9ff6e1b8c74193b46f24bf` |
 
 Behaviour is described in our own words. No decompiled text or copyrighted
 bytes are reproduced. Each row keeps its own verify clause: the Tier 0 guard
@@ -260,8 +262,8 @@ same context. It never edits the text buffer itself.
 `crates/o2jam-shell/src/screens/game/chat.rs`, called from
 `LobbyChatPanel::clear_draft`. The cross-platform shell holds no IMM context,
 so the live reset takes the null arm; the notification arm is pinned as a
-seam for an IME-backed host. Row 79 (conversion status) stays outside this
-lane.
+seam for an IME-backed host. Row 79 (conversion status) stayed outside this
+lane; the follow-up lane ported it (section below).
 
 **Guard:** `screens::game::chat::edit_cursor_statics::
 tier0_ime_composition_cancel_needs_a_context`. Tier 0 seam: pure context
@@ -302,12 +304,66 @@ self.selection_end.saturating_add(1);' --test
 'screens::game::chat::edit_cursor_statics::tier0_typed_bytes_extend_the_edit_end_pointer'`
 — `assertion 'left == right' failed`, `left: (1, 1)`, `right: (3, 3)`.
 
+## Row 79 — conversion status follows the mode flag
+
+`FUN_0051a4f0`, VA `0x51a4f0` / file `0x11a4f0`, fresh read batch
+`ev_605880d533f9cb55c2312b522c86aac04844421fce9ff6e1b8c74193b46f24bf`
+(batch F; the row's own analysis id `6c74.627d…c03d` covers the same
+function). In our words: it asks the stored window for its input-method
+context, reads that context's conversion word and sentence word, replaces
+the conversion word with the supplied flag normalized to `0` or `1`, hands
+the sentence word back untouched, and releases the context. Two details
+that a port must keep:
+
+- the flag is a **flag, not a word**: any nonzero value becomes `1`, so a
+  caller can never store a value the exe does not store;
+- there is **no null-context return** here. A missing context makes the
+  read fail, so no word changes, but the release call still runs. That is
+  the opposite of the composition cancel (row 77), which returns before
+  its release when the context is missing. The two functions sit one
+  caller apart, so the difference is deliberate.
+
+**Port:** `ImeConversionStatus::switched`, `ImeConversionSwitch` and
+`EDIT_OPEN_CONVERSION_FLAG` in
+`crates/o2jam-shell/src/screens/paint/chat.rs`, run by
+`open_edit_control` (the exe's only caller is the same opener). The shell
+holds no input-method context, so every live open
+(`main.rs::run_play` -> `ScreenGame::paint` ->
+`paint_room_chat_from_top_with_caret` -> `open_edit_control`) takes the
+null-context arm and stores no conversion word — the same arm the
+composition reset takes.
+
+**Guard:** `screens::paint::chat::ime_conversion_statics::
+tier0_ime_conversion_follows_the_mode_flag_and_releases_the_context`.
+Tier 0 seam, as the row's own verify clause asks: the context arm is pure
+word arithmetic and has no live caller in a host without an IMM context,
+so the guard pins both arms and says why. Tier 3 IME key leg remains OPEN.
+
+**Red proof (three mutants, each ran):**
+
+- `--from 'let written = u8::from(flag_word != 0);' --to 'let written =
+  u8::try_from(flag_word).unwrap_or(1);'` — `assertion 'left == right'
+  failed: any nonzero flag asks for conversion on`, `left: Some(5)`,
+  `right: Some(1)`.
+- `--from '                status: self,' --to '                status:
+  ImeConversionStatus::default(),'` — `assertion 'left == right' failed:
+  no context leaves both words as they were read`, `left:
+  ImeConversionStatus { conversion: 0, sentence: 0 }`, `right:
+  ImeConversionStatus { conversion: 0, sentence: 9 }`.
+- `--from '                sentence: self.sentence,' --to '
+  sentence: 0,'` — `assertion 'left == right' failed: the sentence word
+  goes back unchanged`, `left: 0`, `right: 9`.
+
+All three exited 101 with an assertion failure, no `error[` line and no
+`SKIP` line, then printed `RESTORE`/`TREE CLEAN`. Logs:
+`~/scratch/playing-spec-4-mutations/row79-{flag,nocontext,sentence}.log`.
+
 ## Ready to tick / blocked
 
-All ten rows have a fresh decompiled read, a port (row 57's earlier port
+All eleven rows have a fresh decompiled read, a port (row 57's earlier port
 re-confirmed), a named Tier 0 guard, and an executed assertion-red mutation.
 **Ready to tick on the brief's criterion: 57, 70, 71, 72, 73, 74, 75, 76, 77,
-78. Blocked: none.** Each tick must still say that its Tier 3 capture (and
+78, 79. Blocked: none.** Each tick must still say that its Tier 3 capture (and
 for row 78 the Tier 1 key leg) remains OPEN by the row's own text; a static
 pin does not close a player-visible leg.
 
@@ -325,8 +381,9 @@ pin does not close a player-visible leg.
 - `scripts/accept-lane.sh --base origin/main --mutation "<row 78 mutate
   command>"`: `ACCEPT: 0 failure(s)`, with 2,062 o2jam-shell tests green,
   pin-audit clean, nine new `#[test]` fns, and the row-78 mutation red.
-- Ten `scripts/mutate.sh` runs, each exit 101 with an assertion failure and
-  `TREE CLEAN` after restore. Full logs:
+- Ten `scripts/mutate.sh` runs (rows 57 and 70–78), each exit 101 with an
+  assertion failure and `TREE CLEAN` after restore; row 79's three mutants
+  are logged separately below. Full logs:
   `~/scratch/playing-spec-3-mutations/row{57,70,71,72,73,74,75,76,77,78}.log`.
   During row 77 the tool call was interrupted after the mutation was applied;
   the file was restored with `git checkout --` and rebuilt with

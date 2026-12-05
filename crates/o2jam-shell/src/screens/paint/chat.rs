@@ -109,11 +109,7 @@ impl ImeConversionStatus {
     /// any nonzero value asks for conversion on, so a caller cannot
     /// write a value the exe never stores.
     #[must_use]
-    pub(crate) fn switched(
-        self,
-        has_context: bool,
-        flag_word: i32,
-    ) -> ImeConversionSwitch {
+    pub(crate) fn switched(self, has_context: bool, flag_word: i32) -> ImeConversionSwitch {
         if !has_context {
             return ImeConversionSwitch {
                 status: self,
@@ -234,7 +230,8 @@ pub(crate) fn open_edit_control(
             0
         },
         enabled,
-        ime: ImeConversionStatus::default().switched(SHELL_HAS_IME_CONTEXT, EDIT_OPEN_CONVERSION_FLAG),
+        ime: ImeConversionStatus::default()
+            .switched(SHELL_HAS_IME_CONTEXT, EDIT_OPEN_CONVERSION_FLAG),
     })
 }
 
@@ -833,9 +830,16 @@ mod ime_conversion_statics {
         };
 
         let on = read_back.switched(true, 5);
-        assert_eq!(on.written, Some(1), "any nonzero flag asks for conversion on");
+        assert_eq!(
+            on.written,
+            Some(1),
+            "any nonzero flag asks for conversion on"
+        );
         assert_eq!(on.status.conversion, 1);
-        assert_eq!(on.status.sentence, 0x9, "the sentence word goes back unchanged");
+        assert_eq!(
+            on.status.sentence, 0x9,
+            "the sentence word goes back unchanged"
+        );
         assert!(on.sentence_preserved);
         assert!(on.released, "a context is released after the write");
 

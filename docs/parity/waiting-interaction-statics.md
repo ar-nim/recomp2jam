@@ -358,3 +358,175 @@ Exact commands (`<guard>` is the row's guard name):
 
 All four exited 101 (`MUTATION RED`), then printed `RESTORE`, `TOUCH`,
 `REBUILD`, and `TREE CLEAN`.
+
+## Sixth wave: the two skill-selector arms and the seat-8 row
+
+Same version pin as the header. Three fresh read batches, all through the
+MCP against the one bound 7.55 target:
+
+| batch | functions read | evidence |
+|---|---|---|
+| G | `FUN_0051a4f0`, `FUN_004b2540`, `FUN_004f72e0`, `FUN_004f72b0` | `ev_605880d533f9cb55c2312b522c86aac04844421fce9ff6e1b8c74193b46f24bf` |
+| H | `FUN_004b4d30` (from VA `0x4b4ff7`), `FUN_004bd460` (from VA `0x4bd559`) | `ev_4c13a9e62ac854f7dcd4e103d5102fef109d6a1ff671d4dec273a1425e641918` |
+| I | `FUN_005602a0` (from VA `0x560387`), `FUN_0056f900` (from VA `0x56fc4d`) | `ev_5d7ebc41dd0415455842d5ec987abd73ccf4bf32a3c56bb38ab97c6fcb9ddcd4` |
+
+Reference sweeps: `xrefs` at `0x779610` (`ev_4c87dde98cb46476ecc776601ff9ec320943752d53b4f1124f1f433fc2f6f2d2`,
+40 hits), at `0x779608` (`ev_f57e586011466d5568e5379358e57b51cf9c773f544b68debbc6938542b8e27e`,
+none), and at `0x778a30`
+(`ev_5047722f4ee99a22829ba6ac136ca05f4d37ecb4d1ca82088bed2b270ef3c5fe`,
+160 hits, including the wire range `0x560xxx` and `0x56fxxx`).
+
+**No row flips in this wave, and no code was added.** Both skill-selector
+codes stay `NONE`, `EXTEND8` stays `NONE`, and the interaction inventory
+was read but not edited (its `Waiting` row and the total row are
+unchanged). The reason is the same one the fifth wave named, now narrowed
+to a single missing fact; it is recorded below with the next evidence step.
+
+### The animation helpers are pinned
+
+`FUN_004f72e0` (VA `0x4f72e0`, file `0xf72e0`) reads one word: the
+control's frame word at `+0x60`. It reads nothing else and writes nothing.
+
+`FUN_004f72b0` (VA `0x4f72b0`, file `0xf72b0`) writes that same word as
+`(argument + 1) & 1` — it stores the **complement** of its argument — and
+then applies the frame through `FUN_004f6a30` with the new word. So the
+pair is a two-frame press animation: a getter and a setter whose argument
+is inverted before the store. Because of that inversion, a caller that
+reads the word and passes `word == 0` restores exactly the word it read;
+that is how both the selector arm and the role refresh below cancel the
+animation without a third helper.
+
+The fifth wave left this semantics OPEN. It is now pinned; it was one of
+the two blockers on the two selector codes.
+
+### What the two selector arms do (`0x16202056` master, `0x16202057` guest)
+
+`FUN_004b2540` (VA `0x4b2540`, file `0xb2540`, batch G) owns both codes.
+Taken together, in our words:
+
+- Both codes first ask two readiness lookups: the code's own animation id
+  (`0xfb7` for the master's selector, `0xfd9` for the guest's) and the
+  global zero lookup. If either reports busy, the arm does not open a
+  selection: with the selector control's `+0xdb` word at zero it reads the
+  frame word, stores it at `+0xda`, re-applies it through the setter
+  (which restores it, see above), then clears `+0xdb`.
+- Otherwise the selection word at control `+0x35c` indexes the owned-item
+  vector (begin `0x779610`, end `0x779614`, record stride `0xc`); a
+  selection at or past the count trips the out-of-range helper `0x5f1eca`.
+- If the selected record's **first byte is `8`**, the readiness word at
+  `0x778a5c` is nonzero and the control's `+0xda` word is zero, the arm
+  posts a notice (text at `0x649a58`) and rests the animation. This branch
+  has **no role test**, so it answers for either role.
+- The master's code then needs the master byte `0x77cd30`; the guest's code
+  does not, so any role arms it.
+- On the armed path the arm refreshes (`0x4bc310`) and counts a second
+  vector (`+0x151`/`+0x152`, stride 8). An empty vector rests the
+  animation, clears `+0xd7`/`+0xd8`/`+0xd9` and refreshes. Otherwise, when
+  the mode word `0x7789d8`'s high nibble is zero or the control's `+0xdd`
+  word is zero, it stores the current frame word at `+0xda` and posts the
+  role's animation id (`0xfb7` / `0xfd9`). The last branch posts a second
+  notice (text at `0x649a18`), rests the animation, clears the three
+  selection words and refreshes.
+- Neither code writes a socket, so a selector press must leave the gateway
+  quiet.
+
+### The two callers that shape the same words
+
+`FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`, batch H) is the role
+refresh the fourth wave already used for the armed-frame set. It adds the
+detail that decides whether the guest selector exists at all: with the
+readiness word `0x778a5c` at zero it scans the owned vector for the first
+record whose first byte is **not** `8`. A record that is not a skill arms
+the guest's `0x16202057`, the seven `0x16200050..56` arrows and cover
+frames 2/2/0; an all-skill list instead disables the selector and sets all
+three cover frames to 1. The master arm disables the guest selector,
+disables the seven arrows, and rests `0x16202056`; that is the same
+role-pairing our painter already applies.
+
+`FUN_004bd460` (VA `0x4bd460`, file `0xbd460`, batch H) is the selection
+initializer. It clears four words (`+0x35c`, `+0x360`, `+0x364`, `+0x368`)
+and then walks the **equipped** list (`0x778a30`/`0x778a34`, stride 8:
+item id at `+0`, count as a 16-bit word at `+4`, a kind byte at `+7` and a
+flag byte at `+6`). For kind `1`/`2`/`3` it searches the matching owned
+vector (`0x779610`/`0x779620`/`0x779630`, stride `0xc`) for a record whose
+id word at `+4` matches, stores that index in `+0x35c`/`+0x360`/`+0x364`,
+and remembers whether any equipped count was nonzero. It ends with
+`+0x368 = 1` and a setter call when such a record exists, which is how the
+frame word reaches its other phase after a room snapshot.
+
+### Where the equipped list and the readiness word come from
+
+`FUN_005602a0` (VA `0x5602a0`, file `0x1602a0`, batch I) is the 4024
+handler our session already names. It reads a count, then per item one
+32-bit word: the high nibble is a flag (the record's count word is zero
+when the nibble is nonzero) and the low 28 bits are the item id. It looks
+each id up in the catalog (`FUN_0052dba0`) and takes the catalog bytes at
+`+10`/`+11`, appends or finds the record in the equipped list at
+`0x778a30`, and stores the 16-bit count at record `+4`. It then reads a
+four-byte readiness word into `0x778a5c` and a one-byte seat. A seat below
+8 that matches the local member stores the word at `0x77ee34`, otherwise
+the arm scans **eight** member records (`0x77ee94 + i*0x2190`) for the
+seat byte and stores the word at `0x780fc4 + i*0x2190` and
+`0x780fc8 + i*0x2190`. A seat of 8 or more clears all eight. So the
+readiness word the selector arm tests, the equipped list it counts, and
+the eight-entry member table are all filled from this one message.
+
+`FUN_0056f900` (VA `0x56f900`, file `0x16f900`, batch I) is a second
+reader of the same equipped list, not used by the Waiting board: it maps
+the equipped kind byte at `+6` (values 5, 6, 7, 9, 10, `0xb`) to a slot
+number 1, 2, 3, 4, 6, 5 and reads the count at `+4`. Recorded here so the
+next wave does not re-read it.
+
+### Blocker that keeps both selector codes NONE
+
+The readiness branch tests the **first byte of the owned record** (`== 8`),
+and the role refresh scans the same byte (first record `!= 8`). Our client
+stages only ids and counts: `OnlineSession::stage_skill_item_ids` builds
+`WaitingSkillItem { id, count: 0 }` from 4024/4026 and the shell's item has
+no type byte. The writer of the three owned vectors is still not located:
+all 40 references to `0x779610` sit inside the Waiting dialog family
+(`0x4b2a…`–`0x4bdd…`), none in the wire or session ranges, and the
+neighbouring word `0x779608` has no reference at all, so the fill does not
+arrive through a direct reference to those words.
+
+**Next evidence step (one step, both codes):** find the routine that fills
+`0x779610`/`0x779620`/`0x779630` — most likely a shared list-fill helper
+that takes the vector object's address as a parameter, reached from the
+owned-item list reply next to `FUN_005602a0` — and read the byte it stores
+at record `+0`. Only then can the readiness and role branches be computed
+from real data, and only then is a from-boot guard honest. A staged ring
+with an invented type byte would pin a value the exe never sees.
+
+### Blocker on `EXTEND8` (`0x16015029`)
+
+The exe side is pinned: `FUN_004b7c60` accepts the whole
+`0x16015022..0x16015029` range, and `FUN_004b8b90` subtracts `0x16015022`,
+so `EXTEND8` names seat 7. Seat 7 exists in the exe's data: the member
+record table has eight entries (`0x780fc1 + seat*0x2190`, `docs/claims.md`
+B42; the 4015 handler gates `slot < 8`; `FUN_005602a0` loops eight
+entries at the 4024 site).
+
+Our room model cannot hold it. The 3003 body carries exactly seven seat
+records (`docs/codec-body-widths.md`, decoder `0x15cad0`;
+`crates/o2jam-net/src/rooms/join.rs` reads seven), and
+`JoinedRoom::seat_member`/`clear_member` only ever update a slot that
+already exists. A scripted 3003 answer therefore cannot stage a peer in
+seat 7, and a 3004 join naming seat 7 is dropped today. The staged
+`.bnd` rect press reaches `ScreenGame::waiting_seat_at`, which finds no
+slot with `index == 7` and answers nothing.
+
+**Next evidence step:** find which arm seats the eighth member record —
+either a room whose 3003 answer carries eight records, or the join
+broadcast (`0x55ca00` family) naming seat 7 — then extend the room model
+to that count and stage the peer. Forcing an eighth slot into a synthetic
+answer would pin a room shape the wire cannot deliver, so this wave stops
+here.
+
+### Checks run
+
+No new guard was added and no production file changed for this wave, so
+there is no mutation to quote: the two remaining blockers are missing
+evidence, not missing assertions. `scripts/mutate.sh` proofs quoted in the
+earlier waves still hold. The row-79 lane that shares this branch ran its
+own three mutants; they are recorded in
+`docs/parity/playing-edit-control-statics.md`.
