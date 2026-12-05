@@ -593,7 +593,17 @@ pub struct RoomMember {
     pub super_manager: bool,
 }
 
-/// One of the 7 seats (`RoomSlotInfo`): member details ride only
+/// Seat slots of one Waiting room. The exe keeps eight: the member
+/// table starts at `0x780fc1` and every seat record is `seat * 0x2190`
+/// (`docs/claims.md` B42), the 3004 join handler accepts any seat byte
+/// below 8 (`FUN_0055d420` file `0x15d420`, `ev_04663b11f7a41a8b`),
+/// and the 3009 slot event drops a wider index. A 3003 answer states
+/// seven seats — every other member; the local member's own seat rides
+/// the room's member byte instead — while the table still spans eight
+/// (`FUN_0055cad0` file `0x15cad0`, `ev_5336dbe5254d48f1`).
+pub const WAITING_SEAT_COUNT: usize = 8;
+
+/// One of the 8 seats (`RoomSlotInfo`): member details ride only
 /// occupied seats — vacant/locked seats encode index + state alone
 /// (the framework writes null submessages as zero bytes, so the
 /// exe must branch on state; our decoder does the same).
@@ -632,7 +642,8 @@ pub struct JoinedRoom {
     pub has_super_manager: bool,
     /// Seated players.
     pub user_count: i32,
-    /// Seven seats in index order.
+    /// Seven seats in index order, plus any seat a 3004 join added
+    /// later (the exe's table spans [`WAITING_SEAT_COUNT`]).
     pub slots: Vec<RoomSlot>,
     /// Active skill-ring ids.
     pub skills: Vec<i32>,
@@ -646,10 +657,21 @@ pub struct JoinedRoom {
 
 impl JoinedRoom {
     /// Put one member in its seat. A vacant cover raises the room's
-    /// headcount; an occupied one is replaced in place. Unknown seats
-    /// are a no-op.
+    /// headcount; an occupied one is replaced in place. A seat the room
+    /// has never stated is added in index order, because the exe's 3004
+    /// arm writes its eight-entry member table with no precondition
+    /// (`FUN_0055d420` file `0x15d420`, `ev_04663b11f7a41a8b`); a seat
+    /// index at or past [`WAITING_SEAT_COUNT`] is that arm's one refusal
+    /// and stays a no-op here.
     pub fn seat_member(&mut self, member_id: u8, member: RoomMember) {
-        let Some(slot) = self.slots.iter_mut().find(|slot| slot.index == member_id) else {
+        if usize::from(member_id) >= WAITING_SEAT_COUNT {
+            return;
+        }
+        let seat = match self.slots.iter().position(|slot| slot.index == member_id) {
+            Some(seat) => seat,
+            None => self.insert_vacant_seat(member_id),
+        };
+        let Some(slot) = self.slots.get_mut(seat) else {
             return;
         };
         if slot.member.is_none() {
@@ -657,6 +679,26 @@ impl JoinedRoom {
         }
         slot.state_code = RoomSlotState::Occupied as i32;
         slot.member = Some(member);
+    }
+
+    /// Add one vacant seat in index order and answer its position, so a
+    /// join into a seat the 3003 answer never listed keeps the table
+    /// sorted.
+    fn insert_vacant_seat(&mut self, member_id: u8) -> usize {
+        let position = self
+            .slots
+            .iter()
+            .position(|slot| slot.index > member_id)
+            .unwrap_or(self.slots.len());
+        self.slots.insert(
+            position,
+            RoomSlot {
+                index: member_id,
+                state_code: RoomSlotState::Unoccupied as i32,
+                member: None,
+            },
+        );
+        position
     }
 
     /// Empty one member's seat and lower the headcount when a member
@@ -845,6 +887,15 @@ impl WireMessage for UserJoinedWaiting {
     fn decode_body(body: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(body);
         let member_id = reader.read_u8()?;
+        // The exe's 3004 arm answers only a seat byte below 8
+        // (`FUN_0055d420` file `0x15d420`, `ev_04663b11f7a41a8b`); a
+        // wider seat is dropped, never clamped into another row.
+        if usize::from(member_id) >= WAITING_SEAT_COUNT {
+            return Err(Error::InvalidField {
+                field: "joined member seat",
+                reason: "seat at or past the eight-entry member table",
+            });
+        }
         let nickname = reader.read_string()?;
         let level = reader.read_i32()?;
         let gender = reader.read_u8()?;

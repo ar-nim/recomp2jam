@@ -3923,7 +3923,10 @@ impl ScreenGame {
     /// Stage one peer into its waiting seat from a 3004 join event.
     /// A previously vacant cover takes the member, and the room's
     /// headcount follows the seats; an existing seat is replaced in
-    /// place so chat history and the local seat survive (#379).
+    /// place so chat history and the local seat survive (#379). A seat
+    /// the 3003 answer never listed (the eighth seat, which the answer
+    /// leaves to the local member byte) is added by
+    /// [`JoinedRoom::seat_member`] and gets its figure stacked here.
     pub fn seat_waiting_member(
         &mut self,
         member_id: u8,
@@ -3932,9 +3935,8 @@ impl ScreenGame {
         let Some(room) = self.waiting.as_mut() else {
             return self;
         };
-        let known_seat = room.slots.iter().any(|slot| slot.index == member_id);
         room.seat_member(member_id, member);
-        if known_seat {
+        if room.slots.iter().any(|slot| slot.index == member_id) {
             self.restage_waiting_figures();
         }
         self

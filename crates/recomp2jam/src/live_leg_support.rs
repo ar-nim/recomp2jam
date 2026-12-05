@@ -16,7 +16,7 @@ use o2jam_net::frame::encode_frame;
 use o2jam_net::testing::{fake_gateway, read_frame};
 use o2jam_net::{
     AuthResponse, ChannelList, ChannelLoginResponse, ChannelState, Frame, Gender, JoinRoomResponse,
-    Request, RoomList, RoomListEntry, RoomSlotState, WireMessage,
+    Request, RoomList, RoomListEntry, RoomSlotState, UserJoinedWaiting, WireMessage,
 };
 use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
 use o2jam_shell::screens::game::{LobbyChat, PlanetModal};
@@ -100,19 +100,34 @@ pub(crate) struct LiveLegGateway {
 /// 3003 write is signalled so a Waiting click never races the
 /// gateway thread's scheduling under fleet load.
 pub(crate) fn spawn_live_leg_gateway(joined: o2jam_net::JoinedRoom) -> LiveLegGateway {
-    spawn_leg_gateway(joined, false)
+    spawn_leg_gateway(joined, false, None)
+}
+
+/// Same boot gateway that also broadcasts one 3004 peer join right
+/// after the 3003 answer. The exe accepts a seat byte anywhere below
+/// eight (`FUN_0055d420` file `0x15d420`), including the seat a 3003
+/// answer never states, so a leg that needs a peer in the eighth seat
+/// stages it the way the wire delivers it instead of editing the
+/// snapshot.
+pub(crate) fn spawn_live_leg_gateway_with_peer_join(
+    joined: o2jam_net::JoinedRoom,
+    seat: u8,
+    member: o2jam_net::RoomMember,
+) -> LiveLegGateway {
+    spawn_leg_gateway(joined, false, Some((seat, member)))
 }
 
 /// Same boot gateway with the two result answers: 4011 on START
 /// and 4022 only on the second 4021 (the first is the tally
 /// triple's entry exit, the second is the BACK click).
 pub(crate) fn spawn_result_back_gateway(joined: o2jam_net::JoinedRoom) -> LiveLegGateway {
-    spawn_leg_gateway(joined, true)
+    spawn_leg_gateway(joined, true, None)
 }
 
 pub(crate) fn spawn_leg_gateway(
     joined: o2jam_net::JoinedRoom,
     answer_result_back: bool,
+    peer_join: Option<(u8, o2jam_net::RoomMember)>,
 ) -> LiveLegGateway {
     let (reported, reports) = mpsc::channel();
     let (join_written_tx, join_answer_written) = mpsc::channel();
@@ -180,6 +195,17 @@ pub(crate) fn spawn_leg_gateway(
                         .encode(),
                     )
                     .unwrap();
+                if let Some((seat, member)) = &peer_join {
+                    stream
+                        .write_all(
+                            &UserJoinedWaiting {
+                                member_id: *seat,
+                                member: member.clone(),
+                            }
+                            .encode(),
+                        )
+                        .unwrap();
+                }
                 join_written_tx.send(()).unwrap();
             }
             reported.send(frame).unwrap();
@@ -303,7 +329,7 @@ pub(crate) fn joined_room(member_id: u8, peer_ready: bool) -> o2jam_net::JoinedR
 
 /// The real boot entry plus the same resident row the windowed
 /// `run_online` stages after login (#348). `relay_down` arms the
-/// one-OK notice that holds the channel rows.
+/// one-OK notice that holds the channel rows..
 pub(crate) fn boot_live_leg(port: u16, relay_down: bool) -> OnlineSession {
     let (report, gateway) = connect::connect_and_login_with_transport(&boot_options(port)).unwrap();
     let mut game = o2jam_shell::ScreenGame::new();

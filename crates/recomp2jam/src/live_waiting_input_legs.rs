@@ -607,6 +607,100 @@ mod live_waiting_input_tests {
         assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND7", 6, "seat six");
     }
 
+    /// #916 `EXTEND8` (`0x16015029`): inside the `0x16015022..0x1601502a`
+    /// range of `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`,
+    /// `ev_2cabcbfa…`), and the second seat arm `FUN_004b8b90`
+    /// (VA `0x4b8b90`, file `0xb8b90`, same batch) subtracts
+    /// `0x16015022`, so the eighth rect names seat 7.
+    ///
+    /// Seat 7 is not in the 3003 answer: that body states seven seats
+    /// (`FUN_0055cad0` file `0x15cad0`, `ev_5336dbe5254d48f1`) because
+    /// the local member's own seat rides the room's member byte. The
+    /// exe still seats a peer there — the 3004 join arm writes its
+    /// eight-entry member table at `seat * 0x2190` for any seat byte
+    /// below 8 with no precondition (`FUN_0055d420` file `0x15d420`,
+    /// `ev_04663b11f7a41a8b`). This leg delivers that join broadcast
+    /// right after the join answer and reads the seat back through the
+    /// press.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `spawn_live_leg_gateway_with_peer_join` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
+    /// no game data).
+    #[test]
+    fn tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway_with_peer_join(joined_room(0, true), 7, eighth_member());
+        let mut session = boot_waiting(&gateway);
+        wait_for_join_notice(&mut session, &gateway, "eighth");
+
+        press(&mut session, "IDC_BUTTON_SWAIT_EXTEND8");
+        assert_eq!(
+            session.game_mut().last_waiting_seat_press(),
+            Some((7, "eighth")),
+            "EXTEND8 must name the peer in seat seven"
+        );
+        assert_eq!(
+            session.game_mut().web_whisper_target(),
+            Some("eighth"),
+            "the eighth seat must stage the whisper recipient"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a seat press stages a whisper target without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// The peer the 3004 join seats in the eighth seat. Only the fields
+    /// the whisper arm reads are set; the record shape is the pinned
+    /// `UserJoinedWaiting` body.
+    fn eighth_member() -> o2jam_net::RoomMember {
+        o2jam_net::RoomMember {
+            nickname: "eighth".to_owned(),
+            level: 1,
+            gender: 0,
+            gem: 0,
+            master: false,
+            team: 1,
+            ready: false,
+            music_state: 0,
+            equipment: [0; 17],
+            music_ids: Vec::new(),
+            cash_point: 0,
+            free_pass: 0,
+            playing_state: 0,
+            administrator: false,
+            super_manager: false,
+        }
+    }
+
+    /// Paint until the 3004 join row reaches the board: the join notice
+    /// is the shell's own record that the seated member arrived, so the
+    /// press that follows cannot race the gateway thread.
+    fn wait_for_join_notice(session: &mut OnlineSession, gateway: &LiveLegGateway, nickname: &str) {
+        for _ in 0..40 {
+            let joined = session
+                .game_mut()
+                .waiting_chat()
+                .iter()
+                .any(|row| row.text.contains(nickname));
+            if joined {
+                return;
+            }
+            paint(session);
+        }
+        panic!("the 3004 join of {nickname} never reached the waiting board");
+    }
+
     /// #916 `MUSELECT` (`0x16200003`): `FUN_004ac280` (VA `0x4ac280`,
     /// file `0xac280`, `ev_603e29…`) refuses when the local role word
     /// at `0x77cd32` is `1`; otherwise the master posts the type-7
