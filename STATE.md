@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~08:10 UTC)
+## RESUMED (2026-12-07 ~08:45 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -24,7 +24,8 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 rows), #297/#298 (evidence steps). 50 issues open.
 
 ## Next tick
-- No lanes running — dispatch next wave (max 4): Music Select DSMUSIC
-  family; Item Shop remaining DEAD-row blockers; #750 row 9 if static.
-- slot5-rig-ports4 stays claimed (rig). Other slots free.
-- Recompute totals after final rebase (python replace, never sed).
+- Verify+land: web-750-row9, rig-stopped-state-2 (rig lane, findings
+  in ~/scratch/rig-stopped-state-2/), census-consistency (docs-only).
+- Only 4 non-DEAD NONE rows remain, all evidence-gated (MUSICINFO_CANCEL,
+  MYBAND, SETITEM_EX1/EX2) — the rig lane answers 3 of them.
+- slot5-rig-ports4 stays claimed (rig). Recompute totals post-rebase.
