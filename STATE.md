@@ -1,13 +1,11 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-06 ~10:15 UTC)
+## RESUMED (2026-12-06 ~18:20 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
 Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
 (row 79), room-2b/3b, audio-cue-statics, myroom-2b, waiting-6b.
-Landed also: myroom-2b (conference/bagsort/messenger), waiting-6b
-(owned-list writer FUN_0055a350 + eighth seat — both blockers down).
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
 Running: npc-voice-bank (long suite, CPU-progressing — not deadlocked),
 myroom-giftview (5018 + 4 chrome ids), room-4b (scrollbar track/thumb +
@@ -24,9 +22,9 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 
 ## Next tick
 - Verify+land: npc-voice-bank, myroom-giftview, room-4b,
-  pool-singles-sweep.
-- Recompute totals AFTER final rebase in every landing (sed with
-  escaped pipes mangles — use python replace).
+  pool-singles-sweep. Recompute totals after final rebase (python
+  replace, never sed with escaped pipes).
 - OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer,
   random-mask ALL latch, #293 row 18 byte, `settle_payment` pump,
   #605 invalid-pick frame, lanking re-capture.
+- 3 shots failures are pre-existing no-data (red at origin/main too).
