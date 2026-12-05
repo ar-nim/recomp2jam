@@ -14,11 +14,14 @@ LOCAL cart record; +0xd = purchase class, paired with price words on all
 Infra: mutation runs MUST verify ran>=1 (wrong path = zero tests); never
 chain push after land-lane; issue comments carry no DAT_ tokens and no
 8-hex ev prefixes (gate reads them as stale commits).
-Running: waiting-none-recheck, jamcard-750-row20, myroom-none-sweep.
-Free slot: 1 — SHOPPINGBAG modal sheet mount (unblocked by wave 75).
+Landed: waiting-none-recheck (Waiting NONE 5→2; SCROLLUP/DOWN LIVE via
+the class pump; state self-row SEAM). Totals 189/199/50.
+Running: jamcard-750-row20, myroom-none-sweep.
+Free slots: 2 — SHOPPINGBAG modal sheet mount (x3's last blocker);
+Waiting SCROLLBAR/SCROLLRANGE pixel→row mapping.
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 187 LIVE / 198 SEAM / 53 NONE.
+Interaction pool (#916): 438 ids = 189 LIVE / 199 SEAM / 50 NONE.
 Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 after row 24), #297/#298 (evidence steps). 50 issues open.
