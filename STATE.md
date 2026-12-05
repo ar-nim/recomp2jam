@@ -16,11 +16,8 @@ Close-gate note: chain tokens must grep-resolve to symbols under crates/.
   rows after conflict resolution; every guard doc comment needs its ev cite.
 
 ## Running lanes (subagent names)
-- room-live-guards: top non-DEAD Room NONE ids (24-pool), tier-3 from boot.
-- myroom-live-guards: top 3 MyRoom NONE ids (14-pool), tier-3 from boot.
-- musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
-- itemshop-live-guards: top 3-4 Item Shop live-gap NONE ids (24-pool).
-- itemshop-2, channel-2, musicshop-3, waiting-3: pool waves running.
+- itemshop-live-guards-2, channel-live-guards-2, musicshop-live-guards-3,
+  waiting-live-guards-3: pool waves on the four remaining scenes.
 
 ## Next tick
 Land the four running lanes; totals + fmt check at every landing.
