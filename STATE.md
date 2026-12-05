@@ -6,7 +6,8 @@ list did not arrive — triage it first when it comes. Main green, gate
 quick PASS (9 states). Lanes on deepseek-v4.1-flash (owner weekend
 ruling). Landed: musicshop-4b, channel-3b, itemshop-4b, playing-spec-4
 (#293 row 79 ticked), room-2b (create-sheet trio). Running:
-myroom-2b, itemshop-5b, audio-cue-statics, room-3b (WHISPER mount).
+myroom-2b (3 commits, near done), itemshop-5b (REA reads),
+audio-cue-statics (2 commits, incremental), room-3b (starting).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 168 LIVE / 195 SEAM / 75 NONE.
