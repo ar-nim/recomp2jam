@@ -1,0 +1,144 @@
+# Music Shop live-input statics (#916)
+
+Static-first read of the 7.55 oracle `OTwo.exe`, 5,029,888 bytes, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+REA 6.10.1 with Ghidra 12.2; image base `0x400000`, so `VA = file offset +
+0x400000`. VAs below are live addresses; `file` labels original file offsets.
+No screenshot or capture is an oracle in this note.
+
+All four controls share one dispatch procedure, `FUN_004c7f70`
+(`VA 0x4c7f70`, file `0xc7f70`). The complete function read is
+`ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
+The case-body addresses below come from that function's instruction read in
+the same REA session; each is stated as an inclusive start/end range, and
+the file offsets are those addresses minus the image base.
+
+Supporting helper batch (cart lookup, transfer probe, owned-row count,
+select-all writer, progress plate clear, cart writer, bag-row lookup):
+`ev_bb2d1598f84fcc2ef32679f1b1ef5ec14b422466680aca56b9b7604b5ab88f53`.
+Control lookup and web-entry helper reads:
+`ev_0742dd011ad4814188dd7d5098b71f0a392d2f22cb95d2fb36629de4e87c253c`.
+
+## `0x1A200003` — preview plate is a plate clear, not a web view
+
+Case body `VA 0x4c8092..0xc8173` (file `0xc8092..0xc8173`; the final
+`JMP` at `0x4c8173` returns to the common tail). The dispatch first compares
+the pressed code with this literal at `VA 0x4c7f99` (file `0xc7f99`), then
+branches to the case at `0x4c8092`.
+
+In order, the arm resolves control `0x1A200003` through `FUN_0048bcf0`,
+reads its selected state through `FUN_0050dd90`, and calls
+`FUN_0042f560(0)` — so the plate is turned off, not opened. It repeats that
+pair for plate `0x1A500002`, calling `FUN_0042f870(0,0)` when that second
+plate was selected. It then walks the six codes `0x1A20007E..0x1A200083`,
+turns each rank-header frame off through `FUN_0042f560(1)`, and rebuilds the
+five row texts and page count with `FUN_004d3cc0` followed by
+`FUN_004d4b10`. The arm never writes the page word `+0x27`, the search flag
+`+0x88`, or the tier selector `+0x14e`; it does not send a wire frame.
+`FUN_0048bcf0` (`VA 0x48bcf0`, file `0x8bcf0`) resolves a low enum by index
+over a word array at the caller object's `+0x44/+0x48`, or compares a full
+code against each control's virtual `+0xc` accessor; it returns `0` when no
+element matches (`ev_0742dd011…`). The negative result is why a control
+with no staged element is inert here.
+
+Our shell stages `0x1A200003` as a preview-plate marker only (#814); no
+live producer has been pinned. The port adds this code to the click dispatch
+and reuses the existing plate-clear routine, so the guard seeds one plate at
+the seam and proves the live click removes it together with the row-selection
+art painted from a real earlier row press.
+
+## `0x1A01B060` — first cart row toggles a checked song out of the cart
+
+The dispatch admits the inclusive range `0x1A01B05F..0x1A01B064` at
+`VA 0x4c7ff6..0x4c8016` (file `0xc7ff6..0xc8016`) and sends the pressed
+code to the case at `VA 0x4c8663`, file `0xc8663`.
+
+The case resolves the pressed control through `FUN_0048bcf0`. When the
+lookup returns zero it does nothing. Otherwise it reads the resolved row's
+two scalar fields through `FUN_00529c50` (word at `+0x68`) and
+`FUN_00529c70` (16-bit word at `+0x64`), passes both to `FUN_0053b9b0`, and
+refreshes the cart display with `FUN_004cf960`. `FUN_0053b9b0`
+(`VA 0x53b9b0`, file `0x13b9b0`) builds a two-field record from those
+values, finds it in the container at the caller's `+0x8/+0xc`, and only
+calls `FUN_0053c050()` when the record was found in a different slot; its
+return is ignored by the arm. There is no wire send, no price read, and no
+wallet write on this press: the exe's only observable local result is the
+cart refresh after the row lookup.
+
+Our shell already maps the five codes `0x1A01B060..64` to a zero-based
+cart-row removal. The live guard presses a real row to fill the cart, then
+clicks the staged first cart rect and checks the cart list and its painted
+row changed with no wire frame.
+
+## `0x1A20000E` — DOWN_START arms the download face when no transfer stands
+
+Case body `VA 0x4c8178..0x4c8240` (file `0xc8178..0xc8240`). The arm
+returns immediately if the scene word at `+0x448` equals `1`, or if
+`FUN_004f7a10` returns nonzero. `FUN_004f7a10` (`VA 0x4f7a10`,
+file `0xf7a10`) is a small getter that returns the word at the caller's
+`+0x58`: the download-manager "transfer active?" value.
+
+When both gates pass, the arm computes the pending queue size from the
+global download manager's vector at `+0x64` using the begin/current/end
+words `+0x68/+0x6c`, with the empty case returning zero. It refuses to
+start an empty queue. With at least one queued song it clears the scene
+word `+0x4e8` to zero, calls `FUN_004cf610` (face refresh),
+`FUN_004cef60` (both progress plates), and `FUN_004f9410`, then sets
+`+0x448` back to one. `FUN_004cef60` (`VA 0x4cef60`, file `0xcef60`)
+resolves progress plates `0x1A500022` and `0x1A500023`, turning each off
+through `FUN_0042f5a0(2)`. `FUN_004f9410` (`VA 0x4f9410`, file `0xf9410`)
+starts a worker thread on `FUN_004f8b80`, stores its handle at the caller's
+`+0x60`, sets thread priority one on both sides of a `FUN_005a8960` choice,
+and closes the handle. The exe does **not** read the wire here; the
+transfer's source is the download manager, not a C2S opcode.
+
+Our shell models the queue as `MusicDownload::requests()` and the `+0x448`
+gate as `music_download_active`. The guard marks a real owned row, clicks
+the staged DOWN_START rect, and checks the queue and painted progress face.
+
+## `0x1A20000F` — DOWN_CANCEL asks once, while a transfer stands
+
+Case body `VA 0x4c8240..0x4c8271` (file `0xc8240..0xc8271`). It calls
+the same `FUN_004f7a10` getter and does nothing when it returns zero: the
+confirmation cannot be raised when no transfer stands. With a transfer it
+posts UI-event type `2` with this control code and the literal at
+`VA 0x64a710` (file `0x24a710`) through `FUN_00478c90`; the empty fourth
+argument means no extra text. The literal bytes are
+`b4d9bfeeb7ceb5e5b8a620c3ebbcd2c7cfbdc3b0dabdc0b4cfb1ee3f00`, which CP949
+decodes to `다운로드를 취소하시겠습니까?` (stored as
+`MSHOP_DOWN_CANCEL_NOTICE`); read evidence
+`ev_355e0e330d36b12b28e79b6a74fa4d65747d29fbc8607c97abf0bf8c2ad9a7e7`.
+
+`FUN_00478c90` packs the type, a 12-bit control code and the copied text
+into a UI record for `FUN_0047edf0` (shape pinned in
+`docs/musicshop-search-cashfillup-statics.md`). The DOWN_CANCEL press itself
+does not clear the queue: its second, confirmed press lives in the message
+arm `FUN_004caa20`, whose `0xf` case builds the `gamemusic.asp` form body
+when the message carries `param_3 == 1` (that runtime condition stays OPEN;
+next evidence step is a qualified notice-answer tap). Our shell keeps the
+confirmation as a two-press state machine and clears the staged queue on
+the confirmed press; the guard pins the staged first and second presses
+from boot, without inventing the missing exe message condition.
+
+## Negative rows kept as DEAD
+
+`0x1A000000` (`IDC_STATE_MSHOP`), `0x1A201010` (`MS_NEW`),
+`0x1A502074` (`SHOWALL`) and `0x1A502075` (`SHOWNOTBUY`) are marked
+`OPEN · DEAD` in `docs/parity/interaction-gap-inventory.md`: no exe handler
+is listed for them. This note adds no handler and leaves them `NONE`. The
+`0x1A201011..15` tier codes and `0x1A20007C` SEARCH are already covered by
+live guards in `live_input_legs.rs`; they are not part of this lane's flips.
+
+## Port and guard map
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1A200003` | `MusicShopAction::ClearPreview` → `MusicShopState::apply_action` → `clear_page_plates` | `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` |
+| `0x1A01B060` | `MusicShopAction::CartRemove(0)` → `MusicShopState::apply_action` | `tier3_live_musicshop_cart_row_removes_the_picked_song_from_boot` |
+| `0x1A20000E` / `0x1A20000F` | `MusicShopAction::DownStart` / `DownCancel` → `MusicShopState::apply_action` → `MusicDownload` | `tier3_live_musicshop_download_confirm_and_cancel_from_boot` |
+
+The guard module is `crates/recomp2jam/src/live_musicshop_input_legs.rs`,
+registered in `main.rs` like `live_music_select_input_legs.rs`. Each guard
+boots through `connect::connect_and_login_with_transport`, walks Room →
+Music Shop with pointer snapshots, clicks the staged `.bnd` rect, and
+asserts a painted and/or wire outcome. Missing `install-root` skips cleanly.
