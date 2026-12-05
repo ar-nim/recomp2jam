@@ -265,7 +265,7 @@ code.
 | `0x13200037` | `IDC_BUTTON_SROOM_MUSICSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_chrome_buttons_reach_their_side_views` | OPEN · HANDLED |
 | `0x13200038` | `IDC_BUTTON_SROOM_MYCAPSULE` | none · UNKNOWN | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · DEAD |
 | `0x13200039` | `IDC_BUTTON_SROOM_EVENT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
-| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90323 → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the dispatch case is pinned (switch key minus `0x13200006`, byte table `0x490560` value `11`, dword table `0x490524` entry 11 = file `0x90323`) and the arm posts the information sheet `(1, 0, caption, 3000)`. No live stage: the room-setup tail zeroes the control's words `+0x20`/`+0x24` (file `0x8ee4e`), so the button never draws and no press reaches the arm. A port would be an orphan (`docs/parity/room-live-input-statics.md` § fifth wave) |
+| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90323 → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the dispatch case is pinned (switch key minus `0x13200006`, byte table `0x490560` value `11`, dword table `0x490524` entry 11 = file `0x90323`) and the arm posts the information sheet `(1, 0, caption, 3000)`. No live stage: the room-setup tail zeroes the control's words `+0x20`/`+0x24` (file `0x8ee4e`), so the button never draws (paint pin `room_chrome_visible`); whether a zeroed control still answers a click stays OPEN. A port would be an orphan (`docs/parity/room-live-input-statics.md` § fifth wave) |
 | `0x1320003D` | `IDC_BUTTON_SROOM_CONFERENCE` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90363 → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot` | VERIFIED · HANDLED · the room switch maps the code to table entry 12 (file `0x90363`), which clears the word `0x67dfd4` and posts message type `0x14`; the pump case builds `CDConference`, whose writer resolves `0x85100001`/`0x85500002`/`0x85200003`. The press mounts the parked sheet and sends no wire (`docs/parity/room-live-input-statics.md` § fifth wave) |
 | `0x13200048` | `IDC_BUTTON_SROOM_MESSENGER` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495c10 (0x00495c10) | **SEAM** | T1 `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | VERIFIED · HANDLED |
 | `0x13201003` | `IDC_BUTTON_SROOM_SHOW_ALLMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
@@ -847,7 +847,8 @@ code.
   stays `NONE`: the case exists (entry 11, file `0x90323`, information
   sheet `(1, 0, caption, 3000)`), but the room-setup tail zeroes the
   control's draw words, so the button never draws and a port would be an
-  orphan. Music Select's `0x81200002` `MUSICINFO_CANCEL` also stays
+  orphan. The *input* half of that negative (does the hit-test walk skip a
+  control whose two words are zero?) is marked OPEN, not assumed. Music Select's `0x81200002` `MUSICINFO_CANCEL` also stays
   `NONE`, with the mount chain now pinned to the byte instead of called
   capture-gated: the arm is the `CDMusicInfo` command virtual
   `FUN_0045d6b0` (slot `+0x28`, pointer at `0x6463b4`), and the only

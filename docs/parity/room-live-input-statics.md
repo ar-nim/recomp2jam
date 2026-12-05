@@ -833,14 +833,24 @@ instruction `ev_ac20da6e5d505109e59c42976c3471e9022209e8a9b839290172f33320b0b6ec
 the entry mapping is the byte/dword table read above). The literal `0x1320003a` occurs once in the image, in the room
 setup tail `FUN_0048e990` at VA `0x48ee4e`
 (`ev_f79de85a39eb330447f5537921764b7fbc6a50f4ec9d58e7c133584f3490745a`):
-look the control up, then zero its words `+0x20` and `+0x24` through
-`FUN_00409bd0`/`FUN_00409bf0` (both are one-store setters, VA `0x409bd0`
-and `0x409bf0`, `ev_e99237461e92daae7bc3add65995208505e910a33af69545269c12ab14bc799b`).
-The same tail zeroes `0x13200038` and `0x13200039`. The reference room
-capture shows none of the three, so the button never draws and no press can
-reach the arm. The row stays `NONE`: a port would be an orphan, since no
-non-test caller exists for an arm no player can trigger.
-`docs/parity/coverage/room.md` and `room_chrome_visible` hold the paint side.
+the literal is pushed as the lookup argument, the scene's control lookup
+`FUN_0048bcf0` returns that control in `EAX`, and the tail loads it into
+`ECX` for two setter calls that zero its words `+0x20` and `+0x24`
+(`ev_af286a07b21c30d600b82385f61a0991fe88fc443d4bbd551ceecef3feeab823`;
+the two setters are one-store each, VA `0x409bd0`/`0x409bf0`,
+`ev_e99237461e92daae7bc3add65995208505e910a33af69545269c12ab14bc799b`).
+The same tail does this for `0x13200038` and `0x13200039`, and the three
+triples sit after the setup's one `if/else`, so they run on both branches.
+
+What stays `OPEN` is the *input* half: this read proves which object loses
+its two words, not that a control with zeroed words is also skipped by the
+hit test. The paint side is pinned elsewhere (`room_chrome_visible`, ticket
+`#169`: the reference room capture shows none of the three), so the row
+keeps `NONE` and the honest reason is "the button never draws, and whether
+the exe would still answer a click on its rect is not settled". The next
+evidence step is a stopped-state read of those two words and of the hit-test
+walk in a live Room. A port is still not justified today: no non-test caller
+can exist for an arm no visible control reaches.
 
 ### What stays OPEN
 
