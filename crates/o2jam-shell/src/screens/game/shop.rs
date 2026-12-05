@@ -1296,8 +1296,10 @@ impl ShopState {
                 // `0x49bfc0` (`ev_86930ff5…`). So a mode-0 card press
                 // stores nothing, posts no notice, sends no frame and
                 // repaints nothing; the item word it read is unused.
-                // The entry face measured mode `0` on both live cards
-                // (rig read 2026-12-06), so this is that path.
+                // The entry face measured mode `0` on all four live
+                // cards (rig read 2026-12-06,
+                // `~/scratch/rig-stopped-state-2/findings.md`), so this
+                // is that path.
                 false
             }
             ShopAction::ShowMyBag => {
