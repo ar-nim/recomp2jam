@@ -983,8 +983,8 @@ mod live_itemshop_input_tests {
         let board = Rect {
             x: 0,
             y: 0,
-            w: u32::try_from(NATIVE_WIDTH).expect("native width fits u32"),
-            h: u32::try_from(NATIVE_HEIGHT).expect("native height fits u32"),
+            w: NATIVE_WIDTH,
+            h: NATIVE_HEIGHT,
         };
         assert_eq!(
             changed_pixels(&pixels_before, &pixels_after, board),

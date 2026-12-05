@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 55 · SEAM 11 · NONE 21)
+## Item Shop — 87 interactive ids (LIVE 57 · SEAM 11 · NONE 19)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -476,10 +476,10 @@ code.
 | `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B079` | `IDC_BUTTON_SSHOP_CART_EX4` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B07A` | `IDC_BUTTON_SSHOP_CART_EX5` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
-| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · card table `+0x148` (4 slots, stride 8), the ten-record ceiling and both mode-1 branches pinned; next evidence step: the writer of the pressed card control's `+0x70` mode word (see `docs/parity/itemshop-live-input-statics.md` §12) |
-| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm as EX1, slot 1 of the `+0x148` table |
-| `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm as EX1, slot 2 of the `+0x148` table |
-| `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm as EX1, slot 3 of the `+0x148` table |
+| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · slot 0 of the `+0x148` table; the stopped-state read of the live entry face found **no control** for this id in the state's control array, so no pressing player reaches the arm through it (the card writer filled the two slots the state carries). Next evidence step: a face where the writer fills slot 0, or the visibility rule that drops the control (see `docs/parity/itemshop-live-input-statics.md` §15) |
+| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm and the same control-array basis as EX1, slot 1 of the `+0x148` table |
+| `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` | VERIFIED · HANDLED · the entry face carries this control with mode word `+0x70` = 0, so the arm leaves through the epilogue at VA `0x49bfc0` with no store, notice, send or repaint (rig read 2026-12-06) |
+| `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` | VERIFIED · HANDLED · same arm and mode-0 default path as EX3, slot 3 of the `+0x148` table |
 | `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x14023048` | `IDC_SCROLL_SSHOP_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
 | `0x14200002` | `IDC_BUTTON_SSHOP_BACK` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot`, T0 `item_shop_back_sends_the_empty_5007_exit` | VERIFIED · HANDLED |
@@ -753,14 +753,14 @@ code.
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 26 | 4 |
 | Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 55 | 11 | 21 |
-| **total** | **438** | **184** | **198** | **56** |
+| Item Shop | 87 | 57 | 11 | 19 |
+| **total** | **438** | **186** | **198** | **54** |
 
 ## Guard existence check
 
 Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 171 distinct cited names resolve to a `fn` definition (the three disqualified names in § Conflicts kept open have none, and two of the backticked tokens are evidence ids). First definition match for each:
 
-The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`.
+The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`. The sixth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` and `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`.
 
 | guard | first source match |
 |---|---|

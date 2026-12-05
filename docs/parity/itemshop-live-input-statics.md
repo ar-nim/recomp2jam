@@ -945,3 +945,202 @@ three blockers is now a single named function or field:
 | `SETITEM_EX1..4` | array base/stride/count/empty rule and its writer; the ten-record ceiling and its kind-0 counter; both mode-1 arms, their literals, hosts, currency codes and the self-clicks | the writer of the `SETITEM_EX` control's `+0x70` mode word |
 | `SHOPPINGBAG_ADD_*` | the mounting pump case (type `0x11` → `CDShoppingBagAdd`), both Item Shop posters, the three buttons' handler and their mode arguments | the slot-8 add implementation behind dialog `+0x178`; the catalog record's `+0xd` derivation |
 | `BOY` | that `FUN_0048bcf0` is an id resolver, so it cannot separate the faces | the press-point-to-control walk and the entry `+0x18` writer |
+
+## Sixth wave: the mode-0 default path and what `+0x74` feeds
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below; each statement describes a freshly read
+arm in our own words. This wave spends the read the fifth wave named (the
+entry-face `+0x70` value, done by the rig lane) and **flips two inventory
+rows**: the two cards the entry face really carries are now `LIVE` on
+their default path.
+
+### Fresh reads
+
+- Whole-function decompile of the dispatch `FUN_00499760` (VA
+  `0x499760`, file `0x99760`; 10,350 bytes over 395 blocks) exported for
+  this lane: `ev_e45ca4d0fa03416f0000991176a9897e11345f6d2491725f9184b24cc18e6f77`.
+- The arm's three control reads, one instruction each: the `+0x6c`
+  data-flag call at VA `0x49b21b` / file `0x9b21b`
+  (`ev_852d2fec33b81fd93e6539a90278b2dd4aaafe4489f1c6e3620ca6247ea0f49e`),
+  the `+0x70` mode call at VA `0x49b22f` / file `0x9b22f`
+  (`ev_384aa6b173367ed3652729048cc336e0b02fbf7bb9feba1411687c98b9054e90`)
+  and the `+0x74` item-word call at VA `0x49b240` / file `0x9b240`
+  (`ev_eb4c8a7ed8ea9a7872184314833494bc78dbd88142de70fb49c260d99d1a0c1e`).
+  The arm entry itself is VA `0x49b1f7` / file `0x9b1f7`
+  (`ev_c62e11ad…`, wave 5).
+- The two mode dispatches: the `1` compare with its taken branch at VA
+  `0x49b252` / file `0x9b252`
+  (`ev_d3759a5eb49e1ee0fdf7ca865e51e7213917b59bd548dce84c1ba2d624e27584`),
+  then the `2` compare at VA `0x49b61f` / file `0x9b61f`
+  (`ev_45e864a20dd7eeb3b48140bcd1c910e88fb6dbd531bc60685b795d18effefed8`)
+  and its taken branch at VA `0x49b626` / file `0x9b626`
+  (`ev_ba81d9a53359d0300e547e6be97b7dc898d559fc22d8d99256f6cc97185c22cf`).
+- The default exit: VA `0x49b866` / file `0x9b866`
+  (`ev_6a170a12e463596208fee7616f5fab05740a9afc745f9b9ad194f03da04fafe4`)
+  is an unconditional jump to VA `0x49bfc0`
+  (`ev_86930ff54a8d2d4398c7a462fa10c654ffa28fbeac6276859ce2a3b2c87d7792`),
+  the function's stack-cookie epilogue that returns to its caller.
+- The slot derivation in the mode-1 card branch: VA `0x49b423` / file
+  `0x9b423`
+  (`ev_1e5e95a725780e93c34e19b32c234947740f7f8568d7f32d04af22963e23a0c8`)
+  subtracts `0x1401d088` from the pressed code. That branch is reached
+  only through the `+0x144` test at VA `0x49b413` / file `0x9b413`
+  (wave 5), whose taken branch is VA `0x49b41a` / file `0x9b41a`
+  (`ev_7677fad9fe32199836d5fb9565a5a7c24e48df902913ade3b19b998d8123245c`)
+  into the mode-1 tail at VA `0x49b5cb` / file `0x9b5cb`
+  (`ev_cdaa16e037870c722dfabd96100f60552ac13c882214bc3c22bbec49e85eb0e9`).
+- The mode-2 face split and both of its sub-branches: the `+0x168` test
+  at VA `0x49b632` / file `0x9b632`
+  (`ev_79409dde53299bcd4c0f2c42234357468d9c4d3a9dda625dac16a3a860773060`);
+  sub-branch A resolves the record through `FUN_0049c130` from the item
+  word at VA `0x49b64b` / file `0x9b64b` (`ev_c321b094…`), reads record
+  byte `+0x41` at VA `0x49b65c` / file `0x9b65c` (`ev_0e85e2f4…`) and the
+  object pair at `+0x22b4` at VA `0x49b6bc` / file `0x9b6bc`
+  (`ev_05e51629…`), calls `FUN_0049fd40` from the item word at VA
+  `0x49b710` / file `0x9b710` (`ev_b4bf4667…`) and posts the formatted
+  literal `0x648878` at VA `0x49b6df` / file `0x9b6df`
+  (`ev_b954bc9c…`); sub-branch B gates on `+0x144` at VA `0x49b768` /
+  file `0x9b768` (`ev_fe159d8c…`), resolves the record through
+  `FUN_0052dba0` from the item word at VA `0x49b781` / file `0x9b781`
+  (`ev_cd9b930b…`), reads record word `+6` at VA `0x49b792` / file
+  `0x9b792` (`ev_fcdf367e…`) and shifts it at VA `0x49b79e` / file
+  `0x9b79e` (`ev_ab6ba897…`), reads the `+0x148` slot pair at VA
+  `0x49b7f8` / file `0x9b7f8` (`ev_2ba0fbc6…`) and calls `FUN_0049fba0`
+  at VA `0x49b826` / file `0x9b826` (`ev_199b1688…`).
+
+### 15. The default path: mode 0 changes nothing
+
+The arm always runs the same three reads first. It resolves the pressed
+code to its control through `FUN_0048bcf0`; a null resolution leaves the
+function at the epilogue. It then asks the control for its `+0x6c` data
+flag; zero leaves the function the same way. Only then does it read the
+`+0x70` mode word and the `+0x74` item word.
+
+Two compares follow, in this order: mode equals `1` branches into the
+add face, and — reached only when the first compare fails — mode equals
+`2` branches into the wear face. Everything else falls to the jump at VA
+`0x49b866`, which lands on the function's epilogue at VA `0x49bfc0`.
+
+So a press whose mode word is `0` has **no observable at all**:
+
+- no store into the object: the `+0x25b0`/`+0x25b4` slot copy, the
+  `+0x2334` cart flag and the record erase all live inside the two
+  branches, not in the prologue;
+- no notice: every `FUN_00478c90` call in this arm sits in a branch;
+- no virtual send: the cart-RIGHT self-click at VA `0x49b602` belongs to
+  the mode-1 add tail;
+- no repaint: every strip repaint (`FUN_004a1580`) in this arm sits in
+  a mode-1 tail.
+
+What remains is three getter calls and the epilogue return. That is why
+our port maps the press to a named action whose arm returns `false` and
+does nothing else, and why the tier-3 guards below compare a whole shop
+face plus the board's pixels at the same paint clock before and after the
+press.
+
+The mode-0 exit is the plain function epilogue at VA `0x49bfc0`: the
+press ends the arm there and nothing else runs.
+
+### 16. What `+0x74` feeds
+
+The item word is read before the mode test, and the branches use it in
+four different ways. That difference is the reason a port cannot treat
+`+0x74` as "the item this card adds":
+
+| mode | face words | what `+0x74` becomes |
+|---|---|---|
+| `1` | `+0x168` nonzero (set face) | the key of the record resolver `FUN_0049c130`, whose `+0x2c..+0x3c` words are the five price lines, `+0x4c` the currency pick and `+0x42` the child count; the same word then becomes the payload of the kind-2 add `FUN_0053ad10` with currency `0x47` or `0x43` |
+| `1` | `+0x168` zero and `+0x144` nonzero (card face) | **read and then unused**: the arm copies the state's `+0x148` slot pair for the pressed code (index = code − `0x1401d088`) into `+0x25b0`/`+0x25b4`, and the record it resolves and adds is the slot word, not the control's item word |
+| `2` | `+0x168` nonzero | the key of `FUN_0049c130`; the record's byte `+0x41` top two bits are the gender class, checked against the character gender byte `0x77cd28` with unisex `2`; on a pass the object pair at `+0x22b4`/`+0x22b8` picks between the wear call `FUN_0049fd40` followed by the restage `FUN_0052b480(object + 0x194)`, and the formatted type-1 notice `0x648878` |
+| `2` | `+0x168` zero and `+0x144` nonzero | the key of the catalog lookup `FUN_0052dba0`; the record's gender nibble (word `+6` shifted right seven, masked `0xf`) is checked the same way, and the `+0x148` slot pair for the pressed code feeds `FUN_0049fba0` before the same restage call |
+| `0` | either | nothing: it is stored in a stack local at VA `0x49b240` and never read again |
+
+Two refinements to the fifth wave, recorded rather than resolved
+silently:
+
+- §12 described the mode-2 arm as one branch. The instructions decide
+  that mode `2` splits on the same `+0x168` face word the mode-1 branch
+  uses, and that only the `+0x168`-zero half is the gender-nibble path
+  the fifth wave quoted (and it also requires `+0x144`). The other half
+  reads a different record field (byte `+0x41`) and picks its notice from
+  a different global pair. Both halves end in the same restage call.
+- §12 recorded a contradiction with the fourth wave over `+0x96c`/
+  `+0x96d` versus `+0x25b0`/`+0x25b4`. There is none: the decompiler
+  prints the receiver as a dword array, so `in_ECX[0x96c]` *is* byte
+  `+0x25b0`. The same arithmetic reconciles four more words the two
+  waves named differently: `in_ECX[0x5a]` = `+0x168`, `in_ECX[0x51]` =
+  `+0x144`, `in_ECX[0x8cd]` = `+0x2334` and `in_ECX[0x8ad]`/`[0x8ae]` =
+  `+0x22b4`/`+0x22b8`. The instruction pins at `0x49b43b` and `0x49b44f`
+  are the authority for the byte offsets; the earlier notes were right in
+  both units.
+
+### Port and guard map (sixth wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1401d08a` (`EX3`, card slot 2) | `ShopAction::SetItemCard(2)` → `shop_action_for_code` → `shop_setitem_card_slot` → `ShopState::apply_action` (mode-0 default path) | `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` |
+| `0x1401d08b` (`EX4`, card slot 3) | the same chain with `SetItemCard(3)` | `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` |
+
+Both legs live in `crates/recomp2jam/src/live_itemshop_input_legs.rs`,
+boot through the recording gateway, fill two cart records first so a
+wrong add or eviction would show, press a point the board's own hit test
+maps to that card's slot, and skip cleanly without installed data. Each
+leg compares a whole shop face (cart records, both totals, cart page and
+page count, all three local notices, the mounted side) and the board's
+pixels at one paint clock before and after the press.
+
+`EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stay `NONE`, on a sharper basis
+than the fifth wave's: the stopped-state read of the live entry face
+found **no control** for those two ids in the state's control array, so
+no live press can reach the arm through them (the card writer filled the
+two slots the state carries). Our staging still pairs four card rects
+out of `State_ItemShop.bnd`, and the code run maps all four ids, so a
+press over the first two staged card faces resolves to a silent
+`SetItemCard(0..1)`; the exe has nothing there to press. That
+divergence (four staged rects, two exe controls) is recorded, not
+resolved; next evidence step is one cross-check of the entry capture for
+how many card frames the exe actually paints.
+
+### Red proofs (sixth wave, run with installed data)
+
+Both legs were green with no `SKIP` line via `scripts/t.sh <full path>`
+and inside the `recomp2jam` binary suite. Each mutation then ran from a
+clean tree with `scripts/mutate.sh`; each `--from` occurred exactly once,
+each `--to` compiled, and both failures below are runtime assertion
+panics, not `error[` or a refusal. The script restored the source and
+rebuilt the binary after each run.
+
+| guard | mutation command (file, `--from` → `--to`) | exact assertion line |
+|---|---|---|
+| `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the `SetItemCard` body `false` → `self.remove_cart_row(0);` + `false` | `panicked ... live_itemshop_input_legs.rs:978:9: assertion left == right failed: the staged card 0x1401d08a is pressed at its mode-0 default path, which stores nothing`; `left: cart: [1540], money: 4500 …` / `right: cart: [1541, 1540], money: 9000 …`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/side.rs`: `then_some(ShopAction::SetItemCard(slot))` → `then_some(ShopAction::SetItemCard(slot.saturating_sub(1)))` | `panicked ... live_itemshop_input_legs.rs:727:32: no staged point of 0x1401d08b answers SetItemCard(3)`; `MUTATION RED`, exit 101 |
+
+The second mutation keeps the press inside the card faces but moves it to
+the neighbouring slot, so the leg proves the card-to-slot identity and
+not merely that some card press stays silent.
+
+### What stays OPEN (sixth wave)
+
+- The writer of the `+0x70` mode word, unchanged and now the only blocker
+  on the add and wear faces: both mode-1 arms and both mode-2
+  sub-branches are specced above, and none can be pressed until a face
+  that raises the word to `1` or `2` is pinned. Next step: read `+0x70`
+  at a set-item buy face (the same stopped-state method as the entry
+  read).
+- `EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stay `NONE`; the state carried
+  no control for them at the entry face.
+- The staged-rect count divergence above (four `.bnd` card rects, two exe
+  controls) is recorded, not resolved.
+- The sound cue on a card press belongs to the button base class, not to
+  this arm, and stays out of the port.
+
+### What the sixth wave changes for the port
+
+| change | where |
+|---|---|
+| new `ShopAction::SetItemCard(usize)` and the code run mapping `0x1401d088..0x1401d08b` → slot `code - base` | `crates/o2jam-shell/src/screens/side.rs` |
+| `ShopState::apply_action` arm for the mode-0 default path (returns `false`, touches nothing) | `crates/o2jam-shell/src/screens/game/shop.rs` |
+| two tier-3 legs from boot | `crates/recomp2jam/src/live_itemshop_input_legs.rs` |
+| `EX3`/`EX4` move `NONE` → `LIVE`; `EX1`/`EX2` keep `NONE` on the control-array basis | `docs/parity/interaction-gap-inventory.md`, `docs/parity/coverage/item-shop.md` |
