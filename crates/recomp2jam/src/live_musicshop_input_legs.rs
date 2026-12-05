@@ -24,9 +24,12 @@ mod live_musicshop_input_tests {
         MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DOWN_CANCEL_CODE,
         MSHOP_DOWN_START_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE,
         MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE, MSHOP_PREVIEW_PLATE_CODE,
-        MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
+        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE,
+        MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE,
+        MSHOP_TAB_DOWN_CODE,
     };
-    use o2jam_shell::{GameLoop, InputSnapshot, Screen};
+    use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
+    use winit::keyboard::KeyCode;
 
     use crate::session::OnlineSession;
 
@@ -1026,6 +1029,112 @@ mod live_musicshop_input_tests {
             "only the first wave's row survives the four range presses"
         );
         assert_no_new_frames(&gateway.reports, "remaining cart rows");
+        finish(session, gateway.server);
+    }
+
+    /// #916 search edit: `IDC_EDIT_MSHOP_SEARCH` (`0x1a30007b`) has no
+    /// case of its own in the dispatch. The SEARCH arm reads its text:
+    /// `MOV ECX, dword ptr [EDX + 0x1ac]` at `VA 0x4c8c43` (file
+    /// `0xc8c43`) loads the edit object out of state `+0x1ac`, and
+    /// `CALL 0x00517fb0` at `VA 0x4c8c49` (file `0xc8c49`) returns its
+    /// character data for the case-`0x1a20007c` compare. `FUN_00517fb0`
+    /// (`VA 0x517fb0`, file `0x117fb0`) hands back the inline buffer at
+    /// `+0x64` while the word at `+0x78` stays below `0x10`, and the
+    /// `+0x64` pointer otherwise. The arm then compares that string with
+    /// the query stored at byte `+0x254` of the same state, lowercases
+    /// needle and titles, and marks matches in the `0x1b4`-stride
+    /// vector. Evidence
+    /// `ev_683abb24e2519f11fdceb8d5a24fd1bd6a69cd658865351f05ce39f09cee5763`,
+    /// `ev_0b03ec6294b0109bd01736d09da9408cdc69ed1c73e332016041391027f373fa`,
+    /// `ev_320ff138ab27c588ea0cc8f46e75455c9f5a0806f972cae3eabf0c7f27b35f64`,
+    /// `ev_bc93553aa825d3f87b275b5d98fa9ef2bf2f31ce842795143bf714541cb6c8b0`,
+    /// `ev_4f3520ba794b143e07cab9deedb41b1c1a3dbc166ad5c25f654c97db2b96ab99`.
+    /// The staged code the object at `+0x1ac` carries comes from the
+    /// `.bnd` bind path, not an immediate; that stays OPEN, as does
+    /// whether the exe's edit needs focus before it takes a keystroke.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` -> `boot_music_shop`
+    /// -> staged Room tab -> `OnlineSession::ingest_snapshot` ->
+    /// `o2jam_shell::route_key_event` -> `GameLoop::text_input` ->
+    /// `ScreenGame::text_input` -> `ScreenGame::push_music_shop_search_char`
+    /// -> `paint_music_shop_search`; then the staged SEARCH rect ->
+    /// `ScreenGame::click_music_shop` -> `music_shop_action_at` ->
+    /// `MusicShopState::apply_action(Search)` -> `visible_rows`. Archives
+    /// absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_catalog(&mut session);
+        // The board mounts on the NEW entry face, which carries the
+        // promo plate and no catalog. A genre press leaves it for the
+        // list face without staging a label bucket, so every synthetic
+        // song stays visible before the query.
+        click_staged_action(
+            &mut session,
+            MSHOP_GENRE_FILTER_FIRST_CODE + 5,
+            |action| matches!(action, MusicShopAction::Genre(_)),
+        );
+        let listed = session.game_mut().music_shop_visible_rows().len();
+        assert!(listed > 1, "the genre press must show the whole catalog");
+
+        let edit_rect = staged_rect(&mut session, MSHOP_SEARCH_EDIT_CODE);
+        let hint = paint_at_frame(&mut session, 0);
+        assert_eq!(
+            session.game_mut().music_shop_search_draft(),
+            "",
+            "the staged edit starts empty and paints its pinned hint"
+        );
+        let mut keymap = Keymap::new();
+        for (code, text) in [(KeyCode::KeyA, "a"), (KeyCode::KeyL, "l")] {
+            let route = route_raw_key(&mut session, &mut keymap, code, Some(text));
+            assert!(
+                !route.captured && route.text.is_some(),
+                "the open board must take the typed {text:?} as edit text"
+            );
+        }
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_search_draft(),
+            "al",
+            "both typed letters must reach the staged search edit"
+        );
+        let typed = paint_at_frame(&mut session, 16_667);
+        assert!(
+            changed_pixels(&hint, &typed, edit_rect) > 0,
+            "the staged search edit must ink the typed draft over its hint"
+        );
+
+        let first_row = staged_rect(&mut session, MSHOP_EX_FIRST_CODE);
+        let before_search = paint_at_frame(&mut session, 50_001);
+        click_staged_action(&mut session, MSHOP_SEARCH_CODE, |action| {
+            action == MusicShopAction::Search
+        });
+        assert!(
+            session.game_mut().music_shop_search_active(),
+            "the SEARCH press must consume the typed edit text"
+        );
+        assert_eq!(
+            session.game_mut().music_shop_search_hits(),
+            &[FIRST_SONG_ID + 1],
+            "only Alpha holds the typed query"
+        );
+        let rows = session.game_mut().music_shop_visible_rows();
+        assert!(
+            !rows.is_empty() && rows.iter().all(|row| row.song.title.to_lowercase().contains("al")),
+            "every visible row must hold the typed query"
+        );
+        let after_search = paint_at_frame(&mut session, 50_001);
+        assert!(
+            changed_pixels(&before_search, &after_search, first_row) > 0,
+            "the filtered table must re-ink the staged first row"
+        );
+        assert_no_new_frames(&gateway.reports, "search edit press");
         finish(session, gateway.server);
     }
 }
