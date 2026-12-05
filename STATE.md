@@ -8,8 +8,9 @@ Landed today: musicshop-4b, channel-3b, itemshop-4b, playing-spec-4
 (#293 row 79 ticked), room-2b, itemshop-5b (docs-only), audio-cue-statics
 (OPEN-2/3/7/9r/11 resolved, 2 cues wired), room-3b (whisper picker +
 chat scroll, SCROLLUP/DOWN DEAD->LIVE).
-Running: myroom-2b, waiting-6b, npc-voice-bank (OPEN-11 wiring).
-One slot free.
+Running: myroom-2b (deadlocked test killed, resumed), waiting-6b,
+npc-voice-bank. Senior: +0xb54 writer hypothesis recorded (Huffman
+top-stack underflow at 288 merges, FUN_005c2b80).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 171 LIVE / 195 SEAM / 72 NONE.
@@ -20,7 +21,8 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 
 ## Next tick
 - Verify+land: myroom-2b, waiting-6b, npc-voice-bank.
-- Free slot: +0xb54 writer pin (OPEN-6 residual).
+- Free slot: +0xb54 asm-level check + stopped-state read (hypothesis
+  in docs/audio-cue-inventory.md OPEN-6).
 - OPEN follow-ups: BOY press-point walk, +0x70 mode-word writer,
   random-mask ALL latch, #293 row 18 byte, `settle_payment` pump,
   #605 invalid-pick frame, lanking re-capture.
