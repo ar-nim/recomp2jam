@@ -293,6 +293,25 @@ impl ShopState {
         }
     }
 
+    /// Erase the cart record one staged row displays and refresh the
+    /// strip. Exe `FUN_0053b9b0` (VA `0x53b9b0`, file `0x13b9b0`)
+    /// removes the record whose `(u16 @ +0, u32 @ +4)` key matches and
+    /// then `FUN_0053c050` (VA `0x53c050`, file `0x13c050`) zeroes and
+    /// resums the cash (`+0x14`) and gem (`+0x18`) totals over what is
+    /// left. Our totals derive from [`Self::shop_cart`], so the erase
+    /// resums them by construction. An empty row carries the cleared
+    /// key and evicts nothing, so the press only repaints.
+    fn remove_cart_row(&mut self, slot: usize) {
+        let index = self
+            .shop_cart_page
+            .saturating_mul(SHOP_CART_ROWS)
+            .saturating_add(slot);
+        if index < self.shop_cart.len() {
+            self.shop_cart.remove(index);
+        }
+        self.refresh_cart_rows();
+    }
+
     /// Cart flag (exe object `+0x8cd`): only the SHOPPING BAG face
     /// answers MYCART_LEFT/RIGHT. MYBACK clears it, MYCART_POS sets
     /// it, and a row check enters the face (`ev_f3ad15be…`).
@@ -1108,6 +1127,16 @@ impl ShopState {
                 }
                 false
             }
+            ShopAction::RemoveCartRow(slot) => {
+                // Static arm `0x1401b076..0x1401b07a`
+                // (`ev_c0d23931…`): the press erases the record the
+                // clicked row cached and resums the two totals from the
+                // remaining records (`FUN_0053b9b0`, call at VA
+                // `0x499ed3` / file `0x99ed3`), then repaints the five
+                // rows (`FUN_004a1580`). No notice, no wire frame.
+                self.remove_cart_row(slot);
+                false
+            }
             ShopAction::ShowMyBag => {
                 self.panel = ShopPanel::MyBag;
                 false
@@ -1300,5 +1329,35 @@ mod tests {
         assert_eq!(board.list_pages(), 1);
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
         assert_eq!(board.page(), 0);
+    }
+
+    /// Cart-row arm `0x1401b076..0x1401b07a` (`FUN_00499760`, file
+    /// `0x99760`): the press erases the record at `page * 5 + slot`
+    /// (`FUN_0053b9b0`, VA `0x53b9b0`), a row whose key the writer
+    /// cleared evicts nothing, and the totals resum over what is left
+    /// (`FUN_0053c050`, VA `0x53c050`).
+    /// Seam suffices: the erase is a pure window over the staged cart
+    /// vector with no runtime caller beyond the click arm.
+    #[test]
+    fn cart_row_press_erases_the_record_at_the_page_relative_slot() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x1d));
+        for item_id in 1..=8 {
+            board.cart_push(item_id);
+        }
+        board.shop_cart_page = 1;
+
+        assert!(!board.apply_action(ShopAction::RemoveCartRow(2), &[]));
+        assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5, 6, 7]);
+
+        // An empty row carries the cleared key: nothing is erased.
+        assert!(!board.apply_action(ShopAction::RemoveCartRow(4), &[]));
+        assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5, 6, 7]);
+
+        // Five records leave one page, so the page cannot stand at 1.
+        board.apply_action(ShopAction::RemoveCartRow(0), &[]);
+        board.apply_action(ShopAction::RemoveCartRow(0), &[]);
+        assert_eq!(board.shop_cart, vec![1, 2, 3, 4, 5]);
+        assert_eq!(board.shop_cart_page, 0);
     }
 }

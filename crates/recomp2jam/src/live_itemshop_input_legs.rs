@@ -18,12 +18,14 @@ mod live_itemshop_input_tests {
     use o2jam_net::{wallet::StartPayment, EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        CheckoutMode, ShopChromeNotice, ShopGender, ShopMessengerNotice, ShopMessengerState,
-        ShopRefresh, SideScreen, SHOP_BAGSORT_CODE, SHOP_BOY_CODE, SHOP_CART_LEFT_CODE,
-        SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE,
-        SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE,
-        SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEMVACATE_CODE, SHOP_MESSENGER_CODE,
-        SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE, SHOP_STATIC_BACK_CODE,
+        shop_action_at_on_board, CheckoutMode, ShopAction, ShopChromeNotice, ShopGender,
+        ShopMessengerNotice, ShopMessengerState, ShopRefresh, SideScreen, SHOP_BAGSORT_CODE,
+        SHOP_BOY_CODE, SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE,
+        SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE, SHOP_CART_ROWS,
+        SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y,
+        SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE, SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE,
+        SHOP_ITEMVACATE_CODE, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX,
+        SHOP_PLANET_UP_CODE, SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -676,6 +678,235 @@ mod live_itemshop_input_tests {
             body,
             Some(Vec::new()),
             "the live BAGSORT press sends one empty 5038"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// One staged `CART_EX` slot pressed at a point that really
+    /// resolves to that row's removal arm, reporting the cart after the
+    /// press. Overlapping `.bnd` plates can take a control's centre, so
+    /// the leg searches the staged rect for a point the board's own hit
+    /// test maps to `RemoveCartRow(slot)`.
+    fn press_cart_row(
+        session: &mut OnlineSession,
+        slot: usize,
+        filter_face_open: bool,
+    ) -> Vec<u32> {
+        let code = SHOP_CART_TOGGLE_FIRST_CODE
+            .checked_add(u32::try_from(slot).expect("cart slot fits u32"))
+            .expect("cart slot code adds");
+        let placements = session.game_mut().staged_side_placements().to_vec();
+        let rect = staged_rect(session, code);
+        let rows = i32::try_from(rect.h).expect("row height fits i32");
+        let columns = i32::try_from(rect.w).expect("row width fits i32");
+        let point = (rect.y..rect.y.saturating_add(rows))
+            .flat_map(|y| (rect.x..rect.x.saturating_add(columns)).map(move |x| (x, y)))
+            .find(|(x, y)| {
+                shop_action_at_on_board(&placements, *x, *y, filter_face_open)
+                    == Some(ShopAction::RemoveCartRow(slot))
+            })
+            .unwrap_or_else(|| panic!("no staged point answers the row arm for {code:#x}"));
+        session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
+        session.game_mut().shop_cart()
+    }
+
+    /// Bounding rect over the five staged cart rows, so a repaint
+    /// assertion reads the whole strip and never one cell whose good
+    /// happens to repeat.
+    fn cart_strip_rect(session: &mut OnlineSession) -> Rect {
+        let rows = (0..SHOP_CART_ROWS)
+            .map(|slot| {
+                let code = SHOP_CART_TOGGLE_FIRST_CODE
+                    .checked_add(u32::try_from(slot).expect("cart slot fits u32"))
+                    .expect("cart slot code adds");
+                staged_rect(session, code)
+            })
+            .collect::<Vec<_>>();
+        let left = rows.iter().map(|row| row.x).min().expect("five cart rows");
+        let top = rows.iter().map(|row| row.y).min().expect("five cart rows");
+        let right = rows
+            .iter()
+            .map(|row| row.x.saturating_add(i32::try_from(row.w).unwrap_or(0)))
+            .max()
+            .expect("five cart rows");
+        let bottom = rows
+            .iter()
+            .map(|row| row.y.saturating_add(i32::try_from(row.h).unwrap_or(0)))
+            .max()
+            .expect("five cart rows");
+        Rect {
+            x: left,
+            y: top,
+            w: u32::try_from(right.saturating_sub(left)).unwrap_or(0),
+            h: u32::try_from(bottom.saturating_sub(top)).unwrap_or(0),
+        }
+    }
+
+    /// `0x1401b076` / `0x1401b077` CART_EX1 / CART_EX2. Live caller
+    /// chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, three ITEMBUY picks,
+    ///   then both cart rows) -> ScreenGame::click_shop ->
+    ///   shop_action_at_on_board -> shop_action_for_code ->
+    ///   ShopAction::RemoveCartRow -> ShopState::apply_action ->
+    ///   ShopState::remove_cart_row -> ShopState::cart_totals ->
+    ///   paint_shop_cart.
+    /// Exe evidence: `FUN_00499760` VA `0x499760`/file `0x99760`, its
+    /// two admittance compares at VA `0x4997ea`/`0x997ea`
+    /// (`0x1401b076`) and VA `0x4997fa`/`0x997fa` (`0x1401b07a`); the
+    /// arm's `FUN_0053b9b0` call at VA `0x499ed3`/file `0x99ed3`
+    /// (`ev_c0d23931…`, `ev_f78cf17d…`). The press must evict the record
+    /// the row shows, resum the totals and repaint, with no wire frame.
+    /// Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert_eq!(
+            session.game_mut().shop_extmenu_toggles(),
+            0,
+            "a fresh boot never opens the ext-menu filter face"
+        );
+        for slot in 0..3 {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + slot,
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let picked = session.game_mut().shop_cart();
+        assert_eq!(picked.len(), 3, "three row picks check three records");
+        assert_eq!(session.game_mut().shop_cart_pages(), 1);
+        while gateway.reports.try_recv().is_ok() {}
+        let strip = cart_strip_rect(&mut session);
+        let before = frame_at(&mut session, 20_000);
+        let money_before = session.game_mut().shop_cart_money_total();
+        let gem_before = session.game_mut().shop_cart_gem_total();
+
+        let after = press_cart_row(&mut session, 0, false);
+        assert_eq!(
+            after,
+            vec![picked[1], picked[2]],
+            "the staged first cart row evicts only the record it shows"
+        );
+        assert!(
+            (
+                session.game_mut().shop_cart_money_total(),
+                session.game_mut().shop_cart_gem_total()
+            ) <= (money_before, gem_before),
+            "the evicted record leaves the summed totals"
+        );
+        assert_ne!(
+            (
+                session.game_mut().shop_cart_money_total(),
+                session.game_mut().shop_cart_gem_total()
+            ),
+            (money_before, gem_before),
+            "at least one total is resummed over the two remaining records"
+        );
+        let repainted = frame_at(&mut session, 40_000);
+        assert!(
+            changed_pixels(&before, &repainted, strip) > 0,
+            "the press repaints the staged five-row cart strip"
+        );
+
+        let after = press_cart_row(&mut session, 1, false);
+        assert_eq!(
+            after,
+            vec![picked[1]],
+            "the staged second cart row evicts the record that row shows"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "neither cart-row press sends a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// `0x1401b078` / `0x1401b079` / `0x1401b07a` CART_EX3..5. Live
+    /// caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, five ITEMBUY picks,
+    ///   then the third, fourth and fifth cart rows) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::RemoveCartRow -> ShopState::remove_cart_row.
+    /// Exe evidence: the same `FUN_00499760` admittance range
+    /// (`0x1401b076..0x1401b07a`) and `FUN_0053b9b0` call site read for
+    /// the first two rows; a row whose key the writer cleared evicts
+    /// nothing (`FUN_0053f170` finds no record, so `FUN_0053c050` never
+    /// resums). Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        assert_eq!(
+            session.game_mut().shop_extmenu_toggles(),
+            0,
+            "a fresh boot never opens the ext-menu filter face"
+        );
+        for slot in 0..SHOP_CART_ROWS {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + u32::try_from(slot).expect("row slot fits u32"),
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let picked = session.game_mut().shop_cart();
+        assert_eq!(picked.len(), SHOP_CART_ROWS, "five row picks fill one page");
+        assert_eq!(session.game_mut().shop_cart_pages(), 1);
+        while gateway.reports.try_recv().is_ok() {}
+
+        let after = press_cart_row(&mut session, 2, false);
+        assert_eq!(
+            after,
+            vec![picked[0], picked[1], picked[3], picked[4]],
+            "the staged third cart row evicts the record that row shows"
+        );
+
+        let after = press_cart_row(&mut session, 3, false);
+        assert_eq!(
+            after,
+            vec![picked[0], picked[1], picked[3]],
+            "the staged fourth cart row evicts the record then under it"
+        );
+
+        let cleared = press_cart_row(&mut session, 4, false);
+        assert_eq!(
+            cleared,
+            vec![picked[0], picked[1], picked[3]],
+            "a cleared fifth row carries no record and evicts nothing"
+        );
+
+        for slot in 0..2 {
+            click_staged(
+                &mut session,
+                SHOP_ITEMBUY_FIRST_CODE + slot,
+                SHOP_CHILD_ORIGIN_Y,
+            );
+        }
+        let refilled = session.game_mut().shop_cart();
+        assert_eq!(
+            refilled,
+            vec![picked[0], picked[1], picked[3], picked[0], picked[1]],
+            "two more picks fill the fifth row again"
+        );
+        let after = press_cart_row(&mut session, 4, false);
+        assert_eq!(
+            after,
+            vec![picked[0], picked[1], picked[3], picked[0]],
+            "the staged fifth cart row evicts the record that row shows"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "no cart-row press sends a wire frame"
         );
         finish(session, gateway.server);
     }

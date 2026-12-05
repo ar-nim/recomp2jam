@@ -1979,6 +1979,11 @@ pub enum ShopAction {
     CartPrev,
     /// Cart-list pager stepped forward.
     CartNext,
+    /// One of the five staged cart rows pressed (`CART_EX1..5`): the
+    /// exe arm erases the record the clicked row cached, resums the two
+    /// totals from what is left, then repaints the five rows. No notice
+    /// and no wire frame belong to the arm.
+    RemoveCartRow(usize),
     /// MYBACK face: clears the cart flag (exe object `+0x8cd`).
     ShowMyBag,
     /// MYCART face: sets the cart flag (exe object `+0x8cd`).
@@ -2088,7 +2093,8 @@ fn shop_action_for_code(code: u32) -> Option<ShopAction> {
         SHOP_BAGSORT_CODE => Some(ShopAction::SortBag),
         SHOP_GIFTITEM_CODE => Some(ShopAction::GiftCart),
         SHOP_ITEMBACK_CODE => Some(ShopAction::RevertTryOn),
-        _ => shop_row_toggle(code)
+        _ => shop_cart_row_slot(code)
+            .or_else(|| shop_row_toggle(code))
             .or_else(|| shop_gender_action(code))
             .or_else(|| shop_bag_item_slot(code))
             .or_else(|| shop_category_slot(code))
@@ -2155,6 +2161,17 @@ fn shop_theme_slot(code: u32) -> Option<ShopAction> {
 /// count).
 fn shop_row_slot(first: u32, code: u32) -> Option<usize> {
     usize::try_from(code.checked_sub(first)?).ok()
+}
+
+/// Cart-row slot behind one `CART_EX` code (`None` outside the five
+/// staged rows). Exe `FUN_00499760` (VA `0x499760`, file `0x99760`)
+/// admits the inclusive run `0x1401b076..0x1401b07a` with two compares:
+/// `cmp dword ptr [ebp-0x7dc], 0x1401b076` at VA `0x4997ea` / file
+/// `0x997ea`, and `cmp dword ptr [ebp-0x7dc], 0x1401b07a` at VA
+/// `0x4997fa` / file `0x997fa`.
+fn shop_cart_row_slot(code: u32) -> Option<ShopAction> {
+    let slot = shop_row_slot(SHOP_CART_TOGGLE_FIRST_CODE, code)?;
+    (slot < SHOP_CART_ROWS).then_some(ShopAction::RemoveCartRow(slot))
 }
 
 /// Row toggle behind one `ITEMBUY` code (`None` outside the eight).

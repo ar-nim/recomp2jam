@@ -4146,7 +4146,9 @@ mod live_input_leg_tests {
         let entry = paint_at_frame(&mut session, 0);
 
         // The empty cart is now tested before any pick: repeated picks
-        // append, so there is no live uncheck arm to empty it again.
+        // append, and the cart-row arm that evicts a record lives in
+        // `live_itemshop_input_legs.rs` (`0x1401b076..0x1401b07a`), so
+        // this leg reads the empty cart before it fills one.
         while gateway.reports.try_recv().is_ok() {}
         click_staged_shop_control(&mut session, SHOP_BUYITEM_CODE, 0);
         assert_eq!(
