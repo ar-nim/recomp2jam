@@ -72,7 +72,6 @@ use super::super::playing::{
 use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
-use super::lobby_controls::{
     channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_offset, chat_scroll_top,
     parse_scroll_spec, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
     ChannelMode, ChannelReconnect, ChatScroll, ChatScrollTrack, CHAT_SCROLL_DOWN_NOTIFY,
@@ -80,8 +79,6 @@ use super::lobby_controls::{
     WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE,
     WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_THUMB_CODE, WAITING_CHAT_TRACK_CODE,
     WAITING_CHAT_VISIBLE_ROWS, WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
-};
-    WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
 use super::sheet_controls::change_nickname;
 use super::sheet_controls::change_nickname::{
