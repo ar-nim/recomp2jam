@@ -9,14 +9,13 @@ their named evidence steps.
 Interaction pool (#916): 438 ids = 78 LIVE / 205 SEAM / 155 NONE; Waiting
 pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 
-## Just landed (this wave)
+## Landed (recent)
 - two-member-statics: CLOSED #672/#673/#686; #623/#655/#657/#659 commented
   CAPTURE-GATED with two-client next steps.
 - waiting-live-guards: 3 tier-1 guards + seat-zero fix.
 - music-select-live-guards: 3 tier-3 from-boot guards, 0 -> 12 LIVE. #916 x2.
-- Close-gate lesson: a guard whose subject has a live caller must be
-  declared with its live chain, not "tier 0 seam"; cite the tier-3 painter.
-- Flake: a stuck test binary deadlocks its lane; kill it (%CPU check).
+- Lessons: live-chain declaration required when a caller exists; kill a
+  stuck test binary (%CPU check) — it deadlocks its own lane.
 
 ## Running lanes (subagent names)
 - playing-spec-2: next 3 unchecked #293 rows (skipping 9/17/18).
