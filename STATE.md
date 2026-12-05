@@ -14,6 +14,7 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - music-select-live-guards: 3 tier-3 guards, 0 -> 12 LIVE.
 - playing-spec-2: #293 rows 20/21/22 statics + ports. #293 annotated.
 - myroom-live-guards: 3 tier-3 guards (BACK/GOSHOP/ITEMSELL), 9 LIVE.
+- room-live-guards: 3 tier-3 guards (pager/CREATE/chat scroll), 18 LIVE.
 - Lessons: live-chain declaration required when a caller exists; kill a
   stuck test binary (%CPU check) — it deadlocks its own lane.
 
@@ -22,6 +23,7 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - myroom-live-guards: top 3 MyRoom NONE ids (14-pool), tier-3 from boot.
 - musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
 - itemshop-live-guards: top 3-4 Item Shop live-gap NONE ids (24-pool).
+- channel-live-guards: top 3-4 Channel live-gap NONE ids (12-pool).
 
 ## Next tick
 Land the three running lanes; then the Item Shop (24 live-gap) and Channel
