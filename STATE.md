@@ -20,5 +20,9 @@ Close-gate note: chain tokens must grep-resolve to symbols under crates/.
 
 ## Next tick
 Land the four running lanes; totals + fmt check at every landing.
+NEXT DISPATCH when a slot frees: playing-spec-3 lane — #293 rows 57+70-78
+(room-row cells, captions, edit-control arms; pins already in the issue
+body, verify clauses want only a Tier 0 guard; Tier 3 leg stays OPEN by
+the row's own text). Port missing arms, guard, tick.
 OPEN follow-ups: random-mask ALL latch, #293 row 18 verdict-byte writer,
 `settle_payment` pump, #605 invalid-pick frame, lanking re-capture.
