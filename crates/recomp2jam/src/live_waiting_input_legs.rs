@@ -480,6 +480,133 @@ mod live_waiting_input_tests {
         finish(session, gateway.server);
     }
 
+    /// Boot to Waiting while the scripted 3003 answer seats its only
+    /// peer in `seat`. The gateway holds the socket through the press,
+    /// so the wire assertion that follows sees only this click.
+    fn boot_with_peer_in_seat(seat: usize) -> (OnlineSession, LiveLegGateway) {
+        let gateway = spawn_live_leg_gateway(joined_room_with_peer_in_seat(seat));
+        let session = boot_waiting(&gateway);
+        (session, gateway)
+    }
+
+    /// Press one staged seat rect and assert the exe's whisper target.
+    /// The range and the seat number are pinned in
+    /// `docs/parity/waiting-interaction-statics.md` (fifth wave).
+    fn assert_seat_whispers(id: &str, seat: usize, seat_word: &str) {
+        let (mut session, gateway) = boot_with_peer_in_seat(seat);
+
+        press(&mut session, id);
+        assert_eq!(
+            session.game_mut().last_waiting_seat_press(),
+            Some((seat, "peer")),
+            "{id} must name the peer in {seat_word}"
+        );
+        assert_eq!(
+            session.game_mut().web_whisper_target(),
+            Some("peer"),
+            "{id} must stage the whisper recipient"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a seat press stages a whisper target without sending a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 `EXTEND3` (`0x16015024`): `FUN_004b7c60` (VA `0x4b7c60`,
+    /// file `0xb7c60`, `ev_2cabcbfa…`) accepts codes above `0x16015021`
+    /// and below `0x1601502a`; `FUN_004b8b90` (VA `0x4b8b90`, file
+    /// `0xb8b90`, same batch) subtracts `0x16015022`, naming seat 2.
+    /// Occupied rows with a foreign name feed the whisper compose path.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
+    /// no game data).
+    #[test]
+    fn tier3_live_waiting_extend3_whispers_the_third_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend3_whispers_the_third_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND3", 2, "seat two");
+    }
+
+    /// #916 `EXTEND4` (`0x16015025`): the same seat range in
+    /// `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`,
+    /// `ev_2cabcbfa…`) and the wrapped subtraction in `FUN_004b8b90`
+    /// (VA `0x4b8b90`, file `0xb8b90`, same batch) name seat 3.
+    /// Neither arm writes a socket.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
+    /// no game data).
+    #[test]
+    fn tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND4", 3, "seat three");
+    }
+
+    /// #916 `EXTEND5` (`0x16015026`): `FUN_004b7c60` (VA `0x4b7c60`,
+    /// file `0xb7c60`, `ev_2cabcbfa…`) copies at most `0x14` bytes of
+    /// the row name, and `FUN_004b8b90` (VA `0x4b8b90`, file
+    /// `0xb8b90`, same batch) maps this code to seat 4 by subtracting
+    /// `0x16015022`. An occupied foreign row feeds the whisper compose
+    /// path without a wire send.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
+    /// no game data).
+    #[test]
+    fn tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND5", 4, "seat four");
+    }
+
+    /// #916 `EXTEND7` (`0x16015028`): inside the `0x16015022..0x1601502a`
+    /// range of `FUN_004b7c60` (VA `0x4b7c60`, file `0xb7c60`,
+    /// `ev_2cabcbfa…`) the code maps to seat 6 in `FUN_004b8b90`
+    /// (VA `0x4b8b90`, file `0xb8b90`, same batch). The seat record at
+    /// stride `0x2190` supplies the whisper name; the press sends no
+    /// wire frame.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::waiting_seat_at`
+    /// -> `waiting_seat_index`. Archives absent -> skip cleanly (CI has
+    /// no game data).
+    #[test]
+    fn tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot: missing install-root interface archive");
+            return;
+        }
+        assert_seat_whispers("IDC_BUTTON_SWAIT_EXTEND7", 6, "seat six");
+    }
+
     /// #916 `MUSELECT` (`0x16200003`): `FUN_004ac280` (VA `0x4ac280`,
     /// file `0xac280`, `ev_603e29…`) refuses when the local role word
     /// at `0x77cd32` is `1`; otherwise the master posts the type-7
