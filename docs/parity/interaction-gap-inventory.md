@@ -421,16 +421,16 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 50 · SEAM 11 · NONE 26)
+## Item Shop — 87 interactive ids (LIVE 55 · SEAM 11 · NONE 21)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
 | `0x14000000` | `IDC_STATE_SHOP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x1401B076` | `IDC_BUTTON_SSHOP_CART_EX1` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
-| `0x1401B077` | `IDC_BUTTON_SSHOP_CART_EX2` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1401B079` | `IDC_BUTTON_SSHOP_CART_EX4` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
-| `0x1401B07A` | `IDC_BUTTON_SSHOP_CART_EX5` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · RANGE |
+| `0x1401B076` | `IDC_BUTTON_SSHOP_CART_EX1` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | VERIFIED · HANDLED |
+| `0x1401B077` | `IDC_BUTTON_SSHOP_CART_EX2` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | VERIFIED · RANGE |
+| `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
+| `0x1401B079` | `IDC_BUTTON_SSHOP_CART_EX4` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
+| `0x1401B07A` | `IDC_BUTTON_SSHOP_CART_EX5` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
 | `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
 | `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
@@ -568,6 +568,17 @@ The `basis` column keeps the original status and the static screening verdict. `
   click cannot be driven without inventing which face is visible;
   next evidence step is a hit-test or sprite-anchor read.
 
+- Item Shop, `itemshop-live-guards-4b` lane: the five cart-strip rows
+  `0x1401B076..0x1401B07A` (`CART_EX1..5`) moved from `NONE` to `LIVE`.
+  Two new tier-3 guards boot to the shop, fill the cart with staged
+  row picks, press each staged `.bnd` row rect and assert that exactly
+  the record that row shows leaves the cart, that the summed totals
+  reshrink and that the strip repaints, all wire-quiet. Fresh exe
+  reads, offsets, evidence ids and both run mutation proofs are in
+  `docs/parity/itemshop-live-input-statics.md`. The five codes are one
+  inclusive admittance range in `FUN_00499760`, so the lane covered
+  the whole run and not an arbitrary prefix of it.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
@@ -581,14 +592,14 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 50 | 11 | 26 |
-| **total** | **438** | **160** | **196** | **82** |
+| Item Shop | 87 | 55 | 11 | 21 |
+| **total** | **438** | **165** | **196** | **77** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 114 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 116 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
-The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`).
+The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`.
 
 | guard | first source match |
 |---|---|
@@ -688,6 +699,8 @@ The table below is the first census pass; later waves quote guards it does not l
 | `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:658:    fn tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot() {` |
 | `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:253:    fn tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot() {` |
 | `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:613:    fn tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot() {` |
+| `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:763:    fn tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot() {` |
+| `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:844:    fn tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot() {` |
 | `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:151:    fn tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot() {` |
 | `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:383:    fn tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot() {` |
 | `tier3_live_itemshop_girl_tab_writes_the_byte_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:509:    fn tier3_live_itemshop_girl_tab_writes_the_byte_from_boot() {` |

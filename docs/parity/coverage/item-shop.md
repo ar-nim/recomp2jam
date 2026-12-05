@@ -30,6 +30,7 @@ Method: `docs/parity-method.md`.
 | CONFERENCE `0x142000b6` posts a textless type-`0x14` notice through `FUN_00478c90(0x14,0,0,0)`; no state word, no opcode | `file 0x99760` → `FUN_00499760` case | notice type `0x14`, zero host/text | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_7fdaea5680707873b4d44ac381ca11c0f0dad4bdcae2771023db1a7faf101105` |
 | MESSENGER `0x142000b8` calls `FUN_004a3060(0)` then selects one notice from the two words of global `0x7684d8`: both zero → type 2 text, first nonzero/second zero → type 1 text, both nonzero → type `0x15` textless; no opcode | `file 0x99760` → `FUN_00499760` case | global `0x7684d8` words `+4`/`+8`, notice types `2`/`1`/`0x15` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb` |
 | BAGSORT `0x142000b7` calls virtual slot `+0x5c` with `0x13ae` (5038) and a zero body; no cart read and no notice | `file 0x99760` → `FUN_00499760` case | virtual slot `+0x5c`, opcode `0x13ae` | `pinned` | `ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb`, `ev_4053c76feea1b7385e8169d2bd5a4d8e4ce9d7fc4a4cf316ec77b8f76a5b163f` |
+| cart rows `0x1401b076..0x1401b07a`: the press resolves the row control, reads its cached record key (`+0x64` 16-bit, `+0x68` 32-bit), erases the matching 0x118-byte cart record and resums the two totals from what is left, then repaints the five rows; no notice, no send | `VA 0x4997ea` / `file 0x997ea` and `VA 0x4997fa` / `file 0x997fa` → `FUN_00499760`; `FUN_0053b9b0` call at `VA 0x499ed3` / `file 0x99ed3`; `VA 0x53f170` find, `VA 0x53e100` erase, `VA 0x53c050` resum | row key `+0x64`/`+0x68`, record key `+0`/`+4`, kind byte `+2`, amounts `+0xc`/`+0x10`, totals `+0x14`/`+0x18`, five-row repaint | `pinned` | `ev_c0d239310f6ca5702d3a6eb259b06e9391f667a753f31fa6f570981975f7dc76`, `ev_e5a1b89d48925f88cc674a30d6bed36da145a7c03c9b9b48e15224c980433599`, `ev_61299a25f11e2566a0c85cc28ce17abdbf01233816c3fd9596acb1e2e0626edb`, `ev_f78cf17ddda910e46319ac98d10b6d997687e4077e8654beeb3727f489cdd8b8`, `ev_0004afe47c400a91bfa956de4d14a3ddc5bbfc781b42714f94e8a474bc238fd2`, `ev_3cbbffec6797781f578197a17d134afc62e08e504a6cfadb7ce0c6b12d48221b` |
 
 ## Tier-3 live-input guards (third wave)
 
@@ -53,6 +54,34 @@ identical, so the live click path cannot select the BOY code without
 a pinned visibility rule. Next evidence step: one stopped-state read
 of the `FUN_0048bcf0` hit word for each code at a BOY press, or the
 two sprite anchors.
+
+## Tier-3 live-input guards (fourth wave)
+
+`docs/parity/itemshop-live-input-statics.md` holds the fresh static
+reads, the admittance compares, the OPEN notes and both run mutation
+proofs. The five cart-strip codes are one inclusive admittance range in
+`FUN_00499760`, so one wave covers the whole run:
+
+- `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot`
+  (`0x1401b076`, `0x1401b077`) — each press evicts exactly the record
+  that row shows, at least one summed total shrinks, the staged strip
+  repaints, no wire frame.
+- `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`
+  (`0x1401b078`, `0x1401b079`, `0x1401b07a`) — the same for rows three
+  to five, plus a cleared fifth row evicting nothing.
+
+Both boot through the recording gateway, pick goods with staged
+`ITEMBUY` rects and press staged `.bnd` cart rows; they skip cleanly
+when `install-root` is absent. The page-relative index
+(`page * 5 + slot`) is pinned by the seam guard
+`cart_row_press_erases_the_record_at_the_page_relative_slot` in
+`crates/o2jam-shell/src/screens/game/shop.rs`.
+
+Still `NONE` in this scene: `SETITEM_EX1..4` (`0x1401d088..0x1401d08b`,
+their arm reads an indexed component array and a ten-record cart
+ceiling that are not pinned yet) and `SHOPPINGBAG_ADD_GEM/CASH/CANCEL`
+(`0x82200002..04`, whose sheet `SHOPPINGBAG_ADD_NEXT_STEP` keeps
+parked). BOY (`0x14202007`) keeps its shared-rect OPEN note above.
 
 ## Paint-id census
 

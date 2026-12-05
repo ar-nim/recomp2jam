@@ -433,3 +433,161 @@ script restored the source and rebuilt the binary after each run.
 | `tier3_live_itemshop_messenger_posts_the_available_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the `ShopAction::OpenMessenger` arm's four-line `self.messenger_notice = Some(match self.messenger_state { ... });` → `self.messenger_notice = Some(ShopMessengerNotice::Disconnected);` | `panicked ... live_itemshop_input_legs.rs:578:9: assertion left == right failed: the staged MESSENGER rect posts the available-session notice`; `left: Some(Disconnected) / right: Some(Available)`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.chrome_notice = Some(ShopChromeNotice::Conference);` → `self.chrome_notice = None;` | `panicked ... live_itemshop_input_legs.rs:624:9: the staged CONFERENCE rect posts the local notice: None`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `self.outbox.pending_refresh_bag = Some(RefreshBag);` → `self.outbox.pending_refresh_bag = None;` | `panicked ... live_itemshop_input_legs.rs:675:9: assertion left == right failed: the live BAGSORT press sends one empty 5038`; `left: None / right: Some([])`; `MUTATION RED`, exit 101 |
+
+## Fourth wave: the five cart-strip rows
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below; each statement describes a freshly
+read arm in our own words. Screenshots remain a regression net, never
+the oracle.
+
+The brief asked for 3-4 ids. The five cart rows are **one** inclusive
+admittance range in one dispatch, with one arm and one effect, so a
+prefix of the run would have been an arbitrary split: this wave covers
+all five (`0x1401b076..0x1401b07a`) with two guards.
+
+### Fresh reads
+
+- Batch decompile of the shared row helper and the gift/hint helper
+  `FUN_0049c190` (VA `0x49c190`, file `0x9c190`, 355 bytes): the
+  control census's "exe arm" column for the neighbouring `SETITEM_EX`
+  codes names this function, and it is a hint-text helper, not a
+  dispatch. Evidence
+  `ev_c0d239310f6ca5702d3a6eb259b06e9391f667a753f31fa6f570981975f7dc76`
+  (same batch: the full `FUN_00499760` body, which does own the cart
+  rows).
+- Admittance bounds, two immediate searches inside the dispatch body:
+  the literal `0x1401b076` sits at VA `0x4997f0` / file `0x997f0`
+  (`ev_e5a1b89d48925f88cc674a30d6bed36da145a7c03c9b9b48e15224c980433599`)
+  and the literal `0x1401b07a` at VA `0x499800` / file `0x99800`
+  (`ev_61299a25f11e2566a0c85cc28ce17abdbf01233816c3fd9596acb1e2e0626edb`).
+- The two containing instructions, read one by one: a compare of the
+  pressed code against `0x1401b076` at VA `0x4997ea` / file `0x997ea`
+  (`ev_69422494da765037f3dfea7c192d7b383de8e17a898cfed2cde863bbfa97dbac`)
+  and a compare against `0x1401b07a` at VA `0x4997fa` / file `0x997fa`
+  (`ev_85409c66039568d2d60052d3987fc374325720ff0db84f15c41c5b14be974140`).
+  So the accepted run is those five ids inclusive, not Ghidra's
+  normalised `0x1401b075 < code < 0x1401b07b` reading of the compare
+  pair.
+- Batch decompile of the four helpers the arm calls:
+  `ev_f78cf17ddda910e46319ac98d10b6d997687e4077e8654beeb3727f489cdd8b8`
+  (`FUN_00529c50` VA `0x529c50`/file `0x129c50`;
+  `FUN_00529c70` VA `0x529c70`/file `0x129c70`;
+  `FUN_0053b9b0` VA `0x53b9b0`/file `0x13b9b0`;
+  `FUN_0053c050` VA `0x53c050`/file `0x13c050`).
+- Batch decompile of the three container helpers those reach:
+  `ev_0004afe47c400a91bfa956de4d14a3ddc5bbfc781b42714f94e8a474bc238fd2`
+  (`FUN_0053df90` begin VA `0x53df90`/file `0x13df90`;
+  `FUN_0053f170` find VA `0x53f170`/file `0x13f170`;
+  `FUN_0053e100` erase VA `0x53e100`/file `0x13e100`).
+- Callers of the erase helper, to place the call inside the arm:
+  `ev_3cbbffec6797781f578197a17d134afc62e08e504a6cfadb7ce0c6b12d48221b`
+  lists VA `0x499ed3`, `0x49adf7`, `0x49b3b9` (all inside
+  `FUN_00499760`) and VA `0x4c869f` (the Music Shop cart-row arm). The
+  Item Shop cart-row call is therefore VA `0x499ed3` / file `0x99ed3`.
+- The strip repaint `FUN_004a1580` (VA `0x4a1580`, file `0xa1580`) is
+  the one already pinned in `docs/parity/coverage/item-shop.md`.
+
+### 11. CART_EX1..5 (`0x1401b076..0x1401b07a`)
+
+Two compares admit the run, both against the dispatch's code argument:
+`0x1401b076` as the lower bound and `0x1401b07a` as the upper. The arm
+that follows them is:
+
+1. it resolves the pressed control through `FUN_0048bcf0` (VA
+   `0x48bcf0`, file `0x8bcf0`); a zero lookup ends the arm with no
+   other effect;
+2. it reads the **resolved row control's** two cached record fields: a
+   16-bit word at `+0x64` and a 32-bit word at `+0x68`. Those two are
+   the key the row writer copied out of the cart record when it
+   painted the row (inferred, below);
+3. it passes that pair to `FUN_0053b9b0`. That helper builds the
+   two-field key, finds the matching record in the cart container
+   (`FUN_0053f170` walks a 0x118-byte record run and matches the 16-bit
+   word at record `+0` and the 32-bit word at record `+4`), erases it
+   with `FUN_0053e100` and then calls `FUN_0053c050`. Its Boolean
+   return reports "a record matched", and the arm ignores it;
+4. `FUN_0053c050` clears the two total words at `+0x14` and `+0x18` of
+   the container and resums them from the records that remain: a
+   record whose kind byte at `+2` is `C` adds its 32-bit amount at
+   `+0xc` to the first total, a record whose kind byte is `G` adds its
+   32-bit amount at `+0x10` to the second;
+5. the arm ends with `FUN_004a1580`, the repaint of the five-row cart
+   strip.
+
+Why the pair is the record key: the neighbouring `BUYITEM` arm passes
+the same helper the two fields it reads straight out of a cart record
+(its 16-bit word at `+0` and its 32-bit word at `+4`), and the find
+helper matches exactly those two fields. The store that fills the row
+control's `+0x64`/`+0x68` is not pinned: the pinned row writer
+`FUN_005299b0` (VA `0x5299b0`, file `0xa299b0`) is read for the row
+text cells only. That gap stays OPEN.
+
+The arm writes no page word (`+0x8ce`) and no page count (`+0x8cf`),
+reads no wallet global, posts no notice and sends no opcode. A row
+whose cached key the writer cleared matches no record, so such a press
+only repaints. Our totals derive from the cart vector, so the erase
+resums them by construction.
+
+Port and guard map (fourth wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1401b076` / `0x1401b077` | `ShopAction::RemoveCartRow(0/1)` → `shop_action_for_code` → `ShopState::apply_action` → `ShopState::remove_cart_row` | `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` |
+| `0x1401b078` / `0x1401b079` / `0x1401b07a` | `ShopAction::RemoveCartRow(2/3/4)` → the same chain | `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` |
+
+Both guards live in
+`crates/recomp2jam/src/live_itemshop_input_legs.rs`, boot through the
+recording gateway, pick goods with staged `ITEMBUY` rects, press each
+staged `.bnd` cart row at a point the board's own hit test maps to that
+row's removal, and skip cleanly without installed data. The page-relative
+index (`page * 5 + slot`) is pinned by the seam guard
+`cart_row_press_erases_the_record_at_the_page_relative_slot` in
+`crates/o2jam-shell/src/screens/game/shop.rs`.
+
+### Red proofs (fourth wave, run with installed data)
+
+Both guards were green with no `SKIP` line via `scripts/t.sh <full
+path>` (and inside the full `recomp2jam` binary suite). Each mutation
+then ran from a clean tree with `scripts/mutate.sh`; every `--from`
+occurred exactly once, every `--to` compiled, and each failure below is
+a runtime assertion panic, not `error[` or a refusal. The script
+restored the source and rebuilt the binary after each run.
+
+| guard | mutation command (file, `--from` → `--to`) | exact assertion line |
+|---|---|---|
+| `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.shop_cart.remove(index);` → `let _ = index;` | `panicked ... live_itemshop_input_legs.rs:791:9: assertion left == right failed: the staged first cart row evicts only the record it shows`; `left: [1541, 1540, 1539] / right: [1540, 1539]`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the page-relative index `.saturating_add(slot);` → `.saturating_add(0);` | `panicked ... live_itemshop_input_legs.rs:868:9: assertion left == right failed: the staged third cart row evicts the record that row shows`; `left: [1540, 1539, 1537, 1536] / right: [1541, 1540, 1537, 1536]`; `MUTATION RED`, exit 101 |
+
+The second mutation keeps every press on the first row's record, so it
+proves the row-to-record identity and not merely that some record left.
+
+### What stays OPEN (fourth wave)
+
+- The row-control store at `+0x64`/`+0x68` is not pinned (see above);
+  next evidence step is one stopped-state read of those two words after
+  a cart-row paint.
+- The page count word `+0x8cf` writer is not pinned. Our
+  `ShopState::refresh_cart_rows` clamps the page to the page count on
+  the same path `CartBuy` uses to port `FUN_004a1580`, so an eviction
+  that empties the last page cannot paint a page past the end. The exe
+  half of that rule stays OPEN; next evidence step is one stopped-state
+  read of `+0x8ce` / `+0x8cf` at a cart-row press that empties the last
+  page.
+- The per-record money amounts at `+0xc`/`+0x10` are read by
+  `FUN_0053c050` from the record, not recomputed from a catalog price.
+  Our totals sum catalog prices instead, which is the same number while
+  a record keeps the price it was checked in with. A price refresh
+  landing between check-in and eviction is not pinned and stays OPEN.
+- `SETITEM_EX1..4` (`0x1401d088..0x1401d08b`) stay `NONE`. The same
+  dispatch admits them, but their arm copies two words out of an
+  indexed per-slot array into object words `+0x96c`/`+0x96d`, gates on a
+  ten-record cart ceiling, and calls a per-kind helper with codes `0x43`
+  and `0x47`. The array's owner, that helper's semantics and the third
+  branch's set refresh are not pinned. Next evidence step: one full read
+  of the arm's three branches with the indexed array's base.
+- `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` (`0x82200002..04`) stay `NONE`. The
+  screening places their arm at file `0x45da70`, but
+  `SHOPPINGBAG_ADD_NEXT_STEP` still forbids mounting that sheet without
+  a qualified capture, so no live press can reach them yet.
