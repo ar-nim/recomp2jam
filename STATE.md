@@ -5,14 +5,13 @@ Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states). Lanes on deepseek-v4.1-flash (owner weekend ruling).
 Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
-(row 79), room-2b/3b, audio-cue-statics, myroom-2b, waiting-6b.
-Infra: guard-evidence scans inert names, comment block ABOVE fn only.
-Landed npc-voice-bank (5338db36): ONE 0x34-slot bank, O2PlanetNPC at
-base 0x28, greeting cycle 4-5-6-4 wired + 4 guards; #301 comment posted.
-Landed also: pool-singles-sweep (3 SEAM flips, 2 sharpened blockers,
-a DEAD-basis contradiction recorded).
-Running: myroom-giftview, room-4b (deadlock cleared, resumed).
-#301 last item: +0xb54 stopped-state read (writer asm-confirmed).
+(row 79), room-2b/3b, audio-cue-statics, myroom-2b, waiting-6b,
+npc-voice-bank (NPC bank wired, #301 comment posted), pool-singles-sweep
+(3 SEAM flips, DEAD-basis contradiction found). Infra: guard-evidence
+scans inert names, comment block ABOVE fn only.
+Running: myroom-giftview, room-4b, dead-basis-audit (DEAD rows citing
+the refuted 0x148a134 gate), rig-stopped-state-reads (+0xb54 in Playing
+= #301's last item; itemshop +0x70; findings ~/scratch/rig-stopped-state/).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 177 LIVE / 198 SEAM / 63 NONE.
