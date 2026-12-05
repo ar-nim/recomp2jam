@@ -141,9 +141,9 @@ rebuilt the test binary after each run.
 
 | guard | mutation | observed failure |
 |---|---|---|
-| `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `ShopAction::OpenCashCharge` arm `if self.leave_side() { self.visit_side(SideScreen::Payment); }` -> `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:163:9: assertion `left == right` failed: the staged charge rect leaves the shop for the Cash Charge view`; `left: None / right: Some(Payment)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `ShopAction::OpenCashCharge` arm `if self.leave_side() { self.visit_side(SideScreen::Payment); }` -> `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:163:9: assertion left == right failed: the staged charge rect leaves the shop for the Cash Charge view`; `left: None / right: Some(Payment)`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `Some(ShopChromeNotice::VacateItem(self.vacate_item_word))` -> `None` | `panicked ... live_itemshop_input_legs.rs:220:9: the vacate rect posts the ordinary item notice: None`; `MUTATION RED`, exit 101 |
-| `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.shop_cart_page = (self.shop_cart_page + 1) % self.cart_pages();` -> `self.shop_cart_page = self.shop_cart_page;` | `panicked ... live_itemshop_input_legs.rs:279:9: assertion `left == right` failed: the staged RIGHT rect advances the cart page`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.shop_cart_page = (self.shop_cart_page + 1) % self.cart_pages();` -> `self.shop_cart_page = self.shop_cart_page;` | `panicked ... live_itemshop_input_legs.rs:279:9: assertion left == right failed: the staged RIGHT rect advances the cart page`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
 
 ## What stays OPEN
 
@@ -157,3 +157,119 @@ rebuilt the test binary after each run.
   send `0x13ae` is statically pinned in
   `docs/parity/coverage/item-shop.md`, but this lane did not add a
   live wire guard for it.
+
+## Second wave: gift confirm, planet arrows, static BACK
+
+Target and address rule are the same as above: 7.55 hash
+`83a04541…72c823b`, REA/Ghidra 12.2, `VA = file offset + 0x400000`.
+No decompiled text is copied; each statement below is a description of
+the freshly read arm. Screenshots stay regression only.
+
+### Fresh reads
+
+- A fresh full decompile of the Item Shop dispatch `FUN_00499760`
+  (VA `0x499760`, file `0x99760`), entered at the gift and planet case
+  starts: `ev_2550261248a7b4f459ca62071be9d410cad0d3f659e686e99292572a882b810f`.
+  The same read carries the static BACK branch and the GIRL/BOY
+  branches; they are not separate functions.
+- Jump-table boundaries and case-to-target mapping for the same
+  dispatch: `ev_7f1ecd8563e211bcf8e47a8d91cf0088f2610d042ea461c213d37d1768bedc40`.
+  It maps decimal `337641585` (`0x14200071`) to VA `0x49a018` / file
+  `0x9a018`, and decimals `337641480`/`337641481` (`0x14200008`/`09`)
+  to the shared start VA `0x49a5b0` / file `0x9a5b0`.
+- Immediate-byte search inside the dispatch body:
+  `ev_a31cee24ccfa3d2152c47b9c2a07d0d47856547d605c05547d6ef665eae7f7d5`
+  finds `0x14200002` at VA `0x4997b8` / file `0x997b8` and again at
+  `0x4997c4` / file `0x997c4`, the compare/bounded branch that selects
+  the static BACK case before the jump table. The GIRL/BOY immediates
+  are at VA `0x49981a`/`0x4998a4` (files `0x9981a`/`0x998a4`):
+  `ev_2a1710dba0f3b455325d3dd0a293c47f3ad181fa873faf705c9098c95d58d899`
+  and `ev_f4aeb1626c3f8df424b6aeedee13cbbda1699cff6f1703b829b5ca9670d0b41a`.
+  Those two ids stay OPEN for a later wave; this wave does not flip their rows.
+- Batch decompile of three helpers reached by the arms below:
+  `ev_7fdaea5680707873b4d44ac381ca11c0f0dad4bdcae2771023db1a7faf101105`
+  (`FUN_00551870` VA `0x551870`/file `0x151870`;
+  `FUN_00478c50` VA `0x478c50`/file `0x78450`;
+  `FUN_0053c010` VA `0x53c010`/file `0x13c010`).
+  The web-gate helper is the one already read in wave 1 as
+  `FUN_00556680` (VA `0x556680`/file `0x156680`, wave-1 evidence
+  `ev_efc742ff2b9cfaedc95b5ded70623033f2efdc58e84d6999f248ecb44129028b`).
+
+### 4. Static BACK (`0x14200002`)
+
+The early branch reached at VA `0x4997b8` / file `0x997b8` is not part
+of the primary jump table. It asks the sound helper `FUN_00551870` for
+state cues `0x23` and `0x29` with a zero second argument. That helper
+returns early when the state word at receiver `+0x34150 + state*4` is
+zero or the state index is at least `0x34`; when the state is present
+it selects a cue list from the table at `0x67ed60`, passes the zero
+argument to `FUN_004cb00`, and returns one. The branch then calls
+`FUN_00478c50(2)`, which writes `2` into receiver `+0x54` and copies
+`+0x50` into `+0x4c`. Finally the object's virtual slot `+0x5c` sends
+`0x138f` (decimal `5007`) with a zero body. There is no shop-state
+paint in this arm. The empty `5007` our exit path queues is the same
+number, not an invented opcode; the two cue words stay unpinned.
+
+### 5. GIFTITEM (`0x14200071`)
+
+The table target VA `0x49a018` / file `0x9a018` starts by asking the
+shared web-gate helper for id zero; a zero return from that helper is
+the only way past the first gate (a busy return ends the arm silent).
+It then requires a nonempty cart (`FUN_0053bbb0`) and repaints the
+cart strip. Two cash comparisons read the object's `+0x14` word through
+`FUN_0053c010` against two globals each (`0x768b4c` with `0x768b50`,
+then `0x768b4c` with `0x768b54`); a shortfall posts a type-2 message
+with the caption literal at VA `0x648b38` / file `0x248b38` and host
+`0x14200004`. A gem comparison through `FUN_0053c030` against global
+`0x768b44` posts a type-1 message with the caption at VA `0x648b14` /
+file `0x248b14`. When every gate passes, the arm writes mode word
+`+0x969 = 2` and calls the same virtual slot `+0x5c` with `0x1397`
+(decimal `5015`) and a zero body. The arm sends nothing else.
+
+### 6. PLANET_UP / PLANET_DOWN (`0x14200008` / `0x14200009`)
+
+The shared target VA `0x49a5b0` / file `0x9a5b0` first walks a 12 by 3
+cell array through the pointer at receiver `+0x8d1`, calling
+`FUN_0042f5a0(1)` once for every nonzero cell to hide the planet grid.
+It cues UI sound state `0x1c`, then reads the theme index from state
+`+0x17`. UP maps index 1 to 12 and every index 2..12 to one less;
+DOWN maps 12 to 1 and every index 1..11 to one more. It resolves the
+`0x1450002b` control, and only calls the camera setter
+`FUN_0042f870(new_index, 0)` when `FUN_0050dd90` reports an armed
+camera. The new index is written back to `+0x17`, then one of three
+context refreshes runs according to flags `+0x5a` and `+0x51` and
+whether the index is 12. It finishes with three `FUN_0042f5a0` calls
+(arguments 2, 1 and 4), two values read through `FUN_00411e60` into
+`+0x8d2`/`+0x8d3`, clears `+0x8d4`/`+0x8d5` and sets `+0x8d6 = 1`.
+No opcode is sent. Our board models the hidden cell count, the wrap,
+the caption argument when armed, two reseeds and the layout flags;
+the camera and helper-state words stay OPEN (next step: one stopped-
+state read of `+0x8d1` and the camera pointer at a qualified press).
+
+### Port and guard map (second wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x14200002` | `ShopAction::BackToLobby` → `ScreenGame::click_shop` → `PendingOutbox::pending_exit_shop` | `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot` |
+| `0x14200071` | `ShopAction::GiftCart` → `ScreenGame::run_checkout(CheckoutMode::Gift)` → `ShopState::checkout_ladder` | `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` |
+| `0x14200008` / `0x14200009` | `ShopAction::PlanetUp` / `PlanetDown` → `ShopState::apply_action` → `shop_next_planet_index` | `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` |
+
+All three guards live in `crates/recomp2jam/src/live_itemshop_input_legs.rs`,
+boot through the recording gateway, press staged `.bnd` rects and skip
+cleanly without installed data. The three shop ids move to `LIVE` in
+`docs/parity/interaction-gap-inventory.md`; the static BACK row moves
+from `SEAM` to `LIVE` with its tier-0 guard kept as the logic pin.
+
+### Red proofs (second wave, run with installed data)
+
+Each guard was green with no `SKIP` line via `scripts/t.sh <full path>`.
+Each mutation then ran from a clean tree with `scripts/mutate.sh`; every
+`--from` occurred exactly once, every `--to` compiled, and each failure
+below is an `assertion left == right failed`, not `error[` or a refusal.
+The script restored the source and rebuilt the binary after each run.
+
+| guard | mutation command (file, `--from` → `--to`) | exact assertion line |
+|---|---|---|
+| `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: the `ShopAction::BackToLobby` arm `if self.leave_side() { self.outbox.pending_exit_shop = Some(o2jam_net::shop::ExitShop); }` → `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:368:9: assertion left == right failed: Item Shop BACK sends an empty 5007`; `left: None / right: Some([])`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `self.run_checkout(super::side::CheckoutMode::Gift, owned_len);` → `let _ = owned_len;` | `panicked ... live_itemshop_input_legs.rs:418:9: assertion left == right failed: the staged GIFTITEM rect takes the gift ladder`; `left: None / right: Some(Gift)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.planet_index = shop_next_planet_index(self.planet_index(), action);` → `self.planet_index = self.planet_index;` | `panicked ... live_itemshop_input_legs.rs:461:9: assertion left == right failed: the staged UP rect wraps the first theme to the last`; `left: 1 / right: 12`; `MUTATION RED`, exit 101 |
