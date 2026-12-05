@@ -7,8 +7,8 @@ quick PASS (9 states). Lanes on deepseek-v4.1-flash (owner weekend
 ruling). Landed: musicshop-4b, channel-3b, itemshop-4b, playing-spec-4
 (#293 row 79 ticked), room-2b, itemshop-5b (docs-only, blockers
 1-field wide), audio-cue-statics (OPEN-2/3/7/9r/11 resolved, 2 cues
-wired). Running: myroom-2b, room-3b, waiting-6b. One slot free:
-next = NPC voice-bank wiring or the +0xb54 writer pin.
+wired). Running: myroom-2b, room-3b, waiting-6b. Free slot next: NPC
+voice-bank wiring or the +0xb54 writer pin.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 168 LIVE / 195 SEAM / 75 NONE.
