@@ -13,7 +13,7 @@ surfaces, two-member scenarios, and the older menu-parity pins.
 ## In flight
 - #916 inventory landed (78 LIVE/205 SEAM/155 NONE). #1218 drain-race fix landed (settle_payment remainder open). #293 rows 9/17/18 statics pinned, long-note gap ported.
 
-- Out: `two-member-statics` (#623+6).
+- Out: `two-member-statics` (#623+6), `music-select-live-guards` (#916), `waiting-live-guards` (#916), `playing-spec-2` (#293).
 - Landed: #401/#423/#528/#530/#601/#875/#1116 closed; #315/#498/#605/#625/#773/#1109/#1125 commented. #605: Loading refusal NOT silent — sheet + 3005 ported. #497 commented (tier-0 ratchet). #750 commented (WebFormNavigation ported). #1207 commented (CHECKALL gate). #301: OPEN-9 ported (sound-tab silence), OPEN-10 static negative; #1218 filed for the drain-race flakes.
 
 ## Rules the loop runs on
