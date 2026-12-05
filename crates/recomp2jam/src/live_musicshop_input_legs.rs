@@ -22,11 +22,10 @@ mod live_musicshop_input_tests {
         MusicShopMessengerState, MusicShopNotice, SideScreen, MSHOP_CART_LEFT_CODE,
         MSHOP_CART_PAGE_CUR_TENS_CODE, MSHOP_CART_RIGHT_CODE, MSHOP_CART_TOGGLE_FIRST_CODE,
         MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DOWN_CANCEL_CODE,
-        MSHOP_DOWN_START_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE,
-        MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE, MSHOP_PREVIEW_PLATE_CODE,
-        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE,
-        MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE,
-        MSHOP_TAB_DOWN_CODE,
+        MSHOP_DOWN_START_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_GIFT_CODE,
+        MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
+        MSHOP_PREVIEW_PLATE_CODE, MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE,
+        MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
     use winit::keyboard::KeyCode;
@@ -1075,11 +1074,9 @@ mod live_musicshop_input_tests {
         // promo plate and no catalog. A genre press leaves it for the
         // list face without staging a label bucket, so every synthetic
         // song stays visible before the query.
-        click_staged_action(
-            &mut session,
-            MSHOP_GENRE_FILTER_FIRST_CODE + 5,
-            |action| matches!(action, MusicShopAction::Genre(_)),
-        );
+        click_staged_action(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE + 5, |action| {
+            matches!(action, MusicShopAction::Genre(_))
+        });
         let listed = session.game_mut().music_shop_visible_rows().len();
         assert!(listed > 1, "the genre press must show the whole catalog");
 
@@ -1126,7 +1123,10 @@ mod live_musicshop_input_tests {
         );
         let rows = session.game_mut().music_shop_visible_rows();
         assert!(
-            !rows.is_empty() && rows.iter().all(|row| row.song.title.to_lowercase().contains("al")),
+            !rows.is_empty()
+                && rows
+                    .iter()
+                    .all(|row| row.song.title.to_lowercase().contains("al")),
             "every visible row must hold the typed query"
         );
         let after_search = paint_at_frame(&mut session, 50_001);
