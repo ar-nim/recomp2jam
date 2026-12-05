@@ -12500,20 +12500,24 @@ impl ScreenGame {
     }
 
     /// Ink the labeled native stand-in over the pinned notice band.
-    /// The caption, literal URL and OPEN note are the whole surface:
-    /// no page body is drawn or claimed (#750/#1144/#1145).
+    /// The caption, the exe's request line and the OPEN note are the whole
+    /// surface: no page body is drawn or claimed (#750/#1144/#1145). The
+    /// line names the method the arm's own form rule implies, so a POST arm
+    /// reads as one.
     fn paint_native_event_surface(&self, frame: &mut Frame<'_>) {
         let Some(page) = self.native_event_page else {
             return;
         };
         let band = scale_rect_to_frame(&NATIVE_EVENT_NOTICE_RECT, frame.w, frame.h);
         fill_rect(frame, &band, NATIVE_EVENT_NOTICE_TONE);
-        for (row, line) in [page.caption(), page.pinned_url(), page.open_note()]
+        let request = page.pinned_request();
+        let line = format!("{} {}", request.method(), request.target);
+        for (row, text) in [page.caption(), line.as_str(), page.open_note()]
             .into_iter()
             .enumerate()
         {
             let offset = 8 + i32::try_from(row).unwrap_or(0) * NATIVE_EVENT_NOTICE_LINE_PITCH;
-            draw_text(frame, band.x + 8, band.y + offset, line, 0x0000_0000);
+            draw_text(frame, band.x + 8, band.y + offset, text, 0x0000_0000);
         }
     }
 

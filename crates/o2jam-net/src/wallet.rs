@@ -260,17 +260,6 @@ impl BillingWebPage {
     pub const fn path(self) -> &'static str {
         billing_page(self).1
     }
-
-    /// The URL the client mounts for this page and session id.
-    #[must_use]
-    pub fn url(self, user_index_id: &str) -> String {
-        format!(
-            "http://{}/{}?USER_INDEX_ID={}",
-            self.host(),
-            self.path(),
-            user_index_id
-        )
-    }
 }
 
 /// The one host/path pair a billing page reads from the pinned table.
@@ -701,18 +690,22 @@ mod tests {
         // Seam: no installed web bridge exists. Exe `FUN_004f4ac0`
         // (VA `0x4f4ac0`) maps control `0x1e20200a` to jamcard.asp and
         // `0x1e20200b` to the nopp coupon URL; `FUN_004f4bd0` (VA
-        // `0x4f4bd0`) appends `USER_INDEX_ID=` plus the session id.
-        // The built URL is the reproduction seam, not a page claim.
-        let jamcard = BillingWebPage::JamCard.url("7");
+        // `0x4f4bd0`) appends `USER_INDEX_ID=` plus the session id to the
+        // URL itself. The built line is the reproduction seam, not a page
+        // claim. Evidence:
+        // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+        let jamcard = crate::web_pages::billing_page_request(BillingWebPage::JamCard, "7");
         assert_eq!(
-            jamcard,
+            jamcard.target,
             "http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=7"
         );
-        let coupon = BillingWebPage::Coupon.url("7");
+        assert_eq!(jamcard.body, None, "the Jamcard arm passes no form body");
+        let coupon = crate::web_pages::billing_page_request(BillingWebPage::Coupon, "7");
         assert_eq!(
-            coupon,
+            coupon.target,
             "http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=7"
         );
+        assert_eq!(coupon.body, None, "the coupon arm passes no form body");
     }
 
     #[test]
@@ -722,10 +715,13 @@ mod tests {
         // host dword slot `0x408` on a match. The host slot and the
         // page body stay OPEN; this guard pins the fragments our
         // built URL actually carries and no invented user-list page.
-        let payment = BillingWebPage::Payment.url("7");
-        assert!(payment.contains("payment_input.aspx"));
-        assert!(payment.ends_with("?USER_INDEX_ID=7"));
-        assert!(!payment.contains("gameUser_list.asp"));
+        // `FUN_004f38b0` (VA `0x4f38b0`) appends the index key to the
+        // form body, so the payment target keeps its literal `?` alone.
+        let payment = crate::web_pages::billing_page_request(BillingWebPage::Payment, "7");
+        assert!(payment.target.contains("payment_input.aspx"));
+        assert!(payment.target.ends_with("payment_input.aspx?"));
+        assert_eq!(payment.body.as_deref(), Some("USER_INDEX_ID=7"));
+        assert!(!payment.target.contains("gameUser_list.asp"));
     }
 
     #[test]
@@ -768,15 +764,32 @@ mod tests {
         use super::super::{BillingPublisher, BillingWebPage};
         use crate::testing::fake_gateway;
 
-        /// Reproduction-only request line. The exe's header bytes are
-        /// not captured, so this stays inside the test module until a
-        /// local web-stub capture pins them.
+        /// Reproduction-only request line, in the shape the exe's arm
+        /// implies: a form arm is a POST that carries the pinned header and
+        /// the exact body, and a navigation arm keeps its query in the
+        /// target. The browser, not the exe, writes the protocol version.
         fn billing_request_line(page: BillingWebPage, user_index_id: &str) -> String {
             let row = page.row();
-            format!(
-                "GET /{}?USER_INDEX_ID={} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
-                row.path, user_index_id, row.host
-            )
+            let request = crate::web_pages::billing_page_request(page, user_index_id);
+            let target = request
+                .target
+                .split_once("//")
+                .map_or(request.target.as_str(), |(_, rest)| {
+                    rest.split_once('/').map_or("/", |(_, path)| path)
+                });
+            match request.body {
+                Some(body) => format!(
+                    "POST /{} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    target,
+                    row.host,
+                    body.len(),
+                    body
+                ),
+                None => format!(
+                    "GET /{} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                    target, row.host
+                ),
+            }
         }
 
         /// Send one built request line to a scripted loopback peer and
@@ -818,9 +831,10 @@ mod tests {
             // (`docs/pins/payment.md`, #427 live half). A scripted peer
             // receives the bytes. The built line is the reproduction
             // seam; no live caller exists to trace.
-            // Cash-bill's publisher gate at 0x45e010 stays OPEN. Next
-            // evidence step: one local web-stub capture of the host choice;
-            // this guard asserts only the five hosts the docs pin.
+            // The host choice is pinned now: `FUN_0045e010` (VA
+            // `0x45e010`) switches on the publisher word the auth parser
+            // writes into `DAT_00768b7c`, and this guard reads the five
+            // hosts the docs pin.
             const PAYMENT_HOST: &str = "game1.o2jam.com";
             const GIFT_HOST: &str = "game1.o2jam.com";
             const CASH_BILL_HOSTS: [&str; 5] = [
@@ -860,8 +874,8 @@ mod tests {
                     "{page}: request target {target} must name the pinned page"
                 );
                 assert!(
-                    target.ends_with("?USER_INDEX_ID=7") || target.contains("&USER_INDEX_ID=7"),
-                    "{page}: request target {target} must join session 7"
+                    request_line.starts_with("POST /") && request_line.contains("USER_INDEX_ID=7"),
+                    "{page}: the arm's form body must carry session 7"
                 );
                 match pinned_host {
                     Some(expected) => assert_eq!(
