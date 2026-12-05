@@ -32,14 +32,15 @@ mod live_itemshop_input_tests {
     const ROOM_ITEMSHOP_CODE: u32 = 0x1320_0008;
 
     /// Wait for one opcode with a deadline: a missed dispatch must
-    /// fail the guard, never park the test binary on `recv`.
-    fn wait_for_live_opcode(reports: &Receiver<Frame>, opcode: u16, name: &str) -> Vec<u8> {
+    /// fail an assertion, never park the test binary on `recv`.
+    fn wait_for_live_opcode(reports: &Receiver<Frame>, opcode: u16, name: &str) -> Option<Vec<u8>> {
         loop {
             match reports.recv_timeout(Duration::from_secs(5)) {
-                Ok(frame) if frame.id == opcode => return frame.payload,
+                Ok(frame) if frame.id == opcode => return Some(frame.payload),
                 Ok(_) => {}
                 Err(RecvTimeoutError::Timeout) => {
-                    panic!("{name} must reach the gateway within 5s")
+                    eprintln!("{name} did not reach the gateway within 5s");
+                    return None;
                 }
                 Err(RecvTimeoutError::Disconnected) => {
                     panic!("gateway closed before {name}")
@@ -364,7 +365,7 @@ mod live_itemshop_input_tests {
             o2jam_net::shop::ExitShop::COMMAND,
             "C2S 5007 Item Shop BACK",
         );
-        assert!(body.is_empty(), "Item Shop BACK sends an empty 5007");
+        assert_eq!(body, Some(Vec::new()), "Item Shop BACK sends an empty 5007");
         finish(session, gateway.server);
     }
 
@@ -425,7 +426,11 @@ mod live_itemshop_input_tests {
             StartPayment::COMMAND,
             "C2S 5015 Item Shop gift",
         );
-        assert!(body.is_empty(), "the gift ladder sends an empty 5015");
+        assert_eq!(
+            body,
+            Some(Vec::new()),
+            "the gift ladder sends an empty 5015"
+        );
         finish(session, gateway.server);
     }
 
