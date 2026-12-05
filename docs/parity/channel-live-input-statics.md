@@ -15,6 +15,12 @@ decompiles of this exact file, not from a screenshot.
   `FUN_0058c6c0`). The other two addresses in that batch resolved to
   containing functions and are not used by this spec; no claim here
   rests on them.
+- `ev_d4d3bc166f006d59236b2e3d871c76ed46590a3eab20f5c5453c0b8852191472`
+  — batch decompile of the Channel extend arm at VA `0x474570` (file
+  `0x74570`, `FUN_00474570`), its hit handler at VA `0x475260` (file
+  `0x75260`, `FUN_00475260`), and the cursor getter at VA `0x5488f0`
+  (file `0x1488f0`, `FUN_005488f0`). All three resolved to their exact
+  entries; this evidence is the source for the second-wave spec below.
 
 ## Selection: the first controls a player meets after the emblem
 
@@ -128,21 +134,86 @@ someone wants them live: one stopped-state hit-test read of a row
 code over the staged board, to test the contradiction kept in
 `docs/parity/interaction-gap-inventory.md` § Conflicts kept open.
 
-The other live-looking rows left `NONE` by this lane —
-`0x8C01A003..06`, `0x8C02100C`, `0x8C200002`, `0x8C20001B` and
-`0x8C201015` — are not claimed here. The X/`INFO_CLOSE` surface is
+The other live-looking rows left `NONE` after the two waves —
+`0x8C02100C`, `0x8C200002`, `0x8C20001B` and `0x8C201015` — are not
+claimed here. The four extend ids `0x8C01A003..06` were taken by the
+second wave above. The X/`INFO_CLOSE` surface is
 already guarded by `live_channel_dialog_row_x_and_scroll_clicks_answer_from_boot`
 at its pinned native point, but its `0x8C200002` id has no separate
 exe arm evidence in this batch; it stays `NONE` pending that read.
 
+## Second wave: the four row extend ids
+
+The next controls after a family press are the four extend cells over the
+channel list. The inventory leaves them `NONE`, but the exe gives each a
+live arm and they are not in the eight `DEAD` rows.
+
+| id | control | hit site | guard subject |
+|---|---|---|---|
+| `0x8C01A003` | `IDC_BUTTON_CHANNEL_INFO_EXTEND1` | extend rect index 0 | first visible row, channel id 3 in the staged list |
+| `0x8C01A004` | `IDC_BUTTON_CHANNEL_INFO_EXTEND2` | extend rect index 1 | second row, channel id 4 |
+| `0x8C01A005` | `IDC_BUTTON_CHANNEL_INFO_EXTEND3` | extend rect index 2 | third row, channel id 5 |
+| `0x8C01A006` | `IDC_BUTTON_CHANNEL_INFO_EXTEND4` | extend rect index 3 | fourth row, channel id 6 |
+
+### Extend dispatch: `FUN_00474570`, VA `0x474570` / file `0x74570`
+
+The arm admits only codes strictly above `0x8c01a002` and strictly below
+`0x8c01a007`, so exactly `0x8c01a003..06` enter it. It writes global
+`DAT_00769e70` (VA `0x769e70` / file `0x369e70`) with the control code
+plus `0x73fe5ffd` (the two's-complement form of `-0x8c01a003`) plus the
+word at `this+0x184`. The result is the code's small offset from the
+extend base added to a dialog-held list word; no row number comes from
+a key event. It then calls `FUN_005488f0` for the cursor: that getter
+reads `this+0x70` and `this+0x74`, so the hit test uses the live pointer,
+not a child control's stored rect. Four `PtInRect` calls test
+`this+0x188 + index*0x10` for index `0..3` and call `FUN_00475260` when
+one contains the cursor. The rects are a different array from the
+family buttons' `this+0x1c8 + index*0x10`; the two arms stay separate.
+
+### Hit handler: `FUN_00475260`, VA `0x475260` / file `0x75260`
+
+When `DAT_007685b0` (VA `0x7685b0` / file `0x3685b0`) is zero, the
+handler takes a different branch through `FUN_005a8a70`,
+`FUN_005a6ed0` and `FUN_005a6d10`, and posts a `1000` code on its
+fallback path. In the normal channel-list branch it requires
+`DAT_0076fc50` (file `0x36fc50`) to be zero and `FUN_00556680(0)` to
+return the empty byte; then it cues UI effect 9, computes the quotient
+of `DAT_00769e70` by `0x1e` into `DAT_00768ba4`, and forms
+`DAT_0076fc34` (file `0x36fc34`) as `DAT_0076fc38 * 300 +
+DAT_00769e70`. A zero byte in the 16-byte-stride array at
+`DAT_00769e80` plus that index selects the notice at `DAT_00647334`
+(file `0x247334`); otherwise the handler sends opcode `0x3ec` (1004)
+with the channel word from the parallel array at `DAT_00769e76` plus
+the same stride and index. What it does not read: a key code, a chat
+draft, a chart, or a room row. That is why the tier-3 legs can assert
+an exact 1004 pair from the staged list without a server-side fixture
+beyond the boot gateway.
+
+The Rust port does not stage these four ids as `.bnd` placements — the
+dump of the live Channel scene has the five family buttons only. The
+visible row faces come from the exe-pinned row rects in
+`docs/channel-fill.md` (origins `224`, `275`, `324`, `375`; the enter
+face sits `12` px below a row origin), and the session bridge sends
+`ChannelLogin` 1004 from `begin_channel_login` on the next poll. The
+guards therefore click those pinned face centres and read the 1004
+body, which is the player-visible effect of the exe arm. They stage
+six non-resident channel ids `3..8`: the boot resident channel replays
+locally and sends no wire frame, so it is excluded from the extend
+pool by design.
+
+Evidence `ev_d4d3bc166f006d59236b2e3d871c76ed46590a3eab20f5c5453c0b8852191472`,
+exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`.
+
 ## Tier-3 guard mapping
 
-All four legs boot through `connect::connect_and_login_with_transport`
+All eight legs boot through `connect::connect_and_login_with_transport`
 (`main.rs::run_play` path), dismiss the splash, click the staged
-emblem to enter Channel, and read each family button's centre from the
-`Dialog_ChannelInfo.bnd` placement staged by live boot. They assert
-the family, the exact host/port pair, the cleared row view, painted
-pixels in the row band and the absence of a premature wire frame on
-the boot socket. Missing `install-root` skips each leg cleanly (CI has
-no game data). Guard names are in
+emblem to enter Channel, and drive the pointer through
+`GameLoop::ingest_snapshot`. The four family legs read each button's
+centre from the `Dialog_ChannelInfo.bnd` placement staged by live boot
+and assert the family, exact host/port pair, cleared row view, painted
+pixels in the row band and no premature wire frame. The four extend
+legs click the exe-pinned row face centres and assert the exact 1004
+gateway/channel pair their rows stage. Missing `install-root` skips
+each leg cleanly (CI has no game data). Guard names are in
 `crates/recomp2jam/src/live_channel_input_legs.rs`.
