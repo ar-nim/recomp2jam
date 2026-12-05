@@ -32,6 +32,7 @@ impl ControlMessage {
     }
 }
 
+pub mod conference;
 pub mod gift_view;
 pub mod payment2;
 pub mod question2;

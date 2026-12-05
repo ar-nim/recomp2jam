@@ -6972,6 +6972,10 @@ pub enum RoomDialog {
     /// Whisper peer picker (`DIALOG_WHISPER`): the chat tab's type-`0x9`
     /// mount, which takes a nickname and no message body.
     Whisper,
+    /// Conference sheet (`DIALOG_CONFERENCE`): the Room CONFERENCE
+    /// button's type-`0x14` mount. It carries no edit; its one arm is
+    /// the CLOSE chrome (`FUN_0045f4e0`, file `0x5f4e0`).
+    Conference,
 }
 
 /// One lanking board row: catalog position, not a score. No score

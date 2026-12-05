@@ -32,7 +32,13 @@ mod tests {
         RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
         CREATE_ROOM_NORMAL_MODE_CODE,
     };
-    use o2jam_shell::staging::{read_install_archives, stage_whisper_sheet, Dialog, StageContext};
+    use o2jam_shell::screens::sheet_controls::conference::{
+        CLOSE_CODE as CONFERENCE_CLOSE_CODE, CLOSE_RECT_X_SHIFT as CONFERENCE_CLOSE_X_SHIFT,
+        FRAME_CODE as CONFERENCE_FRAME_CODE,
+    };
+    use o2jam_shell::staging::{
+        read_install_archives, stage_conference_sheet, stage_whisper_sheet, Dialog, StageContext,
+    };
     use o2jam_shell::{route_key_event, GameLoop, InputSnapshot, Keymap, Screen};
     use winit::keyboard::KeyCode;
 
@@ -333,6 +339,39 @@ mod tests {
             .unwrap_or_else(|| panic!("no staged whisper rect for {code:#x}"));
         Rect {
             x: origin_x + placed.rect.x,
+            y: origin_y + placed.rect.y,
+            w: placed.rect.w,
+            h: placed.rect.h,
+        }
+    }
+
+    /// Absolute native rect of one parked `Dialog_Conference.bnd`
+    /// control. The conference block has no `staging::Dialog` row (no
+    /// tab sheet hosts it), so the leg stages the same block with the
+    /// same origin the live boot parks and the dialog click path
+    /// hit-tests. The mounted sheet moves the CLOSE control `+0x32` in
+    /// x at show time (`FUN_0045f5d0`, file `0x5f5d0`); `mounted` asks
+    /// for that written rect instead of the bind one.
+    fn staged_conference_rect(code: u32, mounted: bool) -> Rect {
+        let archive = read_install_archives(&crate::install_root())
+            .interface
+            .expect("interface archive present behind the guard");
+        let art = stage_conference_sheet(&archive, StageContext::default())
+            .art
+            .expect("conference sheet stages with installed bytes");
+        let (origin_x, origin_y) = dialog_origin(&art.placements);
+        let placed = art
+            .placements
+            .iter()
+            .find(|placed| placed.code == code)
+            .unwrap_or_else(|| panic!("no staged conference rect for {code:#x}"));
+        let shift = if mounted && code == CONFERENCE_CLOSE_CODE {
+            CONFERENCE_CLOSE_X_SHIFT
+        } else {
+            0
+        };
+        Rect {
+            x: origin_x + placed.rect.x + shift,
             y: origin_y + placed.rect.y,
             w: placed.rect.w,
             h: placed.rect.h,
@@ -753,6 +792,105 @@ mod tests {
     /// nickname leaves the sheet mounted, and a valid one closes it and
     /// copies the name out. The sheet posts no wire frame on either
     /// path. Archives absent -> skip cleanly (CI has no game data).
+    /// #916 Room ord `0x1320003D` -> sheet ord `0x85200003`. Live caller
+    /// chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
+    /// -> `ScreenGame::open_conference_dialog` -> `paint_room` ->
+    /// `OnlineSession::ingest_snapshot` (CLOSE rect) ->
+    /// `ScreenGame::click_room_dialog` -> `conference::action_for`.
+    ///
+    /// The exe posts message type `0x14` from Room's `FUN_0048fd20`
+    /// (file `0x8fd20`); the pump case constructs `CDConference`
+    /// (`FUN_0045ee30`, file `0x5ee30`) and writer `FUN_0045f5d0` (file
+    /// `0x5f5d0`) resolves the three paint ids and moves the CLOSE
+    /// control `+0x32` px in x. The class' command virtual
+    /// `FUN_0045f4e0` (VA `0x45f4e0`, file `0x5f4e0`, ev
+    /// `ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9`)
+    /// posts the close event `(100, 0)` and nothing else. Archives
+    /// absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "no sheet before the CONFERENCE press"
+        );
+        let frame_rect = staged_conference_rect(CONFERENCE_FRAME_CODE, false);
+        let before = paint_frame(&mut session);
+
+        let (x, y) = staged_code_centre(&mut session, Screen::Room, 0x1320_003D);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::Conference),
+            "the staged CONFERENCE rect mounts the parked sheet"
+        );
+        assert_eq!(
+            session.game_mut().mounted_conference_sheet_placements().len(),
+            3,
+            "the mounted sheet carries its three writer-resolved ids"
+        );
+        let sheet_open = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&before, &sheet_open, frame_rect) > 0,
+            "the mounted sheet must ink its staged frame plate"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mount is local: the press posts no opcode"
+        );
+
+        // The writer moves the CLOSE control `+0x32` px in x, so the bind
+        // rect is not the hit area the sheet answers: a press at the bind
+        // centre must leave the sheet mounted.
+        let bind_close = staged_conference_rect(CONFERENCE_CLOSE_CODE, false);
+        let (bind_x, bind_y) = rect_centre(bind_close);
+        session.ingest_snapshot(&InputSnapshot::click_at(bind_x, bind_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::Conference),
+            "the bind rect of a moved CLOSE control answers nothing"
+        );
+
+        let mounted_close = staged_conference_rect(CONFERENCE_CLOSE_CODE, true);
+        let (close_x, close_y) = rect_centre(mounted_close);
+        session.ingest_snapshot(&InputSnapshot::click_at(close_x, close_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "the written CLOSE rect closes the sheet"
+        );
+        assert!(
+            session
+                .game_mut()
+                .mounted_conference_sheet_placements()
+                .is_empty(),
+            "the closed sheet stops painting"
+        );
+        let closed = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&sheet_open, &closed, frame_rect) > 0,
+            "the closed sheet stops inking its frame plate"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "CLOSE posts no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
     #[test]
     fn tier3_live_room_whisper_sheet_ok_needs_a_one_to_twenty_byte_nickname_from_boot() {
         if !archives_present() {

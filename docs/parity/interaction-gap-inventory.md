@@ -236,7 +236,7 @@ code.
 | `0x81200002` | `IDC_BUTTON_MUSICINFO_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE — arm `FUN_0045d6b0` VA `0x45d6b0` posts close `(100, 0)` and no cue; blocked on the sheet mount, see § Sharpened blockers |
 | `0x81200014` | `IDC_BUTTON_MUSICINFO_QUESTION` | none · UNKNOWN | **NONE** | — | OPEN · DEAD — no arm and no `0x81200014` dword anywhere in the image; the sheet's bind still gives it a rect, see § Sharpened blockers |
 
-## Room — 53 interactive ids (LIVE 27 · SEAM 14 · NONE 12)
+## Room — 53 interactive ids (LIVE 29 · SEAM 13 · NONE 11)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -265,8 +265,8 @@ code.
 | `0x13200037` | `IDC_BUTTON_SROOM_MUSICSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_chrome_buttons_reach_their_side_views` | OPEN · HANDLED |
 | `0x13200038` | `IDC_BUTTON_SROOM_MYCAPSULE` | none · UNKNOWN | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · DEAD |
 | `0x13200039` | `IDC_BUTTON_SROOM_EVENT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
-| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · no live stage (exe clears the chrome draw word at room setup; static in `docs/parity/room-live-input-statics.md`) |
-| `0x1320003D` | `IDC_BUTTON_SROOM_CONFERENCE` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
+| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90323 → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the dispatch case is pinned (switch key minus `0x13200006`, byte table `0x490560` value `11`, dword table `0x490524` entry 11 = file `0x90323`) and the arm posts the information sheet `(1, 0, caption, 3000)`. No live stage: the room-setup tail zeroes the control's words `+0x20`/`+0x24` (file `0x8ee4e`), so the button never draws and no press reaches the arm. A port would be an orphan (`docs/parity/room-live-input-statics.md` § fifth wave) |
+| `0x1320003D` | `IDC_BUTTON_SROOM_CONFERENCE` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90363 → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot` | VERIFIED · HANDLED · the room switch maps the code to table entry 12 (file `0x90363`), which clears the word `0x67dfd4` and posts message type `0x14`; the pump case builds `CDConference`, whose writer resolves `0x85100001`/`0x85500002`/`0x85200003`. The press mounts the parked sheet and sends no wire (`docs/parity/room-live-input-statics.md` § fifth wave) |
 | `0x13200048` | `IDC_BUTTON_SROOM_MESSENGER` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495c10 (0x00495c10) | **SEAM** | T1 `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | VERIFIED · HANDLED |
 | `0x13201003` | `IDC_BUTTON_SROOM_SHOW_ALLMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
 | `0x13201004` | `IDC_BUTTON_SROOM_SHOW_NORMALMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
@@ -292,7 +292,7 @@ code.
 | `0x2E200005` | `IDC_BUTTON_CHANGENICKNAME_OK` | FUN_0045bd50 (0x05bd50) (file) → inline | **NONE** | — | OPEN · PORTED |
 | `0x2E200006` | `IDC_BUTTON_CHANGENICKNAME_CANCEL` | FUN_0045bd50 (0x05bd50) (file) → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · PORTED |
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | VA FUN_0045f4e0 (0x0045f4e0) · `CDConference` command virtual slot `+0x28` (pointer at `0x64690c`) | **LIVE** | T3 `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot` | VERIFIED · PORTED · the arm posts the sheet-close event `(100, 0)` and nothing else (no cue, no wire); the sheet's writer moves this control `+0x32` px in x at show time, so the moved rect is the hit area (`docs/parity/room-live-input-statics.md` § fifth wave). The pin's screening row read `none · UNKNOWN` — refuted here: the arm is a class virtual, not a scene-switch case |
 
 ## Waiting — 49 interactive ids (LIVE 32 · SEAM 17 · NONE 0)
 
@@ -836,6 +836,29 @@ code.
   reads `32 / 17 / 0` and the sums over all ten scene rows are
   `438 / 191 / 200 / 47`.
 
+- Room, `unknown-handlers-3` lane: **two rows moved, no third**. The
+  CONFERENCE pair closed: `0x1320003D` `SEAM → LIVE` and `0x85200003`
+  `NONE → LIVE`, on one tier-3 leg that presses the staged Room rect,
+  asserts the mounted sheet re-inks its frame plate, then presses the
+  moved CLOSE rect. The scene switch now has a full static read (key
+  minus `0x13200006`, byte table at `0x490560`, dword table at
+  `0x490524`), so the arms of `0x13200039`/`0x1320003A`/`0x1320003D`
+  are named by table entry instead of by literal. `0x1320003A` `MYBAND`
+  stays `NONE`: the case exists (entry 11, file `0x90323`, information
+  sheet `(1, 0, caption, 3000)`), but the room-setup tail zeroes the
+  control's draw words, so the button never draws and a port would be an
+  orphan. Music Select's `0x81200002` `MUSICINFO_CANCEL` also stays
+  `NONE`, with the mount chain now pinned to the byte instead of called
+  capture-gated: the arm is the `CDMusicInfo` command virtual
+  `FUN_0045d6b0` (slot `+0x28`, pointer at `0x6463b4`), and the only
+  emitters of its mount are the messenger pop-up arm `FUN_00473280`
+  (cases `0x8a200002..06`, which post type `0x17` only after their
+  friend-record scan finds no match) and the friend-list arm
+  `FUN_004629c0`. Our client has neither the messenger friend store nor
+  the mount. Reads, tables and run mutation proofs:
+  `docs/parity/room-live-input-statics.md` § fifth wave and
+  `docs/parity/music-info-sheet.md` § emitters.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
@@ -843,14 +866,14 @@ code.
 | Planet | 11 | 5 | 6 | 0 |
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
-| Room | 53 | 27 | 14 | 12 |
+| Room | 53 | 29 | 13 | 11 |
 | Waiting | 49 | 32 | 17 | 0 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 58 | 11 | 18 |
-| **total** | **438** | **191** | **200** | **47** |
+| **total** | **438** | **193** | **199** | **46** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. One header disagrees with its own rows: the Item Shop section

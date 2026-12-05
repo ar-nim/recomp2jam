@@ -368,7 +368,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x2E200005 | IDC_BUTTON_CHANGENICKNAME_OK | room | UNHANDLED | PORTED | file 0x45bd50 arm: validates the typed nickname and posts the change request |
 | 0x2E200006 | IDC_BUTTON_CHANGENICKNAME_CANCEL | room | UNHANDLED | PORTED | file 0x45bd50 arm: validates the nickname, posts the change request, or closes the sheet |
 | 0x2E300002 | IDC_EDIT_CHANGENICKNAME | room | UNKNOWN | DEAD | edit: no arm; EXE only creates/reads it at file 0x4351e0/0x459310/0x45b7e0 |
-| 0x85200003 | IDC_BUTTON_CONFERENCE_CLOSE | room | UNKNOWN | ELSEWHERE | file 0x45f4e0 arm: CONFERENCE CLOSE closes the conference sheet |
+| 0x85200003 | IDC_BUTTON_CONFERENCE_CLOSE | room | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/sheet_controls/conference.rs action_for over the arm at file 0x45f4e0 (FUN_0045f4e0, CDConference command virtual slot +0x28, pointer at 0x64690c): a CLOSE press posts the sheet-close event (100, 0) and nothing else; the sheet's show-time writer file 0x45f5d0 moves that control +0x32 px in x |
 | 0x16000000 | IDC_STATE_WAIT | waiting | UNKNOWN | DEAD | container self: the state-open stager FUN_0048a060 (VA 0x48a060, file 0x8a060) constructs a control only when the record's code & 0xff0000 is non-zero (test VA 0x48a134, file 0x8a134); a state-letter code with a zero middle byte is skipped, and the pairing getter FUN_00548640 (VA 0x548640, file 0x148640) answers the all-zero rect for the zero low word, so no hit area exists and no .text instruction carries the literal (ev_9f7cb4e7…, ev_76548028…, ev_e4eb219f…, ev_92f92e86668837e866755a2a3e88c63f2bbfb727216fe8272e3e49d8f08301ab); docs/parity/pool-singles-statics.md |
 | 0x16200038 | IDC_BUTTON_SWAIT_SCROLLUP | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
 | 0x16200039 | IDC_BUTTON_SWAIT_SCROLLDOWN | waiting | UNKNOWN | DEAD | scrollbar composite child: no arm; EXE steps chat through parent 0x1602102a notify at file 0x4b9a10 |
@@ -385,9 +385,9 @@ Counts per verdict:
 |---|---:|
 | DEAD | 122 |
 | RANGE | 143 |
-| ELSEWHERE | 19 |
+| ELSEWHERE | 18 |
 | UNPORTED | 0 |
-| PORTED | 78 |
+| PORTED | 79 |
 | **total** | **362** |
 
 Per scene:
@@ -408,7 +408,7 @@ Per scene:
 | payment | 3 | 0 | 2 | 0 | 0 | 5 |
 | planet | 1 | 0 | 0 | 0 | 0 | 1 |
 | result | 1 | 0 | 0 | 0 | 0 | 1 |
-| room | 10 | 0 | 1 | 0 | 10 | 21 |
+| room | 10 | 0 | 0 | 0 | 11 | 21 |
 | waiting | 5 | 0 | 0 | 0 | 2 | 7 |
 
 ## Residual queue

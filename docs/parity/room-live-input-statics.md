@@ -674,3 +674,156 @@ an assertion failure, not a compile error):
 - `FUN_00490950`'s `0x7e9` and `0x7db` arms (room-list refresh through a
   comparator and `FUN_00496cc0`) are unread beyond their call order; they
   are not needed by the five Room rows this lane touched.
+
+## Fifth wave (this lane): the scene switch table, the conference pair, and the two rows that stay `NONE`
+
+Oracle and version pin are unchanged (`OTwo.exe` 7.55, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`,
+Ghidra 12.2 via REA MCP, VA = file offset + `0x400000`).
+
+This wave answered three `NONE`/`SEAM` rows without a literal search, by
+reading the room switch itself. It also records one refutation: the pin's
+`docs/pins/control-screening.tsv` row for `0x85200003` read `none ·
+UNKNOWN`, and `docs/pins/control-census.md` still reads "no arm; searched
+`FUN_0048fd20`". The arm exists, in the **sheet class**, not in the scene
+switch, so a search of the scene dispatcher could never find it.
+
+### The room switch: key, byte table, dword table
+
+`FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`, 478 instructions,
+`ev_0ce554a28692bb15abe0c900ceac0e631eb73cdb4f9857e75f294b3bb16fa37d`)
+is the Room control dispatcher. Its prologue compares the pressed word
+against `0x13200002`, `0x1301201b`..`0x13012020` and `0x1320c04b`
+directly, and for the band `0x13200006`..`0x1320c04b` it subtracts
+`0x13200006`, bounds the result to `0x42`, maps it through the byte table
+at VA `0x490560` (file `0x90560`) and jumps through the dword table at VA
+`0x490524` (file `0x90524`): the indirect branch is
+`JMP [EAX*4 + 0x490524]` at VA `0x48fdcb`
+(`ev_27d220a74b746f2b217392bf3035759c888d3a63f3a62878dec4e1658c2d1f13`).
+So a case is named by **table entry**, and a control code needs no literal
+anywhere:
+
+| control | key | byte | entry | arm (file) | what the arm does |
+|---|---:|---:|---:|---|---|
+| `0x13200006` QUICKJOIN | 0 | `0` | 0 | `0x902ab` | eligibility scan, one 3002 |
+| `0x13200007` CREATE | 1 | `1` | 1 | `0x8fdd7` | record scan, information sheet |
+| `0x1320000C`/`0D` pager | 6/7 | `6`/`7` | 6/7 | `0x901e6`/`0x90244` | `+0x70` start step by six |
+| `0x13200039` EVENT | `0x33` | `0x0a` | 10 | `0x90341` | clears `0x67dfd4`, posts type `0x13` |
+| `0x1320003A` MYBAND | `0x34` | `0x0b` | 11 | `0x90323` | posts information sheet `(1, 0, caption, 3000)` |
+| `0x1320003D` CONFERENCE | `0x37` | `0x0c` | 12 | `0x90363` | clears `0x67dfd4`, posts type `0x14` |
+
+Byte table `ev_742bbaee879fbd695d35d93cb2795840dcdc73690078aa06952aa3b003a6e39e`
+(all 67 entries read: keys `0..7` map to entries `0..7`, key `0x2c`
+FIRSTSTEP to entry 8, `0x31` MUSICSHOP to 9, `0x33` EVENT to 10, `0x34`
+MYBAND to 11, `0x37` CONFERENCE to 12, `0x42` MESSENGER to 13, and `0x0e`
+is the default arm at `0x490511`); dword table
+`ev_5f3a3fe37cdcefc8ac8fe6d7b556f085b4c86bb13bdd3730e7490516bb238d1f`,
+and the MYBAND entry confirmed a second way by a whole-image search for the
+pointer `0x00490323`, which occurs once at `0x490550` = entry 11
+(`ev_d2b253c7ffdedaa7a3a20a0c36a633c7af4160137ea55b1d6206a33bc8aa27f9`).
+Both sheet-posting arms write the same global `0x67dfd4` to zero first;
+the only references to that word in the image are the two writes, so it
+has no reader we can name and no client counterpart
+(`ev_32b9d0276dbe01eaa2649882ce76a4742194465c7b242fbbc4117b09ac439204`).
+
+### `0x1320003D` `IDC_BUTTON_SROOM_CONFERENCE`: the press posts type `0x14`
+
+The arm at file `0x90363` pushes `(0x14, 0, 0, 0)` into `FUN_00478c90` with
+the scene manager in `ECX` and returns: one local sheet request, no wire
+frame. The pump's type-`0x14` case constructs `CDConference` through
+`FUN_0045ee30` (VA `0x45ee30`, file `0x5ee30`), whose ctor stamps the
+primary vftable at `0x6468e4` and the secondary at `0x6468d0` and zeroes
+`+0x180` (`ev_6683fe8360ed06504da9470c8390e929e90717f015913858cb06b175340a8497`);
+the show arm `FUN_0045ef60` (file `0x5ef60`) gates on the class' own
+readiness virtual `+0x20`, then runs the writer
+`FUN_0045f5d0` (file `0x5f5d0`) (batch
+`ev_4dad00e8fcd13157d83ad227e2c1015ae016dad7e1e8be94da1c0eb34f1b63a6`).
+
+The writer resolves exactly three ids through the dialog's control lookup —
+`0x85100001` the frame plate, `0x85500002` the web plate and `0x85200003`
+the close chrome — sets each one's image, and then **moves the close
+control**: it reads that control's rect through `FUN_00548640` (VA
+`0x548640`, the ordinal `(code & 0xfff) - 1` getter), adds `0x32` to both
+x edges, and writes the four dwords back through `FUN_005487b0` (VA
+`0x5487b0`, the same ordinal into the same rect array). So the drawn and
+hit-tested close rect is the bind rect shifted `+0x32` px in x, not the
+bind rect (`ev_fbf02c89c3416455c36bd9ed434f9ddf9d04046685dd9c2791107d2d413301ba`).
+
+### `0x85200003` `IDC_BUTTON_CONFERENCE_CLOSE`: the class' one click arm
+
+`FUN_0045f4e0` (VA `0x45f4e0`, file `0x5f4e0`) is the `CDConference`
+command virtual: it takes the pressed code, compares it with `0x85200003`
+(the decompiler renders it as the signed `-0x7adffffd`) and, on a match,
+posts `FUN_00478c90(100, 0, 0, 0)`. There is no cue call, no text write and
+no wire frame — the SkillInfo OK arm (`FUN_0045b280`) is the same shape
+plus `FUN_00551870(1, 0)` and this one has no such call
+(`ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9`).
+The literal occurs four times in the image, all in this sheet: once in the
+arm and three times in the writer
+(`ev_271ab0a0b5604178b6bcda0f8aaa94b0b694739de335ac83a20444da3b7e5e31`).
+The arm has no direct caller (`ev_1494d65c7824b6ad349b9fad355d0258823da912cde491a93d593154b6966f34`);
+its address is stored at `0x64690c`, which is slot 10 (offset `+0x28`) of
+the primary vftable at `0x6468e4` (`ev_f2754061f58c93288ecc0f94f66d391adb0e14953cff31f525ae93e4f2c53ae0`),
+so the control pump reaches it through the slot.
+
+### Port and guards (this lane)
+
+Port:
+
+- `crates/o2jam-shell/src/screens/sheet_controls/conference.rs`: the three
+  writer ids, the close event `(100, 0)`, the `+0x32` show-time shift, the
+  one-arm dispatch `action_for`, and `mounted_placements` (the parked bind
+  rects with only the close control translated).
+- `ScreenGame::open_conference_dialog` mounts the parked sheet;
+  `RoomControlAction::ConferenceSheet` routes the staged
+  `IDC_BUTTON_SROOM_CONFERENCE` press to it; `ScreenGame::click_room_dialog`
+  runs `action_for` on the mounted placements and closes the sheet on the
+  close code. `DialogHost::ConferenceSheet` carries the hover/press frame
+  state. The frame and web plates stay inert, as in the exe.
+
+Guards:
+
+- tier 3, from boot,
+  `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot`
+  (`crates/recomp2jam/src/live_room_input_legs.rs`): boot, Room, press the
+  staged `0x1320003D` rect, assert the sheet mounts with three writer ids
+  and re-inks its frame plate, then press the **bind** centre of the close
+  control and assert the sheet stays mounted (the exe's shifted rect is the
+  hit area), then press the shifted centre and assert the sheet closes,
+  stops inking, and posted no wire frame on either press.
+- tier 0, seam, in `conference.rs`:
+  `conference_close_chrome_closes_the_sheet_with_event_100`,
+  `conference_frame_and_web_plates_carry_no_click_arm`,
+  `conference_close_event_is_the_pinned_event_word` and
+  `conference_mount_shifts_only_the_close_control_in_x`.
+
+### `0x1320003A` `IDC_BUTTON_SROOM_MYBAND`: the case exists, the button does not
+
+The case is table entry 11 (file `0x90323`): push `0xbb8` (3000), push the
+caption literal at `0x647e40`, push `0`, push `1`, call `FUN_00478c90` —
+an information sheet with a 3000 ms value and no wire (arm-site
+instruction `ev_ac20da6e5d505109e59c42976c3471e9022209e8a9b839290172f33320b0b6ec`;
+the entry mapping is the byte/dword table read above). The literal `0x1320003a` occurs once in the image, in the room
+setup tail `FUN_0048e990` at VA `0x48ee4e`
+(`ev_f79de85a39eb330447f5537921764b7fbc6a50f4ec9d58e7c133584f3490745a`):
+look the control up, then zero its words `+0x20` and `+0x24` through
+`FUN_00409bd0`/`FUN_00409bf0` (both are one-store setters, VA `0x409bd0`
+and `0x409bf0`, `ev_e99237461e92daae7bc3add65995208505e910a33af69545269c12ab14bc799b`).
+The same tail zeroes `0x13200038` and `0x13200039`. The reference room
+capture shows none of the three, so the button never draws and no press can
+reach the arm. The row stays `NONE`: a port would be an orphan, since no
+non-test caller exists for an arm no player can trigger.
+`docs/parity/coverage/room.md` and `room_chrome_visible` hold the paint side.
+
+### What stays OPEN
+
+- The close chrome's rest/hover/press faces: `docs/dialog-frame-states.md`
+  still has no qualified `DIALOG_CONFERENCE` frame. The frame-state record
+  this lane added is the labelled stand-in the other room sheets use.
+- The `0x67dfd4` write the two sheet arms perform has no reader in the
+  image and no client counterpart; a stopped-state read of the word while a
+  sheet is mounted is the next evidence step if it ever matters.
+- `docs/pins/control-census.md` still lists `0x85200003` as `UNKNOWN / no
+  arm`; that row is generated from a decompile export that does not include
+  `FUN_0045f4e0`, and this lane did not regenerate it. The contradiction is
+  recorded here and in the inventory row.
