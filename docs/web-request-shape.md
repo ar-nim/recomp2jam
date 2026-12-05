@@ -4,6 +4,9 @@ Scope: OTwo.exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1d
 REA 6.10.1 / Ghidra 12.2. All function addresses below are VAs; file offsets
 are VA minus `0x400000` and were checked with REA's address mapping.
 Decompiled exports live under `~/scratch/web-gameuser/decomp/`.
+The contract table for every page-backed request line, and what stays
+OPEN, is `docs/web-request-contract.md`; this file keeps the
+per-function walkthrough.
 
 ## Music-shop navigation: one URL, one POST body
 
@@ -49,15 +52,25 @@ driver `FUN_004d6d10` (VA `0x4d6d10`, file `0x16d10`). No duplicate removal
 is claimed from this read.
 
 The four lists are gathered from the record iterator at `DAT_00779530`. For
-each record, the exe tests fields at record offsets `+0x134`, `+0x148` and
-`+0x14c`, and pushes the first word of the current record object into:
+each record the builder pushes the first word of the current record object
+into the **first** list whose test matches; the tests are one `if` / `else
+if` chain, so a record that satisfies several of them lands in the earliest
+one:
 
-| key | selection read in the builder |
-|---|---|
-| `mids` | `+0x134 == 0` |
-| `nid` | `+0x148 == 1` |
-| `hid` | `+0x148 == 2` |
-| `wid` | `+0x14c == 1` |
+| order | key | selection read in the builder |
+|---:|---|---|
+| 1 | `mids` | `+0x134 == 0` |
+| 2 | `nid` | `+0x148 == 1` |
+| 3 | `hid` | `+0x148 == 2` |
+| 4 | `wid` | `+0x14c == 1` |
+
+This corrects an earlier reading of the same function as four independent
+tests (2026-12-06, evidence
+`ev_6ffa5e3f768e9b04c2e38ba9621c6936a4f79a89187e0c1038cce962cc81a6b9`);
+the chain, not the set, is what a port must reproduce. The ascending sort
+is `FUN_004d6d10` with the comparator `FUN_004d0ee0` (`*a < *b` on signed
+words), and no dedupe step sits between the sort and the serialization
+(`ev_d7e78f466e828d8b1317a20b9ae430979dba0a01319d03dfdd758829587c7edd`).
 
 What those ids mean on the server side, and which catalog row produces each
 record, stay **OPEN**. Next evidence step: pin the record type constructed by
@@ -72,7 +85,7 @@ Evidence: `ev_f168e60ea11189e70d572607e63578ce8a3145ff495a11d96563d7ca66eca495`
 (sort helpers), `ev_de14819bcd60d268d9573aaaa15e1906f38266180ef623a7d538024cfb7bb05e`
 (record iterator).
 
-## `gameUser_list.asp`: suffix only, full URL OPEN
+## `gameUser_list.asp`: a page identity, never a request (2026-12-06)
 
 The provider string inventory has one direct literal, `gameUser_list.asp` at
 VA `0x64df20` (file `0x24df20`). Its two exact references are interior
@@ -85,12 +98,33 @@ host or path fragment for this page. A complete initialized-memory byte sweep
 for the ASCII page name found exactly one occurrence, at VA `0x64df20` (file
 `0x24df20`); evidence `ev_32854bfc2840d064db5a28f43dfa209b01bca29592108e3e459f8531ac9c3696`.
 
-Therefore the **full URL for `gameUser_list.asp` is OPEN**: no exe builder,
-host, path or query shape can be cited. Next evidence step is a hosts-redirect
-capture of the embedded browser navigation to that suffix (the #749 rung),
-plus the page body, to name the host and path; a static sweep of computed
-string arguments to `FUN_005f27f0` is the fallback if a builder exists.
-No full URL is invented in the port.
+The deeper read settles what the suffix is *for*, and it is not a builder.
+The argument both comparators receive is a **navigation address**, and the
+flag they set drives a navigation-complete arm: `FUN_0057f6c0` (VA
+`0x57f6c0`, file `0x17f6c0`) compares the completed address with the
+requested one and, when the user-list flag was set, calls
+`FUN_0057fd60` → `FUN_0057fc50`, which invokes the page's own script
+function `ReloadConnUserList` (literal at VA `0x64df30`, directly after the
+page name). The sibling comparator `FUN_0057f4e0` (VA `0x57f4e0`) has the
+same shape for the exact `billing/imsi/buttons.asp` literal, which shows the
+pattern: the exe compares a full address only where it owns that address.
+The full read, the `CTuser_*` injector gated on the separate `+0x101c` flag
+and the OPEN list are in `docs/web-request-contract.md` §3. Evidence:
+`ev_1b69611d322857013d298016dbff8a96efcb0664a088bdaa771e00cb9521a61c`,
+`ev_8f0c84b9ea7c41134c4a93b2d4d2da879ae810954d8003c2f2f505796bfbdeb8`,
+`ev_925616b3ac56669a52c3ad1a5076970f3f40160db67524adedab636fc47f367c`,
+`ev_5a9184b1fccffc42efb02faccd2691eac8749b5b47167ccaa496190df3c3a175`,
+`ev_a7e4041684f3af7c67bd102f2ce157bc08b14550e2bfc7c6fcf441ec0bae7a0b`.
+
+Therefore the **full URL for `gameUser_list.asp` is OPEN**: it is not an exe
+request at all. No exe builder, host, path or query shape can be cited, and
+the page name cannot be assembled by concatenation either, because a
+joining builder would reference the same single literal. Next evidence step
+is a hosts-redirect capture of the embedded browser navigation to that
+suffix (the #749 rung), which names the host, path and query the *server*
+produced. No full URL is invented in the port; what the port does pin is the
+page identity and the refresh consequence
+(`crates/o2jam-net/src/web_pages.rs`).
 
 Evidence: `ev_52381b8650dd27228056f01446653508432d218f4b32715da662d07d47123e66`
 (string), `ev_fd660489aaaab606a846989f8e7cb207792e25b7f2c12dd1481e215e719553c9`
@@ -232,11 +266,19 @@ order is preserved; no sort is read on this arm. Evidence:
 
 ### What this read does not settle
 
-- The string at VA `0x7689c3` has no authoritative file mapping in the loaded
-  image (all bytes around it are zero). Its runtime content and the source of
-  the flag byte at record `+2` stay **OPEN**. Next step: the hosts-redirect
-  capture named in `docs/web-surfaces.md`, with HTTP tap, to read the exact
-  `USER_INDEX_ID` value and one real bag pair. No value is invented here.
+- The buffer at VA `0x7689c3` is now pinned, and it is a buffer, not a
+  literal: a zero-filled `.data` region. The auth-blob parser `FUN_005aa8b0`
+  (VA `0x5aa8b0`, file `0x1aa8b0`) copies reply field `5` into it with the
+  string copy `FUN_005f27f0` (VA `0x5f27f0`, file `0x1f27f0`; field getter
+  `FUN_00406030`, VA `0x406030`). Field `5` is the same `user_index_id` that
+  `AuthParameters::parse` already decodes, so `USER_INDEX_ID=` carries the
+  account index text verbatim, with no escaping. The source of the flag
+  byte at bag record `+2` stays **OPEN**. Evidence:
+  `ev_8feb687654315a658bfbf39707072e202da0c3a07d0e2428e206d79319f5328d`,
+  `ev_80ca3c522d29586345d3472e2b1403603ae387b20913a9d561761982372fbe5e`,
+  `ev_0b967e936dd5464bef31926fd157e56ea782a6e986008589d2dd2e3d249b351a`,
+  `ev_eb7d1b50e84a6660a7e06ca41dccced959ccc068c7da0f1d77467d4c6eee0b74`;
+  see `docs/web-request-contract.md` §1. No value is invented here.
 - `FUN_004f3590` has no resolved static caller: Ghidra reports no direct
   incoming call (`ev_a656317716aeaca04100d76d4f54dd141d1bb180ace69439d04554e783e313bb`).
   The state enter is most likely vtable-dispatched; the slot stays OPEN.

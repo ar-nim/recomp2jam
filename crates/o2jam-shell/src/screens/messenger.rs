@@ -115,16 +115,16 @@ pub const ROOM_FRIEND_PAGE_BOUNDARY_OPEN: &str =
 /// `ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`.
 const ROOM_FRIEND_CONTROL_CODE: u32 = 0x1350_0047;
 
-/// URL prefix appended at VA `0x648398` (file `0x248398`) by the same
-/// builder. The middle URL literal at VA `0x7689c3` has no authoritative
-/// file mapping and stays OPEN; see `docs/web-surfaces.md`.
-const ROOM_FRIEND_URL_PREFIX: &str =
-    "http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID=";
-
 /// Gift-off and gift-on suffixes at VA `0x64837c`/`0x648388` (files
-/// `0x24837c`/`0x248388`). The gift count is the gift-record span
-/// divided by its `0x24` stride in `FUN_00495710`.
-const ROOM_FRIEND_GIFT_SUFFIXES: [&str; 2] = ["&GiftOn=F", "&GiftOn=T"];
+/// `0x24837c`/`0x248388`), in the exe's test order: the empty container
+/// takes the off arm first. The values and the record-count rule live
+/// with the request contract in `o2jam_net::web_pages`, which also pins
+/// the URL prefix at file `0x248398` and the account index the builder
+/// appends from the auth blob; see `docs/web-request-contract.md`.
+const ROOM_FRIEND_GIFT_SUFFIXES: [&str; 2] = [
+    o2jam_net::web_pages::ROOM_ROSTER_GIFT_OFF_SUFFIX,
+    o2jam_net::web_pages::ROOM_ROSTER_GIFT_ON_SUFFIX,
+];
 
 /// Heap request made for the control before `FUN_0057f5f0` is called
 /// (VA `0x4958a1`, file `0x958a1`).
@@ -217,7 +217,7 @@ impl NativeRoomFriendHost {
             trailing_flags: ROOM_FRIEND_TRAILING_FLAGS,
             construction: RoomFriendConstruction {
                 control_code: ROOM_FRIEND_CONTROL_CODE,
-                url_prefix: ROOM_FRIEND_URL_PREFIX,
+                url_prefix: o2jam_net::web_pages::ROOM_ROSTER_URL_PREFIX,
                 gift_suffixes: ROOM_FRIEND_GIFT_SUFFIXES,
                 object_bytes: ROOM_FRIEND_OBJECT_BYTES,
                 rect_horizontal_margin: ROOM_FRIEND_RECT_HORIZONTAL_MARGIN,

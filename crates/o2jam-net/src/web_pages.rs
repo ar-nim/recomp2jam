@@ -199,9 +199,7 @@ mod tests {
             "another page must not be mistaken for the user list"
         );
         assert!(
-            is_game_user_list_page(
-                "http://game1.o2jam.com/gamefind_new/gameUser_list.asp?page=2"
-            ),
+            is_game_user_list_page("http://game1.o2jam.com/gamefind_new/gameUser_list.asp?page=2"),
             "a full address carrying the page name must be recognised"
         );
         assert_eq!(GAME_USER_LIST_PAGE_SUFFIX, "gameUser_list.asp");
