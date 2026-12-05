@@ -131,6 +131,24 @@ staged row, presses the staged OK rect, paints, and decodes the single
 4000 body on the recording gateway; it asserts the dialog closed and
 the body carries the staged song id and difficulty slot.
 
+## Red proofs (run, not reasoned)
+
+All three guards ran green with installed data and no `SKIP` line
+(`scripts/t.sh <full path>`), then each was red-proved with
+`scripts/mutate.sh` (one occurrence, compiling `--to`), restored and
+run green again. The quoted failures are assertion failures, not
+compile errors or refusal paths.
+
+| guard | mutation | observed failure |
+|---|---|---|
+| `tier3_live_music_select_row_pick_commits_the_song_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: in `pick_select_music_row`, `self.outbox.pending_music_send = Some(pick)` -> `let _ = pick` | `panicked ... live_music_select_input_legs.rs:171:9: the pick must queue a 4000 body for the session bridge`; `MUTATION RED`, exit 101 |
+| `tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot` | `crates/o2jam-shell/src/screens/side.rs`: `SelectFilterChoice::Level(band) => self.level = band` -> `self.level = SelectLevelBand::All` | `assertion left == right failed: the staged tab stores the exe's band-four choice`, `left: All / right: Highest`; `MUTATION RED`, exit 101 |
+| `tier3_live_music_select_ok_sends_the_staged_4000_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: OK arm `&& self.has_pending_music_send()` -> `&& false` | `panicked ... live_music_select_input_legs.rs:300:9: OK must close the staged dialog with its pick queued`; `MUTATION RED`, exit 101 |
+
+The inventory rows converted by these guards are marked `LIVE` in
+`docs/parity/interaction-gap-inventory.md`; the remaining Music Select
+rows keep their earlier `SEAM`/`NONE` status.
+
 ## What stays OPEN
 
 - The random-mode refusal at `+0x630` and its notice literal are

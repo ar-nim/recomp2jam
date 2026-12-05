@@ -1,6 +1,6 @@
 # Interaction gap inventory — live-input status by scene
 
-Ticket #916, method item 4. This is an audit of **interactive control ids**, not a new census and not a modifier of any issue body. The oracle is the decompiled 7.55 exe; a guard name is accepted only when it exists in `crates/` or `scripts/` (grep verified below). No new guard or port is added here, so no mutation proof is claimed.
+Ticket #916, method item 4. This is an audit of **interactive control ids**, not a new census and not a modifier of any issue body. The oracle is the decompiled 7.55 exe; a guard name is accepted only when it exists in `crates/` or `scripts/` (grep verified below). The inventory was authored without new guards; the Music Select conversions below were added later by the `music-select-live-guards` lane, with the red proofs in `docs/parity/music-select-live-input-statics.md`.
 
 Version pin: `OTwo.exe` == `AngelO2Jam.exe`, 5,029,888 bytes, SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`. `Interface1.opi` SHA-256 `d66541198965d622ff0177b306d916885ae4d64ae07b2c2264fcbdd850d50584`.
 
@@ -512,6 +512,16 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x82200002` | `IDC_BUTTON_SHOPPINGBAG_ADD_GEM` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 | `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 | `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+
+## Conversion log
+
+- Music Select, `music-select-live-guards` lane: the ten `EXTEND` row ids,
+  `STEP1_HIGHEST` and `OK` moved from `SEAM` to `LIVE`. The three new
+  tier-3 guards boot into Waiting, open MUSELECT, press staged rects and
+  assert catalog-owned song/slot plus paint and wire outcomes. Fresh exe
+  reads, offsets, evidence ids and three run mutation proofs are in
+  `docs/parity/music-select-live-input-statics.md`. The remaining 91
+  Music Select ids stay `SEAM`/`NONE`.
 
 ## Counts by scene
 
