@@ -137,7 +137,7 @@ failures, not compile errors and not refusal paths.
 
 | guard | mutation | observed failure |
 |---|---|---|
-| `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `crates/o2jam-shell/src/avatar.rs`: `entry_takes_rect`, `entry.code & 0xFFF != 0` → `entry.code != 0` | `panicked ... crates/o2jam-shell/src/staging/tests.rs:2902:9: 0x19000000 carries a zero low word, so the exe stores the all-zero rect`; `MUTATION RED`, exit 101 |
+| `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` | `crates/o2jam-shell/src/avatar.rs`: `entry_takes_rect`, `entry.code & 0xFFF != 0` → `entry.code != 0` | `panicked ... crates/o2jam-shell/src/staging/tests.rs:2910:9: 0x19000000 carries a zero low word, so the exe stores the all-zero rect`; `MUTATION RED`, exit 101 |
 | `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100` | `crates/o2jam-shell/src/screens/sheet_controls/skill_info.rs`: `pub const CLOSE_CUE: u32 = 1;` → `= 2;` | `assertion left == right failed: left: Some(Close { cue: 2, ... }) right: Some(Close { cue: 1, ... })` at `skill_info.rs:49`; `MUTATION RED`, exit 101 |
 
 The second proof re-runs a guard another lane wrote: this lane claims the
