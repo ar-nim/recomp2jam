@@ -45103,10 +45103,13 @@ mod game_tests {
     // click_dispatch -> click_waiting -> click_waiting_button ->
     // press_chat_scroll -> paint_waiting_chat_from_top.
     // EXE FUN_004b9a10/FUN_004b9a60 (VA 0x4b9a10/0x4b9a60, files
-    // 0xb9a10/0xb9a60) require parent 0x1602102a and notify 0x13/0x14;
-    // FUN_0050fcc0 (VA 0x50fcc0, file 0x10fcc0) uses row stride 0x6a5c,
-    // field +0x6a48 and floor -0x66.
-    // REA ev_ef0333c3955679df7c8ecda51d69be0746b54757cb7a2da50b1c0579a8633135.
+    // 0xb9a10/0xb9a60) require parent 0x1602102a and notify 0x14 (up) /
+    // 0x13 (down); FUN_0050fcc0 (VA 0x50fcc0, file 0x10fcc0) adds the
+    // notify delta to the row offset `+0x6a48` and clamps it to
+    // `rows - visible` with the `-0x66` ring floor. The step is the
+    // `+0xc8` double's whole-pixel part: (69 - 18) / (8 - 5) = 17 rows
+    // here, clamped to the last page.
+    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904.
     fn tier1_waiting_chat_scroll_arrows_move_the_painted_rows() {
         use crate::avatar::{PlacementRole, ScenePlacement};
         use o2jam_render::Rect;
@@ -45125,12 +45128,31 @@ mod game_tests {
                 h: 20,
             },
         };
+        let scrollbar_face = |code: u32, y: i32, h: u32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: format!("IDC_SCROLL_SWAIT_CHAT_FACE_{code:#x}"),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 100,
+                y,
+                w: 18,
+                h,
+            },
+        };
+        // `State_Waiting.bnd` carries the authored `"O2_SBS_VERT 5 35"` on
+        // the scroll control's own entry, an 18x69 track and an 18x18 thumb.
+        let mut scroll_control = placement("IDC_SCROLL_SWAIT_CHAT", 0x1602_102A, 100);
+        scroll_control.sprite = Some("O2_SBS_VERT\t5\t\t35".to_owned());
         game.load_scene(
             Screen::Waiting,
             vec![
                 placement("IDC_LIST_SWAIT_CHAT", 0x1680_002B, 200),
                 placement("IDC_BUTTON_SWAIT_SCROLLUP", 0x1620_0038, 10),
                 placement("IDC_BUTTON_SWAIT_SCROLLDOWN", 0x1620_0039, 40),
+                scroll_control,
+                scrollbar_face(0x1620_003A, 100, 18),
+                scrollbar_face(0x1620_003B, 100, 69),
             ],
             HashMap::new(),
         );
@@ -45146,8 +45168,8 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(45, 15));
         assert_eq!(
             game.chat_viewport_top(Screen::Waiting),
-            1,
-            "DOWN steps one row"
+            3,
+            "DOWN steps trunc((69 - 18) / (8 - 5)) rows, clamped to the last page"
         );
         let after_down = list_region(&paint_waiting_frame(&mut game, 800, 600));
         assert_ne!(
