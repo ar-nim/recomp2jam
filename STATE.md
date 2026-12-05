@@ -7,15 +7,15 @@ received — triage first when it comes. Main green, gate quick PASS
 Landed today (16): itemshop-4b/5b, room-2b/3b/4b, myroom-2b, waiting-6b,
 npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
 rig-stopped-state, rig-b54-second, itemshop-setitem-ex, itemshop-boy-walk,
-web-contract-750 (#750 row 24: friend-list line exe-built + pinned;
-gameUser_list URL is server-sent → #944; publisher word pinned).
+web-contract-750 (#750 row 24), itemshop-shoppingbag (slot-8 add is a
+LOCAL cart record; +0xd = purchase class, paired with price words on all
+1541 shipped rows; x3 stay NONE pending the sheet mount).
 #301 CLOSED (all 10 stories).
 Infra: mutation runs MUST verify ran>=1 (wrong path = zero tests); never
 chain push after land-lane; issue comments carry no DAT_ tokens and no
 8-hex ev prefixes (gate reads them as stale commits).
-Running: itemshop-shoppingbag (NO install-root in its worktree — demand
-proof its data-gated guards RAN, not SKIP, before landing),
-waiting-none-recheck.
+Running: waiting-none-recheck, jamcard-750-row20, myroom-none-sweep.
+Free slot: 1 — SHOPPINGBAG modal sheet mount (unblocked by wave 75).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 187 LIVE / 198 SEAM / 53 NONE.
@@ -24,7 +24,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #750 (3 after row 24), #297/#298 (evidence steps). 50 issues open.
 
 ## Next tick
-- Verify+land: shoppingbag (data proof first), waiting-none-recheck.
-- Free slots: 2 — #750 row 20 (Jamcard statics, pin 0x4f4bd0);
-  MyRoom 4 non-GiftView NONE.
+- Verify+land: waiting-none-recheck, jamcard-750-row20, myroom-none-sweep.
+- Free slot: 1 — SHOPPINGBAG modal sheet mount (the x3's last blocker).
+- slot1's .claimed marker is stale (integrator's) — reap on next setup.
 - Recompute totals after final rebase (python replace, never sed).
