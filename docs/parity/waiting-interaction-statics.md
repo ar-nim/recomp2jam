@@ -532,3 +532,216 @@ evidence, not missing assertions. `scripts/mutate.sh` proofs quoted in the
 earlier waves still hold. The row-79 lane that shares this branch ran its
 own three mutants; they are recorded in
 `docs/parity/playing-edit-control-statics.md`.
+
+## Seventh wave: the owned-list writer, the skill-selector notice and the eighth seat
+
+Same version pin as the header. Fresh read batches, all through the MCP
+against the one bound 7.55 target:
+
+| batch | functions read | evidence |
+|---|---|---|
+| J | `FUN_0055a350` (whole body + instructions), `FUN_004a9b60`, `FUN_0052dba0` | `ev_92deb3c524c55a5963b50f188fed61d9591a8e13bf404bb4ff1d25b665f9a1db`, `ev_979b89b020ef4914a413e88a86f09a7629434bd645270c56697662946101cce2`, `ev_906d58e9b2d5bcf6febfd657fc041657289d7cd8838753799dad1cba3a6b8c2b` |
+| K | `FUN_004b2540` (whole body) | `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826` |
+| L | `FUN_0055cad0` (3003), `FUN_0055d420` (3004) | `ev_5336dbe5254d48f17d33ad7ed0b4fa0789916c58000848416bc3de2d0fc881f3`, `ev_04663b11f7a41a8b503e3e59fc372fe4e0b5c5614de36fa6bc92f17514b3e82c` |
+| M | `FUN_0052cff0` (the `Itemdata_Korea.dat` loader) | `ev_575d9d19e827b0a79ce6fc76d0cbed39853de577019c9b5be512c2f43733c442` |
+
+Byte sweeps (Ghidra does not type these accesses, so the sweep is the
+reference census): `0x77960c` (`ev_9e67e9a125bd77c7595c20861e5f1731335cfe8e72efe4ef048235b689347b35`,
+16 hits), `0x77961c` (`ev_3d3d73b4a1f381da263dfa1df83c82a2b2b65f0a3578f391a681bdab9a4e0cb1`,
+8 hits, two inside `FUN_0055a350`), `0x77962c`
+(`ev_59ec24d29293e165559e3d08e9e74d5e7f86d4144e3839c3c7e814a40d2e4d8f`, 8 hits,
+two inside `FUN_0055a350`).
+
+### The owned-list writer is the 2001 handler, and the type byte is the catalog's
+
+The three owned vectors are not one object each; they are entries of a
+**four**-vector set whose objects start at `0x7795fc` and step `0x10`
+(`begin` at object `+4`, `end` at `+8`). Waiters name a vector by
+`0x7795fc + i * 0x10`, so `0x779610` is `i = 1`, `0x779620` is `2` and
+`0x779630` is `3`. That is why a direct-reference search for `0x779610`
+found only readers: the *writer* materialises the base.
+
+The writer is `FUN_0055a350` (VA `0x55a350`, file `0x15a350`, batch J),
+reached from the room dispatcher `FUN_00558080` (VA `0x558080`, file
+`0x158080`) as the **2001** case (`cmp 0x7d1` at file `0x15828f`, block
+`file 0x158424`). Its body, in our words:
+
+- It reads the character record: gem/point/cash words, five stat words
+  and one admin byte, then a count and that many 4-byte ids passed to
+  `FUN_00537c10(i, id, 0)`.
+- Two 16-bit-count sections of `0x24`-byte records (a kind word `0` then
+  `1`) feed the gift list at `0x76fc88`.
+- Three 4-byte words land at `0x768b50`/`54`/`58`.
+- **Then the owned set:** a `0xc`-byte record is zeroed, its byte `+1`
+  set to `0xff`, and for `i` in `0..4` the vector at `0x7795fc + i*0x10`
+  is cleared (`FUN_00486980` with the same base) and given that blank
+  record. With `0x768b80` nonzero it adds three records of type `2`
+  (ids from the table at `0x6478f8`) and six of type `3` (table
+  `0x647904`), each with count word `0x3e7`.
+- **Last**, a 4-byte count and one `(4-byte id, 4-byte word)` pair per
+  entry: the id is looked up in the item table (`FUN_00537e90` on
+  `0x77ccbc`, `0xff` = unknown, pair skipped), the low halfword of the
+  second word is the count (`FUN_00538240`), and the catalog record from
+  `FUN_0052dba0` on `0x77b540` supplies **byte `+0xa` → record `+0`**
+  and **byte `+0xb` → `shl 4` + `0x7795fc`, the destination vector**.
+- The body ends with two 16-bit words at `0x76fc64`/`0x76fc66`.
+
+`FUN_004a9b60` (VA `0x4a9b60`, file `0xa9b60`) is the shared
+push-back: `this` in `ECX` is the vector object, the argument points at a
+`0xc`-byte element, and it appends with stride `0xc` (slow path through
+`FUN_004a9c70`).
+
+`FUN_0052dba0` (VA `0x52dba0`, file `0x12dba0`) is the bounds-checked
+index into the table at `0x77b540` with element stride **`0x184`**; the
+loader `FUN_0052cff0` (file `0x12cff0`, batch M) fills each element by
+reading the file row field by field — bytes `+4`, `+5`, then words
+`+6`/`+8`, then bytes `+10`/`+11`, byte `+13`… — into the element at
+`+4`, `+5`, `+6`, `+8`, `+10`, `+11`, `+13`, `+0x10`, `+0x14`, `+0x18`,
+`+0x24`, `+0x28`, then the name/description strings and the 42 sprite
+slots, before `rep movsd` copies the finished 388-byte element into the
+vector.
+
+So the join is pinned for the two bytes this lane needs: element
+`+0xa`/`+0xb` are file-row bytes `+10`/`+11`, which our parser keeps
+inside `AvatarItemRow::params[0]` (`read_u32le(bytes, row + 8)`).
+
+The shipped `Itemdata_Korea.dat` (740 945 B) corroborates that join
+without any binary: across all 1541 rows, `params[0] >> 24` takes only
+`0..3` — exactly the four vector slots — and `params[0] >> 16` takes
+`0..11`, with `0` for the 1487 non-ring rows. Category `1..3` holds only
+54 ring rows (6 / 18 / 30), kind `8` only `절대잼짱반지x10/30/50/∞` (ids
+1531..1534).
+
+**Consequence for this repo:** the owned-ring lists arrive with the
+**2001** answer's attributive item list, filtered through the local
+catalog. They never arrive on 4024/4058. That is a model divergence
+recorded below, not a wire question.
+
+### The two selector codes' readiness branch (pinned) and what it posts
+
+`FUN_004b2540` (VA `0x4b2540`, file `0xb2540`, batch K) owns
+`0x16202056` (master) and `0x16202057` (guest); any other code falls
+through to `FUN_004b81e0`. Read directly, per code:
+
+1. Two readiness lookups (`FUN_00556680(0xfb7)`/`(0)` for the master,
+   `0xfd9`/`0` for the guest). Either one nonzero rests the control
+   (`+0xda`/`+0xdb` frame words) and drops the press.
+2. Otherwise the control's `+0x35c` word indexes the **first** owned
+   vector (`0x779610`/`0x779614`, stride `0xc`), bounds-checked through
+   `FUN_005f1eca`.
+3. `record[0] == 8` **and** `0x778a5c != 0` **and** `+0xda == 0` posts
+   the notice at `0x649a58` and rests the animation. This test has no
+   role gate, so it answers for either code.
+4. Else the master code needs `0x77cd30`, then refreshes, counts the
+   vector at `+0x544`/`+0x548` (stride 8) and either rests (empty) or
+   arms: it stores the frame word at `+0x368` and posts animation
+   `0xfb7`. With `0x7789d8 & 0xf0000000` set and `+0x374` nonzero it
+   posts the second notice at `0x649a18` instead.
+5. No socket write on any arm.
+
+The two notice texts, decoded from the shipped bytes (CP949):
+
+- `0x649a58`: `이미 슈퍼방장이 적용된 상태에서는 슈퍼방장 아이템을 사용할 수 없습니다..`
+  ("a super-manager item is already applied, so it cannot be used again").
+- `0x649a18`: `랜덤 곡 선택 시에는 프리미엄 스킬을 사용 할 수 없습니다.`
+  ("a premium skill cannot be used while a random song is selected").
+
+So the record kind the ring arms key on is the **super-manager ring**,
+and the `0x778a5c` word is the "already applied" state, which the 4024
+handler `FUN_005602a0` writes.
+
+**Ported this wave:** the kind byte on `WaitingSkillItem`, the catalog
+accessors `AvatarItemRow::ring_kind()`/`ring_category()`, the catalog
+join `ScreenGame::stage_owned_ring_items` (called from
+`main.rs::stage_online_identity` with the 2001 attributive pairs), the
+`0x778a5c` word (`ScreenGame::set_waiting_skill_word`, written by the
+4024 arm), and the branch-3 notice
+(`waiting_skill_press_notices` + `WaitingWireCaption::SuperManagerSkillInUse`).
+The press is resolved the way the dispatcher resolves it: by the role's
+control code (`0x16202056` for the master, `0x16202057` otherwise), not
+by a rect id. Branch 4 stays OPEN: it needs the `+0xda` frame word, the
+`+0x544` vector and the animation consumer of `0xfb7`/`0xfd9`, and this
+client has no ring-select dialog to arm.
+
+### The eighth seat: seven records, eight seats, and the 3004 arm
+
+`FUN_0055cad0` (VA `0x55cad0`, file `0x15cad0`, batch L) is the 3003
+handler. On success it reads one byte, the room title, a 16-bit mode
+word (masked `0xfff`, the high nibble shifted into `0x7789d8`), three
+speed/mode bytes, one byte and the `0x778a5c` word; it marks the local
+seat taken (`(&0x778a16)[DAT_0077cd04] = 1`), skips a 4-byte count, and
+then loops **exactly seven** times reading a seat byte and a 4-byte
+state word, refusing a seat byte above 7 (`0xbbd` notice). A state of 1
+reads the full member record and stores its tail at
+`0x780fc4 + seat*0x2190`. After the seats it reads the room's ring id
+list (catalog bytes `+0xa`/`+0xb`, then `FUN_004c0730`) and two
+trailing words.
+
+`FUN_0055d420` (VA `0x55d420`, file `0x15d420`, batch L) is the 3004
+join. It reads **one seat byte**, accepts any value below 8, writes the
+state byte at `0x77eec3 + seat*0x2190` (clearing an `8` state and its
+playing count first), reads the whole member record into the row, and
+posts `(0x12, 0xbbc, seat)`. There is **no precondition on the seat
+already existing**.
+
+Two facts follow, and both are now ported:
+
+- A 3003 answer carries seven seat records because the local member's
+  own seat is marked separately from the client's own member index; the
+  table it fills spans eight seats (`docs/claims.md` B42).
+- A peer who joins a seat the answer never listed — seat 7 when you
+  joined a room where nobody sat there — is seeded by the 3004 arm.
+
+`JoinedRoom::seat_member` now adds an absent seat in index order and
+refuses a seat at or past `WAITING_SEAT_COUNT = 8`; the 3004 decoder
+refuses that width too (the exe drops it, so no clamping into another
+row). Guard
+`tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot` boots,
+lets the gateway broadcast one 3004 join at seat 7 right after the 3003
+answer, then presses the staged `EXTEND8` rect.
+
+### Contradiction: our 4024/4058 staging of ring rows
+
+`OnlineSession::stage_skill_item_ids` stages the 4024/4058 id lists into
+the ring slots and two tier-2 guards pin that
+(`skill_list_stages_the_wire_item_ids_in_the_first_slot`,
+`extended_skill_list_stages_the_wire_item_ids_in_the_second_slot`). The
+exe does not: `FUN_005602a0` writes the equipped list at `0x778a30` and
+the `0x778a5c` word, and every write to the owned set comes from the
+2001 handler this wave pinned. The rows staged from the wire therefore
+carry the catalog's ordinary-item kind `0`, so they can never reach the
+super-manager branch; the divergence itself stays recorded here rather
+than silently removed, because re-sourcing the ring rows means reworking
+the two tier-2 guards and the room's own `skills` field in the same
+change.
+
+### Guards added this wave, with mutations run
+
+| guard | mutation | failing assertion |
+|---|---|---|
+| `tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot` | `JoinedRoom::seat_member` keeps its "seat must exist" early return | ``assertion `left == right` failed: EXTEND8 must name the peer in seat seven`` (`left: None`, `right: Some((7, "eighth"))`) |
+| `tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot` | `WAITING_SUPER_MANAGER_SKILL_KIND` `8` -> `7` | ``assertion `left == right` failed: the master selector must post the pinned 0x649a58 notice`` (`left: None`, `right: Some("이미 슈퍼방장이 적용된 상태에서는 슈퍼방장 아이템을 사용할 수 없습니다..")`) |
+
+Exact commands:
+
+- `scripts/mutate.sh --file crates/o2jam-net/src/rooms/mod.rs --from '<seat lookup with insert>' --to '<seat lookup only>' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SUPER_MANAGER_SKILL_KIND: u8 = 8;' --to 'pub const WAITING_SUPER_MANAGER_SKILL_KIND: u8 = 7;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot`
+
+Both printed `MUTATION RED` and exited 101, then restored a clean tree.
+Unit pins beside them: `o2jam-net` `seat_table_tests` (five rows) and
+`o2jam-shell` `skill_selector_tests`.
+
+### What still stays OPEN
+
+- Branch 4 of the selector arm: the `+0xda` frame word, the `+0x544`
+  vector and the animation consumer of `0xfb7`/`0xfd9`. Next step: follow
+  the posted animation id to the dialog it mounts, then port the ring
+  selection dialog before the armed half can be staged.
+- The catalog tail alignment: `FUN_0052cff0` reads file byte `+21` alone
+  and 4-byte words at `+22` and `+26`, while `parse_avatar_item_table`
+  reads `params[2]` at `+21` and `params[3]` at `+25` with `flag_b` at
+  `+29`. Both cover bytes `21..29`; only the `+8..+12` window this wave
+  uses is unambiguous. `myroom_record_slot` (`params[2] >> 24`, i.e. file
+  byte `+24`) and `costume_bonus_percent` ride the unverified half.
+  Next step: re-read the loader's writes at those offsets and re-pin the
+  row tail.

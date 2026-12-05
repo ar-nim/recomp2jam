@@ -73,11 +73,12 @@ use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
     channel_mode_for_code, channel_mode_host, chat_scroll_for, chat_scroll_top,
-    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, ChannelMode, ChannelReconnect,
-    ChatScroll, IdentityEdit, IdentityVerdict, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
-    ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE, ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE,
-    WAITING_CHAT_PARENT_CODE, WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
-    WAITING_CHAT_VISIBLE_ROWS,
+    identity_ok_verdict, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
+    ChannelMode, ChannelReconnect, ChatScroll, IdentityEdit, IdentityVerdict,
+    CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PARENT_CODE,
+    ROOM_CHAT_VISIBLE_ROWS, WAITING_CHAT_LIST_CODE, WAITING_CHAT_PARENT_CODE,
+    WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_VISIBLE_ROWS,
+    WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
 use super::messenger_controls::whisper::WhisperRecipient;
 use super::paint::playing_chrome::{
@@ -921,6 +922,11 @@ pub enum WaitingWireCaption {
     /// 4011 local room-song mismatch, VA `0x64dac0`. Its wire
     /// condition is OPEN; the caption bytes are pinned.
     StartConfigError,
+    /// Skill selector with the super-manager ring selected while the
+    /// 4024 word at `0x778a5c` is nonzero, VA `0x649a58` (posted by
+    /// `FUN_004b2540` file `0xb2540`; text ends with the exe's doubled
+    /// full stop).
+    SuperManagerSkillInUse,
 }
 
 impl WaitingWireCaption {
@@ -937,6 +943,9 @@ impl WaitingWireCaption {
             Self::StartVsSolo => "VS모드에서는 혼자 게임을 할 수 없습니다.",
             Self::StartServerInfo => "서버에서 중요 정보를 얻어오지 못했습니다.",
             Self::StartConfigError => "게임설정 조작 오류로 게임을 중단합니다..",
+            Self::SuperManagerSkillInUse => {
+                "이미 슈퍼방장이 적용된 상태에서는 슈퍼방장 아이템을 사용할 수 없습니다.."
+            }
         }
     }
 }
@@ -1329,8 +1338,16 @@ pub struct ScreenGame {
     /// only). Zeroed until staged.
     skill_counts: [u32; 3],
     /// Locally staged owned-skill lists behind the three selectors.
-    /// Empty until a source names them; no wire fill is pinned (#767).
+    /// Empty until a source names them; the live source is the 2001
+    /// attributive item list resolved through the local catalog
+    /// (`Self::stage_owned_ring_items`).
     skill_slots: WaitingSkillSlots,
+    /// The 4024 word the exe stores at `0x778a5c` and the skill-select
+    /// arm tests for nonzero (`FUN_004b2540` VA `0x4b2540`, file
+    /// `0xb2540`, evidence
+    /// `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`).
+    /// Zero until a 4024 answer stages it.
+    waiting_skill_word: u32,
     /// 4018 member records by seat (exe offsets pinned in
     /// `ResultMemberRecord`). `None` while no admitted row named the
     /// seat; the row painter falls back to local score only there.
@@ -2037,6 +2054,7 @@ impl ScreenGame {
             song_cover: None,
             skill_counts: [0, 0, 0],
             skill_slots: WaitingSkillSlots::default(),
+            waiting_skill_word: 0,
             result_member_records: [None; 8],
             result_settled: false,
             select_music_art: None,
@@ -3923,7 +3941,10 @@ impl ScreenGame {
     /// Stage one peer into its waiting seat from a 3004 join event.
     /// A previously vacant cover takes the member, and the room's
     /// headcount follows the seats; an existing seat is replaced in
-    /// place so chat history and the local seat survive (#379).
+    /// place so chat history and the local seat survive (#379). A seat
+    /// the 3003 answer never listed (the eighth seat, which the answer
+    /// leaves to the local member byte) is added by
+    /// [`JoinedRoom::seat_member`] and gets its figure stacked here.
     pub fn seat_waiting_member(
         &mut self,
         member_id: u8,
@@ -3932,9 +3953,8 @@ impl ScreenGame {
         let Some(room) = self.waiting.as_mut() else {
             return self;
         };
-        let known_seat = room.slots.iter().any(|slot| slot.index == member_id);
         room.seat_member(member_id, member);
-        if known_seat {
+        if room.slots.iter().any(|slot| slot.index == member_id) {
             self.restage_waiting_figures();
         }
         self
@@ -7214,6 +7234,17 @@ impl ScreenGame {
             self.cycle_waiting_map(step);
             return;
         }
+        // Skill selector: the exe's `0x16202056`/`0x16202057` arm first
+        // asks whether the SELECTED owned ring is the super-manager kind
+        // while the 4024 word is nonzero; that answer posts the pinned
+        // notice and arms nothing (file `0xb2540`, text VA `0x649a58`).
+        // The arm's armed half (frame word `+0xda`, the second vector at
+        // `+0x544`, animations `0xfb7`/`0xfd9`) stays OPEN, so a press
+        // that clears this test consumes no invented stage.
+        if self.waiting_skill_selector_hit(x, y) {
+            self.press_waiting_skill_selector();
+            return;
+        }
         // Skill selectors: the six `0x16200050..55` handlers cycle a
         // dialog selection word and repaint its id/count from the owned
         // item vector (`FUN_004bb760` family). With no staged items the
@@ -7305,6 +7336,43 @@ impl ScreenGame {
         let name = occupied?.member.as_ref()?.nickname.as_str();
         let target = waiting_seat_recipient(name, local, true)?;
         Some((seat, target.to_owned()))
+    }
+
+    /// Whether the press landed on the role's skill-selector rect. The
+    /// exe answers the two codes separately: `0x16202056` needs the
+    /// master byte `0x77cd30`, `0x16202057` answers for either role
+    /// (`FUN_004b2540` file `0xb2540`), so the staged placement is
+    /// looked up by its code, as the dispatcher does.
+    fn waiting_skill_selector_code(&self) -> u32 {
+        if self.is_room_master() {
+            WAITING_MASTER_SKILL_CODE
+        } else {
+            WAITING_GUEST_SKILL_CODE
+        }
+    }
+
+    fn waiting_skill_selector_hit(&self, x: i32, y: i32) -> bool {
+        let Some(art) = self.scene_art(Screen::Waiting) else {
+            return false;
+        };
+        let code = self.waiting_skill_selector_code();
+        art.placements
+            .iter()
+            .filter(|placed| placed.code == code)
+            .any(|placed| rect_hit(&placed.rect, x, y))
+    }
+
+    /// Apply the skill-selector arm's readiness branch to the staged
+    /// rings. The selected record of slot 0 is the one the exe indexes
+    /// through its `+0x35c` word into the first owned vector.
+    fn press_waiting_skill_selector(&mut self) {
+        let kind = self
+            .skill_slots
+            .selected(0)
+            .map_or(u8::MAX, |item| item.kind);
+        if waiting_skill_press_notices(kind, self.waiting_skill_word) {
+            self.stage_waiting_wire_caption(WaitingWireCaption::SuperManagerSkillInUse);
+        }
     }
 
     /// One staged `1/2/3SKILLLEFT/RIGHT` rect and its slot/step.
@@ -8009,6 +8077,65 @@ impl ScreenGame {
     #[must_use]
     pub fn skill_slots(&self) -> &WaitingSkillSlots {
         &self.skill_slots
+    }
+
+    /// Fill the three Waiting skill rings from an owned `(id, count)`
+    /// list, the shape the 2001 answer's attributive section carries.
+    ///
+    /// The exe resolves every id through the local `Itemdata_Korea.dat`
+    /// record and pushes the record into the vector named by its byte
+    /// `+11` (three rings, `1..=3`), storing byte `+10` as the record's
+    /// first byte (`FUN_0055a350` VA `0x55a350`, file `0x15a350`,
+    /// evidence
+    /// `ev_92deb3c524c55a5963b50f188fed61d9591a8e13bf404bb4ff1d25b665f9a1db`).
+    /// An id the staged catalog does not know is skipped, and a
+    /// category outside `1..=3` belongs to no selector. Answers how many
+    /// rings were staged; a missing catalog stages nothing.
+    pub fn stage_owned_ring_items(&mut self, owned: &[(i32, u32)]) -> usize {
+        let Some(source) = self.avatar_source.clone() else {
+            return 0;
+        };
+        let mut rings: [Vec<WaitingSkillItem>; 3] = std::array::from_fn(|_| Vec::new());
+        for (id, count) in owned {
+            let Ok(item_id) = u32::try_from(*id) else {
+                continue;
+            };
+            let Some(row) = crate::avatar::avatar_item_by_id(source.table(), item_id) else {
+                continue;
+            };
+            let Some(slot) = usize::from(row.ring_category())
+                .checked_sub(1)
+                .filter(|slot| *slot < rings.len())
+            else {
+                continue;
+            };
+            if let Some(ring) = rings.get_mut(slot) {
+                ring.push(WaitingSkillItem::owned(*id, *count, row.ring_kind()));
+            }
+        }
+        let mut staged = 0;
+        for (slot, items) in rings.into_iter().enumerate() {
+            if items.is_empty() {
+                continue;
+            }
+            staged += items.len();
+            self.skill_slots.set_slot(slot, items);
+        }
+        staged
+    }
+
+    /// Stage the 4024 word the exe stores at `0x778a5c`. The selector
+    /// arm reads it as "a super-manager item is already applied"; the
+    /// 4024 handler `FUN_005602a0` is the pinned writer.
+    pub fn set_waiting_skill_word(&mut self, word: u32) -> &mut Self {
+        self.waiting_skill_word = word;
+        self
+    }
+
+    /// The staged 4024 word (`0x778a5c`), zero until a 4024 answer lands.
+    #[must_use]
+    pub const fn waiting_skill_word(&self) -> u32 {
+        self.waiting_skill_word
     }
 
     /// Stage battle totals (`RoomTeams` mirrors the server-side 4014/4016
@@ -18517,8 +18644,8 @@ mod game_tests {
         assert!(game.set_skill_slot_items(
             0,
             vec![
-                WaitingSkillItem { id: 11, count: 7 },
-                WaitingSkillItem { id: 22, count: 42 },
+                WaitingSkillItem::owned(11, 7, 0),
+                WaitingSkillItem::owned(22, 42, 0),
             ]
         ));
         assert_eq!(game.skill_slots().selected(0).map(|item| item.id), Some(11));
@@ -18526,7 +18653,7 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(750, 220));
         assert_eq!(
             game.skill_slots().selected(0),
-            Some(&WaitingSkillItem { id: 22, count: 42 }),
+            Some(&WaitingSkillItem::owned(22, 42, 0)),
             "RIGHT selects the next owned item"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(750, 220));

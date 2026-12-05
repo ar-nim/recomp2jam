@@ -362,6 +362,52 @@ pub fn identity_ok_verdict(
     IdentityVerdict::Accept
 }
 
+/// Master skill-selector control (`IDC_BUTTON_SWAIT_MASTER_SKILLSEL`).
+/// `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`, evidence
+/// `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`)
+/// answers it only for the master byte `0x77cd30`.
+pub const WAITING_MASTER_SKILL_CODE: u32 = 0x1620_2056;
+/// Guest skill-selector control (`IDC_BUTTON_SWAIT_SKILLSEL`), the same
+/// arm without the master-byte test.
+pub const WAITING_GUEST_SKILL_CODE: u32 = 0x1620_2057;
+/// Owned-record kind byte that heads the super-manager ring: the first
+/// byte of an owned record at stride `0xc`, tested `== 8` by the
+/// selector arm before it looks at the room word.
+pub const WAITING_SUPER_MANAGER_SKILL_KIND: u8 = 8;
+
+/// Whether one skill-selector press stops at the pinned notice instead
+/// of arming the ring. The exe tests, in this order, the selected owned
+/// record's first byte `== 8`, the 4024 word at `0x778a5c` nonzero and
+/// the control's frame word `+0xda` zero; the resting control holds the
+/// zero, so a press reaches this branch with those two inputs. A true
+/// answer posts `WaitingWireCaption::SuperManagerSkillInUse` (text VA
+/// `0x649a58`) and leaves the selection alone.
+#[must_use]
+pub const fn waiting_skill_press_notices(kind: u8, room_word: u32) -> bool {
+    kind == WAITING_SUPER_MANAGER_SKILL_KIND && room_word != 0
+}
+
+#[cfg(test)]
+mod skill_selector_tests {
+    use super::*;
+
+    // Guard: the selector's readiness branch needs the super-manager
+    // kind byte AND a nonzero 0x778a5c word (FUN_004b2540, file 0xb2540,
+    // REA ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826).
+    // Seam suffices: a pure two-input test; the tier-3 leg
+    // `tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot`
+    // drives the same arm from boot.
+    #[test]
+    fn the_super_manager_notice_needs_the_kind_byte_and_the_room_word() {
+        assert!(waiting_skill_press_notices(8, 1));
+        assert!(!waiting_skill_press_notices(8, 0));
+        assert!(!waiting_skill_press_notices(7, 1));
+        assert_eq!(WAITING_SUPER_MANAGER_SKILL_KIND, 8);
+        assert_eq!(WAITING_MASTER_SKILL_CODE, 0x1620_2056);
+        assert_eq!(WAITING_GUEST_SKILL_CODE, 0x1620_2057);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

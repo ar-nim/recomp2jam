@@ -249,7 +249,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 25 · SEAM 16 · NONE 8)
+## Waiting — 49 interactive ids (LIVE 28 · SEAM 16 · NONE 5)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -261,7 +261,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x16015026` | `IDC_BUTTON_SWAIT_EXTEND5` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot` | VERIFIED · HANDLED |
 | `0x16015027` | `IDC_BUTTON_SWAIT_EXTEND6` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend6_whispers_the_sixth_seat_from_boot` | VERIFIED · HANDLED |
 | `0x16015028` | `IDC_BUTTON_SWAIT_EXTEND7` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot` | VERIFIED · HANDLED |
-| `0x16015029` | `IDC_BUTTON_SWAIT_EXTEND8` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **NONE** | — | OPEN · HANDLED |
+| `0x16015029` | `IDC_BUTTON_SWAIT_EXTEND8` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_00408810 (0x00408810) | **LIVE** | T3 `tier3_live_waiting_extend8_whispers_the_eighth_seat_from_boot` | VERIFIED · HANDLED |
 | `0x1602102A` | `IDC_SCROLL_SWAIT_CHAT` | FUN_004b9a10 (0x0b9a10) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T1 `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | OPEN · HANDLED |
 | `0x16200002` | `IDC_BUTTON_SWAIT_BACK` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_click_waiting_back_sends_the_room_leave_from_boot` | VERIFIED · HANDLED |
 | `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | VERIFIED · HANDLED |
@@ -298,8 +298,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x16201021` | `IDC_BUTTON_SWAIT_BOTTOMEFFECT` | FUN_004b7c60 (0x0b7c60) (file) → VA FUN_0048c810 (0x0048c810) | **SEAM** | T0 `waiting_top_buttons_sit_on_their_own_block_rects` | OPEN · HANDLED |
 | `0x16202012` | `IDC_BUTTON_SWAIT_START` | FUN_004ac070 (0x0ac070) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_click_master_start_then_back_from_boot` | VERIFIED · HANDLED |
 | `0x16202013` | `IDC_BUTTON_SWAIT_READY` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_click_guest_ready_then_back_from_boot` | VERIFIED · HANDLED |
-| `0x16202056` | `IDC_BUTTON_SWAIT_MASTER_SKILLSEL` | FUN_004b2540 (0x0b2540) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
-| `0x16202057` | `IDC_BUTTON_SWAIT_SKILLSEL` | FUN_004b2540 (0x0b2540) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x16202056` | `IDC_BUTTON_SWAIT_MASTER_SKILLSEL` | FUN_004b2540 (0x0b2540) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot` | VERIFIED · NOTICE BRANCH |
+| `0x16202057` | `IDC_BUTTON_SWAIT_SKILLSEL` | FUN_004b2540 (0x0b2540) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_waiting_master_skillsel_posts_the_super_manager_notice_from_boot` | VERIFIED · NOTICE BRANCH |
 | `0x16300014` | `IDC_EDIT_SWAIT_CHAT` | none · UNKNOWN | **SEAM** | T0 `confirm_sends_the_draft_and_stays_waiting` | OPEN · PORTED |
 | `0x1680002B` | `IDC_LIST_SWAIT_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_waiting_chat_team_and_master_emblem_stage_on_both_sides` | VERIFIED · PORTED |
 
@@ -629,13 +629,13 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 24 | 14 | 15 |
-| Waiting | 49 | 25 | 16 | 8 |
+| Waiting | 49 | 28 | 16 | 5 |
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 12 | 26 | 8 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 55 | 11 | 21 |
-| **total** | **438** | **174** | **195** | **69** |
+| **total** | **438** | **177** | **195** | **66** || **438** | **174** | **195** | **69** |
 
 ## Guard existence check
 

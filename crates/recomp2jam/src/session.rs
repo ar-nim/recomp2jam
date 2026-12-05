@@ -4659,20 +4659,35 @@ impl OnlineSession {
         }
     }
 
-    /// Stage the raw item ids from one skill-list event. The two
-    /// catalog bytes the exe derives from each id have no pinned table
-    /// in this lane, so no count is invented: ids are staged with a
-    /// zero count and the wide seat value is left OPEN.
+    /// Stage the raw item ids from one skill-list event as ring rows.
+    ///
+    /// The exe does NOT fill the three owned vectors from these codes:
+    /// the owned lists come from the 2001 attributive item list resolved
+    /// through the local catalog (`FUN_0055a350`, file `0x15a350`), and
+    /// the 4024 handler `FUN_005602a0` fills the equipped list at
+    /// `0x778a30` plus the `0x778a5c` word. Staging these ids as owned
+    /// rows is therefore a model divergence kept for the existing
+    /// tier-2 ring guards (documented in
+    /// `docs/parity/waiting-interaction-statics.md`); the rows carry the
+    /// catalog's "ordinary item" kind `0`, so they can never reach the
+    /// super-manager branch the selector arm tests. The wide seat value
+    /// is left OPEN.
     fn stage_skill_item_ids(&mut self, slot: usize, item_ids: &[u32], value: u32, member_id: u8) {
         let items = item_ids
             .iter()
-            .map(|id| WaitingSkillItem {
-                id: i32::try_from(id & 0x7FFF_FFFF).unwrap_or(0),
-                count: 0,
-            })
+            .map(|id| WaitingSkillItem::owned(i32::try_from(id & 0x7FFF_FFFF).unwrap_or(0), 0, 0))
             .collect();
-        self.game.set_skill_slot_items(slot, items);
-        tracing::debug!(slot, value, member_id, "skill ids staged from the wire");
+        let staged = self.game.set_skill_slot_items(slot, items);
+        if slot == 0 {
+            self.game.set_waiting_skill_word(value);
+        }
+        tracing::debug!(
+            slot,
+            staged,
+            value,
+            member_id,
+            "skill ids staged from the wire"
+        );
     }
 
     /// 4024 owns the first skill vector (VA `0x5602a0`).
