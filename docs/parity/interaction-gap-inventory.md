@@ -265,7 +265,7 @@ code.
 | `0x13200037` | `IDC_BUTTON_SROOM_MUSICSHOP` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T0 `staged_room_chrome_buttons_reach_their_side_views` | OPEN · HANDLED |
 | `0x13200038` | `IDC_BUTTON_SROOM_MYCAPSULE` | none · UNKNOWN | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · DEAD |
 | `0x13200039` | `IDC_BUTTON_SROOM_EVENT` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
-| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90323 → VA FUN_00478c90 (0x00478c90) | **NONE** | — | OPEN · HANDLED · the dispatch case is pinned (switch key minus `0x13200006`, byte table `0x490560` value `11`, dword table `0x490524` entry 11 = file `0x90323`) and the arm posts the information sheet `(1, 0, caption, 3000)`. No live stage: the room-setup tail zeroes the control's words `+0x20`/`+0x24` (file `0x8ee4e`), so the button never draws (paint pin `room_chrome_visible`); whether a zeroed control still answers a click stays OPEN. A port would be an orphan (`docs/parity/room-live-input-statics.md` § fifth wave) |
+| `0x1320003A` | `IDC_BUTTON_SROOM_MYBAND` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90323 → VA FUN_00478c90 (0x00478c90) | **NONE** | — | VERIFIED · DEAD · the dispatch case is pinned (switch key minus `0x13200006`, byte table `0x490560` value `11`, dword table `0x490524` entry 11 = file `0x90323`) and the arm posts the information sheet `(1, 0, caption, 3000)`, but no press reaches it: the room-setup tail zeroes the control's `+0x20`/`+0x24` (file `0x8ee4e`), the press walk `FUN_00546bc0` requires `+0x24` **and** `+0x30` nonzero before a hit rect may deliver (getters VA `0x409b50`/`0x409bb0`, call sites VA `0x5470fe`/`0x54710a`), and a stopped-state read of the live room list measured `+0x24 = 0` on the staged control object `0x580a798` against `1` on the live chrome beside it (`~/scratch/rig-stopped-state-2/findings.md`, 2026-12-06). A port would be an orphan (`docs/parity/room-live-input-statics.md` § MYBAND) |
 | `0x1320003D` | `IDC_BUTTON_SROOM_CONFERENCE` | FUN_0048fd20 (0x08fd20) (file) → arm file 0x90363 → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot` | VERIFIED · HANDLED · the room switch maps the code to table entry 12 (file `0x90363`), which clears the word `0x67dfd4` and posts message type `0x14`; the pump case builds `CDConference`, whose writer resolves `0x85100001`/`0x85500002`/`0x85200003`. The press mounts the parked sheet and sends no wire (`docs/parity/room-live-input-statics.md` § fifth wave) |
 | `0x13200048` | `IDC_BUTTON_SROOM_MESSENGER` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00495c10 (0x00495c10) | **SEAM** | T1 `live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot` | VERIFIED · HANDLED |
 | `0x13201003` | `IDC_BUTTON_SROOM_SHOW_ALLMODE` | FUN_0048fb40 (0x08fb40) (file) → VA FUN_0048c810 (0x0048c810) | **LIVE** | T3 `live_room_wa_tabs_toggle_the_selection_from_boot` | VERIFIED · HANDLED |
@@ -387,8 +387,8 @@ code.
 | `0x1520000D` | `IDC_BUTTON_SMYROOM_EARRING` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x1520000E` | `IDC_BUTTON_SMYROOM_CLOTHINGART` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
 | `0x1520000F` | `IDC_BUTTON_SMYROOM_SHOES` | none · UNKNOWN | **SEAM** | T0 `myroom_record_slot_byte_selects_the_well_not_the_equipment_ordinal` | OPEN · RANGE |
-| `0x1520002F` | `IDC_BUTTON_SMYROOM_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token; ordinal 46 is the live page-number digit `0x1550002F` that `FUN_004a9050` stamps from the page word (ev_f4a4d8d7…); no arm and no image literal (ev_d715bc74…) |
-| `0x15200030` | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token; ordinal 47 is the live page-number digit `0x15500030` that `FUN_004a9050` stamps from the page word (ev_f4a4d8d7…); no arm and no image literal (ev_54eee1f4…) |
+| `0x1520002F` | `IDC_BUTTON_SMYROOM_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token (the exe's own line reader truncates a line at its first `//` and skips what is left, VA `0x40ab40`, so the exe stages what our parser stages; a stopped-state read of the live MyRoom carries no such entry and no such control — `~/scratch/rig-stopped-state-2/findings.md`); ordinal 46 is the live page-number digit `0x1550002F` that `FUN_004a9050` stamps from the page word (ev_f4a4d8d7…); no arm and no image literal (ev_d715bc74…) |
+| `0x15200030` | `IDC_BUTTON_SMYROOM_SMYBAGRANGE` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD · `//`-commented token (the exe's own line reader truncates a line at its first `//` and skips what is left, VA `0x40ab40`, so the exe stages what our parser stages; a stopped-state read of the live MyRoom carries no such entry and no such control — `~/scratch/rig-stopped-state-2/findings.md`); ordinal 47 is the live page-number digit `0x15500030` that `FUN_004a9050` stamps from the page word (ev_f4a4d8d7…); no arm and no image literal (ev_54eee1f4…) |
 | `0x15200048` | `IDC_BUTTON_SMYROOM_GIFT_LEFT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
 | `0x15200049` | `IDC_BUTTON_SMYROOM_GIFT_RIGHT` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a8dc0 (0x004a8dc0) | **SEAM** | T0 `myroom_hand_session_walks_slots_bag_and_gifts` | OPEN · HANDLED |
 | `0x15200058` | `IDC_BUTTON_SMYROOM_WEBABATAR` | FUN_004a3ee0 (0x0a3ee0) (file) → VA FUN_004a7010 (0x004a7010) | **SEAM** | T0 `myroom_webavatar_posts_the_exe_register_notice_without_a_browser_claim` | VERIFIED · HANDLED |
@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 61 · SEAM 11 · NONE 15)
+## Item Shop — 87 interactive ids (LIVE 63 · SEAM 11 · NONE 13)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -476,8 +476,8 @@ code.
 | `0x1401B078` | `IDC_BUTTON_SSHOP_CART_EX3` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B079` | `IDC_BUTTON_SSHOP_CART_EX4` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
 | `0x1401B07A` | `IDC_BUTTON_SSHOP_CART_EX5` | FUN_00499760 (0x099760) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot` | VERIFIED · RANGE |
-| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · slot 0 of the `+0x148` table; the stopped-state read of the live entry face found **no control** for this id in the state's control array, so no pressing player reaches the arm through it (the card writer filled the two slots the state carries). Next evidence step: a face where the writer fills slot 0, or the visibility rule that drops the control (see `docs/parity/itemshop-live-input-statics.md` §15) |
-| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED · same arm and the same control-array basis as EX1, slot 1 of the `+0x148` table |
+| `0x1401D088` | `IDC_BUTTON_SSHOP_SETITEM_EX1` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot` | VERIFIED · HANDLED · slot 0 of the `+0x148` table; the stopped-state read of the live entry face measured this card's own `CCBtnSetItem` control (array slot 126, object `0x57104b8`, data flag `+0x6c` = 1, item word `+0x74` = 1541, mode `+0x70` = 0) and chapter `+0x148` slot 0 = 1541, so a press reaches the arm and ends at the mode-0 epilogue (rig read 2026-12-06, `~/scratch/rig-stopped-state-2/findings.md`; the sixth wave's "no control" basis was a read artefact, refuted in `docs/parity/itemshop-live-input-statics.md` § tenth wave) |
+| `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot` | VERIFIED · HANDLED · same arm and the same measured control basis as EX1 (array slot 127, object `0x5710548`, data flag 1, item word 1540, mode 0), slot 1 of the `+0x148` table |
 | `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` | VERIFIED · HANDLED · the entry face carries this control with mode word `+0x70` = 0, so the arm leaves through the epilogue at VA `0x49bfc0` with no store, notice, send or repaint (rig read 2026-12-06) |
 | `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` | VERIFIED · HANDLED · same arm and mode-0 default path as EX3, slot 3 of the `+0x148` table |
 | `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
@@ -899,6 +899,27 @@ code.
   recorded contradictions are in `docs/parity/itemshop-live-input-
   statics.md` §23-24.
 
+- Rig stopped-state lane (`rig-stopped-state-2`): **two rows moved, none
+  added**. `0x1401D088` and `0x1401D089` (`SETITEM_EX1`/`EX2`) moved
+  `NONE` → `LIVE` on one stopped-state read of the live Item Shop entry
+  face plus two from-boot legs: the state carries four `CCBtnSetItem`
+  controls (vector slots 126..129) with the data flag set, the card table
+  `+0x148` holds four item words and the featured count `+0x16c` is 0, so
+  every card of the run is pressable and every press ends at the mode-0
+  epilogue. The sixth wave's "no control for EX1/EX2" basis is refuted as
+  a read artefact (only some control objects were dumped). The same lane
+  settled the *input* half of `0x1320003A` MYBAND (the press walk
+  `FUN_00546bc0` needs `+0x24` **and** `+0x30`; the staged MYBAND control
+  measured `+0x24` = 0, so a press in its rect reaches nothing — row
+  stays `NONE`, basis now `VERIFIED · DEAD`) and the staging leg of
+  `0x1520002F`/`0x15200030`/`0x1502102C` (the exe's own line reader
+  truncates at `//` and skips the rest; a live MyRoom stop carries no such
+  entry and no such control). Reads, transcripts and mutation proofs:
+  `docs/parity/itemshop-live-input-statics.md` § tenth wave,
+  `docs/parity/room-live-input-statics.md` § MYBAND,
+  `docs/parity/myroom-live-input-statics.md`, packs under
+  `~/scratch/rig-stopped-state-2/`.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
@@ -912,13 +933,14 @@ code.
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 61 | 11 | 15 |
-| **total** | **438** | **200** | **201** | **37** |
+| Item Shop | 87 | 63 | 11 | 13 |
+| **total** | **438** | **202** | **201** | **35** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 194 / 200 / 44` after the ninth
-Item Shop wave, rebased onto the MyRoom and Waiting census waves. The
+by adding the header numbers): `438 / 202 / 201 / 35` after the tenth
+Item Shop wave (the two `SETITEM_EX1`/`EX2` rows moved `NONE` → `LIVE` on
+a stopped-state read), rebased onto the MyRoom and Waiting census waves. The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.

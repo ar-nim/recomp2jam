@@ -840,11 +840,14 @@ label.
 | `SETITEM_EX3` | `0x1401d08a` | `0x5710660` | `0x64c688` (`.?AVCCBtnSetItem@@`) | 1 | **0** | `0x603` |
 | `SETITEM_EX4` | `0x1401d08b` | `0x57106f0` | `0x64c688` (`.?AVCCBtnSetItem@@`) | 1 | **0** | `0x601` |
 
-`SETITEM_EX1`/`EX2` (`0x1401d088`/`89`) were **absent from the control array**
-at the entry face — the shipped `ControlList_Interface.txt` names all four
-(`IDC_BUTTON_SSHOP_SETITEM_EX1..4` `0X1401D088..08B`), so the two present
-slots are the ones the card writer fills (the featured `+0x16c` pair is
-elsewhere).
+`SETITEM_EX1`/`EX2` (`0x1401d088`/`89`) were reported **absent from the
+control array** by this wave, on the theory that the card writer fills only
+the slots above the featured count. **The tenth wave refutes that**: the
+objects were in the vector the whole time and only their dumps were
+missing, and the tenth wave's own read measured `+0x16c` = 0 with all four
+cards filled. The published `ControlList_Interface.txt` names all four
+(`IDC_BUTTON_SSHOP_SETITEM_EX1..4` `0X1401D088..08B`) and all four are
+staged.
 
 Reading: at the entry face the mode word is **0**, not 1 and not 2, so
 neither the cart-add branch nor the wear branch of the `0x49b1f7` arm can
@@ -1083,7 +1086,9 @@ silently:
 
 | control | shell symbol | guard |
 |---|---|---|
-| `0x1401d08a` (`EX3`, card slot 2) | `ShopAction::SetItemCard(2)` → `shop_action_for_code` → `shop_setitem_card_slot` (gated by `SHOP_SETITEM_CARD_FIRST_LIVE_SLOT`) → `ShopState::apply_action` (mode-0 default path) | `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` |
+| `0x1401d088` (`EX1`, card slot 0) | `ShopAction::SetItemCard(0)` → `shop_action_for_code` → `shop_setitem_card_slot` → `ShopState::apply_action` (mode-0 default path) | `tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot` |
+| `0x1401d089` (`EX2`, card slot 1) | the same chain with `SetItemCard(1)` | `tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot` |
+| `0x1401d08a` (`EX3`, card slot 2) | `ShopAction::SetItemCard(2)` → `shop_action_for_code` → `shop_setitem_card_slot` → `ShopState::apply_action` (mode-0 default path) | `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` |
 | `0x1401d08b` (`EX4`, card slot 3) | the same chain with `SetItemCard(3)` | `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` |
 
 Both legs live in `crates/recomp2jam/src/live_itemshop_input_legs.rs`,
@@ -1094,24 +1099,17 @@ leg compares a whole shop face (cart records, both totals, cart page and
 page count, all three local notices, the mounted side) and the board's
 pixels at one paint clock before and after the press.
 
-`EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stay `NONE`, on a sharper basis
-than the fifth wave's: the stopped-state read of the live entry face
-found **no control** for those two ids in the state's control array, so
-no live press can reach the arm through them. The card writer fills only
-the slots above the featured count `+0x16c`, and at the entry face that
-filled slots 2 and 3. The port therefore admits the dispatch's whole
-code run — the exe's own range — and gates the press on
-`SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` = 2, so only the two slots the state
-carries answer. That keeps our press set equal to the exe's control set
-even though our staging pairs four card rects out of
-`State_ItemShop.bnd`: without the gate a press over the first card
-column would name a card the exe has not built (the staging guard
-`live_shop_bnd_stages_the_audit_visible_row_and_price_origin` pins that
-fall-through on the closed entry face). The remaining divergence — four
-staged rects, two exe controls — is recorded, not resolved. Next
-evidence step: model `+0x16c` so a face with fewer featured goods widens
-the press run, and cross-check the entry capture for how many card
-frames the exe paints.
+`EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stayed `NONE` in this wave, on a
+basis the tenth wave refutes: the read below reported **no control** for
+those two ids, but the objects were present in the vector and merely never
+dumped (see the tenth wave). Both are `LIVE` now.
+
+*Superseded port decision, kept for the record.* This wave admitted the
+dispatch's whole code run but gated the press on
+`SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` = 2, so only two of the four staged
+card rects answered, and recorded a "four staged rects, two exe controls"
+divergence. The tenth wave deletes that gate: the exe carries four
+controls, so the port carries four presses and the divergence is gone.
 
 ### Red proofs (sixth wave, run with installed data)
 
@@ -1142,7 +1140,8 @@ control set; the same one-line seam test runs in CI without game data.
   that raises the word to `1` or `2` is pinned. Next step: read `+0x70`
   at a set-item buy face (the same stopped-state method as the entry
   read).
-- `EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stay `NONE`; the state carried
+- *(Refuted by the tenth wave: both are `LIVE` and the state carries all
+  four controls.)* `EX1`/`EX2` (`0x1401d088`/`0x1401d089`) stayed `NONE`; the state carried
   no control for them at the entry face.
 - The staged-rect count divergence above (four `.bnd` card rects, two exe
   controls) is recorded, not resolved; the press gate names the two
@@ -1154,7 +1153,7 @@ control set; the same one-line seam test runs in CI without game data.
 
 | change | where |
 |---|---|
-| new `ShopAction::SetItemCard(usize)`, the code run `0x1401d088..0x1401d08b` → slot `code - base`, and the `SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` gate that keeps the press set equal to the exe's control set | `crates/o2jam-shell/src/screens/side.rs` |
+| new `ShopAction::SetItemCard(usize)` and the code run `0x1401d088..0x1401d08b` → slot `code - base` (the `SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` gate this wave added is deleted by the tenth wave) | `crates/o2jam-shell/src/screens/side.rs` |
 | `ShopState::apply_action` arm for the mode-0 default path (returns `false`, touches nothing) | `crates/o2jam-shell/src/screens/game/shop.rs` |
 | two tier-3 legs from boot | `crates/recomp2jam/src/live_itemshop_input_legs.rs` |
 | `EX3`/`EX4` move `NONE` → `LIVE`; `EX1`/`EX2` keep `NONE` on the control-array basis | `docs/parity/interaction-gap-inventory.md`, `docs/parity/coverage/item-shop.md` |
@@ -1881,3 +1880,104 @@ Guards: `tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`,
 `tier3_live_itemshop_add_sheet_cancel_adds_nothing_from_boot`, plus the
 seam guard `add_sheet_buttons_forward_their_pinned_modes_and_cancel_adds_nothing`
 and the pump guard `add_sheet_mounts_once_per_notice_code_and_closes_on_the_next_press`.
+
+## Tenth wave (stopped-state): all four SetItem cards are live — the EX1/EX2 basis is refuted
+
+Target and address rule stay the same: 7.55 hash `83a04541…72c823b`,
+REA 6.10.1 with Ghidra 12.2, `VA = file offset + 0x400000`. No
+decompiled text is copied below. This wave spends the sixth wave's
+"next step: model `+0x16c`" and **refutes** the sixth wave's claim that
+the entry face carries controls for card slots 2 and 3 only.
+
+### What went wrong in the sixth wave
+
+The sixth wave's `shop3` pack held the right memory: its 164-slot control
+vector, at `0x2b32ae8`, reads `05710540 057105d0 05710660 057106f0`, so
+control objects for EX1 (`0x1401d088`) and EX2 (`0x1401d089`) were there.
+Its read loop dumped `x/32x` for only some of the pointers and its parser
+assumed a whole dump on one line, so the two objects were never read and
+the code scan could not see them. "No control for EX1/EX2" was a read
+artefact.
+
+### The read (pack `~/scratch/rig-stopped-state-2/room/shop-b`, 2026-12-06)
+
+One Wine boot under `winedbg`, one `Ctrl-C` at the shop entry face, all
+reads queued while stopped, the debuggee killed by PID before `quit`
+(`docs/rig-runbook.md` § Stopped-state reads). Class identity is RTTI:
+state vtable `0x6485bc` → `.?AVCStateShop@@`; block record index 2
+(container `0x14000000`, 164 entries at `0x2df9e80`); control vector
+`0x2b2eaa0..0x2b2ed30`, 164 slots, every slot non-null.
+
+Block entry codes 126..129 are `0x1401D088`, `0x1401D089`, `0x1401D08A`
+and `0x1401D08B` — the whole run is staged — and each slot holds a
+`CCBtnSetItem` control (vtable `0x64c688`):
+
+| slot | code | control | `+0x6c` | `+0x70` | `+0x74` | `+0x20` | `+0x24` | `+0x30` |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 126 | `0x1401d088` EX1 | `0x57104b8` | 1 | 0 | `0x605` (1541) | 1 | 1 | 1 |
+| 127 | `0x1401d089` EX2 | `0x5710548` | 1 | 0 | `0x604` (1540) | 1 | 1 | 1 |
+| 128 | `0x1401d08a` EX3 | `0x57105d8` | 1 | 0 | `0x603` (1539) | 1 | 1 | 1 |
+| 129 | `0x1401d08b` EX4 | `0x5710668` | 1 | 0 | `0x601` (1537) | 1 | 1 | 1 |
+
+The card table `+0x148` holds `[1541, 0, 1540, 0, 1539, 0, 1537, 0]` and
+the featured count `+0x16c` is **0**, so the writer's `4 - featured` loop
+filled all four slots. Every card is clickable (`+0x24 = 1`,
+`+0x30 = 1`) and every card's mode word is `0`.
+
+### What this changes
+
+- `EX1` and `EX2` (`0x1401d088`, `0x1401d089`) move `NONE` → `LIVE` on
+  one tier-3 from-boot guard each. The press reaches the exe's arm
+  exactly as the later two do, and ends at the mode-0 epilogue
+  (`0x49bfc0`) with no store, notice, send or repaint.
+- The `SHOP_SETITEM_CARD_FIRST_LIVE_SLOT` gate is deleted: our press set
+  is now the exe's whole code run. The tier-0 pin becomes
+  `item_shop_setitem_cards_map_all_four_staged_slots_and_no_other`.
+- The featured-count modelling question is closed for this face: the
+  count was `0`, not `2`, so no slot was ever skipped for being featured.
+
+### Red proofs
+
+Both legs were green with no `SKIP` line via `scripts/t.sh <full path>`
+(1 passed each) before the mutations. Each mutation ran from a clean tree
+with `scripts/mutate.sh`; each `--from` occurred exactly once, each `--to`
+compiled, and both failures are runtime assertion panics. The script
+restored the source and rebuilt after each run.
+
+| guard | mutation (file, `--from` → `--to`) | exact assertion line |
+|---|---|---|
+| `item_shop_setitem_cards_map_all_four_staged_slots_and_no_other` (tier 0) | `crates/o2jam-shell/src/screens/side.rs`: `ShopAction::SetItemCard(slot)` → `ShopAction::SetItemCard(slot + 1)` | `panicked ... side.rs:12400:9: assertion left == right failed: the run adds every card slot the live state built`; `left: [Some(SetItemCard(1)), Some(SetItemCard(2)), Some(SetItemCard(3)), Some(SetItemCard(4))] / right: [Some(SetItemCard(0)), Some(SetItemCard(1)), Some(SetItemCard(2)), Some(SetItemCard(3))]`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the `SetItemCard` arm body `false` → `self.remove_cart_row(0);` + `false` | `panicked ... live_itemshop_input_legs.rs:1139:9: assertion left == right failed: the staged card 0x1401d088 is pressed at its mode-0 default path, which stores nothing`; `left: cart: [1540], money: 4500 … / right: cart: [1541, 1540], money: 9000 …`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/side.rs`: `SetItemCard(slot)` → `SetItemCard(slot.saturating_sub(1))` | `panicked ... live_itemshop_input_legs.rs:888:32: no staged point of 0x1401d089 answers SetItemCard(1)`; `MUTATION RED`, exit 101 |
+| `staging::staging_tests::live_shop_bnd_stages_the_audit_visible_row_and_price_origin` (its closed-board assertion had to move with the port) | `crates/o2jam-shell/src/screens/side.rs`: `(slot < SHOP_SETITEM_CARDS)` → `(slot < SHOP_SETITEM_CARDS && slot > 0)` | `panicked ... staging/tests.rs:415:5: assertion left == right failed: the raw BND center falls through the hidden filters to the first carried card`; `left: None / right: Some(SetItemCard(0))`; `MUTATION RED`, exit 101 |
+
+That staging guard's closed-board point `(260,195)` sits on the first card
+column and asserted `None` while the gate existed. It now asserts
+`Some(SetItemCard(0))`, which is what the measured control implies. A
+first attempt to prove it with the ext-menu rule (`shop_extmenu_kept`'s
+`return open` → `return true`) came back `MUTATION NOT RED`: a hidden tab
+at that point has no action of its own, so the walk falls through to the
+card either way. The assertion therefore pins the card's presence, not the
+tab rule, and the mutation above is the one coupled to it. Recorded, not
+smoothed over.
+
+The `EX2` mutation keeps the press inside the card faces but moves it to
+the neighbouring slot, so that leg proves the card-to-slot identity and
+not merely that some card press stays silent.
+
+### What stays OPEN (tenth wave)
+
+- The writer of the `+0x70` mode word, unchanged: no face that raises the
+  word to `1` or `2` is pinned, so both mode-1 arms and both mode-2
+  sub-branches still cannot be pressed. The entry face measured `0` on
+  all four cards.
+- The exe's card **data** rule for a face with a nonzero `+0x16c` is now
+  the only staging half left: this face measured `0`, so a face that
+  hides the first `featured` slots is unobserved. Next step: one stop at
+  a face whose featured strip is populated.
+- Seam note, recorded: our port models the card press as a named no-op
+  arm (`false`) and does not read a `+0x6c` data word, because our
+  staging keeps no control-object flags. The exe's early exit for an
+  empty card is therefore not reproduced as a separate branch; the
+  observable (nothing changes) is identical, and the mapping is pinned
+  instead.

@@ -117,18 +117,20 @@ Still `NONE` in this scene, each on one unpinned word or function
 (the fifth to eighth waves pin the rest around them, see
 `docs/parity/itemshop-live-input-statics.md` §12-22):
 
-- `SETITEM_EX1`/`EX2` (`0x1401d088`/`0x1401d089`) — the fifth wave left
-  all four cards on the unpinned `+0x70` writer. The sixth wave spends
-  the rig read: the closed state carries **no control** for these two
-  ids at the entry face, so no pressing player reaches the arm through
-  them (the card writer fills the slots above the featured count
-  `+0x16c`, and the entry face filled slots 2 and 3 only). Those two —
-  `EX3` and `EX4` — are now `LIVE` on their mode-0 default path
-  (guard `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` /
-  `..._ex4_...`, `docs/parity/itemshop-live-input-statics.md` §15).
-  What stays open is the writer of `+0x70`: while it is 0, the mode-1
-  add face and the mode-2 wear face cannot be pressed from any live
-  boot. Next step: read `+0x70` at a set-item buy face.
+- *(no card row is `NONE` any more: the tenth wave moved `EX1`/`EX2` to
+  `LIVE`.)* All four `SETITEM_EX` cards (`0x1401d088..0x1401d08b`) are
+  `LIVE` on their mode-0 default path. The sixth wave's "the closed state
+  carries no control for EX1/EX2" was a read artefact: the tenth wave's
+  stopped-state read measured four `CCBtnSetItem` controls (array slots
+  126..129) with the data flag set, four non-empty `+0x148` slots and the
+  featured count `+0x16c` = 0. Guards
+  `tier3_live_itemshop_setitem_ex1_press_is_silent_from_boot` …
+  `..._ex4_...` and the tier-0 pin
+  `item_shop_setitem_cards_map_all_four_staged_slots_and_no_other`
+  (`docs/parity/itemshop-live-input-statics.md` § tenth wave). What stays
+  open is the writer of `+0x70`: while it is 0, the mode-1 add face and
+  the mode-2 wear face cannot be pressed from any live boot. Next step:
+  read `+0x70` at a set-item buy face.
 - `SHOPPINGBAG_ADD_GEM/CASH/CANCEL` (`0x82200002..04`) — evidence is
   done: the pump stores the screen's secondary interface at dialog
   `+0x178`, its entry at byte offset 8 is a command forwarder, the
