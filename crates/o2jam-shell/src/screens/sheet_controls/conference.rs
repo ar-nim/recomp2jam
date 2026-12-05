@@ -5,7 +5,11 @@
 //! `0x45ee30`, file `0x5ee30`) stamps the primary vftable at `0x6468e4` and
 //! the secondary at `0x6468d0`; its show arm `FUN_0045ef60` (VA `0x45ef60`,
 //! file `0x5ef60`) runs the writer `FUN_0045f5d0` (VA `0x45f5d0`, file
-//! `0x5f5d0`), which resolves the sheet's three paint ids. The one click arm
+//! `0x5f5d0`), which resolves the sheet's three paint ids: the frame plate
+//! `0x85100001`, the web plate `0x85500002` and the close chrome
+//! `0x85200003`. Only the close chrome has a click arm; the two plates are
+//! paint targets with no client-side consumer, so they are named here in
+//! prose rather than pinned as constants nothing reads. The one click arm
 //! is the class' command virtual `FUN_0045f4e0` (VA `0x45f4e0`, file
 //! `0x5f4e0`): vtable slot 10 (offset `+0x28`), pointer stored at
 //! `0x64690c`, no direct caller, so the control pump reaches it through the
