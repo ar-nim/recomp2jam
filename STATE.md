@@ -7,11 +7,11 @@ received — triage first when it comes. Main green, gate quick PASS
 Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
 (row 79), room-2b/3b, audio-cue-statics, myroom-2b, waiting-6b.
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
-Running: npc-voice-bank (long suite, CPU-progressing — not deadlocked),
-myroom-giftview (5018 + 4 chrome ids), room-4b (scrollbar track/thumb +
-cursor word), pool-singles-sweep (MS 2, Planet 1, Playing 1, Result 1).
-Senior: +0xb54 hypothesis ASM-CONFIRMED (threshold n>=288 leaf symbols,
-reader on mode-1 arm); only the stopped-state read remains.
+Landed npc-voice-bank (5338db36): ONE 0x34-slot bank, O2PlanetNPC at
+base 0x28, greeting cycle 4-5-6-4 wired + 4 guards; #301 comment posted.
+Running: myroom-giftview, room-4b (deadlocked test killed, resumed),
+pool-singles-sweep.
+#301 last item: +0xb54 stopped-state read (writer asm-confirmed).
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 177 LIVE / 195 SEAM / 66 NONE.
