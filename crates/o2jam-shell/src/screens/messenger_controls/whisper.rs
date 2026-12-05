@@ -129,6 +129,15 @@ pub enum WhisperAction {
     },
 }
 
+/// True for the two control codes the sheet dispatches (`OK`, `CANCEL`).
+/// The sheet's other three rects are its frame, list and edit
+/// (`0x29100001`, `0x29400002`, `0x29300003`), which only the writer
+/// touches.
+#[must_use]
+pub const fn is_sheet_control(code: u32) -> bool {
+    matches!(code, OK_CODE | CANCEL_CODE)
+}
+
 /// Resolve one whisper button. An invalid recipient has no OK arm.
 #[must_use]
 pub fn action_for(code: u32, form: &WhisperForm) -> Option<WhisperAction> {
@@ -223,9 +232,9 @@ mod tests {
             !edit.push_char('\u{c544}'),
             "twenty-two bytes overflow 0x14"
         );
-        assert_eq!(edit.as_str().len(), 3 + 9, "only whole chars enter");
+        assert_eq!(edit.as_str().len(), 10 + 9, "only whole chars enter");
         assert!(edit.pop());
-        assert_eq!(edit.as_str().len(), 3 + 6, "one erase removes one char");
+        assert_eq!(edit.as_str().len(), 10 + 6, "one erase removes one char");
         assert_eq!(
             edit.form(),
             WhisperForm {

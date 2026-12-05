@@ -6564,6 +6564,22 @@ pub fn create_room_action_at(
             .filter(|_| super::paint::rect_hit(&dialog_child_rect(placements, placed), x, y))
     })
 }
+/// Whisper-sheet control under native pixel (`x`, `y`): the placement
+/// whose code the sheet dispatches and whose dialog-relative rect
+/// contains the point (child rects are parent-relative in storage,
+/// pinned #114). The sheet's two buttons carry their own
+/// `Dialog_Whisper_*.ojs` bodies, so the generic dialog resolver's
+/// "Dialog_"-prefix frame filter would drop them; this resolver filters
+/// on the dispatched codes instead. `None` off both buttons.
+#[must_use]
+pub fn whisper_control_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<u32> {
+    placements.iter().find_map(|placed| {
+        super::messenger_controls::whisper::is_sheet_control(placed.code)
+            .then(|| dialog_child_rect(placements, placed))
+            .filter(|rect| super::paint::rect_hit(rect, x, y))
+            .map(|_rect| placed.code)
+    })
+}
 /// One password-dialog action: the code-to-action dispatch output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasswordAction {

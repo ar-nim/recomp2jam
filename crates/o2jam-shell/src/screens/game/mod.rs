@@ -135,22 +135,23 @@ use super::side::{
     shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_panel_kept,
     shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot,
     song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
-    CreateRoomAction, CreateRoomForm, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
-    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
-    MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
-    PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
-    SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice, SelectHelpSheet,
-    SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow, SelectMusicSong,
-    SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch, ShopAction,
-    ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals, TutorialGuideFrames,
-    TutorialKeyLights, TutorialPaintState, WalletRow, WalletState, CREATE_ROOM_3KEY_MODE_CODE,
-    CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE,
-    MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL,
-    PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE,
-    ROOM_ITEMSHOP_BUTTON_CODE, ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE,
-    SELECT_NOT_DOWNLOADED_NOTICE, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
-    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
-    TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
+    whisper_control_at, CreateRoomAction, CreateRoomForm, LankingSong, LankingSort,
+    MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice,
+    MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort,
+    PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo,
+    RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
+    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
+    SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch,
+    ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals,
+    TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow, WalletState,
+    CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE,
+    MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
+    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
+    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
+    SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
+    SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
+    TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -4483,7 +4484,7 @@ impl ScreenGame {
             Some(RoomDialog::Whisper) => {
                 let placements: &[ScenePlacement] =
                     self.whisper_art.as_ref().map_or(&[], |art| &art.placements);
-                let Some(code) = dialog_control_code(placements, x, y) else {
+                let Some(code) = whisper_control_at(placements, x, y) else {
                     return;
                 };
                 // Both arms post the close event; the exe's OK arm gates

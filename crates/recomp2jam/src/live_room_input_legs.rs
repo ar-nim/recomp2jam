@@ -25,12 +25,14 @@ mod tests {
     };
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::options::{self, MouseCursorMode};
+    use o2jam_shell::screens::game::RoomChatTab;
     use o2jam_shell::screens::game::{LobbyChat, ScreenGame};
+    use o2jam_shell::screens::paint::dialog_origin;
     use o2jam_shell::screens::side::{
         RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
         CREATE_ROOM_NORMAL_MODE_CODE,
     };
-    use o2jam_shell::staging::Dialog;
+    use o2jam_shell::staging::{read_install_archives, stage_whisper_sheet, Dialog, StageContext};
     use o2jam_shell::{route_key_event, GameLoop, InputSnapshot, Keymap, Screen};
     use winit::keyboard::KeyCode;
 
@@ -312,6 +314,31 @@ mod tests {
         session
     }
 
+    /// Absolute native rect of one parked `Dialog_Whisper.bnd` control.
+    /// The whisper sheet has no `staging::Dialog` row (no tab sheet hosts
+    /// it), so the leg stages the same block with the same origin the
+    /// live boot parks and the dialog click path hit-tests.
+    fn staged_whisper_rect(code: u32) -> Rect {
+        let archive = read_install_archives(&crate::install_root())
+            .interface
+            .expect("interface archive present behind the guard");
+        let art = stage_whisper_sheet(&archive, StageContext::default())
+            .art
+            .expect("whisper sheet stages with installed bytes");
+        let (origin_x, origin_y) = dialog_origin(&art.placements);
+        let placed = art
+            .placements
+            .iter()
+            .find(|placed| placed.code == code)
+            .unwrap_or_else(|| panic!("no staged whisper rect for {code:#x}"));
+        Rect {
+            x: origin_x + placed.rect.x,
+            y: origin_y + placed.rect.y,
+            w: placed.rect.w,
+            h: placed.rect.h,
+        }
+    }
+
     fn staged_room_id_rect(session: &mut OnlineSession, id: &str) -> Rect {
         session
             .game_mut()
@@ -570,9 +597,220 @@ mod tests {
             changed_pixels(&before, &after, list_rect) > 0,
             "the stepped viewport must re-ink the staged chat list"
         );
+        // The other half of the pair: the staged UP arrow (`0x13200017`)
+        // is the same scrollbar control rect, and its parent notify arm
+        // (`FUN_00490690`, notify `0x13`) steps the cursor back. Neither
+        // arrow code appears in the exe's `.text`, so the control object
+        // owns both clicks (vtable at VA `0x647c00`,
+        // ev `ev_d1192d96069843f655effa2f3fd344611e0206ff5d7c8ad5b953427a36df5ea2`;
+        // notify arms VA `0x490690`/`0x4906f0`, file `0x90690`/`0x906f0`,
+        // ev `ev_32be928180795cee81f96581631bdcc701ea38c1d12aa8c9375b9f91dea133ea`).
+        let (subsection_x, subsection_y) =
+            staged_code_centre(&mut session, Screen::Room, 0x1320_0017);
+        session.ingest_snapshot(&InputSnapshot::click_at(subsection_x, subsection_y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            0,
+            "UP steps the cursor back to the first row"
+        );
+        let stepped_back = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&after, &stepped_back, list_rect) > 0,
+            "the UP press must re-ink the staged chat list"
+        );
         assert!(
             observed(&gateway.reports).is_empty(),
             "the chat scroll sends no opcode"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x13201011` (`IDC_BUTTON_SROOM_CHAT_WHISPER`).
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
+    /// -> `ScreenGame::room_control_at` -> `RoomControlAction::ChatTab` ->
+    /// `ScreenGame::select_room_chat_tab` -> `ScreenGame::open_whisper_dialog`
+    /// -> `ScreenGame::paint_room` (the dialog layer).
+    ///
+    /// The exe arm is `FUN_0048fb40` case `0x13201011` (VA `0x48fb40`,
+    /// file `0x8fb40`, ev `ev_26e63ef7…`): it lights the WHISPER code
+    /// through the four-wide helper `FUN_0048c810`, zeroes the 256-byte
+    /// chat draft at `+0xc0`, and posts message type `9`. The pump's
+    /// type-`9` case builds `CDWhisper` (ctor `FUN_004571b0`, file
+    /// `0x571b0`; writer `FUN_004572c0`, file `0x572c0`, which focuses
+    /// the recipient edit and caps it) and the dispatch `FUN_00457970`
+    /// (file `0x57970`) closes the sheet from the CANCEL arm without a
+    /// wire frame. Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        assert_eq!(
+            session.game_mut().room_chat_tab(),
+            RoomChatTab::All,
+            "room entry lights the ALL chat tab"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "no sheet before the WHISPER press"
+        );
+        // A typed draft the press must zero (the exe's `+0xc0` memset).
+        let mut keymap = Keymap::new();
+        for (code, text) in [
+            (KeyCode::KeyA, "a"),
+            (KeyCode::KeyB, "b"),
+            (KeyCode::KeyC, "c"),
+        ] {
+            let _ = route_raw_key(&mut session, &mut keymap, code, Some(text));
+        }
+        assert_eq!(
+            session.game_mut().lobby_chat(LobbyChat::Room).draft(),
+            "abc",
+            "three live key edges reach the Room chat draft"
+        );
+        let backdrop_rect = staged_whisper_rect(0x2910_0001);
+        let before = paint_frame(&mut session);
+
+        let (x, y) = staged_code_centre(&mut session, Screen::Room, 0x1320_1011);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+
+        assert_eq!(
+            session.game_mut().room_chat_tab(),
+            RoomChatTab::Whisper,
+            "the press lights the WHISPER tab"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::Whisper),
+            "the staged WHISPER tab mounts the parked peer picker"
+        );
+        assert_eq!(
+            session.game_mut().whisper_sheet_recipient(),
+            "",
+            "the mount starts with an empty recipient edit"
+        );
+        assert_eq!(
+            session.game_mut().lobby_chat(LobbyChat::Room).draft(),
+            "",
+            "the arm zeroes the 256-byte chat draft before it posts"
+        );
+        let sheet_open = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&before, &sheet_open, backdrop_rect) > 0,
+            "the mounted sheet must ink its own staged backdrop rect"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mount is local: the press posts no opcode"
+        );
+
+        // CANCEL closes the sheet and leaves the board: the exe's
+        // `0x29200005` arm posts the close event `100` only.
+        let (cancel_x, cancel_y) = rect_centre(staged_whisper_rect(0x2920_0005));
+        session.ingest_snapshot(&InputSnapshot::click_at(cancel_x, cancel_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "CANCEL closes the peer picker"
+        );
+        let closed = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&sheet_open, &closed, backdrop_rect) > 0,
+            "the closed sheet stops inking its backdrop rect"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "CANCEL posts no wire frame either"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x13201011`, second half: the sheet's OK arm.
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `OnlineSession::ingest_snapshot` (WHISPER tab) ->
+    /// `OnlineSession::ingest_snapshot` (OK rect) ->
+    /// `ScreenGame::click_room_dialog` -> `whisper::action_for`, and the
+    /// typed nickname through `route_key_event` ->
+    /// `ScreenGame::push_lobby_char` -> `ScreenGame::push_room_dialog_char`
+    /// -> `WhisperRecipient::push_char`.
+    ///
+    /// The exe arm is `FUN_00457970` case `0x29200004` (VA `0x457970`,
+    /// file `0x57970`, ev `ev_2211eb8f…`): the recipient length gate
+    /// (`0 < len < 0x15`) wraps the close event, so an empty or overlong
+    /// nickname leaves the sheet mounted, and a valid one closes it and
+    /// copies the name out. The sheet posts no wire frame on either
+    /// path. Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_whisper_sheet_ok_needs_a_one_to_twenty_byte_nickname_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_whisper_sheet_ok_needs_a_one_to_twenty_byte_nickname_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        let (tab_x, tab_y) = staged_code_centre(&mut session, Screen::Room, 0x1320_1011);
+        session.ingest_snapshot(&InputSnapshot::click_at(tab_x, tab_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::Whisper),
+            "the WHISPER press mounts the picker"
+        );
+
+        // Empty recipient: the exe's length gate wraps the close event,
+        // so OK does nothing at all.
+        let (ok_x, ok_y) = rect_centre(staged_whisper_rect(0x2920_0004));
+        session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::Whisper),
+            "OK on an empty nickname leaves the sheet mounted"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the refused OK posts no wire frame"
+        );
+
+        let mut keymap = Keymap::new();
+        for (code, text) in [
+            (KeyCode::KeyP, "p"),
+            (KeyCode::KeyE, "e"),
+            (KeyCode::KeyE, "e"),
+            (KeyCode::KeyR, "r"),
+        ] {
+            let _ = route_raw_key(&mut session, &mut keymap, code, Some(text));
+        }
+        assert_eq!(
+            session.game_mut().whisper_sheet_recipient(),
+            "peer",
+            "the open sheet's edit takes the typed nickname"
+        );
+        session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "a one-to-twenty-byte nickname closes the sheet from OK"
+        );
+        assert_eq!(session.game_mut().room_chat_tab(), RoomChatTab::Whisper);
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the picker hands the name to its parent, never to the wire"
         );
         finish(session, gateway.server);
     }
