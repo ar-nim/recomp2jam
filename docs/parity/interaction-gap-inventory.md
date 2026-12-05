@@ -421,7 +421,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 42 · SEAM 12 · NONE 33)
+## Item Shop — 87 interactive ids (LIVE 46 · SEAM 11 · NONE 30)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -437,12 +437,12 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_0049c190 (0x09c190) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **NONE** | — | OPEN · HANDLED |
 | `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x14023048` | `IDC_SCROLL_SSHOP_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
-| `0x14200002` | `IDC_BUTTON_SSHOP_BACK` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `item_shop_back_sends_the_empty_5007_exit` | OPEN · HANDLED |
+| `0x14200002` | `IDC_BUTTON_SSHOP_BACK` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot`, T0 `item_shop_back_sends_the_empty_5007_exit` | VERIFIED · HANDLED |
 | `0x14200003` | `IDC_BUTTON_SSHOP_GOMYROOM` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_shop_go_myroom_enters_myroom_without_an_exit_send`, T0 `item_shop_go_myroom_enters_myroom_without_an_exit_send` | VERIFIED · HANDLED |
 | `0x14200004` | `IDC_BUTTON_SSHOP_CHARGEMONEY` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | VERIFIED · HANDLED |
 | `0x14200005` | `IDC_BUTTON_SSHOP_ITEMVACATE` | FUN_00499760 (0x099760) (file) → VA FUN_0045b040 (0x0045b040) | **LIVE** | T3 `tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot` | VERIFIED · HANDLED |
-| `0x14200008` | `IDC_BUTTON_SSHOP_PLANET_UP` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **NONE** | — | OPEN · HANDLED |
-| `0x14200009` | `IDC_BUTTON_SSHOP_PLANET_DOWN` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **NONE** | — | OPEN · HANDLED |
+| `0x14200008` | `IDC_BUTTON_SSHOP_PLANET_UP` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **LIVE** | T3 `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | VERIFIED · HANDLED |
+| `0x14200009` | `IDC_BUTTON_SSHOP_PLANET_DOWN` | FUN_00499760 (0x099760) (file) → VA FUN_0042f5a0 (0x0042f5a0) | **LIVE** | T3 `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | VERIFIED · HANDLED |
 | `0x14200018` | `IDC_BUTTON_SSHOP_ITEMBUY1` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `a_repeated_row_pick_appends_a_fresh_cart_record`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x14200019` | `IDC_BUTTON_SSHOP_ITEMBUY2` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x1420001A` | `IDC_BUTTON_SSHOP_ITEMBUY3` | FUN_00499760 (0x099760) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `live_repeated_row_picks_append_cart_rows_from_boot`, T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
@@ -477,7 +477,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x1420006B` | `IDC_BUTTON_SSHOP_ITEMPRE8` | FUN_00499760 (0x099760) (file) → VA FUN_0052dba0 (0x0052dba0) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · RANGE |
 | `0x1420006C` | `IDC_BUTTON_SSHOP_ITEMBACK` | FUN_00499760 (0x099760) (file) → VA FUN_00540500 (0x00540500) | **SEAM** | T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
 | `0x14200070` | `IDC_BUTTON_SSHOP_BUYITEM` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_boot_cart_row_buy_paints_the_native_message_sheet`, T3 `live_cart_buy_plate_follows_the_face_flag_and_an_empty_click_is_silent` | VERIFIED · HANDLED |
-| `0x14200071` | `IDC_BUTTON_SSHOP_GIFTITEM` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **NONE** | — | OPEN · HANDLED |
+| `0x14200071` | `IDC_BUTTON_SSHOP_GIFTITEM` | FUN_00499760 (0x099760) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | VERIFIED · HANDLED |
 | `0x14200072` | `IDC_BUTTON_SSHOP_MYCART_LEFT` | FUN_00499760 (0x099760) (file) → VA FUN_004a1580 (0x004a1580) | **LIVE** | T3 `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | VERIFIED · HANDLED |
 | `0x14200073` | `IDC_BUTTON_SSHOP_MYCART_RIGHT` | FUN_00499760 (0x099760) (file) → VA FUN_0053bbb0 (0x0053bbb0) | **LIVE** | T3 `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | VERIFIED · HANDLED |
 | `0x14200099` | `IDC_BUTTON_SSHOP_EXTMENU_ON` | FUN_00499760 (0x099760) (file) → VA FUN_00411e60 (0x00411e60) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
@@ -536,6 +536,16 @@ The `basis` column keeps the original status and the static screening verdict. `
   NONE rows (state self id, gift cells, refuted bag pager, shopping-bag
   add controls) were deliberately skipped and stay NONE.
 
+- Item Shop, `itemshop-live-guards-2` lane: GIFTITEM (`0x14200071`)
+  and both planet arrows (`0x14200008`/`0x14200009`) moved from
+  `NONE` to `LIVE`; static BACK (`0x14200002`) moved from `SEAM` to
+  `LIVE`. Three new tier-3 guards boot to the shop, press staged
+  `.bnd` rects and assert the empty 5015 gift send, the 12/1 theme
+  wrap with no wire, and the empty 5007 exit. Fresh exe reads and
+  the run mutation proofs are in
+  `docs/parity/itemshop-live-input-statics.md`; GIRL/BOY stay NONE
+  for a later wave.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
@@ -549,8 +559,8 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 10 | 19 | 19 |
-| Item Shop | 87 | 42 | 12 | 33 |
-| **total** | **438** | **117** | **197** | **124** |
+| Item Shop | 87 | 46 | 11 | 30 |
+| **total** | **438** | **121** | **196** | **121** |
 
 ## Guard existence check
 
@@ -645,6 +655,9 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:154:    fn tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot() {` |
 | `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:253:    fn tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot() {` |
 | `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:151:    fn tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot() {` |
+| `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:383:    fn tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot() {` |
+| `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:447:    fn tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot() {` |
+| `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:345:    fn tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot() {` |
 | `tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:207:    fn tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot() {` |
 | `tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:200:    fn tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot() {` |
 | `tier3_live_music_select_ok_sends_the_staged_4000_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:275:    fn tier3_live_music_select_ok_sends_the_staged_4000_from_boot() {` |

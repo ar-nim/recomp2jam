@@ -141,9 +141,9 @@ rebuilt the test binary after each run.
 
 | guard | mutation | observed failure |
 |---|---|---|
-| `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `ShopAction::OpenCashCharge` arm `if self.leave_side() { self.visit_side(SideScreen::Payment); }` -> `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:163:9: assertion `left == right` failed: the staged charge rect leaves the shop for the Cash Charge view`; `left: None / right: Some(Payment)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `ShopAction::OpenCashCharge` arm `if self.leave_side() { self.visit_side(SideScreen::Payment); }` -> `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:163:9: assertion left == right failed: the staged charge rect leaves the shop for the Cash Charge view`; `left: None / right: Some(Payment)`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_vacate_posts_the_type_two_notice_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `Some(ShopChromeNotice::VacateItem(self.vacate_item_word))` -> `None` | `panicked ... live_itemshop_input_legs.rs:220:9: the vacate rect posts the ordinary item notice: None`; `MUTATION RED`, exit 101 |
-| `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.shop_cart_page = (self.shop_cart_page + 1) % self.cart_pages();` -> `self.shop_cart_page = self.shop_cart_page;` | `panicked ... live_itemshop_input_legs.rs:279:9: assertion `left == right` failed: the staged RIGHT rect advances the cart page`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.shop_cart_page = (self.shop_cart_page + 1) % self.cart_pages();` -> `self.shop_cart_page = self.shop_cart_page;` | `panicked ... live_itemshop_input_legs.rs:279:9: assertion left == right failed: the staged RIGHT rect advances the cart page`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
 
 ## What stays OPEN
 
@@ -259,3 +259,17 @@ boot through the recording gateway, press staged `.bnd` rects and skip
 cleanly without installed data. The three shop ids move to `LIVE` in
 `docs/parity/interaction-gap-inventory.md`; the static BACK row moves
 from `SEAM` to `LIVE` with its tier-0 guard kept as the logic pin.
+
+### Red proofs (second wave, run with installed data)
+
+Each guard was green with no `SKIP` line via `scripts/t.sh <full path>`.
+Each mutation then ran from a clean tree with `scripts/mutate.sh`; every
+`--from` occurred exactly once, every `--to` compiled, and each failure
+below is an `assertion left == right failed`, not `error[` or a refusal.
+The script restored the source and rebuilt the binary after each run.
+
+| guard | mutation command (file, `--from` → `--to`) | exact assertion line |
+|---|---|---|
+| `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: the `ShopAction::BackToLobby` arm `if self.leave_side() { self.outbox.pending_exit_shop = Some(o2jam_net::shop::ExitShop); }` → `let _ = self.leave_side();` | `panicked ... live_itemshop_input_legs.rs:368:9: assertion left == right failed: Item Shop BACK sends an empty 5007`; `left: None / right: Some([])`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_gift_confirm_sends_the_empty_5015_from_boot` | `crates/o2jam-shell/src/screens/game/mod.rs`: `self.run_checkout(super::side::CheckoutMode::Gift, owned_len);` → `let _ = owned_len;` | `panicked ... live_itemshop_input_legs.rs:418:9: assertion left == right failed: the staged GIFTITEM rect takes the gift ladder`; `left: None / right: Some(Gift)`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_planet_arrows_step_the_staged_theme_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: `self.planet_index = shop_next_planet_index(self.planet_index(), action);` → `self.planet_index = self.planet_index;` | `panicked ... live_itemshop_input_legs.rs:461:9: assertion left == right failed: the staged UP rect wraps the first theme to the last`; `left: 1 / right: 12`; `MUTATION RED`, exit 101 |
