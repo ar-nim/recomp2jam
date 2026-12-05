@@ -16,7 +16,7 @@ Close-gate note: chain tokens must grep-resolve to symbols under crates/.
   rows after conflict resolution; every guard doc comment needs its ev cite.
 
 ## Running lanes (subagent names)
-- channel-2, musicshop-3, playing-spec-3: running. One slot free.
+- channel-2, musicshop-3, playing-spec-3, waiting-5: running.
 
 ## Next tick
 Land the four running lanes; totals + fmt check at every landing.
