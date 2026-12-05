@@ -2901,18 +2901,19 @@ fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {
         let block_name = state.block_name();
         let block = scene_block(&list, block_name)
             .unwrap_or_else(|| panic!("{block_name} is declared in the installed list"));
-        let container_row = block
-            .all_entries()
-            .into_iter()
+        let entries = block.all_entries();
+        let container_row = entries
+            .iter()
+            .copied()
             .find(|entry| entry.code == container)
             .unwrap_or_else(|| panic!("{container:#010x} is the block-self row of {block_name}"));
         assert!(
             !entry_takes_rect(container_row),
             "{container:#010x} carries a zero low word, so the exe stores the all-zero rect"
         );
-        let button_row = block
-            .all_entries()
-            .into_iter()
+        let button_row = entries
+            .iter()
+            .copied()
             .find(|entry| entry.code == button)
             .unwrap_or_else(|| panic!("{button:#010x} is declared in {block_name}"));
         assert!(
