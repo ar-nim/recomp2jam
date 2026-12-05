@@ -100,6 +100,20 @@ globals stay OPEN; the guards stage ours and claim only the local
 notices and marks. Full reads are in
 `docs/parity/musicshop-live-input-statics.md`.
 
+Third-wave red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`,
+exit 101, with an assertion failure and no `error[`):
+
+- `game/mod.rs`: face gate `MusicShopFace::Cart` → `Download` →
+  ``assertion `left == right` failed: the first MUSICDELETE press must ask``.
+- `musicshop.rs`: `post_notice(DeleteFiles, …)` removed → the same
+  assertion line.
+- `musicshop.rs`: `post_notice(Conference, …)` removed →
+  ``assertion `left == right` failed: the staged CONFERENCE rect must post the id-only notice``.
+- `musicshop.rs`: `post_notice(notice, MESSENGER_CODE)` removed →
+  ``assertion `left == right` failed: the default MESSENGER branch must post the connection-lost notice``.
+- `musicshop.rs`: cart `retain` predicate always true →
+  `cart row 4 must drop its staged song`.
+
 Second-wave red proofs (each `scripts/mutate.sh` run ended `MUTATION RED`,
 exit 101, with an assertion failure rather than `error[`):
 

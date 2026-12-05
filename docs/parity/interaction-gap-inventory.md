@@ -580,15 +580,9 @@ The `basis` column keeps the original status and the static screening verdict. `
 | Playing | 1 | 0 | 0 | 1 |
 | Result | 3 | 1 | 1 | 1 |
 | MyRoom | 46 | 9 | 26 | 11 |
-<<<<<<< HEAD
 | Music Shop | 48 | 17 | 19 | 12 |
 | Item Shop | 87 | 50 | 11 | 26 |
-| **total** | **438** | **140** | **196** | **102** |
-=======
-| Music Shop | 48 | 17 | 19 | 12 |
-| Item Shop | 87 | 42 | 12 | 33 |
-| **total** | **438** | **140** | **196** | **102** |
->>>>>>> c25814b8 (feat(musicshop): guard delete, notices and cart range from boot)
+| **total** | **438** | **144** | **196** | **98** |
 
 ## Guard existence check
 

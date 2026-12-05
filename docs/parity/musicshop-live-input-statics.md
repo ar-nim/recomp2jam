@@ -420,6 +420,21 @@ wire-quiet.
 | `0x1A200088` | `MusicShopAction::Messenger` → `MusicShopState::apply_action` → `post_notice` | `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` |
 | `0x1A01B061..64` | `MusicShopAction::CartRemove(1..4)` → `MusicShopState::apply_action` | `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` |
 
+### Red proofs (third wave)
+
+All five ran from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure and zero `error[` lines. Every
+`--from` occurred exactly once, each `--to` compiled, and the script
+restored and rebuilt the tree after the run.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `game/mod.rs`: `&& self.music_shop.face() == MusicShopFace::Cart` → `... == MusicShopFace::Download` | ``assertion `left == right` failed: the first MUSICDELETE press must ask`` (`left: None`, `right: Some((DeleteFiles, 438304890))`) |
+| `musicshop.rs`: `post_notice(DeleteFiles, MUSICDELETE_CODE)` → `let _ = MusicShopNotice::DeleteFiles;` | ``assertion `left == right` failed: the first MUSICDELETE press must ask`` |
+| `musicshop.rs`: `post_notice(Conference, CONFERENCE_CODE)` → `let _ = MusicShopNotice::Conference;` | ``assertion `left == right` failed: the staged CONFERENCE rect must post the id-only notice`` (`left: None`, `right: Some((Conference, 438304903))`) |
+| `musicshop.rs`: `post_notice(notice, MESSENGER_CODE)` → `let _ = notice;` | ``assertion `left == right` failed: the default MESSENGER branch must post the connection-lost notice`` |
+| `musicshop.rs`: `retain(|id| *id != song_id)` → `retain(|_| true)` | `cart row 4 must drop its staged song` |
+
 The four `DEAD` rows stay `NONE`. This wave does not touch SEARCH,
 CASHFILLUP or the five tier codes: those already have tier-3 guards in
 `live_input_legs.rs` from #528/#1210.
