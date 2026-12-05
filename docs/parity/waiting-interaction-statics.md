@@ -879,3 +879,184 @@ the delta unsigned-of-sign into `+0x6a48`. Which staged code owns the
 step on the staged strip code (which the `.bnd` geometry names up/down)
 and not on the notify word. A capture that presses each staged arrow and
 reads the wire/paint direction would settle it.
+
+## Ninth wave: the chat scrollbar's pixel-to-row mapping
+
+The eighth wave left two things OPEN: which strip code owns which child
+slot, and how one thumb pixel becomes one list row. Both are settled
+here, from the control's own arithmetic. Fresh reads for this wave:
+
+- `ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904`
+  — the set/notify chain and the list store: `FUN_0050ec20` (relative
+  set), `FUN_0050ed00` (absolute set), `FUN_0050e7c0` (motion tick),
+  `FUN_0050e8d0` (press pump), `FUN_0050f030` (range seed),
+  `FUN_0050ee50` (apply and notify), `FUN_0050fcc0` (row store).
+- `ev_e82807b3e2cca01ab1cb2a2986ada201aa411a478ed3e7de44aec58ded578b0c`
+  — the constructor, the spec parser and the child arrange:
+  `FUN_0050e240`, `FUN_0050e320`, `FUN_0050e4e0`, `FUN_0050edb0`.
+- `ev_2883021f52bca67c1a128035c7d519b631c90446b34eb924e6b1c107822ec0c7`
+  — the chat store: `FUN_00510730` (append one row) and `FUN_0050f990`
+  (paint the rows).
+- `ev_f9a5b7c07c53b059e1dd75f4f8f0290a16aae36727fc786a704929cb847c0589`
+  — `FUN_00511ce0` (list reset, which divides the list rect by `0x11`)
+  and the Room arms `FUN_00490690`/`FUN_004906f0`.
+- `ev_b89427bcdbdce26dae792120a75c4f497d4955ec5aa2c35c91eede2369518878`
+  — `FUN_004ba6c0` (the Waiting scene entry).
+
+### Which child owns which slot
+
+`FUN_0050e4e0` (VA `0x50e4e0`, file `0x10e4e0`) walks the composite's
+child table at stride `0x11c` and copies child `i`'s rect to
+`+0x78 + i * 0x10`. The class then treats `+0x98` as a rect it **moves**
+to the thumb position and `+0xa8` as the pair whose top `+0xac` and
+bottom `+0xb4` bound the cursor. The staged sizes decide the order, and
+they are unambiguous:
+
+| staged code | name | rect in `State_Waiting.bnd` | slot |
+|---|---|---|---|
+| `0x16200038` | `SCROLLUP` | `(0,0)-(18,18)` | `+0x78`, steps `-1` |
+| `0x16200039` | `SCROLLDOWN` | `(0,87)-(18,105)` | `+0x88`, steps `+1` |
+| `0x1620003A` | `SCROLLBAR` | `(0,18)-(18,36)` | `+0x98`, the **thumb** (18 px) |
+| `0x1620003B` | `SCROLLRANGE` | `(0,18)-(18,87)` | `+0xa8`, the **track** (69 px) |
+
+So the census had the last two roles swapped: `SCROLLBAR` is the thumb
+face and `SCROLLRANGE` the track. And the top arrow is the slot that
+steps `-1`, which settles the eighth wave's contradiction: the negative
+step notifies **`0x14`**, the positive step `0x13`. `0x14` is the up
+word and `0x13` the down word, the reverse of what our constants named.
+
+### The control's numbers are authored, then overwritten by the row count
+
+`FUN_0050e320` (VA `0x50e320`, file `0x10e320`) parses the control's
+quoted `ControlList` value as `style page range` and stores page at
+`+0xc0`, range at `+0xbc`, and one means vertical when the style is
+`O2_SBS_VERT`. `State_Waiting`'s `IDC_SCROLL_SWAIT_CHAT` carries
+`"O2_SBS_VERT 5 35"` (`Interface1.opi` file `0x4704271`), so the class
+is built with page `5`, range `35`, vertical.
+
+The authored range does not survive the scene. The Waiting entry
+`FUN_004ba6c0` (VA `0x4ba6c0`, file `0xba6c0`) looks the control up and
+seeds range and thumb to zero, then links the list: list `+0x1a8` holds
+the control. Every appended chat row (`FUN_00510730`, VA `0x510730`,
+file `0x110730`) raises the range by one while it is below 100 and
+recomputes the scale; the message word and the row text live in 100-slot
+rings indexed by the row count modulo 100. So for a chat of any length
+below the ring:
+
+> range = rows, page = 5, and the scale at `+0xc8` is
+> `(track - thumb) / (rows - 5)` pixels per row.
+
+`FUN_00511ce0` (VA `0x511ce0`, file `0x111ce0`) resets the list, and the
+row count it hands the ring reset is `(bottom - top) / 0x11` off the
+list's own rect (`+0x40`/`+0x48`): for the `LIST_SWAIT_CHAT` rect that is
+`98 / 17 = 5`, the page the store clamps against and the number of rows
+the paint inks — which pins our `WAITING_CHAT_VISIBLE_ROWS` from statics
+rather than from the rig.
+
+### One arrow press moves trunc(pixels per row) rows
+
+`FUN_0050ebf0(n)` (VA `0x50ebf0`, file `0x10ebf0`) multiplies `n` by the
+`+0xc8` double; `FUN_0050ec20` (VA `0x50ec20`, file `0x10ec20`) adds the
+whole pixel part of that product to the thumb and clamps it to
+`[0, +0xbc - +0xc0]`; `FUN_0050ee50` notifies the parent with the pixel
+difference. The parent arm adds that number **as rows** to the row
+offset `+0x6a48`. There is no row height in this chain: the class never
+divides by 17, and the paint never divides by anything (`FUN_0050f990`,
+VA `0x50f990`, file `0x10f990`, starts at `offset % 100` and inks one
+row per `0x11` step).
+
+So for the tutorial-scale chat the rig and our port used to step one
+row, the exe steps more:
+
+| rows | scale `51 / (rows - 5)` | rows per arrow press |
+|---:|---:|---:|
+| 5 or fewer | 0 (range not above page) | 0 |
+| 6 | 51 | 51, clamped to the last page |
+| 12 | 7.28 | 7 |
+| 20 | 3.4 | 3 |
+| 35 | 1.7 | 1 |
+| 56 | 1.0 | 1 |
+| 57 or more | below 1 | 0 (the press adds no pixel) |
+
+That is the exe's own unit slip — a thumb-pixel delta spent as rows —
+recorded as the behaviour, not corrected.
+
+### A track or thumb press maps one pixel to one row
+
+`FUN_0050e8d0` tests the track pair `+0xa8` first and the thumb rect
+`+0x98` second; the track rect contains the thumb, so a press on the
+thumb takes the track branch, which additionally presses the child face
+under the cursor (`FUN_00548940`). Both set the capture word `+0xc4`
+and neither steps. While the capture stands, `FUN_0050e7c0` (VA
+`0x50e7c0`, file `0x10e7c0`) returns untouched while the cursor is
+outside `+0xac`..`+0xb4`, then passes `cursorY - +0xac` to the absolute
+setter `FUN_0050ed00` (VA `0x50ed00`, file `0x10ed00`), which stores it
+after the `[0, range - page]` clamp and notifies the difference.
+
+Consequences, all of them player-visible:
+
+- one track pixel is one row: a press four pixels below the thumb top
+  adds four rows;
+- a press at the track bottom saturates the thumb at `range - page` (7
+  for a twelve-row chat) and adds that many rows, which the store then
+  clamps to the last page;
+- the thumb jumps to the cursor: there is no grab offset, and pressing
+  the thumb face behaves exactly like pressing the track under it;
+- the store re-derives the thumb from the row offset after every change
+  (`FUN_0050fcc0` tail: `range - (rows - offset)`, notify off), so a
+  clamped jump leaves the thumb in sync.
+
+The store itself clamps to `offset <= rows - painted rows`, floors at
+`rows - 0x66` (the ring: an offset that would name an overwritten row is
+lifted), and never goes below zero.
+
+### What this wave ports, guards and leaves OPEN
+
+Port (`crates/o2jam-shell/src/screens/lobby_controls.rs`):
+`ScrollSpec` + `parse_scroll_spec` (the authored `style page range`),
+`ChatScrollTrack` (live range, thumb limit, the pixels-per-row double,
+the truncated line step, the pressed-thumb row delta, the store's thumb
+re-derivation), `chat_scroll_offset` (the store clamps) and
+`chat_scroll_top` (one press through them). `ScreenGame` gains
+`press_waiting_chat_track`, and `click_waiting_button` routes
+`0x1620003B` then `0x1620003A` through it before the arrows.
+
+Guards:
+
+| guard | file | mutation run (assertion, not a compile error) |
+|---|---|---|
+| `scroll_spec_parses_the_waiting_chat_parameter_string` | `lobby_controls.rs` | swap the two field reads -> `left: 35`, `right: 5` |
+| `chat_scroll_notify_words_follow_the_step_sign` | `lobby_controls.rs` | `CHAT_SCROLL_UP_NOTIFY = 0x13` -> `left: 19`, `right: 20` |
+| `waiting_chat_line_step_is_the_pixels_per_row_double_truncated` | `lobby_controls.rs` | `line_step` returns a fixed `1` -> `left: 1`, `right: 7` |
+| `waiting_chat_track_press_maps_pixels_to_rows` | `lobby_controls.rs` | drop the thumb-limit clamp -> `left: 68`, `right: 7` |
+| `chat_store_clamps_the_scroll_offset` | `lobby_controls.rs` | drop the ring floor -> `left: 2`, `right: 98` |
+| `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | `game/mod.rs` | (seam; stages the composite the `.bnd` carries) |
+| `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | `live_waiting_input_legs.rs` | hard-code a one-row step -> `left: 1`, `right: 7` |
+| `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | `live_waiting_input_legs.rs` | ignore the press pixel -> `left: 0`, `right: 7` |
+
+The eighth wave's leg asserted one row for a twelve-row chat because the
+port stepped one row; the exe steps 7. The expectation is corrected
+here, and both mutations are recorded: hard-coding a one-row step gives
+`left: 1`, `right: 7`, while the eighth wave's own direction swap
+(`WAITING_CHAT_SCROLL_DOWN_CODE` -> `ChatScroll::Up`) still reddens the
+leg with `left: 0`, `right: 7`.
+
+OPEN:
+
+- **Room keeps a one-row arrow step.** Its arms
+  (`FUN_00490690`/`FUN_004906f0`) add the delta exactly as the Waiting
+  arms do, so the same unit chain applies, but the Room chat's own
+  writer (the analogue of `FUN_00510730` for list `0x13800014`) and its
+  entry seeding are unread. Next evidence step: read `FUN_0048f090`'s
+  list writer and `FUN_0048e990`'s `FUN_0050f030(0,0)` seed, then step
+  the Room arrows by its own `(track - thumb) / (rows - page)`.
+- **The ring bound above 100 rows** (`offset` lifted to `rows - 0x66`)
+  is ported, but no capture has exercised a chat longer than 102 rows;
+  the paint side of the ring (`offset % 100`) is not ported at all —
+  our port keeps the whole history and indexes it directly.
+- **The child faces are staged template-local.** The four strip rects
+  arrive with the composite's local coordinates (`(0,0)-(18,18)` and so
+  on), not offset by the control's `(496,451)`. The clicks in every leg
+  use the staged rect's own frame, so the mapping is consistent, but the
+  absolute screen position of the strip is a geometry-audit row of its
+  own.

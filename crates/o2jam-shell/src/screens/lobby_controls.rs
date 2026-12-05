@@ -146,12 +146,29 @@ pub fn waiting_seat_recipient<'a>(
 
 /// Waiting-room chat scroll arrow codes (`IDC_SCROLL_SWAIT_CHAT`, the
 /// up/down rects staged from `State_Waiting.bnd`; see the paint seam).
+/// The composite copies its children in ordinal order into
+/// `+0x78 + index * 0x10` (`FUN_0050e4e0`, VA `0x50e4e0`, file
+/// `0x10e4e0`, ev `ev_e82807b3…`), so the staged top arrow owns the
+/// `+0x78` slot and the staged bottom arrow the `+0x88` slot.
 pub const WAITING_CHAT_SCROLL_UP_CODE: u32 = 0x1620_0038;
 pub const WAITING_CHAT_SCROLL_DOWN_CODE: u32 = 0x1620_0039;
-/// Parent scroll notification code for one up arrow (`0x13`).
-pub const CHAT_SCROLL_UP_NOTIFY: u32 = 0x13;
-/// Parent scroll notification code for one down arrow (`0x14`).
-pub const CHAT_SCROLL_DOWN_NOTIFY: u32 = 0x14;
+/// Thumb face of that scrollbar (`+0x98`, 18x18 in `State_Waiting.bnd`
+/// rect 57). The press pump tests the track pair first and the thumb
+/// rect second (`FUN_0050e8d0`, file `0x10e8d0`).
+pub const WAITING_CHAT_THUMB_CODE: u32 = 0x1620_003A;
+/// Track face of that scrollbar (`+0xa8`, 18x69 in `State_Waiting.bnd`
+/// rect 58): the pair whose top `+0xac` and bottom `+0xb4` the motion
+/// tick clamps the cursor into (`FUN_0050e7c0`, file `0x10e7c0`).
+/// The Wait rows name it `SCROLLRANGE` and the thumb `SCROLLBAR`; the
+/// staged sizes are what settle which is which.
+pub const WAITING_CHAT_TRACK_CODE: u32 = 0x1620_003B;
+/// Parent scroll notification code for one **up** arrow (`0x14`).
+/// `FUN_0050ee50` sends `0x13` with a positive delta and `0x14` with a
+/// negative one; the `+0x78` child (the staged top arrow) steps `-1`
+/// (`FUN_0050e8d0`), so the up press carries `0x14`.
+pub const CHAT_SCROLL_UP_NOTIFY: u32 = 0x14;
+/// Parent scroll notification code for one **down** arrow (`0x13`).
+pub const CHAT_SCROLL_DOWN_NOTIFY: u32 = 0x13;
 /// Room chat list parent code read by `FUN_00490690`/`FUN_004906f0`
 /// (files `0x90690`/`0x906f0`).
 pub const ROOM_CHAT_PARENT_CODE: u32 = 0x1302_1016;
@@ -162,25 +179,28 @@ pub const WAITING_CHAT_PARENT_CODE: u32 = 0x1602_102A;
 pub const ROOM_CHAT_LIST_CODE: u32 = 0x1380_0014;
 /// List control looked up on the waiting arm before the row-store call.
 pub const WAITING_CHAT_LIST_CODE: u32 = 0x1680_002B;
-/// Row stride of the list store walked by `FUN_0050fcc0` (file `0x10fcc0`).
-pub const CHAT_ROW_STRIDE: usize = 0x6A5C;
-/// Offset inside one row that the row store adds the notify delta to
-/// (`FUN_0050fcc0`, file `0x10fcc0`).
-pub const CHAT_SCROLL_FIELD: usize = 0x6A48;
-/// Lower clamp on one row's visible height in the store's tail
-/// (`-0x66`, `FUN_0050fcc0`, file `0x10fcc0`).
-pub const CHAT_VIEWPORT_MIN: usize = 0x66;
+/// Rows one chat store holds: the message-word ring is indexed by the
+/// row count modulo this value and the control's range stops growing
+/// here (`% 100`, `FUN_00510730`, VA `0x510730`, file `0x110730`,
+/// ev `ev_2883021f…`).
+pub const CHAT_RING_ROWS: usize = 100;
+/// Ring floor of one chat store's scroll offset, subtracted as `-0x66`
+/// (`FUN_0050fcc0`, VA `0x50fcc0`, file `0x10fcc0`, ev `ev_94f0a859…`):
+/// the offset never names a row the ring has already overwritten.
+pub const CHAT_RING_FLOOR: usize = 0x66;
 /// Visible rows of the room chat box (the paint seam's six-row box).
 pub const ROOM_CHAT_VISIBLE_ROWS: usize = 6;
 /// Visible rows of the waiting chat box (`WAITING_CHAT_VISIBLE_ROWS`).
 pub const WAITING_CHAT_VISIBLE_ROWS: usize = 5;
 
-/// Direction carried by the parent's 0x13/0x14 notification.
+/// Direction carried by the parent's 0x13/0x14 notification. `0x14` is
+/// the up word: the class steps its first child slot (`+0x78`, the
+/// staged top arrow) by `-1` and notifies the negative delta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatScroll {
-    /// Notify `0x13`.
-    Up,
     /// Notify `0x14`.
+    Up,
+    /// Notify `0x13`.
     Down,
 }
 
@@ -205,22 +225,167 @@ pub const fn chat_scroll_for(parent_code: u32, notify: u32, list_code: u32) -> O
     }
 }
 
-/// Clamp one scroll step to the store's row window. The row-store
-/// arithmetic is byte-based (`0x6a5c` stride, `+0x6a48` field, `0x66`
-/// lower bound), but the shell keeps a row index and converts once.
+/// One scroll control's authored parameters: the quoted `ControlList`
+/// value the class parses when it is built (`FUN_0050e320`, VA
+/// `0x50e320`, file `0x10e320`, ev `ev_e82807b3…`). `State_Waiting.bnd`
+/// names `"O2_SBS_VERT\t5\t\t35"` for `IDC_SCROLL_SWAIT_CHAT`
+/// (`Interface1.opi` file `0x4704271`): page 5, range 35.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollSpec {
+    /// Vertical bar: the track runs down `+0xac`..`+0xb4`.
+    pub vertical: bool,
+    /// Authored page (`+0xc0`): rows the control treats as visible.
+    pub page: i32,
+    /// Authored range (`+0xbc`): replaced by the live row count before
+    /// the first press, see [`ChatScrollTrack`].
+    pub range: i32,
+}
+
+/// Parse one scroll control's quoted parameter value.
+///
+/// # Errors
+///
+/// `None` when the value is not one of the two bar styles or does not
+/// carry two integer words.
 #[must_use]
-pub fn chat_scroll_top(top: usize, direction: ChatScroll, rows: usize, visible: usize) -> usize {
-    let max_pixels = rows
-        .saturating_mul(CHAT_ROW_STRIDE)
-        .saturating_sub(CHAT_VIEWPORT_MIN);
-    let max_top = max_pixels / CHAT_ROW_STRIDE;
-    let limit = max_top.min(rows.saturating_sub(visible));
-    let requested = top.saturating_mul(CHAT_ROW_STRIDE) + CHAT_SCROLL_FIELD;
-    let current = requested / CHAT_ROW_STRIDE;
-    match direction {
-        ChatScroll::Up => current.saturating_sub(1),
-        ChatScroll::Down => (current + 1).min(limit),
+pub fn parse_scroll_spec(quoted: &str) -> Option<ScrollSpec> {
+    let mut words = quoted.split_whitespace();
+    let vertical = match words.next()? {
+        "O2_SBS_VERT" => true,
+        "O2_SBS_HORZ" => false,
+        _ => return None,
+    };
+    Some(ScrollSpec {
+        vertical,
+        page: words.next()?.parse().ok()?,
+        range: words.next()?.parse().ok()?,
+    })
+}
+
+/// The exe's scroll-control unit chain: a thumb that lives in track
+/// pixels, a range that counts rows, and one double that converts
+/// between them.
+///
+/// Fields mirror `CCScrollBar`: the thumb `+0xb8`, the range `+0xbc`,
+/// the page `+0xc0` and the pixels-per-row double `+0xc8`. The scene
+/// entry seeds the range and thumb to zero (`FUN_004ba6c0`, VA
+/// `0x4ba6c0`, file `0xba6c0`, ev `ev_b89427bc…`: `FUN_0050f030(0,0)`),
+/// and every appended chat row raises the range by one until the ring
+/// is full (`FUN_00510730`, file `0x110730`). So the range is the row
+/// count, capped at [`CHAT_RING_ROWS`] — never the authored `35`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChatScrollTrack {
+    /// Authored page (`+0xc0`).
+    page: i32,
+    /// Rows the list holds (`+0x6a44`).
+    rows: i32,
+    /// Thumb travel: track length minus thumb length, in pixels.
+    travel: i32,
+}
+
+impl ChatScrollTrack {
+    /// Build one track from its authored page and the two staged
+    /// lengths. `travel` is zero when the thumb fills the track.
+    #[must_use]
+    pub fn new(page: i32, travel: i32, rows: usize) -> Self {
+        Self {
+            page,
+            rows: i32::try_from(rows).unwrap_or(i32::MAX),
+            travel: travel.max(0),
+        }
     }
+
+    /// Live range (`+0xbc`): the row count, capped at the ring.
+    #[must_use]
+    pub fn range(&self) -> i32 {
+        self.rows
+            .min(i32::try_from(CHAT_RING_ROWS).unwrap_or(i32::MAX))
+    }
+
+    /// Thumb limit (`+0xbc - +0xc0`): the last legal thumb pixel.
+    #[must_use]
+    pub fn thumb_limit(&self) -> i32 {
+        (self.range() - self.page).max(0)
+    }
+
+    /// Pixels one row moves the thumb (the `+0xc8` double,
+    /// `FUN_0050f030`): zero while the range does not exceed the page.
+    #[must_use]
+    pub fn pixels_per_row(&self) -> f64 {
+        if self.range() > self.page {
+            f64::from(self.travel) / f64::from(self.range() - self.page)
+        } else {
+            0.0
+        }
+    }
+
+    /// Rows one arrow press adds. `FUN_0050ebf0(n)` scales `n` lines by
+    /// the `+0xc8` double and `FUN_0050ec20` adds only the whole pixel
+    /// part, so a press narrower than one row moves nothing.
+    #[must_use]
+    pub fn line_step(&self) -> usize {
+        let step = self.pixels_per_row().trunc();
+        if step < 1.0 {
+            return 0;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let step = step as usize;
+        step
+    }
+
+    /// Rows the parent adds for a press `offset` pixels down the track.
+    /// The motion tick absolute-sets the thumb to that pixel, clamped to
+    /// `[0, limit]`, and `FUN_0050ee50` reports the difference; the list
+    /// store adds that difference straight onto its row offset.
+    #[must_use]
+    pub fn track_press_rows(&self, offset: i32, top: usize) -> i64 {
+        let target = i64::from(offset.clamp(0, self.thumb_limit()));
+        target - i64::from(self.thumb_for_top(top))
+    }
+
+    /// Thumb pixel the store re-derives from one row offset
+    /// (`FUN_0050fcc0` tail: `range - (rows - offset)`, notify off).
+    #[must_use]
+    pub fn thumb_for_top(&self, top: usize) -> i32 {
+        let top = i32::try_from(top).unwrap_or(i32::MAX);
+        let derived = self.range() - (self.rows - top);
+        derived.clamp(0, self.thumb_limit())
+    }
+}
+
+/// Clamp one chat list's scroll offset the way the list store does
+/// (`FUN_0050fcc0`, file `0x10fcc0`): the offset may not pass
+/// `rows - visible`, the ring floor keeps it on rows the store still
+/// holds, and a negative offset floors at zero.
+#[must_use]
+pub fn chat_scroll_offset(top: i64, rows: usize, visible: usize) -> usize {
+    let ceiling = rows.saturating_sub(visible);
+    let clamped = if top < 0 {
+        0
+    } else {
+        usize::try_from(top).unwrap_or(usize::MAX).min(ceiling)
+    };
+    clamped.max(rows.saturating_sub(CHAT_RING_FLOOR))
+}
+
+/// One arrow press: step `rows` by `step` and clamp through
+/// [`chat_scroll_offset`]. `step` is the control's [`ChatScrollTrack::line_step`]
+/// in rows.
+#[must_use]
+pub fn chat_scroll_top(
+    top: usize,
+    direction: ChatScroll,
+    step: usize,
+    rows: usize,
+    visible: usize,
+) -> usize {
+    let step = i64::try_from(step).unwrap_or(i64::MAX);
+    let current = i64::try_from(top).unwrap_or(i64::MAX);
+    let next = match direction {
+        ChatScroll::Up => current - step,
+        ChatScroll::Down => current + step,
+    };
+    chat_scroll_offset(next, rows, visible)
 }
 
 /// Field length gate behind both identity sheets: the OK arms reject
@@ -579,7 +744,7 @@ mod tests {
     }
 
     #[test]
-    // Guard: waiting chat scroll notify 0x14 steps down (FUN_004b9a60, file 0xb9a60,
+    // Guard: waiting chat scroll notify 0x13 steps down (FUN_004b9a60, file 0xb9a60,
     // REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
     fn waiting_chat_scroll_down_needs_the_waiting_parent_and_list() {
         assert_eq!(
@@ -590,18 +755,111 @@ mod tests {
             ),
             Some(ChatScroll::Down)
         );
-        assert_eq!(chat_scroll_top(0, ChatScroll::Up, 12, 5), 0);
-        assert_eq!(chat_scroll_top(0, ChatScroll::Down, 12, 5), 1);
-        assert_eq!(chat_scroll_top(7, ChatScroll::Down, 12, 5), 7);
+        assert_eq!(chat_scroll_top(0, ChatScroll::Up, 1, 12, 5), 0);
+        assert_eq!(chat_scroll_top(0, ChatScroll::Down, 1, 12, 5), 1);
+        assert_eq!(chat_scroll_top(7, ChatScroll::Down, 1, 12, 5), 7);
     }
 
     #[test]
-    // Guard: two DOWN notifications step 0 -> 1 -> 2; the row-store field
-    // at +0x6a48 floors back into the current row (FUN_0050fcc0,
-    // file 0x10fcc0, REA ev_242476021b0d39f3603f9e1e92286910a8fb14ae3a59b159cd9cb09f07829559).
+    // Guard: two DOWN notifications step 0 -> 1 -> 2; the row store clamps
+    // the offset to rows - visible (FUN_0050fcc0, file 0x10fcc0,
+    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
     fn two_consecutive_down_scrolls_advance_one_row_each() {
-        assert_eq!(chat_scroll_top(0, ChatScroll::Down, 12, 5), 1);
-        assert_eq!(chat_scroll_top(1, ChatScroll::Down, 12, 5), 2);
+        assert_eq!(chat_scroll_top(0, ChatScroll::Down, 1, 12, 5), 1);
+        assert_eq!(chat_scroll_top(1, ChatScroll::Down, 1, 12, 5), 2);
+    }
+
+    #[test]
+    // Guard: the notify words are the class's, not the arrow's: a positive
+    // step notifies 0x13 and a negative one 0x14, and the staged top arrow
+    // is the slot that steps -1 (FUN_0050ee50 VA 0x50ee50 file 0x10ee50,
+    // FUN_0050e8d0 VA 0x50e8d0 file 0x10e8d0,
+    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
+    fn chat_scroll_notify_words_follow_the_step_sign() {
+        assert_eq!(CHAT_SCROLL_UP_NOTIFY, 0x14);
+        assert_eq!(CHAT_SCROLL_DOWN_NOTIFY, 0x13);
+    }
+
+    #[test]
+    // Guard: the scroll control parses its authored page and range out of the
+    // quoted ControlList value (FUN_0050e320 VA 0x50e320 file 0x10e320:
+    // `sscanf(param + 4, "%s%d%d", style, &+0xc0, &+0xbc)`,
+    // REA ev_e82807b3e2cca01ab1cb2a2986ada201aa411a478ed3e7de44aec58ded578b0c).
+    fn scroll_spec_parses_the_waiting_chat_parameter_string() {
+        let spec = parse_scroll_spec("O2_SBS_VERT\t5\t\t35").expect("the Waiting chat spec");
+        assert!(spec.vertical);
+        assert_eq!(spec.page, 5);
+        assert_eq!(spec.range, 35);
+        assert!(
+            !parse_scroll_spec("O2_SBS_HORZ 4 20")
+                .expect("shop spec")
+                .vertical
+        );
+        assert_eq!(parse_scroll_spec("Wait_Scroll_Up.ojs"), None);
+    }
+
+    #[test]
+    // Guard: one Waiting arrow press adds trunc(pixels per row) rows: the
+    // `+0xc8` double is (track - thumb)/(range - page) = (69 - 18)/(12 - 5)
+    // for a twelve-row history (FUN_0050f030 VA 0x50f030 file 0x10f030,
+    // FUN_0050ec20 VA 0x50ec20 file 0x10ec20,
+    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
+    fn waiting_chat_line_step_is_the_pixels_per_row_double_truncated() {
+        let fresh = ChatScrollTrack::new(5, 69 - 18, 12);
+        assert_eq!(fresh.range(), 12);
+        assert_eq!(fresh.thumb_limit(), 7);
+        assert!((fresh.pixels_per_row() - 51.0 / 7.0).abs() < f64::EPSILON);
+        assert_eq!(fresh.line_step(), 7);
+        assert_eq!(
+            chat_scroll_top(0, ChatScroll::Down, fresh.line_step(), 12, 5),
+            7
+        );
+        assert_eq!(
+            chat_scroll_top(7, ChatScroll::Up, fresh.line_step(), 12, 5),
+            0
+        );
+        // Under one pixel per row the class adds nothing at all.
+        let long = ChatScrollTrack::new(5, 69 - 18, 60);
+        assert!(long.pixels_per_row() < 1.0);
+        assert_eq!(long.line_step(), 0);
+        // Range does not exceed the page: the double is zero, not negative.
+        let short = ChatScrollTrack::new(5, 69 - 18, 4);
+        assert!((short.pixels_per_row() - 0.0).abs() < f64::EPSILON);
+        assert_eq!(short.line_step(), 0);
+    }
+
+    #[test]
+    // Guard: a track press absolute-sets the thumb to the cursor's pixel and
+    // reports the delta as rows; the store re-derives the thumb from the row
+    // offset afterwards (FUN_0050ed00 VA 0x50ed00 file 0x10ed00,
+    // FUN_0050e7c0 VA 0x50e7c0 file 0x10e7c0,
+    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
+    fn waiting_chat_track_press_maps_pixels_to_rows() {
+        let track = ChatScrollTrack::new(5, 69 - 18, 12);
+        assert_eq!(track.thumb_for_top(0), 0);
+        assert_eq!(track.thumb_for_top(7), 7);
+        // Bottom of the track clamps to the thumb limit: a full page down.
+        assert_eq!(track.track_press_rows(68, 0), 7);
+        assert_eq!(chat_scroll_offset(7, 12, 5), 7);
+        // The very top returns to row zero.
+        assert_eq!(track.track_press_rows(0, 7), -7);
+        assert_eq!(chat_scroll_offset(7 - 7, 12, 5), 0);
+        // A press four pixels down moves four rows, not a page.
+        assert_eq!(track.track_press_rows(4, 0), 4);
+        assert_eq!(chat_scroll_offset(4, 12, 5), 4);
+    }
+
+    #[test]
+    // Guard: the store keeps the offset inside [rows - ring floor, rows -
+    // visible] and never negative (FUN_0050fcc0 VA 0x50fcc0 file 0x10fcc0,
+    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
+    fn chat_store_clamps_the_scroll_offset() {
+        assert_eq!(chat_scroll_offset(-9, 12, 5), 0);
+        assert_eq!(chat_scroll_offset(3, 12, 5), 3);
+        assert_eq!(chat_scroll_offset(99, 12, 5), 7);
+        assert_eq!(chat_scroll_offset(2, 200, 5), 98);
+        assert_eq!(chat_scroll_offset(150, 200, 5), 150);
+        assert_eq!(chat_scroll_offset(3, 4, 5), 0);
     }
 
     #[test]

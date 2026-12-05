@@ -294,7 +294,7 @@ code.
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
-## Waiting — 49 interactive ids (LIVE 30 · SEAM 17 · NONE 2)
+## Waiting — 49 interactive ids (LIVE 32 · SEAM 17 · NONE 0)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -312,10 +312,10 @@ code.
 | `0x16200003` | `IDC_BUTTON_SWAIT_MUSELECT` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_waiting_muselect_opens_the_song_dialog_for_the_master_from_boot` | VERIFIED · HANDLED |
 | `0x1620000C` | `IDC_BUTTON_SWAIT_MAPLEFT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
 | `0x1620000D` | `IDC_BUTTON_SWAIT_MAPRIGHT` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00556680 (0x00556680) | **SEAM** | T1 `tier1_map_arrows_step_the_room_word_only_for_the_master` | OPEN · HANDLED |
-| `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · the scrollbar control's own press pump `FUN_0050e8d0` (VA `0x50e8d0`) handles both arrow sub-rects one line at a time (`+0x78` down a unit, `+0x88` up a unit) and notifies the parent with kind `0xe`/word `0x14` for the negative step and kind `0xd`/word `0x13` for the positive one; the Waiting arms `FUN_004b9a10`/`FUN_004b9a60` then add the delta to the row store `FUN_0050fcc0` | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · the press is the control's, not a dispatch case (wave eight reclassified it from `DEAD`); zero `0x16200038` literal in `.text` (ev_5dbee59b…); our port keys the step on the staged code and holds a row index, and which sub-rect slot owns this code stays OPEN (`docs/parity/waiting-interaction-statics.md` § eighth wave) |
-| `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · the same pump and the same two parent arms; the two arrow sub-rects and their notify kinds/words are the ones named on the SCROLLUP row | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · same basis and the same slot-mapping caveat as SCROLLUP; zero `0x16200039` literal in `.text` (ev_a76d018e…) |
-| `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · the same pump: a point in the track pair `+0xa8` sets the capture word `+0xc4`, and the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) absolute-sets the thumb from the cursor | **NONE** | — | OPEN · HANDLED · the track press is handled by the control, not by a dispatch case (wave eight reclassified it from `DEAD`); it stays `NONE` because the parent delta is in thumb pixels while our port keeps a row index, and the row height of the waiting list is not pinned yet (`docs/parity/waiting-interaction-statics.md` § eighth wave); zero `0x1620003A` literal in `.text` (ev_36137849…) |
-| `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · same pump: the capture word `+0xc4` plus the motion tick `FUN_0050e7c0` absolute-set the thumb through `FUN_0050ed00` | **NONE** | — | OPEN · HANDLED · same reason as SCROLLBAR; next evidence step is the one the Room lane named — the row height the list divides `+0x6a48` by, so one thumb pixel maps to a row; zero `0x1620003B` literal in `.text` (ev_f01e8c5b…) |
+| `0x16200038` | `IDC_BUTTON_SWAIT_SCROLLUP` | none · the scrollbar control's own press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) handles both arrow sub-rects: the first child slot `+0x78` (the staged `(0,0)-(18,18)` rect, ordinal order from `FUN_0050e4e0`) steps `-1`, and `FUN_0050ebf0` scales that one line by the `+0xc8` double `(track - thumb)/(range - page)` so `FUN_0050ec20` adds only its whole pixel part to the thumb; `FUN_0050ee50` notifies the parent kind `0xe`/word `0x14` for the negative step (kind `0xd`/word `0x13` for the positive one) and the Waiting arm `FUN_004b9a60` adds that pixel number **as rows** to `+0x6a48` | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · the press is the control's, not a dispatch case (wave eight reclassified it from `DEAD`); zero `0x16200038` literal in `.text` (ev_5dbee59b…); **corrected in wave nine**: the slot is pinned (the top arrow steps `-1`, so `0x14` is the up word) and a press moves `trunc(51 / (rows - 5))` rows, not one — 7 for a twelve-row chat (`docs/parity/waiting-interaction-statics.md` § ninth wave) |
+| `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · the same pump and the same two parent arms; this code owns the second child slot `+0x88` (the staged `(0,87)-(18,105)` rect) and steps `+1`, so it notifies the positive word `0x13` and the arm `FUN_004b9a10` adds the pixel step as rows | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · same basis as SCROLLUP, and the same wave-nine correction (slot pinned, step `trunc(51 / (rows - 5))` rows); zero `0x16200039` literal in `.text` (ev_a76d018e…) |
+| `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · the **thumb** face (staged `(0,18)-(18,36)`, the 18x18 rect the class moves to `+0x98`): a point in it hits the pump's track pair `+0xa8` first (that pair contains it), which sets the capture word `+0xc4` and presses the child face under the cursor; the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) then absolute-sets the thumb through `FUN_0050ed00` to `cursorY - +0xac`, clamped to `[0, range - page]`, and the parent adds that pixel delta as rows | **LIVE** | T3 `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | VERIFIED · HANDLED · wave nine pinned the whole chain (one track pixel is one row; the thumb jumps to the cursor with no grab offset) and ported it; zero `0x1620003A` literal in `.text` (ev_36137849…); `docs/parity/waiting-interaction-statics.md` § ninth wave |
+| `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · the **track** pair (staged `(0,18)-(18,87)`, 69 px): the same capture word, the same motion tick whose `+0xac`/`+0xb4` bounds clamp the cursor, the same absolute set — a press at the track bottom saturates the thumb at `range - page` and reaches the last page, a press at the top returns to row zero | **LIVE** | T3 `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | VERIFIED · HANDLED · wave nine ported it (the store re-derives the thumb from the row offset after each press); zero `0x1620003B` literal in `.text` (ev_f01e8c5b…) |
 | `0x16200047` | `IDC_BUTTON_SWAIT_CHANGE_TITLE` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200048` | `IDC_BUTTON_SWAIT_EMOTION` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
@@ -734,15 +734,35 @@ code.
   (`IDC_STATE_WAIT`) moved to `SEAM` under the tier-0 guard
   `state_container_self_rows_take_no_rect_beside_their_sibling_buttons`, which
   now also stages the Waiting block beside `IDC_BUTTON_SWAIT_BACK`.
-  `0x1620003A` (`SWAIT_SCROLLBAR`) and `0x1620003B` (`SWAIT_SCROLLRANGE`) stay
-  `NONE` but their basis moved from `DEAD` to `HANDLED`: the scrollbar class
-  consumes the track and thumb presses (`FUN_0050e8d0` VA `0x50e8d0`, file
-  `0x10e8d0`; motion tick `FUN_0050e7c0` VA `0x50e7c0`, file `0x10e7c0`), so
-  what blocks them is the pixel-to-row mapping, not reachability. Every read,
-  both mutation proofs and the one contradiction kept open (which sub-rect slot
-  owns each staged arrow code) are in
-  `docs/parity/waiting-interaction-statics.md` § eighth wave, with the rows
-  mirrored in `docs/parity/coverage/waiting.md`.
+  `0x1620003A` (`SWAIT_SCROLLBAR`, the thumb) and `0x1620003B`
+  (`SWAIT_SCROLLRANGE`, the track) stayed `NONE` on the basis that the class
+  consumes their presses (`FUN_0050e8d0` VA `0x50e8d0`, file `0x10e8d0`;
+  motion tick `FUN_0050e7c0` VA `0x50e7c0`, file `0x10e7c0`) but the
+  pixel-to-row mapping was unpinned. Every read, both mutation proofs and the
+  one contradiction kept open (which sub-rect slot owns each staged arrow
+  code) are in `docs/parity/waiting-interaction-statics.md` § eighth wave,
+  with the rows mirrored in `docs/parity/coverage/waiting.md`.
+
+- Waiting, `waiting-scrollbar-map` lane: the eighth wave's two OPEN items are
+  settled and both rows flip to `LIVE`. The child arrange
+  (`FUN_0050e4e0` VA `0x50e4e0`) copies children in ordinal order, so the top
+  arrow owns `+0x78` (it steps `-1`, so `0x14` is the up word and `0x13` the
+  down one — the contradiction is closed, and our constants were reversed),
+  `SCROLLBAR` is the thumb face (18x18) and `SCROLLRANGE` the track (69 px).
+  The scale is `(track - thumb) / (rows - 5)` pixels per row: the authored
+  `"O2_SBS_VERT 5 35"` fixes page 5, but the scene entry seeds range 0 and each
+  appended row raises it, so the range is the live row count. One arrow press
+  therefore moves `trunc(pixels per row)` rows (7 for a twelve-row chat), and
+  one track pixel moves one row — the thumb jumps to the cursor with no grab
+  offset. Port `ChatScrollTrack`/`parse_scroll_spec`/`chat_scroll_offset` in
+  `crates/o2jam-shell/src/screens/lobby_controls.rs`, caller
+  `ScreenGame::press_waiting_chat_track`; guard
+  `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot`
+  (bottom -> 7, top -> 0, two pixels -> 2) plus five tier-1 pins, each proved
+  by a run mutation. The Room arm still steps one row (its list writer is
+  unread) and the >100-row ring bound is ported without a capture; both stay
+  OPEN in `docs/parity/waiting-interaction-statics.md` § ninth wave.
+
 - MyRoom, `myroom-none-sweep` lane: the last four MyRoom `NONE` rows settled,
   and none of the four is clickable. `0x15000000` (`IDC_STATE_MYROOM`) moved
   from `NONE` to `SEAM` under the container-self guard the pool-singles lane
@@ -811,8 +831,10 @@ code.
   Housekeeping in the same pass: the Item Shop scene header still said
   `LIVE 57 · NONE 19` while the BOY row (flipped by the press-walk wave)
   and the Counts table already said `58 · 18`; the header now matches
-  the 87 rows it summarises, and `438 / 187 / 198 / 53` is the sum over
-  all ten scene rows.
+  the 87 rows it summarises. The ninth Waiting wave flipped
+  `0x1620003a`/`0x1620003b` from `NONE` to `LIVE`, so the Waiting row now
+  reads `32 / 17 / 0` and the sums over all ten scene rows are
+  `438 / 191 / 200 / 47`.
 
 ## Counts by scene
 
@@ -822,13 +844,13 @@ code.
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 27 | 14 | 12 |
-| Waiting | 49 | 30 | 17 | 2 |
+| Waiting | 49 | 32 | 17 | 0 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 58 | 11 | 18 |
-| **total** | **438** | **189** | **200** | **49** |
+| **total** | **438** | **191** | **200** | **47** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. One header disagrees with its own rows: the Item Shop section
