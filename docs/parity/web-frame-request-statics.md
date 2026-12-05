@@ -163,6 +163,47 @@ and raw-body SHA-256, or keep the explicit OPEN cell in the inventory
 matrix. Failed-navigation behavior is a separate statics item (#944 step 4),
 not page-content evidence. This lane adds no port and no guard for story 22.
 
+## Follow-up 2026-12-06: which arms pass a body, and what they put in it
+
+The read above pins the *shape* of a form navigation. A second pass over
+every page builder answers the question it left open: which arm passes a
+non-empty second string, and what that string contains. The answer is
+per-arm, and it is the reason `docs/web-request-contract.md` §5 exists.
+
+| arm | builder | second string | line shape |
+|---|---|---|---|
+| Room friend list | `FUN_00495710` | null | GET, query in the URL |
+| cash charge ×5 | `FUN_0045e010` | `USER_INDEX_ID=<index>` | POST, empty query |
+| bingo | `FUN_0045ea60` | `USER_INDEX_ID=<index>` | POST, empty query |
+| 1:1 Q&A | `FUN_0045f190` | `USER_INDEX_ID=<index>` | POST, empty query |
+| hot-time | `FUN_004c1b90`, `FUN_004f5730` | null | GET, no query, no body |
+| event ticket | `FUN_004c1b90` (armed) | null | GET, whole query in the URL |
+| payment / gift | `FUN_004f38b0` | index plus bag pairs | POST, empty query |
+| Jamcard / coupon | `FUN_004f4bd0` | calling object's `+0x68` | GET, query in the URL |
+| music shop | `FUN_004d2ff0` | the `mids/nid/hid/wid` body | POST |
+
+The window procedure `FUN_0057e240` (VA `0x57e240`, file `0x17e240`) is
+what fixes the argument order: it reads the creation block as control
+pointer, target buffer, second-string buffer, and calls `FUN_0057de00` with
+the target first, on `WM_CREATE` and again on message `0x9093`. Evidence:
+`ev_968fadaece81a1f01f13f2acb1cda8921ea3d44a03581b81ef56121b24e0b74f`,
+`ev_742d04148acd8c5aa09af226bc6c763d47c0a618175c4f33a8f89493531d85a7`.
+
+Port: `PageRequest` (target plus optional body, with `method()`),
+`EventPage::request` and `billing_page_request` in
+`crates/o2jam-net/src/web_pages.rs`; `wallet::BillingWebPage::url` is gone
+because it claimed a query for three arms that keep their key in the body.
+Guards: `event_pages_join_the_index_the_way_each_exe_arm_does_tier0`,
+`billing_page_request_splits_url_and_body_where_the_exe_splits_them_tier0`,
+`result_event_selector_names_only_the_pinned_notice_pages`, and the tier-3
+rebuild legs now assert target **and** body. Mutations quoted in
+`docs/web-request-contract.md` § Port and guards went red (exit `101`): the
+hot-time arm gaining a query, the publisher word selecting another host,
+and the payment key moving into the URL.
+
+Still OPEN and unchanged: the browser writes the byte-level request line,
+and the page bodies stay missing for every line but the coupon page.
+
 ## Coverage and mutation proof
 
 Ledger rows: `FUN_0057de00` is `specced` and its extracted header/method are

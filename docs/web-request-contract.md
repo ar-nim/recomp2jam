@@ -15,22 +15,39 @@ per-function walkthrough, this file keeps the contract table.
 
 ## The lines, at a glance
 
+The host's rule is binary (`FUN_0057de00`, §5): an arm that passes no second
+navigation string sends its values in the URL, and an arm that passes a
+non-empty one sends them as a form body on a POST with one
+`Content-Type: application/x-www-form-urlencoded` header. Both shapes exist
+in the exe, and which arm uses which is pinned per line below.
+
 ```text
-POST http://game1.o2jam.com/gamemusic/gamemusic.asp
-  Content-Type: application/x-www-form-urlencoded
-  mids=<ids>&nid=<ids>&hid=<ids>&wid=<ids>
-
 GET  http://game1.o2jam.com/gamefind_new/gamefine_main.asp?USER_INDEX_ID=<index>&GiftOn=<T|F>
-  (no form body, so no content type)
-
-page http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=<index>
-  (one query parameter; the exe passes no page parameter of its own, §4)
+POST http://game1.o2jam.com/gamemusic/gamemusic.asp
+  body: mids=<ids>&nid=<ids>&hid=<ids>&wid=<ids>
+GET  http://o2jam.nopp.co.kr/client/event/2009/06_moa/hot_time.php
+GET  http://o2jam.nopp.co.kr/client/event/2009/06_moa/ticket_add.php?USER_INDEX_ID=<index>&title=<title>
+GET  http://game1.o2jam.com/client/jamcard.asp?USER_INDEX_ID=<index>
+GET  http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?USER_INDEX_ID=<index>
+POST http://game1.o2jam.com/client/event/2009/01/01_bingo/index.asp?
+  body: USER_INDEX_ID=<index>
+POST http://o2jam.nopp.co.kr/client/mtm/ingame_1n1qna01.phtml?
+  body: USER_INDEX_ID=<index>
+POST http://o2jam.<publisher host>/client/cash_bill/index.phtml?
+  body: USER_INDEX_ID=<index>
+POST http://game1.o2jam.com/np/billing/payment/payment_input.aspx?
+  body: USER_INDEX_ID=<index>[&<bag pairs>]
+POST http://game1.o2jam.com/np/billing/gift/gift_input.aspx?
+  body: USER_INDEX_ID=<index>[&<bag pairs>]
 
 recognised, never requested: <any address containing "gameUser_list.asp">
+recognised, never requested: http://game1.o2jam.com/billing/imsi/buttons.asp
 ```
 
 `gameUser_list.asp` is not a request the exe builds. It is a page the exe
-*recognises* after the server navigates to it; see §3.
+*recognises* after the server navigates to it; see §3. The billing-buttons
+page is the same shape: the exe only compares a finished navigation against
+its literal (§5.7).
 
 ## 1. Room friend list: `gamefine_main.asp`
 
@@ -263,6 +280,136 @@ Contradiction note, recorded not resolved: the archived siblings live under
 `game1.o2jam.com`. The sibling adjacency is cross-host, so it is weak
 evidence that `jamcard.asp` itself calls those two endpoints.
 
+## 5. The remaining lines: events, help, charge and coupon
+
+This section closes the row-9 inventory: every page literal the exe can hand
+the browser, with its builder, its join, and whether the values ride in the
+URL or in a form body. Nothing here is percent-escaped anywhere.
+
+### 5.1 The host rule the whole section rests on
+
+`FUN_0057de00` (VA `0x57de00`, file `0x17de00`) is the one navigation arm.
+It stores the target at control `+0x1c`, and then: a null or empty second
+string navigates to the target alone, while a non-empty second string is
+sent as a form body together with the literal
+`Content-Type: application/x-www-form-urlencoded\r\n` at VA `0x64dd24`
+(file `0x24dd24`). The window procedure `FUN_0057e240` (VA `0x57e240`, file
+`0x17e240`) calls it with the target first and the second string second, on
+`WM_CREATE` and again on the re-navigate message `0x9093`, and the host
+creator `FUN_0057dac0` (VA `0x57dac0`, file `0x17dac0`) is what lays those
+two strings out in its creation block: control pointer, target buffer of
+`0x800` bytes, second-string buffer of `0x800` bytes. So the second string
+is a **body**, not a page parameter that the control would merge into the
+URL. Evidence:
+`ev_e52efeadcf1d9da64ccc6fe6905b815c6ea935932786ffebb2337e7799bfe2d6`,
+`ev_968fadaece81a1f01f13f2acb1cda8921ea3d44a03581b81ef56121b24e0b74f`,
+`ev_742d04148acd8c5aa09af226bc6c763d47c0a618175c4f33a8f89493531d85a7`.
+
+### 5.2 Arms that put the values in the form body
+
+| line | builder | literal | literal VA | file | body |
+|---|---|---|---|---|---|
+| cash charge | `FUN_0045e010` | five publisher hosts | `0x6466d0` … `0x6467b8` | `0x2466d0` … `0x2467b8` | `USER_INDEX_ID=<index>` |
+| bingo | `FUN_0045ea60` | `http://o2jam.nopp.co.kr/client/event/2009/01/01_bingo/index.asp?` | `0x646888` | `0x246888` | `USER_INDEX_ID=<index>` |
+| 1:1 Q&A | `FUN_0045f190` | `http://o2jam.nopp.co.kr/client/mtm/ingame_1n1qna01.phtml?` | `0x64695c` | `0x24695c` | `USER_INDEX_ID=<index>` |
+| payment | `FUN_004f38b0` + `FUN_004f3b30` | `…/np/billing/payment/payment_input.aspx?` | `0x64b670` | `0x24b670` | `USER_INDEX_ID=<index>` + bag pairs |
+| gift | `FUN_004f38b0` + `FUN_004f3b30` | `…/np/billing/gift/gift_input.aspx?` | `0x64b638` | `0x24b638` | `USER_INDEX_ID=<index>` + bag pairs |
+
+Each literal already ends in `?`, so the query is empty and the whole
+parameter set travels in the body. The key is the shared literal
+`USER_INDEX_ID=` at VA `0x6466c0` (file `0x2466c0`), and the index text is
+the `.data` buffer at VA `0x7689c3` copied with `FUN_004086d0` — byte for
+byte, with no escaping. Evidence:
+`ev_ce6306768cd9e949198794feee3ace0f8977e0e854379c0d6fa57be9125a2248`,
+`ev_1ca32becf0d72b08cd36d67cc15252d2ebd22bade632d73215216b3f71d7af32`.
+
+Cash-charge host selection is now pinned, which the archive audit had left
+OPEN: `FUN_0045e010` switches on the publisher word at VA `0x768b7c`, the
+same word the auth-blob parser writes from reply field `0x12` (§1), and
+case `0` is nopp, `1` pdbox, `2` gameon.nate, `3` gameangel, `4` monawa.
+The switch has no default arm, so a word outside `0..=4` appends no literal:
+the control is still created, with an empty address, and nothing loads.
+
+The gift and payment body does not stop at the index. `FUN_004f38b0` takes
+the string that `FUN_0053d340` (VA `0x53d340`, file `0x13340`) builds from a
+container and appends it after the index with no separator. That builder
+walks the container in three classes and emits, per class, one
+`&<id key><n>=<value>` and one `&<flag key><n>=<char>` pair, in class order
+2, 1, 0, with a counter per class that starts at one:
+
+| class | id key | flag key | fields read |
+|---:|---|---|---|
+| `2` | `&tid` | `&tflag` | word `+4` as the value, byte `+2` as the char |
+| `1` | `&sid` | `&sflag` | same |
+| `0` | `&aid` | `&aflag` | same |
+
+The key literals are at VAs `0x64caf8`, `0x64cb00`, `0x64cb08` (`&tid`,
+`&sid`, `&aid`) and `0x64cae0`, `0x64cae8`, `0x64caf0` (`&tflag`, `&sflag`,
+`&aflag`); the two render formats `%s%d=%d` and `%s%d=%c` sit at VAs
+`0x64cad8` and `0x64cad0`. The container belongs to the object the global at
+VA `0x77cce8` points to. Evidence:
+`ev_c0d4b3c9199587863b9083193365248dff63a0c26b2d0c4816bf14720eff380b`,
+`ev_723b2bf851c3667aaf5f2fe2ebbd600b439cf406e82a72c46d91e48c78baa164`.
+This body is already ported as `ItemPurchaseWebRequest`
+(`crates/o2jam-net/src/shop.rs`); this contract only pins its place in the
+line.
+
+### 5.3 Arms that put the values in the URL
+
+| line | builder | literal | literal VA | file | join |
+|---|---|---|---|---|---|
+| hot-time | `FUN_004c1b90`, `FUN_004f5730` | `http://o2jam.nopp.co.kr/client/event/2009/06_moa/hot_time.php` | `0x64a284` | `0x24a284` | none: no query, no body |
+| event ticket | `FUN_004c1b90` | `…/ticket_add.php?USER_INDEX_ID=` + `&title=` | `0x64a2d0`, `0x64a2c4` | `0x24a2d0`, `0x24a2c4` | `<index>` then `<title>`, verbatim |
+| coupon | `FUN_004f4bd0` | `http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?` | `0x64b844` | `0x24b844` | `USER_INDEX_ID=` then `<index>` |
+
+The Result arm `FUN_004c1b90` (VA `0x4c1b90`, file `0xc1b90`) is gated
+twice: it returns without a page when the mode word at VA `0x77ee84` is
+`2` (battle), and then splits on the selector word at VA `0x77ee50` — zero
+open the hot-time literal with a null second string, nonzero builds the
+ticket query. Both writers of those two words are unread (OPEN below).
+`FUN_004f5730` (VA `0x4f5730`, file `0xf5730`) opens the same hot-time
+literal, again with a null second string, so **the hot-time line carries no
+parameter at all**; the audit's earlier note that the caller appends the
+index is not supported by either builder.
+
+The ticket title is now pinned. Before the branch, `FUN_004c1b90` walks the
+shop container at VA `0x779530` in `0x1b4`-byte records looking for the
+record whose first dword matches `DAT_007789d8 & 0xfffffff`, copies the
+`0x100`-byte field at record `+0x6c` with `FUN_005f27f0` into a local
+buffer, and appends that buffer after `&title=` with `FUN_004086d0`. No
+escaping is applied, so a title containing `&`, `=` or a space travels raw
+into the query. Evidence:
+`ev_748832ea1de3311c00feda5d1ea7f1332204922ce8cf8dea63a4ece5236600dc`.
+
+### 5.4 The billing-buttons page: recognised, never requested
+
+`FUN_0057f510` (VA `0x57f510`, file `0x17f510`) compares a completed
+navigation at control `+0x1c` against the requested address at `+0x81c`,
+case-insensitively, and then compares the request against the literal
+`http://game1.o2jam.com/billing/imsi/buttons.asp` at VA `0x64ded4` (file
+`0x24ded4`). On a match it clears control words `+0x101c` and `+0x1020` and
+forwards the cached address as notify `0x12` / `0x1bbd`. No builder exists,
+so this page arrives from the server like `gameUser_list.asp`. Evidence:
+`ev_f0d036a1d170bbeb00b36f6826f4f28af004c4909d593f39ed514943d6529d67`.
+
+### 5.5 What the port does with all of it
+
+The contract module `crates/o2jam-net/src/web_pages.rs` now carries the two
+shapes as one type, `PageRequest` (target plus optional body), whose
+`method()` follows the host rule of §5.1. `EventPage::request` builds the
+four event/help arms, and `billing_page_request` builds the five billing
+pages and the coupon arm. The shell's stand-in for the event notices paints
+`method` and target from the same builder, so a POST arm reads as one on
+screen.
+
+Contradiction recorded, not silently resolved: `wallet::BillingWebPage::url`
+used to build `http://<host>/<path>?USER_INDEX_ID=<index>` for every billing
+page, which is right for the Jamcard and coupon arms and wrong for the
+payment, gift and cash-charge arms whose key rides in the body. That method
+is deleted; `billing_page_request` replaces it, and the guards below pin the
+split. `docs/parity/web-frame-request-statics.md` keeps the older statement
+that the exact HTTP request line is browser-written.
+
 ## Port and guards
 
 `crates/o2jam-net/src/web_pages.rs`:
@@ -278,6 +425,11 @@ evidence that `jamcard.asp` itself calls those two endpoints.
 | `JamcardPageView`, `JamcardPageOpen` | the Jamcard page line, one arm, no body |
 | `JamcardCheck`, `JAMCARD_CHECK_RECT` | the shell surface: caption, page line, OPEN note |
 | `jamcard_host_arm`, `JAMCARD_PAGE_SELECTOR`, `Payment2Action::OpenPage` | §4 selector decode and the two control codes |
+| `PageRequest`, `PageRequest::method` | §5.1 host rule: no body is a plain navigation, a body is a form POST |
+| `EventPage`, `EventPage::request` | §5.2/§5.3 the four event and help arms |
+| `BINGO_PAGE_URL`, `IN_GAME_QUESTION_PAGE_URL`, `HOT_TIME_PAGE_URL`, `TICKET_ADD_PAGE_URL_PREFIX`, `TICKET_TITLE_KEY` | §5.2/§5.3 literals and their keys |
+| `COUPON_PAGE_URL_PREFIX` | §5.3 coupon literal |
+| `billing_page_request`, `cash_charge_target` | §5.2 publisher switch and the five billing arms |
 
 Guards (Tier 0, `scripts/t.sh web_pages::tests::<name>`):
 
@@ -285,12 +437,21 @@ Guards (Tier 0, `scripts/t.sh web_pages::tests::<name>`):
 - `room_roster_gift_arm_follows_the_exe_record_count_tier0`
 - `game_user_list_page_identity_is_a_case_sensitive_substring_test_tier0`
 - `jamcard_page_open_appends_the_shared_index_key_verbatim_tier0`
+- `event_pages_join_the_index_the_way_each_exe_arm_does_tier0`
+- `billing_page_request_splits_url_and_body_where_the_exe_splits_them_tier0`
 - `jamcard_host_arm_opens_only_on_the_zero_selector_tier0` (`window::tests`)
 - `payment2_page_codes_name_the_jamcard_and_coupon_pages` (`sheet_controls`)
 - `jamcard_check_carries_the_exe_page_line_and_no_verdict` (`messenger::tests`)
+- `result_event_selector_names_only_the_pinned_notice_pages` (`messenger::tests`,
+  now also pins each event arm's method, target and body)
 - `jamcard_host_arm_stages_the_exe_page_line_and_queues_no_wire` (`game_tests`)
+- `billing_request_lines_name_the_pinned_host_page_and_session_join_on_a_scripted_peer`
+  (`wallet::tests`, a scripted peer receives the POST shape)
 - Tier 2: `tier_2_jamcard_page_arm_keeps_the_exe_parameter_shape_and_is_wire_quiet`
-- Tier 3: `tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet`
+- Tier 3: `tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet`,
+  `live_payment_web_rebuild_closes_the_old_window_before_the_new_page`,
+  `live_gift_web_rebuild_keeps_both_pinned_urls_on_the_session_id`,
+  `live_native_cash_charge_covers_all_five_publisher_hosts_from_boot`
 
 Seam reason: the exe's web host is dead, so nothing in this client mounts
 the page; the pinned builder math is the whole behavior, as for the
@@ -325,6 +486,22 @@ assertion failure, no `error[`):
   'target.to_lowercase().contains(GAME_USER_LIST_PAGE_SUFFIX)'` → `a full
   address carrying the page name must be recognised`.
 
+Web row 9 (`scripts/mutate.sh`, one `--from`, compiling `--to`, tree
+restored, each exited `101` on an assertion, no `error[`):
+
+- `--from 'Self::HotTime => PageRequest::navigation(HOT_TIME_PAGE_URL.to_owned()),' --to
+  'Self::HotTime => PageRequest::navigation(format!("{HOT_TIME_PAGE_URL}{USER_INDEX_ID_KEY}{user_index}")),'`
+  → `left: "http://o2jam.nopp.co.kr/client/event/2009/06_moa/hot_time.phpUSER_INDEX_ID=12345"`,
+  `right: "…/hot_time.php"`: the hot-time arm must carry no parameter.
+- `--from 'BillingPublisher::Nopp => 0,' --to 'BillingPublisher::Nopp => 4,'`
+  → `left: "http://o2jam.monawa.com/client/cash_bill/index.phtml?"`,
+  `right: "http://o2jam.nopp.co.kr/client/cash_bill/index.phtml?"`: the
+  publisher word must select its own host.
+- `--from 'PageRequest::form(built.url, built.form_body)' --to
+  'PageRequest::navigation(format!("{}{}", built.url, built.form_body))'`
+  → `left: "…/payment_input.aspx?USER_INDEX_ID=7"`, `right:
+  "…/payment_input.aspx?"`: the payment key must stay in the body.
+
 ## OPEN, with next evidence steps
 
 | item | why OPEN | next step |
@@ -338,6 +515,16 @@ assertion failure, no `error[`):
 | Jamcard purchase/check request shape (`ajax_id_check.php`, `ajax_buy.php`) | the exe builds neither endpoint; no `ajax` literal, no `Crypt*` import | a hosts-redirect capture of the embedded navigation, or a surviving page script with the parameter names |
 | Jamcard navigation method and body | the second argument is the calling object's `+0x68` member and no writer is pinned | vtable/ctor read of that class, then one qualified capture |
 | who latches `DAT_0076fc5c` back to zero | no writer found; the coupon command writes `1` only | a capture across a coupon press and a later Jamcard press |
+| writers of the Result mode word `0x77ee84` and selector word `0x77ee50` | only the readers in `FUN_004c1b90` are pinned; the reference lists name 14 and 13 sites, none inspected for direction | read the store instruction at each site and name the arm that selects hot-time versus ticket |
+| producer of the bag container behind `0x77cce8` | the builder `FUN_0053d340` is pinned, its record source is not | follow the object's constructor and the shop bag staging sites |
+| page bodies of every line here except the coupon page | 15 exact captures are missing (`docs/web-url-archive-audit.md`) | a cited recapture with timestamp, status, type and body SHA-256 (#944/#1149) |
+
+Closed by the row-9 statics (previously OPEN, now pinned above): the
+cash-charge host-selection condition (§5.2, the auth publisher word); the
+hot-time assembled suffix (§5.3, there is none); the `&title=` source
+(§5.3, the selected shop record's `+0x6c` field); and the method question
+for the bingo, Q&A, cash-charge, payment and gift arms (§5.1/§5.2, all
+POSTs with a form body).
 
 A note on the row's brief: `docs/web-pages.md` does not exist in this repo.
 The page inventory is `docs/web-url-archive-audit.md` (16 URL templates on

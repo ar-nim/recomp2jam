@@ -2,6 +2,11 @@
 # Every row is a production pub fn with no non-test caller. These are OPEN
 # work, not accepted ports: a live caller must be named before a row closes.
 # The eight sheet arms ported in #1209 appear here as five dispatch/helper fns.
+# 2026-12-06 (web row 9): `ShopChromeNotice::host` and `Dialog::host` join the
+# list. Neither ever had a production caller; the deleted
+# `wallet::BillingWebPage::url` held the workspace's last `self.host()` call,
+# and the audit credits a method call by name alone, so that unrelated call
+# had been hiding both rows. Both stay OPEN until a real consumer exists.
 o2jam_shell::FrameClock::new
 o2jam_shell::Keymap::lane_held
 o2jam_shell::avatar::AvatarFigure::paint_clipped
@@ -366,6 +371,7 @@ o2jam_shell::screens::side::PlanetPromoCarousel::new
 o2jam_shell::screens::side::PlanetSelection::new
 o2jam_shell::screens::side::SelectMusicRow::letter
 o2jam_shell::screens::side::ShopBagNotice::for_category
+o2jam_shell::screens::side::ShopChromeNotice::host
 o2jam_shell::screens::side::ShopChromeNotice::notice_type
 o2jam_shell::screens::side::ShopGender::hidden_button
 o2jam_shell::screens::side::ShopMessengerNotice::notice_control
@@ -415,6 +421,7 @@ o2jam_shell::song_clock_replay::judge_on_wall_clock
 o2jam_shell::song_clock_replay::max_per_judgement_drift
 o2jam_shell::song_clock_replay::replay_on_sample_clock
 o2jam_shell::staging::Dialog::from_block
+o2jam_shell::staging::Dialog::host
 o2jam_shell::staging::MessengerSheet::from_block
 o2jam_shell::staging::PaymentPages::art_for
 o2jam_shell::staging::State::from_block

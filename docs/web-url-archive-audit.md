@@ -209,6 +209,58 @@ All IDs below come from the pinned 7.55 target through REA 6.10.1 / Ghidra
 | `0x57f690` | `CWebFriendCtrl` suffix test for `gameUser_list.asp` | `ev_5619ed7681737baf6f19c9b024fbdb1d1579f28f5341f386532d70c7cad69a93` |
 | `0x580d70` | `CWebMShopCtrl` suffix test for `gameUser_list.asp` | `ev_aca023b6d588e4952a5da7cbcca37ea799422607b68338dd89e581267658a` |
 
+### 2026-12-06 addendum: how each parameter actually travels
+
+Row 9 of #750 re-read every page builder, and one correction runs through
+the tables above: "the client appends `USER_INDEX_ID=<id>`" is true of the
+**URL** only for the Room roster, the coupon page and the armed event-ticket
+arm. Five arms put the key and its value in the **form body** instead, with
+the literal's own trailing `?` left as an empty query. The host rule is
+`FUN_0057de00` (VA `0x57de00`, file `0x17de00`): an empty second navigation
+string navigates to the target, a non-empty one is a form POST with
+`Content-Type: application/x-www-form-urlencoded`. The full contract, with
+literals, joins and evidence ids, is `docs/web-request-contract.md` §5.
+
+| line | method | where `USER_INDEX_ID` rides |
+|---|---|---|
+| five cash-bill hosts | POST | form body |
+| bingo `index.asp` | POST | form body |
+| `ingame_1n1qna01.phtml` | POST | form body |
+| `payment_input.aspx` | POST | form body, then the bag pairs |
+| `gift_input.aspx` | POST | form body, then the bag pairs |
+| `gamefine_main.asp` | GET | URL query, then `&GiftOn=T|F` |
+| `coupon.phtml` | GET | URL query |
+| `jamcard.asp` | GET | URL query |
+| `hot_time.php` | GET | nowhere: no query and no body |
+| `ticket_add.php` | GET | URL query, then `&title=<title>` |
+| `gamemusic.asp` | POST | not at all: the body is `mids/nid/hid/wid` |
+| `buttons.asp` | none | server-sent; the exe only compares a finished navigation |
+
+Items this closes, with the builder that pins each:
+
+1. **Cash-charge host selection** (OPEN item 4 of the inventory table).
+   `FUN_0045e010` (VA `0x45e010`, file `0x5e010`) switches on the
+   publisher word at VA `0x768b7c`, the word the auth-blob parser writes
+   from reply field `0x12`: case `0` nopp, `1` pdbox, `2` gameon.nate,
+   `3` gameangel, `4` monawa, and no default arm (an out-of-range word
+   appends no literal, so the host opens with an empty address). Evidence:
+   `ev_ce6306768cd9e949198794feee3ace0f8977e0e854379c0d6fa57be9125a2248`.
+2. **Hot-time assembled suffix.** Both builders pass the bare literal and a
+   null second string: `FUN_004c1b90` (VA `0x4c1b90`, file `0xc1b90`) on
+   its zero-selector arm and `FUN_004f5730` (VA `0x4f5730`, file `0xf5730`)
+   on its re-open. The line carries no parameter at all. Evidence:
+   `ev_748832ea1de3311c00feda5d1ea7f1332204922ce8cf8dea63a4ece5236600dc`.
+3. **`&title=` source.** The armed arm copies a `0x100`-byte field at
+   record `+0x6c` of the shop record whose first dword matches
+   `DAT_007789d8 & 0xfffffff`, walking the container at VA `0x779530` in
+   `0x1b4`-byte records, and appends it verbatim (no escaping). Same
+   evidence id as item 2.
+4. **Music-shop method and target** were already closed by the 2026-12-04
+   addendum; the request contract now records the receipt shape.
+
+The failed-navigation question stays OPEN: nothing in these builders says
+what the dead host showed. Next evidence step is unchanged (#944 step 4).
+
 ## Contradictions and OPEN items
 
 1. **Startup role of `gamefine_main.asp`.** `docs/lifecycle.md` calls this a
@@ -222,18 +274,24 @@ All IDs below come from the pinned 7.55 target through REA 6.10.1 / Ghidra
 3. **Gift/payment ASPX bodies.** The 2009 ASP siblings show the older flow, not
    the exact 7.55 ASPX documents. Recover an exe-time page capture or a
    server-side archive of `/np/billing/`.
-4. **Hot-time assembled suffix.** The literal has no query separator. The
-   caller appends the decimal user-index string, but the exact separator/key
-   is not established. The armed `ticket_add.php` title source is also OPEN.
+4. **Hot-time assembled suffix.** *Closed 2026-12-06:* both builders pass the
+   bare literal and no second string, so the line has no parameter; the
+   `ticket_add.php` title source is the selected shop record's `+0x6c`
+   field. See the 2026-12-06 addendum.
 5. **Music-shop request contract.** `mids`, `nid`, `hid`, and `wid` are pinned
    fragments. Their HTTP method, target, and field semantics need a request
-   capture or page body.
+   capture or page body. (Method and target closed 2026-12-04: a form POST
+   to `gamemusic.asp`; the field semantics stay OPEN.)
 6. **`gameUser_list.asp`.** The suffix test is pinned; full URL and parameters
    are OPEN.
 7. **Runtime access order and multiplayer behavior.** This audit did not boot
    the client. The three prior solo Result boots are recorded in
    `docs/captures/journey-audit/294-result-story-matrix.md`; two-member Result
    GET behavior remains OPEN.
+8. **Mission of the publisher word.** The cash-charge switch is pinned to the
+   auth parser's field `0x12`, but nothing here proves which publisher a
+   given account is; the mapping is the exe's, the account data is the
+   server's.
 
 ## Excluded non-IE HTTP endpoints
 

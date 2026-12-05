@@ -400,3 +400,24 @@ arms. No player-visible `DIALOG_GIFTVIEW` frame is claimed until then.
   `docs/parity/coverage/myroom.md` carry the static read. #530 stays OPEN
   for senior disposition: close as a static negative or retarget the
   equip-target join. Nothing was pushed, merged or commented.
+
+- 2026-12-06 (#750 row 9, remaining web request lines, static only): every
+  page literal the exe can hand the browser is now specced with its builder,
+  its join and its method. The correction that runs through the tables: five
+  arms (five cash-charge hosts, bingo, 1:1 Q&A, payment, gift) put
+  `USER_INDEX_ID=` and its value in the **form body** and leave the literal's
+  own trailing `?` as an empty query, because they pass a non-empty second
+  navigation string to `FUN_0057de00`; the Room roster, coupon, Jamcard and
+  armed event-ticket arms put their values in the URL; the hot-time arm
+  carries no parameter at all. Cash-charge host selection is pinned to the
+  auth publisher word, and the `&title=` source is the selected shop record's
+  `+0x6c` field. Port: `PageRequest`, `EventPage::request` and
+  `billing_page_request` in `crates/o2jam-net/src/web_pages.rs`;
+  `wallet::BillingWebPage::url` is deleted because it claimed a query for the
+  three body arms. Guards: `event_pages_join_the_index_the_way_each_exe_arm_does_tier0`,
+  `billing_page_request_splits_url_and_body_where_the_exe_splits_them_tier0`,
+  the extended `result_event_selector_names_only_the_pinned_notice_pages`,
+  and the tier-3 rebuild legs, which now assert target and body. Three
+  mutations were run and quoted red (exit 101). Still OPEN: the byte-level
+  request line (browser-written), page bodies for all but the coupon page,
+  the two Result selector writers, and the bag container's producer.
