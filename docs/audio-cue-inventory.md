@@ -216,12 +216,148 @@ There is no dialog-open re-cue. The shell's keep-running policy now has
 exe-static support, and the emblem guard was mutation-proved red in this
 lane. Full read and evidence ids in `docs/audio-open-items-statics.md`.
 
-## OPEN ledger
+## OPEN-2 — closed statically (2026-12-05): Payment, Room dialogs, MUSELECT, MusicShop
+
+One authoritative negative backs this section: the complete resolved
+caller set of the one-shot emitter `0x551870` (37 procedures,
+evidence `ev_aec42da8cf3d06e83ba042282293218043c26806de0a5cc155118dd16b6fbe91`,
+Ghidra resolved-reference coverage `complete`). A procedure that is not
+in that set contains no one-shot call at all, so every claim below is a
+static negative, not an unfinished sweep. Indirect calls remain unknown
+by definition; the OPEN-10 pointer sweep already covered the stored-address
+route for this build.
+
+### (a) Payment / Payment2 — entry music only, silent state code
+
+- `CStatePayment` v4 `FUN_004f3590` (VA `0x4f3590`, file `0xf3590`) pushes
+  `(3, loop)` at file `0xF3622`, stages five `0x1d40xxxx` control rects and
+  `Shop_GemFont.ojs`, then calls `FUN_004f4330`, `FUN_004f38b0` and
+  `FUN_004f3b30`; on a readiness failure it posts the generic modal
+  `FUN_00478c50(DAT_0067e31c)`. No one-shot in the body.
+- `CStatePayment2` v4 `FUN_004f4740` (VA `0x4f4740`, file `0xf4740`) is the
+  same shape, four `0x1d40xxxx` rects, `FUN_004f4bd0` readiness, and on
+  failure it posts modal type `1` with text `0x64b814`. No one-shot.
+- Payment tick `FUN_004f33e0` (VA `0x4f33e0`, file `0xf33e0`) is an empty
+  body; Payment2 tick `FUN_004f4570` (VA `0x4f4570`, file `0xf4570`) only
+  repositions two web-window rects (`+0x84`/`+0x88` and `+0x94`/`+0x98`
+  of the mounted host at `DAT_00762b44 + 0xf6c`).
+- The web-billing arms stay silent too: the Payment EXIT handler
+  `FUN_004f3d60` (file `0xf3d60`) and the Payment2 EXIT handler
+  `FUN_004f5150` (file `0xf5150`) send host messages only
+  (`docs/parity/coverage/payment.md`), and neither, nor the entry-time
+  BACK presence test `FUN_004f4330` (file `0xf4330`), appears in the
+  emitter caller set.
+
+Evidence: batch `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`
+(both v4 bodies), `ev_c5e170dddc149404e99af8e981fbc06b6025c41a76fb16354f1b646befd325e6`
+(both ticks). Native match: the shell's Payment stand-in cues only the
+side-record `3` and has no click cue, so no divergence was found and no
+port was made.
+
+### (b) Room create / password dialogs — both silent
+
+The dialog block codes resolve their dispatchers by immediate search over
+`.text` (`ev_19b80ccf2cc2a8dc5526d36c06228dad253d17f6a2559f29a235b14c15a24df6`,
+`ev_f9993398fc108bf82a6cd702c1ca4da8d70625ea08ae84c02e0a266b5e9198a2`,
+`ev_fc450c8e849aea3541a4c2f4240921c935768ea53ec6b3f077be2c6f42eaa492`,
+`ev_f9f0ca514ec03dff04e841a1060ebc46ff055c8a5ad3c3d40e6e1fc0e5a6ae3e`):
+
+- Create sheet `IDC_BUTTON_DCROOM_CREATE 0x24200002` /
+  `IDC_BUTTON_DCROOM_CANCEL 0x24200003` are compared in `FUN_00436360`
+  (VA `0x436360`, file `0x36360`). CREATE builds the `0x7d4` (2004) body
+  on tab word `+0x238 == 7` and the `0xbb8` (3000) body on `== 8`, posts
+  modal `100`, and answers two refusals with modal `1`; CANCEL posts modal
+  `100` then `FUN_0048ef00`. The key mapper `FUN_004369b0` (VA `0x4369b0`)
+  routes Enter/ESC to those same two codes and stays silent.
+- Password sheet `IDC_BUTTON_DPASSWORD_OK 0x28200004` /
+  `IDC_BUTTON_DPASSWORD_CANCEL 0x28200005` are compared in `FUN_00456ee0`
+  (VA `0x456ee0`, file `0x56ee0`): OK sends the `0xbba` (3002) body only
+  when the typed password is non-empty, then posts modal `100`; CANCEL
+  posts modal `100` then `FUN_0048ef00`. The input pump `FUN_00457100`
+  (VA `0x457100`) maps key `9` to OK and key `8` to CANCEL, silent.
+
+Neither dispatcher nor either key mapper is in the emitter caller set, and
+the queue posters `0x478d50`/`0x478c90` were already pinned silent, so the
+pinned create/password cue set is **empty**. Evidence for both bodies:
+`ev_1c06b57f392f87c2951dffc4379e4799ebac6ca9caedeabb36ccefac99151a9b`.
+Native match: the shell's `CreateRoomForm`/`PasswordForm` commits are
+silent, so no port was made.
+
+### (c) Waiting START — pinned and ported (detail from the re-read)
+
+The START arm sits in `FUN_004b22d0` (VA `0x4b22d0`, file `0xb22d0`). The
+cue `0x551870(0x20, 0)` at file `0xB235E` is reached only when the seat
+word `+0x141` is clear and the modal probe `FUN_00556680(0xfc2)` answers
+zero; the download stand and the group gate run after it. Slot `0x20` is
+mode-2 index 32 (entry `33`) of `bgEffect.ojm`. The shell already emits
+`UiEffectId::WaitingStart` after its download guard and before the
+verdict, and the download-stand negative is guarded. Evidence: same batch
+as (a), `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`;
+`docs/audio-cue-entry-stop-statics.md` §"Waiting cue set".
+
+### (d) Shared-handler attribution — slots `0x22` and `0x21` are Waiting, not Shop
+
+The inventory's earlier label "shared shop-confirm/tab families" is corrected:
+both handlers read the Waiting control block `0x162xxxxx`.
+
+- `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`) compares
+  `IDC_BUTTON_SWAIT_MUSELECT 0x16200003`, the master skill selectors
+  `0x16202056`/`0x16202057`, and `IDC_BUTTON_SWAIT_CHANGE_TITLE 0x16200047`,
+  then hands every other code to the Waiting base handler `FUN_004b81e0`.
+  Its MUSELECT arm runs only when the master byte `0x77cd30` is set; with
+  no dialog held (`0x779964 == 0`) it posts host message `0x7ee`, otherwise
+  it restages the music-select dialog, cues slot `0x22` at file `0xB2673`
+  and posts modal type `7` for `0x16200003`. A non-master press emits only
+  host message `0xfd3` and no effect.
+- `FUN_004b6620` (VA `0x4b6620`, file `0xb6620`) carries the same trio on
+  its message `0x7ef` arm (file `0xB6A1C`): restage, cue `0x22`, modal `7`
+  for `0x16200003`, then set `0x779964 = 1`. So slot `0x22` is the
+  music-select **open** cue, reached from two Waiting hosts.
+- Slot `0x21` (file `0xB24A1`) is the team-arrow cue in `FUN_004b22d0`,
+  already pinned with its `0x77cd30`/`0x77cd32` exception in
+  `docs/audio-cue-entry-stop-statics.md`.
+
+Evidence `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`.
+Both `0x22` hosts are Waiting; no Shop handler carries `0x22`.
+
+### (e) MusicShop preview and EXIT
+
+The MusicShop control dispatcher is `FUN_004c7f70` (VA `0x4c7f70`, file
+`0xc7f70`). It is in the emitter caller set for exactly one arm:
+`IDC_BUTTON_MSHOP_EXIT 0x1a200008` (file `0xC827B`) cues slot `0x23`, posts
+modal type `2`, then sends host message `0x138f` (5007) — the same 5007 the
+shell already stages through `pending_exit_shop`. The preview plate
+`IDC_BUTTON_MSHOP_OPENVIEW 0x1a200003` (file `0xC7F9F`) only toggles the
+face, resets the page helper (`FUN_0042f560`/`FUN_0042f870`) over the six
+`0x1a20007e..83` plates and repaints: **no one-shot**. The row-rectangle
+arm `0x1a01802c..31` and the pager/tab arms are silent as well; the tab
+arms call the page helper, which is the media-page selector, not the audio
+group.
+
+So the pinned MusicShop cue set is: record `10` on entry, slot `0x23` on
+EXIT, nothing on preview. Evidence `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
+The earlier `0x23` label "side-scene confirm" was loose: the arm is EXIT.
+
+### (f) Native divergences found by (d) and (e) — two cues ported
+
+1. **Waiting MUSELECT open, slot `0x22`.** The shell's master MUSELECT arm
+   staged the song dialog with no effect. Port: `UiEffectId::WaitingMusicSelect`
+   (slot `0x22`), cued in `ScreenGame::click_waiting_button` at the master
+   MUSELECT branch before the dialog restage.
+2. **MusicShop EXIT, slot `0x23`.** The BACK plate left the side with no
+   effect. Port: `UiEffectId::MusicShopExit` (slot `0x23`), cued in
+   `ScreenGame::click_music_shop` on `MusicShopAction::BackToLobby` before
+   the 5007 stage.
+
+Guards and mutation quotes are in the "Guards added by this lane" section
+at the end of this file.
+
+
 
 | Id | Missing fact | Next evidence step |
 |---|---|---|
 | OPEN-1 | Which handler hosts the generic accept cue in `STATE_AVI` | **Resolved 2026-12-02**: `FUN_004f5b30` (file `0xF5B30`) calls `0x551870(1,0)` then `0x478c90(100,0,0,0)`; evidence `ev_0fdcccc4ab291113ff06fecb968c6457a36ce08041247192f45962132c4a8998` (batch_decompile) and `ev_242d71f8d596d3bb510869e2b02174426c0530fb5abed694af8bd184a3bf20b7` (xref for the RTTI string, none found) |
-| OPEN-2 | Cue set for Payment/Payment2, create/password dialogs, Waiting START branch, MusicShop preview and shared-handler attribution | Static callee sweep of each web/shop handler; then one live press per branch with a cue log |
+| OPEN-2 | Cue set for Payment/Payment2, create/password dialogs, Waiting START branch, MusicShop preview and shared-handler attribution | **Resolved 2026-12-05 (static-first)**: the emitter caller set (`ev_aec42da8…`) proves Payment/Payment2, both Room dialogs, the MusicShop preview and the Waiting non-master arm silent; `0x22` is the Waiting MUSELECT open and `0x23` is the MusicShop EXIT (both ported, see §OPEN-2). No live capture is needed for the negative; only a capture contradiction reopens it |
 | OPEN-3 | Which `Tutorial.ojm` mode-3 record the exe plays at entry and on page N | Static shape pinned: entry helper loads the bank and selects through a runtime player index; no mode-3 literal. Next step stays one owned-sink A/B capture with `Tutorial.ojm` record swaps while the page advances (`docs/audio-open-items-statics.md`) |
 | OPEN-4 | UI-effect calls inside `CStateTutorial` handlers | **Resolved 2026-12-02 (negative)**: tick `FUN_004f19e0` (file `0xF19E0`) and its callees contain no `0x551870` call; evidence `ev_5470ee667be2e9d124f509e5315805edd2bae2a1cc9facfca9a6b4ffb26a2657` |
 | OPEN-5 | Loading-gate music and cue set | **Resolved 2026-12-02**: static read of `0x4E47A0` + tick `0x4EA8B0` found no `0x551820`/`0x551870` calls; silence stand-in is an exe-supported negative. Evidence `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
