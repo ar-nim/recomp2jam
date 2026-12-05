@@ -358,6 +358,28 @@ All three exited 101 with an assertion failure, no `error[` line and no
 `SKIP` line, then printed `RESTORE`/`TREE CLEAN`. Logs:
 `~/scratch/playing-spec-4-mutations/row79-{flag,nocontext,sentence}.log`.
 
+### Row-79 lane checks
+
+- `cargo fmt --check`: exit 0; `cargo clippy --workspace --all-targets -- -D
+  warnings`: exit 0 (the two pre-existing `wl-smoke-compositor` manifest
+  warnings are not denied).
+- `cargo test -p recomp2jam --bin recomp2jam` at `RUST_TEST_THREADS=8`: exit
+  0, `949 passed; 0 failed; 12 ignored`, no SKIP line.
+- `cargo test --workspace --lib --bins` at 16 and at 8 threads: every lib
+  suite green (`o2jam-shell` 1992 passed, 2 ignored); the recomp2jam binary
+  suite went red on one test twice, `channel_mode_press_dials_each_staged_endpoint_and_refetches_from_it`
+  (`channel_redial_attempts` 2 against 1 at `session.rs:8509`), and passed
+  both alone (`scripts/t.sh`) and as its own suite. The machine carried a
+  load average of 19 from another lane's link steps during those runs, so
+  this is the known load-sensitive socket redial, not a chat path.
+- `python3 scripts/reachability-audit.py --baseline
+  scripts/reachability-baseline.txt`: `NEW ORPHANS: 0`, `PASS`.
+- `bash scripts/check-guard-evidence.sh`: 326 inert guards, 0 without
+  evidence.
+- `scripts/accept-lane.sh --base origin/main --mutation "<the row-79 flag
+  mutant>"`: `ACCEPT: 0 failure(s) in 59 s`, 2063 `o2jam-shell` tests green,
+  pin-audit clean, one new `#[test]` fn, mutation red.
+
 ## Ready to tick / blocked
 
 All eleven rows have a fresh decompiled read, a port (row 57's earlier port
