@@ -3672,14 +3672,6 @@ impl ScreenGame {
         self.chat.web_whisper_target()
     }
 
-    /// Clear the staged room whisper target: the exe's chat mode word
-    /// `+0x78` back to `0` (`FUN_00492940`, VA `0x492940`, file
-    /// `0x92940`). Only the three ALL/FRIEND/GUILD chat-tab presses
-    /// reach this writer besides room entry.
-    pub fn clear_web_whisper_target(&mut self) -> bool {
-        self.chat.clear_room_whisper_target()
-    }
-
     /// Stage a document-complete URL as the pinned `0x12` / `0x1bbd`
     /// notice. Only the billing-buttons page forwards the cached URL;
     /// the row text is the URL itself, not invented notice copy.
@@ -44522,11 +44514,7 @@ mod game_tests {
                 "hi",
                 "{code:#x} leaves the 256-byte draft alone"
             );
-            assert_eq!(
-                game.room_dialog(),
-                None,
-                "{code:#x} mounts no sheet"
-            );
+            assert_eq!(game.room_dialog(), None, "{code:#x} mounts no sheet");
         }
     }
 

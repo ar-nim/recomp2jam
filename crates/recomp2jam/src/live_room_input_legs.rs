@@ -1131,8 +1131,8 @@ mod tests {
             id, 2017,
             "whisper mode sends the staged peer's 2017, never a public 2012"
         );
-        let whisper = o2jam_net::rooms::SendWhisper::decode_body(&body)
-            .expect("the 2017 body decodes");
+        let whisper =
+            o2jam_net::rooms::SendWhisper::decode_body(&body).expect("the 2017 body decodes");
         assert_eq!(whisper.recipient, "WebPeer");
         assert_eq!(whisper.content, "hi");
 
