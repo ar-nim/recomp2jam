@@ -438,3 +438,154 @@ restored and rebuilt the tree after the run.
 The four `DEAD` rows stay `NONE`. This wave does not touch SEARCH,
 CASHFILLUP or the five tier codes: those already have tier-3 guards in
 `live_input_legs.rs` from #528/#1210.
+
+## Fourth wave: the search edit and the four arms it feeds (#916)
+
+Pool check first. The Music Shop section of
+`docs/parity/interaction-gap-inventory.md` held 12 `NONE` rows. Four are
+`DEAD` (`0x1A000000`, `0x1A201010`, `0x1A502074`, `0x1A502075`) and stay
+`NONE`. Seven already had a tier-3 leg in
+`crates/recomp2jam/src/live_input_legs.rs` from #528 and #1210 but their
+rows had never been flipped: SEARCH `0x1A20007C`, CASHFILLUP
+`0x1A200009`, and the five tier codes `0x1A201011..0x1A201015`. This wave
+re-reads those arms to pin them here and flips the rows; the one non-DEAD
+row with no guard at all, the search edit `0x1A30007B`, gets the new leg.
+Version pin stays the 7.55 SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+
+The whole dispatch read used for the arms below is
+`ev_683abb24e2519f11fdceb8d5a24fd1bd6a69cd658865351f05ce39f09cee5763`
+(`FUN_004c7f70`, `VA 0x4c7f70`, file `0xc7f70`). Its instruction listing
+stops at `VA 0x4c890c` and resumes at `VA 0x4c9e5e`: the case blocks that
+only the byte jump table reaches are outside the function body Ghidra
+recovered, so this wave decoded the two instructions it needed one address
+at a time and cites those reads separately.
+
+### `0x1A30007B` — the search edit has no case; the SEARCH arm reads its text
+
+An `EDIT` control never reaches the click dispatch, and no 32-bit literal
+for this code exists in mapped memory: a byte search for `7b 00 30 1a`
+over `.text`, `.rdata` and `.data` found nothing
+(`ev_b9cfb806afdde5b4f4b53805d7dd40ebbf6b6f99ccdb523e804e5b55c7a76344`).
+The edit object arrives through the `.bnd` bind path, which is how the exe
+finds every other archive control.
+
+The SEARCH case `0x1a20007c` consumes it. `MOV EDX, dword ptr [EBP +
+-0x718]` at `VA 0x4c8c3d` (file `0xc8c3d`) reloads the state pointer the
+prologue saved, `MOV ECX, dword ptr [EDX + 0x1ac]` at `VA 0x4c8c43`
+(file `0xc8c43`) loads the edit object out of state byte `+0x1ac`, and
+`CALL 0x00517fb0` at `VA 0x4c8c49` (file `0xc8c49`) hands back its
+character data into the stack slot at `EBP - 0x27c`. Evidence
+`ev_0b03ec6294b0109bd01736d09da9408cdc69ed1c73e332016041391027f373fa`,
+`ev_320ff138ab27c588ea0cc8f46e75455c9f5a0806f972cae3eabf0c7f27b35f64`,
+`ev_bc93553aa825d3f87b275b5d98fa9ef2bf2f31ce842795143bf714541cb6c8b0`.
+
+`FUN_00517fb0` (`VA 0x517fb0`, file `0x117fb0`) returns a pointer to the
+object's text: when the word at `+0x78` is below `0x10` the characters
+live inline at `+0x64` and that address is the answer, otherwise `+0x64`
+holds the heap pointer and that is the answer. It first calls
+`FUN_00519000` when the global `DAT_0077b4e4` equals the receiver. Read
+`ev_4f3520ba794b143e07cab9deedb41b1c1a3dbc166ad5c25f654c97db2b96ab99`.
+
+The case then compares that string with the query stored at byte `+0x254`
+(`_strcmp`), and treats an empty edit as no query. With text it walks the
+catalog vector with stride `0x1b4`, lowercases needle and title, tests
+containment, and marks each match; on a hit it writes `0` to the page word
+at byte `0x9c`, `1` to the search flag at byte `0x220` and rebuilds rows.
+Nothing on the arm sends a wire frame or opens a web sheet.
+
+Which staged code the object at `+0x1ac` carries stays OPEN (the bind path
+is data-driven, not an immediate). So does the Windows focus question: the
+exe's edit is a real control, and this read proves only that the SEARCH
+press consumes its text. Our shell has no focus owner, so a character
+typed while the board is open lands in the draft.
+
+### `0x1A20007C` SEARCH — one case, two entry points
+
+The code enters through the second jump table: `SUB ECX, 0x1a200008`
+then a selector byte at `VA 0x4ca728` feeding `JMP [EAX*4 + 0x4ca6d8]`
+(`VA 0x4c8037..0x4c8066`, file `0xc8037..0xc8066`). The case body starts
+at `VA 0x4c8ace` (file `0xc8ace`) and is the read in the section above.
+The port and its tier-3 leg predate this wave
+(`live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3`,
+`docs/musicshop-search-cashfillup-statics.md`); the row is now `LIVE`, and
+the edit leg below closes the last unguarded half of the same press pair.
+
+### `0x1A200009` CASHFILLUP — one global lookup, then notice `0x12`
+
+Case body `VA 0x4c82f7..0x4c832f` (file `0xc82f7..0xc832f`). It loads the
+object at the global `0x76835c` (`VA 0x4c82f7`), calls `FUN_00556680(0)`
+with that receiver at `VA 0x4c830b`, and only on a zero answer pushes
+`0x12`, `0`, `0`, `0` into the UI-event writer `FUN_00478c90` at
+`VA 0x4c832a` (evidence
+`ev_5dd96bd6fc12c0622f2b62c7351a84ccb20377b1e6359a7d4536de7b2ce9f4b4`).
+A nonzero answer leaves the press silent. There is no vtable send, no bag
+read and no purchase opcode on this arm; the pinned charge-page shape our
+shell stages is the message-hub path, not this press
+(`docs/musicshop-search-cashfillup-statics.md`).
+
+### `0x1A201011..0x1A201015` — the five tier codes write one selector byte
+
+The dispatch bounds the family at `VA 0x4c801b` (file `0xc801b`, compare
+against `0x1a201015`, above it the press leaves) and sends every code from
+`0x1a201010` up to the arm at `VA 0x4c9f8f` (`JNC` at `VA 0x4c8027`). That
+arm writes `1` to state byte `+0x53c`, zeroes `0x18` bytes at `+0x194`,
+clears both preview plates and the six rank-header frames, then
+`PUSH 0x6 / PUSH 0x1a201010 / PUSH code / CALL 0x0048c810`
+(`VA 0x4ca073..0x4ca08e`) frames the six tier buttons. It writes
+`code - 0x1a201010` — so `1..5` for these five rows — to state byte
+`+0x538` at `VA 0x4ca0a2` (file `0xca0a2`), zeroes the page word at byte
+`0x9c` at `VA 0x4ca0ae`, zeroes the search flag at byte `0x220` at
+`VA 0x4ca0be`, frames the four box plates `0x1a500004..7` at tier `+ 1`,
+and rebuilds the page count and five row texts through `FUN_004d3cc0` and
+`FUN_004d4b10`. Evidence for the arm entry
+`ev_1b9b8cd4ed67d2bcfdeca0f80cc221d1801b60bcf731e02d53b5bcaeef72d94f`, for
+the upper bound `ev_aecc73f71a2dd3608ffadab416ac3c9de00088909be5cde4ba9816416447dc7b`.
+
+The caption arm is separate: `FUN_004ca820` (`VA 0x4ca820`, file
+`0xca820`) accepts the open interval `0x1a201010..0x1a201016`, formats one
+of five literals — GOLD `VA 0x64a7ac`, BLACK `0x64a78c`, BLUE `0x64a76c`,
+RED `0x64a748`, SILVER `0x64a730` (files `0x24a7ac`, `0x24a78c`,
+`0x24a76c`, `0x24a748`, `0x24a730`) — and paints it through
+`FUN_00513c60(text, 0, 0xfff9)`. Read
+`ev_4f3520ba794b143e07cab9deedb41b1c1a3dbc166ad5c25f654c97db2b96ab99`.
+
+**Contradiction kept open.** This read shows the tier arm writing byte
+`+0x538` (`VA 0x4ca0a2`). `docs/parity/coverage/music-shop.md`
+§Tier selector calls `+0x538` the rank-table selector and says the arm
+does not write it, while the same section calls the tier index `+0x14e`:
+`0x14e` is the word index of byte `0x538`, so the two notes name one
+field twice. Which label is right stays OPEN; this note does not silently
+pick one.
+
+### Port and guard map (fourth wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1A30007B` | `o2jam_shell::route_key_event` → `ScreenGame::text_input` → `ScreenGame::push_music_shop_search_char` → `paint_music_shop_search` | `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` |
+| `0x1A20007C` | `MusicShopAction::Search` → `MusicShopState::apply_action` → `visible_rows` | `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3`, `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` |
+| `0x1A200009` | `MusicShopAction::CashFillup` → `MusicShopState::apply_action` → `post_cashfillup_notice` → `stage_cash_charge_web_request` | `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` |
+| `0x1A201011..15` | `MusicShopAction::Genre(_)` → `MusicShopState::apply_action` → `visible_rows` | `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` |
+
+The new leg boots through `boot_music_shop`, presses a genre rect to leave
+the `NEW` entry face for the catalog face, types two letters through
+`route_raw_key` (the shared window/headless key route), and asserts the
+staged edit cell re-inks the draft over the pinned hint, that the SEARCH
+press marks only the matching song, that the filtered board re-inks the
+first staged row, and that no wire frame rides either press.
+
+### Red proofs (fourth wave)
+
+Both ran from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure and zero `error[` lines. Each
+`--from` occurred exactly once in the named file and each `--to`
+compiled; the script restored the tree afterwards.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `game/mod.rs`: `self.music_shop.push_search_char(typed);` → `let _ = typed;` | ``assertion `left == right` failed: both typed letters must reach the staged search edit`` |
+| `paint.rs`: `let (text, ink) = if draft.is_empty() {` → `... if draft.is_empty() \|\| !draft.is_empty() {` | `the staged search edit must ink the typed draft over its hint` |
+
+The four `DEAD` rows stay `NONE`. The seven rows this wave flipped were
+already guarded; no second guard was written for them, so the statics
+above are the pin those rows were missing, not a new port.

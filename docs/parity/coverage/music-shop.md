@@ -21,6 +21,35 @@ Method: `docs/parity-method.md`.
 | CONFERENCE `0x1A200087` posts notice id `0x14` with no code or text | `FUN_004c7f70` case `VA 0x4ca57a..0x4ca591` (file `0xca57a..0x4ca591`) | `FUN_00478c90(0x14,0,0,0)` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9` |
 | MESSENGER `0x1A200088` runs `FUN_004d6890(0)` and reads `DAT_007684d8 + 8/+4`; it posts id `0x15` when both are set, else one of two pinned CP949 strings | `FUN_004c7f70` case `VA 0x4ca592..0x4ca6c8` (file `0xca592..0x4ca6c8`) | `FUN_004d6890` words `+0x45c` and lamp codes `0x1a500089/8a`, literals `VA 0x647dc0`/`0x647e08` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`, `ev_b3d1f32dd1e4c4f954b756b011c8ae610e8f137f7d03381f39d3edba9344b5fa`, `ev_b53bb18b626efd4db86767f63b39d3f7e841b8b81bf6f691e5359bd6ee48e71b` |
 | cart rows 2-5 `0x1A01B061..64` share the first row's arm: control lookup, two scalar fields to `FUN_0053b9b0`, then `FUN_004cf960` refresh; no wire | range compare `VA 0x4c7ff6..0x4c8016`, case `VA 0x4c8663` (files `0xc7ff6..0xc8016`, `0xc8663`) | row words `+0x68/+0x64`, `FUN_0053b9b0`, `FUN_004cf960` five-row loop | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_a4b3db522d21c4bccfc6c7a1ded1a29323a86dfe13316d0a5c4a337d7533ed3f` |
+| search edit `0x1A30007B` has no case of its own: the SEARCH arm loads the edit object from state byte `+0x1ac` and takes its text through `FUN_00517fb0` (inline buffer at `+0x64` while the word at `+0x78` stays below `0x10`, else the pointer there); no 32-bit literal for the code exists in mapped memory | `FUN_004c7f70` case `VA 0x4c8ace` (file `0xc8ace`), loads at `VA 0x4c8c3d`/`0x4c8c43`/`0x4c8c49` (files `0xc8c3d`/`0xc8c43`/`0xc8c49`), `FUN_00517fb0` (`file 0x117fb0`) | state byte `+0x1ac`, string field `+0x64`/`+0x78`, query at byte `+0x254` | `pinned` | `ev_0b03ec6294b0109bd01736d09da9408cdc69ed1c73e332016041391027f373fa`, `ev_320ff138ab27c588ea0cc8f46e75455c9f5a0806f972cae3eabf0c7f27b35f64`, `ev_bc93553aa825d3f87b275b5d98fa9ef2bf2f31ce842795143bf714541cb6c8b0`, `docs/parity/musicshop-live-input-statics.md` |
+| SEARCH `0x1A20007C` is a local list filter: it clears plates and rank frames, compares the edit text with the stored query at byte `+0x254`, and on a query walks the `0x1b4`-stride catalog with a lowercased containment test, then sets page byte `0x9c` to 0 and the search flag at byte `0x220` to 1; no wire frame and no web sheet | `FUN_004c7f70` case `VA 0x4c8ace` (file `0xc8ace`), selector byte array `VA 0x4ca728` (file `0xca728`) | `FUN_00517fb0`, `FUN_005f1eca`, record title field, `FUN_0047dd60` mark helper | `pinned` | `ev_683abb24e2519f11fdceb8d5a24fd1bd6a69cd658865351f05ce39f09cee5763`, `docs/musicshop-search-cashfillup-statics.md` |
+| CASHFILLUP `0x1A200009` asks the web-entry helper `FUN_00556680(0)` on the global object at `0x76835c` and posts notice id `0x12` only on a zero answer; no vtable send, bag read or purchase opcode | `FUN_004c7f70` case `VA 0x4c82f7..0x4c832f` (file `0xc82f7..0xc832f`) | `DAT_0076835c`, `FUN_00556680`, `FUN_00478c90` | `pinned` | `ev_5dd96bd6fc12c0622f2b62c7351a84ccb20377b1e6359a7d4536de7b2ce9f4b4`, `ev_683abb24e2519f11fdceb8d5a24fd1bd6a69cd658865351f05ce39f09cee5763`, `docs/musicshop-search-cashfillup-statics.md` |
+
+### Fourth wave (#916)
+
+The search edit `0x1A30007B` is now `LIVE`, together with the seven rows
+that already had a tier-3 leg but were still listed `NONE` (SEARCH
+`0x1A20007C`, CASHFILLUP `0x1A200009`, tier codes `0x1A201011..15`). One
+new leg:
+
+- `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot`
+  — boots through `boot_music_shop`, presses a genre rect to leave the
+  `NEW` entry face, types "al" through `route_raw_key` (the shared
+  window/headless key route), checks the staged edit cell re-inks the
+  draft over its pinned hint, then presses the staged SEARCH rect and
+  checks that only `Alpha` is marked, that every visible row holds the
+  query, that the first staged row re-inks, and that no wire frame rides
+  either press.
+
+Red proofs (`scripts/mutate.sh`, `MUTATION RED`, exit 101, assertion
+failures, no `error[`): the char writer replaced with `let _ = typed;`
+gave ``assertion `left == right` failed: both typed letters must reach
+the staged search edit``; the hint/draft branch forced to always ink the
+hint gave `the staged search edit must ink the typed draft over its
+hint`. The four `DEAD` rows still have no exe handler and stay `NONE`;
+what staged code the object at state `+0x1ac` carries, and whether the
+exe's edit needs focus before it takes a keystroke, stay OPEN. Full reads
+are in `docs/parity/musicshop-live-input-statics.md`.
 
 ### Live-input legs (#916)
 
