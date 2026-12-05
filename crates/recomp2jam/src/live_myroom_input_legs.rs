@@ -1175,6 +1175,9 @@ mod live_scripted_sheet_input_tests {
     /// `0x13a8` and closes (files `0x5c1fc..0x5c223`), and CANCEL closes
     /// without a frame (file `0x5c23f`). A refused gate rewrites the
     /// sheet's own label instead of a popup (files `0x5bee8`/`0x5c0d5`).
+    /// Evidence: `ev_a0784c645e5640da271f0889e80c151752e68078226c81cc64984a83a7efa80a`
+    /// (handler), `ev_e930f38a15f147cf43666033d9456e2257ee6117e842e17a8f734e7e88419508`
+    /// (mounts and sender).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_change_nickname_sheet_ok_posts_5032_and_cancel_posts_nothing_from_boot() {
