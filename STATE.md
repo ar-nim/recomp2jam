@@ -21,6 +21,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #297/#298 (evidence steps). 51 issues open.
 
 ## Next tick
-- Verify+land: itemshop-boy-walk, itemshop-shoppingbag.
+- Verify+land: itemshop-boy-walk, itemshop-shoppingbag,
+  itemshop-setitem-ex, rig-b54-second (findings-b54.md).
 - Free slots: none — 4 running. Next: waiting 5 NONE re-check.
 - Recompute totals after final rebase (python replace, never sed).
