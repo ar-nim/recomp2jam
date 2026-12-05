@@ -25,8 +25,7 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 ## Next tick
 - Verify+land: web-750-row9 (1 commit), rig-stopped-state-2 (4 commits,
   findings 264 lines). census-consistency LANDED 9cd9c91a.
-- Follow-ups from census lane: 94 stale census OPEN rows (close-time
-  re-read); 0x1420004A/4B inventory-LIVE vs screening-DEAD; consider a
-  census<->inventory machine guard.
-- land-lane.sh: pass full lane/<name> ref if bare name says no branch.
-- slot5-rig-ports4 stays claimed. Recompute totals post-rebase.
+- Follow-ups: 94 stale census OPEN rows (close-time re-read);
+  0x1420004A/4B inventory-LIVE vs screening-DEAD; maybe a census guard.
+- land-lane.sh: pass full lane/<name> ref if bare name fails.
+- slot5-rig stays claimed. Recompute totals post-rebase.
