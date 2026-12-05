@@ -481,9 +481,6 @@ const ROOM_FILTER_SEND_STEP: &str = concat!(
     "W6FB-PEER-02: ALL/NORMAL/LIVE filters only the local 2003 rows; ",
     "a resident peer keeps its strip and rows and the tap is quiet (no 2002). "
 );
-/// Next evidence step for the four chat-tab buttons.
-const CHAT_TAB_STEP: &str =
-    "rig click on each chat tab plus a capture of the filtered chat panel (the tab filters are untraced)";
 /// Next evidence step when a room dialog sheet never staged (no
 /// install-root data): the modal must not own input it cannot
 /// paint, so the click records a noop and the lobby stays usable.
@@ -611,9 +608,25 @@ const ROOM_CONTROLS: &[RoomControl] = &[
         "IDC_BUTTON_SROOM_SCROLLDOWN",
         RoomControlAction::ChatScroll(ChatScroll::Down),
     ),
-    unwired(0x1320_100E, "IDC_BUTTON_SROOM_CHAT_ALL", CHAT_TAB_STEP),
-    unwired(0x1320_100F, "IDC_BUTTON_SROOM_CHAT_FRIEND", CHAT_TAB_STEP),
-    unwired(0x1320_1010, "IDC_BUTTON_SROOM_CHAT_GUILD", CHAT_TAB_STEP),
+    // The three ALL/FRIEND/GUILD arms pass `0x1320100e` to the four-wide tab
+    // helper, so the press relights ALL and then zeroes the chat mode word
+    // `+0x78` (`FUN_00492940(0)`, VA `0x492940`, file `0x92940`); FRIEND and
+    // GUILD never pass their own code, so the tab selection cannot move.
+    routed(
+        0x1320_100E,
+        "IDC_BUTTON_SROOM_CHAT_ALL",
+        RoomControlAction::ChatTab(RoomChatTab::All),
+    ),
+    routed(
+        0x1320_100F,
+        "IDC_BUTTON_SROOM_CHAT_FRIEND",
+        RoomControlAction::ChatTab(RoomChatTab::All),
+    ),
+    routed(
+        0x1320_1010,
+        "IDC_BUTTON_SROOM_CHAT_GUILD",
+        RoomControlAction::ChatTab(RoomChatTab::All),
+    ),
     // WHISPER is the one chat tab with a consequence: its arm passes its
     // own code to the four-wide tab helper, zeroes the 256-byte chat
     // draft and posts message type `9`, the `DIALOG_WHISPER` mount.
@@ -3659,6 +3672,14 @@ impl ScreenGame {
         self.chat.web_whisper_target()
     }
 
+    /// Clear the staged room whisper target: the exe's chat mode word
+    /// `+0x78` back to `0` (`FUN_00492940`, VA `0x492940`, file
+    /// `0x92940`). Only the three ALL/FRIEND/GUILD chat-tab presses
+    /// reach this writer besides room entry.
+    pub fn clear_web_whisper_target(&mut self) -> bool {
+        self.chat.clear_room_whisper_target()
+    }
+
     /// Stage a document-complete URL as the pinned `0x12` / `0x1bbd`
     /// notice. Only the billing-buttons page forwards the cached URL;
     /// the row text is the URL itself, not invented notice copy.
@@ -5550,22 +5571,33 @@ impl ScreenGame {
         true
     }
 
-    /// Select one chat tab: light it, zero the room chat draft and (for
-    /// WHISPER) mount the peer picker.
+    /// Select one chat tab: light it, then run that arm's one effect.
     ///
-    /// The exe arm (`FUN_0048fb40`, file `0x8fb40`,
+    /// The exe arm (`FUN_0048fb40`, VA `0x48fb40`, file `0x8fb40`,
     /// ev `ev_26e63ef7…`) lights the chosen code through the four-wide
-    /// helper `FUN_0048c810` (file `0x88c10`), and the WHISPER case is
-    /// the only one that zeroes the 256-byte draft at `+0xc0` before it
-    /// posts message type `9`. ALL, FRIEND and GUILD only reset the
-    /// cursor word `+0x78` through `FUN_00492940(0)`; that word's reader
-    /// is not pinned, so those three presses still record an unwired
-    /// click and this arm never moves their ink.
+    /// helper `FUN_0048c810` (file `0x88c10`) and then writes the chat
+    /// mode word `+0x78` through `FUN_00492940` (VA `0x492940`, file
+    /// `0x92940`, ev `ev_5556883844…`). WHISPER is the only arm that
+    /// passes its own code: it zeroes the 256-byte draft at `+0xc0`,
+    /// posts message type `9` and leaves `+0x78` alone, so the sheet
+    /// and the mode are set by the peer the sheet hands back. ALL,
+    /// FRIEND and GUILD all pass `0x1320100e` and write `+0x78 = 0`,
+    /// so the press relights ALL and drops whisper mode: the next
+    /// plain line leaves as a public `2012` instead of the whisper
+    /// `2017`. The word's only reader is the chat edit's Enter arm
+    /// (`FUN_00492960`, VA `0x492960`, file `0x92960`, one caller
+    /// `FUN_0048f3a0`), which compares it against `3`.
     fn select_room_chat_tab(&mut self, tab: RoomChatTab) {
-        debug_assert_eq!(tab, RoomChatTab::Whisper);
         self.room_chat_tab = tab;
-        self.chat.clear_lobby_draft(LobbyChat::Room);
-        self.open_whisper_dialog();
+        match tab {
+            RoomChatTab::All => {
+                self.chat.clear_room_whisper_target();
+            }
+            RoomChatTab::Whisper => {
+                self.chat.clear_lobby_draft(LobbyChat::Room);
+                self.open_whisper_dialog();
+            }
+        }
     }
 
     /// Resolve one parked identity sheet's OK arm. The sheet has no
@@ -44432,6 +44464,70 @@ mod game_tests {
         }
         game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
         assert_eq!(game.chat_viewport_top(Screen::Room), 1);
+    }
+
+    #[test]
+    // Live caller chain: ScreenGame::ingest_snapshot -> click_dispatch ->
+    // click_room_row -> click_room_control -> select_room_chat_tab ->
+    // ChatState::clear_room_whisper_target.
+    // EXE FUN_0048fb40 (VA 0x48fb40, file 0x8fb40) arms 0x1320100e (ALL),
+    // 0x1320100f (FRIEND) and 0x13201010 (GUILD) all pass 0x1320100e to the
+    // four-wide tab helper FUN_0048c810 (file 0x88c10) and then zero the chat
+    // mode word +0x78 through FUN_00492940 (VA 0x492940, file 0x92940). The
+    // word has one reader, FUN_00492960 (VA 0x492960, file 0x92960), whose
+    // only caller is the chat edit's Enter arm FUN_0048f3a0 (VA 0x48f3a0,
+    // file 0x8f3a0) comparing it against 3. Those arms never zero the
+    // 256-byte draft at +0xc0 and never mount a sheet.
+    // REA ev_26e63ef7ff1e1509238818e0f49aa60796fe0b4d89530079deaf935f6a9804af,
+    // ev_5556883844027b268c0b18f1b5ef428052cd89e4b28d2be5b693d5a2c2a0bf2c,
+    // ev_6693197bca7dec6f99e05fea332c86a4adc84912ed1001d372403ca8021b9464.
+    fn room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode() {
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        for code in [0x1320_100E, 0x1320_100F, 0x1320_1010] {
+            let mut game = ScreenGame::new();
+            game.enter(Screen::Planet);
+            game.enter(Screen::Channel);
+            game.enter(Screen::Room);
+            game.load_scene(
+                Screen::Room,
+                vec![ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code,
+                    sprite: None,
+                    rect: o2jam_render::Rect {
+                        x: 10,
+                        y: 10,
+                        w: 20,
+                        h: 20,
+                    },
+                }],
+                HashMap::new(),
+            );
+            assert!(game.stage_web_whisper_target("Peer"));
+            game.set_lobby_input(LobbyChat::Room, "hi");
+            game.ingest_snapshot(&InputSnapshot::click_at(15, 15));
+            assert_eq!(
+                game.web_whisper_target(),
+                None,
+                "{code:#x} zeroes the chat mode word the Enter arm reads"
+            );
+            assert_eq!(
+                game.room_chat_tab(),
+                RoomChatTab::All,
+                "{code:#x} relights the ALL tab and never its own code"
+            );
+            assert_eq!(
+                game.lobby_chat(LobbyChat::Room).draft(),
+                "hi",
+                "{code:#x} leaves the 256-byte draft alone"
+            );
+            assert_eq!(
+                game.room_dialog(),
+                None,
+                "{code:#x} mounts no sheet"
+            );
+        }
     }
 
     #[test]
