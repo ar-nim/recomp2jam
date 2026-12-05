@@ -5586,10 +5586,11 @@ impl ScreenGame {
         }
     }
 
-    /// The Waiting chat scrollbar's unit chain, built from the staged
-    /// `ControlList` parameter and the two staged lengths. `None` when
-    /// the scene carries no scroll control (nothing to press).
-    fn waiting_chat_scroll_track(&self, rows: usize) -> Option<ChatScrollTrack> {
+    /// The Waiting chat scrollbar's unit chain and the staged track face
+    /// it was built from, read off the staged `ControlList` parameter and
+    /// the two staged lengths. `None` when the scene carries no scroll
+    /// control (nothing to press).
+    fn waiting_chat_scroll_track(&self, rows: usize) -> Option<(ChatScrollTrack, Rect)> {
         let placements = &self.scene_art(Screen::Waiting)?.placements;
         let spec = parse_scroll_spec(
             placements
@@ -5613,14 +5614,14 @@ impl ScreenGame {
         };
         let travel = i32::try_from(track_len).unwrap_or(i32::MAX)
             - i32::try_from(thumb_len).unwrap_or(i32::MAX);
-        Some(ChatScrollTrack::new(spec.page, travel, rows))
+        Some((ChatScrollTrack::new(spec.page, travel, rows), track))
     }
 
     /// One arrow press of the Waiting chat scrollbar: the class steps its
     /// child by one line scaled through the `+0xc8` double, so the press
     /// adds `trunc(pixels per row)` rows.
     fn waiting_chat_scroll_step(&self, rows: usize, direction: ChatScroll) -> Option<usize> {
-        let step = self.waiting_chat_scroll_track(rows)?.line_step();
+        let step = self.waiting_chat_scroll_track(rows)?.0.line_step();
         Some(chat_scroll_top(
             self.waiting_chat_top,
             direction,
@@ -5641,30 +5642,17 @@ impl ScreenGame {
     /// delta as rows. The thumb jumps to the cursor: there is no grab
     /// offset, and pressing the thumb face takes the track branch too.
     fn press_waiting_chat_track(&mut self, y: i32) -> bool {
-        let Some(placements) = self
-            .scene_art(Screen::Waiting)
-            .map(|art| art.placements.clone())
-        else {
-            return false;
-        };
-        let Some(track_rect) = placements
-            .iter()
-            .find(|placed| placed.code == WAITING_CHAT_TRACK_CODE)
-            .map(|placed| placed.rect)
-        else {
-            return false;
-        };
         let rows = self.chat.waiting_history().len();
-        let Some(track) = self.waiting_chat_scroll_track(rows) else {
+        let top = self.waiting_chat_top;
+        let Some((track, track_rect)) = self.waiting_chat_scroll_track(rows) else {
             return false;
         };
-        let delta = track.track_press_rows(y - track_rect.y, self.waiting_chat_top);
-        let next = chat_scroll_offset(
-            i64::try_from(self.waiting_chat_top).unwrap_or(0) + delta,
+        let delta = track.track_press_rows(y - track_rect.y, top);
+        self.waiting_chat_top = chat_scroll_offset(
+            i64::try_from(top).unwrap_or(0) + delta,
             rows,
             WAITING_CHAT_VISIBLE_ROWS,
         );
-        self.waiting_chat_top = next;
         true
     }
 
