@@ -8,9 +8,8 @@ musicshop-4, room-2.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 148 LIVE / 196 SEAM / 94 NONE.
-Spec trackers: all CLOSED except #293 (11 rows: 10 capture-gated + row 79
-IME mode — statics-tickable), #301 (1), #750 (4), #297/#298 (evidence
-steps). 51 issues open.
+Specs: all CLOSED except #293 (10 capture-gated + row 79 tickable), #301
+(1), #750 (4), #297/#298 (evidence steps). 51 issues open.
 
 ## This wave (56)
 - Landed channel-2, playing-spec-3 (10 rows ticked), musicshop-3,
@@ -20,8 +19,6 @@ steps). 51 issues open.
   cleanup since ~2026-12-02. 269 stale worktrees removed.
 - Regression caught by the repaired script + fixed: room hover outline
   was gated on the title-cell cursor (ba8b97d7).
-- Screening TSV rows for graduated ids must be dropped when the census
-  flips them HANDLED (gen-control-screening.py enforces).
 
 ## Next tick (after the pause)
 - Dispatch: itemshop-4 (26 NONE), channel-3 (12 NONE), musicshop-4
