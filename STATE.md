@@ -14,8 +14,8 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
   guards, seat-zero fix); pools now Waiting 9, MusicSelect 12, MyRoom 9,
   Room 18 LIVE.
 - playing-spec-2: #293 rows 20/21/22 statics + ports. #293 annotated.
-- Lessons: live-chain declaration when a caller exists; kill stuck test
-  binaries; lanes keep missing the inventory totals row — check it at landing.
+- Lessons: live-chain declaration when a caller exists; kill stuck binaries;
+  check inventory totals at landing; cargo fmt --check after main.rs merges.
 
 ## Running lanes (subagent names)
 - room-live-guards: top non-DEAD Room NONE ids (24-pool), tier-3 from boot.
@@ -23,6 +23,7 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 - musicshop-live-guards: top 3-4 Music Shop live-gap NONE ids (23-pool).
 - itemshop-live-guards: top 3-4 Item Shop live-gap NONE ids (24-pool).
 - channel-live-guards: top 3-4 Channel live-gap NONE ids (12-pool).
+- waiting-live-guards-2: next 3-4 Waiting live-gap NONE ids (19-pool).
 
 ## Next tick
 Land musicshop/itemshop/channel lanes; totals check at every landing.
