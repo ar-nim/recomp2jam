@@ -69,3 +69,18 @@ Guard `tier1_map_arrows_step_the_room_word_only_for_the_master` stages both
 arrows plus `TEXT_SWAIT_MAPNAME`, checks the painted caption moves on LEFT and
 returns on RIGHT for a master, then checks a guest click leaves both the room
 word and the caption unchanged. Removing the role filter makes it fail.
+
+## Red proof (run, not reasoned)
+
+Each `scripts/mutate.sh` mutation touched one production occurrence, failed an
+assertion under `scripts/t.sh`, and was restored with a clean tree. No SKIP
+line appeared in any run.
+
+| guard | mutation | failing assertion |
+|---|---|---|
+| `tier1_extend1_click_names_the_guest_seat_zero_whisper_target` | `>=` back to `>` on `WAITING_SEAT_FIRST_CODE` | `left: None / right: Some((0, "SeatZero"))` |
+| `tier1_waiting_chat_scroll_arrows_move_the_painted_rows` | `ChatScroll::Down => (current + 1).min(limit)` to `ChatScroll::Down => current` | DOWN top `left: 0 / right: 1` |
+| `tier1_map_arrows_step_the_room_word_only_for_the_master` | drop the `is_room_master` filter on `map_step` | guest arena `left: Some(6) / right: Some(7)` |
+
+All three mutants exited 101 (`MUTATION RED`), then `RESTORE`/`TOUCH`/`REBUILD`
+and `TREE CLEAN` completed.
