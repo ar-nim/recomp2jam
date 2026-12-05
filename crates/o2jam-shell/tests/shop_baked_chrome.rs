@@ -121,8 +121,10 @@ fn one_good_catalog() -> AvatarItemTable {
             item_id: 1,
             item_type: 0,
             price: 4500,
-            params: [0; 4],
-            flags: (0, 0),
+            // Cash-only class: the won word `+0x14` carries the price, so
+            // the row pick stages a won cart record.
+            params: [0, 4500, 0, 0],
+            flags: (2, 0),
             name: "W8Good".to_owned(),
             description: String::new(),
             sprites: Vec::new(),

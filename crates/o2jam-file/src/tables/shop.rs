@@ -130,6 +130,42 @@ const AVATAR_ROWS_AT: usize = 84;
 /// Fixed bytes per avatar item row before the name.
 const AVATAR_FIXED_LEN: usize = 30;
 
+/// Purchase-currency class of one avatar shop row: the 7.55 catalog
+/// record's byte `+0xd`, which the `Itemdata_Korea.dat` loader copies
+/// from file row byte `+12` (`FUN_0052cff0` VA `0x52cff0` / file
+/// `0x12cff0`, one-byte read into record `+0xd` at VA `0x52d249` /
+/// file `0x12d249`, evidence
+/// `ev_575d9d19e827b0a79ce6fc76d0cbed39853de577019c9b5be512c2f43733c442`).
+/// The class names which of the record's two price words a cart record
+/// may use: the row-table walk confirms it on all 1541 shipped rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemPurchaseKind {
+    /// Both price words are zero: the row is not sold, no cart record.
+    Unpriced,
+    /// Gem price word only: a row pick adds a gem (`0x47`) cart record.
+    GemOnly,
+    /// Won price word only: a row pick adds a cash (`0x43`) record.
+    CashOnly,
+    /// Both price words set: a row pick opens the cart-add sheet, which
+    /// asks gem or cash before any record is added.
+    GemOrCash,
+}
+
+impl ItemPurchaseKind {
+    /// Class of one catalog record byte `+0xd`; `None` for a byte the
+    /// shipped table never uses, so an unknown class is never guessed.
+    #[must_use]
+    pub const fn from_catalog_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Unpriced),
+            1 => Some(Self::GemOnly),
+            2 => Some(Self::CashOnly),
+            3 => Some(Self::GemOrCash),
+            _ => None,
+        }
+    }
+}
+
 /// One avatar shop item (`Itemdata_Korea.dat` row): stats plus
 /// Korean name/description plus 42 sprite filename slots. Sprite
 /// stems resolve to `.ojs` bodies in `avatar.opa` (the table spells
@@ -155,6 +191,32 @@ pub struct AvatarItemRow {
 }
 
 impl AvatarItemRow {
+    /// Currency class of the exe catalog record's byte `+0xd`; `None`
+    /// when the row carries a class byte the shipped table never uses.
+    #[must_use]
+    pub const fn purchase_kind(&self) -> Option<ItemPurchaseKind> {
+        ItemPurchaseKind::from_catalog_byte(self.flags.0)
+    }
+
+    /// Gem price word: catalog record `+0x10`, copied from file row
+    /// bytes `+13..+16`. The 7.55 cart helper `FUN_0053ad10` (VA
+    /// `0x53ad10`, file `0x13ad10`, evidence
+    /// `ev_69e97f81ad5218f1d8c7e5a0056dcfd580bd127f4eb93eae6b06d4ff178e9f40`)
+    /// writes it into the cart record's `+0x10` for currency `0x47`.
+    #[must_use]
+    pub const fn gem_price_word(&self) -> u32 {
+        self.price
+    }
+
+    /// Won price word: catalog record `+0x14`, copied from file row
+    /// bytes `+17..+20` (the row's second parsed param word). The same
+    /// cart helper writes it into the cart record's `+0xc` for currency
+    /// `0x43`.
+    #[must_use]
+    pub const fn won_price_word(&self) -> u32 {
+        self.params[1]
+    }
+
     /// Ring kind the 7.55 skill rings read as the owned record's first
     /// byte: `Itemdata_Korea.dat` row byte `+10`, the second byte of
     /// `params[0]`. The loader copies file bytes `+8`/`+9` then `+10`
@@ -319,6 +381,96 @@ mod tests {
             description: String::new(),
             sprites: Vec::new(),
         }
+    }
+
+    /// One parsed row through the real parser, so the file offsets the
+    /// accessors claim are the offsets the parser reads.
+    fn one_row_table(prefix: [u8; AVATAR_FIXED_LEN]) -> AvatarItemTable {
+        let mut blob = 2u32.to_le_bytes().to_vec(); // rows-plus-one
+        blob.extend_from_slice(&[0u8; 80]);
+        blob.extend_from_slice(&prefix);
+        blob.extend_from_slice(&0u32.to_le_bytes());
+        blob.extend_from_slice(&0u32.to_le_bytes());
+        for _ in 0..AVATAR_SPRITE_SLOTS {
+            blob.push(0);
+            blob.extend_from_slice(&0u32.to_le_bytes());
+        }
+        parse_avatar_item_table(&blob).expect("synthetic single-row table parses")
+    }
+
+    fn prefix_with_id() -> [u8; AVATAR_FIXED_LEN] {
+        let mut prefix = [0u8; AVATAR_FIXED_LEN];
+        prefix[0..4].copy_from_slice(&1u32.to_le_bytes());
+        prefix
+    }
+
+    #[test]
+    fn purchase_kind_reads_the_class_byte_and_never_guesses() {
+        // The class lives in the row's byte `+12`, which the loader
+        // copies to catalog record `+0xd`.
+        for (byte, kind) in [
+            (0, ItemPurchaseKind::Unpriced),
+            (1, ItemPurchaseKind::GemOnly),
+            (2, ItemPurchaseKind::CashOnly),
+            (3, ItemPurchaseKind::GemOrCash),
+        ] {
+            let mut prefix = prefix_with_id();
+            prefix[12] = byte;
+            assert_eq!(one_row_table(prefix).rows[0].purchase_kind(), Some(kind));
+        }
+        let mut prefix = prefix_with_id();
+        prefix[12] = 4;
+        assert_eq!(one_row_table(prefix).rows[0].purchase_kind(), None);
+    }
+
+    #[test]
+    fn price_words_read_the_two_exe_record_offsets() {
+        // Catalog record `+0x10` (gem) is file bytes `+13..+16`; record
+        // `+0x14` (won) is file bytes `+17..+20`.
+        let mut prefix = prefix_with_id();
+        prefix[13..17].copy_from_slice(&9_500u32.to_le_bytes());
+        prefix[17..21].copy_from_slice(&4_500u32.to_le_bytes());
+        let table = one_row_table(prefix);
+        assert_eq!(table.rows[0].gem_price_word(), 9_500);
+        assert_eq!(table.rows[0].won_price_word(), 4_500);
+    }
+
+    #[test]
+    fn installed_purchase_kinds_pair_with_exactly_one_price_word() {
+        let Some(data_dir) = crate::data_root::pack_dir_for_test(
+            &crate::data_root::install_root(),
+            stringify!(installed_purchase_kinds_pair_with_exactly_one_price_word),
+        ) else {
+            return; // gate printed SKIP
+        };
+        let archive_path = data_dir.join("Image/avatar.opa");
+        let archive = std::fs::read(&archive_path)
+            .unwrap_or_else(|error| panic!("{}: {error}", archive_path.display()));
+        let entries = crate::parse_opi(&archive).expect("installed avatar archive parses");
+        let table_entry = crate::find_opi_entry(&entries, "Itemdata_Korea.dat")
+            .expect("installed avatar archive carries the item table");
+        let body = crate::opi_entry_body(&archive, table_entry).expect("item table in bounds");
+        let table = parse_avatar_item_table(body).expect("item table parses");
+        let mut counts = [0usize; 4];
+        for row in &table.rows {
+            let kind = row.purchase_kind().expect("shipped rows use a known kind");
+            let (gem, won) = (row.gem_price_word(), row.won_price_word());
+            let priced = (gem != 0, won != 0);
+            let expected = match kind {
+                ItemPurchaseKind::Unpriced => (false, false),
+                ItemPurchaseKind::GemOnly => (true, false),
+                ItemPurchaseKind::CashOnly => (false, true),
+                ItemPurchaseKind::GemOrCash => (true, true),
+            };
+            assert_eq!(priced, expected, "item {} price words", row.item_id);
+            counts[usize::from(row.flags.0)] += 1;
+        }
+        assert_eq!(table.rows.len(), 1541, "shipped item rows");
+        assert_eq!(
+            counts,
+            [94, 351, 58, 1038],
+            "unpriced / gem-only / cash-only / both rows on the shipped table"
+        );
     }
 
     #[test]

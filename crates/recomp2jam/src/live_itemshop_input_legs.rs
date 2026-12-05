@@ -1243,4 +1243,90 @@ mod live_itemshop_input_tests {
         );
         finish(session, gateway.server);
     }
+
+    /// `0x14200018` (ITEMBUY1, cash-only row) and `0x1420001f`
+    /// (ITEMBUY8, gem-only row): the row pick stages the cart record
+    /// its catalog purchase class allows. Exe arm `FUN_00499760` VA
+    /// `0x49aa05` / file `0x9aa05` reads the class byte at VA
+    /// `0x49ab0f` / file `0x9ab0f`; class 2 adds currency `0x43`
+    /// (VA `0x49ad15` / file `0x9ad15`) and class 1 currency `0x47`
+    /// (VA `0x49ad45` / file `0x9ad45`) through the cart helper
+    /// `FUN_0053ad10`, which fills the record's won `+0xc` from catalog
+    /// `+0x14` and gem `+0x10` from catalog `+0x10`
+    /// (`ev_69e97f81ad5218f1d8c7e5a0056dcfd580bd127f4eb93eae6b06d4ff178e9f40`).
+    /// The shipped featured board carries seven cash-only rows and one
+    /// gem-only row (`<Itemdata_Korea.dat>` rows 1541..1531), so the two
+    /// presses land in different total columns.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport ->
+    ///   assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP, ITEMBUY8, ITEMBUY1) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::ToggleRow -> ShopState::toggle_row ->
+    ///   ScreenGame::shop_cart_gem_total / shop_cart_money_total ->
+    ///   paint_side -> paint_shop_cart_rows.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let board = session.game_mut().shop_visible_goods();
+        assert_eq!(board.len(), 8, "the featured board stages eight rows");
+        let kinds = board
+            .iter()
+            .map(|good| good.purchase_kind)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            vec![Some(o2jam_shell::screens::side::ItemPurchaseKind::CashOnly); 7]
+                .into_iter()
+                .chain([Some(o2jam_shell::screens::side::ItemPurchaseKind::GemOnly)])
+                .collect::<Vec<_>>(),
+            "rows 1541..1533 sell for won and row 1531 sells for gem"
+        );
+
+        let strip = cart_strip_rect(&mut session);
+        let empty = frame_at(&mut session, 20_000);
+
+        // ITEMBUY8: the gem-only row.
+        click_staged(
+            &mut session,
+            SHOP_ITEMBUY_FIRST_CODE + 7,
+            SHOP_CHILD_ORIGIN_Y,
+        );
+        assert_eq!(
+            (
+                session.game_mut().shop_cart_gem_total(),
+                session.game_mut().shop_cart_money_total()
+            ),
+            (9_500, 0),
+            "a gem-only row adds a gem record: 9500 gem, no won"
+        );
+        assert_eq!(session.game_mut().shop_cart().len(), 1);
+
+        // ITEMBUY1: a cash-only row.
+        click_staged(&mut session, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y);
+        assert_eq!(
+            (
+                session.game_mut().shop_cart_gem_total(),
+                session.game_mut().shop_cart_money_total()
+            ),
+            (9_500, 4_500),
+            "a cash-only row adds a won record beside the gem one"
+        );
+        let painted = frame_at(&mut session, 20_000);
+        assert!(
+            changed_pixels(&empty, &painted, strip) > 0,
+            "the two cart records ink the staged cart strip"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a row pick sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
 }
