@@ -143,13 +143,13 @@ use super::side::{
     SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch, ShopAction,
     ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals, TutorialGuideFrames,
     TutorialKeyLights, TutorialPaintState, WalletRow, WalletState, CREATE_ROOM_3KEY_MODE_CODE,
-    CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
-    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
-    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
-    ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
-    SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
-    SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
-    TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
+    CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE,
+    MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL,
+    PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE,
+    ROOM_ITEMSHOP_BUTTON_CODE, ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE,
+    SELECT_NOT_DOWNLOADED_NOTICE, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
+    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
+    TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -11369,6 +11369,33 @@ impl ScreenGame {
     /// Sorts flip their direction words, and the pager wraps left
     /// and clamps right. Staged placements only — unstaged clicks
     /// land nowhere. Only answers on the open song-shop side screen.
+    /// The installed board stages DOWN_START (`0x1a20000e`) and
+    /// MUSICDELETE (`0x1a20007a`) on the same native rect. The exe
+    /// dispatches by control code from the active face: `FUN_004c7d50`
+    /// (`VA 0x4c7d50`, file `0xc7d50`) writes `0` for tab `0x1a600076`
+    /// and `1` for tab `0x1a600077` at state `+0x90` (evidence
+    /// `ev_4899c84f8648d8535b71f8d95a46d73b9c9296dc7b6570bf8d4dd06414fd3d59`).
+    /// On the delete face, a press that first resolves to DOWN_START
+    /// therefore names MUSICDELETE. Other faces and controls keep the
+    /// first hit, so the existing row and pager paths are unchanged.
+    fn music_shop_action_with_face(
+        &self,
+        action: Option<MusicShopAction>,
+        x: i32,
+        y: i32,
+    ) -> Option<MusicShopAction> {
+        if action == Some(MusicShopAction::DownStart)
+            && self.music_shop.face() == MusicShopFace::Cart
+            && self
+                .side_placements
+                .iter()
+                .any(|placed| placed.code == MSHOP_MUSICDELETE_CODE && rect_hit(&placed.rect, x, y))
+        {
+            return Some(MusicShopAction::MusicDelete);
+        }
+        action
+    }
+
     pub fn click_music_shop(&mut self, x: i32, y: i32) {
         if self.side != Some(SideScreen::MusicShop) {
             return;
@@ -11379,7 +11406,11 @@ impl ScreenGame {
             self.dismiss_billing_failure_notice();
             return;
         }
-        let Some(action) = music_shop_action_at(&self.side_placements, x, y) else {
+        let Some(action) = self.music_shop_action_with_face(
+            music_shop_action_at(&self.side_placements, x, y),
+            x,
+            y,
+        ) else {
             return;
         };
         if matches!(

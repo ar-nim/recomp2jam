@@ -272,3 +272,169 @@ compiled; the script restored and rebuilt the tree afterwards.
 | `musicshop.rs`: RIGHT assignment `self.music_shop_cart_page = self.music_shop_cart_page.saturating_add(1);` → `self.music_shop_cart_page = self.music_shop_cart_page;` | `assertion left == right failed: RIGHT must reach the second cart page` |
 | `game/mod.rs`: `MusicShopAction::CartGift => Some(super::side::CheckoutMode::Gift),` → `MusicShopAction::CartGift => None,` | `assertion left == right failed: the staged GIFTITEM rect must write exe mode 2` |
 | `musicshop.rs`: `self.music_shop_owned_marks = [select_all; MSHOP_OWNED_ROWS];` → `self.music_shop_owned_marks = [false; MSHOP_OWNED_ROWS];` | `no staged owned row survives unmarked` |
+
+## Third wave: owned delete, two global notices, cart rows 2-5 (#916)
+
+This wave reads four more non-DEAD rows from the Music Shop section of
+`docs/parity/interaction-gap-inventory.md`: `0x1A20007A` (MUSICDELETE),
+`0x1A200087` (CONFERENCE), `0x1A200088` (MESSENGER) and the four
+remaining cart rows `0x1A01B061..0x1A01B064`. Version pin stays the
+7.55 SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+All four are cases in the same dispatch procedure `FUN_004c7f70`
+(`VA 0x4c7f70`, file `0xc7f70`). The complete function read is
+`ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`;
+this wave's instruction read of the dispatch front half is
+`ev_9b2a0ff34598a25bd38f3c742f56aae3f56dae9d93186abbbb2815fcba00da22`
+and its procedure inventory read is
+`ev_84a112208423b267b97dadc9b10d6ef463f4ddac1d353de835ca0b2b294c77c4`.
+
+The three chrome codes arrive through the second jump table. The
+selector byte array at `VA 0x4ca728` (file `0xca728`) maps
+`code - 0x1a200008` to a case index; the byte-array read is
+`ev_9bacdf42152b52863be0c36e52d24e36537288ebe5893e3dfc45c027b73e3466`.
+The case-vector entries at `VA 0x4ca70c..0x4ca727` (file
+`0xca70c..0x4ca727`) are in
+`ev_72054b1e4b684d219eb238b0bf7797be6dd5ebeee48dfaf2c9a5c8017bb3abed`
+and `ev_4000979632c9d5a14ae2f81dfc222dea7457a272854d402686299d2a2543ea68`.
+They send MUSICDELETE to `VA 0x4ca530`, CONFERENCE to `VA 0x4ca57a`
+and MESSENGER to `VA 0x4ca592`; file offsets are those VAs minus
+`0x400000` (`0xca530`, `0xca57a`, `0xca592`). The case-start instruction
+reads are `ev_bbbeac4ae245e25f0c7cd4f9671d817bd68b2e4574e67bac73bebf6ceffb6ca1`,
+`ev_5e61d7e5f9d9428062a86ffe625c4006d45cdb6eee4808c8b3562c78cb51f189`,
+`ev_5b110be497fcf03087f065d04f3a2cf0fc1758743db8b3df5ba38b56b95ac272`
+and `ev_131127acbdfa5898dc984ac8477bd80bd3baca94cd4b042ae268b691ca999e5b`.
+
+### `0x1A20007A` — MUSICDELETE asks once, while a selection stands
+
+Case body `VA 0x4ca530..0x4ca56f` (file `0xca530..0xca56f`). The arm
+refuses the press while the scene word at `+0x448` is `1` (a transfer is
+running). It then calls the vector-count helper `FUN_004fbd10`
+(`VA 0x4fbd10`, file `0xfbd10`) and asks only when that count is not
+zero. The helper reads the two words at `+0x88` and `+0x8c` as a
+begin/end pair and divides their gap by the record stride `8`; an empty
+begin word returns zero. On the asking path the arm posts UI-event type
+`2` with the pressed code and the CP949 literal at `VA 0x64a5d4` (file
+`0x24a5d4`) through `FUN_00478c90`, with no extra text. Those literal
+bytes are
+`bcb1c5c3c7d120c6c4c0cfc0bb20c1f6bfecb0dabdc0b4cfb1ee3f00`, which
+decodes to `선택한 파일을 지우겠습니까?` (stored as
+`MSHOP_MUSICDELETE_NOTICE`); read evidence
+`ev_cfaeb4078970d65f5978837ae4b1d2475c24e07d5680b47fb452529844083afd`.
+`FUN_00478c90` (`VA 0x478c90`, file `0x78c90`) packs the type in the
+high word and the low 12 bits of the control code in the low word, copies
+nonempty text, and hands the record to `FUN_0047edf0`.
+
+The arm itself performs no deletion and sends no C2S frame. Its second,
+confirmed press lives in a message arm that our tier-0 guard already
+records; the runtime condition that approves it stays OPEN. Our shell
+keeps the two-press notice state machine, clears the owned marks on the
+confirmed press, and claims no file write. The live guard presses the
+staged rect twice from boot and verifies both the notice and the mark
+clear; it does not invent the exe's missing message condition.
+
+The installed board stages `IDC_BUTTON_MSHOP_DOWN_START` (`0x1a20000e`)
+and `IDC_BUTTON_MSHOP_MUSICDELETE` (`0x1a20007a`) on the same native
+rect `(699,312,82,24)`. A first-hit-only pointer test always resolved
+that rect to DOWN_START, so the player could not reach the delete arm.
+`FUN_004c7d50` (`VA 0x4c7d50`, file `0xc7d50`) writes `0` to state
+`+0x90` for tab `0x1a600076` and `1` for tab `0x1a600077`; read evidence
+`ev_4899c84f8648d8535b71f8d95a46d73b9c9296dc7b6570bf8d4dd06414fd3d59`.
+Our click path therefore resolves a DOWN_START first hit to MUSICDELETE
+when the delete face is active and the staged delete rect covers the
+point. Other faces and controls keep the first hit, so the earlier row,
+pager and download guards stay unchanged. This is a shell disambiguation
+of two staged codes on one rect, not a claim that the exe hit-tests that
+way: the exe dispatches the code carried by its UI event.
+
+### `0x1A200087` — CONFERENCE posts one id-only notice
+
+Case body `VA 0x4ca57a..0x4ca591` (file `0xca57a..0x4ca591`). It pushes
+four zero arguments and calls `FUN_00478c90` with type `0x14`; no control
+code, no text and no extra payload. There is no gate, no state read and
+no wire frame. The exe's source for the id-`0x14` copy stays OPEN; our
+shell records the notice type and paints the standing notice against the
+pressed staged rect. The live guard asserts the type, the staged code
+and a paint change, so it fails if the press stops posting the notice.
+
+### `0x1A200088` — MESSENGER picks one of two notices after a lamp helper
+
+Case body `VA 0x4ca592..0x4ca6c8` (file `0xca592..0x4ca6c8`). It first
+calls `FUN_004d6890(0)` (`VA 0x4d6890`, file `0xd6890`), which writes `0`
+to the state word at `+0x45c` and walks the two lamp codes
+`0x1a500089`/`0x1a50008a`: for a solved lamp it turns the lamp off when
+the argument was `0`, or frames it when the lamp's word at `+0x15c` is
+zero. Then it reads two words at the global `DAT_007684d8 + 8` and
+`DAT_007684d8 + 4`. When both are nonzero it posts id `0x15` with no
+code or text. Otherwise it prefers the `+8` word: when that word is zero
+it copies the literal at `VA 0x647dc0` (file `0x247dc0`) and posts type
+`2` under control code `0x13200048`; when `+8` is nonzero but `+4` is
+zero it copies the literal at `VA 0x647e08` (file `0x247e08`) and posts
+type `1` with no code. The two byte reads are
+`ev_b3d1f32dd1e4c4f954b756b011c8ae610e8f137f7d03381f39d3edba9344b5fa`
+and `ev_b53bb18b626efd4db86767f63b39d3f7e841b8b81bf6f691e5359bd6ee48e71b`;
+the first decodes to `메신져 서버와 연결이 되지 않았습니다.
+ 다시 연결을 시도하시겠습니까?`
+(`MSHOP_MESSENGER_UNAVAILABLE_NOTICE`) and the second to
+`메신져 정보를 로딩중 입니다.
+
+잠시후 다시 시도해주세요.`
+(`MSHOP_MESSENGER_LOADING_NOTICE`). The two global words are not pinned
+to a live producer, so our shell stores the branch as an explicit
+messenger state; the guard stages Disconnected and Loading and checks
+both pinned strings and their painted notice.
+
+Helper reads for MUSICDELETE, MESSENGER and the UI-event packer are
+`ev_0c84d8fe81c9e40b836a922f43f303d90919f25bc748ae959563981cde400ae9`.
+
+### `0x1A01B061..0x1A01B064` — the other four cart rows use the same arm
+
+The dispatch admits the inclusive range `0x1a01b05f..0x1a01b064` at
+`VA 0x4c7ff6..0x4c8016` (file `0xc7ff6..0xc8016`) and sends every code
+in that range to the case at `VA 0x4c8663` (file `0xc8663`). The case
+resolves the pressed control through `FUN_0048bcf0`; a zero lookup does
+nothing. Otherwise it reads the resolved row's word at `+0x68` and
+16-bit word at `+0x64`, passes both to `FUN_0053b9b0`
+(`VA 0x53b9b0`, file `0x13b9b0`), and refreshes with `FUN_004cf960`
+(`VA 0x4cf960`, file `0xcf960`). `FUN_0053b9b0` builds a two-field
+record from those values, finds it in the container at the caller's
+`+0x8/+0xc`, and calls `FUN_0053c050()` only when the record sits in a
+different slot; the return is ignored. `FUN_004cf960` computes five-song
+pages from `FUN_0053bbb0`'s record count (`0x118` stride in the bag
+helper), pulls an out-of-range page back by one, and labels the five
+cart codes `0x1a01b060..0x1a01b064` with one-based slot numbers or blanks
+them. Fresh helper reads: `ev_a4b3db522d21c4bccfc6c7a1ded1a29323a86dfe13316d0a5c4a337d7533ed3f`.
+There is no price read, wallet write or wire frame on these presses.
+
+Our shell maps all five codes to `MusicShopAction::CartRemove(slot)` with
+a zero-based slot; the first wave already guards slot `0`. This wave's
+guard fills five cart cells, presses slots `1..4` through their staged
+rects, and checks that each picked song drops and the cart row re-inks
+wire-quiet.
+
+### Port and guard map (third wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1A20007A` | `ScreenGame::click_music_shop` → `music_shop_action_with_face` → `MusicShopState::apply_action(MusicDelete)` → `post_notice` | `tier3_live_musicshop_music_delete_asks_then_clears_owned_marks_from_boot` |
+| `0x1A200087` | `MusicShopAction::Conference` → `MusicShopState::apply_action` → `post_notice` | `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot` |
+| `0x1A200088` | `MusicShopAction::Messenger` → `MusicShopState::apply_action` → `post_notice` | `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` |
+| `0x1A01B061..64` | `MusicShopAction::CartRemove(1..4)` → `MusicShopState::apply_action` | `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` |
+
+### Red proofs (third wave)
+
+All five ran from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure and zero `error[` lines. Every
+`--from` occurred exactly once, each `--to` compiled, and the script
+restored and rebuilt the tree after the run.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `game/mod.rs`: `&& self.music_shop.face() == MusicShopFace::Cart` → `... == MusicShopFace::Download` | ``assertion `left == right` failed: the first MUSICDELETE press must ask`` (`left: None`, `right: Some((DeleteFiles, 438304890))`) |
+| `musicshop.rs`: `post_notice(DeleteFiles, MUSICDELETE_CODE)` → `let _ = MusicShopNotice::DeleteFiles;` | ``assertion `left == right` failed: the first MUSICDELETE press must ask`` |
+| `musicshop.rs`: `post_notice(Conference, CONFERENCE_CODE)` → `let _ = MusicShopNotice::Conference;` | ``assertion `left == right` failed: the staged CONFERENCE rect must post the id-only notice`` (`left: None`, `right: Some((Conference, 438304903))`) |
+| `musicshop.rs`: `post_notice(notice, MESSENGER_CODE)` → `let _ = notice;` | ``assertion `left == right` failed: the default MESSENGER branch must post the connection-lost notice`` |
+| `musicshop.rs`: `retain(|id| *id != song_id)` → `retain(|_| true)` | `cart row 4 must drop its staged song` |
+
+The four `DEAD` rows stay `NONE`. This wave does not touch SEARCH,
+CASHFILLUP or the five tier codes: those already have tier-3 guards in
+`live_input_legs.rs` from #528/#1210.
