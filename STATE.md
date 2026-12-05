@@ -22,10 +22,5 @@ Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 
 ## Next tick
 - Verify+land: itemshop-boy-walk, itemshop-shoppingbag.
-- Free slots: SETITEM_EX default-arm port (+0x70=0 read landed — the
-  arm's cart/wear branches cannot fire at the entry face; pin the
-  default); +0xb54 second rig attempt (REA hop to the game object —
-  FUN_00571d60/FUN_0056ffa0 member — then stop within seconds of 4012,
-  cross-check +0x4fc == +0x4f0).
-- Then: waiting 5 NONE re-check.
+- Free slots: none — 4 running. Next: waiting 5 NONE re-check.
 - Recompute totals after final rebase (python replace, never sed).
