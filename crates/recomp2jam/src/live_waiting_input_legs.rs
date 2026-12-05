@@ -8,7 +8,18 @@
 
 #[cfg(test)]
 mod live_waiting_input_tests {
-    use o2jam_net::{RoomSlot, RoomSlotState};
+    use std::io::Write;
+    use std::sync::mpsc;
+
+    use o2jam_net::rooms::WaitingUserMessage;
+    use o2jam_net::testing::{fake_gateway, read_frame};
+    use o2jam_net::{
+        AuthResponse, ChannelList, ChannelLoginResponse, JoinRoomResponse, Request, RoomList,
+        RoomSlot, RoomSlotState, WireMessage,
+    };
+    use o2jam_shell::screens::lobby_controls::{
+        WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE,
+    };
     use o2jam_shell::screens::paint::WaitingSkillItem;
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -24,6 +35,10 @@ mod live_waiting_input_tests {
     const MUSELECT: &str = "IDC_BUTTON_SWAIT_MUSELECT";
     const MESSENGER: &str = "IDC_BUTTON_SWAIT_MESSENGER";
     const MESSENGER_LAMP: &str = "IDC_IMAGE_SWAIT_MESSENGER_ALRAM";
+    const CHAT_LIST: &str = "IDC_LIST_SWAIT_CHAT";
+    /// Rows a chat leg pushes: more than the five-row box, so a step
+    /// has somewhere to go.
+    const CHAT_ROWS: usize = 12;
 
     /// Absolute centre of one staged Waiting control. Geometry comes
     /// from the installed `.bnd`, never from a literal point.
@@ -878,6 +893,194 @@ mod live_waiting_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "a MESSENGER press resets local lamps without a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// Boot gateway that pushes the scripted Waiting chat rows on the
+    /// same socket right after the join answer, so the list's rows
+    /// arrive on the wire instead of through a shell seam.
+    fn spawn_waiting_chat_gateway(
+        room: o2jam_net::JoinedRoom,
+        rows: Vec<WaitingUserMessage>,
+    ) -> LiveLegGateway {
+        let (reported, reports) = mpsc::channel();
+        let (join_written_tx, join_answer_written) = mpsc::channel();
+        let (port, server) = fake_gateway(move |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::Authorize.id());
+            stream
+                .write_all(
+                    &AuthResponse {
+                        result_code: 0,
+                        tail: Vec::new(),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelList.id());
+            stream
+                .write_all(
+                    &ChannelList {
+                        channels: vec![channel_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ChannelLogin.id());
+            stream
+                .write_all(
+                    &ChannelLoginResponse {
+                        result_code: 0,
+                        restricted: Some(false),
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::GetChannelInfo.id());
+            stream
+                .write_all(
+                    &RoomList {
+                        rooms: vec![room_row()],
+                    }
+                    .encode(),
+                )
+                .unwrap();
+            while let Some(frame) = read_frame_until_eof(&mut stream) {
+                if frame.id == Request::JoinWaiting.id() {
+                    stream
+                        .write_all(
+                            &JoinRoomResponse {
+                                result_code: 0,
+                                room: Some(room.clone()),
+                            }
+                            .encode(),
+                        )
+                        .unwrap();
+                    for row in &rows {
+                        stream.write_all(&row.encode()).unwrap();
+                    }
+                    join_written_tx.send(()).unwrap();
+                }
+                reported.send(frame).unwrap();
+            }
+        });
+        LiveLegGateway {
+            port,
+            reports,
+            join_answer_written,
+            server,
+        }
+    }
+
+    /// Paint until the scripted chat rows reach the Waiting panel.
+    fn paint_until_waiting_chat_rows(session: &mut OnlineSession, rows: usize) {
+        for _ in 0..MAX_SCREEN_PAINTS {
+            if session.game_mut().waiting_chat().len() == rows {
+                return;
+            }
+            paint(session);
+        }
+        panic!("the wire chat rows never reached the Waiting panel");
+    }
+
+    /// Native pixels of one staged control inside a painted frame.
+    fn staged_ink(session: &mut OnlineSession, frame: &[u32], id: &str) -> Vec<u32> {
+        let rect = staged_rect(session, id);
+        staged_rect_pixels_from(frame, rect)
+    }
+
+    /// #916 `IDC_BUTTON_SWAIT_SCROLLUP` (`0x16200038`) and
+    /// `IDC_BUTTON_SWAIT_SCROLLDOWN` (`0x16200039`). Neither code has a
+    /// dispatch arm: the four-byte search over `.text` finds no literal
+    /// (`ev_5dbee59b…` for `0x38`, `ev_a76d018e…` for `0x39`), and the
+    /// scrollbar class handles the press instead. `FUN_0050e8d0` (VA
+    /// `0x50e8d0`, file `0x10e8d0`, `ev_bedf98f7…`) answers mouse message
+    /// kind `1` by stepping the first arrow sub-rect (`+0x78`) one unit
+    /// down through `FUN_0050ebf0(-1)` and the second (`+0x88`) one unit
+    /// up through `FUN_0050ebf0(1)`; the step scales the line width at
+    /// `+0xc8` (`FUN_0050ebf0` -> `FUN_0050ec20`, `ev_64ec2820…`,
+    /// `ev_567e28ee…`) and `FUN_0050ee50` notifies the parent with kind
+    /// `0xd`/word `0x13` for a positive move and kind `0xe`/word `0x14`
+    /// for a negative one (`ev_e3843f57…`). The Waiting arms `FUN_004b9a10`
+    /// (word `0x13`) and `FUN_004b9a60` (word `0x14`) require the parent
+    /// code `0x1602102a` and the list lookup `0x1680002b`, then add the
+    /// delta to the row store `FUN_0050fcc0` (`ev_ef0333c3…`). Our port
+    /// keys the step on the staged strip code and holds a row index; the
+    /// parent notify path is the pinned half.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` -> scripted
+    /// `WaitingUserMessage` rows -> `OnlineSession::poll_waiting_chat` ->
+    /// `ScreenGame::push_waiting_user_message` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::click_waiting_button` -> `ScreenGame::press_chat_scroll`
+    /// -> `paint_waiting_chat_from_top`. Archives absent -> skip cleanly
+    /// (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot: missing install-root interface archive");
+            return;
+        }
+        let rows: Vec<WaitingUserMessage> = (0..CHAT_ROWS)
+            .map(|index| WaitingUserMessage {
+                sender: format!("peer{index}"),
+                content: format!("line {index}").into_bytes(),
+                member_id: 1,
+            })
+            .collect();
+        let gateway = spawn_waiting_chat_gateway(joined_room(0, true), rows);
+        let mut session = boot_waiting(&gateway);
+        session.game_mut().enable_fixed_clock(0);
+        paint_until_waiting_chat_rows(&mut session, CHAT_ROWS);
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            0,
+            "the Waiting chat list starts at row zero"
+        );
+        let before = paint_frame(&mut session);
+        let list_before = staged_ink(&mut session, &before, CHAT_LIST);
+
+        let (down_x, down_y) = staged_code_centre(
+            &mut session,
+            Screen::Waiting,
+            WAITING_CHAT_SCROLL_DOWN_CODE,
+        );
+        session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            1,
+            "the staged DOWN arrow steps one row"
+        );
+        let after_down = paint_frame(&mut session);
+        assert_ne!(
+            staged_ink(&mut session, &after_down, CHAT_LIST),
+            list_before,
+            "the stepped viewport re-inks the staged chat list"
+        );
+
+        let (up_x, up_y) = staged_code_centre(
+            &mut session,
+            Screen::Waiting,
+            WAITING_CHAT_SCROLL_UP_CODE,
+        );
+        session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Waiting),
+            0,
+            "the staged UP arrow steps back to row zero"
+        );
+        let after_up = paint_frame(&mut session);
+        assert_eq!(
+            staged_ink(&mut session, &after_up, CHAT_LIST),
+            list_before,
+            "UP restores the newest rows"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the scrollbar is local: no opcode is queued"
         );
         finish(session, gateway.server);
     }
