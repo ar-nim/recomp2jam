@@ -78,6 +78,9 @@ Cross-scene notes (one sheet, not a state):
   negative: the 2028 row fill is pinned, but no Lanking control, UI-event,
   rank-vector reader or paint path was found. Region ownership is staged
   BND/ControlList only; no cell ink is exe-pinned.
+- [Two-member scenario sort](docs/parity/two-member-statics.md) — #672/#673
+  read-side and #686 RETRY cover handoff are static-closable and pinned;
+  #623/#655/#657/#659 need their named two-client captures.
 
 ## How to add a row
 

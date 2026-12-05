@@ -11114,6 +11114,96 @@ pub(super) mod session_tests {
         );
     }
 
+    /// #686 static-first: RETRY posts the exe's empty `4010` from the
+    /// result button (`FUN_004c2cf0`, file `0xc2cf0`, control
+    /// `0x17202006`); the following `4011` has no case in the gateway
+    /// dispatcher (`FUN_00558080`, file `0x158080`, opcode table index
+    /// `0x10` maps to default), so the gate holds no cover word and the
+    /// guest re-stages the walked OJN cover on the second Loading.
+    /// Live caller chain: `main.rs::run_play` -> `OnlineSession::paint`
+    /// -> `flush_result_wire` -> second `4010` -> `apply_start_game_answer`
+    /// -> `poll_start_at` -> `stage_guest_room_song` ->
+    /// `ScreenGame::set_selected_music` -> `resolve_song_cover` ->
+    /// `stage_loading_cover` -> `paint_loading_cover`.
+    /// Install-guarded: skips cleanly when the OJN is absent.
+    #[test]
+    fn result_retry_restages_the_walked_loading_cover_from_the_second_4011() {
+        let chart_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Music/o2ma757.ojn");
+        if !chart_path.is_file() {
+            println!("SKIP result_retry_restages_the_walked_loading_cover_from_the_second_4011: missing installed chart");
+            return;
+        }
+        let Ok(bytes) = std::fs::read(&chart_path) else {
+            println!("SKIP result_retry_restages_the_walked_loading_cover_from_the_second_4011: unreadable chart");
+            return;
+        };
+        let catalog_blob = select_catalog_blob();
+        let entries = o2jam_file::parse_ojn_list(&catalog_blob).unwrap();
+        let mut room = guest_snapshot();
+        room.music_id = 757;
+        room.difficulty = 2;
+        room.speed = 1;
+        let (mut session, server) = joined_waiting_session(room.clone(), |mut stream| {
+            stream.write_all(&encode_frame(4011, &[])).unwrap();
+            assert_eq!(read_frame(&mut stream).id, Request::ConfirmMusicLoaded.id());
+            // Song-end tally and exit are not the retry; the second
+            // StartGame is the edge that must re-stage the cover.
+            loop {
+                if read_frame(&mut stream).id == Request::StartGame.id() {
+                    break;
+                }
+            }
+            // The story's second 4011 read is enough: the gate's
+            // confirm is a local clock arm, not a wire condition for
+            // the cover assertion below.
+            stream.write_all(&encode_frame(4011, &[])).unwrap();
+        });
+        session.set_song_catalog(&entries);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        assert!(
+            session.game.has_loading_cover(),
+            "the first guest gate stages the room song's cover"
+        );
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+        let missed_chart: Vec<(u8, u64, u32)> =
+            (0..20).map(|index| (0, 1000 + index * 1000, 7)).collect();
+        session.game_mut().load_chart(missed_chart);
+        session.game_mut().strike_at(6, 1_000_000);
+        let mut buf = vec![0u32; 800 * 600];
+        session.game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000_000,
+        );
+        assert_eq!(session.game.screen(), Screen::Result, "all notes missed");
+        paint_frame(&mut session);
+
+        session.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(session.game.screen(), Screen::Waiting);
+        paint_until(&mut session, |session| {
+            session.game.screen() == Screen::Loading
+        });
+        assert!(
+            session.game.has_loading_cover(),
+            "the second gate after RETRY re-stages the walked cover"
+        );
+        let expected = {
+            let cover = o2jam_shell::avatar::ojn_cover_figure(&bytes).unwrap();
+            let (r, g, b) = o2jam_render::expand_rgb555(cover.layer(0).unwrap().image.words[0]);
+            o2jam_render::pack_xrgb(r, g, b)
+        };
+        let frame = painted_game_frame(&mut session);
+        assert_eq!(frame[0], expected, "the retried Loading paints the cover");
+        server.join().unwrap();
+    }
+
     /// #595: the solo host's own `4010/4011` must land on the walked
     /// chart's full-bleed cover, not the planet fallback. Qualified
     /// pack `solo-gate-02` pins the same cover bytes
