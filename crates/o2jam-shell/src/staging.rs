@@ -1635,10 +1635,11 @@ pub fn stage_gift_view_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
     )
 }
 
-/// Stage the `DIALOG_SHOPPINGBAG_ADD` rects (spec #316 story 11). The
-/// audit D4 row pick is pinned only to the SHOPPING BAG panel face, so
-/// the sheet parks beside the live shop: seven parent-relative rects,
-/// no mount and no add opcode (`SHOPPINGBAG_ADD_NEXT_STEP`).
+/// Stage the `DIALOG_SHOPPINGBAG_ADD` rects (spec #316 story 11): seven
+/// parent-relative rects rebound to the frame origin. A class-3 row
+/// pick's type-`0x11` notice mounts this sheet (pump case 16 at VA
+/// `0x476d5c`) and its buttons add a local cart record, never an opcode
+/// (`SHOPPINGBAG_ADD_NEXT_STEP`).
 #[must_use]
 pub fn stage_shopping_bag_add_sheet(archive: &[u8], ctx: StageContext) -> StageReport {
     stage_parked_sheet(archive, State::Shop, SHOPPINGBAG_ADD_DIALOG_BLOCK, ctx)

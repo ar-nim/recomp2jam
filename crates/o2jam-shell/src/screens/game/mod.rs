@@ -106,11 +106,10 @@ use super::paint::{
     paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top_with_caret,
     paint_room_detail_readout, paint_room_list_with_detail_gate, paint_room_member_word,
     paint_room_no_response_dialog, paint_room_notice_text, paint_room_scene_with_selection,
-    paint_room_user_panel_with_rank, paint_screen, paint_shop_avatar, paint_shop_bag_pager,
-    paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
+    paint_room_user_panel_with_rank, paint_screen, paint_shop_add_sheet, paint_shop_avatar,
+    paint_shop_bag_pager, paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
     paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
-    paint_shop_add_sheet, paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top,
-    paint_waiting_members,
+    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
     paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
     playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
@@ -138,14 +137,14 @@ use super::side::{
     shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
     shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
     side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
-    wallet_row_caption, whisper_control_at, CreateRoomAction, CreateRoomForm, LankingSong,
-    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
-    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
-    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
-    PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction, SelectDialogTab,
-    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
-    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey,
-    CartRecord, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm,
+    LankingSong, LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter,
+    MusicShopMessengerState, MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice,
+    MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand,
+    PlanetOptionTab, PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction,
+    SelectDialogTab, SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode,
+    SelectMusicPick, SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField,
+    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
     INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
@@ -8968,16 +8967,18 @@ impl ScreenGame {
         );
     }
 
-    /// Park one cart-add sheet's parsed rects: the live boot stages the
-    /// geometry, but no painter consumes it until an exe mount pin exists
-    /// (`SHOPPINGBAG_ADD_NEXT_STEP`, spec #316 story 11).
+    /// Stage one cart-add sheet's parsed rects. The type-`0x11` notice
+    /// mounts it (`pump_shop_add_sheet`) and `paint_shop_add_sheet`
+    /// paints it, including the three text cells the show arm inks
+    /// (spec #316 story 11).
     pub fn load_shopping_bag_add_sheet(&mut self, art: SceneArt) -> &mut Self {
         self.shopping_bag_add_art = Some(art);
         self
     }
 
-    /// True while the cart-add sheet's rects are staged. Geometry only:
-    /// no mount, no wire, and no input ownership (ADR-0012).
+    /// True while the cart-add sheet's rects are staged. Whether the
+    /// sheet currently owns input and paints is
+    /// [`Self::shop_add_sheet_item`].
     #[must_use]
     pub fn shopping_bag_add_art_staged(&self) -> bool {
         self.shopping_bag_add_art.is_some()
@@ -9282,18 +9283,6 @@ impl ScreenGame {
     #[must_use]
     pub fn staged_side_control_rect(&self, code: u32) -> Option<Rect> {
         self.staged_side_control_rects(code).into_iter().next()
-    }
-
-    /// One staged rect of the parked cart-add sheet, by control code
-    /// (`None` while the sheet's `.bnd` is unstaged).
-    #[must_use]
-    pub fn shopping_bag_add_control_rect(&self, code: u32) -> Option<Rect> {
-        self.shopping_bag_add_art
-            .as_ref()?
-            .placements
-            .iter()
-            .find(|placed| placed.code == code)
-            .map(|placed| placed.rect)
     }
 
     /// Every staged side rect for one control code, in placement
@@ -33335,13 +33324,16 @@ mod game_tests {
     }
 
     #[test]
-    fn cart_add_opens_the_cart_face_without_mounting_the_parked_sheet() {
+    fn cart_add_opens_the_cart_face_without_mounting_the_sheet() {
         // Spec #316 story 11. Live caller chain: boot stages the sheet
         // through `stage_shopping_bag_add_parked` (install-backed guard);
         // the snapshot click goes click_shop -> shop_action_at at the
         // exe's `SHOP_CHILD_ORIGIN_Y` hit offset -> ShopState::toggle_row
-        // -> paint_side_scene_live -> shop_panel_kept. The parked sheet
-        // has no painter, and BUYITEM opens the web surface (W-a).
+        // -> paint_side_scene_live -> shop_panel_kept. The picked row's
+        // class is 1/2, so the arm adds a record and posts no sheet
+        // notice: the sheet paints only for a class-3 pick
+        // (`tier3_live_itemshop_class3_row_pick_mounts_the_add_sheet_from_boot`).
+        // BUYITEM opens the web surface (W-a).
         let mut game = open_shop_board(2);
         let cart_add_sprite = "cart-add.ojs";
         game.load_shopping_bag_add_sheet(SceneArt {
@@ -33377,7 +33369,7 @@ mod game_tests {
             !(100..140).any(|y| (100..140).any(|x| {
                 near_xrgb(buf[y * 800 + x], pack_xrgb(0xFF, 0, 0))
             })),
-            "the parked sheet never mounts on a cart add"
+            "a class-1/2 cart add never mounts the class-3 sheet"
         );
         assert!(super::super::side::SHOPPINGBAG_ADD_NEXT_STEP.contains("Dialog_Shopping_Add.bnd"));
     }

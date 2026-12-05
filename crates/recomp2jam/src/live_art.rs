@@ -276,9 +276,10 @@ fn stage_gift_view_sheet_parked(game: &mut ScreenGame, archive: &[u8]) {
     });
 }
 
-/// Park the cart-add sheet's parsed rects beside the live shop. The
-/// row pick is pinned to the SHOPPING BAG panel face, not to this
-/// sheet, so nothing paints it and no add opcode is sent (#685).
+/// Stage the cart-add sheet's parsed rects beside the live shop. A
+/// class-3 row pick's type-`0x11` notice mounts the sheet (pump case 16,
+/// VA `0x476d5c`) and its three buttons add a local cart record; no add
+/// opcode is sent (#685).
 fn stage_shopping_bag_add_parked(game: &mut ScreenGame, archive: &[u8]) {
     let Some(art) = stage_shopping_bag_add_sheet(archive, StageContext::default()).art else {
         return;

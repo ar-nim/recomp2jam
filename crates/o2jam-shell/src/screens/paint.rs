@@ -52,8 +52,7 @@ use super::super::playing::{HighwayGeometry, PlayingView};
 use super::super::screen::Screen;
 use super::game::OwnedRow;
 use super::sheet_controls::shopping_bag_add::{
-    SHOPPING_BAG_ADD_CASHPRICE_CODE, SHOPPING_BAG_ADD_GEMPRICE_CODE,
-    SHOPPING_BAG_ADD_ITEMNAME_CODE,
+    SHOPPING_BAG_ADD_CASHPRICE_CODE, SHOPPING_BAG_ADD_GEMPRICE_CODE, SHOPPING_BAG_ADD_ITEMNAME_CODE,
 };
 use super::side::{
     cart_pager_digits_from_pages, cart_row_cells, lanking_bpm_caption, lanking_diff_caption,
@@ -1987,10 +1986,7 @@ fn paint_shop_cart_rows(
         return;
     };
     for (index, (slot, record)) in slots.iter().zip(cart.iter()).enumerate() {
-        let cells = cart_row_cells(
-            record,
-            cart_page.saturating_mul(SHOP_CART_ROWS) + index + 1,
-        );
+        let cells = cart_row_cells(record, cart_page.saturating_mul(SHOP_CART_ROWS) + index + 1);
         paint_text_into_rect(
             frame,
             music_shop_tiled_rect(num, slot),

@@ -8,13 +8,12 @@ use super::super::side::{
     CartTotals, CheckoutDecision, CheckoutGate, CheckoutMode, CheckoutNotice, ItemPurchaseKind,
     ShopAction, ShopBagNotice, ShopCartEntry, ShopChromeNotice, ShopGender, ShopGood,
     ShopMessengerNotice, ShopMessengerState, ShopPanel, ShopRefresh, ShopRefreshContext,
-    TryOnDecision, TryOnGate, TryOnNotice, WalletState,
-    SHOP_BAG_CELLS, SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE,
-    SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX,
-    SHOP_LUCKYBAG_CATEGORY_CODE, SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX,
-    SHOP_LUCKYBAG_SUBMENU_CODE, SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS,
-    SHOP_PLANET_LAST_INDEX, SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS,
-    SHOP_SUBMENU_FIRST_CODE,
+    TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_BAG_CELLS, SHOP_CART_ROWS,
+    SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS,
+    SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
+    SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX, SHOP_LUCKYBAG_SUBMENU_CODE,
+    SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS, SHOP_PLANET_LAST_INDEX,
+    SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
 };
 use o2jam_net::{CharacterInfo, EQUIPMENT_SLOTS};
 use std::collections::HashMap;
@@ -640,8 +639,7 @@ impl ShopState {
         if let Some(good) = self.good(item_id) {
             if !self.shop_cart.iter().any(|entry| entry.item_id == item_id) {
                 let (currency, _, _) = good.cart_record_words();
-                self.shop_cart
-                    .push(ShopCartEntry::new(item_id, currency));
+                self.shop_cart.push(ShopCartEntry::new(item_id, currency));
             }
         }
     }
@@ -877,8 +875,7 @@ impl ShopState {
     /// 0x118-byte record fields, so it reads records, not goods.
     pub(crate) fn visible_cart(&self) -> Vec<CartRecord> {
         let records = self.cart_records();
-        let (start, end) =
-            lanking_page_window(records.len(), SHOP_CART_ROWS, self.shop_cart_page);
+        let (start, end) = lanking_page_window(records.len(), SHOP_CART_ROWS, self.shop_cart_page);
         records[start..end].to_vec()
     }
 
@@ -1671,7 +1668,10 @@ mod tests {
         assert_eq!(board.add_sheet(), None, "nothing mounts before a notice");
 
         board.apply_action(ShopAction::ToggleRow(2), &[]);
-        assert!(board.pump_add_sheet(), "the class-3 notice mounts the sheet");
+        assert!(
+            board.pump_add_sheet(),
+            "the class-3 notice mounts the sheet"
+        );
         assert_eq!(
             board.add_sheet().map(ShopAddSheet::item_id),
             Some(3),
@@ -1712,7 +1712,7 @@ mod tests {
     /// fixture whose row carries both price words.
     #[test]
     fn add_sheet_buttons_add_their_pinned_currency_and_cancel_adds_nothing() {
-        let mut mounted = || {
+        let mounted = || {
             let mut board = ShopState::default();
             board.set_catalog(&class_catalog());
             board.apply_action(ShopAction::ToggleRow(2), &[]);

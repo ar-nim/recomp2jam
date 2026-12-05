@@ -1340,7 +1340,10 @@ mod live_itemshop_input_tests {
     fn add_sheet_rect(session: &mut OnlineSession, code: u32) -> Rect {
         session
             .game_mut()
-            .shopping_bag_add_control_rect(code)
+            .shopping_bag_add_placements()
+            .iter()
+            .find(|placed| placed.code == code)
+            .map(|placed| placed.rect)
             .unwrap_or_else(|| panic!("Dialog_Shopping_Add.bnd stages no {code:#x}"))
     }
 
@@ -1415,7 +1418,11 @@ mod live_itemshop_input_tests {
             return;
         }
         let (mut session, gateway) = boot_item_shop();
-        assert_eq!(session.game_mut().shop_add_sheet_item(), None, "no sheet at entry");
+        assert_eq!(
+            session.game_mut().shop_add_sheet_item(),
+            None,
+            "no sheet at entry"
+        );
         let before = paint_frame(&mut session);
 
         let item_id = click_first_class3_row(&mut session);

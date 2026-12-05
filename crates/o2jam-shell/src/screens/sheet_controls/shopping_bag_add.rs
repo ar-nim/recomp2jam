@@ -139,8 +139,7 @@ pub fn add_sheet_button_at(
     y: i32,
 ) -> Option<ShopAddSheetButton> {
     placements.iter().find_map(|placed| {
-        ShopAddSheetButton::from_code(placed.code)
-            .filter(|_| rect_hit(&placed.rect, x, y))
+        ShopAddSheetButton::from_code(placed.code).filter(|_| rect_hit(&placed.rect, x, y))
     })
 }
 
@@ -176,7 +175,10 @@ mod tests {
                 ShopAddSheetButton::Cancel.code(),
             ]
         );
-        assert_eq!(ShopAddSheetButton::from_code(0x8220_0002), Some(ShopAddSheetButton::Gem));
+        assert_eq!(
+            ShopAddSheetButton::from_code(0x8220_0002),
+            Some(ShopAddSheetButton::Gem)
+        );
         assert_eq!(
             ShopAddSheetButton::from_code(SHOPPING_BAG_ADD_ITEMNAME_CODE),
             None,
@@ -189,8 +191,24 @@ mod tests {
         // Exe: `FUN_00546bc0` walks the placed rects and hands the
         // containing control to the dialog handler.
         let placements = [
-            placement(SHOPPING_BAG_ADD_CASH_CODE, Rect { x: 171, y: 207, w: 127, h: 38 }),
-            placement(SHOPPING_BAG_ADD_CANCEL_CODE, Rect { x: 107, y: 265, w: 123, h: 32 }),
+            placement(
+                SHOPPING_BAG_ADD_CASH_CODE,
+                Rect {
+                    x: 171,
+                    y: 207,
+                    w: 127,
+                    h: 38,
+                },
+            ),
+            placement(
+                SHOPPING_BAG_ADD_CANCEL_CODE,
+                Rect {
+                    x: 107,
+                    y: 265,
+                    w: 123,
+                    h: 32,
+                },
+            ),
         ];
         assert_eq!(
             add_sheet_button_at(&placements, 200, 220),
