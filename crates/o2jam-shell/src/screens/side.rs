@@ -12137,6 +12137,37 @@ mod static_shop_pin {
         assert_eq!(SHOP_CART_ROWS, 5);
     }
 
+    // `SETITEM_EX1..4` are four codes in the 0x1401d088 run; the exe
+    // derives the card slot as `code - 0x1401d088` (file 0x9b423 ->
+    // VA 0x49b423, ev_1e5e95a7...) and the live entry face carries
+    // controls for the two slots above the featured count only.
+    #[test]
+    fn item_shop_setitem_cards_map_the_two_present_slots_and_no_other() {
+        assert_eq!(SHOP_SETITEM_CARDS, 4);
+        assert_eq!(
+            (0..4_u32)
+                .map(|slot| shop_setitem_card_slot(SHOP_SETITEM_CARD_FIRST_CODE + slot))
+                .collect::<Vec<_>>(),
+            vec![
+                None,
+                None,
+                Some(ShopAction::SetItemCard(2)),
+                Some(ShopAction::SetItemCard(3)),
+            ],
+            "the run adds exactly the slots the live state built"
+        );
+        assert_eq!(
+            shop_setitem_card_slot(SHOP_SETITEM_CARD_FIRST_CODE - 1),
+            None,
+            "a code below the run is no card"
+        );
+        assert_eq!(
+            shop_setitem_card_slot(SHOP_SETITEM_CARD_FIRST_CODE + 4),
+            None,
+            "a code past the run is no card"
+        );
+    }
+
     #[test]
     fn item_shop_category_buttons_is_five() {
         assert_eq!(SHOP_CATEGORY_BUTTONS, 5);
