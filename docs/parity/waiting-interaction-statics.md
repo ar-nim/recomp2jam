@@ -946,10 +946,12 @@ below the ring:
 > range = rows, page = 5, and the scale at `+0xc8` is
 > `(track - thumb) / (rows - 5)` pixels per row.
 
-`FUN_00511ce0` (VA `0x511ce0`, file `0x111ce0`) resets the list and
-derives its painted row count as `(bottom - top) / 0x11`: for the
-`LIST_SWAIT_CHAT` rect that is `98 / 17 = 5`, which pins our
-`WAITING_CHAT_VISIBLE_ROWS` from statics rather than from the rig.
+`FUN_00511ce0` (VA `0x511ce0`, file `0x111ce0`) resets the list, and the
+row count it hands the ring reset is `(bottom - top) / 0x11` off the
+list's own rect (`+0x40`/`+0x48`): for the `LIST_SWAIT_CHAT` rect that is
+`98 / 17 = 5`, the page the store clamps against and the number of rows
+the paint inks — which pins our `WAITING_CHAT_VISIBLE_ROWS` from statics
+rather than from the rig.
 
 ### One arrow press moves trunc(pixels per row) rows
 
@@ -968,7 +970,7 @@ row, the exe steps more:
 
 | rows | scale `51 / (rows - 5)` | rows per arrow press |
 |---:|---:|---:|
-| 4 or fewer | 0 (range not above page) | 0 |
+| 5 or fewer | 0 (range not above page) | 0 |
 | 6 | 51 | 51, clamped to the last page |
 | 12 | 7.28 | 7 |
 | 20 | 3.4 | 3 |
