@@ -2992,6 +2992,9 @@ pub fn music_shop_tooltip_hovered(placements: &[ScenePlacement], x: i32, y: i32)
 /// pinned by the Item Shop BACK tap (`94b2ea8f…a2508`), but a music
 /// shop BACK frame is still OPEN (#399).
 pub const MSHOP_EXIT_CODE: u32 = 0x1A20_0008;
+/// Preview plate (`0x1A200003`): the exe arm clears this plate and the
+/// six rank-header frames before refilling the five song rows (#916).
+pub const MSHOP_PREVIEW_PLATE_CODE: u32 = 0x1A20_0003;
 pub const MSHOP_DOWN_START_CODE: u32 = 0x1A20_000E;
 pub const MSHOP_DOWN_CANCEL_CODE: u32 = 0x1A20_000F;
 /// Download progress bars (`0x1A500022/23`): the exe styles both
@@ -3279,10 +3282,10 @@ pub fn music_shop_buy_caption(row: &MusicShopRow) -> String {
 }
 
 /// One song-shop click the exe codes name: row picks, per-row buys,
-/// sorts, the shop-list pager, and the cart buy. The TOP100 board
-/// arm records its pressed control but carries no ranking data. All
-/// other chrome (MYALL pager, search, cart rows, gift, download)
-/// lands nowhere.
+/// sorts, the shop-list pager, the cart buy and the preview-plate
+/// clear. The TOP100 board arm records its pressed control but
+/// carries no ranking data. All other chrome (MYALL pager, search,
+/// cart rows, gift, download) lands nowhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MusicShopAction {
     /// Song-row `MS_EX` hit area picked (0-based on the page).
@@ -3334,6 +3337,8 @@ pub enum MusicShopAction {
     CartRemove(usize),
     /// Cart `BUYITEM` commits the cart.
     CartBuy,
+    /// Preview plate `0x1A200003` cleared its staged art and row mark.
+    ClearPreview,
     /// Cart `GIFTITEM` (`0x1A200073`) runs the shared payment ladder
     /// with mode 2; neither payment arm queues 5010 (#834, P2 pin).
     CartGift,
@@ -3380,6 +3385,9 @@ fn music_shop_action_for_code(code: u32) -> Option<MusicShopAction> {
     }
     if let Some(sort) = music_shop_sort_for_code(code) {
         return Some(MusicShopAction::Sort(sort));
+    }
+    if code == MSHOP_PREVIEW_PLATE_CODE {
+        return Some(MusicShopAction::ClearPreview);
     }
     if code == MSHOP_SELECT_ALL_CODE {
         return Some(MusicShopAction::SelectAll);

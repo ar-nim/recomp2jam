@@ -881,6 +881,14 @@ impl MusicShopState {
                 self.music_shop_face = face;
                 MusicShopEffect::None
             }
+            MusicShopAction::ClearPreview => {
+                // FUN_004c7f70's `0x1a200003` case clears the preview
+                // plate and rank-header frames, then refills the five
+                // rows. Our cached plate and row mark are the local
+                // mirrors; the row list is read live by the painter.
+                self.clear_page_plates();
+                MusicShopEffect::None
+            }
             MusicShopAction::DownCancel => {
                 let confirmation = Some((MusicShopNotice::CancelDownload, MSHOP_DOWN_CANCEL_CODE));
                 if armed_notice == confirmation {
