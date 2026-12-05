@@ -1149,7 +1149,7 @@ control set; the same one-line seam test runs in CI without game data.
 - The sound cue on a card press belongs to the button base class, not to
   this arm, and stays out of the port.
 
-### What the sixth wave changes for the port
+### What the seventh wave changes for the port
 
 | change | where |
 |---|---|
@@ -1343,17 +1343,28 @@ nonzero at entry, and whenever the player presses GIRL first: the walk
 then skips the now-ineligible GIRL control and the identical BOY rect
 takes the press at the same pixel.
 
-Guard: `tier3_live_itemshop_boy_face_takes_the_shared_rect_from_boot`
+Guard: `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
 in `crates/recomp2jam/src/live_itemshop_input_legs.rs` boots through the
 recording gateway, presses the shared `.bnd` rect twice, and requires
 GIRL then BOY, with the eligibility word flipping each time and no wire
 frame on either press.
 
+### Pixel-net check (not an oracle, one run)
+
+The paint filter changes what the shared rect shows, so it was measured
+on the scene-pair net: `itemshop-entry` structural score **0.9912 with
+the gate and 0.9912 without it** (bar 0.99), same run, same tree
+(`scripts/check-scene-parity.py`). The filter therefore moves no pixel
+the net reads; the fifth wave's 0.9920 row predates later landings.
+Still OPEN: the pinned reference frame was captured on the rig tester
+account (blob gender `"1"`), so a like-for-like entry comparison needs
+the shots walk to stage that record gender.
+
 ### What the seventh wave changes for the port
 
 - `ShopGender` gains the pinned rule: `button()` (the control whose
   press writes this byte), `eligible_button()` (the control that takes
-  the next press) and `entry_face(record_gender_byte)`, replacing the
+  the next press) and `for_record_gender_byte(record_gender_byte)`, replacing the
   inverted `hidden_button()`.
 - `shop_action_at_on_board` and the shop painter share one filter,
   `shop_gender_kept`, so the ineligible face neither takes the press nor
