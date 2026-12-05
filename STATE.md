@@ -27,5 +27,4 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
   + SELECTMUSIC 12 + 0x1420004A/4B which-side-lags), census-reread-c
   (MyRoom 6 + Room 3 + CREATE 3 + check-census-consistency.py tool).
 - web-750-row9 LANDED 28bc5217; #750 note POSTED (strip truncated ev_
-  hex from notes — the gate reads them as git hashes).
-- land-lane.sh: pass full lane/<name> ref. slot5-rig stays claimed.
+  hex from notes — gate reads them as git hashes). slot5-rig stays.
