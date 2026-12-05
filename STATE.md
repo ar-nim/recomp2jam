@@ -10,9 +10,8 @@ pool +3 LIVE this wave (seat-zero fix included), Music Select 12 LIVE (landed).
 
 ## Landed (recent)
 - two-member-statics: CLOSED #672/#673/#686; 4 tickets commented CAPTURE-GATED.
-- waiting + music-select + myroom + room live-guard lanes landed (12 tier-3
-  guards, seat-zero fix); pools now Waiting 9, MusicSelect 12, MyRoom 9,
-  Room 18 LIVE.
+- Five live-guard lanes landed (waiting, music-select, myroom, room,
+  musicshop): 15 tier-3 guards + seat-zero fix; 101 LIVE of 438 ids.
 - playing-spec-2: #293 rows 20/21/22 statics + ports. #293 annotated.
 - Lessons: live-chain declaration when a caller exists; kill stuck binaries;
   check inventory totals at landing; cargo fmt --check after main.rs merges.
