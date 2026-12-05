@@ -1123,10 +1123,13 @@ rebuilt the binary after each run.
 |---|---|---|
 | `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/game/shop.rs`: the `SetItemCard` body `false` → `self.remove_cart_row(0);` + `false` | `panicked ... live_itemshop_input_legs.rs:978:9: assertion left == right failed: the staged card 0x1401d08a is pressed at its mode-0 default path, which stores nothing`; `left: cart: [1540], money: 4500 …` / `right: cart: [1541, 1540], money: 9000 …`; `MUTATION RED`, exit 101 |
 | `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` | `crates/o2jam-shell/src/screens/side.rs`: `then_some(ShopAction::SetItemCard(slot))` → `then_some(ShopAction::SetItemCard(slot.saturating_sub(1)))` | `panicked ... live_itemshop_input_legs.rs:727:32: no staged point of 0x1401d08b answers SetItemCard(3)`; `MUTATION RED`, exit 101 |
+| `item_shop_setitem_cards_map_the_two_present_slots_and_no_other` (tier 0, the constant pin) | `crates/o2jam-shell/src/screens/side.rs`: `pub const SHOP_SETITEM_CARD_FIRST_LIVE_SLOT: usize = 2;` → `= 1;` | `panicked ... side.rs:12147:9: assertion left == right failed: the run adds exactly the slots the live state built`; `left: [None, Some(SetItemCard(1)), Some(SetItemCard(2)), Some(SetItemCard(3))] / right: [None, None, Some(SetItemCard(2)), Some(SetItemCard(3))]`; `MUTATION RED`, exit 101 |
 
 The second mutation keeps the press inside the card faces but moves it to
 the neighbouring slot, so the leg proves the card-to-slot identity and
-not merely that some card press stays silent.
+not merely that some card press stays silent. The third pins the gate
+constant itself, which is what keeps the press set equal to the exe's
+control set; the same one-line seam test runs in CI without game data.
 
 ### What stays OPEN (sixth wave)
 
