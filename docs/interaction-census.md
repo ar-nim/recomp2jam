@@ -61,8 +61,9 @@ rect ordinals, never bulk archive bytes.
    row has neither form, or when a cited guard name does not exist in
    `crates/`. Guard names in this document are cited without line numbers so
    code moves do not silently drift the census. The in-code source of many
-   next steps is `ROOM_CONTROLS` (`HANDLER_STEP`, `CHAT_TAB_STEP`) in
-   `crates/o2jam-shell/src/screens/game/mod.rs`.
+   next steps is `ROOM_CONTROLS` (`HANDLER_STEP`) in
+   `crates/o2jam-shell/src/screens/game/mod.rs`; every chat-tab row now
+   carries an evidenced action instead of a next step.
 
 ## Room
 
@@ -90,10 +91,10 @@ rects**: **37 interactive rows** and **39 static/container rows** below, plus
 | 10 | `IDC_BUTTON_SROOM_OPTION` (`0x1320000B`) | button | Opens Options over Room (`#31`); `#314` reports inert keys/hover there | `VERIFIED: Room entry plus live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane / live_options_key_capture_from_planet_eats_unmapped_keys_and_rebinds_armed_lane (Tier 3); key capture lives in the one dialog` |
 | 11 | `IDC_BUTTON_SROOM_LEFT` (`0x1320000C`) | pager | Room-list pager; untraced after `#55` | `OPEN: REA pager dispatch plus Tier 3 click/viewport; HANDLER_STEP` |
 | 12 | `IDC_BUTTON_SROOM_RIGHT` (`0x1320000D`) | pager | Room-list pager; untraced after `#55` | `OPEN: REA pager dispatch plus Tier 3 click/viewport; HANDLER_STEP` |
-| 13 | `IDC_BUTTON_SROOM_CHAT_ALL` (`0x1320100E`) | chat tab | Chat filter untraced | `OPEN: rig click plus filtered-panel frame; CHAT_TAB_STEP` |
-| 14 | `IDC_BUTTON_SROOM_CHAT_FRIEND` (`0x1320100F`) | chat tab | Chat filter untraced | `OPEN: rig click plus filtered-panel frame; CHAT_TAB_STEP` |
-| 15 | `IDC_BUTTON_SROOM_CHAT_GUILD` (`0x13201010`) | chat tab | Chat filter untraced | `OPEN: rig click plus filtered-panel frame; CHAT_TAB_STEP` |
-| 16 | `IDC_BUTTON_SROOM_CHAT_WHISPER` (`0x13201011`) | chat tab | Chat filter untraced | `OPEN: rig click plus filtered-panel frame; CHAT_TAB_STEP` |
+| 13 | `IDC_BUTTON_SROOM_CHAT_ALL` (`0x1320100E`) | chat tab | `FUN_0048fb40` passes `0x1320100e` to `FUN_0048c810` and then zeroes the chat mode word `+0x78` via `FUN_00492940`; the word's one reader is the chat edit's Enter arm (`FUN_00492960`), which sends the plain line as a 2017 whisper only on `3` and as a public 2012 otherwise, so the press turns the next line back into public chat. No ink moves (the tab is already lit) | `VERIFIED: tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot (Tier 3; re-stage the peer, press, 2012 not 2017) + room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode (Tier 1)` |
+| 14 | `IDC_BUTTON_SROOM_CHAT_FRIEND` (`0x1320100F`) | chat tab | The arm passes `0x1320100e`, never its own code, so it relights ALL and runs the same `+0x78 = 0` write as ALL | `VERIFIED: tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot + room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode` |
+| 15 | `IDC_BUTTON_SROOM_CHAT_GUILD` (`0x13201010`) | chat tab | Same arm as FRIEND: it relights ALL and runs the same `+0x78 = 0` write | `VERIFIED: tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot + room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode` |
+| 16 | `IDC_BUTTON_SROOM_CHAT_WHISPER` (`0x13201011`) | chat tab | The only arm that passes its own code: it lights WHISPER, zeroes the 256-byte draft `+0xc0` and posts type `9`, the `DIALOG_WHISPER` peer picker; it leaves `+0x78` alone | `VERIFIED: tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot + tier3_live_room_whisper_sheet_ok_needs_a_one_to_twenty_byte_nickname_from_boot (Tier 3)` |
 | 17 | `IDC_TEXT_SROOM_NICKNAME` (`0x13400012`) | static text | Nickname readout on the identity panel | `OPEN: Tier 3 live-art text pin; seam room_user_panel_paints_character_values_into_staged_wells (Tier 0)` |
 | 18 | `IDC_IMAGE_SROOM_AVATA` (`0x13700013`) | static art | Worn-figure slot | `OPEN: Tier 3 live-art figure pin; seam room_user_panel_paints_the_worn_figure_in_its_slot (Tier 0)` |
 | 19 | `IDC_LIST_SROOM_CHAT` (`0x13800014`) | list | Chat rows inside the staged list rect, per-sender ink (user `0xdedede`, admin `0x71e6`) | `VERIFIED: live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot (Tier 3; two wire senders, exact inks on the staged rect) + room_chat_rows_paint_user_gray_and_admin_amber_ink (Tier 0)` |
