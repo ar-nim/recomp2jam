@@ -1,6 +1,6 @@
 # Interaction gap inventory — live-input status by scene
 
-Ticket #916, method item 4. This is an audit of **interactive control ids**, not a new census and not a modifier of any issue body. The oracle is the decompiled 7.55 exe; a guard name is accepted only when it exists in `crates/` or `scripts/` (grep verified below). No new guard or port is added here, so no mutation proof is claimed.
+Ticket #916, method item 4. This is an audit of **interactive control ids**, not a new census and not a modifier of any issue body. The oracle is the decompiled 7.55 exe; a guard name is accepted only when it exists in `crates/` or `scripts/` (grep verified below). The inventory was authored without new guards; the Music Select conversions below were added later by the `music-select-live-guards` lane, with the red proofs in `docs/parity/music-select-live-input-statics.md`.
 
 Version pin: `OTwo.exe` == `AngelO2Jam.exe`, 5,029,888 bytes, SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`. `Interface1.opi` SHA-256 `d66541198965d622ff0177b306d916885ae4d64ae07b2c2264fcbdd850d50584`.
 
@@ -85,17 +85,17 @@ The `basis` column keeps the original status and the static screening verdict. `
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
-| `0x27017004` | `IDC_BUTTON_DSMUSIC_EXTEND1` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · HANDLED |
-| `0x27017005` | `IDC_BUTTON_DSMUSIC_EXTEND2` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · HANDLED |
-| `0x27017006` | `IDC_BUTTON_DSMUSIC_EXTEND3` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x27017007` | `IDC_BUTTON_DSMUSIC_EXTEND4` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x27017008` | `IDC_BUTTON_DSMUSIC_EXTEND5` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x27017009` | `IDC_BUTTON_DSMUSIC_EXTEND6` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x2701700A` | `IDC_BUTTON_DSMUSIC_EXTEND7` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x2701700B` | `IDC_BUTTON_DSMUSIC_EXTEND8` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x2701700C` | `IDC_BUTTON_DSMUSIC_EXTEND9` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x2701700D` | `IDC_BUTTON_DSMUSIC_EXTEND10` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **SEAM** | T0 `click_staged_select_row_commits_song_and_queues_4000` | OPEN · PORTED |
-| `0x27200002` | `IDC_BUTTON_DSMUSIC_OK` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00452bd0 (0x00452bd0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · HANDLED |
+| `0x27017004` | `IDC_BUTTON_DSMUSIC_EXTEND1` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · HANDLED |
+| `0x27017005` | `IDC_BUTTON_DSMUSIC_EXTEND2` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · HANDLED |
+| `0x27017006` | `IDC_BUTTON_DSMUSIC_EXTEND3` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x27017007` | `IDC_BUTTON_DSMUSIC_EXTEND4` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x27017008` | `IDC_BUTTON_DSMUSIC_EXTEND5` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x27017009` | `IDC_BUTTON_DSMUSIC_EXTEND6` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x2701700A` | `IDC_BUTTON_DSMUSIC_EXTEND7` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x2701700B` | `IDC_BUTTON_DSMUSIC_EXTEND8` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x2701700C` | `IDC_BUTTON_DSMUSIC_EXTEND9` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x2701700D` | `IDC_BUTTON_DSMUSIC_EXTEND10` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_music_select_row_pick_commits_the_song_from_boot`, T0 `click_staged_select_row_commits_song_and_queues_4000` | VERIFIED · PORTED |
+| `0x27200002` | `IDC_BUTTON_DSMUSIC_OK` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00452bd0 (0x00452bd0) | **LIVE** | T3 `tier3_live_music_select_ok_sends_the_staged_4000_from_boot`, T0 `select_row_hit_maps_the_search_table_bands` | VERIFIED · HANDLED |
 | `0x27200003` | `IDC_BUTTON_DSMUSIC_CANCEL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · HANDLED |
 | `0x2720001A` | `IDC_BUTTON_DSMUSIC_MUISCSELECT` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044f8a0 (0x0044f8a0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x2720001B` | `IDC_BUTTON_DSMUSIC_RANDOMSELECT` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0042f870 (0x0042f870) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
@@ -163,7 +163,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x2720101D` | `IDC_BUTTON_DSMUSIC_STEP1_EASY` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
 | `0x2720101E` | `IDC_BUTTON_DSMUSIC_STEP1_INTERMEDIATE` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
 | `0x2720101F` | `IDC_BUTTON_DSMUSIC_STEP1_HIGH` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
-| `0x27201020` | `IDC_BUTTON_DSMUSIC_STEP1_HIGHEST` | none · UNKNOWN | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · RANGE |
+| `0x27201020` | `IDC_BUTTON_DSMUSIC_STEP1_HIGHEST` | none · UNKNOWN | **LIVE** | T3 `tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot`, T0 `select_row_hit_maps_the_search_table_bands` | VERIFIED · RANGE |
 | `0x27201038` | `IDC_BUTTON_DSMUSIC_CHECKALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_0044ac50 (0x0044ac50) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x27201049` | `IDC_BUTTON_DSMUSIC_SEARCH_TITLE` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x2720104A` | `IDC_BUTTON_DSMUSIC_SEARCH_ARTIST` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_00433af0 (0x00433af0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
@@ -513,13 +513,23 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x82200003` | `IDC_BUTTON_SHOPPINGBAG_ADD_CASH` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 | `0x82200004` | `IDC_BUTTON_SHOPPINGBAG_ADD_CANCEL` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
 
+## Conversion log
+
+- Music Select, `music-select-live-guards` lane: the ten `EXTEND` row ids,
+  `STEP1_HIGHEST` and `OK` moved from `SEAM` to `LIVE`. The three new
+  tier-3 guards boot into Waiting, open MUSELECT, press staged rects and
+  assert catalog-owned song/slot plus paint and wire outcomes. Fresh exe
+  reads, offsets, evidence ids and three run mutation proofs are in
+  `docs/parity/music-select-live-input-statics.md`. The remaining 91
+  Music Select ids stay `SEAM`/`NONE`.
+
 ## Counts by scene
 
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
 |---|---:|---:|---:|---:|
 | Planet | 11 | 5 | 5 | 1 |
 | Channel | 35 | 3 | 12 | 20 |
-| Music Select | 105 | 0 | 103 | 2 |
+| Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 14 | 15 | 24 |
 | Waiting | 49 | 9 | 12 | 28 |
 | Playing | 1 | 0 | 0 | 1 |
@@ -527,7 +537,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | MyRoom | 46 | 6 | 26 | 14 |
 | Music Shop | 48 | 2 | 19 | 27 |
 | Item Shop | 87 | 38 | 12 | 37 |
-| **total** | **438** | **78** | **205** | **155** |
+| **total** | **438** | **90** | **193** | **155** |
 
 ## Guard existence check
 
@@ -616,6 +626,9 @@ Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`
 | `staged_room_chrome_buttons_reach_their_side_views` | `crates/o2jam-shell/src/screens/game/mod.rs:40817:    fn staged_room_chrome_buttons_reach_their_side_views() {` |
 | `staged_room_control_without_a_target_records_a_labelled_noop` | `crates/o2jam-shell/src/screens/game/mod.rs:41884:    fn staged_room_control_without_a_target_records_a_labelled_noop() {` |
 | `status_badge_press_toggles_the_status_plate_and_inventory_body` | `crates/o2jam-shell/src/screens/game/mod.rs:21611:    fn status_badge_press_toggles_the_status_plate_and_inventory_body() {` |
+| `tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:200:    fn tier3_live_music_select_highest_tab_keeps_only_band_four_rows_from_boot() {` |
+| `tier3_live_music_select_ok_sends_the_staged_4000_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:275:    fn tier3_live_music_select_ok_sends_the_staged_4000_from_boot() {` |
+| `tier3_live_music_select_row_pick_commits_the_song_from_boot` | `crates/recomp2jam/src/live_music_select_input_legs.rs:137:    fn tier3_live_music_select_row_pick_commits_the_song_from_boot() {` |
 | `typing_on_the_room_scene_fills_the_room_chat_draft` | `crates/o2jam-shell/src/screens/game/mod.rs:42112:    fn typing_on_the_room_scene_fills_the_room_chat_draft() {` |
 | `waiting_create_room_commit_stages_room_over_scripted_gateway` | `crates/recomp2jam/src/session.rs:16099:    fn waiting_create_room_commit_stages_room_over_scripted_gateway() {` |
 | `waiting_top_buttons_sit_on_their_own_block_rects` | `crates/o2jam-shell/tests/real_art.rs:702:fn waiting_top_buttons_sit_on_their_own_block_rects() {` |
