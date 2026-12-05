@@ -140,6 +140,10 @@ argument at control `+0x50c`, refreshes the two badge figures, then
 the dispatcher posts one of its notice branches from the words at
 `0x7684d8 + 4`/`+8`. That row also stays NONE here.
 
+## Third wave: second and third skill rings `0x16200052..0x16200055`
+
+Pending fresh decompile reads of `FUN_004bbb30` and `FUN_004bbf20`.
+
 ## Red proof (run, not reasoned)
 
 Each `scripts/mutate.sh` mutation touched one production occurrence, failed an
