@@ -3168,26 +3168,26 @@ mod ui_effect_tests {
         }
     }
 
+    /// Live chain: main.rs::run_play -> session::attach_initial_audio ->
+    /// load_ui_effect_bank -> ScreenGame::stage_ui_effect_bank ->
+    /// ScreenGame::click_shop -> cue_ui_effect -> play_key.
+    ///
+    /// The exe stages both UI bank rows into ONE slot array: the loader
+    /// `FUN_00550db0` (VA `0x550db0`) adds each row's mode-2 base to the
+    /// entry's fetch ordinal and writes `+0x34150 + slot*4`; row 1
+    /// (`O2PlanetNPC.ojm`) has base `0x28`, and the shopmaster greeting cues
+    /// `0x28 + index` (indices `4..6`). Evidence
+    /// `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`
+    /// (loader + emitter share the array),
+    /// `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`
+    /// (row bases), `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`
+    /// (greeting arm).
+    ///
+    /// Install-guarded: no game data leaves this unclaimed (CI has no
+    /// install-root). The expected PCM is decoded straight from the
+    /// installed archive, so a bank row swap or a wrong base cannot pass.
     #[test]
     fn installed_npc_voice_bank_fills_the_greeting_slots() {
-        // Live chain: main.rs::run_play -> session::attach_initial_audio
-        // -> load_ui_effect_bank -> ScreenGame::stage_ui_effect_bank ->
-        // ScreenGame::click_shop -> cue_ui_effect -> play_key.
-        //
-        // The exe stages both UI bank rows into ONE slot array: the loader
-        // `FUN_00550db0` (VA `0x550db0`) adds each row's mode-2 base to the
-        // entry's fetch ordinal and writes `+0x34150 + slot*4`; row 1
-        // (`O2PlanetNPC.ojm`) has base `0x28`, and the shopmaster greeting
-        // cues `0x28 + index` (indices `4..6`). Evidence
-        // `ev_23e475341762311355b441470328949b7abfe0118c606639fb20ec5203fe78aa`
-        // (loader + emitter share the array),
-        // `ev_a9fb8aefefa70e2a45105090df82976fd44527a81a7029fd83d4f64e1a2bfd3e`
-        // (row bases), `ev_b236b6fb27b6987b6621cf0a97a232115de11ddc0f7446331dec113f5f370044`
-        // (greeting arm).
-        //
-        // Install-guarded: no game data leaves this unclaimed (CI has no
-        // install-root). The expected PCM is decoded straight from the
-        // installed archive, so a bank row swap or a wrong base cannot pass.
         let path = boot_bank_path(NPC_VOICE_BANK_INDEX);
         let Ok(bytes) = std::fs::read(&path) else {
             println!(
