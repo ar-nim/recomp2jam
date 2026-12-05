@@ -7117,6 +7117,15 @@ impl ScreenGame {
         // when nothing was cached yet.
         let mu_select = staged_rect_hit(placements, "IDC_BUTTON_SWAIT_MUSELECT", x, y);
         if mu_select && self.is_room_master() {
+            // The exe cues slot `0x22` on the master MUSELECT press before
+            // it restages the dialog and posts modal type `7`
+            // (`FUN_004b2540`, VA `0x4b2540`, file `0xb2673`; the same
+            // trio repeats in `FUN_004b6620` at file `0xb6a1c` and
+            // `FUN_004ac280` at file `0xac456`, evidence
+            // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`).
+            // A non-master press never reaches here; the exe's non-master
+            // arm emits only host message `0xfd3`.
+            self.cue_ui_effect(UiEffectId::WaitingMusicSelect);
             self.select_music_notice = None;
             if self.select_music_art.is_none() {
                 // A reopened dialog starts unfiltered, like the exe's
@@ -11449,6 +11458,11 @@ impl ScreenGame {
             return;
         }
         if action == MusicShopAction::BackToLobby {
+            // BACK cues slot `0x23` first, then posts its modal and sends
+            // host message `0x138f` (5007); the exe orders all three in
+            // one arm (`FUN_004c7f70`, VA `0x4c7f70`, file `0xc827b`,
+            // evidence `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`).
+            self.cue_ui_effect(UiEffectId::MusicShopExit);
             // BACK leaves the side and emits the same empty 5007 the
             // Item Shop plate sends (`94b2ea8f…a2508`, #835).
             if self.leave_side() {
@@ -15148,6 +15162,101 @@ mod game_tests {
             !game.select_music_dialog_open(),
             "non-master MUSELECT is a no-op"
         );
+    }
+
+    #[test]
+    fn waiting_mu_select_cues_the_pinned_music_select_open_slot() {
+        // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
+        // ScreenGame::ingest_snapshot -> click_waiting_button -> master
+        // MUSELECT branch -> ScreenGame::cue_ui_effect ->
+        // AudioBackend::play_key.
+        //
+        // Exe pin: `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`) reads
+        // control `0x16200003` and, on the master byte, restages the
+        // dialog, cues slot `0x22` (file `0xb2673`) and posts modal type
+        // `7`. `FUN_004b6620` (file `0xb6a1c`) and `FUN_004ac280` (file
+        // `0xac456`) repeat the trio. Evidence
+        // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`,
+        // `ev_00f1c4d01b025534d209a400a2d97a14c4ab1d7c22cd9737900ff29074bb5eb6`.
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        use std::collections::HashMap;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        game.set_joined_room(waiting_room());
+        walk_to_waiting(&mut game);
+        game.load_scene(
+            Screen::Waiting,
+            vec![ScenePlacement {
+                id: "IDC_BUTTON_SWAIT_MUSELECT".to_owned(),
+                code: 0,
+                sprite: None,
+                rect: Rect {
+                    x: 100,
+                    y: 100,
+                    w: 80,
+                    h: 30,
+                },
+                role: PlacementRole::Single,
+            }],
+            HashMap::new(),
+        );
+        let mut expected = effects.borrow().clone();
+
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
+
+        assert!(
+            game.select_music_dialog_open(),
+            "the master press really opened the dialog"
+        );
+        expected.push(0x22);
+        assert_eq!(
+            *effects.borrow(),
+            expected,
+            "master MUSELECT cues cache slot 0x22"
+        );
+    }
+
+    #[test]
+    fn non_master_mu_select_cues_no_effect() {
+        // Same live chain; the exe's non-master arm sends host message
+        // `0xfd3` and emits no one-shot (`FUN_004b2540`, VA `0x4b2540`,
+        // file `0xb2540`, evidence
+        // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`).
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        use std::collections::HashMap;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        game.set_joined_room(waiting_guest_room());
+        walk_to_waiting(&mut game);
+        game.load_scene(
+            Screen::Waiting,
+            vec![ScenePlacement {
+                id: "IDC_BUTTON_SWAIT_MUSELECT".to_owned(),
+                code: 0,
+                sprite: None,
+                rect: Rect {
+                    x: 100,
+                    y: 100,
+                    w: 80,
+                    h: 30,
+                },
+                role: PlacementRole::Single,
+            }],
+            HashMap::new(),
+        );
+        let before = effects.borrow().clone();
+
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
+
+        assert!(
+            !game.select_music_dialog_open(),
+            "guest press stays a no-op"
+        );
+        assert_eq!(*effects.borrow(), before, "the guest arm emits no cue");
     }
 
     #[test]
@@ -34739,6 +34848,50 @@ mod game_tests {
             0,
         );
         assert!((20..40).any(|row| (605..635).any(|col| buf[row * 800 + col] != 0)));
+    }
+
+    #[test]
+    fn music_shop_exit_cues_the_pinned_back_slot() {
+        // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+        // ScreenGame::click_music_shop -> music_shop_action_at ->
+        // MusicShopAction::BackToLobby -> ScreenGame::cue_ui_effect ->
+        // AudioBackend::play_key.
+        //
+        // Exe pin: `FUN_004c7f70` (VA `0x4c7f70`, file `0xc7f70`) case
+        // `0x1a200008` (`IDC_BUTTON_MSHOP_EXIT`) calls `0x551870(0x23, 0)`
+        // at file `0xc827b`, posts modal type `2`, then sends host
+        // message `0x138f` (5007). Evidence
+        // `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        use std::collections::HashMap;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_waiting(&mut game);
+        game.load_side_scene(
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code: 0x1A20_0008,
+                sprite: None,
+                rect: Rect {
+                    x: 711,
+                    y: 569,
+                    w: 83,
+                    h: 24,
+                },
+            }],
+            HashMap::new(),
+        );
+        assert!(game.visit_side(SideScreen::MusicShop));
+        let mut expected = effects.borrow().clone();
+
+        game.click_music_shop(757, 580);
+
+        assert_eq!(game.side(), None, "the BACK plate leaves the side");
+        expected.push(0x23);
+        assert_eq!(*effects.borrow(), expected, "MusicShop EXIT cues slot 0x23");
     }
 
     #[test]
