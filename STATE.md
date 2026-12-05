@@ -4,9 +4,9 @@
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
-Landed today (25, see PROGRESS.md): latest wave = unknown-handlers-3,
-shoppingbag-mount, dialog-ok-cancel, room-scrollrange (each verified:
-t.sh guards, one mutation re-run red, totals re-summed post-rebase).
+Landed today (26, see PROGRESS.md): latest = census-consistency 9cd9c91a
+(census/screening sweep; Room arrow slot/word swap fixed). Earlier:
+unknown-handlers-3, shoppingbag-mount, dialog-ok-cancel, room-scrollrange.
 #301 CLOSED. #750 note posted (merge 8ebae6d7).
 Infra: mutations MUST verify ran>=1; never chain push after land-lane;
 issue comments: no DAT_ tokens, no 8-hex ev prefixes.
