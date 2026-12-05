@@ -21,6 +21,7 @@ mod live_formats_legs;
 #[cfg(test)]
 mod live_guard;
 mod live_input_legs;
+mod live_itemshop_input_legs;
 #[cfg(test)]
 mod live_leg_support;
 mod live_messenger_legs;
