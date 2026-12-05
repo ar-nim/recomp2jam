@@ -352,21 +352,149 @@ The earlier `0x23` label "side-scene confirm" was loose: the arm is EXIT.
 Guards and mutation quotes are in the "Guards added by this lane" section
 at the end of this file.
 
+## OPEN-3 — Tutorial record map pinned: page P plays record P−1 (2026-12-05)
+
+The record question is now settled statically; the sample identity inside
+`Tutorial.ojm` stays a local-data fact, not an exe fact.
+
+- **Mount.** `FUN_004f0950` loads `Tutorial.ojm` and calls `FUN_0048bfd0`
+  → `FUN_0042fb30` (VA `0x42fb30`, file `0x2fb30`), which stores the bank
+  at `+4`, the player kind `1` at `+0x14`, the start word `1` at `+0x16`,
+  the scene words at `+0x18`/`+0x1c`, and the bank's record count
+  (`FUN_0041e140`) as the page limit. `FUN_00430130(1)` (VA `0x430130`)
+  stores that start word and dispatches the bank object's vtable slot
+  `+0x1c` with it — a load/mode call, not a track literal. Evidence
+  `ev_3758d2ed686f0861272900cd19b5113cc51ed929807680fa285b32437a167a0b`.
+- **Page → record.** The media-page helper `FUN_0042f870(page, limit)`
+  (VA `0x42f870`, file `0x2f870`) stores `page` at `+0x164`, clamps it to
+  the limit at `+0x148`, then calls `FUN_0042fe40(page−1)` (bank selector:
+  `+4` for kind 1) and `FUN_0041e0f0(page−1)` (VA `0x41e0f0`), which writes
+  the zero-based record `page−1` at `+0x134` only when it is below the bank
+  record count. So page `P` plays record `P−1`; page `0` computes record
+  `−1` and selects nothing. Evidence
+  `ev_f172fbdb1aab19ede8338ab362fda62ff3f482ddaa83b0ede79453d558bd98ce`.
+- **When.** Tick `FUN_004f19e0` (file `0xf19e0`) reads the page word at
+  `+0x233` and a 13-word deadline table at `+0x226..+0x232`. When the media
+  clock (`FUN_005711e0`) passes the current page's deadline it re-selects
+  page `0` (no record), arms a `1000` ms hold timer at `+0x234`/`+0x235`
+  and advances the page; the next tick after the hold selects the new page.
+  A page past `12` plays immediately instead of waiting for a deadline. The
+  page mode is `DAT_0077cd33 == 5`.
+
+Native match: `ScreenGame::advance_tutorial_page` cues one-based id `P`
+(bank index `P−1`) after incrementing its page word, and the entry cue
+`TUTORIAL_OJM_BGM_RECORD = 1` is bank index `0` = the record the mounted
+player carries before its first explicit selection. No divergence found;
+no port was made. Residual, stated rather than hidden: the exe holds
+`1000` ms between the page change and the new record, and plays the last
+page without a deadline; our pump cues at the deadline table directly.
+Both are timing-only and need the owned-sink capture to be worth changing.
+
+## OPEN-6 — Playing sample table pinned; `+0xb54` stayed half-open
+
+**Table writer (pinned).** `FUN_005734e0` (VA `0x5734e0`, file `0x1734e0`)
+is the only caller of the sample inserter `FUN_00551250` (VA `0x551250`,
+file `0x151250`) — the one function that writes the table at `+0x34220`.
+It derives the bank directory from the chart path (strips the file name,
+appends a backslash, stores it at `+0x7e4`), opens the bank through
+`FUN_0054ea90`, then walks the entries with the pinned fetcher pair
+`FUN_0054ebe0`/`FUN_0054eca0` and inserts each decoded sample:
+
+- entry flag word `+0x28` with bit `0x80000000` **clear**: id = the low
+  half of the field `+0x2c` combined with the high word of `+0x30`;
+- bit `0x80000000` **set**: only when the caller's byte array
+  `param_2[id]` is nonzero, id = `+0x2c + 1000` (0x3e8).
+
+`FUN_00550820` (VA `0x550820`) clears the whole table — `8000` bytes at
+`+0x34220` = 2000 slots, matching the `id > 1999` refusal in `0x551b20` —
+together with the `0xd0`-byte one-shot slot table at `+0x34150`; its only
+caller is `FUN_00550690`. Evidence
+`ev_596aceb45a6e2e727960f3a04d05c388e08b3ddb3dc416be41781745ac4191e6`,
+`ev_9fe5fc42fc8b4a49160fad8227c4a6b1b3245b5ddbfcffcbc1624008795c4f8f`,
+`ev_c772de1449e5c02b5c07a00ffc71922dbcf67b5568e0043b69db23015b5b6099`,
+`ev_85550c6a7d544a5b119b6f1cdd80e59b2631b22e9cd1950d5656afb2882075aa`.
+This is the bank mapping the inventory asked for: a song's own OJM fills
+the 2000-slot chart table, split into the chart-id group and the `+1000`
+group, and `decode_note_value`'s `value − 1` / `+0x3e8` arithmetic
+(`0x5703f0`) reads exactly those two groups.
+
+**`+0xb54` (still OPEN).** The strike path refuses when it reads `1`.
+It is one word, not a per-lane array: `FUN_005c18d0` clears it with
+`+0xb3c..+0xb58` at chart start, the lane pass `FUN_0056ddf0` returns early
+when it reads `1`, and the render messages `(0x12, 100, lane, ·)` and
+`(0x12, 0x65, lane, ·)` forward its value. The only literal store in
+`.text` is that zero; no instruction stores `1` to it through a plain
+disp32, so its writer works through a computed base. Next evidence step:
+read `FUN_005c18d0`'s caller (chart init) for a base-plus-index store, then
+one stopped-state read of `+0xb54` in a normal play against an observe
+frame. Evidence `ev_a4efc604c6cb8e040349df652c15dbddb271b224f0f3811ce01e565c5c4d8249`
+(`FUN_0056ddf0`), `ev_3d5ed5a07973f88477ea8221934e04089d2cfadfba72937a4b166a43dddeebb2`
+(`FUN_005c18d0`), `ev_43411550dfd545efa0ab969554005ead4c29af4b9b3527bf9808910bbd2d2163`
+(byte sweep for the `0xb54` displacement).
+
+## OPEN-7 — resolved as a misattribution (fresh read)
+
+Re-read of `FUN_004a3eb0` (VA `0x4a3eb0`, file `0xa3eb0`): the whole body
+compares its argument with `0x15200058` and, only on a match, calls
+`0x551870(0xd, 0)`. Control `0x15200058` is the MyRoom WEBAVATAR plate
+(`docs/myroom.md`), so effect `0xd` has no Result host. Fresh evidence
+`ev_8dcd4ad79e9bbf02c2ced095c34a5d093a2482068389ab35348a3deaa8c1d9b2`.
+The shell's `UiEffectId::WebAvatarNotice` already carries it.
+
+## OPEN-9 residual — the stop flag never reaches the one-shot player
+
+The scene-music stop `0x551850(flag)` forwards to `FUN_0054bce0` (VA
+`0x54bce0`, file `0x14bce0`), which sets bit `0x2` in the music player's
+flag word at `+0x80` and, when the flag is nonzero, also bit `0x4`; it then
+resets and signals the player's own events and waits at most `1000` ms.
+The music worker `FUN_0054bd60` (VA `0x54bd60`, file `0x14bd60`) is the only
+reader of that word: its stop arm (bit `0x2`) stops the voice, signals
+completion and clears `0x2|0x4`, and no arm tests bit `0x4`. The one-shot
+player is a different object: `0x551870` reads its own sample table at
+`+0x34150`, its own volume word at `+0x3616c`, and stops only the sample it
+is about to replace. So `0x551850(1)` cannot silence an active UI one-shot.
+Our client's voice-only stop therefore matches the exe, and the residual is
+closed as a negative rather than ported as a guessed stop API. Evidence
+`ev_39ec2ae941a7d4e132b6e82f559d8114d263d280a5d5faed8fee7805a5c198d2`,
+`ev_c3d02c72f5cecfa2d13abbdaf2141a6e01b9921a587bf122ed87545ca59bf747`.
+
+## OPEN-11 — resolved: the shopmaster greeting cycles 0x2c → 0x2d → 0x2e
+
+Control `0x14600053` (`IDC_IMAGE_SSHOP_SHOPMASTER`, the art-less Item Shop
+shopmaster plate) is handled in `FUN_00498bc0` (VA `0x498bc0`, file
+`0x98bc0`). That arm cues `0x551870(DAT_0067e018 + 0x28, 0)`, then
+increments the global and wraps it to `4` once it exceeds `6`, and sets
+`+0x2354 = 1`. The global's initial dword in the shipped image is `4`, so
+the greeting cycles slots `0x2c`, `0x2d`, `0x2e`, `0x2c`, … — mode-2
+indices `4/5/6` of `O2PlanetNPC.ojm` (boot row 1, mode-2 base `0x28`).
+Evidence
+`ev_fab38556f6887eda4714ed677722e56dfa52d0ccedde506774ecb38089641e94`
+(body), `ev_028d2a07575a39b5718afa7837a82627c21d9185760fd4541e8afb72248eb04c`
+(the five `DAT_0067e018` sites in `.text`, all inside this function),
+`ev_82458183e7edcc8adbc30fbac48beab4093200016fbec6e62f45ad26b5f316fe`
+(the initial value `4`).
+Not wired in our client: the shopmaster press has no cue, and our UI-effect
+bank stages `bgEffect.ojm` only, while slots `0x2c..0x2e` live in
+`O2PlanetNPC.ojm`. Wiring it needs that second bank staged first, so it is
+recorded as a follow-up rather than guessed here.
+
+## OPEN ledger
+
 
 
 | Id | Missing fact | Next evidence step |
 |---|---|---|
 | OPEN-1 | Which handler hosts the generic accept cue in `STATE_AVI` | **Resolved 2026-12-02**: `FUN_004f5b30` (file `0xF5B30`) calls `0x551870(1,0)` then `0x478c90(100,0,0,0)`; evidence `ev_0fdcccc4ab291113ff06fecb968c6457a36ce08041247192f45962132c4a8998` (batch_decompile) and `ev_242d71f8d596d3bb510869e2b02174426c0530fb5abed694af8bd184a3bf20b7` (xref for the RTTI string, none found) |
 | OPEN-2 | Cue set for Payment/Payment2, create/password dialogs, Waiting START branch, MusicShop preview and shared-handler attribution | **Resolved 2026-12-05 (static-first)**: the emitter caller set (`ev_aec42da8…`) proves Payment/Payment2, both Room dialogs, the MusicShop preview and the Waiting non-master arm silent; `0x22` is the Waiting MUSELECT open and `0x23` is the MusicShop EXIT (both ported, see §OPEN-2). No live capture is needed for the negative; only a capture contradiction reopens it |
-| OPEN-3 | Which `Tutorial.ojm` mode-3 record the exe plays at entry and on page N | Static shape pinned: entry helper loads the bank and selects through a runtime player index; no mode-3 literal. Next step stays one owned-sink A/B capture with `Tutorial.ojm` record swaps while the page advances (`docs/audio-open-items-statics.md`) |
+| OPEN-3 | Which `Tutorial.ojm` mode-3 record the exe plays at entry and on page N | **Resolved 2026-12-05**: the mounted player selects record `page − 1` through `FUN_0042f870` → `FUN_0041e0f0`; our port cues the same map. Residual: the exe's `1000` ms hold and its last-page immediate rule are timing-only, and only a capture contradiction reopens them |
 | OPEN-4 | UI-effect calls inside `CStateTutorial` handlers | **Resolved 2026-12-02 (negative)**: tick `FUN_004f19e0` (file `0xF19E0`) and its callees contain no `0x551870` call; evidence `ev_5470ee667be2e9d124f509e5315805edd2bae2a1cc9facfca9a6b4ffb26a2657` |
 | OPEN-5 | Loading-gate music and cue set | **Resolved 2026-12-02**: static read of `0x4E47A0` + tick `0x4EA8B0` found no `0x551820`/`0x551870` calls; silence stand-in is an exe-supported negative. Evidence `ev_400c9e9585c5a92726a42d81fd2fc559533292c90a285c4398a43c03f88c5047` |
-| OPEN-6 | Per-song Playing bank entry and in-song scene/gain path | `0x5703f0` id arithmetic and `0x551b20` gain terms are pinned statically; the bank writer at `state+0x34220` and `+0xb54` are not. Next step: read those writers, then one chart-timed play with OJM dump and cue log (`docs/audio-open-items-statics.md`) |
-| OPEN-7 | Host for effect id `0xd` at `0x4A3ED4` | Owner dossier for that handler; do not attribute it to Result on the scratch label alone |
+| OPEN-6 | Per-song Playing bank entry and in-song scene/gain path | **Half resolved 2026-12-05**: the `+0x34220` writer is `FUN_005734e0` → `FUN_00551250`, ids from the entry plus the `+1000` group, 2000 slots, reset by `FUN_00550820`. `+0xb54` stays OPEN: next step is its computed-base writer via `FUN_005c18d0`'s caller, then one stopped-state read in a normal play |
+| OPEN-7 | Host for effect id `0xd` at `0x4A3ED4` | **Resolved 2026-12-05**: `FUN_004a3eb0` tests control `0x15200058` (MyRoom WEBAVATAR) and cues `0xd` only there; Result has no `0xd` host. Evidence `ev_8dcd4ad7…` |
 | OPEN-8 | Lanking music and cue set | **Resolved 2026-12-02 (negative)**: block builder `FUN_00504a40` (file `0x104A40`) contains no `0x551820`/`0x551870` call; shell stays silent (`-1`); evidence `ev_bb78ffa2197316a0e66fb07204970ea679d82b3f0d7ff16ba6db9b12dc5190d8` and `ev_ede022c153dd33f86598a84d1e3db5787f97baba0f042b42e73609ac7ea4eb14` |
-| OPEN-9 | PCM behind preview id `(0, loop)` | **Resolved 2026-12-02**: id 0 has no mode-3 record; `FUN_0043af70` silences on Sound-tab entry and the native gap is ported with a red-proved guard. The optional one-shot stop arm stays OPEN (next step: owned-sink capture during a one-shot) |
+| OPEN-9 | PCM behind preview id `(0, loop)` | **Resolved 2026-12-02**: id 0 has no mode-3 record; `FUN_0043af70` silences on Sound-tab entry and the native gap is ported with a red-proved guard. **Residual closed 2026-12-05 (negative)**: the stop helper `FUN_0054bce0` writes its extra bit on the music player's own flag word, and the one-shot player shares neither that word nor that object, so no port is needed |
 | OPEN-10 | Dialog-open re-cue / visibility edge | **Resolved 2026-12-02 (negative)**: vtable-pointer sweep over all initialized bytes plus the stager decompile; no re-cue path. Regression watch only if a capture contradicts it |
-| OPEN-11 | Exact NPC voice for a dynamic greeting index | Wire/capture one greeting with the value at `DAT_0067E018` and resolve slot `0x28+index` |
+| OPEN-11 | Exact NPC voice for a dynamic greeting index | **Resolved 2026-12-05**: the shopmaster press `0x14600053` cycles slots `0x2c`/`0x2d`/`0x2e` (wraps to `4`, initial value `4`) in `FUN_00498bc0`; wiring it waits on staging `O2PlanetNPC.ojm` as a second effect bank |
 
 ## Contradictions kept visible (exe arbitrates)
 
