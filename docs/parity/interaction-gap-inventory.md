@@ -41,7 +41,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x19201006` | `IDC_BUTTON_SPLANET_DRUM` | FUN_0048e280 (0x08e280) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `planet_side_and_tutorial_clicks_land_nowhere` | PARITY · HANDLED |
 | `0x1920C00F` | `IDC_BUTTON_SPLANET_PROMOTION_PLAYSTOP` | FUN_0048e000 (0x08e000) (file) → inline | **SEAM** | T0 `promo_stop_click_swaps_the_playstop_face_both_ways` | OPEN · HANDLED |
 
-## Channel — 35 interactive ids (LIVE 11 · SEAM 12 · NONE 12)
+## Channel — 35 interactive ids (LIVE 15 · SEAM 12 · NONE 8)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -68,18 +68,18 @@ The `basis` column keeps the original status and the static screening verdict. `
 | `0x8C01A004` | `IDC_BUTTON_CHANNEL_INFO_EXTEND2` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_channel_extend2_row_1_sends_the_exe_channel_login_from_boot` | VERIFIED · PORTED |
 | `0x8C01A005` | `IDC_BUTTON_CHANNEL_INFO_EXTEND3` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_channel_extend3_row_2_sends_the_exe_channel_login_from_boot` | VERIFIED · PORTED |
 | `0x8C01A006` | `IDC_BUTTON_CHANNEL_INFO_EXTEND4` | FUN_00474570 (0x074570) (file) → VA FUN_005488f0 (0x005488f0) | **LIVE** | T3 `tier3_live_channel_extend4_row_3_sends_the_exe_channel_login_from_boot` | VERIFIED · PORTED |
-| `0x8C02100C` | `IDC_SCROLL_CHANNEL_INFO` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
-| `0x8C200002` | `IDC_BUTTON_CHANNEL_INFO_CLOSE` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x8C02100C` | `IDC_SCROLL_CHANNEL_INFO` | FUN_004749a0/004749f0 (0x749a0/0x749f0) (file) → inline | **LIVE** | T3 `tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot` | VERIFIED · ELSEWHERE |
+| `0x8C200002` | `IDC_BUTTON_CHANNEL_INFO_CLOSE` | FUN_00474800 (0x74800) (file) → inline | **LIVE** | T3 `tier3_live_channel_x_close_answers_only_inside_the_bnd_close_rect_from_boot` | VERIFIED · ELSEWHERE |
 | `0x8C20000D` | `IDC_BUTTON_CHANNEL_SCROLLUP` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x8C20000E` | `IDC_BUTTON_CHANNEL_SCROLLDOWN` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x8C20000F` | `IDC_BUTTON_CHANNEL_SCROLLBAR` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x8C200010` | `IDC_BUTTON_CHANNEL_SCROLLRANGE` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
-| `0x8C20001B` | `IDC_BUTTON_CHANNEL_INFO_EXIT` | none · UNKNOWN | **NONE** | — | OPEN · ELSEWHERE |
+| `0x8C20001B` | `IDC_BUTTON_CHANNEL_INFO_EXIT` | FUN_00474800 (0x74800) (file) → inline | **LIVE** | T3 `tier3_live_channel_info_exit_opens_the_quit_confirm_from_boot` | VERIFIED · ELSEWHERE |
 | `0x8C201011` | `IDC_BUTTON_CHANNEL_INFO_HARD` | FUN_00474630 (0x74630) (file) → FUN_0058c6c0 (0x18c6c0) (file) | **LIVE** | T3 `tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot` | VERIFIED · PORTED |
 | `0x8C201012` | `IDC_BUTTON_CHANNEL_INFO_NORMAL` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | VERIFIED · HANDLED |
 | `0x8C201013` | `IDC_BUTTON_CHANNEL_INFO_EASY` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot` | VERIFIED · HANDLED |
 | `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | VERIFIED · HANDLED |
-| `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | FUN_0058c6c0 (0x18c6c0) (file) → inline | **NONE** | — | OPEN · HANDLED |
+| `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | FUN_00474630 (0x74630) (file) → VA FUN_0058c6c0 (0x0058c6c0) | **LIVE** | T3 `tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot` | VERIFIED · HANDLED |
 
 ## Music Select — 105 interactive ids (LIVE 12 · SEAM 91 · NONE 2)
 
@@ -573,7 +573,7 @@ The `basis` column keeps the original status and the static screening verdict. `
 | scene | interactive | LIVE (T2/T3) | SEAM (T0/T1) | NONE |
 |---|---:|---:|---:|---:|
 | Planet | 11 | 5 | 5 | 1 |
-| Channel | 35 | 11 | 12 | 12 |
+| Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 18 | 15 | 20 |
 | Waiting | 49 | 25 | 16 | 8 |
@@ -582,11 +582,11 @@ The `basis` column keeps the original status and the static screening verdict. `
 | MyRoom | 46 | 9 | 26 | 11 |
 | Music Shop | 48 | 25 | 19 | 4 |
 | Item Shop | 87 | 50 | 11 | 26 |
-| **total** | **438** | **156** | **196** | **86** |
+| **total** | **438** | **160** | **196** | **82** |
 
 ## Guard existence check
 
-Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 110 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
+Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 114 distinct guards are cited; all resolve to a `fn` definition. First definition match for each:
 
 The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`).
 
@@ -673,14 +673,18 @@ The table below is the first census pass; later waves quote guards it does not l
 | `staged_room_chrome_buttons_reach_their_side_views` | `crates/o2jam-shell/src/screens/game/mod.rs:40817:    fn staged_room_chrome_buttons_reach_their_side_views() {` |
 | `staged_room_control_without_a_target_records_a_labelled_noop` | `crates/o2jam-shell/src/screens/game/mod.rs:41884:    fn staged_room_control_without_a_target_records_a_labelled_noop() {` |
 | `status_badge_press_toggles_the_status_plate_and_inventory_body` | `crates/o2jam-shell/src/screens/game/mod.rs:21611:    fn status_badge_press_toggles_the_status_plate_and_inventory_body() {` |
-| `tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:162:    fn tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot() {` |
-| `tier3_live_channel_extend1_row_0_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:251:    fn tier3_live_channel_extend1_row_0_sends_the_exe_channel_login_from_boot() {` |
-| `tier3_live_channel_extend2_row_1_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:259:    fn tier3_live_channel_extend2_row_1_sends_the_exe_channel_login_from_boot() {` |
-| `tier3_live_channel_extend3_row_2_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:267:    fn tier3_live_channel_extend3_row_2_sends_the_exe_channel_login_from_boot() {` |
-| `tier3_live_channel_extend4_row_3_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:275:    fn tier3_live_channel_extend4_row_3_sends_the_exe_channel_login_from_boot() {` |
-| `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:170:    fn tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot() {` |
-| `tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:146:    fn tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot() {` |
-| `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:154:    fn tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot() {` |
+| `tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:403:    fn tier3_live_channel_bar_drag_absolute_sets_the_list_top_from_boot() {` |
+| `tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:241:    fn tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot() {` |
+| `tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:212:    fn tier3_live_channel_easy_press_stages_host_one_and_the_low_port_from_boot() {` |
+| `tier3_live_channel_extend1_row_0_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:301:    fn tier3_live_channel_extend1_row_0_sends_the_exe_channel_login_from_boot() {` |
+| `tier3_live_channel_extend2_row_1_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:309:    fn tier3_live_channel_extend2_row_1_sends_the_exe_channel_login_from_boot() {` |
+| `tier3_live_channel_extend3_row_2_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:317:    fn tier3_live_channel_extend3_row_2_sends_the_exe_channel_login_from_boot() {` |
+| `tier3_live_channel_extend4_row_3_sends_the_exe_channel_login_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:325:    fn tier3_live_channel_extend4_row_3_sends_the_exe_channel_login_from_boot() {` |
+| `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:220:    fn tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot() {` |
+| `tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:196:    fn tier3_live_channel_hard_press_stages_host_zero_and_the_low_port_from_boot() {` |
+| `tier3_live_channel_info_exit_opens_the_quit_confirm_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:484:    fn tier3_live_channel_info_exit_opens_the_quit_confirm_from_boot() {` |
+| `tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:204:    fn tier3_live_channel_normal_press_stages_host_one_and_the_high_port_from_boot() {` |
+| `tier3_live_channel_x_close_answers_only_inside_the_bnd_close_rect_from_boot` | `crates/recomp2jam/src/live_channel_input_legs.rs:347:    fn tier3_live_channel_x_close_answers_only_inside_the_bnd_close_rect_from_boot() {` |
 | `tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:658:    fn tier3_live_itemshop_bagsort_sends_the_empty_5038_from_boot() {` |
 | `tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:253:    fn tier3_live_itemshop_cart_arrows_step_the_staged_pager_from_boot() {` |
 | `tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot` | `crates/recomp2jam/src/live_itemshop_input_legs.rs:613:    fn tier3_live_itemshop_conference_posts_the_type_20_notice_from_boot() {` |
