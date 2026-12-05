@@ -12752,7 +12752,8 @@ impl ScreenGame {
     /// (`0x29300003`). Empty fields paint nothing: the staged plate shows
     /// through, like the other sheet edits.
     fn paint_whisper_text(&self, frame: &mut Frame<'_>, placements: &[ScenePlacement]) {
-        if self.whisper_recipient.as_str().is_empty() {
+        let recipient = self.whisper_sheet_recipient();
+        if recipient.is_empty() {
             return;
         }
         let Some(placed) = placements
@@ -12769,13 +12770,7 @@ impl ScreenGame {
             h: placed.rect.h,
         };
         let scaled = scale_rect_to_frame(&placed_rect, frame.w, frame.h);
-        draw_text(
-            frame,
-            scaled.x,
-            scaled.y,
-            self.whisper_recipient.as_str(),
-            0xFFFF_FFFF,
-        );
+        draw_text(frame, scaled.x, scaled.y, recipient, 0xFFFF_FFFF);
     }
 
     /// Waiting: staged art behind the live seats, flat card fallback,

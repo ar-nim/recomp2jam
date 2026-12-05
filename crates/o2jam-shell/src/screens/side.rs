@@ -14,6 +14,7 @@ use super::super::avatar::{
 };
 use super::super::playing::{RECEPTOR_FRAME_MS, TUTORIAL_FRAMES_PER_LANE};
 use super::super::screen::Screen;
+use super::messenger_controls::whisper::is_sheet_control;
 use o2jam_file::OJN_LEVEL_COUNT;
 use o2jam_file::{
     AvatarItemRow, AvatarItemTable, Bnd, ChartMask, ControlBlock, ControlList, InstalledMusic,
@@ -6574,7 +6575,7 @@ pub fn create_room_action_at(
 #[must_use]
 pub fn whisper_control_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<u32> {
     placements.iter().find_map(|placed| {
-        super::messenger_controls::whisper::is_sheet_control(placed.code)
+        is_sheet_control(placed.code)
             .then(|| dialog_child_rect(placements, placed))
             .filter(|rect| super::paint::rect_hit(rect, x, y))
             .map(|_rect| placed.code)
