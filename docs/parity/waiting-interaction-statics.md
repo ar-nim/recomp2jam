@@ -334,3 +334,27 @@ OPEN (`docs/caption-sources.md`), so no from-boot guard would pin
 an exe-owned press. Next evidence step: decompile the two animation
 helpers and capture a master/guest press pair against a staged
 owned item before porting these two codes.
+
+### Fifth-wave red proof (run, not reasoned)
+
+Each command ran from the lane worktree with the pinned installed
+archive. Every mutant compiled, failed one named guard with an
+assertion, and was restored to a clean tree. No `error[` line and no
+`SKIP` line appeared in any run.
+
+| guard | mutation | failing assertion |
+|---|---|---|
+| `tier3_live_waiting_extend3_whispers_the_third_seat_from_boot` | `WAITING_SEAT_CODE_END` `0x1601_502A` -> `0x1601_5024` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND3 must name the peer in seat two`` (`left: None`, `right: Some((2, "peer"))`) |
+| `tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot` | staged seat code `+ ordinal as u32` -> `+ ordinal as u32 + 1` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND4 must name the peer in seat three`` (`left: None`, `right: Some((3, "peer"))`) |
+| `tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot` | `code - WAITING_SEAT_FIRST_CODE` -> `code - WAITING_SEAT_FIRST_CODE + 1` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND5 must name the peer in seat four`` (`left: None`, `right: Some((4, "peer"))`) |
+| `tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot` | `WAITING_SEAT_CODE_END` `0x1601_502A` -> `0x1601_5028` | ``assertion `left == right` failed: IDC_BUTTON_SWAIT_EXTEND7 must name the peer in seat six`` (`left: None`, `right: Some((6, "peer"))`) |
+
+Exact commands (`<guard>` is the row's guard name):
+
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5024;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend3_whispers_the_third_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/game/mod.rs --from 'let code = super::lobby_controls::WAITING_SEAT_FIRST_CODE + ordinal as u32;' --to 'let code = super::lobby_controls::WAITING_SEAT_FIRST_CODE + ordinal as u32 + 1;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend4_whispers_the_fourth_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'usize::try_from(code - WAITING_SEAT_FIRST_CODE)' --to 'usize::try_from(code - WAITING_SEAT_FIRST_CODE + 1)' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend5_whispers_the_fifth_seat_from_boot`
+- `scripts/mutate.sh --file crates/o2jam-shell/src/screens/lobby_controls.rs --from 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_502A;' --to 'pub const WAITING_SEAT_CODE_END: u32 = 0x1601_5028;' --test live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_extend7_whispers_the_seventh_seat_from_boot`
+
+All four exited 101 (`MUTATION RED`), then printed `RESTORE`, `TOUCH`,
+`REBUILD`, and `TREE CLEAN`.
