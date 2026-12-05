@@ -4,11 +4,7 @@
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8ebae6d7. Lanes on deepseek-v4.1-flash.
-Landed today (20): itemshop-4b/5b, room-2b/3b/4b, myroom-2b, waiting-6b,
-npc-voice-bank, pool-singles-sweep, dead-basis-audit, myroom-giftview,
-rig-stopped-state, rig-b54-second, itemshop-setitem-ex, itemshop-boy-walk,
-web-contract-750, itemshop-shoppingbag, waiting-none-recheck,
-myroom-none-sweep, jamcard-750-row20, waiting-scrollbar-map.
+Landed today (21, see PROGRESS.md): latest waiting-scrollbar-map.
 #301 CLOSED. #750 note posted.
 Infra: mutation runs MUST verify ran>=1; never chain push after land-lane;
 issue comments: no DAT_ tokens, no 8-hex ev prefixes (merge cites OK).
