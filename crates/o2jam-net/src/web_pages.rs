@@ -101,8 +101,8 @@ impl From<&RoomRosterView> for RoomRosterWebRequest {
 
 /// Page name the web controls recognise as the room user list.
 ///
-/// Bare suffix literal at VA `0x64df20` (file `0x24df20`), four bytes
-/// after it in `.rdata`. Its only code references are the two page
+/// Bare suffix literal at VA `0x64df20` (file `0x24df20`): no host, path
+/// or query follows it. Its only code references are the two page
 /// comparators `FUN_0057f690` (VA `0x57f690`, file `0x17f690`) and
 /// `FUN_00580d70` (VA `0x580d70`, file `0x180d70`). Evidence:
 /// `ev_a7e4041684f3af7c67bd102f2ce157bc08b14550e2bfc7c6fcf441ec0bae7a0b`,
@@ -113,12 +113,14 @@ pub const GAME_USER_LIST_PAGE_SUFFIX: &str = "gameUser_list.asp";
 ///
 /// `FUN_0057fc50` (VA `0x57fc50`, file `0x17fc50`) resolves this name
 /// through the document script interface and calls it with no argument;
-/// literal at VA `0x64df30` (file `0x24df30`), directly after the page
-/// suffix. Reached from the navigation-complete arm `FUN_0057f6c0` (VA
-/// `0x57f6c0`, file `0x17f6c0`) through `FUN_0057fd60` (VA `0x57fd60`,
-/// file `0x17fd60`) when the page comparator set the recognition flag.
-/// Evidence: `ev_5a9184b1fccffc42efb02faccd2691eac8749b5b47167ccaa496190df3c3a175`,
+/// literal at VA `0x64df5c` (file `0x24df5c`), in the same `.rdata`
+/// cluster as the page suffix. Reached from the navigation-complete arm
+/// `FUN_0057f6c0` (VA `0x57f6c0`, file `0x17f6c0`) through `FUN_0057fd60`
+/// (VA `0x57fd60`, file `0x17fd60`) when the page comparator set the
+/// recognition flag. Evidence:
+/// `ev_5a9184b1fccffc42efb02faccd2691eac8749b5b47167ccaa496190df3c3a175`,
 /// `ev_925616b3ac56669a52c3ad1a5076970f3f40160db67524adedab636fc47f367c`,
+/// `ev_3503331f01ce508a9aec963f8bdf3a3f51e9d7a4016829198707a2ea50ba0da6`,
 /// `ev_2890aeeaad8ff7c47d09e57ba1ca278266e3325ca309e88499ebdf0c904bde9b`.
 pub const USER_LIST_REFRESH_SCRIPT: &str = "ReloadConnUserList";
 

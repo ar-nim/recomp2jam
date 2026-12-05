@@ -161,8 +161,8 @@ What the exe does with the page once it loads is pinned:
    `+0x1020` was set, calls `FUN_0057fd60` (VA `0x57fd60`, file `0x17fd60`),
    which reaches `FUN_0057fc50` (VA `0x57fc50`, file `0x17fc50`). That
    function resolves the page's own script function `ReloadConnUserList` at
-   VA `0x64df30` (file `0x24df30`, directly after the page name) through
-   the document script interface and calls it with no argument.
+   VA `0x64df5c` (file `0x24df5c`) through the document script interface
+   and calls it with no argument.
 3. It then posts notice `0x12` / `0x1bbd` with the requested address — the
    same document-complete notify the billing page uses.
 
@@ -193,7 +193,8 @@ Evidence: `ev_1b69611d322857013d298016dbff8a96efcb0664a088bdaa771e00cb9521a61c`,
 `ev_9d0a312e7fc1ec27c5dfb9f15256c88802ad3978a55b7a052b98172a5c2774e0`,
 `ev_a7e4041684f3af7c67bd102f2ce157bc08b14550e2bfc7c6fcf441ec0bae7a0b`,
 `ev_fd660489aaaab606a846989f8e7cb207792e25b7f2c12dd1481e215e719553c9`,
-`ev_2890aeeaad8ff7c47d09e57ba1ca278266e3325ca309e88499ebdf0c904bde9b`.
+`ev_2890aeeaad8ff7c47d09e57ba1ca278266e3325ca309e88499ebdf0c904bde9b`,
+`ev_3503331f01ce508a9aec963f8bdf3a3f51e9d7a4016829198707a2ea50ba0da6`.
 
 ## Port and guards
 
@@ -205,7 +206,7 @@ Evidence: `ev_1b69611d322857013d298016dbff8a96efcb0664a088bdaa771e00cb9521a61c`,
 | `ROOM_ROSTER_GIFT_ROW_BYTES` | the `0x24` stride of the gift container test |
 | `RoomRosterView`, `RoomRosterWebRequest` | the assembled line, one arm per gift state, no body |
 | `GAME_USER_LIST_PAGE_SUFFIX`, `is_game_user_list_page` | §3 case-sensitive page identity |
-| `USER_LIST_REFRESH_SCRIPT` | the script name the completion arm calls |
+| `USER_LIST_REFRESH_SCRIPT` | the script name the completion arm calls (`file 0x24df5c`), carried into the shell's `RoomFriendConstruction` |
 
 Guards (Tier 0, `scripts/t.sh web_pages::tests::<name>`):
 

@@ -104,8 +104,8 @@ flag they set drives a navigation-complete arm: `FUN_0057f6c0` (VA
 `0x57f6c0`, file `0x17f6c0`) compares the completed address with the
 requested one and, when the user-list flag was set, calls
 `FUN_0057fd60` → `FUN_0057fc50`, which invokes the page's own script
-function `ReloadConnUserList` (literal at VA `0x64df30`, directly after the
-page name). The sibling comparator `FUN_0057f4e0` (VA `0x57f4e0`) has the
+function `ReloadConnUserList` (literal at VA `0x64df5c`, file `0x24df5c`,
+in the same `.rdata` cluster as the page name). The sibling comparator `FUN_0057f4e0` (VA `0x57f4e0`) has the
 same shape for the exact `billing/imsi/buttons.asp` literal, which shows the
 pattern: the exe compares a full address only where it owns that address.
 The full read, the `CTuser_*` injector gated on the separate `+0x101c` flag
