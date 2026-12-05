@@ -42,6 +42,21 @@ pub enum UiEffectId {
     /// `FUN_004B22D0`): slot `0x20`, emitted after the download-stand
     /// check and before the group gate.
     WaitingStart,
+    /// Waiting music-select open (`IDC_BUTTON_SWAIT_MUSELECT`
+    /// `0x16200003`, master only): slot `0x22`. Three exe hosts read the
+    /// same control: `FUN_004b2540` at file `0xb2673`, `FUN_004b6620` at
+    /// file `0xb6a1c` (message `0x7ef` arm) and `FUN_004ac280` at file
+    /// `0xac456`; each restages the dialog and posts modal type `7`.
+    /// Evidence
+    /// `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`,
+    /// `ev_00f1c4d01b025534d209a400a2d97a14c4ab1d7c22cd9737900ff29074bb5eb6`.
+    WaitingMusicSelect,
+    /// MusicShop BACK plate press (`IDC_BUTTON_MSHOP_EXIT`
+    /// `0x1a200008`): slot `0x23`. Exe host `FUN_004c7f70` at file
+    /// `0xc827b` cues, posts modal type `2`, then sends host message
+    /// `0x138f` (5007). Evidence
+    /// `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
+    MusicShopExit,
 }
 
 impl UiEffectId {
@@ -53,9 +68,10 @@ impl UiEffectId {
             Self::DialogDecline | Self::SliderApply => 0x02,
             Self::PlanetExit => 0x05,
             Self::ChannelRowJoin | Self::OptionTabSwitch => 0x09,
-            Self::ChannelExit => 0x23,
+            Self::ChannelExit | Self::MusicShopExit => 0x23,
             Self::WebAvatarNotice => 0x0D,
             Self::WaitingStart => 0x20,
+            Self::WaitingMusicSelect => 0x22,
         }
     }
 
@@ -71,6 +87,7 @@ impl UiEffectId {
             0x09 => Some(Self::ChannelRowJoin),
             0x0D => Some(Self::WebAvatarNotice),
             0x20 => Some(Self::WaitingStart),
+            0x22 => Some(Self::WaitingMusicSelect),
             0x23 => Some(Self::ChannelExit),
             _ => None,
         }
@@ -91,14 +108,27 @@ mod tests {
             UiEffectId::ChannelExit,
             UiEffectId::WebAvatarNotice,
             UiEffectId::WaitingStart,
+            UiEffectId::WaitingMusicSelect,
+            UiEffectId::MusicShopExit,
         ] {
-            assert_eq!(UiEffectId::from_slot(effect.slot()), Some(effect));
+            let named = UiEffectId::from_slot(effect.slot())
+                .expect("every pinned caller names a slot the reverse map knows");
+            assert_eq!(
+                named.slot(),
+                effect.slot(),
+                "the reverse map answers inside the caller's slot"
+            );
             assert!(usize::from(effect.slot()) < UI_EFFECT_SLOT_COUNT);
         }
         assert_eq!(
             UiEffectId::from_slot(UiEffectId::OptionTabSwitch.slot()),
             Some(UiEffectId::ChannelRowJoin),
             "slot 9 has two named callers; row join is canonical"
+        );
+        assert_eq!(
+            UiEffectId::from_slot(UiEffectId::MusicShopExit.slot()),
+            Some(UiEffectId::ChannelExit),
+            "slot 23 has two named callers; channel exit is canonical"
         );
         assert_eq!(
             UiEffectId::from_slot(UiEffectId::EmblemPick.slot()),
@@ -123,6 +153,23 @@ mod tests {
             UiEffectId::ChannelRowJoin.slot()
         );
         assert_eq!(UiEffectId::ChannelRowJoin.slot(), 9);
+    }
+
+    #[test]
+    fn waiting_music_select_and_music_shop_exit_name_their_slots() {
+        // Exe pins: MUSELECT `0x16200003` cues slot `0x22` in
+        // `FUN_004b2540` (file `0xb2673`), `FUN_004b6620` (file
+        // `0xb6a1c`) and `FUN_004ac280` (file `0xac456`); MusicShop
+        // EXIT `0x1a200008` cues slot `0x23` in `FUN_004c7f70` (file
+        // `0xc827b`). Evidence
+        // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`,
+        // `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
+        assert_eq!(UiEffectId::WaitingMusicSelect.slot(), 0x22);
+        assert_eq!(UiEffectId::MusicShopExit.slot(), 0x23);
+        assert_eq!(
+            UiEffectId::MusicShopExit.slot(),
+            UiEffectId::ChannelExit.slot()
+        );
     }
 
     #[test]

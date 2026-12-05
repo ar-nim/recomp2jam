@@ -244,11 +244,27 @@ that turns an effect id into a cache slot. All pins below are for OTwo.exe
   `effect_cue_walk_records_the_pinned_sequence_in_cuelog`,
   `a_cue_without_a_staged_bank_entry_fabricates_no_sample`. The one-shot
   bus mixes over the continuous BGM (`bgm_keeps_its_sample_sequence_while_a_ui_effect_cue_plays`).
-- **OPEN, not claimed by this coverage:** buy/sell `0x14/0x13` and NPC
-  voice `0x28..0x2e` are pinned in #718 but have no wiring ticket; per-volume
-  SFX levels (`0x67ed60`), the emitter's second-argument semantics, and
-  audio capture by ear stay OPEN with the next evidence steps in the #718
-  survey. The Result `0x13` worker bank is no longer OPEN (#904 below).
+  **2026-12-05 additions (#301 row 1):** slot `0x22` (Waiting master
+  MUSELECT open, three exe hosts) and slot `0x23` at the MusicShop EXIT
+  arm are now wired too — `UiEffectId::WaitingMusicSelect` in
+  `ScreenGame::click_waiting_button` and `UiEffectId::MusicShopExit` in
+  `ScreenGame::click_music_shop`, guarded by
+  `waiting_mu_select_cues_the_pinned_music_select_open_slot`,
+  `non_master_mu_select_cues_no_effect` and
+  `music_shop_exit_cues_the_pinned_back_slot` (both mutation-proved red).
+  The earlier "shared shop-confirm/tab families carry `0x22`/`0x21`" note
+  is corrected: all three `0x22` hosts read the Waiting control
+  `0x16200003`, and `0x21` is the Waiting team arrow.
+- **OPEN, not claimed by this coverage:** buy/sell `0x14/0x13` and the
+  shopmaster greeting voice `0x2c..0x2e` (cycle pinned 2026-12-05: press
+  `0x14600053`, index `4→5→6→4`, `O2PlanetNPC.ojm` slots `0x2c..0x2e`) are
+  pinned but have no wiring ticket — the NPC voice needs a second effect
+  bank staged. Per-volume SFX levels (`0x67ed60`), the emitter's
+  second-argument semantics, and audio capture by ear stay OPEN with the
+  next evidence steps in the #718 survey. The Result `0x13` worker bank is
+  no longer OPEN (#904 below), and Payment/Payment2 plus the Room
+  create/password dialogs are pinned **silent** (no emitter call in any of
+  their handlers; `docs/audio-cue-inventory.md` §OPEN-2).
 
 ## Fresh pin — Result worker bank (#904, static)
 
