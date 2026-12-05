@@ -9,12 +9,13 @@ Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
 Landed npc-voice-bank (5338db36): ONE 0x34-slot bank, O2PlanetNPC at
 base 0x28, greeting cycle 4-5-6-4 wired + 4 guards; #301 comment posted.
-Running: myroom-giftview, room-4b (deadlocked test killed, resumed),
-pool-singles-sweep.
+Landed also: pool-singles-sweep (3 SEAM flips, 2 sharpened blockers,
+a DEAD-basis contradiction recorded).
+Running: myroom-giftview, room-4b (deadlock cleared, resumed).
 #301 last item: +0xb54 stopped-state read (writer asm-confirmed).
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 177 LIVE / 195 SEAM / 66 NONE.
+Interaction pool (#916): 438 ids = 177 LIVE / 198 SEAM / 63 NONE.
 Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #301 (1 — 2 items left: +0xb54 writer, NPC bank wiring), #750 (4),
