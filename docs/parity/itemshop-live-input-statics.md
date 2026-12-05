@@ -1377,3 +1377,42 @@ the shots walk to stage that record gender.
   shop press already proves registration is on) and the paint-path read
   of `+0x24` (the pair's rects coincide, so the exe cannot draw both;
   the reader is not pinned, and our filter reuses the dispatch rule).
+
+### Red proofs (sixth wave, run with installed data)
+
+Mutations through `scripts/mutate.sh`, each restored by the script
+(`TREE CLEAN` after every run):
+
+1. `shop_gender_kept` answer forced to `true`
+   (`crates/o2jam-shell/src/screens/side.rs`) — both faces answer again,
+   the first staged face wins forever:
+   `shop_gendered_press_at_the_shared_rect_flips_the_live_face` red
+   (`left: Some(Girl)`, `right: Some(Boy)`) and
+   `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+   red. `MUTATION RED`.
+2. Entry seed pinned to zero
+   (`crates/o2jam-shell/src/screens/game/mod.rs`, `enter_side(0)`) —
+   `shop_entry_seeds_the_gender_face_from_the_character_record_byte` red
+   (`record gender Male seeds the entry byte`, left `Boy`) and
+   `tier3_live_itemshop_boy_face_is_live_for_a_male_record_from_boot`
+   red. `MUTATION RED`.
+3. Paint gate removed (the `shop_gender_kept` term in the painter's
+   `keep` closure) —
+   `tier3_live_itemshop_boy_face_takes_the_shared_rect_after_the_girl_press`
+   red on `the flip repaints the shared rect`. `MUTATION RED`.
+
+### Lane checks
+
+- `cargo fmt --all --check`: exit 0. `cargo clippy --workspace
+  --all-targets -- -D warnings`: exit 0 (the two pre-existing
+  `wl-smoke-compositor` manifest warnings are not denied).
+- `cargo test --workspace`: exit 0, 46 suites green.
+- `scripts/gate-check.sh --arm quick --no-push`: one red, the known
+  load-sensitive socket redial
+  `session::session_tests::channel_mode_press_dials_each_staged_endpoint_and_refetches_from_it`
+  (`channel_redial_attempts` 2 against 1; recorded as a flake in
+  `docs/parity/playing-edit-control-statics.md` § Row-79 lane checks).
+  All nine scene pairs pass; `itemshop-entry` 0.9912.
+- `python3 scripts/reachability-audit.py`: `NEW ORPHANS: 0`.
+  `scripts/check-guard-evidence.sh`: 330 inert guards, 0 without
+  evidence.
