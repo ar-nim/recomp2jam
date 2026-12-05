@@ -61,9 +61,7 @@ pub enum ConferenceAction {
 #[must_use]
 pub const fn action_for(code: u32) -> Option<ConferenceAction> {
     match code {
-        CLOSE_CODE => Some(ConferenceAction::Close {
-            event: CLOSE_EVENT,
-        }),
+        CLOSE_CODE => Some(ConferenceAction::Close { event: CLOSE_EVENT }),
         _ => None,
     }
 }
@@ -148,10 +146,13 @@ mod tests {
             placed(0x8520_0003, 500, 150, 40, 20),
         ];
         let mounted = mounted_placements(&bind);
-        assert_eq!(mounted, vec![
-            placed(0x8510_0001, 300, 150, 200, 300),
-            placed(0x8550_0002, 320, 170, 160, 240),
-            placed(0x8520_0003, 550, 150, 40, 20),
-        ]);
+        assert_eq!(
+            mounted,
+            vec![
+                placed(0x8510_0001, 300, 150, 200, 300),
+                placed(0x8550_0002, 320, 170, 160, 240),
+                placed(0x8520_0003, 550, 150, 40, 20),
+            ]
+        );
     }
 }

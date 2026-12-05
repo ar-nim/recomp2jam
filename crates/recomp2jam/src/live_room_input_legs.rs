@@ -28,13 +28,13 @@ mod tests {
     use o2jam_shell::screens::game::RoomChatTab;
     use o2jam_shell::screens::game::{LobbyChat, ScreenGame};
     use o2jam_shell::screens::paint::dialog_origin;
-    use o2jam_shell::screens::side::{
-        RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
-        CREATE_ROOM_NORMAL_MODE_CODE,
-    };
     use o2jam_shell::screens::sheet_controls::conference::{
         CLOSE_CODE as CONFERENCE_CLOSE_CODE, CLOSE_RECT_X_SHIFT as CONFERENCE_CLOSE_X_SHIFT,
         FRAME_CODE as CONFERENCE_FRAME_CODE,
+    };
+    use o2jam_shell::screens::side::{
+        RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
+        CREATE_ROOM_NORMAL_MODE_CODE,
     };
     use o2jam_shell::staging::{
         read_install_archives, stage_conference_sheet, stage_whisper_sheet, Dialog, StageContext,
@@ -838,7 +838,10 @@ mod tests {
             "the staged CONFERENCE rect mounts the parked sheet"
         );
         assert_eq!(
-            session.game_mut().mounted_conference_sheet_placements().len(),
+            session
+                .game_mut()
+                .mounted_conference_sheet_placements()
+                .len(),
             3,
             "the mounted sheet carries its three writer-resolved ids"
         );

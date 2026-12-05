@@ -165,7 +165,6 @@ use crate::screens::messenger::{
     JAMCARD_PAGE_SELECTOR, NATIVE_EVENT_NOTICE_LINE_PITCH, NATIVE_EVENT_NOTICE_RECT,
     NATIVE_EVENT_NOTICE_TONE, RESULT_EVENT_MODE_BATTLE,
 };
-use crate::screens::sheet_controls::conference as conference_sheet;
 use crate::screens::sheet_controls::gift_view::GiftViewSheet;
 use crate::screens::sheet_controls::payment2::{action_for as payment2_action, Payment2Action};
 use crate::staging::{MessengerSheet, SHOP_MASTER_MASCOT_CODE};
@@ -333,8 +332,8 @@ const MEMBER_MUSIC_ID_MASK: u16 = 0x0FFF;
 const MAX_MAIN_ROOM_CHAT_ROWS: usize = 50;
 
 use RoomControlAction::{
-    Back, ConferenceSheet, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin, RoomFilter,
-    RoomPage, Side, TutorialEntry,
+    Back, ConferenceSheet, Create, EnterShopSide, MessengerLiveness, Options, QuickJoin,
+    RoomFilter, RoomPage, Side, TutorialEntry,
 };
 
 /// How the room lobby answers one staged `IDC_BUTTON_SROOM_*` control.
@@ -4523,7 +4522,9 @@ impl ScreenGame {
             return;
         };
         self.conference_sheet = Some(SceneArt {
-            placements: conference_sheet::mounted_placements(&parked.placements),
+            placements: o2jam_shell::screens::sheet_controls::conference::mounted_placements(
+                &parked.placements,
+            ),
             figures: parked.figures.clone(),
         });
         self.room_dialog = Some(RoomDialog::Conference);
@@ -4650,7 +4651,7 @@ impl ScreenGame {
                 // else — no cue, no wire frame, no text write
                 // (`FUN_0045f4e0`, VA `0x45f4e0`, file `0x5f4e0`). The
                 // frame and web plates stay inert.
-                if conference_sheet::action_for(code).is_some() {
+                if o2jam_shell::screens::sheet_controls::conference::action_for(code).is_some() {
                     self.room_dialog = None;
                     self.conference_sheet = None;
                 }
