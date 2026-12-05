@@ -26,7 +26,11 @@ mod tests {
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::options::{self, MouseCursorMode};
     use o2jam_shell::screens::game::{LobbyChat, ScreenGame};
-    use o2jam_shell::screens::side::RoomDialog;
+    use o2jam_shell::screens::side::{
+        RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
+        CREATE_ROOM_NORMAL_MODE_CODE,
+    };
+    use o2jam_shell::staging::Dialog;
     use o2jam_shell::{route_key_event, GameLoop, InputSnapshot, Keymap, Screen};
     use winit::keyboard::KeyCode;
 
@@ -283,6 +287,29 @@ mod tests {
             .find(|placed| placed.code == code)
             .unwrap_or_else(|| panic!("no staged Room rect for {code:#x}"))
             .rect
+    }
+
+    /// A native point on the Room board that no staged control covers:
+    /// both frames of a before/after comparison park the pointer here so
+    /// the diff can only come from the dialog, never from hover ink.
+    const BARE_BOARD_POINT: (i32, i32) = (3, 596);
+
+    /// Boot through the live gateway, splash, and the emblem/row click
+    /// path, then press the staged CREATE chrome button so the
+    /// create-room sheet is mounted with its parsed `Dialog_CreateRoom`
+    /// rects. Shared by the three create-sheet legs below.
+    fn boot_room_with_create_sheet_open(gateway_port: u16) -> OnlineSession {
+        let mut session = boot_live_leg_with_art(gateway_port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        let (x, y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0007);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "the staged CREATE rect mounts the create-room sheet"
+        );
+        session
     }
 
     fn staged_room_id_rect(session: &mut OnlineSession, id: &str) -> Rect {
@@ -546,6 +573,252 @@ mod tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "the chat scroll sends no opcode"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x24200002` (`IDC_BUTTON_DCROOM_CREATE`). Live
+    /// caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_room_with_create_sheet_open` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_room_dialog` -> `create_room_action_at` ->
+    /// `CreateRoomForm::commit` -> `OnlineSession::flush_create_room` ->
+    /// `C2S 2004`. The exe arm is `FUN_00436360` case `0x24200002` (VA
+    /// `0x436360`, file `0x36360`), which assembles the `0x7d4` (2004)
+    /// body from the dialog's mode words and title (batch
+    /// `ev_8f75b1f8b7f973223d253cf2b6d1b247703806e483decb26401c09b119e28b44`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_create_sheet_commit_posts_one_2004_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_create_sheet_commit_posts_one_2004_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_room_with_create_sheet_open(gateway.port);
+        let committed_title = session.game_mut().create_room_form().title.clone();
+        assert!(
+            !committed_title.is_empty(),
+            "the exe prefills one of its eight default titles on open"
+        );
+
+        // An untouched sheet refuses the commit: the exe's OK handler
+        // posts the unset-mode notices and no 2004 (`+0x20e == 2`,
+        // `+0x20d == 3`).
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CREATE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "CREATE on the fresh-open sentinel keeps the sheet open"
+        );
+        paint(&mut session);
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "an unset mode and key post no 2004"
+        );
+
+        // The two pairs the exe requires before OK.
+        for code in [CREATE_ROOM_NORMAL_MODE_CODE, CREATE_ROOM_3KEY_MODE_CODE] {
+            let (x, y) = staged_dialog_centre(Dialog::CreateRoom, code);
+            session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        }
+        assert_eq!(
+            session.game_mut().create_room_form().live_battle,
+            Some(false),
+            "the NORMAL press writes the normal family word"
+        );
+        assert_eq!(
+            session.game_mut().create_room_form().seven_key,
+            Some(false),
+            "the later 3KEY press writes the key word"
+        );
+
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CREATE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "the CREATE press closes the sheet before the answer arrives"
+        );
+        paint(&mut session);
+
+        let body = wait_for_opcode(&gateway.reports, Request::CreateRoom.id());
+        let created =
+            o2jam_net::message::CreateRoom::decode_body(&body).expect("the 2004 body decodes");
+        assert!(
+            !created.title.is_empty() && committed_title.starts_with(created.title.as_str()),
+            "the 2004 carries the dialog's title up to the 22-byte field cap: {} of {committed_title}",
+            created.title
+        );
+        assert_eq!(
+            created.key_mode,
+            o2jam_net::message::KeyMode::ThreeKeys,
+            "the key press reaches the 2004 key byte"
+        );
+        assert_eq!(
+            created.game_mode,
+            o2jam_net::message::GameMode::Normal,
+            "the mode press reaches the 2004 mode byte"
+        );
+        assert_eq!(
+            session.screen(),
+            Screen::Room,
+            "no 2005 answer yet, so the board stays"
+        );
+        paint(&mut session);
+        assert_eq!(
+            observed(&gateway.reports)
+                .iter()
+                .filter(|(id, _)| *id == Request::CreateRoom.id())
+                .count(),
+            0,
+            "one CREATE press posts one 2004, never a second"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x24200003` (`IDC_BUTTON_DCROOM_CANCEL`). Live
+    /// caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_room_with_create_sheet_open` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_room_dialog` -> the Cancel arm ->
+    /// `ScreenGame::push_lobby_char` (the chat edit the exe re-focuses).
+    /// The exe arm is `FUN_00436360` case `0x24200003` (VA `0x436360`,
+    /// file `0x36360`): it posts the close event `FUN_00478c90(100,0,0,0)`
+    /// and then `FUN_0048ef00` (VA `0x48ef00`, file `0x8ef00`) resolves
+    /// the room chat edit `0x13300015` and focuses a caret on it, so the
+    /// cancelled sheet hands the keyboard back to the chat line. Neither
+    /// helper posts a wire frame (batch `ev_56d1c67c1310d62cb581288d7a236d3f80f09f005705d02467fa63eaeedf5a8c`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        session.ingest_snapshot(&InputSnapshot::motion_to(
+            BARE_BOARD_POINT.0,
+            BARE_BOARD_POINT.1,
+        ));
+        let bare_board = paint_frame(&mut session);
+
+        let (x, y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0007);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "the staged CREATE rect mounts the create-room sheet"
+        );
+        let sheet_open = paint_frame(&mut session);
+        assert_ne!(
+            bare_board, sheet_open,
+            "the mounted sheet must ink the board it covers"
+        );
+
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CANCEL_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "the CANCEL press closes the sheet without a commit"
+        );
+        session.ingest_snapshot(&InputSnapshot::motion_to(
+            BARE_BOARD_POINT.0,
+            BARE_BOARD_POINT.1,
+        ));
+        assert_eq!(
+            paint_frame(&mut session),
+            bare_board,
+            "CANCEL leaves no sheet ink behind: the bare board returns"
+        );
+        session.game_mut().push_lobby_char('z');
+        assert_eq!(
+            session.game_mut().lobby_chat(LobbyChat::Room).draft(),
+            "z",
+            "the closed sheet hands the keyboard back to the room chat edit"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "neither the close event nor the refocus posts a wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x2420B004` (`IDC_BUTTON_DCROOM_NORMAL_MODE`). Live
+    /// caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_room_with_create_sheet_open` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_room_dialog` -> the NormalMode arm ->
+    /// `ScreenGame::paint_create_room_toggle_selection` ->
+    /// `paint_at`. The exe arm is `FUN_00435aa0` case `0x2420b004` (VA
+    /// `0x435aa0`, file `0x35aa0`): in a create dialog the pressed mode
+    /// word writes the family byte `+0x20e = 0` (normal), relights the
+    /// two-wide mode radio group from `0x2420b004`, resets the key-word
+    /// sentinel `+0x20d = 3` and plays the `(9,0)` click sound; no wire
+    /// frame is posted (batch
+    /// `ev_4e91ba751bb41cfcaadfa6d8247720d45e4aa5dd82deb77c4e0372c106d3960d`).
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_room_with_create_sheet_open(gateway.port);
+        assert_eq!(
+            session.game_mut().create_room_form().live_battle,
+            None,
+            "a fresh open leaves both faces on the exe's untouched sentinel"
+        );
+        // Pick a key face first, so the mode press has a sentinel to
+        // reset: the exe writes `+0x20d = 3` beside `+0x20e = 0`.
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_3KEY_MODE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().create_room_form().seven_key,
+            Some(false),
+            "the 3KEY press writes the key word first"
+        );
+        let normal_rect = staged_dialog_rect(Dialog::CreateRoom, CREATE_ROOM_NORMAL_MODE_CODE);
+        let three_key_rect = staged_dialog_rect(Dialog::CreateRoom, CREATE_ROOM_3KEY_MODE_CODE);
+        let before = paint_frame(&mut session);
+
+        let (x, y) = rect_centre(normal_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().create_room_form().live_battle,
+            Some(false),
+            "the NORMAL press writes the normal family word"
+        );
+        assert_eq!(
+            session.game_mut().create_room_form().seven_key,
+            None,
+            "the mode press resets the key word to the exe's untouched sentinel"
+        );
+        let after = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&before, &after, normal_rect) > 0,
+            "the pressed toggle paints its selected face inside its own rect"
+        );
+        assert!(
+            changed_pixels(&before, &after, three_key_rect) > 0,
+            "the cleared key face goes dark on the same press"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mode toggle is local: no opcode is queued"
         );
         finish(session, gateway.server);
     }
