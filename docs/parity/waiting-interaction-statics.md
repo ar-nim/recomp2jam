@@ -745,3 +745,134 @@ Unit pins beside them: `o2jam-net` `seat_table_tests` (five rows) and
   byte `+24`) and `costume_bonus_percent` ride the unverified half.
   Next step: re-read the loader's writes at those offsets and re-pin the
   row tail.
+
+## Eighth wave: the scrollbar composite's four strip codes
+
+The last five Waiting `NONE` rows of
+`docs/parity/interaction-gap-inventory.md` are `IDC_STATE_WAIT`
+(`0x16000000`) and the four strip children of the Waiting chat scrollbar:
+`SCROLLUP` (`0x16200038`), `SCROLLDOWN` (`0x16200039`), `SCROLLBAR`
+(`0x1620003A`) and `SCROLLRANGE` (`0x1620003B`). Fresh reads for this wave:
+
+- `ev_bedf98f704177132924c3c775e29b9378d049839017e3bf7d97da6520957ef07`
+  — `FUN_0050e8d0` (the scroll control's press pump).
+- `ev_64ec28204401eab51185afa5c0e42870cfea278606249b716b84555acb95dd72`
+  (the ±1 line wrapper), `ev_567e28ee3854bf77b2b58b7ece0147da2ea2f2a28bb5226acf471ad431cea0f2`
+  (the absolute setter and motion tick), `ev_e3843f574f2edc7993deec3734a5948223e37f51afd7d48663d4c2b5db235145`
+  (the apply-and-notify method), `ev_1e82df3e535cf7d2b696afd130c86b302fea05836e3be42688b0a18563990cfe`
+  (the range/page seeding call).
+- `ev_ef0333c3955679df7c8ecda51d69be0746b54757cb7a2da50b1c0579a8633135`
+  — the two Waiting parent arms and the row store (fresh read).
+- Four-byte `.text` searches for the strip codes:
+  `ev_5dbee59b591dd23bdd32124bcb03873ff313c31c0c5ebdd539fbf81dbc28acfd`
+  (`0x16200038`), `ev_a76d018edeaca92958baa1409e258eec5ca7c447e2bacd11adf730645e214734`
+  (`0x16200039`), `ev_36137849ec7ecccf55528cd3b20836fcace4e679bd0090d80674e8973a877b99`
+  (`0x1620003A`), `ev_f01e8c5b46ecf16048b4bc4dadc9d7081dd71546ba2d2637056683d059774c5e`
+  (`0x1620003B`). Each is zero matches over the 2,351,104 bytes of
+  `.text`, so none of the four is a dispatch case.
+
+### The press pump handles the strip, and the parent arms carry the delta
+
+`FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) drains the control's
+message queue. On mouse message kind `1`, while the capture word
+`+0x31` is clear, it tests four rects in order:
+
+| rect | field | hit effect |
+|---|---|---|
+| track pair | `+0xa8` | set capture `+0x31`, `FUN_00547cd0`, press the child face under the cursor (`FUN_00548940`) |
+| control | `+0x98` | set capture `+0x31`, `FUN_00547cd0` |
+| first arrow | `+0x78` | press face 0 (`+0x14` array), repaint, step `FUN_0050ebf0(-1)` |
+| second arrow | `+0x88` | press face 1 (`+0x14 + 4`), repaint, step `FUN_0050ebf0(1)` |
+
+Kind `2` clears the capture, and kinds `5`/`0xc` clear the pressed face.
+The step wrapper `FUN_0050ebf0` (VA `0x50ebf0`, file `0x10ebf0`) calls
+`FUN_0050ec20` (VA `0x50ec20`, file `0x10ec20`) with `n * ` the double
+at `+0xc8`: the setter moves the thumb `+0xb8` by that amount, clamps it
+to `[0, +0xbc - +0xc0]` (range minus page) and notifies through
+`FUN_0050ee50(delta, 1)`. The double is seeded by
+`FUN_0050f030(param_1 = range, param_2 = page)`: with `+0xbc > +0xc0` it
+stores `(track length - thumb length) / (range - page)`, else `0`.
+
+`FUN_0050ee50` (VA `0x50ee50`, file `0x10ee50`) is where the parent hears
+about it. It lays the thumb rect from the track origin, and then, only
+when its notify flag is set:
+
+- delta > 0: parent virtual call `(0xd, own code at +0x10, 0x13, delta)`;
+- delta < 0: parent virtual call `(0xe, own code at +0x10, 0x14, delta)`;
+- delta = 0: no call.
+
+The Waiting parent arms are the plain ones: `FUN_004b9a10` (VA `0x4b9a10`,
+file `0xb9a10`) acts only when the word is `0x13`, the parent code is
+`0x1602102a` **and** the lookup `FUN_0048bcf0(0x1680002b)` hits, then
+calls `FUN_0050fcc0(delta)`; `FUN_004b9a60` is the same body for `0x14`.
+The row store `FUN_0050fcc0` (VA `0x50fcc0`, file `0x10fcc0`) adds the
+delta **as received** into `row * 0x6a5c + 0x6a48`, clamps it against
+`+0x6a44`/`+0x6a4c` and the `-0x66` viewport floor, and repaints.
+
+So the four strip codes are not dead input and not dispatch arms: the
+composite consumes the press and turns it into a parent delta, exactly as
+`docs/parity/room-live-input-statics.md` § the scrollbar class pinned for
+Room. The screening pin's `DEAD` for these rows means "no per-id dispatch
+arm" and stays true; its earlier reading as "no hit area" is what this
+wave corrects.
+
+### What this wave ports, guards and leaves OPEN
+
+Rows `0x16200038`/`0x16200039` become `LIVE`. The port already carries the
+parent half (`ScreenGame::press_chat_scroll`, reached from
+`ScreenGame::click_waiting_button` for these two codes through
+`chat_scroll_for`), so no new production code was needed; a tier-3 leg now
+drives it from boot:
+
+- `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot`
+  (`crates/recomp2jam/src/live_waiting_input_legs.rs`): boot, join
+  Waiting, scripted `WaitingUserMessage` rows on the same socket, paint
+  until twelve rows land, then click the staged `0x16200039` rect — the
+  viewport goes to row 1 and the staged list rect re-inks — then the
+  staged `0x16200038` rect, which returns the viewport to row 0 and
+  restores the ink. No opcode is queued.
+- Mutation run: `scripts/mutate.sh --file
+  crates/o2jam-shell/src/screens/game/mod.rs --from '            (WAITING_CHAT_SCROLL_DOWN_CODE, ChatScroll::Down),'
+  --to '            (WAITING_CHAT_SCROLL_DOWN_CODE, ChatScroll::Up),' --test
+  live_waiting_input_legs::live_waiting_input_tests::tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot`
+  -> `MUTATION RED` (exit 101), failing at
+  ``assertion `left == right` failed: the staged DOWN arrow steps one row``
+  with `left: 0`, `right: 1`. One test ran.
+
+Row `0x16000000` becomes `SEAM · VERIFIED · DEAD`: the staging guard
+`state_container_self_rows_take_no_rect_beside_their_sibling_buttons`
+(`crates/o2jam-shell/src/staging/tests.rs`) now covers `IDC_STATE_WAIT`
+beside `IDC_BUTTON_SWAIT_BACK`. Mutation run: `entry_takes_rect` returns
+`true` unconditionally -> `MUTATION RED` (exit 101) at `0x19000000 carries
+a zero low word, so the exe stores the all-zero rect`. A four-byte search
+for `0x16000000` over `.text` matches once, inside
+`FUN_005d9db0` at VA `0x5d9e85`, and the listing there is
+`MOV dword ptr [ESI + 0x88],0x16`: the match is the small immediate
+`0x16`, not the code (`ev_36c21057bdd57e4c0601203004f3d3538c9a135568c67293e57ffc5efe67e593`,
+`ev_d40f93532c850e837a48f06dbe9848f0c6be783a57e8a5a251eeaf8a50553db9`).
+
+`0x1620003A` (`SCROLLBAR`, the track) and `0x1620003B` (`SCROLLRANGE`,
+the thumb) stay `NONE`, but their basis moves from `DEAD` to `HANDLED`
+for the same reason Room's did: the pump's track branch sets the capture
+word `+0xc4`, the motion tick `FUN_0050e7c0` (VA `0x50e7c0`, file
+`0x10e7c0`) clamps the cursor onto the track pair and calls
+`FUN_0050ed00(cursor - track origin, 1)`. What still blocks a port is the
+unit mismatch Room already recorded: the class moves a **thumb in pixels**
+(`+0xb8`, limit `+0xbc`, length `+0xc0`, one line = the `+0xc8` double),
+while our port keeps a **row index**, and nothing yet pins the mapping
+between one line of the waiting chat list and one pixel of the track.
+Next evidence step (unchanged in kind, now with numbers): read the list
+control's paint side — the row height it divides the `+0x6a48` field by —
+so one track pixel becomes one row, then port the capture word and guard
+"track bottom reaches the last page, track top returns to row zero" the
+way the Channel lane guards `0x8C02100C`.
+
+One contradiction stays open rather than resolved: our constants name
+`0x13` the up arrow's word and `0x14` the down arrow's, while the pump
+sends `0x13` with a **positive** step (second sub-rect, `+0x88`) and
+`0x14` with a negative one (first sub-rect, `+0x78`), and the arms add
+the delta unsigned-of-sign into `+0x6a48`. Which staged code owns the
+`+0x78` slot is not pinned by anything we have read, so the port keys the
+step on the staged strip code (which the `.bnd` geometry names up/down)
+and not on the notify word. A capture that presses each staged arrow and
+reads the wire/paint direction would settle it.

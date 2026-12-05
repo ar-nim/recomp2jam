@@ -1043,11 +1043,8 @@ mod live_waiting_input_tests {
         let before = paint_frame(&mut session);
         let list_before = staged_ink(&mut session, &before, CHAT_LIST);
 
-        let (down_x, down_y) = staged_code_centre(
-            &mut session,
-            Screen::Waiting,
-            WAITING_CHAT_SCROLL_DOWN_CODE,
-        );
+        let (down_x, down_y) =
+            staged_code_centre(&mut session, Screen::Waiting, WAITING_CHAT_SCROLL_DOWN_CODE);
         session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
@@ -1061,11 +1058,8 @@ mod live_waiting_input_tests {
             "the stepped viewport re-inks the staged chat list"
         );
 
-        let (up_x, up_y) = staged_code_centre(
-            &mut session,
-            Screen::Waiting,
-            WAITING_CHAT_SCROLL_UP_CODE,
-        );
+        let (up_x, up_y) =
+            staged_code_centre(&mut session, Screen::Waiting, WAITING_CHAT_SCROLL_UP_CODE);
         session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Waiting),
