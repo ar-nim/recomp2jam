@@ -113,11 +113,11 @@ use super::paint::{
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
     seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
     waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
-    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, SceneArt, ShopBoard,
-    StagedPlanetBoard, WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect,
-    WaitingLevel, WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep,
-    WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
-    WAITING_MAP_DEFAULT_FRAMES,
+    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomTabSelection, SceneArt,
+    ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage, WaitingConfirmState,
+    WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem, WaitingSkillSlots,
+    WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID,
+    RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -652,12 +652,6 @@ fn opening_default_title_index() -> usize {
         .map_or(0, |since_epoch| since_epoch.subsec_nanos());
     usize::try_from(elapsed).unwrap_or(0)
 }
-
-/// Room chrome already showing its active frame outside the mode tabs:
-/// the chat tab (`CHAT_ALL`) paints body frame 1 and never changes on
-/// hover (EXE-pinned, `docs/hover.md`). The active mode tab is computed
-/// from [`RoomListFilter`] instead. Hover over an active control resolves
-/// to nothing, so the painter never repaints frame 1 with frame 0.
 
 /// Unsent chat draft cap (characters, not bytes: multibyte input
 /// counts once per character so no slice ever splits UTF-8).
@@ -12442,8 +12436,10 @@ impl ScreenGame {
                 &readout_art,
                 hovered_code,
                 self.hovered_room_panel().or(self.room_selected_panel),
-                Some(self.room_filter.tab_code()),
-                self.room_chat_tab.code(),
+                RoomTabSelection {
+                    mode: Some(self.room_filter.tab_code()),
+                    chat: self.room_chat_tab.code(),
+                },
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
                 paint_room_detail_readout(frame, readout, self.room_highlight, &art.placements);

@@ -24,10 +24,6 @@ pub const RECIPIENT_EDIT_CODE: u32 = 0x2930_0003;
 /// Byte cap the writer writes into that edit (`0x14`), the same limit the
 /// OK arm reads back. File `0x572c0`, ev `ev_2211eb8f…`.
 pub const RECIPIENT_EDIT_MAX_BYTES: usize = 0x14;
-/// Event word the OK and CANCEL arms post to the parent sheet sink
-/// (`0xf`); the arm passes the sheet's own sender word beside it. File
-/// `0x57970`, ev `ev_2211eb8f…`.
-pub const PARENT_EVENT_CODE: u32 = 0xf;
 /// The exe rejects a recipient of length 0 or 0x15 and above. File `0x57970`, ev `ev_96765d47…`.
 pub const RECIPIENT_LENGTH_EXCLUSIVE_MAX: usize = 0x15;
 /// Bytes copied from the edit buffer before the name is resolved: the
