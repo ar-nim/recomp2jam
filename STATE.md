@@ -9,13 +9,15 @@ Landed today: musicshop-4b, channel-3b, itemshop-4b/5b, playing-spec-4
 npc-voice-bank, pool-singles-sweep, dead-basis-audit (the 0x148a134
 basis was a digit typo — VA 0x48a134 gate confirmed, no verdict moved).
 Infra: guard-evidence scans inert names, comment block ABOVE fn only.
-Running: myroom-giftview (5018 + 4 chrome ids), rig-stopped-state-reads
-(+0xb54 = #301 last item; itemshop +0x70), itemshop-boy-walk (press-point
-walk + entry +0x18 writer), itemshop-shoppingbag (slot-8 add opcode +
-Itemdata +0xd derivation).
+Landed: myroom-giftview (all 4 GiftView chrome LIVE, 184/198/56),
+rig-stopped-state (+0x70=0 read with data; +0xb54 precise negative —
+CStateNormalPlaying is not the reader's object, next hop named).
+Running: itemshop-boy-walk, itemshop-shoppingbag.
+Free slots: 2 — SETITEM_EX default-arm port (+0x70=0 read landed);
++0xb54 second rig attempt (REA hop to game object + stop near 4012).
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 180 LIVE / 198 SEAM / 60 NONE.
+Interaction pool (#916): 438 ids = 184 LIVE / 198 SEAM / 56 NONE.
 Channel + Music Shop pools done (DEAD rows only).
 Specs: all CLOSED except #293 (10 rows, ALL capture-gated),
 #301 (1 — last item: +0xb54 stopped-state read), #750 (4),
