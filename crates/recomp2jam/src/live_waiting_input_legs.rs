@@ -640,7 +640,7 @@ mod live_waiting_input_tests {
         }
         let gateway = spawn_live_leg_gateway_with_peer_join(joined_room(0, true), 7, eighth_member());
         let mut session = boot_waiting(&gateway);
-        wait_for_join_notice(&mut session, &gateway, "eighth");
+        wait_for_join_notice(&mut session, "eighth");
 
         press(&mut session, "IDC_BUTTON_SWAIT_EXTEND8");
         assert_eq!(
@@ -686,7 +686,7 @@ mod live_waiting_input_tests {
     /// Paint until the 3004 join row reaches the board: the join notice
     /// is the shell's own record that the seated member arrived, so the
     /// press that follows cannot race the gateway thread.
-    fn wait_for_join_notice(session: &mut OnlineSession, gateway: &LiveLegGateway, nickname: &str) {
+    fn wait_for_join_notice(session: &mut OnlineSession, nickname: &str) {
         for _ in 0..40 {
             let joined = session
                 .game_mut()
