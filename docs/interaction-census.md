@@ -201,7 +201,7 @@ with rects and hover behavior pinned in `docs/planet.md` and
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
-| -1 | `IDC_STATE_PLANET` (`0x19000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
+| -1 | `IDC_STATE_PLANET` (`0x19000000`) | container | Block self; the rect getter `FUN_00548640` (file `0x548640`) computes the ordinal as the unsigned `(code & 0xfff) - 1`, so the zero low word stores the all-zero rect; never placed, never hit-tested (`ev_a06221c3…`). | VERIFIED (exe inert, Tier 0 seam): `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` reads the shipped `ControlList`, refuses the row while the emblem keeps its rect, and fails when `entry_takes_rect` accepts a zero low word (`MUTATION RED`, exit 101) |
 | 0 | `IDC_BACK_SPLANET_1` (`0x19100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 1 | `IDC_BUTTON_SPLANET_HARD` (`0x19201002`) | tab / toggle | HARD emblem; opens the Channel dialog and records the hard difficulty pick (`docs/planet.md`). | VERIFIED: live_planet_emblem_clicks_from_boot_open_the_channel_dialog (Tier 3; staged emblem press/release -> dispatch -> Channel dialog with the right family pick) + planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults (Tier 0, #1090) |
 | 2 | `IDC_BUTTON_SPLANET_NORMAL` (`0x19201003`) | tab / toggle | NORMAL emblem; opens the Channel dialog and records the normal difficulty pick (`docs/planet.md`). | VERIFIED: live_planet_emblem_clicks_from_boot_open_the_channel_dialog (Tier 3; staged emblem press/release -> dispatch -> Channel dialog with the right family pick) + planet_button_constructor_installs_ccbtnplanet_vftable_and_755_defaults (Tier 0, #1090) |
@@ -484,7 +484,7 @@ Ordinal is `(code & 0xFFF) - 1`.
 
 | Ord | Control id (code) | Kind | Exe behavior pin | Status |
 |---:|---|---|---|---|
-| -1 | `IDC_STATE_RESULT` (`0x17000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
+| -1 | `IDC_STATE_RESULT` (`0x17000000`) | container | Block self; same rect getter, same unsigned `- 1` wrap, so the zero low word stores the all-zero rect; never placed, never hit-tested (`ev_a06221c3…`). | VERIFIED (exe inert, Tier 0 seam): `state_container_self_rows_take_no_rect_beside_their_sibling_buttons` (`MUTATION RED`, exit 101) |
 | 0 | `IDC_BACK_SRESULT_1` (`0x17100001`) | static art | Exe Result fill fetches `State_Result.ojs` unconditionally behind the verdict and rows (`ev_531d1ded…`, `ev_7b5ddc48…`); the staged body rides the real `STATE_RESULT` scene in the Tier 3 guard, but its own pixels are not sampled. | VERIFIED: live_result_fill_body_ink_is_sampled_in_a_settled_result_frame (Tier 3; expected RGB555 ink computed from the installed State_Result.ojs body, whole-page coverage >=100,000 matched pixels vs 25,005 for the no-fill control, #1080) |
 | 1 | `IDC_IMAGE_SRESULT_RANKTAPFIELD` (`0x17600002`) | static art | Rank-table panel at the paired rect; row-0 rank digits are GDI anchors, not rects. | VERIFIED: live_result_paint_leg_inks_the_staged_panels_from_boot (Tier 3; staged panels sampled on the painted page from a real boot, #1073/#1074) |
 | 2 | `IDC_IMAGE_SRESULT_RESULTTAPFIELD` (`0x17600003`) | static art | Score/judgement panel at the paired rect; digit anchors are exe-pinned GDI (`docs/cresult-anchors.md`). | VERIFIED: live_result_paint_leg_inks_the_staged_panels_from_boot (Tier 3; same leg, #1073/#1074) |
@@ -1461,7 +1461,7 @@ Source: `Dialog_SkillInfo.bnd` block in the pinned ControlList (lines 1577–159
 |---:|---|---|---|---|
 | -1 | `IDC_DIALOG_SKILLINFO` (`0x2D000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
 | 0 | `IDC_BACK_SKILLINFO` (`0x2D100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
-| 1 | `IDC_BUTTON_SKILLINFO_OK` (`0x2D200002`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 1 | `IDC_BUTTON_SKILLINFO_OK` (`0x2D200002`) | button | `FUN_0045b280` (file `0x5b280`) compares this code, plays cue 1 through `FUN_00551870(1, 0)` and posts close event `(100, 0)` through `FUN_00478c90`; every other code falls through (`ev_479431af…`). Seam: the sheet has no live mount in the pinned captures (ADR-0012). | VERIFIED (Tier 0 seam): `skill_info_ok_chrome_plays_cue_one_then_closes_with_event_100`; red-proof `CLOSE_CUE` 1 → 2 (`MUTATION RED`, exit 101). The Tier 3 click/key leg (#316) stays OPEN with the mount |
 | 2 | `IDC_TEXT_SKILLINFO_ITEMNAME` (`0x2D400003`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 3 | `IDC_TEXT_SKILLINFO_COUNT` (`0x2D400004`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 4 | `IDC_TEXT_SKILLINFO_SKILLNAME` (`0x2D400005`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
@@ -1496,7 +1496,7 @@ Source: `Dialog_MusicInfo.bnd` block in the pinned ControlList (lines 1643–166
 |---:|---|---|---|---|
 | -1 | `IDC_DIALOG_MUSICINFO` (`0x81000000`) | container | Block self; zero low word, all-zero rect on miss; never placed | OPEN: statics pin of the container code; no input row |
 | 0 | `IDC_BACK_DIALOG_MUSICINFO` (`0x81100001`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
-| 1 | `IDC_BUTTON_MUSICINFO_CANCEL` (`0x81200002`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 1 | `IDC_BUTTON_MUSICINFO_CANCEL` (`0x81200002`) | button | Arm pinned: `FUN_0045d6b0` (file `0x5d6b0`) posts close event `(100, 0)` through `FUN_00478c90` and plays no cue; the literal occurs once in the image (VA `0x45d6c2`), and the arm has no resolved caller (`ev_7676f61a…`, `ev_d06c98c9…`). The bind gives it a rect. | OPEN: the sheet mount (`N-MOUNT`, `docs/music-info-sheet.md`) is the missing piece; a port now would be an orphan. Next evidence step: one qualified `DIALOG_MUSICINFO` frame from the messenger pop-up action 05, then the staged CANCEL press (`docs/parity/pool-singles-statics.md` §3) |
 | 2 | `IDC_IMAGE_MUSICINFO_MUSICIMAGE` (`0x81500003`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 3 | `IDC_TEXT_MUSICINFO_TITLE` (`0x81400004`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 4 | `IDC_TEXT_MUSICINFO_ARTIST` (`0x81400005`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
@@ -1514,7 +1514,7 @@ Source: `Dialog_MusicInfo.bnd` block in the pinned ControlList (lines 1643–166
 | 16 | `IDC_IMAGE_MUSICINFO_ALLCOOL` (`0x81500011`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 17 | `IDC_TEXT_MUSICINFO_MAXSCORE` (`0x81400012`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 | 18 | `IDC_TEXT_MUSICINFO_DATE` (`0x81400013`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
-| 19 | `IDC_BUTTON_MUSICINFO_QUESTION` (`0x81200014`) | button | Sheet input; exe wiring untraced in the pinned docs. | OPEN: REA state handler pin plus Tier 3 click/key leg (#316) |
+| 19 | `IDC_BUTTON_MUSICINFO_QUESTION` (`0x81200014`) | button | Inert: a complete dword search of the image finds no `0x81200014`, so no arm reads the id; the bind still gives the cell a rect (`ev_547a370f…`). | OPEN (exe-side evidence exhausted): no port exists to write. Rides on the CANCEL mount above, where one assertion (`action_for(0x81200014)` is `None`) closes it |
 | 20 | `IDC_IMAGE_MUSICINFO_GUIDIMG` (`0x81500015`) | static art | Static figure/icon at the paired rect; frame source unpinned here | OPEN: statics pin plus Tier 3 live-art pin |
 | 21 | `IDC_TEXT_MUSICINFO_RANKRESULT` (`0x81400016`) | static text | Static readout at the paired rect; value source unpinned here | OPEN: statics pin plus Tier 3 live-art text pin |
 

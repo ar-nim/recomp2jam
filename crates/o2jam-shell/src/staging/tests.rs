@@ -1521,7 +1521,14 @@ fn music_info_sheet_stages_inking_rects_from_its_bind() {
     let report = stage_music_info_sheet(&interface, StageContext::default());
     assert!(report.misses.is_empty(), "music-info block must resolve");
     let art = report.art.expect("music-info sheet stages");
-    for code in [0x8110_0001, 0x8150_0003, 0x8150_000e, 0x8150_0015] {
+    for code in [
+        0x8110_0001,
+        0x8120_0002,
+        0x8120_0014,
+        0x8150_0003,
+        0x8150_000e,
+        0x8150_0015,
+    ] {
         let inking = art
             .placements
             .iter()
