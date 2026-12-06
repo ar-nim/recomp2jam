@@ -17,13 +17,13 @@ Three rules keep ``docs/interaction-census.md`` honest against its neighbours:
    a separate question, and inventory classes are never changed by this script.
 3. **Every status cell opens with a known verdict form.** The census method
    (``docs/interaction-census.md`` § Method step 5) settles two written forms —
-   ``VERIFIED:`` and ``OPEN`` — and five older forms are still in the ledger and
-   still read by one of the rules: ``pinned (static)``, ``REFUTED``, ``PARITY``,
-   ``CODE LIVE``. A cell that opens with anything else is red, because a verdict
-   nobody parses is a verdict nobody reads: ``DONE:`` and
-   ``pinned (static + live)`` (six rows, all rewritten under #1230) escaped rule
-   1 and rule 2 for months. The vocabulary is the ``VERDICT_FORMS`` table; add a
-   form there with the rule that reads it, never ad hoc in the census.
+   ``VERIFIED:`` and ``OPEN`` — and four older forms are still in the ledger and
+   stay legal: ``pinned (static)``, ``REFUTED``, ``PARITY``, ``CODE LIVE``. A
+   cell that opens with anything else is red, because a verdict nobody parses is
+   a verdict nobody reads: ``DONE:`` and ``pinned (static + live)`` (six rows,
+   all rewritten under #1230) escaped rule 1 and rule 2 for months. The
+   vocabulary is the ``VERDICT_FORMS`` table; add a form there with the rule that
+   reads it, never ad hoc in the census.
 
 The baseline (``scripts/census-consistency-baseline.txt``) lists the codes that
 are still red, one per line. It is a ratchet: new reds fail, and a baseline line

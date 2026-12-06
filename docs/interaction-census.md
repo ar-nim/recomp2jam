@@ -58,14 +58,14 @@ rect ordinals, never bulk archive bytes.
      still needed. Seam guards may be cited as context but never replace the
      step. Paint-only statics get a Tier 3 live-art pin as their step.
 
-   The gate reads the first word of the cell (rule 3), so five older forms
+   The gate reads the first word of the cell (rule 3), so four older forms
    stay legal for rows already written in them: `pinned (static)`,
-   `REFUTED`, `PARITY`, `CODE LIVE`, and any `VERIFIED` suffix such as
-   `VERIFIED (exe inert, Tier 0 seam)`. Any other opening is red. Two forms
-   are retired and must not come back (#1230): `DONE:` (it claimed a Tier 3
-   guard but parsed as neither verdict) and `pinned (static + live)` (one
-   static evidence id beside one live guard, the same blind spot). Rewrite
-   such a row into `VERIFIED:` with the guards the inventory credits.
+   `REFUTED`, `PARITY` and `CODE LIVE`. A `VERIFIED` row may carry a suffix
+   such as `VERIFIED (exe inert, Tier 0 seam)`. Any other opening is red. Two
+   forms are retired and must not come back (#1230): `DONE:` (it claimed a
+   Tier 3 guard but parsed as neither verdict) and `pinned (static + live)`
+   (one static evidence id beside one live guard, the same blind spot).
+   Rewrite such a row into `VERIFIED:` with the guards the inventory credits.
 6. **Gate the inventory.** `scripts/check-census-consistency.py` (gate step
    `run_census_consistency`, quick and full arms) fails when a settled row
    cites no guard that `crates/` declares a `#[test]` for, when a row still
