@@ -558,6 +558,10 @@ RED `0x64a748`, SILVER `0x64a730` (files `0x24a7ac`, `0x24a78c`,
 `0x24a76c`, `0x24a748`, `0x24a730`) — and paints it through
 `FUN_00513c60(text, 0, 0xfff9)`. Read
 `ev_4f3520ba794b143e07cab9deedb41b1c1a3dbc166ad5c25f654c97db2b96ab99`.
+**Superseded in part (#1225):** `FUN_00513c60` is the *floating tooltip*
+painter, not a plate caption, so this function is the state's tooltip-text
+slot (§ Seventh wave, `FUN_004ca820` is the tooltip-text slot). The guard
+and the five literals below stand; only the word "caption" is wrong.
 
 **Contradiction kept open.** This read shows the tier arm writing byte
 `+0x538` (`VA 0x4ca0a2`). `docs/parity/coverage/music-shop.md`
@@ -909,3 +913,184 @@ with `MUTATION RED`, an assertion failure and zero `error[` lines. Every
 | `musicshop.rs`: the rank-key drop `self.music_shop_rank_key = None;` → `let _ = ();` (Tier 0) | ``assertion `left == right` failed: the tier word write drops the rank table selector`` — `left: Some(438304899)`, `right: None` |
 | the same rank-key mutation, Tier 3 leg | ``assertion `left == right` failed: the tier word write drops the rank table selector`` — `left: Some(438304896)`, `right: None` |
 | `side.rs`: `MSHOP_RANK_HEADER_COUNT: usize = 6` → `= 5` (Tier 0) | ``the PRICE header press flips the sixth direction word`` |
+
+### `FUN_004ca820` is the tooltip-text slot, not a plate caption (#1225)
+
+The sixth wave left one word wrong: it called `FUN_004ca820` a *caption* arm
+and its paint surface a case plate. The caller chain says otherwise. The
+function is vtable entry `+0x44` of `CStateMShop::vftable` (VA `0x64a51c`,
+file `0x24a51c`), the class's **tooltip-text method**, and the surface it
+paints is the floating tooltip window, not a shop plate.
+
+#### The table is the class vtable, and its base is `0x64a51c`
+
+`FUN_004c6760` (VA `0x4c6760`) is the state constructor. It stamps
+`CStateMShop::vftable` at the object's first word and again at `+0x3c` (the
+sub-object the message adapter recovers as `this - 0x3c`), then runs twelve
+member constructions through `FUN_00452d70`. The immediate resolves to `0x64a51c`
+(`0x1ca56400`, two hits: `VA 0x4c67a8` in the constructor and `VA 0x4c6a46`
+in the destructor half `FUN_004c6a10`), and `address_name` at that address
+returns `CStateMShop::vftable`. Evidence
+`ev_f24d9b7174171cee99c2016b9d3f971699ae94faf0ee0a71c2b24f171373bc93`
+(dossier), `ev_b8d1806e3e4ad6fcab6314a449f17fb2e4f9b803f1a4b34980716492f3e8c0fe`
+(the two stamp sites). One caller reaches the constructor,
+`FUN_00477990` (`ev_63ba03df04d4cc7115b7a56f4d7862d665398804875538e4cb53869b0aecf7bf`).
+
+The 176 bytes at `VA 0x64a4e0` (file `0x24a4e0`,
+`ev_d1e512d0b845434f62ead5c81cc25e69056a9981d55d48f149e65b38f2e87ae9`) read
+as five doubles `0.95/0.9/0.8/0.7/0.3` (the grade thresholds, closing at
+`0x64a507`), then the five words `0x6674c4`, `0x4d87f0`, `0x48c130`,
+`0x48c2f0`, `0x66746c` at `0x64a508..0x64a51b` — the shared message adapter
+and its sibling sit in that run, the same pair the Room's sink table carries —
+and then the vtable:
+
+| slot | VA | entry | what it is |
+|---|---|---|---|
+| `+0x00` | `0x64a51c` | `FUN_004c69e0` | scalar destructor (`FUN_004c6a10`, then `free` on flag bit 0) |
+| `+0x04` | `0x64a520` | `FUN_004c7240` | not read in this lane |
+| `+0x08`, `+0x0c`, `+0x18`, `+0x1c` | `0x64a524`.. | `FUN_004065a0`, `FUN_00409860`, `FUN_00409f20`, `FUN_00409f30` | the four shared helper entries the Room table carries at the same slots; not read here |
+| `+0x10` | `0x64a52c` | `FUN_004c6d70` | shop entry: catalog gate `FUN_0048a060`, `#-6000004` on refusal, plate and row build |
+| `+0x14` | `0x64a530` | `FUN_004ca9e0` | per-frame: one 1000 ms timer on `+0x444`, then `FUN_004ceb70` |
+| `+0x20` | `0x64a53c` | `FUN_004caa20` | control-notify dispatch (`kind 2`, sub-codes `9`, `0xf`, `0x7a`, `0x88`), then the base handler `FUN_0048c360` |
+| `+0x24` | `0x64a540` | `FUN_0048c570` | not read in this lane |
+| `+0x28` | `0x64a544` | `FUN_004c7f70` | the click dispatch |
+| `+0x2c` | `0x64a548` | `FUN_004c7d50` | the tab/face dispatch |
+| `+0x30`..`+0x3c` | `0x64a54c`.. | `FUN_00489eb0`, `FUN_00489ec0`, `FUN_00489ed0`, `FUN_00489ee0` | the shared stubs the Room table carries at the same slots |
+| `+0x40` | `0x64a55c` | `FUN_004cb2b0` | UI message handler (`0x10000004..8`, `0x1bbd`, `0x1bbe`, `0x7ed`, `0x1398`, `0x20000001..5`) |
+| `+0x44` | `0x64a560` | `FUN_004ca820` | **tooltip text for a control code** |
+| `+0x48` | `0x64a564` | `FUN_004ca800` | tooltip clear: `FUN_005141c0(0)` |
+| `+0x4c`, `+0x50` | `0x64a568`.. | `FUN_004ca7f0`, `FUN_004ca9c0` | empty |
+| `+0x54`, `+0x58` | `0x64a570`.. | `FUN_00489f40`, `FUN_00489f50` | not read in this lane |
+| `+0x5c` | `0x64a578` | `FUN_004cb140` | the `CMsg` wire builder (empty `0x138f` / `0x1397`) |
+
+Two of these entries are confirmed from bodies rather than from a
+neighbour's shape. The UI message handler sends `0x1a20005f` through
+`*(*state + 0x28)`, and `+0x28` is `0x4c7f70` at `0x64a544`
+(`ev_86657bea500a957ae1f5c278e28d472ab0fd3dff833db386291133b397f9fabc`).
+The entry body and the UI message handler both write the per-code word array
+at `+0x370` (word index `+0xdc`), so the two slots serve one object.
+
+Three of the sixth-wave entry offsets are 8 bytes low: that read put the
+click dispatch at `0x64a53c`, where the word is `0x4caa20` (the
+control-notify slot); the tab arm at `0x64a540`, where it is `0x48c570`; and
+`0x4d2660` at `0x64a524`, where it is `0x4065a0`. Its `0x4ca820` at
+`0x64a560` was right. This read supersedes those three offsets; the behaviour
+named for them does not change.
+
+#### The slot runs on the tooltip-text message, never on the press
+
+`FUN_0048c130` (VA `0x48c130`) is the shared state-message adapter: it takes
+`(kind, arg, arg, sub)` and forwards onto the state's vtable, recomputing the
+object base as `this - 0x3c`. Its `kind 4` arm calls `*(vtbl + 0x44)` with the
+single argument, and its `kind 5` arm calls `*(vtbl + 0x48)` with the same
+single argument. `kind 4` is the tooltip-text request and `kind 5` its clear;
+the other arms are the click (`0x28`), tab (`0x2c`), UI-message (`0x40`),
+scroll (`0x54`/`0x58`) and misc slots. Evidence
+`ev_da70d016b81407f52a0a708d4c2cf99c88349c4f870b747a4adff6a738040ddb`.
+
+A fixed-offset call of `+0x44` exists nowhere in the image: the searches for
+`FF 51 58`/`FF 50 58`/`FF 52 58`/`FF 53 58`/`FF 56 58`/`FF 57 58`/`FF 55 58`
+and for the disp32 forms at `+0x44` return no site in `.text` other than one
+unrelated `[eax+0x58]` load. So the slot is reached only through the adapter
+(`ev_c78cbbfd115a711ac99ceaee4d5d39ecbbf0c0791222d51ac04a201812226d86`,
+`ev_d98548639c4e15c132cb40d3f006a9093535cde0342ae56fca76b9487debaea0`), and
+the adapter itself has no direct caller — it is stored in a table
+(`ev_ef41245d52472646642595117f3c425838e16a955455e53f83b9555e869cf8a5`).
+
+#### The surface is the floating tooltip, not a plate
+
+`FUN_00513c60` (VA `0x513c60`) is the painter the slot calls, with the tooltip
+object in `ECX` — the global at `0x7683e4`, not the shop state. In its own
+order it: measures the text (6 px per printable byte, `0xc` px per pair of
+non-ASCII bytes) into width word `+0x390` and line height `0x11` at `+0x394`;
+wraps past `0xbe` px and re-flows the width over an 8-bit class mask; clamps
+the box against the 800x600 surface (`799`, `0x244`, `0xbe`, `599`; pull-ins
+`-0x32`, `-100`, `-200`); moves it to the cursor read from `+0x3a4`/`+0x3a8`
+and offsets it by (10, 0x1e), or by (0x20, 0x34) when the app reports its
+two-part cursor state; fills the box rect through `FUN_0042ccb0`, inks the
+text through `FUN_00430430` and outlines it through `FUN_004305a0`; and
+re-packs the ink word when `FUN_00415cc0` reports app mode `0xf`. Evidence
+`ev_c2ff9316bcaa5f3ff5d0ac2ef2f3bffaab37eab2db8d35ae1041b9a1fbbdfefc`;
+the tooltip global's readers and writers
+`ev_fb2a18be4b0e28684aa626eba7761d67398c647bcb1a673fb406270c92b663c0`.
+
+Three reads put the slot's meaning beyond doubt:
+
+- the same painter's five direct callers are `0x43e110`, `0x4905b0`,
+  `0x4a4960`, `0x4b8a80` and `0x4ca820`; `0x4905b0` is the Room's `+0x44`
+  slot, so the painter serves one tooltip-text slot after another, and the
+  other three carry the same shape
+  (`ev_ef993df924b61415322112c88d4c5a84402f01a0e671537b63713a1d1212a11e`);
+- the Room's slot `FUN_004905b0` has the identical shape — switch on the
+  control code, then one painter call per literal at ink `0xfff9` — for its
+  four chat tabs, which nobody calls captions;
+- the tooltip clear `FUN_005141c0(0)` has 13 callers, among them the music
+  shop's `+0x48` (`0x4ca800`), the Room's (`0x490660`) and the neighbours
+  `0x4a7680`/`0x4b8b70` that sit beside their states' tooltip slots
+  (`ev_c2ff9316bcaa5f3ff5d0ac2ef2f3bffaab37eab2db8d35ae1041b9a1fbbdfefc`).
+
+`FUN_004ca820` itself never touches the shop state: the `this` it receives is
+spilled and never read, so its only effect is the painter call. The five
+literals are genre-bucket hints (CP949, one phrase each), not tier names:
+
+| code | literal VA (file) | gist of the phrase |
+|---|---|---|
+| `0x1a201011` | `0x64a7ac` (`0x24a7ac`) | "every genre, only the top-level O2Jam songs, hand-picked" |
+| `0x1a201012` | `0x64a78c` (`0x24a78c`) | "songs for the true O2Jam maniac" |
+| `0x1a201013` | `0x64a76c` (`0x24a76c`) | "a best collection of popular songs" |
+| `0x1a201014` | `0x64a748` (`0x24a748`) | "pop-style self-made songs produced in O2Jam" |
+| `0x1a201015` | `0x64a730` (`0x24a730`) | "songs of assorted other genres" |
+
+Evidence for the five literals:
+`ev_c9f3b042b6e52845729a62c7519090298a9ed5f2e04a77d4fe0a191408e8b6d1`,
+`ev_46105259336d6a3dd1a4dafa654d834b70ad8c29f9481893f97b78ac03010a10`,
+`ev_16df6707479fcf8fe98de5d44c95f13e4d92033985d267e13237c5295f8a57fd`,
+`ev_8a851bdaedad6520f7a814f0febb07490391b028bfd5286b7f70b0249b9225c9`,
+`ev_0acfeb7137641e2c8a4063a808bf08fa9839626b810c19ad78c76d83f8d3cf0e`.
+Two of our constants differ from the exe text by their last word: RED carries
+`…가요풍의 자작곡` at `0x64a748` where `MSHOP_RED_TIER_CAPTION` says
+`…가요풍의 곡들`, and SILVER ends `…장르의 곡` at `0x64a730` where
+`MSHOP_SILVER_TIER_CAPTION` appends `들 입니다`. Recorded, not changed here
+(no behaviour rides them while the slot is unpainted).
+
+#### Verdict: NEW never paints a caption
+
+`FUN_004ca820` keeps the base code out twice over, so nothing can print for
+`0x1a201010` even if the guard were bypassed:
+
+1. the front compares the code against `0x1a201011` (VA `0x4ca842`) and jumps
+   to the tail at `VA 0x4ca996` while it is below (VA `0x4ca84c`), then
+   against `0x1a201015` (VA `0x4ca852`) and leaves above it;
+2. past that guard it subtracts `0x1a201010` and then one more
+   (VA `0x4ca866`, `VA 0x4ca884`), keeps the result only while it is at most
+   `4` (VA `0x4ca88d`) and indexes a five-entry jump table. The base code
+   leaves `-1`, which misses the table. The family holds **five** literals,
+   one per labelled tier, and none for the base code.
+
+Evidence for the whole body, guard arithmetic included:
+`ev_4d25122a506e4772fe46c42d56791a98c413e9d2ae170db1598c437fd338cca2`.
+
+**Answer to #1225: NEW never paints a caption, from this path or any other.
+The only reference to `FUN_004ca820` in the image is the vtable word at
+`0x64a560` (`ev_4a1d33fdac90e5aa61775f984081f31bf960b8fea2ceb3443a6047e3a46b73d4`,
+`ev_132242fa114e23c7450bffad22d64fc0005b8e7e0fd1964dfbdbc9e0e014fc53`), so
+there is no second route. The question is closed, and no port ticket is cut
+for a NEW caption.**
+
+#### What this changes for the port
+
+Our `Genre` arm already gates the post so `NEW` sends nothing
+(`tier_caption().is_some()`). Under this read the remaining five codes paint
+nothing on the *press* either: the exe's surface is the floating tooltip on a
+`kind 4` request, and the tooltip is not part of the press arm. Our shell
+instead posts `MusicShopNotice::TierCaption(genre)` and the notice painter
+fills the pressed control's rect — a behaviour no exe path backs. The literals
+themselves are right, so the fix is the surface, not the strings.
+
+OPEN here, with the next evidence step: which code posts the `kind 4`
+tooltip-text request for a hovered control (the poster was not decompiled in
+this lane; next step: xrefs of the queue writer that carries a control code
+with kind `4`, or one live hover read of the tooltip object's text at
+`0x7683e4`). Until that lands the tooltip is not modelled and the notice post
+for the five labelled tiers stays as it is; the guard for `NEW` needs no
+change.
