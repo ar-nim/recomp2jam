@@ -222,3 +222,84 @@ Mutations were run with `scripts/mutate.sh` (one occurrence, compiling
 
 The tree was restored clean after each mutation. No issue body was edited,
 and no push, merge or issue comment was made by this lane.
+
+## #1282 — the Result event host is created hidden and never shown
+
+Version pin and offset convention are the same as above. Evidence:
+`ev_1faf2a79c0b20db1abfcc19868bc3381bea15df420ad850ab0a0e8951ebf65ff`
+(Result entry and host creator), `ev_7a4e9611f12157e0900e9bcea4f73ad81ef523d215148cf557143466da00fc81`
+(`CStateResult`'s UI-message slot), `ev_9a350a4e4c92ff8c87976de975d04a0e8c09b621588bed5e45e0ed70f606e3a9`
+(activation handler) and
+`ev_0dfbb60f75f1948d703b35dbfefa6c7bc431d7c9eb0f07709ed42f66b6ed0329`
+(the show-both helper's callers).
+
+### The page is created hidden
+
+`FUN_004c1b90` (VA `0x4c1b90`, file `0xc1b90`) is `CStateResult::vftable`
+(VA `0x64a224`) slot `+0x10`, the Result entry. After the result panels it
+allocates a `0x101c`-byte `CWebHotTimeEventCtrl` (`FUN_00580ab0`) and calls
+the one host creator `FUN_0057dac0` (file `0x17dac0`) with the hot-time or
+ticket literal. The creator offsets the client rect to screen space and
+calls `CreateWindowExA` with class `WebCtrl32` and style `0x80000000` —
+`WS_POPUP` **without `WS_VISIBLE`**. The returned handle lands in the shared
+slot `0x791e68`. So the page navigates while its window stays hidden; the
+three qualified solo boots' GET of `hot_time.php` is that navigation.
+
+### No arm shows it at Result
+
+The window proc `FUN_0057e240` (file `0x17e240`) answers WM_CREATE, WM_DESTROY,
+WM_SIZE, `0x9093`, `0x9094`, `0x9098` and sends everything else to
+`DefWindowProcA`; showing is therefore a separate `ShowWindow(host, 5)` that
+only a show arm performs. Every recorded show site is outside Result:
+
+| site | function | arm |
+|---|---|---|
+| `0x491010` | `FUN_00490950` | Room `0x1bbd` |
+| `0x4cb996` | `FUN_004cb2b0` | MShop `0x1bbd` |
+| `0x4f5434` | `FUN_004f53e0` | Payment `0x1bbd` |
+| `0x5a8b27` | `FUN_005a8b20` | show both stored handles |
+
+`CStateResult`'s UI-message slot `+0x40` is `FUN_004c36e0` (file `0xc36e0`):
+its `0x1bbd` arm stores the "page done" word `+0x10d18 = 1`, focuses the main
+window and sets a flag — it never calls `ShowWindow`. The app activation
+handler `FUN_005a4b90` (file `0x15a4b90`) shows the stored hosts through
+`FUN_005a8b20`, but skips that arm for state ids 10, 7, 5, 3, 4 and 6, and
+`STATE_RESULT` is `0x07`. The show-both helper's only callers are the bingo
+`0x45ea60`, 1:1 Q&A `0x45f190` and cash-bill `0x45e010` host builders; the
+Result arm is not one of them.
+
+### What closes it
+
+One host at a time. The close idiom is `SendMessageA(host, 0x10, 0, 0)`
+followed by zeroing `0x791e68`, and `WM_CLOSE` reaches `DefWindowProcA`,
+which destroys the window and runs the proc's WM_DESTROY arm. Sites:
+`FUN_0048f030` (VA `0x48f030`, CStateRoom exit), `FUN_004c7240` (VA
+`0x4c7240`, `CStateMShop` vtable `0x64a51c` slot `+0x04`, state exit),
+`FUN_004f3d00` (VA `0x4f3d00`) and `FUN_004f5020` (VA `0x4f5020`), the two
+close-then-rebuild billing wrappers
+(`ev_42201c9c9bc49cee4070067ba980f5256c14e46eb972faf3ac230b0ef6b9d120`,
+`ev_c5a548ff91963c902086239a1e634b6ea0a80c41eb98ac77bbf5f5983e4b626b`).
+
+Contradiction recorded, not silently resolved: `CStateResult`'s exit
+`FUN_004c1910` (vtable `+0x04`) and its destructor `FUN_004c1890` do not
+name `0x791e68`, so the exe leaves the stale handle in the shared slot and a
+later owner of the slot closes it. A single-window client cannot float that
+window, so the port ends the mount with the Result scene instead
+(`ScreenGame::release_result_event_notice`) and paints nothing while it is
+staged (`NativeEventNotice::hidden`).
+
+### Port and guards
+
+`crates/o2jam-shell/src/screens/messenger.rs` carries `NativeEventNotice`
+(page plus the visibility its arm gave it): `arm_result_event_notice` stages
+it hidden, `stage_native_web_ui_event` stages the sheet pages shown, and
+`paint_native_event_surface` inks only a shown host. Guards:
+
+- tier 0 `result_entry_mounts_a_hidden_host_and_the_sheet_arm_shows_its_own`
+- tier 3 `tier_3_result_event_host_stays_hidden_and_leaves_with_the_result_scene`
+  (owner sequence: song end → Result → BACK at the staged rect 5 → Waiting)
+- re-pinned `tier_3_result_zero_selector_pairs_the_tally_wire_with_the_hot_time_frame`
+  now asserts the band stays un-inked while the page is still staged.
+
+Mutation proof: `NativeEventNotice::hidden` → `NativeEventNotice::shown`
+turns both guards red (assertion, exit `101`).

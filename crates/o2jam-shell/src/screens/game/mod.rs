@@ -172,11 +172,11 @@ use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
     coupon_host_arm, jamcard_host_arm, result_event_page, web_sheet_visibility_arm, BillingWebPage,
     CouponForm, CouponHostArm, CouponKind, CouponReportBack, CouponSubmit, JamcardCheck,
-    JamcardHostArm, MessengerHost, NativeEventPage, NativeRoomFriendHost, WebSheet, WebSheetHost,
-    WebSheetTransition, WebSheetVisibilityArm, COUPON_FORM_RECT, COUPON_HOST_STATE_WORD,
-    COUPON_ID_FIELD, COUPON_NUMBER_FIELD, COUPON_PAGE_SELECTOR, JAMCARD_CHECK_RECT,
-    JAMCARD_PAGE_SELECTOR, NATIVE_EVENT_NOTICE_LINE_PITCH, NATIVE_EVENT_NOTICE_RECT,
-    NATIVE_EVENT_NOTICE_TONE, RESULT_EVENT_MODE_BATTLE,
+    JamcardHostArm, MessengerHost, NativeEventNotice, NativeEventPage, NativeRoomFriendHost,
+    WebSheet, WebSheetHost, WebSheetTransition, WebSheetVisibilityArm, COUPON_FORM_RECT,
+    COUPON_HOST_STATE_WORD, COUPON_ID_FIELD, COUPON_NUMBER_FIELD, COUPON_PAGE_SELECTOR,
+    JAMCARD_CHECK_RECT, JAMCARD_PAGE_SELECTOR, NATIVE_EVENT_NOTICE_LINE_PITCH,
+    NATIVE_EVENT_NOTICE_RECT, NATIVE_EVENT_NOTICE_TONE, RESULT_EVENT_MODE_BATTLE,
 };
 use crate::screens::sheet_controls::gift_view::GiftViewSheet;
 use crate::screens::sheet_controls::payment2::{action_for as payment2_action, Payment2Action};
@@ -1531,9 +1531,11 @@ pub struct ScreenGame {
     select_mode: SelectMusicMode,
     /// Which help sheet the `?` buttons show (#285); none at open.
     select_help: SelectHelpSheet,
-    /// Native event/help stand-in armed by Result entry or a page-open
-    /// UI event (#1144/#1145). No page bytes are held here.
-    native_event_page: Option<NativeEventPage>,
+    /// Event/help page host armed by Result entry or a page-open UI
+    /// event (#1144/#1145/#1282). The mount carries the exe's own
+    /// visibility, so a host the exe never shows paints nothing. No
+    /// page bytes are held here.
+    native_event_notice: Option<NativeEventNotice>,
     /// Native coupon form opened by the state-13 coupon host arm.
     coupon_form: Option<CouponForm>,
     /// Local report-back shown after a valid coupon submit.
@@ -2308,7 +2310,7 @@ impl ScreenGame {
             select_tab: SelectDialogTab::Result,
             select_mode: SelectMusicMode::SongSelect,
             select_help: SelectHelpSheet::None,
-            native_event_page: None,
+            native_event_notice: None,
             coupon_form: None,
             coupon_report_back: None,
             jamcard_check: None,
@@ -2926,6 +2928,11 @@ impl ScreenGame {
             // their frames per scene).
             self.waiting_start_armed = false;
             self.result_settled = false;
+            if previous == Screen::Result {
+                // The Result entry's hidden event page ends with the
+                // Result scene (#1282).
+                self.release_result_event_notice();
+            }
             if next != Screen::Playing {
                 self.uhp_start_caption = None;
                 self.uhp_start_completed = false;
@@ -3937,18 +3944,45 @@ impl ScreenGame {
     /// Native event/help page staged for this frame, if any.
     #[must_use]
     pub const fn native_event_page(&self) -> Option<NativeEventPage> {
-        self.native_event_page
+        match self.native_event_notice {
+            Some(notice) => Some(notice.page()),
+            None => None,
+        }
+    }
+
+    /// The staged mount with the visibility its arm gave it.
+    #[must_use]
+    pub const fn native_event_notice(&self) -> Option<NativeEventNotice> {
+        self.native_event_notice
     }
 
     /// Result entry's `FUN_004c1b90` web arm. Battle mode skips both
     /// pages; solo takes hot-time at selector zero and ticket otherwise.
+    /// The arm creates the host hidden and no Result show arm reaches
+    /// it, so the mount is staged hidden (#1282).
     fn arm_result_event_notice(&mut self) {
         let mode_word = if self.room_team_play() {
             RESULT_EVENT_MODE_BATTLE
         } else {
             0
         };
-        self.native_event_page = result_event_page(mode_word, self.result_event_selector);
+        self.native_event_notice =
+            result_event_page(mode_word, self.result_event_selector).map(NativeEventNotice::hidden);
+    }
+
+    /// Release the hidden page Result entry mounted. The exe keeps that
+    /// handle in the shared web-host slot `0x791e68` and the next owner
+    /// of the slot closes it (`FUN_0048f030` Room, `FUN_004c7240`
+    /// MShop); `CStateResult`'s exit `FUN_004c1910` names neither. Our
+    /// client has one window, so the mount ends with the scene that
+    /// made it (#1282). A shown sheet page keeps its own hide arm.
+    fn release_result_event_notice(&mut self) {
+        if self
+            .native_event_notice
+            .is_some_and(|notice| !notice.is_shown())
+        {
+            self.native_event_notice = None;
+        }
     }
 
     /// Open one of the three pinned `WM_APP+0x32` page hosts. The
@@ -3964,9 +3998,9 @@ impl ScreenGame {
         self.stage_messenger_control_ui_event(event_code);
         let sheet = crate::screens::messenger::web_sheet_for_ui_event(event_code)?;
         let transition = self.web_sheets.open(sheet, scene_id, event_code);
-        self.native_event_page = match sheet {
-            WebSheet::BingoEvent => Some(NativeEventPage::Bingo),
-            WebSheet::PlayingQa => Some(NativeEventPage::InGameQa),
+        self.native_event_notice = match sheet {
+            WebSheet::BingoEvent => Some(NativeEventNotice::shown(NativeEventPage::Bingo)),
+            WebSheet::PlayingQa => Some(NativeEventNotice::shown(NativeEventPage::InGameQa)),
             WebSheet::CashBill => None,
         };
         Some(transition)
@@ -4095,7 +4129,7 @@ impl ScreenGame {
             return false;
         }
         let hidden = self.web_sheets.hide_on_app_event();
-        self.native_event_page = None;
+        self.native_event_notice = None;
         hidden.both_hidden
     }
 
@@ -13103,11 +13137,16 @@ impl ScreenGame {
     /// The caption, the exe's request line and the OPEN note are the whole
     /// surface: no page body is drawn or claimed (#750/#1144/#1145). The
     /// line names the method the arm's own form rule implies, so a POST arm
-    /// reads as one.
+    /// reads as one. A host the exe never shows has no stand-in: the
+    /// Result arm creates its page hidden (#1282).
     fn paint_native_event_surface(&self, frame: &mut Frame<'_>) {
-        let Some(page) = self.native_event_page else {
+        let Some(notice) = self.native_event_notice else {
             return;
         };
+        if !notice.is_shown() {
+            return;
+        }
+        let page = notice.page();
         let band = scale_rect_to_frame(&NATIVE_EVENT_NOTICE_RECT, frame.w, frame.h);
         fill_rect(frame, &band, NATIVE_EVENT_NOTICE_TONE);
         let request = page.pinned_request();
@@ -45614,6 +45653,69 @@ mod game_tests {
             live.native_event_page(),
             None,
             "mode word 2 skips both web arms"
+        );
+    }
+
+    // #1282: the Result arm's host is created hidden and never shown.
+    // `FUN_004c1b90` (VA `0x4c1b90`, file `0xc1b90`) calls the host
+    // creator `FUN_0057dac0` (file `0x17dac0`), which passes style
+    // `0x80000000` (`WS_POPUP` without `WS_VISIBLE`); `CStateResult`'s
+    // UI-message slot `FUN_004c36e0` (file `0xc36e0`) has no
+    // `ShowWindow` on its `0x1bbd` arm, and the activation show arm
+    // `FUN_005a4b90` (file `0x15a4b90`) skips state `7`. The bingo,
+    // cash-bill and 1:1 Q&A builders are the recorded callers of the
+    // show-both helper `FUN_005a8b20`. Evidence
+    // `ev_1faf2a79c0b20db1abfcc19868bc3381bea15df420ad850ab0a0e8951ebf65ff`,
+    // `ev_7a4e9611f12157e0900e9bcea4f73ad81ef523d215148cf557143466da00fc81`,
+    // `ev_0dfbb60f75f1948d703b35dbfefa6c7bc431d7c9eb0f07709ed42f66b6ed0329`.
+    #[test]
+    fn result_entry_mounts_a_hidden_host_and_the_sheet_arm_shows_its_own() {
+        // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
+        // ScreenGame::enter_screen(Result) -> ScreenGame::arm_result_event_notice
+        // -> NativeEventNotice::hidden -> ScreenGame::paint_at ->
+        // ScreenGame::paint_native_event_surface; the shown arm is the
+        // window's `WM_APP+0x32` -> ScreenGame::stage_native_web_ui_event
+        // -> NativeEventNotice::shown.
+        let mut hidden = ScreenGame::new();
+        finish_song(&mut hidden);
+        paint_result_frame(&mut hidden);
+        let hidden_ink = paint_native_band(&mut hidden);
+        assert_eq!(
+            hidden.native_event_page(),
+            Some(NativeEventPage::HotTime),
+            "the Result arm still stages its page"
+        );
+        assert_eq!(
+            hidden
+                .native_event_notice()
+                .map(NativeEventNotice::is_shown),
+            Some(false),
+            "the Result arm creates the host hidden"
+        );
+        assert!(
+            !hidden_ink.contains(&NATIVE_EVENT_NOTICE_TONE),
+            "a hidden host paints no stand-in"
+        );
+
+        let mut shown = ScreenGame::new();
+        shown
+            .stage_native_web_ui_event(PLAYING_QA_UI_EVENT, EXE_SCENE_ROOM)
+            .expect("0x14 names the Q&A sheet");
+        assert_eq!(
+            shown.native_event_notice().map(NativeEventNotice::is_shown),
+            Some(true),
+            "the page-open arm shows the host it mounts"
+        );
+        assert!(
+            paint_native_band(&mut shown).contains(&NATIVE_EVENT_NOTICE_TONE),
+            "a shown host still inks its stand-in"
+        );
+
+        hidden.enter_screen(Screen::Room);
+        assert_eq!(
+            hidden.native_event_page(),
+            None,
+            "leaving Result releases the hidden mount"
         );
     }
 

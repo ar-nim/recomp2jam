@@ -770,7 +770,10 @@ mod live_web_native_leg_tests {
         let at_result = staged_rect_pixels(&mut session, NATIVE_EVENT_NOTICE_RECT);
         let page = session.game_mut().native_event_page();
 
-        session.ingest_snapshot(&InputSnapshot::click_at(RESULT_BACK_CLICK.0, RESULT_BACK_CLICK.1));
+        session.ingest_snapshot(&InputSnapshot::click_at(
+            RESULT_BACK_CLICK.0,
+            RESULT_BACK_CLICK.1,
+        ));
         paint_until_screen(&mut session, Screen::Waiting);
         let after_back = staged_rect_pixels(&mut session, NATIVE_EVENT_NOTICE_RECT);
         let page_after = session.game_mut().native_event_page();
