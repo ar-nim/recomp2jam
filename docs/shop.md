@@ -93,20 +93,27 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   The vector is rebuilt and the offset reset to zero by
   `FUN_0049ead0` (file `0x9ead0`, `ev_a0af2c0…830ff`). No wire frame
   belongs to either arm (`ev_5eb3c20e…`, `ev_7509bf98…`).
-- **Contradiction recorded, not resolved:** `shop.rs` called the model
-  "eight rows per page". That is the visible row count, but the exe
-  models paging as a continuous row offset advanced by `2 * delta`,
-  not by eight rows per page. The exact notify `delta` carried by one
-  arrow press (or one track click) is **ASSUMED** to be 4, so our
-  `shop_page` steps eight rows. Next evidence step: a stopped-state
-  read of state `+0x78` before and after one staged arrow press,
-  naming the notify `delta` and the CDX control that supplies it.
-  The wave-87 press-pump re-read narrows this: an arrow press steps one
-  step size (the double at composite `+0xC8`, quarterly `FUN_0050ebf0`),
-  and a press on the strip's thumb or track steps **nothing** on its own
-  — it starts a drag, and only cursor motion moves the thumb and notifies
-  a delta (`docs/parity/itemshop-live-input-statics.md` § eleventh wave).
-  Our half-strip page step is therefore a stand-in for a drag, kept OPEN.
+- **Resolved by the twelfth wave:** `shop.rs` used to call the model
+  "eight rows per page". That is the visible row count, not the model:
+  the exe keeps a continuous row offset `+0x78` and moves it by
+  `2 * delta` of the scroll composite's value. The port now carries that
+  offset, the thumb value `+0xb8` and the held word `+0xc4`, so the strip
+  press arms a drag and only cursor motion moves the goods
+  (`docs/parity/itemshop-live-input-statics.md` § twelfth wave).
+- The value range is `0..+0xbc - +0xc0`: the shop stages
+  `+0xbc = count/2 + 1 + column` on every catalog landing
+  (`FUN_0049ead0` tail → `FUN_0050f030`) and the ControlList comment
+  `"O2_SBS_HORZ 4 20"` supplies `+0xc0 = 4`, parsed by `FUN_0050e320`
+  (VA `0x50e320`). With that span the offset stops at `count - 6` rows,
+  so the forward arm's `count/2 - 7` reset never fires from the board.
+- **Still OPEN:** the arrow step double `+0xc8`. `FUN_0050f030` stages it
+  as `(track - thumb) / (+0xbc - +0xc0)` value units, which with the
+  staged rects (track 509 px, thumb 63 px) is 63 units on a 20-row board,
+  so the exe reaches the end of a short list in one press. Our port still
+  moves one eight-row page per press (`SHOP_ARROW_STEP_VALUES`); threading
+  the two spans into the board is the next step. Also OPEN: the column
+  word `+0x16c`, the pump's child-cursor forward `(x + 1, y)`, and a
+  stopped-state read of `+0x78`/`+0xb8` around one real drag.
 
 The player-visible gap was the repaint, not the click path or the
 page state: `paint_shop_board` painted either the eight row cells or
