@@ -1507,19 +1507,30 @@ mod live_input_leg_tests {
             .collect()
     }
 
-    /// #1180 tier-3 paging guard: the arrow must repaint the eight
-    /// goods rows, not just scroll state. Exe pin: notify `0x13`/`0x14`
-    /// on `0x14022047` moves the goods vector offset (`FUN_0049c640`/
-    /// `FUN_0049c840`, file `0x9c640`/`0x9c840`) and `FUN_0049ee90`
-    /// (file `0x9ee90`) inks the eight ITEMNAME cells from that offset.
+    /// #1180 tier-3 paging guard, re-pinned by #1219 to the exe's own
+    /// arrow step: the arrow must move the goods by the derived step and
+    /// repaint the eight goods rows, not just scroll state. Exe pin:
+    /// notify `0x13`/`0x14` on `0x14022047` moves the goods vector offset
+    /// (`FUN_0049c640`/`FUN_0049c840`, file `0x9c640`/`0x9c840`) and
+    /// `FUN_0049ee90` (file `0x9ee90`) inks the eight ITEMNAME cells from
+    /// that offset.
+    ///
+    /// The step is the composite's own arithmetic: `FUN_0050f030` (VA
+    /// `0x50f030`) stages `+0xc8 = (track - thumb) / (+0xbc - +0xc0)`
+    /// from the two staged face widths, `FUN_0050ebf0` (VA `0x50ebf0`)
+    /// multiplies the arrow's `±1` by that double and `FUN_0050ec20`
+    /// (VA `0x50ec20`) divides the same amount by it again, so one press
+    /// moves exactly one value unit while the double is non-zero.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> connect::connect_and_login_with_transport
     ///   -> stage_online_identity -> ScreenGame::stage_exe_item_shop_catalog
     ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   -> ScreenGame::click_side_screen -> ScreenGame::click_shop
-    ///   -> ShopState::apply_action(ItemNext/ItemPrev) -> ScreenGame::paint_side
-    ///   -> paint_shop_board -> paint_shop_rows.
+    ///   -> ScreenGame::visit_side -> ScreenGame::stage_shop_scroll_spans
+    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_side_screen
+    ///   -> ScreenGame::click_shop -> ShopState::apply_action(ItemNext/
+    ///   ItemPrev) -> GoodsScroll::step -> ShopState::visible_goods ->
+    ///   ScreenGame::paint_side -> paint_shop_board -> paint_shop_rows.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn live_shop_pager_repaints_the_eight_goods_rows_from_boot() {
@@ -1548,10 +1559,33 @@ mod live_input_leg_tests {
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_offset = session.game_mut().shop_scroll().row_offset;
 
-        click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
+        // The staged faces and the goods count are the inputs the exe's
+        // step double derives from; the literals below are the exe's own
+        // constants (authored span 4, range lead 1, two rows per value
+        // unit), restated here so a port that drifts from the derivation
+        // disagrees with this line.
+        let scroll = session.game_mut().shop_scroll();
+        let travel = scroll.track_span - scroll.thumb_span;
+        let range = i32::try_from(scroll.rows).expect("rows fit") / 2 + 1 - 4;
         assert!(
-            session.game_mut().shop_scroll().row_offset > entry_offset,
-            "the RIGHT arrow advances the row offset from {entry_offset}"
+            travel > 0 && scroll.thumb_span > 0,
+            "the board carries the staged face widths: track {}, thumb {}",
+            scroll.track_span,
+            scroll.thumb_span
+        );
+        let step_double = f64::from(travel) / f64::from(range);
+        let units = i32::from(step_double != 0.0);
+        let expected_step = 2 * units.min(range);
+        assert!(
+            expected_step > 0,
+            "the staged range {range} units admits one arrow unit ({travel} px travel)"
+        );
+
+        click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            entry_offset + expected_step,
+            "the RIGHT arrow moves the derived step ({expected_step} rows)"
         );
         assert_ne!(session.game_mut().shop_visible_goods(), entry_goods);
         let next_frame = painted_frame(&mut session);

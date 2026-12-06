@@ -60,7 +60,7 @@ use self::result_records::{result_battle_ranks, result_member_ranks};
 pub use self::result_records::{ResultMemberRecord, ResultRankSeat};
 pub use self::room_fuse::FuseClock;
 use self::room_fuse::{DialogLayer, RoomNoResponseFuse};
-use self::shop::{EquippedAvatarBlock, ShopState};
+use self::shop::{EquippedAvatarBlock, ShopScrollSpans, ShopState};
 pub use self::ui_effect::{ShopGreeting, UiEffectId, NPC_VOICE_BANK_BASE, UI_EFFECT_SLOT_COUNT};
 pub use self::waiting::MyRoomWireSend;
 use self::waiting::PendingOutbox;
@@ -2095,6 +2095,11 @@ pub struct ShopScrollSnapshot {
     pub held: bool,
     /// Rows in the staged goods vector (`+0x74`/`+0x68`).
     pub rows: usize,
+    /// Staged track width the step double `+0xc8` derives from
+    /// (composite `+0xb0 - +0xa8`, `FUN_0050f030`).
+    pub track_span: i32,
+    /// Staged thumb width (composite `+0xa0 - +0x98`).
+    pub thumb_span: i32,
 }
 
 /// The staged item-list scroll, as the shop board mounts it: the
@@ -2156,6 +2161,16 @@ impl ShopScrollFaces {
         (track.x..=right)
             .contains(&x)
             .then(|| x.saturating_sub(track.x))
+    }
+
+    /// The two face widths the composite's step double `+0xc8`
+    /// derives from: the thumb rect and the track rect along the bar's
+    /// travel axis (`FUN_0050f030`, VA `0x50f030`).
+    fn spans(&self) -> ShopScrollSpans {
+        ShopScrollSpans {
+            track: i32::try_from(self.track.w).unwrap_or(i32::MAX),
+            thumb: i32::try_from(self.thumb.w).unwrap_or(i32::MAX),
+        }
     }
 }
 
@@ -10917,6 +10932,10 @@ impl ScreenGame {
             // (VA `0x498778`): zero shows GIRL, any other value BOY.
             let record_gender_byte = self.shop_record_gender_byte();
             self.shop.enter_side(record_gender_byte);
+            // The composite's step double `+0xc8` derives from the two
+            // staged face widths (`FUN_0050f030`), so the mounted strip
+            // hands them to the board with the rest of the entry state.
+            self.stage_shop_scroll_spans();
         }
         if side == SideScreen::MusicShop {
             // Entry FUN_004c6d70 writes 0 into the TOP100 control
@@ -11884,6 +11903,20 @@ impl ScreenGame {
             thumb: self.staged_side_control_rect(SHOP_SCROLL_THUMB_CODE)?,
             track: self.staged_side_control_rect(SHOP_SCROLL_TRACK_CODE)?,
         })
+    }
+
+    /// Thread the staged strip's face widths into the goods board: the
+    /// composite's step double `+0xc8` is the thumb travel spread over
+    /// the value range (`FUN_0050f030`, VA `0x50f030`), and the two
+    /// widths come from the staged `.bnd` children `SITEMBAR` (thumb)
+    /// and `SITEMRANGE` (track). An unstaged face threads nothing, and
+    /// the arrow press then derives a zero double exactly as a
+    /// composite with no rects does.
+    fn stage_shop_scroll_spans(&mut self) {
+        let Some(faces) = self.shop_scroll_faces() else {
+            return;
+        };
+        self.shop.stage_scroll_spans(faces.spans());
     }
 
     /// Press on the strip's track or thumb: arm the goods drag
@@ -33813,6 +33846,12 @@ mod game_tests {
             placements.push(area(SHOP_ITEMWON_FIRST_CODE + slot, 247, 169, 38, 13));
         }
         placements.push(area(SHOP_SCROLL_CODE, 221, 374, 545, 18));
+        // The composite's two faces at the shipped widths: the thumb
+        // (`SITEMBAR`) 63 px inside the 509 px track (`SITEMRANGE`),
+        // which stages relative to the strip. These widths are the two
+        // the arrow step double derives from.
+        placements.push(area(SHOP_SCROLL_THUMB_CODE, 239, 374, 63, 18));
+        placements.push(area(SHOP_SCROLL_TRACK_CODE, 19, 0, 509, 18));
         // Same absolute arrow rects the shipped `.bnd` stages.
         placements.push(area(SHOP_SCROLL_LEFT_CODE, 221, 374, 18, 18));
         placements.push(area(SHOP_SCROLL_RIGHT_CODE, 748, 374, 18, 18));
@@ -34358,14 +34397,50 @@ mod game_tests {
     }
 
     #[test]
+    fn shop_side_threads_the_staged_scroll_faces_into_the_board() {
+        // Live caller chain:
+        //   main.rs::run_play -> setup_online -> ingest_snapshot ->
+        //   ScreenGame::visit_side(SideScreen::Shop) ->
+        //   ScreenGame::mount_staged_side_art ->
+        //   ScreenGame::stage_shop_scroll_spans ->
+        //   ShopState::stage_scroll_spans. The composite derives its step
+        //   double `+0xc8` from these two widths (`FUN_0050f030`, VA
+        //   `0x50f030`), so the board must carry exactly what the staged
+        //   scroll control carries.
+        let game = open_shop_board(10);
+        let thumb = game
+            .staged_side_control_rect(SHOP_SCROLL_THUMB_CODE)
+            .expect("the board stages the thumb face");
+        let track = game
+            .staged_side_control_rect(SHOP_SCROLL_TRACK_CODE)
+            .expect("the board stages the track face");
+        let scroll = game.shop_scroll();
+        assert_eq!(scroll.track_span, 509, "the staged track width");
+        assert_eq!(scroll.thumb_span, 63, "the staged thumb width");
+        assert_eq!(
+            scroll.track_span,
+            i32::try_from(track.w).expect("track width fits"),
+            "the board carries the staged track width"
+        );
+        assert_eq!(
+            scroll.thumb_span,
+            i32::try_from(thumb.w).expect("thumb width fits"),
+            "the board carries the staged thumb width"
+        );
+    }
+
+    #[test]
     fn shop_arrow_presses_step_the_offset_and_hold_at_both_range_ends() {
         // Ten goods paint eight rows from the scroll offset. The RIGHT
-        // arrow steps the value four units, the staged range
-        // `+0xbc - +0xc0` is `10/2 + 1 - 4`, so the press spends two
-        // units and the arm moves four rows; a second press finds the
-        // range end and changes nothing. The LEFT arrow's backward arm
-        // clamps the offset at zero.
+        // arrow moves the value one derived unit (`FUN_0050ebf0` ->
+        // `FUN_0050ec20`), so the arm moves two rows; the staged range
+        // `+0xbc - +0xc0` is `10/2 + 1 - 4` units, so the second press
+        // reaches the range end and a third changes nothing. The LEFT
+        // arrow's backward arm clamps the offset at zero.
         let mut game = open_shop_board(10);
+        assert_eq!(game.shop_visible_goods().len(), 8);
+        game.click_shop(753, 379);
+        assert_eq!(game.shop_scroll().row_offset, 2);
         assert_eq!(game.shop_visible_goods().len(), 8);
         game.click_shop(753, 379);
         assert_eq!(game.shop_scroll().row_offset, 4);
@@ -34376,6 +34451,8 @@ mod game_tests {
             4,
             "the range holds the value"
         );
+        game.click_shop(226, 379);
+        assert_eq!(game.shop_scroll().row_offset, 2);
         game.click_shop(226, 379);
         assert_eq!(game.shop_scroll().row_offset, 0);
         game.click_shop(226, 379);
@@ -34401,7 +34478,7 @@ mod game_tests {
             "ITEMPRE1 previews the first page row"
         );
         game.click_shop(753, 379);
-        assert_eq!(game.shop_scroll().row_offset, 4);
+        assert_eq!(game.shop_scroll().row_offset, 2);
         assert_eq!(
             game.shop_preview().map(|good| good.item_id),
             Some(1),
@@ -34410,8 +34487,8 @@ mod game_tests {
         game.click_shop(461, 218);
         assert_eq!(
             game.shop_preview().map(|good| good.item_id),
-            Some(6),
-            "ITEMPRE2 after the scroll step previews the sixth good"
+            Some(4),
+            "ITEMPRE2 after the scroll step previews the fourth good"
         );
         game.click_shop(151, 252);
         assert_eq!(game.shop_preview(), None, "ITEMBACK clears");
@@ -34539,7 +34616,7 @@ mod game_tests {
         game.click_shop(753, 379);
         assert_eq!(
             game.shop_scroll().row_offset,
-            4,
+            2,
             "scroll RIGHT turns the catalogue"
         );
         assert_eq!(game.shop_category(), Some(1), "scroll keeps the filter");
@@ -34565,7 +34642,7 @@ mod game_tests {
         // The shipped `State_ItemShop.bnd` stages the scroll arrows at
         // absolute canvas rects, not relative to the scroll parent.
         game.click_shop(752, 382);
-        if game.shop_scroll().row_offset != 8 || game.shop_visible_goods() == entry_goods {
+        if game.shop_scroll().row_offset != 2 || game.shop_visible_goods() == entry_goods {
             landed_nowhere.push("SCROLL_RIGHT");
         }
         game.click_shop(226, 379);
@@ -39077,7 +39154,7 @@ mod game_tests {
         let entered = game.state_hash();
         game.click_shop(753, 379);
         let paged = game.state_hash();
-        assert_eq!(game.shop_scroll().row_offset, 4);
+        assert_eq!(game.shop_scroll().row_offset, 2);
         assert_ne!(paged, entered, "pager click changed nothing");
         game.click_shop(226, 379);
         game.click_shop(221, 188);
@@ -39364,9 +39441,11 @@ mod game_tests {
         // full cart, the #195
         // browse tools answer (ITEMPRE previews, ITEMBACK clears, the
         // bag pager holds with no owned panel staged), and the
-        // display-only chrome (GEMMONEY, page digits, scroll bar body,
-        // ITEMNAME/ITEMWON templates, preview comment, bag readout)
-        // lands nowhere.
+        // display-only chrome (GEMMONEY, page digits, ITEMNAME/ITEMWON
+        // templates, preview comment, bag readout) lands nowhere. The
+        // scroll body is NOT display-only: a track press forwards the
+        // cursor and grabs the value (`FUN_0050e8d0` -> `FUN_00548940`,
+        // ticket #1220), which is proven above by the arrow presses.
         let mut game = open_shop_board(10);
         game.ingest_snapshot(&InputSnapshot::click_at(40, 570));
         assert_eq!(game.take_shop_buy(), None, "empty cart commits nothing");
@@ -39383,12 +39462,18 @@ mod game_tests {
             "row one appends a ninth record"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
-        assert_eq!(game.shop_scroll().row_offset, 4);
+        assert_eq!(game.shop_scroll().row_offset, 2);
         game.ingest_snapshot(&InputSnapshot::click_at(261, 196));
         assert_eq!(
             game.shop_cart(),
-            vec![1, 2, 3, 4, 5, 6, 7, 8, 1, 5],
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 1, 3],
             "the scrolled window's first row appends its own record"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            4,
+            "a second press reaches the staged range"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
         assert_eq!(
@@ -39396,6 +39481,8 @@ mod game_tests {
             4,
             "scroll NEXT stops at the staged range"
         );
+        game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
+        assert_eq!(game.shop_scroll().row_offset, 2);
         game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
         assert_eq!(game.shop_scroll().row_offset, 0);
         game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
@@ -39453,7 +39540,6 @@ mod game_tests {
         for (x, y) in [
             (100, 290),
             (254, 575),
-            (400, 383),
             (250, 75),
             (260, 175),
             (550, 465),
@@ -40894,7 +40980,7 @@ mod game_tests {
         game.click_shop(221, 188);
         assert_eq!(game.shop_cart(), vec![1]);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_scroll().row_offset, 4);
+        assert_eq!(game.shop_scroll().row_offset, 2);
         game.click_shop(340, 575);
         assert_eq!(game.shop_cart(), vec![1]);
         game.click_shop(18, 564);
@@ -41158,8 +41244,12 @@ mod game_tests {
         // and folds the exe's row offset `+0x78`, the thumb value
         // `+0xb8` and the held word `+0xc4` instead, so the shop stream
         // moved once.
+        // Arrow-step re-pin (#1219): one arrow press now moves the value
+        // one derived unit (`FUN_0050ebf0` -> `FUN_0050ec20`) instead of
+        // the four-unit stand-in, so the folded row offset walks 2 where
+        // it walked 4 and the shop stream moved once more.
         assert_eq!(
-            populated, 0x3F45_DFE0_493F_3548,
+            populated, 0x7F4D_9D08_1C9B_E089,
             "outbox+lanking+shop+musicshop+planet population must not move the observable hash"
         );
 

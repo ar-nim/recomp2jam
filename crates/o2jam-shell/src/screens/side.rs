@@ -717,16 +717,6 @@ pub const SHOP_SCROLL_RANGE_LEAD: i32 = 1;
 /// past the goods count: `+0x78 = count/2 - 7` (`FUN_0049c640`). The
 /// backward arm has no such reset; it clamps the offset at zero.
 pub const SHOP_SCROLL_OVERSHOOT_TRAIL: i32 = 7;
-/// Value units one arrow press steps: one eight-row page at
-/// [`SHOP_ROWS_PER_SCROLL_VALUE`] rows per unit. The composite's own
-/// step is the double `+0xc8`, staged by `FUN_0050f030` (VA `0x50f030`)
-/// as `(track - thumb) / (+0xbc - +0xc0)` value units and truncated by
-/// `FUN_005f7260`; with the staged rects (track 509 px, thumb 63 px)
-/// and a 20-row board that quotient is 63 units, so the exe reaches the
-/// end of a short list in one press. Porting the quotient needs the two
-/// spans threaded into the board, which this port does not do yet — one
-/// eight-row page is the stand-in, recorded OPEN in `docs/shop.md`.
-pub const SHOP_ARROW_STEP_VALUES: i32 = 4;
 /// The scroll's authored span `+0xc0`: the first integer of the
 /// ControlList comment `IDC_SCROLL_SSHOP_ITEM 0X14022047
 /// "O2_SBS_HORZ 4 20"`, which the create method parses with
