@@ -1,6 +1,7 @@
 //! [`ScreenGame`]: the window's game loop, owning the [`ScreenFlow`]
 //! and walking screens on input.
 
+mod change_title_gate;
 mod channel;
 mod chat;
 mod create_room_gate;
@@ -26,6 +27,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
+use self::change_title_gate::{
+    seven_key_gate_applies, seven_key_refusal, SevenKeyRefusal, ROOM_SEATS,
+};
 use self::channel::{ChannelPress, ChannelScene};
 use self::chat::{room_join_refusal_for, ChatState};
 pub use self::chat::{
@@ -3551,9 +3555,10 @@ impl ScreenGame {
     }
 
     /// Player level from the 2001 identity record the live boot stages.
-    /// This is the shell's counterpart of the exe byte at `0x77cd20`
-    /// compared against the row level window in `FUN_004944c0`.
-    fn quickjoin_player_level(&self) -> Option<i32> {
+    /// This is the shell's counterpart of the exe word at `0x77cd20`:
+    /// read against the row level window in `FUN_004944c0` and against
+    /// the seven-key floor in the create sheet's `8` arm.
+    fn staged_player_level(&self) -> Option<i32> {
         self.myroom_character().map(|hero| hero.level)
     }
 
@@ -3583,7 +3588,7 @@ impl ScreenGame {
     /// queue no frame and name the unpinned notice instead of painting
     /// a caption nobody evidenced.
     fn queue_quickjoin(&mut self) {
-        let player_level = self.quickjoin_player_level();
+        let player_level = self.staged_player_level();
         let eligible: Vec<&RoomListEntry> = self
             .rooms
             .iter()
@@ -4688,7 +4693,11 @@ impl ScreenGame {
     /// Both arms copy their title and mode/key bytes back into the
     /// room-info words (files `0x36431`-`0x36564`) before the close
     /// event. A refused body leaves the sheet mounted, exactly as the
-    /// shared validator `FUN_00436ac0` does.
+    /// shared validator `FUN_00436ac0` does. Two seven-key pre-gates run
+    /// ahead of the validator in the `8` arm (files `0x36629`-`0x366c1`,
+    /// scan `FUN_00437460`); a gate refusal closes the sheet first and
+    /// then posts its one-OK caption, so no wire frame goes out and the
+    /// room-info words keep their old values.
     fn commit_create_sheet(&mut self) {
         let title = self.create_room_form.title.clone();
         match self.create_sheet_mode {
@@ -4702,6 +4711,13 @@ impl ScreenGame {
                 self.room_dialog = None;
             }
             CreateSheetMode::ChangeTitle => {
+                if seven_key_gate_applies(self.create_room_form.key_byte()) {
+                    if let Some(refusal) = self.change_title_seven_key_refusal() {
+                        self.room_dialog = None;
+                        self.post_myroom_notice(refusal.notice());
+                        return;
+                    }
+                }
                 let Some(body) = self
                     .create_room_form
                     .change_room_info(self.room_info.info_word)
@@ -4714,6 +4730,38 @@ impl ScreenGame {
                 self.room_dialog = None;
             }
         }
+    }
+
+    /// The two seven-key pre-gates of the change-title CREATE arm, in the
+    /// arm's order: the local level word `0x77cd20` (`FUN_00436360`,
+    /// read at file `0x36629`) and then the member scan `FUN_00437460`.
+    /// The scan walks the eight-seat member table (stride `0x2190` from
+    /// `0x77ee90`, level dword at `+0x20`, file `0x374b1`), skips the
+    /// local member byte `0x77cd04` (file `0x37497`) and skips a seat
+    /// whose occupancy byte `0x778a16[seat]` is not `1` (file `0x3748b`).
+    fn change_title_seven_key_refusal(&self) -> Option<SevenKeyRefusal> {
+        let local_seat = self.waiting.as_ref().map_or(0, |room| room.member_id);
+        seven_key_refusal(
+            self.staged_player_level(),
+            &self.waiting_seat_levels(),
+            local_seat,
+        )
+    }
+
+    /// The room's member table by seat index, as the seven-key scan reads
+    /// it: an occupied seat carries its member's level, a vacant seat
+    /// carries `None` (the scan's zero occupancy byte).
+    fn waiting_seat_levels(&self) -> [Option<i32>; ROOM_SEATS] {
+        let mut levels = [None; ROOM_SEATS];
+        let Some(room) = self.waiting.as_ref() else {
+            return levels;
+        };
+        for seat in &room.slots {
+            if let Some(level) = levels.get_mut(usize::from(seat.index)) {
+                *level = seat.member.as_ref().map(|member| member.level);
+            }
+        }
+        levels
     }
 
     /// Room dialog click: the CREATE/CANCEL/mode/edit actions on the
@@ -6586,7 +6634,7 @@ impl ScreenGame {
     /// the staged catalog cannot name is unregistered.
     fn room_join_refusal_for(&self, room: &RoomListEntry) -> Option<RoomJoinRefusal> {
         let song_known = self.catalog_song_title(room.music_id).is_some();
-        room_join_refusal_for(room, self.quickjoin_player_level(), song_known)
+        room_join_refusal_for(room, self.staged_player_level(), song_known)
     }
 
     /// Whether the row under a pointer can enter Waiting. The session
