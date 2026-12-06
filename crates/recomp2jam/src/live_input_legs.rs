@@ -4389,11 +4389,6 @@ mod live_input_leg_tests {
             assert_eq!(session.game_mut().music_shop_genre_filter(), filter);
             assert_eq!(session.game_mut().music_shop_frame_index(), offset + 1);
             assert_eq!(
-                session.game_mut().music_shop_notice(),
-                None,
-                "tier {offset}: the press arm frames plates and rebuilds rows, so it never posts a caption notice"
-            );
-            assert_eq!(
                 tone_pixels_in_rect(&after_press, tier_rect, MUSIC_SHOP_NOTICE_TONE),
                 0,
                 "tier {offset}: the exe paints these hints in a floating tooltip, so the pressed plate carries no caption fill"
@@ -4402,6 +4397,11 @@ mod live_input_leg_tests {
                 tone_pixels_in_rect(&before_press, tier_rect, MUSIC_SHOP_NOTICE_TONE),
                 0,
                 "tier {offset}: the plate art itself never uses the notice band tone"
+            );
+            assert_eq!(
+                session.game_mut().music_shop_notice(),
+                None,
+                "tier {offset}: the press arm frames plates and rebuilds rows, so it never posts a caption notice"
             );
             let rows = session.game_mut().music_shop_visible_rows();
             assert_eq!(rows.len(), 1, "tier {offset} lists only its label bucket");
