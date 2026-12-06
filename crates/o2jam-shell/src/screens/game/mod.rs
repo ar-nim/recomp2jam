@@ -5040,8 +5040,8 @@ impl ScreenGame {
         chat: LobbyChat,
         message: &MainRoomUserMessage,
     ) -> &mut Self {
-        self.chat.push_lobby_user(chat, message);
-        self.after_lobby_row(chat);
+        let staged = self.chat.push_lobby_user(chat, message);
+        self.after_lobby_row(chat, staged);
         self
     }
 
@@ -5051,8 +5051,8 @@ impl ScreenGame {
         chat: LobbyChat,
         message: &MainRoomAdminMessage,
     ) -> &mut Self {
-        self.chat.push_lobby_admin(chat, message);
-        self.after_lobby_row(chat);
+        let staged = self.chat.push_lobby_admin(chat, message);
+        self.after_lobby_row(chat, staged);
         self
     }
 
@@ -5064,8 +5064,8 @@ impl ScreenGame {
         message: &ReceiveWhisper,
         recipient: &str,
     ) -> &mut Self {
-        self.chat.push_lobby_whisper(chat, message, recipient);
-        self.after_lobby_row(chat);
+        let staged = self.chat.push_lobby_whisper(chat, message, recipient);
+        self.after_lobby_row(chat, staged);
         self
     }
 
@@ -5075,8 +5075,8 @@ impl ScreenGame {
         chat: LobbyChat,
         message: &Announcement,
     ) -> &mut Self {
-        self.chat.push_lobby_announcement(chat, message);
-        self.after_lobby_row(chat);
+        let staged = self.chat.push_lobby_announcement(chat, message);
+        self.after_lobby_row(chat, staged);
         self
     }
 
@@ -5089,8 +5089,8 @@ impl ScreenGame {
         message: &RankNotification,
     ) -> &mut Self {
         let song_title = self.rank_notice_song_title(message.music_id);
-        self.chat.push_lobby_rank(chat, message, &song_title);
-        self.after_lobby_row(chat);
+        let staged = self.chat.push_lobby_rank(chat, message, &song_title);
+        self.after_lobby_row(chat, staged);
         self
     }
 
@@ -5200,9 +5200,8 @@ impl ScreenGame {
     /// the room-wire lane). Both lobby panels take the row, so the Room
     /// list runs the append's follow branch too.
     pub fn push_send_whisper_response(&mut self, message: &SendWhisperResponse) -> &mut Self {
-        if self.chat.push_whisper_response(message) {
-            self.after_lobby_row(LobbyChat::Room);
-        }
+        let staged = self.chat.push_whisper_response(message);
+        self.after_lobby_row(LobbyChat::Room, staged);
         self
     }
 
@@ -6020,11 +6019,13 @@ impl ScreenGame {
         self.set_chat_scroll_offset(screen, next, rows, visible);
     }
 
-    /// One row reached `chat`'s list: only the Room panel carries a
-    /// scrollbar our port models, so only there does the append follow
-    /// (`ChatScrollFaces::ROOM`; the Waiting variant is #1229).
-    fn after_lobby_row(&mut self, chat: LobbyChat) {
-        if chat == LobbyChat::Room {
+    /// One append landed a row in `chat`'s list: only the Room panel
+    /// carries a scrollbar our port models, so only there does the append
+    /// follow (`ChatScrollFaces::ROOM`; the Waiting variant is #1229).
+    /// The append can decline a row (an empty announcement, an invalid
+    /// rank), and a declined append must not move the window.
+    fn after_lobby_row(&mut self, chat: LobbyChat, staged: bool) {
+        if staged && chat == LobbyChat::Room {
             self.follow_chat_tail(Screen::Room);
         }
     }
@@ -46122,6 +46123,34 @@ mod game_tests {
             one_back,
             room_chat_list_region(&painted_room_frame(&mut game)),
             "the frozen window keeps its first visible row"
+        );
+    }
+
+    #[test]
+    // Live caller chain: OnlineSession::poll_lobby_chat ->
+    // ScreenGame::push_lobby_announcement -> ChatState::push_lobby_announcement
+    // (which declines an empty notice, `FUN_0048f360` having found no text)
+    // -> ScreenGame::after_lobby_row. A declined append stages no row, so it
+    // must leave the window where it was (`FUN_00510730` only ever runs for
+    // a row it counted; VA `0x510730`, file `0x110730`, ev
+    // `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`).
+    fn room_chat_declined_append_leaves_the_viewport_alone() {
+        let mut game = room_chat_scroll_game(13);
+        // Thirteen rows put the thumb limit at 6, and one track pixel is
+        // one row, so pixel 5 is exactly one row behind the tail.
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 414));
+        assert_eq!(game.chat_viewport_top(Screen::Room), 1);
+        let frozen = room_chat_list_region(&painted_room_frame(&mut game));
+        game.push_lobby_announcement(LobbyChat::Room, &channel_announcement(""));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            1,
+            "an empty notice stages no row and moves the window nowhere"
+        );
+        assert_eq!(
+            frozen,
+            room_chat_list_region(&painted_room_frame(&mut game)),
+            "the declined append repaints the same rows"
         );
     }
 
