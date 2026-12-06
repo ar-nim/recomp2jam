@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Pin check-census-consistency.py to red on each rule it claims (#916).
+"""Pin check-census-consistency.py to red on each rule it claims (#916, #1230).
 
-The checker guards two contradictions: a settled census row that names a guard
-no test declares, and a census row still saying OPEN for an id the inventory
-classes LIVE. A guard that has never been seen red is not a guard, so each rule
-gets a mutated copy that must fail, plus the untouched tree, which must pass.
+The checker guards three contradictions: a settled census row that names a
+guard no test declares, a census row still saying OPEN for an id the inventory
+classes LIVE, and a status cell that opens with no known verdict form. A guard
+that has never been seen red is not a guard, so each rule gets a mutated copy
+that must fail, plus the untouched tree, which must pass.
 """
 
 import importlib.util
@@ -22,6 +23,26 @@ INVENTORY = REPO / "docs/parity/interaction-gap-inventory.md"
 # One settled row and one LIVE-but-OPEN row the fixtures rewrite.
 SETTLED_GUARD = "room_pager_steps_six_rows_and_clamps_at_the_last_start"
 LIVE_OPEN_CODE = "0x1320000C"
+
+# The two forms #1230 retired: `DONE:` said a Tier 3 guard ran, and
+# `pinned (static + live)` mixed a static evidence id with a live guard, so
+# neither rule 1 nor rule 2 parsed either of them.
+RETIRED_FORMS = (
+    "DONE: Tier 3 `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot`",
+    "pinned (static + live): file `0x5a430`, `ev_fc65c169`; "
+    "Guard: `tier3_live_gift_view_ok_press_reads_the_shown_message_from_boot`",
+)
+
+# Every form the vocabulary accepts, in the shape a real row writes it.
+KNOWN_FORMS = (
+    "VERIFIED: `{guard}` (Tier 0)",
+    "VERIFIED (exe inert, Tier 0 seam): `{guard}`",
+    "OPEN: live click leg; seam `{guard}` (Tier 0)",
+    "pinned (static): file `0x5a430`; Guard: `{guard}`",
+    "REFUTED (static sweep): never staged, no consumer",
+    "PARITY (exe inert): statics pin; residual OPEN",
+    "CODE LIVE as the bag pager button",
+)
 
 
 def load_checker():
@@ -172,6 +193,55 @@ class CensusConsistencyTest(unittest.TestCase):
         self.assertIn("1 baselined", tolerated.stdout)
         self.assertEqual(fixed.returncode, 0, fixed.stdout)
         self.assertIn(f"RESOLVED: {LIVE_OPEN_CODE}", fixed.stdout)
+
+    def test_a_status_cell_with_an_unknown_verdict_form_fails(self):
+        for retired in RETIRED_FORMS:
+            with self.subTest(retired=retired.split(":")[0]):
+                fixture = CensusFixture(
+                    census_status=retired,
+                    inventory_class="SEAM",
+                    guard=SETTLED_GUARD,
+                )
+                try:
+                    result = run_checker(fixture.root)
+                finally:
+                    fixture.close()
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("BAD FORM", result.stdout)
+                self.assertIn(LIVE_OPEN_CODE, result.stdout)
+                self.assertIn("known verdict form", result.stdout)
+
+    def test_every_known_verdict_form_passes_rule_three(self):
+        for form in KNOWN_FORMS:
+            with self.subTest(form=form.split(":")[0]):
+                fixture = CensusFixture(
+                    census_status=form.format(guard=SETTLED_GUARD),
+                    inventory_class="SEAM",
+                    guard=SETTLED_GUARD,
+                )
+                try:
+                    result = run_checker(fixture.root)
+                finally:
+                    fixture.close()
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("UNKNOWN VERDICT FORM: 0", result.stdout)
+
+    def test_the_shipped_census_opens_every_status_cell_with_a_known_form(self):
+        module = load_checker()
+        rows = module.read_census_rows(CENSUS)
+        unknown = module.rows_with_unknown_verdict(rows)
+        self.assertEqual(
+            [f"line {row.line} {row.code}: {row.status[:60]}" for row in unknown],
+            [],
+            "every census status cell opens with a known verdict form",
+        )
+        # The two retired forms are gone, not merely tolerated (#1230).
+        retired = [
+            row.line
+            for row in rows
+            if row.status.lstrip("`").startswith(("DONE:", "pinned (static + live)"))
+        ]
+        self.assertEqual(retired, [], "no census row uses a retired verdict form")
 
     def test_the_parsers_agree_with_the_shipped_documents(self):
         module = load_checker()
