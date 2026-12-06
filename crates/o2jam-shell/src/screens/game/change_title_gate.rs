@@ -110,7 +110,10 @@ mod gate_tests {
 
     /// The numbers the arm and the scan compare against, site by site. A
     /// port that widens either floor, walks a different seat count or
-    /// gates another key byte fails here.
+    /// gates another key byte fails here. Sites: the arm's level read at
+    /// file `0x36629` (`ev_01bbdb44aadae19d7ecebd7827496e931a48009f31ce8c893ebbf431cbf76b50`),
+    /// the scan's loop bound and compares at files `0x37482`-`0x374ba`
+    /// (`ev_d1bf6f692925911354d7b5fe329e52d4a2afcb78be621271ddaea360319dee60`).
     #[test]
     fn the_gate_constants_match_the_exe_compares() {
         assert_eq!(SEVEN_KEY_BYTE, 2, "cmp [self+0x20d], 2 in the 8 arm");
@@ -123,7 +126,9 @@ mod gate_tests {
     }
 
     /// Only the seven-key byte is gated: three keys, five keys and the
-    /// untouched sentinel take neither gate.
+    /// untouched sentinel take neither gate. The arm's branch is
+    /// `cmp byte ptr [self + 0x20d], 2` inside `sheet word == 8`
+    /// (`ev_e52574bca731029acce16171918d213f2f7da3b0a278f6cdbb34ebcf5572a78a`).
     #[test]
     fn only_the_seven_key_byte_is_gated() {
         assert!(seven_key_gate_applies(2), "the seven-key byte is gated");
@@ -136,7 +141,8 @@ mod gate_tests {
     }
 
     /// The two gates in the arm's order: the level word first, the
-    /// member scan only when it passes.
+    /// member scan only when it passes
+    /// (`ev_e52574bca731029acce16171918d213f2f7da3b0a278f6cdbb34ebcf5572a78a`).
     #[test]
     fn the_level_word_is_refused_before_the_member_scan() {
         let low_member = [Some(10), Some(1), None, None, None, None, None, None];
@@ -158,7 +164,8 @@ mod gate_tests {
     }
 
     /// The floor is inclusive: level 4 passes, level 3 refuses, and a
-    /// negative level (the scan compares signed) refuses too.
+    /// negative level refuses too, because the arm compares the loaded
+    /// word with a signed branch (`ev_01bbdb44aadae19d7ecebd7827496e931a48009f31ce8c893ebbf431cbf76b50`).
     #[test]
     fn the_level_floor_is_four_and_inclusive() {
         assert_eq!(
@@ -183,7 +190,8 @@ mod gate_tests {
     }
 
     /// The scan skips the local seat and every vacant seat, and refuses
-    /// as soon as one other occupied seat is under the floor.
+    /// as soon as one other occupied seat is under the floor (skips at
+    /// files `0x37492`/`0x374a3`, `ev_d1bf6f692925911354d7b5fe329e52d4a2afcb78be621271ddaea360319dee60`).
     #[test]
     fn the_member_scan_skips_the_local_seat_and_vacant_seats() {
         assert_eq!(
