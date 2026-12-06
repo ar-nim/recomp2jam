@@ -21,7 +21,9 @@ mod live_waiting_input_tests {
         WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_TRACK_CODE,
     };
     use o2jam_shell::screens::paint::WaitingSkillItem;
-    use o2jam_shell::screens::side::{CreateSheetMode, RoomDialog, CREATE_ROOM_CREATE_CODE};
+    use o2jam_shell::screens::side::{
+        CreateSheetMode, RoomDialog, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
+    };
     use o2jam_shell::staging::Dialog;
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
     use winit::keyboard::KeyCode;
@@ -1380,14 +1382,42 @@ mod live_waiting_input_tests {
             Screen::Waiting,
             "the player keeps the room they were in"
         );
+        let closed_once = paint_frame(&mut session);
+        // The arm copies its title back into the room-info word before
+        // the close event (file `0x36520`), so the next open of the same
+        // sheet pre-fills the title just committed.
+        press(&mut session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
         assert_eq!(
-            session.game_mut().room_info().title,
+            session.game_mut().create_room_form().title,
             "rock",
-            "the arm copies its title back into the room-info word"
+            "the committed title became the room-info title"
+        );
+        assert_eq!(
+            session.game_mut().create_sheet_mode(),
+            CreateSheetMode::ChangeTitle
+        );
+        let reopened = paint_frame(&mut session);
+        assert!(
+            reopened != closed_once,
+            "the reopened sheet inks the board again"
+        );
+        assert!(
+            observed(&gateway.reports)
+                .iter()
+                .all(|(id, _)| *id != Request::SetRoomParams.id()),
+            "opening the sheet again posts nothing"
+        );
+        let (cancel_x, cancel_y) =
+            staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CANCEL_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(cancel_x, cancel_y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "CANCEL closes the reopened sheet"
         );
         let closed = paint_frame(&mut session);
-        assert_ne!(
-            closed, sheet_open,
+        assert!(
+            closed != sheet_open,
             "the closed sheet stops inking the board underneath"
         );
         finish(session, gateway.server);

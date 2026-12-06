@@ -4653,11 +4653,6 @@ impl ScreenGame {
     pub const fn create_sheet_mode(&self) -> CreateSheetMode {
         self.create_sheet_mode
     }
-    /// The room-info words the change-title sheet pre-fills from.
-    #[must_use]
-    pub fn room_info(&self) -> &RoomInfoWords {
-        &self.room_info
-    }
     /// Committed locked-room join awaiting the session send (3002).
     pub fn take_join(&mut self) -> Option<JoinRoom> {
         self.outbox.take_join()
@@ -20273,7 +20268,6 @@ mod game_tests {
             Some(false),
             "the room's mode byte 0 lights NORMAL at open"
         );
-        assert_eq!(game.room_info().title, "Jam");
 
         let mut guest = waiting_ambient_game_with_create_sheet(1);
         assert!(!guest.is_room_master());
@@ -20329,8 +20323,7 @@ mod game_tests {
         );
         assert_eq!(game.screen(), Screen::Waiting, "the board stays");
         assert_eq!(
-            game.room_info().title,
-            "Rock",
+            game.room_info.title, "Rock",
             "the arm copies its title back into the room-info word"
         );
     }
