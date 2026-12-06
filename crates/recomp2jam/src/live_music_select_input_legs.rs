@@ -369,11 +369,7 @@ mod live_music_select_input_tests {
         let easy_rect = session
             .game_mut()
             .select_music_placements()
-            .and_then(|placements| {
-                placements
-                    .iter()
-                    .find(|placed| placed.code == EASY_CODE)
-            })
+            .and_then(|placements| placements.iter().find(|placed| placed.code == EASY_CODE))
             .expect("the staged dialog has the EASY control")
             .rect;
         let before = paint_frame(&mut session);
