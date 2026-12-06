@@ -17,8 +17,9 @@ use super::super::side::{
     MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
     MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_GEM_BUY_CODE,
     MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE,
-    MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE,
-    MSHOP_SONG_ROWS, MSHOP_TIER_COUNT, MSHOP_TITLE_SORT_CODE,
+    MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT,
+    MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SONG_ROWS, MSHOP_TIER_COUNT,
+    MSHOP_TITLE_SORT_CODE,
 };
 
 /// One result of a music-shop control press. The board owns the
@@ -169,10 +170,12 @@ pub(crate) struct MusicShopState {
     pub(crate) music_shop_owned_sort: Option<OwnedSort>,
     pub(crate) music_shop_owned_sort_descending: [bool; 3],
     /// Six rank-header direction words (exe `state+0x194 + index*4`).
-    /// Each of `0x1A20007E..83` flips its own word on every press.
-    /// The initial values are config-sourced in the exe and stay OPEN
-    /// here (`FUN_004d6930(0)` is not decoded).
-    pub(crate) music_shop_rank_sort_descending: [bool; 6],
+    /// Each of `0x1A20007E..83` flips its own word on every press, and
+    /// `FUN_004d5720` (VA `0x4d5720`) reads it to pick its comparator;
+    /// the tier arm of `FUN_004c7f70` wipes all six to zero. The initial
+    /// values are config-sourced in the exe and stay OPEN here
+    /// (`FUN_004d6930(0)` is not decoded).
+    pub(crate) music_shop_rank_sort_descending: [bool; MSHOP_RANK_HEADER_COUNT],
     /// Standing notice and the staged control code whose rect hosts
     /// it. The exe posts these strings through its notice helper;
     /// the host rect is ours-by-design chrome over the bnd layout.
@@ -471,6 +474,15 @@ impl MusicShopState {
             self.music_shop_rank_sort_descending[index] =
                 !self.music_shop_rank_sort_descending[index];
         }
+    }
+
+    /// Wipe the six rank-header direction words back to zero. The tier
+    /// arm of `FUN_004c7f70` (VA `0x4c9f8f`, file `0xc9f8f`) memsets
+    /// `0x18` bytes at state `+0x194` (dword index `0x65`) before it
+    /// rebuilds the rows, so every header restarts on its zero-word
+    /// comparator (`FUN_004d5720`, VA `0x4d5720`).
+    fn clear_rank_header_directions(&mut self) {
+        self.music_shop_rank_sort_descending = [false; MSHOP_RANK_HEADER_COUNT];
     }
 
     /// Catalog title of one owned song id, or the bare id.
@@ -1011,15 +1023,21 @@ impl MusicShopState {
             MusicShopAction::Genre(genre) => {
                 // One arm serves all six codes `0x1a201010..0x1a201015`
                 // of the family (`FUN_004c7f70`, arm VA `0x4c9f8f`,
-                // file `0xc9f8f`): it stores `code - 0x1a201010` at the
-                // tier word `+0x14e` (byte `+0x538`), so NEW stores
-                // tier 0 exactly as GOLD..SILVER store 1..5. Then the
-                // page word `+0x9c` and the search flag `+0x220` clear
-                // and `FUN_004d3cc0`/`FUN_004d4b10` rebuild the rows.
-                self.music_shop_genre_filter = genre;
-                self.music_shop_search_active = false;
-                self.music_shop_page = 0;
+                // file `0xc9f8f`). In its order: wipe the six rank-header
+                // direction words at `+0x194`, clear both preview plates
+                // and the six rank frames, store `code - 0x1a201010` at
+                // the tier word `+0x14e` (byte `+0x538`), zero the page
+                // word `+0x9c` and the search flag `+0x220`, frame the
+                // four box plates at tier `+ 1`, then rebuild the rows
+                // through `FUN_004d3cc0`/`FUN_004d4b10`.
+                self.clear_rank_header_directions();
                 self.clear_page_plates();
+                self.music_shop_genre_filter = genre;
+                // The tier word is the exe's whole row-view selector, so
+                // writing it drops the rank table our key mirrors.
+                self.music_shop_rank_key = None;
+                self.music_shop_page = 0;
+                self.music_shop_search_active = false;
                 // The caption callback `FUN_004ca820` (VA `0x4ca820`,
                 // file `0xca820`) is a separate arm: its guard admits
                 // only `0x1a201011..0x1a201015`, so the tier-0 plate
@@ -1128,5 +1146,5 @@ impl MusicShopState {
 fn rank_header_index(code: u32) -> Option<usize> {
     let offset = code.checked_sub(MSHOP_RANK_HEADER_FIRST_CODE)?;
     let index = usize::try_from(offset).ok()?;
-    (index < 6).then_some(index)
+    (index < MSHOP_RANK_HEADER_COUNT).then_some(index)
 }

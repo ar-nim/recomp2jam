@@ -19,14 +19,16 @@ mod live_musicshop_input_tests {
     use o2jam_net::{EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        music_shop_action_at, CheckoutMode, MusicShopAction, MusicShopFace, MusicShopGenreFilter,
-        MusicShopMessengerState, MusicShopNotice, SideScreen, MSHOP_CART_LEFT_CODE,
-        MSHOP_CART_PAGE_CUR_TENS_CODE, MSHOP_CART_RIGHT_CODE, MSHOP_CART_TOGGLE_FIRST_CODE,
-        MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DOWN_CANCEL_CODE,
-        MSHOP_DOWN_START_CODE, MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE,
-        MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
-        MSHOP_PREVIEW_PLATE_CODE, MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE,
-        MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
+        music_shop_action_at, CheckoutMode, LankingSort, MusicShopAction, MusicShopFace,
+        MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, SideScreen,
+        MSHOP_CART_LEFT_CODE, MSHOP_CART_PAGE_CUR_TENS_CODE, MSHOP_CART_RIGHT_CODE,
+        MSHOP_CART_TOGGLE_FIRST_CODE, MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE,
+        MSHOP_DOWN_CANCEL_CODE, MSHOP_DOWN_START_CODE, MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE,
+        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE,
+        MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE, MSHOP_PREVIEW_PLATE_CODE,
+        MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_RANK_HEADER_LAST_CODE, MSHOP_SEARCH_CODE,
+        MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
+        MSHOP_TITLE_SORT_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
     use winit::keyboard::KeyCode;
@@ -104,6 +106,20 @@ mod live_musicshop_input_tests {
                 song_id: FIRST_SONG_ID + category,
                 category,
             })
+            .collect();
+        session
+            .game_mut()
+            .set_song_catalog_with_labels(&entries, &labels);
+    }
+
+    /// Two songs in the GOLD bucket plus one untagged row, so the
+    /// direction-word reset has an order to restore inside one tier.
+    fn stage_paired_gold_catalog(session: &mut OnlineSession) {
+        let blob = catalog_blob(&["Lead", "GoldBeta", "GoldAlpha"]);
+        let entries = o2jam_file::parse_ojn_list(&blob).expect("synthetic catalog parses");
+        let labels: Vec<o2jam_file::OjnMidTagEntry> = [(FIRST_SONG_ID + 1, 1), (FIRST_SONG_ID + 2, 1)]
+            .into_iter()
+            .map(|(song_id, category)| o2jam_file::OjnMidTagEntry { song_id, category })
             .collect();
         session
             .game_mut()
@@ -1372,6 +1388,120 @@ mod live_musicshop_input_tests {
             );
         }
         assert_no_new_frames(&gateway.reports, "NEW tier press");
+        finish(session, gateway.server);
+    }
+
+    /// #916 tier arm, rank-header half: every press of the six codes
+    /// `0x1a201010..15` wipes `0x18` bytes at state `+0x194` before it
+    /// rebuilds the rows (`FUN_004c7f70`, arm VA `0x4c9f8f`, file
+    /// `0xc9f8f`). Those six words are the rank-header direction words:
+    /// `FUN_004d5720` (VA `0x4d5720`) reads `+0x194 + index*4` to choose
+    /// its comparator and flips the same word on every header press, and
+    /// the same arm's tier-word write `+0x14e` replaces the rank-table
+    /// selection that press records. Evidence
+    /// `ev_0f5b55c3c30f82f8490950e968242219c904faab3a4c48209ac78fa115320eb1`,
+    /// `ev_59e04b55695b3882461dd4e57d46dab4e7e1ebde7af09184926734402c36c7eb`.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` -> `boot_music_shop` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_music_shop`
+    /// -> `music_shop_action_at` -> `MusicShopState::apply_action` ->
+    /// `visible_rows` -> `ScreenGame::paint_side`. Archives absent ->
+    /// skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_musicshop_tier_press_restarts_the_rank_headers_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_tier_press_restarts_the_rank_headers_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_paired_gold_catalog(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_genre_filter(),
+            MusicShopGenreFilter::New,
+            "the shop enters on the tier-0 entry face"
+        );
+
+        // A labelled tier with two songs, so the reset has an order
+        // inside one bucket to restore.
+        click_staged_action(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE + 1, |action| {
+            matches!(action, MusicShopAction::Genre(MusicShopGenreFilter::Gold))
+        });
+        assert_eq!(
+            session.game_mut().music_shop_genre_filter(),
+            MusicShopGenreFilter::Gold,
+            "the staged GOLD plate selects tier 1"
+        );
+
+        // The TITLE header press is the live producer of a flipped
+        // direction word (`+0x194 + 2*4`); it reverses the bucket.
+        click_staged_action(&mut session, MSHOP_TITLE_SORT_CODE, |action| {
+            action == MusicShopAction::Sort(LankingSort::Title)
+        });
+        assert!(
+            session
+                .game_mut()
+                .music_shop_rank_header_descending(MSHOP_TITLE_SORT_CODE),
+            "the staged TITLE header press must flip its direction word"
+        );
+        assert_eq!(
+            session.game_mut().music_shop_rank_key(),
+            Some(MSHOP_TITLE_SORT_CODE),
+            "the header press must select its rank table"
+        );
+        let first_row = staged_rect(&mut session, MSHOP_EX_FIRST_CODE);
+        let sorted_face: Vec<Vec<u32>> = PAINT_TIMES_MS
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+        let descending_titles: Vec<String> = session
+            .game_mut()
+            .music_shop_visible_rows()
+            .iter()
+            .map(|row| row.song.title.clone())
+            .collect();
+        assert_eq!(
+            descending_titles,
+            vec!["GoldBeta", "GoldAlpha"],
+            "the flipped word reverses the GOLD bucket"
+        );
+
+        click_staged_action(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE + 1, |action| {
+            matches!(action, MusicShopAction::Genre(MusicShopGenreFilter::Gold))
+        });
+        assert_eq!(
+            session.game_mut().music_shop_rank_key(),
+            None,
+            "the tier word write drops the rank table selector"
+        );
+        for code in MSHOP_RANK_HEADER_FIRST_CODE..=MSHOP_RANK_HEADER_LAST_CODE {
+            assert!(
+                !session
+                    .game_mut()
+                    .music_shop_rank_header_descending(code),
+                "the tier arm wipes state +0x194, so header {code:#x} restarts ascending"
+            );
+        }
+        let rebuilt_titles: Vec<String> = session
+            .game_mut()
+            .music_shop_visible_rows()
+            .iter()
+            .map(|row| row.song.title.clone())
+            .collect();
+        assert_eq!(
+            rebuilt_titles,
+            vec!["GoldAlpha", "GoldBeta"],
+            "the rebuilt rows run on the ascending direction word"
+        );
+        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
+            let after_tier = paint_at_frame(&mut session, *now_ms);
+            assert!(
+                changed_pixels(&sorted_face[index], &after_tier, first_row) > 0,
+                "the reset row order must re-ink the staged first row at {now_ms} ms"
+            );
+        }
+        assert_no_new_frames(&gateway.reports, "tier press");
         finish(session, gateway.server);
     }
 }
