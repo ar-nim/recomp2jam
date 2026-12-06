@@ -112,16 +112,21 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   `"O2_SBS_HORZ 4 20"` supplies `+0xc0 = 4`, parsed by `FUN_0050e320`
   (VA `0x50e320`). With that span the offset stops at `count - 6` rows,
   so the forward arm's `count/2 - 7` reset never fires from the board.
-- **Still OPEN:** the arrow step double `+0xc8`. `FUN_0050f030` stages it
-  as `(track - thumb) / (+0xbc - +0xc0)` value units, which with the
-  staged rects (track 509 px, thumb 63 px) is 63 units on a 20-row board,
-  so the exe reaches the end of a short list in one press. Our port still
-  moves one eight-row page per press (`SHOP_ARROW_STEP_VALUES`); threading
-  the two spans into the board is the next step. The column word `+0x16c`
-  and the pump's child-cursor forward are settled by the thirteenth wave
-  (the column is the `EXTMENU_ON` state and widens the landing's range by
-  one unit). Still OPEN: a stopped-state read of `+0x78`/`+0xb8` around
-  one real drag.
+- The arrow step double `+0xc8` is ported (ticket #1219):
+  `FUN_0050f030` stages it as `(track - thumb) / (+0xbc - +0xc0)` track
+  pixels per value unit from the two staged face widths (509 px track,
+  63 px thumb), and the arrow's two helpers cancel it again — the wrapper
+  `FUN_0050ebf0` multiplies the press's `±1` by the double and the
+  relative setter `FUN_0050ec20` divides that amount by the same double —
+  so one press moves exactly **one value unit**, spent as two rows, on
+  every vector whose range the span does not cover. The old four-unit
+  "eight-row page" stand-in and the twelfth wave's 63-unit reading are
+  both refuted; the full read is
+  `docs/parity/itemshop-live-input-statics.md` § thirteenth wave. The
+  column word `+0x16c` and the pump's child-cursor forward are settled by
+  the same wave (the column is the `EXTMENU_ON` state and widens the
+  landing's range by one unit). Still OPEN: a stopped-state read of
+  `+0x78`/`+0xb8` around one real drag and one real arrow press.
 
 The player-visible gap was the repaint, not the click path or the
 page state: `paint_shop_board` painted either the eight row cells or

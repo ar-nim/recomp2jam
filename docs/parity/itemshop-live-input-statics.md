@@ -2231,12 +2231,15 @@ non-zero *and* a control whose authored span is below 5.
 | `FUN_0049ee90` eight rows from `+0x78` | `ShopState::visible_goods` windows `[offset, offset + 8)`; a negative offset inks no row |
 | arrow step `FUN_0050ebf0` → `FUN_0050ec20` | `ShopAction::ItemPrev`/`ItemNext` → `GoodsScroll::step` |
 
-The step size stays a stand-in: the exe's `+0xc8` is
-`(track - thumb) / (count/2 + 1 - 4)` value units, which with the staged
-rects (track 509 px, thumb 63 px) is 63 units for a 20-row board — one
-press reaches the end of a short list. Our port still moves one eight-row
-page per press (`SHOP_ARROW_STEP_VALUES`); threading the two spans into
-the board is the next step, recorded in `docs/shop.md`.
+The step size was still a stand-in after this wave: the exe's `+0xc8` is
+`(track - thumb) / (count/2 + 1 - 4)`, which with the staged rects (track
+509 px, thumb 63 px) is 63.71 for a 20-row board — read here as 63 value
+units per press. The thirteenth wave refutes that reading (the relative
+setter divides the amount by the same double again, so a press is one
+unit; see §23) and replaces `SHOP_ARROW_STEP_VALUES` with the derivation.
+
+**Superseded, kept for the record:** the wave-twelve note that one press
+"reaches the end of a short list".
 
 Also recorded, not ported: the pump forwards `(x + 1, y)` to the
 composite's children, and nothing in this board reads a child cursor.
@@ -2246,7 +2249,7 @@ composite's children, and nothing in this board reads a child cursor.
 | item | change |
 |---|---|
 | `GoodsScroll` (new) | `crates/o2jam-shell/src/screens/game/shop.rs`: row offset `+0x78`, value `+0xb8`, held word `+0xc4`, the two setter clamps and the two notify arms |
-| `SHOP_ROWS_PER_SCROLL_VALUE`, `SHOP_SCROLL_RANGE_LEAD`, `SHOP_SCROLL_AUTHORED_SPAN`, `SHOP_SCROLL_OVERSHOOT_TRAIL`, `SHOP_ARROW_STEP_VALUES` | `crates/o2jam-shell/src/screens/side.rs`: the five constants the port spends, each with its exe site |
+| `SHOP_ROWS_PER_SCROLL_VALUE`, `SHOP_SCROLL_RANGE_LEAD`, `SHOP_SCROLL_AUTHORED_SPAN`, `SHOP_SCROLL_OVERSHOOT_TRAIL` (`SHOP_ARROW_STEP_VALUES` is deleted in wave thirteen) | `crates/o2jam-shell/src/screens/side.rs`: the four constants the port spends, each with its exe site |
 | `ShopScrollSnapshot` + `ScreenGame::shop_scroll` | one read for the guards and the observable-state fold (it replaces the deleted `shop_page` fold) |
 | `ShopScrollFaces` + `arm_shop_scroll_drag` / `drag_shop_scroll` / `end_shop_scroll_drag` | `crates/o2jam-shell/src/screens/game/mod.rs`: staged strip, thumb and track rects only, no literals |
 | `OnlineSession::ingest_snapshot` | carries the freeze's held button into the filtered snapshot: the gates drop edges, never button state |
@@ -2284,6 +2287,7 @@ restored the source and rebuilt after each run.
 
 What stays OPEN after this wave:
 
+<<<<<<< HEAD
 - the step double's quotient (see above) — the arrow press is still one
   page;
 - ~~the column word `+0x16c` the range maximum adds~~ — settled by the
@@ -2511,3 +2515,160 @@ What stays OPEN after this wave:
 - the thumb's painted position during the grab (the value changes, the
   painted thumb follows the notifier, and this port paints its own
   stand-in thumb rect).
+=======
+- ~~the step double's quotient — the arrow press is still one page~~:
+  closed by the thirteenth wave (§22-24), which ports the derivation and
+  corrects the page reading;
+- the column word `+0x16c` the range maximum adds;
+- the pump's child-cursor forward `(x + 1, y)`;
+- a stopped-state read of `+0x78`/`+0xb8` around one real drag, which
+  would confirm the two-coordinate reject rule on a live client.
+
+## Thirteenth wave: the arrow step — the `+0xc8` double, and what cancels it
+
+The twelfth wave ported the drag and left the arrow press as a four-unit
+stand-in ("one eight-row page"), reading the step double `+0xc8` as 63
+value units for a 20-row board and calling the quotient the press size.
+This wave reads the two helpers that spend `+0xc8` at instruction level
+and ports the number they actually produce. Same pin: `OTwo.exe` 7.55,
+5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`;
+VA = file offset + `0x400000`. Own words below; no decompiled text is
+copied.
+
+### 22. Where the step double comes from
+
+Fresh batch `ev_c02fad46bda8389059e84491c8f645cc3a5c54b8bd3070091eeac1b7dc1ae2f1`
+covers the create method, the range setter and the truncating
+conversion helper (`FUN_0050e320`, `FUN_0050f030`, `FUN_005f7260`).
+
+- `FUN_0050e320` (VA `0x50e320`, file `0x10e320`) reads the control's
+  comment text and stores its two integers into `+0xc0` then `+0xbc`,
+  and zeroes the thumb value `+0xb8` and the style word `+0x64`
+  (`1` for `O2_SBS_VERT`, `2` for `O2_SBS_HORZ`). It never writes
+  `+0xc8`.
+- `FUN_0050f030` (VA `0x50f030`, file `0x10f030`) takes a new maximum,
+  stores it at `+0xbc` when it is not negative, then picks **one pair**
+  of face widths from the style word: for `O2_SBS_VERT` the y pair
+  (`+0xa4 - +0x9c` and `+0xb4 - +0xac`), otherwise the x pair
+  (`+0xa0 - +0x98` and `+0xb0 - +0xa8`). The first difference is the
+  thumb width and the second the track width — the same two rects the
+  pump tests (`+0x98..+0xa4` thumb, `+0xa8..+0xb4` track, see wave
+  eleven). When the span `+0xc0` is below the maximum `+0xbc` (an
+  unsigned compare), `+0xc8` takes `(track - thumb) / (max - span)` as a
+  double; otherwise it is stored as zero. The tail re-anchors the thumb
+  rect and sets the value to zero through the clamped setter.
+- `FUN_005f7260` (VA `0x5f7260`, file `0x1f7260`) is the CRT's
+  double-to-integer conversion. Both of its branches land on a
+  **truncation toward zero**: one converts the x87 stack value directly,
+  the other rounds to nearest and then corrects the result back toward
+  zero by one when the round went the wrong way. A step double under one
+  unit therefore converts to zero, never to one.
+
+A third read settles what the double means: the notifier
+`FUN_0050ee50` (VA `0x50ee50`, file `0x10ee50`,
+`ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`)
+places the thumb at the track origin **plus `value × +0xc8`** on the
+style's own axis, before it re-anchors the thumb rect and posts word
+`0x13`/`0x14` with the delta. So `+0xc8` is track pixels per value unit:
+at a 475-unit value the thumb sits 446 px into the track, exactly its
+travel. On the shipped board it is `(509 - 63) / (max - 4)`,
+`446 / 7 = 63.71` for a 20-row vector and `446 / 475 = 0.939` for the
+957-row entry vector the live state-3 landing stages.
+
+### 23. What the arrow press does with it — the quotient cancels
+
+Two instruction-level reads decide the press:
+
+- `FUN_0050ebf0` (VA `0x50ebf0`, file `0x10ebf0`) loads its integer
+  argument, multiplies it by the double `+0xc8`, and passes the product
+  to the relative setter (`ev_548e35fa0a57b1346d1de68294838e16097d72326a5e0fbd3a7b0bb065a5b08b`).
+  The pump's two arrow branches call it with `-1` and `+1`
+  (`FUN_0050e8d0`, case 1).
+- `FUN_0050ec20` (VA `0x50ec20`, file `0x10ec20`) takes that argument,
+  skips the store when the argument's magnitude is below the double
+  `+0xc8`, and otherwise **divides the argument by `+0xc8`** before
+  truncating it and adding it to the value
+  (`ev_7d2f10b2114032f9931338a877627f3d6a8270b8f553294eabe5c22e28de3a11`).
+  It is the only caller of the conversion helper in this path, and
+  `FUN_0050ebf0` is `FUN_0050ec20`'s only direct caller (`xrefs` at
+  `0x50ec20` returns the single site `0x50ec0c`,
+  `ev_25855f47e6f4ab1993521092b89114cd3883158092e151467e51b1744431b6ca`).
+
+The wrapper multiplies by the double and the setter divides by it, so a
+press lands on `trunc(±1)` — **exactly one value unit**, whatever the two
+face widths are, and none when the double is zero (the division becomes
+`0/0`; the conversion's result then moves nothing after the clamps). The
+structural meaning is a unit conversion, not a page size: an amount given
+in track pixels becomes value units. Its guard is the "less than one unit
+moves nothing" rule.
+
+**Correction to wave twelve**, recorded rather than smoothed: its 63-unit
+reading multiplied without the later division. The exe's arrow does not
+reach the end of a short list in one press; it moves one unit, which the
+shop spends as `2 * delta` rows (`FUN_0049c640` / `FUN_0049c840`), i.e.
+two rows. The stand-in's four units (eight rows) is refuted on both
+edges: it ignores the setter's division and it doubles the row count.
+Ticket #1219's brief ("the press moves the value by that quotient") is
+refuted by the same read; the exe is the oracle, so the port follows the
+exe and this paragraph carries the contradiction.
+
+The count boundary worth knowing: one unit is spent while
+`max - span > 0`, so an arrow press does nothing at all on a vector whose
+range the authored span covers (`rows/2 + 1 <= 4`, i.e. up to six rows).
+
+### 24. What the port does now
+
+| exe site | port |
+|---|---|
+| `FUN_0050f030` face widths (`+0xa0 - +0x98`, `+0xb0 - +0xa8`) | `ShopScrollSpans` (`crates/o2jam-shell/src/screens/game/shop.rs`), threaded by `ScreenGame::stage_shop_scroll_spans` from the staged `SITEMBAR`/`SITEMRANGE` rects in `ScreenGame::visit_side` |
+| `+0xc8` staging | `ShopScrollSpans::pixels_per_unit` (f64, zero when the span covers the range) |
+| `FUN_0050ebf0` × `+0xc8`, `FUN_0050ec20` ÷ `+0xc8`, `FUN_005f7260` truncation | `ShopScrollSpans::arrow_units` — one unit while the double is non-zero |
+| `GoodsScroll::step` | one `ItemNext`/`ItemPrev` press moves `direction * arrow_units`, then the same clamped setter |
+| `ShopScrollSnapshot` | now also reads `track_span`/`thumb_span`, so a guard can see what the mount threaded |
+| `SHOP_ARROW_STEP_VALUES` | deleted; no fixed step remains |
+
+The spans are threaded on the same entry that mounts the strip, and the
+derivation runs per press against the vector the board currently holds,
+which is what the exe recomputes at every catalog landing from the rects
+it already owns.
+
+### 25. Guards and red proofs (thirteenth wave)
+
+Every guard below ran green with installed data and no `SKIP` line
+(`scripts/t.sh <full path>`), then each mutation ran from a clean tree
+with `scripts/mutate.sh`.
+
+| guard | what it pins |
+|---|---|
+| `screens::game::shop::tests::scroll_step_double_is_the_staged_travel_over_the_value_range` | `pixels_per_unit` literals: `63.714285714285715` for max 11, `446/475` for max 479, zero for max 4 and 3 and for unstaged faces |
+| `screens::game::shop::tests::arrow_press_moves_one_value_unit_while_the_step_double_is_staged` | `arrow_units` = 1 at max 11 and max 479, 0 at max 4 and unstaged |
+| `screens::game::shop::tests::arrow_presses_step_two_rows_and_the_range_holds_the_last_window` | board: one press = one unit = two rows, seven presses reach the range end, the eighth holds, the backward arm walks back to zero |
+| `screens::game::shop::tests::arrow_press_without_staged_faces_moves_no_row` | the unstaged-composite case |
+| `screens::game::game_tests::shop_side_threads_the_staged_scroll_faces_into_the_board` | `ScreenGame::visit_side(Shop)` → `ShopState::stage_scroll_spans`: the board's `track_span`/`thumb_span` equal the staged `.bnd` widths (509 / 63) |
+| `screens::game::game_tests::shop_arrow_presses_step_the_offset_and_hold_at_both_range_ends` | the same step through the staged arrow click at both range ends |
+| `live_input_legs::live_input_leg_tests::live_shop_pager_repaints_the_eight_goods_rows_from_boot` | tier 3 from boot: the arrow moves the row offset by the step derived from the staged widths and the live row count, and the name cells repaint |
+| `live_itemshop_input_legs::live_itemshop_input_tests::tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | tier 3 from boot: the arrow press stores value 1 and spends two rows on the live board |
+
+Red proofs, run with installed data (each mutation applied once,
+compiled, and restored by `scripts/mutate.sh`; every failure is a runtime
+assertion, never a compile error):
+
+| mutation (file, `--from` -> `--to`) | exact assertion line |
+|---|---|
+| `shop.rs`, `self.track.saturating_sub(self.thumb)` -> `self.thumb.saturating_sub(self.track)` | `scroll_step_double_is_the_staged_travel_over_the_value_range`: `446 px over 7 units for a 20-row board: -63.714285714285715`; exit 101 |
+| `shop.rs`, `i32::from(self.pixels_per_unit(value_max) != 0.0)` -> `self.pixels_per_unit(value_max) as i32` (the quotient-as-step reading) | unit: `arrow_press_moves_one_value_unit_while_the_step_double_is_staged`, `left: 63 / right: 1`; board: `arrow_presses_step_two_rows_and_the_range_holds_the_last_window`, `one derived unit`, `left: 7 / right: 1`; tier 3: `live_shop_pager_repaints_the_eight_goods_rows_from_boot`, `the RIGHT arrow moves the derived step (2 rows)`, `left: 0 / right: 2`; exit 101 |
+| `mod.rs`, `self.shop.stage_scroll_spans(faces.spans());` -> `let _ = faces.spans();` (the threading dropped) | `shop_side_threads_the_staged_scroll_faces_into_the_board`: `the staged track width`, `left: 0 / right: 509`; tier 3: `live_shop_pager_repaints_the_eight_goods_rows_from_boot`, the leg's face-width gate; exit 101 |
+
+What stays OPEN after this wave:
+
+- the column word `+0x16c` the range maximum adds (it widens the range,
+  so it cannot change the one-unit press, only the zero-gate boundary);
+- the pump's child-cursor forward `(x + 1, y)`;
+- a stopped-state read of `+0x78`/`+0xb8` around one real arrow press and
+  one real drag, which would confirm the two-coordinate reject rule and
+  the one-unit step on a live client;
+- whether any other control family calls the wrapper with a magnitude
+  above one unit (`FUN_0050ebf0` has eleven incoming references; only the
+  shop's two arrow branches are ported here).
+>>>>>>> ab64acc (docs(shop): pin the arrow step double in wave thirteen of the item-shop statics)
