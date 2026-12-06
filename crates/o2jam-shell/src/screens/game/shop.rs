@@ -1658,7 +1658,8 @@ mod tests {
     /// track press moves the list at all (`FUN_0050e8d0` →
     /// `FUN_00548940` → `FUN_0050e7c0`).
     /// Seam suffices: the forward is a staged point and a pure setter
-    /// call; the from-boot leg drives the same call.
+    /// call; the from-boot leg drives the same call (7.55 `FUN_00548940`,
+    /// VA `0x548940`, `ev_2526ba1a…`).
     #[test]
     fn a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel() {
         let mut board = ShopState::default();
@@ -1682,9 +1683,10 @@ mod tests {
 
     /// A press that only reaches the thumb face takes the pump's thumb
     /// branch: it sets the held word but forwards nothing, so the value
-    /// and the rows stay where they are. The staged thumb sticks one
-    /// pixel out of the track's left edge, which is the one column this
-    /// branch owns.
+    /// and the rows stay where they are (7.55 `FUN_0050e8d0`, VA
+    /// `0x50e8d0`, `ev_d4c20129…`). The staged thumb sticks one pixel
+    /// out of the track's left edge, which is the one column this branch
+    /// owns.
     /// Seam suffices: the branch is the absence of a forwarded point.
     #[test]
     fn a_thumb_only_press_holds_the_drag_and_moves_nothing() {
@@ -1700,7 +1702,8 @@ mod tests {
     /// The column word `+0x16c` (the `EXTMENU_ON` face's state) feeds the
     /// range maximum: with the filter column shown, the landing stages
     /// `rows/2 + 1 + 1`, so the arrow steps reach one value unit further
-    /// before the span holds them (`FUN_0049ead0` tail → `FUN_0050f030`).
+    /// before the span holds them (`FUN_0049ead0` tail → `FUN_0050f030`,
+    /// 7.55 VA `0x49ead0`, `ev_414c7fa7…`).
     /// Seam suffices: the landing arithmetic over a staged catalog.
     #[test]
     fn the_ext_menu_column_widens_the_scroll_range_by_one_unit() {
