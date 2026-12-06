@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~16:10 UTC)
+## RESUMED (2026-12-07 ~18:40 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -22,9 +22,10 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land wave 87 (deepseek): msnew-tier-press (port NEW plate,
-  screening DEAD->PORTED), itemshop-thumb-press (thumb/track guard,
-  4A/4B NONE->LIVE), waiting-change-title-mount (mode-8 mount + 3000).
-- Wave 86 LANDED (226b9019, 6752f74b, 56841f9a): CREATE no-song gate
-  ported (Easy-bit mask), EXIT LIVE, mode-8 specced, CHANGETITLE
-  no-emitter resolved. Totals 438 = 201/200/37. slot5-rig stays.
+- Verify+land wave 88 (deepseek): scrollbar-drag-model (item-shop
+  drag: held word +0xc4, tick, 2*delta), change-title-pregates (key==2
+  web-level + channel-scan gates, +0x205 toggle writer),
+  tier-arm-rank-clear (+0x194 + six frames, all six tier codes).
+- Wave 87 LANDED (8727d17f, 841fe235, 0845a153): MS_NEW tier 0, thumb/
+  track guarded (exe drag model OPEN), change-title 3000 ported.
+  Totals 438 = 205/199/34. slot5-rig stays.
