@@ -72,7 +72,12 @@ Cross-scene notes (one sheet, not a state):
 - [Music-select sort, bulk and random statics](docs/parity/music-select-control-statics.md)
   — fresh reads of the `0x3e9b0` dispatcher, `0x4e4d0` sorter and
   `0x4ac50` CHECKALL arm. CHECKALL gained the exe's `+0x218` download
-  gate and a red-proved guard; the RANDOM ALL latch model stays OPEN.
+  gate and a red-proved guard. Wave 90 (#1224) settled the RANDOM ALL
+  arm at VA `0x43ff59`: the mask byte `dialog+0x1b4`, the latch dword
+  `+0x1b8`, the "any difficulty on clears all four" rule, the stored
+  inverse and the missing-control skip, ported with a tier-3 leg and five
+  tier-0 guards. The random-list rebuild (`FUN_004500d0`) stays OPEN: this
+  client has no local random list to fill.
 - [Audio OPEN items](docs/audio-open-items-statics.md) — static pass over
   dialog-open re-cue (negative), Sound-tab preview id `0` (ported guard),
   Tutorial record and Playing bank shape (OPEN with named next steps).

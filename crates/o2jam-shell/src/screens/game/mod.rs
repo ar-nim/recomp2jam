@@ -7736,7 +7736,7 @@ impl ScreenGame {
 
     /// Stored `ALL` latch (`dialog+0x1b8`).
     #[must_use]
-    pub fn select_random_all_latch(&self) -> bool {
+    pub const fn select_random_all_latch(&self) -> bool {
         self.select_random_all_latch
     }
 

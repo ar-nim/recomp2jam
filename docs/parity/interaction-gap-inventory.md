@@ -126,7 +126,7 @@ code.
 | `0x8C201014` | `IDC_BUTTON_CHANNEL_INFO_FREE` | FUN_00474630 (0x74630) (file) → inline | **LIVE** | T3 `tier3_live_channel_free_press_stages_host_two_and_the_high_port_from_boot` | VERIFIED · HANDLED |
 | `0x8C201015` | `IDC_BUTTON_CHANNEL_INFO_DRUM` | FUN_00474630 (0x74630) (file) → VA FUN_0058c6c0 (0x0058c6c0) | **LIVE** | T3 `tier3_live_channel_drum_press_stages_host_two_and_the_low_port_from_boot` | VERIFIED · HANDLED |
 
-## Music Select — 105 interactive ids (LIVE 12 · SEAM 91 · NONE 2)
+## Music Select — 105 interactive ids (LIVE 13 · SEAM 90 · NONE 2)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -159,7 +159,7 @@ code.
 | `0x27200046` | `IDC_BUTTON_DSMUSIC_LEFT` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x27200047` | `IDC_BUTTON_DSMUSIC_RIGHT` | FUN_0043e1f0 (0x03e1f0) (file) → VA FUN_004f7a10 (0x004f7a10) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x2720004C` | `IDC_BUTTON_DSMUSIC_SERACH` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
-| `0x2720004E` | `IDC_BUTTON_DSMUSIC_RANDOM1_ALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_004337c0 (0x004337c0) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
+| `0x2720004E` | `IDC_BUTTON_DSMUSIC_RANDOM1_ALL` | FUN_0043e9b0 (0x03e9b0) (file) → VA `0x43ff59` ALL arm (byte map `0x4417ec` index `0x4b`, slot 7) → vtable slot `+0x28` = FUN_0043e9b0 | **LIVE** | T3 `tier3_live_music_select_random_all_latch_clears_a_mixed_mask_from_boot`, T0 `select_random_all_press_pins_the_latch_and_mask_words` | VERIFIED · PORTED |
 | `0x27200053` | `IDC_BUTTON_DSMUSIC_LABELQUESTION` | FUN_004419f0 (0x0419f0) (file) → VA FUN_0044f800 (0x0044f800) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x27200055` | `IDC_BUTTON_DSMUSIC_SEARCHQUESTION` | FUN_004419f0 (0x0419f0) (file) → VA FUN_0044f800 (0x0044f800) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · PORTED |
 | `0x27200058` | `IDC_BUTTON_DSMUSIC_SERACH_INDEX0` | FUN_0043e9b0 (0x03e9b0) (file) → VA FUN_00451480 (0x00451480) | **SEAM** | T0 `select_row_hit_maps_the_search_table_bands` | OPEN · HANDLED |
@@ -935,6 +935,21 @@ code.
   proved with run mutations. Fresh exe reads, offsets, evidence ids and the
   four run proofs are in `docs/parity/musicshop-live-input-statics.md`
   § sixth wave.
+- Music Select, `random-mask-latch-1224` lane: `0x2720004E` RANDOM1_ALL
+  moved from `SEAM` to `LIVE`. The dispatch's first jump table (byte map
+  VA `0x4417ec`, targets at VA `0x4417b8`) sends the code to VA
+  `0x43ff59`, whose two walks read the four difficulty flags at
+  `ctrl+0x60` (`FUN_004f72e0`), keep the scan in the latch dword
+  `dialog+0x1b8`, flip the disagreeing difficulties through the dialog's
+  own vtable slot `+0x28`, and store the inverted scan. A partly lit mask
+  therefore **clears** instead of completing to all four, and a missing
+  difficulty control is skipped by both walks. The mask byte is
+  `dialog+0x1b4`; the `+0x6d`/`+0x6e` displacements of the earlier pin do
+  not occur in `FUN_0043e9b0`. One tier-3 leg
+  (`tier3_live_music_select_random_all_latch_clears_a_mixed_mask_from_boot`)
+  and five tier-0 guards, four run mutations. Fresh reads, offsets and
+  evidence ids: `docs/parity/music-select-control-statics.md` § Story 3;
+  red proofs and the totals recount are in the closing comment.
 
 ## Counts by scene
 
@@ -942,7 +957,7 @@ code.
 |---|---:|---:|---:|---:|
 | Planet | 11 | 5 | 6 | 0 |
 | Channel | 35 | 15 | 12 | 8 |
-| Music Select | 105 | 12 | 91 | 2 |
+| Music Select | 105 | 13 | 90 | 2 |
 | Room | 53 | 33 | 15 | 5 |
 | Waiting | 49 | 33 | 16 | 0 |
 | Playing | 1 | 0 | 1 | 0 |
@@ -950,15 +965,16 @@ code.
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 27 | 18 | 3 |
 | Item Shop | 87 | 63 | 11 | 13 |
-| **total** | **438** | **205** | **199** | **34** |
+| **total** | **438** | **206** | **198** | **34** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 205 / 199 / 34` after the wave-87/88
+by adding the header numbers): `438 / 206 / 198 / 34` after the wave-87/88
 passes — the item-shop scroll faces `0x1420004A`/`0x1420004B`
 `NONE` → `LIVE` (thumb/track from-boot leg), the music-shop NEW plate
-`NONE` → `LIVE` (tier-0 press), and the Waiting change-title press
-`SEAM` → `LIVE` (mode-8 mount + 3000 commit). The
+`NONE` → `LIVE` (tier-0 press), the Waiting change-title press
+`SEAM` → `LIVE` (mode-8 mount + 3000 commit), and the wave-90 random
+ALL latch `0x2720004E` `SEAM` → `LIVE`. The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.
