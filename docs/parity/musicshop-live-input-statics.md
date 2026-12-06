@@ -739,9 +739,12 @@ its five siblings.
 `FUN_004ca820` (VA `0x4ca820`, file `0xca820`) is reached as a registered
 callback, not from the dispatch: the only reference to its address is the
 handler-table entry at VA `0x64a560` (file `0x24a560`,
-ev_4a1d33fdac90e5aa61775f984081f31bf960b8fea2ceb3443a6047e3a46b73d4),
-the same table that holds the click dispatch `0x4c7f70` and the tab arm
-`0x4c7d50`. Its front compares the code with `0x1a201011` at
+ev_4a1d33fdac90e5aa61775f984081f31bf960b8fea2ceb3443a6047e3a46b73d4).
+The dwords around it (byte read of VA `0x64a500..0x64a59f`,
+ev_a3c50b26a45961217744dc9d7c395647cc7239ee62a079fbc00fdbee1d0008f9) hold
+the click dispatch `0x4c7f70` at VA `0x64a53c`, the tab arm `0x4c7d50`
+at `0x64a540`, the preview/sort helper `0x4d2660` at `0x64a524`, and
+`0x4ca820` at `0x64a560` — one handler table for one state. Its front compares the code with `0x1a201011` at
 VA `0x4ca842` (file `0xca842`,
 ev_b298c0f41338ca32807093d28cd7ec5b42c97a5a4bba279c376224ecb1c33d38)
 and jumps to its tail on `JC` at VA `0x4ca84c`
