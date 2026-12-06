@@ -888,10 +888,15 @@ mod tests {
             describe_report(&first)
         );
         assert_eq!(first.final_side.as_deref(), Some("shop"));
-        // Twenty goods over eight rows: next, next, prev lands on the
-        // eight-row window at row 8; the empty owned panel holds page 0.
+        // Twenty goods: next steps to row 8, next reaches the staged
+        // range end at row 14, prev steps the value back four units and
+        // lands on row 6; the empty owned panel holds page 0.
         let (game, _) = replay_for_state(stage_shop_browser, &trace);
-        assert_eq!(game.shop_row_offset(), 8, "the pager turns and steps back");
+        assert_eq!(
+            game.shop_row_offset(),
+            6,
+            "the pager turns, holds and steps back"
+        );
         assert_eq!(game.shop_bag_page(), 0, "empty owned panel holds");
         assert_eq!(game.shop_list_pages(), 3, "twenty goods over eight rows");
     }
