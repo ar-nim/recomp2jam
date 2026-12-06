@@ -16,7 +16,7 @@ mod live_music_select_input_tests {
     use o2jam_net::play::SetRoomMusic;
     use o2jam_net::{Request, WireMessage};
     use o2jam_render::{Rect, NATIVE_WIDTH};
-    use o2jam_shell::screens::side::{select_music_rows, SelectLevelBand};
+    use o2jam_shell::screens::side::{select_music_rows, SelectLevelBand, SelectMusicMode};
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
     use crate::{install_root, session::OnlineSession};
@@ -29,6 +29,10 @@ mod live_music_select_input_tests {
     const HIGHEST_LEVEL_CODE: u32 = 0x2720_1020;
     /// `IDC_BUTTON_DSMUSIC_OK` (`0x27200002`).
     const OK_CODE: u32 = 0x2720_0002;
+    /// `IDC_BUTTON_DSMUSIC_RANDOM1_ALL` (`0x2720004e`), the ALL latch.
+    const RANDOM_ALL_CODE: u32 = 0x2720_004e;
+    /// `IDC_BUTTON_DSMUSIC_RANDOM1_EASY` (`0x2720104f`), mask bit 0.
+    const EASY_CODE: u32 = 0x2720_104f;
 
     /// Main.rs's install scan, then the installed index with its label
     /// buckets. No synthetic song enters a live leg: every row comes
@@ -313,6 +317,90 @@ mod live_music_select_input_tests {
         assert!(
             !session.game_mut().has_pending_music_send(),
             "the bridge consumed the queued pick"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #1224 random panel: `RANDOM1_ALL 0x2720004e` reads the four
+    /// difficulty flags the dialog syncs from the mask byte at
+    /// `dialog+0x1b4`, clears every difficulty when one is on and lights
+    /// all four when none is, then stores the inverted scan in the latch
+    /// at `dialog+0x1b8` (VA `0x43ff59`..file `0x400d6`;
+    /// `ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378`,
+    /// `ev_5362a3c9d25ad73d3c339cd3da7362a523c8589a1a468beedf7b93ae9475439c`,
+    /// `ev_5dbb4648aa28b50d0660cd7a1e9f9c8e6059ebad75d473f5a20906af2b741c10`).
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `join_waiting_by_click` ->
+    /// staged MUSELECT -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_waiting` -> `ScreenGame::click_select_music` ->
+    /// `ScreenGame::click_select_chrome` -> `select_random_press_after` ->
+    /// `ScreenGame::select_random_mask` + `paint_select_music_art`.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_music_select_random_all_latch_clears_a_mixed_mask_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_music_select_random_all_latch_clears_a_mixed_mask_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_into_music_select(gateway.port, &gateway.join_answer_written);
+        while gateway.reports.try_recv().is_ok() {}
+
+        // The exe drops random presses on the song panel (VA `0x43fa52`),
+        // so the leg lights the random panel first.
+        let (x, y) = staged_centre(&mut session, "IDC_BUTTON_DSMUSIC_RANDOMSELECT");
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().select_mode(),
+            SelectMusicMode::Random,
+            "the staged RANDOMSELECT rect lights the random panel"
+        );
+
+        let (x, y) = staged_music_code_centre(&mut session, EASY_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().select_random_mask(),
+            1,
+            "EASY stages only its own mask bit"
+        );
+
+        let easy_rect = session
+            .game_mut()
+            .select_music_placements()
+            .and_then(|placements| placements.iter().find(|placed| placed.code == EASY_CODE))
+            .expect("the staged dialog has the EASY control")
+            .rect;
+        let before = paint_frame(&mut session);
+        let (x, y) = staged_music_code_centre(&mut session, RANDOM_ALL_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().select_random_mask(),
+            0,
+            "one difficulty on makes ALL clear every bit"
+        );
+        assert!(
+            session.game_mut().select_random_all_latch(),
+            "the stored latch is the inverted scan"
+        );
+        let after = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&before, &after, easy_rect) > 0,
+            "the cleared difficulty faces re-ink their staged bodies"
+        );
+
+        let (x, y) = staged_music_code_centre(&mut session, RANDOM_ALL_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().select_random_mask(),
+            0x0f,
+            "the second ALL press lights all four difficulties"
+        );
+        assert!(!session.game_mut().select_random_all_latch());
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "random mask presses send no wire frame"
         );
         finish(session, gateway.server);
     }

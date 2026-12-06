@@ -6,13 +6,13 @@ A row is HANDLED when our Rust sources name the id in production code (a match a
 
 The handler column is the first exe function called inside the arm; `inline` means the arm has no call. File offset = VA - `0x400000`.
 
-TOTALS: ids=619 mapped=420 HANDLED=261 UNHANDLED=159 UNKNOWN=199
+TOTALS: ids=619 mapped=420 HANDLED=266 UNHANDLED=154 UNKNOWN=199
 
 ## UNHANDLED by scene
 
 | scene | UNHANDLED |
 |---|---:|
-| music-select | 85 |
+| music-select | 80 |
 | item-shop | 32 |
 | messenger | 14 |
 | music-shop | 14 |
@@ -362,7 +362,7 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x27200046 | IDC_BUTTON_DSMUSIC_LEFT | music-select | `FUN_0043e1f0` (`0x03e1f0`) | `FUN_004f7a10` (`0x004f7a10`) | UNHANDLED | arm read in exe |
 | 0x27200047 | IDC_BUTTON_DSMUSIC_RIGHT | music-select | `FUN_0043e1f0` (`0x03e1f0`) | `FUN_004f7a10` (`0x004f7a10`) | UNHANDLED | arm read in exe |
 | 0x2720004C | IDC_BUTTON_DSMUSIC_SERACH | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_00451480` (`0x00451480`) | UNHANDLED | arm read in exe |
-| 0x2720004E | IDC_BUTTON_DSMUSIC_RANDOM1_ALL | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
+| 0x2720004E | IDC_BUTTON_DSMUSIC_RANDOM1_ALL | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
 | 0x27200053 | IDC_BUTTON_DSMUSIC_LABELQUESTION | music-select | `FUN_004419f0` (`0x0419f0`) | `FUN_0044f800` (`0x0044f800`) | UNHANDLED | arm read in exe |
 | 0x27200055 | IDC_BUTTON_DSMUSIC_SEARCHQUESTION | music-select | `FUN_004419f0` (`0x0419f0`) | `FUN_0044f800` (`0x0044f800`) | UNHANDLED | arm read in exe |
 | 0x27200058 | IDC_BUTTON_DSMUSIC_SERACH_INDEX0 | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_00451480` (`0x00451480`) | HANDLED | arm read in exe |
@@ -415,10 +415,10 @@ BIGGEST UNHANDLED FAMILY: IDC_BUTTON_DSMUSIC_SERACH_INDEX (41 ids)
 | 0x27201038 | IDC_BUTTON_DSMUSIC_CHECKALL | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_0044ac50` (`0x0044ac50`) | UNHANDLED | arm read in exe |
 | 0x27201049 | IDC_BUTTON_DSMUSIC_SEARCH_TITLE | music-select | `FUN_0043e1f0` (`0x03e1f0`) | `FUN_00433af0` (`0x00433af0`) | UNHANDLED | arm read in exe |
 | 0x2720104A | IDC_BUTTON_DSMUSIC_SEARCH_ARTIST | music-select | `FUN_0043e1f0` (`0x03e1f0`) | `FUN_00433af0` (`0x00433af0`) | UNHANDLED | arm read in exe |
-| 0x2720104F | IDC_BUTTON_DSMUSIC_RANDOM1_EASY | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
-| 0x27201050 | IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
-| 0x27201051 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGH | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
-| 0x27201052 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | UNHANDLED | arm read in exe |
+| 0x2720104F | IDC_BUTTON_DSMUSIC_RANDOM1_EASY | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
+| 0x27201050 | IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
+| 0x27201051 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGH | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
+| 0x27201052 | IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST | music-select | `FUN_0043e9b0` (`0x03e9b0`) | `FUN_004337c0` (`0x004337c0`) | HANDLED | arm read in exe |
 | 0x2720B021 | IDC_BUTTON_DSMUSIC_STEP2_ALL | music-select | none | inline | UNKNOWN | no arm; searched `FUN_0043e9b0` (file `0x03e9b0`) |
 | 0x2720B022 | IDC_BUTTON_DSMUSIC_STEP2_GOLD | music-select | none | inline | UNKNOWN | no arm; searched `FUN_0043e9b0` (file `0x03e9b0`) |
 | 0x2720B023 | IDC_BUTTON_DSMUSIC_STEP2_BLACK | music-select | none | inline | UNKNOWN | no arm; searched `FUN_0043e9b0` (file `0x03e9b0`) |
