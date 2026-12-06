@@ -9162,8 +9162,15 @@ mod side_tests {
             b"Jam\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
         );
 
-        form.password_flagged = true;
         form.push_password_char('7');
+        let unlocked = form.change_room_info(0).expect("a filled form commits");
+        assert!(
+            !unlocked.has_password,
+            "typed password text does not set the flag byte the 2004 arm derives"
+        );
+        assert_eq!(unlocked.password, "7", "the text still rides the body");
+
+        form.password_flagged = true;
         let locked = form
             .change_room_info(0x1000_002f)
             .expect("a filled form commits");
