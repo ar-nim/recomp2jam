@@ -25,7 +25,5 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 - Verify+land wave 91: strip-rects-1228, gate-nodata-1231,
   tier-tooltip-1243, drag-rig-read-1221. Close each ticket (+ gh issue
   close!) after landing. Then: #1229 (needs #1228), #1223 rig.
-- BACKFILL + REWRITE DONE: all 47 retro tickets rewritten as real
-  tickets (exe arm, checkable criteria naming guards, real edges) and
-  retitled; all closed. --close only posts — `gh issue close` is separate.
-  Totals 438 = 206/198/34.
+- BACKFILL + REWRITE DONE: 47 retro tickets rewritten as real tickets,
+  retitled, closed. --close only posts — `gh issue close` is separate.
