@@ -1144,8 +1144,12 @@ pub(crate) fn room_chrome_mounts_body_at_rest(
 }
 
 /// The chat scrollbar's thumb is laid out by its control, not by the
-/// sheet: while the caller pins a painted rect, the staged face must
-/// neither paint at its authored position nor take the hover repaint
+/// sheet: while the caller pins a painted rect, the staged face must not
+/// paint at its authored position too.
+///
+/// The sheet stages the thumb as a `SET` child, so it is a
+/// [`PlacementRole::Clone`] and [`room_chrome_mounts_body_at_rest`] lets
+/// its body paint; the exe instead moves that rect before every paint
 /// (`FUN_0050ee50`, VA `0x50ee50`, file `0x10ee50`, ev
 /// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`).
 #[must_use]
@@ -1158,9 +1162,11 @@ fn thumb_is_control_positioned(code: u32, painted_at: Option<Rect>) -> bool {
 ///
 /// The exe sets the thumb rect from the track origin and binds that rect
 /// to the control's frame word (`FUN_0050ee50`, file `0x10ee50`), so the
-/// face paints at the derived position and not at the authored one. The
-/// body frame stays 0: the exe's frame index (`(... + 0x238) & 0xfff`) is
-/// not mapped, so every thumb state paints the first record.
+/// face paints at the derived position and not at the authored one. This
+/// replaces the staged face the rest filter would otherwise mount
+/// ([`thumb_is_control_positioned`]). The body frame stays 0:
+/// the exe's frame index (`(... + 0x238) & 0xfff`) is not mapped, so
+/// every thumb state paints the first record.
 ///
 /// # Arguments
 ///
@@ -1221,13 +1227,7 @@ pub fn paint_room_scene_with_selection(
     // the exe's per-row template clone offsets stay OPEN past the
     // title/number/count pins (`findings.md` §2).
     paint_room_rows_with_hover(frame, rooms, highlight, Some(art), hover.panel);
-    paint_room_hover(
-        frame,
-        art,
-        hover
-            .code
-            .filter(|code| !thumb_is_control_positioned(*code, chat_thumb)),
-    );
+    paint_room_hover(frame, art, hover.code);
 }
 
 /// Hover repaint for one staged room chrome button (`docs/hover.md`

@@ -725,16 +725,20 @@ struct StagedChatStrip {
 impl StagedChatStrip {
     /// The thumb's painted rect at one store offset.
     ///
-    /// The scrolling axis carries the track origin plus the lifted,
-    /// truncated travel; the other axis stays on the track origin, not on
-    /// the sheet's thumb rect, because the control lays the whole rect
-    /// out of the track origin.
+    /// The control lays the thumb out of the track origin and keeps the
+    /// sheet's thumb size; the sheet authors both children on the same
+    /// composite-local origin (Room `(1,19)`, Waiting `(0,18)`), so the
+    /// thumb's own staged origin *is* that layout origin. It is also the
+    /// only one of the two that our staging carries the composite offset
+    /// on — the sprite-less track placement keeps its template-local
+    /// rect (`docs/geometry-audit.md` OPEN) — so the scrolling axis takes
+    /// the thumb origin plus the lifted, truncated travel.
     fn painted_thumb_rect(&self, offset: usize) -> Rect {
         let travel = self.track.painted_thumb_travel(offset);
         let (x, y) = if self.vertical {
-            (self.track_rect.x, self.track_rect.y.saturating_add(travel))
+            (self.thumb_rect.x, self.thumb_rect.y.saturating_add(travel))
         } else {
-            (self.track_rect.x.saturating_add(travel), self.track_rect.y)
+            (self.thumb_rect.x.saturating_add(travel), self.thumb_rect.y)
         };
         Rect {
             x,
@@ -46453,7 +46457,13 @@ mod game_tests {
         };
         let mut scroll_control = placement("IDC_SCROLL_SROOM_CHAT", 0x1302_1016, 300, 400, 20, 127);
         scroll_control.sprite = Some("O2_SBS_VERT\t7\t\t100".to_owned());
-        let mut thumb = placement("IDC_BUTTON_SROOM_SCROLLBAR", 0x1320_0019, 300, 409, 18, 18);
+        // The sheet stages the thumb as a `SET` child of the composite, so
+        // the parser hands it over as a clone carrying the parent offset
+        // (real `STATE_ROOM`: `Room_Scroll_Bar.ojs`, 18x18 at (592,447)).
+        let mut thumb = ScenePlacement {
+            role: PlacementRole::Clone,
+            ..placement("IDC_SCROLL_SROOM_CHAT", 0x1320_0019, 300, 409, 18, 18)
+        };
         if thumb_body {
             thumb.sprite = Some(ROOM_CHAT_THUMB_SPRITE.to_owned());
         }
