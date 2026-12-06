@@ -26,6 +26,5 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
   screening DEAD->PORTED), itemshop-thumb-press (thumb/track guard,
   4A/4B NONE->LIVE), waiting-change-title-mount (mode-8 mount + 3000).
 - Wave 86 LANDED (226b9019, 6752f74b, 56841f9a): CREATE no-song gate
-  ported (Easy-bit mask!), EXIT LIVE, mode-8 specced, DIALOG_CHANGETITLE
-  no-emitter resolved. Totals 438 = 201/200/37 (row-summed; lanes keep
-  missing totals rows — always recompute). slot5-rig stays.
+  ported (Easy-bit mask), EXIT LIVE, mode-8 specced, CHANGETITLE
+  no-emitter resolved. Totals 438 = 201/200/37. slot5-rig stays.
