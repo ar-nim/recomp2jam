@@ -431,11 +431,6 @@ impl ShopState {
         self.messenger_notice = None;
     }
 
-    /// First visible goods row (exe `state+0x78`).
-    pub(crate) fn row_offset(&self) -> i32 {
-        self.goods_scroll.row_offset()
-    }
-
     /// The item-list scroll words in one read, for the guards and the
     /// observable-state fold.
     pub(crate) fn scroll_snapshot(&self) -> super::ShopScrollSnapshot {

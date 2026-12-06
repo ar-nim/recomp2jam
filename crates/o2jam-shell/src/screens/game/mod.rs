@@ -14799,12 +14799,9 @@ fn observable_state_hash(game: &ScreenGame) -> u64 {
     let scroll = game.shop.scroll_snapshot();
     hash_u64(
         &mut hash,
-        u64::try_from(scroll.row_offset).map_or(u64::MAX, |offset| offset),
+        u64::try_from(scroll.row_offset).unwrap_or(u64::MAX),
     );
-    hash_u64(
-        &mut hash,
-        u64::try_from(scroll.value).map_or(u64::MAX, |value| value),
-    );
+    hash_u64(&mut hash, u64::try_from(scroll.value).unwrap_or(u64::MAX));
     hash_u64(&mut hash, u64::from(scroll.held));
     hash_u64(&mut hash, game.shop.shop_cart_page as u64);
     hash_u64(&mut hash, game.shop.shop_goods.len() as u64);
