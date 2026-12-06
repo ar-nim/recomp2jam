@@ -2147,3 +2147,145 @@ the track assertion is the one that fires. The half-flip mutation is the
 one that pins the half semantics that make the thumb press a step back,
 and the leg's last assertion pins the thumb face as the backward half
 (a second press at page one clamps instead of stepping forward).
+
+## Twelfth wave: the drag itself — the held word, the tick and the two arms
+
+The eleventh wave read the pump, named the model, and left the port as a
+half-strip page step with the drag OPEN. This wave ports the drag and the
+arithmetic the shop spends it on, so the strip press no longer steps a
+page. Same pin: `OTwo.exe` 7.55, 5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`;
+VA = file offset + `0x400000`. Everything below describes freshly read
+arms in our own words; no decompiled text is copied.
+
+### 19. The composite's five words, read in one batch
+
+Batch `ev_06b3a3c176d7db9345dc5de6c98da26617386a84f591a0cf9e70f0fffbed984e`
+covers the pump, the tick, both setters, the notifier and the arrow step
+helper (`FUN_0050e8d0`, `FUN_0050e7c0`, `FUN_0050ed00`,
+`FUN_0050ec20`, `FUN_0050ee50`, `FUN_0050ebf0`, `FUN_00547cd0`).
+
+- The pump (`0x50e8d0`) tests the track rect before the thumb and both
+  before the two arrow rects; the track branch sets the held word
+  `+0xc4 = 1`, calls a child helper and forwards the cursor point as
+  `(x + 1, y)`. The release branch clears `+0xc4` and does nothing else.
+  The only branches that move the value are the two arrow branches, and
+  the strip press never reaches them.
+- The tick (`0x50e7c0`) returns unless `+0xc4` is set, reads the cursor
+  through `FUN_005488f0`, and tests **one coordinate** of it: the y word
+  on the vertical style `+0x64 == 1`, the x word otherwise. Outside
+  `+0xa8`..`+0xb0` (or `+0xac`..`+0xb4`) it returns without touching the
+  value; inside, the value is `cursor - origin` clamped to `0..far`, then
+  handed to the absolute setter. The other coordinate is never read.
+- The absolute setter (`0x50ed00`, and `0x50edb0`, which it shares its
+  body with) stores the truncated argument, then clamps: a value whose
+  sum with `+0xc0` passes `+0xbc` stores `+0xbc - +0xc0`, and a negative
+  store becomes zero. It then notifies with `new - old`.
+- The relative setter (`0x50ec20`) does nothing to the value when the
+  argument's magnitude is below the step double `+0xc8`, and otherwise
+  adds the truncated argument under the same two clamps. It notifies with
+  the same difference.
+- The notifier (`0x50ee50`) rebuilds the thumb rect from the value and
+  then, only when its notify flag is set, calls the parent's interface
+  with word `0x13` and the delta for a positive change, word `0x14` for a
+  negative one. A zero change posts nothing at all.
+
+### 20. What the range words are, and where they come from
+
+The create method `FUN_0050e320` (VA `0x50e320`, file `0x10e320`,
+`ev_196e497e3fffbc7271198269ac27310bc124b60d76d28ffc896d42a66b634bf6`)
+parses the ControlList comment with a three-field scan: the style token,
+then two integers stored into `+0xc0` and `+0xbc`. The shipped comment for
+`IDC_SCROLL_SSHOP_ITEM` reads `"O2_SBS_HORZ 4 20"`, so the composite
+starts with span `+0xc0 = 4` and maximum `+0xbc = 20`, and stores style
+`2` (`O2_SBS_HORZ`; it also insets `+0x68` by one and `+0x70` by one).
+
+The shop overwrites the maximum on every catalog landing: the rebuild's
+tail (`FUN_0049ead0`) calls the range setter `FUN_0050f030`
+(`ev_f556733e…`) with `count/2 + 1 + column`, and that helper stores it,
+recomputes the step double as `(track - thumb) / (+0xbc - +0xc0)` — or
+zero when the span is not below the maximum — and then sets the value to
+zero through the clamped setter. So the live value range is
+`0..count/2 + 1 - 4` and the row offset can reach `count - 6` rows, never
+the `count`-row overshoot the forward arm guards against.
+
+Consequence, recorded rather than smoothed: with the authored span the
+forward arm's `count/2 - 7` reset and the backward arm's `max(0)` clamp
+are **unreachable from the board**. Both are ported verbatim because they
+are what the arm does, and both are pinned at the seam
+(`forward_arm_resets_an_offset_past_the_count_to_half_minus_seven`,
+`backward_arm_clamps_the_offset_at_the_first_row`). The next evidence
+step that would make them live is a table whose `+0x16c` column word is
+non-zero *and* a control whose authored span is below 5.
+
+### 21. What the port does now
+
+| exe site | port |
+|---|---|
+| `FUN_0050e8d0` track/thumb branch (held `+0xc4`, no value) | `ScreenGame::arm_shop_scroll_drag` → `ShopState::arm_goods_drag`; a press with no motion between press and release changes nothing |
+| `FUN_0050e7c0` (held check, one-coordinate reject, `cursor - origin`) | `ScreenGame::drag_shop_scroll` → `ShopFacesView::track_pixel` → `ShopState::drag_goods_to` |
+| release branch (`+0xc4 = 0`) | `ScreenGame::end_shop_scroll_drag` on the release edge |
+| `FUN_0050ed00` / `FUN_0050ec20` clamps | `GoodsScroll::set_value` (span from `+0xc0`, maximum from `+0xbc`) |
+| `FUN_0050ee50` word `0x13`/`0x14` + delta | `GoodsScroll::spend` (sign picks the arm; `2 * delta` rows) |
+| `FUN_0049c640` / `FUN_0049c840` | `GoodsScroll::spend`: forward arm resets an overshoot to `count/2 - 7`, backward arm clamps at zero, no notify at a zero delta |
+| `FUN_0049ee90` eight rows from `+0x78` | `ShopState::visible_goods` windows `[offset, offset + 8)`; a negative offset inks no row |
+| arrow step `FUN_0050ebf0` → `FUN_0050ec20` | `ShopAction::ItemPrev`/`ItemNext` → `GoodsScroll::step` |
+
+The step size stays a stand-in: the exe's `+0xc8` is
+`(track - thumb) / (count/2 + 1 - 4)` value units, which with the staged
+rects (track 509 px, thumb 63 px) is 63 units for a 20-row board — one
+press reaches the end of a short list. Our port still moves one eight-row
+page per press (`SHOP_ARROW_STEP_VALUES`); threading the two spans into
+the board is the next step, recorded in `docs/shop.md`.
+
+Also recorded, not ported: the pump forwards `(x + 1, y)` to the
+composite's children, and nothing in this board reads a child cursor.
+
+### Port and guard map (twelfth wave)
+
+| item | change |
+|---|---|
+| `GoodsScroll` (new) | `crates/o2jam-shell/src/screens/game/shop.rs`: row offset `+0x78`, value `+0xb8`, held word `+0xc4`, the two setter clamps and the two notify arms |
+| `SHOP_ROWS_PER_SCROLL_VALUE`, `SHOP_SCROLL_RANGE_LEAD`, `SHOP_SCROLL_AUTHORED_SPAN`, `SHOP_SCROLL_OVERSHOOT_TRAIL`, `SHOP_ARROW_STEP_VALUES` | `crates/o2jam-shell/src/screens/side.rs`: the five constants the port spends, each with its exe site |
+| `ShopScrollSnapshot` + `ScreenGame::shop_scroll` | one read for the guards and the observable-state fold (it replaces the deleted `shop_page` fold) |
+| `ShopScrollFaces` + `arm_shop_scroll_drag` / `drag_shop_scroll` / `end_shop_scroll_drag` | `crates/o2jam-shell/src/screens/game/mod.rs`: staged strip, thumb and track rects only, no literals |
+| `OnlineSession::ingest_snapshot` | carries the freeze's held button into the filtered snapshot: the gates drop edges, never button state |
+| `shop_action_at_on_board` | the strip fallback is gone; only the arrow children answer a click, which is the exe's dispatcher shape too |
+| `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | replaces `tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot`, which asserted the page step the exe refutes |
+
+Live caller chain: `main.rs::run_play` →
+`connect::connect_and_login_with_transport` → `assemble_online_session` →
+`boot_live_leg_with_art` → `GameLoop::ingest_snapshot` (Room ITEMSHOP) →
+`visit_side(Shop)` → `GameLoop::ingest_snapshot` (press, motion,
+release) → `ScreenGame::arm_shop_scroll_drag` / `drag_shop_scroll` /
+`end_shop_scroll_drag` → `ShopState::arm_goods_drag` / `drag_goods_to` /
+`end_goods_drag` → `GoodsScroll::set_value` → `GoodsScroll::spend` →
+`ScreenGame::paint_side` → `paint_shop_board`.
+
+### Red proofs (twelfth wave, run with installed data)
+
+Every guard ran green with no `SKIP` line before its mutation
+(`scripts/t.sh <full path>`, 1 passed). Each mutation ran from a clean
+tree with `scripts/mutate.sh`; each `--from` occurred once, each `--to`
+compiled, every failure is a runtime assertion panic, and the script
+restored the source and rebuilt after each run.
+
+| mutation (file, `--from` -> `--to`) | exact assertion line |
+|---|---|
+| `shop.rs`: `fn arm ... self.held = true;` -> `self.held = false;` | unit `strip_press_arms_the_drag_and_moves_no_row`: `assertion failed: board.scroll_snapshot().held`; tier-3 leg: `live_itemshop_input_legs.rs:1964` panic; `MUTATION RED`, exit 101 |
+| `side.rs`: `SHOP_ROWS_PER_SCROLL_VALUE: i32 = 2;` -> `= 1;` | unit `drag_motion_moves_two_rows_per_track_pixel`: `assertion left == right failed: 2 * delta rows`, `left: 5 / right: 10`; exit 101 |
+| `shop.rs`: `if !self.held {` -> `if false {` (the tick's early return) | unit `drag_motion_moves_two_rows_per_track_pixel`: `no drag, no motion`, `left: 10 / right: 0`; leg: `arming the drag moves no row`, `left: 762 / right: 0`; exit 101 |
+| `shop.rs`: `self.row_offset.max(0)` -> `.max(-1)` (backward arm) | unit `backward_arm_clamps_the_offset_at_the_first_row`: `a negative offset stores zero`, `left: -1 / right: 0`; exit 101 |
+| `shop.rs`: `rows / 2 - SHOP_SCROLL_OVERSHOOT_TRAIL` -> `rows / 2` (forward arm) | unit `forward_arm_resets_an_offset_past_the_count_to_half_minus_seven`: `20/2 - 7 after 40 rows`, `left: 10 / right: 3`; exit 101 |
+| `shop.rs`: `settled = maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN)` -> `settled = maximum` (range clamp) | leg: `the staged range stops the value at rows/2 + 1 - span`, `left: 479 / right: 475`; unit `short_lists_hold_at_the_first_row_because_the_span_swallows_the_range`: `3 - 4 falls to zero`, `left: 3 / right: 0`; exit 101 |
+| `mod.rs`: `(track.x..=right)` -> `(track.x..)` (tick's far reject) | leg: `a cursor right of the track moves nothing`, `left: 950 / right: 10`; exit 101 |
+| `mod.rs`: `(track.x..=right)` -> `(0..=right)` (tick's near reject) | leg: `a cursor left of the track moves nothing`, `left: 0 / right: 10`; exit 101 |
+
+What stays OPEN after this wave:
+
+- the step double's quotient (see above) — the arrow press is still one
+  page;
+- the column word `+0x16c` the range maximum adds;
+- the pump's child-cursor forward `(x + 1, y)`;
+- a stopped-state read of `+0x78`/`+0xb8` around one real drag, which
+  would confirm the two-coordinate reject rule on a live client.
