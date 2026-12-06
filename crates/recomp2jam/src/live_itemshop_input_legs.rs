@@ -28,8 +28,9 @@ mod live_itemshop_input_tests {
         SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_RIGHT_CODE,
         SHOP_CART_ROWS, SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y,
         SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE, SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE,
-        SHOP_ITEMVACATE_CODE, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_LAST_INDEX,
-        SHOP_PLANET_UP_CODE, SHOP_SCROLL_RIGHT_CODE, SHOP_SETITEM_CARD_FIRST_CODE,
+        SHOP_ITEMVACATE_CODE, SHOP_ITEM_ROWS, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE,
+        SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE, SHOP_SCROLL_CODE, SHOP_SCROLL_RIGHT_CODE,
+        SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, SHOP_SETITEM_CARD_FIRST_CODE,
         SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
@@ -1752,6 +1753,209 @@ mod live_itemshop_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "cancel sends no wire frame"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// Screen-space containment (right/bottom edges exclusive), the same
+    /// rule `InputSnapshot::click_at` reaches through `rect_hit`.
+    fn rect_holds(rect: Rect, point: (i32, i32)) -> bool {
+        let right = rect.x.saturating_add(i32::try_from(rect.w).unwrap_or(i32::MAX));
+        let bottom = rect.y.saturating_add(i32::try_from(rect.h).unwrap_or(i32::MAX));
+        (rect.x..right).contains(&point.0) && (rect.y..bottom).contains(&point.1)
+    }
+
+    /// The three staged rects that make up the item-list scroll: the
+    /// parent strip (`0x14022047`) and its two `.bnd` faces, the thumb
+    /// (`0x1420004A`, `IDC_BUTTON_SSHOP_SITEMBAR`) and the track
+    /// (`0x1420004B`, `IDC_BUTTON_SSHOP_SITEMRANGE`).
+    struct ScrollFaces {
+        strip: Rect,
+        thumb: Rect,
+        track: Rect,
+    }
+
+    fn scroll_faces(session: &mut OnlineSession) -> ScrollFaces {
+        ScrollFaces {
+            strip: staged_rect(session, SHOP_SCROLL_CODE),
+            thumb: staged_rect(session, SHOP_SCROLL_THUMB_CODE),
+            track: staged_rect(session, SHOP_SCROLL_TRACK_CODE),
+        }
+    }
+
+    impl ScrollFaces {
+        fn thumb_centre(&self) -> (i32, i32) {
+            rect_centre(self.thumb)
+        }
+
+        /// Canvas point inside the staged track child at `numerator /
+        /// denominator` of its width. `Interface1.opi` stages the track
+        /// rect relative to the scroll parent, not on the canvas, so the
+        /// point adds the parent origin.
+        fn track_point(&self, numerator: i32, denominator: i32) -> (i32, i32) {
+            let span = i32::try_from(self.track.w).expect("track width fits i32");
+            let height = i32::try_from(self.track.h).expect("track height fits i32");
+            (
+                self.strip.x + self.track.x + span * numerator / denominator,
+                self.strip.y + self.track.y + height / 2,
+            )
+        }
+
+        fn holds(&self, point: (i32, i32)) -> bool {
+            rect_holds(self.strip, point)
+        }
+
+        fn thumb_holds(&self, point: (i32, i32)) -> bool {
+            rect_holds(self.thumb, point)
+        }
+    }
+
+    /// Bounding rect over the eight staged goods cells, so a repaint
+    /// assertion reads the whole grid and never one cell whose good
+    /// happens to repeat.
+    fn goods_grid_rect(session: &mut OnlineSession) -> Rect {
+        let cells: Vec<Rect> = (0..SHOP_ITEM_ROWS)
+            .map(|slot| {
+                let code = SHOP_ITEMBUY_FIRST_CODE
+                    .checked_add(u32::try_from(slot).expect("goods slot fits u32"))
+                    .expect("goods slot code adds");
+                staged_rect(session, code)
+            })
+            .collect();
+        let left = cells.iter().map(|cell| cell.x).min().expect("eight goods cells");
+        let top = cells.iter().map(|cell| cell.y).min().expect("eight goods cells");
+        let right = cells
+            .iter()
+            .map(|cell| cell.x.saturating_add(i32::try_from(cell.w).unwrap_or(0)))
+            .max()
+            .expect("eight goods cells");
+        let bottom = cells
+            .iter()
+            .map(|cell| cell.y.saturating_add(i32::try_from(cell.h).unwrap_or(0)))
+            .max()
+            .expect("eight goods cells");
+        Rect {
+            x: left,
+            y: top,
+            w: u32::try_from(right - left).unwrap_or(0),
+            h: u32::try_from(bottom - top).unwrap_or(0),
+        }
+    }
+
+    fn press_board(session: &mut OnlineSession, point: (i32, i32)) {
+        session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
+    }
+
+    /// `0x1420004A` thumb (`IDC_BUTTON_SSHOP_SITEMBAR`) and `0x1420004B`
+    /// track (`IDC_BUTTON_SSHOP_SITEMRANGE`). Neither code carries an
+    /// Item Shop dispatch case, so the press answers through the staged
+    /// parent strip (`SHOP_SCROLL_CODE`): left half steps back, right
+    /// half steps forward. Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> boot_live_leg_with_art ->
+    ///   GameLoop::ingest_snapshot (Room ITEMSHOP) -> visit_side(Shop) ->
+    ///   GameLoop::ingest_snapshot (thumb and track points) ->
+    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
+    ///   ShopAction::ItemPrev / ItemNext -> ShopState::apply_action ->
+    ///   ScreenGame::paint_side -> paint_shop_board.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot: missing install-root interface archive");
+            return;
+        }
+        let (mut session, gateway) = boot_item_shop();
+        let faces = scroll_faces(&mut session);
+        for (name, rect) in [("thumb", faces.thumb), ("track", faces.track)] {
+            assert!(
+                rect.w > 0 && rect.h > 0,
+                "the mounted board stages the scroll {name} face: {rect:?}"
+            );
+        }
+        assert!(
+            faces.holds(faces.thumb_centre()),
+            "the staged thumb sits inside the scroll strip: thumb {:?} strip {:?}",
+            faces.thumb,
+            faces.strip
+        );
+        let forward = faces.track_point(3, 4);
+        let backward = faces.track_point(1, 4);
+        for (name, point) in [("forward", forward), ("backward", backward)] {
+            assert!(
+                faces.holds(point),
+                "the {name} track point lands inside the strip: {point:?} strip {:?}",
+                faces.strip
+            );
+            assert!(
+                !faces.thumb_holds(point),
+                "the {name} track point is bare track, not thumb: {point:?} thumb {:?}",
+                faces.thumb
+            );
+        }
+        let goods = goods_grid_rect(&mut session);
+        let entry_goods = session.game_mut().shop_visible_goods();
+        let entry_pixels = frame_at(&mut session, 20_000);
+        assert_eq!(session.game_mut().shop_page(), 0, "the shop enters on page 1");
+        while gateway.reports.try_recv().is_ok() {}
+
+        press_board(&mut session, forward);
+        assert_eq!(
+            session.game_mut().shop_page(),
+            1,
+            "the right half of the staged track steps the goods forward"
+        );
+        assert_ne!(
+            session.game_mut().shop_visible_goods(),
+            entry_goods,
+            "the eight visible goods follow the track press"
+        );
+        assert!(
+            changed_pixels(&entry_pixels, &frame_at(&mut session, 20_000), goods) > 0,
+            "the track press repaints the goods grid"
+        );
+
+        press_board(&mut session, backward);
+        assert_eq!(
+            session.game_mut().shop_page(),
+            0,
+            "the left half of the staged track steps the goods back"
+        );
+        assert_eq!(
+            session.game_mut().shop_visible_goods(),
+            entry_goods,
+            "stepping back restores the entry goods"
+        );
+
+        press_board(&mut session, forward);
+        assert_eq!(session.game_mut().shop_page(), 1, "the track steps forward again");
+        press_board(&mut session, faces.thumb_centre());
+        assert_eq!(
+            session.game_mut().shop_page(),
+            0,
+            "a press inside the staged thumb steps the goods back"
+        );
+        assert_eq!(
+            session.game_mut().shop_visible_goods(),
+            entry_goods,
+            "the thumb press restores the entry goods"
+        );
+        press_board(&mut session, faces.thumb_centre());
+        assert_eq!(
+            session.game_mut().shop_page(),
+            0,
+            "the thumb face is the backward half: it clamps, it never steps forward"
+        );
+
+        drop(frame_at(&mut session, 20_000));
+        assert_eq!(
+            session.game_mut().side(),
+            Some(SideScreen::Shop),
+            "a scroll press stays on the shop board"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the scroll faces send no wire frame"
         );
         finish(session, gateway.server);
     }
