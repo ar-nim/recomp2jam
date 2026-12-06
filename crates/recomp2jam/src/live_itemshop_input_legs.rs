@@ -2006,6 +2006,13 @@ mod live_itemshop_input_tests {
             SHOP_ROWS_PER_SCROLL_VALUE * 5,
             "a cursor left of the track moves nothing"
         );
+        let past_track = track_origin.0 + i32::try_from(faces.track.w).unwrap() + 3;
+        drag_to(&mut session, past_track, lane);
+        assert_eq!(
+            session.game_mut().shop_row_offset(),
+            SHOP_ROWS_PER_SCROLL_VALUE * 5,
+            "a cursor right of the track moves nothing"
+        );
 
         // 3. The far end clamps at the staged range
         //    `+0xbc - +0xc0 = rows/2 + 1 - 4` value units.
