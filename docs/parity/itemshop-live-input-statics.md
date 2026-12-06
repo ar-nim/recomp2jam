@@ -2272,12 +2272,13 @@ restored the source and rebuilt after each run.
 
 | mutation (file, `--from` -> `--to`) | exact assertion line |
 |---|---|
-| `shop.rs`: `fn arm ... self.held = true;` -> `self.held = false;` | unit `strip_press_arms_the_drag_and_moves_no_row`: `assertion failed: board.scroll_snapshot().held`; tier-3 leg: `live_itemshop_input_legs.rs:1964` panic; `MUTATION RED`, exit 101 |
-| `side.rs`: `SHOP_ROWS_PER_SCROLL_VALUE: i32 = 2;` -> `= 1;` | unit `drag_motion_moves_two_rows_per_track_pixel`: `assertion left == right failed: 2 * delta rows`, `left: 5 / right: 10`; exit 101 |
-| `shop.rs`: `if !self.held {` -> `if false {` (the tick's early return) | unit `drag_motion_moves_two_rows_per_track_pixel`: `no drag, no motion`, `left: 10 / right: 0`; leg: `arming the drag moves no row`, `left: 762 / right: 0`; exit 101 |
-| `shop.rs`: `self.row_offset.max(0)` -> `.max(-1)` (backward arm) | unit `backward_arm_clamps_the_offset_at_the_first_row`: `a negative offset stores zero`, `left: -1 / right: 0`; exit 101 |
-| `shop.rs`: `rows / 2 - SHOP_SCROLL_OVERSHOOT_TRAIL` -> `rows / 2` (forward arm) | unit `forward_arm_resets_an_offset_past_the_count_to_half_minus_seven`: `20/2 - 7 after 40 rows`, `left: 10 / right: 3`; exit 101 |
-| `shop.rs`: `settled = maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN)` -> `settled = maximum` (range clamp) | leg: `the staged range stops the value at rows/2 + 1 - span`, `left: 479 / right: 475`; unit `short_lists_hold_at_the_first_row_because_the_span_swallows_the_range`: `3 - 4 falls to zero`, `left: 3 / right: 0`; exit 101 |
+| `shop.rs`: `fn arm ... self.held = true;` -> `self.held = false;` | unit `shop.rs:1718`: `assertion failed: board.scroll_snapshot().held`; leg `live_itemshop_input_legs.rs:1964` panic; `MUTATION RED`, exit 101 |
+| `side.rs`: `SHOP_ROWS_PER_SCROLL_VALUE: i32 = 2;` -> `= 1;` | unit `shop.rs:1748`: `assertion left == right failed: 2 * delta rows`, `left: 5 / right: 10`; exit 101 |
+| `side.rs`: `SHOP_SCROLL_AUTHORED_SPAN: i32 = 4;` -> `= 5;` | unit `shop.rs:1600`: `assertion left == right failed`, `left: 5 / right: 4`; exit 101 |
+| `shop.rs`: `if !self.held {` -> `if false {` (the tick's early return) | unit `shop.rs:1742`: `no drag, no motion`, `left: 10 / right: 0`; leg `:1968`: `arming the drag moves no row`, `left: 762 / right: 0`; exit 101 |
+| `shop.rs`: `self.row_offset.max(0)` -> `.max(-1)` (backward arm) | unit: `a negative offset stores zero`, `left: -1 / right: 0`; exit 101 |
+| `shop.rs`: `rows / 2 - SHOP_SCROLL_OVERSHOOT_TRAIL` -> `rows / 2` (forward arm) | unit: `20/2 - 7 after 40 rows`, `left: 10 / right: 3`; exit 101 |
+| `shop.rs`: `settled = maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN)` -> `settled = maximum` (range clamp) | leg: `the staged range stops the value at rows/2 + 1 - span`, `left: 479 / right: 475`; unit: `3 - 4 falls to zero`, `left: 3 / right: 0`; exit 101 |
 | `mod.rs`: `(track.x..=right)` -> `(track.x..)` (tick's far reject) | leg: `a cursor right of the track moves nothing`, `left: 950 / right: 10`; exit 101 |
 | `mod.rs`: `(track.x..=right)` -> `(0..=right)` (tick's near reject) | leg: `a cursor left of the track moves nothing`, `left: 0 / right: 10`; exit 101 |
 
