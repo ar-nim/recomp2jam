@@ -22,7 +22,8 @@ mod live_waiting_input_tests {
     };
     use o2jam_shell::screens::paint::WaitingSkillItem;
     use o2jam_shell::screens::side::{
-        CreateSheetMode, MyRoomNotice, RoomDialog, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
+        CreateSheetHint, CreateSheetMode, MyRoomNotice, RoomDialog, CREATE_ROOM_CANCEL_CODE,
+        CREATE_ROOM_CREATE_CODE, CREATE_ROOM_LIVE_MODE_CODE, CREATE_ROOM_NORMAL_MODE_CODE,
     };
     use o2jam_shell::staging::Dialog;
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
@@ -1464,6 +1465,144 @@ mod live_waiting_input_tests {
     fn press_create(session: &mut OnlineSession) {
         let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CREATE_CODE);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// Press one mode face of the mounted create sheet through its staged
+    /// rect.
+    fn press_create_mode_face(session: &mut OnlineSession, code: u32) {
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, code);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// #1222 the change-mode sheet refuses both mode faces. Each mode arm
+    /// of the toggle dispatch (`FUN_00435aa0`, VA `0x435aa0`, file
+    /// `0x35aa0`) reads the sheet word `+0x238` against `8` before it
+    /// writes anything: on `8` it toggles the pressed face back off and
+    /// paints the hint at file `0x244df4`, and both the family byte
+    /// `+0x20e` and the key byte `+0x20d` keep their seeded values
+    /// (NORMAL arm compare VA `0x435b40` / file `0x35b40`, hint push VA
+    /// `0x435b72` / file `0x35b72`; LIVE arm compare VA `0x435d5d` / file
+    /// `0x35d5d`, hint push VA `0x435d8f` / file `0x35d8f`). So a player
+    /// in change mode cannot switch NORMAL/LIVE BATTLE, and the CREATE
+    /// arm still sends the mode the sheet opened with.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::press_waiting_ambient` ->
+    /// `ScreenGame::open_change_title_sheet` -> `ScreenGame::click_room_dialog`
+    /// -> `ScreenGame::press_create_sheet_mode_face` ->
+    /// `ScreenGame::create_sheet_hint` -> `ScreenGame::paint_room` ->
+    /// `paint_information_message` -> `ScreenGame::commit_create_sheet` ->
+    /// `flush_change_room_info` -> `C2S 3000`. Archives absent -> skip
+    /// cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_change_title_mode_face_press_paints_the_hint_and_keeps_the_seeded_mode_from_boot(
+    ) {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_change_title_mode_face_press_paints_the_hint_and_keeps_the_seeded_mode_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room_three_key_normal());
+        let mut session = boot_waiting(&gateway);
+        assert!(
+            session.game_mut().is_room_master(),
+            "seat zero owns the change-title row"
+        );
+        press(&mut session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
+        assert_eq!(
+            session.game_mut().create_sheet_mode(),
+            CreateSheetMode::ChangeTitle,
+            "the change-title press mounts the sheet on word 8"
+        );
+        assert_eq!(
+            session.game_mut().create_room_form().live_battle,
+            Some(false),
+            "the room's mode byte 0 lights NORMAL at open"
+        );
+        assert_eq!(
+            session.game_mut().create_sheet_hint(),
+            None,
+            "the sheet opens with no caption"
+        );
+        let sheet_open = paint_frame(&mut session);
+
+        press_create_mode_face(&mut session, CREATE_ROOM_LIVE_MODE_CODE);
+        assert_eq!(
+            session.game_mut().create_sheet_hint(),
+            Some(CreateSheetHint::ChangeTitleModeFixed),
+            "the refused LIVE press paints the caption at file 0x244df4"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "the refusal leaves the sheet mounted"
+        );
+        let form = session.game_mut().create_room_form();
+        assert_eq!(
+            form.live_battle,
+            Some(false),
+            "the mode byte keeps the seeded NORMAL, so the face never flips"
+        );
+        assert_eq!(
+            form.seven_key,
+            Some(false),
+            "the refusal writes no key byte either: 3KEY stays lit"
+        );
+        let hint_painted = paint_frame(&mut session);
+        assert!(
+            hint_painted != sheet_open,
+            "the caption inks over the sheet it refused on"
+        );
+
+        press_create_mode_face(&mut session, CREATE_ROOM_NORMAL_MODE_CODE);
+        assert_eq!(
+            session.game_mut().create_sheet_hint(),
+            Some(CreateSheetHint::ChangeTitleModeFixed),
+            "the NORMAL face refuses on the same sheet word"
+        );
+        assert_eq!(
+            session.game_mut().create_room_form().seven_key,
+            Some(false),
+            "still no key byte write on the second refusal"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a refused face press posts no frame"
+        );
+
+        press_create(&mut session);
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "CREATE closes the change sheet"
+        );
+        assert_eq!(
+            session.game_mut().create_sheet_hint(),
+            None,
+            "the caption leaves with the sheet it refused on"
+        );
+        paint(&mut session);
+        let body = wait_for_opcode(&gateway.reports, Request::SetRoomParams.id());
+        let sent = SetRoomParams::decode_body(&body).expect("the 3000 body decodes");
+        assert_eq!(
+            sent.game_mode,
+            o2jam_net::GameMode::Normal,
+            "the commit sends the seeded mode, not the refused press"
+        );
+        assert_eq!(sent.key_mode, o2jam_net::KeyMode::ThreeKeys);
+        assert_eq!(sent.title, "Lobby", "the sheet's own seeded title");
+        assert_eq!(
+            observed(&gateway.reports)
+                .iter()
+                .filter(|(id, _)| *id == Request::SetRoomParams.id())
+                .count(),
+            0,
+            "one CREATE press posts one 3000"
+        );
+        finish(session, gateway.server);
     }
 
     /// #916 seven-key pre-gate, first of the two. A seven-key room whose
