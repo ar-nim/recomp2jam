@@ -7993,7 +7993,18 @@ mod highway_tests {
     fn seven_lane_notes_paint_their_own_lane_ink() {
         // seam: the exe blits each lane's own note sprite and has no
         // procedural fallback, so the fallback's lane ink is settled
-        // entirely at this paint seam.
+        // entirely at this paint seam. The expected inks are literals:
+        // reading them back from `lane_note_ink` would make the guard
+        // agree with any table.
+        let expected: [u32; 7] = [
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+            pack_xrgb(0x9C, 0xC6, 0xF7),
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+            pack_xrgb(0xFF, 0xE7, 0xBD),
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+            pack_xrgb(0x9C, 0xC6, 0xF7),
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+        ];
         let geom = HighwayGeometry::centered(800, 600);
         let onsets: Vec<(u8, u64)> = (0..HIGHWAY_LANES).map(|lane| (lane, 1900)).collect();
         let mut view = PlayingView::new(onsets);
@@ -8009,36 +8020,32 @@ mod highway_tests {
         );
         for lane in 0..HIGHWAY_LANES {
             let column = geom.lane_rect(lane);
-            let ink = lane_note_ink(lane);
-            let painted = (column.y.max(0)..geom.line_y)
-                .flat_map(|y| {
-                    let row = usize::try_from(y).unwrap_or(0) * 800;
-                    let left = usize::try_from(column.x.max(0)).unwrap_or(0);
-                    let right = left + usize::try_from(column.w).unwrap_or(0);
-                    row + left..row + right
-                })
-                .filter(|at| *at < buf.len())
-                .filter(|at| buf[*at] == ink.core)
-                .count();
-            assert!(
-                painted >= usize::try_from(column.w).unwrap_or(0),
-                "lane {lane}: only {painted} pixels of its own note ink painted"
-            );
-            for other in 0..HIGHWAY_LANES {
-                if lane_note_ink(other).core == ink.core {
-                    continue;
-                }
-                let foreign = (column.y.max(0)..geom.line_y)
+            let left = usize::try_from(column.x.max(0)).unwrap_or(0);
+            let width = usize::try_from(column.w).unwrap_or(0);
+            let column_pixels = |buf: &[u32]| -> Vec<u32> {
+                (0..geom.line_y.max(0))
                     .flat_map(|y| {
                         let row = usize::try_from(y).unwrap_or(0) * 800;
-                        let left = usize::try_from(column.x.max(0)).unwrap_or(0);
-                        let right = left + usize::try_from(column.w).unwrap_or(0);
-                        row + left..row + right
+                        row + left..row + left + width
                     })
                     .filter(|at| *at < buf.len())
-                    .filter(|at| buf[*at] == lane_note_ink(other).core)
-                    .count();
-                assert_eq!(foreign, 0, "lane {lane} paints lane {other}'s ink");
+                    .map(|at| buf[at])
+                    .collect()
+            };
+            let pixels = column_pixels(&buf);
+            let painted = pixels.iter().filter(|pixel| **pixel == expected[lane as usize]);
+            assert!(
+                painted.count() >= width,
+                "lane {lane}: its own note ink does not fill a lane row"
+            );
+            for (other, ink) in expected.iter().enumerate() {
+                if *ink == expected[lane as usize] {
+                    continue;
+                }
+                assert!(
+                    !pixels.contains(ink),
+                    "lane {lane} paints lane {other}'s note ink"
+                );
             }
         }
     }
