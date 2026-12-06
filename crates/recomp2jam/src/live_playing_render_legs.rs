@@ -711,8 +711,8 @@ mod tests {
         let mut counts = [0usize; 3];
         let mut shades: std::collections::HashSet<u32> = std::collections::HashSet::new();
         for pixel in ink {
-            shades.insert(*pixel);
             if let Some(family) = classify_lane_ink(*pixel) {
+                shades.insert(*pixel);
                 let index = families
                     .iter()
                     .position(|known| *known == family)
