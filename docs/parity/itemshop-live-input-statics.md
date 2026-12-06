@@ -2024,15 +2024,23 @@ message id from the queue record and switches:
   tests four rects in this order: the track (`+0xa8`, far corner
   `+0xb0`/`+0xb4`), the thumb (`+0x98`, far corner `+0xa0`/`+0xa4`), the
   left arrow (`+0x78`) and the right arrow (`+0x88`).
-  - Track hit: set held `+0xc4 = 1`, call the setter at VA `0x547cd0`,
-    then forward a cursor position of `(x + 1, y)` to the children
-    (`FUN_00548940`, VA `0x548940`). No value change, no notify.
-  - Thumb hit: set held `+0xc4 = 1` and call the same setter. No value
+  - Track hit: set held `+0xc4 = 1`, call the helper at VA `0x547cd0`
+    (it stores its argument into its **own** object's `+0x64`, so what it
+    touches is not pinned from this read), then forward a cursor
+    position of `(x + 1, y)` to the children (`FUN_00548940`, VA
+    `0x548940`: it stores the point at `+0x70`/`+0x74` and walks the
+    child vector at `+0x40`). No value change, no notify.
+  - Thumb hit: set held `+0xc4 = 1` and call the same helper. No value
     change, no notify.
   - Left arrow hit: load `+0x18` from the word at `+0x50`, refresh, and
     step by `-1` (`FUN_0050ebf0`, VA `0x50ebf0`).
   - Right arrow hit: load `+0x18` from the word at `+0x54`, refresh, and
     step by `+1`.
+
+  The helper set behind those branches is the second read of this wave,
+  ev_cda2fc973aed0cc292cffcab8fc3cb65a3631b69e375f2d123bb8032f432c529
+  (VA `0x548940`, `0x50ebf0`, `0x50ed00`, `0x50ec20`, `0x5f7260`,
+  `0x547cd0`).
 - **Left button up.** A held control releases: `+0xc4 = 0`, no value
   change.
 - The released-control case and one further case clear a live drag the
@@ -2046,18 +2054,23 @@ Three consequences, and they are the whole point of this section:
    set the held word, so a click with no motion between press and release
    changes nothing at all.
 2. **The track test comes first, and the thumb lies inside it.**
-   `FUN_0050ee50` (VA `0x50ee50`, ev_67c8b95d…) moves the thumb rect to
-   the track origin, keeping its size, so the thumb always sits inside
-   the track's span. A press on the thumb therefore stops at the track
-   branch. The exe does not separate a thumb press from a track press at
-   the pump; the track branch just adds the child move forward.
+   `FUN_0050ee50` (VA `0x50ee50`, ev_67c8b95d…) rebuilds the thumb rect
+   (`+0x98`) at the track origin (`+0xa8`/`+0xac`) with one coordinate
+   replaced by the value converted to pixels (`FUN_005f7260`, rounding
+   the value double to an int), keeping the thumb's size: the y word on
+   the vertical style `+0x64 == 1`, the x word otherwise. The thumb
+   therefore always sits inside the track's span, so a press on the thumb
+   stops at the track branch. The exe does not separate a thumb press
+   from a track press at the pump; the track branch just adds the child
+   move forward.
 3. **The value moves on motion, not on the press.** The tick
    `FUN_0050e7c0` (VA `0x50e7c0`, same evidence batch) returns early
    unless `+0xc4` is set, takes the cursor, rejects it outside
    `+0xa8`/`+0xb0` (horizontal; `+0xac`/`+0xb4` vertical), turns it into
    `cursor - origin` clamped to `0..+0xb0`, and hands it to the setter
    chain `FUN_0050ed00` (VA `0x50ed00`) / `FUN_0050ec20` (VA `0x50ec20`),
-   which clamp the new value to `0..+0xbc - +0xc0` and notify the parent
+   which clamp the new value to `0..+0xbc - +0xc0` (the same evidence
+   batch as the helpers above) and notify the parent
    (`0x14022047`) with the value change: word `0x13` forward, word `0x14`
    backward. The shop's two arms spend that as `2 * delta` on the row
    offset `+0x78`, as `docs/shop.md` already pins.
