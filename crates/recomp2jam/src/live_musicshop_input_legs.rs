@@ -117,10 +117,11 @@ mod live_musicshop_input_tests {
     fn stage_paired_gold_catalog(session: &mut OnlineSession) {
         let blob = catalog_blob(&["Lead", "GoldBeta", "GoldAlpha"]);
         let entries = o2jam_file::parse_ojn_list(&blob).expect("synthetic catalog parses");
-        let labels: Vec<o2jam_file::OjnMidTagEntry> = [(FIRST_SONG_ID + 1, 1), (FIRST_SONG_ID + 2, 1)]
-            .into_iter()
-            .map(|(song_id, category)| o2jam_file::OjnMidTagEntry { song_id, category })
-            .collect();
+        let labels: Vec<o2jam_file::OjnMidTagEntry> =
+            [(FIRST_SONG_ID + 1, 1), (FIRST_SONG_ID + 2, 1)]
+                .into_iter()
+                .map(|(song_id, category)| o2jam_file::OjnMidTagEntry { song_id, category })
+                .collect();
         session
             .game_mut()
             .set_song_catalog_with_labels(&entries, &labels);
@@ -1477,9 +1478,7 @@ mod live_musicshop_input_tests {
         );
         for code in MSHOP_RANK_HEADER_FIRST_CODE..=MSHOP_RANK_HEADER_LAST_CODE {
             assert!(
-                !session
-                    .game_mut()
-                    .music_shop_rank_header_descending(code),
+                !session.game_mut().music_shop_rank_header_descending(code),
                 "the tier arm wipes state +0x194, so header {code:#x} restarts ascending"
             );
         }
