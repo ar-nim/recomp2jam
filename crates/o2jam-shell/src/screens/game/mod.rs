@@ -165,8 +165,8 @@ use super::side::{
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
     SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
     SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
-    SHOP_SCROLL_CODE, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS,
-    TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
+    SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
+    TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -2129,8 +2129,15 @@ impl ShopScrollFaces {
     /// track, so both answer the same way. A press on either arrow is
     /// neither and falls through to the click dispatch.
     fn grips(&self, x: i32, y: i32) -> bool {
+        self.track_holds(x, y) || super::paint::rect_hit(&self.thumb, x, y)
+    }
+
+    /// Whether the press lands in the track rect itself, the branch the
+    /// pump tests first (`PtInRect` on `+0xa8`, right and bottom
+    /// exclusive). The staged thumb sticks one pixel out of the track's
+    /// left edge, so that column is a thumb-only press.
+    fn track_holds(&self, x: i32, y: i32) -> bool {
         super::paint::rect_hit(&self.track_on_board(), x, y)
-            || super::paint::rect_hit(&self.thumb, x, y)
     }
 
     /// The cursor's track-relative pixel for the motion tick, or `None`
@@ -11902,7 +11909,17 @@ impl ScreenGame {
         if !faces.grips(x, y) {
             return false;
         }
-        self.shop.arm_goods_drag();
+        // The pump's track branch sets the held word, then forwards the
+        // cursor to its children as `(x + 1, y)`; the composite is one of
+        // them, so its own motion tick runs with the held word already
+        // set and grabs the value to the forwarded pixel. The thumb-only
+        // branch stores the held word and forwards nothing.
+        let forwarded = if faces.track_holds(x, y) {
+            faces.track_pixel(x.saturating_add(SHOP_SCROLL_FORWARD_X_BIAS), y)
+        } else {
+            None
+        };
+        self.shop.arm_goods_drag(forwarded);
         true
     }
 
