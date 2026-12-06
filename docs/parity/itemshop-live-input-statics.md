@@ -2032,19 +2032,22 @@ message id from the queue record and switches:
     child vector at `+0x40`). No value change, no notify.
   - Thumb hit: set held `+0xc4 = 1` and call the same helper. No value
     change, no notify.
-  - Left arrow hit: load `+0x18` from the word at `+0x50`, refresh, and
-    step by `-1` (`FUN_0050ebf0`, VA `0x50ebf0`).
-  - Right arrow hit: load `+0x18` from the word at `+0x54`, refresh, and
-    step by `+1`.
+  - Left arrow hit: load the pressed word `+0x18` from the first of the
+    two dwords the pointer at `+0x50` addresses, refresh, and step by
+    `-1` (`FUN_0050ebf0`, VA `0x50ebf0`).
+  - Right arrow hit: load `+0x18` from the second of those dwords, at
+    `+0x54`, refresh, and step by `+1`.
 
   The helper set behind those branches is the second read of this wave,
   ev_cda2fc973aed0cc292cffcab8fc3cb65a3631b69e375f2d123bb8032f432c529
   (VA `0x548940`, `0x50ebf0`, `0x50ed00`, `0x50ec20`, `0x5f7260`,
   `0x547cd0`).
-- **Left button up.** A held control releases: `+0xc4 = 0`, no value
-  change.
-- The released-control case and one further case clear a live drag the
-  same way.
+- **Left button up.** When the held word was set, the pump clears it to
+  zero and calls the same helper with zero. No value change, no notify,
+  so a click that never moved changes nothing.
+- Two further cases only tidy state: one clears the pressed word `+0x18`
+  and refreshes when it is set, the other calls one virtual method
+  (a repaint) and touches no value.
 
 Three consequences, and they are the whole point of this section:
 

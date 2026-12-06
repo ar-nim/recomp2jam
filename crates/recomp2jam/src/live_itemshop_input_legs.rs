@@ -889,9 +889,31 @@ mod live_itemshop_input_tests {
             .unwrap_or_else(|| panic!("no staged point of {code:#x} answers {action:?}"))
     }
 
-    /// Bounding rect over the five staged cart rows, so a repaint
-    /// assertion reads the whole strip and never one cell whose good
+    /// Smallest rect containing every staged cell, so a repaint
+    /// assertion reads a whole strip and never one cell whose good
     /// happens to repeat.
+    fn cells_bounding_rect(cells: &[Rect]) -> Rect {
+        let left = cells.iter().map(|cell| cell.x).min().expect("staged cells");
+        let top = cells.iter().map(|cell| cell.y).min().expect("staged cells");
+        let right = cells
+            .iter()
+            .map(|cell| cell.x.saturating_add(i32::try_from(cell.w).unwrap_or(0)))
+            .max()
+            .expect("staged cells");
+        let bottom = cells
+            .iter()
+            .map(|cell| cell.y.saturating_add(i32::try_from(cell.h).unwrap_or(0)))
+            .max()
+            .expect("staged cells");
+        Rect {
+            x: left,
+            y: top,
+            w: u32::try_from(right.saturating_sub(left)).unwrap_or(0),
+            h: u32::try_from(bottom.saturating_sub(top)).unwrap_or(0),
+        }
+    }
+
+    /// Bounding rect over the five staged cart rows.
     fn cart_strip_rect(session: &mut OnlineSession) -> Rect {
         let rows = (0..SHOP_CART_ROWS)
             .map(|slot| {
@@ -901,24 +923,7 @@ mod live_itemshop_input_tests {
                 staged_rect(session, code)
             })
             .collect::<Vec<_>>();
-        let left = rows.iter().map(|row| row.x).min().expect("five cart rows");
-        let top = rows.iter().map(|row| row.y).min().expect("five cart rows");
-        let right = rows
-            .iter()
-            .map(|row| row.x.saturating_add(i32::try_from(row.w).unwrap_or(0)))
-            .max()
-            .expect("five cart rows");
-        let bottom = rows
-            .iter()
-            .map(|row| row.y.saturating_add(i32::try_from(row.h).unwrap_or(0)))
-            .max()
-            .expect("five cart rows");
-        Rect {
-            x: left,
-            y: top,
-            w: u32::try_from(right.saturating_sub(left)).unwrap_or(0),
-            h: u32::try_from(bottom.saturating_sub(top)).unwrap_or(0),
-        }
+        cells_bounding_rect(&rows)
     }
 
     /// `0x1401b076` / `0x1401b077` CART_EX1 / CART_EX2. Live caller
@@ -1814,9 +1819,7 @@ mod live_itemshop_input_tests {
         }
     }
 
-    /// Bounding rect over the eight staged goods cells, so a repaint
-    /// assertion reads the whole grid and never one cell whose good
-    /// happens to repeat.
+    /// Bounding rect over the eight staged goods cells.
     fn goods_grid_rect(session: &mut OnlineSession) -> Rect {
         let cells: Vec<Rect> = (0..SHOP_ITEM_ROWS)
             .map(|slot| {
@@ -1826,32 +1829,7 @@ mod live_itemshop_input_tests {
                 staged_rect(session, code)
             })
             .collect();
-        let left = cells
-            .iter()
-            .map(|cell| cell.x)
-            .min()
-            .expect("eight goods cells");
-        let top = cells
-            .iter()
-            .map(|cell| cell.y)
-            .min()
-            .expect("eight goods cells");
-        let right = cells
-            .iter()
-            .map(|cell| cell.x.saturating_add(i32::try_from(cell.w).unwrap_or(0)))
-            .max()
-            .expect("eight goods cells");
-        let bottom = cells
-            .iter()
-            .map(|cell| cell.y.saturating_add(i32::try_from(cell.h).unwrap_or(0)))
-            .max()
-            .expect("eight goods cells");
-        Rect {
-            x: left,
-            y: top,
-            w: u32::try_from(right - left).unwrap_or(0),
-            h: u32::try_from(bottom - top).unwrap_or(0),
-        }
+        cells_bounding_rect(&cells)
     }
 
     fn press_board(session: &mut OnlineSession, point: (i32, i32)) {
