@@ -3966,8 +3966,8 @@ impl ScreenGame {
         } else {
             0
         };
-        self.native_event_notice =
-            result_event_page(mode_word, self.result_event_selector).map(NativeEventNotice::hidden);
+        self.native_event_notice = result_event_page(mode_word, self.result_event_selector)
+            .map(|page| NativeEventNotice::hidden(page));
     }
 
     /// Release the hidden page Result entry mounted. The exe keeps that
