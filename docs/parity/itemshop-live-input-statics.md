@@ -2286,7 +2286,214 @@ What stays OPEN after this wave:
 
 - the step double's quotient (see above) — the arrow press is still one
   page;
-- the column word `+0x16c` the range maximum adds;
-- the pump's child-cursor forward `(x + 1, y)`;
+- ~~the column word `+0x16c` the range maximum adds~~ — settled by the
+  thirteenth wave below: it is the `EXTMENU_ON` state and it does feed
+  the staging;
+- ~~the pump's child-cursor forward `(x + 1, y)`~~ — settled by the
+  thirteenth wave below: it is live, and it grabs the thumb;
 - a stopped-state read of `+0x78`/`+0xb8` around one real drag, which
   would confirm the two-coordinate reject rule on a live client.
+
+## Thirteenth wave: the child-cursor forward and the column word
+
+Tickets #1220 (this wave) settle the twelfth wave's last two OPEN items.
+Same pin as the tenth to twelfth waves: `OTwo.exe` 7.55, 5,029,888 B,
+SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`;
+REA 6.10.1 over Ghidra 12.2; `VA = file offset + 0x400000`. Everything
+below describes freshly read code in our own words; no decompiled text is
+copied.
+
+Two reads back this wave. The first is a list of five: the pump, the
+child helper, the capture helper, the range setter and the create method
+(`0x50e8d0`, `0x548940`, `0x547cd0`, `0x50f030`, `0x50e320`,
+ev_d4c20129249868959c28e78ecce9a969e3eec5dba726b38b429448eef4dd515e),
+with the pump and the child helper read again at instruction level
+(ev_359b698622ccb0c7a3c209d4d7ae7a51bf8f5b565c5cdb5d275e2adef7773a2e,
+ev_2526ba1a62ba5663087bc5fd2fffc644be72215c87e214a57d1bed7b9718b23c).
+The second is the tick, the cursor getter, the child arrange, the value
+clamp, the catalog landing and the list iterator
+(ev_7aea0466224dc20bb972a9d9649c9b8c3c3920f0a28623282aa1f11c25248dba),
+the tick at instruction level
+(ev_f83fa3fe8a59a30d6fc9396386a2836b299efea0f9c256a2b0bef3027318476a).
+The vtable bytes are ev_c689592cc62910557ae54f640e3e1d6923e1ab7538e3fce89f5f9dd396b0b93e
+(the pump's own pointer at `0x64c180` is
+ev_dc91837f842c8c3306814cd240469dc311ad2467e54edb730732edb271b098d4,
+the tick's at `0x64c178` is
+ev_49d111103b33b5906d91ef4941878332dec00b03445555508e6d2a48f7cd5dfa).
+The create-time registration is
+ev_36b67ac442480e6e9f2ca1f26832929e31831fbc1766bf3e2d87d8de8053136c
+(create's body) plus
+ev_4cb544a154f184df69cee7dcca30d253cf66e2af8ad7592736b4f335afd243ff
+(the register helper and the callers of both) and
+ev_0668093933052940d479c524edccbb1ed55f2eeaa06eb1a6a4c6987c2fffaeef
+(the `+0x28` flag reader and the register helper's body).
+The `+0x16c` reader and writer set is
+ev_414c7fa705bab607f33a767194d2f763796166d2b2e09090cf8366eae5962b6c
+(ten shop-state methods in one batch), and the image-wide inventory it
+was filtered from is the full export of 11,103 functions,
+ev_1e89425d2b12aad10846ea92f31e845e7aef54c9761713f3feb8a64676f194bf.
+
+### 22. The forward goes to a global manager, not to the strip's own children
+
+The twelfth wave read the track branch as "sets `+0xc4` and forwards
+`(x + 1, y)` to the children". The instruction level read names the
+receiver. Both helper calls load `ECX` from the same image global,
+`0x768124` (pump VAs `0x50e9a9` and `0x50e9bf`), never from the pump's
+own `this`:
+
+1. `FUN_00547cd0` (VA `0x547cd0`, file `0x147cd0`) stores
+   its argument into the **helper's** `+0x64`. The pump passes `this`,
+   so the manager's `+0x64` holds the control that took the press.
+2. `FUN_00548940` (`0x548940`, file `0x148940`) stores the two words at
+   the manager's `+0x70`/`+0x74` first, then walks one entry of the
+   manager's control map: the vector at manager `+0x40` (begin) /
+   `+0x44` (end) is indexed by the word at `+0x4c`; the entry's tree at
+   `+4` is iterated, each record's `+0x10` word is a control pointer, and
+   the control's virtual slot `+0x14` is called when the control's
+   `+0x28` word is not zero.
+3. The control's create method registers itself: `FUN_00409c30(0, 1)`
+   and `FUN_00409c10(1)` build its two message queues and set `+0x28 =
+   1`, and the tail calls `FUN_005465d0(this)` with `ECX = [0x768124]`,
+   which inserts the control into the map entry `+0x4c` under its own
+   code (the control's `+0xc` slot). The scroll composite runs exactly
+   this create method (`FUN_0050e320`, which also reads the manager to
+   look up its staged rect).
+
+So the forward goes to **every registered control of the manager's
+current entry** — for the open shop board that is the shop's controls,
+the scroll composite among them — and each receives its "cursor moved"
+slot call. The composite's slot `+0x14` is `FUN_0050e7c0`, the motion
+tick (composite vtable base `0x64c164`: slot `+0x00` = `0x50e2d0`, `+0x14`
+= `0x50e7c0`, `+0x1c` = `0x50e8d0` the pump, `+0x20` = `0x50e4e0` the
+arrange).
+
+### 23. The observable: a track press grabs the thumb under the cursor
+
+The tick's cursor is that same manager: `FUN_005488f0` returns
+`[manager + 0x70]`/`[manager + 0x74]`, and the tick calls it with the
+manager in `ECX` (VA `0x50e7d9`). The twelfth wave's "reads the cursor
+through the pairing table" was a mislabel — `0x768124` is the manager
+object itself, and its `+0x70`/`+0x74` is the cursor slot.
+
+Put together, the press order is decisive:
+
+- the pump sets the held word `+0xc4 = 1` (VA `0x50e99b`);
+- then stores the captured control and the forwarded cursor `(x + 1, y)`
+  in the manager;
+- then walks the map and calls the composite's tick;
+- the tick sees the held word set, takes the forwarded point (the +1 is
+  VA `0x50e9bb`, `ADD EAX, 0x1`), and hands `x + 1 - track.left` to the
+  absolute setter, which clamps it to `0..+0xbc - +0xc0` and notifies the
+  parent with the delta.
+
+Therefore a track press **moves the list at press time**: the thumb's
+left edge lands on the press pixel (one pixel right of it) and the shop
+spends `2 * delta` rows. A press on the thumb face is the same branch —
+the thumb sits inside the track — so pressing the thumb centre jumps the
+value forward by about half the thumb's width. The one column where the
+thumb overhangs the track (the staged thumb starts at x 239, the track
+child at strip 221 + 19 = 240) takes the pump's **thumb** branch instead:
+held word set, no forward, no motion. The twelfth wave's "a click with no
+motion between press and release changes nothing at all" is refuted for
+the track branch and kept for that one overhang column.
+
+### 24. The column word `+0x16c`: the `EXTMENU_ON` state, twice written
+
+Offset `+0x16c` is dword index `0x5b`, which is why the census rows call
+it "face word `+0x5B`" and the earlier waves called it a count. The
+writer set is exactly two functions in the exported inventory:
+
+| site | VA / file | write |
+|---|---|---|
+| shop-state constructor `FUN_00497f60` | `0x497f60` / `0x97f60` | zeroes the word (`in_ECX[0x5b] = 0`) |
+| shop dispatch `FUN_00499760`, case `0x14200099` (`IDC_BUTTON_SSHOP_EXTMENU_ON`) | `0x499760` / `0x99760` | when the gate word `+0x17c` is set: clears the gate and flips the word to `1 - old` |
+
+No wire body, file field or table row writes it: the field is client-local
+shop state, and the "featured count" reading of earlier waves was this
+flag, whose live value is 0 or 1. The dispatch's own arms and the catalog
+landing read it; the reader set is:
+
+| site | VA / file | use |
+|---|---|---|
+| catalog landing `FUN_0049ead0` | `0x49ead0` / `0x9ead0` | stages the range maximum `rows/2 + 1 + column` through `FUN_0050f030(…, 0)`, then stores value 0 through the clamped setter |
+| grid rebuilds `FUN_0049e2d0`, `FUN_0049f0c0` | `0x49e2d0`, `0x49f0c0` | re-stage `category limit + column` after clearing `+0xcc`, then paint the cards |
+| card writer `FUN_0049e8d0`, its twin `FUN_0049f620` | `0x49e8d0`, `0x49f620` | a nonzero column raises the row limit by one when the limit is above 3, and starts the four-card pass at slot `column` for `4 - column` passes |
+| row paint `FUN_0049ee90` | `0x49ee90` / `0x9ee90` | starts the eight-cell window at `column * 2` and clears the two hidden cells |
+| tab rebuild `FUN_00498bc0` | `0x498bc0` | hides or restores eight grid controls and the four cards |
+| forward scroll arm `FUN_0049c640` | `0x49c640` | compares the offset against `category limit + column` |
+| column slide `FUN_004a29c0` | `0x4a29c0` | animates the two column states and re-stages `category limit + column` at the end of the close slide |
+| dispatch `FUN_00499760` open/close arms | `0x499760` | re-stage the range when the card face is armed (`+0xa17`) before repainting |
+
+So the column word **does feed the scroll staging**, in two formulas: the
+landing's `rows/2 + 1 + column` and the grid faces'
+`category limit + column`. The backward arm `FUN_0049c840` does not read
+it at all (it is absent from the batch's reader set).
+
+Negative recorded, not smoothed: the grid faces' formula needs the
+category limit word `[state + gender*0x30 + 0xdc + subtab*4]`, which this
+port does not stage; the port models the landing formula only. A face
+whose category limit differs from its row count would expose the
+difference.
+
+### 25. What the port does now
+
+| exe site | port |
+|---|---|
+| pump track branch: held word, capture, forward `(x + 1, y)` | `ScreenGame::arm_shop_scroll_drag` forwards `press.x + SHOP_SCROLL_FORWARD_X_BIAS` through `ShopFacesView::track_pixel` and calls `ShopState::arm_goods_drag(Some(pixel))` |
+| pump thumb branch: held word, no forward | same call with `None`; `track_holds` selects the branch, so the staged thumb's one-pixel overhang stays a no-move press |
+| tick runs from the forward with the held word set | `GoodsScroll::arm` sets the held word and, when a pixel arrives, runs the same `set_value` the motion path uses |
+| landing `+0xbc = rows/2 + 1 + column` | `GoodsScroll::stage(rows, column)` stores the maximum; `set_value` clamps against it instead of recomputing |
+| `EXTMENU_ON` toggle re-stages | `ShopState::stage_goods_range` on the toggle's tail, with `ext_menu_open` as the column word |
+
+### Port and guard map (thirteenth wave)
+
+| item | change |
+|---|---|
+| `SHOP_SCROLL_FORWARD_X_BIAS` | `crates/o2jam-shell/src/screens/side.rs`: the pump's `(x + 1, y)` bias |
+| `GoodsScroll::maximum` + `stage(rows, column)` | `crates/o2jam-shell/src/screens/game/shop.rs`: the composite's `+0xbc`, staged on every landing |
+| `GoodsScroll::arm(forwarded, rows)` | same file: the track grab and the thumb-only no-op |
+| `ShopScrollFaces::track_holds` + the forward in `arm_shop_scroll_drag` | `crates/o2jam-shell/src/screens/game/mod.rs`: the track-first branch and the biased pixel |
+| `ShopState::column_word` / `stage_goods_range` | same file as `GoodsScroll`: `ext_menu_open` is the `+0x16c` column word |
+| guards | `a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel`, `a_thumb_only_press_holds_the_drag_and_moves_nothing`, `the_ext_menu_column_widens_the_scroll_range_by_one_unit`, the extended `goods_scroll_constants_match_the_pinned_exe_arithmetic`, and the updated leg `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` |
+
+Live caller chain for the leg: `main.rs::run_play` ->
+`connect::connect_and_login_with_transport` -> `assemble_online_session` ->
+`boot_live_leg_with_art` -> `GameLoop::ingest_snapshot` (Room ITEMSHOP) ->
+`visit_side(Shop)` -> `GameLoop::ingest_snapshot` (press, motion,
+release) -> `ScreenGame::arm_shop_scroll_drag` / `drag_shop_scroll` /
+`end_shop_scroll_drag` -> `ShopState::arm_goods_drag` / `drag_goods_to` /
+`end_goods_drag` -> `GoodsScroll::arm` / `set_value` / `spend` ->
+`ScreenGame::paint_side` -> `paint_shop_board`.
+
+The three tier-0 guards are seam: `a_track_press…` and
+`a_thumb_only_press…` are the two branches of one staged point and a pure
+setter call, and the from-boot leg drives the same call through the real
+boot; `the_ext_menu_column…` is landing arithmetic over a staged catalog,
+and its live leg is the census `0x14200099` leg that already presses the
+face from boot.
+
+### Red proofs (thirteenth wave, run with installed data)
+
+Every guard ran green with no `SKIP` line before its mutation
+(`scripts/t.sh <full path>`, 1 passed for each name). Each mutation ran
+from a clean tree with `scripts/mutate.sh`, each `--from` occurred once,
+each `--to` compiled, every failure is a runtime assertion panic, and the
+script restored the source and rebuilt after each run.
+
+| guard | mutation (file, `--from` -> `--to`) | exact assertion line |
+|---|---|---|
+| `a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel` | `shop.rs`: `if let Some(track_pixel) = forwarded {` -> `if let Some(track_pixel) = None::<i32> {` | the grab assertions, `left: 0 / right: 6` |
+| `a_thumb_only_press_holds_the_drag_and_moves_nothing` | `shop.rs`: `self.held = true;` -> `self.held = false;` | `the press holds the drag` |
+| `goods_scroll_constants_match_the_pinned_exe_arithmetic` (the `+1` pin) | `side.rs`: `SHOP_SCROLL_FORWARD_X_BIAS: i32 = 1;` -> `= 2;` | `assertion left == right failed`, `left: 2 / right: 1` |
+| `the_ext_menu_column_widens_the_scroll_range_by_one_unit` | `shop.rs`: `half.saturating_add(SHOP_SCROLL_RANGE_LEAD)\n            .saturating_add(column)` -> drop the column term | `the widened range settles at 12 - 4`, `left: 7 / right: 8` |
+| `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | `mod.rs`: `faces.track_pixel(x.saturating_add(SHOP_SCROLL_FORWARD_X_BIAS), y)` -> `faces.track_pixel(x, y)` | the leg's `a track press grabs the value to the forwarded pixel`, one value short |
+
+What stays OPEN after this wave:
+
+- the grid faces' range formula (`category limit + column`) and the
+  category-limit word it reads, which this port does not stage;
+- the manager's `+0x4c` entry index beyond "the entry the create method
+  registered into": how the index moves between scenes is unpinned here;
+- the thumb's painted position during the grab (the value changes, the
+  painted thumb follows the notifier, and this port paints its own
+  stand-in thumb rect).
