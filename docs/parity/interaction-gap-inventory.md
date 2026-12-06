@@ -932,15 +932,16 @@ code.
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
-| Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 63 | 11 | 13 |
-| **total** | **438** | **202** | **201** | **35** |
+| Music Shop | 48 | 26 | 18 | 4 |
+| Item Shop | 87 | 61 | 11 | 15 |
+| **total** | **438** | **201** | **200** | **37** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 202 / 201 / 35` after the tenth
-Item Shop wave (the two `SETITEM_EX1`/`EX2` rows moved `NONE` → `LIVE` on
-a stopped-state read), rebased onto the MyRoom and Waiting census waves. The
+by adding the header numbers): `438 / 201 / 200 / 37` after the wave-86
+Music Shop re-read (EXIT `SEAM` → `LIVE` on its pinned 5007 send; the two
+item-shop scroll faces `LIVE` → `NONE` until a guard presses the thumb or
+track), on top of the tenth Item Shop wave. The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.
