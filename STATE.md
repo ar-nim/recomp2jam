@@ -22,8 +22,9 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land wave 91: strip-rects-1228, gate-nodata-1231,
-  tier-tooltip-1243, drag-rig-read-1221. Close each ticket (+ gh issue
-  close!) after landing. Then: #1229 (needs #1228), #1223 rig.
+- OWNER BUGS FIRST: verify+land #1281 (note colors), #1282 (PHP popup),
+  #1283 (options keys) — exe-only diagnosis, owner rule. Then wave 91:
+  strip-rects-1228, gate-nodata-1231, tier-tooltip-1243, rig-1221.
+  Close tickets with gh issue close too.
 - BACKFILL + REWRITE DONE: 47 retro tickets rewritten as real tickets,
   retitled, closed. --close only posts — `gh issue close` is separate.
