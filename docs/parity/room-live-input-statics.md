@@ -182,11 +182,14 @@ mode-`8` open reads, and nothing reopens the sheet.
 **Reachability in this tree — the arm is now mounted (wave 87).** The
 Waiting change-title press is the mount that carries `8`:
 
-- `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`, case at file `0xb26ac`,
-  `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`)
-  posts `(4<<16)|8` only while the master byte `0x77cd30` is set. A
-  non-master press posts nothing at all: the arm falls straight through
-  to the function's epilogue — no notice, no cue, no sheet, no record.
+- `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`) matches the code at
+  file `0xb25f8` and jumps to its arm at file `0xb26ac`, which loads the
+  master byte `0x77cd30`, tests it, and only then posts `(4<<16)|8`
+  (call at file `0xb26d0`). A non-master press posts nothing at all: the
+  zero branch jumps straight to the function's epilogue — no notice, no
+  cue, no sheet, no record. Reads: decompile
+  `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`,
+  assembly `ev_6adec2af4435698d00c5c06a3a0453471d6b4aca0dc8e9da49c0a15c2b9d9799`.
   The sibling router `FUN_004ac280` (VA `0x4ac280`, file `0xac280`,
   `ev_2ae2d0e97c2a3aabb619938bc817bd5bf8aca83dd6261f2dac8a020be45aa457`)
   carries the same post behind the room-role word `0x77ee86 == 2`
