@@ -1981,3 +1981,169 @@ not merely that some card press stays silent.
   empty card is therefore not reproduced as a separate branch; the
   observable (nothing changes) is identical, and the mapping is pinned
   instead.
+
+## Eleventh wave: the scroll faces — thumb `0x1420004a` and track `0x1420004b`
+
+Wave 86 left both faces `NONE` on one reason: no guard pressed them. This
+wave adds that guard and re-reads the pump it answers to, because the
+ported answer is a page step and the pump is a drag.
+
+Same pin as the tenth wave: `OTwo.exe` 7.55, 5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`;
+VA = file offset + `0x400000`.
+
+### What the `.bnd` stages (measured from the live mount, not assumed)
+
+The mounted Item Shop board carries all three scroll rects. Read through
+`ScreenGame::staged_side_placements` after the from-boot press that
+mounts the side:
+
+| code | control | staged rect | frame |
+|---|---|---|---|
+| `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | `(221, 374, 545, 18)` | absolute canvas |
+| `0x1420004A` | `SITEMBAR` (thumb) | `(239, 374, 63, 18)` | absolute canvas, inside the strip |
+| `0x1420004B` | `SITEMRANGE` (track) | `(19, 0, 509, 18)` | **relative to the strip** |
+
+The track child is the one staging that is not on the canvas: its 19 px
+left inset is the LEFT arrow (18 px) plus one border, and
+`19 + 509 + 18 = 546` against the strip's 545 px width. So the track
+child's own rect cannot be pressed as it stands; the leg adds the strip
+origin, and the two bare-track points it presses (a quarter and three
+quarters of the child's width) land inside the strip and outside the
+thumb. Both facts are asserted, so a staging change fails the leg loudly
+instead of pressing a different face.
+
+### The press pump, re-read in our own words
+
+`FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`;
+ev_67c8b95d586d7e07f03f906dc209442de3bf649aecd16bca7791d32bf2bb5b9f) is
+the composite's message loop. For each queued message it reads the
+message id from the queue record and switches:
+
+- **Left button down.** When the held word `+0xc4` is not already 1, it
+  tests four rects in this order: the track (`+0xa8`, far corner
+  `+0xb0`/`+0xb4`), the thumb (`+0x98`, far corner `+0xa0`/`+0xa4`), the
+  left arrow (`+0x78`) and the right arrow (`+0x88`).
+  - Track hit: set held `+0xc4 = 1`, call the helper at VA `0x547cd0`
+    (it stores its argument into its **own** object's `+0x64`, so what it
+    touches is not pinned from this read), then forward a cursor
+    position of `(x + 1, y)` to the children (`FUN_00548940`, VA
+    `0x548940`: it stores the point at `+0x70`/`+0x74` and walks the
+    child vector at `+0x40`). No value change, no notify.
+  - Thumb hit: set held `+0xc4 = 1` and call the same helper. No value
+    change, no notify.
+  - Left arrow hit: load the pressed word `+0x18` from the first of the
+    two dwords the pointer at `+0x50` addresses, refresh, and step by
+    `-1` (`FUN_0050ebf0`, VA `0x50ebf0`).
+  - Right arrow hit: load `+0x18` from the second of those dwords, at
+    `+0x54`, refresh, and step by `+1`.
+
+  The helper set behind those branches is the second read of this wave,
+  ev_cda2fc973aed0cc292cffcab8fc3cb65a3631b69e375f2d123bb8032f432c529
+  (VA `0x548940`, `0x50ebf0`, `0x50ed00`, `0x50ec20`, `0x5f7260`,
+  `0x547cd0`).
+- **Left button up.** When the held word was set, the pump clears it to
+  zero and calls the same helper with zero. No value change, no notify,
+  so a click that never moved changes nothing.
+- Two further cases only tidy state: one clears the pressed word `+0x18`
+  and refreshes when it is set, the other calls one virtual method
+  (a repaint) and touches no value.
+
+Three consequences, and they are the whole point of this section:
+
+1. **The press itself never steps a page.** The only branch that moves
+   the value by a step is the arrow pair, and that branch tests rects the
+   strip press never enters. A thumb press and a track press both only
+   set the held word, so a click with no motion between press and release
+   changes nothing at all.
+2. **The track test comes first, and the thumb lies inside it.**
+   `FUN_0050ee50` (VA `0x50ee50`, ev_67c8b95d…) rebuilds the thumb rect
+   (`+0x98`) at the track origin (`+0xa8`/`+0xac`) with one coordinate
+   replaced by the value converted to pixels (`FUN_005f7260`, rounding
+   the value double to an int), keeping the thumb's size: the y word on
+   the vertical style `+0x64 == 1`, the x word otherwise. The thumb
+   therefore always sits inside the track's span, so a press on the thumb
+   stops at the track branch. The exe does not separate a thumb press
+   from a track press at the pump; the track branch just adds the child
+   move forward.
+3. **The value moves on motion, not on the press.** The tick
+   `FUN_0050e7c0` (VA `0x50e7c0`, same evidence batch) returns early
+   unless `+0xc4` is set, takes the cursor, rejects it outside
+   `+0xa8`/`+0xb0` (horizontal; `+0xac`/`+0xb4` vertical), turns it into
+   `cursor - origin` clamped to `0..+0xb0`, and hands it to the setter
+   chain `FUN_0050ed00` (VA `0x50ed00`) / `FUN_0050ec20` (VA `0x50ec20`),
+   which clamp the new value to `0..+0xbc - +0xc0` (the same evidence
+   batch as the helpers above) and notify the parent
+   (`0x14022047`) with the value change: word `0x13` forward, word `0x14`
+   backward. The shop's two arms spend that as `2 * delta` on the row
+   offset `+0x78`, as `docs/shop.md` already pins.
+
+So the exe's model is: **a strip press starts a drag, motion moves the
+thumb to the cursor and reports a delta, and the shop turns the delta into
+a row offset.** There is no half-strip page step anywhere in the pump, and
+`FUN_00499760` (VA `0x499760`, file `0x99760`;
+ev_9c17ae13c0e8e983906a360aa38ea1fd3cda18e196401b6c898096f49aa3adbb)
+confirms the other half of the picture: its code switch carries no case
+for `0x1420004A` or `0x1420004B`, so a press that reached the dispatcher
+with either code would take the shared epilogue and do nothing.
+
+### What we port, and the OPEN tail
+
+The shell answers a press inside the staged strip under `SHOP_SCROLL_CODE`
+(`crates/o2jam-shell/src/screens/side.rs` `shop_action_at_on_board`): left
+half `ItemPrev`, right half `ItemNext`. That is what the new leg guards.
+It is **not** what the exe does, and the difference is recorded here
+rather than ported in this lane:
+
+- A track press away from the thumb: exe starts a drag and reports
+  nothing until the cursor moves; we step one page. With motion the exe
+  offset would move by `2 * delta` rows, an arbitrary row offset, where
+  we move a whole page of eight rows.
+- A thumb press: exe takes the track branch (the thumb is inside the
+  track) and starts the same drag; we step one page left. The exe does not
+  distinguish the two faces, and we do not either, but neither of us
+  matches the other's arithmetic.
+- The drag itself (`+0xc4` held word, the cursor tick, the delta notify)
+  has no port.
+
+Next evidence step for the tail: one stopped-state read of the held word
+`+0xc4`, the value `+0xb8` and the row offset `+0x78` around one staged
+strip press with one recorded mouse move, so the delta the shop spends is
+named rather than assumed. Until then `docs/shop.md` keeps the `delta = 4`
+assumption OPEN.
+
+### Port and guard map (eleventh wave)
+
+| item | change |
+|---|---|
+| `SHOP_SCROLL_THUMB_CODE` / `SHOP_SCROLL_TRACK_CODE` | new `crates/o2jam-shell/src/screens/side.rs` constants naming the two `.bnd` faces; they carry no dispatch arm, which is the exe's shape too |
+| `tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot` | the one from-boot leg: it boots through `connect::connect_and_login_with_transport`, enters the shop through the staged Room ITEMSHOP tab, reads all three staged rects, presses the track's two quarters and the thumb's centre, and asserts each step, the goods vector, the repaint and no wire frame |
+
+Live caller chain: `main.rs::run_play` ->
+`connect::connect_and_login_with_transport` -> `assemble_online_session` ->
+`boot_live_leg_with_art` -> `GameLoop::ingest_snapshot` (Room ITEMSHOP) ->
+`visit_side(Shop)` -> `GameLoop::ingest_snapshot` (thumb, track) ->
+`ScreenGame::click_shop` -> `shop_action_at_on_board` ->
+`ShopAction::ItemPrev` / `ItemNext` -> `ShopState::apply_action` ->
+`ScreenGame::paint_side` -> `paint_shop_board`.
+
+### Red proofs (eleventh wave, run with installed data)
+
+The leg ran green with no `SKIP` line through `scripts/t.sh <full path>`
+(1 passed) before either mutation. Both mutations ran from a clean tree
+with `scripts/mutate.sh`; each `--from` occurred once, each `--to`
+compiled, both failures are runtime assertion panics, and the script
+restored the source and rebuilt after each run.
+
+| mutation (file, `--from` -> `--to`) | exact assertion line |
+|---|---|
+| `crates/o2jam-shell/src/screens/side.rs`: `Some(if x < midpoint {` -> `Some(if x >= midpoint {` | `panicked ... live_itemshop_input_legs.rs:1897:9: assertion left == right failed: the right half of the staged track steps the goods forward`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
+| `crates/o2jam-shell/src/screens/side.rs`: `placed.code == SHOP_SCROLL_CODE &&` -> `placed.code == SHOP_SCROLL_LEFT_CODE &&` (the strip fallback finds no control) | the same assertion, `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
+
+Recorded, not smoothed over: a red proof that fails **only** on the thumb
+press is not available at this port shape. Both faces ride the one strip
+fallback, so any defect in that fallback kills the track press first and
+the track assertion is the one that fires. The half-flip mutation is the
+one that pins the half semantics that make the thumb press a step back,
+and the leg's last assertion pins the thumb face as the backward half
+(a second press at page one clamps instead of stepping forward).

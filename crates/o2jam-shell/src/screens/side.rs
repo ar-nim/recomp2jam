@@ -695,6 +695,13 @@ pub const SHOP_SCROLL_CODE: u32 = 0x1402_2047;
 /// the parent origin is never added twice).
 pub const SHOP_SCROLL_LEFT_CODE: u32 = 0x1420_0048;
 pub const SHOP_SCROLL_RIGHT_CODE: u32 = 0x1420_0049;
+/// The scroll's two faces, thumb (`SITEMBAR`) and track (`SITEMRANGE`).
+/// Neither code has a `.text` literal or an Item Shop dispatch case, so
+/// the shell maps a press inside the parent strip instead; the exe's
+/// own answer is the scroll composite's press pump
+/// (`docs/pins/control-screening.tsv` rows `0x1420004A`/`0x1420004B`).
+pub const SHOP_SCROLL_THUMB_CODE: u32 = 0x1420_004A;
+pub const SHOP_SCROLL_TRACK_CODE: u32 = 0x1420_004B;
 /// Bag pager (`IDC_BUTTON_SSHOP_BAGLEFT/RIGHT`): pages the owned
 /// panel over the staged `MYBAGITEM1..10` icons.
 pub const SHOP_BAG_LEFT_CODE: u32 = 0x1420_004C;
