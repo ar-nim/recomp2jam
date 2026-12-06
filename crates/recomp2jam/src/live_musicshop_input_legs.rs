@@ -14,7 +14,8 @@ mod live_musicshop_input_tests {
     use crate::live_leg_support::*;
 
     use o2jam_net::play::{MusicListAnswer, MusicListEntry};
-    use o2jam_net::shop::EnterShop;
+    use o2jam_net::shop::{EnterShop, ExitShop};
+    use o2jam_net::wallet::SyncCashPoint;
     use o2jam_net::{EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
@@ -22,8 +23,8 @@ mod live_musicshop_input_tests {
         MusicShopMessengerState, MusicShopNotice, SideScreen, MSHOP_CART_LEFT_CODE,
         MSHOP_CART_PAGE_CUR_TENS_CODE, MSHOP_CART_RIGHT_CODE, MSHOP_CART_TOGGLE_FIRST_CODE,
         MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DOWN_CANCEL_CODE,
-        MSHOP_DOWN_START_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_GIFT_CODE,
-        MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
+        MSHOP_DOWN_START_CODE, MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE, MSHOP_GENRE_FILTER_FIRST_CODE,
+        MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
         MSHOP_PREVIEW_PLATE_CODE, MSHOP_SEARCH_CODE, MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE,
         MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
     };
@@ -1135,6 +1136,99 @@ mod live_musicshop_input_tests {
             "the filtered table must re-ink the staged first row"
         );
         assert_no_new_frames(&gateway.reports, "search edit press");
+        finish(session, gateway.server);
+    }
+
+    /// Every frame the gateway records in a bounded quiet window, so the
+    /// exit sequence can be asserted instead of waited for. A dropped
+    /// send then reads as an empty left side, never as a hung run.
+    fn frames_in_the_quiet_window(reports: &Receiver<Frame>) -> Vec<(u16, Vec<u8>)> {
+        let mut frames = Vec::new();
+        loop {
+            match reports.recv_timeout(Duration::from_millis(600)) {
+                Ok(frame) => frames.push((frame.id, frame.payload)),
+                Err(RecvTimeoutError::Timeout) => return frames,
+                Err(RecvTimeoutError::Disconnected) => {
+                    panic!("gateway closed after the exit press")
+                }
+            }
+        }
+    }
+
+    /// #916 Music Shop EXIT (`IDC_BUTTON_MSHOP_EXIT`, `0x1a200008`).
+    /// `FUN_004c7f70` case body `VA 0x4c8271..0x4c82a6` (file
+    /// `0xc8271..0xc82a6`) plays cue slot `0x23` mode `0` through
+    /// `FUN_00551870` (`VA 0x551870`, file `0x151870`), requests state
+    /// `2` through `FUN_00478c50` (`VA 0x478c50`, file `0x78c50`: it
+    /// stores the argument at `+0x54` and copies the current word
+    /// `+0x50` into `+0x4c`), then sends the empty `0x138f` (5007). The
+    /// send goes through the state vtable slot `+0x5c` — the slot
+    /// BUYITEM uses for its `0x1397` (5015) — with the code and a zero
+    /// word as its two arguments. The arm reads no bag, price, wallet or
+    /// account field. The case is the base of the second jump table:
+    /// selector byte `0` at `VA 0x4ca728` (file `0xca728`) picks case
+    /// vector entry `0` at `VA 0x4ca6d8` (file `0xca6d8`), which is
+    /// `VA 0x4c8271`.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` -> `boot_music_shop`
+    /// -> staged Room tab -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_music_shop` -> `music_shop_action_at` ->
+    /// `MusicShopAction::BackToLobby` -> `ScreenGame::leave_side` ->
+    /// `PendingOutbox::pending_exit_shop` -> `OnlineSession::flush_exit_shop`
+    /// -> empty C2S 5007. Archives absent -> skip cleanly (CI has no game
+    /// data).
+    #[test]
+    fn tier3_live_musicshop_exit_sends_one_empty_5007_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_exit_sends_one_empty_5007_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_catalog(&mut session);
+        let open_board = paint_at_frame(&mut session, 0);
+        assert_no_new_frames(&gateway.reports, "the music shop board");
+
+        click_staged_action(&mut session, MSHOP_EXIT_CODE, |action| {
+            action == MusicShopAction::BackToLobby
+        });
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().side(),
+            None,
+            "the staged EXIT plate leaves the music shop side"
+        );
+        let left_board = paint_at_frame(&mut session, 16_667);
+        assert!(
+            changed_pixels(
+                &open_board,
+                &left_board,
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: 800,
+                    h: 600,
+                },
+            ) > 0,
+            "leaving the side must repaint the canvas"
+        );
+
+        // The arm pins the 5007 alone. Our shell follows it with its own
+        // 5028 wallet refresh, the second send the item-shop BACK row
+        // documents (`docs/parity/coverage/item-shop.md`); this leg pins
+        // that the 5007 rides first and that nothing else follows.
+        let sent = frames_in_the_quiet_window(&gateway.reports);
+        let opcodes: Vec<u16> = sent.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            opcodes,
+            vec![ExitShop::COMMAND, SyncCashPoint::COMMAND],
+            "the EXIT press must send its empty 5007, then the shell's wallet refresh"
+        );
+        assert!(
+            sent.iter().all(|(_, body)| body.is_empty()),
+            "both exit frames carry an empty body: {sent:?}"
+        );
         finish(session, gateway.server);
     }
 }

@@ -177,8 +177,10 @@ class CensusConsistencyTest(unittest.TestCase):
         module = load_checker()
         rows = module.read_census_rows(CENSUS)
         live = module.read_inventory_live(INVENTORY)
-        self.assertGreater(len(rows), 1000, "the census table walk finds its rows")
-        self.assertEqual(len(live), 202, "the inventory LIVE column reads 202 ids")
+        self.assertGreater(len(rows), 1000, "the census table walks its rows")
+        # Wave 86 moved the music-shop EXIT row to LIVE (+1) and withdrew
+        # the two item-shop scroll faces no guard presses (-2): 202 -> 201.
+        self.assertEqual(len(live), 201, "the inventory LIVE column reads 201 ids")
         settled = [row for row in rows if row.settled]
         self.assertTrue(
             all(row.cited_names() for row in settled),

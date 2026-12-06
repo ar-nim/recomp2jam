@@ -413,7 +413,7 @@ code.
 | `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **LIVE** | T3 `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`, T0 `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` | OPEN · HANDLED |
 | `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **LIVE** | T3 `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`, T0 `gift_view_right_chrome_advances_the_page_and_refreshes_the_plates` | OPEN · HANDLED |
 
-## Music Shop — 48 interactive ids (LIVE 25 · SEAM 19 · NONE 4)
+## Music Shop — 48 interactive ids (LIVE 26 · SEAM 18 · NONE 4)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -429,7 +429,7 @@ code.
 | `0x1A01B063` | `IDC_BUTTON_MSHOP_CART_EX4` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | VERIFIED · RANGE |
 | `0x1A01B064` | `IDC_BUTTON_MSHOP_CART_EX5` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_remaining_cart_rows_remove_their_songs_from_boot` | VERIFIED · RANGE |
 | `0x1A200003` | `IDC_BUTTON_MSHOP_OPENVIEW` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_musicshop_openview_clears_the_painted_preview_plate_from_boot` | VERIFIED · HANDLED |
-| `0x1A200008` | `IDC_BUTTON_MSHOP_EXIT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00551870 (0x00551870) | **SEAM** | T0 `music_shop_hand_session_sorts_pages_and_stages_the_cart` | OPEN · HANDLED |
+| `0x1A200008` | `IDC_BUTTON_MSHOP_EXIT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_musicshop_exit_sends_one_empty_5007_from_boot`, T0 `music_shop_exit_cues_the_pinned_back_slot` | VERIFIED · HANDLED |
 | `0x1A200009` | `IDC_BUTTON_MSHOP_CASHFILLUP` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00556680 (0x00556680) | **LIVE** | T3 `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` | OPEN · HANDLED |
 | `0x1A20000A` | `IDC_BUTTON_MSHOP_MSALL_LEFT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet`, T0 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | VERIFIED · HANDLED |
 | `0x1A20000B` | `IDC_BUTTON_MSHOP_MSALL_RIGHT` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_0048bcf0 (0x0048bcf0) | **SEAM** | T0 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire` | VERIFIED · HANDLED |
@@ -456,7 +456,7 @@ code.
 | `0x1A200084` | `IDC_BUTTON_MSHOP_SELECTALL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cd310 (0x004cd310) | **LIVE** | T3 `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` | VERIFIED · HANDLED |
 | `0x1A200087` | `IDC_BUTTON_MSHOP_CONFERENCE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot` | VERIFIED · HANDLED |
 | `0x1A200088` | `IDC_BUTTON_MSHOP_MESSENGER` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d6890 (0x004d6890) | **LIVE** | T3 `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` | VERIFIED · HANDLED |
-| `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
+| `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | FUN_004c7f70 (0x0c7f70) (file) → tier case VA 0x004c9f8f; caption arm VA FUN_004ca820 (0x004ca820) excludes it | **NONE** | — | OPEN · DEAD · an absent arm cannot carry this verdict: the tier branch admits `0x1a201010` (compare at VA 0x4c801b, `JAE` to the arm at VA 0x4c9f8f at VA 0x4c8027), only the caption arm `FUN_004ca820` excludes it (strict `0x1a201010 < code < 0x1a201016`), and the shipped `State_MShop.bnd` gives the control rect ordinal 15 `(22,58)-(80,84)`. What remains is the screening byte table at VA 0x4ca728, whose entry for this code is the default `0x13`, and the fact that no guard presses the plate |
 | `0x1A201011` | `IDC_BUTTON_MSHOP_MS_GOLD` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **LIVE** | T3 `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` | OPEN · PORTED |
 | `0x1A201012` | `IDC_BUTTON_MSHOP_MS_BLACK` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **LIVE** | T3 `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` | OPEN · PORTED |
 | `0x1A201013` | `IDC_BUTTON_MSHOP_MS_BLUE` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **LIVE** | T3 `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` | OPEN · PORTED |
@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 63 · SEAM 11 · NONE 13)
+## Item Shop — 87 interactive ids (LIVE 61 · SEAM 11 · NONE 15)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -506,8 +506,8 @@ code.
 | `0x14200027` | `IDC_BUTTON_SSHOP_ITEMGIFT8` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
 | `0x14200048` | `IDC_BUTTON_SSHOP_SITEMLEFT` | none · UNKNOWN | **SEAM** | T0 `shop_pager_turns_eight_row_pages` | VERIFIED · PORTED |
 | `0x14200049` | `IDC_BUTTON_SSHOP_SITEMRIGHT` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · PORTED |
-| `0x1420004A` | `IDC_BUTTON_SSHOP_SITEMBAR` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot` | VERIFIED · DEAD |
-| `0x1420004B` | `IDC_BUTTON_SSHOP_SITEMRANGE` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot` | VERIFIED · DEAD |
+| `0x1420004A` | `IDC_BUTTON_SSHOP_SITEMBAR` | none · UNKNOWN | **NONE** | — (no guard presses the thumb or the track; the T3 browse leg presses `0x14200049` and the tabs) | pinned · PORTED · scroll-composite press pump read in `docs/pins/control-screening.tsv` row `0x1420004A` |
+| `0x1420004B` | `IDC_BUTTON_SSHOP_SITEMRANGE` | none · UNKNOWN | **NONE** | — (same; the track pair `+0xa8` stays unpressed) | pinned · PORTED · scroll-composite press pump read in `docs/pins/control-screening.tsv` row `0x1420004B` |
 | `0x1420004C` | `IDC_BUTTON_SSHOP_BAGLEFT` | FUN_00499760 (0x099760) (file) → VA FUN_0049fa80 (0x0049fa80) | **SEAM** | T0 `shop_bag_pager_turns_over_staged_owned_inventory` | OPEN · HANDLED |
 | `0x1420004E` | `IDC_BUTTON_SSHOP_SMYBAGRIGHT` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
 | `0x1420004F` | `IDC_BUTTON_SSHOP_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
@@ -932,15 +932,16 @@ code.
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
-| Music Shop | 48 | 25 | 19 | 4 |
-| Item Shop | 87 | 63 | 11 | 13 |
-| **total** | **438** | **202** | **201** | **35** |
+| Music Shop | 48 | 26 | 18 | 4 |
+| Item Shop | 87 | 61 | 11 | 15 |
+| **total** | **438** | **201** | **200** | **37** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 202 / 201 / 35` after the tenth
-Item Shop wave (the two `SETITEM_EX1`/`EX2` rows moved `NONE` → `LIVE` on
-a stopped-state read), rebased onto the MyRoom and Waiting census waves. The
+by adding the header numbers): `438 / 201 / 200 / 37` after the wave-86
+Music Shop re-read (EXIT `SEAM` → `LIVE` on its pinned 5007 send; the two
+item-shop scroll faces `LIVE` → `NONE` until a guard presses the thumb or
+track), on top of the tenth Item Shop wave. The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.

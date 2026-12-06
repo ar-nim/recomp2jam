@@ -14,6 +14,7 @@ Method: `docs/parity-method.md`.
 | preview plate `0x1A200003` clears its plate, the six rank frames and the row mark, then refills five rows | `FUN_004c7f70` case `VA 0x4c8092..0x4c8173` (file `0xc8092..0xc8173`) | control lookup `FUN_0048bcf0`, `FUN_0042f560(0/1)`, `FUN_004d3cc0`, `FUN_004d4b10` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `docs/parity/musicshop-live-input-statics.md` |
 | first cart row `0x1A01B060` resolves a row, passes two scalar fields to the bag writer, then refreshes the cart without a wire frame | `FUN_004c7f70` case `VA 0x4c8663` (file `0xc8663`) | `FUN_0048bcf0`, row words `+0x68`/`+0x64`, `FUN_00529c50`, `FUN_00529c70`, `FUN_0053b9b0`, `FUN_004cf960` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_bb2d1598f84fcc2ef32679f1b1ef5ec14b422466680aca56b9b7604b5ab88f53` |
 | `0x1A20000E` DOWN_START gates on busy flag `+0x448` and the transfer getter, clears two progress plates and starts the worker; `0x1A20000F` DOWN_CANCEL posts type 2 with one CP949 confirm literal only while a transfer stands | `FUN_004c7f70` cases `VA 0x4c8178..0x4c8240` / `0x4c8240..0x4c8271` (file `0xc8178..0xc8271`) | `FUN_004f7a10` word `+0x58`, queue vector `+0x64/+0x68/+0x6c`, `FUN_004cef60`, `FUN_004f9410`, literal `VA 0x64a710` | `pinned` | `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`, `ev_355e0e330d36b12b28e79b6a74fa4d65747d29fbc8607c97abf0bf8c2ad9a7e7` |
+| EXIT `0x1A200008` plays cue slot `0x23` mode `0`, requests state `2`, then sends one empty `0x138f` (5007) through vtable slot `+0x5c` — the slot BUYITEM uses for its `0x1397`; no bag, price, wallet or account field is read and no UI event is posted | `FUN_004c7f70` case `VA 0x4c8271..0x4c82a6` (file `0xc8271..0xc82a6`); selector byte `VA 0x4ca728`, case vector `VA 0x4ca6d8` | `FUN_00551870` cue cache `+0x34150 + id*4` on global `0x76832c`, `FUN_00478c50` words `+0x54`/`+0x50`/`+0x4c` on global `0x762b44`, vtable slot `+0x5c` | `pinned` | `ev_529b4b87ee887e5a0ac2e32965d1b7f69c4cd3e496c4b489ce15023ef768ad28`, `ev_e1951db6ccf5b1eaca6e409b8726c82b541577e4007acdd67b34ef5e2e894453`, `ev_5951a5a24e8c2307d89ba2fee031c472d0837ac58c7bd6a09f65011ba0f61aaa`, `ev_18573eb069b9cdf6536b737c692499067e53eaf8b2fe9f84c8d149a0dd28216e`, `docs/parity/musicshop-live-input-statics.md` |
 | cart pager `0x1A20005E`/`0x1A20005F`: LEFT wraps the page word `+0x4ec` modulo the count at `+0x4f0` when the face flag `+0x4e8` is set; RIGHT first checks the bag count and clamps at the last page; both refresh five cart rows | `FUN_004c7f70` cases `VA 0x4ca29d..0x4ca2fc` / `0x4ca301..0x4ca375` (file `0xc829d..0xc82fc` / `0xc8301..0xc8375`) | `FUN_0053bbb0` stride `0x118`, `FUN_004cf960` five-row loop, no wire | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_f9edc3afe35a61ba3fbd59ba7ada8d7721dc515a6b01ee8bbc6749be1f784011` |
 | gift button `0x1A200073` runs the BUYITEM bag comparisons, writes mode `2` at `+0x534` and sends empty `0x1397`; the three cash/gem globals behind those comparisons stay OPEN | `FUN_004c7f70` case `VA 0x4c850f..0x4c865e` (file `0xc850f..0xc865e`) | `FUN_00556680`, `FUN_0053bbb0`, `FUN_0053c010` `+0x14`, `FUN_0053c030` `+0x18`, `DAT_00768b4c/50/54/44`, vtable slot `+0x5c` | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56` |
 | select-all `0x1A200084` flips state byte `+0x450`, calls `FUN_004cd310(1/0)` on both owned boards, and turns off six row frames; a five-row cap is read on the marked path | `FUN_004c7f70` case `VA 0x4ca37a..0x4ca52b` (file `0xc837a..0xc852b`), `FUN_004cd310` `VA 0x4cd310` (file `0xcd310`) | `DAT_0077a868 + 0x94`, mark words `+0x450/+0x454`, `FUN_004f87f0`/`FUN_004f8860`/`FUN_004fb9d0`/`FUN_004fb960`, row codes `0x1a019047..0x52` | `pinned` | `ev_67f43f27f0146f1e2a73920fda8ab65de92271ed8be6bc949661a49709bd5e0c`, `ev_d07672950ea899fab68bc00bff9a60cad0a7f3ae2f4f4ac412eff74f052f2a56` |
@@ -46,10 +47,13 @@ failures, no `error[`): the char writer replaced with `let _ = typed;`
 gave ``assertion `left == right` failed: both typed letters must reach
 the staged search edit``; the hint/draft branch forced to always ink the
 hint gave `the staged search edit must ink the typed draft over its
-hint`. The four `DEAD` rows still have no exe handler and stay `NONE`;
-what staged code the object at state `+0x1ac` carries, and whether the
-exe's edit needs focus before it takes a keystroke, stay OPEN. Full reads
-are in `docs/parity/musicshop-live-input-statics.md`.
+hint`. The four `DEAD` rows stay `NONE`: no guard presses them. They are not
+one story, though — `0x1A201010` (`MS_NEW`) has a click arm (see
+above), so only a hit-area or dispatch-table question can justify its
+verdict, never an absent handler. What staged code the object at state
+`+0x1ac` carries, and whether the exe's edit needs focus before it takes
+a keystroke, stay OPEN. Full reads are in
+`docs/parity/musicshop-live-input-statics.md`.
 
 ### Live-input legs (#916)
 
@@ -80,10 +84,21 @@ with an assertion failure rather than `error[`):
   `the confirmed DOWN_CANCEL drops the staged queue`.
 
 The four `DEAD` inventory rows (`0x1A000000`, `0x1A201010`,
-`0x1A502074`, `0x1A502075`) still have no exe handler and stay `NONE`.
-The block self `0x1A000000` additionally never becomes a control: the
-state-open stager `FUN_0048a060` gates on `code & 0xff0000` at VA `0x48a134`
-/ file `0x8a134`
+`0x1A502074`, `0x1A502075`) stay `NONE`: no guard presses them. Their
+exe basis differs and must not be collapsed into "no handler".
+`0x1A201010` (`MS_NEW`) HAS a click arm — the tier branch admits it
+(compare against `0x1a201015` at VA `0x4c801b`, then `JAE` to the arm at
+VA `0x4c9f8f` at VA `0x4c8027`), and only the caption arm
+`FUN_004ca820` excludes it (strict `0x1a201010 < code < 0x1a201016`,
+five cases `0x1a201011..15`). Its `DEAD` screening verdict rests on the
+selector byte at VA `0x4ca728`, which is the default `0x13` for this
+code, and the shipped `State_MShop.bnd` does give the control rect
+ordinal 15 `(22,58)-(80,84)`. So an absent hit area cannot carry the
+verdict either: what is left is the dispatch table's default byte and the
+fact that no guard presses the plate. The block self
+`0x1A000000` additionally never becomes a control: the state-open stager
+`FUN_0048a060` gates on `code & 0xff0000` at VA `0x48a134` / file
+`0x8a134`
 (`ev_7654802812c1c2d160b47c49ce5f5858334b8c8947d54277e319b1dd910aa512`),
 and no `.text` instruction carries the literal
 (`ev_925e33d7573ba3ace1870b3b5434f92953945eea071944c66df18140451c84bb`).
