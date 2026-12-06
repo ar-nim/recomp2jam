@@ -122,7 +122,7 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   every vector whose range the span does not cover. The old four-unit
   "eight-row page" stand-in and the twelfth wave's 63-unit reading are
   both refuted; the full read is
-  `docs/parity/itemshop-live-input-statics.md` § thirteenth wave. The
+  `docs/parity/itemshop-live-input-statics.md` § fourteenth wave. The
   column word `+0x16c` and the pump's child-cursor forward are settled by
   the same wave (the column is the `EXTMENU_ON` state and widens the
   landing's range by one unit). Still OPEN: a stopped-state read of

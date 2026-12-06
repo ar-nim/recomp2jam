@@ -2287,9 +2287,9 @@ restored the source and rebuilt after each run.
 
 What stays OPEN after this wave:
 
-<<<<<<< HEAD
-- the step double's quotient (see above) — the arrow press is still one
-  page;
+- ~~the step double's quotient (see above) — the arrow press is still one
+  page~~: closed by the fourteenth wave below, which ports the derivation
+  and corrects the page reading.
 - ~~the column word `+0x16c` the range maximum adds~~ — settled by the
   thirteenth wave below: it is the `EXTMENU_ON` state and it does feed
   the staging;
@@ -2515,16 +2515,8 @@ What stays OPEN after this wave:
 - the thumb's painted position during the grab (the value changes, the
   painted thumb follows the notifier, and this port paints its own
   stand-in thumb rect).
-=======
-- ~~the step double's quotient — the arrow press is still one page~~:
-  closed by the thirteenth wave (§22-24), which ports the derivation and
-  corrects the page reading;
-- the column word `+0x16c` the range maximum adds;
-- the pump's child-cursor forward `(x + 1, y)`;
-- a stopped-state read of `+0x78`/`+0xb8` around one real drag, which
-  would confirm the two-coordinate reject rule on a live client.
 
-## Thirteenth wave: the arrow step — the `+0xc8` double, and what cancels it
+## Fourteenth wave: the arrow step — the `+0xc8` double, and what cancels it
 
 The twelfth wave ported the drag and left the arrow press as a four-unit
 stand-in ("one eight-row page"), reading the step double `+0xc8` as 63
@@ -2536,7 +2528,7 @@ and ports the number they actually produce. Same pin: `OTwo.exe` 7.55,
 VA = file offset + `0x400000`. Own words below; no decompiled text is
 copied.
 
-### 22. Where the step double comes from
+### 26. Where the step double comes from
 
 Fresh batch `ev_c02fad46bda8389059e84491c8f645cc3a5c54b8bd3070091eeac1b7dc1ae2f1`
 covers the create method, the range setter and the truncating
@@ -2576,7 +2568,7 @@ travel. On the shipped board it is `(509 - 63) / (max - 4)`,
 `446 / 7 = 63.71` for a 20-row vector and `446 / 475 = 0.939` for the
 957-row entry vector the live state-3 landing stages.
 
-### 23. What the arrow press does with it — the quotient cancels
+### 27. What the arrow press does with it — the quotient cancels
 
 Two instruction-level reads decide the press:
 
@@ -2617,7 +2609,7 @@ The count boundary worth knowing: one unit is spent while
 `max - span > 0`, so an arrow press does nothing at all on a vector whose
 range the authored span covers (`rows/2 + 1 <= 4`, i.e. up to six rows).
 
-### 24. What the port does now
+### 28. What the port does now
 
 | exe site | port |
 |---|---|
@@ -2633,7 +2625,7 @@ derivation runs per press against the vector the board currently holds,
 which is what the exe recomputes at every catalog landing from the rects
 it already owns.
 
-### 25. Guards and red proofs (thirteenth wave)
+### 29. Guards and red proofs (fourteenth wave)
 
 Every guard below ran green with installed data and no `SKIP` line
 (`scripts/t.sh <full path>`), then each mutation ran from a clean tree
@@ -2671,4 +2663,3 @@ What stays OPEN after this wave:
 - whether any other control family calls the wrapper with a magnitude
   above one unit (`FUN_0050ebf0` has eleven incoming references; only the
   shop's two arrow branches are ported here).
->>>>>>> ab64acc (docs(shop): pin the arrow step double in wave thirteen of the item-shop statics)
