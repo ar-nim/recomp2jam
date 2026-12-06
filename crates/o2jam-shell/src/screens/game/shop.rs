@@ -1647,6 +1647,17 @@ mod tests {
         assert_eq!(short.row_offset(), -3, "8/2 - 7 after 18 rows");
     }
 
+    /// The backward arm's own clamp: a negative delta that would drive
+    /// the offset below the first row stores zero (`FUN_0049c840`).
+    /// Seam suffices: the live path keeps the offset equal to
+    /// `2 * value`, so only a direct spend can start below zero.
+    #[test]
+    fn backward_arm_clamps_the_offset_at_the_first_row() {
+        let mut scroll = GoodsScroll::default();
+        scroll.spend(-3, 20);
+        assert_eq!(scroll.row_offset(), 0, "a negative offset stores zero");
+    }
+
     /// Exe `FUN_0049ee90` (file `0x9ee90`) inks eight rows from the
     /// vector starting at the scroll offset; `FUN_0049ead0` (file
     /// `0x9ead0`) resets that offset on a catalog landing. An arrow
