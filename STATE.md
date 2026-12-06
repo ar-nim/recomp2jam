@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~18:40 UTC)
+## RESUMED (2026-12-07 ~21:30 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -22,9 +22,10 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land wave 88 (deepseek): scrollbar-drag-model (item-shop
-  drag: held word +0xc4, tick, 2*delta), change-title-pregates (key==2
-  web-level + channel-scan gates, +0x205 toggle writer),
-  tier-arm-rank-clear (+0x194 + six frames, all six tier codes).
-- Wave 87 LANDED (8727d17f, 841fe235, 0845a153): MS_NEW tier 0, thumb/
-  track guarded, change-title 3000 ported. Totals 438 = 205/199/34.
+- Verify+land wave 89 (ticketed): mode8-face-refusal-1222,
+  random-mask-latch-1224, room-append-follow-1226, census-forms-1230.
+  Close each ticket via gated comment after landing.
+- OWNER RULING: ticket everything (to-tickets). 14 forward #1219-#1232
+  (8 ready-for-agent, rig/capture stay needs-triage), 10 retro closed
+  #1233-#1242. Wave 88 landed (8ca42ae3, bc27901e, 80cdf12b). Totals
+  438 = 205/199/34. slot5-rig stays.
