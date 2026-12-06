@@ -302,16 +302,58 @@ the byte either, so a sheet that once carried a password keeps the flag.
 Our form reads it through `CreateRoomForm::password_flag` (the seeded
 byte or a non-empty password edit), which both commit arms now share.
 
-**What the mode faces do on a mode-8 sheet (new read, not ported).** Both
-mode arms of `FUN_00435aa0` first test the sheet word: on `8` they do not
-write `+0x20e` at all. They toggle the pressed face back off and paint
-the hint at file `0x244df4` instead (the literal's only two references,
-one per mode arm, are files `0x35b73` and `0x35d90`,
-`ev_e0a2a5522fd1097c66e005c6900498cc728e5834425f7fbd63fdf5eafd077857`;
-batch `ev_3a364759e6363a71bbf178ec40aa32f2b97bf22580aeb186269c85baef25a197`).
-Our client still flips the mode word on those presses, so a mode press on
-the change-title sheet is OPEN: the port is a refusal plus the hint
-sheet, and the next evidence step is the caption's other references.
+**What the mode faces do on a mode-8 sheet (ported, #1222).** Both mode
+arms of `FUN_00435aa0` read the sheet word `+0x238` before they write
+anything, and on `8` neither writes `+0x20e` nor `+0x20d`:
+
+- NORMAL (`0x2420b004`): compare at VA `0x435b40` / file `0x35b40`; the
+  refusal runs from VA `0x435b3a` / file `0x35b3a`. It looks the pressed
+  face up (`FUN_004337c0`, VA `0x4337c0`), toggles that face's own word
+  `+0x60` back with `FUN_004f72b0(0)` (VA `0x4f72b0`: `+0x60 = (0+1)&1`,
+  the raised value, then a repaint of that one face), and paints the
+  caption through `FUN_0050c4b0(&0x644df4, 0, 0xffff)` (VA `0x50c4b0`)
+  on the shared notice box `0x77acc8`. The click pair `FUN_00551870(9,0)`
+  sits in the else branch only, so a refused press plays no cue, and the
+  sibling face is never relit: unlike the word-`7` arm, no
+  `FUN_00433af0` group walk runs.
+- LIVE BATTLE (`0x2420b005`): the availability word `[0x768358]+0x10410`
+  is tested first (VA `0x435cbf`); the sheet-word compare follows at VA
+  `0x435d5d` / file `0x35d5d` and takes the same refusal (hint push VA
+  `0x435d8f` / file `0x35d8f`).
+
+The hint literal is 48 CP949 bytes at VA `0x644df4` / file `0x244df4`
+(`ev_4ca49d1cea4251fff796d0693097b1be7a5a64ddc64be23b75af88088e3c45ed`),
+`방설정 변경에서는 게임모드를 변경할 수 없습니다.` ("the game mode cannot be
+changed in a room-settings change"). It holds no `%`, so it is fixed text,
+not a format. Its only two references in the image are those two pushes
+(sweep `ev_6e7ddb1e4fb422f62c5c4444ca73b258089fb79d1b75f7b5dd1aa74ae6925c34`;
+the earlier pregates offsets `0x35b73`/`0x35d90` are the immediate bytes
+of the same two pushes, one byte past the instruction starts read here, and
+its batch `ev_3a364759e6363a71bbf178ec40aa32f2b97bf22580aeb186269c85baef25a197`
+reaches the same two arms).
+The arm read is `ev_4c1a9651000df02c91e9d4f6df61a9e856fc9ea12460c354996750d865bfaf67`
+and its assembly `ev_5db013c7f2cd8e3f97be8f8e4fbb6bfa206e0a907eb75293e7594bf54706f0ae`.
+
+Port + guards. `CreateSheetMode::refuses_mode_faces` carries the word rule
+(`7` no, `8` yes); `ScreenGame::press_create_sheet_mode_face` refuses
+instead of writing the form's mode and key words, and stages
+`CreateSheetHint::ChangeTitleModeFixed`, whose bytes are
+`side::CHANGE_TITLE_MODE_HINT` and whose caption paints through the
+Information stand-in beside the create-sheet toggle layer — the change
+sheet mounts over Waiting, and the exe's notice box `0x77acc8` has no held
+sheet (its geometry and its hide stamp `+0x3bc` are OPEN; the stand-in is
+the one the join refusal and the waiting wire sheets use). Guard:
+`tier3_live_waiting_change_title_mode_face_press_paints_the_hint_and_keeps_the_seeded_mode_from_boot`
+(tier 3, from boot), plus the seam pin
+`change_sheet_refuses_mode_faces_and_pins_the_hint_bytes`. Mutation
+proofs: `matches!(self, Self::ChangeTitle)` -> `Self::Create` fails the
+tier-3 leg (`left: None`, `right: Some(ChangeTitleModeFixed)`); one caption
+byte `0xB4` -> `0xB5` fails the seam pin; and silencing the caption paint
+(`if let Some(hint) = self.create_sheet_hint` -> `None::<CreateSheetHint>`)
+fails the leg at *the caption inks over the sheet it refused on*.
+Still OPEN: the notice box's own rects and hide timer, and the LIVE arm's
+`[0x768358]+0x10410` refusal, which precedes this one — our client takes
+the sheet-word refusal for LIVE every time.
 
 Still OPEN. (b) The previous-key byte `0x7789e5` the arm
 stores before it overwrites the key word has no reader in the `8` arm;
