@@ -24,6 +24,7 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 ## Next tick
 - Verify+land: room-thumb-1227 (close #1227), arrow-quotient-1219
   (close #1219). Then frontier: #1228, #1231, #1243, #1221/#1223 rig.
-- BACKFILL DONE + CLOSE-STEP FIX: --close only posts the comment;
-  `gh issue close --reason completed` is separate. All 55 retro/landed
-  tickets REALLY closed now (#1220-#1280 range). Totals 438 = 206/198/34.
+- BACKFILL + REWRITE DONE: all 47 retro tickets rewritten as real
+  tickets (exe arm, checkable criteria naming guards, real edges) and
+  retitled; all closed. --close only posts — `gh issue close` is separate.
+  Totals 438 = 206/198/34.
