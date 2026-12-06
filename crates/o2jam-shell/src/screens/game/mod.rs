@@ -141,31 +141,31 @@ use super::side::{
     paint_side_scene_selected, paint_tutorial_scene, password_action_at, planet_action_at,
     select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
     select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
-    select_new_row_matches, select_random_mask_after, select_row_column_text, select_row_hit,
-    select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
-    shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
-    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
-    shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
-    side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
-    wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm,
-    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
-    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
-    MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
-    PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
-    RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
-    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
-    SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch,
-    ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals,
-    TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow, WalletState,
-    CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE,
-    MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
-    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
-    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    select_new_row_matches, select_random_difficulties_staged, select_random_press_after,
+    select_row_column_text, select_row_hit, select_rows_newest, select_rows_sorted,
+    select_special_artist_matches, shop_action_at_on_board, shop_cart_face_controls_kept,
+    shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame, shop_cart_type_row_kept,
+    shop_category_index, shop_extmenu_kept, shop_gender_kept, shop_panel_kept, shop_shop_frame_for,
+    shop_submenu_caption_kept, shop_tooltip_kept, side_scene_slot, song_installed,
+    stage_select_song_groups, waiting_team_for_code, wallet_row_caption, whisper_control_at,
+    CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetMode, LankingSong, LankingSort,
+    MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice,
+    MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort,
+    PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo,
+    RoomDialog, RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab,
+    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
+    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectRandomPress, SelectSearchField,
+    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
+    WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
+    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
+    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
+    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
-    SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
-    SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, SHOP_SCROLL_CODE,
-    SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT,
-    TUTORIAL_EXIT_SPRITE,
+    SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
+    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
+    SHOP_SCROLL_CODE, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS,
+    TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -1518,9 +1518,13 @@ pub struct ScreenGame {
     /// the seven sort columns, with no direction byte.
     select_newest_applied: bool,
     select_sort_descending: [bool; SELECT_SORT_KEY_COUNT],
-    /// Random-difficulty mask at `dialog+0x6d` (files `0x3e9b0`,
+    /// Random-difficulty mask at `dialog+0x1b4` (files `0x3e9b0`,
     /// `0x500d0`).
     select_random_mask: u8,
+    /// `ALL` latch at `dialog+0x1b8`: the arm scans the four difficulty
+    /// flags, uses the scan to pick which controls to flip, then stores
+    /// its inverse (VA `0x43ff59`..file `0x400d6`).
+    select_random_all_latch: bool,
     /// Check flags at row `+0x228` set by CHECKALL (file `0x44ac50`).
     select_checked: HashSet<SelectMusicPick>,
     /// Playlist rows copied by the two special-search arms (files
@@ -2240,6 +2244,7 @@ impl ScreenGame {
             select_newest_applied: false,
             select_sort_descending: [false; SELECT_SORT_KEY_COUNT],
             select_random_mask: 0,
+            select_random_all_latch: false,
             select_checked: HashSet::new(),
             select_playlist: Vec::new(),
             installed_music: None,
@@ -7583,7 +7588,26 @@ impl ScreenGame {
                 self.select_newest_applied = false;
             }
             SelectChromeAction::Random(choice) => {
-                self.select_random_mask = select_random_mask_after(self.select_random_mask, choice);
+                // `ALL 0x2720004e` walks the four difficulty controls
+                // (VA `0x43ff59`): it clears the ones that are on when
+                // any is, sets all four when none is, and stores the
+                // inverted scan in the latch at `dialog+0x1b8`.
+                let staged_difficulties = self
+                    .select_music_art
+                    .as_ref()
+                    .map_or([false; SELECT_RANDOM_DIFFICULTY_COUNT], |art| {
+                        select_random_difficulties_staged(&art.placements)
+                    });
+                let press = select_random_press_after(
+                    SelectRandomPress {
+                        mask: self.select_random_mask,
+                        latch: self.select_random_all_latch,
+                    },
+                    staged_difficulties,
+                    choice,
+                );
+                self.select_random_mask = press.mask;
+                self.select_random_all_latch = press.latch;
             }
             SelectChromeAction::Bulk(action) => match action {
                 SelectBulkAction::SortNewest => {
@@ -7703,10 +7727,16 @@ impl ScreenGame {
         self.select_sort_key
     }
 
-    /// Current random-difficulty mask (`dialog+0x6d`).
+    /// Current random-difficulty mask (`dialog+0x1b4`).
     #[must_use]
     pub fn select_random_mask(&self) -> u8 {
         self.select_random_mask
+    }
+
+    /// Stored `ALL` latch (`dialog+0x1b8`).
+    #[must_use]
+    pub fn select_random_all_latch(&self) -> bool {
+        self.select_random_all_latch
     }
 
     /// Whether one staged pick carries the CHECKALL flag (`row+0x228`).
@@ -8624,6 +8654,7 @@ impl ScreenGame {
         self.select_newest_applied = false;
         self.select_sort_descending = [false; SELECT_SORT_KEY_COUNT];
         self.select_random_mask = 0;
+        self.select_random_all_latch = false;
         self.select_checked.clear();
         self.select_playlist.clear();
     }
@@ -45787,34 +45818,143 @@ mod game_tests {
         assert_eq!(ids, vec![202, 202, 202, 201, 201, 201, 200, 200, 200]);
     }
 
+    /// Song dialog with the four difficulty controls the `ALL` arm walks
+    /// (`0x2720104f..=0x27201052`, VAs `0x43ff59`/`0x43ffcd`) staged
+    /// beside the extra control, so a press reaches each by its exe code.
+    fn select_random_game(id: &str, code: u32) -> ScreenGame {
+        use super::super::side::SELECT_RANDOM_DIFFICULTY_CODES;
+        let mut game = select_control_game(id, code);
+        let mut placements = game.select_music_placements().unwrap_or_default().to_vec();
+        placements.extend(SELECT_RANDOM_DIFFICULTY_CODES.iter().enumerate().map(
+            |(index, difficulty)| ScenePlacement {
+                role: PlacementRole::Single,
+                id: format!("IDC_BUTTON_DSMUSIC_RANDOM1_{index}"),
+                code: *difficulty,
+                sprite: None,
+                rect: Rect {
+                    x: 100 + i32::try_from(index).unwrap_or_default() * 40,
+                    y: 200,
+                    w: 30,
+                    h: 20,
+                },
+            },
+        ));
+        game.load_select_music_scene(placements, HashMap::new());
+        game
+    }
+
+    /// Press one staged difficulty control by its index in the `ALL`
+    /// arm's scan order.
+    fn click_random_difficulty(game: &mut ScreenGame, index: i32) {
+        game.ingest_snapshot(&InputSnapshot::click_at(100 + index * 40 + 15, 210));
+    }
+
+    #[test]
+    fn select_random_all_press_pins_the_latch_and_mask_words() {
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // the four difficulty codes (VAs `0x43ff59`/`0x43ffcd`) and the
+        // latch the arm stores (VAs `0x4400a1`..`0x400d2`).
+        use super::super::side::SelectRandomChoice;
+        use super::super::side::{SELECT_RANDOM_ALL_BITS, SELECT_RANDOM_DIFFICULTY_CODES};
+        assert_eq!(
+            SELECT_RANDOM_DIFFICULTY_CODES,
+            [0x2720_104f, 0x2720_1050, 0x2720_1051, 0x2720_1052],
+            "the arm walks the four RANDOM1 difficulty codes in climb order"
+        );
+        assert_eq!(SELECT_RANDOM_ALL_BITS, 0x0f, "ALL sets the low nibble");
+        assert_eq!(SelectRandomChoice::All.bit(), None, "ALL owns no bit");
+        let set = select_random_press_after(
+            SelectRandomPress::default(),
+            [true; 4],
+            SelectRandomChoice::All,
+        );
+        assert_eq!(
+            (set.mask, set.latch),
+            (0x0f, false),
+            "none on -> all four on"
+        );
+        let cleared = select_random_press_after(set, [true; 4], SelectRandomChoice::All);
+        assert_eq!(
+            (cleared.mask, cleared.latch),
+            (0, true),
+            "all on -> all four off"
+        );
+    }
+
     #[test]
     fn random_all_button_sets_all_four_difficulty_bits() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x2720004e walks 0x2720104f..0x27201052 and sets +0x6d.
-        use super::super::side::SELECT_RANDOM_ALL_BITS;
-        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // file 0x3e9b0 case 0x2720004e -> VA 0x43ff59 walks
+        // 0x2720104f..0x27201052 and sets every mask bit when none is on.
+        let mut game = select_random_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
         click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
         click_select_control(&mut game);
-        assert_eq!(game.select_random_mask(), SELECT_RANDOM_ALL_BITS);
+        assert_eq!(game.select_random_mask(), 0x0f);
+        assert!(
+            !game.select_random_all_latch(),
+            "the stored latch is the inverted scan"
+        );
     }
 
     #[test]
     fn random_all_button_clears_all_four_bits_when_they_were_set() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // the ALL arm inverts its own +0x6e latch after the second walk.
-        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // the second walk flips the four controls it just lit, then the
+        // arm stores the inverted scan at `dialog+0x1b8`.
+        let mut game = select_random_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
         click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
         click_select_control(&mut game);
         click_select_control(&mut game);
         assert_eq!(game.select_random_mask(), 0);
+        assert!(game.select_random_all_latch());
+    }
+
+    #[test]
+    fn random_all_button_clears_a_mixed_mask_instead_of_completing_it() {
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // the scan stops at the first difficulty that is on (VA `0x43ffa5`),
+        // so a partly lit mask clears instead of growing to 0xf.
+        let mut game = select_random_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_random_difficulty(&mut game, 0);
+        assert_eq!(game.select_random_mask(), 1, "EASY lights bit zero");
+        click_select_control(&mut game);
+        assert_eq!(
+            game.select_random_mask(),
+            0,
+            "one difficulty on clears them all"
+        );
+        assert!(game.select_random_all_latch());
+    }
+
+    #[test]
+    fn random_all_button_keeps_the_mask_when_the_difficulty_controls_are_not_staged() {
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // both walks skip a code the dialog does not own (VA `0x43ff99`),
+        // so no control flips and the stored latch alternates instead.
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", 0x2720_0000 + 0x4e);
+        click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
+        click_select_control(&mut game);
+        assert_eq!(
+            game.select_random_mask(),
+            0,
+            "missing controls flip nothing"
+        );
+        assert!(game.select_random_all_latch());
+        click_select_control(&mut game);
+        assert_eq!(game.select_random_mask(), 0);
+        assert!(
+            !game.select_random_all_latch(),
+            "the latch inverts on every press"
+        );
     }
 
     #[test]
     fn random_easy_button_toggles_only_bit_zero() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x2720104f uses pow(2,0) as the +0x6d mask.
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // file 0x3e9b0 case 0x2720104f uses pow(2,0) as the +0x1b4 mask.
         use super::super::side::SelectRandomChoice;
-        assert_eq!(SelectRandomChoice::Easy.bit(), 1);
+        assert_eq!(SelectRandomChoice::Easy.bit(), Some(1));
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_EASY", 0x2720_1000 + 0x4f);
         click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
         click_select_control(&mut game);
@@ -45825,10 +45965,10 @@ mod game_tests {
 
     #[test]
     fn random_intermediate_button_toggles_only_bit_one() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x27201050 uses pow(2,1) as the +0x6d mask.
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // file 0x3e9b0 case 0x27201050 uses pow(2,1) as the +0x1b4 mask.
         use super::super::side::SelectRandomChoice;
-        assert_eq!(SelectRandomChoice::Intermediate.bit(), 2);
+        assert_eq!(SelectRandomChoice::Intermediate.bit(), Some(2));
         let mut game = select_control_game(
             "IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE",
             0x2720_1000 + 0x50,
@@ -45840,10 +45980,10 @@ mod game_tests {
 
     #[test]
     fn random_high_button_toggles_only_bit_two() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x27201051 uses pow(2,2) as the +0x6d mask.
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // file 0x3e9b0 case 0x27201051 uses pow(2,2) as the +0x1b4 mask.
         use super::super::side::SelectRandomChoice;
-        assert_eq!(SelectRandomChoice::High.bit(), 4);
+        assert_eq!(SelectRandomChoice::High.bit(), Some(4));
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_HIGH", 0x2720_1000 + 0x51);
         click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel
         click_select_control(&mut game);
@@ -45852,10 +45992,10 @@ mod game_tests {
 
     #[test]
     fn random_highest_button_toggles_only_bit_three() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
-        // file 0x3e9b0 case 0x27201052 uses pow(2,3) as the +0x6d mask.
+        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+        // file 0x3e9b0 case 0x27201052 uses pow(2,3) as the +0x1b4 mask.
         use super::super::side::SelectRandomChoice;
-        assert_eq!(SelectRandomChoice::Highest.bit(), 8);
+        assert_eq!(SelectRandomChoice::Highest.bit(), Some(8));
         let mut game =
             select_control_game("IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST", 0x2720_1000 + 0x52);
         click_chrome(&mut game, 1); // RANDOMSELECT lights the random panel

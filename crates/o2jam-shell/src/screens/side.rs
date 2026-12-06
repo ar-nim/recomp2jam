@@ -5079,13 +5079,14 @@ pub fn select_rows_sorted<'a>(
     rows
 }
 
-/// Difficulty bits of the random-selection mask at `dialog+0x6d`.
-/// The four difficulty buttons toggle `1`, `2`, `4`, `8` and rebuild
-/// the random list (`FUN_004500d0`, file `0x500d0`; dispatch file
-/// `0x3e9b0` cases `0x2720104f..0x27201052`).
+/// Random-panel buttons. The four difficulty buttons toggle `1`, `2`,
+/// `4`, `8` of the mask byte at `dialog+0x1b4` and rebuild the random
+/// list (`FUN_004500d0`, file `0x500d0`; dispatch file `0x3e9b0` cases
+/// `0x2720104f..0x27201052` arm at VAs `0x4400d7`, `0x4401e8`,
+/// `0x4402f9`, `0x440409`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelectRandomChoice {
-    /// `ALL 0x2720004e`: flip all four bits together.
+    /// `ALL 0x2720004e`: walk the four difficulty controls (VA `0x43ff59`).
     All,
     /// `EASY 0x2720104f`.
     Easy,
@@ -5098,37 +5099,121 @@ pub enum SelectRandomChoice {
 }
 
 impl SelectRandomChoice {
-    /// Mask of one button (`1 << (code - 0x2720104f)`).
+    /// Mask of one difficulty button (`1 << (code - 0x2720104f)`, the
+    /// exe's `pow(2, n)` at VA `0x440142`); `None` for `ALL`, which owns
+    /// no bit of its own.
     #[must_use]
-    pub fn bit(self) -> u8 {
+    pub fn bit(self) -> Option<u8> {
         match self {
-            Self::All => SELECT_RANDOM_ALL_BITS,
-            Self::Easy => 1,
-            Self::Intermediate => 2,
-            Self::High => 4,
-            Self::Highest => 8,
+            Self::All => None,
+            Self::Easy => Some(1),
+            Self::Intermediate => Some(2),
+            Self::High => Some(4),
+            Self::Highest => Some(8),
         }
     }
 }
 
-/// All four difficulty bits (`0xf`, decimal 15) named by the `ALL` arm.
+/// All four difficulty bits (`0xf`, decimal 15): what the `ALL` arm sets
+/// when no difficulty is on.
 pub const SELECT_RANDOM_ALL_BITS: u8 = 0x0f;
 
-/// Apply one random-mask press. `ALL` sets every bit unless all four
-/// were already set, then clears them (`FUN_004337c0`/`FUN_004f72e0`
-/// checks in the `0x2720004e` arm, file `0x3e9b0`).
+/// Difficulty control codes the `ALL` arm walks, in scan order
+/// (`0x2720104f..=0x27201052`, VAs `0x43ff59` and `0x43ffcd`).
+pub const SELECT_RANDOM_DIFFICULTY_CODES: [u32; SELECT_RANDOM_DIFFICULTY_COUNT] = [
+    SELECT_RANDOM_CODE_BASE + 0x4f,
+    SELECT_RANDOM_CODE_BASE + 0x50,
+    SELECT_RANDOM_CODE_BASE + 0x51,
+    SELECT_RANDOM_CODE_BASE + 0x52,
+];
+
+/// Count of the difficulty controls the `ALL` arm walks.
+pub const SELECT_RANDOM_DIFFICULTY_COUNT: usize = 4;
+
+/// Random-panel state after one press: the difficulty mask at
+/// `dialog+0x1b4` and the `ALL` latch at `dialog+0x1b8`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SelectRandomPress {
+    /// Difficulty bits (bit 0 = EASY .. bit 3 = HIGHEST).
+    pub mask: u8,
+    /// `ALL` latch word; a press stores its inverted scan here.
+    pub latch: bool,
+}
+
+/// Which of the four difficulty controls the staged dialog holds. The
+/// `ALL` arm skips a code whose control the dialog does not own (VAs
+/// `0x43ff99` and `0x4000d`).
 #[must_use]
-pub fn select_random_mask_after(mask: u8, choice: SelectRandomChoice) -> u8 {
-    match choice {
-        SelectRandomChoice::All => {
-            if mask & SELECT_RANDOM_ALL_BITS == SELECT_RANDOM_ALL_BITS {
-                mask & !SELECT_RANDOM_ALL_BITS
-            } else {
-                mask | SELECT_RANDOM_ALL_BITS
-            }
+pub fn select_random_difficulties_staged(placements: &[ScenePlacement]) -> [bool; 4] {
+    std::array::from_fn(|index| {
+        placements
+            .iter()
+            .any(|placed| placed.code == SELECT_RANDOM_DIFFICULTY_CODES[index])
+    })
+}
+
+/// Apply one random-panel press. A difficulty button flips its own bit;
+/// `ALL` walks the four controls instead (VA `0x43ff59`..file `0x400d6`).
+#[must_use]
+pub fn select_random_press_after(
+    state: SelectRandomPress,
+    staged_difficulties: [bool; 4],
+    choice: SelectRandomChoice,
+) -> SelectRandomPress {
+    choice.bit().map_or_else(
+        || select_random_all_after(state, staged_difficulties),
+        |bit| SelectRandomPress {
+            mask: state.mask ^ bit,
+            ..state
+        },
+    )
+}
+
+/// The `ALL` arm. It first scans the four difficulty controls: a control
+/// whose flag word (`ctrl+0x60` through `FUN_004f72e0`, VA `0x44f72e0`)
+/// is nonzero leaves the latch at 1 and the scan continues, and a flag of
+/// zero writes the latch 0 and ends the scan. The latch therefore reads
+/// "no difficulty is on". The arm then walks the controls again and flips
+/// the ones whose flag disagrees with that scan, rebuilding the random
+/// list for the rest, and finally stores the inverted scan.
+#[must_use]
+fn select_random_all_after(
+    state: SelectRandomPress,
+    staged_difficulties: [bool; 4],
+) -> SelectRandomPress {
+    let scanned = random_all_latch(state.mask, staged_difficulties, state.latch);
+    let flipped = (0..SELECT_RANDOM_DIFFICULTY_COUNT).fold(state.mask, |mask, index| {
+        let bit = 1 << index;
+        let on = mask & bit != 0;
+        if staged_difficulties[index] && on != scanned {
+            mask ^ bit
+        } else {
+            mask
         }
-        bit => mask ^ bit.bit(),
+    });
+    SelectRandomPress {
+        mask: flipped,
+        latch: !scanned,
     }
+}
+
+/// Scan step of the `ALL` arm (VAs `0x43ff59`..`0x43ffcb`). The difficulty
+/// flags mirror the mask bits, so a set bit is an on difficulty. With no
+/// staged control the scan keeps the latch the previous press stored, and
+/// the arm then toggles the controls it cannot find against it.
+#[must_use]
+fn random_all_latch(mask: u8, staged_difficulties: [bool; 4], prior: bool) -> bool {
+    let mut latch = prior;
+    for (index, staged) in staged_difficulties.iter().enumerate() {
+        if !staged {
+            continue;
+        }
+        latch = mask & (1 << index) == 0;
+        if !latch {
+            break;
+        }
+    }
+    latch
 }
 
 /// Bulk row actions. The exe's `REMOVEALL` and `CHECKALL` arms sit at
