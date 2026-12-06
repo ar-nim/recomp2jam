@@ -20342,6 +20342,15 @@ mod game_tests {
     #[test]
     fn change_title_sheet_commit_stages_the_3000_room_info_body() {
         let mut game = waiting_ambient_game_with_create_sheet(0);
+        // The arm's two seven-key pre-gates read the level word
+        // `0x77cd20` and the room's member levels; this gap test stages
+        // the identity record a channel login installs, so both clear
+        // (the fixture's seats already sit at level 9).
+        game.set_myroom_character(o2jam_net::CharacterInfo {
+            nickname: "host".to_owned(),
+            level: 9,
+            ..o2jam_net::CharacterInfo::default()
+        });
         game.ingest_snapshot(&InputSnapshot::click_at(482, 17));
         assert_eq!(game.create_sheet_mode(), CreateSheetMode::ChangeTitle);
 

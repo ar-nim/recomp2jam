@@ -327,6 +327,24 @@ pub(crate) fn joined_room(member_id: u8, peer_ready: bool) -> o2jam_net::JoinedR
     room
 }
 
+/// The same 3003 snapshot with the peer's member level set. The exe's
+/// seven-key member scan (`FUN_00437460`) reads each occupied seat's
+/// level dword at member `+0x20` and refuses the change-title commit
+/// while any of them is below `4`, so a leg that wants the gates clear
+/// stages the peer at four or more the way the wire delivers it.
+pub(crate) fn joined_room_with_peer_level(
+    member_id: u8,
+    peer_ready: bool,
+    peer_level: i32,
+) -> o2jam_net::JoinedRoom {
+    let mut room = joined_room(member_id, peer_ready);
+    let peer_seat: u8 = if member_id == 0 { 1 } else { 0 };
+    if let Some(member) = room.slots[usize::from(peer_seat)].member.as_mut() {
+        member.level = peer_level;
+    }
+    room
+}
+
 /// The real boot entry plus the same resident row the windowed
 /// `run_online` stages after login (#348). `relay_down` arms the
 /// one-OK notice that holds the channel rows..

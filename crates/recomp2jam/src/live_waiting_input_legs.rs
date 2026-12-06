@@ -22,7 +22,7 @@ mod live_waiting_input_tests {
     };
     use o2jam_shell::screens::paint::WaitingSkillItem;
     use o2jam_shell::screens::side::{
-        CreateSheetMode, RoomDialog, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
+        CreateSheetMode, MyRoomNotice, RoomDialog, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
     };
     use o2jam_shell::staging::Dialog;
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
@@ -1420,6 +1420,250 @@ mod live_waiting_input_tests {
             closed != sheet_open,
             "the closed sheet stops inking the board underneath"
         );
+        finish(session, gateway.server);
+    }
+
+    /// The 2001 identity record the exe's level word `0x77cd20` holds.
+    /// This gateway boot fetches no character, so the leg stages the same
+    /// record a channel login installs; the gate still runs on the live
+    /// press chain.
+    fn stage_player_level(session: &mut OnlineSession, level: i32) {
+        session
+            .game_mut()
+            .set_myroom_character(o2jam_net::CharacterInfo {
+                nickname: "Tester".to_owned(),
+                level,
+                ..o2jam_net::CharacterInfo::default()
+            });
+    }
+
+    /// Press change-title, then CREATE, and return the sheet's own
+    /// pre-arm state: the form's key face and the pixels before the
+    /// press. Geometry comes from the staged `Dialog_CreateRoom.bnd`.
+    fn open_change_title_sheet(session: &mut OnlineSession) -> Vec<u32> {
+        press(session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "the master's change-title press mounts the create sheet"
+        );
+        assert_eq!(
+            session.game_mut().create_sheet_mode(),
+            CreateSheetMode::ChangeTitle,
+            "the record's second word 8 is the sheet mode"
+        );
+        assert_eq!(
+            session.game_mut().create_room_form().seven_key,
+            Some(true),
+            "the seven-key room lights the 7KEY face at open"
+        );
+        paint_frame(session)
+    }
+
+    /// Press the sheet's CREATE code through the staged rect.
+    fn press_create(session: &mut OnlineSession) {
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CREATE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+    }
+
+    /// #916 seven-key pre-gate, first of the two. A seven-key room whose
+    /// local player is below level four is refused before the body is
+    /// built: the arm closes the sheet and then posts the caption at file
+    /// `0x244cc0` (`FUN_00436360`, level word read at file `0x36629`,
+    /// caption push at file `0x3665b`). No wire frame: the room-info
+    /// words keep their old values, so the room never changes.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting` ->
+    /// `ScreenGame::press_waiting_ambient` ->
+    /// `ScreenGame::open_change_title_sheet` -> `click_room_dialog` ->
+    /// `ScreenGame::commit_create_sheet` -> `change_title_seven_key_refusal`
+    /// -> `myroom_notice`. Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_waiting_change_title_refuses_seven_keys_below_the_level_floor_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_change_title_refuses_seven_keys_below_the_level_floor_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room_with_peer_level(0, true, 6));
+        let mut session = boot_waiting(&gateway);
+        stage_player_level(&mut session, 3);
+        assert!(
+            session.game_mut().is_room_master(),
+            "seat zero owns the row"
+        );
+        let sheet_open = open_change_title_sheet(&mut session);
+
+        press_create(&mut session);
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "the refusal closes the sheet before it posts the caption"
+        );
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            Some(&MyRoomNotice::SevenKeyNeedsLevelFour),
+            "the level floor posts the caption at file 0x244cc0"
+        );
+        let refused = paint_frame(&mut session);
+        assert!(
+            refused != sheet_open,
+            "the one-OK sheet inks over the board the closed sheet left"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a refused commit posts no frame at all"
+        );
+        assert_eq!(session.screen(), Screen::Waiting, "the board stays Waiting");
+
+        let (ok_x, ok_y) = information_ok_centre();
+        session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "OK dismisses the refusal sheet"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "no sheet is left behind after the refusal"
+        );
+        // The arm never copies the form back into the room-info words
+        // (a refused commit skips files `0x36431`-`0x36564`), so the next
+        // open still pre-fills the room's own title and key face.
+        press(&mut session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
+        assert_eq!(
+            session.game_mut().create_room_form().title,
+            "Lobby",
+            "the refused commit left the room-info title untouched"
+        );
+        assert_eq!(
+            session.game_mut().create_room_form().seven_key,
+            Some(true),
+            "and the room is still a seven-key room"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "reopening the sheet posts nothing"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 seven-key pre-gate, second of the two. The level word passes,
+    /// so the arm runs the member scan `FUN_00437460`: a peer whose level
+    /// dword is below four refuses the commit with the caption at file
+    /// `0x244e28` (push at file `0x366c1`), again after the close event
+    /// and with no wire frame. The scan reads the room's own member table,
+    /// not the channel list: the caption names a user below level four.
+    ///
+    /// Live caller chain: same press chain as the sibling leg, reaching
+    /// `change_title_gate::seven_key_refusal` over the seats the 3003
+    /// answer staged.
+    #[test]
+    fn tier3_live_waiting_change_title_refuses_a_low_room_member_level_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_change_title_refuses_a_low_room_member_level_from_boot: missing install-root interface archive");
+            return;
+        }
+        // The 3003 snapshot's peer sits at level one, as `joined_room`
+        // stages it; the local player clears the first gate.
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_waiting(&gateway);
+        stage_player_level(&mut session, 10);
+        let sheet_open = open_change_title_sheet(&mut session);
+
+        press_create(&mut session);
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "the member refusal closes the sheet first"
+        );
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            Some(&MyRoomNotice::SevenKeyRoomMemberTooLow),
+            "the member scan posts the caption at file 0x244e28"
+        );
+        let refused = paint_frame(&mut session);
+        assert!(
+            refused != sheet_open,
+            "the one-OK sheet inks over the board"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "a refused commit posts no frame at all"
+        );
+        assert_eq!(session.screen(), Screen::Waiting, "the board stays Waiting");
+        finish(session, gateway.server);
+    }
+
+    /// #916 seven-key pass-through: both pre-gates clear, so the arm runs
+    /// the shared validator and builds the 3000 room-info body exactly as
+    /// a three-key sheet does. Level four is the floor (the compare at
+    /// file `0x374ba` is a `JGE`), so the local player at four and the
+    /// peer at four pass.
+    ///
+    /// Live caller chain: same press chain, reaching
+    /// `ScreenGame::commit_create_sheet` -> `flush_change_room_info` ->
+    /// `C2S 3000`.
+    #[test]
+    fn tier3_live_waiting_change_title_seven_key_commit_posts_one_3000_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_change_title_seven_key_commit_posts_one_3000_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room_with_peer_level(0, true, 4));
+        let mut session = boot_waiting(&gateway);
+        stage_player_level(&mut session, 4);
+        let sheet_open = open_change_title_sheet(&mut session);
+
+        press_create(&mut session);
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "CREATE closes the sheet"
+        );
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "a gate that passes posts no notice"
+        );
+        let closed = paint_frame(&mut session);
+        assert!(closed != sheet_open, "the closed sheet stops inking");
+
+        let body = wait_for_opcode(&gateway.reports, Request::SetRoomParams.id());
+        let sent = SetRoomParams::decode_body(&body).expect("the 3000 body decodes");
+        assert_eq!(sent.title, "Lobby", "title from the sheet's title edit");
+        assert_eq!(
+            sent.key_mode,
+            o2jam_net::KeyMode::SevenKeys,
+            "the seven-key byte rides the body"
+        );
+        assert_eq!(sent.game_mode, o2jam_net::GameMode::Normal);
+        assert!(!sent.has_password, "an unlocked room carries no flag");
+        assert_eq!(sent.password, "", "the 8 arm sends no 0x31 placeholder");
+        assert_eq!((sent.min_level, sent.max_level), (0, 0));
+        assert_eq!(sent.room_info, 757, "the tail is the room-info word");
+        assert_eq!(
+            observed(&gateway.reports)
+                .iter()
+                .filter(|(id, _)| *id == Request::SetRoomParams.id())
+                .count(),
+            0,
+            "one CREATE press posts one 3000, never a second"
+        );
+        assert_eq!(
+            observed(&gateway.reports)
+                .iter()
+                .filter(|(id, _)| *id == Request::CreateRoom.id())
+                .count(),
+            0,
+            "the change arm never posts a 2004"
+        );
+        assert_eq!(session.screen(), Screen::Waiting, "the board stays Waiting");
         finish(session, gateway.server);
     }
 }

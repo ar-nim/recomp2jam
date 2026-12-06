@@ -9228,6 +9228,8 @@ mod side_tests {
             title: "Jam".to_owned(),
             password: String::new(),
             password_flagged: true,
+            min_level: 0,
+            max_level: 0,
             key_mode: 0,
             game_mode: 0,
             info_word: 0,
