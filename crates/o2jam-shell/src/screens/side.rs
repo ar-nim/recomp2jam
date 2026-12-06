@@ -7031,6 +7031,60 @@ impl CreateSheetMode {
             Self::ChangeTitle => 8,
         }
     }
+
+    /// Whether the two mode faces refuse on this sheet. Both mode arms
+    /// of the toggle dispatch (`FUN_00435aa0`, VA `0x435aa0`, file
+    /// `0x35aa0`) read the sheet word before they write anything: on
+    /// `8` they toggle the pressed face back off and paint the hint
+    /// caption, and the mode byte `+0x20e` keeps its seeded value
+    /// (compare at VA `0x435b40` / file `0x35b40` for NORMAL, VA
+    /// `0x435d5d` / file `0x35d5d` for LIVE BATTLE). On `7` the faces
+    /// write the family byte as before.
+    #[must_use]
+    pub const fn refuses_mode_faces(self) -> bool {
+        matches!(self, Self::ChangeTitle)
+    }
+}
+
+/// The change-mode sheet's mode-face refusal caption, CP949 VA
+/// `0x644df4` / file `0x244df4` (48 bytes, read
+/// `ev_4ca49d1cea4251fff796d0693097b1be7a5a64ddc64be23b75af88088e3c45ed`).
+/// Its only two references in the image are the two mode arms' hint
+/// pushes at VA `0x435b72` / file `0x35b72` and VA `0x435d8f` / file
+/// `0x35d8f` (reference sweep
+/// `ev_6e7ddb1e4fb422f62c5c4444ca73b258089fb79d1b75f7b5dd1aa74ae6925c34`),
+/// so the caption belongs to this sheet alone. It reads
+/// `방설정 변경에서는 게임모드를 변경할 수 없습니다.` ("the game mode cannot
+/// be changed in a room-settings change") and carries no `%`, so it is
+/// a fixed literal, not a format.
+const CHANGE_TITLE_MODE_HINT: &[u8] = &[
+    0xB9, 0xE6, 0xBC, 0xB3, 0xC1, 0xA4, 0x20, 0xBA, 0xAF, 0xB0, 0xE6, 0xBF, 0xA1, 0xBC, 0xAD, 0xB4,
+    0xC2, 0x20, 0xB0, 0xD4, 0xC0, 0xD3, 0xB8, 0xF0, 0xB5, 0xE5, 0xB8, 0xA6, 0x20, 0xBA, 0xAF, 0xB0,
+    0xE6, 0xC7, 0xD2, 0x20, 0xBC, 0xF6, 0x20, 0xBE, 0xF8, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E,
+];
+
+/// A caption the create sheet paints when one of its presses is
+/// refused. The exe shows it on the shared notice box `0x77acc8`
+/// (`FUN_0050c4b0`, VA `0x50c4b0`, file `0x50c4b0`, with the fixture
+/// `(text, 0, 0xffff)` and the box's own anchor), not on the one-OK
+/// Information sheet: the box's sheet is not held, so its geometry
+/// stays OPEN and the painter uses the Information stand-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateSheetHint {
+    /// A mode face on a change-title sheet: the sheet word `+0x238` is
+    /// `8`, so the press paints [`CHANGE_TITLE_MODE_HINT`] and writes
+    /// no mode byte.
+    ChangeTitleModeFixed,
+}
+
+impl CreateSheetHint {
+    /// The CP949 caption the pressed sheet paints.
+    #[must_use]
+    pub const fn message(self) -> &'static [u8] {
+        match self {
+            Self::ChangeTitleModeFixed => CHANGE_TITLE_MODE_HINT,
+        }
+    }
 }
 
 /// The exe's room-info words: the globals the change-title sheet
@@ -9456,6 +9510,32 @@ mod side_tests {
         assert_eq!(words.info_word, 757);
         assert_eq!(CreateSheetMode::Create.word(), 7);
         assert_eq!(CreateSheetMode::ChangeTitle.word(), 8);
+    }
+
+    /// The mode faces refuse on sheet word `8` only, and the caption
+    /// they paint is the pinned literal at file `0x244df4`. Both halves
+    /// are written out here so a wrong port breaks this test without the
+    /// production constants deciding their own expectation.
+    #[test]
+    fn change_sheet_refuses_mode_faces_and_pins_the_hint_bytes() {
+        assert!(
+            !CreateSheetMode::Create.refuses_mode_faces(),
+            "sheet word 7 keeps both mode faces working"
+        );
+        assert!(
+            CreateSheetMode::ChangeTitle.refuses_mode_faces(),
+            "sheet word 8 refuses both mode faces"
+        );
+        assert_eq!(
+            CreateSheetHint::ChangeTitleModeFixed.message(),
+            &[
+                0xB9, 0xE6, 0xBC, 0xB3, 0xC1, 0xA4, 0x20, 0xBA, 0xAF, 0xB0, 0xE6, 0xBF, 0xA1, 0xBC,
+                0xAD, 0xB4, 0xC2, 0x20, 0xB0, 0xD4, 0xC0, 0xD3, 0xB8, 0xF0, 0xB5, 0xE5, 0xB8, 0xA6,
+                0x20, 0xBA, 0xAF, 0xB0, 0xE6, 0xC7, 0xD2, 0x20, 0xBC, 0xF6, 0x20, 0xBE, 0xF8, 0xBD,
+                0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E,
+            ],
+            "the 48 CP949 bytes of file 0x244df4, in order"
+        );
     }
 
     #[test]

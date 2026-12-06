@@ -149,7 +149,7 @@ use super::side::{
     shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
     side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
     wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm,
-    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
+    CreateSheetHint, CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
     MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
     MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
     PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
@@ -1587,6 +1587,15 @@ pub struct ScreenGame {
     /// (`+0x238 == 7`, 2004) or the Waiting change-title mount (`8`,
     /// 3000). Set by the open call, never by a press.
     create_sheet_mode: CreateSheetMode,
+    /// Caption the mounted create sheet paints for a refused press, if
+    /// any. Only the change-title sheet's mode faces stage one
+    /// (`FUN_00435aa0`, hint pushes at files `0x35b72`/`0x35d8f`): the
+    /// exe writes nothing into the sheet there, so the mode and key
+    /// bytes keep their seeded values. The exe's notice box hides on
+    /// its own timer (`+0x3bc`, the box's show stamp); our caption
+    /// lives while the sheet stays mounted, so the exact duration is
+    /// OPEN.
+    create_sheet_hint: Option<CreateSheetHint>,
     /// The room-info words the change-title sheet pre-fills from
     /// (globals `0x778954`..`0x7789e6`).
     room_info: RoomInfoWords,
@@ -2283,6 +2292,7 @@ impl ScreenGame {
             change_nickname: None,
             create_room_form: CreateRoomForm::new(),
             create_sheet_mode: CreateSheetMode::Create,
+            create_sheet_hint: None,
             room_info: RoomInfoWords::default(),
             password_form: PasswordForm::new(),
             create_room_art: None,
@@ -4612,6 +4622,7 @@ impl ScreenGame {
         self.create_room_form =
             CreateRoomForm::with_default_title(default_room_title(opening_default_title_index()));
         self.create_sheet_mode = CreateSheetMode::Create;
+        self.create_sheet_hint = None;
         self.create_focus_password = false;
         self.room_dialog = Some(RoomDialog::CreateRoom);
     }
@@ -4632,6 +4643,7 @@ impl ScreenGame {
         }
         self.create_room_form = CreateRoomForm::for_change_title(&self.room_info);
         self.create_sheet_mode = CreateSheetMode::ChangeTitle;
+        self.create_sheet_hint = None;
         self.create_focus_password = false;
         self.room_dialog = Some(RoomDialog::CreateRoom);
         true
@@ -4736,6 +4748,12 @@ impl ScreenGame {
     pub const fn create_sheet_mode(&self) -> CreateSheetMode {
         self.create_sheet_mode
     }
+    /// The caption the mounted create sheet paints for a refused press,
+    /// or `None` while it has painted nothing.
+    #[must_use]
+    pub const fn create_sheet_hint(&self) -> Option<CreateSheetHint> {
+        self.create_sheet_hint
+    }
     /// Committed locked-room join awaiting the session send (3002).
     pub fn take_join(&mut self) -> Option<JoinRoom> {
         self.outbox.take_join()
@@ -4786,12 +4804,12 @@ impl ScreenGame {
                 self.room_info
                     .adopt_commit(&title, body.key_mode.as_u8(), body.game_mode.as_u8());
                 self.outbox.pending_create_room = Some(body);
-                self.room_dialog = None;
+                self.close_create_sheet();
             }
             CreateSheetMode::ChangeTitle => {
                 if seven_key_gate_applies(self.create_room_form.key_byte()) {
                     if let Some(refusal) = self.change_title_seven_key_refusal() {
-                        self.room_dialog = None;
+                        self.close_create_sheet();
                         self.post_myroom_notice(refusal.notice());
                         return;
                     }
@@ -4805,9 +4823,40 @@ impl ScreenGame {
                 self.room_info
                     .adopt_commit(&title, body.key_mode.as_u8(), body.game_mode.as_u8());
                 self.outbox.pending_change_room_info = Some(body);
-                self.room_dialog = None;
+                self.close_create_sheet();
             }
         }
+    }
+
+    /// Unmount the create sheet and drop the caption its last refusal
+    /// left. Every arm that closes the sheet goes through here, so a
+    /// hint can never outlive its sheet (the exe's notice box hides on
+    /// its own timer instead; that duration is OPEN).
+    fn close_create_sheet(&mut self) {
+        self.room_dialog = None;
+        self.create_sheet_hint = None;
+    }
+
+    /// One mode-face press on the mounted create sheet
+    /// (`FUN_00435aa0`, VA `0x435aa0`, file `0x35aa0`, cases
+    /// `0x2420b004`/`0x2420b005`). On the fresh create sheet (word `7`)
+    /// the arm writes the family byte `+0x20e` and resets the key byte
+    /// `+0x20d` to its untouched sentinel, so a picked key face goes
+    /// dark. On the change-title sheet (word `8`) the arm writes
+    /// neither byte: it toggles the pressed face back off and paints
+    /// the hint caption (files `0x35b72`/`0x35d8f`), which is why the
+    /// player cannot switch NORMAL/LIVE BATTLE in change mode. The LIVE
+    /// arm's availability word `[0x768358] + 0x10410` is read before
+    /// this sheet-word test and stays OPEN (its caption is file
+    /// `0x244d98`), so a change sheet takes the refusal here every
+    /// time.
+    fn press_create_sheet_mode_face(&mut self, live: bool) {
+        if self.create_sheet_mode.refuses_mode_faces() {
+            self.create_sheet_hint = Some(CreateSheetHint::ChangeTitleModeFixed);
+            return;
+        }
+        self.create_room_form.live_battle = Some(live);
+        self.create_room_form.seven_key = None;
     }
 
     /// The two seven-key pre-gates of the change-title CREATE arm, in the
@@ -4855,21 +4904,14 @@ impl ScreenGame {
                     .as_ref()
                     .map_or(&[], |art| &art.placements);
                 match create_room_action_at(placements, x, y) {
-                    // Either mode press also resets the key word: the exe
-                    // writes its untouched sentinel `+0x20d = 3` beside
-                    // the family byte `+0x20e = 0/1` (`FUN_00435aa0`,
-                    // VA `0x435aa0`, file `0x35aa0`), so a picked key
-                    // face goes dark again and CREATE refuses until the
-                    // player picks one of the two keys. The key arms do
-                    // not touch the mode word (`+0x20d = 0/2` only), so
-                    // the asymmetry is the exe's, not ours.
+                    // The mode face refuses on the change-title sheet:
+                    // the exe writes no mode or key byte there. The key
+                    // arms keep working on both sheets (`+0x20d` only).
                     Some(CreateRoomAction::NormalMode) => {
-                        self.create_room_form.live_battle = Some(false);
-                        self.create_room_form.seven_key = None;
+                        self.press_create_sheet_mode_face(false);
                     }
                     Some(CreateRoomAction::LiveMode) => {
-                        self.create_room_form.live_battle = Some(true);
-                        self.create_room_form.seven_key = None;
+                        self.press_create_sheet_mode_face(true);
                     }
                     Some(CreateRoomAction::ThreeKey) => {
                         self.create_room_form.seven_key = Some(false);
@@ -4885,7 +4927,7 @@ impl ScreenGame {
                     }
                     Some(CreateRoomAction::Commit) => self.commit_create_sheet(),
                     Some(CreateRoomAction::Cancel) => {
-                        self.room_dialog = None;
+                        self.close_create_sheet();
                     }
                     None => {}
                 }
@@ -12799,6 +12841,16 @@ impl ScreenGame {
             self.result_settled = true;
         }
         self.paint_create_room_toggle_selection(frame);
+        // A refused press on the create sheet paints its caption on the
+        // shared notice box (`0x77acc8`, `FUN_0050c4b0`). The change-title
+        // sheet mounts over Waiting, whose painter draws the same toggle
+        // layer, so the caption sits in this shared pass; the box's own
+        // sheet is not held, so the Information stand-in carries the
+        // pinned bytes and the box geometry stays OPEN (the join-refusal
+        // layer's shape).
+        if let Some(hint) = self.create_sheet_hint {
+            paint_information_message(frame, self.relay_down_art.as_ref(), hint.message());
+        }
         self.paint_options_key_area_over_hover(frame);
         self.paint_gift_view(frame);
     }
