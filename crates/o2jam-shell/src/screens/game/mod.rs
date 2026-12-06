@@ -11785,15 +11785,14 @@ impl ScreenGame {
         true
     }
 
-    /// Cursor motion while the goods drag is held: the composite's
-    /// motion tick (`FUN_0050e7c0`, VA `0x50e7c0`) rejects a cursor
-    /// outside the track and otherwise hands the track-relative pixel
-    /// to the setter chain, so the goods move by `2 * delta` rows.
+    /// Cursor motion on the shop board: the composite's motion tick
+    /// (`FUN_0050e7c0`, VA `0x50e7c0`). The tick runs on every motion
+    /// message and returns early unless the held word `+0xc4` is set
+    /// (the board owns that check), then rejects a cursor outside the
+    /// track and hands the track-relative pixel to the setter chain, so
+    /// the goods move by `2 * delta` rows.
     fn drag_shop_scroll(&mut self, x: i32, y: i32) {
         if self.side != Some(SideScreen::Shop) {
-            return;
-        }
-        if !self.shop.scroll_drag_held() {
             return;
         }
         let Some(faces) = self.shop_scroll_faces() else {
