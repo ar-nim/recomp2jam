@@ -926,8 +926,8 @@ paints is the floating tooltip window, not a shop plate.
 
 `FUN_004c6760` (VA `0x4c6760`) is the state constructor. It stamps
 `CStateMShop::vftable` at the object's first word and again at `+0x3c` (the
-sub-object the message adapter recovers as `this - 0x3c`), then builds twelve
-buffer members at `+0x6c`..`+0x90`. The immediate resolves to `0x64a51c`
+sub-object the message adapter recovers as `this - 0x3c`), then runs twelve
+member constructions through `FUN_00452d70`. The immediate resolves to `0x64a51c`
 (`0x1ca56400`, two hits: `VA 0x4c67a8` in the constructor and `VA 0x4c6a46`
 in the destructor half `FUN_004c6a10`), and `address_name` at that address
 returns `CStateMShop::vftable`. Evidence
@@ -947,26 +947,27 @@ and then the vtable:
 | slot | VA | entry | what it is |
 |---|---|---|---|
 | `+0x00` | `0x64a51c` | `FUN_004c69e0` | scalar destructor (`FUN_004c6a10`, then `free` on flag bit 0) |
-| `+0x04` | `0x64a520` | `FUN_004c7240` | teardown / leave (nulls `+0x58`, the window object) |
-| `+0x08`, `+0x0c`, `+0x18`, `+0x1c` | `0x64a524`.. | `FUN_004065a0`, `FUN_00409860`, `FUN_00409f20`, `FUN_00409f30` | shared engine helpers |
+| `+0x04` | `0x64a520` | `FUN_004c7240` | not read in this lane |
+| `+0x08`, `+0x0c`, `+0x18`, `+0x1c` | `0x64a524`.. | `FUN_004065a0`, `FUN_00409860`, `FUN_00409f20`, `FUN_00409f30` | the four shared helper entries the Room table carries at the same slots; not read here |
+| `+0x24` | `0x64a540` | `FUN_0048c570` | not read in this lane |
 | `+0x10` | `0x64a52c` | `FUN_004c6d70` | shop entry: catalog gate `FUN_0048a060`, `#-6000004` on refusal, plate and row build |
 | `+0x14` | `0x64a530` | `FUN_004ca9e0` | per-frame: one 1000 ms timer on `+0x444`, then `FUN_004ceb70` |
 | `+0x20` | `0x64a53c` | `FUN_004caa20` | control-notify dispatch (`kind 2`, sub-codes `9`, `0xf`, `0x7a`, `0x88`), then the base handler `FUN_0048c360` |
 | `+0x28` | `0x64a544` | `FUN_004c7f70` | the click dispatch |
 | `+0x2c` | `0x64a548` | `FUN_004c7d50` | the tab/face dispatch |
-| `+0x30`..`+0x3c` | `0x64a54c`.. | `FUN_00489eb0`, `FUN_00489ec0`, `FUN_00489ed0`, `FUN_00489ee0` | the shared stubs |
+| `+0x30`..`+0x3c` | `0x64a54c`.. | `FUN_00489eb0`, `FUN_00489ec0`, `FUN_00489ed0`, `FUN_00489ee0` | the shared stubs the Room table carries at the same slots |
 | `+0x40` | `0x64a55c` | `FUN_004cb2b0` | UI message handler (`0x10000004..8`, `0x1bbd`, `0x1bbe`, `0x7ed`, `0x1398`, `0x20000001..5`) |
 | `+0x44` | `0x64a560` | `FUN_004ca820` | **tooltip text for a control code** |
 | `+0x48` | `0x64a564` | `FUN_004ca800` | tooltip clear: `FUN_005141c0(0)` |
 | `+0x4c`, `+0x50` | `0x64a568`.. | `FUN_004ca7f0`, `FUN_004ca9c0` | empty |
-| `+0x54`, `+0x58` | `0x64a570`.. | `FUN_00489f40`, `FUN_00489f50` | shared stubs |
+| `+0x54`, `+0x58` | `0x64a570`.. | `FUN_00489f40`, `FUN_00489f50` | not read in this lane |
 | `+0x5c` | `0x64a578` | `FUN_004cb140` | the `CMsg` wire builder (empty `0x138f` / `0x1397`) |
 
 Two of these slots are confirmed from the bodies, not from a guess: the UI
 message handler sends `0x1a20005f` through `*(*state + 0x28)`, which is
 `0x4c7f70` at `0x64a544` (`ev_86657bea500a957ae1f5c278e28d472ab0fd3dff833db386291133b397f9fabc`),
-and the entry body takes the state word `+0x370` (`+0xdc` word index) that
-the same round of code builds. The sixth wave's entry offsets are therefore
+and the entry body and the UI message handler both write the per-code word
+array at `+0x370` (word index `+0xdc`), so the two slots share one object. The sixth wave's entry offsets are therefore
 8 bytes low for three of the entries it named: the click dispatch sits at
 `0x64a544`, not `0x64a53c`; the tab arm at `0x64a548`, not `0x64a540`; and
 `0x4d2660` is not in this table at all — `0x64a524` holds `0x4065a0`. Its
@@ -1012,15 +1013,18 @@ the tooltip global's readers and writers
 
 Three reads put the slot's meaning beyond doubt:
 
-- the same painter's five direct callers are the tooltip-text slots of other
-  states — `0x4905b0` is the Room's `+0x44` slot, `0x4a4960`, `0x4b8a80`,
-  `0x43e110` the tooltip window's own repaint, and `0x4ca820`
+- the same painter's five direct callers are `0x43e110`, `0x4905b0`,
+  `0x4a4960`, `0x4b8a80` and `0x4ca820`; `0x4905b0` is the Room's `+0x44`
+  slot, so the painter serves one tooltip-text slot after another, and the
+  other three carry the same shape
   (`ev_ef993df924b61415322112c88d4c5a84402f01a0e671537b63713a1d1212a11e`);
 - the Room's slot `FUN_004905b0` has the identical shape — switch on the
   control code, then one painter call per literal at ink `0xfff9` — for its
   four chat tabs, which nobody calls captions;
-- the tooltip clear `FUN_005141c0(0)` has 13 callers, one of them every
-  state's `+0x48` slot (`0x490660`, `0x4a7680`, `0x4b8b70`, `0x4ca800`, …).
+- the tooltip clear `FUN_005141c0(0)` has 13 callers, among them the music
+  shop's `+0x48` (`0x4ca800`), the Room's (`0x490660`) and the neighbours
+  `0x4a7680`/`0x4b8b70` that sit beside their states' tooltip slots
+  (`ev_c2ff9316bcaa5f3ff5d0ac2ef2f3bffaab37eab2db8d35ae1041b9a1fbbdfefc`).
 
 `FUN_004ca820` itself never touches the shop state: the `this` it receives is
 spilled and never read, so its only effect is the painter call. The five
