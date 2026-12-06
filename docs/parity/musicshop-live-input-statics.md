@@ -598,3 +598,70 @@ compiled; the script restored the tree afterwards.
 The four `DEAD` rows stay `NONE`. The seven rows this wave flipped were
 already guarded; no second guard was written for them, so the statics
 above are the pin those rows were missing, not a new port.
+
+## Fifth wave: the EXIT plate's wire (#399)
+
+The `OPEN` cell on `IDC_BUTTON_MSHOP_EXIT` (`0x1A200008`) said "no 5007
+body pinned". A re-read of the arm settles it: the press sends one empty
+`0x138f` (5007) and nothing else. Version pin unchanged.
+
+### `0x1A200008` EXIT — cue, state request, one empty 5007
+
+The code is the base of the second jump table. `SUB ECX, 0x1a200008`
+leaves `0`, the selector byte at `VA 0x4ca728` (file `0xca728`) reads
+`0`, and case vector entry `0` at `VA 0x4ca6d8` (file `0xca6d8`) is
+`VA 0x4c8271` (file `0xc8271`). Selector bytes are
+`ev_5951a5a24e8c2307d89ba2fee031c472d0837ac58c7bd6a09f65011ba0f61aaa`;
+the case-vector dwords are
+`ev_e1951db6ccf5b1eaca6e409b8726c82b541577e4007acdd67b34ef5e2e894453`;
+the case bytes are
+`ev_529b4b87ee887e5a0ac2e32965d1b7f69c4cd3e496c4b489ce15023ef768ad28`.
+
+Case body `VA 0x4c8271..0x4c82a6` (file `0xc8271..0xc82a6`), in order:
+
+1. It plays cue slot `0x23` with mode `0` through `FUN_00551870`
+   (`VA 0x551870`, file `0x151870`) on the receiver held at the global
+   `0x76832c`. The emitter answers `0` for any id at or above `0x34` and
+   plays only a slot the `+0x34150 + id*4` cache holds; slot `0x23` is
+   inside that `0x34`-entry table.
+2. It asks for state `2` through `FUN_00478c50` (`VA 0x478c50`, file
+   `0x78c50`) on the receiver at the global `0x762b44`. That helper
+   stores its argument at `+0x54` and copies the current word `+0x50`
+   into `+0x4c`; the My Room BACK plate and the item-shop BACK plate
+   reach the same helper with the same argument.
+3. It sends host message `0x138f` (5007) with a second argument of `0`
+   through vtable slot `+0x5c` of the state object, then jumps to the
+   shared epilogue at `VA 0x4ca6c8`. BUYITEM uses the same slot for its
+   `0x1397` (5015) at `VA 0x4c84f4` (file `0xc84f4`,
+   `ev_49aac664d63393f10d92e3cddf35bdb65b2747a6d57fa06e15736f56980fcbc5`),
+   so the two shop exits share one send path.
+
+Both callees were decompiled in one batch,
+`ev_18573eb069b9cdf6536b737c692499067e53eaf8b2fe9f84c8d149a0dd28216e`.
+The arm reads no bag, price, wallet or account field, and it posts no UI
+event: the modal writer `FUN_00478c90` is not on this path.
+
+### Port and guard
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1A200008` | `music_shop_action_at` → `MusicShopAction::BackToLobby` → `ScreenGame::click_music_shop` → `ScreenGame::leave_side` → `PendingOutbox::pending_exit_shop` → `OnlineSession::flush_exit_shop` → empty C2S 5007 | `tier3_live_musicshop_exit_sends_one_empty_5007_from_boot` (Tier 3), `music_shop_exit_cues_the_pinned_back_slot`, `music_shop_back_button_returns_and_queues_empty_5007` (Tier 0) |
+
+`tier3_live_musicshop_exit_sends_one_empty_5007_from_boot` boots through
+`boot_music_shop`, presses the staged EXIT rect through the pointer path,
+asserts the side closed and the canvas repainted, then reads the frames
+the recording gateway caught in one quiet window. It asserts the exact
+sequence `[5007, 5028]` and both bodies empty. The `5028`
+(`SyncCashPoint`) is our shell's own wallet refresh, the second send the
+item-shop BACK row documents; the arm itself pins the 5007 only, and the
+leg says so instead of crediting it to this case.
+
+### Red proofs (fifth wave)
+
+One run, from a clean tree with `scripts/mutate.sh`; it exited `101`
+with `MUTATION RED`, an assertion failure and zero `error[` lines. The
+`--from` occurred exactly once and the `--to` compiled.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `game/mod.rs`: the music-shop BACK block's `self.outbox.pending_exit_shop = Some(o2jam_net::shop::ExitShop);` → `= None;` | `assertion left == right failed: the EXIT press must send its empty 5007, then the shell's wallet refresh` — `left: []`, `right: [5007, 5028]` |
