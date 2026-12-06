@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Pin check-census-consistency.py to red on each rule it claims (#916).
+
+The checker guards two contradictions: a settled census row that names a guard
+no test declares, and a census row still saying OPEN for an id the inventory
+classes LIVE. A guard that has never been seen red is not a guard, so each rule
+gets a mutated copy that must fail, plus the untouched tree, which must pass.
+"""
+
+import importlib.util
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+CHECKER = REPO / "scripts" / "check-census-consistency.py"
+CENSUS = REPO / "docs/interaction-census.md"
+INVENTORY = REPO / "docs/parity/interaction-gap-inventory.md"
+
+# One settled row and one LIVE-but-OPEN row the fixtures rewrite.
+SETTLED_GUARD = "room_pager_steps_six_rows_and_clamps_at_the_last_start"
+LIVE_OPEN_CODE = "0x1320000C"
+
+
+def load_checker():
+    """Import the hyphen-named checker so its parsers are testable in place."""
+    spec = importlib.util.spec_from_file_location("check_census_consistency", CHECKER)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_checker(root: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            "--census",
+            str(root / "census.md"),
+            "--inventory",
+            str(root / "inventory.md"),
+            "--crates",
+            str(root / "crates"),
+            "--baseline",
+            str(root / "baseline.txt"),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+class CensusFixture:
+    """A throwaway tree holding one census row, one inventory row, one guard."""
+
+    def __init__(self, census_status: str, inventory_class: str, guard: str):
+        self._directory = tempfile.TemporaryDirectory()
+        self.root = Path(self._directory.name)
+        (self.root / "crates").mkdir()
+        (self.root / "crates" / "guards.rs").write_text(
+            "#[cfg(test)]\nmod tests {\n"
+            f"    #[test]\n    fn {guard}() {{}}\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        (self.root / "census.md").write_text(
+            "| Ord | Control id (code) | Kind | Exe behavior pin | Status |\n"
+            "|---:|---|---|---|---|\n"
+            f"| 11 | `IDC_BUTTON_SROOM_LEFT` (`{LIVE_OPEN_CODE}`) | pager | pin | "
+            f"{census_status} |\n",
+            encoding="utf-8",
+        )
+        (self.root / "inventory.md").write_text(
+            "| id | control | exe arm | class | guard | basis |\n"
+            "|---|---|---|---|---|---|\n"
+            f"| `{LIVE_OPEN_CODE}` | `IDC_BUTTON_SROOM_LEFT` | arm | "
+            f"**{inventory_class}** | guard | VERIFIED · HANDLED |\n",
+            encoding="utf-8",
+        )
+        (self.root / "baseline.txt").write_text("", encoding="utf-8")
+
+    def close(self):
+        self._directory.cleanup()
+
+
+class CensusConsistencyTest(unittest.TestCase):
+    def test_the_repository_passes_the_check(self):
+        result = subprocess.run(
+            [sys.executable, str(CHECKER)], check=False, capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS", result.stdout)
+
+    def test_settled_row_naming_an_undeclared_guard_fails(self):
+        fixture = CensusFixture(
+            census_status="VERIFIED: `renamed_or_never_existed_guard_name` (Tier 3)",
+            inventory_class="LIVE",
+            guard=SETTLED_GUARD,
+        )
+        try:
+            result = run_checker(fixture.root)
+        finally:
+            fixture.close()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("NO GUARD", result.stdout)
+        self.assertIn("renamed_or_never_existed_guard_name", result.stdout)
+
+    def test_settled_row_naming_a_declared_guard_passes(self):
+        fixture = CensusFixture(
+            census_status=f"VERIFIED: `{SETTLED_GUARD}` (Tier 0)",
+            inventory_class="LIVE",
+            guard=SETTLED_GUARD,
+        )
+        try:
+            result = run_checker(fixture.root)
+        finally:
+            fixture.close()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("PASS", result.stdout)
+
+    def test_open_row_for_a_live_id_fails(self):
+        fixture = CensusFixture(
+            census_status="OPEN: live click leg",
+            inventory_class="LIVE",
+            guard=SETTLED_GUARD,
+        )
+        try:
+            result = run_checker(fixture.root)
+        finally:
+            fixture.close()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("LAGGED", result.stdout)
+        self.assertIn(LIVE_OPEN_CODE, result.stdout)
+
+    def test_open_row_for_a_seam_id_passes(self):
+        fixture = CensusFixture(
+            census_status="OPEN: live click leg",
+            inventory_class="SEAM",
+            guard=SETTLED_GUARD,
+        )
+        try:
+            result = run_checker(fixture.root)
+        finally:
+            fixture.close()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_a_baselined_open_row_is_tolerated_and_reported_resolved_when_fixed(self):
+        fixture = CensusFixture(
+            census_status="OPEN: live click leg",
+            inventory_class="LIVE",
+            guard=SETTLED_GUARD,
+        )
+        try:
+            (fixture.root / "baseline.txt").write_text(
+                f"# tolerated debt\n{LIVE_OPEN_CODE}\n", encoding="utf-8"
+            )
+            tolerated = run_checker(fixture.root)
+            (fixture.root / "census.md").write_text(
+                "| Ord | Control id (code) | Kind | Exe behavior pin | Status |\n"
+                "|---:|---|---|---|---|\n"
+                f"| 11 | `IDC_BUTTON_SROOM_LEFT` (`{LIVE_OPEN_CODE}`) | pager | pin | "
+                f"VERIFIED: `{SETTLED_GUARD}` (Tier 0) |\n",
+                encoding="utf-8",
+            )
+            fixed = run_checker(fixture.root)
+        finally:
+            fixture.close()
+        self.assertEqual(tolerated.returncode, 0, tolerated.stdout)
+        self.assertIn("1 baselined", tolerated.stdout)
+        self.assertEqual(fixed.returncode, 0, fixed.stdout)
+        self.assertIn(f"RESOLVED: {LIVE_OPEN_CODE}", fixed.stdout)
+
+    def test_the_parsers_agree_with_the_shipped_documents(self):
+        module = load_checker()
+        rows = module.read_census_rows(CENSUS)
+        live = module.read_inventory_live(INVENTORY)
+        self.assertGreater(len(rows), 1000, "the census table walk finds its rows")
+        self.assertEqual(len(live), 202, "the inventory LIVE column reads 202 ids")
+        settled = [row for row in rows if row.settled]
+        self.assertTrue(
+            all(row.cited_names() for row in settled),
+            "every settled row offers at least one guard-name candidate",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,7 +16,7 @@ import time
 import unittest
 from pathlib import Path
 
-from gate_fixtures import copy_generated_screening_fixture
+from gate_fixtures import copy_census_fixture, copy_generated_screening_fixture
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SCRIPTS_DIR.parent
@@ -53,6 +53,7 @@ class GateArmTest(unittest.TestCase):
         (self.repo / "fixtures").mkdir()
         shutil.copy(GATE_SCRIPT, self.repo / "scripts" / "gate-check.sh")
         copy_generated_screening_fixture(self.repo)
+        copy_census_fixture(self.repo)
         shutil.copy(
             SCRIPTS_DIR / "check-guard-evidence.sh",
             self.repo / "scripts" / "check-guard-evidence.sh",
@@ -157,6 +158,17 @@ class GateArmTest(unittest.TestCase):
         result = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("real_ojn_covers_extract_and_decode", self.log.read_text(encoding="utf-8"))
+
+    def test_quick_arm_runs_the_census_consistency_check(self) -> None:
+        # The census ratchet is only a gate if the arm calls it; the fixture's
+        # one settled row cites the guard its crates/fixture/guards.rs declares.
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "===== interaction census agrees with its guards and the inventory =====",
+            result.stdout,
+        )
+        self.assertIn("PASS: settled rows cite live guards", result.stdout)
 
     def test_unit_suite_excludes_the_real_window_click_proof(self) -> None:
         result = self.run_gate()
