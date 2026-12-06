@@ -2640,7 +2640,7 @@ with `scripts/mutate.sh`.
 | `screens::game::game_tests::shop_side_threads_the_staged_scroll_faces_into_the_board` | `ScreenGame::visit_side(Shop)` → `ShopState::stage_scroll_spans`: the board's `track_span`/`thumb_span` equal the staged `.bnd` widths (509 / 63) |
 | `screens::game::game_tests::shop_arrow_presses_step_the_offset_and_hold_at_both_range_ends` | the same step through the staged arrow click at both range ends |
 | `live_input_legs::live_input_leg_tests::live_shop_pager_repaints_the_eight_goods_rows_from_boot` | tier 3 from boot: the arrow moves the row offset by the step derived from the staged widths and the live row count, and the name cells repaint |
-| `live_itemshop_input_legs::live_itemshop_input_tests::tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | tier 3 from boot: the arrow press stores value 1 and spends two rows on the live board |
+| `live_itemshop_input_legs::live_itemshop_input_tests::tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | tier 3 from boot: the arrow press advances the value one unit and spends two rows on the live board, after the strip press has grabbed the thumb pixel |
 
 Red proofs, run with installed data (each mutation applied once,
 compiled, and restored by `scripts/mutate.sh`; every failure is a runtime
