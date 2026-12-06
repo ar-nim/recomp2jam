@@ -45,7 +45,7 @@ Evidence: screen path `waiting → shop → waiting` /
 `music_shop_hand_session_sorts_pages_and_stages_the_cart` (plus
 `shop_row_toggle_checks_the_cart_and_buy_opens_the_web_surface`,
 `shop_buyitem_without_cart_queues_nothing`,
-`shop_pager_turns_eight_row_pages`,
+`shop_arrow_presses_step_the_offset_and_hold_at_both_range_ends`,
 `shop_wallet_gem_caption_waits_for_wire_data`,
 `shop_unstaged_clicks_land_nowhere`,
 `music_shop_sorts_pages_and_row_buys_without_a_wire`,

@@ -685,22 +685,61 @@ pub fn shop_child_geometry(code: u32) -> Option<ShopChildGeometry> {
 }
 
 /// Item-list scroll (`IDC_SCROLL_SSHOP_ITEM`, `0x14022047`): its two
-/// notify handlers add/subtract the scroll offset and repaint the
-/// eight goods (`ev_5eb3c20e…`, `ev_7509bf98…`). The shipped `.bnd`
-/// stages the parent and its SET arrows at absolute canvas rects. A
-/// press on the bare track maps to the same `ItemPrev`/`ItemNext`
-/// state change as an arrow; which notify constant each arrow sends
-/// stays OPEN (stopped-state read of `state+0x78`).
+/// notify handlers add/subtract `2 * delta` rows at the offset and
+/// repaint the eight goods (`ev_5eb3c20e…`, `ev_7509bf98…`). The
+/// shipped `.bnd` stages the parent and its SET arrows at absolute
+/// canvas rects. A press on the bare track or thumb is not a pager
+/// step: the scroll composite's press pump only sets its held word
+/// and the value moves on cursor motion (`FUN_0050e8d0`,
+/// `FUN_0050e7c0`). The shell arms that drag from this strip; the two
+/// arrows keep their own one-step press.
 pub const SHOP_SCROLL_CODE: u32 = 0x1402_2047;
+/// Rows the shop moves per scrollbar value unit: both notify arms add
+/// `2 * delta` to the row offset (`FUN_0049c640` at VA `0x49c640` /
+/// file `0x9c640`, `ev_5eb3c20e…`; `FUN_0049c840` at VA `0x49c840` /
+/// file `0x9c840`, `ev_7509bf98…`).
+pub const SHOP_ROWS_PER_SCROLL_VALUE: i32 = 2;
+/// Leading value unit the shop keeps above half the goods count: a
+/// catalog landing stages `+0xbc = count/2 + 1 + column` through
+/// `FUN_0050f030` (VA `0x50f030`), and that word is the composite's
+/// value maximum: `FUN_0050edb0`, `FUN_0050ed00` and `FUN_0050ec20`
+/// keep the value at `0..+0xbc - +0xc0`.
+pub const SHOP_SCROLL_RANGE_LEAD: i32 = 1;
+/// Trailing rows the forward arm resets to when the row offset runs
+/// past the goods count: `+0x78 = count/2 - 7` (`FUN_0049c640`). The
+/// backward arm has no such reset; it clamps the offset at zero.
+pub const SHOP_SCROLL_OVERSHOOT_TRAIL: i32 = 7;
+/// Value units one arrow press steps: one eight-row page at
+/// [`SHOP_ROWS_PER_SCROLL_VALUE`] rows per unit. The composite's own
+/// step is the double `+0xc8`, staged by `FUN_0050f030` (VA `0x50f030`)
+/// as `(track - thumb) / (+0xbc - +0xc0)` value units and truncated by
+/// `FUN_005f7260`; with the staged rects (track 509 px, thumb 63 px)
+/// and a 20-row board that quotient is 63 units, so the exe reaches the
+/// end of a short list in one press. Porting the quotient needs the two
+/// spans threaded into the board, which this port does not do yet — one
+/// eight-row page is the stand-in, recorded OPEN in `docs/shop.md`.
+pub const SHOP_ARROW_STEP_VALUES: i32 = 4;
+/// The scroll's authored span `+0xc0`: the first integer of the
+/// ControlList comment `IDC_SCROLL_SSHOP_ITEM 0X14022047
+/// "O2_SBS_HORZ 4 20"`, which the create method parses with
+/// `sscanf("%s%d%d")` into `+0xc0` then `+0xbc` (`FUN_0050e320`, VA
+/// `0x50e320`, `ev_196e497e…`). The setters keep the value at
+/// `0..+0xbc - +0xc0`; the shop overwrites `+0xbc` on every catalog
+/// landing, so only the span survives from the authored pair. The
+/// shipped value is data, not repo bytes.
+pub const SHOP_SCROLL_AUTHORED_SPAN: i32 = 4;
 /// Scroll pager children (staged at absolute `.bnd` canvas rects;
 /// the parent origin is never added twice).
 pub const SHOP_SCROLL_LEFT_CODE: u32 = 0x1420_0048;
 pub const SHOP_SCROLL_RIGHT_CODE: u32 = 0x1420_0049;
 /// The scroll's two faces, thumb (`SITEMBAR`) and track (`SITEMRANGE`).
 /// Neither code has a `.text` literal or an Item Shop dispatch case, so
-/// the shell maps a press inside the parent strip instead; the exe's
-/// own answer is the scroll composite's press pump
+/// no action resolves from them; the exe's own answer is the scroll
+/// composite's press pump, whose track and thumb branches only set the
+/// held word and start a drag
 /// (`docs/pins/control-screening.tsv` rows `0x1420004A`/`0x1420004B`).
+/// The shell arms that drag from the staged strip in
+/// `ScreenGame::arm_shop_scroll_drag`.
 pub const SHOP_SCROLL_THUMB_CODE: u32 = 0x1420_004A;
 pub const SHOP_SCROLL_TRACK_CODE: u32 = 0x1420_004B;
 /// Bag pager (`IDC_BUTTON_SSHOP_BAGLEFT/RIGHT`): pages the owned
@@ -2160,9 +2199,12 @@ pub enum ShopAction {
     /// Static GO MYROOM arm: change screen only, no wire (the exit
     /// 5007 belongs to BACK alone).
     GoMyRoom,
-    /// Item-list scroll pager stepped back.
+    /// Item-list scroll arrow pressed back: the value takes one step
+    /// (`FUN_0050ebf0`, VA `0x50ebf0` → `FUN_0050ec20`) and the notify
+    /// arm spends it as `2 * step` rows.
     ItemPrev,
-    /// Item-list scroll pager stepped forward.
+    /// Item-list scroll arrow pressed forward: same step, forward
+    /// notify word.
     ItemNext,
     /// Cart-list pager stepped back.
     CartPrev,
@@ -2213,9 +2255,13 @@ pub fn shop_action_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<S
 /// visibility rule that hides their art gates their hit rects. The two
 /// gender faces share one rect, so `gender` decides which of them is
 /// live (`shop_gender_kept`); `None` leaves both.
-/// The scroll parent has no button code, so its bare track is tested
-/// after the named children and routed to the same page step as an
-/// arrow press.
+///
+/// The scroll strip answers no action here. Its parent code
+/// ([`SHOP_SCROLL_CODE`]) is not a dispatcher case in the exe either
+/// (`FUN_00499760`, file `0x99760`), and a press on its bare track or
+/// thumb only arms the composite's drag (see
+/// `ScreenGame::arm_shop_scroll_drag`). Only the two arrow children
+/// return an action.
 #[must_use]
 pub fn shop_action_at_on_board(
     placements: &[ScenePlacement],
@@ -2239,18 +2285,7 @@ pub fn shop_action_at_on_board(
             return Some(action);
         }
     }
-    let scroll = visible.into_iter().find(|placed| {
-        placed.code == SHOP_SCROLL_CODE && super::paint::rect_hit(&placed.rect, x, y)
-    })?;
-    let midpoint = scroll
-        .rect
-        .x
-        .saturating_add(i32::try_from(scroll.rect.w / 2).unwrap_or(i32::MAX));
-    Some(if x < midpoint {
-        ShopAction::ItemPrev
-    } else {
-        ShopAction::ItemNext
-    })
+    None
 }
 
 /// Click rect for one staged placement: the priced row buttons answer

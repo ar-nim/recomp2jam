@@ -163,8 +163,9 @@ use super::side::{
     QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
     SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
-    SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
-    TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
+    SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, SHOP_SCROLL_CODE,
+    SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT,
+    TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -2064,6 +2065,77 @@ struct ResultRankSource {
     seat_byte: Option<u8>,
     member_id: Option<u8>,
     team: u8,
+}
+
+/// Read-only view of the item-list scroll words a guard reads from the
+/// live board: the exe's row offset, thumb value and held word plus the
+/// row count the staged range is built from. The paint path never needs
+/// it — it reads the goods window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopScrollSnapshot {
+    /// First visible goods row (exe `state+0x78`).
+    pub row_offset: i32,
+    /// Thumb value in track pixels (composite `+0xb8`).
+    pub value: i32,
+    /// Whether a strip press holds the drag (composite `+0xc4`).
+    pub held: bool,
+    /// Rows in the staged goods vector (`+0x74`/`+0x68`).
+    pub rows: usize,
+}
+
+/// The staged item-list scroll, as the shop board mounts it: the
+/// parent strip (`IDC_SCROLL_SSHOP_ITEM`, `0x14022047`) and the two
+/// `.bnd` faces the scroll composite owns — the thumb (`SITEMBAR`,
+/// `0x1420004A`) and the track (`SITEMRANGE`, `0x1420004B`).
+///
+/// `Interface1.opi` stages the track child relative to the strip
+/// (19 px left inset, the LEFT arrow plus one border) and the thumb at
+/// its canvas rect, so only the track needs the strip origin. The
+/// composite's rects are the authority for every hit test here: no
+/// literal coordinates.
+struct ShopScrollFaces {
+    strip: Rect,
+    thumb: Rect,
+    track: Rect,
+}
+
+impl ShopScrollFaces {
+    /// The track child on the canvas: the strip origin plus the staged
+    /// relative rect.
+    fn track_on_board(&self) -> Rect {
+        Rect {
+            x: self.strip.x.saturating_add(self.track.x),
+            y: self.strip.y.saturating_add(self.track.y),
+            ..self.track
+        }
+    }
+
+    /// Whether a press belongs to the composite's drag grip: its track
+    /// test comes first in the pump and the thumb sits inside the
+    /// track, so both answer the same way. A press on either arrow is
+    /// neither and falls through to the click dispatch.
+    fn grips(&self, x: i32, y: i32) -> bool {
+        super::paint::rect_hit(&self.track_on_board(), x, y)
+            || super::paint::rect_hit(&self.thumb, x, y)
+    }
+
+    /// The cursor's track-relative pixel for the motion tick, or `None`
+    /// when the cursor sits off the track. The item scroll is the
+    /// horizontal style (`O2_SBS_HORZ` in its ControlList comment, so
+    /// the create method stores style `2`), and the tick tests only the
+    /// coordinate that axis uses: a cursor left of `+0xa8` or right of
+    /// `+0xb0` returns before the setter, and the cursor's other
+    /// coordinate is never read. Inside that span `cursor - origin`
+    /// cannot leave `0..=width`, so the tick's own clamps never fire.
+    fn track_pixel(&self, x: i32, _y: i32) -> Option<i32> {
+        let track = self.track_on_board();
+        let right = track
+            .x
+            .saturating_add(i32::try_from(track.w).unwrap_or(i32::MAX));
+        (track.x..=right)
+            .contains(&x)
+            .then(|| x.saturating_sub(track.x))
+    }
 }
 
 impl ScreenGame {
@@ -9940,6 +10012,13 @@ impl ScreenGame {
         if self.flow.current() == Screen::Channel && self.channel_scene.arm_drag(x, y) {
             return;
         }
+        // Item-shop scroll strip (`0x14022047`, faces `0x1420004A`/`4B`):
+        // the composite's press pump arms its held word and steps
+        // nothing. The two arrow children lie outside the track, so
+        // they still reach their click arms below.
+        if self.arm_shop_scroll_drag(x, y) {
+            return;
+        }
         // Every other scene keeps its down-dispatch (no press-split
         // evidence there; the room-scene quickjoin arm is the named
         // next capture, `docs/hover.md`).
@@ -9982,6 +10061,7 @@ impl ScreenGame {
         if self.flow.current() == Screen::Channel {
             self.channel_scene.end_drag();
         }
+        self.end_shop_scroll_drag();
     }
 
     /// Arm the board press on left-down over the bare board (pinned
@@ -10917,10 +10997,15 @@ impl ScreenGame {
         self
     }
 
-    /// Item-list page (eight rows per page).
+    /// The item-list scroll words in one read: the row offset
+    /// (`state+0x78`), the thumb value in track pixels (`+0xb8`), the
+    /// held word (`+0xc4`) and the row count the staged range is built
+    /// from. The list has no page in the exe: `FUN_0049ee90` inks eight
+    /// consecutive rows from the offset and the two notify arms move it
+    /// by `2 * delta` rows.
     #[must_use]
-    pub fn shop_page(&self) -> usize {
-        self.shop.page()
+    pub fn shop_scroll(&self) -> ShopScrollSnapshot {
+        self.shop.scroll_snapshot()
     }
 
     /// Cart-list page (five rows per page).
@@ -11253,9 +11338,9 @@ impl ScreenGame {
         self.shop.cart_push(item_id);
     }
 
-    /// Sorted catalog goods on the current item-list page (owned
-    /// page: small, eight rows at most). No sorts exist on the
-    /// item board: catalog order always.
+    /// Sorted catalog goods the repainter inks: eight consecutive rows
+    /// from the scroll offset. No sorts exist on the item board:
+    /// catalog order always.
     #[must_use]
     pub fn shop_visible_goods(&self) -> Vec<ShopGood> {
         self.shop.visible_goods()
@@ -11310,7 +11395,8 @@ impl ScreenGame {
         self.shop.cart_pages()
     }
 
-    /// Item-list page count (at least one, same empty-cart rule).
+    /// Eight-row windows in the goods vector (at least one; the exe
+    /// has no page for this list, see `ShopState::list_pages`).
     #[must_use]
     pub fn shop_list_pages(&self) -> usize {
         self.shop.list_pages()
@@ -11656,6 +11742,71 @@ impl ScreenGame {
     #[must_use]
     pub fn take_refresh_bag(&mut self) -> Option<RefreshBag> {
         self.outbox.take_refresh_bag()
+    }
+
+    /// The staged item-list scroll: the parent strip
+    /// (`IDC_SCROLL_SSHOP_ITEM`) plus the two `.bnd` faces the scroll
+    /// composite owns. `Interface1.opi` stages the track child
+    /// relative to the strip, so it gains the strip origin; the thumb
+    /// stages at the canvas rect it already answers.
+    fn shop_scroll_faces(&self) -> Option<ShopScrollFaces> {
+        Some(ShopScrollFaces {
+            strip: self.staged_side_control_rect(SHOP_SCROLL_CODE)?,
+            thumb: self.staged_side_control_rect(SHOP_SCROLL_THUMB_CODE)?,
+            track: self.staged_side_control_rect(SHOP_SCROLL_TRACK_CODE)?,
+        })
+    }
+
+    /// Press on the strip's track or thumb: arm the goods drag
+    /// (exe `FUN_0050e8d0`, VA `0x50e8d0`, track branch — the held word
+    /// `+0xc4` is set and a cursor position of `(x + 1, y)` goes to the
+    /// children; no value, no notify). Returns whether the press
+    /// belonged to the strip, so the click dispatch is skipped.
+    ///
+    /// The composite tests the track before the thumb and both before
+    /// the arrows, so a press on the thumb is a track press and only
+    /// the arrow children keep their own click arms.
+    fn arm_shop_scroll_drag(&mut self, x: i32, y: i32) -> bool {
+        if self.side != Some(SideScreen::Shop) {
+            return false;
+        }
+        if self.shop_add_sheet_item().is_some() || self.shop_charge_confirm_open {
+            // A mounted sheet owns the press; the strip is behind it.
+            return false;
+        }
+        let Some(faces) = self.shop_scroll_faces() else {
+            return false;
+        };
+        if !faces.grips(x, y) {
+            return false;
+        }
+        self.shop.arm_goods_drag();
+        true
+    }
+
+    /// Cursor motion on the shop board: the composite's motion tick
+    /// (`FUN_0050e7c0`, VA `0x50e7c0`). The tick runs on every motion
+    /// message and returns early unless the held word `+0xc4` is set
+    /// (the board owns that check), then rejects a cursor outside the
+    /// track and hands the track-relative pixel to the setter chain, so
+    /// the goods move by `2 * delta` rows.
+    fn drag_shop_scroll(&mut self, x: i32, y: i32) {
+        if self.side != Some(SideScreen::Shop) {
+            return;
+        }
+        let Some(faces) = self.shop_scroll_faces() else {
+            return;
+        };
+        let Some(track_pixel) = faces.track_pixel(x, y) else {
+            return;
+        };
+        self.shop.drag_goods_to(track_pixel);
+    }
+
+    /// Release edge on the shop board: the pump clears the held word
+    /// (exe `FUN_0050e8d0`, case 2). No row moves.
+    fn end_shop_scroll_drag(&mut self) {
+        self.shop.end_goods_drag();
     }
 
     /// Item-shop click through the control-code dispatch
@@ -14455,6 +14606,12 @@ impl GameLoop for ScreenGame {
                 self.channel_scene.drag_to(y);
                 self.channel_scene.remember_hover(self.pointer);
             }
+            if snapshot.left_held() {
+                // Only a motion message reaches the composite's tick;
+                // a button message carries a position too, and the
+                // release must not drag the thumb once more.
+                self.drag_shop_scroll(x, y);
+            }
         }
         for edge in snapshot.edges() {
             match *edge {
@@ -14640,7 +14797,13 @@ fn observable_state_hash(game: &ScreenGame) -> u64 {
     if let Some(selected) = game.lanking.lanking_selected {
         hash_u64(&mut hash, u64::from(selected));
     }
-    hash_u64(&mut hash, game.shop.shop_page as u64);
+    let scroll = game.shop.scroll_snapshot();
+    hash_u64(
+        &mut hash,
+        u64::try_from(scroll.row_offset).unwrap_or(u64::MAX),
+    );
+    hash_u64(&mut hash, u64::try_from(scroll.value).unwrap_or(u64::MAX));
+    hash_u64(&mut hash, u64::from(scroll.held));
     hash_u64(&mut hash, game.shop.shop_cart_page as u64);
     hash_u64(&mut hash, game.shop.shop_goods.len() as u64);
     for entry in &game.shop.shop_cart {
@@ -34043,20 +34206,28 @@ mod game_tests {
     }
 
     #[test]
-    fn shop_pager_turns_eight_row_pages() {
-        // Ten goods paint eight per page; the scroll pager steps and
-        // holds at the ends.
+    fn shop_arrow_presses_step_the_offset_and_hold_at_both_range_ends() {
+        // Ten goods paint eight rows from the scroll offset. The RIGHT
+        // arrow steps the value four units, the staged range
+        // `+0xbc - +0xc0` is `10/2 + 1 - 4`, so the press spends two
+        // units and the arm moves four rows; a second press finds the
+        // range end and changes nothing. The LEFT arrow's backward arm
+        // clamps the offset at zero.
         let mut game = open_shop_board(10);
         assert_eq!(game.shop_visible_goods().len(), 8);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_page(), 1);
-        assert_eq!(game.shop_visible_goods().len(), 2);
+        assert_eq!(game.shop_scroll().row_offset, 4);
+        assert_eq!(game.shop_visible_goods().len(), 6);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_page(), 1);
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            4,
+            "the range holds the value"
+        );
         game.click_shop(226, 379);
-        assert_eq!(game.shop_page(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
         game.click_shop(226, 379);
-        assert_eq!(game.shop_page(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
     }
 
     #[test]
@@ -34078,7 +34249,7 @@ mod game_tests {
             "ITEMPRE1 previews the first page row"
         );
         game.click_shop(753, 379);
-        assert_eq!(game.shop_page(), 1);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         assert_eq!(
             game.shop_preview().map(|good| good.item_id),
             Some(1),
@@ -34087,8 +34258,8 @@ mod game_tests {
         game.click_shop(461, 218);
         assert_eq!(
             game.shop_preview().map(|good| good.item_id),
-            Some(10),
-            "ITEMPRE2 on page 1 previews the tenth good"
+            Some(6),
+            "ITEMPRE2 after the scroll step previews the sixth good"
         );
         game.click_shop(151, 252);
         assert_eq!(game.shop_preview(), None, "ITEMBACK clears");
@@ -34214,7 +34385,11 @@ mod game_tests {
         assert_eq!(game.shop_cart(), vec![1]);
         assert_eq!(game.shop_cart_money_total(), 100);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_page(), 1, "scroll RIGHT turns the catalogue");
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            4,
+            "scroll RIGHT turns the catalogue"
+        );
         assert_eq!(game.shop_category(), Some(1), "scroll keeps the filter");
         assert!(game.take_shop_buy().is_none(), "scroll queues nothing");
     }
@@ -34238,14 +34413,15 @@ mod game_tests {
         // The shipped `State_ItemShop.bnd` stages the scroll arrows at
         // absolute canvas rects, not relative to the scroll parent.
         game.click_shop(752, 382);
-        if game.shop_page() != 1 || game.shop_visible_goods() == entry_goods {
+        if game.shop_scroll().row_offset != 8 || game.shop_visible_goods() == entry_goods {
             landed_nowhere.push("SCROLL_RIGHT");
         }
+        game.click_shop(226, 379);
 
         stage_shop_control(&mut game, SHOP_CATEGORY_FIRST_CODE + 1, 700);
         game.click_shop(705, 40);
         if game.shop_category() != Some(1)
-            || game.shop_page() != 0
+            || game.shop_scroll().row_offset != 0
             || game.shop_panel() != ShopPanel::MyBag
             || game.shop_selected_submenu().is_some()
         {
@@ -34538,7 +34714,7 @@ mod game_tests {
         assert!(game.visit_side(SideScreen::Shop));
         game.click_shop(221, 188);
         assert!(game.shop_cart().is_empty());
-        assert_eq!(game.shop_page(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
         assert!(game.shop_visible_goods().is_empty());
         assert_eq!(game.take_shop_buy(), None);
     }
@@ -38749,7 +38925,7 @@ mod game_tests {
         let entered = game.state_hash();
         game.click_shop(753, 379);
         let paged = game.state_hash();
-        assert_eq!(game.shop_page(), 1);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         assert_ne!(paged, entered, "pager click changed nothing");
         game.click_shop(226, 379);
         game.click_shop(221, 188);
@@ -39055,19 +39231,27 @@ mod game_tests {
             "row one appends a ninth record"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
-        assert_eq!(game.shop_page(), 1);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         game.ingest_snapshot(&InputSnapshot::click_at(261, 196));
         assert_eq!(
             game.shop_cart(),
-            vec![1, 2, 3, 4, 5, 6, 7, 8, 1, 9],
-            "the tenth kind-0 record still appends"
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 1, 5],
+            "the scrolled window's first row appends its own record"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
-        assert_eq!(game.shop_page(), 1, "scroll NEXT holds past the end");
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            4,
+            "scroll NEXT stops at the staged range"
+        );
         game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
-        assert_eq!(game.shop_page(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
         game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
-        assert_eq!(game.shop_page(), 0, "scroll PREV holds at the start");
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            0,
+            "scroll PREV holds at the start"
+        );
         game.ingest_snapshot(&InputSnapshot::click_at(40, 570));
         assert!(
             game.shop_charge_confirm_open(),
@@ -39110,7 +39294,7 @@ mod game_tests {
         assert_eq!(game.shop_bag_page(), 0, "bag PREV holds at the start");
         let pinned = (
             game.shop_cart(),
-            game.shop_page(),
+            game.shop_scroll().row_offset,
             game.shop_preview(),
             game.shop_bag_page(),
         );
@@ -39128,7 +39312,7 @@ mod game_tests {
             assert_eq!(
                 (
                     game.shop_cart(),
-                    game.shop_page(),
+                    game.shop_scroll().row_offset,
                     game.shop_preview(),
                     game.shop_bag_page()
                 ),
@@ -40558,7 +40742,7 @@ mod game_tests {
         game.click_shop(221, 188);
         assert_eq!(game.shop_cart(), vec![1]);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_page(), 1);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         game.click_shop(340, 575);
         assert_eq!(game.shop_cart(), vec![1]);
         game.click_shop(18, 564);
@@ -40818,8 +41002,12 @@ mod game_tests {
         // 0x118-byte record stores that byte at `+2` and the totals
         // writer sums by it (`FUN_0053c050`). The cart fold therefore
         // gains one step per record; no other field moved.
+        // Scroll-drag re-pin: the item list stopped folding a page index
+        // and folds the exe's row offset `+0x78`, the thumb value
+        // `+0xb8` and the held word `+0xc4` instead, so the shop stream
+        // moved once.
         assert_eq!(
-            populated, 0x0131_BCA3_800D_8A83,
+            populated, 0x3F45_DFE0_493F_3548,
             "outbox+lanking+shop+musicshop+planet population must not move the observable hash"
         );
 

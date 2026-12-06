@@ -285,6 +285,9 @@ mod tests {
 
     // #397 re-pin: the local web-purchase surface word folds into
     // the observable hash after the legacy 5000 probe word.
+    // Scroll-drag re-pin: the item-shop fold carries the row offset
+    // `+0x78`, the thumb value `+0xb8` and the held word `+0xc4`
+    // instead of a page index, so every frame hash below moved once.
     fn assert_golden_press_sequence(trace: &[String], golden: &[&str]) {
         let expected: Vec<String> = golden.iter().map(|line| (*line).to_owned()).collect();
         assert_eq!(trace, expected, "golden press sequence");
@@ -311,9 +314,9 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|channel|67525c966cf0de4c|login=false|join=false|echo=None|ready=false",
-                "down|channel|67525c966cf0de4c|login=true|join=false|echo=None|ready=false",
-                "up|channel|67525c966cf0de4c|login=true|join=false|echo=None|ready=false",
+                "start|channel|283edb370969b34c|login=false|join=false|echo=None|ready=false",
+                "down|channel|283edb370969b34c|login=true|join=false|echo=None|ready=false",
+                "up|channel|283edb370969b34c|login=true|join=false|echo=None|ready=false",
                 "poll|room|<staged-identity>|login=false|join=false|echo=None|ready=false",
             ],
         );
@@ -346,9 +349,9 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|channel|67525c966cf0de4c|login=false|join=false|echo=None|ready=false",
-                "down|room|dbaf443a1345032b|login=false|join=false|echo=Some(Channel { x: 524, y: 246 })|ready=false",
-                "up|room|dbaf443a1345032b|login=false|join=false|echo=None|ready=false",
+                "start|channel|283edb370969b34c|login=false|join=false|echo=None|ready=false",
+                "down|room|b16b4093df4c53eb|login=false|join=false|echo=Some(Channel { x: 524, y: 246 })|ready=false",
+                "up|room|b16b4093df4c53eb|login=false|join=false|echo=None|ready=false",
             ],
         );
     }
@@ -382,10 +385,10 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|room|dbaf443a1345032b|login=false|join=false|echo=None|ready=false",
-                "down|room|dbaf443a1345032b|login=false|join=true|echo=None|ready=false",
-                "up|room|dbaf443a1345032b|login=false|join=true|echo=None|ready=false",
-                "poll|waiting|db13fede302be168|login=false|join=false|echo=None|ready=false",
+                "start|room|b16b4093df4c53eb|login=false|join=false|echo=None|ready=false",
+                "down|room|b16b4093df4c53eb|login=false|join=true|echo=None|ready=false",
+                "up|room|b16b4093df4c53eb|login=false|join=true|echo=None|ready=false",
+                "poll|waiting|942c1709ff6b1d68|login=false|join=false|echo=None|ready=false",
             ],
         );
     }
@@ -418,9 +421,9 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|room|dbaf443a1345032b|login=false|join=false|echo=None|ready=false",
-                "down|waiting|db13fede302be168|login=false|join=false|echo=Some(Room { x: 400, y: 154 })|ready=false",
-                "up|waiting|db13fede302be168|login=false|join=false|echo=None|ready=false",
+                "start|room|b16b4093df4c53eb|login=false|join=false|echo=None|ready=false",
+                "down|waiting|942c1709ff6b1d68|login=false|join=false|echo=Some(Room { x: 400, y: 154 })|ready=false",
+                "up|waiting|942c1709ff6b1d68|login=false|join=false|echo=None|ready=false",
             ],
         );
     }
@@ -458,8 +461,8 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|waiting|5e691c903f11151b|login=false|join=false|echo=None|ready=false",
-                "click|waiting|d973da17ffa8667a|login=false|join=false|echo=None|ready=true",
+                "start|waiting|1c92550e24b4b1db|login=false|join=false|echo=None|ready=false",
+                "click|waiting|0e8312c8fe17813a|login=false|join=false|echo=None|ready=true",
             ],
         );
     }

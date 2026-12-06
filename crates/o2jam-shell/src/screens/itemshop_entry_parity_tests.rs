@@ -449,7 +449,11 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
     // Turn the page on the SAME featured face.
     let before_goods = game.shop_visible_goods();
     game.click_shop(753, 379);
-    assert_eq!(game.shop_page(), 1, "page must advance on featured face");
+    assert_eq!(
+        game.shop_scroll().row_offset,
+        8,
+        "the featured face's scroll steps one eight-row window"
+    );
     let after_goods = game.shop_visible_goods();
     assert_ne!(
         before_goods, after_goods,

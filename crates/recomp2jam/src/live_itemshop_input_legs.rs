@@ -29,9 +29,10 @@ mod live_itemshop_input_tests {
         SHOP_CART_ROWS, SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CHARGE_MONEY_CODE, SHOP_CHILD_ORIGIN_Y,
         SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE, SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE,
         SHOP_ITEMVACATE_CODE, SHOP_ITEM_ROWS, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE,
-        SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE, SHOP_SCROLL_CODE, SHOP_SCROLL_RIGHT_CODE,
-        SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, SHOP_SETITEM_CARD_FIRST_CODE,
-        SHOP_STATIC_BACK_CODE,
+        SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE, SHOP_ROWS_PER_SCROLL_VALUE,
+        SHOP_SCROLL_AUTHORED_SPAN, SHOP_SCROLL_CODE, SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RANGE_LEAD,
+        SHOP_SCROLL_RIGHT_CODE, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
+        SHOP_SETITEM_CARD_FIRST_CODE, SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -1797,6 +1798,13 @@ mod live_itemshop_input_tests {
             rect_centre(self.thumb)
         }
 
+        /// The track child's canvas origin: the strip origin plus the
+        /// staged relative rect, the coordinate the motion tick
+        /// subtracts from the cursor.
+        fn track_origin(&self) -> (i32, i32) {
+            (self.strip.x + self.track.x, self.strip.y + self.track.y)
+        }
+
         /// Canvas point inside the staged track child at `numerator /
         /// denominator` of its width. `Interface1.opi` stages the track
         /// rect relative to the scroll parent, not on the canvas, so the
@@ -1836,23 +1844,46 @@ mod live_itemshop_input_tests {
         session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
     }
 
+    /// One cursor-motion snapshot at `point` with no edges: what the
+    /// window freezes while the button stays held.
+    fn drag_to(session: &mut OnlineSession, x: i32, y: i32) {
+        let mut snapshot = InputSnapshot::new();
+        snapshot.set_pointer(Some((x, y)));
+        snapshot.set_left_held(true);
+        session.ingest_snapshot(&snapshot);
+    }
+
+    /// Centre of one staged scroll arrow child.
+    fn arrow_centre(session: &mut OnlineSession, code: u32) -> (i32, i32) {
+        rect_centre(staged_rect(session, code))
+    }
+
     /// `0x1420004A` thumb (`IDC_BUTTON_SSHOP_SITEMBAR`) and `0x1420004B`
     /// track (`IDC_BUTTON_SSHOP_SITEMRANGE`). Neither code carries an
-    /// Item Shop dispatch case, so the press answers through the staged
-    /// parent strip (`SHOP_SCROLL_CODE`): left half steps back, right
-    /// half steps forward. Live caller chain:
+    /// Item Shop dispatch case: the press answers through the staged
+    /// scroll strip, where the composite's pump arms a drag and steps
+    /// nothing (`FUN_0050e8d0`, VA `0x50e8d0`, `ev_67c8b95d…`). Cursor
+    /// motion while the held word `+0xc4` is set hands the
+    /// track-relative pixel to the setter chain (`FUN_0050e7c0`, VA
+    /// `0x50e7c0`), which clamps the value to `0..+0xbc - +0xc0` and
+    /// notifies the parent `0x14022047` with the change
+    /// (`FUN_0050ee50`); the shop's two arms spend that as `2 * delta`
+    /// rows on offset `+0x78` (`FUN_0049c640` / `FUN_0049c840`).
+    ///
+    /// Live caller chain:
     ///   main.rs::run_play -> connect::connect_and_login_with_transport
     ///   -> assemble_online_session -> boot_live_leg_with_art ->
     ///   GameLoop::ingest_snapshot (Room ITEMSHOP) -> visit_side(Shop) ->
-    ///   GameLoop::ingest_snapshot (thumb and track points) ->
-    ///   ScreenGame::click_shop -> shop_action_at_on_board ->
-    ///   ShopAction::ItemPrev / ItemNext -> ShopState::apply_action ->
-    ///   ScreenGame::paint_side -> paint_shop_board.
+    ///   GameLoop::ingest_snapshot (strip press, motion, release) ->
+    ///   ScreenGame::arm_shop_scroll_drag / drag_shop_scroll /
+    ///   end_shop_scroll_drag -> ShopState::arm_goods_drag /
+    ///   drag_goods_to / end_goods_drag -> GoodsScroll::set_value ->
+    ///   GoodsScroll::spend -> ScreenGame::paint_side -> paint_shop_board.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
-    fn tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot() {
+    fn tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot() {
         if !archives_present() {
-            println!("SKIP tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot: missing install-root interface archive");
+            println!("SKIP tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot: missing install-root interface archive");
             return;
         }
         let (mut session, gateway) = boot_item_shop();
@@ -1869,88 +1900,199 @@ mod live_itemshop_input_tests {
             faces.thumb,
             faces.strip
         );
-        let forward = faces.track_point(3, 4);
-        let backward = faces.track_point(1, 4);
-        for (name, point) in [("forward", forward), ("backward", backward)] {
-            assert!(
-                faces.holds(point),
-                "the {name} track point lands inside the strip: {point:?} strip {:?}",
-                faces.strip
-            );
-            assert!(
-                !faces.thumb_holds(point),
-                "the {name} track point is bare track, not thumb: {point:?} thumb {:?}",
-                faces.thumb
-            );
-        }
+        let bare_track = faces.track_point(3, 4);
+        assert!(
+            faces.holds(bare_track),
+            "the track point lands inside the strip: {bare_track:?} strip {:?}",
+            faces.strip
+        );
+        assert!(
+            !faces.thumb_holds(bare_track),
+            "the track point is bare track, not thumb: {bare_track:?} thumb {:?}",
+            faces.thumb
+        );
         let goods = goods_grid_rect(&mut session);
+        let rows = session.game_mut().shop_scroll().rows;
+        let span = usize::try_from(SHOP_SCROLL_AUTHORED_SPAN).expect("span fits usize");
+        assert!(
+            rows > span * 2,
+            "the staged entry catalog runs past the authored span: {rows} rows"
+        );
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_pixels = frame_at(&mut session, 20_000);
         assert_eq!(
-            session.game_mut().shop_page(),
+            session.game_mut().shop_scroll().row_offset,
             0,
-            "the shop enters on the first goods page"
+            "the shop enters on the first goods row"
         );
         while gateway.reports.try_recv().is_ok() {}
 
-        press_board(&mut session, forward);
+        // 1. A strip press with no motion between press and release
+        //    changes nothing: the pump only sets the held word.
+        press_board(&mut session, bare_track);
         assert_eq!(
-            session.game_mut().shop_page(),
-            1,
-            "the right half of the staged track steps the goods forward"
+            session.game_mut().shop_scroll().row_offset,
+            0,
+            "a strip press steps no row"
+        );
+        assert_eq!(
+            session.game_mut().shop_scroll().value,
+            0,
+            "a strip press stores no value"
+        );
+        assert_eq!(
+            session.game_mut().shop_visible_goods(),
+            entry_goods,
+            "a strip press leaves the goods alone"
+        );
+        assert_eq!(
+            changed_pixels(&entry_pixels, &frame_at(&mut session, 20_000), goods),
+            0,
+            "a strip press repaints nothing in the goods grid"
+        );
+        assert!(
+            !session.game_mut().shop_scroll().held,
+            "the release clears the held word"
+        );
+
+        // 2. Press, then move the cursor three track pixels: the value
+        //    takes the cursor pixel and the forward arm spends it as
+        //    `2 * delta` rows.
+        let track_origin = faces.track_origin();
+        let lane = rect_centre(faces.track).1;
+        session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
+        assert!(
+            session.game_mut().shop_scroll().held,
+            "the track press arms the drag"
+        );
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            0,
+            "arming the drag moves no row"
+        );
+        drag_to(&mut session, track_origin.0 + 3, lane);
+        assert_eq!(
+            session.game_mut().shop_scroll().value,
+            3,
+            "the value is the cursor's track pixel"
+        );
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * 3,
+            "the arm spends 2 * delta rows"
         );
         assert_ne!(
             session.game_mut().shop_visible_goods(),
             entry_goods,
-            "the eight visible goods follow the track press"
+            "the visible goods follow the drag"
         );
         assert!(
             changed_pixels(&entry_pixels, &frame_at(&mut session, 20_000), goods) > 0,
-            "the track press repaints the goods grid"
+            "the drag repaints the goods grid"
         );
 
-        press_board(&mut session, backward);
+        drag_to(&mut session, track_origin.0 + 5, lane);
         assert_eq!(
-            session.game_mut().shop_page(),
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * 5,
+            "each further track pixel moves two more rows"
+        );
+
+        // A cursor outside the track is rejected: the tick returns
+        // before the setter, so neither the value nor the rows move.
+        drag_to(&mut session, track_origin.0 - 2, lane);
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * 5,
+            "a cursor left of the track moves nothing"
+        );
+        let past_track = track_origin.0 + i32::try_from(faces.track.w).unwrap() + 3;
+        drag_to(&mut session, past_track, lane);
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * 5,
+            "a cursor right of the track moves nothing"
+        );
+
+        // 3. The far end clamps at the staged range
+        //    `+0xbc - +0xc0 = rows/2 + 1 - 4` value units.
+        drag_to(
+            &mut session,
+            track_origin.0 + i32::try_from(faces.track.w).unwrap() - 1,
+            lane,
+        );
+        let range_end =
+            i32::try_from(rows / 2).unwrap() + SHOP_SCROLL_RANGE_LEAD - SHOP_SCROLL_AUTHORED_SPAN;
+        assert_eq!(
+            session.game_mut().shop_scroll().value,
+            range_end,
+            "the staged range stops the value at rows/2 + 1 - span"
+        );
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * range_end,
+            "the far end of the range is the last window"
+        );
+        session.ingest_snapshot(&InputSnapshot::release_at(bare_track.0, bare_track.1));
+        assert!(
+            !session.game_mut().shop_scroll().held,
+            "the release ends the drag"
+        );
+        let released = session.game_mut().shop_scroll().row_offset;
+        drag_to(&mut session, track_origin.0 + 2, lane);
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            released,
+            "a released drag ignores motion"
+        );
+
+        // 4. The near end clamps at the first row.
+        session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
+        drag_to(&mut session, track_origin.0, lane);
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
             0,
-            "the left half of the staged track steps the goods back"
+            "the backward arm clamps the offset at the first row"
         );
         assert_eq!(
             session.game_mut().shop_visible_goods(),
             entry_goods,
-            "stepping back restores the entry goods"
+            "dragging back to the origin restores the entry goods"
         );
+        session.ingest_snapshot(&InputSnapshot::release_at(bare_track.0, bare_track.1));
 
-        press_board(&mut session, forward);
-        assert_eq!(
-            session.game_mut().shop_page(),
-            1,
-            "the track steps forward again"
-        );
+        // 5. The thumb behaves as the track does: it sits inside the
+        //    track rect, so its press is the same drag start.
         press_board(&mut session, faces.thumb_centre());
         assert_eq!(
-            session.game_mut().shop_page(),
+            session.game_mut().shop_scroll().row_offset,
             0,
-            "a press inside the staged thumb steps the goods back"
-        );
-        assert_eq!(
-            session.game_mut().shop_visible_goods(),
-            entry_goods,
-            "the thumb press restores the entry goods"
-        );
-        press_board(&mut session, faces.thumb_centre());
-        assert_eq!(
-            session.game_mut().shop_page(),
-            0,
-            "the thumb face is the backward half: it clamps, it never steps forward"
+            "a thumb press steps no row"
         );
 
-        drop(frame_at(&mut session, 20_000));
+        // 6. The arrow children keep their own one-step press.
+        press_board(&mut session, faces.track_point(1, 4));
         assert_eq!(
             session.game_mut().side(),
             Some(SideScreen::Shop),
             "a scroll press stays on the shop board"
         );
+        let after_thumb = session.game_mut().shop_scroll().row_offset;
+        let right_arrow = arrow_centre(&mut session, SHOP_SCROLL_RIGHT_CODE);
+        press_board(&mut session, right_arrow);
+        assert!(
+            session.game_mut().shop_scroll().row_offset > after_thumb,
+            "the RIGHT arrow child still steps the goods forward"
+        );
+        let left_arrow = arrow_centre(&mut session, SHOP_SCROLL_LEFT_CODE);
+        press_board(&mut session, left_arrow);
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            after_thumb,
+            "the LEFT arrow child steps them back"
+        );
+
+        drop(frame_at(&mut session, 20_000));
         assert!(
             observed(&gateway.reports).is_empty(),
             "the scroll faces send no wire frame"
