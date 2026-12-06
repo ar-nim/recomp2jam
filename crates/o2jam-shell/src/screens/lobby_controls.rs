@@ -199,8 +199,8 @@ pub const CHAT_RING_FLOOR: usize = 0x66;
 /// Rows the append's follow band keeps at the bottom of the store's
 /// window: `FUN_00510730` steps the offset one row only while
 /// `(rows - visible) - 2 < offset` (VA `0x510730`, file `0x110730`, the
-/// `SUB ECX, 0x2` after the rows/visible difference at VA `0x511719`,
-/// ev `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`).
+/// `SUB ECX, 0x2` after the rows/visible difference at VA `0x510d9e` and
+/// `0x511719`, ev `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`).
 pub const CHAT_FOLLOW_BAND_ROWS: usize = 2;
 /// Visible rows of the room chat box: the exe's list reset fills the
 /// group's visible word `+0x6a4c` from `(rect bottom - rect top) / 0x11`
@@ -490,9 +490,11 @@ pub fn chat_scroll_top(
 ///
 /// The step's size is `trunc(pixels per row)` and the thumb, already on its
 /// limit, reports a one-row delta; the store clamp then lands on the
-/// ceiling. At more than 78 Room rows the double falls below one pixel and
-/// the append reports no delta at all, so the offset would not move (OPEN:
-/// our history caps at `MAX_MAIN_ROOM_CHAT_ROWS` = 50, below that row).
+/// ceiling. That is the branch taken while the range is below 100; from
+/// there the append adds one to the offset in place. With 79 to 99 Room
+/// rows the double falls below one pixel and the step reports no delta at
+/// all, so the offset would not move (OPEN: our history caps at
+/// `MAX_MAIN_ROOM_CHAT_ROWS` = 50, below that row).
 #[must_use]
 pub fn chat_offset_after_append(offset: usize, rows: usize, visible: usize) -> usize {
     if rows <= visible {
