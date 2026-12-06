@@ -1696,12 +1696,14 @@ Port (`crates/o2jam-shell/src/screens/game/mod.rs`):
   the offset is converted against the list as it stood **before** the row
   (`rows - 1`), stepped against the list as it stands now, and converted
   back through `chat_hidden_from_offset`;
-- `after_lobby_row(chat)` calls it for `LobbyChat::Room` from
+- `after_lobby_row(chat, staged)` calls it for `LobbyChat::Room` from
   `push_lobby_user_message`, `push_lobby_admin_message`,
   `push_lobby_whisper`, `push_lobby_announcement`,
-  `push_lobby_rank_notification` and `push_send_whisper_response` (the
-  2018 echo, whose `ChatState::push_whisper_response` now reports whether
-  a row landed).
+  `push_lobby_rank_notification` and `push_send_whisper_response`. Every
+  one of those append arms now reports whether it staged a row — the
+  announcement declines an empty notice and the rank arm declines an
+  invalid one — because the exe never runs the append for a row it did
+  not count, and a declined append must not move the window.
 
 Guards:
 
@@ -1711,6 +1713,7 @@ Guards:
 | `chat_append_steps_the_store_offset_only_inside_the_follow_band` | `lobby_controls.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 5`, `right: 4`; `= 1` -> `left: 5`, `right: 6`; drop the store clamp -> `left: 7`, `right: 6` |
 | `chat_append_keeps_the_offset_of_a_page_that_fills_the_list` | `lobby_controls.rs` | (pins the zero-step page) |
 | `chat_append_freezes_the_window_outside_the_band_and_follows_at_the_tail` | `lobby_controls.rs` | (hidden-row unit: `2 -> 3` frozen, `0 -> 0` followed) |
+| `room_chat_declined_append_leaves_the_viewport_alone` | `game/mod.rs` | ignore the append's verdict (`if chat == LobbyChat::Room`) -> `left: 2`, `right: 1`; make the empty notice report a row (`return true`) -> `left: 2`, `right: 1` |
 | `room_chat_append_follows_the_tail_only_inside_the_band` | `game/mod.rs` | drop `after_lobby_row` from `push_lobby_user_message` -> `left: 1`, `right: 2`; convert against the grown list -> `left: 0`, `right: 2` |
 | `tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot` | `live_room_input_legs.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 1`, `right: 2`; drop `after_lobby_row` from `push_lobby_user_message` -> `left: 1`, `right: 2` |
 
