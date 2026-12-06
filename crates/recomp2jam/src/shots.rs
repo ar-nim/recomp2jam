@@ -2843,7 +2843,7 @@ mod tests {
             };
             assert_eq!((shot.w, shot.h), expected);
             assert_eq!(shot.rgb.len(), shot.w * shot.h * 3);
-            if walked_frame_staged(&shot.name, loading_staged, interface_present) {
+            if walked_frame_staged(shot.name, loading_staged, interface_present) {
                 assert!(is_varied(&shot.rgb), "{} paints a flat frame", shot.name);
             }
         }
@@ -4922,7 +4922,7 @@ mod tests {
             );
         }
         for shot in shots {
-            if !walked_frame_staged(&shot.name, loading_staged, interface_present) {
+            if !walked_frame_staged(shot.name, loading_staged, interface_present) {
                 continue;
             }
             assert!(is_varied(&shot.rgb), "{} paints a flat frame", shot.name);
