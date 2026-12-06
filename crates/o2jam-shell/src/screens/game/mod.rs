@@ -33,6 +33,7 @@ pub use self::chat::{
     WebDocumentNotify, WhisperDelivery, BILLING_BUTTONS_URL_SUFFIX, WEB_NOTIFY_DOCUMENT_COMPLETE,
     WEB_NOTIFY_TYPE,
 };
+use self::create_room_gate::catalog_opens_create_room;
 use self::dialog_frame::{DialogFrameState, DialogHost};
 use self::lanking::LankingState;
 pub use self::messenger_control_dispatch::{
@@ -4526,7 +4527,7 @@ impl ScreenGame {
     /// staged-art gate stands in for the pump's sheet: an unpaintable
     /// sheet keeps the modal shut and records the noop.
     fn press_room_create(&mut self) {
-        if !create_room_gate::catalog_opens_create_room(&self.catalog_songs) {
+        if !catalog_opens_create_room(&self.catalog_songs) {
             self.post_myroom_notice(MyRoomNotice::CreateRoomWithoutSong);
             return;
         }
