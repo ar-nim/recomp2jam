@@ -28,6 +28,16 @@ const GIFT_MUSIC_SUCCESS: &[u8] = &[
     0xC3, 0xDF, 0xB0, 0xA1, 0xB5, 0xC7, 0xBE, 0xFA, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E,
 ];
 
+// Room CREATE refusal, VA `0x647e58` / file `0x247e58` (34 CP949 bytes,
+// read `ev_52f757c5a1c7f790d2c172f3fb7d7d994bd8fba2de3c7a07c2e9df075e577587`):
+// the arm posts this one-OK sheet when no song record passes its scan
+// (`docs/parity/room-live-input-statics.md` § Create-room button).
+const CREATE_ROOM_WITHOUT_SONG: &[u8] = &[
+    0xB0, 0xEE, 0xC0, 0xCC, 0x20, 0xBE, 0xF8, 0xC0, 0xCC, 0xB4, 0xC2, 0x20, 0xB0, 0xD4, 0xC0, 0xD3,
+    0xC0, 0xBB, 0x20, 0xC7, 0xD2, 0x20, 0xBC, 0xF6, 0x20, 0xBE, 0xF8, 0xBD, 0xC0, 0xB4, 0xCF, 0xB4,
+    0xD9, 0x2E,
+];
+
 // Result RETRY refusal, VA `0x64a3a0` (ev_81587950d3c6986feb30a0eeb128f8
 // ...). The exe passes these CP949 bytes to its one-OK Information sheet.
 const RETRY_SIBLING_READY: &[u8] = &[
@@ -94,6 +104,8 @@ pub enum MyRoomNotice {
     GiftMusicMoved,
     /// Result RETRY while a sibling is ready (VA `0x64a3a0`).
     RetrySiblingReady,
+    /// Room CREATE with no song record the arm accepts (file `0x247e58`).
+    CreateRoomWithoutSong,
 }
 
 fn ink_template(template: &[u8], parts: &[&[u8]]) -> Vec<u8> {
@@ -159,6 +171,7 @@ impl MyRoomNotice {
             Self::GiftItemSuccess => GIFT_ITEM_SUCCESS.to_vec(),
             Self::GiftMusicSuccess => GIFT_MUSIC_SUCCESS.to_vec(),
             Self::RetrySiblingReady => RETRY_SIBLING_READY.to_vec(),
+            Self::CreateRoomWithoutSong => CREATE_ROOM_WITHOUT_SONG.to_vec(),
         }
     }
 }

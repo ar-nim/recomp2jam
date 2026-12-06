@@ -38,8 +38,8 @@ mod tests {
     /// mount-inks assertion samples.
     const CONFERENCE_FRAME_CODE: u32 = 0x8510_0001;
     use o2jam_shell::screens::side::{
-        RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE,
-        CREATE_ROOM_NORMAL_MODE_CODE,
+        MyRoomNotice, RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE,
+        CREATE_ROOM_CREATE_CODE, CREATE_ROOM_NORMAL_MODE_CODE,
     };
     use o2jam_shell::staging::{
         read_install_archives, stage_conference_sheet, stage_whisper_sheet, Dialog, StageContext,
@@ -531,8 +531,11 @@ mod tests {
     /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
-    /// -> `ScreenGame::open_create_room_dialog` -> `paint_room`.
-    /// The exe arm is VA `0x48fdd7`, file `0x8fdd7` (`ev_0ce554a2869…`).
+    /// -> `ScreenGame::press_room_create` ->
+    /// `catalog_opens_create_room` (the boot staged catalog passes the
+    /// song scan) -> `ScreenGame::open_create_room_dialog` -> `paint_room`.
+    /// The exe arm is VA `0x48fdd7`, file `0x8fdd7`
+    /// (`ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b108282b7bbb7203b8965a`).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_room_create_click_mounts_the_create_sheet_from_boot() {
@@ -551,6 +554,11 @@ mod tests {
             None,
             "no sheet before CREATE"
         );
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "the boot staged a song record, so the scan refuses nothing"
+        );
         let create_rect = staged_room_code_rect(&mut session, 0x1320_0007);
         let before = paint_frame(&mut session);
         let (x, y) = rect_centre(create_rect);
@@ -560,6 +568,11 @@ mod tests {
             Some(RoomDialog::CreateRoom),
             "the staged CREATE rect mounts the create-room sheet"
         );
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "the accepted scan posts no refusal notice"
+        );
         let after = paint_frame(&mut session);
         assert!(
             changed_pixels(&before, &after, create_rect) > 0,
@@ -568,6 +581,84 @@ mod tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "opening the sheet queues no opcode"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #916 Room ord `0x13200007`, the scan's refusing arm. Live caller
+    /// chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `OnlineSession::set_song_catalog`
+    /// (empty staged song list) -> `enter_room_by_clicks` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
+    /// -> `ScreenGame::press_room_create` -> `catalog_opens_create_room`
+    /// (no record) -> `ScreenGame::post_myroom_notice` -> `paint_room` ->
+    /// `paint_information_message`. The exe posts the one-OK sheet with
+    /// the literal at file `0x247e58` and mounts no create sheet
+    /// (arm VA `0x48fdd7`, file `0x8fdd7`; notice call VA `0x48ff31`,
+    /// file `0x8ff31`). Archives absent -> skip cleanly.
+    #[test]
+    fn tier3_live_room_create_click_without_a_song_posts_the_exe_notice_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_create_click_without_a_song_posts_the_exe_notice_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        // A client whose song index carries no record at all: the same
+        // empty container an install without `OJNList.dat` boots.
+        session.set_song_catalog(&[]);
+        enter_room_by_clicks(&mut session);
+        assert!(
+            session.game_mut().create_room_art_staged(),
+            "the sheet art is staged, so only the song scan can refuse"
+        );
+        let create_rect = staged_room_code_rect(&mut session, 0x1320_0007);
+        let before = paint_frame(&mut session);
+        let (x, y) = rect_centre(create_rect);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            Some(&MyRoomNotice::CreateRoomWithoutSong),
+            "the empty song list posts the exe's no-song notice"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "the refusal mounts no create sheet"
+        );
+        let after = paint_frame(&mut session);
+        let (ok_x, ok_y) = information_ok_centre();
+        assert!(
+            before.iter().zip(&after).filter(|(a, b)| a != b).count() > 0,
+            "the one-OK sheet inks over the Room board"
+        );
+        assert!(
+            session
+                .game_mut()
+                .myroom_notice()
+                .is_some_and(|notice| notice.message().len() == 34),
+            "the sheet carries the exe's 34-byte caption"
+        );
+        session.ingest_snapshot(&InputSnapshot::click_at(ok_x, ok_y));
+        let dismissed = paint_frame(&mut session);
+        assert_eq!(
+            session.game_mut().myroom_notice(),
+            None,
+            "OK dismisses the refusal sheet"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "dismissing the refusal still mounts no sheet"
+        );
+        assert!(dismissed != after, "the dismissal repaints the board");
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the refused press queues no opcode"
         );
         finish(session, gateway.server);
     }

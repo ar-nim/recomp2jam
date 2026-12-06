@@ -3,6 +3,7 @@
 
 mod channel;
 mod chat;
+mod create_room_gate;
 mod dialog_frame;
 mod lanking;
 pub mod messenger_control_dispatch;
@@ -32,6 +33,7 @@ pub use self::chat::{
     WebDocumentNotify, WhisperDelivery, BILLING_BUTTONS_URL_SUFFIX, WEB_NOTIFY_DOCUMENT_COMPLETE,
     WEB_NOTIFY_TYPE,
 };
+use self::create_room_gate::catalog_opens_create_room;
 use self::dialog_frame::{DialogFrameState, DialogHost};
 use self::lanking::LankingState;
 pub use self::messenger_control_dispatch::{
@@ -4515,6 +4517,29 @@ impl ScreenGame {
         self.create_focus_password = false;
         self.room_dialog = Some(RoomDialog::CreateRoom);
     }
+
+    /// One Room CREATE press (`IDC_BUTTON_SROOM_CREATE`, `0x13200007`;
+    /// arm VA `0x48fdd7`, file `0x8fdd7`). The exe scans the song table
+    /// before it posts anything: with no record that is installed and
+    /// carries the Easy chart bit it posts the one-OK refusal notice at
+    /// file `0x247e58` and mounts no sheet; otherwise it plays the click
+    /// cue and posts the create sheet (message type `4`, arg `7`). The
+    /// staged-art gate stands in for the pump's sheet: an unpaintable
+    /// sheet keeps the modal shut and records the noop.
+    fn press_room_create(&mut self) {
+        if !catalog_opens_create_room(&self.catalog_songs) {
+            self.post_myroom_notice(MyRoomNotice::CreateRoomWithoutSong);
+            return;
+        }
+        if self.create_room_art.is_some() {
+            self.open_create_room_dialog();
+        } else {
+            self.last_room_control_noop = Some(RoomControlNoop {
+                id: "IDC_BUTTON_SROOM_CREATE",
+                next_step: DIALOG_STAGE_STEP,
+            });
+        }
+    }
     /// Open the password dialog for one locked room number.
     pub fn open_password_dialog(&mut self, number: i32) {
         self.password_form = PasswordForm::new();
@@ -6585,16 +6610,7 @@ impl ScreenGame {
             // `DIALOG_CREATEROOM` `CDCreateRoom`); without the staged
             // sheet the modal would own input it cannot paint, so the
             // click records a noop and the lobby stays usable.
-            RoomControlAction::Create => {
-                if self.create_room_art.is_some() {
-                    self.open_create_room_dialog();
-                } else {
-                    self.last_room_control_noop = Some(RoomControlNoop {
-                        id: "IDC_BUTTON_SROOM_CREATE",
-                        next_step: DIALOG_STAGE_STEP,
-                    });
-                }
-            }
+            RoomControlAction::Create => self.press_room_create(),
             // Open the options dialog over the lobby (the same
             // `Dialog_Option_*` sheet the Planet gear mounts:
             // EXIT/Escape closes it back onto Room, the flow never
@@ -31522,6 +31538,7 @@ mod game_tests {
         // (`RoomControlAction::Create`) → `open_create_room_dialog` →
         // `CreateRoomForm::with_default_title` → `default_room_title`.
         let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
+        stage_playable_song(&mut game);
         game.load_create_room_scene(Vec::new(), HashMap::new());
         game.ingest_snapshot(&InputSnapshot::click_at(
             ROOM_CONTROL_TEST_CLICK.0,
@@ -31694,9 +31711,13 @@ mod game_tests {
         // The chrome rect stages but the dialog sheet never does (no
         // install-root data): the click must not open a modal it
         // cannot paint — the lobby stays usable and the miss is
-        // recorded.
+        // recorded. A playable song record is staged first, so the
+        // press reaches the art gate instead of the exe's song scan
+        // (the notice arm is `create_room_click_without_a_song_posts
+        // _the_exe_notice_and_mounts_no_sheet`).
         use MenuKey;
         let mut game = ScreenGame::new();
+        stage_playable_song(&mut game);
         game.set_channels(two_channels());
         game.load_scene(
             Screen::Room,
@@ -42458,6 +42479,75 @@ mod game_tests {
     };
     /// Click point inside [`ROOM_CONTROL_TEST_RECT`].
     const ROOM_CONTROL_TEST_CLICK: (i32, i32) = (410, 385);
+
+    /// Stage one catalog record the CREATE gate accepts: the `staged_song`
+    /// fixture is installed and carries all three charts, i.e. bits `3`
+    /// and `0` of the availability word the exe scans.
+    fn stage_playable_song(game: &mut ScreenGame) {
+        game.catalog_songs = vec![super::super::side::staged_song(757)];
+    }
+
+    /// The exe's song scan is the arm's first exit: with no record that
+    /// carries the installed bit and the Easy chart bit, the press posts
+    /// the one-OK Information sheet (literal VA `0x647e58` / file
+    /// `0x247e58`, read `ev_52f757c5a1c7f790d2c172f3fb7d7d994bd8fba2d`)
+    /// and never reaches the create sheet. Arm evidence
+    /// `ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b10828`. Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
+    /// `click_room_control` (`RoomControlAction::Create`) ->
+    /// `press_room_create` -> `post_myroom_notice` -> `paint_room`.
+    #[test]
+    fn create_room_click_without_a_song_posts_the_exe_notice_and_mounts_no_sheet() {
+        let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
+        game.load_create_room_scene(Vec::new(), HashMap::new());
+        assert!(
+            game.create_room_art_staged(),
+            "the sheet art is staged, so only the song scan can refuse"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(
+            ROOM_CONTROL_TEST_CLICK.0,
+            ROOM_CONTROL_TEST_CLICK.1,
+        ));
+        assert_eq!(
+            game.myroom_notice(),
+            Some(&MyRoomNotice::CreateRoomWithoutSong),
+            "the empty catalog posts the exe's no-song notice"
+        );
+        assert_eq!(
+            game.room_dialog(),
+            None,
+            "the refusal mounts no create sheet"
+        );
+        assert!(
+            game.room_control_noop().is_none(),
+            "the arm answered; the press is not recorded as an unwired miss"
+        );
+    }
+
+    /// The other exit of the same scan: one record with both bits and
+    /// the press mounts the sheet. Arm VA `0x48fdd7` / file `0x8fdd7`,
+    /// `ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b10828` (the second
+    /// exit posts message type `4` / arg `7`). Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
+    /// `click_room_control` (`RoomControlAction::Create`) ->
+    /// `press_room_create` -> `catalog_opens_create_room` ->
+    /// `open_create_room_dialog`.
+    #[test]
+    fn create_room_click_with_a_song_mounts_the_sheet_and_posts_no_notice() {
+        let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
+        stage_playable_song(&mut game);
+        game.load_create_room_scene(Vec::new(), HashMap::new());
+        game.ingest_snapshot(&InputSnapshot::click_at(
+            ROOM_CONTROL_TEST_CLICK.0,
+            ROOM_CONTROL_TEST_CLICK.1,
+        ));
+        assert_eq!(game.room_dialog(), Some(RoomDialog::CreateRoom));
+        assert_eq!(
+            game.myroom_notice(),
+            None,
+            "an accepted scan posts no refusal"
+        );
+    }
 
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.

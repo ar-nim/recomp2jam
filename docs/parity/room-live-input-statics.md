@@ -19,11 +19,20 @@ Port: a six-row window over the filtered room list, start stepped by six, clampe
 
 ## Create-room button: `IDC_BUTTON_SROOM_CREATE` `0x13200007`
 
-The arm starts at VA `0x48fdd7` / file `0x8fdd7` in `FUN_0048fd20` (same instruction evidence as above). It first calls `FUN_00556680(0)` and only continues when that gate returns zero — the same no-modal gate that guards BACK, QUICKJOIN and the side chrome. It computes the room-record count by dividing `DAT_00779530 - DAT_0077952c` by the record stride `0x1b4`. It then walks records at `DAT_0077952c + 0x15c + index*0x1b4`, reading the flag bit `8` and a second mask from `DAT_00680724`.
+The arm starts at VA `0x48fdd7` / file `0x8fdd7` in `FUN_0048fd20` (entry 1 of the 67-case byte table; same dispatch evidence as above; full instruction listing `ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b108282b7bbb7203b8965a`, decompiled view `ev_6cd1a0c49edb031afaf295c1ab2c78d7b552ce56efa9978bc7bcc464cada1ecc`). It first calls the no-modal gate `FUN_00556680(0)` (call VA `0x48fdeb`, file `0x8fdeb`) and only continues when that gate returns zero — the same gate that guards BACK, QUICKJOIN and the side chrome.
 
-With no matching record, it calls the information-sheet helper `FUN_00478c90(1, 0, <literal at VA 0x647e58 / file 0x247e58>, 0)`: the create sheet mounts locally and no opcode is posted. With a matching record, it plays sound `(1, 0)` and calls the same helper with `(4, 7, 0, 0)` — a local refusal notice, still no wire frame. Neither branch reads the typed title; the title belongs to the dialog's OK arm, already pinned elsewhere. The literal's decoded caption is not needed to settle this behaviour and stays OPEN.
+It then scans the **song** container, never the room list: the record count is `(end - base) / 0x1b4` over the pointers at `0x779530` / `0x77952c` (stride literal at file `0x8fe23`, divide VA `0x48fe28` / file `0x8fe28`), and a null base reads as zero records. Per record it loads the availability dword at `base + 0x15c + index*0x1b4` (load VA `0x48fea4`, file `0x8fea4`) and demands two bits in this order: bit `3` (`0x8`, the "chart file installed" bit of `docs/music-availability.md` §1, AND at file `0x8feab`), then the same word ANDed with the dword at VA `0x680724` (AND VA `0x48ff04`, file `0x8ff04`). That address is the first entry of the difficulty chart-bit table and holds `1` in the shipped image (read `ev_5b0d959f1569c17677435d86a006230bf2c210bcf0565f4b4f684afc1d9e606d`: `1`, `2`, `4` for Easy/Normal/Hard), and all twelve references to it are reads, so the image value is the pinned mask. A record carrying both bits ends the scan; the two bounds re-checks (files `0x8fe90`, `0x8fee9`) are the container's own `at()` guards, not a second filter.
 
-Port: the staged CREATE rect opens the create-room dialog when no modal owns input and the staged dialog art exists; no wire frame is queued on the open press.
+Two local exits, no wire frame on either:
+
+- **No record passes** → posts the one-OK Information sheet `FUN_00478c90(1, 0, <literal VA 0x647e58 / file 0x247e58>, 0)` (call VA `0x48ff31`, file `0x8ff31`) and plays no cue. The literal is 34 CP949 bytes (`ev_52f757c5a1c7f790d2c172f3fb7d7d994bd8fba2de3c7a07c2e9df075e577587`), “without a song you cannot play the game”.
+- **A record passes** → plays the click cue `FUN_00551870(1, 0)` (call file `0x8ff45`) and posts `FUN_00478c90(4, 7, 0, 0)` (call file `0x8ff58`): message type `4` with arg `7`, the pump case that constructs `CDCreateRoom` (`docs/parked-dialog-mounts.md`).
+
+Neither exit reads the typed title; the title belongs to the dialog's own OK arm, pinned below.
+
+*Correction (wave 86).* The earlier text here and the coverage row in `docs/parity/coverage/room.md` had the two exits swapped and called the container “room records”. The scan covers the song table at stride `0x1b4` (the room list is `0xb4`), and the `0x647e58` notice is the **no-record** exit. The exe is the oracle here; both docs now follow the read above.
+
+Port: `crates/o2jam-shell/src/screens/game/create_room_gate.rs` owns the scan constants (stride, flags offset, the installed bit, the chart mask) and the per-record test; the CREATE arm of `ScreenGame::click_room_control` posts `MyRoomNotice::CreateRoomWithoutSong` on the same staged Information sheet when no staged catalog record passes, and otherwise mounts the sheet (still behind the staged-art gate). No wire frame on the open press.
 
 ## Chat scroll: `IDC_SCROLL_SROOM_CHAT` `0x13021016`
 
