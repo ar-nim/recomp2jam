@@ -4749,10 +4749,17 @@ impl ScreenGame {
         self.create_sheet_mode
     }
     /// The caption the mounted create sheet paints for a refused press,
-    /// or `None` while it has painted nothing.
+    /// or `None` while no create sheet is mounted or nothing was refused.
+    /// The mounted sheet is the caption's owner, so every path that
+    /// unmounts it (CANCEL, a commit arm, a screen change) hides the
+    /// caption without a second cleanup rule.
     #[must_use]
-    pub const fn create_sheet_hint(&self) -> Option<CreateSheetHint> {
-        self.create_sheet_hint
+    pub fn create_sheet_hint(&self) -> Option<CreateSheetHint> {
+        if self.room_dialog == Some(RoomDialog::CreateRoom) {
+            self.create_sheet_hint
+        } else {
+            None
+        }
     }
     /// Committed locked-room join awaiting the session send (3002).
     pub fn take_join(&mut self) -> Option<JoinRoom> {
@@ -12848,7 +12855,7 @@ impl ScreenGame {
         // sheet is not held, so the Information stand-in carries the
         // pinned bytes and the box geometry stays OPEN (the join-refusal
         // layer's shape).
-        if let Some(hint) = self.create_sheet_hint {
+        if let Some(hint) = self.create_sheet_hint() {
             paint_information_message(frame, self.relay_down_art.as_ref(), hint.message());
         }
         self.paint_options_key_area_over_hover(frame);
