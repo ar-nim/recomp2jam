@@ -9224,7 +9224,7 @@ mod side_tests {
         assert_eq!(seeded.room_info, 0x1000_002f);
 
         // The seeded byte survives an emptied edit: no arm clears `+0x205`.
-        let mut seeded = CreateRoomForm::for_change_title(&RoomInfoWords {
+        let cleared = CreateRoomForm::for_change_title(&RoomInfoWords {
             title: "Jam".to_owned(),
             password: String::new(),
             password_flagged: true,
@@ -9234,7 +9234,7 @@ mod side_tests {
             game_mode: 0,
             info_word: 0,
         });
-        let still_locked = seeded.change_room_info(0).expect("a filled form commits");
+        let still_locked = cleared.change_room_info(0).expect("a filled form commits");
         assert!(
             still_locked.has_password,
             "an emptied password edit leaves the seeded flag byte set"

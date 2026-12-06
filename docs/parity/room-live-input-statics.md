@@ -116,17 +116,16 @@ faces (`FUN_004351e0`, same read). Mode `7` instead seeds the two
 sentinels (`+0x20e = 2`, `+0x20d = 3`).
 
 **The `8` arm, in order.** When the key byte is `2` (seven keys) the arm
-first refuses twice over: a web-level word `0x77cd20` below `4` formats
-the caption at file `0x244cc0`, posts the close event and then the
-information sheet; when that passes, the channel scan `FUN_00437460`
-(VA `0x437460`, file `0x37460`,
+first refuses twice over: the level word `0x77cd20` below `4` posts the
+caption at file `0x244cc0`; when that passes, the member scan
+`FUN_00437460` (VA `0x437460`, file `0x37460`, assembly
 `ev_d1bf6f692925911354d7b5fe329e52d4a2afcb78be621271ddaea360319dee60`)
-returns `0` when any other channel carries the flag byte `1` at
-`0x778a16 + slot` with a dword count below `4` at
-`0x77eeb0 + slot*0x2190` (slot `0`..`7`, the current slot byte at
-`0x77cd04` excluded), and the arm then formats the caption at file
-`0x244e28` the same way. Both refusals close the sheet before the notice, so a refused
-press leaves no form behind. Otherwise the shared validator runs, and
+returns `0` while any *other seated member* of the room has not reached
+level `4`, and the arm then posts the caption at file `0x244e28`. Each
+refusal posts the close event `(100, 0, 0, 0)` **first** and the
+information sheet `(1, 0, caption, 0)` second, so a refused press closes
+the sheet and leaves no form, no wire frame and unchanged room-info
+words behind. Otherwise the shared validator runs, and
 when it accepts the arm builds the body: the title text comes from the
 title edit object at `+0x240` (not from the dialog's `+0x185` buffer),
 then the key byte, the mode byte, the password flag, the password
@@ -224,17 +223,109 @@ the board still Waiting. Tier-0 seams:
 `room_info_words_fold_the_3001_answer_over_the_song_id` and
 `room_info_words_seed_from_the_joined_room`.
 
-Still OPEN. (a) The two seven-key refusals of the `8` arm — the web-level
-word `0x77cd20` below `4` and the channel scan `FUN_00437460`, both read
-in the paragraphs above — are specced and NOT ported, so our client sends
-a 3000 for a seven-key room where the exe would close the sheet and post
-the notice first. Our ported leg uses a three-key room, which takes
-neither refusal. (b) The previous-key byte `0x7789e5` the arm
+**The two seven-key pre-gates (wave 88).** Re-read as one batch
+(`ev_e52574bca731029acce16171918d213f2f7da3b0a278f6cdbb34ebcf5572a78a`)
+and ported in `crates/o2jam-shell/src/screens/game/change_title_gate.rs`;
+the arm calls them from `ScreenGame::commit_create_sheet` before the
+shared validator.
+
+- Gate one, the local level word. The arm loads the dword at VA
+  `0x77cd20` (file `0x36629`, an `MOV EAX,[0x77cd20]`, instruction
+  `ev_01bbdb44aadae19d7ecebd7827496e931a48009f31ce8c893ebbf431cbf76b50`;
+  the whole-image reference sweep for that address is
+  `ev_709e3680546292810bdc7d5eb2114be246ef1d15e1d14289563412c35fc69801`)
+  and branches when it is below the literal `4`. The word is the local
+  player's level: the 2001 identity fills it, so an unstaged identity
+  leaves it zero and refuses.
+- Gate two, the room's member levels. `FUN_00437460` loops `slot` from
+  `0` while its index is below the literal `8` (file `0x37482`), reads
+  the seat's occupancy byte at `0x778a16 + slot` (file `0x3748b`) and
+  skips any seat whose byte is not `1`, compares the slot against the
+  local member byte `0x77cd04` (file `0x37497`, skip at file `0x374a3`)
+  and reads the seated member's level dword at
+  `slot * 0x2190 + 0x77ee90 + 0x20` (stride at file `0x374ab`, read at
+  file `0x374b1`, the member-table field `+0x20` that
+  `docs/relay.md` § MemberInfo maps). It returns `1` (accept) at file
+  `0x374ce` when every other occupied seat is at level `4` or more, and
+  `0` (refuse) at file `0x374c0` as soon as one is below the literal `4`
+  (compare at file `0x374ba`, signed). **This is not a channel scan**:
+  the earlier text here called `0x77eeb0 + slot*0x2190` a channel count
+  and `0x778a16 + slot` a channel flag, but the array is the waiting
+  room's seat-occupancy table (`docs/room-enums.md` § seat loop,
+  `docs/playing-slot-chrome.md` § seat presence) and the stride is the
+  member table, and the caption's own words settle it: another user in
+  this room has not reached level four.
+- The two captions. Gate one posts the 141 CP949 bytes at VA `0x644cc0`
+  / file `0x244cc0` (push at file `0x3665b`; bytes read
+  `ev_169fa94708927b93f72613c187d81c15604f3ba5e606884029f78945e8d06ca7`,
+  the same literal the 7KEY toggle arm posts, reference sweep
+  `ev_c06dfccb68f933644426d978dad88613922aa3ad46592f1e68da7cc8e4effe0b`).
+  Gate two posts the 57 CP949 bytes at VA `0x644e28` / file `0x244e28`
+  (push at file `0x366c1`; bytes
+  `ev_41038eab1814359f3290005f72ae544b3cd00c68cdc3e2405c35184a63847872`,
+  the only reference in the image:
+  `ev_00168aaab24c4090c58db51d9f41bfd82a9b8ee273f03ef255358bca83d7b8fc`).
+  The first caption is a fixed literal, not a format: the `sprintf` the
+  decompiler shows has no `%` in its template, so no level is printed.
+- What the gates are **not**. Neither the fresh create sheet (sheet word
+  `7`) nor a three-key or five-key change-title sheet takes either gate:
+  the arm's branch is `key byte == 2` inside `sheet word == 8` only. Our
+  ported three-key 3000 leg proves the create path, and
+  `only_the_seven_key_byte_is_gated` pins the byte rule at the seam.
+- Port + guards. `change_title_gate::seven_key_refusal` returns the
+  refusal in the arm's order; `ScreenGame::commit_create_sheet` closes
+  the sheet and posts `MyRoomNotice::SevenKeyNeedsLevelFour` or
+  `SevenKeyRoomMemberTooLow` instead of a body. Tier-3 legs from boot:
+  `tier3_live_waiting_change_title_refuses_seven_keys_below_the_level_floor_from_boot`,
+  `tier3_live_waiting_change_title_refuses_a_low_room_member_level_from_boot`,
+  `tier3_live_waiting_change_title_seven_key_commit_posts_one_3000_from_boot`.
+  Mutation proofs: `SEVEN_KEY_MIN_LEVEL` `4` -> `0` fails the first leg
+  (`left: None`, `right: Some(SevenKeyNeedsLevelFour)`), and
+  `ROOM_MEMBER_MIN_LEVEL` `4` -> `0` fails the second
+  (`left: None`, `right: Some(SevenKeyRoomMemberTooLow)`).
+
+**The password flag byte `+0x205` has no toggle.** Its writers are exactly
+two sites in the image: the mode-8 open seeds it from `0x7789d4` (store
+at file `0x35618`, found by the register-form sweep
+`ev_6f39892dc2ed4bc6a3bdc5c3e55e9589b8ba3390dd347f107eb67d695f94b4fd`),
+and the shared OK validator stamps it to `1` whenever the password edit
+holds text (store at file `0x36be6`, the only immediate-form hit,
+`ev_5f400cb7a714ad2a2d82617dbbb0da1a7756d3e81e85f3e42451e20a71ec054d`;
+the validator's own read order is the assembly
+`ev_6e5ba4d8e75cc752e7d17807a3a6f190d413d2f0a722502d2bf70e95af2f5fff`,
+which shows the title edit at `+0x240` feeding `+0x185` and the password
+edit at `+0x244` feeding `+0x1c5`). No staged create-sheet control owns
+the byte: the sheet's control codes are the frame, CREATE, CANCEL, the
+two mode faces, the two key faces and the two edits, and the mode/key
+dispatch `FUN_00435aa0` writes `+0x20d`/`+0x20e` only. Nothing clears
+the byte either, so a sheet that once carried a password keeps the flag.
+Our form reads it through `CreateRoomForm::password_flag` (the seeded
+byte or a non-empty password edit), which both commit arms now share.
+
+**What the mode faces do on a mode-8 sheet (new read, not ported).** Both
+mode arms of `FUN_00435aa0` first test the sheet word: on `8` they do not
+write `+0x20e` at all. They toggle the pressed face back off and paint
+the hint at file `0x244df4` instead (the literal's only two references,
+one per mode arm, are files `0x35b73` and `0x35d90`,
+`ev_e0a2a5522fd1097c66e005c6900498cc728e5834425f7fbd63fdf5eafd077857`;
+batch `ev_3a364759e6363a71bbf178ec40aa32f2b97bf22580aeb186269c85baef25a197`).
+Our client still flips the mode word on those presses, so a mode press on
+the change-title sheet is OPEN: the port is a refusal plus the hint
+sheet, and the next evidence step is the caption's other references.
+
+Still OPEN. (b) The previous-key byte `0x7789e5` the arm
 stores before it overwrites the key word has no reader in the `8` arm;
 only the 3001 case `0xbb9` compares it. (c) Which of the two Waiting
 objects (`FUN_004b2540` on the master byte, `FUN_004ac280` on the role
 word) owns a real press stays OPEN; next evidence step is one
 stopped-state read of `0x77ee86` on a master pressing change-title.
+(d) The password *buffer* `+0x1c5` and the password *edit* are two words
+in the exe: the validator copies the edit into the buffer only while the
+edit is non-empty, so the wire body can carry the last non-empty text
+after the player clears the field. Our form keeps one `password` field
+(the edit), so the two diverge only on a cleared-after-typing password
+in a sheet that still has the flag set; next evidence step is a capture
+of that body, then a second field on the form.
 
 CANCEL (`0x24200003`) posts the close event `FUN_00478c90(100,0,0,0)` and
 then calls `FUN_0048ef00` (VA `0x48ef00`, file `0x8ef00`, batch
