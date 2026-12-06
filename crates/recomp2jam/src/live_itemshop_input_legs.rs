@@ -1760,8 +1760,12 @@ mod live_itemshop_input_tests {
     /// Screen-space containment (right/bottom edges exclusive), the same
     /// rule `InputSnapshot::click_at` reaches through `rect_hit`.
     fn rect_holds(rect: Rect, point: (i32, i32)) -> bool {
-        let right = rect.x.saturating_add(i32::try_from(rect.w).unwrap_or(i32::MAX));
-        let bottom = rect.y.saturating_add(i32::try_from(rect.h).unwrap_or(i32::MAX));
+        let right = rect
+            .x
+            .saturating_add(i32::try_from(rect.w).unwrap_or(i32::MAX));
+        let bottom = rect
+            .y
+            .saturating_add(i32::try_from(rect.h).unwrap_or(i32::MAX));
         (rect.x..right).contains(&point.0) && (rect.y..bottom).contains(&point.1)
     }
 
@@ -1822,8 +1826,16 @@ mod live_itemshop_input_tests {
                 staged_rect(session, code)
             })
             .collect();
-        let left = cells.iter().map(|cell| cell.x).min().expect("eight goods cells");
-        let top = cells.iter().map(|cell| cell.y).min().expect("eight goods cells");
+        let left = cells
+            .iter()
+            .map(|cell| cell.x)
+            .min()
+            .expect("eight goods cells");
+        let top = cells
+            .iter()
+            .map(|cell| cell.y)
+            .min()
+            .expect("eight goods cells");
         let right = cells
             .iter()
             .map(|cell| cell.x.saturating_add(i32::try_from(cell.w).unwrap_or(0)))
@@ -1896,7 +1908,11 @@ mod live_itemshop_input_tests {
         let goods = goods_grid_rect(&mut session);
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_pixels = frame_at(&mut session, 20_000);
-        assert_eq!(session.game_mut().shop_page(), 0, "the shop enters on page 1");
+        assert_eq!(
+            session.game_mut().shop_page(),
+            0,
+            "the shop enters on page 1"
+        );
         while gateway.reports.try_recv().is_ok() {}
 
         press_board(&mut session, forward);
@@ -1928,7 +1944,11 @@ mod live_itemshop_input_tests {
         );
 
         press_board(&mut session, forward);
-        assert_eq!(session.game_mut().shop_page(), 1, "the track steps forward again");
+        assert_eq!(
+            session.game_mut().shop_page(),
+            1,
+            "the track steps forward again"
+        );
         press_board(&mut session, faces.thumb_centre());
         assert_eq!(
             session.game_mut().shop_page(),

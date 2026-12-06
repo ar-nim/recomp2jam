@@ -466,7 +466,7 @@ code.
 | `0x1A502074` | `IDC_BUTTON_MSHOP_SHOWALL` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x1A502075` | `IDC_BUTTON_MSHOP_SHOWNOTBUY` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 
-## Item Shop — 87 interactive ids (LIVE 61 · SEAM 11 · NONE 15)
+## Item Shop — 87 interactive ids (LIVE 63 · SEAM 11 · NONE 13)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -480,7 +480,7 @@ code.
 | `0x1401D089` | `IDC_BUTTON_SSHOP_SETITEM_EX2` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex2_press_is_silent_from_boot` | VERIFIED · HANDLED · same arm and the same measured control basis as EX1 (array slot 127, object `0x5710548`, data flag 1, item word 1540, mode 0), slot 1 of the `+0x148` table |
 | `0x1401D08A` | `IDC_BUTTON_SSHOP_SETITEM_EX3` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` | VERIFIED · HANDLED · the entry face carries this control with mode word `+0x70` = 0, so the arm leaves through the epilogue at VA `0x49bfc0` with no store, notice, send or repaint (rig read 2026-12-06) |
 | `0x1401D08B` | `IDC_BUTTON_SSHOP_SETITEM_EX4` | FUN_00499760 (0x099760) (file) → arm VA 0x49b1f7 → VA FUN_0048bcf0 (0x0048bcf0) | **LIVE** | T3 `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot` | VERIFIED · HANDLED · same arm and mode-0 default path as EX3, slot 3 of the `+0x148` table |
-| `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED |
+| `0x14022047` | `IDC_SCROLL_SSHOP_ITEM` | FUN_0049c640 (0x09c640) (file) → VA FUN_0049ee90 (0x0049ee90) | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T3 `tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · HANDLED · the second T3 leg presses the bare strip through its two `.bnd` faces, so the strip's own hit area is exercised, not only the arrow children |
 | `0x14023048` | `IDC_SCROLL_SSHOP_MYBAG` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
 | `0x14200002` | `IDC_BUTTON_SSHOP_BACK` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `tier3_live_itemshop_static_back_sends_the_empty_5007_from_boot`, T0 `item_shop_back_sends_the_empty_5007_exit` | VERIFIED · HANDLED |
 | `0x14200003` | `IDC_BUTTON_SSHOP_GOMYROOM` | FUN_00499760 (0x099760) (file) → VA FUN_00551870 (0x00551870) | **LIVE** | T3 `live_shop_go_myroom_enters_myroom_without_an_exit_send`, T0 `item_shop_go_myroom_enters_myroom_without_an_exit_send` | VERIFIED · HANDLED |
@@ -506,8 +506,8 @@ code.
 | `0x14200027` | `IDC_BUTTON_SSHOP_ITEMGIFT8` | none · UNKNOWN | **NONE** | — | OPEN · DEAD · cited-guard-absent |
 | `0x14200048` | `IDC_BUTTON_SSHOP_SITEMLEFT` | none · UNKNOWN | **SEAM** | T0 `shop_pager_turns_eight_row_pages` | VERIFIED · PORTED |
 | `0x14200049` | `IDC_BUTTON_SSHOP_SITEMRIGHT` | none · UNKNOWN | **LIVE** | T3 `live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot`, T0 `shop_browse_chrome_presses_change_scroll_tabs_and_grid` | VERIFIED · PORTED |
-| `0x1420004A` | `IDC_BUTTON_SSHOP_SITEMBAR` | none · UNKNOWN | **NONE** | — (no guard presses the thumb or the track; the T3 browse leg presses `0x14200049` and the tabs) | pinned · PORTED · scroll-composite press pump read in `docs/pins/control-screening.tsv` row `0x1420004A` |
-| `0x1420004B` | `IDC_BUTTON_SSHOP_SITEMRANGE` | none · UNKNOWN | **NONE** | — (same; the track pair `+0xa8` stays unpressed) | pinned · PORTED · scroll-composite press pump read in `docs/pins/control-screening.tsv` row `0x1420004B` |
+| `0x1420004A` | `IDC_BUTTON_SSHOP_SITEMBAR` | none · UNKNOWN | **LIVE** | T3 `tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot` | VERIFIED · PORTED · scroll-composite press pump read in `docs/pins/control-screening.tsv` row `0x1420004A`; the T3 leg reads the staged thumb rect `Interface1.opi` places inside the strip, presses its centre, and watches the goods step back. OPEN tail: the exe's press pump never steps a page from a strip press (the press only starts the drag; the notify delta on motion is what the shop spends as `2 * delta`), so the ported left/right-half step models a drag the exe has and we do not — `docs/parity/itemshop-live-input-statics.md` § eleventh wave |
+| `0x1420004B` | `IDC_BUTTON_SSHOP_SITEMRANGE` | none · UNKNOWN | **LIVE** | T3 `tier3_live_itemshop_scroll_thumb_and_track_press_step_the_goods_from_boot` | VERIFIED · PORTED · scroll-composite press pump read in `docs/pins/control-screening.tsv` row `0x1420004B`; the T3 leg presses the track child's left and right quarters (staged relative to the strip, so the leg adds the parent origin) and watches the goods step back and forward. Same OPEN tail as `0x1420004A`: the track pair `+0xa8` is tested first in the exe pump, so a press there starts the drag and the page step is ours |
 | `0x1420004C` | `IDC_BUTTON_SSHOP_BAGLEFT` | FUN_00499760 (0x099760) (file) → VA FUN_0049fa80 (0x0049fa80) | **SEAM** | T0 `shop_bag_pager_turns_over_staged_owned_inventory` | OPEN · HANDLED |
 | `0x1420004E` | `IDC_BUTTON_SSHOP_SMYBAGRIGHT` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
 | `0x1420004F` | `IDC_BUTTON_SSHOP_SMYBAGBAR` | none · UNKNOWN | **NONE** | — | REFUTED · DEAD |
@@ -949,19 +949,22 @@ code.
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 27 | 18 | 3 |
-| Item Shop | 87 | 61 | 11 | 15 |
-| **total** | **438** | **202** | **200** | **36** |
+| Item Shop | 87 | 63 | 11 | 13 |
+| **total** | **438** | **204** | **200** | **34** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 202 / 200 / 36` after the wave-87
+by adding the header numbers): `438 / 204 / 200 / 34` after the wave-88
+item-shop scroll-face pass (the two faces `0x1420004A`/`0x1420004B`
+`NONE` → `LIVE` on the one from-boot T3 leg that presses the staged thumb
+and the track; the Counter over the row cells reads
+`LIVE 204 · SEAM 200 · NONE 34`, and the Item Shop section alone reads
+`LIVE 63 · SEAM 11 · NONE 13`), on top of the wave-87
 `msnew-tier-press` lane (Music Shop NEW `NONE` → `LIVE` on its from-boot
-tier-0 press; the Counter over the row cells reads
-`LIVE 202 · SEAM 200 · NONE 36`, and the Music Shop section alone reads
-`LIVE 27 · SEAM 18 · NONE 3`), on top of the wave-86 Music Shop re-read
-(EXIT `SEAM` → `LIVE` on its pinned 5007 send; the two item-shop scroll
-faces `LIVE` → `NONE` until a guard presses the thumb or track) and the
-tenth Item Shop wave. The
+tier-0 press: `LIVE 202 · SEAM 200 · NONE 36`, Music Shop section
+`LIVE 27 · SEAM 18 · NONE 3`) and the wave-86 Music Shop re-read
+(EXIT `SEAM` → `LIVE` on its pinned 5007 send; the same two item-shop
+scroll faces `LIVE` → `NONE` until a guard pressed them). The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.

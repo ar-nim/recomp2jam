@@ -101,6 +101,12 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   `shop_page` steps eight rows. Next evidence step: a stopped-state
   read of state `+0x78` before and after one staged arrow press,
   naming the notify `delta` and the CDX control that supplies it.
+  The wave-87 press-pump re-read narrows this: an arrow press steps one
+  step size (the double at composite `+0xC8`, quarterly `FUN_0050ebf0`),
+  and a press on the strip's thumb or track steps **nothing** on its own
+  — it starts a drag, and only cursor motion moves the thumb and notifies
+  a delta (`docs/parity/itemshop-live-input-statics.md` § eleventh wave).
+  Our half-strip page step is therefore a stand-in for a drag, kept OPEN.
 
 The player-visible gap was the repaint, not the click path or the
 page state: `paint_shop_board` painted either the eight row cells or
