@@ -51,15 +51,9 @@ mod tests {
 
     /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `assemble_online_session` -> `GameLoop::ingest_snapshot` ->
-    /// `ScreenGame::enter_screen(Playing)`. The gateway answers master
+    /// `ScreenGame::enter_screen(Loading)`. The gateway answers master
     /// START with the bare 4011 broadcast; the null rig arms Loading.
-    /// A hold chart is staged with the selected option and the two
-    /// float inputs the exe's width consumer multiplies.
-    fn boot_playing_hold_leg(
-        note_tail: u8,
-        inputs: Option<(f32, f32)>,
-        hold: (u8, u64, u64, u32),
-    ) -> (OnlineSession, LiveLegGateway) {
+    fn boot_loading_leg() -> (OnlineSession, LiveLegGateway) {
         let gateway = spawn_result_back_gateway(joined_room(0, true));
         let mut session = boot_live_leg_with_art(gateway.port, false);
         dismiss_splash(&mut session);
@@ -77,6 +71,18 @@ mod tests {
             Screen::Loading,
             "START never armed Loading"
         );
+        (session, gateway)
+    }
+
+    /// [`boot_loading_leg`] plus a staged hold chart with the selected
+    /// option and the two float inputs the exe's width consumer
+    /// multiplies.
+    fn boot_playing_hold_leg(
+        note_tail: u8,
+        inputs: Option<(f32, f32)>,
+        hold: (u8, u64, u64, u32),
+    ) -> (OnlineSession, LiveLegGateway) {
+        let (mut session, gateway) = boot_loading_leg();
 
         {
             let game = session.game_mut();
@@ -101,8 +107,9 @@ mod tests {
             // a note judgement; no sound is produced by the null rig.
             game.load_chart_holds(vec![hold]);
         }
-        // Chart load rebuilds the play state; re-stage the archive skin
-        // so the paint leg observes the installed hold art.
+        // The chart load rebuilds the play state; the boot note/key art
+        // rides that rebuild (#1281). Restage the Playing scene set so
+        // this leg paints the room's own backdrop variant.
         session.stage_live_art();
         session.ingest_snapshot(&confirm_snapshot());
         paint_until_screen(&mut session, Screen::Playing);
@@ -594,6 +601,174 @@ mod tests {
             .game_mut()
             .options_mut()
             .set_note_tail(i32::from(DEFAULT_NOTE_TAIL));
+        finish(session, gateway.server);
+    }
+
+    /// Scripted song for the lane-ink leg: one note per lane, late
+    /// enough that two painted instants a tenth of a second apart both
+    /// show it on the highway.
+    fn seven_lane_song() -> Vec<(u8, u64, u32)> {
+        (0..7u8).map(|lane| (lane, 1_900, 7u32)).collect()
+    }
+
+    /// One scripted note per lane, all still ahead of the clock.
+    const LANE_NOTE_ONSET_MS: u64 = 1_900;
+
+    /// Lane inks of the shipped `Note_Image.ojs` records, lanes 1..7:
+    /// the art's own white, blue, white, amber, white, blue, white.
+    /// The exe hands the note blit a per-lane sprite handle and no
+    /// colour argument (`FUN_0056eca0` -> `FUN_0056b730`), so this ink
+    /// comes from the archive's lane-major frames, never from an exe
+    /// table.
+    const EXE_LANE_INK: [LaneInk; 7] = [
+        LaneInk::White,
+        LaneInk::Blue,
+        LaneInk::White,
+        LaneInk::Amber,
+        LaneInk::White,
+        LaneInk::Blue,
+        LaneInk::White,
+    ];
+
+    /// The three ink families the shipped note records use.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum LaneInk {
+        White,
+        Blue,
+        Amber,
+    }
+
+    /// Channel lead that names a lane ink as blue or amber rather than
+    /// achromatic (the art's narrowest blue/amber lead is 32 of 255).
+    const LANE_INK_CHROMA: u32 = 0x18;
+    /// Widest channel spread still counted as white ink.
+    const LANE_INK_TINT: u32 = 0x18;
+    /// Darkest channel of a white note pixel (the art's darkest head
+    /// ink is `#949494`).
+    const LANE_INK_FLOOR: u32 = 0x80;
+    /// Least note ink a lane must move before its ink is judged.
+    const LANE_INK_MIN_PIXELS: usize = 12;
+
+    /// Classify one painted note pixel by its channel balance: blue
+    /// leads on the blue channel, amber leads red with green over blue,
+    /// white is bright and achromatic. Anything else is not note ink.
+    fn classify_lane_ink(pixel: u32) -> Option<LaneInk> {
+        let red = (pixel >> 16) & 0xFF;
+        let green = (pixel >> 8) & 0xFF;
+        let blue = pixel & 0xFF;
+        let high = red.max(green).max(blue);
+        let low = red.min(green).min(blue);
+        if blue >= red + LANE_INK_CHROMA && blue >= green + LANE_INK_CHROMA / 2 {
+            Some(LaneInk::Blue)
+        } else if red >= blue + LANE_INK_CHROMA && green >= blue {
+            Some(LaneInk::Amber)
+        } else if high - low <= LANE_INK_TINT && low >= LANE_INK_FLOOR {
+            Some(LaneInk::White)
+        } else {
+            None
+        }
+    }
+
+    /// Note ink that moved inside one lane column between two painted
+    /// instants. Without a strike the scrolling note is the only
+    /// action-layer ink that changes, so the frame diff is that lane's
+    /// note band at both rows.
+    fn moved_lane_ink(before: &[u32], after: &[u32], column: Rect) -> Vec<u32> {
+        let (width, _) = native_size();
+        let left = usize::try_from(column.x.max(0)).unwrap_or(0);
+        let right = usize::try_from(column.x + i32::try_from(column.w).unwrap_or(0))
+            .unwrap_or(0)
+            .min(width);
+        (0..before.len().min(after.len()))
+            .filter(|at| before[*at] != after[*at])
+            .filter(|at| {
+                let x = at % width;
+                x >= left && x < right
+            })
+            .flat_map(|at| [before[at], after[at]])
+            .collect()
+    }
+
+    /// Ink family that dominates one lane's note band.
+    fn dominant_lane_ink(ink: &[u32], lane: u8) -> (LaneInk, usize, usize) {
+        let families = [LaneInk::White, LaneInk::Blue, LaneInk::Amber];
+        let mut counts = [0usize; 3];
+        for pixel in ink {
+            if let Some(family) = classify_lane_ink(*pixel) {
+                let index = families
+                    .iter()
+                    .position(|known| *known == family)
+                    .expect("classified ink is one of the three families");
+                counts[index] += 1;
+            }
+        }
+        let classified: usize = counts.iter().sum();
+        let (winner, count) = counts
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, count)| **count)
+            .expect("three ink families");
+        assert!(
+            classified >= LANE_INK_MIN_PIXELS,
+            "lane {lane}: only {classified} classified note pixels moved between the two painted instants"
+        );
+        assert!(
+            count * 10 >= classified * 6,
+            "lane {lane}: no ink family dominates its note band ({count}/{classified} pixels)"
+        );
+        (families[winner], *count, classified)
+    }
+
+    #[test]
+    fn live_song_start_keeps_the_exe_lane_note_inks() {
+        // Live chain: main.rs::run_online -> assemble_online_session ->
+        // OnlineSession::stage_live_art -> live_art::stage_playing_scenes
+        // -> ScreenGame::set_play_skin (the boot skin), then song start
+        // OnlineSession::stage_chart_bytes -> ScreenGame::load_chart ->
+        // GameLoop::paint -> ScreenGame::paint_playing -> LivePlay::paint
+        // -> PlayingView::paint_note.
+        // Archives absent -> skip cleanly (CI has no game data).
+        if !playing_render_archives_present() {
+            println!(
+                "SKIP live_song_start_keeps_the_exe_lane_note_inks: install-root absent"
+            );
+            return;
+        }
+        let (mut session, gateway) = boot_loading_leg();
+        {
+            let game = session.game_mut();
+            game.set_selected_music(SetRoomMusic {
+                music_id: 757,
+                difficulty: 0,
+                speed: 0,
+            });
+            game.with_audio(Box::new(NullBackend::new()), HashMap::new());
+            game.set_loading_status(LoadingStatus {
+                progress: 1.0,
+                title: "Song".to_owned(),
+                artist: "Band".to_owned(),
+            });
+            // `OnlineSession::stage_chart_bytes` stages exactly this call
+            // once the loading gate accepts the chart.
+            game.load_chart(seven_lane_song());
+        }
+        session.ingest_snapshot(&confirm_snapshot());
+        paint_until_screen(&mut session, Screen::Playing);
+
+        let (width, height) = native_size();
+        let geometry = HighwayGeometry::centered(width, height);
+        let before = paint_playing_at(&mut session, LANE_NOTE_ONSET_MS - 900);
+        let after = paint_playing_at(&mut session, LANE_NOTE_ONSET_MS - 780);
+        for (lane, expected) in EXE_LANE_INK.iter().enumerate() {
+            let lane = u8::try_from(lane).expect("seven lanes fit a lane index");
+            let ink = moved_lane_ink(&before, &after, geometry.lane_rect(lane));
+            let (dominant, count, classified) = dominant_lane_ink(&ink, lane);
+            assert_eq!(
+                dominant, *expected,
+                "lane {} paints {dominant:?} note ink ({count}/{classified} pixels); the shipped Note_Image.ojs lane is {expected:?}",
+                lane + 1
+            );
+        }
         finish(session, gateway.server);
     }
 }

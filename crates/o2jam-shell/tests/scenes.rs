@@ -283,7 +283,7 @@ fn playing_places_struck_note_on_highway() {
     walk_to_playing(&mut game);
     let buf = painted_game(&mut game, 70, 60, 1000);
     assert_eq!(buf[0], playing_background());
-    assert!(buf.contains(&pack_xrgb(0x40, 0xC0, 0xFF)));
+    assert!(buf.contains(&o2jam_shell::playing::lane_note_ink(2).core));
 }
 
 #[test]
@@ -591,7 +591,7 @@ fn playing_layers_notes_over_staged_gauges() {
     stage_screen_art(&mut game, Screen::Playing, "Playing_Panel.ojs");
     walk_to_playing(&mut game);
     let buf = painted_game(&mut game, 70, 60, 1000);
-    assert_composed(&buf, &[pack_xrgb(0x40, 0xC0, 0xFF)]);
+    assert_composed(&buf, &[o2jam_shell::playing::lane_note_ink(2).core]);
 }
 
 #[test]
