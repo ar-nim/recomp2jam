@@ -24,7 +24,6 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 ## Next tick
 - Verify+land: room-thumb-1227 (close #1227), arrow-quotient-1219
   (close #1219). Then frontier: #1228, #1231, #1243, #1221/#1223 rig.
-- BACKFILL DONE: every merge on main traces to a closed ticket
-  (#1233-#1242 waves 84-88, #1244-#1280 waves 41-83 + early campaign,
-  #1219-#1232 forward). #1225/#1220 landed+closed this tick.
-  Totals 438 = 206/198/34. slot5-rig stays.
+- BACKFILL DONE + CLOSE-STEP FIX: --close only posts the comment;
+  `gh issue close --reason completed` is separate. All 55 retro/landed
+  tickets REALLY closed now (#1220-#1280 range). Totals 438 = 206/198/34.
