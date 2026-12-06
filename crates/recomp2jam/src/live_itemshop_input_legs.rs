@@ -2112,25 +2112,37 @@ mod live_itemshop_input_tests {
             "the thumb press spends the same 2 * delta rows"
         );
 
-        // 7. The arrow children keep their own one-step press.
+        // 7. The arrow children keep their own one-step press: one
+        //    derived value unit (`FUN_0050ebf0`, VA `0x50ebf0`, -> the
+        //    relative setter `FUN_0050ec20`, VA `0x50ec20`), spent as
+        //    two rows by the notify arm. The arithmetic cancels the
+        //    step double `+0xc8`, so a press is one unit at any staged
+        //    width, not the double's quotient.
         press_board(&mut session, faces.track_point(1, 4));
         assert_eq!(
             session.game_mut().side(),
             Some(SideScreen::Shop),
             "a scroll press stays on the shop board"
         );
-        let after_thumb = session.game_mut().shop_scroll().row_offset;
+        let after_grabs = session.game_mut().shop_scroll().row_offset;
+        let value_before_arrow = session.game_mut().shop_scroll().value;
         let right_arrow = arrow_centre(&mut session, SHOP_SCROLL_RIGHT_CODE);
         press_board(&mut session, right_arrow);
-        assert!(
-            session.game_mut().shop_scroll().row_offset > after_thumb,
-            "the RIGHT arrow child still steps the goods forward"
+        assert_eq!(
+            session.game_mut().shop_scroll().value,
+            value_before_arrow + 1,
+            "the RIGHT arrow moves one derived unit"
+        );
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            after_grabs + 2,
+            "the arm spends one unit as two rows"
         );
         let left_arrow = arrow_centre(&mut session, SHOP_SCROLL_LEFT_CODE);
         press_board(&mut session, left_arrow);
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            after_thumb,
+            after_grabs,
             "the LEFT arrow child steps them back"
         );
 

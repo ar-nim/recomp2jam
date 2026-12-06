@@ -446,13 +446,15 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
         distinct.len()
     );
 
-    // Turn the page on the SAME featured face.
+    // Turn the window on the SAME featured face. One arrow press moves
+    // the value one derived unit (`FUN_0050ebf0` -> `FUN_0050ec20`), so
+    // the window starts two rows further in.
     let before_goods = game.shop_visible_goods();
     game.click_shop(753, 379);
     assert_eq!(
         game.shop_scroll().row_offset,
-        8,
-        "the featured face's scroll steps one eight-row window"
+        2,
+        "the featured face's scroll moves one derived step"
     );
     let after_goods = game.shop_visible_goods();
     assert_ne!(

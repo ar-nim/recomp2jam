@@ -8,9 +8,9 @@ use super::super::side::{
     CartTotals, CheckoutDecision, CheckoutGate, CheckoutMode, CheckoutNotice, ItemPurchaseKind,
     ShopAction, ShopBagNotice, ShopCartEntry, ShopChromeNotice, ShopGender, ShopGood,
     ShopMessengerNotice, ShopMessengerState, ShopPanel, ShopRefresh, ShopRefreshContext,
-    TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_ARROW_STEP_VALUES, SHOP_BAG_CELLS,
-    SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS,
-    SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
+    TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_BAG_CELLS, SHOP_CART_ROWS,
+    SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS,
+    SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
     SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX, SHOP_LUCKYBAG_SUBMENU_CODE,
     SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS, SHOP_PLANET_LAST_INDEX,
     SHOP_PLANET_LAYOUT_FLAGS, SHOP_ROWS_PER_SCROLL_VALUE, SHOP_SCROLL_AUTHORED_SPAN,
@@ -87,6 +87,60 @@ struct GoodsScroll {
     /// landing (`FUN_0050f030`, VA `0x50f030`). The setters clamp the
     /// value to `0..maximum - +0xc0`.
     maximum: i32,
+    /// The staged thumb and track widths the composite's step double
+    /// `+0xc8` derives from; zero until the shop side mounts and
+    /// threads them ([`ShopScrollSpans`]).
+    spans: ShopScrollSpans,
+}
+
+/// The item-list scroll's two staged face widths along the bar's
+/// travel axis: the composite reads the thumb rect (`+0x98..+0xa0`)
+/// and the track rect (`+0xa8..+0xb0`) and keeps their difference as
+/// one number of track pixels. `FUN_0050f030` (VA `0x50f030`, file
+/// `0x10f030`, `ev_c02fad46…`) takes the thumb word for the
+/// `O2_SBS_HORZ` style (`+0x64 == 2`) as `+0xa0 - +0x98` and the track
+/// word as `+0xb0 - +0xa8`; the `O2_SBS_VERT` style reads the y pair
+/// instead. The shipped `.bnd` stages the thumb (`SITEMBAR`,
+/// `0x1420004A`) 63 px wide inside the 509 px track (`SITEMRANGE`,
+/// `0x1420004B`), so the travel is 446 px.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct ShopScrollSpans {
+    /// Track face width in canvas pixels (`+0xb0 - +0xa8`).
+    pub(crate) track: i32,
+    /// Thumb face width in canvas pixels (`+0xa0 - +0x98`).
+    pub(crate) thumb: i32,
+}
+
+impl ShopScrollSpans {
+    /// The composite's step double `+0xc8`: the staged thumb travel
+    /// `track - thumb` spread over the value range
+    /// `0..=+0xbc - +0xc0`, i.e. **track pixels per value unit**. The
+    /// range setter stores zero when the authored span `+0xc0` is not
+    /// below the maximum `+0xbc` (an unsigned compare), so a list short
+    /// enough to be covered by the span has no step at all.
+    pub(crate) fn pixels_per_unit(self, value_max: i32) -> f64 {
+        let range = value_max.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN);
+        if range <= 0 {
+            return 0.0;
+        }
+        let travel = self.track.saturating_sub(self.thumb);
+        f64::from(travel) / f64::from(range)
+    }
+
+    /// Value units one arrow press moves. The pump's arrow branches
+    /// call the step wrapper `FUN_0050ebf0` (VA `0x50ebf0`, file
+    /// `0x10ebf0`, `ev_548e35f…`) with `±1`, and that wrapper multiplies
+    /// the argument by the step double `+0xc8` before the relative
+    /// setter `FUN_0050ec20` (VA `0x50ec20`, file `0x10ec20`,
+    /// `ev_7d2f10b…`) **divides it by the same double** and truncates
+    /// (`FUN_005f7260`, VA `0x5f7260`). The quotient therefore cancels:
+    /// one press moves exactly one value unit while the staged double is
+    /// non-zero, whatever the two face widths are. A zero double makes
+    /// the setter divide zero by zero; the truncated conversion lands on
+    /// no movement once the value's clamps run, so the press is inert.
+    pub(crate) fn arrow_units(self, value_max: i32) -> i32 {
+        i32::from(self.pixels_per_unit(value_max) != 0.0)
+    }
 }
 
 impl GoodsScroll {
@@ -103,6 +157,16 @@ impl GoodsScroll {
     /// Whether a strip press holds the drag (`+0xc4`).
     fn held(&self) -> bool {
         self.held
+    }
+
+    /// The staged face widths the step double derives from.
+    fn spans(&self) -> ShopScrollSpans {
+        self.spans
+    }
+
+    /// Thread the staged face widths the step double derives from.
+    fn stage_spans(&mut self, spans: ShopScrollSpans) {
+        self.spans = spans;
     }
 
     /// Press on the scroll strip. The pump's track branch sets the
@@ -138,12 +202,11 @@ impl GoodsScroll {
         self.set_value(track_pixel, rows);
     }
 
-    /// One arrow press: the value takes one step and the same setter
-    /// chain reports the delta.
+    /// One arrow press: the value takes one derived step unit and the
+    /// same setter chain reports the delta.
     fn step(&mut self, direction: i32, rows: usize) {
-        let stepped = self
-            .value
-            .saturating_add(direction.saturating_mul(SHOP_ARROW_STEP_VALUES));
+        let units = self.spans.arrow_units(self.maximum);
+        let stepped = self.value.saturating_add(direction.saturating_mul(units));
         self.set_value(stepped, rows);
     }
 
@@ -459,6 +522,8 @@ impl ShopState {
             value: self.goods_scroll.value(),
             held: self.goods_scroll.held(),
             rows: self.shop_goods.len(),
+            track_span: self.goods_scroll.spans().track,
+            thumb_span: self.goods_scroll.spans().thumb,
         }
     }
 
@@ -488,6 +553,16 @@ impl ShopState {
     /// `FUN_0049ee90`).
     fn column_word(&self) -> i32 {
         i32::from(self.ext_menu_open)
+    }
+
+    /// Thread the staged scroll faces' widths into the board: the
+    /// composite's step double `+0xc8` derives from them, so the arrow
+    /// press cannot move before the shop side mounts
+    /// ([`ShopScrollSpans`]). The exe restages the double at every
+    /// catalog landing from rects it already holds, so threading once
+    /// per mount is the same input on the same terms.
+    pub(crate) fn stage_scroll_spans(&mut self, spans: ShopScrollSpans) {
+        self.goods_scroll.stage_spans(spans);
     }
 
     /// One cursor motion while the drag is held, as the cursor's
@@ -1629,20 +1704,30 @@ mod tests {
         }
     }
 
+    /// The shipped scroll's two staged face widths: the thumb
+    /// (`SITEMBAR`, `0x1420004A`) 63 px inside the 509 px track
+    /// (`SITEMRANGE`, `0x1420004B`), as `Interface1.opi` stages them.
+    fn shipped_scroll_spans() -> ShopScrollSpans {
+        ShopScrollSpans {
+            track: 509,
+            thumb: 63,
+        }
+    }
+
     /// The scroll constants the port spends, pinned one per assertion
     /// so a wrong port breaks the value it read from the exe: the two
-    /// notify arms move `2 * delta` rows (`FUN_0049c640`), one arrow
-    /// step is a page of eight rows (stand-in for `+0xc8`), the shop
+    /// notify arms move `2 * delta` rows (`FUN_0049c640`), the shop
     /// stages `+0xbc = rows/2 + 1 + column` (`FUN_0049ead0` tail) and
     /// the ControlList comment supplies `+0xc0 = 4` (`FUN_0050e320`),
-    /// the pump forwards the child cursor as `(x + 1, y)`, and the
-    /// forward arm resets an overshoot to `rows/2 - 7` (`FUN_0049c640`).
+    /// the pump forwards the child cursor as `(x + 1, y)`, the arrow
+    /// step derives from the two staged scroll faces (its own test
+    /// below), and the forward arm resets an overshoot to `rows/2 - 7`
+    /// (`FUN_0049c640`).
     /// Seam suffices: pure staged constants with no runtime caller
     /// beyond the board.
     #[test]
     fn goods_scroll_constants_match_the_pinned_exe_arithmetic() {
         assert_eq!(SHOP_ROWS_PER_SCROLL_VALUE, 2);
-        assert_eq!(SHOP_ARROW_STEP_VALUES, 4);
         assert_eq!(SHOP_SCROLL_RANGE_LEAD, 1);
         assert_eq!(SHOP_SCROLL_AUTHORED_SPAN, 4);
         assert_eq!(SHOP_SCROLL_OVERSHOOT_TRAIL, 7);
@@ -1704,18 +1789,22 @@ mod tests {
     /// range maximum: with the filter column shown, the landing stages
     /// `rows/2 + 1 + 1`, so the arrow steps reach one value unit further
     /// before the span holds them (`FUN_0049ead0` tail → `FUN_0050f030`,
-    /// 7.55 VA `0x49ead0`, `ev_414c7fa7…`).
+    /// 7.55 VA `0x49ead0`, `ev_414c7fa7…`). Each arrow press moves one
+    /// derived value unit, so the widened range takes eight presses (row
+    /// 16) where the closed column holds at seven (row 14).
     /// Seam suffices: the landing arithmetic over a staged catalog.
     #[test]
     fn the_ext_menu_column_widens_the_scroll_range_by_one_unit() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(20, 0x13));
+        board.stage_scroll_spans(shipped_scroll_spans());
         board.stage_ext_menu_ready(true);
         assert!(!board.apply_action(ShopAction::ToggleExtMenu, &[]));
         assert!(board.ext_menu_open(), "the press opens the filter column");
 
-        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        for _ in 0..9 {
+            assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        }
         assert_eq!(
             board.scroll_snapshot().value,
             8,
@@ -1724,21 +1813,69 @@ mod tests {
         assert_eq!(
             board.scroll_snapshot().row_offset,
             16,
-            "two steps reach row 16, not the closed column's 14"
+            "eight steps reach row 16, not the closed column's 14"
         );
 
         // The close branch lands again: the maximum drops back to 11,
-        // the value resets with the landing and two steps reach row 14.
+        // the value resets with the landing and seven steps reach row 14.
         board.stage_ext_menu_ready(true);
         assert!(!board.apply_action(ShopAction::ToggleExtMenu, &[]));
         assert!(!board.ext_menu_open(), "the second press closes the column");
         assert_eq!(board.scroll_snapshot().value, 0, "the landing resets it");
-        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        for _ in 0..8 {
+            assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        }
         assert_eq!(
             board.scroll_snapshot().row_offset,
             14,
             "the closed column holds at row 14"
+        );
+    }
+
+    /// The composite's step double `+0xc8`, pinned as the two staged
+    /// face widths spread over the value range: `(509 - 63) / 7` track
+    /// pixels per value unit for a 20-row board (`FUN_0050f030`, VA
+    /// `0x50f030`). A wrong numerator order, divisor or rounding breaks
+    /// one of these literals.
+    /// Seam suffices: pure arithmetic over the two staged widths.
+    #[test]
+    fn scroll_step_double_is_the_staged_travel_over_the_value_range() {
+        let spans = shipped_scroll_spans();
+        assert!(
+            (spans.pixels_per_unit(11) - 63.714_285_714_285_715).abs() < f64::EPSILON,
+            "446 px over 7 units for a 20-row board: {}",
+            spans.pixels_per_unit(11)
+        );
+        assert!(
+            (spans.pixels_per_unit(479) - 446.0 / 475.0).abs() < f64::EPSILON,
+            "446 px over the 475 units of the 957-row entry vector"
+        );
+        assert_eq!(spans.pixels_per_unit(4), 0.0, "span 4 covers max 3");
+        assert_eq!(spans.pixels_per_unit(3), 0.0, "a negative range stores 0");
+        assert_eq!(
+            ShopScrollSpans::default().pixels_per_unit(11),
+            0.0,
+            "no staged faces, no travel"
+        );
+    }
+
+    /// One arrow press, through the exe's two helpers: the wrapper
+    /// (`FUN_0050ebf0`, VA `0x50ebf0`) multiplies its `±1` argument by
+    /// the step double and the relative setter (`FUN_0050ec20`, VA
+    /// `0x50ec20`) divides that amount by the same double, so the
+    /// quotient cancels and a press moves exactly one value unit. A zero
+    /// double leaves the press inert.
+    /// Seam suffices: pure arithmetic over the two staged widths.
+    #[test]
+    fn arrow_press_moves_one_value_unit_while_the_step_double_is_staged() {
+        let spans = shipped_scroll_spans();
+        assert_eq!(spans.arrow_units(11), 1, "one unit on a 20-row board");
+        assert_eq!(spans.arrow_units(479), 1, "one unit on the 957-row board");
+        assert_eq!(spans.arrow_units(4), 0, "no range, no press");
+        assert_eq!(
+            ShopScrollSpans::default().arrow_units(11),
+            0,
+            "no staged faces, no press"
         );
     }
 
@@ -1752,6 +1889,7 @@ mod tests {
     fn short_lists_hold_at_the_first_row_because_the_span_swallows_the_range() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(4, 0x13));
+        board.stage_scroll_spans(shipped_scroll_spans());
         assert_eq!(visible_ids(&board), vec![1, 2, 3, 4]);
 
         board.apply_action(ShopAction::ItemNext, &[]);
@@ -1803,29 +1941,33 @@ mod tests {
     /// Exe `FUN_0049ee90` (file `0x9ee90`) inks eight rows from the
     /// vector starting at the scroll offset; `FUN_0049ead0` (file
     /// `0x9ead0`) resets that offset on a catalog landing. An arrow
-    /// press steps the value by four units and the forward arm spends
-    /// that as eight rows (`FUN_0049c640`).
+    /// press moves the value one derived unit and the forward arm
+    /// spends that as two rows (`FUN_0049c640`); the value range
+    /// `+0xbc - +0xc0` holds the last window.
     /// Seam suffices: the window arithmetic is a pure function of the
-    /// staged catalog and the two click arms.
+    /// staged catalog, the staged face widths and the two click arms.
     #[test]
-    fn arrow_presses_step_eight_rows_and_the_range_holds_the_last_window() {
+    fn arrow_presses_step_two_rows_and_the_range_holds_the_last_window() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(20, 0x13));
+        board.stage_scroll_spans(shipped_scroll_spans());
         assert_eq!(visible_ids(&board), (1..=8).collect::<Vec<_>>());
 
+        // One unit of value is one row pair: the first press leaves the
+        // window one row short of a full overlap.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.scroll_snapshot().row_offset, 8);
-        assert_eq!(visible_ids(&board), (9..=16).collect::<Vec<_>>());
+        assert_eq!(board.scroll_snapshot().value, 1, "one derived unit");
+        assert_eq!(board.scroll_snapshot().row_offset, 2);
+        assert_eq!(visible_ids(&board), (3..=10).collect::<Vec<_>>());
 
-        // The range `+0xbc - +0xc0` is `20/2 + 1 - 4`, so a step of
-        // four units overruns it: the value stores 7 and the arm spends
-        // the three-unit change, landing on the last six-row window.
-        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        // The range is `20/2 + 1 - 4 = 7` units, so six more presses
+        // reach its end and the seventh holds.
+        for _ in 0..6 {
+            assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        }
         assert_eq!(board.scroll_snapshot().value, 7, "rows/2 + 1 - span");
         assert_eq!(board.scroll_snapshot().row_offset, 14);
         assert_eq!(visible_ids(&board), (15..=20).collect::<Vec<_>>());
-
-        // At the range end the arm gets a zero delta and posts nothing.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
         assert_eq!(
             board.scroll_snapshot().row_offset,
@@ -1835,11 +1977,28 @@ mod tests {
 
         // The backward arm has no reset of its own: it clamps at zero.
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
-        assert_eq!(board.scroll_snapshot().row_offset, 6);
-        assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
+        assert_eq!(board.scroll_snapshot().row_offset, 12);
+        for _ in 0..6 {
+            assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
+        }
         assert_eq!(board.scroll_snapshot().row_offset, 0, "the first row holds");
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
         assert_eq!(board.scroll_snapshot().row_offset, 0, "the first row holds");
+    }
+
+    /// An unstaged composite has no face rects, so its step double stays
+    /// zero and the arrow press is inert — the same state the exe's
+    /// relative setter reaches when the range setter stores zero
+    /// (`FUN_0050f030`, VA `0x50f030`, `ev_c02fad46…`).
+    /// Seam suffices: the board's own staging gap, with no live path
+    /// that reaches an arrow before the shop side mounts.
+    #[test]
+    fn arrow_press_without_staged_faces_moves_no_row() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x13));
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(board.scroll_snapshot().value, 0, "no step double");
+        assert_eq!(board.scroll_snapshot().row_offset, 0);
     }
 
     /// A strip press only arms the composite's drag: the pump's track
@@ -1951,15 +2110,16 @@ mod tests {
     fn exe_entry_catalog_uses_the_same_row_window() {
         let mut board = ShopState::default();
         board.stage_exe_catalog(&catalog_with_submenu(10, 0x06, 1));
+        board.stage_scroll_spans(shipped_scroll_spans());
         assert_eq!(board.scroll_snapshot().row_offset, 0);
         assert_eq!(board.visible_goods().len(), 8);
         board.apply_action(ShopAction::ItemNext, &[]);
         assert_eq!(
             board.scroll_snapshot().row_offset,
-            4,
-            "the range stops the step at 2 units"
+            2,
+            "one derived unit moves one row pair"
         );
-        assert_eq!(board.visible_goods().len(), 6);
+        assert_eq!(board.visible_goods().len(), 8);
     }
 
     /// Exe `FUN_00498bc0` (file `0x498bc0`) writes the pressed tab into
@@ -1971,8 +2131,9 @@ mod tests {
     fn category_tab_filters_the_catalog_and_resets_the_offset() {
         let mut board = ShopState::default();
         board.set_catalog(&mixed_catalog());
+        board.stage_scroll_spans(shipped_scroll_spans());
         board.apply_action(ShopAction::ItemNext, &[]);
-        assert_eq!(board.scroll_snapshot().row_offset, 8);
+        assert_eq!(board.scroll_snapshot().row_offset, 2);
 
         assert!(!board.apply_action(ShopAction::SelectCategory(1), &[]));
         assert_eq!(board.category(), Some(1));
@@ -2006,9 +2167,9 @@ mod tests {
         assert!(board.visible_goods().is_empty());
         assert_eq!(board.scroll_snapshot().row_offset, 0);
         assert_eq!(board.list_pages(), 1);
-        // An empty vector has a zero row count, so the forward arm's
-        // reset sends the offset to `0/2 - 7` and both ends ink
-        // nothing, exactly like the exe's cleared cells.
+        // An empty vector stages `+0xbc = 1`, below the authored span,
+        // so the step double is zero and the arrow press is inert: both
+        // ends ink nothing, exactly like the exe's cleared cells.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
         assert_eq!(
             board.scroll_snapshot().row_offset,
