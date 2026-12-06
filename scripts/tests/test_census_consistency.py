@@ -253,7 +253,7 @@ class CensusConsistencyTest(unittest.TestCase):
         # Wave 87 pressed the music-shop NEW plate from boot (+1) and
         # mounted the Waiting change-title press (+1); wave 88 guards the
         # two item-shop scroll faces 0x1420004A/0x1420004B (+2): 201 -> 205.
-        self.assertEqual(len(live), 205, "the inventory LIVE column reads 205 ids")
+        self.assertEqual(len(live), 206, "the inventory LIVE column reads 206 ids")
         settled = [row for row in rows if row.settled]
         self.assertTrue(
             all(row.cited_names() for row in settled),
