@@ -1139,16 +1139,17 @@ mod live_musicshop_input_tests {
         finish(session, gateway.server);
     }
 
-    /// The exit press sends exactly one empty 5007. A bounded wait keeps
-    /// a dropped send a red assertion instead of a hung run.
-    fn wait_for_the_exit_frame(reports: &Receiver<Frame>) -> Vec<u8> {
+    /// Every frame the gateway records in a bounded quiet window, so the
+    /// exit sequence can be asserted instead of waited for. A dropped
+    /// send then reads as an empty left side, never as a hung run.
+    fn frames_in_the_quiet_window(reports: &Receiver<Frame>) -> Vec<(u16, Vec<u8>)> {
+        let mut frames = Vec::new();
         loop {
-            match reports.recv_timeout(Duration::from_secs(3)) {
-                Ok(frame) if frame.id == ExitShop::COMMAND => return frame.payload,
-                Ok(frame) => panic!("EXIT sent opcode {} before its 5007", frame.id),
-                Err(RecvTimeoutError::Timeout) => panic!("EXIT must send 5007 within 3s"),
+            match reports.recv_timeout(Duration::from_millis(600)) {
+                Ok(frame) => frames.push((frame.id, frame.payload)),
+                Err(RecvTimeoutError::Timeout) => return frames,
                 Err(RecvTimeoutError::Disconnected) => {
-                    panic!("gateway closed before EXIT sent 5007")
+                    panic!("gateway closed after the exit press")
                 }
             }
         }
@@ -1213,18 +1214,21 @@ mod live_musicshop_input_tests {
             "leaving the side must repaint the canvas"
         );
 
-        let body = wait_for_the_exit_frame(&gateway.reports);
-        assert!(body.is_empty(), "the EXIT arm sends one empty 5007 body");
-        // The arm pins the 5007 alone. Our shell then emits its own 5028
-        // wallet refresh, the send the item-shop BACK row documents
-        // (`docs/parity/coverage/item-shop.md`); this leg pins that the
-        // 5007 rides first and nothing else follows.
-        let wallet_refresh = wait_for_opcode(&gateway.reports, SyncCashPoint::COMMAND);
-        assert!(
-            wallet_refresh.is_empty(),
-            "the shell's follow-up 5028 carries no body"
+        // The arm pins the 5007 alone. Our shell follows it with its own
+        // 5028 wallet refresh, the second send the item-shop BACK row
+        // documents (`docs/parity/coverage/item-shop.md`); this leg pins
+        // that the 5007 rides first and that nothing else follows.
+        let sent = frames_in_the_quiet_window(&gateway.reports);
+        let opcodes: Vec<u16> = sent.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            opcodes,
+            vec![ExitShop::COMMAND, SyncCashPoint::COMMAND],
+            "the EXIT press must send its empty 5007, then the shell's wallet refresh"
         );
-        assert_no_new_frames(&gateway.reports, "the frame after the EXIT sends");
+        assert!(
+            sent.iter().all(|(_, body)| body.is_empty()),
+            "both exit frames carry an empty body: {sent:?}"
+        );
         finish(session, gateway.server);
     }
 }
