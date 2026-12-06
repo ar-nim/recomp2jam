@@ -450,7 +450,7 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
     let before_goods = game.shop_visible_goods();
     game.click_shop(753, 379);
     assert_eq!(
-        game.shop_row_offset(),
+        game.shop_scroll().row_offset,
         8,
         "the featured face's scroll steps one eight-row window"
     );

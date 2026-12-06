@@ -2077,6 +2077,22 @@ struct ResultRankSource {
 /// its canvas rect, so only the track needs the strip origin. The
 /// composite's rects are the authority for every hit test here: no
 /// literal coordinates.
+/// Read-only view of the item-list scroll words a guard reads from the
+/// live board: the exe's row offset, thumb value and held word plus the
+/// row count the staged range is built from. The paint path never needs
+/// it — it reads the goods window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopScrollSnapshot {
+    /// First visible goods row (exe `state+0x78`).
+    pub row_offset: i32,
+    /// Thumb value in track pixels (composite `+0xb8`).
+    pub value: i32,
+    /// Whether a strip press holds the drag (composite `+0xc4`).
+    pub held: bool,
+    /// Rows in the staged goods vector (`+0x74`/`+0x68`).
+    pub rows: usize,
+}
+
 struct ShopScrollFaces {
     strip: Rect,
     thumb: Rect,
@@ -10981,33 +10997,15 @@ impl ScreenGame {
         self
     }
 
-    /// First visible goods row (exe `state+0x78`). The list has no page
-    /// in the exe: `FUN_0049ee90` inks eight consecutive rows from this
-    /// offset and the two notify arms move it by `2 * delta` rows.
+    /// The item-list scroll words in one read: the row offset
+    /// (`state+0x78`), the thumb value in track pixels (`+0xb8`), the
+    /// held word (`+0xc4`) and the row count the staged range is built
+    /// from. The list has no page in the exe: `FUN_0049ee90` inks eight
+    /// consecutive rows from the offset and the two notify arms move it
+    /// by `2 * delta` rows.
     #[must_use]
-    pub fn shop_row_offset(&self) -> i32 {
-        self.shop.row_offset()
-    }
-
-    /// Rows in the staged goods vector: the count the two notify arms
-    /// compare the offset against and the half the staged range is
-    /// built from (exe `+0x74`/`+0x68`/`+0x6c`).
-    #[must_use]
-    pub fn shop_row_count(&self) -> usize {
-        self.shop.row_count()
-    }
-
-    /// Item-scroll thumb value in track pixels (composite `+0xb8`).
-    #[must_use]
-    pub fn shop_scroll_value(&self) -> i32 {
-        self.shop.scroll_value()
-    }
-
-    /// Whether a press on the staged scroll strip holds the goods drag
-    /// (composite `+0xc4`).
-    #[must_use]
-    pub fn shop_scroll_drag_held(&self) -> bool {
-        self.shop.scroll_drag_held()
+    pub fn shop_scroll(&self) -> ShopScrollSnapshot {
+        self.shop.scroll_snapshot()
     }
 
     /// Cart-list page (five rows per page).
@@ -14798,15 +14796,16 @@ fn observable_state_hash(game: &ScreenGame) -> u64 {
     if let Some(selected) = game.lanking.lanking_selected {
         hash_u64(&mut hash, u64::from(selected));
     }
+    let scroll = game.shop.scroll_snapshot();
     hash_u64(
         &mut hash,
-        u64::try_from(game.shop.row_offset()).map_or(u64::MAX, |offset| offset),
+        u64::try_from(scroll.row_offset).map_or(u64::MAX, |offset| offset),
     );
     hash_u64(
         &mut hash,
-        u64::try_from(game.shop.scroll_value()).map_or(u64::MAX, |value| value),
+        u64::try_from(scroll.value).map_or(u64::MAX, |value| value),
     );
-    hash_u64(&mut hash, u64::from(game.shop.scroll_drag_held()));
+    hash_u64(&mut hash, u64::from(scroll.held));
     hash_u64(&mut hash, game.shop.shop_cart_page as u64);
     hash_u64(&mut hash, game.shop.shop_goods.len() as u64);
     for entry in &game.shop.shop_cart {
@@ -34219,14 +34218,18 @@ mod game_tests {
         let mut game = open_shop_board(10);
         assert_eq!(game.shop_visible_goods().len(), 8);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_row_offset(), 4);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         assert_eq!(game.shop_visible_goods().len(), 6);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_row_offset(), 4, "the range holds the value");
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            4,
+            "the range holds the value"
+        );
         game.click_shop(226, 379);
-        assert_eq!(game.shop_row_offset(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
         game.click_shop(226, 379);
-        assert_eq!(game.shop_row_offset(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
     }
 
     #[test]
@@ -34248,7 +34251,7 @@ mod game_tests {
             "ITEMPRE1 previews the first page row"
         );
         game.click_shop(753, 379);
-        assert_eq!(game.shop_row_offset(), 4);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         assert_eq!(
             game.shop_preview().map(|good| good.item_id),
             Some(1),
@@ -34385,7 +34388,7 @@ mod game_tests {
         assert_eq!(game.shop_cart_money_total(), 100);
         game.click_shop(753, 379);
         assert_eq!(
-            game.shop_row_offset(),
+            game.shop_scroll().row_offset,
             4,
             "scroll RIGHT turns the catalogue"
         );
@@ -34412,7 +34415,7 @@ mod game_tests {
         // The shipped `State_ItemShop.bnd` stages the scroll arrows at
         // absolute canvas rects, not relative to the scroll parent.
         game.click_shop(752, 382);
-        if game.shop_row_offset() != 8 || game.shop_visible_goods() == entry_goods {
+        if game.shop_scroll().row_offset != 8 || game.shop_visible_goods() == entry_goods {
             landed_nowhere.push("SCROLL_RIGHT");
         }
         game.click_shop(226, 379);
@@ -34420,7 +34423,7 @@ mod game_tests {
         stage_shop_control(&mut game, SHOP_CATEGORY_FIRST_CODE + 1, 700);
         game.click_shop(705, 40);
         if game.shop_category() != Some(1)
-            || game.shop_row_offset() != 0
+            || game.shop_scroll().row_offset != 0
             || game.shop_panel() != ShopPanel::MyBag
             || game.shop_selected_submenu().is_some()
         {
@@ -34713,7 +34716,7 @@ mod game_tests {
         assert!(game.visit_side(SideScreen::Shop));
         game.click_shop(221, 188);
         assert!(game.shop_cart().is_empty());
-        assert_eq!(game.shop_row_offset(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
         assert!(game.shop_visible_goods().is_empty());
         assert_eq!(game.take_shop_buy(), None);
     }
@@ -38924,7 +38927,7 @@ mod game_tests {
         let entered = game.state_hash();
         game.click_shop(753, 379);
         let paged = game.state_hash();
-        assert_eq!(game.shop_row_offset(), 4);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         assert_ne!(paged, entered, "pager click changed nothing");
         game.click_shop(226, 379);
         game.click_shop(221, 188);
@@ -39230,7 +39233,7 @@ mod game_tests {
             "row one appends a ninth record"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
-        assert_eq!(game.shop_row_offset(), 4);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         game.ingest_snapshot(&InputSnapshot::click_at(261, 196));
         assert_eq!(
             game.shop_cart(),
@@ -39239,14 +39242,18 @@ mod game_tests {
         );
         game.ingest_snapshot(&InputSnapshot::click_at(753, 379));
         assert_eq!(
-            game.shop_row_offset(),
+            game.shop_scroll().row_offset,
             4,
             "scroll NEXT stops at the staged range"
         );
         game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
-        assert_eq!(game.shop_row_offset(), 0);
+        assert_eq!(game.shop_scroll().row_offset, 0);
         game.ingest_snapshot(&InputSnapshot::click_at(226, 379));
-        assert_eq!(game.shop_row_offset(), 0, "scroll PREV holds at the start");
+        assert_eq!(
+            game.shop_scroll().row_offset,
+            0,
+            "scroll PREV holds at the start"
+        );
         game.ingest_snapshot(&InputSnapshot::click_at(40, 570));
         assert!(
             game.shop_charge_confirm_open(),
@@ -39289,7 +39296,7 @@ mod game_tests {
         assert_eq!(game.shop_bag_page(), 0, "bag PREV holds at the start");
         let pinned = (
             game.shop_cart(),
-            game.shop_row_offset(),
+            game.shop_scroll().row_offset,
             game.shop_preview(),
             game.shop_bag_page(),
         );
@@ -39307,7 +39314,7 @@ mod game_tests {
             assert_eq!(
                 (
                     game.shop_cart(),
-                    game.shop_row_offset(),
+                    game.shop_scroll().row_offset,
                     game.shop_preview(),
                     game.shop_bag_page()
                 ),
@@ -40737,7 +40744,7 @@ mod game_tests {
         game.click_shop(221, 188);
         assert_eq!(game.shop_cart(), vec![1]);
         game.click_shop(753, 379);
-        assert_eq!(game.shop_row_offset(), 4);
+        assert_eq!(game.shop_scroll().row_offset, 4);
         game.click_shop(340, 575);
         assert_eq!(game.shop_cart(), vec![1]);
         game.click_shop(18, 564);

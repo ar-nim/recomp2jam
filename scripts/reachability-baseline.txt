@@ -230,7 +230,6 @@ o2jam_shell::screens::game::ScreenGame::shop_master_flag
 o2jam_shell::screens::game::ScreenGame::shop_messenger_lamp_rects
 o2jam_shell::screens::game::ScreenGame::shop_messenger_notice
 o2jam_shell::screens::game::ScreenGame::shop_notice_rects
-o2jam_shell::screens::game::ScreenGame::shop_page
 o2jam_shell::screens::game::ScreenGame::shop_payment_mode
 o2jam_shell::screens::game::ScreenGame::shop_planet_caption_arg
 o2jam_shell::screens::game::ScreenGame::shop_planet_hidden_cells
@@ -240,6 +239,7 @@ o2jam_shell::screens::game::ScreenGame::shop_planet_refresh
 o2jam_shell::screens::game::ScreenGame::shop_planet_reseeds
 o2jam_shell::screens::game::ScreenGame::shop_purchase_wire_next_step
 o2jam_shell::screens::game::ScreenGame::shop_rows_painted_count
+o2jam_shell::screens::game::ScreenGame::shop_scroll
 o2jam_shell::screens::game::ScreenGame::shop_selected_submenu
 o2jam_shell::screens::game::ScreenGame::shop_skill_counts
 o2jam_shell::screens::game::ScreenGame::shop_submenu_caption_visible

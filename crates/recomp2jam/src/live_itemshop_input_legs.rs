@@ -1912,7 +1912,7 @@ mod live_itemshop_input_tests {
             faces.thumb
         );
         let goods = goods_grid_rect(&mut session);
-        let rows = session.game_mut().shop_row_count();
+        let rows = session.game_mut().shop_scroll().rows;
         let span = usize::try_from(SHOP_SCROLL_AUTHORED_SPAN).expect("span fits usize");
         assert!(
             rows > span * 2,
@@ -1921,7 +1921,7 @@ mod live_itemshop_input_tests {
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_pixels = frame_at(&mut session, 20_000);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             0,
             "the shop enters on the first goods row"
         );
@@ -1931,12 +1931,12 @@ mod live_itemshop_input_tests {
         //    changes nothing: the pump only sets the held word.
         press_board(&mut session, bare_track);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             0,
             "a strip press steps no row"
         );
         assert_eq!(
-            session.game_mut().shop_scroll_value(),
+            session.game_mut().shop_scroll().value,
             0,
             "a strip press stores no value"
         );
@@ -1951,7 +1951,7 @@ mod live_itemshop_input_tests {
             "a strip press repaints nothing in the goods grid"
         );
         assert!(
-            !session.game_mut().shop_scroll_drag_held(),
+            !session.game_mut().shop_scroll().held,
             "the release clears the held word"
         );
 
@@ -1962,22 +1962,22 @@ mod live_itemshop_input_tests {
         let lane = rect_centre(faces.track).1;
         session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
         assert!(
-            session.game_mut().shop_scroll_drag_held(),
+            session.game_mut().shop_scroll().held,
             "the track press arms the drag"
         );
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             0,
             "arming the drag moves no row"
         );
         drag_to(&mut session, track_origin.0 + 3, lane);
         assert_eq!(
-            session.game_mut().shop_scroll_value(),
+            session.game_mut().shop_scroll().value,
             3,
             "the value is the cursor's track pixel"
         );
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             SHOP_ROWS_PER_SCROLL_VALUE * 3,
             "the arm spends 2 * delta rows"
         );
@@ -1993,7 +1993,7 @@ mod live_itemshop_input_tests {
 
         drag_to(&mut session, track_origin.0 + 5, lane);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             SHOP_ROWS_PER_SCROLL_VALUE * 5,
             "each further track pixel moves two more rows"
         );
@@ -2002,14 +2002,14 @@ mod live_itemshop_input_tests {
         // before the setter, so neither the value nor the rows move.
         drag_to(&mut session, track_origin.0 - 2, lane);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             SHOP_ROWS_PER_SCROLL_VALUE * 5,
             "a cursor left of the track moves nothing"
         );
         let past_track = track_origin.0 + i32::try_from(faces.track.w).unwrap() + 3;
         drag_to(&mut session, past_track, lane);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             SHOP_ROWS_PER_SCROLL_VALUE * 5,
             "a cursor right of the track moves nothing"
         );
@@ -2024,24 +2024,24 @@ mod live_itemshop_input_tests {
         let range_end =
             i32::try_from(rows / 2).unwrap() + SHOP_SCROLL_RANGE_LEAD - SHOP_SCROLL_AUTHORED_SPAN;
         assert_eq!(
-            session.game_mut().shop_scroll_value(),
+            session.game_mut().shop_scroll().value,
             range_end,
             "the staged range stops the value at rows/2 + 1 - span"
         );
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             SHOP_ROWS_PER_SCROLL_VALUE * range_end,
             "the far end of the range is the last window"
         );
         session.ingest_snapshot(&InputSnapshot::release_at(bare_track.0, bare_track.1));
         assert!(
-            !session.game_mut().shop_scroll_drag_held(),
+            !session.game_mut().shop_scroll().held,
             "the release ends the drag"
         );
-        let released = session.game_mut().shop_row_offset();
+        let released = session.game_mut().shop_scroll().row_offset;
         drag_to(&mut session, track_origin.0 + 2, lane);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             released,
             "a released drag ignores motion"
         );
@@ -2050,7 +2050,7 @@ mod live_itemshop_input_tests {
         session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
         drag_to(&mut session, track_origin.0, lane);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             0,
             "the backward arm clamps the offset at the first row"
         );
@@ -2065,7 +2065,7 @@ mod live_itemshop_input_tests {
         //    track rect, so its press is the same drag start.
         press_board(&mut session, faces.thumb_centre());
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             0,
             "a thumb press steps no row"
         );
@@ -2077,17 +2077,17 @@ mod live_itemshop_input_tests {
             Some(SideScreen::Shop),
             "a scroll press stays on the shop board"
         );
-        let after_thumb = session.game_mut().shop_row_offset();
+        let after_thumb = session.game_mut().shop_scroll().row_offset;
         let right_arrow = arrow_centre(&mut session, SHOP_SCROLL_RIGHT_CODE);
         press_board(&mut session, right_arrow);
         assert!(
-            session.game_mut().shop_row_offset() > after_thumb,
+            session.game_mut().shop_scroll().row_offset > after_thumb,
             "the RIGHT arrow child still steps the goods forward"
         );
         let left_arrow = arrow_centre(&mut session, SHOP_SCROLL_LEFT_CODE);
         press_board(&mut session, left_arrow);
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             after_thumb,
             "the LEFT arrow child steps them back"
         );

@@ -1440,10 +1440,10 @@ mod live_input_leg_tests {
         let mut seen = HashSet::new();
         collect(session, &mut ids, &mut seen);
         loop {
-            let before = session.game_mut().shop_row_offset();
+            let before = session.game_mut().shop_scroll().row_offset;
             click_staged_shop_control(session, SHOP_SCROLL_RIGHT_CODE, 0);
             collect(session, &mut ids, &mut seen);
-            if session.game_mut().shop_row_offset() == before {
+            if session.game_mut().shop_scroll().row_offset == before {
                 return ids;
             }
         }
@@ -1546,11 +1546,11 @@ mod live_input_leg_tests {
         let gem_rects = staged_shop_row_rects(&mut session, SHOP_ITEMGEM_FIRST_CODE);
         let entry_frame = painted_frame(&mut session);
         let entry_goods = session.game_mut().shop_visible_goods();
-        let entry_offset = session.game_mut().shop_row_offset();
+        let entry_offset = session.game_mut().shop_scroll().row_offset;
 
         click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
         assert!(
-            session.game_mut().shop_row_offset() > entry_offset,
+            session.game_mut().shop_scroll().row_offset > entry_offset,
             "the RIGHT arrow advances the row offset from {entry_offset}"
         );
         assert_ne!(session.game_mut().shop_visible_goods(), entry_goods);
@@ -1563,7 +1563,7 @@ mod live_input_leg_tests {
         );
 
         click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
-        assert_eq!(session.game_mut().shop_row_offset(), entry_offset);
+        assert_eq!(session.game_mut().shop_scroll().row_offset, entry_offset);
         assert_eq!(session.game_mut().shop_visible_goods(), entry_goods);
         let restored = painted_frame(&mut session);
         assert_eq!(
@@ -1653,10 +1653,10 @@ mod live_input_leg_tests {
         // the player uses; the first visible window alone cannot predict
         // a later tab's filtered rows.
         let entry_goods = walk_shop_goods(&mut session);
-        while session.game_mut().shop_row_offset() != 0 {
+        while session.game_mut().shop_scroll().row_offset != 0 {
             click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
         }
-        assert_eq!(session.game_mut().shop_row_offset(), 0);
+        assert_eq!(session.game_mut().shop_scroll().row_offset, 0);
         let mut previous_frame = painted_frame(&mut session);
         for (slot, ids) in category_ids.iter().enumerate() {
             let code = SHOP_CATEGORY_FIRST_CODE + u32::try_from(slot).expect("tab fits u32");
@@ -1668,7 +1668,7 @@ mod live_input_leg_tests {
             session.ingest_snapshot(&InputSnapshot::click_at(centre.0, centre.1));
             assert_eq!(session.game_mut().shop_category(), Some(slot));
             assert_eq!(
-                session.game_mut().shop_row_offset(),
+                session.game_mut().shop_scroll().row_offset,
                 0,
                 "a tab press resets the row offset"
             );
@@ -1748,7 +1748,7 @@ mod live_input_leg_tests {
 
         click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
         assert!(
-            session.game_mut().shop_row_offset() > 0,
+            session.game_mut().shop_scroll().row_offset > 0,
             "scroll RIGHT turns the grid"
         );
         assert_ne!(
@@ -1768,7 +1768,7 @@ mod live_input_leg_tests {
             "FASHION answers"
         );
         assert_eq!(
-            session.game_mut().shop_row_offset(),
+            session.game_mut().shop_scroll().row_offset,
             0,
             "category rebuilds from the first row"
         );

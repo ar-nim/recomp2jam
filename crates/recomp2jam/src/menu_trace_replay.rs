@@ -893,7 +893,7 @@ mod tests {
         // lands on row 6; the empty owned panel holds page 0.
         let (game, _) = replay_for_state(stage_shop_browser, &trace);
         assert_eq!(
-            game.shop_row_offset(),
+            game.shop_scroll().row_offset,
             6,
             "the pager turns, holds and steps back"
         );

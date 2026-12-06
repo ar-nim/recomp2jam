@@ -436,20 +436,15 @@ impl ShopState {
         self.goods_scroll.row_offset()
     }
 
-    /// Rows in the staged goods vector (the exe's kept-record count,
-    /// `+0x74`, and its vector length at `+0x68`/`+0x6c`).
-    pub(crate) fn row_count(&self) -> usize {
-        self.shop_goods.len()
-    }
-
-    /// Thumb value in track pixels (composite `+0xb8`).
-    pub(crate) fn scroll_value(&self) -> i32 {
-        self.goods_scroll.value()
-    }
-
-    /// Whether a strip press holds the goods drag (`+0xc4`).
-    pub(crate) fn scroll_drag_held(&self) -> bool {
-        self.goods_scroll.held()
+    /// The item-list scroll words in one read, for the guards and the
+    /// observable-state fold.
+    pub(crate) fn scroll_snapshot(&self) -> super::ShopScrollSnapshot {
+        super::ShopScrollSnapshot {
+            row_offset: self.goods_scroll.row_offset(),
+            value: self.goods_scroll.value(),
+            held: self.goods_scroll.held(),
+            rows: self.shop_goods.len(),
+        }
     }
 
     /// Arm the goods drag: a press on the staged scroll's track or
@@ -1621,12 +1616,20 @@ mod tests {
         assert_eq!(visible_ids(&board), vec![1, 2, 3, 4]);
 
         board.apply_action(ShopAction::ItemNext, &[]);
-        assert_eq!(board.scroll_value(), 0, "3 - 4 falls to zero");
-        assert_eq!(board.row_offset(), 0, "a four-row list never scrolls");
+        assert_eq!(board.scroll_snapshot().value, 0, "3 - 4 falls to zero");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            0,
+            "a four-row list never scrolls"
+        );
         board.arm_goods_drag();
         board.drag_goods_to(30);
-        assert_eq!(board.scroll_value(), 0, "the span holds the drag too");
-        assert_eq!(board.row_offset(), 0);
+        assert_eq!(
+            board.scroll_snapshot().value,
+            0,
+            "the span holds the drag too"
+        );
+        assert_eq!(board.scroll_snapshot().row_offset, 0);
     }
 
     /// The forward arm's reset `+0x78 = count/2 - 7` fires only when a
@@ -1672,28 +1675,32 @@ mod tests {
         assert_eq!(visible_ids(&board), (1..=8).collect::<Vec<_>>());
 
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.row_offset(), 8);
+        assert_eq!(board.scroll_snapshot().row_offset, 8);
         assert_eq!(visible_ids(&board), (9..=16).collect::<Vec<_>>());
 
         // The range `+0xbc - +0xc0` is `20/2 + 1 - 4`, so a step of
         // four units overruns it: the value stores 7 and the arm spends
         // the three-unit change, landing on the last six-row window.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.scroll_value(), 7, "rows/2 + 1 - span");
-        assert_eq!(board.row_offset(), 14);
+        assert_eq!(board.scroll_snapshot().value, 7, "rows/2 + 1 - span");
+        assert_eq!(board.scroll_snapshot().row_offset, 14);
         assert_eq!(visible_ids(&board), (15..=20).collect::<Vec<_>>());
 
         // At the range end the arm gets a zero delta and posts nothing.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.row_offset(), 14, "the last window holds");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            14,
+            "the last window holds"
+        );
 
         // The backward arm has no reset of its own: it clamps at zero.
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
-        assert_eq!(board.row_offset(), 6);
+        assert_eq!(board.scroll_snapshot().row_offset, 6);
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
-        assert_eq!(board.row_offset(), 0, "the first row holds");
+        assert_eq!(board.scroll_snapshot().row_offset, 0, "the first row holds");
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
-        assert_eq!(board.row_offset(), 0, "the first row holds");
+        assert_eq!(board.scroll_snapshot().row_offset, 0, "the first row holds");
     }
 
     /// A strip press only arms the composite's drag: the pump's track
@@ -1708,13 +1715,17 @@ mod tests {
         board.set_catalog(&catalog(20, 0x13));
 
         board.arm_goods_drag();
-        assert!(board.scroll_drag_held());
-        assert_eq!(board.row_offset(), 0, "a press steps no row");
-        assert_eq!(board.scroll_value(), 0, "a press stores no value");
+        assert!(board.scroll_snapshot().held);
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            0,
+            "a press steps no row"
+        );
+        assert_eq!(board.scroll_snapshot().value, 0, "a press stores no value");
 
         board.end_goods_drag();
-        assert!(!board.scroll_drag_held());
-        assert_eq!(board.row_offset(), 0);
+        assert!(!board.scroll_snapshot().held);
+        assert_eq!(board.scroll_snapshot().row_offset, 0);
     }
 
     /// The motion tick (`FUN_0050e7c0`) only answers a held drag, takes
@@ -1728,35 +1739,43 @@ mod tests {
 
         // Motion without the held word changes nothing at all.
         board.drag_goods_to(5);
-        assert_eq!(board.row_offset(), 0, "no drag, no motion");
-        assert_eq!(board.scroll_value(), 0, "no drag, no value");
+        assert_eq!(board.scroll_snapshot().row_offset, 0, "no drag, no motion");
+        assert_eq!(board.scroll_snapshot().value, 0, "no drag, no value");
 
         board.arm_goods_drag();
         board.drag_goods_to(5);
-        assert_eq!(board.scroll_value(), 5);
-        assert_eq!(board.row_offset(), 10, "2 * delta rows");
+        assert_eq!(board.scroll_snapshot().value, 5);
+        assert_eq!(board.scroll_snapshot().row_offset, 10, "2 * delta rows");
         assert_eq!(visible_ids(&board), (11..=18).collect::<Vec<_>>());
 
         // One more pixel of motion moves exactly two rows further.
         board.drag_goods_to(6);
-        assert_eq!(board.row_offset(), 12, "2 * delta rows");
+        assert_eq!(board.scroll_snapshot().row_offset, 12, "2 * delta rows");
 
         // Dragging back past the origin clamps the offset at zero.
         board.drag_goods_to(0);
-        assert_eq!(board.row_offset(), 0, "the backward arm clamps at zero");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            0,
+            "the backward arm clamps at zero"
+        );
 
         // The release ends the drag: later motion changes nothing.
         board.drag_goods_to(3);
-        assert_eq!(board.row_offset(), 6);
+        assert_eq!(board.scroll_snapshot().row_offset, 6);
         board.end_goods_drag();
         board.drag_goods_to(9);
-        assert_eq!(board.row_offset(), 6, "a released drag ignores motion");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            6,
+            "a released drag ignores motion"
+        );
 
         // The range stops the drag at `rows/2 + 1 - span` value units.
         board.arm_goods_drag();
         board.drag_goods_to(400);
-        assert_eq!(board.scroll_value(), 17, "40/2 + 1 - 4");
-        assert_eq!(board.row_offset(), 34, "2 * value rows");
+        assert_eq!(board.scroll_snapshot().value, 17, "40/2 + 1 - 4");
+        assert_eq!(board.scroll_snapshot().row_offset, 34, "2 * value rows");
     }
 
     /// A catalog landing stages `+0xbc = count/2 + 1 + column` and sets
@@ -1770,11 +1789,19 @@ mod tests {
         board.set_catalog(&catalog(40, 0x13));
         board.arm_goods_drag();
         board.drag_goods_to(4);
-        assert_eq!(board.row_offset(), 8);
+        assert_eq!(board.scroll_snapshot().row_offset, 8);
 
         board.apply_action(ShopAction::SelectCategory(1), &[]);
-        assert_eq!(board.row_offset(), 0, "the rebuild zeroes the offset");
-        assert_eq!(board.scroll_value(), 0, "the landing zeroes the value");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            0,
+            "the rebuild zeroes the offset"
+        );
+        assert_eq!(
+            board.scroll_snapshot().value,
+            0,
+            "the landing zeroes the value"
+        );
     }
 
     /// Same eight-row window after `stage_exe_catalog`: the #861
@@ -1785,10 +1812,14 @@ mod tests {
     fn exe_entry_catalog_uses_the_same_row_window() {
         let mut board = ShopState::default();
         board.stage_exe_catalog(&catalog_with_submenu(10, 0x06, 1));
-        assert_eq!(board.row_offset(), 0);
+        assert_eq!(board.scroll_snapshot().row_offset, 0);
         assert_eq!(board.visible_goods().len(), 8);
         board.apply_action(ShopAction::ItemNext, &[]);
-        assert_eq!(board.row_offset(), 4, "the range stops the step at 2 units");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            4,
+            "the range stops the step at 2 units"
+        );
         assert_eq!(board.visible_goods().len(), 6);
     }
 
@@ -1802,12 +1833,12 @@ mod tests {
         let mut board = ShopState::default();
         board.set_catalog(&mixed_catalog());
         board.apply_action(ShopAction::ItemNext, &[]);
-        assert_eq!(board.row_offset(), 8);
+        assert_eq!(board.scroll_snapshot().row_offset, 8);
 
         assert!(!board.apply_action(ShopAction::SelectCategory(1), &[]));
         assert_eq!(board.category(), Some(1));
         assert_eq!(
-            board.row_offset(),
+            board.scroll_snapshot().row_offset,
             0,
             "a tab press starts the category at row one"
         );
@@ -1834,13 +1865,17 @@ mod tests {
         board.apply_action(ShopAction::SelectCategory(4), &[]);
         assert_eq!(board.category(), Some(4));
         assert!(board.visible_goods().is_empty());
-        assert_eq!(board.row_offset(), 0);
+        assert_eq!(board.scroll_snapshot().row_offset, 0);
         assert_eq!(board.list_pages(), 1);
         // An empty vector has a zero row count, so the forward arm's
         // reset sends the offset to `0/2 - 7` and both ends ink
         // nothing, exactly like the exe's cleared cells.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.row_offset(), 0, "an empty list has no range");
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            0,
+            "an empty list has no range"
+        );
         assert!(board.visible_goods().is_empty());
     }
 
