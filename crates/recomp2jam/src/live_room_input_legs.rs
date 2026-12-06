@@ -344,13 +344,23 @@ mod tests {
     /// 2013 per send, and the poll that drains it runs inside a paint).
     fn paint_until_room_chat_rows(session: &mut OnlineSession, want: usize) {
         for _ in 0..MAX_SCREEN_PAINTS {
-            if session.game_mut().lobby_chat(LobbyChat::Room).history().len() == want {
+            if session
+                .game_mut()
+                .lobby_chat(LobbyChat::Room)
+                .history()
+                .len()
+                == want
+            {
                 return;
             }
             paint(session);
         }
         assert_eq!(
-            session.game_mut().lobby_chat(LobbyChat::Room).history().len(),
+            session
+                .game_mut()
+                .lobby_chat(LobbyChat::Room)
+                .history()
+                .len(),
             want,
             "the gateway's chat rows never reached the Room panel"
         );
