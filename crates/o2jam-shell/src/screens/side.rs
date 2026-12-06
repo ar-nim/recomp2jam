@@ -6983,9 +6983,9 @@ pub struct CreateRoomForm {
     pub password: String,
     /// The sheet's password flag byte `+0x205`. A fresh create form
     /// leaves it clear; the change-title open loads it from the
-    /// room-info byte `0x7789d4` (`FUN_004351e0`, file `0x351e0`). The
-    /// 2004 arm derives its flag from the password text instead, so
-    /// only [`Self::change_room_info`] reads this word.
+    /// room-info byte `0x7789d4` (`FUN_004351e0`, file `0x35618`). The
+    /// OK validator stamps it to `1` when the password edit holds text,
+    /// so [`Self::password_flag`] is the byte both arms read.
     pub password_flagged: bool,
     /// Level-band bytes `+0x212`/`+0x213`: zero on a fresh create form,
     /// loaded from `0x7789d5`/`0x7789d6` when the change-title sheet
@@ -7002,6 +7002,19 @@ pub struct CreateRoomForm {
     /// `Some(false)` is 3KEY, `Some(true)` is 7KEY.
     pub seven_key: Option<bool>,
 }
+/// The sheet's key byte `+0x20d` for three keys (the 3KEY face).
+pub const KEY_BYTE_THREE_KEYS: u8 = 0;
+/// The sheet's key byte `+0x20d` for five keys. The OK validator maps it
+/// to five keys (`FUN_00436ac0`, VA `0x436ac0`, file `0x36ac0`), but no
+/// staged create-sheet control writes it, so this client never sends it.
+pub const KEY_BYTE_FIVE_KEYS: u8 = 1;
+/// The sheet's key byte `+0x20d` for seven keys (the 7KEY face); the two
+/// seven-key pre-gates read this byte.
+pub const KEY_BYTE_SEVEN_KEYS: u8 = 2;
+/// The sheet's key byte `+0x20d` before any key face is pressed: the
+/// sentinel the fresh open seeds, which the validator refuses.
+pub const KEY_BYTE_UNSET: u8 = 3;
+
 impl CreateRoomForm {
     /// Empty form: both toggle pairs still on the fresh open
     /// sentinel (no selected face until a press).
@@ -7061,6 +7074,33 @@ impl CreateRoomForm {
     pub fn pop_password(&mut self) {
         self.password.pop();
     }
+    /// The sheet's password flag byte `+0x205` as the CREATE arm reads
+    /// it. Two writers reach the byte: the mode-8 open seeds it from
+    /// `0x7789d4` (`FUN_004351e0`, file `0x35618`), and the shared OK
+    /// validator stamps it to `1` whenever the password edit holds text
+    /// (`FUN_00436ac0`, store at file `0x36be6`). Nothing clears it, so
+    /// a commit carries `1` once a password is present, whichever arm
+    /// reads the byte. Those two stores are the only `+0x205` writes in
+    /// the image (byte sweeps over `.text` for the immediate and the
+    /// register forms: `ev_5f400cb7a714ad2a2d82617dbbb0da1a7756d3e81e85f3e42451e20a71ec054d`
+    /// and `ev_6f39892dc2ed4bc6a3bdc5c3e55e9589b8ba3390dd347f107eb67d695f94b4fd`),
+    /// so no staged create-sheet control owns a private-room toggle.
+    #[must_use]
+    pub fn password_flag(&self) -> bool {
+        self.password_flagged || !self.password.is_empty()
+    }
+
+    /// The sheet's key byte `+0x20d` for the lit face: `0` 3KEY, `2`
+    /// 7KEY, `3` the untouched sentinel.
+    #[must_use]
+    pub const fn key_byte(&self) -> u8 {
+        match self.seven_key {
+            Some(false) => KEY_BYTE_THREE_KEYS,
+            Some(true) => KEY_BYTE_SEVEN_KEYS,
+            None => KEY_BYTE_UNSET,
+        }
+    }
+
     /// Password bytes the 2004 builder sends. The exe writes `0x31`
     /// into the password string when the lock flag is clear (VA
     /// `0x43644f`, file `0x3644f`), so an unlocked room still carries
@@ -7091,7 +7131,7 @@ impl CreateRoomForm {
             title: self.title.clone(),
             key_mode,
             game_mode,
-            has_password: !self.password.is_empty(),
+            has_password: self.password_flag(),
             password: self.wire_password(),
             // The exe copies the form's `+0x212`/`+0x213` bytes
             // (files `0x36520`/`0x36564`); a fresh dialog leaves both
@@ -7102,13 +7142,14 @@ impl CreateRoomForm {
         })
     }
 
-    /// Commit body for `SetRoomParams` 3000, the sheet's change arm
-    /// (`FUN_00436360` case `0x24200002` with sheet word `+0x238 == 8`).
+    /// Commit body for the sheet's change arm (`FUN_00436360` case
+    /// `0x24200002` with sheet word `+0x238 == 8`).
     /// The same validator `FUN_00436ac0` gates it, then the arm builds
     /// title, key, mode, the password flag byte `+0x205`, the password
     /// buffer, the level pair and the room-info word `room_info`
     /// (`0x7789d8`): the 8 arm never writes the `0x31` password
-    /// placeholder the 7 arm uses.
+    /// placeholder the 7 arm uses. The two seven-key pre-gates run
+    /// before this builder (`super::game::change_title_gate`).
     #[must_use]
     pub fn change_room_info(&self, room_info: u32) -> Option<SetRoomParams> {
         self.validate()?;
@@ -7117,7 +7158,7 @@ impl CreateRoomForm {
             title: self.title.clone(),
             key_mode,
             game_mode,
-            has_password: self.password_flagged,
+            has_password: self.password_flag(),
             password: self.password.clone(),
             min_level: self.min_level,
             max_level: self.max_level,
@@ -9141,10 +9182,11 @@ mod side_tests {
     }
 
     /// The `8` arm's body: the same seven fields as the 2004 arm, but
-    /// the password flag is the sheet byte `+0x205` (never derived from
-    /// the text) and the tail is the whole room-info dword `0x7789d8`.
-    /// It also never writes the `0x31` placeholder the 7 arm injects
-    /// (VA `0x43644f`, file `0x3644f`).
+    /// the tail is the whole room-info dword `0x7789d8`, and neither arm
+    /// injects the `0x31` placeholder (VA `0x43644f`, file `0x3644f`).
+    /// The flag byte `+0x205` is the sheet's own: the open seeds it from
+    /// `0x7789d4` and the validator stamps it to `1` when the password
+    /// edit holds text (file `0x36be6`), so typed text does raise it.
     #[test]
     fn change_room_info_body_carries_the_flag_byte_without_the_0x31_placeholder() {
         let mut form = CreateRoomForm::for_change_title(&RoomInfoWords {
@@ -9167,20 +9209,41 @@ mod side_tests {
         );
 
         form.push_password_char('7');
-        let unlocked = form.change_room_info(0).expect("a filled form commits");
+        let stamped = form.change_room_info(0).expect("a filled form commits");
         assert!(
-            !unlocked.has_password,
-            "typed password text does not set the flag byte the 2004 arm derives"
+            stamped.has_password,
+            "the validator stamps +0x205 to 1 when the password edit holds text (file 0x36be6)"
         );
-        assert_eq!(unlocked.password, "7", "the text still rides the body");
+        assert_eq!(stamped.password, "7", "the text rides the body");
 
         form.password_flagged = true;
-        let locked = form
+        let seeded = form
             .change_room_info(0x1000_002f)
             .expect("a filled form commits");
-        assert!(locked.has_password, "the sheet flag byte rides the wire");
-        assert_eq!(locked.password, "7");
-        assert_eq!(locked.room_info, 0x1000_002f);
+        assert!(
+            seeded.has_password,
+            "the seeded sheet flag byte rides the wire"
+        );
+        assert_eq!(seeded.password, "7");
+        assert_eq!(seeded.room_info, 0x1000_002f);
+
+        // The seeded byte survives an emptied edit: no arm clears `+0x205`.
+        let cleared = CreateRoomForm::for_change_title(&RoomInfoWords {
+            title: "Jam".to_owned(),
+            password: String::new(),
+            password_flagged: true,
+            min_level: 0,
+            max_level: 0,
+            key_mode: 0,
+            game_mode: 0,
+            info_word: 0,
+        });
+        let still_locked = cleared.change_room_info(0).expect("a filled form commits");
+        assert!(
+            still_locked.has_password,
+            "an emptied password edit leaves the seeded flag byte set"
+        );
+        assert_eq!(still_locked.password, "");
     }
 
     /// The 3001 answer rewrites both strings, the five descriptor bytes
