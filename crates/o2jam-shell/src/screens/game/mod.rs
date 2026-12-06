@@ -15211,22 +15211,22 @@ mod game_tests {
         MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_HEADER_FIRST_CODE,
         MSHOP_RANK_HEADER_LAST_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_SEARCH_CODE,
         MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
-        MSHOP_TITLE_CODE, MSHOP_TITLE_SORT_CODE, MSHOP_TOP100_CODE, MSHOP_TOTAL_PROGRESS_CODE,
-        MSHOP_WON_BUY_CODE, MSHOP_WON_PRICE_CODE, ROOM_BACK_BUTTON_CODE, ROOM_BACK_BUTTON_ID,
-        ROOM_OPTION_BUTTON_CODE, ROOM_OPTION_BUTTON_ID, SHOP_BAGSORT_CODE, SHOP_BAG_CELLS,
-        SHOP_BAG_LEFT_CODE, SHOP_BAG_PAGE_CUR_ONES_CODE, SHOP_BAG_PAGE_CUR_TENS_CODE,
-        SHOP_BAG_PAGE_TOT_ONES_CODE, SHOP_BAG_PAGE_TOT_TENS_CODE, SHOP_BAG_RIGHT_CODE,
-        SHOP_BOY_CODE, SHOP_BUYITEM_CODE, SHOP_CART_CHECKGEM_CODE, SHOP_CART_CHECKMONEY_CODE,
-        SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_CUR_TENS_CODE,
-        SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_PAGE_TOT_TENS_CODE, SHOP_CART_RIGHT_CODE,
-        SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS, SHOP_EXTMENU_FIRST_CODE,
-        SHOP_EXTMENU_GROUP_CODES, SHOP_EXTMENU_ON_CODE, SHOP_EXTMENU_SIDE_CODES,
-        SHOP_GEMMONEY_CODE, SHOP_GIRL_CODE, SHOP_GOMYROOM_CODE, SHOP_ITEMBACK_CODE,
-        SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEMCOMMENT_CODE, SHOP_ITEMNAME_FIRST_CODE,
-        SHOP_ITEMPRE_FIRST_CODE, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEMWON_FIRST_CODE,
-        SHOP_MYBAGITEM_FIRST_CODE, SHOP_PLANET_DOWN_CODE, SHOP_PLANET_UP_CODE, SHOP_SCROLL_CODE,
-        SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RIGHT_CODE, SHOP_STATIC_BACK_CODE, SHOP_SUBMENU_BUTTONS,
-        SHOP_SUBMENU_FIRST_CODE,
+        MSHOP_TIER_HINTS, MSHOP_TITLE_CODE, MSHOP_TITLE_SORT_CODE, MSHOP_TOP100_CODE,
+        MSHOP_TOTAL_PROGRESS_CODE, MSHOP_WON_BUY_CODE, MSHOP_WON_PRICE_CODE, ROOM_BACK_BUTTON_CODE,
+        ROOM_BACK_BUTTON_ID, ROOM_OPTION_BUTTON_CODE, ROOM_OPTION_BUTTON_ID, SHOP_BAGSORT_CODE,
+        SHOP_BAG_CELLS, SHOP_BAG_LEFT_CODE, SHOP_BAG_PAGE_CUR_ONES_CODE,
+        SHOP_BAG_PAGE_CUR_TENS_CODE, SHOP_BAG_PAGE_TOT_ONES_CODE, SHOP_BAG_PAGE_TOT_TENS_CODE,
+        SHOP_BAG_RIGHT_CODE, SHOP_BOY_CODE, SHOP_BUYITEM_CODE, SHOP_CART_CHECKGEM_CODE,
+        SHOP_CART_CHECKMONEY_CODE, SHOP_CART_LEFT_CODE, SHOP_CART_PAGE_CUR_ONES_CODE,
+        SHOP_CART_PAGE_CUR_TENS_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_PAGE_TOT_TENS_CODE,
+        SHOP_CART_RIGHT_CODE, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS,
+        SHOP_EXTMENU_FIRST_CODE, SHOP_EXTMENU_GROUP_CODES, SHOP_EXTMENU_ON_CODE,
+        SHOP_EXTMENU_SIDE_CODES, SHOP_GEMMONEY_CODE, SHOP_GIRL_CODE, SHOP_GOMYROOM_CODE,
+        SHOP_ITEMBACK_CODE, SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEMCOMMENT_CODE,
+        SHOP_ITEMNAME_FIRST_CODE, SHOP_ITEMPRE_FIRST_CODE, SHOP_ITEMSHOW_FIRST_CODE,
+        SHOP_ITEMWON_FIRST_CODE, SHOP_MYBAGITEM_FIRST_CODE, SHOP_PLANET_DOWN_CODE,
+        SHOP_PLANET_UP_CODE, SHOP_SCROLL_CODE, SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RIGHT_CODE,
+        SHOP_STATIC_BACK_CODE, SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
     };
     use super::super::side::{
         OPTION_GAME_BLEND_NO, OPTION_GAME_EFFECT_LOW, OPTION_GAME_GUIDE_LONG,
@@ -36719,12 +36719,7 @@ mod game_tests {
     /// Press one tier code and check the exe's four visible arm outputs:
     /// selected tier, one-based box frame, pinned caption, and the five
     /// list rows taken from that tier's label bucket.
-    fn assert_tier_button_selects(
-        offset: u32,
-        filter: MusicShopGenreFilter,
-        title: &str,
-        caption: &str,
-    ) {
+    fn assert_tier_button_selects(offset: u32, filter: MusicShopGenreFilter, title: &str) {
         assert_eq!(
             MusicShopGenreFilter::LABELLED_TIERS.len(),
             5,
@@ -36738,8 +36733,9 @@ mod game_tests {
         assert_eq!(game.music_shop_genre_filter(), filter);
         assert_eq!(game.music_shop_frame_index(), offset + 1);
         assert_eq!(
-            game.music_shop_notice().map(|(notice, _)| notice.text()),
-            Some(caption)
+            game.music_shop_notice(),
+            None,
+            "the tier press frames plates and rebuilds rows only: the exe paints these hints in a floating tooltip, never on the pressed control"
         );
         let rows = game.music_shop_visible_rows();
         assert_eq!(rows.len(), 1, "the tier lists only its label bucket");
@@ -37497,88 +37493,111 @@ mod game_tests {
         assert!(!game.music_shop_search_active(), "search flag cleared");
     }
 
-    // EXE: FUN_004ca820 case `0x1a201011` (file `0x4ca820`) formats the
-    // caption at VA `0x64a7ac` and calls FUN_00513c60. FUN_004c7f70 writes
-    // tier index 1 at state `+0x14e`, resets page and search, and rebuilds
-    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // EXE: the tier family arm of `FUN_004c7f70` (VA `0x4c9f8f`) writes
+    // tier index 1 at state `+0x14e`, resets page and search, frames the
+    // six tier buttons through `FUN_0048c810`, frames the four box plates
+    // at tier + 1, and rebuilds the five rows. Its call list carries no
+    // notice writer and no text painter: the hint literal at VA
+    // `0x64a7ac` belongs to `FUN_004ca820`, the tooltip-text slot
+    // (vtable `+0x44`, message kind 4), not to this press. Evidence:
+    // ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62,
+    // ev_87229e1d7286b7dbd8b95b35794afd1880801d58a1906858bdb1544386b9101d
     // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
     // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
     // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
     #[test]
     fn gold_tier_button_selects_the_gold_label_bucket() {
-        assert_tier_button_selects(
-            1,
-            MusicShopGenreFilter::Gold,
-            "GoldOnly",
-            "장르 구분없이 오투잼 최고수준의 곡만 엄선",
-        );
+        assert_tier_button_selects(1, MusicShopGenreFilter::Gold, "GoldOnly");
     }
 
-    // EXE: FUN_004ca820 case `0x1a201012` (file `0x4ca820`) formats the
-    // caption at VA `0x64a78c` and calls FUN_00513c60. FUN_004c7f70 writes
-    // tier index 2 at state `+0x14e`, resets page and search, and rebuilds
-    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // EXE: the same arm at tier index 2; its hint literal at VA
+    // `0x64a78c` is tooltip text, not press output. Evidence:
+    // ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
     // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
     // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
     // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
     #[test]
     fn black_tier_button_selects_the_black_label_bucket() {
-        assert_tier_button_selects(
-            2,
-            MusicShopGenreFilter::Black,
-            "BlackOnly",
-            "진정한 오투잼 매니아를 위한 곡",
-        );
+        assert_tier_button_selects(2, MusicShopGenreFilter::Black, "BlackOnly");
     }
 
-    // EXE: FUN_004ca820 case `0x1a201013` (file `0x4ca820`) formats the
-    // caption at VA `0x64a76c` and calls FUN_00513c60. FUN_004c7f70 writes
-    // tier index 3 at state `+0x14e`, resets page and search, and rebuilds
-    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // EXE: the same arm at tier index 3; its hint literal at VA
+    // `0x64a76c` is tooltip text, not press output. Evidence:
+    // ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
     // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
     // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
     // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
     #[test]
     fn blue_tier_button_selects_the_blue_label_bucket() {
-        assert_tier_button_selects(
-            3,
-            MusicShopGenreFilter::Blue,
-            "BlueOnly",
-            "대중가요로 구성된 베스트 콜랙션",
-        );
+        assert_tier_button_selects(3, MusicShopGenreFilter::Blue, "BlueOnly");
     }
 
-    // EXE: FUN_004ca820 case `0x1a201014` (file `0x4ca820`) formats the
-    // caption at VA `0x64a748` and calls FUN_00513c60. FUN_004c7f70 writes
-    // tier index 4 at state `+0x14e`, resets page and search, and rebuilds
-    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // EXE: the same arm at tier index 4; its hint literal at VA
+    // `0x64a748` is tooltip text, not press output. Evidence:
+    // ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
     // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
     // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
     // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
     #[test]
     fn red_tier_button_selects_the_red_label_bucket() {
-        assert_tier_button_selects(
-            4,
-            MusicShopGenreFilter::Red,
-            "RedOnly",
-            "오투잼에서 제작한 가요풍의 곡들",
-        );
+        assert_tier_button_selects(4, MusicShopGenreFilter::Red, "RedOnly");
     }
 
-    // EXE: FUN_004ca820 case `0x1a201015` (file `0x4ca820`) formats the
-    // caption at VA `0x64a730` and calls FUN_00513c60. FUN_004c7f70 writes
-    // tier index 5 at state `+0x14e`, resets page and search, and rebuilds
-    // the five rows. Evidence: ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
+    // EXE: the same arm at tier index 5; its hint literal at VA
+    // `0x64a730` is tooltip text, not press output. Evidence:
+    // ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62
     // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
     // -> stage_tier_labels -> GameLoop::ingest_snapshot -> click_music_shop
     // -> apply_action(Genre) -> staged_tier_songs -> visible_rows.
     #[test]
     fn silver_tier_button_selects_the_silver_label_bucket() {
-        assert_tier_button_selects(
-            5,
-            MusicShopGenreFilter::Silver,
-            "SilverOnly",
-            "기타 다양한 장르의 곡들 입니다",
+        assert_tier_button_selects(5, MusicShopGenreFilter::Silver, "SilverOnly");
+    }
+
+    // EXE: the five hint literals `FUN_004ca820` (VA `0x4ca820`, file
+    // `0xca820`) hands to the floating-tooltip painter `FUN_00513c60`,
+    // read byte for byte at VA `0x64a7ac`, `0x64a78c`, `0x64a76c`,
+    // `0x64a748`, `0x64a730` (files `0x24a7ac`, `0x24a78c`, `0x24a76c`,
+    // `0x24a748`, `0x24a730`; CP949, NUL-terminated). RED ends `자작곡`
+    // and SILVER ends `곡`; the pre-#1243 shell text carried `곡들` in
+    // both. Evidence `ev_c01ea9944e8eaef9e7943f8a955138511c6a498eb6b59a84b1b587e61499f329`
+    // (SILVER bytes + RED head), `ev_b315e7260d72f259a027155190a41e10d49e367946b03879e75ee80e86ef9425`
+    // (RED), `ev_c9f3b042b6e52845729a62c7519090298a9ed5f2e04a77d4fe0a191408e8b6d1`
+    // and friends (the five-literal read).
+    // seam: pinned literal table; no shell path paints it while the kind-4
+    // hover poster is OPEN (#1243), so the table is read by this guard only.
+    #[test]
+    fn tier_hints_match_the_exe_literals_byte_for_byte() {
+        let expected = [
+            (
+                MusicShopGenreFilter::Gold,
+                "장르 구분없이 오투잼 최고수준의 곡만 엄선",
+            ),
+            (
+                MusicShopGenreFilter::Black,
+                "진정한 오투잼 매니아를 위한 곡",
+            ),
+            (
+                MusicShopGenreFilter::Blue,
+                "대중가요로 구성된 베스트 콜랙션",
+            ),
+            (
+                MusicShopGenreFilter::Red,
+                "오투잼에서 제작한 가요풍의 자작곡",
+            ),
+            (MusicShopGenreFilter::Silver, "기타 다양한 장르의 곡"),
+        ];
+        assert_eq!(MSHOP_TIER_HINTS.len(), expected.len());
+        for (flag, hint) in expected {
+            let bucket = flag.tier_bucket().expect("a labelled tier owns a bucket");
+            assert_eq!(
+                MSHOP_TIER_HINTS[bucket], hint,
+                "{flag:?} must carry the exe literal for its tier code"
+            );
+        }
+        assert!(
+            MusicShopGenreFilter::New.tier_bucket().is_none(),
+            "the base code owns no hint: FUN_004ca820 exits below the family"
         );
     }
 
