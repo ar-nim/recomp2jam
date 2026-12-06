@@ -19,7 +19,7 @@ mod live_musicshop_input_tests {
     use o2jam_net::{EmptyMessage, Frame};
     use o2jam_render::{Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::screens::side::{
-        music_shop_action_at, CheckoutMode, MusicShopAction, MusicShopFace,
+        music_shop_action_at, CheckoutMode, MusicShopAction, MusicShopFace, MusicShopGenreFilter,
         MusicShopMessengerState, MusicShopNotice, SideScreen, MSHOP_CART_LEFT_CODE,
         MSHOP_CART_PAGE_CUR_TENS_CODE, MSHOP_CART_RIGHT_CODE, MSHOP_CART_TOGGLE_FIRST_CODE,
         MSHOP_CONFERENCE_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_DOWN_CANCEL_CODE,
@@ -64,6 +64,13 @@ mod live_musicshop_input_tests {
     }
 
     fn stage_catalog_names(session: &mut OnlineSession, names: &[&str]) {
+        session.game_mut().set_song_catalog(
+            &o2jam_file::parse_ojn_list(&catalog_blob(names)).expect("synthetic catalog parses"),
+        );
+    }
+
+    /// Synthetic `OJNList.dat` rows over the installed `.bnd` geometry.
+    fn catalog_blob(names: &[&str]) -> Vec<u8> {
         let mut blob = Vec::new();
         for (index, name) in names.iter().enumerate() {
             let song_id = FIRST_SONG_ID + u32::try_from(index).expect("catalog index fits a code");
@@ -76,9 +83,31 @@ mod live_musicshop_input_tests {
             record[240..240 + file_name.len()].copy_from_slice(file_name.as_bytes());
             blob.extend_from_slice(&record);
         }
-        session.game_mut().set_song_catalog(
-            &o2jam_file::parse_ojn_list(&blob).expect("synthetic catalog parses"),
-        );
+        blob
+    }
+
+    /// One untagged song plus one song in each of `OJNList.dat` table
+    /// 5's five label buckets, so the tier-0 row set differs from the
+    /// GOLD bucket this leg presses first.
+    fn stage_labelled_catalog(session: &mut OnlineSession) {
+        let blob = catalog_blob(&[
+            "Lead",
+            "GoldOnly",
+            "BlackOnly",
+            "BlueOnly",
+            "RedOnly",
+            "SilverOnly",
+        ]);
+        let entries = o2jam_file::parse_ojn_list(&blob).expect("synthetic catalog parses");
+        let labels: Vec<o2jam_file::OjnMidTagEntry> = (1..=5u32)
+            .map(|category| o2jam_file::OjnMidTagEntry {
+                song_id: FIRST_SONG_ID + category,
+                category,
+            })
+            .collect();
+        session
+            .game_mut()
+            .set_song_catalog_with_labels(&entries, &labels);
     }
 
     /// 4031 owned rows for the download face. The exe confirms the
@@ -1229,6 +1258,120 @@ mod live_musicshop_input_tests {
             sent.iter().all(|(_, body)| body.is_empty()),
             "both exit frames carry an empty body: {sent:?}"
         );
+        finish(session, gateway.server);
+    }
+
+    /// #916 MS_NEW: the tier family branch admits `0x1a201010` too. In
+    /// `FUN_004c7f70` (VA `0x4c7f70`, file `0xc7f70`) the dispatch
+    /// compares the pressed code against `0x1a201015` at VA `0x4c801b`
+    /// (file `0xc801b`) and leaves the family on `JA` at VA `0x4c8025`;
+    /// it then compares against `0x1a201010` at VA `0x4c8027` (file
+    /// `0xc8027`) and takes the tier arm at VA `0x4c9f8f` (file
+    /// `0xc9f8f`) on `JNC` at VA `0x4c8031`. The arm stores
+    /// `code - 0x1a201010` at the tier word `+0x14e` (byte `+0x538`,
+    /// VA `0x4ca0a2`), so NEW stores tier 0; it zeroes the page word
+    /// `+0x9c` and the search flag `+0x220`, frames the four box plates
+    /// `0x1a500004..7` at tier `+ 1`, and rebuilds the rows through
+    /// `FUN_004d3cc0`/`FUN_004d4b10` (VA `0x4ca12a`/`0x4ca135`). The
+    /// caption callback `FUN_004ca820` (VA `0x4ca820`, file `0xca820`)
+    /// is a separate arm whose guard admits only `0x1a201011..15`
+    /// (`CMP` at VA `0x4ca842`, `JC` to its tail at VA `0x4ca84c`), so
+    /// the tier-0 plate paints no caption.
+    ///
+    /// Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_music_shop` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_music_shop` -> `music_shop_action_at` ->
+    /// `MusicShopState::apply_action(Genre(New))` -> `visible_rows` ->
+    /// `ScreenGame::paint_side`. Archives absent -> skip cleanly (CI
+    /// has no game data).
+    #[test]
+    fn tier3_live_musicshop_new_plate_selects_tier_zero_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_musicshop_new_plate_selects_tier_zero_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let mut session = boot_music_shop(gateway.port, &gateway.reports);
+        stage_labelled_catalog(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_genre_filter(),
+            MusicShopGenreFilter::New,
+            "the shop enters on the tier-0 entry face"
+        );
+
+        let new_plate = staged_rect(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE);
+        let first_row = staged_rect(&mut session, MSHOP_EX_FIRST_CODE);
+        let entry_face: Vec<Vec<u32>> = PAINT_TIMES_MS
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+
+        // A sibling first, so the NEW press has a labelled tier to leave.
+        click_staged_action(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE + 1, |action| {
+            matches!(action, MusicShopAction::Genre(MusicShopGenreFilter::Gold))
+        });
+        assert_eq!(
+            session.game_mut().music_shop_genre_filter(),
+            MusicShopGenreFilter::Gold,
+            "the staged GOLD plate selects tier 1"
+        );
+        assert_eq!(session.game_mut().music_shop_frame_index(), 2);
+        let gold_face: Vec<Vec<u32>> = PAINT_TIMES_MS
+            .iter()
+            .map(|now_ms| paint_at_frame(&mut session, *now_ms))
+            .collect();
+        let gold_titles: Vec<String> = session
+            .game_mut()
+            .music_shop_visible_rows()
+            .iter()
+            .map(|row| row.song.title.clone())
+            .collect();
+        assert_eq!(gold_titles, vec!["GoldOnly"], "tier 1 lists its bucket");
+
+        click_staged_action(&mut session, MSHOP_GENRE_FILTER_FIRST_CODE, |action| {
+            matches!(action, MusicShopAction::Genre(MusicShopGenreFilter::New))
+        });
+        assert_eq!(
+            session.game_mut().music_shop_genre_filter(),
+            MusicShopGenreFilter::New,
+            "the staged NEW plate must store tier 0 at the tier word"
+        );
+        assert_eq!(
+            session.game_mut().music_shop_frame_index(),
+            1,
+            "the four box plates are framed at tier + 1"
+        );
+        let rebuilt: Vec<String> = session
+            .game_mut()
+            .music_shop_visible_rows()
+            .iter()
+            .map(|row| row.song.title.clone())
+            .collect();
+        assert_eq!(
+            rebuilt,
+            vec!["Lead", "GoldOnly", "BlackOnly", "BlueOnly", "RedOnly"],
+            "tier 0 rebuilds the untiered catalog rows, not the GOLD bucket"
+        );
+        assert_eq!(
+            session.game_mut().music_shop_notice(),
+            None,
+            "the caption arm excludes NEW, so the press posts no caption"
+        );
+
+        for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
+            let after_new = paint_at_frame(&mut session, *now_ms);
+            assert_eq!(
+                changed_pixels(&entry_face[index], &after_new, new_plate),
+                0,
+                "the tier-0 plate must not carry a notice fill at {now_ms} ms"
+            );
+            assert!(
+                changed_pixels(&gold_face[index], &after_new, first_row) > 0,
+                "the rebuilt rows must leave the GOLD face at {now_ms} ms"
+            );
+        }
+        assert_no_new_frames(&gateway.reports, "NEW tier press");
         finish(session, gateway.server);
     }
 }

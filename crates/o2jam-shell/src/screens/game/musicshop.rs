@@ -1009,17 +1009,27 @@ impl MusicShopState {
                 MusicShopEffect::None
             }
             MusicShopAction::Genre(genre) => {
+                // One arm serves all six codes `0x1a201010..0x1a201015`
+                // of the family (`FUN_004c7f70`, arm VA `0x4c9f8f`,
+                // file `0xc9f8f`): it stores `code - 0x1a201010` at the
+                // tier word `+0x14e` (byte `+0x538`), so NEW stores
+                // tier 0 exactly as GOLD..SILVER store 1..5. Then the
+                // page word `+0x9c` and the search flag `+0x220` clear
+                // and `FUN_004d3cc0`/`FUN_004d4b10` rebuild the rows.
                 self.music_shop_genre_filter = genre;
                 self.music_shop_search_active = false;
                 self.music_shop_page = 0;
                 self.clear_page_plates();
-                // FUN_004ca820 shows the tier's pinned caption on the
-                // pressed button; the tier page rebuild follows in
-                // FUN_004d3cc0/FUN_004d4b10 via visible_rows above.
-                self.post_notice(
-                    MusicShopNotice::TierCaption(genre),
-                    MSHOP_GENRE_FILTER_FIRST_CODE + genre.index(),
-                );
+                // The caption callback `FUN_004ca820` (VA `0x4ca820`,
+                // file `0xca820`) is a separate arm: its guard admits
+                // only `0x1a201011..0x1a201015`, so the tier-0 plate
+                // paints no caption and posts nothing.
+                if genre.tier_caption().is_some() {
+                    self.post_notice(
+                        MusicShopNotice::TierCaption(genre),
+                        MSHOP_GENRE_FILTER_FIRST_CODE + genre.index(),
+                    );
+                }
                 MusicShopEffect::None
             }
             MusicShopAction::Sort(sort) => {

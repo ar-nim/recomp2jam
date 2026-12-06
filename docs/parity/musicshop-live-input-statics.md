@@ -665,3 +665,125 @@ with `MUTATION RED`, an assertion failure and zero `error[` lines. The
 | mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
 |---|---|
 | `game/mod.rs`: the music-shop BACK block's `self.outbox.pending_exit_shop = Some(o2jam_net::shop::ExitShop);` → `= None;` | `assertion left == right failed: the EXIT press must send its empty 5007, then the shell's wallet refresh` — `left: []`, `right: [5007, 5028]` |
+
+## Sixth wave: the NEW plate is tier 0 (#916)
+
+This wave reads the last `DEAD` row of the Music Shop section,
+`0x1A201010` (`IDC_BUTTON_MSHOP_MS_NEW`). It is a switch case of the tier
+family in `FUN_004c7f70` (`VA 0x4c7f70`, file `0xc7f70`), not an absent
+arm; the earlier `DEAD` verdict rested on the second jump table, whose
+byte for this code is the default `0x13`. Version pin stays the 7.55
+SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+
+### The dispatch admits `0x1a201010` before the jump table
+
+In order, the dispatch compares the pressed code with the family's upper
+bound `0x1a201015` at VA `0x4c801b` (file `0xc801b`,
+ev_aecc73f71a2dd3608ffadab416ac3c9de00088909be5cde4ba9816416447dc7b);
+a code above it leaves the family on `JA` at VA `0x4c8025`
+(file `0xc8025`, ev_e6cd9623a82d3640fc29a5ae617cd3cd30580b33235cc7d8e70b01cb61d00261)
+for `VA 0x4c806d`. It then compares the code with the family's base
+`0x1a201010` at VA `0x4c8027` (file `0xc8027`,
+ev_06e6853785285226360ba1108eb067a937ceb39bf4ddaaa0fde19d48123a70e6)
+and takes the tier arm at VA `0x4c9f8f` (file `0xc9f8f`) on `JNC` at
+VA `0x4c8031` (file `0xc8031`,
+ev_ded20a06724b96e584e3f34befd8a2bfb3212be7318e8529216af7d56120b311).
+The second jump table is only reached at VA `0x4c8059`, after that
+branch (`SUB ECX,0x1a200008`, then `MOVZX EAX,[EDX+0x4ca728]`, then the
+dword load from `0x4ca6d8`), so all six codes `0x1a201010..0x1a201015`
+— NEW included — go to the one tier arm and never to a table case.
+
+### The tier arm stores `code - 0x1a201010` at the tier word
+
+The arm is `VA 0x4c9f8f..0x4ca140` (file `0xc9f8f..0xca140`), one body for
+all six codes. In order:
+
+1. It writes `1` to state byte `+0x53c` (VA `0x4c9f95`,
+   ev_92f229d933643c8915fda41a7c9a2f795bb73956dc6c66b4742d7fa5dd1bef4b`).
+2. It zeroes `0x18` bytes at `+0x194` through `FUN_005f1ef0` (`memset`),
+   the six rank-header frame words (VA `0x4c9f9f..0x4c9fb5`; the call at
+   VA `0x4c9fb0`, file `0xc9fb0`,
+   ev_f452d64a36828752ba005af7551f5b61725bf4ae495a284ab6ca984e5cc0174e).
+3. It turns the preview plate `0x1a200003` off through `FUN_0048bcf0` /
+   `FUN_0050dd90` / `FUN_0042f560(0)`, and plate `0x1a500002` off through
+   `FUN_0042f870(0,0)` when that plate was selected
+   (VA `0x4c9fc2..0x4ca01c`).
+4. It walks the six rank-header codes `0x1a20007e..0x1a200083` and turns
+   each frame off through `FUN_0042f560(1)` (VA `0x4ca021..0x4ca071`).
+5. It frames the six tier buttons through `FUN_0048c810(state, pressed
+   code, 0x1a201010, 6)` (VA `0x4ca073..0x4ca08e`,
+   ev_4e32eadc747bbfa9cead8cb0205148bfcb90c3d1422c72797b929f950a967b25).
+6. It stores `code - 0x1a201010` at state word `+0x14e` (byte `+0x538`)
+   at VA `0x4ca0a2` (file `0xca0a2`,
+   ev_09d3fa9dccb52830d6ff4ae74f6777874565f8789b58578ccc149824892c20c8),
+   so NEW stores `0` and GOLD..SILVER store `1..5`.
+7. It zeroes the page word `+0x9c` (VA `0x4ca0ae`,
+   ev_f945ca101ea9cda8e25bce734d34d7a6d5365acf01992eaf872c6ca9f7035cc2)
+   and the search flag `+0x220` (VA `0x4ca0be`,
+   ev_32b4095720c5f96b07a2ed2835dd157c21e4cf246ab13dfc9c594ecbf641891f).
+8. It walks the four box plates `0x1a500004..0x1a500007` and, when a
+   plate was selected, frames it at `state+0x538 + 1` through
+   `FUN_0042f870` (VA `0x4ca0d1..0x4ca128`; the tier re-read is
+   ev_159147b0317d0e4c7dd12c5d5fac18884d2a37ad6d13192f6a49d9b13cc76117).
+9. It rebuilds the page count and the five row texts through
+   `FUN_004d3cc0` (VA `0x4ca12a`) and `FUN_004d4b10` (VA `0x4ca135`),
+   then jumps to the shared epilogue at VA `0x4ca6c8`.
+
+The arm reads no bag, price or wallet word and sends no wire frame. It
+does not ask which code arrived: every input of the six produces the same
+writes with a different tier word, so `0x1a201010` is a tier press like
+its five siblings.
+
+### The caption arm is separate and excludes the base code
+
+`FUN_004ca820` (VA `0x4ca820`, file `0xca820`) is reached as a registered
+callback, not from the dispatch: the only reference to its address is the
+handler-table entry at VA `0x64a560` (file `0x24a560`,
+ev_4a1d33fdac90e5aa61775f984081f31bf960b8fea2ceb3443a6047e3a46b73d4).
+The dwords around it (byte read of VA `0x64a500..0x64a59f`,
+ev_a3c50b26a45961217744dc9d7c395647cc7239ee62a079fbc00fdbee1d0008f9) hold
+the click dispatch `0x4c7f70` at VA `0x64a53c`, the tab arm `0x4c7d50`
+at `0x64a540`, the preview/sort helper `0x4d2660` at `0x64a524`, and
+`0x4ca820` at `0x64a560` — one handler table for one state. Its front compares the code with `0x1a201011` at
+VA `0x4ca842` (file `0xca842`,
+ev_b298c0f41338ca32807093d28cd7ec5b42c97a5a4bba279c376224ecb1c33d38)
+and jumps to its tail on `JC` at VA `0x4ca84c`
+(ev_b49f30c9a93f8cf0da7e03c51ce62bbf59da5531eacf22d207b0db88455fb657),
+then compares with `0x1a201015` at VA `0x4ca852`
+(ev_82af386471b634527f04fb9cdd0b7fc7b895e5c24d9376a79c2cac48ab5e000d)
+and takes a case only on `JBE` at VA `0x4ca85c`
+(ev_357ad510bf7816e1b5c875ac6e93cbf7c56d5a8b826ec7e9995c38b92565510a).
+The tail (VA `0x4ca996..0x4ca9a3`) is the plain epilogue: stack cookie,
+`MOV ESP,EBP`, `POP EBP`, `RET 4`. So `0x1a201010` stores tier 0 and
+paints no caption; the five labelled codes store `1..5` and paint their
+literal through `FUN_00513c60`.
+
+### Port and guard map (sixth wave)
+
+| control | shell symbol | guard |
+|---|---|---|
+| `0x1A201010` | `music_shop_action_at` → `MusicShopAction::Genre(New)` → `MusicShopState::apply_action` → tier store, page and search clear, `visible_rows`; the caption posts only when `tier_caption().is_some()` | `tier3_live_musicshop_new_plate_selects_tier_zero_from_boot` (Tier 3), `new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free` (Tier 0) |
+
+The board already routed the code to the sibling path; the one behaviour
+it got wrong was the caption. Our `Genre` arm posted
+`MusicShopNotice::TierCaption(New)` whose text is empty, and the notice
+painter fills the pressed control's rect, so the tier-0 plate carried a
+notice fill the exe never paints. The port gates the post on the pinned
+caption set. The tier-3 leg boots through `boot_music_shop`, stages one
+per-bucket catalog, presses the staged GOLD rect, then the staged NEW
+rect by its parsed code, and asserts tier 0, the one-based box frame,
+the untiered row rebuild, no caption, an unchanged tier-0 plate and no
+wire frame.
+
+### Red proofs (sixth wave)
+
+Four runs from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure and zero `error[` lines. Every
+`--from` occurred exactly once and every `--to` compiled.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `musicshop.rs`: tier store `self.music_shop_genre_filter = genre;` → `if genre != MusicShopGenreFilter::New { self.music_shop_genre_filter = genre; }` (`new_tier_button_…` T0) | ``assertion `left == right` failed: the NEW plate stores tier 0 at state +0x14e`` — `left: Gold`, `right: New` |
+| the same tier-store mutation, Tier 3 leg | ``assertion `left == right` failed: the staged NEW plate must store tier 0 at the tier word`` — `left: Gold`, `right: New` |
+| `musicshop.rs`: caption gate `if genre.tier_caption().is_some() {` → `if genre.tier_caption().is_some() \|\| genre.index() == 0 {` (Tier 3 leg) | ``assertion `left == right` failed: the caption arm excludes NEW, so the press posts no caption`` — `left: Some((TierCaption(New), 438308880))`, `right: None` |
+| the same caption-gate mutation, `new_tier_button_…` T0 | ``assertion `left == right` failed: the caption arm excludes no caption`` — `left: Some((TierCaption(New), 438308880))`, `right: None` |

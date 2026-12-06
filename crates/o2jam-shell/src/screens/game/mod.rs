@@ -36772,6 +36772,71 @@ mod game_tests {
         );
     }
 
+    // EXE: the tier family branch of FUN_004c7f70 (VA `0x4c7f70`, file
+    // `0xc7f70`) admits `0x1a201010` too: `CMP` against `0x1a201015` at
+    // VA `0x4c801b` (file `0xc801b`), `JA` out at VA `0x4c8025`, `CMP`
+    // against `0x1a201010` at VA `0x4c8027` (file `0xc8027`), `JNC` to
+    // the arm at VA `0x4c8031` -> VA `0x4c9f8f`. The arm stores
+    // `code - 0x1a201010` at the tier word `+0x14e` (byte `+0x538`, VA
+    // `0x4ca0a2`), so NEW stores tier 0, and frames the four box plates
+    // at tier `+ 1`. The caption callback FUN_004ca820 (VA `0x4ca820`,
+    // file `0xca820`) admits only `0x1a201011..15`, so NEW paints no
+    // caption (evidence `ev_aecc73f71a2dd3608ffadab416ac3c9de00088909be5cde4ba9816416447dc7b`,
+    // `ev_06e6853785285226360ba1108eb067a937ceb39bf4ddaaa0fde19d48123a70e6`,
+    // `ev_09d3fa9dccb52830d6ff4ae74f6777874565f8789b58578ccc149824892c20c8`,
+    // `ev_b298c0f41338`).
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> GameLoop::ingest_snapshot -> ScreenGame::click_music_shop ->
+    // music_shop_action_at -> MusicShopState::apply_action(Genre) ->
+    // visible_rows -> paint_music_shop_notice.
+    #[test]
+    fn new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free() {
+        let mut game = tier_catalog_music_shop_board();
+        game.side_placements
+            .push(tier_button_placement(MSHOP_GENRE_FILTER_FIRST_CODE + 1));
+        game.click_music_shop(520, 30);
+        assert_eq!(game.music_shop_genre_filter(), MusicShopGenreFilter::Gold);
+
+        game.side_placements.push(ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code: MSHOP_GENRE_FILTER_FIRST_CODE,
+            sprite: None,
+            rect: Rect {
+                x: 500,
+                y: 60,
+                w: 40,
+                h: 20,
+            },
+        });
+        game.click_music_shop(520, 70);
+        assert_eq!(
+            game.music_shop_genre_filter(),
+            MusicShopGenreFilter::New,
+            "the NEW plate stores tier 0 at state +0x14e"
+        );
+        assert_eq!(
+            game.music_shop_frame_index(),
+            1,
+            "the four box plates are framed at tier + 1"
+        );
+        assert_eq!(
+            game.music_shop_notice(),
+            None,
+            "the caption arm excludes NEW, so its press posts no caption"
+        );
+        let titles: Vec<String> = game
+            .music_shop_visible_rows()
+            .iter()
+            .map(|row| row.song.title.clone())
+            .collect();
+        assert_eq!(
+            titles,
+            vec!["Lead", "GoldOnly", "BlackOnly", "BlueOnly", "RedOnly"],
+            "tier 0 rebuilds the untiered catalog rows, not the GOLD bucket"
+        );
+    }
+
     #[test]
     fn music_shop_genre_filter_inks_all_four_box_line_frames() {
         // Live caller chain: same click seam as above, then

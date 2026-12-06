@@ -413,7 +413,7 @@ code.
 | `0x2C200004` | `IDC_BUTTON_GIFT_LEFT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **LIVE** | T3 `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`, T0 `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` | OPEN · HANDLED |
 | `0x2C200005` | `IDC_BUTTON_GIFT_RIGHT` | FUN_0045a430 (0x05a430) (file) → VA FUN_0045a620 (0x0045a620) | **LIVE** | T3 `tier3_live_gift_view_page_presses_step_and_hold_the_cursor_from_boot`, T0 `gift_view_right_chrome_advances_the_page_and_refreshes_the_plates` | OPEN · HANDLED |
 
-## Music Shop — 48 interactive ids (LIVE 26 · SEAM 18 · NONE 4)
+## Music Shop — 48 interactive ids (LIVE 27 · SEAM 18 · NONE 3)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -456,7 +456,7 @@ code.
 | `0x1A200084` | `IDC_BUTTON_MSHOP_SELECTALL` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004cd310 (0x004cd310) | **LIVE** | T3 `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` | VERIFIED · HANDLED |
 | `0x1A200087` | `IDC_BUTTON_MSHOP_CONFERENCE` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_musicshop_conference_posts_the_type_twenty_notice_from_boot` | VERIFIED · HANDLED |
 | `0x1A200088` | `IDC_BUTTON_MSHOP_MESSENGER` | FUN_004c7f70 (0x0c7f70) (file) → VA FUN_004d6890 (0x004d6890) | **LIVE** | T3 `tier3_live_musicshop_messenger_posts_both_pinned_branch_notices_from_boot` | VERIFIED · HANDLED |
-| `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | FUN_004c7f70 (0x0c7f70) (file) → tier case VA 0x004c9f8f; caption arm VA FUN_004ca820 (0x004ca820) excludes it | **NONE** | — | OPEN · DEAD · an absent arm cannot carry this verdict: the tier branch admits `0x1a201010` (compare at VA 0x4c801b, `JAE` to the arm at VA 0x4c9f8f at VA 0x4c8027), only the caption arm `FUN_004ca820` excludes it (strict `0x1a201010 < code < 0x1a201016`), and the shipped `State_MShop.bnd` gives the control rect ordinal 15 `(22,58)-(80,84)`. What remains is the screening byte table at VA 0x4ca728, whose entry for this code is the default `0x13`, and the fact that no guard presses the plate |
+| `0x1A201010` | `IDC_BUTTON_MSHOP_MS_NEW` | FUN_004c7f70 (0x0c7f70) (file) → tier arm VA 0x004c9f8f | **LIVE** | T3 `tier3_live_musicshop_new_plate_selects_tier_zero_from_boot`, T0 `new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free` | VERIFIED · PORTED · the family branch admits the base code: `CMP` against `0x1a201015` at VA 0x4c801b (file 0xc801b), `JA` out at VA 0x4c8025, `CMP` against `0x1a201010` at VA 0x4c8027 (file 0xc8027), `JNC` to the arm at VA 0x4c8031 → VA 0x4c9f8f. The arm stores `code - 0x1a201010` at the tier word `+0x14e` (byte `+0x538`, VA 0x4ca0a2), so NEW stores tier 0, zeroes the page word `+0x9c` (VA 0x4ca0ae) and the search flag `+0x220` (VA 0x4ca0be), frames the four box plates at tier + 1 and rebuilds the rows through `FUN_004d3cc0`/`FUN_004d4b10`. Only the caption callback `FUN_004ca820` (VA 0x4ca820, file 0xca820) excludes it (`JC` to its tail below `0x1a201011` at VA 0x4ca84c), so the tier-0 plate paints no caption and our port posts none. Evidence `ev_aecc73f7…`, `ev_06e68537…`, `ev_ded20a06…`, `ev_09d3fa9d…`, `ev_b298c0f4…`; reads and red proofs in `docs/parity/musicshop-live-input-statics.md` § sixth wave |
 | `0x1A201011` | `IDC_BUTTON_MSHOP_MS_GOLD` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **LIVE** | T3 `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` | OPEN · PORTED |
 | `0x1A201012` | `IDC_BUTTON_MSHOP_MS_BLACK` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **LIVE** | T3 `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` | OPEN · PORTED |
 | `0x1A201013` | `IDC_BUTTON_MSHOP_MS_BLUE` | FUN_004ca820 (0x0ca820) (file) → VA FUN_00513c60 (0x00513c60) | **LIVE** | T3 `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` | OPEN · PORTED |
@@ -635,7 +635,7 @@ code.
 
 - Music Shop, `musicshop-live-guards` lane: `0x1A01B060` (first cart row), `0x1A200003` (preview plate), `0x1A20000E` (DOWN_START) and `0x1A20000F` (DOWN_CANCEL) moved from `NONE` to `LIVE`. Three tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert painted/wire outcomes. Fresh exe reads with VAs, file offsets and evidence ids are in `docs/parity/musicshop-live-input-statics.md`; the four `DEAD` rows (`0x1A000000`, `0x1A201010`, `0x1A502074`, `0x1A502075`) stay `NONE` with no exe handler.
 
-- Music Shop, `musicshop-live-guards-3` lane: MUSICDELETE (`0x1A20007A`), CONFERENCE (`0x1A200087`), MESSENGER (`0x1A200088`) and the four remaining cart rows (`0x1A01B061..64`) moved from `NONE` to `LIVE`. Four tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert notices, mark clears, cart removals and repaint, all wire-quiet. The installed board stages DOWN_START and MUSICDELETE on one rect, so the click path now disambiguates by the exe's face word `+0x90`. Fresh exe reads, offsets, evidence ids and run mutation proofs are in `docs/parity/musicshop-live-input-statics.md`. The four `DEAD` rows stay `NONE`.
+- Music Shop, `musicshop-live-guards-3` lane: MUSICDELETE (`0x1A20007A`), CONFERENCE (`0x1A200087`), MESSENGER (`0x1A200088`) and the four remaining cart rows (`0x1A01B061..64`) moved from `NONE` to `LIVE`. Four tier-3 guards boot into Music Shop, press staged `.bnd` rects and assert notices, mark clears, cart removals and repaint, all wire-quiet. The installed board stages DOWN_START and MUSICDELETE on one rect, so the click path now disambiguates by the exe's face word `+0x90`. Fresh exe reads, offsets, evidence ids and run mutation proofs are in `docs/parity/musicshop-live-input-statics.md`. The four `DEAD` rows stayed `NONE` in that lane. (The `0x1A201010` half of that statement is superseded: the wave-87 `msnew-tier-press` lane below finds the tier arm admits the code, and presses it.)
 
 - Music Select, `music-select-live-guards` lane: the ten `EXTEND` row ids,
   `STEP1_HIGHEST` and `OK` moved from `SEAM` to `LIVE`. The three new
@@ -919,6 +919,22 @@ code.
   `docs/parity/room-live-input-statics.md` § MYBAND,
   `docs/parity/myroom-live-input-statics.md`, packs under
   `~/scratch/rig-stopped-state-2/`.
+- Music Shop, `msnew-tier-press` lane: MS_NEW (`0x1A201010`) moved from
+  `NONE` to `LIVE`. The tier family branch of `FUN_004c7f70` admits the base
+  code, so the plate is a tier press with tier 0: the dispatch compares
+  against `0x1a201015` at VA `0x4c801b`, leaves the family on `JA` at
+  VA `0x4c8025`, compares against `0x1a201010` at VA `0x4c8027` and takes
+  the arm at VA `0x4c9f8f` on `JNC` at VA `0x4c8031`; the arm stores
+  `code - 0x1a201010` at the tier word `+0x14e` (byte `+0x538`) and only the
+  caption callback `FUN_004ca820` excludes the code. The one behaviour our
+  board got wrong was the caption: it posted an empty `TierCaption(New)` and
+  the notice painter fills the pressed control's rect, so the tier-0 plate
+  carried a fill the exe never paints. Two guards: tier 3
+  `tier3_live_musicshop_new_plate_selects_tier_zero_from_boot` and tier 0
+  `new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free`, both
+  proved with run mutations. Fresh exe reads, offsets, evidence ids and the
+  four run proofs are in `docs/parity/musicshop-live-input-statics.md`
+  § sixth wave.
 
 ## Counts by scene
 
@@ -932,16 +948,20 @@ code.
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
-| Music Shop | 48 | 26 | 18 | 4 |
+| Music Shop | 48 | 27 | 18 | 3 |
 | Item Shop | 87 | 61 | 11 | 15 |
-| **total** | **438** | **201** | **200** | **37** |
+| **total** | **438** | **202** | **200** | **36** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 201 / 200 / 37` after the wave-86
-Music Shop re-read (EXIT `SEAM` → `LIVE` on its pinned 5007 send; the two
-item-shop scroll faces `LIVE` → `NONE` until a guard presses the thumb or
-track), on top of the tenth Item Shop wave. The
+by adding the header numbers): `438 / 202 / 200 / 36` after the wave-87
+`msnew-tier-press` lane (Music Shop NEW `NONE` → `LIVE` on its from-boot
+tier-0 press; the Counter over the row cells reads
+`LIVE 202 · SEAM 200 · NONE 36`, and the Music Shop section alone reads
+`LIVE 27 · SEAM 18 · NONE 3`), on top of the wave-86 Music Shop re-read
+(EXIT `SEAM` → `LIVE` on its pinned 5007 send; the two item-shop scroll
+faces `LIVE` → `NONE` until a guard presses the thumb or track) and the
+tenth Item Shop wave. The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.
@@ -950,7 +970,7 @@ rows and both the header and this table now read the same numbers.
 
 Every guard quoted above was grepped with `rg -n -w` in `crates/` and `scripts/`. 171 distinct cited names resolved to a `fn` definition when that count was taken, and the eighth Waiting wave added `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` to the list (the three disqualified names in § Conflicts kept open have none, and two of the backticked tokens are evidence ids). First definition match for each:
 
-The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`. The sixth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` and `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`. The eighth Item Shop wave added three, all `rg -n -w` verified: `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot` (`crates/recomp2jam/src/live_itemshop_input_legs.rs:1271`), `row_pick_stages_the_cart_record_the_catalog_class_allows` (`crates/o2jam-shell/src/screens/game/shop.rs:1464`) and `installed_purchase_kinds_pair_with_exactly_one_price_word` (`crates/o2jam-file/src/tables/shop.rs:439`).
+The table below is the first census pass; later waves quote guards it does not list, so 110 is a floor, not a total. The fourth Music Shop wave added three cited names, each verified with `rg -n -w` in `crates/`: `tier3_live_musicshop_search_edit_types_and_inks_the_exe_query_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1066`, row added below), `live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3` (`crates/recomp2jam/src/live_input_legs.rs:4342`) and `live_music_shop_tier_buttons_rebuild_the_rows_from_boot` (`crates/recomp2jam/src/live_input_legs.rs:4254`). The fourth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_cart_rows_one_and_two_evict_their_records_from_boot` and `tier3_live_itemshop_cart_rows_three_to_five_evict_their_records_from_boot`. The MyRoom GiftView wave added five more, all `rg -n -w` verified: the four `tier3_live_gift_view_*` legs in `crates/recomp2jam/src/live_myroom_input_legs.rs` and `gift_view_left_chrome_on_the_first_page_keeps_the_cursor` in `crates/o2jam-shell/src/screens/sheet_controls/gift_view.rs`. The sixth Item Shop wave added two more, both `rg -n -w` verified in `crates/recomp2jam/src/live_itemshop_input_legs.rs`: `tier3_live_itemshop_setitem_ex3_press_is_silent_from_boot` and `tier3_live_itemshop_setitem_ex4_press_is_silent_from_boot`. The wave-87 Music Shop lane added two, both `rg -n` verified in `crates/`: `tier3_live_musicshop_new_plate_selects_tier_zero_from_boot` (`crates/recomp2jam/src/live_musicshop_input_legs.rs:1289`) and `new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free` (`crates/o2jam-shell/src/screens/game/mod.rs:36793`). The eighth Item Shop wave added three, all `rg -n -w` verified: `tier3_live_itemshop_row_pick_stages_the_class_currency_from_boot` (`crates/recomp2jam/src/live_itemshop_input_legs.rs:1271`), `row_pick_stages_the_cart_record_the_catalog_class_allows` (`crates/o2jam-shell/src/screens/game/shop.rs:1464`) and `installed_purchase_kinds_pair_with_exactly_one_price_word` (`crates/o2jam-file/src/tables/shop.rs:439`).
 
 | guard | first source match |
 |---|---|
