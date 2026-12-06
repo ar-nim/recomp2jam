@@ -3966,8 +3966,13 @@ impl ScreenGame {
         } else {
             0
         };
-        self.native_event_notice = result_event_page(mode_word, self.result_event_selector)
-            .map(|page| NativeEventNotice::hidden(page));
+        // The closure is deliberate: `scripts/reachability-audit.py`
+        // resolves `Type::assoc(..)` calls and not function-pointer
+        // arguments, so the plain path would read as an orphan.
+        #[allow(clippy::redundant_closure)]
+        let hidden = |page: NativeEventPage| NativeEventNotice::hidden(page);
+        self.native_event_notice =
+            result_event_page(mode_word, self.result_event_selector).map(hidden);
     }
 
     /// Release the hidden page Result entry mounted. The exe keeps that
