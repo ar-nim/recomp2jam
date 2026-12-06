@@ -290,7 +290,7 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x1A01B064 | IDC_BUTTON_MSHOP_CART_EX5 | music-shop | UNHANDLED | RANGE | crates/o2jam-shell/src/screens/side.rs MSHOP_CART_TOGGLE_FIRST_CODE (0x1A01B060); exe file 0xc7f70 |
 | 0x1A20007D | IDC_BUTTON_MSHOP_TOP100 | music-shop | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs stage_music_shop_top100_entry_state (MSHOP_TOP100_CODE); exe file 0x4d5720 |
 | 0x1A20007F | IDC_BUTTON_MSHOP_MS_7KEY | music-shop | UNHANDLED | PORTED | crates/o2jam-shell/src/screens/side.rs MSHOP_RANK_7KEY_CODE -> music_shop_rank_header_key; exe file 0x4c7f70 |
-| 0x1A201010 | IDC_BUTTON_MSHOP_MS_NEW | music-shop | UNKNOWN | DEAD | file 0x4c6d70 names entry state; no click arm in the full export |
+| 0x1A201010 | IDC_BUTTON_MSHOP_MS_NEW | music-shop | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/game/musicshop.rs `MusicShopAction::Genre(New)` stores tier 0: the FUN_004c7f70 family branch admits the code (CMP 0x1a201015 at file 0xc801b, CMP 0x1a201010 at file 0xc8027, JNC to the arm at VA 0x4c9f8f at file 0xc8031), the arm stores code-0x1a201010 at the tier word +0x14e = byte +0x538 (file 0xca0a2), and only the caption callback FUN_004ca820 (file 0xca820) excludes it; guards tier3_live_musicshop_new_plate_selects_tier_zero_from_boot and new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free; docs/parity/musicshop-live-input-statics.md sixth wave |
 | 0x1A201011 | IDC_BUTTON_MSHOP_MS_GOLD | music-shop | UNHANDLED | PORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
 | 0x1A201012 | IDC_BUTTON_MSHOP_MS_BLACK | music-shop | UNHANDLED | PORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
 | 0x1A201013 | IDC_BUTTON_MSHOP_MS_BLUE | music-shop | UNHANDLED | PORTED | file 0x4ca820 -> 0x513c60 arm: switches the music-shop rank table by tier |
@@ -379,11 +379,11 @@ Counts per verdict:
 
 | verdict | ids |
 |---|---:|
-| DEAD | 112 |
+| DEAD | 111 |
 | RANGE | 143 |
 | ELSEWHERE | 15 |
 | UNPORTED | 0 |
-| PORTED | 88 |
+| PORTED | 89 |
 | **total** | **358** |
 
 Per scene:
@@ -397,7 +397,7 @@ Per scene:
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
 | messenger | 15 | 0 | 8 | 0 | 18 | 41 |
 | music-select | 2 | 60 | 1 | 0 | 37 | 100 |
-| music-shop | 4 | 8 | 0 | 0 | 8 | 20 |
+| music-shop | 3 | 8 | 0 | 0 | 9 | 20 |
 | myroom | 4 | 27 | 0 | 0 | 0 | 31 |
 | options | 0 | 10 | 0 | 0 | 0 | 10 |
 | password | 1 | 0 | 0 | 0 | 0 | 1 |

@@ -8,6 +8,7 @@ Method: `docs/parity-method.md`.
 | category tabs `0x1420100a..0e` (5) rebuild the goods list: state `+0x58` = tab index (clamped to 4), `+0x59` = submenu, `+0x5c` = genre filter; category table `DAT_00648530` has 6 words per tab | `file 0x98bc0` → `FUN_00498bc0` | `DAT_00648530`, state `+0x58/+0x59/+0x5c/+0x168/+0x144/+0x16c` | `pinned` | `ev_ffd9cb8f412f69718396024aaabd37ab7760eb67fe6ba707fcb969478464e51e` |
 | shop rows: 5 per page (`MSHOP_SONG_ROWS`), 12 owned rows, 5 cart rows, 12 songs per pager page, 8 TOP100 header rects (`0x1A20007D..0x84`) | `docs/musicshop.md` + `FUN_00498bc0` | `MSHOP_*` constants | `pinned` | `ev_ffd9cb8f412f69718396024aaabd37ab7760eb67fe6ba707fcb969478464e51e` |
 | tier buttons `0x1A201011..15` (GOLD/BLACK/BLUE/RED/SILVER) select a labelled tier bucket: state `+0x14e` = code − base, `+0x27` = page 0, `+0x88` = search flag 0, six button frames via `FUN_0048c810(base,6)`, four box frames at tier + 1, and five rows from the selected 0x1b4-stride vector at `+0x1c4 + slot*0x10`; the five captions come from VA `0x64a7ac/78c/76c/748/730` | `file 0x4ca820` (`FUN_004ca820`), `file 0x4c7f70` (`FUN_004c7f70`), `FUN_004d3cc0`/`FUN_004d4b10`, `FUN_004cc980` | state `+0x14e/+0x27/+0x88`, `DAT_0064a7ac..0x64a730`, label word `+0x194`, catalog stride `0x1b4` | `pinned` | `ev_0d6126ab54dbc69aa451d9c4a3cc3bd26b845c5924842ad5ce80de6dfdd24d62`, `ev_1bc76d02750b2afcd26c43f61ddaef2e279cb7444d84fa6bca3cd245916fc500` |
+| MS_NEW `0x1A201010` is a tier press like its five siblings: the family branch admits the base code, stores `code - 0x1a201010` (so `0` = tier 0) at the tier word `+0x14e` (byte `+0x538`), zeroes the page word and the search flag, frames the four box plates at tier + 1 and rebuilds the rows; only the caption callback excludes it, so the plate paints no caption | `FUN_004c7f70` dispatch `VA 0x4c801b`/`0x4c8025`/`0x4c8027`/`0x4c8031` (files `0xc801b`, `0xc8025`, `0xc8027`, `0xc8031`), arm `VA 0x4c9f8f..0x4ca140` (file `0xc9f8f..0xca140`), caption callback `FUN_004ca820` (file `0xca820`) | state `+0x53c`, `+0x194`, `+0x538`, `+0x9c`, `+0x220`, `FUN_0048c810`, `FUN_0042f870`, `FUN_004d3cc0`, `FUN_004d4b10` | `pinned` | `ev_aecc73f71a2dd3608ffadab416ac3c9de00088909be5cde4ba9816416447dc7b`, `ev_06e6853785285226360ba1108eb067a937ceb39bf4ddaaa0fde19d48123a70e6`, `ev_ded20a06724b96e584e3f34befd8a2bfb3212be7318e8529216af7d56120b311`, `ev_09d3fa9dccb52830d6ff4ae74f6777874565f8789b58578ccc149824892c20c8`, `ev_b298c0f41338ca32807093d28cd7ec5b42c97a5a4bba279c376224ecb1c33d38` |
 | web control navigates to `http://game1.o2jam.com/gamemusic/gamemusic.asp` and receives a form POST body, never a `?`-joined URL | `file 0xd2ff0` → `FUN_004d2ff0`, literal `file 0x24a9e8` | VA `0x64a9e8` literal, `FUN_0057dac0` buffers, `FUN_0057de00` content type | `pinned` | `ev_9e6e6b560da4b8018be1581a493cdf7b760e6d684f3ed3bbad3b64094e22c36c`, `ev_0510bdcf15e9daf2e07258a78df06aec70993b54d6049af0e13517eac906dfef`, `docs/web-request-shape.md` |
 | form body serializes `mids`/`nid`/`hid`/`wid` in that order from sorted base-10 32-bit id lists, commas inside a list, empty value for an empty list | `file 0xd3170` → `FUN_004d3170` | record fields `+0x134/+0x148/+0x14c`, `FUN_004d6d10` sort, `FUN_004d0ee0` comparator | `pinned` | `ev_03a56736d38489e2fd76f231e75b8c01b2024cae06d58caea5f1c965cadebe1b`, `ev_c0a176c8accdb73142e512861ea1e862c26e97456be1dc48bdf77f61c37506ab`, `docs/web-request-shape.md` |
 | `gameUser_list.asp`: a page identity the two web controls recognise (case-sensitive substring, sets control word `+0x1020`), never a request; the full URL comes from the server and stays OPEN | `file 0x24df20` → comparators `FUN_0057f690`/`FUN_00580d70`; completion arm `FUN_0057f6c0` → `FUN_0057fd60` → `FUN_0057fc50` | `FUN_005f7310` substring test, `+0x1020`, script name `ReloadConnUserList` at `file 0x24df5c`; port `crates/o2jam-net/src/web_pages.rs` | `found` | `ev_52381b8650dd27228056f01446653508432d218f4b32715da662d07d47123e66`, `ev_fd660489aaaab606a846989f8e7cb207792e25b7f2c12dd1481e215e719553c9`, `ev_925616b3ac56669a52c3ad1a5076970f3f40160db67524adedab636fc47f367c`, `ev_5a9184b1fccffc42efb02faccd2691eac8749b5b47167ccaa496190df3c3a175`, `docs/web-request-contract.md` |
@@ -47,12 +48,11 @@ failures, no `error[`): the char writer replaced with `let _ = typed;`
 gave ``assertion `left == right` failed: both typed letters must reach
 the staged search edit``; the hint/draft branch forced to always ink the
 hint gave `the staged search edit must ink the typed draft over its
-hint`. The four `DEAD` rows stay `NONE`: no guard presses them. They are not
-one story, though — `0x1A201010` (`MS_NEW`) has a click arm (see
-above), so only a hit-area or dispatch-table question can justify its
-verdict, never an absent handler. What staged code the object at state
-`+0x1ac` carries, and whether the exe's edit needs focus before it takes
-a keystroke, stay OPEN. Full reads are in
+hint`. Three of the four `DEAD` rows stay `NONE` (`0x1A000000`,
+`0x1A502074`, `0x1A502075`): no guard presses them. `0x1A201010`
+(`MS_NEW`) has a click arm, and the sixth wave below presses it; what
+staged code the object at state `+0x1ac` carries, and whether the exe's
+edit needs focus before it takes a keystroke, stay OPEN. Full reads are in
 `docs/parity/musicshop-live-input-statics.md`.
 
 ### Live-input legs (#916)
@@ -83,19 +83,20 @@ with an assertion failure rather than `error[`):
 - `game/mod.rs`: `CancelDownloads` clear replaced with an empty arm →
   `the confirmed DOWN_CANCEL drops the staged queue`.
 
-The four `DEAD` inventory rows (`0x1A000000`, `0x1A201010`,
-`0x1A502074`, `0x1A502075`) stay `NONE`: no guard presses them. Their
-exe basis differs and must not be collapsed into "no handler".
-`0x1A201010` (`MS_NEW`) HAS a click arm — the tier branch admits it
-(compare against `0x1a201015` at VA `0x4c801b`, then `JAE` to the arm at
-VA `0x4c9f8f` at VA `0x4c8027`), and only the caption arm
-`FUN_004ca820` excludes it (strict `0x1a201010 < code < 0x1a201016`,
-five cases `0x1a201011..15`). Its `DEAD` screening verdict rests on the
-selector byte at VA `0x4ca728`, which is the default `0x13` for this
-code, and the shipped `State_MShop.bnd` does give the control rect
-ordinal 15 `(22,58)-(80,84)`. So an absent hit area cannot carry the
-verdict either: what is left is the dispatch table's default byte and the
-fact that no guard presses the plate. The block self
+Three of the four `DEAD` inventory rows (`0x1A000000`, `0x1A502074`,
+`0x1A502075`) stay `NONE`: no guard presses them, and their exe basis
+differs, so it must not be collapsed into "no handler".
+`0x1A201010` (`MS_NEW`) has a click arm: the tier branch compares the
+code with `0x1a201015` at VA `0x4c801b`, leaves the family on `JA` at
+VA `0x4c8025`, compares with `0x1a201010` at VA `0x4c8027` and takes the
+arm at VA `0x4c9f8f` on `JNC` at VA `0x4c8031`; only the caption callback
+`FUN_004ca820` excludes it (`0x1a201010` below its lower compare at
+VA `0x4ca842`, five cases `0x1a201011..15`). The earlier `DEAD` verdict
+rested on the selector byte at VA `0x4ca728`, which is the default `0x13`
+for this code, and the dispatch reaches that table only after the tier
+branch (VA `0x4c8059`). The shipped `State_MShop.bnd` does give the
+control rect ordinal 15 `(22,58)-(80,84)`. The sixth wave below ports the
+press. The block self
 `0x1A000000` additionally never becomes a control: the state-open stager
 `FUN_0048a060` gates on `code & 0xff0000` at VA `0x48a134` / file
 `0x8a134`
@@ -200,11 +201,18 @@ is nonzero. `FUN_004cc980` builds GOLD..SILVER vectors by the record's
 `+0x194` label word, which `docs/file-formats/ojn.md` pins as OJNList.dat
 table 5 category 1..=5.
 
-**Contradiction, not silently resolved:** `docs/pins/control-screening.md`
-first described this as "switches the music-shop rank table by tier". The
-decompiled arm does **not** write the rank-table selector at `+0x538`;
-`FUN_004d3cc0` only *reads* that word. The tier switch is `+0x14e`, and the
-rank-table selector is a different set of header buttons (#828).
+**Contradiction, updated 2026-12-06 (sixth wave).** This note used to say the
+decompiled arm does **not** write the word at `+0x538`; the instruction at
+VA `0x4ca0a2` (file `0xca0a2`) is `MOV [EAX+0x538], EDX` with
+`EDX = code - 0x1a201010`
+(`ev_09d3fa9dccb52830d6ff4ae74f6777874565f8789b58578ccc149824892c20c8`), so
+the arm does write it, and the "+0x14e word" and "byte +0x538" labels name
+**one** word (`0x14e * 4 = 0x538`). `docs/pins/control-screening.md`
+first described this as "switches the music-shop rank table by tier". Which
+label is right for readers downstream — the tier index or a rank-table
+selector — stays OPEN; the fact that the arm writes the word no longer is.
+The rank header buttons (#828) are a separate arm that latches a descending
+word per sort key.
 
 Our board stages table 5 into five id buckets at catalog staging
 (`ScreenGame::set_song_catalog_with_labels` →
@@ -222,6 +230,43 @@ named on each guard), and Tier 3
 the real pointer path, presses all five staged buttons, and checks the row
 text repaint. The list re-sort is therefore **observed by a guard**, not only
 by the arm.
+
+### Sixth wave: the NEW plate (#916)
+
+`0x1A201010` is the base of the same family, so it is a tier press with
+tier `0`: the dispatch admits it before the jump table (see the row above),
+the arm stores `0` at the tier word, and only `FUN_004ca820` refuses it a
+caption. Our board already routed the code to `MusicShopGenreFilter::New`,
+but its `Genre` arm posted `MusicShopNotice::TierCaption(New)` — an empty
+caption — and the notice painter fills the pressed control's rect. So the
+tier-0 plate carried a notice fill the exe never paints. The port posts the
+caption only when `tier_caption().is_some()`, the pinned caption set of the
+five labelled codes.
+
+Guards: `new_tier_button_stores_tier_zero_and_keeps_the_plate_caption_free`
+(Tier 0, live chain named on the guard) and
+`tier3_live_musicshop_new_plate_selects_tier_zero_from_boot` (Tier 3), which
+boots through `boot_music_shop`, presses the staged GOLD rect, then the
+staged NEW rect by its parsed code, and asserts tier 0, the one-based box
+frame, the untiered row rebuild, no caption, an unchanged tier-0 plate and no
+wire frame. Run mutations, all `MUTATION RED` at exit `101`:
+
+- tier store `self.music_shop_genre_filter = genre;` →
+  `if genre != MusicShopGenreFilter::New { self.music_shop_genre_filter = genre; }`
+  fails both guards at ``the staged NEW plate must store tier 0 at the tier
+  word`` (`left: Gold`, `right: New`) and ``the NEW plate stores tier 0 at
+  state +0x14e`` (same values);
+- caption gate `if genre.tier_caption().is_some() {` →
+  `if genre.tier_caption().is_some() || genre.index() == 0 {` fails both at
+  ``the caption arm excludes NEW, so the press posts no caption``
+  (`left: Some((TierCaption(New), 438308880))`, `right: None`).
+
+The arm's other three writes stay OPEN for the siblings as well: it zeroes
+the six rank-header frame words at `+0x194` and turns the six `0x1a20007e..83`
+frames off, while our `Genre` arm keeps `music_shop_rank_key` and the latched
+header frames. That gap is common to all six tier codes and is not part of
+this lane; next evidence step is one read of `FUN_004d3cc0` to see which word
+the rank header shares with the tier rebuild.
 
 ## Paint-id census
 
