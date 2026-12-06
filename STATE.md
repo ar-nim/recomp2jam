@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-08 ~15:30 UTC)
+## RESUMED (2026-12-08 ~19:00 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -22,8 +22,9 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land: room-thumb-1227 (close #1227), arrow-quotient-1219
-  (close #1219). Then frontier: #1228, #1231, #1243, #1221/#1223 rig.
+- Verify+land wave 91: strip-rects-1228, gate-nodata-1231,
+  tier-tooltip-1243, drag-rig-read-1221. Close each ticket (+ gh issue
+  close!) after landing. Then: #1229 (needs #1228), #1223 rig.
 - BACKFILL + REWRITE DONE: all 47 retro tickets rewritten as real
   tickets (exe arm, checkable criteria naming guards, real edges) and
   retitled; all closed. --close only posts — `gh issue close` is separate.
