@@ -787,3 +787,125 @@ with `MUTATION RED`, an assertion failure and zero `error[` lines. Every
 | the same tier-store mutation, Tier 3 leg | ``assertion `left == right` failed: the staged NEW plate must store tier 0 at the tier word`` — `left: Gold`, `right: New` |
 | `musicshop.rs`: caption gate `if genre.tier_caption().is_some() {` → `if genre.tier_caption().is_some() \|\| genre.index() == 0 {` (Tier 3 leg) | ``assertion `left == right` failed: the caption arm excludes NEW, so the press posts no caption`` — `left: Some((TierCaption(New), 438308880))`, `right: None` |
 | the same caption-gate mutation, `new_tier_button_…` T0 | ``assertion `left == right` failed: the caption arm excludes no caption`` — `left: Some((TierCaption(New), 438308880))`, `right: None` |
+
+## Seventh wave: the tier arm's rank-header wipe (#916 follow-up)
+
+The sixth wave left one write of the same arm `OPEN`: the tier codes clear
+"the six rank-header frame words at `+0x194`", and the note did not say which
+word the rank header shares with the tier rebuild. This wave settles it: the
+`0x18`-byte wipe is the **six rank-header direction words**, so every tier
+press restarts all six headers ascending. Version pin unchanged: 7.55
+SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+REA 6.10.1 with Ghidra 12.2, image base `0x400000`.
+
+### The whole dispatch in one read
+
+`FUN_004c7f70` (`VA 0x4c7f70`, file `0xc7f70`) came back complete as
+`ev_0f5b55c3c30f82f8490950e968242219c904faab3a4c48209ac78fa115320eb1`, which
+is the source of every case range below. The tier arm is the `else` branch
+that the `JNC` at `VA 0x4c8031` reaches, `VA 0x4c9f8f..0x4ca140`
+(file `0xc9f8f..0xca140`), one body for all six codes
+`0x1a201010..0x1a201015`. In its own order it: writes `1` to the state byte
+`+0x53c` (word `+0x14f`); memset `0x18` bytes at `+0x194` (dword index
+`0x65`); turns the preview plate `0x1a200003` off; frames plate
+`0x1a500002` at `0` when it resolved; walks `0x1a20007e..83` and writes `1`
+to each header control's `+0x160`; frames the six tier buttons as a radio
+group; writes `code - 0x1a201010` at the tier word `+0x14e` (byte `+0x538`);
+zeroes the page word `+0x9c` and the search flag `+0x220`; frames the four
+box plates `0x1a500004..7` at `tier + 1`; rebuilds through `FUN_004d3cc0`
+and `FUN_004d4b10`.
+
+### `+0x194` holds the six direction words, not frames
+
+`FUN_004d5720` (`VA 0x4d5720`), reached from every header press through
+`FUN_004d66b0` (`VA 0x4d66b0`, which picks one of the six vectors at
+`+0x1c0 + tier word*0x10`), reads `*(state + 0x194 + index*4)` to choose its
+comparator pair: a zero word sorts with one helper (`FUN_004d0f00`,
+`FUN_004d08c0`, `FUN_004d09c0`, `FUN_004d11d0`, `FUN_004d12f0`), a nonzero
+word with its partner (`FUN_004d1000`, `FUN_004d0870`, `FUN_004d0910`,
+`FUN_004d11a0`, `FUN_004d12a0`). It then flips that word between `0` and `1`
+and rebuilds the five rows through `FUN_004d4b10`. So the array is a
+direction word per header, exactly the field our shell already keeps as
+`music_shop_rank_sort_descending`, and the arm's wipe resets it.
+Evidence `ev_59e04b55695b3882461dd4e57d46dab4e7e1ebde7af09184926734402c36c7eb`
+(same batch as the two rebuilds and `FUN_004d6930`).
+
+The two header presses also settle the selector: for the 3KEY header the same
+routine writes `6` to the tier word and works on the vector at `+0x234`;
+for 7KEY it writes `7` and uses `+0x244`; TITLE/DIFF/BPM/PRICE keep the tier
+word and use the vector `FUN_004d66b0` chose from it. In other words the tier
+word is the row-view selector itself, so the tier arm's write of
+`code - 0x1a201010` replaces whatever rank table a header press recorded.
+Our `music_shop_rank_key` mirrors that selector and must drop with it.
+
+**Contradiction kept open.** The sixth wave called `+0x194` "the six
+rank-header frame words", and `docs/musicshop.md` §sort calls the same array
+"rank words at `+0x194 + index*4`". This read supports the second: the values
+steer a sort comparator and the frames are separate per-control words at
+`+0x160` (`FUN_0042f560`, `VA 0x42f560`, a plain setter). The sixth-wave
+phrase is superseded by this read, not silently: the frame claim needs a
+reader of `+0x160` that this lane did not decompile.
+
+### `+0x53c` is a transient, cleared inside the same rebuild
+
+`FUN_004d4b10` (`VA 0x4d4b10`) passes `*(state + 0x53c)` as the second
+argument of `FUN_00521350` (`VA 0x521350`) for each of the five row texts,
+and after the fifth slot it stores `0` there. With a nonzero argument,
+`FUN_00521350` first walks the row panel's whole item list through
+`FUN_00522760` (`VA 0x522760`) before it refills the `0x15` cells. So the
+byte is a one-shot "reset the row panel" request, consumed and cleared by
+the rebuild the arm calls. Our painter derives the row cells on every frame
+and keeps no row-panel item list, so the transient has no counterpart here:
+the tier arm's write is net zero by the end of the same press, and no
+observable exists for it in our staging. A dead constant would not pin it
+(`scripts/pin-audit.sh` defect 2), so this note records the negative instead.
+The pager arms (`0x1a20000a`/`0x1a20000b`) and SEARCH (`0x1a20007c`) write
+the same byte before their own rebuild; their read above is the same.
+
+### Which effects our port already had, and which it skipped
+
+| exe effect (tier arm) | our port before this wave |
+|---|---|
+| `1` at `+0x53c` | skipped — no observable, net zero (above) |
+| memset `0x18` at `+0x194` | **skipped** — the six direction words were kept |
+| preview plate `0x1a200003` off, `0x1a500002` framed at `0` | ported (`clear_page_plates`, #814; the second plate has no staged element) |
+| `1` at each header control's `+0x160` | skipped — no per-control frame state; the six headers paint their baked face (`MUSIC_SHOP_BAKED_CHROME_CODES`) |
+| six tier buttons as a radio group (`FUN_0048c810`, `VA 0x48c810`, one flag per button through `FUN_004f72b0`/`FUN_004f72e0` on control word `+0x60`) | partial — the pressed selector is ported, the per-button flag is not modelled |
+| tier word `code - 0x1a201010` at `+0x14e` | ported (`music_shop_genre_filter`) |
+| page `+0x9c` and search flag `+0x220` zeroed | ported |
+| four box plates framed at `tier + 1` | ported (`music_shop_frame_index`) |
+| row rebuild (`FUN_004d3cc0`, `FUN_004d4b10`) | ported (`visible_rows`, `list_pages`) |
+
+This wave ports the one row our port got wrong: the direction-word wipe, plus
+the rank-key drop the tier write implies. The control-level writes
+(`+0x160`, `+0x60`) stay OPEN with the rest of the baked-chrome presentation
+gap; their next evidence step is a reader of `+0x160` and a captured pressed
+tier plate.
+
+### Port and guard map (seventh wave)
+
+| effect | shell symbol | guard |
+|---|---|---|
+| memset `+0x194` | `MusicShopState::clear_rank_header_directions` → `music_shop_rank_sort_descending` → `visible_rows` | `tier_press_restarts_the_six_rank_header_directions_ascending` (Tier 0), `tier3_live_musicshop_tier_press_restarts_the_rank_headers_from_boot` (Tier 3) |
+| tier write replaces the rank selector | `MusicShopState::apply_action(Genre)` → `music_shop_rank_key` | same two guards |
+
+The Tier 3 leg boots through `boot_music_shop`, stages a two-song GOLD
+bucket, presses the staged TITLE header (the live producer of a flipped
+direction word), then presses the staged GOLD plate again. It asserts the
+rank key dropped, all six words back to zero, the bucket re-ordered
+ascending, and the staged first row re-inked at three frame times; no wire
+frame rides either press.
+
+### Red proofs (seventh wave)
+
+Three runs from a clean tree with `scripts/mutate.sh`; each exited `101`
+with `MUTATION RED`, an assertion failure and zero `error[` lines. Every
+`--from` occurred exactly once and every `--to` compiled.
+
+| mutation command (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `musicshop.rs`: `self.clear_rank_header_directions();` → `let _ = MSHOP_RANK_HEADER_COUNT;` (Tier 0) | ``the tier arm wipes state +0x194, so header 0x1a200080 restarts ascending`` |
+| the same wipe mutation, Tier 3 leg | ``the tier arm wipes state +0x194, so header 0x1a200080 restarts ascending`` |
+| `musicshop.rs`: the rank-key drop `self.music_shop_rank_key = None;` → `let _ = ();` (Tier 0) | ``assertion `left == right` failed: the tier word write drops the rank table selector`` — `left: Some(438304899)`, `right: None` |
+| the same rank-key mutation, Tier 3 leg | ``assertion `left == right` failed: the tier word write drops the rank table selector`` — `left: Some(438304896)`, `right: None` |
+| `side.rs`: `MSHOP_RANK_HEADER_COUNT: usize = 6` → `= 5` (Tier 0) | ``the PRICE header press flips the sixth direction word`` |
