@@ -42,7 +42,7 @@ mod live_options_key_leg_tests {
     /// shows frame = slot on control `0x25500006` / `0x25500007`).
     const THREE_KEY_SELECT_SPRITE: &str = "OptionKey_Select_3Key.ojs";
     const SEVEN_KEY_SELECT_SPRITE: &str = "OptionKey_Select.ojs";
-    /// The key-test panel, hidden at rest by `FUN_00438080`.
+    /// The 3-key key-test panel, hidden at rest by `FUN_00438080`.
     const KEY_TEST_PANEL_SPRITE: &str = "OptionKey_3Keydown.ojs";
 
     /// Archive sprites and staged controls the probes read. Every
@@ -100,78 +100,86 @@ mod live_options_key_leg_tests {
         }
 
         /// The staged record's own anchor as the painter blits it: the
-        /// `.ojs` record anchor plus the sheet origin (the backdrop is
-        /// the one absolute-anchored control and has its own reader).
+        /// `.ojs` record anchor, which the sheet frame carries in frame
+        /// pixels and every other control carries dialog-relative.
         fn anchor(&self, sprite: &str, index: usize) -> Option<(i32, i32)> {
             let layer = self.layer(sprite, index)?;
             Some((layer.dx, layer.dy))
         }
 
-        /// A native point where the 3-key and 7-key backdrop frames
-        /// disagree the most and where no other staged control paints.
-        /// Taken from the art: the frames differ only in the note-panel
-        /// band, and every other control's staged footprint is excluded
-        /// so the probe sees the backdrop alone. The backdrop is the
-        /// one placement whose `.ojs` anchors are frame-absolute (the
-        /// dialog painter blits it without the sheet origin), so the
-        /// probe and the coverage set both work in native pixels.
-        fn mode_frame_probe(&self) -> Option<(i32, i32, u32, u32)> {
-            let anchor = self.anchor(SHEET_SPRITE, 0)?;
-            let sheet = self.figure_rect(SHEET_SPRITE, 0)?;
-            let covered = self.covered_pixels();
-            let mut best: Option<(u32, i32, i32, u32, u32)> = None;
-            for local_y in 0..sheet.3 {
-                for local_x in 0..sheet.2 {
-                    let x = anchor.0 + local_x;
-                    let y = anchor.1 + local_y;
-                    if covered.contains(&(x, y)) {
-                        continue;
-                    }
-                    let (Some(three), Some(seven)) = (
-                        self.word(SHEET_SPRITE, 0, x, y),
-                        self.word(SHEET_SPRITE, 1, x, y),
-                    ) else {
-                        continue;
-                    };
-                    let distance = rgb_distance(three, seven);
-                    if distance == 0 {
-                        continue;
-                    }
-                    if best.is_none_or(|(best, ..)| distance > best) {
-                        best = Some((distance, x, y, three, seven));
-                    }
-                }
+        /// [`Self::anchor`] in native frame pixels, the space the
+        /// painted probe reads.
+        fn native_anchor(&self, sprite: &str, index: usize) -> Option<(i32, i32)> {
+            let anchor = self.anchor(sprite, index)?;
+            if sprite == SHEET_SPRITE {
+                return Some(anchor);
             }
-            best.map(|(_, x, y, three, seven)| (x, y, three, seven))
+            let origin = self.origin();
+            Some((origin.0 + anchor.0, origin.1 + anchor.1))
         }
 
-        /// Native pixels every staged control except the backdrop
-        /// covers: its dialog-relative `.bnd` rect plus each of its
-        /// record footprints, both under the sheet origin.
-        fn covered_pixels(&self) -> std::collections::HashSet<(i32, i32)> {
-            let origin = self.origin();
-            let mut covered = std::collections::HashSet::new();
-            for placement in &self.placements {
-                if is_backdrop(placement) {
-                    continue;
-                }
-                let rect = placement.rect;
-                let width = i32::try_from(rect.w).unwrap_or(i32::MAX);
-                let height = i32::try_from(rect.h).unwrap_or(i32::MAX);
-                cover(&mut covered, origin.0 + rect.x, origin.1 + rect.y, width, height);
-                let Some(figure) = placement.sprite.as_ref().and_then(|s| self.figures.get(s)) else {
-                    continue;
-                };
-                for index in 0..figure.len() {
-                    let Some(layer) = figure.layer(index) else {
+        /// Largest colour distance between two frame records and the
+        /// native point where it happens (a readable failure line).
+        fn frame_gap(&self, sprite: &str, left: usize, right: usize) -> Option<(i32, i32, u32, u32)> {
+            let anchor = self.anchor(sprite, left)?;
+            let frame = self.figure_rect(sprite, left)?;
+            let mut best: Option<(u32, i32, i32, u32, u32)> = None;
+            for local_y in 0..frame.3 {
+                for local_x in 0..frame.2 {
+                    let x = anchor.0 + local_x;
+                    let y = anchor.1 + local_y;
+                    let (Some(left_word), Some(right_word)) =
+                        (self.word(sprite, left, x, y), self.word(sprite, right, x, y))
+                    else {
                         continue;
                     };
-                    let width = i32::try_from(layer.image.w).unwrap_or(i32::MAX);
-                    let height = i32::try_from(layer.image.h).unwrap_or(i32::MAX);
-                    cover(&mut covered, origin.0 + layer.dx, origin.1 + layer.dy, width, height);
+                    let distance = rgb_distance(left_word, right_word);
+                    if best.is_none_or(|(best, ..)| distance > best) {
+                        best = Some((distance, x, y, left_word, right_word));
+                    }
                 }
             }
-            covered
+            best.filter(|(distance, ..)| *distance > 0)
+                .map(|(_, x, y, left_word, right_word)| (x, y, left_word, right_word))
+        }
+
+        /// How many native points inside one frame record carry that
+        /// record's OWN word at a point where a second record's word
+        /// differs. The selected frame must score high; a frame the
+        /// exe hides must score zero, because at those points the other
+        /// record (or the sheet beneath) paints instead.
+        fn frame_word_hits(
+            &self,
+            frame: &[u32],
+            sprite: &str,
+            record: usize,
+            other: Option<(&str, usize)>,
+        ) -> usize {
+            let Some(anchor) = self.native_anchor(sprite, record) else {
+                return 0;
+            };
+            let Some(rect) = self.figure_rect(sprite, record) else {
+                return 0;
+            };
+            let mut hits = 0;
+            for local_y in 0..rect.3 {
+                for local_x in 0..rect.2 {
+                    let x = anchor.0 + local_x;
+                    let y = anchor.1 + local_y;
+                    let Some(word) = self.word(sprite, record, x, y) else {
+                        continue;
+                    };
+                    if let Some((other_sprite, other_record)) = other {
+                        if self.word(other_sprite, other_record, x, y) == Some(word) {
+                            continue;
+                        }
+                    }
+                    if painted_at(frame, x, y) == word {
+                        hits += 1;
+                    }
+                }
+            }
+            hits
         }
 
         fn figure_rect(&self, sprite: &str, index: usize) -> Option<(i32, i32, i32, i32)> {
@@ -191,21 +199,6 @@ mod live_options_key_leg_tests {
 
     fn is_backdrop(placement: &o2jam_shell::avatar::ScenePlacement) -> bool {
         placement.rect.w >= 300 && placement.rect.h >= 400
-    }
-
-    /// Mark every native pixel of one rectangle as covered.
-    fn cover(
-        covered: &mut std::collections::HashSet<(i32, i32)>,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-    ) {
-        for row in y..y + height {
-            for column in x..x + width {
-                covered.insert((column, row));
-            }
-        }
     }
 
     /// Sum of channel deltas between two XRGB words.
@@ -293,9 +286,13 @@ mod live_options_key_leg_tests {
             route.captured && route.text.is_none() && route.edges.is_empty(),
             "the Options sheet must capture the key through the session loop: {route:?}"
         );
+        // The sheet opens in 3-key mode (exe `FUN_00438080` dispatches
+        // the 3KEY command), so the write lands in the 3-key table the
+        // 3-key reader `FUN_004395e0` owns.
+        assert!(session.game_mut().options().three_key());
         assert_eq!(
-            session.game_mut().options().lane_keys()[0],
-            KeyCode::KeyA,
+            session.game_mut().options().three_key_dik()[0],
+            o2jam_shell::options::dik_of_keycode(KeyCode::KeyA).expect("A has a DIK"),
             "the captured key must land in the selected slot (the exe writes +0x18a + +0x194)"
         );
         let cell_pixels_after = staged_rect_pixels_from(
@@ -339,67 +336,54 @@ mod live_options_key_leg_tests {
         };
         let origin = sheet.origin();
         let (probe_x, probe_y, three_key_word, seven_key_word) = sheet
-            .mode_frame_probe()
-            .expect("the two mode frames disagree somewhere uncovered");
+            .frame_gap(SHEET_SPRITE, 0, 1)
+            .expect("the two mode frames disagree somewhere");
+        assert_ne!(three_key_word, seven_key_word, "the probe separates the frames");
         let frame = paint_frame(&mut session);
-        println!(
-            "PROBE3 {probe_x},{probe_y} three={three_key_word:#08x} seven={seven_key_word:#08x} painted={:#08x}",
-            painted_at(&frame, probe_x, probe_y)
+        let three_key_ink = sheet.frame_word_hits(&frame, SHEET_SPRITE, 0, Some((SHEET_SPRITE, 1)));
+        let seven_key_ink = sheet.frame_word_hits(&frame, SHEET_SPRITE, 1, Some((SHEET_SPRITE, 0)));
+        assert!(
+            three_key_ink > 1000,
+            "the 3-key sheet must paint (matched {three_key_ink} words)"
         );
-        assert_ne!(three_key_word, seven_key_word, "the probe must separate the frames");
-        assert_eq!(
-            painted_at(&frame, probe_x, probe_y),
-            three_key_word,
-            "the 3-key sheet must paint exactly frame 0 (no 7-key frame under it)"
-        );
-
-        // The selection frame: exe frame 1 = record 0 of the 3-key
-        // select sprite, on the first slot only.
-        let first_box = sheet
-            .anchor(THREE_KEY_SELECT_SPRITE, 0)
-            .expect("first selection frame stages");
-        let first_word = sheet
-            .word(THREE_KEY_SELECT_SPRITE, 0, origin.0 + first_box.0, origin.1 + first_box.1)
-            .expect("the first selection frame covers its anchor");
-        assert_eq!(
-            painted_at(&frame, origin.0 + first_box.0, origin.1 + first_box.1),
-            first_word,
-            "the selected slot must carry its selection frame"
-        );
-        let third_box = sheet
-            .anchor(THREE_KEY_SELECT_SPRITE, 3)
-            .expect("fourth selection frame stages");
-        assert_ne!(
-            painted_at(&frame, origin.0 + third_box.0, origin.1 + third_box.1),
-            first_word,
-            "only the selected slot shows a selection frame"
+        assert!(
+            three_key_ink > 100 * seven_key_ink.max(1),
+            "the 3-key sheet must dominate its differ band ({three_key_ink} own words, \
+             {seven_key_ink} 7-key words; the residue is glyph or selection ink that \
+             coincides with a frame word)"
         );
 
-        // No key-test panel at rest: its own words must not appear.
-        let panel = sheet
-            .figure_rect(KEY_TEST_PANEL_SPRITE, 0)
-            .expect("the key-test panel stages");
-        let covered = sheet.covered_pixels();
-        let mut panel_ink = 0;
-        for y in origin.1 + panel.1..origin.1 + panel.1 + panel.3 {
-            for x in origin.0 + panel.0..origin.0 + panel.0 + panel.2 {
-                if covered.contains(&(x, y)) {
-                    continue;
-                }
-                let Some(panel_word) = sheet.word(KEY_TEST_PANEL_SPRITE, 0, x, y) else {
-                    continue;
-                };
-                if Some(panel_word) == sheet.word(SHEET_SPRITE, 0, x, y) {
-                    continue;
-                }
-                if painted_at(&frame, x, y) == panel_word {
-                    panel_ink += 1;
-                }
-            }
-        }
-        assert_eq!(
-            panel_ink, 0,
-            "the key-test panel is hidden at rest; its words must not paint"
+        // The selection frame: the exe shows ONE record of the 3-key
+        // selection sprite, on the selected slot only (`FUN_004383d0`
+        // sets the select image frame to the slot).
+        let selected_ink = sheet.frame_word_hits(
+            &frame,
+            THREE_KEY_SELECT_SPRITE,
+            0,
+            Some((SHEET_SPRITE, 0)),
+        );
+        assert!(
+            selected_ink > 50,
+            "the selected slot must carry its selection frame (matched {selected_ink} words)"
+        );
+        let unselected_ink = sheet.frame_word_hits(
+            &frame,
+            THREE_KEY_SELECT_SPRITE,
+            3,
+            Some((SHEET_SPRITE, 0)),
+        );
+        assert!(
+            unselected_ink * 10 <= selected_ink,
+            "an unselected slot must not carry a selection frame \
+             ({unselected_ink} frame words against the selected slot's {selected_ink})"
+        );
+
+        // No key-test panel at rest (`FUN_00438080` hides it).
+        let panel_ink =
+            sheet.frame_word_hits(&frame, KEY_TEST_PANEL_SPRITE, 0, Some((SHEET_SPRITE, 0)));
+        assert!(
+            panel_ink * 100 <= three_key_ink,
+            "the key-test panel is hidden at rest ({panel_ink} of its words paint)"
         );
         finish(session, server);
     }
@@ -434,34 +418,34 @@ mod live_options_key_leg_tests {
             !session.game_mut().options().three_key(),
             "the staged 7KEY selector must select the seven-key family"
         );
-        let origin = sheet.origin();
-        let (probe_x, probe_y, _, seven_key_word) = sheet
-            .mode_frame_probe()
-            .expect("the two mode frames disagree somewhere uncovered");
         let frame = paint_frame(&mut session);
-        assert_eq!(
-            painted_at(&frame, probe_x, probe_y),
-            seven_key_word,
-            "the 7-key sheet must paint exactly frame 1"
+        let three_key_ink = sheet.frame_word_hits(&frame, SHEET_SPRITE, 0, Some((SHEET_SPRITE, 1)));
+        let seven_key_ink = sheet.frame_word_hits(&frame, SHEET_SPRITE, 1, Some((SHEET_SPRITE, 0)));
+        assert!(
+            seven_key_ink > 100 * three_key_ink.max(1),
+            "the 7-key sheet must dominate its differ band ({seven_key_ink} own words, \
+             {three_key_ink} 3-key words)"
         );
-        let first_box = sheet
-            .anchor(SEVEN_KEY_SELECT_SPRITE, 0)
-            .expect("first 7-key selection frame stages");
-        let first_word = sheet
-            .word(SEVEN_KEY_SELECT_SPRITE, 0, origin.0 + first_box.0, origin.1 + first_box.1)
-            .expect("the first 7-key selection frame covers its anchor");
-        assert_eq!(
-            painted_at(&frame, origin.0 + first_box.0, origin.1 + first_box.1),
-            first_word,
-            "the 7-key sheet selects its first slot"
+        let selected_ink = sheet.frame_word_hits(
+            &frame,
+            SEVEN_KEY_SELECT_SPRITE,
+            0,
+            Some((SHEET_SPRITE, 1)),
         );
-        let last_box = sheet
-            .anchor(SEVEN_KEY_SELECT_SPRITE, 6)
-            .expect("last 7-key selection frame stages");
-        assert_ne!(
-            painted_at(&frame, origin.0 + last_box.0, origin.1 + last_box.1),
-            first_word,
-            "only the selected 7-key slot shows a selection frame"
+        assert!(
+            selected_ink > 50,
+            "the 7-key sheet selects its first slot (matched {selected_ink} words)"
+        );
+        let unselected_ink = sheet.frame_word_hits(
+            &frame,
+            SEVEN_KEY_SELECT_SPRITE,
+            6,
+            Some((SHEET_SPRITE, 1)),
+        );
+        assert!(
+            unselected_ink * 10 <= selected_ink,
+            "an unselected 7-key slot must not carry a selection frame \
+             ({unselected_ink} frame words against the selected slot's {selected_ink})"
         );
         finish(session, server);
     }

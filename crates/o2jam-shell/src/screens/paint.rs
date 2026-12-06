@@ -3833,12 +3833,60 @@ fn paint_dialog_figure(
     figure: &AvatarFigure,
     origin: (i32, i32),
 ) {
+    paint_dialog_figure_frame(frame, placement, figure, origin, FrameChoice::All);
+}
+
+/// How many records of one staged control the caller wants painted.
+/// The exe's image controls show exactly ONE frame
+/// (`FUN_00438080`, VA `0x438080`: the key-test panels are hidden at
+/// rest and the sheet frame is set per key-count mode), so a `.ojs`
+/// whose records are mode variants or selection frames must not stack
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameChoice {
+    /// Every authored record, one per distinct anchor (bars, column
+    /// sets: sheets whose records are separate bodies).
+    All,
+    /// Only the record at this index (an image control's frame).
+    At(usize),
+    /// No record at all (a hidden control, or art the sheet bakes).
+    Hidden,
+}
+
+impl FrameChoice {
+    /// Whether this choice paints the record at `index`.
+    fn shows(self, index: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::At(frame) => frame == index,
+            Self::Hidden => false,
+        }
+    }
+}
+
+/// Paint one placement under a frame choice.
+fn paint_dialog_figure_frame(
+    frame: &mut Frame<'_>,
+    placement: &ScenePlacement,
+    figure: &AvatarFigure,
+    origin: (i32, i32),
+    choice: FrameChoice,
+) {
     if is_dialog_backdrop(placement) {
-        figure.paint_scaled_anchors(frame, 0, 0, frame.w, frame.h);
+        match choice {
+            FrameChoice::All => figure.paint_scaled_anchors(frame, 0, 0, frame.w, frame.h),
+            FrameChoice::At(index) => {
+                figure.paint_scaled_anchor(frame, index, 0, 0, frame.w, frame.h);
+            }
+            FrameChoice::Hidden => {}
+        }
         return;
     }
     let mut painted_anchors: Vec<(i32, i32)> = Vec::new();
     for index in 0..figure.len() {
+        if !choice.shows(index) {
+            continue;
+        }
         let Some(layer) = figure.layer(index) else {
             continue;
         };
@@ -3959,6 +4007,37 @@ pub fn paint_dialog_scene_filtered(
             continue;
         }
         paint_dialog_figure(frame, placement, figure, origin);
+    }
+}
+
+/// Paint a dialog sheet with the caller choosing each control's frame
+/// (the exe image-control rule: one frame per control). The generic
+/// pass paints every authored record, which is right for sheets whose
+/// records are separate bodies and wrong for the Key sheet, whose
+/// sheet, selection and key-test records are mode or slot frames.
+pub(crate) fn paint_dialog_scene_frames(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    choice: impl Fn(&ScenePlacement) -> FrameChoice,
+) {
+    if !art.has_figures() {
+        return;
+    }
+    let origin = dialog_origin(&art.placements);
+    for placement in &art.placements {
+        let Some(name) = placement.sprite.as_ref() else {
+            continue;
+        };
+        if BAKED_PLATE_BODIES.contains(&name.as_str()) {
+            continue;
+        }
+        let Some(figure) = art.figures.get(name) else {
+            continue;
+        };
+        if figure.is_empty() {
+            continue;
+        }
+        paint_dialog_figure_frame(frame, placement, figure, origin, choice(placement));
     }
 }
 

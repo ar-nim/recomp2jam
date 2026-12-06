@@ -11,21 +11,41 @@
 //! carries the 37 glyph records; capture `play-04-key1-bound` matches
 //! rec12 ("A") after a rebind from rec34 ("L Shift").
 //!
-//! The armed face is OPEN: capture `play-03-key1-armed` differs from
-//! rest only by the cursor blob (the 3 px sheet-origin split applies
-//! to art at `(217,42)` and `.bnd` clicks at `(220,43)`). The outline
-//! below is a labeled stand-in, not an exe face. Next evidence step:
-//! re-run the arm capture with the cursor parked off the button.
+//! Every record of this sheet that is a FRAME is painted alone, the way
+//! the exe's image controls work (`FUN_00438080`, VA `0x438080`, file
+//! `0x38080`): `Dialog_Option_Key.ojs` records 0/1 are the 3-key and
+//! 7-key sheets (`FUN_004383d0`, VA `0x4383d0`, sets the backdrop frame
+//! to 1 or 2), `OptionKey_Select_3Key.ojs` and `OptionKey_Select.ojs`
+//! carry one selection frame per slot (the same dispatcher sets the
+//! select image frame to the selected slot), and the `OptionKey_3Keydown`
+//! / `OptionKey_Keydown` key-test panels are hidden at rest
+//! (`FUN_00438080` hides both; `FUN_004392d0`, VA `0x4392d0`, shows one
+//! only while a key is held for the key test). Painting every record
+//! instead stacked both mode sheets, every lane box and the panel pad
+//! art on each other — the owner's overlap (#1283).
 
-use super::super::paint::{dialog_origin, paint_planet_options, SceneArt};
+use super::super::paint::{
+    dialog_origin, paint_dialog_frame_record, paint_dialog_scene_frames, paint_planet_options,
+    FrameChoice, SceneArt,
+};
 use super::super::side::PlanetOptionTab;
 use super::options_key_mode;
-use o2jam_render::{blit_rgb555, fill_rect, pack_xrgb, Frame, Rect};
+use crate::avatar::ScenePlacement;
+use o2jam_render::{blit_rgb555, Frame, Rect};
 
+/// The mode-variant sheet: record 0 is the 3-key face, record 1 the
+/// 7-key face (`FUN_004383d0` requests backdrop frames 1 and 2).
+const KEY_SHEET_SPRITE: &str = "Dialog_Option_Key.ojs";
 const KEY_CAPTION_SPRITE: &str = "OptionKey_Keytext.ojs";
-/// The lit key-test panel. Its faces are held back while key test is
-/// unchecked; the dialog backdrop's own pad faces stay visible.
-const KEY_TEST_PANEL_SPRITE: &str = "OptionKey_3Keydown.ojs";
+/// The note-panel back body (`0x25500002`). Its two records repeat the
+/// sheet's own 3-key / 7-key note band, and the exe's rest frame shows
+/// the SHEET's words there, so the back body stays under the opaque
+/// sheet (it is scenery, not a face).
+const KEY_BACK_SPRITE: &str = "OptionKey_Back.ojs";
+/// The lit key-test panels, one per key-count family. Both are hidden
+/// while key test is unchecked: the sheet's own face already bakes the
+/// pads and plates (`FUN_00438080` hides both at init).
+const KEY_TEST_PANEL_SPRITES: [&str; 2] = ["OptionKey_3Keydown.ojs", "OptionKey_Keydown.ojs"];
 /// The checked key-test body. The sheet authors no unchecked face:
 /// the empty box is baked into the backdrop.
 const KEY_TEST_CHECK_SPRITE: &str = "OptionKey_Checkbox.ojs";
@@ -37,10 +57,6 @@ const DIK_ORDER: [u8; 37] = [
     0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34,
     0x35, 0x36, 0x2A, 0x39, 0x1C,
 ];
-
-/// OPEN stand-in ink for an armed lane. No exe face was captured.
-const ARMED_OUTLINE_INK: u32 = pack_xrgb(0x00, 0xFF, 0xFF);
-const ARMED_OUTLINE_THICKNESS: i32 = 2;
 
 /// Bound lane DIKs and armed lane for one Key-tab repaint.
 #[derive(Debug, Clone, Copy)]
@@ -56,7 +72,8 @@ pub(super) struct KeyCaptions {
     pub(super) armed_lane: Option<usize>,
 }
 
-/// Paint the Key tab with one bound glyph per visible lane button.
+/// Paint the Key tab: the sheet in the exe's one-frame-per-control
+/// rule, then one bound glyph per visible lane button.
 pub(super) fn paint_option_key_tab(
     frame: &mut Frame<'_>,
     art: Option<&SceneArt>,
@@ -67,77 +84,109 @@ pub(super) fn paint_option_key_tab(
         paint_planet_options(frame, art, PlanetOptionTab::Key, settings);
         return;
     };
-    paint_dialog_without_captions(frame, art, captions.three_key, settings);
+    paint_key_sheet(frame, art, captions, settings.key_test());
     paint_key_area(frame, art, captions);
 }
 
-/// Reapply the bound key faces after the dialog's rest/hover/active
-/// pass. The exe has no hover face on a rebind cell or the mode
-/// selectors (#314 static pin P3): a generic record-0 repaint must not
-/// replace the bound DIK glyph or clear the area under the pointer.
-/// The bind table is read only; hover never writes it.
+/// Reapply the Key sheet and its bound glyphs after the dialog's
+/// rest/hover/active pass. The exe has no hover face on a rebind cell,
+/// a mode selector or a selection frame (#314 static pin P3), so a
+/// generic record-0 repaint must not draw a second selection box or
+/// replace the bound DIK glyph. The bind table is read only; hover
+/// never writes it.
 pub(super) fn paint_key_area_after_hover(
     frame: &mut Frame<'_>,
     art: &SceneArt,
     captions: KeyCaptions,
+    key_test: bool,
 ) {
     if !art.has_figures() {
         return;
     }
+    paint_selection_frame(frame, art, captions, key_test);
     paint_key_area(frame, art, captions);
+}
+
+/// Repaint the selection frame on the selected slot, the exe's image
+/// control face. A generic record-0 hover repaint of the select control
+/// would otherwise leave a box on the first slot as well.
+fn paint_selection_frame(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    captions: KeyCaptions,
+    key_test: bool,
+) {
+    let Some(lane) = captions.armed_lane.filter(|_| !key_test) else {
+        return;
+    };
+    paint_dialog_frame_record(
+        frame,
+        art,
+        options_key_mode::select_code(captions.three_key),
+        lane,
+    );
 }
 
 fn paint_key_area(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCaptions) {
     paint_bound_captions(frame, art, captions);
-    if let Some(lane) = captions.armed_lane {
-        paint_armed_stand_in(frame, art, captions.three_key, lane);
+}
+
+/// Paint the sheet under the exe's per-control frame rule.
+fn paint_key_sheet(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    captions: KeyCaptions,
+    key_test: bool,
+) {
+    paint_dialog_scene_frames(frame, art, |placed| {
+        key_sheet_frame(placed, captions, key_test)
+    });
+}
+
+/// Which record of one staged control shows in the current mode.
+fn key_sheet_frame(placed: &ScenePlacement, captions: KeyCaptions, key_test: bool) -> FrameChoice {
+    if !options_key_mode::is_visible(placed.code, captions.three_key) {
+        return FrameChoice::Hidden;
+    }
+    let Some(sprite) = placed.sprite.as_deref() else {
+        return FrameChoice::All;
+    };
+    match sprite {
+        // The atlas stacks 37 glyph frames at one anchor: the caption
+        // pass paints exactly the bound one.
+        KEY_CAPTION_SPRITE => FrameChoice::Hidden,
+        // The back body repeats the sheet's note band; the sheet is
+        // opaque over it, so it never shows.
+        KEY_BACK_SPRITE => FrameChoice::Hidden,
+        // Key-test bodies: the exe hides them while key test is off.
+        _ if !key_test
+            && (is_key_test_panel(sprite) || sprite == KEY_TEST_CHECK_SPRITE) =>
+        {
+            FrameChoice::Hidden
+        }
+        KEY_SHEET_SPRITE => FrameChoice::At(mode_frame_index(captions.three_key)),
+        _ if placed.code == options_key_mode::select_code(captions.three_key) => captions
+            .armed_lane
+            .filter(|_| !key_test)
+            .map_or(FrameChoice::Hidden, FrameChoice::At),
+        _ => FrameChoice::All,
     }
 }
 
-/// Paint the staged sheet with the 37-frame atlas held back: the
-/// generic dialog painter would stack all frames at one rect, while
-/// the exe image control paints exactly the selected frame (VAs
-/// `0x439000` / `0x439780`).
-///
-/// An unchecked key test holds back the check body only: the v3
-/// Key-rest oracle keeps the 3K pad/bar body lit and the empty box
-/// baked into the sheet backdrop.
-fn paint_dialog_without_captions(
-    frame: &mut Frame<'_>,
-    art: &SceneArt,
-    three_key: bool,
-    settings: &crate::options::OptionsSettings,
-) {
-    let key_test = settings.key_test();
-    let visible_sheet = SceneArt {
-        placements: art
-            .placements
-            .iter()
-            .filter(|placed| placed.sprite.as_deref() != Some(KEY_CAPTION_SPRITE))
-            .filter(|placed| options_key_mode::is_visible(placed.code, three_key))
-            .filter(|placed| {
-                key_test
-                    || (three_key && is_three_key_panel(placed.sprite.as_deref()))
-                    || !is_key_test_body(placed.sprite.as_deref())
-            })
-            .cloned()
-            .collect(),
-        figures: art.figures.clone(),
-    };
-    paint_planet_options(frame, Some(&visible_sheet), PlanetOptionTab::Key, settings);
+/// Is this sprite a key-test panel (one per key-count family)?
+fn is_key_test_panel(sprite: &str) -> bool {
+    KEY_TEST_PANEL_SPRITES.contains(&sprite)
 }
 
-/// Bodies the exe shows only while key test is checked. Both are
-/// staged controls, so the rest face still comes from the sheet.
-fn is_key_test_body(sprite: Option<&str>) -> bool {
-    matches!(sprite, Some(KEY_TEST_PANEL_SPRITE | KEY_TEST_CHECK_SPRITE))
-}
-
-/// The 3K pad/bar body stays lit at rest in the v3 oracle even while
-/// the key-test box is unchecked. The checkbox body still uses the
-/// sheet's baked empty box.
-fn is_three_key_panel(sprite: Option<&str>) -> bool {
-    sprite == Some(KEY_TEST_PANEL_SPRITE)
+/// Backdrop record for one key-count family: the sheet's 3-key face is
+/// record 0 and its 7-key face record 1, which the exe requests as
+/// frames 1 and 2 (`FUN_004383d0`).
+const fn mode_frame_index(three_key: bool) -> usize {
+    if three_key {
+        0
+    } else {
+        1
+    }
 }
 
 /// Paint the active family's captions at their exe offset class.
@@ -176,12 +225,17 @@ fn glyph_index(dik: u8) -> Option<usize> {
     DIK_ORDER.iter().position(|entry| *entry == dik)
 }
 
-/// Whether the exe's DIK-order table accepts a pressed key for a
-/// rebind. A DIK outside the table is still consumed by the dialog,
-/// but never written into a bind (#314 pin P1).
-pub(super) fn is_rebindable_dik(dik: u8) -> bool {
-    glyph_index(dik).is_some()
+/// Whether the exe accepts a pressed DIK for a rebind in this mode.
+/// Both rebind readers refuse a DIK outside the 37-byte table
+/// (`FUN_00439230` returns its not-found sentinel); the 7-key reader
+/// also refuses index 36, so Enter (DIK `0x1c`) binds only in 3-key
+/// mode (`FUN_00438e80` index < `0x24` versus `FUN_004395e0` < `0x25`).
+pub(super) fn is_rebindable_dik(dik: u8, three_key: bool) -> bool {
+    glyph_index(dik).is_some_and(|index| three_key || index < ENTER_GLYPH_INDEX)
 }
+
+/// Atlas index of Enter, the one key the 7-key rebind refuses.
+const ENTER_GLYPH_INDEX: usize = 36;
 
 /// Exe caption origin classes (`0x439000` / `0x439780`): the three
 /// wide keys use the control origin, Space shifts down 6 px, and
@@ -193,50 +247,6 @@ fn glyph_origin(rect: &Rect, glyph: usize, three_key: bool) -> (i32, i32) {
         0x24 if three_key => (rect.x, rect.y),
         0x24 => (rect.x, rect.y + 6),
         _ => (rect.x + 4, rect.y + 4),
-    }
-}
-
-/// Labeled OPEN stand-in for the armed rebind lane. The playthrough
-/// found no exe arm face, so this outline is explicitly not a 7.55
-/// behavior claim; it only makes the pending rebind visible.
-fn paint_armed_stand_in(frame: &mut Frame<'_>, art: &SceneArt, three_key: bool, lane: usize) {
-    let origin = dialog_origin(&art.placements);
-    for placed in &art.placements {
-        if options_key_mode::caption_lane(placed.code, three_key) != Some(lane) {
-            continue;
-        }
-        let thickness = ARMED_OUTLINE_THICKNESS;
-        let Rect { x, y, w, h } = placed.rect;
-        let width = i32::try_from(w).unwrap_or(i32::MAX);
-        let height = i32::try_from(h).unwrap_or(i32::MAX);
-        for rect in [
-            Rect {
-                x: origin.0 + x,
-                y: origin.1 + y,
-                w,
-                h: thickness as u32,
-            },
-            Rect {
-                x: origin.0 + x,
-                y: origin.1 + y + height - thickness,
-                w,
-                h: thickness as u32,
-            },
-            Rect {
-                x: origin.0 + x,
-                y: origin.1 + y,
-                w: thickness as u32,
-                h,
-            },
-            Rect {
-                x: origin.0 + x + width - thickness,
-                y: origin.1 + y,
-                w: thickness as u32,
-                h,
-            },
-        ] {
-            fill_rect(frame, &rect, ARMED_OUTLINE_INK);
-        }
     }
 }
 
@@ -391,9 +401,9 @@ mod tests {
     }
 
     #[test]
-    fn armed_lane_has_a_distinct_open_stand_in_face() {
+    fn selected_slot_paints_the_exe_selection_frame_and_no_other_slot() {
         let Some(art) = key_art() else {
-            println!("SKIP armed_lane_has_a_distinct_open_stand_in_face: install-root absent");
+            println!("SKIP selected_slot_paints_the_exe_selection_frame_and_no_other_slot: install-root absent");
             return;
         };
         let rest = paint_key_tab(
@@ -404,7 +414,7 @@ mod tests {
                 armed_lane: None,
             },
         );
-        let armed = paint_key_tab(
+        let selected = paint_key_tab(
             &art,
             KeyCaptions {
                 lane_dik: bound_lanes(0x1F),
@@ -412,14 +422,32 @@ mod tests {
                 armed_lane: Some(0),
             },
         );
-        let outline_pixel = (ART_ORIGIN.1 + 304) as usize * 800 + (ART_ORIGIN.0 + 89) as usize;
-        assert_ne!(
-            rest[outline_pixel], ARMED_OUTLINE_INK,
-            "the unarmed button must not carry stand-in ink there"
-        );
+        // The 7-key selection sprite authors one frame per slot; the
+        // exe's dispatcher shows the selected slot's frame alone
+        // (`FUN_004383d0`, control `0x25500007`).
+        let figure = art
+            .figures
+            .get("OptionKey_Select.ojs")
+            .expect("the selection frames stage");
+        let first = figure.layer(0).expect("slot 1 frame decodes");
+        let first_at = (ART_ORIGIN.0 + first.dx, ART_ORIGIN.1 + first.dy);
+        let first_pixel = first_at.1 as usize * 800 + first_at.0 as usize;
+        let (r, g, b) = o2jam_render::expand_rgb555(first.image.words[0]);
+        let frame_ink = o2jam_render::pack_xrgb(r, g, b);
         assert_eq!(
-            armed[outline_pixel], ARMED_OUTLINE_INK,
-            "the OPEN stand-in must make an armed lane visible"
+            selected[first_pixel], frame_ink,
+            "the selected slot shows its selection frame"
+        );
+        assert_ne!(
+            rest[first_pixel], frame_ink,
+            "no selection frame shows without a selected slot"
+        );
+        let last = figure.layer(6).expect("slot 7 frame decodes");
+        let last_at = (ART_ORIGIN.0 + last.dx, ART_ORIGIN.1 + last.dy);
+        assert_ne!(
+            selected[last_at.1 as usize * 800 + last_at.0 as usize],
+            frame_ink,
+            "only the selected slot carries a selection frame"
         );
     }
 
@@ -576,24 +604,29 @@ mod tests {
     }
 
     #[test]
-    fn key_tab_unchecked_rest_paints_the_three_key_pad_bodies() {
-        // #845 v3 oracle: the Key-tab rest frame keeps the 3K pad
-        // bodies (red L/R rings, gold Enter ring, staggered bars)
-        // even while the key-test box stays unchecked. Native
-        // (314,243) is black inside the L pad bar, not the white
-        // baked plate of `OptionKey_Back.ojs`.
+    fn key_tab_rest_paints_the_three_key_sheet_face() {
+        // The 3-key rest face is the SHEET's own record 0, not a
+        // staged pad body: `FUN_00438080` (VA `0x438080`) hides both
+        // key-test panels at init, and the v3 exe frame's pad pixels
+        // equal record 0's words (#1283). Native (314,243) sits in the
+        // sheet's black bar band.
         let Some(art) = key_art() else {
-            println!(
-                "SKIP key_tab_unchecked_rest_paints_the_three_key_pad_bodies: install-root absent"
-            );
+            println!("SKIP key_tab_rest_paints_the_three_key_sheet_face: install-root absent");
             return;
         };
         let game = open_key_sheet(&art);
         let painted = paint_live_key_tab(&game);
+        let sheet = art.figures.get(KEY_SHEET_SPRITE).expect("sheet stages");
+        let frame = sheet.layer(0).expect("3-key face decodes");
+        let x = 314 - frame.dx;
+        let y = 243 - frame.dy;
+        let word = frame.image.words[usize::try_from(y).unwrap() * frame.image.w
+            + usize::try_from(x).unwrap()];
+        let (r, g, b) = o2jam_render::expand_rgb555(word);
         assert_eq!(
             painted[243 * 800 + 314],
-            o2jam_render::pack_xrgb(16, 0, 0),
-            "the staged L pad body owns the bar ink at rest"
+            o2jam_render::pack_xrgb(r, g, b),
+            "the 3-key sheet face owns the bar ink at rest"
         );
     }
 
@@ -618,10 +651,15 @@ mod tests {
             "the toggle must repaint panels/selectors, not only captions"
         );
 
+        assert_eq!(
+            game.option_rebind_armed(),
+            Some(0),
+            "the 7KEY toggle selects the first slot (`FUN_004383d0` -> `FUN_00439000`)"
+        );
         click_staged(&mut game, staged_point(&art, OPTION_KEY_3KEY_FIRST, true));
         assert_eq!(
             game.option_rebind_armed(),
-            None,
+            Some(0),
             "a 3K lane click is ignored in 7K mode"
         );
         click_staged(
@@ -644,8 +682,8 @@ mod tests {
         );
         assert_eq!(
             game.option_rebind_armed(),
-            None,
-            "a 7K lane click is ignored in 3K mode"
+            Some(0),
+            "a 7K lane click is ignored in 3K mode (the 3KEY toggle selected slot 1)"
         );
     }
 
@@ -794,67 +832,46 @@ mod tests {
         );
     }
 
-    /// Paired Key-rest frame (`~/scratch/av-verify/options/compare-residual`):
-    /// the exe's pad faces are the ones baked into the sheet backdrop.
-    /// Our lit 3K panel overpaints them even with key test unchecked.
+    /// The exe's Key-rest frame shows the pads the 3-key SHEET bakes,
+    /// not the staged key-test panel: `FUN_00438080` (VA `0x438080`)
+    /// hides both panels at init and the sheet's record 0 carries the
+    /// pad faces. The older guard here read the panel as the rest face;
+    /// the exe frame's pad pixels equal record 0's words, so the sheet
+    /// is the source (#1283).
     /// Live chain: planet gear -> PlanetModal::Options ->
     /// ScreenGame::paint_planet_modal -> this painter.
     #[test]
-    fn unchecked_key_test_keeps_the_three_key_pad_bodies_lit() {
+    fn unchecked_key_test_shows_the_sheet_pad_faces_not_the_panel() {
         let Some(art) = key_art() else {
             println!(
-                "SKIP unchecked_key_test_keeps_the_three_key_pad_bodies_lit: install-root absent"
+                "SKIP unchecked_key_test_shows_the_sheet_pad_faces_not_the_panel: install-root absent"
             );
             return;
         };
         let game = open_key_sheet(&art);
-        assert!(
-            !game.options().key_test(),
-            "a fresh 7.55 Key sheet has key test unchecked"
-        );
         let painted = paint_live_key_tab(&game);
-        let captions = KeyCaptions {
-            lane_dik: game.options().lane_dik_for_mode(true),
-            three_key: true,
-            armed_lane: None,
-        };
-        let unlit_art = SceneArt {
-            placements: art
-                .placements
-                .iter()
-                .filter(|placed| {
-                    placed.sprite.as_deref() != Some(KEY_TEST_PANEL_SPRITE)
-                        && placed.sprite.as_deref() != Some(KEY_TEST_CHECK_SPRITE)
-                })
-                .cloned()
-                .collect(),
-            figures: art.figures.clone(),
-        };
-        // #845 v3 correction: the earlier pack read this pad as
-        // unlit; the quiesced v3 exe frame keeps the staged 3K panel
-        // lit while the checkbox stays empty. The exe wins.
-        let unlit = paint_key_tab(&unlit_art, captions);
-        let lit = paint_key_tab(&art, captions);
         let panel = art
             .figures
-            .get(KEY_TEST_PANEL_SPRITE)
+            .get(KEY_TEST_PANEL_SPRITES[0])
             .expect("3K panel stages");
+        let sheet = art.figures.get(KEY_SHEET_SPRITE).expect("sheet stages");
         let column = panel.layer(2).expect("third panel column decodes");
-        let origin = dialog_origin(&art.placements);
+        let frame = sheet.layer(0).expect("3-key sheet frame decodes");
         let width = i32::try_from(column.image.w).unwrap_or(i32::MAX);
         let height = i32::try_from(column.image.h).unwrap_or(i32::MAX);
-        let pad = (
-            origin.0 + column.dx + width / 2,
-            origin.1 + column.dy + height - height / 8,
-        );
-        let at = pad.1 as usize * 800 + pad.0 as usize;
+        // The third pad's centre, taken from the panel record's own
+        // anchor and size (the pad sits in its lower band).
+        let x = column.dx + width / 2;
+        let y = column.dy + height - height / 8;
+        let sheet_word = frame.image.words
+            [usize::try_from(y - frame.dy).unwrap() * frame.image.w
+                + usize::try_from(x - frame.dx).unwrap()];
+        let (r, g, b) = o2jam_render::expand_rgb555(sheet_word);
+        let sheet_ink = o2jam_render::pack_xrgb(r, g, b);
+        let at = usize::try_from(y).unwrap() * 800 + usize::try_from(x).unwrap();
         assert_eq!(
-            painted[at], lit[at],
-            "the third pad follows the staged 3K panel at rest"
-        );
-        assert_ne!(
-            painted[at], unlit[at],
-            "the v3 oracle differs from the older unlit-pack reading"
+            painted[at], sheet_ink,
+            "the pad face on the 3-key sheet is the rest face"
         );
     }
 

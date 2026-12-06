@@ -13035,7 +13035,12 @@ impl ScreenGame {
         else {
             return;
         };
-        options_key_labels::paint_key_area_after_hover(frame, art, self.options_key_captions());
+        options_key_labels::paint_key_area_after_hover(
+            frame,
+            art,
+            self.options_key_captions(),
+            self.options_dialog.settings().key_test(),
+        );
     }
 
     /// The active side screen: staged art plus its board overlay
@@ -30469,11 +30474,17 @@ mod game_tests {
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Key);
         assert_eq!(
             game.option_rebind_armed(),
-            None,
-            "switching tabs disarms a pending rebind"
+            Some(0),
+            "entering the Key sheet selects its first slot (exe `FUN_004383d0` \
+             dispatches the 3KEY command, whose applier sets the slot to 1)"
         );
         click_button(&mut game, 140, 100);
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Sound);
+        assert_eq!(
+            game.option_rebind_armed(),
+            Some(0),
+            "the other sheets never touch the Key sheet's slot field"
+        );
     }
 
     #[test]
@@ -45249,8 +45260,9 @@ mod game_tests {
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Sound);
         assert_eq!(
             game.option_rebind_armed(),
-            None,
-            "switching tabs disarms the pending rebind"
+            Some(2),
+            "the Sound sheet leaves the Key sheet's slot field alone, so returning \
+             to the Key sheet keeps lane 2 selected (exe `+0x194`)"
         );
     }
 
