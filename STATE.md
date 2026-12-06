@@ -27,5 +27,4 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
   web-level + channel-scan gates, +0x205 toggle writer),
   tier-arm-rank-clear (+0x194 + six frames, all six tier codes).
 - Wave 87 LANDED (8727d17f, 841fe235, 0845a153): MS_NEW tier 0, thumb/
-  track guarded (exe drag model OPEN), change-title 3000 ported.
-  Totals 438 = 205/199/34. slot5-rig stays.
+  track guarded, change-title 3000 ported. Totals 438 = 205/199/34.
