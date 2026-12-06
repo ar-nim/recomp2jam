@@ -40,8 +40,8 @@ use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
 use o2jam_shell::screens::side::{
     MYROOM_BAG_FIRST_CODE, MYROOM_BAG_LEFT_CODE, MYROOM_BAG_RIGHT_CODE, MYROOM_EQUIP_APPLY_CODE,
     MYROOM_GIFT_FIRST_CODE, MYROOM_MOVE_CODE, MYROOM_SLOT_FIRST_CODE, SHOP_BAG_LEFT_CODE,
-    SHOP_BAG_RIGHT_CODE, SHOP_BUYITEM_CODE, SHOP_ITEMBUY_FIRST_CODE, SHOP_SCROLL_LEFT_CODE,
-    SHOP_SCROLL_RIGHT_CODE,
+    SHOP_BAG_RIGHT_CODE, SHOP_BUYITEM_CODE, SHOP_ITEMBUY_FIRST_CODE, SHOP_SCROLL_CODE,
+    SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RIGHT_CODE, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
 };
 use o2jam_shell::screens::SideScreen;
 use o2jam_shell::{GameLoop, InputEdge, InputSnapshot, MenuKey, Screen, ScreenGame};
@@ -600,6 +600,43 @@ pub fn shop_test_placements() -> Vec<ScenePlacement> {
             h: 20,
         },
     );
+    // The scroll composite's own faces: the strip, its thumb and its
+    // track. A composite without them stages no step double `+0xc8`
+    // (`FUN_0050f030`, VA `0x50f030`), so the arrows would read as inert
+    // for a staging gap rather than for the port. They sit on their own
+    // lane, clear of both arrow children, because the pump tests the
+    // track before the arrows (`FUN_0050e8d0`, VA `0x50e8d0`).
+    let lane = 400;
+    place(
+        SHOP_SCROLL_CODE,
+        "IDC_SCROLL_SSHOP_ITEM",
+        Rect {
+            x: 0,
+            y: lane,
+            w: 545,
+            h: 18,
+        },
+    );
+    place(
+        SHOP_SCROLL_THUMB_CODE,
+        "IDC_BUTTON_SSHOP_SITEMBAR",
+        Rect {
+            x: 18,
+            y: lane,
+            w: 63,
+            h: 18,
+        },
+    );
+    place(
+        SHOP_SCROLL_TRACK_CODE,
+        "IDC_BUTTON_SSHOP_SITEMRANGE",
+        Rect {
+            x: 19,
+            y: lane,
+            w: 509,
+            h: 18,
+        },
+    );
     placements
 }
 
@@ -888,13 +925,16 @@ mod tests {
             describe_report(&first)
         );
         assert_eq!(first.final_side.as_deref(), Some("shop"));
-        // Twenty goods: next steps to row 8, next reaches the staged
-        // range end at row 14, prev steps the value back four units and
-        // lands on row 6; the empty owned panel holds page 0.
+        // Twenty goods: each right press moves the value one derived
+        // unit, which the notify arm spends as two rows
+        // (`FUN_0050ebf0` -> `FUN_0050ec20` -> `FUN_0049c640`), so three
+        // presses reach value 3 and row 6, and the left press steps the
+        // value back to 2 and lands on row 4; the empty owned panel
+        // holds page 0.
         let (game, _) = replay_for_state(stage_shop_browser, &trace);
         assert_eq!(
             game.shop_scroll().row_offset,
-            6,
+            4,
             "the pager turns, holds and steps back"
         );
         assert_eq!(game.shop_bag_page(), 0, "empty owned panel holds");
