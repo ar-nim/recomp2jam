@@ -949,10 +949,10 @@ and then the vtable:
 | `+0x00` | `0x64a51c` | `FUN_004c69e0` | scalar destructor (`FUN_004c6a10`, then `free` on flag bit 0) |
 | `+0x04` | `0x64a520` | `FUN_004c7240` | not read in this lane |
 | `+0x08`, `+0x0c`, `+0x18`, `+0x1c` | `0x64a524`.. | `FUN_004065a0`, `FUN_00409860`, `FUN_00409f20`, `FUN_00409f30` | the four shared helper entries the Room table carries at the same slots; not read here |
-| `+0x24` | `0x64a540` | `FUN_0048c570` | not read in this lane |
 | `+0x10` | `0x64a52c` | `FUN_004c6d70` | shop entry: catalog gate `FUN_0048a060`, `#-6000004` on refusal, plate and row build |
 | `+0x14` | `0x64a530` | `FUN_004ca9e0` | per-frame: one 1000 ms timer on `+0x444`, then `FUN_004ceb70` |
 | `+0x20` | `0x64a53c` | `FUN_004caa20` | control-notify dispatch (`kind 2`, sub-codes `9`, `0xf`, `0x7a`, `0x88`), then the base handler `FUN_0048c360` |
+| `+0x24` | `0x64a540` | `FUN_0048c570` | not read in this lane |
 | `+0x28` | `0x64a544` | `FUN_004c7f70` | the click dispatch |
 | `+0x2c` | `0x64a548` | `FUN_004c7d50` | the tab/face dispatch |
 | `+0x30`..`+0x3c` | `0x64a54c`.. | `FUN_00489eb0`, `FUN_00489ec0`, `FUN_00489ed0`, `FUN_00489ee0` | the shared stubs the Room table carries at the same slots |
@@ -963,16 +963,19 @@ and then the vtable:
 | `+0x54`, `+0x58` | `0x64a570`.. | `FUN_00489f40`, `FUN_00489f50` | not read in this lane |
 | `+0x5c` | `0x64a578` | `FUN_004cb140` | the `CMsg` wire builder (empty `0x138f` / `0x1397`) |
 
-Two of these slots are confirmed from the bodies, not from a guess: the UI
-message handler sends `0x1a20005f` through `*(*state + 0x28)`, which is
-`0x4c7f70` at `0x64a544` (`ev_86657bea500a957ae1f5c278e28d472ab0fd3dff833db386291133b397f9fabc`),
-and the entry body and the UI message handler both write the per-code word
-array at `+0x370` (word index `+0xdc`), so the two slots share one object. The sixth wave's entry offsets are therefore
-8 bytes low for three of the entries it named: the click dispatch sits at
-`0x64a544`, not `0x64a53c`; the tab arm at `0x64a548`, not `0x64a540`; and
-`0x4d2660` is not in this table at all — `0x64a524` holds `0x4065a0`. Its
-`0x4ca820` at `0x64a560` was right. This read supersedes those three
-offsets; the behaviour named for them does not change.
+Two of these entries are confirmed from bodies rather than from a
+neighbour's shape. The UI message handler sends `0x1a20005f` through
+`*(*state + 0x28)`, and `+0x28` is `0x4c7f70` at `0x64a544`
+(`ev_86657bea500a957ae1f5c278e28d472ab0fd3dff833db386291133b397f9fabc`).
+The entry body and the UI message handler both write the per-code word array
+at `+0x370` (word index `+0xdc`), so the two slots serve one object.
+
+Three of the sixth-wave entry offsets are 8 bytes low: that read put the
+click dispatch at `0x64a53c`, where the word is `0x4caa20` (the
+control-notify slot); the tab arm at `0x64a540`, where it is `0x48c570`; and
+`0x4d2660` at `0x64a524`, where it is `0x4065a0`. Its `0x4ca820` at
+`0x64a560` was right. This read supersedes those three offsets; the behaviour
+named for them does not change.
 
 #### The slot runs on the tooltip-text message, never on the press
 
@@ -1003,10 +1006,10 @@ non-ASCII bytes) into width word `+0x390` and line height `0x11` at `+0x394`;
 wraps past `0xbe` px and re-flows the width over an 8-bit class mask; clamps
 the box against the 800x600 surface (`799`, `0x244`, `0xbe`, `599`; pull-ins
 `-0x32`, `-100`, `-200`); moves it to the cursor read from `+0x3a4`/`+0x3a8`
-and offsets it by (10, 0x1e) — (0x20, 0x34) in the two-up layout; fills the
-box rect through `FUN_0042ccb0`, inks the text through `FUN_00430430` and
-outlines it through `FUN_004305a0`; and halves the green channel of the ink
-word when the app reports mode `0xf` (the 16-bit palette remap). Evidence
+and offsets it by (10, 0x1e), or by (0x20, 0x34) when the app reports its
+two-part cursor state; fills the box rect through `FUN_0042ccb0`, inks the
+text through `FUN_00430430` and outlines it through `FUN_004305a0`; and
+re-packs the ink word when `FUN_00415cc0` reports app mode `0xf`. Evidence
 `ev_c2ff9316bcaa5f3ff5d0ac2ef2f3bffaab37eab2db8d35ae1041b9a1fbbdfefc`;
 the tooltip global's readers and writers
 `ev_fb2a18be4b0e28684aa626eba7761d67398c647bcb1a673fb406270c92b663c0`.
