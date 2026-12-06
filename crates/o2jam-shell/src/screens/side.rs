@@ -3267,6 +3267,10 @@ pub const MSHOP_BPM_SORT_CODE: u32 = 0x1A20_0082;
 /// (next step: a 5011 rank wire pin and a board-visible press frame).
 pub const MSHOP_RANK_HEADER_FIRST_CODE: u32 = 0x1A20_007E;
 pub const MSHOP_RANK_HEADER_LAST_CODE: u32 = 0x1A20_0083;
+/// The six headers own six direction words at state
+/// `+0x194 + index*4` (`0x18` bytes, `FUN_004c7f70` memsets them on a
+/// tier press and `FUN_004d5720` at VA `0x4d5720` flips one per press).
+pub const MSHOP_RANK_HEADER_COUNT: usize = 6;
 pub const MSHOP_RANK_3KEY_CODE: u32 = MSHOP_RANK_HEADER_FIRST_CODE;
 pub const MSHOP_RANK_7KEY_CODE: u32 = MSHOP_RANK_HEADER_FIRST_CODE + 1;
 pub const MSHOP_RANK_PRICE_CODE: u32 = MSHOP_RANK_HEADER_LAST_CODE;

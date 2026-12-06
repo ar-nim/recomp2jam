@@ -338,12 +338,18 @@ file `0xd2660`) flips one of three owned words at `+0x370+index*4`
 on every header press; `FUN_004d66b0`/`FUN_004d5720` flip one of six
 rank words at `+0x194+index*4`. MSALL left wraps/right clamps;
 MYALL does the same behind the `+0x112` download gate and owned-row
-vector. No wire frame rides these presses (negative sweep in P1).
+vector. Every tier press (`0x1A201010..15`) wipes those six words
+(`0x18` bytes at `+0x194`), so all six headers restart ascending and
+the tier write replaces the rank table a header press selected
+(`docs/parity/musicshop-live-input-statics.md` §Seventh wave).
+No wire frame rides these presses (negative sweep in P1).
 Guards: `music_shop_my_title_sort_toggles_direction_on_the_second_press`,
 `music_shop_owned_header_flips_the_new_keys_direction_word`,
 `music_shop_rank_header_flips_its_direction_word_on_repeat`,
 `music_shop_msall_left_wraps_and_right_clamps_without_a_wire`,
-`music_shop_myall_left_wraps_and_right_clamps_across_owned_pages`.
+`music_shop_myall_left_wraps_and_right_clamps_across_owned_pages`,
+`tier_press_restarts_the_six_rank_header_directions_ascending`,
+`tier3_live_musicshop_tier_press_restarts_the_rank_headers_from_boot`.
 OPEN: initial direction word per fresh profile (`FUN_004d6930(0)`
 not decoded); no board-visible press frame pairs the rank rows.
 

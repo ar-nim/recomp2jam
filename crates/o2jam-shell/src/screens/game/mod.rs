@@ -14733,7 +14733,8 @@ mod game_tests {
         MSHOP_OWNED_DOWNSTATUS_SORT_CODE, MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_PLAYTIME_SORT_CODE,
         MSHOP_OWNED_ROWS, MSHOP_OWNED_TITLE_SORT_CODE, MSHOP_PAGE_CUR_ONES_CODE,
         MSHOP_PAGE_CUR_TENS_CODE, MSHOP_PAGE_TOT_ONES_CODE, MSHOP_PAGE_TOT_TENS_CODE,
-        MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_SEARCH_CODE,
+        MSHOP_RANK_3KEY_CODE, MSHOP_RANK_7KEY_CODE, MSHOP_RANK_HEADER_FIRST_CODE,
+        MSHOP_RANK_HEADER_LAST_CODE, MSHOP_RANK_PRICE_CODE, MSHOP_SEARCH_CODE,
         MSHOP_SEARCH_EDIT_CODE, MSHOP_SELECT_ALL_CODE, MSHOP_TAB_DELETE_CODE, MSHOP_TAB_DOWN_CODE,
         MSHOP_TITLE_CODE, MSHOP_TITLE_SORT_CODE, MSHOP_TOP100_CODE, MSHOP_TOTAL_PROGRESS_CODE,
         MSHOP_WON_BUY_CODE, MSHOP_WON_PRICE_CODE, ROOM_BACK_BUTTON_CODE, ROOM_BACK_BUTTON_ID,
@@ -36151,19 +36152,27 @@ mod game_tests {
     }
 
     /// One tier button at a test-only point; its code drives the arm.
-    fn tier_button_placement(code: u32) -> ScenePlacement {
+    /// Stage one control rect at an explicit point for a click seam.
+    fn staged_button(code: u32, x: i32, y: i32) -> ScenePlacement {
         ScenePlacement {
             role: PlacementRole::Single,
             id: String::new(),
             code,
             sprite: None,
-            rect: Rect {
-                x: 500,
-                y: 20,
-                w: 40,
-                h: 20,
-            },
+            rect: Rect { x, y, w: 40, h: 20 },
         }
+    }
+
+    fn tier_button_placement(code: u32) -> ScenePlacement {
+        staged_button(code, 500, 20)
+    }
+
+    /// Visible song-shop row titles in paint order.
+    fn shop_titles(game: &ScreenGame) -> Vec<String> {
+        game.music_shop_visible_rows()
+            .iter()
+            .map(|row| row.song.title.clone())
+            .collect()
     }
 
     /// Press one tier code and check the exe's four visible arm outputs:
@@ -37097,9 +37106,79 @@ mod game_tests {
         );
     }
 
+    // EXE: the tier arm of `FUN_004c7f70` (VA `0x4c9f8f`, file `0xc9f8f`)
+    // wipes `0x18` bytes at state `+0x194` (dword index `0x65`) before it
+    // rebuilds the rows. Those six words are the rank-header direction
+    // words: `FUN_004d5720` (VA `0x4d5720`) reads `+0x194 + index*4` to
+    // choose its comparator and flips the same word on every header press,
+    // so the wipe restarts all six headers on the zero word. The same arm
+    // writes `code - 0x1a201010` at the tier word `+0x14e`, which is the
+    // exe's row-view selector, so the rank table selected by a header press
+    // is not kept. Evidence `ev_0f5b55c3c30f82f8490950e968242219c904faab3a4c48209ac78fa115320eb1`,
+    // `ev_59e04b55695b3882461dd4e57d46dab4e7e1ebde7af09184926734402c36c7eb`.
+    // Live caller chain: main.rs::run_play -> set_song_catalog_with_labels
+    // -> GameLoop::ingest_snapshot -> ScreenGame::click_music_shop ->
+    // music_shop_action_at -> MusicShopState::apply_action(Genre) ->
+    // visible_rows. Seam suffices for the row order: both presses are the
+    // live click path over staged rects.
+    #[test]
+    fn tier_press_restarts_the_six_rank_header_directions_ascending() {
+        let mut game = tier_catalog_music_shop_board();
+        game.side_placements
+            .push(staged_button(MSHOP_TITLE_SORT_CODE, 500, 20));
+        game.click_music_shop(520, 30);
+        assert!(
+            game.music_shop_rank_header_descending(MSHOP_TITLE_SORT_CODE),
+            "the TITLE header press flips its own direction word"
+        );
+        // The last header's word (`+0x194 + 5*4`, the sixth and final
+        // one the `0x18`-byte wipe covers) must reset too.
+        game.side_placements
+            .push(staged_button(MSHOP_RANK_PRICE_CODE, 500, 40));
+        game.click_music_shop(520, 50);
+        assert!(
+            game.music_shop_rank_header_descending(MSHOP_RANK_PRICE_CODE),
+            "the PRICE header press flips the sixth direction word"
+        );
+        assert_eq!(
+            game.music_shop_rank_key(),
+            Some(MSHOP_RANK_PRICE_CODE),
+            "the header press selects its rank table"
+        );
+        assert_eq!(
+            shop_titles(&game),
+            vec!["SilverOnly", "RedOnly", "Lead", "GoldOnly", "BlueOnly"],
+            "the flipped TITLE word reverses the staged catalog"
+        );
+
+        game.side_placements
+            .push(staged_button(MSHOP_GENRE_FILTER_FIRST_CODE, 500, 60));
+        game.click_music_shop(520, 70);
+        assert_eq!(
+            game.music_shop_genre_filter(),
+            MusicShopGenreFilter::New,
+            "the NEW plate stores tier 0 at the tier word"
+        );
+        assert_eq!(
+            game.music_shop_rank_key(),
+            None,
+            "the tier word write drops the rank table selector"
+        );
+        for code in MSHOP_RANK_HEADER_FIRST_CODE..=MSHOP_RANK_HEADER_LAST_CODE {
+            assert!(
+                !game.music_shop_rank_header_descending(code),
+                "the tier arm wipes state +0x194, so header {code:#x} restarts ascending"
+            );
+        }
+        assert_eq!(
+            shop_titles(&game),
+            vec!["BlackOnly", "BlueOnly", "GoldOnly", "Lead", "RedOnly"],
+            "the rebuilt rows run on the ascending direction word"
+        );
+    }
+
     #[test]
     fn music_shop_genre_filter_inks_all_four_box_line_frames() {
-        // Live caller chain: same click seam as above, then
         // ScreenGame::paint_side -> paint_music_shop_genre_frames.
         let mut game = open_music_shop_board(7);
         for slot in 0..4u32 {
