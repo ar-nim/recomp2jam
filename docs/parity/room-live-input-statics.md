@@ -1663,13 +1663,17 @@ paint move.
   trails the log.
 - **The strip's faces are staged template-local.** `(1,19)-(19,108)` is
   the composite's own frame; the absolute screen position of the strip is
-  still a geometry-audit row, and every leg clicks the staged frame.
-- **The thumb's painted position is not ported.** The exe stores it at
-  `+0xb8` and the store re-derives it after every change; our painter
-  leaves both faces where the `.bnd` puts them.
+  still a geometry-audit row, and every leg clicks the staged frame. The
+  `SET`-expanded thumb does carry the composite offset (`592,447`) while
+  the sprite-less track keeps the template-local rect; the ninth wave
+  below reads that split for both the paint and the press.
+- **The thumb's painted position** is ported in the ninth wave below: the
+  store's lift plus the control's `trunc(pixel * +0xc8)` travel, painted
+  through the sheet's own thumb body.
 - **The ring above 100 rows** is still unexercised by any capture; the
-  store's `rows - range` lift is the bound the exe enforces there, and the
-  paint's `offset % 100` side is not ported at all.
+  store's `rows - range` lift is ported (ninth wave) but no reachable
+  state has 100 rows, and the list paint's `offset % 100` ring start is
+  identity below that bound.
 
 ## Eighth wave (room-append-follow lane): the append's follow band
 
@@ -1764,3 +1768,151 @@ Guards:
 
 The live leg sends its line from the Room chat edit, so the gateway's
 2013 echo is what appends the row; the leg never stages the row itself.
+
+## Ninth wave (room-thumb lane): the store's lift and the painted thumb
+
+Same version pin. Fresh reads of the clamp's tail, the two setters it calls
+and the paint/layout arm that spends the lift:
+
+| batch | functions read | evidence |
+|---|---|---|
+| A2 | `FUN_0050fcc0` (row store, complete), `FUN_0050f990` (paint the rows, complete), `FUN_0050efe0` (thumb lift) | `ev_e5315bfabefc02c4b089467b96df7a9a7f1d34e61c8a3adbda98ab5b94729fb4` |
+| B2 | `FUN_0050edb0` (absolute set), `FUN_0050ec20` (relative set), `FUN_0050ebf0` (line step) | `ev_b104981cdd13f218677640807fb6e0fb48005d6cec140d99b708a2aa7e5d0ed6` |
+| C2 | `FUN_0050ee50` (apply, lay the thumb rect, notify) — complete, plus its full assembly | `ev_cabe426b0f7fe5e3499d4f7040df63eca6db12991d3f1d91c1552c305526529b`, `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6` |
+
+### The store's tail, in the order the exe runs it
+
+`FUN_0050fcc0` (VA `0x50fcc0`, file `0x10fcc0`) adds the notify delta to
+the first-visible-row word `+0x6a48` and then clamps it four ways before it
+leaves the function:
+
+1. **ceiling** — while `rows - visible <= offset` the word becomes
+   `rows - visible` (`+0x6a44` minus `+0x6a4c`);
+2. **ring floor** — while `offset <= rows - 0x66` it becomes
+   `rows - 0x66`, the oldest row the 100-slot ring still holds;
+3. **zero floor** — a negative word becomes `0`;
+4. **lift** — it reads the scroll control's range word (`+0x1a8` → `+0xbc`)
+   and, while `range < rows - offset`, pins the word to `rows - range`.
+   The lift value `range - (rows - offset)` is then handed to
+   `FUN_0050efe0` with the notify word off.
+
+Steps 1-4 are the ones the port already spent through
+`chat_scroll_offset`; the lift value itself was pinned but never painted.
+
+### The lift ends in a thumb rect, not a number
+
+`FUN_0050efe0` (VA `0x50efe0`, file `0x10efe0`) clamps its argument to
+`[0, range]` and calls `FUN_0050edb0` (VA `0x50edb0`, file `0x10edb0`),
+which stores the word at the control's thumb field `+0xb8`, clamps it again
+to `[0, range - page]` (the page is `+0xc0`) and floors it at zero. Both
+setters then call `FUN_0050ee50` (VA `0x50ee50`, file `0x10ee50`). Because
+`range - page <= range`, the second clamp is the binding one, so one clamp
+to the thumb limit models both.
+
+`FUN_0050ee50` does two things. It **lays the thumb rect out**: the track
+pair's origin (`+0xa8`, `+0xac` — the same rect the press pump bounds the
+cursor with) becomes the rect origin, and on the scrolling axis the
+vertical style flag (`+0x64 == 1`) replaces that origin with
+`trunc(origin + thumb * +0xc8)`; the rect size stays the one the sheet
+arranged at `+0x98`..`+0xa4`. It then binds the new rect to the control's
+frame word (`FUN_005487b0`, the `+0x238 & 0xfff` selector) and only
+afterwards, when the notify word is set, calls the parent with kind `0xd`
+and notify `0x13` for a positive delta or kind `0xe` and notify `0x14` for
+a negative one. The store's arm passes the notify word as zero, so a store
+clamp moves the thumb and tells nobody — the delta it just applied came
+from the parent in the first place.
+
+The painted travel is therefore `trunc(pixel * (travel / (range - page)))`
+where the pixel is the lift, the travel is the track length minus the
+thumb length, and the truncation is `FUN_005f7260` (toward zero). With the
+shipped Room numbers — page `7`, track `89` px, thumb `18` px — the scale
+is `71 / (rows - 7)` and the tail (`offset = rows - 7`, lift `rows - 7`)
+paints on `71`: the thumb's bottom edge meets the track's.
+
+### The row paint's ring start
+
+The list's own paint arm (`FUN_0050f990`, VA `0x50f990`, file `0x10f990`)
+starts its row loop at `offset % 100` and inks at most `visible` rows from
+there, stepping the pen `0x11` px per row that exists. That `% 100` is the
+ring, not a thumb offset: it is the only place the paint reads
+`+0x6a48`, and it agrees with the store because the ring holds the rows
+`offset .. offset + 100`. Our painter indexes the same first-visible row
+from the hidden-row conversion, so the ring start is identity for every
+history we can reach (`MAX_MAIN_ROOM_CHAT_ROWS` is 50); above 100 rows the
+row side stays OPEN with the ring.
+
+### What our staging hands the arithmetic
+
+Probed against the shipped sheet (`Interface1.opi`, `state_state(Room)`):
+
+| control | staged id, sprite | rect | role |
+|---|---|---|---|
+| `0x13021016` | `IDC_SCROLL_SROOM_CHAT`, `"O2_SBS_VERT 7 100"` | `(591,428)` `20x127` | single |
+| `0x13800014` | `IDC_LIST_SROOM_CHAT` | `(171,432)` `412x119` | single |
+| `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE`, no sprite | `(1,19)` `18x89` | single |
+| `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR`, `Room_Scroll_Bar.ojs` | `(592,447)` `18x18` | `SET` clone |
+
+Both children are authored on the composite's own `(1,19)`, so the thumb's
+rect origin *is* the track origin — only the `SET`-expanded thumb carries
+the composite offset, the sprite-less track keeps the template-local rect
+(the geometry-audit OPEN above). The port therefore takes the thumb's own
+staged origin as the layout origin (it is the on-screen one), moves it by
+the lifted travel, and keeps the sheet's thumb size. A track press still
+measures the cursor from the template-local track rect, which is the
+geometry OPEN and not this lane's arithmetic.
+
+### Port and guards (this lane)
+
+Port (`crates/o2jam-shell/src/screens/lobby_controls.rs`):
+
+- `ChatScrollTrack::painted_thumb_travel(offset)` — the lift times the
+  `+0xc8` double, truncated;
+- `ChatScrollTrack::thumb_for_top` keeps the lift itself, now documented
+  with its two setters and spent by the painter.
+
+Port (`crates/o2jam-shell/src/screens/game/mod.rs`):
+
+- `StagedChatStrip` — the unit chain plus the staged track and thumb rects
+  and the authored style;
+- `StagedChatStrip::painted_thumb_rect(offset)` — the thumb origin plus the
+  travel on the scrolling axis;
+- `ScreenGame::chat_thumb_rect(screen)` — the painted rect of one scene's
+  thumb (the model is parameterized, so #1229 only has to paint it).
+
+Port (`crates/o2jam-shell/src/screens/paint/room.rs`):
+
+- `RoomHover` bundles the pointer state so the painter keeps seven
+  arguments;
+- `paint_room_scene_with_selection` takes the thumb's painted rect, keeps
+  the staged face out of the rest paint (`thumb_is_control_positioned`)
+  and paints the body there through `paint_room_chat_thumb`.
+
+Guards:
+
+| guard | file | mutation run (assertion, not a compile error) |
+|---|---|---|
+| `chat_store_lift_pins_the_thumb_pixel_of_a_row_offset` | `lobby_controls.rs` | `self.range() - (self.rows - top)` -> `self.range() - top` -> `left: 5`, `right: 3` ("one row back is one pixel up") |
+| `chat_thumb_paints_the_truncated_row_travel` | `lobby_controls.rs` | `.trunc()` -> `.round()` -> `left: 57`, `right: 56` ("trunc(4 * 14.2 = 56.8)") |
+| `tier1_room_chat_thumb_paints_at_the_store_lift` | `game/mod.rs` | drop the travel (`self.thumb_rect.y`) -> `left: Some(Rect { x: 300, y: 409, .. })`, `right: Some(Rect { x: 300, y: 480, .. })`; stop skipping the staged face (`false && …`) -> ink `Some((409, 36))` vs `Some((480, 18))` |
+| `room_chat_thumb_lifts_from_the_staged_sheet` | `tests/real_art.rs` | (archive-gated: pins `(592,447)` empty and `(592,518)` at twelve rows) |
+
+The paint leg drives the boot paint chain (`GameLoop::paint` ->
+`ScreenGame::paint_at` -> `paint_room` -> `chat_thumb_rect` ->
+`paint_room_chat_thumb`), so the seam covers the whole path; the real-art
+leg is the regression net for the staged geometry.
+
+### OPEN
+
+- **The thumb body's frame index.** `FUN_0050ee50` binds the rect to
+  `(... + 0x238) & 0xfff`; no read yet maps that word to a record index, so
+  the port paints record 0 in every state. Next evidence step: a
+  stopped-state read of the parent's `+0x54`/`+0xc` chain while a chat has
+  scrolled, or a capture comparing the thumb's records.
+- **The track's template-local rect.** A press measures from `(1,19)` on
+  real art while the thumb paints from `(592,447)`. Unifying the two is a
+  geometry-audit row, not arithmetic; the tier-3 legs click the staged
+  frame and stay green either way.
+- **The Waiting strip keeps the staged face.** The model and
+  `chat_thumb_rect` are parameterized for it, but no Waiting painter
+  passes the rect yet (#1229).
+
