@@ -78,12 +78,12 @@ use super::super::playing::{
 use super::super::screen::{Screen, ScreenFlow};
 use super::super::GameLoop;
 use super::lobby_controls::{
-    channel_mode_for_code, channel_mode_host, chat_hidden_from_offset, chat_offset_from_hidden,
-    chat_scroll_for, chat_scroll_offset, chat_scroll_top, parse_scroll_spec, waiting_seat_index,
-    waiting_seat_recipient, waiting_skill_press_notices, ChannelMode, ChannelReconnect, ChatScroll,
-    ChatScrollFaces, ChatScrollTrack, CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY,
-    WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_GUEST_SKILL_CODE,
-    WAITING_MASTER_SKILL_CODE,
+    channel_mode_for_code, channel_mode_host, chat_hidden_from_offset, chat_offset_after_append,
+    chat_offset_from_hidden, chat_scroll_for, chat_scroll_offset, chat_scroll_top,
+    parse_scroll_spec, waiting_seat_index, waiting_seat_recipient, waiting_skill_press_notices,
+    ChannelMode, ChannelReconnect, ChatScroll, ChatScrollFaces, ChatScrollTrack,
+    CHAT_SCROLL_DOWN_NOTIFY, CHAT_SCROLL_UP_NOTIFY, WAITING_CHAT_SCROLL_DOWN_CODE,
+    WAITING_CHAT_SCROLL_UP_CODE, WAITING_GUEST_SKILL_CODE, WAITING_MASTER_SKILL_CODE,
 };
 use super::sheet_controls::change_nickname;
 use super::sheet_controls::change_nickname::{
@@ -5041,6 +5041,7 @@ impl ScreenGame {
         message: &MainRoomUserMessage,
     ) -> &mut Self {
         self.chat.push_lobby_user(chat, message);
+        self.after_lobby_row(chat);
         self
     }
 
@@ -5051,6 +5052,7 @@ impl ScreenGame {
         message: &MainRoomAdminMessage,
     ) -> &mut Self {
         self.chat.push_lobby_admin(chat, message);
+        self.after_lobby_row(chat);
         self
     }
 
@@ -5063,6 +5065,7 @@ impl ScreenGame {
         recipient: &str,
     ) -> &mut Self {
         self.chat.push_lobby_whisper(chat, message, recipient);
+        self.after_lobby_row(chat);
         self
     }
 
@@ -5073,6 +5076,7 @@ impl ScreenGame {
         message: &Announcement,
     ) -> &mut Self {
         self.chat.push_lobby_announcement(chat, message);
+        self.after_lobby_row(chat);
         self
     }
 
@@ -5086,6 +5090,7 @@ impl ScreenGame {
     ) -> &mut Self {
         let song_title = self.rank_notice_song_title(message.music_id);
         self.chat.push_lobby_rank(chat, message, &song_title);
+        self.after_lobby_row(chat);
         self
     }
 
@@ -5192,9 +5197,12 @@ impl ScreenGame {
     }
 
     /// Stage one 2018 whisper answer (shell half; the drain lives in
-    /// the room-wire lane).
+    /// the room-wire lane). Both lobby panels take the row, so the Room
+    /// list runs the append's follow branch too.
     pub fn push_send_whisper_response(&mut self, message: &SendWhisperResponse) -> &mut Self {
-        self.chat.push_whisper_response(message);
+        if self.chat.push_whisper_response(message) {
+            self.after_lobby_row(LobbyChat::Room);
+        }
         self
     }
 
@@ -5986,6 +5994,38 @@ impl ScreenGame {
         match screen {
             Screen::Room => self.room_chat_top = hidden,
             _ => self.waiting_chat_top = hidden,
+        }
+    }
+
+    /// Run the chat append's follow branch for one newly counted row
+    /// (`FUN_00510730`, VA `0x510730`, file `0x110730`, ev
+    /// `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`).
+    ///
+    /// The exe keeps the first visible row as an absolute index, so the
+    /// append compares the offset it held before the new row was counted.
+    /// Our field counts rows hidden below the newest line, which follows
+    /// the list length by construction: read with the grown list it would
+    /// already name the next row. The offset is therefore converted
+    /// against the list as it stood before the row, stepped against the
+    /// list as it stands now, and converted back.
+    fn follow_chat_tail(&mut self, screen: Screen) {
+        let Some(faces) = Self::chat_scroll_faces(screen) else {
+            return;
+        };
+        let rows = self.chat_rows(screen);
+        let visible = faces.visible_rows;
+        let before = rows.saturating_sub(1);
+        let offset = chat_offset_from_hidden(self.chat_viewport_top(screen), before, visible);
+        let next = chat_offset_after_append(offset, rows, visible);
+        self.set_chat_scroll_offset(screen, next, rows, visible);
+    }
+
+    /// One row reached `chat`'s list: only the Room panel carries a
+    /// scrollbar our port models, so only there does the append follow
+    /// (`ChatScrollFaces::ROOM`; the Waiting variant is #1229).
+    fn after_lobby_row(&mut self, chat: LobbyChat) {
+        if chat == LobbyChat::Room {
+            self.follow_chat_tail(Screen::Room);
         }
     }
 
@@ -46025,6 +46065,64 @@ mod game_tests {
         (10..40)
             .flat_map(|y| (200..300).map(move |x| frame[y * 800 + x]))
             .collect()
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> connect::connect_and_login_with_transport
+    // -> assemble_online_session -> OnlineSession::poll_lobby_chat ->
+    // ScreenGame::push_lobby_user_message -> ChatState::push_lobby_user ->
+    // ScreenGame::after_lobby_row -> ScreenGame::follow_chat_tail ->
+    // paint_room_chat_from_top_with_caret.
+    //
+    // EXE: FUN_00510730 (VA 0x510730, file 0x110730,
+    // ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977)
+    // counts the new row and then steps the first-visible-row offset
+    // `+0x6a48` one row while `(rows - visible) - 2 < offset` (assembly
+    // VA 0x511719, ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f);
+    // outside that band the offset holds, so the first visible row freezes.
+    //
+    // Twelve rows then thirteen, page 7: the tail (hidden 0) keeps the
+    // window on the newest row, while one row back (hidden 1) holds its
+    // first visible row, so one more row ends up hidden below the window.
+    fn room_chat_append_follows_the_tail_only_inside_the_band() {
+        let mut game = room_chat_scroll_game(12);
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            0,
+            "the list opens on the newest rows"
+        );
+        let at_tail = room_chat_list_region(&painted_room_frame(&mut game));
+        game.push_lobby_user_message(LobbyChat::Room, &channel_user("late", "first"));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            0,
+            "a line that arrives at the tail keeps the tail in view"
+        );
+        let followed = room_chat_list_region(&painted_room_frame(&mut game));
+        assert_ne!(
+            at_tail, followed,
+            "the following window slides down one row"
+        );
+        // Thirteen rows put the thumb limit at 6, and one track pixel is
+        // one row, so pixel 5 is exactly one row behind the tail.
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 414));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            1,
+            "the track press steps one row back"
+        );
+        let one_back = room_chat_list_region(&painted_room_frame(&mut game));
+        game.push_lobby_user_message(LobbyChat::Room, &channel_user("late", "second"));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            2,
+            "one row back is outside the band: the new row stays hidden below"
+        );
+        assert_eq!(
+            one_back,
+            room_chat_list_region(&painted_room_frame(&mut game)),
+            "the frozen window keeps its first visible row"
+        );
     }
 
     #[test]

@@ -1146,17 +1146,20 @@ impl ChatState {
 
     /// Stage one decoded 2018 answer in both lobby panels: an echoed
     /// text paints one row, while a refusal only changes the verdict.
-    pub(super) fn push_whisper_response(&mut self, message: &SendWhisperResponse) {
+    /// `true` when a row reached the panels' histories.
+    pub(super) fn push_whisper_response(&mut self, message: &SendWhisperResponse) -> bool {
         self.whisper_delivery = Some(WhisperDelivery {
             delivered: !message.invalid,
             recipient: message.recipient.clone(),
             content: message.content.clone(),
         });
-        if let Some(content) = message.content.as_deref().filter(|text| !text.is_empty()) {
-            let row = ChannelChatMessage::user(&message.recipient, content);
-            self.panel_mut(LobbyChat::Channel).push_row(row.clone());
-            self.panel_mut(LobbyChat::Room).push_row(row);
-        }
+        let Some(content) = message.content.as_deref().filter(|text| !text.is_empty()) else {
+            return false;
+        };
+        let row = ChannelChatMessage::user(&message.recipient, content);
+        self.panel_mut(LobbyChat::Channel).push_row(row.clone());
+        self.panel_mut(LobbyChat::Room).push_row(row);
+        true
     }
 
     /// Stage the named rows of one 2011 answer. A later answer
