@@ -2273,8 +2273,10 @@ const MUSIC_SHOP_OWNED_MARK_TONE: u32 = pack_xrgb(0x30, 0xC4, 0xF2);
 const MUSIC_SHOP_OWNED_STATUS_TONE: u32 = pack_xrgb(0xE0, 0xC0, 0x40);
 
 /// Own-by-design band behind a pinned Korean shop notice. The text
-/// and the host control code are pinned; the band is presentation.
-const MUSIC_SHOP_NOTICE_TONE: u32 = pack_xrgb(0x30, 0x30, 0x90);
+/// and the host control code are pinned; the band is presentation. A
+/// live guard reads it to prove a press paints no notice over its own
+/// control rect (#1243: the tier plates must carry no caption fill).
+pub const MUSIC_SHOP_NOTICE_TONE: u32 = pack_xrgb(0x30, 0x30, 0x90);
 
 /// Own-by-design marker for a title-search hit. The exe calls its
 /// hit-marking helper on each match; the band is presentation over

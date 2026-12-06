@@ -1094,3 +1094,148 @@ with kind `4`, or one live hover read of the tooltip object's text at
 `0x7683e4`). Until that lands the tooltip is not modelled and the notice post
 for the five labelled tiers stays as it is; the guard for `NEW` needs no
 change.
+
+**Superseded in part by the eighth wave:** the press-time notice post is gone
+(#1243 — the arm's call list carries no notice writer), and the poster hunt
+narrowed to a computed notify or the UI-event queue. The `NEW` verdict stands.
+
+## Eighth wave: the press paints nothing, two literals fixed, the poster OPEN (#1243)
+
+Three questions this wave, in ticket order: does the tier PRESS paint anything,
+are the five hint literals byte-correct, and where is the `kind 4` poster.
+
+### The tier press arm calls no text writer and no notice
+
+Instruction scan of the family arm and its tail, `VA 0x4c9f80..0x4ca0df`
+(file `0xc9f80..0xca0df`, evidence
+`ev_8b1c0b245ef6bf9daa43683b4fc295ad0d861997eadb9a756ce65749c4c88260`) and
+`VA 0x4ca0d0..0x4ca20f` (file `0xca0d0..0xca20f`, evidence
+`ev_ebba050d3cf504f25b14b8f6d5a4911d594be41f925f12e263ae1c8bc67f4ac2`).
+The arm's relative calls, in address order, resolve to:
+
+| site (VA) | callee | what it does here |
+|---|---|---|
+| `0x4c9f85` | `FUN_004d3cc0` | page count / row rebuild, as the sixth wave recorded |
+| `0x4c9fb0` | CRT `memset` | zeroes `0x18` bytes at `+0x194` |
+| `0x4c9fcd`, `0x4c9ff7`, `0x4ca052`, `0x4ca0f0` | `FUN_0048bcf0` | control lookup by code |
+| `0x4c9fd4`, `0x4c9ffe`, `0x4ca059`, `0x4ca0f7` | `FUN_0050dd90` | selected-state read |
+| `0x4c9fe7`, `0x4ca06c` | `FUN_0042f560` | plate off |
+| `0x4ca01c`, `0x4ca123` | `FUN_0042f870` | second plate |
+| `0x4ca08e` | `FUN_0048c810` | frames the six tier buttons |
+| `0x4ca130`, `0x4ca13b` | `FUN_004d3cc0`, `FUN_004d4b10` | rows and page texts |
+
+There is no call to the UI-event writer `FUN_00478c90`, no message-sink call,
+and no painter call anywhere in the range. So the tier press relights plates
+and rebuilds rows: it paints no text on any plate and posts no notice. The
+shell arm that posted `MusicShopNotice::TierCaption` had no exe path.
+
+### The literals, byte for byte
+
+| tier | code | VA (file) | CP949 bytes end | shell const |
+|---|---|---|---|---|
+| GOLD | `0x1a201011` | `0x64a7ac` (`0x24a7ac`) | `...곡만 엄선` | `MSHOP_GOLD_TIER_HINT` |
+| BLACK | `0x1a201012` | `0x64a78c` (`0x24a78c`) | `...위한 곡` | `MSHOP_BLACK_TIER_HINT` |
+| BLUE | `0x1a201013` | `0x64a76c` (`0x24a76c`) | `...베스트 콜랙션` | `MSHOP_BLUE_TIER_HINT` |
+| RED | `0x1a201014` | `0x64a748` (`0x24a748`) | `가요풍의 자작곡` | `MSHOP_RED_TIER_HINT` |
+| SILVER | `0x1a201015` | `0x64a730` (`0x24a730`) | `장르의 곡` | `MSHOP_SILVER_TIER_HINT` |
+
+`0x64a730` read 32 bytes (evidence
+`ev_c01ea9944e8eaef9e7943f8a955138511c6a498eb6b59a84b1b587e61499f329`), RED
+36 bytes (`ev_b315e7260d72f259a027155190a41e10d49e367946b03879e75ee80e86ef9425`).
+GOLD, BLACK and BLUE decode to the shell text unchanged; the wave-7
+five-literal evidence (`ev_c9f3b042b6e52845729a62c7519090298a9ed5f2e04a77d4fe0a191408e8b6d1`,
+`ev_46105259336d6a3dd1a4dafa654d834b70ad8c29f9481893f97b78ac03010a10`,
+`ev_16df6707479fcf8fe98de5d44c95f13e4d92033985d267e13237c5295f8a57fd`) is
+the pin for that half. The shell carried `곡들`
+where RED ends `자작곡`, and `곡들 입니다` where SILVER ends `곡`; both are now
+the exe text, and the five strings live in one order-pinned table
+`MSHOP_TIER_HINTS` indexed by `MusicShopGenreFilter::tier_bucket`.
+
+### Correction: `+0x3c` holds the sink table `0x64a50c`, not `0x64a51c`
+
+The seventh wave read the constructor `FUN_004c6760`'s two stamps as one
+immediate `0x64a51c` in both places. The bytes at `VA 0x4c67a0` (file
+`0xc67a0`) say otherwise: the first store writes `0x64a51c` to `[obj]` and the
+second writes `0x64a50c` to `[obj+0x3c]` (evidence
+`ev_c746e3cdae308d163e23a353c5be13c97b4aa05ca4e387f21b28b2bf61c9f17e`). The
+three-entry table at `0x64a508..0x64a51b` then reads, as words,
+`0x6674c4`, `FUN_004d87f0`, `FUN_0048c130`, `FUN_0048c2f0`, `0x66746c`
+(evidence `ev_cdbf6a44e70514132648a0e0a27401a0c92fc064f64a53aeac9455dbe55bed12`),
+so the sink table is `0x64a50c..0x64a514` — `FUN_004d87f0`,
+`FUN_0048c130`, `FUN_0048c2f0`, the same three-entry shape the Room carries at
+`0x647bb0` — and the two statics beside it are neighbours, not entries. Entry
+`+0x04` is the adapter, exactly as the Room's shape predicts.
+
+### What a `kind 4` post must look like, and why no site has it
+
+A post through the sink is `sink = [state+0x3c]`, then a call of `[sink+0x04]`
+with `ECX = state+0x3c`; the adapter recovers the state as `this - 0x3c`. The
+Room's own paging post at `VA 0x48fa55` is that shape. Searching `.text` for
+the shape (`mov r,[r+0x3c]; mov r,[r+4]; call r`, and every `call [reg+4]`
+form) returns nine sites in three functions only:
+
+| site (VA) | function | what it posts |
+|---|---|---|
+| `0x48fa55`, `0x48fa9d` | `FUN_0048f3a0` | the room chat edit's paging keys, kinds `0xd`/`0xe` |
+| `0x4b93bc`, `0x4b940a` | `FUN_004b8d00` | the same shape for four more keys |
+| `0x5138b5` | `FUN_00513870` | the `CCToolTip` teardown helper |
+
+Evidence `ev_bc14b230b8e6665080c7b977d038ed5ef6616fba7edddeea6eab802d7003e9a1`
+(the nine sites). The direct `call [reg+4]` form does not occur in game code at
+all: the sweeps for `ff 50 04` (`ev_6cccb113a86ead8dc982885349623111b41fcac939c0d11842b90d4659b2849c`,
+9 sites), `ff 51 04` (`ev_ddb1ba7fac44449594006ed772b1d5c9666703f254ca87b4716fbee7114d9900`,
+7), `ff 52 04` (`ev_20b6bc67c7648ed03ef92a6b77b05a063ec6f711a3047207876226c81ad76261`,
+10) and `ff 56 04` (`ev_d0390a04caf4fbfe2471915d941cc06de29de0aeba5b5e29f361b72498755ad1`,
+1) all land at `0x5d0000` or above, the CRT region. None of the nine sink sites
+carries kind `4`, and none sits in a mouse or frame path, so no static site
+posts the tooltip request.
+
+Ghidra names the tooltip class `CCToolTip`: constructor `FUN_00513500` (VA
+`0x513500`) stores itself into the global `0x7683e4`, destructor half
+`FUN_00513590` clears that global after `FUN_00513870`. The class identity does
+not name the trigger.
+
+### Verdict: the poster is computed, so the trigger needs a live read
+
+Two candidates survive, and both need one observation to settle:
+
+1. **The UI-event queue.** `FUN_00478c90` (VA `0x478c90`) builds a 0x110-byte
+   record whose first word is `type << 16 | argument & 0xfff` and whose second
+   word keeps the full argument, then posts it through `FUN_0047edf0`. The
+   CASHFILLUP arm's type `0x12` equals the sink sibling's `0x12` arm, so a
+   queue type plausibly *is* a sink kind. No direct `push 4` site aims at that
+   writer in game code, but a poster that materialises its arguments elsewhere
+   is not excluded by that scan.
+2. **A computed notify in the widget framework.** The adapter is reachable
+   only through the per-class sink tables, which are data; a framework that
+   calls entry `+0x04` through a pointer it computed loads no static callee,
+   and neither the adapter's 17 data references nor the painter's five callers
+   name a mouse path.
+
+Next evidence step — one rig hour, not a port: hover a labelled tier in the
+7.55 Wine client and read the tooltip object at `0x7683e4` (its size words at
+`+0x390`/`+0x394` and the text behind `FUN_004089f0`), or read the tier plate's
+rect before and after a move away. A non-empty tooltip text after a hover
+settles candidate 1 or 2 by pointing at the queue record that carried the code.
+Until then the hover tooltip stays **OPEN** and unmodelled (#1243).
+
+### What the port does
+
+- **Press:** the `Genre` arm posts nothing; `MusicShopNotice::TierCaption` is
+  deleted. Guards: the five tier button guards (T0) and the live tier-3 leg,
+  which asserts zero pixels of the pinned notice band tone
+  (`MUSIC_SHOP_NOTICE_TONE`) inside the pressed plate's staged rect before and
+  after the press, then asserts the board holds no notice.
+- **Literals:** `MSHOP_TIER_HINTS` pinned by
+  `tier_hints_match_the_exe_literals_byte_for_byte`.
+- **Hover:** not ported; the poster is OPEN above.
+
+### Red proofs (eighth wave)
+
+Both ran from a clean tree with `scripts/mutate.sh`; each exited `101` with an
+assertion failure and no `error[` line.
+
+| mutation (abridged `--file`/`--from`/`--to`/`--test`) | exact assertion line |
+|---|---|
+| `side.rs`: `MSHOP_RED_TIER_HINT` `...자작곡` -> `...곡들` / `tier_hints_match_the_exe_literals_byte_for_byte` | ``assertion `left == right` failed: Red must carry the exe literal for its tier code`` — `left: "…가요풍의 곡들"`, `right: "…가요풍의 자작곡"` |
+| `musicshop.rs`: the `Genre` arm's `MusicShopEffect::None` -> a `post_notice` on the pressed code / `gold_tier_button_…` and the live tier-3 leg | ``assertion `left == right` failed: tier 1: the exe paints these hints in a floating tooltip, so the pressed plate carries no caption fill`` — `left: 1235`, `right: 0`; T0: ``the tier press frames plates and rebuilds rows only…`` `left: Some((EmptySearch, 438308881))`, `right: None` |

@@ -16,10 +16,9 @@ use super::super::side::{
     MSHOP_BAG_WON_CODE, MSHOP_BPM_SORT_CODE, MSHOP_BUYITEM_INVOKE_CODE, MSHOP_CART_BUY_CODE,
     MSHOP_CART_ROWS, MSHOP_CASHFILLUP_NOTICE_ID, MSHOP_CASH_FILLUP_CODE, MSHOP_CONFERENCE_CODE,
     MSHOP_DIFF_SORT_CODE, MSHOP_DOWN_CANCEL_CODE, MSHOP_ENTRY_BOARD_SONG_IDS, MSHOP_GEM_BUY_CODE,
-    MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE,
-    MSHOP_OWNED_FIRST_CODE, MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT,
-    MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE, MSHOP_SONG_ROWS, MSHOP_TIER_COUNT,
-    MSHOP_TITLE_SORT_CODE,
+    MSHOP_GIFT_CODE, MSHOP_MESSENGER_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_FIRST_CODE,
+    MSHOP_OWNED_ROWS, MSHOP_RANK_HEADER_COUNT, MSHOP_RANK_HEADER_FIRST_CODE, MSHOP_SEARCH_CODE,
+    MSHOP_SONG_ROWS, MSHOP_TIER_COUNT, MSHOP_TITLE_SORT_CODE,
 };
 
 /// One result of a music-shop control press. The board owns the
@@ -1041,16 +1040,17 @@ impl MusicShopState {
                 self.music_shop_rank_key = None;
                 self.music_shop_page = 0;
                 self.music_shop_search_active = false;
-                // The caption callback `FUN_004ca820` (VA `0x4ca820`,
-                // file `0xca820`) is a separate arm: its guard admits
-                // only `0x1a201011..0x1a201015`, so the tier-0 plate
-                // paints no caption and posts nothing.
-                if genre.tier_caption().is_some() {
-                    self.post_notice(
-                        MusicShopNotice::TierCaption(genre),
-                        MSHOP_GENRE_FILTER_FIRST_CODE + genre.index(),
-                    );
-                }
+                // The five hints `FUN_004ca820` (VA `0x4ca820`, file
+                // `0xca820`) formats are NOT part of this arm: that
+                // function is the state's tooltip-text method (vtable
+                // `+0x44`), reached only by message kind 4 through the
+                // shared adapter `FUN_0048c130`, and its only effect is
+                // the floating-tooltip painter call at ink `0xfff9`. The
+                // press arm's own calls are the control lookup, the
+                // plate clears, `FUN_0048c810` (six button frames) and
+                // the row rebuild, so the press paints no text. The
+                // kind-4 hover poster stays OPEN (#1243, next step in
+                // `docs/parity/musicshop-live-input-statics.md`).
                 MusicShopEffect::None
             }
             MusicShopAction::Sort(sort) => {

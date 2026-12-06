@@ -35,7 +35,7 @@ mod live_input_leg_tests {
     use o2jam_shell::screens::messenger::{
         MessengerHost, NativeEventPage, EXE_SCENE_ROOM, PLAYING_QA_UI_EVENT,
     };
-    use o2jam_shell::screens::paint::dialog_origin;
+    use o2jam_shell::screens::paint::{dialog_origin, MUSIC_SHOP_NOTICE_TONE};
 
     use o2jam_shell::screens::side::{
         music_shop_action_at, music_shop_tiled_rect, MusicShopAction, MusicShopGenreFilter,
@@ -2366,6 +2366,21 @@ mod live_input_leg_tests {
 
     /// Changed pixels inside one staged rectangle, so a guard proves
     /// the repaint landed where the player sees the behavior.
+    /// Pixels of one exact tone inside a rect. A pinned notice fills its
+    /// host control's rect with that tone, so a zero count proves the
+    /// press painted no notice over the plate.
+    fn tone_pixels_in_rect(frame: &[u32], rect: Rect, tone: u32) -> usize {
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let left = usize::try_from(rect.x).expect("rect left fits usize");
+        let top = usize::try_from(rect.y).expect("rect top fits usize");
+        let columns = usize::try_from(rect.w).expect("rect width fits usize");
+        let rows = usize::try_from(rect.h).expect("rect height fits usize");
+        (top..top + rows)
+            .flat_map(|y| (left..left + columns).map(move |x| y * width + x))
+            .filter(|index| (frame[*index] & 0x00ff_ffff) == (tone & 0x00ff_ffff))
+            .count()
+    }
+
     fn changed_pixels_in_rect(before: &[u32], after: &[u32], rect: Rect) -> usize {
         let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
         let left = usize::try_from(rect.x).expect("rect left fits usize");
@@ -4363,10 +4378,31 @@ mod live_input_leg_tests {
                 code,
                 |action| matches!(action, MusicShopAction::Genre(chosen) if chosen == filter),
             );
+            let tier_rect = session
+                .game_mut()
+                .staged_side_control_rect(code)
+                .expect("every tier plate stages with the installed .bnd");
+            let before_press = paint_frame(&mut session);
             session.ingest_snapshot(&InputSnapshot::click_at(point.0, point.1));
             paint(&mut session);
+            let after_press = paint_frame(&mut session);
             assert_eq!(session.game_mut().music_shop_genre_filter(), filter);
             assert_eq!(session.game_mut().music_shop_frame_index(), offset + 1);
+            assert_eq!(
+                tone_pixels_in_rect(&after_press, tier_rect, MUSIC_SHOP_NOTICE_TONE),
+                0,
+                "tier {offset}: the exe paints these hints in a floating tooltip, so the pressed plate carries no caption fill"
+            );
+            assert_eq!(
+                tone_pixels_in_rect(&before_press, tier_rect, MUSIC_SHOP_NOTICE_TONE),
+                0,
+                "tier {offset}: the plate art itself never uses the notice band tone"
+            );
+            assert_eq!(
+                session.game_mut().music_shop_notice(),
+                None,
+                "tier {offset}: the press arm frames plates and rebuilds rows, so it never posts a caption notice"
+            );
             let rows = session.game_mut().music_shop_visible_rows();
             assert_eq!(rows.len(), 1, "tier {offset} lists only its label bucket");
             assert_eq!(rows[0].song.title, title);

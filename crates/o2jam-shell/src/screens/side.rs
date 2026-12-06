@@ -2921,17 +2921,33 @@ pub const MSHOP_GENRE_FILTER_COUNT: u32 = 6;
 /// is `OJNList.dat` table 5 category 1..=5). `NEW` is the separate
 /// entry-list arm at exe state `+0x1c4`, not a label bucket.
 pub const MSHOP_TIER_COUNT: usize = 5;
-/// GOLD's caption at VA `0x64a7ac`, rendered by `FUN_00513c60` on the
-/// five unported tier codes (`FUN_004ca820`).
-pub const MSHOP_GOLD_TIER_CAPTION: &str = "장르 구분없이 오투잼 최고수준의 곡만 엄선";
-/// BLACK's caption at VA `0x64a78c`.
-pub const MSHOP_BLACK_TIER_CAPTION: &str = "진정한 오투잼 매니아를 위한 곡";
-/// BLUE's caption at VA `0x64a76c`.
-pub const MSHOP_BLUE_TIER_CAPTION: &str = "대중가요로 구성된 베스트 콜랙션";
-/// RED's caption at VA `0x64a748`.
-pub const MSHOP_RED_TIER_CAPTION: &str = "오투잼에서 제작한 가요풍의 곡들";
-/// SILVER's caption at VA `0x64a730`.
-pub const MSHOP_SILVER_TIER_CAPTION: &str = "기타 다양한 장르의 곡들 입니다";
+/// GOLD's hint at VA `0x64a7ac` (file `0x24a7ac`): the text
+/// `FUN_004ca820` hands to the floating-tooltip painter `FUN_00513c60`.
+pub const MSHOP_GOLD_TIER_HINT: &str = "장르 구분없이 오투잼 최고수준의 곡만 엄선";
+/// BLACK's hint at VA `0x64a78c` (file `0x24a78c`).
+pub const MSHOP_BLACK_TIER_HINT: &str = "진정한 오투잼 매니아를 위한 곡";
+/// BLUE's hint at VA `0x64a76c` (file `0x24a76c`).
+pub const MSHOP_BLUE_TIER_HINT: &str = "대중가요로 구성된 베스트 콜랙션";
+/// RED's hint at VA `0x64a748` (file `0x24a748`).
+pub const MSHOP_RED_TIER_HINT: &str = "오투잼에서 제작한 가요풍의 자작곡";
+/// SILVER's hint at VA `0x64a730` (file `0x24a730`).
+pub const MSHOP_SILVER_TIER_HINT: &str = "기타 다양한 장르의 곡";
+/// The five tier hints in control-code order (`0x1a201011..0x1a201015`),
+/// indexed by `MusicShopGenreFilter::tier_bucket`. The slot
+/// `FUN_004ca820` (VA `0x4ca820`, file `0xca820`) is the state's
+/// tooltip-text method: vtable entry `+0x44` of `CStateMShop::vftable`,
+/// reached only by message kind 4 through the shared adapter
+/// `FUN_0048c130`, and its only effect is the painter call at ink
+/// `0xfff9`. No press arm paints or posts these strings, and no shell
+/// path paints them yet: the kind-4 hover poster stays OPEN (#1243,
+/// `docs/parity/musicshop-live-input-statics.md`).
+pub const MSHOP_TIER_HINTS: [&str; MSHOP_TIER_COUNT] = [
+    MSHOP_GOLD_TIER_HINT,
+    MSHOP_BLACK_TIER_HINT,
+    MSHOP_BLUE_TIER_HINT,
+    MSHOP_RED_TIER_HINT,
+    MSHOP_SILVER_TIER_HINT,
+];
 pub const MSHOP_BOX_FRAME_FIRST_CODE: u32 = 0x1A50_0004;
 pub const MSHOP_BOX_FRAME_COUNT: u32 = 4;
 
@@ -2986,19 +3002,6 @@ impl MusicShopGenreFilter {
             return None;
         }
         Self::LABELLED_TIERS.iter().position(|tier| *tier == self)
-    }
-
-    /// Caption `FUN_004ca820` formats for this tier code.
-    #[must_use]
-    pub const fn tier_caption(self) -> Option<&'static str> {
-        match self {
-            Self::New => None,
-            Self::Gold => Some(MSHOP_GOLD_TIER_CAPTION),
-            Self::Black => Some(MSHOP_BLACK_TIER_CAPTION),
-            Self::Blue => Some(MSHOP_BLUE_TIER_CAPTION),
-            Self::Red => Some(MSHOP_RED_TIER_CAPTION),
-            Self::Silver => Some(MSHOP_SILVER_TIER_CAPTION),
-        }
     }
 
     /// Filter behind one `MS_NEW..SILVER` code.
@@ -3359,8 +3362,6 @@ pub enum MusicShopNotice {
     InsufficientCash,
     /// BUYITEM/GIFTITEM gem shortfall (VA `0x64A66C`).
     InsufficientGem,
-    /// Tier caption from `FUN_004ca820`, hosted on the pressed button.
-    TierCaption(MusicShopGenreFilter),
 }
 
 impl MusicShopNotice {
@@ -3380,10 +3381,6 @@ impl MusicShopNotice {
             Self::DuplicateCartItem => MSHOP_DUPLICATE_ITEM_NOTICE,
             Self::InsufficientCash => MSHOP_CASH_SHORTFALL_NOTICE,
             Self::InsufficientGem => MSHOP_GEM_SHORTFALL_NOTICE,
-            Self::TierCaption(genre) => match genre.tier_caption() {
-                Some(caption) => caption,
-                None => "",
-            },
         }
     }
 
