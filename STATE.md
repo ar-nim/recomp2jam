@@ -25,7 +25,5 @@ Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 - Verify+land wave 89 (ticketed): mode8-face-refusal-1222,
   random-mask-latch-1224, room-append-follow-1226, census-forms-1230.
   Close each ticket via gated comment after landing.
-- OWNER RULING: ticket everything (to-tickets). 14 forward #1219-#1232
-  (8 ready-for-agent, rig/capture stay needs-triage), 10 retro closed
-  #1233-#1242. Wave 88 landed (8ca42ae3, bc27901e, 80cdf12b). Totals
-  438 = 205/199/34. slot5-rig stays.
+- OWNER RULING: ticket everything. 14 forward #1219-#1232 (8 ready-for-
+  agent), 10 retro closed #1233-#1242. Totals 438 = 205/199/34.
