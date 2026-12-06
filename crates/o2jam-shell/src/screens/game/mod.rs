@@ -2729,9 +2729,18 @@ impl ScreenGame {
     pub fn load_chart(&mut self, onsets: Vec<(u8, u64, u32)>) {
         self.restart_chart = Some(ChartReload::Taps(onsets.clone()));
         self.chart_notes = u32::try_from(onsets.len()).unwrap_or(u32::MAX);
-        self.playing = LivePlay::new(&onsets);
+        self.replace_play_state(LivePlay::new(&onsets));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
+    }
+
+    /// Swap in a freshly built play state and carry the staged note
+    /// and key art over. A song start loads its chart after the boot
+    /// art is staged, so the new object starts bare; without this carry
+    /// every falling note fell back to procedural ink (#1281).
+    fn replace_play_state(&mut self, play: LivePlay) {
+        self.playing = play;
+        self.playing.set_skin(self.play_skin.clone());
     }
 
     /// Stage the chart's autoplay/backing schedule `(ms, sample)`: the
@@ -3036,7 +3045,7 @@ impl ScreenGame {
     pub fn load_chart_holds(&mut self, entries: Vec<(u8, u64, u64, u32)>) {
         self.restart_chart = Some(ChartReload::Holds(entries.clone()));
         self.chart_notes = u32::try_from(entries.len()).unwrap_or(u32::MAX);
-        self.playing = LivePlay::new_holds(&entries);
+        self.replace_play_state(LivePlay::new_holds(&entries));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
     }

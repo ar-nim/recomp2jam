@@ -648,6 +648,10 @@ mod tests {
     const LANE_INK_FLOOR: u32 = 0x80;
     /// Least note ink a lane must move before its ink is judged.
     const LANE_INK_MIN_PIXELS: usize = 12;
+    /// Least distinct colours in a lane's note band: the archive head
+    /// shades its body over several tonal steps, the procedural
+    /// fallback paints one core colour and one cap row.
+    const LANE_ART_MIN_SHADES: usize = 3;
 
     /// Classify one painted note pixel by its channel balance: blue
     /// leads on the blue channel, amber leads red with green over blue,
@@ -671,29 +675,43 @@ mod tests {
 
     /// Note ink that moved inside one lane column between two painted
     /// instants. Without a strike the scrolling note is the only
-    /// action-layer ink that changes, so the frame diff is that lane's
-    /// note band at both rows.
+    /// action-layer ink that changes, so the frame diff locates that
+    /// lane's note band at both rows. Rows count as note rows only when
+    /// at least half the lane width changed, which drops the one-pixel
+    /// lane separator from the sample.
     fn moved_lane_ink(before: &[u32], after: &[u32], column: Rect) -> Vec<u32> {
-        let (width, _) = native_size();
+        let (width, height) = native_size();
         let left = usize::try_from(column.x.max(0)).unwrap_or(0);
         let right = usize::try_from(column.x + i32::try_from(column.w).unwrap_or(0))
             .unwrap_or(0)
             .min(width);
-        (0..before.len().min(after.len()))
-            .filter(|at| before[*at] != after[*at])
-            .filter(|at| {
-                let x = at % width;
-                x >= left && x < right
+        let dense = usize::try_from(column.w).unwrap_or(0).div_ceil(2);
+        (0..height)
+            .filter(|row| {
+                let start = row * width;
+                (left..right)
+                    .filter(|x| before[start + x] != after[start + x])
+                    .count()
+                    >= dense
             })
-            .flat_map(|at| [before[at], after[at]])
+            .flat_map(|row| {
+                let start = row * width;
+                (left..right).flat_map(move |x| [before[start + x], after[start + x]])
+            })
             .collect()
     }
 
-    /// Ink family that dominates one lane's note band.
-    fn dominant_lane_ink(ink: &[u32], lane: u8) -> (LaneInk, usize, usize) {
+    /// Ink family that dominates one lane's note band, plus how many
+    /// distinct colours the band holds. The archive head is textured
+    /// (several tonal steps); the procedural fallback is one flat core
+    /// plus one cap row, so the shade count tells the two apart and
+    /// keeps this leg from passing on the fallback (#1281).
+    fn dominant_lane_ink(ink: &[u32], lane: u8) -> (LaneInk, usize) {
         let families = [LaneInk::White, LaneInk::Blue, LaneInk::Amber];
         let mut counts = [0usize; 3];
+        let mut shades: std::collections::HashSet<u32> = std::collections::HashSet::new();
         for pixel in ink {
+            shades.insert(*pixel);
             if let Some(family) = classify_lane_ink(*pixel) {
                 let index = families
                     .iter()
@@ -716,7 +734,12 @@ mod tests {
             count * 10 >= classified * 6,
             "lane {lane}: no ink family dominates its note band ({count}/{classified} pixels)"
         );
-        (families[winner], *count, classified)
+        assert!(
+            shades.len() >= LANE_ART_MIN_SHADES,
+            "lane {lane}: only {} distinct note shades; the archive head is textured, so this is the procedural fallback",
+            shades.len()
+        );
+        (families[winner], *count)
     }
 
     #[test]
@@ -757,15 +780,17 @@ mod tests {
 
         let (width, height) = native_size();
         let geometry = HighwayGeometry::centered(width, height);
-        let before = paint_playing_at(&mut session, LANE_NOTE_ONSET_MS - 900);
-        let after = paint_playing_at(&mut session, LANE_NOTE_ONSET_MS - 780);
+        // Two painted instants a tenth of a second apart: at this song
+        // time every lane's note sits above the staged chrome plates.
+        let before = paint_playing_at(&mut session, LANE_NOTE_ONSET_MS - 1_300);
+        let after = paint_playing_at(&mut session, LANE_NOTE_ONSET_MS - 1_180);
         for (lane, expected) in EXE_LANE_INK.iter().enumerate() {
             let lane = u8::try_from(lane).expect("seven lanes fit a lane index");
             let ink = moved_lane_ink(&before, &after, geometry.lane_rect(lane));
-            let (dominant, count, classified) = dominant_lane_ink(&ink, lane);
+            let (dominant, count) = dominant_lane_ink(&ink, lane);
             assert_eq!(
                 dominant, *expected,
-                "lane {} paints {dominant:?} note ink ({count}/{classified} pixels); the shipped Note_Image.ojs lane is {expected:?}",
+                "lane {} paints {dominant:?} note ink ({count} leading pixels); the shipped Note_Image.ojs lane is {expected:?}",
                 lane + 1
             );
         }
