@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when the interaction census contradicts the guards or the inventory.
 
-Two rules keep ``docs/interaction-census.md`` honest against its two neighbours:
+Three rules keep ``docs/interaction-census.md`` honest against its neighbours:
 
 1. **A settled row names a guard that exists.** Every row whose status cell
    carries a ``VERIFIED`` verdict must cite at least one guard name that a
@@ -15,6 +15,15 @@ Two rules keep ``docs/interaction-census.md`` honest against its two neighbours:
    close-time re-read. The reverse direction is not checked here — a
    ``VERIFIED`` census row that the inventory still calls ``SEAM`` or ``NONE`` is
    a separate question, and inventory classes are never changed by this script.
+3. **Every status cell opens with a known verdict form.** The census method
+   (``docs/interaction-census.md`` § Method step 5) settles two written forms —
+   ``VERIFIED:`` and ``OPEN`` — and five older forms are still in the ledger and
+   still read by one of the rules: ``pinned (static)``, ``REFUTED``, ``PARITY``,
+   ``CODE LIVE``. A cell that opens with anything else is red, because a verdict
+   nobody parses is a verdict nobody reads: ``DONE:`` and
+   ``pinned (static + live)`` (six rows, all rewritten under #1230) escaped rule
+   1 and rule 2 for months. The vocabulary is the ``VERDICT_FORMS`` table; add a
+   form there with the rule that reads it, never ad hoc in the census.
 
 The baseline (``scripts/census-consistency-baseline.txt``) lists the codes that
 are still red, one per line. It is a ratchet: new reds fail, and a baseline line
@@ -27,10 +36,11 @@ declaration scan** of ``crates/**/*.rs`` (``#[test]`` + ``fn``), not
 ``cargo test --list``, so a name inside a ``#[cfg]``-off module still counts and
 a macro-generated name is invisible. The census parser reads one row per
 ``| ord | `NAME` (`0x...`) | kind | pin | status |`` line; tables without a code
-cell (input-edge rows) are skipped. Rule 2 keys on the code alone, so two census
-rows for one code share a baseline line. A row that carries neither verdict
-form (``DONE:``, ``pinned (static + live)``, ``REFUTED``) is judged by neither
-rule; that debt is the census method's, not this gate's.
+cell (input-edge rows, the "row it touches" columns) are skipped, and rule 3
+judges exactly the rows rule 1 and rule 2 see. Rule 2 keys on the code alone, so
+two census rows for one code share a baseline line. Rule 3 reads the first word
+of the cell only: ``REFUTED (static sweep)`` and ``PARITY (exe inert)`` pass as
+their forms, and no rule judges their content.
 
 Usage: ``python3 scripts/check-census-consistency.py`` (exit 0 green, 1 red).
 """
@@ -62,6 +72,22 @@ IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{9,}")
 SETTLED = "VERIFIED"
 OPEN_VERDICT = re.compile(r"\bOPEN\b")
 
+# The verdict vocabulary, in the order the census method lists it. Each entry is
+# the name to print and the pattern that matches it at the start of a cell. The
+# retired forms (``DONE:``, ``pinned (static + live)``) are deliberately absent:
+# ``pinned (static)`` does not match ``pinned (static + live)`` because the
+# closing paren must follow ``static``.
+VERDICT_FORMS: tuple[tuple[str, str], ...] = (
+    ("VERIFIED", r"VERIFIED(?![A-Za-z_])"),
+    ("OPEN", r"OPEN(?![A-Za-z_])"),
+    ("pinned (static)", r"pinned \(static\)"),
+    ("REFUTED", r"REFUTED(?![A-Za-z_])"),
+    ("PARITY", r"PARITY(?![A-Za-z_])"),
+    ("CODE LIVE", r"CODE LIVE(?![A-Za-z_])"),
+)
+VERDICT_FORM = re.compile("^(?:" + "|".join(form for _, form in VERDICT_FORMS) + ")")
+KNOWN_FORMS = " · ".join(name for name, _ in VERDICT_FORMS)
+
 
 @dataclass(frozen=True)
 class CensusRow:
@@ -70,6 +96,12 @@ class CensusRow:
     line: int
     code: str
     status: str
+
+    @property
+    def verdict_form(self) -> str | None:
+        """The known verdict form the cell opens with, or None when unknown."""
+        match = VERDICT_FORM.match(self.status.lstrip("`").lstrip())
+        return match.group(0) if match is not None else None
 
     @property
     def settled(self) -> bool:
@@ -171,12 +203,18 @@ def open_rows_for_live_ids(rows: list[CensusRow], live: set[str]) -> list[Census
     return [row for row in rows if row.open_verdict and row.code in live]
 
 
+def rows_with_unknown_verdict(rows: list[CensusRow]) -> list[CensusRow]:
+    """Rule 3: status cells that open with no form rule 1 or rule 2 can read."""
+    return [row for row in rows if row.verdict_form is None]
+
+
 def report(
     rows: list[CensusRow], tests: set[str], live: set[str], baseline: set[str]
 ) -> int:
     guardless = guardless_settled_rows(rows, tests)
     lagging = open_rows_for_live_ids(rows, live)
     new_lag = [row for row in lagging if row.code not in baseline]
+    unknown = rows_with_unknown_verdict(rows)
     settled = sum(1 for row in rows if row.settled)
     print(
         f"census rows: {len(rows)} ({settled} settled); "
@@ -193,21 +231,36 @@ def report(
             f"LAGGED: line {row.line} {row.code} still says OPEN and the inventory "
             f"calls it LIVE: {row.status[:120]}"
         )
+    for row in unknown:
+        print(
+            f"BAD FORM: line {row.line} {row.code} opens with no known verdict "
+            f"form: {row.status[:120]}"
+        )
     for code in sorted(baseline - {row.code for row in lagging}):
         print(f"RESOLVED: {code}")
 
     tolerated = len(lagging) - len(new_lag)
     print(
         f"SETTLED WITHOUT A GUARD: {len(guardless)} | "
-        f"OPEN BUT LIVE: {len(new_lag)} new, {tolerated} baselined"
+        f"OPEN BUT LIVE: {len(new_lag)} new, {tolerated} baselined | "
+        f"UNKNOWN VERDICT FORM: {len(unknown)}"
     )
     if guardless or new_lag:
         print(
             "FAIL: cite a guard that exists for every settled census row, and "
             "re-read every census row the inventory calls LIVE"
         )
+    if unknown:
+        print(
+            f"FAIL: every census status cell must open with a known verdict form "
+            f"({KNOWN_FORMS}); rewrite the row or add the form to VERDICT_FORMS"
+        )
+    if guardless or new_lag or unknown:
         return 1
-    print("PASS: settled rows cite live guards; no new open row for an inventory LIVE id")
+    print(
+        "PASS: settled rows cite live guards; no new open row for an inventory "
+        "LIVE id; every status cell opens with a known verdict form"
+    )
     return 0
 
 
