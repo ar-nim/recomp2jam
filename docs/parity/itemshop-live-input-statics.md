@@ -2355,9 +2355,14 @@ own `this`:
    and `FUN_00409c10(1)` build its two message queues and set `+0x28 =
    1`, and the tail calls `FUN_005465d0(this)` with `ECX = [0x768124]`,
    which inserts the control into the map entry `+0x4c` under its own
-   code (the control's `+0xc` slot). The scroll composite runs exactly
-   this create method (`FUN_0050e320`, which also reads the manager to
-   look up its staged rect).
+   code (the control's `+0xc` slot). Its body takes the vector element at
+   manager `+0x4c` as the map object and inserts the pair `(code,
+   control)` there (call site VA `0x546674`,
+   ev_d531980dcea008c4395850d690df7a507b2d40b63b368d4dacf57696b532bf03);
+   the walk's `record+0x10` is that pair's value word, so it calls
+   exactly the pointer the create registered. The scroll composite runs
+   exactly this create method (`FUN_0050e320`, which also reads the
+   manager to look up its staged rect).
 
 So the forward goes to **every registered control of the manager's
 current entry** — for the open shop board that is the shop's controls,
