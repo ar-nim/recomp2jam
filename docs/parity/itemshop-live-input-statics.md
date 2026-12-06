@@ -2137,7 +2137,7 @@ restored the source and rebuilt after each run.
 
 | mutation (file, `--from` -> `--to`) | exact assertion line |
 |---|---|
-| `crates/o2jam-shell/src/screens/side.rs`: `Some(if x < midpoint {` -> `Some(if x >= midpoint {` | `panicked ... live_itemshop_input_legs.rs:1919:9: assertion left == right failed: the right half of the staged track steps the goods forward`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
+| `crates/o2jam-shell/src/screens/side.rs`: `Some(if x < midpoint {` -> `Some(if x >= midpoint {` | `panicked ... live_itemshop_input_legs.rs:1897:9: assertion left == right failed: the right half of the staged track steps the goods forward`; `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
 | `crates/o2jam-shell/src/screens/side.rs`: `placed.code == SHOP_SCROLL_CODE &&` -> `placed.code == SHOP_SCROLL_LEFT_CODE &&` (the strip fallback finds no control) | the same assertion, `left: 0 / right: 1`; `MUTATION RED`, exit 101 |
 
 Recorded, not smoothed over: a red proof that fails **only** on the thumb
