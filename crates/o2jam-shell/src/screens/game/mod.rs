@@ -2067,16 +2067,6 @@ struct ResultRankSource {
     team: u8,
 }
 
-/// The staged item-list scroll, as the shop board mounts it: the
-/// parent strip (`IDC_SCROLL_SSHOP_ITEM`, `0x14022047`) and the two
-/// `.bnd` faces the scroll composite owns — the thumb (`SITEMBAR`,
-/// `0x1420004A`) and the track (`SITEMRANGE`, `0x1420004B`).
-///
-/// `Interface1.opi` stages the track child relative to the strip
-/// (19 px left inset, the LEFT arrow plus one border) and the thumb at
-/// its canvas rect, so only the track needs the strip origin. The
-/// composite's rects are the authority for every hit test here: no
-/// literal coordinates.
 /// Read-only view of the item-list scroll words a guard reads from the
 /// live board: the exe's row offset, thumb value and held word plus the
 /// row count the staged range is built from. The paint path never needs
@@ -2093,6 +2083,16 @@ pub struct ShopScrollSnapshot {
     pub rows: usize,
 }
 
+/// The staged item-list scroll, as the shop board mounts it: the
+/// parent strip (`IDC_SCROLL_SSHOP_ITEM`, `0x14022047`) and the two
+/// `.bnd` faces the scroll composite owns — the thumb (`SITEMBAR`,
+/// `0x1420004A`) and the track (`SITEMRANGE`, `0x1420004B`).
+///
+/// `Interface1.opi` stages the track child relative to the strip
+/// (19 px left inset, the LEFT arrow plus one border) and the thumb at
+/// its canvas rect, so only the track needs the strip origin. The
+/// composite's rects are the authority for every hit test here: no
+/// literal coordinates.
 struct ShopScrollFaces {
     strip: Rect,
     thumb: Rect,
