@@ -42487,15 +42487,17 @@ mod game_tests {
         game.catalog_songs = vec![super::super::side::staged_song(757)];
     }
 
+    /// The exe's song scan is the arm's first exit: with no record that
+    /// carries the installed bit and the Easy chart bit, the press posts
+    /// the one-OK Information sheet (literal VA `0x647e58` / file
+    /// `0x247e58`, read `ev_52f757c5a1c7f790d2c172f3fb7d7d994bd8fba2d`)
+    /// and never reaches the create sheet. Arm evidence
+    /// `ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b10828`. Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
+    /// `click_room_control` (`RoomControlAction::Create`) ->
+    /// `press_room_create` -> `post_myroom_notice` -> `paint_room`.
     #[test]
     fn create_room_click_without_a_song_posts_the_exe_notice_and_mounts_no_sheet() {
-        // The exe's song scan is the arm's first exit: no record carries
-        // the installed bit and the Easy chart bit, so the press posts
-        // the one-OK Information sheet (literal file 0x247e58) and never
-        // reaches the create sheet. Live chain: `main.rs::run_play` ->
-        // `ScreenGame::ingest_snapshot` -> `click_room_control`
-        // (`RoomControlAction::Create`) -> `press_room_create` ->
-        // `post_myroom_notice` -> `paint_room`.
         let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
         game.load_create_room_scene(Vec::new(), HashMap::new());
         assert!(
@@ -42522,13 +42524,16 @@ mod game_tests {
         );
     }
 
+    /// The other exit of the same scan: one record with both bits and
+    /// the press mounts the sheet. Arm VA `0x48fdd7` / file `0x8fdd7`,
+    /// `ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b10828` (the second
+    /// exit posts message type `4` / arg `7`). Live chain:
+    /// `main.rs::run_play` -> `ScreenGame::ingest_snapshot` ->
+    /// `click_room_control` (`RoomControlAction::Create`) ->
+    /// `press_room_create` -> `catalog_opens_create_room` ->
+    /// `open_create_room_dialog`.
     #[test]
     fn create_room_click_with_a_song_mounts_the_sheet_and_posts_no_notice() {
-        // The other exit of the same scan: one record with both bits and
-        // the press mounts the sheet. Live chain: `main.rs::run_play` ->
-        // `ScreenGame::ingest_snapshot` -> `click_room_control`
-        // (`RoomControlAction::Create`) -> `press_room_create` ->
-        // `catalog_opens_create_room` -> `open_create_room_dialog`.
         let mut game = room_lobby_with_control(0x1320_0007, "IDC_BUTTON_SROOM_CREATE");
         stage_playable_song(&mut game);
         game.load_create_room_scene(Vec::new(), HashMap::new());
