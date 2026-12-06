@@ -6201,9 +6201,11 @@ impl ScreenGame {
     /// `FUN_0050ee50` (VA `0x50ee50`, file `0x10ee50`, ev
     /// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`)
     /// lays the thumb rect out of the track origin: the scrolling axis
-    /// carries the truncated travel of the store's lifted thumb pixel,
-    /// the other axis stays on the track origin, and the size is the
-    /// sheet's own thumb size. `None` when the scene stages no strip.
+    /// carries the origin plus the truncated travel of the store's lifted
+    /// thumb pixel, the other axis stays on that origin, and the size is
+    /// the sheet's own thumb size (see
+    /// [`StagedChatStrip::painted_thumb_rect`] for which of the two staged
+    /// rects supplies the origin). `None` when the scene stages no strip.
     #[must_use]
     pub fn chat_thumb_rect(&self, screen: Screen) -> Option<Rect> {
         let faces = Self::chat_scroll_faces(screen)?;
