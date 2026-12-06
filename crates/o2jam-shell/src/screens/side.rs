@@ -688,12 +688,20 @@ pub fn shop_child_geometry(code: u32) -> Option<ShopChildGeometry> {
 /// notify handlers add/subtract `2 * delta` rows at the offset and
 /// repaint the eight goods (`ev_5eb3c20e…`, `ev_7509bf98…`). The
 /// shipped `.bnd` stages the parent and its SET arrows at absolute
-/// canvas rects. A press on the bare track or thumb is not a pager
-/// step: the scroll composite's press pump only sets its held word
-/// and the value moves on cursor motion (`FUN_0050e8d0`,
-/// `FUN_0050e7c0`). The shell arms that drag from this strip; the two
-/// arrows keep their own one-step press.
+/// canvas rects. A press on the bare track grabs the thumb to the
+/// press pixel: the pump sets its held word and forwards the cursor
+/// to its children as `(x + 1, y)`, which runs the composite's own
+/// motion tick once with the held word already set (`FUN_0050e8d0`,
+/// `FUN_00548940`, `FUN_0050e7c0`). The shell arms that grab from this
+/// strip; the two arrows keep their own one-step press.
 pub const SHOP_SCROLL_CODE: u32 = 0x1402_2047;
+/// The pump's track branch forwards the press to the children as
+/// `(x + 1, y)`: the child helper is called with the x word raised by
+/// one (`FUN_0050e8d0`, VA `0x50e8d0`, file `0x10e8d0`; the helper
+/// `FUN_00548940` stores that point as the compositor cursor). The
+/// composite is one of those children, so the tick reads the raised
+/// pixel, and a track press lands one track pixel right of the press.
+pub const SHOP_SCROLL_FORWARD_X_BIAS: i32 = 1;
 /// Rows the shop moves per scrollbar value unit: both notify arms add
 /// `2 * delta` to the row offset (`FUN_0049c640` at VA `0x49c640` /
 /// file `0x9c640`, `ev_5eb3c20e…`; `FUN_0049c840` at VA `0x49c840` /
@@ -735,8 +743,9 @@ pub const SHOP_SCROLL_RIGHT_CODE: u32 = 0x1420_0049;
 /// The scroll's two faces, thumb (`SITEMBAR`) and track (`SITEMRANGE`).
 /// Neither code has a `.text` literal or an Item Shop dispatch case, so
 /// no action resolves from them; the exe's own answer is the scroll
-/// composite's press pump, whose track and thumb branches only set the
-/// held word and start a drag
+/// composite's press pump: its track branch sets the held word, then
+/// re-dispatches the cursor and grabs the value, while its thumb-only
+/// branch sets the held word and moves nothing
 /// (`docs/pins/control-screening.tsv` rows `0x1420004A`/`0x1420004B`).
 /// The shell arms that drag from the staged strip in
 /// `ScreenGame::arm_shop_scroll_drag`.

@@ -58,7 +58,8 @@ impl EquippedAvatarBlock {
 
 /// Item-list scroll state: the exe's continuous row offset
 /// (`state+0x78`, an `int`) and the scroll composite's drag words —
-/// the thumb value `+0xb8` in track pixels and the held word `+0xc4`.
+/// the thumb value `+0xb8` in track pixels, the range maximum `+0xbc`
+/// and the held word `+0xc4`.
 ///
 /// The exe has no page for this list. `FUN_0049ee90` (VA `0x49ee90`,
 /// file `0x9ee90`) inks eight consecutive goods from the row offset
@@ -66,10 +67,11 @@ impl EquippedAvatarBlock {
 /// `FUN_0049c640` (VA `0x49c640`, file `0x9c640`, word `0x13`) and
 /// `FUN_0049c840` (VA `0x49c840`, file `0x9c840`, word `0x14`) move
 /// that offset by [`SHOP_ROWS_PER_SCROLL_VALUE`] rows per unit of the
-/// delta the scroll composite reports. The composite only starts a
-/// drag on a strip press (`FUN_0050e8d0`, VA `0x50e8d0`) and only
-/// reports a delta when the cursor moves while the drag is held
-/// (`FUN_0050e7c0`, VA `0x50e7c0`).
+/// delta the scroll composite reports. The composite's press pump
+/// (`FUN_0050e8d0`, VA `0x50e8d0`) starts a drag on a track press and
+/// re-dispatches the cursor, so that press already grabs the value;
+/// the motion tick (`FUN_0050e7c0`, VA `0x50e7c0`) reports every
+/// later delta.
 #[derive(Default)]
 struct GoodsScroll {
     /// First visible goods row. Signed: the forward arm can leave it
@@ -81,6 +83,10 @@ struct GoodsScroll {
     /// Held word (composite `+0xc4`): a track or thumb press arms the
     /// drag; motion without the held word changes nothing.
     held: bool,
+    /// The composite's value maximum `+0xbc`, staged on every catalog
+    /// landing (`FUN_0050f030`, VA `0x50f030`). The setters clamp the
+    /// value to `0..maximum - +0xc0`.
+    maximum: i32,
 }
 
 impl GoodsScroll {
@@ -99,12 +105,21 @@ impl GoodsScroll {
         self.held
     }
 
-    /// Press on the track or the thumb: the pump's track branch sets
-    /// the held word, calls its child helper and forwards the cursor
-    /// to the children. It stores no value and posts no notify, so a
-    /// press with no motion between press and release changes nothing.
-    fn arm(&mut self) {
+    /// Press on the scroll strip. The pump's track branch sets the
+    /// held word, then forwards the cursor to its children as
+    /// `(x + 1, y)`; the composite is one of those children, so its
+    /// own motion tick runs once with the held word already set and
+    /// grabs the value to the forwarded track pixel. A press that only
+    /// reaches the thumb face forwards nothing and moves nothing.
+    ///
+    /// `forwarded` is the track-relative pixel of `(x + 1, y)`, or
+    /// `None` when the press is not on the track or the forwarded
+    /// point falls off it (the tick's own reject).
+    fn arm(&mut self, forwarded: Option<i32>, rows: usize) {
         self.held = true;
+        if let Some(track_pixel) = forwarded {
+            self.set_value(track_pixel, rows);
+        }
     }
 
     /// Release: the pump clears the held word. No value change and no
@@ -132,12 +147,16 @@ impl GoodsScroll {
         self.set_value(stepped, rows);
     }
 
-    /// A catalog landing resets both words: the rebuild zeroes the row
-    /// offset before it repaints, and its tail stages the range and
-    /// then sets the value to zero (`FUN_0049ead0`, file `0x9ead0`).
-    fn reset(&mut self) {
+    /// A catalog landing resets both words and re-stages the range:
+    /// the rebuild zeroes the row offset before it repaints, its tail
+    /// stages `+0xbc = count/2 + 1 + column` (`FUN_0050f030`) and then
+    /// stores the value through the clamped setter, which lands on
+    /// zero because the offset already is (`FUN_0049ead0`, file
+    /// `0x9ead0`).
+    fn stage(&mut self, rows: usize, column: i32) {
         self.row_offset = 0;
         self.value = 0;
+        self.maximum = Self::value_max(rows, column);
     }
 
     /// Absolute set (`FUN_0050ed00`, VA `0x50ed00`, and
@@ -152,10 +171,9 @@ impl GoodsScroll {
     /// zero and does not scroll at all (`count/2 + 1` below the span of
     /// [`SHOP_SCROLL_AUTHORED_SPAN`]).
     fn set_value(&mut self, value: i32, rows: usize) {
-        let maximum = Self::value_max(rows);
         let mut settled = value;
-        if maximum < settled.saturating_add(SHOP_SCROLL_AUTHORED_SPAN) {
-            settled = maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN);
+        if self.maximum < settled.saturating_add(SHOP_SCROLL_AUTHORED_SPAN) {
+            settled = self.maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN);
         }
         if settled < 0 {
             settled = 0;
@@ -168,10 +186,12 @@ impl GoodsScroll {
     /// The composite's value maximum `+0xbc`. The shop stages it on
     /// every catalog landing as `count/2 + 1 + column` (`FUN_0049ead0`
     /// tail calls `FUN_0050f030`, VA `0x50f030`); the column word
-    /// `+0x16c` stays OPEN, so its value is `count/2 + 1` here.
-    fn value_max(rows: usize) -> i32 {
+    /// `+0x16c` is the EXTMENU_ON face's state (`FUN_00499760` case
+    /// `0x14200099` toggles it, `1` while the filter column is shown).
+    fn value_max(rows: usize, column: i32) -> i32 {
         let half = i32::try_from(rows / 2).unwrap_or(i32::MAX);
         half.saturating_add(SHOP_SCROLL_RANGE_LEAD)
+            .saturating_add(column)
     }
 
     /// The shop's two scroll notify arms. A non-zero delta moves the row
@@ -419,7 +439,7 @@ impl ShopState {
         self.panel = ShopPanel::MyBag;
         self.catalog_goods = goods.clone();
         self.shop_goods = goods;
-        self.goods_scroll.reset();
+        self.stage_goods_range();
         self.preview = None;
         self.bag_page = 0;
         self.shop_category = None;
@@ -442,10 +462,32 @@ impl ShopState {
         }
     }
 
-    /// Arm the goods drag: a press on the staged scroll's track or
-    /// thumb. No row moves (exe `FUN_0050e8d0`, case 1).
-    pub(crate) fn arm_goods_drag(&mut self) {
-        self.goods_scroll.arm();
+    /// Arm the goods drag on a press on the staged scroll's track or
+    /// thumb. A track press forwards its cursor (`(x + 1, y)`) and the
+    /// composite's own tick grabs the value to that pixel; a thumb-only
+    /// press stores the held word and moves nothing (exe `FUN_0050e8d0`,
+    /// case 1).
+    pub(crate) fn arm_goods_drag(&mut self, forwarded: Option<i32>) {
+        let rows = self.shop_goods.len();
+        self.goods_scroll.arm(forwarded, rows);
+    }
+
+    /// Re-stage the composite's range maximum `+0xbc` from the live
+    /// goods count and the column word `+0x16c`, the way every catalog
+    /// landing does (`FUN_0049ead0` tail, `FUN_0050f030`).
+    fn stage_goods_range(&mut self) {
+        let rows = self.shop_goods.len();
+        let column = self.column_word();
+        self.goods_scroll.stage(rows, column);
+    }
+
+    /// The column word `+0x16c` (dword index `0x5b`): the state of the
+    /// `EXTMENU_ON` face (`0x14200099`), `1` while the filter column is
+    /// shown. The catalog landing adds it to the range maximum and the
+    /// row paint skips two grid cells for it (`FUN_0049ead0`,
+    /// `FUN_0049ee90`).
+    fn column_word(&self) -> i32 {
+        i32::from(self.ext_menu_open)
     }
 
     /// One cursor motion while the drag is held, as the cursor's
@@ -607,7 +649,7 @@ impl ShopState {
         self.shop_category = Some(slot);
         self.selected_submenu = None;
         self.panel = ShopPanel::MyBag;
-        self.goods_scroll.reset();
+        self.stage_goods_range();
     }
 
     /// Selected ext-menu theme tab (0..=11), `None` before a press.
@@ -1255,6 +1297,12 @@ impl ShopState {
                 if self.ext_menu_open {
                     self.ext_menu_secondary_word = 0;
                 }
+                // Each branch ends in a catalog rebuild while the two
+                // cart-face words `+0x168`/`+0x144` are clear, and every
+                // rebuild reads the new column word `+0x16c` into the
+                // range maximum through `FUN_0050f030`
+                // (`FUN_00499760`, case `0x14200099`).
+                self.stage_goods_range();
                 false
             }
             ShopAction::VacateItem => {
@@ -1521,7 +1569,7 @@ impl ShopState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::screens::side::{CartCurrency, CartRecord};
+    use crate::screens::side::{CartCurrency, CartRecord, SHOP_SCROLL_FORWARD_X_BIAS};
     use o2jam_file::AvatarItemRow;
 
     /// Synthetic table with one row per id. The category byte is the
@@ -1585,9 +1633,10 @@ mod tests {
     /// so a wrong port breaks the value it read from the exe: the two
     /// notify arms move `2 * delta` rows (`FUN_0049c640`), one arrow
     /// step is a page of eight rows (stand-in for `+0xc8`), the shop
-    /// stages `+0xbc = rows/2 + 1` and the ControlList comment supplies
-    /// `+0xc0 = 4` (`FUN_0050e320`), and the forward arm resets an
-    /// overshoot to `rows/2 - 7` (`FUN_0049c640`).
+    /// stages `+0xbc = rows/2 + 1 + column` (`FUN_0049ead0` tail) and
+    /// the ControlList comment supplies `+0xc0 = 4` (`FUN_0050e320`),
+    /// the pump forwards the child cursor as `(x + 1, y)`, and the
+    /// forward arm resets an overshoot to `rows/2 - 7` (`FUN_0049c640`).
     /// Seam suffices: pure staged constants with no runtime caller
     /// beyond the board.
     #[test]
@@ -1597,8 +1646,100 @@ mod tests {
         assert_eq!(SHOP_SCROLL_RANGE_LEAD, 1);
         assert_eq!(SHOP_SCROLL_AUTHORED_SPAN, 4);
         assert_eq!(SHOP_SCROLL_OVERSHOOT_TRAIL, 7);
-        assert_eq!(GoodsScroll::value_max(20), 11, "rows/2 + 1");
-        assert_eq!(GoodsScroll::value_max(4), 3, "rows/2 + 1");
+        assert_eq!(SHOP_SCROLL_FORWARD_X_BIAS, 1);
+        assert_eq!(GoodsScroll::value_max(20, 0), 11, "rows/2 + 1");
+        assert_eq!(GoodsScroll::value_max(4, 0), 3, "rows/2 + 1");
+        assert_eq!(GoodsScroll::value_max(20, 1), 12, "rows/2 + 1 + column");
+    }
+
+    /// The pump's track branch forwards the press point `(x + 1, y)` to
+    /// its children, and the scroll composite is one of them: the held
+    /// word is already set, so its own motion tick runs and grabs the
+    /// value to the forwarded pixel. That one forward is why a bare
+    /// track press moves the list at all (`FUN_0050e8d0` →
+    /// `FUN_00548940` → `FUN_0050e7c0`).
+    /// Seam suffices: the forward is a staged point and a pure setter
+    /// call; the from-boot leg drives the same call (7.55 `FUN_00548940`,
+    /// VA `0x548940`, `ev_2526ba1a…`).
+    #[test]
+    fn a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x13));
+        assert_eq!(board.scroll_snapshot().row_offset, 0);
+
+        board.arm_goods_drag(Some(6));
+        assert!(board.scroll_snapshot().held, "the press holds the drag");
+        assert_eq!(
+            board.scroll_snapshot().value,
+            6,
+            "the value grabs the forwarded track pixel"
+        );
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            12,
+            "the grab spends 2 * 6 rows"
+        );
+        assert_eq!(visible_ids(&board), (13..=20).collect::<Vec<_>>());
+    }
+
+    /// A press that only reaches the thumb face takes the pump's thumb
+    /// branch: it sets the held word but forwards nothing, so the value
+    /// and the rows stay where they are (7.55 `FUN_0050e8d0`, VA
+    /// `0x50e8d0`, `ev_d4c20129…`). The staged thumb sticks one pixel
+    /// out of the track's left edge, which is the one column this branch
+    /// owns.
+    /// Seam suffices: the branch is the absence of a forwarded point.
+    #[test]
+    fn a_thumb_only_press_holds_the_drag_and_moves_nothing() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x13));
+
+        board.arm_goods_drag(None);
+        assert!(board.scroll_snapshot().held, "the press holds the drag");
+        assert_eq!(board.scroll_snapshot().value, 0, "no forward, no value");
+        assert_eq!(board.scroll_snapshot().row_offset, 0, "no forward, no row");
+    }
+
+    /// The column word `+0x16c` (the `EXTMENU_ON` face's state) feeds the
+    /// range maximum: with the filter column shown, the landing stages
+    /// `rows/2 + 1 + 1`, so the arrow steps reach one value unit further
+    /// before the span holds them (`FUN_0049ead0` tail → `FUN_0050f030`,
+    /// 7.55 VA `0x49ead0`, `ev_414c7fa7…`).
+    /// Seam suffices: the landing arithmetic over a staged catalog.
+    #[test]
+    fn the_ext_menu_column_widens_the_scroll_range_by_one_unit() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x13));
+        board.stage_ext_menu_ready(true);
+        assert!(!board.apply_action(ShopAction::ToggleExtMenu, &[]));
+        assert!(board.ext_menu_open(), "the press opens the filter column");
+
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(
+            board.scroll_snapshot().value,
+            8,
+            "the widened range settles at 12 - 4"
+        );
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            16,
+            "two steps reach row 16, not the closed column's 14"
+        );
+
+        // The close branch lands again: the maximum drops back to 11,
+        // the value resets with the landing and two steps reach row 14.
+        board.stage_ext_menu_ready(true);
+        assert!(!board.apply_action(ShopAction::ToggleExtMenu, &[]));
+        assert!(!board.ext_menu_open(), "the second press closes the column");
+        assert_eq!(board.scroll_snapshot().value, 0, "the landing resets it");
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert!(!board.apply_action(ShopAction::ItemNext, &[]));
+        assert_eq!(
+            board.scroll_snapshot().row_offset,
+            14,
+            "the closed column holds at row 14"
+        );
     }
 
     /// The setters' range is `0..+0xbc - +0xc0`, so a list short enough
@@ -1620,7 +1761,7 @@ mod tests {
             0,
             "a four-row list never scrolls"
         );
-        board.arm_goods_drag();
+        board.arm_goods_drag(None);
         board.drag_goods_to(30);
         assert_eq!(
             board.scroll_snapshot().value,
@@ -1712,7 +1853,7 @@ mod tests {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(20, 0x13));
 
-        board.arm_goods_drag();
+        board.arm_goods_drag(None);
         assert!(board.scroll_snapshot().held);
         assert_eq!(
             board.scroll_snapshot().row_offset,
@@ -1740,7 +1881,7 @@ mod tests {
         assert_eq!(board.scroll_snapshot().row_offset, 0, "no drag, no motion");
         assert_eq!(board.scroll_snapshot().value, 0, "no drag, no value");
 
-        board.arm_goods_drag();
+        board.arm_goods_drag(None);
         board.drag_goods_to(5);
         assert_eq!(board.scroll_snapshot().value, 5);
         assert_eq!(board.scroll_snapshot().row_offset, 10, "2 * delta rows");
@@ -1770,7 +1911,7 @@ mod tests {
         );
 
         // The range stops the drag at `rows/2 + 1 - span` value units.
-        board.arm_goods_drag();
+        board.arm_goods_drag(None);
         board.drag_goods_to(400);
         assert_eq!(board.scroll_snapshot().value, 17, "40/2 + 1 - 4");
         assert_eq!(board.scroll_snapshot().row_offset, 34, "2 * value rows");
@@ -1785,7 +1926,7 @@ mod tests {
     fn catalog_landing_clears_the_row_offset_and_the_thumb_value() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(40, 0x13));
-        board.arm_goods_drag();
+        board.arm_goods_drag(None);
         board.drag_goods_to(4);
         assert_eq!(board.scroll_snapshot().row_offset, 8);
 

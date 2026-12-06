@@ -30,9 +30,10 @@ mod live_itemshop_input_tests {
         SHOP_CONFERENCE_CODE, SHOP_GIFTITEM_CODE, SHOP_GIRL_CODE, SHOP_ITEMBUY_FIRST_CODE,
         SHOP_ITEMVACATE_CODE, SHOP_ITEM_ROWS, SHOP_MESSENGER_CODE, SHOP_PLANET_DOWN_CODE,
         SHOP_PLANET_LAST_INDEX, SHOP_PLANET_UP_CODE, SHOP_ROWS_PER_SCROLL_VALUE,
-        SHOP_SCROLL_AUTHORED_SPAN, SHOP_SCROLL_CODE, SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RANGE_LEAD,
-        SHOP_SCROLL_RIGHT_CODE, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
-        SHOP_SETITEM_CARD_FIRST_CODE, SHOP_STATIC_BACK_CODE,
+        SHOP_SCROLL_AUTHORED_SPAN, SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS,
+        SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RANGE_LEAD, SHOP_SCROLL_RIGHT_CODE,
+        SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, SHOP_SETITEM_CARD_FIRST_CODE,
+        SHOP_STATIC_BACK_CODE,
     };
     use o2jam_shell::{GameLoop, InputSnapshot, Screen};
 
@@ -1900,7 +1901,14 @@ mod live_itemshop_input_tests {
             faces.thumb,
             faces.strip
         );
-        let bare_track = faces.track_point(3, 4);
+        // The first bare-track pixel right of the staged thumb, so the
+        // grab is a known small track pixel and the entry catalog's
+        // range holds it.
+        let lane = faces.strip.y + faces.track.y + i32::try_from(faces.track.h).unwrap() / 2;
+        let bare_track = (
+            faces.thumb.x + i32::try_from(faces.thumb.w).unwrap() + 2,
+            lane,
+        );
         assert!(
             faces.holds(bare_track),
             "the track point lands inside the strip: {bare_track:?} strip {:?}",
@@ -1918,6 +1926,18 @@ mod live_itemshop_input_tests {
             rows > span * 2,
             "the staged entry catalog runs past the authored span: {rows} rows"
         );
+        let track_origin = faces.track_origin();
+        let press_pixel = bare_track.0 - track_origin.0;
+        assert!(
+            press_pixel > 0,
+            "the press point sits right of the track origin: {bare_track:?} origin {track_origin:?}"
+        );
+        let grab_range =
+            i32::try_from(rows / 2).unwrap() + SHOP_SCROLL_RANGE_LEAD - SHOP_SCROLL_AUTHORED_SPAN;
+        assert!(
+            press_pixel + SHOP_SCROLL_FORWARD_X_BIAS < grab_range,
+            "the entry catalog's range holds the grab: press {press_pixel} range {grab_range}"
+        );
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_pixels = frame_at(&mut session, 20_000);
         assert_eq!(
@@ -1927,48 +1947,66 @@ mod live_itemshop_input_tests {
         );
         while gateway.reports.try_recv().is_ok() {}
 
-        // 1. A strip press with no motion between press and release
-        //    changes nothing: the pump only sets the held word.
+        // 1. A bare-track press grabs the thumb to the cursor: the pump
+        //    sets the held word and forwards the press to its children
+        //    as `(x + 1, y)`, and the composite's own tick runs from
+        //    that forward, so the value takes the pressed pixel plus
+        //    one and the forward arm spends `2 * delta` rows.
         press_board(&mut session, bare_track);
-        assert_eq!(
-            session.game_mut().shop_scroll().row_offset,
-            0,
-            "a strip press steps no row"
-        );
+        let grab = press_pixel + SHOP_SCROLL_FORWARD_X_BIAS;
         assert_eq!(
             session.game_mut().shop_scroll().value,
-            0,
-            "a strip press stores no value"
+            grab,
+            "a track press grabs the value to the forwarded pixel"
         );
         assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * grab,
+            "the grab spends 2 * grab rows"
+        );
+        assert_ne!(
             session.game_mut().shop_visible_goods(),
             entry_goods,
-            "a strip press leaves the goods alone"
+            "the grabbed goods differ from the entry window"
         );
-        assert_eq!(
-            changed_pixels(&entry_pixels, &frame_at(&mut session, 20_000), goods),
-            0,
-            "a strip press repaints nothing in the goods grid"
+        assert!(
+            changed_pixels(&entry_pixels, &frame_at(&mut session, 20_000), goods) > 0,
+            "the grab repaints the goods grid"
         );
         assert!(
             !session.game_mut().shop_scroll().held,
             "the release clears the held word"
         );
 
-        // 2. Press, then move the cursor three track pixels: the value
+        // 2. The staged thumb sticks one pixel out of the track's left
+        //    edge, so that column reaches the pump's thumb branch alone:
+        //    it holds the drag and forwards no cursor.
+        assert!(
+            faces.thumb.x < track_origin.0,
+            "the staged thumb overhangs the track's left edge: thumb {:?} track origin {track_origin:?}",
+            faces.thumb
+        );
+        let held_rows = session.game_mut().shop_scroll().row_offset;
+        press_board(&mut session, (faces.thumb.x, lane));
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            held_rows,
+            "a thumb-only press forwards no cursor and moves nothing"
+        );
+        let held_value = session.game_mut().shop_scroll().value;
+
+        // 3. Press, then move the cursor three track pixels: the value
         //    takes the cursor pixel and the forward arm spends it as
         //    `2 * delta` rows.
-        let track_origin = faces.track_origin();
-        let lane = rect_centre(faces.track).1;
         session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
         assert!(
             session.game_mut().shop_scroll().held,
             "the track press arms the drag"
         );
         assert_eq!(
-            session.game_mut().shop_scroll().row_offset,
-            0,
-            "arming the drag moves no row"
+            session.game_mut().shop_scroll().value,
+            grab,
+            "the press grabs the same pixel again"
         );
         drag_to(&mut session, track_origin.0 + 3, lane);
         assert_eq!(
@@ -1981,15 +2019,7 @@ mod live_itemshop_input_tests {
             SHOP_ROWS_PER_SCROLL_VALUE * 3,
             "the arm spends 2 * delta rows"
         );
-        assert_ne!(
-            session.game_mut().shop_visible_goods(),
-            entry_goods,
-            "the visible goods follow the drag"
-        );
-        assert!(
-            changed_pixels(&entry_pixels, &frame_at(&mut session, 20_000), goods) > 0,
-            "the drag repaints the goods grid"
-        );
+        assert!(held_value > 3, "the thumb-only press left a bigger value");
 
         drag_to(&mut session, track_origin.0 + 5, lane);
         assert_eq!(
@@ -2014,8 +2044,8 @@ mod live_itemshop_input_tests {
             "a cursor right of the track moves nothing"
         );
 
-        // 3. The far end clamps at the staged range
-        //    `+0xbc - +0xc0 = rows/2 + 1 - 4` value units.
+        // 4. The far end clamps at the staged range
+        //    `+0xbc - +0xc0 = rows/2 + 1 + column - 4` value units.
         drag_to(
             &mut session,
             track_origin.0 + i32::try_from(faces.track.w).unwrap() - 1,
@@ -2026,7 +2056,7 @@ mod live_itemshop_input_tests {
         assert_eq!(
             session.game_mut().shop_scroll().value,
             range_end,
-            "the staged range stops the value at rows/2 + 1 - span"
+            "the staged range stops the value at rows/2 + 1 + column - span"
         );
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
@@ -2046,7 +2076,7 @@ mod live_itemshop_input_tests {
             "a released drag ignores motion"
         );
 
-        // 4. The near end clamps at the first row.
+        // 5. The near end clamps at the first row.
         session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
         drag_to(&mut session, track_origin.0, lane);
         assert_eq!(
@@ -2061,16 +2091,28 @@ mod live_itemshop_input_tests {
         );
         session.ingest_snapshot(&InputSnapshot::release_at(bare_track.0, bare_track.1));
 
-        // 5. The thumb behaves as the track does: it sits inside the
-        //    track rect, so its press is the same drag start.
-        press_board(&mut session, faces.thumb_centre());
+        // 6. The thumb centre is inside the track, so its press takes
+        //    the track branch and grabs like any other track pixel.
+        let thumb_centre = faces.thumb_centre();
+        let thumb_pixel = thumb_centre.0 - track_origin.0 + SHOP_SCROLL_FORWARD_X_BIAS;
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
             0,
-            "a thumb press steps no row"
+            "the entry window is still the first row"
+        );
+        press_board(&mut session, thumb_centre);
+        assert_eq!(
+            session.game_mut().shop_scroll().value,
+            thumb_pixel,
+            "the thumb press grabs the forwarded centre pixel"
+        );
+        assert_eq!(
+            session.game_mut().shop_scroll().row_offset,
+            SHOP_ROWS_PER_SCROLL_VALUE * thumb_pixel,
+            "the thumb press spends the same 2 * delta rows"
         );
 
-        // 6. The arrow children keep their own one-step press.
+        // 7. The arrow children keep their own one-step press.
         press_board(&mut session, faces.track_point(1, 4));
         assert_eq!(
             session.game_mut().side(),
