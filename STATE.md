@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~21:30 UTC)
+## RESUMED (2026-12-08 ~11:00 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -22,8 +22,8 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land wave 89 (ticketed): mode8-face-refusal-1222,
-  random-mask-latch-1224, room-append-follow-1226, census-forms-1230.
-  Close each ticket via gated comment after landing.
-- OWNER RULING: ticket everything. 14 forward #1219-#1232 (8 ready-for-
-  agent), 10 retro closed #1233-#1242. Totals 438 = 205/199/34.
+- Verify+land wave 90 (ticketed): room-thumb-lift-1227, arrow-quotient-
+  1219, cursor-forward-1220, msnew-caption-1225. Close each ticket after
+  landing. Then frontier: #1228 (needs #1227), #1231, #1221/#1223 rig.
+- Wave 89 landed+closed: #1226 d214672f, #1230 5fefbe36, #1224 ad52b05d,
+  #1222 541f4c59. Totals 438 = 206/198/34. slot5-rig stays.
