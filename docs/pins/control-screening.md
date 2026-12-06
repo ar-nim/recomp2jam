@@ -65,8 +65,8 @@ The verdict set is closed: `DEAD` (no live arm; the block or control is not reac
 | 0x14200027 | IDC_BUTTON_SSHOP_ITEMGIFT8 | item-shop | UNKNOWN | DEAD | gift row: no click arm; EXE only looks up the control to set its frame (file 0x499760) |
 | 0x14200048 | IDC_BUTTON_SSHOP_SITEMLEFT | item-shop | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/side.rs shop_action_for_code (SHOP_SCROLL_LEFT/RIGHT_CODE); exe file 0x99760 |
 | 0x14200049 | IDC_BUTTON_SSHOP_SITEMRIGHT | item-shop | UNKNOWN | PORTED | crates/o2jam-shell/src/screens/side.rs shop_action_for_code (SHOP_SCROLL_LEFT/RIGHT_CODE); exe file 0x99760 |
-| 0x1420004A | IDC_BUTTON_SSHOP_SITEMBAR | item-shop | UNKNOWN | DEAD | shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760 |
-| 0x1420004B | IDC_BUTTON_SSHOP_SITEMRANGE | item-shop | UNKNOWN | DEAD | shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760 |
+| 0x1420004A | IDC_BUTTON_SSHOP_SITEMBAR | item-shop | UNKNOWN | PORTED | scroll composite child, not a scene-dispatcher case: `0x1420004A` has no `.text` literal (an exact byte search of `4a002014` over `.text` `0x401000`-`0x63efff` finds none, ev_52b13fb694b7fdec84f295ad9d54138648697ac64839a9fcd7f795c579913bd5) and the Item Shop jump table (dispatch VA `0x49985f`) sends the code to the shared default epilogue (ev_7f1ecd8563e211bcf8e47a8d91cf0088f2610d042ea461c213d37d1768bedc40). The staged `CCScrollBar` composite (code family `0x20000`, its method pointers and the `O2_SBS_HORZ`/`O2_SBS_VERT` names share one table at VA `0x64c150`, ev_0e21b52bdfb5547fd1c7e52434abc8f589dc9bdb1c07d40b5aad06708741717b) owns the thumb and track rects: the press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) captures a thumb/track press into word `+0xc4` (ev_bedf98f704177132924c3c775e29b9378d049839017e3bf7d97da6520957ef07), the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) clamps the cursor into the track `+0xa8`/`+0xac`..`+0xb0`/`+0xb4` (ev_724b7c759da59ed8b5cc38857f0375fbc18607554c077d04aee78355d61126ba), `FUN_0050ed00`/`FUN_0050ec20` set the thumb (ev_19699c181d6aec94bdf9d68f49313e3cf5d78ab68ed7663feada04bc6ad945bd, ev_9077f8737c9d75180cfa8a956169c9064d3726c67b07e3b5ca3783630acd793f), and `FUN_0050ee50` (VA `0x50ee50`) notifies the parent `0x14022047` with word `0x13` (or `0x14` backwards) plus the pixel delta (ev_e3843f574f2edc7993deec3734a5948223e37f51afd7d48663d4c2b5db235145), which the shop arms `FUN_0049c640`/`FUN_0049c840` (VA `0x49c640`/`0x49c840`) spend as `2 * delta` on the row offset `+0x78` (ev_5eb3c20e46b78b96bad06d891e9226ff06dd43fd4ab0bcd4a92b8896be9e9674, ev_7509bf98d151d7ad19109a8f8a34b30af1022c5da57a6cf5735735628e1d002d). The shell answers a press inside the staged strip under `SHOP_SCROLL_CODE` (`crates/o2jam-shell/src/screens/side.rs` `shop_action_at_on_board`: left half `ItemPrev`, right half `ItemNext`). The per-pixel delta and the child staging stay OPEN in `docs/shop.md`. Re-read in wave 85 (`census-reread-b`). |
+| 0x1420004B | IDC_BUTTON_SSHOP_SITEMRANGE | item-shop | UNKNOWN | PORTED | scroll composite child, not a scene-dispatcher case: `0x1420004B` has no `.text` literal (an exact byte search of `4b002014` over `.text` `0x401000`-`0x63efff` finds none, ev_388a2a200a795e97e36aa6fc5a9b158099d3052361760c0867e667c4a33b0f49) and the Item Shop jump table (dispatch VA `0x49985f`) sends the code to the shared default epilogue (ev_7f1ecd8563e211bcf8e47a8d91cf0088f2610d042ea461c213d37d1768bedc40). The staged `CCScrollBar` composite (code family `0x20000`, its method pointers and the `O2_SBS_HORZ`/`O2_SBS_VERT` names share one table at VA `0x64c150`, ev_0e21b52bdfb5547fd1c7e52434abc8f589dc9bdb1c07d40b5aad06708741717b) owns the thumb and track rects (this row is the track pair `+0xa8`): the press pump `FUN_0050e8d0` (VA `0x50e8d0`, file `0x10e8d0`) captures a thumb/track press into word `+0xc4` (ev_bedf98f704177132924c3c775e29b9378d049839017e3bf7d97da6520957ef07), the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) clamps the cursor into the track `+0xa8`/`+0xac`..`+0xb0`/`+0xb4` (ev_724b7c759da59ed8b5cc38857f0375fbc18607554c077d04aee78355d61126ba), `FUN_0050ed00`/`FUN_0050ec20` set the thumb (ev_19699c181d6aec94bdf9d68f49313e3cf5d78ab68ed7663feada04bc6ad945bd, ev_9077f8737c9d75180cfa8a956169c9064d3726c67b07e3b5ca3783630acd793f), and `FUN_0050ee50` (VA `0x50ee50`) notifies the parent `0x14022047` with word `0x13` (or `0x14` backwards) plus the pixel delta (ev_e3843f574f2edc7993deec3734a5948223e37f51afd7d48663d4c2b5db235145), which the shop arms `FUN_0049c640`/`FUN_0049c840` (VA `0x49c640`/`0x49c840`) spend as `2 * delta` on the row offset `+0x78` (ev_5eb3c20e46b78b96bad06d891e9226ff06dd43fd4ab0bcd4a92b8896be9e9674, ev_7509bf98d151d7ad19109a8f8a34b30af1022c5da57a6cf5735735628e1d002d). The shell answers a press inside the staged strip under `SHOP_SCROLL_CODE` (`crates/o2jam-shell/src/screens/side.rs` `shop_action_at_on_board`: left half `ItemPrev`, right half `ItemNext`). The per-pixel delta and the child staging stay OPEN in `docs/shop.md`. Re-read in wave 85 (`census-reread-b`). |
 | 0x1420004E | IDC_BUTTON_SSHOP_SMYBAGRIGHT | item-shop | UNKNOWN | DEAD | shop bag pager child: no per-id arm; EXE pages through the parent bag code at file 0x99760 |
 | 0x1420004F | IDC_BUTTON_SSHOP_SMYBAGBAR | item-shop | UNKNOWN | DEAD | shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760 |
 | 0x14200050 | IDC_BUTTON_SSHOP_SMYBAGRANGE | item-shop | UNKNOWN | DEAD | shop pager child: no per-id arm; EXE pages through the parent scroll code at file 0x99760 |
@@ -379,11 +379,11 @@ Counts per verdict:
 
 | verdict | ids |
 |---|---:|
-| DEAD | 114 |
+| DEAD | 112 |
 | RANGE | 143 |
 | ELSEWHERE | 15 |
 | UNPORTED | 0 |
-| PORTED | 86 |
+| PORTED | 88 |
 | **total** | **358** |
 
 Per scene:
@@ -393,7 +393,7 @@ Per scene:
 | avi | 1 | 0 | 0 | 0 | 0 | 1 |
 | channel | 23 | 0 | 3 | 0 | 1 | 27 |
 | event | 0 | 0 | 1 | 0 | 0 | 1 |
-| item-shop | 15 | 38 | 0 | 0 | 5 | 58 |
+| item-shop | 13 | 38 | 0 | 0 | 7 | 58 |
 | lanking | 37 | 0 | 0 | 0 | 0 | 37 |
 | messenger | 15 | 0 | 8 | 0 | 18 | 41 |
 | music-select | 2 | 60 | 1 | 0 | 37 | 100 |
