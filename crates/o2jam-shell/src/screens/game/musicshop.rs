@@ -1023,13 +1023,16 @@ impl MusicShopState {
             MusicShopAction::Genre(genre) => {
                 // One arm serves all six codes `0x1a201010..0x1a201015`
                 // of the family (`FUN_004c7f70`, arm VA `0x4c9f8f`,
-                // file `0xc9f8f`). In its order: wipe the six rank-header
-                // direction words at `+0x194`, clear both preview plates
-                // and the six rank frames, store `code - 0x1a201010` at
-                // the tier word `+0x14e` (byte `+0x538`), zero the page
-                // word `+0x9c` and the search flag `+0x220`, frame the
-                // four box plates at tier `+ 1`, then rebuild the rows
-                // through `FUN_004d3cc0`/`FUN_004d4b10`.
+                // file `0xc9f8f`). Its writes, in order: the six
+                // rank-header direction words at `+0x194`, the preview
+                // plate and the pressed markers, the tier word `+0x14e`
+                // (byte `+0x538`, `code - 0x1a201010`), the page word
+                // `+0x9c`, the search flag `+0x220`, the four box plates
+                // at tier `+ 1`, then the row rebuild through
+                // `FUN_004d3cc0`/`FUN_004d4b10`. Its per-control frame
+                // writes (`+0x160`, the tier buttons' `+0x60`) have no
+                // state here; the full read is
+                // `docs/parity/musicshop-live-input-statics.md`.
                 self.clear_rank_header_directions();
                 self.clear_page_plates();
                 self.music_shop_genre_filter = genre;
