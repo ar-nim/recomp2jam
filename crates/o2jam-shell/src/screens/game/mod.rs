@@ -14777,7 +14777,7 @@ mod game_tests {
     use crate::{GameLoop, MenuKey};
     use o2jam_file::ChartMask;
     use o2jam_net::play::MusicListEntry;
-    use o2jam_net::{ChannelState, JoinedRoom, RoomListEntry, RoomMember, RoomSlot};
+    use o2jam_net::{ChannelState, JoinedRoom, RoomListEntry, RoomMember, RoomSlot, WireMessage};
     use o2jam_render::{has_ink_near, near_xrgb};
     use o2jam_render::{pack_xrgb, Frame};
     use std::cell::RefCell;
@@ -20196,6 +20196,138 @@ mod game_tests {
         assert_eq!(
             guest.last_waiting_ambient_request(),
             Some(WaitingAmbientRequest::Emotion),
+        );
+    }
+
+    /// Waiting board whose joined room is `waiting_room()` (title
+    /// `Jam`, key byte `2`, mode byte `0`) and whose create sheet is
+    /// staged on one test rect, so the change-title mount has the sheet
+    /// `paint_room` can open.
+    fn waiting_ambient_game_with_create_sheet(member_id: u8) -> ScreenGame {
+        let mut game = waiting_ambient_game(member_id, false);
+        game.load_create_room_scene(
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_DCROOM_CREATE".to_owned(),
+                code: crate::screens::side::CREATE_ROOM_CREATE_CODE,
+                sprite: None,
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 50,
+                    h: 30,
+                },
+            }],
+            HashMap::new(),
+        );
+        game
+    }
+
+    /// The master's change-title press mounts the create sheet in its
+    /// change mode, pre-filled from the room-info words: `FUN_004b2540`
+    /// (file `0xb2540`, case at file `0xb26ac`) posts `(4<<16)|8` while
+    /// the master byte `0x77cd30` is set, the pump's type-`4` case opens
+    /// `CDCreateRoom` with that word as the sheet mode, and
+    /// `FUN_004351e0` (file `0x351e0`) seeds the whole form. A
+    /// non-master press posts nothing at all: the arm falls through to
+    /// its epilogue with no notice, no cue and no sheet.
+    ///
+    /// seam: the mount is `ScreenGame` state plus the staged rects; the
+    /// live chain from boot is
+    /// `tier3_live_waiting_change_title_commit_posts_one_3000_from_boot`.
+    #[test]
+    fn change_title_press_mounts_the_create_sheet_prefilled_for_the_master() {
+        let mut game = waiting_ambient_game_with_create_sheet(0);
+        assert!(game.is_room_master(), "seat zero owns the change-title row");
+        assert_eq!(game.room_dialog(), None);
+
+        game.ingest_snapshot(&InputSnapshot::click_at(482, 17));
+        assert_eq!(
+            game.last_waiting_ambient_request(),
+            Some(WaitingAmbientRequest::ChangeTitle)
+        );
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "the press mounts the create sheet, not a separate dialog"
+        );
+        assert_eq!(
+            game.create_sheet_mode(),
+            CreateSheetMode::ChangeTitle,
+            "the record's second word 8 is the sheet mode"
+        );
+        let form = game.create_room_form();
+        assert_eq!(form.title, "Jam", "title from the room-info word");
+        assert!(form.title_selected);
+        assert_eq!(
+            form.seven_key,
+            Some(true),
+            "the room's key byte 2 lights 7KEY at open"
+        );
+        assert_eq!(
+            form.live_battle,
+            Some(false),
+            "the room's mode byte 0 lights NORMAL at open"
+        );
+        assert_eq!(game.room_info().title, "Jam");
+
+        let mut guest = waiting_ambient_game_with_create_sheet(1);
+        assert!(!guest.is_room_master());
+        guest.ingest_snapshot(&InputSnapshot::click_at(482, 17));
+        assert_eq!(
+            guest.last_waiting_ambient_request(),
+            None,
+            "a non-master press posts no record"
+        );
+        assert_eq!(guest.room_dialog(), None, "and mounts no sheet");
+    }
+
+    /// The mounted change-title sheet's CREATE press builds the
+    /// `0xbb8` (3000) body: title from the title edit, the key and mode
+    /// bytes, the password flag, the password text, the two level bytes
+    /// and the whole room-info word (`FUN_00436360`, VA `0x436360`, the
+    /// `+0x238 == 8` arm). One press queues one body and closes the
+    /// sheet; the board and the room stay where they are.
+    ///
+    /// seam: `CreateRoomForm::change_room_info` plus the queued
+    /// outbox — a pure form-to-wire mapping with no runtime caller
+    /// beyond the sheet. The live chain is
+    /// `tier3_live_waiting_change_title_commit_posts_one_3000_from_boot`.
+    #[test]
+    fn change_title_sheet_commit_stages_the_3000_room_info_body() {
+        let mut game = waiting_ambient_game_with_create_sheet(0);
+        game.ingest_snapshot(&InputSnapshot::click_at(482, 17));
+        assert_eq!(game.create_sheet_mode(), CreateSheetMode::ChangeTitle);
+
+        for typed in "Rock".chars() {
+            game.push_lobby_char(typed);
+        }
+        assert_eq!(game.create_room_form().title, "Rock");
+
+        game.ingest_snapshot(&InputSnapshot::click_at(20, 20));
+        assert_eq!(game.room_dialog(), None, "CREATE closes the sheet");
+        let body = game
+            .take_change_room_info()
+            .expect("the change arm queues the 3000 body");
+        assert_eq!(
+            body.encode_body(),
+            b"Rock\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00".to_vec(),
+            "title, key, mode, flag, empty password, level pair, room-info word"
+        );
+        assert_eq!(body.room_info, 0, "the room's song id is still zero");
+        assert!(
+            game.take_change_room_info().is_none(),
+            "one press stages one body"
+        );
+        assert!(
+            game.take_create_room().is_none(),
+            "the change arm never builds a 2004"
+        );
+        assert_eq!(game.screen(), Screen::Waiting, "the board stays");
+        assert_eq!(
+            game.room_info().title,
+            "Rock",
+            "the arm copies its title back into the room-info word"
         );
     }
 

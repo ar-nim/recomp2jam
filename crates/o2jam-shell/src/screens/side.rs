@@ -8193,7 +8193,7 @@ pub fn paint_tutorial_scene(
 mod side_tests {
     use super::*;
     use crate::avatar::PlacementRole;
-    use o2jam_net::{GiftItemInfo, GiftMusicInfo};
+    use o2jam_net::{GiftItemInfo, GiftMusicInfo, WireMessage};
 
     #[test]
     fn shop_gender_arms_keep_their_byte_and_hand_the_other_face_the_press() {
@@ -9077,6 +9077,160 @@ mod side_tests {
         let locked = form.commit().expect("titled form commits");
         assert!(locked.has_password);
         assert_eq!(locked.password, "x");
+    }
+
+    /// The change-title open (`FUN_004351e0`, VA `0x4351e0`, file
+    /// `0x351e0`) seeds the form from the room-info words and relights
+    /// the two faces its compares name: mode `0` lights NORMAL, mode `1`
+    /// lights LIVE, key `0` lights 3KEY and key `2` lights 7KEY. Any
+    /// other byte leaves that pair dark, exactly as the arm's two
+    /// `== 0`/`== 1` and `== 0`/`== 2` compares do.
+    #[test]
+    fn change_title_form_maps_the_room_info_bytes_to_the_lit_faces() {
+        let seven_key = RoomInfoWords {
+            title: "Jam".to_owned(),
+            password: "pw".to_owned(),
+            password_flagged: true,
+            min_level: 3,
+            max_level: 40,
+            key_mode: 2,
+            game_mode: 1,
+            info_word: 757,
+        };
+        let form = CreateRoomForm::for_change_title(&seven_key);
+        assert_eq!(form.title, "Jam");
+        assert!(
+            form.title_selected,
+            "the open writes the title and selects it"
+        );
+        assert_eq!(form.password, "pw");
+        assert!(form.password_flagged);
+        assert_eq!((form.min_level, form.max_level), (3, 40));
+        assert_eq!(form.seven_key, Some(true), "key byte 2 lights 7KEY");
+        assert_eq!(form.live_battle, Some(true), "mode byte 1 lights LIVE");
+
+        let three_key = RoomInfoWords {
+            key_mode: 0,
+            game_mode: 0,
+            ..Default::default()
+        };
+        let form = CreateRoomForm::for_change_title(&three_key);
+        assert_eq!(form.seven_key, Some(false), "key byte 0 lights 3KEY");
+        assert_eq!(form.live_battle, Some(false), "mode byte 0 lights NORMAL");
+        assert!(!form.title_selected, "an empty title selects nothing");
+
+        let five_key = RoomInfoWords {
+            key_mode: 1,
+            game_mode: 2,
+            ..Default::default()
+        };
+        let form = CreateRoomForm::for_change_title(&five_key);
+        assert_eq!(form.seven_key, None, "key byte 1 lights neither key face");
+        assert_eq!(
+            form.live_battle, None,
+            "the fresh-open sentinel lights no mode face"
+        );
+        assert!(
+            form.change_room_info(0).is_none(),
+            "a form with no mode or key face refuses the shared validator"
+        );
+    }
+
+    /// The `8` arm's body: the same seven fields as the 2004 arm, but
+    /// the password flag is the sheet byte `+0x205` (never derived from
+    /// the text) and the tail is the whole room-info dword `0x7789d8`.
+    /// It also never writes the `0x31` placeholder the 7 arm injects
+    /// (VA `0x43644f`, file `0x3644f`).
+    #[test]
+    fn change_room_info_body_carries_the_flag_byte_without_the_0x31_placeholder() {
+        let mut form = CreateRoomForm::for_change_title(&RoomInfoWords {
+            title: "Jam".to_owned(),
+            password: String::new(),
+            password_flagged: false,
+            min_level: 0,
+            max_level: 0,
+            key_mode: 0,
+            game_mode: 0,
+            info_word: 0,
+        });
+        let body = form.change_room_info(0).expect("a filled form commits");
+        assert_eq!(body.title, "Jam");
+        assert!(!body.has_password);
+        assert_eq!(body.password, "", "the 8 arm sends no password text");
+        assert_eq!(
+            body.encode_body(),
+            b"Jam\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        );
+
+        form.password_flagged = true;
+        form.push_password_char('7');
+        let locked = form
+            .change_room_info(0x1000_002f)
+            .expect("a filled form commits");
+        assert!(locked.has_password, "the sheet flag byte rides the wire");
+        assert_eq!(locked.password, "7");
+        assert_eq!(locked.room_info, 0x1000_002f);
+    }
+
+    /// The 3001 answer rewrites both strings, the five descriptor bytes
+    /// and ORs its word's high nibble into the room-info dword's bits
+    /// 28..31 (`FUN_0055ca00`, VA `0x55ca00`, file `0x15ca00`).
+    #[test]
+    fn room_info_words_fold_the_3001_answer_over_the_song_id() {
+        let mut words = RoomInfoWords {
+            title: "old".to_owned(),
+            info_word: 757,
+            ..Default::default()
+        };
+        words.apply_key_mode_descriptor(&KeyModeDescriptorChanged {
+            first_string: "new".to_owned(),
+            second_string: "pw".to_owned(),
+            flag_bytes: [1, 3, 40, 2, 1],
+            member_word_flag: 0x9000,
+        });
+        assert_eq!(words.title, "new");
+        assert_eq!(words.password, "pw");
+        assert!(words.password_flagged);
+        assert_eq!((words.min_level, words.max_level), (3, 40));
+        assert_eq!(words.key_mode, 2);
+        assert_eq!(words.game_mode, 1);
+        assert_eq!(
+            words.info_word, 0x9000_02f5,
+            "the nibble lands in bits 28..31 and the song id survives"
+        );
+        words.set_song_id(0x0102);
+        assert_eq!(words.info_word, 0x9000_0102);
+    }
+
+    /// A joined snapshot seeds the four words it carries: title, key
+    /// byte, mode byte and the room song id.
+    #[test]
+    fn room_info_words_seed_from_the_joined_room() {
+        let room = JoinedRoom {
+            member_id: 0,
+            team: 0,
+            title: "Lobby".to_owned(),
+            music_id: 757,
+            arena: 1,
+            key_mode: 2,
+            game_mode: 0,
+            difficulty: 0,
+            speed: 1,
+            has_super_manager: false,
+            user_count: 2,
+            slots: Vec::new(),
+            skills: Vec::new(),
+            premium: false,
+            champion: None,
+            champion_streak: None,
+        };
+        let words = RoomInfoWords::from_joined_room(&room);
+        assert_eq!(words.title, "Lobby");
+        assert_eq!(words.key_mode, 2);
+        assert_eq!(words.game_mode, 0);
+        assert_eq!(words.info_word, 757);
+        assert_eq!(CreateSheetMode::Create.word(), 7);
+        assert_eq!(CreateSheetMode::ChangeTitle.word(), 8);
     }
 
     #[test]
