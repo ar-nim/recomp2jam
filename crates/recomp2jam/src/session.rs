@@ -5798,6 +5798,10 @@ impl GameLoop for OnlineSession {
         // never sees a gated Confirm.
         let mut surviving = InputSnapshot::new();
         surviving.set_pointer(snapshot.pointer());
+        // The held button is state, not an edge: the gates above drop
+        // edges, never the freeze's button word (the item-shop scroll
+        // drag answers motion only while the button stays down).
+        surviving.set_left_held(snapshot.left_held());
         for edge in snapshot.edges() {
             if ignore_player_input && is_loading_gate_input(edge) {
                 continue;

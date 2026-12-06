@@ -1422,6 +1422,33 @@ mod live_input_leg_tests {
     /// Press one staged shop control by its ControlList code. The aim
     /// comes from the mounted `.bnd` rect; the caller supplies the
     /// exe child-origin offset only for art-less hit rects.
+    /// Every goods id the live item-list scroll can reach, in staged
+    /// order: the entry window first, then one window per RIGHT arrow
+    /// press until the row offset stops advancing (the staged range
+    /// holds it). Windows overlap, so a repeated id keeps its first
+    /// place. The walk leaves the board at the last window; callers
+    /// press LEFT back to the first.
+    fn walk_shop_goods(session: &mut OnlineSession) -> Vec<u32> {
+        fn collect(session: &mut OnlineSession, ids: &mut Vec<u32>, seen: &mut HashSet<u32>) {
+            for good in session.game_mut().shop_visible_goods() {
+                if seen.insert(good.item_id) {
+                    ids.push(good.item_id);
+                }
+            }
+        }
+        let mut ids = Vec::new();
+        let mut seen = HashSet::new();
+        collect(session, &mut ids, &mut seen);
+        loop {
+            let before = session.game_mut().shop_row_offset();
+            click_staged_shop_control(session, SHOP_SCROLL_RIGHT_CODE, 0);
+            collect(session, &mut ids, &mut seen);
+            if session.game_mut().shop_row_offset() == before {
+                return ids;
+            }
+        }
+    }
+
     fn click_staged_shop_control(session: &mut OnlineSession, code: u32, hit_y_offset: i32) {
         let rect = session
             .game_mut()
@@ -1519,10 +1546,13 @@ mod live_input_leg_tests {
         let gem_rects = staged_shop_row_rects(&mut session, SHOP_ITEMGEM_FIRST_CODE);
         let entry_frame = painted_frame(&mut session);
         let entry_goods = session.game_mut().shop_visible_goods();
-        let entry_page = session.game_mut().shop_page();
+        let entry_offset = session.game_mut().shop_row_offset();
 
         click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
-        assert_eq!(session.game_mut().shop_page(), entry_page + 1);
+        assert!(
+            session.game_mut().shop_row_offset() > entry_offset,
+            "the RIGHT arrow advances the row offset from {entry_offset}"
+        );
         assert_ne!(session.game_mut().shop_visible_goods(), entry_goods);
         let next_frame = painted_frame(&mut session);
         assert!(
@@ -1533,7 +1563,7 @@ mod live_input_leg_tests {
         );
 
         click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
-        assert_eq!(session.game_mut().shop_page(), entry_page);
+        assert_eq!(session.game_mut().shop_row_offset(), entry_offset);
         assert_eq!(session.game_mut().shop_visible_goods(), entry_goods);
         let restored = painted_frame(&mut session);
         assert_eq!(
@@ -1619,21 +1649,14 @@ mod live_input_leg_tests {
         wait_for_enter_shop(&gateway.reports, itemshop.id);
         while gateway.reports.try_recv().is_ok() {}
 
-        // Collect the full staged catalog through the same live pager
-        // the player uses; the first visible page alone cannot predict
+        // Collect the full staged catalog through the same live scroll
+        // the player uses; the first visible window alone cannot predict
         // a later tab's filtered rows.
-        let pages = session.game_mut().shop_list_pages();
-        let mut entry_goods = Vec::new();
-        for page in 0..pages {
-            entry_goods.extend(session.game_mut().shop_visible_goods());
-            if page + 1 < pages {
-                click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
-            }
-        }
-        for _ in 1..pages {
+        let entry_goods = walk_shop_goods(&mut session);
+        while session.game_mut().shop_row_offset() != 0 {
             click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
         }
-        assert_eq!(session.game_mut().shop_page(), 0);
+        assert_eq!(session.game_mut().shop_row_offset(), 0);
         let mut previous_frame = painted_frame(&mut session);
         for (slot, ids) in category_ids.iter().enumerate() {
             let code = SHOP_CATEGORY_FIRST_CODE + u32::try_from(slot).expect("tab fits u32");
@@ -1645,9 +1668,9 @@ mod live_input_leg_tests {
             session.ingest_snapshot(&InputSnapshot::click_at(centre.0, centre.1));
             assert_eq!(session.game_mut().shop_category(), Some(slot));
             assert_eq!(
-                session.game_mut().shop_page(),
+                session.game_mut().shop_row_offset(),
                 0,
-                "a tab press resets the page"
+                "a tab press resets the row offset"
             );
 
             let frame = painted_frame(&mut session);
@@ -1659,8 +1682,8 @@ mod live_input_leg_tests {
             }
             let expected: Vec<u32> = entry_goods
                 .iter()
-                .filter(|good| ids.contains(&good.item_id))
-                .map(|good| good.item_id)
+                .copied()
+                .filter(|item_id| ids.contains(item_id))
                 .take(8)
                 .collect();
             let actual: Vec<u32> = session
@@ -1724,9 +1747,8 @@ mod live_input_leg_tests {
         let entry_pixels = shop_browse_pixels(&mut session);
 
         click_staged_shop_control(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
-        assert_eq!(
-            session.game_mut().shop_page(),
-            1,
+        assert!(
+            session.game_mut().shop_row_offset() > 0,
             "scroll RIGHT turns the grid"
         );
         assert_ne!(
@@ -1746,9 +1768,9 @@ mod live_input_leg_tests {
             "FASHION answers"
         );
         assert_eq!(
-            session.game_mut().shop_page(),
+            session.game_mut().shop_row_offset(),
             0,
-            "category rebuilds page one"
+            "category rebuilds from the first row"
         );
         assert!(
             changed_pixels(&entry_pixels, &shop_browse_pixels(&mut session)) > 0,

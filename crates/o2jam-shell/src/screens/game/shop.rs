@@ -8,12 +8,14 @@ use super::super::side::{
     CartTotals, CheckoutDecision, CheckoutGate, CheckoutMode, CheckoutNotice, ItemPurchaseKind,
     ShopAction, ShopBagNotice, ShopCartEntry, ShopChromeNotice, ShopGender, ShopGood,
     ShopMessengerNotice, ShopMessengerState, ShopPanel, ShopRefresh, ShopRefreshContext,
-    TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_BAG_CELLS, SHOP_CART_ROWS,
-    SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS, SHOP_ITEM_ROWS,
-    SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
+    TryOnDecision, TryOnGate, TryOnNotice, WalletState, SHOP_ARROW_STEP_VALUES, SHOP_BAG_CELLS,
+    SHOP_CART_ROWS, SHOP_CATEGORY_BUTTONS, SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_BUTTONS,
+    SHOP_ITEM_ROWS, SHOP_KIND0_CART_LIMIT, SHOP_LEVEL_CAPTION_PREFIX, SHOP_LUCKYBAG_CATEGORY_CODE,
     SHOP_LUCKYBAG_GENDER_BYTE, SHOP_LUCKYBAG_PLANET_INDEX, SHOP_LUCKYBAG_SUBMENU_CODE,
     SHOP_PLANET_FIRST_INDEX, SHOP_PLANET_GRID_CELLS, SHOP_PLANET_LAST_INDEX,
-    SHOP_PLANET_LAYOUT_FLAGS, SHOP_SKILLCOUNT_CELLS, SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
+    SHOP_PLANET_LAYOUT_FLAGS, SHOP_ROWS_PER_SCROLL_VALUE, SHOP_SCROLL_AUTHORED_SPAN,
+    SHOP_SCROLL_OVERSHOOT_TRAIL, SHOP_SCROLL_RANGE_LEAD, SHOP_SKILLCOUNT_CELLS,
+    SHOP_SUBMENU_BUTTONS, SHOP_SUBMENU_FIRST_CODE,
 };
 use o2jam_net::{CharacterInfo, EQUIPMENT_SLOTS};
 use std::collections::HashMap;
@@ -54,6 +56,147 @@ impl EquippedAvatarBlock {
     }
 }
 
+/// Item-list scroll state: the exe's continuous row offset
+/// (`state+0x78`, an `int`) and the scroll composite's drag words —
+/// the thumb value `+0xb8` in track pixels and the held word `+0xc4`.
+///
+/// The exe has no page for this list. `FUN_0049ee90` (VA `0x49ee90`,
+/// file `0x9ee90`) inks eight consecutive goods from the row offset
+/// and clears the cells past the vector end; the two notify arms
+/// `FUN_0049c640` (VA `0x49c640`, file `0x9c640`, word `0x13`) and
+/// `FUN_0049c840` (VA `0x49c840`, file `0x9c840`, word `0x14`) move
+/// that offset by [`SHOP_ROWS_PER_SCROLL_VALUE`] rows per unit of the
+/// delta the scroll composite reports. The composite only starts a
+/// drag on a strip press (`FUN_0050e8d0`, VA `0x50e8d0`) and only
+/// reports a delta when the cursor moves while the drag is held
+/// (`FUN_0050e7c0`, VA `0x50e7c0`).
+#[derive(Default)]
+struct GoodsScroll {
+    /// First visible goods row. Signed: the forward arm can leave it
+    /// below zero on a short vector, and the exe then inks no row (it
+    /// compares the offset as unsigned, past the vector end).
+    row_offset: i32,
+    /// Thumb value in track pixels (composite `+0xb8`).
+    value: i32,
+    /// Held word (composite `+0xc4`): a track or thumb press arms the
+    /// drag; motion without the held word changes nothing.
+    held: bool,
+}
+
+impl GoodsScroll {
+    /// First visible goods row (`+0x78`).
+    fn row_offset(&self) -> i32 {
+        self.row_offset
+    }
+
+    /// Thumb value in track pixels (`+0xb8`).
+    fn value(&self) -> i32 {
+        self.value
+    }
+
+    /// Whether a strip press holds the drag (`+0xc4`).
+    fn held(&self) -> bool {
+        self.held
+    }
+
+    /// Press on the track or the thumb: the pump's track branch sets
+    /// the held word, calls its child helper and forwards the cursor
+    /// to the children. It stores no value and posts no notify, so a
+    /// press with no motion between press and release changes nothing.
+    fn arm(&mut self) {
+        self.held = true;
+    }
+
+    /// Release: the pump clears the held word. No value change and no
+    /// notify belong to that branch.
+    fn release(&mut self) {
+        self.held = false;
+    }
+
+    /// Cursor motion inside the track while the drag is held: the
+    /// value takes the cursor's track-relative pixel, which the setter
+    /// clamps and reports as a delta.
+    fn drag_to(&mut self, track_pixel: i32, rows: usize) {
+        if !self.held {
+            return;
+        }
+        self.set_value(track_pixel, rows);
+    }
+
+    /// One arrow press: the value takes one step and the same setter
+    /// chain reports the delta.
+    fn step(&mut self, direction: i32, rows: usize) {
+        let stepped = self
+            .value
+            .saturating_add(direction.saturating_mul(SHOP_ARROW_STEP_VALUES));
+        self.set_value(stepped, rows);
+    }
+
+    /// A catalog landing resets both words: the rebuild zeroes the row
+    /// offset before it repaints, and its tail stages the range and
+    /// then sets the value to zero (`FUN_0049ead0`, file `0x9ead0`).
+    fn reset(&mut self) {
+        self.row_offset = 0;
+        self.value = 0;
+    }
+
+    /// Absolute set (`FUN_0050ed00`, VA `0x50ed00`, and
+    /// `FUN_0050edb0`): store the value under the composite's two
+    /// clamps and notify the parent with the change. A zero change
+    /// posts nothing — `FUN_0050ee50` takes the forward word only for
+    /// a positive delta and the backward word only for a negative one.
+    ///
+    /// The clamps, in the exe's order: a value whose sum with the
+    /// authored span passes `+0xbc` stores `+0xbc - +0xc0`, and a
+    /// negative store becomes zero. A short list therefore reaches
+    /// zero and does not scroll at all (`count/2 + 1` below the span of
+    /// [`SHOP_SCROLL_AUTHORED_SPAN`]).
+    fn set_value(&mut self, value: i32, rows: usize) {
+        let maximum = Self::value_max(rows);
+        let mut settled = value;
+        if maximum < settled.saturating_add(SHOP_SCROLL_AUTHORED_SPAN) {
+            settled = maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN);
+        }
+        if settled < 0 {
+            settled = 0;
+        }
+        let delta = settled - self.value;
+        self.value = settled;
+        self.spend(delta, rows);
+    }
+
+    /// The composite's value maximum `+0xbc`. The shop stages it on
+    /// every catalog landing as `count/2 + 1 + column` (`FUN_0049ead0`
+    /// tail calls `FUN_0050f030`, VA `0x50f030`); the column word
+    /// `+0x16c` stays OPEN, so its value is `count/2 + 1` here.
+    fn value_max(rows: usize) -> i32 {
+        let half = i32::try_from(rows / 2).unwrap_or(i32::MAX);
+        half.saturating_add(SHOP_SCROLL_RANGE_LEAD)
+    }
+
+    /// The shop's two scroll notify arms. A non-zero delta moves the row
+    /// offset by `2 * delta`; the arm the notify word selects then
+    /// clamps it. Word `0x13` (positive delta) resets an offset past the
+    /// goods count to `count/2 - 7`; word `0x14` (negative delta) clamps
+    /// at zero and has no other reset.
+    fn spend(&mut self, delta: i32, rows: usize) {
+        if delta == 0 {
+            return;
+        }
+        self.row_offset = self
+            .row_offset
+            .saturating_add(delta.saturating_mul(SHOP_ROWS_PER_SCROLL_VALUE));
+        if delta < 0 {
+            self.row_offset = self.row_offset.max(0);
+            return;
+        }
+        let rows = i32::try_from(rows).unwrap_or(i32::MAX);
+        if self.row_offset > rows {
+            self.row_offset = rows / 2 - SHOP_SCROLL_OVERSHOOT_TRAIL;
+        }
+    }
+}
+
 /// Item-shop goods, pages, and the checked cart behind the shop
 /// side screen (#139 cluster 3: the Data Clump of all four
 /// `shop_*` fields). Pure board state — no side dispatch, paint,
@@ -82,14 +225,10 @@ pub(crate) struct ShopState {
     /// featured goods mount the set-item card face instead of the
     /// eight raw `ITEMNAME` rows (ticket #877).
     entry_catalog: bool,
-    /// Item-list page: eight visible rows per page, first row at
-    /// `page * 8` (exe `FUN_0049ee90`, file `0x9ee90`). The exe
-    /// stores a row offset at state `+0x78` and advances it by
-    /// `2 * notify_delta` (`FUN_0049c640`, file `0x9c640`); one
-    /// arrow press is ASSUMED to carry delta 4, i.e. a full eight-row
-    /// page. The arrow's notify delta stays OPEN (next step: a
-    /// stopped-state read of `+0x78` per staged arrow press).
-    pub(crate) shop_page: usize,
+    /// Item-list scroll: the exe's continuous row offset (`state+0x78`)
+    /// plus the composite words that move it ([`GoodsScroll`]). The
+    /// goods list is a window over this offset, never a page index.
+    goods_scroll: GoodsScroll,
     /// Checked cart records in append order: the item id plus the
     /// currency byte its add call chose. A repeated ordinary pick
     /// pushes another record; it never removes or merges
@@ -280,7 +419,7 @@ impl ShopState {
         self.panel = ShopPanel::MyBag;
         self.catalog_goods = goods.clone();
         self.shop_goods = goods;
-        self.shop_page = 0;
+        self.goods_scroll.reset();
         self.preview = None;
         self.bag_page = 0;
         self.shop_category = None;
@@ -292,9 +431,44 @@ impl ShopState {
         self.messenger_notice = None;
     }
 
-    /// Item-list page (eight rows per page; see [`Self::shop_page`]).
-    pub(crate) fn page(&self) -> usize {
-        self.shop_page
+    /// First visible goods row (exe `state+0x78`).
+    pub(crate) fn row_offset(&self) -> i32 {
+        self.goods_scroll.row_offset()
+    }
+
+    /// Rows in the staged goods vector (the exe's kept-record count,
+    /// `+0x74`, and its vector length at `+0x68`/`+0x6c`).
+    pub(crate) fn row_count(&self) -> usize {
+        self.shop_goods.len()
+    }
+
+    /// Thumb value in track pixels (composite `+0xb8`).
+    pub(crate) fn scroll_value(&self) -> i32 {
+        self.goods_scroll.value()
+    }
+
+    /// Whether a strip press holds the goods drag (`+0xc4`).
+    pub(crate) fn scroll_drag_held(&self) -> bool {
+        self.goods_scroll.held()
+    }
+
+    /// Arm the goods drag: a press on the staged scroll's track or
+    /// thumb. No row moves (exe `FUN_0050e8d0`, case 1).
+    pub(crate) fn arm_goods_drag(&mut self) {
+        self.goods_scroll.arm();
+    }
+
+    /// One cursor motion while the drag is held, as the cursor's
+    /// track-relative pixel (exe `FUN_0050e7c0`).
+    pub(crate) fn drag_goods_to(&mut self, track_pixel: i32) {
+        let rows = self.shop_goods.len();
+        self.goods_scroll.drag_to(track_pixel, rows);
+    }
+
+    /// End the goods drag on the release edge (exe `FUN_0050e8d0`,
+    /// case 2). No row moves.
+    pub(crate) fn end_goods_drag(&mut self) {
+        self.goods_scroll.release();
     }
 
     /// Cart-list page (five rows per page).
@@ -443,7 +617,7 @@ impl ShopState {
         self.shop_category = Some(slot);
         self.selected_submenu = None;
         self.panel = ShopPanel::MyBag;
-        self.shop_page = 0;
+        self.goods_scroll.reset();
     }
 
     /// Selected ext-menu theme tab (0..=11), `None` before a press.
@@ -861,12 +1035,22 @@ impl ShopState {
         shop_page_count(self.bag_goods(inventory).len(), SHOP_BAG_CELLS)
     }
 
-    /// Sorted catalog goods on the current item-list page (owned
-    /// page: small, eight rows at most). No sorts exist on the
-    /// item board: catalog order always.
+    /// Sorted catalog goods the repainter inks: eight consecutive rows
+    /// from the scroll row offset (`FUN_0049ee90`, file `0x9ee90`),
+    /// fewer when the vector ends first. A negative offset inks no row
+    /// at all — the exe compares it as unsigned, past the vector end,
+    /// and clears every cell. No sorts exist on the item board:
+    /// catalog order always.
     pub(crate) fn visible_goods(&self) -> Vec<ShopGood> {
-        let (start, end) =
-            lanking_page_window(self.shop_goods.len(), SHOP_ITEM_ROWS, self.shop_page);
+        let Ok(start) = usize::try_from(self.goods_scroll.row_offset()) else {
+            return Vec::new();
+        };
+        let end = start
+            .saturating_add(SHOP_ITEM_ROWS)
+            .min(self.shop_goods.len());
+        if start >= end {
+            return Vec::new();
+        }
         self.shop_goods[start..end].to_vec()
     }
 
@@ -1237,18 +1421,15 @@ impl ShopState {
                 !self.shop_cart.is_empty()
             }
             ShopAction::ItemPrev => {
-                self.shop_page = self.shop_page.saturating_sub(1);
+                // Arrow step (`FUN_0050ebf0` → `FUN_0050ec20`): one
+                // value step, spent by the backward notify arm.
+                let rows = self.shop_goods.len();
+                self.goods_scroll.step(-1, rows);
                 false
             }
             ShopAction::ItemNext => {
-                if self
-                    .shop_page
-                    .saturating_add(1)
-                    .saturating_mul(SHOP_ITEM_ROWS)
-                    < self.shop_goods.len()
-                {
-                    self.shop_page = self.shop_page.saturating_add(1);
-                }
+                let rows = self.shop_goods.len();
+                self.goods_scroll.step(1, rows);
                 false
             }
             ShopAction::CartPrev => {
@@ -1407,48 +1588,197 @@ mod tests {
         }
     }
 
+    /// The scroll constants the port spends, pinned one per assertion
+    /// so a wrong port breaks the value it read from the exe: the two
+    /// notify arms move `2 * delta` rows (`FUN_0049c640`), one arrow
+    /// step is a page of eight rows (stand-in for `+0xc8`), the shop
+    /// stages `+0xbc = rows/2 + 1` and the ControlList comment supplies
+    /// `+0xc0 = 4` (`FUN_0050e320`), and the forward arm resets an
+    /// overshoot to `rows/2 - 7` (`FUN_0049c640`).
+    /// Seam suffices: pure staged constants with no runtime caller
+    /// beyond the board.
+    #[test]
+    fn goods_scroll_constants_match_the_pinned_exe_arithmetic() {
+        assert_eq!(SHOP_ROWS_PER_SCROLL_VALUE, 2);
+        assert_eq!(SHOP_ARROW_STEP_VALUES, 4);
+        assert_eq!(SHOP_SCROLL_RANGE_LEAD, 1);
+        assert_eq!(SHOP_SCROLL_AUTHORED_SPAN, 4);
+        assert_eq!(SHOP_SCROLL_OVERSHOOT_TRAIL, 7);
+        assert_eq!(GoodsScroll::value_max(20), 11, "rows/2 + 1");
+        assert_eq!(GoodsScroll::value_max(4), 3, "rows/2 + 1");
+    }
+
+    /// The setters' range is `0..+0xbc - +0xc0`, so a list short enough
+    /// that `rows/2 + 1` cannot pass the authored span of four value
+    /// units never scrolls: the store falls to `rows/2 + 1 - 4`, which
+    /// is negative and then clamps to zero (`FUN_0050edb0`, VA
+    /// `0x50edb0`). A press on such a list leaves the offset alone.
+    /// Seam suffices: pure board arithmetic over staged words.
+    #[test]
+    fn short_lists_hold_at_the_first_row_because_the_span_swallows_the_range() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(4, 0x13));
+        assert_eq!(visible_ids(&board), vec![1, 2, 3, 4]);
+
+        board.apply_action(ShopAction::ItemNext, &[]);
+        assert_eq!(board.scroll_value(), 0, "3 - 4 falls to zero");
+        assert_eq!(board.row_offset(), 0, "a four-row list never scrolls");
+        board.arm_goods_drag();
+        board.drag_goods_to(30);
+        assert_eq!(board.scroll_value(), 0, "the span holds the drag too");
+        assert_eq!(board.row_offset(), 0);
+    }
+
+    /// The forward arm's reset `+0x78 = count/2 - 7` fires only when a
+    /// single delta drives the offset past the goods count. With the
+    /// authored span of four the live path cannot reach it: the value
+    /// stops at `count/2 - 3`, so the offset stops at `count - 6` rows.
+    /// The arm is ported verbatim anyway, and this seam call is the
+    /// only way to reach it.
+    /// Seam suffices: the notch is unreachable from a cursor, so the
+    /// seam is the whole behavior.
+    #[test]
+    fn forward_arm_resets_an_offset_past_the_count_to_half_minus_seven() {
+        let mut scroll = GoodsScroll::default();
+        scroll.spend(20, 20);
+        assert_eq!(scroll.row_offset(), 3, "20/2 - 7 after 40 rows");
+        let mut short = GoodsScroll::default();
+        short.spend(9, 8);
+        assert_eq!(short.row_offset(), -3, "8/2 - 7 after 18 rows");
+    }
+
     /// Exe `FUN_0049ee90` (file `0x9ee90`) inks eight rows from the
     /// vector starting at the scroll offset; `FUN_0049ead0` (file
-    /// `0x9ead0`) resets that offset on a catalog landing.
-    /// Seam suffices: the page arithmetic is a pure window with no
-    /// runtime caller beyond the staged catalog and the click arms.
+    /// `0x9ead0`) resets that offset on a catalog landing. An arrow
+    /// press steps the value by four units and the forward arm spends
+    /// that as eight rows (`FUN_0049c640`).
+    /// Seam suffices: the window arithmetic is a pure function of the
+    /// staged catalog and the two click arms.
     #[test]
-    fn item_page_window_starts_at_eight_row_boundaries_and_holds() {
+    fn arrow_presses_step_eight_rows_and_the_range_holds_the_last_window() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(20, 0x13));
         assert_eq!(visible_ids(&board), (1..=8).collect::<Vec<_>>());
 
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.page(), 1);
+        assert_eq!(board.row_offset(), 8);
         assert_eq!(visible_ids(&board), (9..=16).collect::<Vec<_>>());
 
+        // The range `+0xbc - +0xc0` is `20/2 + 1 - 4`, so a step of
+        // four units overruns it: the value stores 7 and the arm spends
+        // the three-unit change, landing on the last six-row window.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.page(), 2);
-        assert_eq!(visible_ids(&board), (17..=20).collect::<Vec<_>>());
+        assert_eq!(board.scroll_value(), 7, "rows/2 + 1 - span");
+        assert_eq!(board.row_offset(), 14);
+        assert_eq!(visible_ids(&board), (15..=20).collect::<Vec<_>>());
 
+        // At the range end the arm gets a zero delta and posts nothing.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.page(), 2, "the last page holds");
+        assert_eq!(board.row_offset(), 14, "the last window holds");
 
+        // The backward arm has no reset of its own: it clamps at zero.
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
-        assert_eq!(visible_ids(&board), (9..=16).collect::<Vec<_>>());
+        assert_eq!(board.row_offset(), 6);
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
+        assert_eq!(board.row_offset(), 0, "the first row holds");
         assert!(!board.apply_action(ShopAction::ItemPrev, &[]));
-        assert_eq!(board.page(), 0, "the first page holds");
+        assert_eq!(board.row_offset(), 0, "the first row holds");
+    }
+
+    /// A strip press only arms the composite's drag: the pump's track
+    /// branch stores the held word and forwards the cursor, and no
+    /// value, offset or notify follows (`FUN_0050e8d0`, VA `0x50e8d0`,
+    /// `ev_67c8b95d…`). The release clears the held word the same way.
+    /// Seam suffices: the pump stores are pure board state and the
+    /// from-boot leg covers the live press.
+    #[test]
+    fn strip_press_arms_the_drag_and_moves_no_row() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(20, 0x13));
+
+        board.arm_goods_drag();
+        assert!(board.scroll_drag_held());
+        assert_eq!(board.row_offset(), 0, "a press steps no row");
+        assert_eq!(board.scroll_value(), 0, "a press stores no value");
+
+        board.end_goods_drag();
+        assert!(!board.scroll_drag_held());
+        assert_eq!(board.row_offset(), 0);
+    }
+
+    /// The motion tick (`FUN_0050e7c0`) only answers a held drag, takes
+    /// the cursor's track-relative pixel as the value, and the forward
+    /// arm spends the change as `2 * delta` rows (`FUN_0049c640`).
+    /// Seam suffices: the notify arithmetic is a pure board function.
+    #[test]
+    fn drag_motion_moves_two_rows_per_track_pixel() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(40, 0x13));
+
+        // Motion without the held word changes nothing at all.
+        board.drag_goods_to(5);
+        assert_eq!(board.row_offset(), 0, "no drag, no motion");
+        assert_eq!(board.scroll_value(), 0, "no drag, no value");
+
+        board.arm_goods_drag();
+        board.drag_goods_to(5);
+        assert_eq!(board.scroll_value(), 5);
+        assert_eq!(board.row_offset(), 10, "2 * delta rows");
+        assert_eq!(visible_ids(&board), (11..=18).collect::<Vec<_>>());
+
+        // One more pixel of motion moves exactly two rows further.
+        board.drag_goods_to(6);
+        assert_eq!(board.row_offset(), 12, "2 * delta rows");
+
+        // Dragging back past the origin clamps the offset at zero.
+        board.drag_goods_to(0);
+        assert_eq!(board.row_offset(), 0, "the backward arm clamps at zero");
+
+        // The release ends the drag: later motion changes nothing.
+        board.drag_goods_to(3);
+        assert_eq!(board.row_offset(), 6);
+        board.end_goods_drag();
+        board.drag_goods_to(9);
+        assert_eq!(board.row_offset(), 6, "a released drag ignores motion");
+
+        // The range stops the drag at `rows/2 + 1 - span` value units.
+        board.arm_goods_drag();
+        board.drag_goods_to(400);
+        assert_eq!(board.scroll_value(), 17, "40/2 + 1 - 4");
+        assert_eq!(board.row_offset(), 34, "2 * value rows");
+    }
+
+    /// A catalog landing stages `+0xbc = count/2 + 1 + column` and sets
+    /// the value to zero, and the rebuild zeroes the row offset before
+    /// it repaints (`FUN_0049ead0`, file `0x9ead0`): a tab press cannot
+    /// leave a banked drag behind.
+    /// Seam suffices: pure staged-catalog reset.
+    #[test]
+    fn catalog_landing_clears_the_row_offset_and_the_thumb_value() {
+        let mut board = ShopState::default();
+        board.set_catalog(&catalog(40, 0x13));
+        board.arm_goods_drag();
+        board.drag_goods_to(4);
+        assert_eq!(board.row_offset(), 8);
+
+        board.apply_action(ShopAction::SelectCategory(1), &[]);
+        assert_eq!(board.row_offset(), 0, "the rebuild zeroes the offset");
+        assert_eq!(board.scroll_value(), 0, "the landing zeroes the value");
     }
 
     /// Same eight-row window after `stage_exe_catalog`: the #861
-    /// new-arrivals vector uses the same row map, so a pager turn
+    /// new-arrivals vector uses the same row map, so an arrow step
     /// cannot fade into the four featured cards.
     /// Seam suffices: pure catalog window arithmetic.
     #[test]
-    fn exe_entry_catalog_uses_the_same_page_window() {
+    fn exe_entry_catalog_uses_the_same_row_window() {
         let mut board = ShopState::default();
         board.stage_exe_catalog(&catalog_with_submenu(10, 0x06, 1));
-        assert_eq!(board.page(), 0);
+        assert_eq!(board.row_offset(), 0);
         assert_eq!(board.visible_goods().len(), 8);
         board.apply_action(ShopAction::ItemNext, &[]);
-        assert_eq!(board.page(), 1);
-        assert_eq!(board.visible_goods().len(), 2);
+        assert_eq!(board.row_offset(), 4, "the range stops the step at 2 units");
+        assert_eq!(board.visible_goods().len(), 6);
     }
 
     /// Exe `FUN_00498bc0` (file `0x498bc0`) writes the pressed tab into
@@ -1457,16 +1787,16 @@ mod tests {
     /// frame; the filter is local (no request to answer).
     /// Seam suffices: the category filter is pure staged-catalog logic.
     #[test]
-    fn category_tab_filters_the_catalog_and_resets_the_page() {
+    fn category_tab_filters_the_catalog_and_resets_the_offset() {
         let mut board = ShopState::default();
         board.set_catalog(&mixed_catalog());
         board.apply_action(ShopAction::ItemNext, &[]);
-        assert_eq!(board.page(), 1);
+        assert_eq!(board.row_offset(), 8);
 
         assert!(!board.apply_action(ShopAction::SelectCategory(1), &[]));
         assert_eq!(board.category(), Some(1));
         assert_eq!(
-            board.page(),
+            board.row_offset(),
             0,
             "a tab press starts the category at row one"
         );
@@ -1487,16 +1817,20 @@ mod tests {
     /// cells, not a stale page and not a `0/0` pager.
     /// Seam suffices: pure staged-catalog state.
     #[test]
-    fn empty_category_tab_holds_the_first_page_with_blank_rows() {
+    fn empty_category_tab_holds_the_first_row_with_blank_rows() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog_with_submenu(8, 0x06, 1));
         board.apply_action(ShopAction::SelectCategory(4), &[]);
         assert_eq!(board.category(), Some(4));
         assert!(board.visible_goods().is_empty());
-        assert_eq!(board.page(), 0);
+        assert_eq!(board.row_offset(), 0);
         assert_eq!(board.list_pages(), 1);
+        // An empty vector has a zero row count, so the forward arm's
+        // reset sends the offset to `0/2 - 7` and both ends ink
+        // nothing, exactly like the exe's cleared cells.
         assert!(!board.apply_action(ShopAction::ItemNext, &[]));
-        assert_eq!(board.page(), 0);
+        assert_eq!(board.row_offset(), 0, "an empty list has no range");
+        assert!(board.visible_goods().is_empty());
     }
 
     /// Cart-row arm `0x1401b076..0x1401b07a` (`FUN_00499760`, file
