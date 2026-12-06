@@ -180,10 +180,10 @@ class CensusConsistencyTest(unittest.TestCase):
         self.assertGreater(len(rows), 1000, "the census table walks its rows")
         # Wave 86 moved the music-shop EXIT row to LIVE (+1) and withdrew
         # the two item-shop scroll faces no guard presses (-2): 202 -> 201.
-        # Wave 87 pressed the music-shop NEW plate from boot (+1): 201 -> 202.
-        # Wave 88 guards the two item-shop scroll faces (0x1420004A/
-        # 0x1420004B) from boot (+2): 202 -> 204.
-        self.assertEqual(len(live), 204, "the inventory LIVE column reads 204 ids")
+        # Wave 87 pressed the music-shop NEW plate from boot (+1) and
+        # mounted the Waiting change-title press (+1); wave 88 guards the
+        # two item-shop scroll faces 0x1420004A/0x1420004B (+2): 201 -> 205.
+        self.assertEqual(len(live), 205, "the inventory LIVE column reads 205 ids")
         settled = [row for row in rows if row.settled]
         self.assertTrue(
             all(row.cited_names() for row in settled),

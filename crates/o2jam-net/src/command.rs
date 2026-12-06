@@ -34,6 +34,11 @@ wire_enum! {
         GetMusicPlayRanking = 2027,
         GetMusicScoreList = 2030,
         GetMusicMaxScore = 2032,
+        /// Change-room-info commit from the create sheet's change mode
+        /// (sheet word `+0x238 == 8`, exe queue word `0xbb8`; Memoryer
+        /// `SetRoomParams`). The Waiting change-title press is the one
+        /// 7.55 mount that reaches it.
+        SetRoomParams = 3000,
         JoinWaiting = 3002,
         /// Waiting-room leave (`0x0BBD`); a `u16` exit type, 0 = Normal.
         /// Memoryer broadcasts 3007 to the remaining room members.

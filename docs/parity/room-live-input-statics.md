@@ -179,18 +179,62 @@ feeder `FUN_00478d50` (VA `0x478d50`, file `0x78d50`, append
 `FUN_0047eaf0`, file `0x7eaf0`). So the answer writes the words the next
 mode-`8` open reads, and nothing reopens the sheet.
 
-**Reachability in this tree — the arm is NOT reachable.** Our create
-sheet is opened only by `ScreenGame::open_create_room_dialog`, called from
-the Room board's staged CREATE press; it seeds the default title and
-carries no mode word, so every commit takes the `7` path and builds a
-2004. The only mount that would carry `8` is the Waiting change-title
-press, which this tree records as `WaitingAmbientRequest::ChangeTitle`
-and never mounts (`ScreenGame::press_waiting_ambient`; row `0x16200047`
-is `SEAM`). A mode-`8` builder added now would have no caller, so the arm
-stays specced and unported. Next evidence step: port that mount (sheet
-pre-filled from the room-info words above), then a from-boot leg — boot,
-join a room as master, press the staged change-title rect, press CREATE,
-and observe one `C2S 3000` whose tail is the 4-byte room-info word.
+**Reachability in this tree — the arm is now mounted (wave 87).** The
+Waiting change-title press is the mount that carries `8`:
+
+- `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`) matches the code at
+  file `0xb25f8` and jumps to its arm at file `0xb26ac`, which loads the
+  master byte `0x77cd30`, tests it, and only then posts `(4<<16)|8`
+  (call at file `0xb26d0`). A non-master press posts nothing at all: the
+  zero branch jumps straight to the function's epilogue — no notice, no
+  cue, no sheet, no record. Reads: decompile
+  `ev_f18d9b2f517d0a3b4fcb03cce16b2d6964a7233f7ee93daf4f08d0e48d9ec826`,
+  assembly `ev_6adec2af4435698d00c5c06a3a0453471d6b4aca0dc8e9da49c0a15c2b9d9799`.
+  The sibling router `FUN_004ac280` (VA `0x4ac280`, file `0xac280`,
+  `ev_2ae2d0e97c2a3aabb619938bc817bd5bf8aca83dd6261f2dac8a020be45aa457`)
+  carries the same post behind the room-role word `0x77ee86 == 2`
+  instead; which of the two objects receives a given press is not
+  settled by this read, and our client has no role-word analog, so the
+  port mirrors the master byte and keeps the role word OPEN.
+- The pump's type-`4` case opens `CDCreateRoom` with that word as the
+  sheet mode, so `ScreenGame::open_change_title_sheet` re-opens the same
+  create form pre-filled (`CreateRoomForm::for_change_title`) and the
+  CREATE press takes the `commit_create_sheet` change arm
+  (`CreateRoomForm::change_room_info`), queues `SetRoomParams` 3000 and
+  leaves the board where it is.
+- The room-info words our client reads are `RoomInfoWords`: seeded from
+  the 3003 snapshot at room entry (title, key byte, mode byte, room song
+  in the info dword), rewritten by the 3001 answer, and copied back by
+  the sheet's own commits. The exe's own writer set is the same three:
+  the 3001 handler, the create arm's copy-back (files `0x36431`-`0x36564`)
+  and the Waiting refresh's title read (`FUN_004ab330` case `0xbb9`,
+  VA `0x4ab330`, file `0xab330`,
+  `ev_54255e88d3ca179881a7af003501eaa8e57160ab550c260331b2194c1eebc974`).
+
+Tier-3 leg (from boot, master seat zero):
+`tier3_live_waiting_change_title_commit_posts_one_3000_from_boot` —
+Waiting -> staged change-title rect -> typed title -> CREATE -> exactly
+one `C2S 3000` (title, key `0`, mode `0`, flag `0`, empty password, level
+pair `0`/`0`, and a 4-byte tail carrying the room song id), no 2004, and
+the board still Waiting. Tier-0 seams:
+`change_title_press_mounts_the_create_sheet_prefilled_for_the_master`,
+`change_title_sheet_commit_stages_the_3000_room_info_body`,
+`change_title_form_maps_the_room_info_bytes_to_the_lit_faces`,
+`change_room_info_body_carries_the_flag_byte_without_the_0x31_placeholder`,
+`room_info_words_fold_the_3001_answer_over_the_song_id` and
+`room_info_words_seed_from_the_joined_room`.
+
+Still OPEN. (a) The two seven-key refusals of the `8` arm — the web-level
+word `0x77cd20` below `4` and the channel scan `FUN_00437460`, both read
+in the paragraphs above — are specced and NOT ported, so our client sends
+a 3000 for a seven-key room where the exe would close the sheet and post
+the notice first. Our ported leg uses a three-key room, which takes
+neither refusal. (b) The previous-key byte `0x7789e5` the arm
+stores before it overwrites the key word has no reader in the `8` arm;
+only the 3001 case `0xbb9` compares it. (c) Which of the two Waiting
+objects (`FUN_004b2540` on the master byte, `FUN_004ac280` on the role
+word) owns a real press stays OPEN; next evidence step is one
+stopped-state read of `0x77ee86` on a master pressing change-title.
 
 CANCEL (`0x24200003`) posts the close event `FUN_00478c90(100,0,0,0)` and
 then calls `FUN_0048ef00` (VA `0x48ef00`, file `0x8ef00`, batch

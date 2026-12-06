@@ -2374,6 +2374,26 @@ impl OnlineSession {
         }
     }
 
+    /// Send the room-info body the create sheet's change mode committed
+    /// (`SetRoomParams` 3000, the sheet's `+0x238 == 8` arm of
+    /// `FUN_00436360`, VA `0x436360`). The arm queues exactly one frame
+    /// with timeout `0` and closes the sheet; the player keeps the room
+    /// they are in, so this leg sends and returns — no create, no scene
+    /// change, no music echo. A failed send keeps the body staged so the
+    /// next paint retries it.
+    pub(crate) fn flush_change_room_info(&mut self) {
+        let Some(body) = self.game.take_change_room_info() else {
+            return;
+        };
+        if let Err(source) = self
+            .gateway
+            .send_frame(Request::SetRoomParams.id(), &body.encode_body())
+        {
+            tracing::warn!(%source, "3000 room-info send failed; staging the body again");
+            self.game.requeue_change_room_info(body);
+        }
+    }
+
     /// Drain one queued password-dialog join (ticket #269): the shell's
     /// password Commit queues `pending_join` (a `JoinRoom` 3002 body)
     /// and steps to Waiting; this bridge sends `JoinWaiting` (3002)
@@ -4983,6 +5003,7 @@ impl OnlineSession {
         if !self.joined_waiting || self.game.screen() != Screen::Waiting {
             return;
         }
+        self.game.apply_key_mode_descriptor(&change);
         self.game.stage_waiting_descriptor(WaitingRoomDescriptor {
             first_string: change.first_string,
             second_string: change.second_string,

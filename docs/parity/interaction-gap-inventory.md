@@ -278,7 +278,7 @@ code.
 | `0x1320C04B` | `IDC_BUTTON_SROOM_WATINGVIEW` | FUN_0048fd20 (0x08fd20) (file) → VA FUN_00492300 (0x00492300) | **SEAM** | T0 `staged_room_control_without_a_target_records_a_labelled_noop` | OPEN · HANDLED |
 | `0x13300015` | `IDC_EDIT_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot`, T0 `typing_on_the_room_scene_fills_the_room_chat_draft` | VERIFIED · PORTED |
 | `0x13800014` | `IDC_LIST_SROOM_CHAT` | none · UNKNOWN | **LIVE** | T3 `live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot`, T0 `room_chat_rows_paint_user_gray_and_admin_amber_ink` | VERIFIED · PORTED |
-| `0x24200002` | `IDC_BUTTON_DCROOM_CREATE` | FUN_00436360 (0x036360) (file) → VA FUN_00436ac0 (0x00436ac0) | **LIVE** | T3 `tier3_live_room_create_sheet_commit_posts_one_2004_from_boot`, T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | VERIFIED · HANDLED |
+| `0x24200002` | `IDC_BUTTON_DCROOM_CREATE` | FUN_00436360 (0x036360) (file) → VA FUN_00436ac0 (0x00436ac0) | **LIVE** | T3 `tier3_live_room_create_sheet_commit_posts_one_2004_from_boot`, T3 `tier3_live_waiting_change_title_commit_posts_one_3000_from_boot`, T2 `waiting_create_room_commit_stages_room_over_scripted_gateway` | VERIFIED · HANDLED · both arms pinned: sheet word `7` builds the 2004 (wave 61), sheet word `8` builds the 3000 room-info body (wave 87, guard `change_room_info_body_carries_the_flag_byte_without_the_0x31_placeholder`); the word-8 key-byte-2 pre-gates stay OPEN |
 | `0x24200003` | `IDC_BUTTON_DCROOM_CANCEL` | FUN_00436360 (0x036360) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot` | VERIFIED · HANDLED |
 | `0x2420B004` | `IDC_BUTTON_DCROOM_NORMAL_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_004337c0 (0x004337c0) | **LIVE** | T3 `tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot`, T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | VERIFIED · HANDLED |
 | `0x2420B005` | `IDC_BUTTON_DCROOM_LIVEBATTLE_MODE` | FUN_00435aa0 (0x035aa0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `create_room_toggle_click_paints_the_selected_face_under_the_cursor` | OPEN · HANDLED |
@@ -294,7 +294,7 @@ code.
 | `0x2E300002` | `IDC_EDIT_CHANGENICKNAME` | none · UNKNOWN | **NONE** | — | OPEN · DEAD |
 | `0x85200003` | `IDC_BUTTON_CONFERENCE_CLOSE` | VA FUN_0045f4e0 (0x0045f4e0) · `CDConference` command virtual slot `+0x28` (pointer at `0x64690c`) | **LIVE** | T3 `tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot` | VERIFIED · PORTED · the arm posts the sheet-close event `(100, 0)` and nothing else (no cue, no wire); the sheet's writer moves this control `+0x32` px in x at show time, so the moved rect is the hit area (`docs/parity/room-live-input-statics.md` § fifth wave). The pin's screening row read `none · UNKNOWN` — refuted here: the arm is a class virtual, not a scene-switch case |
 
-## Waiting — 49 interactive ids (LIVE 32 · SEAM 17 · NONE 0)
+## Waiting — 49 interactive ids (LIVE 33 · SEAM 16 · NONE 0)
 
 | id | control | exe arm | class | guard | basis |
 |---|---|---|---|---|---|
@@ -316,7 +316,7 @@ code.
 | `0x16200039` | `IDC_BUTTON_SWAIT_SCROLLDOWN` | none · the same pump and the same two parent arms; this code owns the second child slot `+0x88` (the staged `(0,87)-(18,105)` rect) and steps `+1`, so it notifies the positive word `0x13` and the arm `FUN_004b9a10` adds the pixel step as rows | **LIVE** | T3 `tier3_live_waiting_chat_scroll_arrows_step_the_staged_list_from_boot` | VERIFIED · HANDLED · same basis as SCROLLUP, and the same wave-nine correction (slot pinned, step `trunc(51 / (rows - 5))` rows); zero `0x16200039` literal in `.text` (ev_a76d018e…) |
 | `0x1620003A` | `IDC_BUTTON_SWAIT_SCROLLBAR` | none · the **thumb** face (staged `(0,18)-(18,36)`, the 18x18 rect the class moves to `+0x98`): a point in it hits the pump's track pair `+0xa8` first (that pair contains it), which sets the capture word `+0xc4` and presses the child face under the cursor; the motion tick `FUN_0050e7c0` (VA `0x50e7c0`) then absolute-sets the thumb through `FUN_0050ed00` to `cursorY - +0xac`, clamped to `[0, range - page]`, and the parent adds that pixel delta as rows | **LIVE** | T3 `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | VERIFIED · HANDLED · wave nine pinned the whole chain (one track pixel is one row; the thumb jumps to the cursor with no grab offset) and ported it; zero `0x1620003A` literal in `.text` (ev_36137849…); `docs/parity/waiting-interaction-statics.md` § ninth wave |
 | `0x1620003B` | `IDC_BUTTON_SWAIT_SCROLLRANGE` | none · the **track** pair (staged `(0,18)-(18,87)`, 69 px): the same capture word, the same motion tick whose `+0xac`/`+0xb4` bounds clamp the cursor, the same absolute set — a press at the track bottom saturates the thumb at `range - page` and reaches the last page, a press at the top returns to row zero | **LIVE** | T3 `tier3_live_waiting_chat_scroll_track_press_maps_pixels_to_rows_from_boot` | VERIFIED · HANDLED · wave nine ported it (the store re-derives the thumb from the row offset after each press); zero `0x1620003B` literal in `.text` (ev_f01e8c5b…) |
-| `0x16200047` | `IDC_BUTTON_SWAIT_CHANGE_TITLE` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
+| `0x16200047` | `IDC_BUTTON_SWAIT_CHANGE_TITLE` | FUN_004ac280 (0x0ac280) (file) → VA FUN_00478c90 (0x00478c90) | **LIVE** | T3 `tier3_live_waiting_change_title_commit_posts_one_3000_from_boot`, T0 `change_title_press_mounts_the_create_sheet_prefilled_for_the_master`, `change_title_sheet_commit_stages_the_3000_room_info_body` | VERIFIED · HANDLED · wave 87: the master's press mounts the create sheet in its change mode (sheet word `8`, `FUN_004351e0` file `0x35241`) pre-filled from the room-info words, and CREATE posts one `C2S 3000`; a non-master press posts nothing (`0x77cd30`) |
 | `0x16200048` | `IDC_BUTTON_SWAIT_EMOTION` | FUN_004b81e0 (0x0b81e0) (file) → VA FUN_00478c90 (0x00478c90) | **SEAM** | T0 `change_title_and_emotion_presses_record_pinned_dialog_messages` | OPEN · HANDLED |
 | `0x16200050` | `IDC_BUTTON_SWAIT_1SKILLLEFT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
 | `0x16200051` | `IDC_BUTTON_SWAIT_1SKILLRIGHT` | FUN_004bb760 (0x0bb760) (file) → inline | **LIVE** | T3 `tier3_live_waiting_first_skill_arrows_wrap_the_staged_ring_from_boot` | VERIFIED · HANDLED |
@@ -944,27 +944,21 @@ code.
 | Channel | 35 | 15 | 12 | 8 |
 | Music Select | 105 | 12 | 91 | 2 |
 | Room | 53 | 33 | 15 | 5 |
-| Waiting | 49 | 32 | 17 | 0 |
+| Waiting | 49 | 33 | 16 | 0 |
 | Playing | 1 | 0 | 1 | 0 |
 | Result | 3 | 1 | 2 | 0 |
 | MyRoom | 46 | 16 | 27 | 3 |
 | Music Shop | 48 | 27 | 18 | 3 |
 | Item Shop | 87 | 63 | 11 | 13 |
-| **total** | **438** | **204** | **200** | **34** |
+| **total** | **438** | **205** | **199** | **34** |
 
 The total sums the class cells of all 438 scene rows, not the section
 headers. Counted with a script over the class cells of every row (never
-by adding the header numbers): `438 / 204 / 200 / 34` after the wave-88
-item-shop scroll-face pass (the two faces `0x1420004A`/`0x1420004B`
-`NONE` → `LIVE` on the one from-boot T3 leg that presses the staged thumb
-and the track; the Counter over the row cells reads
-`LIVE 204 · SEAM 200 · NONE 34`, and the Item Shop section alone reads
-`LIVE 63 · SEAM 11 · NONE 13`), on top of the wave-87
-`msnew-tier-press` lane (Music Shop NEW `NONE` → `LIVE` on its from-boot
-tier-0 press: `LIVE 202 · SEAM 200 · NONE 36`, Music Shop section
-`LIVE 27 · SEAM 18 · NONE 3`) and the wave-86 Music Shop re-read
-(EXIT `SEAM` → `LIVE` on its pinned 5007 send; the same two item-shop
-scroll faces `LIVE` → `NONE` until a guard pressed them). The
+by adding the header numbers): `438 / 205 / 199 / 34` after the wave-87/88
+passes — the item-shop scroll faces `0x1420004A`/`0x1420004B`
+`NONE` → `LIVE` (thumb/track from-boot leg), the music-shop NEW plate
+`NONE` → `LIVE` (tier-0 press), and the Waiting change-title press
+`SEAM` → `LIVE` (mode-8 mount + 3000 commit). The
 earlier Item Shop header disagreement (`LIVE 57 · NONE 19` against
 `58 · 18`) is closed: that wave re-derived every Item Shop cell from the
 rows and both the header and this table now read the same numbers.

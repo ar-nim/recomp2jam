@@ -159,6 +159,15 @@ the Waiting press and the create sheet are the same object, and the
 heavy `0x243…` id reads in the type-`4` writer are the create sheet's own
 controls.
 
+**Mounted (wave 87).** The client now opens that sheet from the press:
+`ScreenGame::press_waiting_ambient` calls `open_change_title_sheet`, which
+re-opens the create form in mode `8` pre-filled from the room-info words,
+and the CREATE arm builds and sends the `C2S 3000` body. A non-master
+press posts nothing, matching the `0x77cd30` gate in `FUN_004b2540`. Legs:
+`tier3_live_waiting_change_title_commit_posts_one_3000_from_boot` and the
+tier-0 seams listed in `docs/parity/room-live-input-statics.md` § the
+sheet word `8` arm. The two seven-key refusals of the arm stay OPEN.
+
 The type-`0xa` sheet stays `N-MOUNT`, and the reason is now sharper: no
 code posts type `10`, and the sibling 3000 sender inside that sheet
 (`FUN_00459750`, file `0x59750`;

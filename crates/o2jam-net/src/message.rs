@@ -940,6 +940,100 @@ impl WireMessage for CreateRoom {
     }
 }
 
+/// `SetRoomParams` 3000: the create sheet's change mode rewrites the
+/// room the local player already holds instead of creating one.
+///
+/// The body shares the first seven fields of
+/// [`CreateRoom`] and swaps the 2-byte premium word for the 4-byte
+/// room-info word the client keeps at global `0x7789d8`: the low 28
+/// bits are the chosen song id, bits 28..31 come from the 3001 answer.
+/// The arm builds it in the sheet's dispatch `FUN_00436360` (VA
+/// `0x436360`, file `0x36360`, case `0x24200002` when the sheet mode
+/// word `+0x238` is `8`) and queues it with timeout `0` (batch
+/// `ev_2ae2d0e97c2a3aabb619938bc817bd5bf8aca83dd6261f2dac8a020be45aa457`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetRoomParams {
+    /// Room title (max 22 bytes), taken from the sheet's title edit.
+    pub title: String,
+    /// 3/5/7 keys (the sheet's key byte `+0x20d`).
+    pub key_mode: KeyMode,
+    /// Normal or Live (the sheet's mode byte `+0x20e`).
+    pub game_mode: GameMode,
+    /// The sheet's password flag byte `+0x205`; the change arm sends the
+    /// password text as it stands, so an unlocked room carries no `1`
+    /// placeholder here (unlike the 2004 arm).
+    pub has_password: bool,
+    /// Room password text (max 12 bytes) from the buffer `+0x1c5`.
+    pub password: String,
+    /// Minimum level limit (the sheet byte `+0x212`).
+    pub min_level: u8,
+    /// Maximum level limit (the sheet byte `+0x213`).
+    pub max_level: u8,
+    /// The client's room-info word (`0x7789d8`), whole dword.
+    pub room_info: u32,
+}
+
+impl WireMessage for SetRoomParams {
+    const COMMAND: u16 = 3000;
+
+    fn encode_body(&self) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&encode_null_terminated(&self.title, ROOM_TITLE_CAP));
+        body.push(self.key_mode.as_u8());
+        body.push(self.game_mode.as_u8());
+        body.push(u8::from(self.has_password));
+        body.extend_from_slice(&encode_null_terminated(&self.password, ROOM_PASSWORD_CAP));
+        body.push(self.min_level);
+        body.push(self.max_level);
+        body.extend_from_slice(&self.room_info.to_le_bytes());
+        body
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, Error> {
+        let (title, used) = decode_null_terminated(body, ROOM_TITLE_CAP)?;
+        let mut tail = &body[used..];
+        let (&key_mode, rest) = tail
+            .split_first()
+            .ok_or(Error::TruncatedMessage { need: 1, have: 0 })?;
+        let key_mode = KeyMode::from_u8(key_mode)?;
+        tail = rest;
+        let (&game_mode, rest) = tail
+            .split_first()
+            .ok_or(Error::TruncatedMessage { need: 1, have: 0 })?;
+        let game_mode = GameMode::from_u8(game_mode)?;
+        tail = rest;
+        let (has_password, rest) = read_flag(tail, "has password")?;
+        let (password, used) = decode_null_terminated(rest, ROOM_PASSWORD_CAP)?;
+        tail = &rest[used..];
+        let (&min_level, rest) = tail
+            .split_first()
+            .ok_or(Error::TruncatedMessage { need: 1, have: 0 })?;
+        let (&max_level, rest) = rest
+            .split_first()
+            .ok_or(Error::TruncatedMessage { need: 1, have: 0 })?;
+        if rest.len() < 4 {
+            return Err(Error::TruncatedMessage {
+                need: 4,
+                have: rest.len(),
+            });
+        }
+        let room_info = u32::from_le_bytes([rest[0], rest[1], rest[2], rest[3]]);
+        if rest.len() > 4 {
+            return Err(Error::TrailingBytes(rest.len() - 4));
+        }
+        Ok(Self {
+            title,
+            key_mode,
+            game_mode,
+            has_password,
+            password,
+            min_level,
+            max_level,
+            room_info,
+        })
+    }
+}
+
 /// `CreateRoom` result: success or channel full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
@@ -2506,6 +2600,87 @@ mod tests {
                 field: "game mode",
                 reason: "not 0 or 1"
             })
+        );
+    }
+
+    /// The sheet's change arm (`FUN_00436360` case `0x24200002`, sheet
+    /// word `+0x238 == 8`) writes the same seven fields as the 2004 arm
+    /// and ends with the whole room-info dword from `0x7789d8` instead
+    /// of the 2-byte premium word: title, key, mode, password flag,
+    /// password, level pair, then four bytes.
+    #[test]
+    fn set_room_params_3000_body_ends_with_the_four_byte_room_info_word() {
+        let request = SetRoomParams {
+            title: "EMPTYPS".to_owned(),
+            key_mode: KeyMode::SevenKeys,
+            game_mode: GameMode::Normal,
+            has_password: false,
+            password: String::new(),
+            min_level: 0,
+            max_level: 0,
+            room_info: 0x1000_02f5,
+        };
+        let body = request.encode_body();
+        assert_eq!(
+            body,
+            b"EMPTYPS\x00\x02\x00\x00\x00\x00\x00\xf5\x02\x00\x10".to_vec(),
+            "title NUL, key, mode, flag, empty password NUL, two levels, then the 4-byte word"
+        );
+        assert_eq!(SetRoomParams::decode_body(&body), Ok(request));
+    }
+
+    #[test]
+    fn set_room_params_3000_body_is_two_bytes_longer_than_the_2004_tail() {
+        let create = room_request();
+        let params = SetRoomParams {
+            title: create.title.clone(),
+            key_mode: create.key_mode,
+            game_mode: create.game_mode,
+            has_password: create.has_password,
+            password: create.password.clone(),
+            min_level: create.min_level,
+            max_level: create.max_level,
+            room_info: 0,
+        };
+        assert_eq!(
+            params.encode_body().len(),
+            create.encode_body().len() + 2,
+            "the only width change is the 2-byte premium word becoming 4 bytes"
+        );
+    }
+
+    #[test]
+    fn set_room_params_3000_round_trips_through_a_frame() {
+        let request = SetRoomParams {
+            title: "Lobby".to_owned(),
+            key_mode: KeyMode::ThreeKeys,
+            game_mode: GameMode::Normal,
+            has_password: false,
+            password: String::new(),
+            min_level: 0,
+            max_level: 0,
+            room_info: 757,
+        };
+        let frame = decode_frame(&request.encode()).unwrap();
+        assert_eq!(frame.id, 3000);
+        assert_eq!(SetRoomParams::decode_frame(&frame), Ok(request));
+    }
+
+    #[test]
+    fn set_room_params_3000_rejects_a_short_room_info_word() {
+        let body = b"A\x00\x00\x00\x00\x00\x00\x00\x11\x22".to_vec();
+        assert_eq!(
+            SetRoomParams::decode_body(&body),
+            Err(Error::TruncatedMessage { need: 4, have: 2 })
+        );
+    }
+
+    #[test]
+    fn set_room_params_3000_rejects_trailing_bytes() {
+        let body = b"A\x00\x00\x00\x00\x00\x00\x00\x11\x22\x33\x44\x55".to_vec();
+        assert_eq!(
+            SetRoomParams::decode_body(&body),
+            Err(Error::TrailingBytes(1))
         );
     }
 
