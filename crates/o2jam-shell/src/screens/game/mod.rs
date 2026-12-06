@@ -11395,7 +11395,8 @@ impl ScreenGame {
         self.shop.cart_pages()
     }
 
-    /// Item-list page count (at least one, same empty-cart rule).
+    /// Eight-row windows in the goods vector (at least one; the exe
+    /// has no page for this list, see `ShopState::list_pages`).
     #[must_use]
     pub fn shop_list_pages(&self) -> usize {
         self.shop.list_pages()

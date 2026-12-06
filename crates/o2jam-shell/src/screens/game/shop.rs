@@ -1059,7 +1059,10 @@ impl ShopState {
         shop_page_count(self.shop_cart.len(), SHOP_CART_ROWS)
     }
 
-    /// Item-list page count (at least one, same empty-cart rule).
+    /// Eight-row windows in the goods vector (at least one, same
+    /// empty-cart rule). The exe has no page for this list — the
+    /// scroll moves the row offset itself — so this count serves the
+    /// pager readout and guard arithmetic only.
     pub(crate) fn list_pages(&self) -> usize {
         shop_page_count(self.shop_goods.len(), SHOP_ITEM_ROWS)
     }
