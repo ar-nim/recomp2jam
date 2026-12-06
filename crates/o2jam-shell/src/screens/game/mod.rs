@@ -125,11 +125,11 @@ use super::paint::{
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
     seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
     waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
-    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomTabSelection, SceneArt,
-    ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage, WaitingConfirmState,
-    WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem, WaitingSkillSlots,
-    WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID,
-    RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
+    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover, RoomTabSelection,
+    SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
+    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
+    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
+    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -698,6 +698,51 @@ const fn routed(code: u32, id: &'static str, action: RoomControlAction) -> RoomC
 /// One staged control with no evidenced behaviour yet.
 const fn unwired(code: u32, id: &'static str, next_step: &'static str) -> RoomControl {
     routed(code, id, RoomControlAction::Unwired { next_step })
+}
+
+/// One scene's chat scrollbar as the sheet stages it: the control's
+/// unit chain plus the two face rects the control positions.
+///
+/// The sheet authors both faces at the track origin (Room stages `18x18`
+/// at `(1,19)` for the thumb and `18x89` at `(1,19)` for the track); the
+/// control keeps the sizes and moves the thumb along the scrolling axis
+/// (`FUN_0050ee50`, VA `0x50ee50`, file `0x10ee50`, ev
+/// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`).
+#[derive(Debug, Clone, Copy)]
+struct StagedChatStrip {
+    /// Live range, page and travel of the control (`+0xbc`, `+0xc0`,
+    /// `+0xc8`).
+    track: ChatScrollTrack,
+    /// Staged track rect (`+0xa8`): the thumb's layout origin and the
+    /// cursor's bounds.
+    track_rect: Rect,
+    /// Staged thumb rect (`+0x98`): its size is the painted size.
+    thumb_rect: Rect,
+    /// Authored style: `O2_SBS_VERT` moves the thumb down the y axis.
+    vertical: bool,
+}
+
+impl StagedChatStrip {
+    /// The thumb's painted rect at one store offset.
+    ///
+    /// The scrolling axis carries the track origin plus the lifted,
+    /// truncated travel; the other axis stays on the track origin, not on
+    /// the sheet's thumb rect, because the control lays the whole rect
+    /// out of the track origin.
+    fn painted_thumb_rect(&self, offset: usize) -> Rect {
+        let travel = self.track.painted_thumb_travel(offset);
+        let (x, y) = if self.vertical {
+            (self.track_rect.x, self.track_rect.y.saturating_add(travel))
+        } else {
+            (self.track_rect.x.saturating_add(travel), self.track_rect.y)
+        };
+        Rect {
+            x,
+            y,
+            w: self.thumb_rect.w,
+            h: self.thumb_rect.h,
+        }
+    }
 }
 
 /// True while the staged rect of `code` covers native pixel (`x`, `y`).
@@ -6107,11 +6152,14 @@ impl ScreenGame {
         }
     }
 
-    /// One scene's chat scrollbar: the unit chain built from the staged
-    /// `ControlList` parameter (page and style) and the two staged
-    /// lengths, plus the staged track face the pixels are measured from.
-    /// `None` when the scene carries no scroll control (nothing to press).
-    fn chat_scroll_track(&self, screen: Screen, rows: usize) -> Option<(ChatScrollTrack, Rect)> {
+    /// One scene's chat scrollbar as the sheet stages it: the unit chain
+    /// built from the staged `ControlList` parameter (page and style) and
+    /// the two staged face lengths, plus the two face rects the control
+    /// positions.
+    ///
+    /// `None` when the scene carries no scroll control (nothing to press
+    /// or paint).
+    fn chat_strip(&self, screen: Screen, rows: usize) -> Option<StagedChatStrip> {
         let faces = Self::chat_scroll_faces(screen)?;
         let placements = &self.scene_art(screen)?.placements;
         let spec = parse_scroll_spec(
@@ -6136,7 +6184,29 @@ impl ScreenGame {
         };
         let travel = i32::try_from(track_len).unwrap_or(i32::MAX)
             - i32::try_from(thumb_len).unwrap_or(i32::MAX);
-        Some((ChatScrollTrack::new(spec.page, travel, rows), track))
+        Some(StagedChatStrip {
+            track: ChatScrollTrack::new(spec.page, travel, rows),
+            track_rect: track,
+            thumb_rect: thumb,
+            vertical: spec.vertical,
+        })
+    }
+
+    /// The rect one chat scrollbar's thumb paints at.
+    ///
+    /// `FUN_0050ee50` (VA `0x50ee50`, file `0x10ee50`, ev
+    /// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`)
+    /// lays the thumb rect out of the track origin: the scrolling axis
+    /// carries the truncated travel of the store's lifted thumb pixel,
+    /// the other axis stays on the track origin, and the size is the
+    /// sheet's own thumb size. `None` when the scene stages no strip.
+    #[must_use]
+    pub fn chat_thumb_rect(&self, screen: Screen) -> Option<Rect> {
+        let faces = Self::chat_scroll_faces(screen)?;
+        let rows = self.chat_rows(screen);
+        let strip = self.chat_strip(screen, rows)?;
+        let offset = self.chat_scroll_offset_of(screen, rows, faces.visible_rows);
+        Some(strip.painted_thumb_rect(offset))
     }
 
     /// One press on a chat scrollbar's track or thumb face.
@@ -6160,11 +6230,11 @@ impl ScreenGame {
         };
         let rows = self.chat_rows(screen);
         let visible = faces.visible_rows;
-        let Some((track, track_rect)) = self.chat_scroll_track(screen, rows) else {
+        let Some(strip) = self.chat_strip(screen, rows) else {
             return false;
         };
         let offset = self.chat_scroll_offset_of(screen, rows, visible);
-        let delta = track.track_press_rows(y - track_rect.y, offset);
+        let delta = strip.track.track_press_rows(y - strip.track_rect.y, offset);
         let next = chat_scroll_offset(i64::try_from(offset).unwrap_or(0) + delta, rows, visible);
         self.set_chat_scroll_offset(screen, next, rows, visible);
         true
@@ -6198,11 +6268,11 @@ impl ScreenGame {
         }
         let rows = self.chat_rows(screen);
         let visible = faces.visible_rows;
-        let Some((track, _)) = self.chat_scroll_track(screen, rows) else {
+        let Some(strip) = self.chat_strip(screen, rows) else {
             return false;
         };
         let offset = self.chat_scroll_offset_of(screen, rows, visible);
-        let next = chat_scroll_top(offset, direction, track.line_step(), rows, visible);
+        let next = chat_scroll_top(offset, direction, strip.track.line_step(), rows, visible);
         self.set_chat_scroll_offset(screen, next, rows, visible);
         true
     }
@@ -13601,12 +13671,15 @@ impl ScreenGame {
                 &self.rooms,
                 self.room_highlight,
                 &readout_art,
-                hovered_code,
-                self.hovered_room_panel().or(self.room_selected_panel),
+                RoomHover {
+                    code: hovered_code,
+                    panel: self.hovered_room_panel().or(self.room_selected_panel),
+                },
                 RoomTabSelection {
                     mode: Some(self.room_filter.tab_code()),
                     chat: self.room_chat_tab.code(),
                 },
+                self.chat_thumb_rect(Screen::Room),
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
                 paint_room_detail_readout(frame, readout, self.room_highlight, &art.placements);
@@ -46344,14 +46417,29 @@ mod game_tests {
         }
     }
 
+    /// Sprite name of the synthetic thumb body the paint leg stages: an
+    /// 18x18 solid sheet, so the ink marks exactly the rect the control
+    /// laid the thumb at.
+    const ROOM_CHAT_THUMB_SPRITE: &str = "Chat_Thumb.ojs";
+
     /// Room lobby with the chat scrollbar staged the way `State_Room.bnd`
     /// carries it: the composite parent (with its `ControlList` value),
     /// an 18x89 track, an 18x18 thumb, the list, and the two arrows.
     /// Sizes and the authored page are the shipped numbers
     /// (`Interface1.opi` file `0x46fe93a`, `o2jam-dump rect`).
     fn room_chat_scroll_game(rows: usize) -> ScreenGame {
-        use crate::avatar::{PlacementRole, ScenePlacement};
-        use o2jam_render::Rect;
+        room_chat_scroll_scene(rows, false)
+    }
+
+    /// The same lobby with the thumb face bound to a solid body, so a
+    /// paint leg can read the rect the control lays it at.
+    fn room_chat_thumb_game(rows: usize) -> ScreenGame {
+        room_chat_scroll_scene(rows, true)
+    }
+
+    fn room_chat_scroll_scene(rows: usize, thumb_body: bool) -> ScreenGame {
+        use crate::avatar::{AvatarFigure, FigureLayer, PlacementRole, ScenePlacement};
+        use o2jam_render::{Rect, Rgb555Image};
         let mut game = ScreenGame::new();
         game.enter(Screen::Planet);
         game.enter(Screen::Channel);
@@ -46365,6 +46453,23 @@ mod game_tests {
         };
         let mut scroll_control = placement("IDC_SCROLL_SROOM_CHAT", 0x1302_1016, 300, 400, 20, 127);
         scroll_control.sprite = Some("O2_SBS_VERT\t7\t\t100".to_owned());
+        let mut thumb = placement("IDC_BUTTON_SROOM_SCROLLBAR", 0x1320_0019, 300, 409, 18, 18);
+        if thumb_body {
+            thumb.sprite = Some(ROOM_CHAT_THUMB_SPRITE.to_owned());
+        }
+        let figures = if thumb_body {
+            let mut body = AvatarFigure::default();
+            body.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&[0x00, 0x7C].repeat(18 * 18), 18, 18)
+                    .expect("18x18 solid body"),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+            });
+            HashMap::from([(ROOM_CHAT_THUMB_SPRITE.to_owned(), body)])
+        } else {
+            HashMap::new()
+        };
         game.load_scene(
             Screen::Room,
             vec![
@@ -46372,7 +46477,7 @@ mod game_tests {
                 placement("IDC_BUTTON_SROOM_SCROLLUP", 0x1320_0017, 10, 10, 18, 18),
                 placement("IDC_BUTTON_SROOM_SCROLLDOWN", 0x1320_0018, 40, 10, 18, 18),
                 scroll_control,
-                placement("IDC_BUTTON_SROOM_SCROLLBAR", 0x1320_0019, 300, 409, 18, 18),
+                thumb,
                 placement(
                     "IDC_BUTTON_SROOM_SCROLLRANGE",
                     0x1320_001A,
@@ -46382,7 +46487,7 @@ mod game_tests {
                     89,
                 ),
             ],
-            HashMap::new(),
+            figures,
         );
         for index in 0..rows {
             game.push_lobby_user_message(
@@ -46398,6 +46503,16 @@ mod game_tests {
         (10..40)
             .flat_map(|y| (200..300).map(move |x| frame[y * 800 + x]))
             .collect()
+    }
+
+    /// Top row of the staged thumb body's ink inside the strip column
+    /// (x 300..318), and how many rows it covers. `None` when the body
+    /// painted nothing.
+    fn room_chat_thumb_ink(frame: &[u32]) -> Option<(usize, usize)> {
+        let inked: Vec<usize> = (400..520)
+            .filter(|y| (300..318).any(|x| frame[y * 800 + x] != 0))
+            .collect();
+        Some((*inked.first()?, inked.len()))
     }
 
     #[test]
@@ -46573,6 +46688,93 @@ mod game_tests {
         );
         let after_bottom = room_chat_list_region(&painted_room_frame(&mut game));
         assert_eq!(before, after_bottom, "the follow window repaints as before");
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> GameLoop::paint ->
+    // ScreenGame::paint_at -> paint_room -> ScreenGame::chat_thumb_rect
+    // -> StagedChatStrip::painted_thumb_rect
+    // -> ChatScrollTrack::painted_thumb_travel ->
+    // paint_room_scene_with_selection -> paint_room_chat_thumb.
+    //
+    // EXE: the store's tail lifts the thumb to `range - (rows - offset)`
+    // and hands it to FUN_0050efe0 (VA 0x50efe0, file 0x10efe0) with the
+    // notify word off (FUN_0050fcc0 VA 0x50fcc0, file 0x10fcc0, ev
+    // ev_e5315bfabefc02c4b089467b96df7a9a7f1d34e61c8a3adbda98ab5b94729fb4);
+    // FUN_0050ee50 (VA 0x50ee50, file 0x10ee50, ev
+    // ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6)
+    // then lays the thumb rect from the track origin plus
+    // trunc(pixel * pixels per row).
+    //
+    // Twelve rows, page 7, a track at y 409 with 71 px of travel: the
+    // tail sits on the 5 px limit and paints on 409 + 71; a track press
+    // on pixel 3 leaves offset 3 and paints on 409 + trunc(3 * 14.2);
+    // the track top paints on 409 itself.
+    fn tier1_room_chat_thumb_paints_at_the_store_lift() {
+        let mut game = room_chat_thumb_game(12);
+        assert_eq!(game.chat_viewport_top(Screen::Room), 0);
+        assert_eq!(
+            game.chat_thumb_rect(Screen::Room),
+            Some(Rect {
+                x: 300,
+                y: 480,
+                w: 18,
+                h: 18
+            }),
+            "the newest window puts the thumb on the track bottom"
+        );
+        let tail = painted_room_frame(&mut game);
+        assert_eq!(
+            room_chat_thumb_ink(&tail),
+            Some((480, 18)),
+            "the following thumb inks the last 18 px of the 89 px track"
+        );
+
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 412));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            2,
+            "a press on track pixel 3 leaves two rows hidden below the window"
+        );
+        assert_eq!(
+            game.chat_thumb_rect(Screen::Room),
+            Some(Rect {
+                x: 300,
+                y: 451,
+                w: 18,
+                h: 18
+            }),
+            "thumb pixel 3 paints 42 px down: trunc(3 * 71 / 5) = 42"
+        );
+        let back = painted_room_frame(&mut game);
+        assert_eq!(
+            room_chat_thumb_ink(&back),
+            Some((451, 18)),
+            "the lifted thumb inks where the store put it"
+        );
+
+        game.ingest_snapshot(&InputSnapshot::click_at(309, 409));
+        assert_eq!(
+            game.chat_viewport_top(Screen::Room),
+            5,
+            "the track top reaches the oldest row"
+        );
+        assert_eq!(
+            game.chat_thumb_rect(Screen::Room),
+            Some(Rect {
+                x: 300,
+                y: 409,
+                w: 18,
+                h: 18
+            }),
+            "thumb pixel 0 paints on the track origin"
+        );
+        let oldest = painted_room_frame(&mut game);
+        assert_eq!(
+            room_chat_thumb_ink(&oldest),
+            Some((409, 18)),
+            "the oldest window inks the top of the track"
+        );
     }
 
     #[test]
