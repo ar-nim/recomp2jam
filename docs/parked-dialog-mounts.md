@@ -142,6 +142,32 @@ case does construct `CDChangeTitle`. Both observations come from the
 same exe; this note does not silently pick one. The client records the
 Waiting word without opening a sheet.
 
+**Resolved (wave 86): the type-`4` word is the create sheet in its
+change mode, and it is a real mount.** The pump's type-`4` case allocates
+`CDCreateRoom` (ctor call at file `0x76faa`) and calls the class's open
+slot `+0x58`, `FUN_004351e0` (vtable `0x644c3c`;
+`ev_87ca4f8b18609690edb1bb572958b400d2dc40a4fdb0eb44c6ffeb847c5fd1a7`),
+whose second argument is the sheet mode word at `+0x238` (store at file
+`0x35241`, `ev_b26f31c9e2a36d96d9235585f314b914e99b2743bbbc64adde268cbba51df238`).
+On `8` it seeds the whole create form from the room-info globals (mode,
+key, title, password, flag and level bytes at `0x7789e6`, `0x7789e4`,
+`0x778954`, `0x778994`, `0x7789d4`, `0x7789d5`, `0x7789d6`) and lights
+the toggles to match, which is exactly what a change-my-room's-title
+press needs; the dispatch then builds a `0xbb8` (3000) room-info body
+(`docs/parity/room-live-input-statics.md` § the sheet word `8` arm). So
+the Waiting press and the create sheet are the same object, and the
+heavy `0x243…` id reads in the type-`4` writer are the create sheet's own
+controls.
+
+The type-`0xa` sheet stays `N-MOUNT`, and the reason is now sharper: no
+code posts type `10`, and the sibling 3000 sender inside that sheet
+(`FUN_00459750`, file `0x59750`;
+`ev_b8766cd194657dbe9cc537a200b959aafe469c815a2bf668cec6170367a32927`)
+builds a title-only body, so the 3000 family has two senders of which only
+the create sheet's is reachable in 7.55. What that sheet's own state
+should be is a separate census question; the row keeps `SEAM` until a
+frame or a stopped-state read names it.
+
 ## What the client does now — four more rows
 
 `PARKED_DIALOG_TABLE` now has six rows. The four new rows stage their

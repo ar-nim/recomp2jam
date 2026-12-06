@@ -45,16 +45,143 @@ key byte `+0x20d`, the password flag, the two level bytes `+0x212`/`+0x213`
 and the word at `+0x228`. The message header takes the request word `0x7d4`
 (2004) and type `4`, and the record is queued; the arm then stores the two
 mode bytes into the globals `0x7789e6`/`0x7789e4` and posts the close event
-`100`. The `8` branch (a 7-key room context) gates on the key byte
-`+0x20d == 2`: a web level word `0x77cd20` below `4` formats a refusal
-caption and posts the information sheet (type `1`) after the close event;
-otherwise the same validator runs and the same 2004 body is built. Both
-branches post exactly one 2004 and then close the sheet, so a player's OK
-produces one create request and the board returns before any answer.
+`100`. The `8` branch builds a **3000 body, not a 2004** (see the next
+section): this note said "the same 2004 body" until wave 86; the two arms
+differ in request word, title source and body tail, and the re-read below
+settles it. Both branches queue exactly one request and then close the
+sheet, so a player's OK produces one create frame and the board returns
+before any answer.
 
 The validator's refusals are visible in the same read: an untouched mode or
 key word keeps the body from being built at all, which is why the leg below
 presses both pairs before its OK press.
+
+### The sheet word `8` arm: the 3000 body
+
+Read from the same dispatch (VA `0x436360`, file `0x36360`; decompile
+`ev_b95f966af83dc55b3b04bba38f73e9461237dccd303c2a69a7317786a8ece8b2`,
+assembly `ev_4c2c1ace476d6df7d767bef1133565afe5c581d76c87896647023d6659a2cf25`).
+
+**What selects `7` versus `8`.** The sheet mode word at `+0x238` has
+exactly one writer besides the constructor: the open method
+`FUN_004351e0` (VA `0x4351e0`, file `0x351e0`) stores its second argument
+there (store at file `0x35241`), and the constructor `FUN_00434f10`
+(VA `0x434f10`, file `0x34f10`) seeds `7` (store at file `0x34fe8`,
+`ev_821aeb67fb411db36eb4eac3b07a13f58c27200214d4387bc31aa609dfbcac30`).
+An immediate-store sweep over the object's displacement finds no site that
+writes `8` (masked search over `c7`/`89` displacement stores
+`ev_a42a29e363a41206f44cf09d4deba045ad8c89e2045cd080109114d86922b868`,
+`ev_9eaf89f1da839564cb26b2ba34d9b4f548d97683d3ec0e208184e8d46b17ecb9`).
+The mode therefore travels in the mounting UI message's second word, which
+the scene pump `FUN_00476330` (VA `0x476330`, file `0x76330`) hands to the
+sheet: the pump's type-`4` case allocates this class (ctor call at file
+`0x76faa`) and calls the open slot `+0x58` of the class vtable at
+`0x644c3c`, which is `FUN_004351e0` (vtable bytes
+`ev_87ca4f8b18609690edb1bb572958b400d2dc40a4fdb0eb44c6ffeb847c5fd1a7`,
+pump `ev_536553a5b38bc5c4808bd5957aaae0865de57c228e2c6da63e9087719d45ffb5`).
+
+The three mounts in the image that reach it:
+
+| mount | site | second word |
+|---|---:|---:|
+| Room board CREATE (`0x13200007`) | file `0x8ff4a` | `7` |
+| Waiting `IDC_BUTTON_SWAIT_CHANGE_TITLE` (`0x16200047`), seated arm | file `0xb26c2` | `8` |
+| the same press on the local arm | file `0xac4b6` | `8` |
+
+The two `8` posts are the only `8` arguments in the image (masked byte
+search `ev_98232d737e8fa057f8182765a6eb9e6ec0d7417990e8c58371f657f09938e6df`);
+they are the Waiting board's change-title press, posted only while the
+local player is the room master (master byte load at file `0xb26b0`, arms
+`ev_3514eb4f98f7589c22bb65465cbd3ef9b63a6d68cfe349db63997437030f11e2`).
+The `7` mount is the Room board's create press (bytes
+`ev_1a1570d9ca55350e088cf7c3ee318aa3d775260cb1439bd2db9a9d106ed05a07`).
+
+**What mode `8` opens with.** The open method seeds the whole form from
+the room-info globals before the arm can run: mode byte `+0x20e` from
+`0x7789e6`, key byte `+0x20d` from `0x7789e4`, title buffer `+0x185`
+from `0x778954`, password buffer `+0x1c5` from `0x778994`, password flag
+`+0x205` from `0x7789d4`, level bytes `+0x212`/`0x213` from
+`0x7789d5`/`0x7789d6`, the byte at `+0x214` from `0x7789d7`, then it
+writes the title into the edit and lights the matching mode and key
+faces (`FUN_004351e0`, same read). Mode `7` instead seeds the two
+sentinels (`+0x20e = 2`, `+0x20d = 3`).
+
+**The `8` arm, in order.** When the key byte is `2` (seven keys) the arm
+first refuses twice over: a web-level word `0x77cd20` below `4` formats
+the caption at file `0x244cc0`, posts the close event and then the
+information sheet; when that passes, the channel scan `FUN_00437460`
+(VA `0x437460`, file `0x37460`,
+`ev_d1bf6f692925911354d7b5fe329e52d4a2afcb78be621271ddaea360319dee60`)
+returns `0` when any other channel carries the flag byte `1` at
+`0x778a16 + slot` with a dword count below `4` at
+`0x77eeb0 + slot*0x2190` (slot `0`..`7`, the current slot byte at
+`0x77cd04` excluded), and the arm then formats the caption at file
+`0x244e28` the same way. Both refusals close the sheet before the notice, so a refused
+press leaves no form behind. Otherwise the shared validator runs, and
+when it accepts the arm builds the body: the title text comes from the
+title edit object at `+0x240` (not from the dialog's `+0x185` buffer),
+then the key byte, the mode byte, the password flag, the password
+string at `+0x1c5`, the level bytes `+0x212`/`+0x213`, and a **4-byte**
+word copied from `0x7789d8`. The request word is `0xbb8` (3000) and the
+queue call passes timeout `0`, where the `7` arm passes `0xbb8` as the
+queue timeout. The arm then stores the previous key byte into `0x7789e5`
+before overwriting `0x7789e6`/`0x7789e4`, and posts the close event
+`100`.
+
+**What the body carries, field by field** (`FUN_00436360`, same read; the
+append helpers are `FUN_00555d70` for raw bytes and `FUN_00555e30` for a
+string with its terminator, both at file `0x155d70`/`0x155e30`,
+`ev_f5087747fed59b6ecda408de71f329378b433ff5de781c03bd761391b8c8f8e6`):
+
+| order | field | source | size |
+|---:|---|---|---:|
+| 1 | room title | title edit text, NUL-terminated | variable |
+| 2 | key byte | `+0x20d` | 1 |
+| 3 | mode byte | `+0x20e` | 1 |
+| 4 | password flag | `+0x205` | 1 |
+| 5 | password | buffer at `+0x1c5` | variable |
+| 6 | level pair | `+0x212`, then `+0x213` | 1 + 1 |
+| 7 | room-info word | global `0x7789d8`, whole dword | 4 |
+
+The `7` arm is the same shape with a 2-byte word from `+0x228` in place
+of field 7 and the title taken from `+0x185`. That is the wire shape the
+pinned 2004 body shows: title, key, mode, password flag, password, two
+level bytes, tail.
+
+**What the 4-byte word carries.** `0x7789d8` is the room-info word. Its
+low part is the chosen song id: the select dialog's arm copies the first
+dword of the chosen `0x238`-stride row into it (file `0x3f379`, bytes
+`ev_dea055a2feb8455a31536330cb0028cb2e268cca127597dcd19676220f0547c5`;
+`entry+0` is the song id per `docs/file-formats/ojn.md`). Its bits `28`..`31`
+are filled by the 3001 answer, and the Waiting team-slot presses gate on
+exactly that nibble (`FUN_004b2540`, file `0xb2540`).
+
+**Where the answer lands.** The 3001 arm of the receive dispatcher
+`FUN_00558080` (compare against `0xbb9` at file `0x1582cc`/`0x1582d6`,
+bytes `ev_57342d8589f1d7868d8ca4a69eec0f6dd0f175f2d10529ce0831eb7914120db2`)
+runs `FUN_0055ca00` (VA `0x55ca00`, file `0x15ca00`, caller
+`ev_52c3260c902c541273a47cf4bf7b5a4920698de9c8bbda88425e00d6d759b2b6`): it
+reads a title string into `0x778954`, a password string into `0x778994`,
+three bytes into `0x7789d4`/`0x7789d5`/`0x7789d6`, a key byte into
+`0x7789e4`, a mode byte into `0x7789e6`, and a 2-byte word whose high
+nibble it moves to bits `28`..`31` and ORs into `0x7789d8`. It then posts
+one 4-dword scene record `(0x12, 0xbb9, 0, 0)` through the second queue
+feeder `FUN_00478d50` (VA `0x478d50`, file `0x78d50`, append
+`FUN_0047eaf0`, file `0x7eaf0`). So the answer writes the words the next
+mode-`8` open reads, and nothing reopens the sheet.
+
+**Reachability in this tree — the arm is NOT reachable.** Our create
+sheet is opened only by `ScreenGame::open_create_room_dialog`, called from
+the Room board's staged CREATE press; it seeds the default title and
+carries no mode word, so every commit takes the `7` path and builds a
+2004. The only mount that would carry `8` is the Waiting change-title
+press, which this tree records as `WaitingAmbientRequest::ChangeTitle`
+and never mounts (`ScreenGame::press_waiting_ambient`; row `0x16200047`
+is `SEAM`). A mode-`8` builder added now would have no caller, so the arm
+stays specced and unported. Next evidence step: port that mount (sheet
+pre-filled from the room-info words above), then a from-boot leg — boot,
+join a room as master, press the staged change-title rect, press CREATE,
+and observe one `C2S 3000` whose tail is the 4-byte room-info word.
 
 CANCEL (`0x24200003`) posts the close event `FUN_00478c90(100,0,0,0)` and
 then calls `FUN_0048ef00` (VA `0x48ef00`, file `0x8ef00`, batch
