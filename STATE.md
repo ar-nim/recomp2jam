@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-07 ~13:20 UTC)
+## RESUMED (2026-12-07 ~16:10 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
@@ -22,9 +22,10 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- Verify+land wave 86 (deepseek): room-create-song-gate (port the
-  FUN_0048fd20 no-song notice gate), create-sheet-3000 (word==8 arm),
-  musicshop-pin-sharpen (EXIT 5007 pin, census 73/74, MS_NEW wording).
-- Wave 85 LANDED (bb10ed6f, 986136f0, 911623a0): census OPEN-but-LIVE
-  debt 0; check-census-consistency.py in gate quick+full; screening
-  DEAD 112 / PORTED 88 (0x1420004A/4B flipped). slot5-rig stays.
+- Verify+land wave 87 (deepseek): msnew-tier-press (port NEW plate,
+  screening DEAD->PORTED), itemshop-thumb-press (thumb/track guard,
+  4A/4B NONE->LIVE), waiting-change-title-mount (mode-8 mount + 3000).
+- Wave 86 LANDED (226b9019, 6752f74b, 56841f9a): CREATE no-song gate
+  ported (Easy-bit mask!), EXIT LIVE, mode-8 specced, DIALOG_CHANGETITLE
+  no-emitter resolved. Totals 438 = 201/200/37 (row-summed; lanes keep
+  missing totals rows — always recompute). slot5-rig stays.
