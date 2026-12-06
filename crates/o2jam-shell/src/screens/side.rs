@@ -5152,6 +5152,36 @@ pub fn select_random_difficulties_staged(placements: &[ScenePlacement]) -> [bool
     })
 }
 
+/// Random-panel button bodies, in code order (`0x2720004e`,
+/// `0x2720104f..=0x27201052`). The difficulty faces light while their mask
+/// bit is set: the dialog's per-frame sync writes each control's flag from
+/// the mask byte at `dialog+0x1b4` (`FUN_0044f8a0`, VA `0x44f8a0`, which
+/// calls `FUN_004f72b0` for every staged bit).
+const SELECT_RANDOM_BUTTONS: [(&str, SelectRandomChoice); 5] = [
+    ("IDC_BUTTON_DSMUSIC_RANDOM1_ALL", SelectRandomChoice::All),
+    ("IDC_BUTTON_DSMUSIC_RANDOM1_EASY", SelectRandomChoice::Easy),
+    (
+        "IDC_BUTTON_DSMUSIC_RANDOM1_INTERMEDIATE",
+        SelectRandomChoice::Intermediate,
+    ),
+    ("IDC_BUTTON_DSMUSIC_RANDOM1_HIGH", SelectRandomChoice::High),
+    (
+        "IDC_BUTTON_DSMUSIC_RANDOM1_HIGHEST",
+        SelectRandomChoice::Highest,
+    ),
+];
+
+/// Staged ids of the difficulty bodies whose pressed face the mask lights
+/// (`dialog+0x1b4`, one bit per difficulty).
+#[must_use]
+pub fn select_random_pressed_ids(mask: u8) -> Vec<&'static str> {
+    SELECT_RANDOM_BUTTONS
+        .iter()
+        .filter(|(_, choice)| choice.bit().is_some_and(|bit| mask & bit != 0))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
 /// Apply one random-panel press. A difficulty button flips its own bit;
 /// `ALL` walks the four controls instead (VA `0x43ff59`..file `0x400d6`).
 #[must_use]

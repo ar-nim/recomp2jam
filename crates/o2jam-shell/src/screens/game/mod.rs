@@ -140,6 +140,7 @@ use super::side::{
     myroom_record_slot, myroom_tab_kept, paint_side_scene, paint_side_scene_live,
     paint_side_scene_selected, paint_tutorial_scene, password_action_at, planet_action_at,
     select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
+    select_random_pressed_ids,
     select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
     select_new_row_matches, select_random_difficulties_staged, select_random_press_after,
     select_row_column_text, select_row_hit, select_rows_newest, select_rows_sorted,
@@ -14084,12 +14085,12 @@ impl ScreenGame {
     /// Whether this is a level-column face the sheet backdrop already
     /// bakes and that no filter chose: painting its bright frame would
     /// cover the baked grey button (#349).
-    fn is_unselected_level_face(placement: &ScenePlacement, active_filter_ids: &[&str]) -> bool {
+    fn is_unselected_level_face(placement: &ScenePlacement, pressed_ids: &[&str]) -> bool {
         placement
             .sprite
             .as_deref()
             .is_some_and(|sprite| crate::staging::SELECT_MUSIC_LEVEL_SPRITES.contains(&sprite))
-            && !active_filter_ids.contains(&placement.id.as_str())
+            && !pressed_ids.contains(&placement.id.as_str())
     }
 
     /// One row clone's band number, zero based (`EXTEND1` -> 0).
@@ -14118,7 +14119,7 @@ impl ScreenGame {
         &self,
         placement: &ScenePlacement,
         figures: &HashMap<String, AvatarFigure>,
-        active_filter_ids: &[&str],
+        pressed_ids: &[&str],
         visible_rows: &[SelectMusicRow<'_>],
     ) -> Option<usize> {
         let sprite = placement.sprite.as_deref()?;
@@ -14134,7 +14135,7 @@ impl ScreenGame {
             let band = Self::select_row_index(placement)?;
             return visible_rows.get(band).map(|row| row.slot.min(last));
         }
-        let selected = active_filter_ids.contains(&placement.id.as_str());
+        let selected = pressed_ids.contains(&placement.id.as_str());
         Some(if selected { last } else { 0 })
     }
 
@@ -14146,14 +14147,17 @@ impl ScreenGame {
         let Some(art) = self.select_music_art.as_ref() else {
             return;
         };
-        let active_filter_ids = [
+        let filters = [
             SelectFilterChoice::Level(self.select_filter.level),
             SelectFilterChoice::Label(self.select_filter.label),
             SelectFilterChoice::Genre(self.select_filter.genre),
         ];
-        let active_filter_ids: Vec<&str> = active_filter_ids
+        // The random panel's difficulty faces light from the mask byte the
+        // dialog syncs into their flag word (`FUN_0044f8a0`, VA `0x44f8a0`).
+        let pressed_ids: Vec<&str> = filters
             .into_iter()
             .filter_map(select_filter_button_id)
+            .chain(select_random_pressed_ids(self.select_random_mask))
             .collect();
         let rows = self.select_rows();
         let page_start = self.select_page.saturating_mul(SELECT_VISIBLE_ROWS);
@@ -14163,10 +14167,10 @@ impl ScreenGame {
             Screen::Waiting,
             |placement| {
                 self.select_sprite_visible(placement)
-                    && !Self::is_unselected_level_face(placement, &active_filter_ids)
+                    && !Self::is_unselected_level_face(placement, &pressed_ids)
             },
             |placement| {
-                self.select_sprite_frame(placement, &art.figures, &active_filter_ids, visible_rows)
+                self.select_sprite_frame(placement, &art.figures, &pressed_ids, visible_rows)
             },
         );
     }
