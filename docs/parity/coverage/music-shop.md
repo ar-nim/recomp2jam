@@ -93,8 +93,9 @@ VA `0x4c9f8f` at VA `0x4c8027`), and only the caption arm
 five cases `0x1a201011..15`). Its `DEAD` screening verdict rests on the
 selector byte at VA `0x4ca728`, which is the default `0x13` for this
 code, and the shipped `State_MShop.bnd` does give the control rect
-ordinal 15 `(22,58)-(80,84)`. So the DEAD claim is about the hit area
-and the dispatch table, never about an absent arm. The block self
+ordinal 15 `(22,58)-(80,84)`. So an absent hit area cannot carry the
+verdict either: what is left is the dispatch table's default byte and the
+fact that no guard presses the plate. The block self
 `0x1A000000` additionally never becomes a control: the state-open stager
 `FUN_0048a060` gates on `code & 0xff0000` at VA `0x48a134` / file
 `0x8a134`
