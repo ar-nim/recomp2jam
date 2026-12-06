@@ -860,52 +860,72 @@ impl ChatState {
         self.waiting_history.drain(..overflow);
     }
 
-    /// Append one 2013 lobby row.
-    pub(super) fn push_lobby_user(&mut self, chat: LobbyChat, message: &MainRoomUserMessage) {
+    /// Append one 2013 lobby row. `true` when the row reached the panel.
+    pub(super) fn push_lobby_user(
+        &mut self,
+        chat: LobbyChat,
+        message: &MainRoomUserMessage,
+    ) -> bool {
         let row = ChannelChatMessage::user(&message.sender, &message.content_text());
         self.panel_mut(chat).push_row(row);
+        true
     }
 
-    /// Append one 2014 lobby admin row.
-    pub(super) fn push_lobby_admin(&mut self, chat: LobbyChat, message: &MainRoomAdminMessage) {
+    /// Append one 2014 lobby admin row. `true` when the row reached the panel.
+    pub(super) fn push_lobby_admin(
+        &mut self,
+        chat: LobbyChat,
+        message: &MainRoomAdminMessage,
+    ) -> bool {
         let row = ChannelChatMessage::admin(&message.sender, &message.content_text());
         self.panel_mut(chat).push_row(row);
+        true
     }
 
     /// Append one 2019 whisper row; the sender becomes the `/r` peer.
+    /// `true` when the row reached the panel.
     pub(super) fn push_lobby_whisper(
         &mut self,
         chat: LobbyChat,
         message: &ReceiveWhisper,
         recipient: &str,
-    ) {
+    ) -> bool {
         let row = ChannelChatMessage::whisper(&message.sender, recipient, &message.content);
         self.panel_mut(chat).push_row(row);
         self.remember_whisper_peer(&message.sender);
+        true
     }
 
     /// Append one 2016 announcement row, unless the notice is empty.
-    pub(super) fn push_lobby_announcement(&mut self, chat: LobbyChat, message: &Announcement) {
+    /// `true` when the row reached the panel.
+    pub(super) fn push_lobby_announcement(
+        &mut self,
+        chat: LobbyChat,
+        message: &Announcement,
+    ) -> bool {
         if message.content.is_empty() {
-            return;
+            return false;
         }
         let row = ChannelChatMessage::announcement(&message.content);
         self.panel_mut(chat).push_row(row);
+        true
     }
 
     /// Append one 2029 rank row, unless the packet carries no rank.
     /// `song_title` is the game seam's catalog lookup for the wire id.
+    /// `true` when the row reached the panel.
     pub(super) fn push_lobby_rank(
         &mut self,
         chat: LobbyChat,
         message: &RankNotification,
         song_title: &str,
-    ) {
+    ) -> bool {
         if message.invalid {
-            return;
+            return false;
         }
         let row = ChannelChatMessage::rank(&message.nickname, song_title, message.ranking);
         self.panel_mut(chat).push_row(row);
+        true
     }
 
     /// Stage the waiting draft, truncated to the character cap.
@@ -1146,17 +1166,20 @@ impl ChatState {
 
     /// Stage one decoded 2018 answer in both lobby panels: an echoed
     /// text paints one row, while a refusal only changes the verdict.
-    pub(super) fn push_whisper_response(&mut self, message: &SendWhisperResponse) {
+    /// `true` when a row reached the panels' histories.
+    pub(super) fn push_whisper_response(&mut self, message: &SendWhisperResponse) -> bool {
         self.whisper_delivery = Some(WhisperDelivery {
             delivered: !message.invalid,
             recipient: message.recipient.clone(),
             content: message.content.clone(),
         });
-        if let Some(content) = message.content.as_deref().filter(|text| !text.is_empty()) {
-            let row = ChannelChatMessage::user(&message.recipient, content);
-            self.panel_mut(LobbyChat::Channel).push_row(row.clone());
-            self.panel_mut(LobbyChat::Room).push_row(row);
-        }
+        let Some(content) = message.content.as_deref().filter(|text| !text.is_empty()) else {
+            return false;
+        };
+        let row = ChannelChatMessage::user(&message.recipient, content);
+        self.panel_mut(LobbyChat::Channel).push_row(row.clone());
+        self.panel_mut(LobbyChat::Room).push_row(row);
+        true
     }
 
     /// Stage the named rows of one 2011 answer. A later answer

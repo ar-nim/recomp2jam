@@ -233,37 +233,41 @@ mod tests {
         stream.write_all(&message.encode()).unwrap();
     }
 
+    fn serve_room_boot(stream: &mut TcpStream, rooms: Vec<RoomListEntry>) {
+        expect_boot_frame(stream, Request::Authorize.id());
+        respond(
+            stream,
+            &AuthResponse {
+                result_code: 0,
+                tail: Vec::new(),
+            },
+        );
+        expect_boot_frame(stream, Request::GetChannelList.id());
+        respond(
+            stream,
+            &ChannelList {
+                channels: vec![channel_row()],
+            },
+        );
+        expect_boot_frame(stream, Request::ChannelLogin.id());
+        respond(
+            stream,
+            &ChannelLoginResponse {
+                result_code: 0,
+                restricted: Some(false),
+            },
+        );
+        expect_boot_frame(stream, Request::GetChannelInfo.id());
+        respond(stream, &RoomList { rooms });
+    }
+
     fn spawn_room_input_gateway(
         rooms: Vec<RoomListEntry>,
         chat_lines: Vec<MainRoomUserMessage>,
     ) -> RoomInputGateway {
         let (reported, reports) = mpsc::channel();
         let (port, server) = fake_gateway(move |mut stream| {
-            expect_boot_frame(&mut stream, Request::Authorize.id());
-            respond(
-                &mut stream,
-                &AuthResponse {
-                    result_code: 0,
-                    tail: Vec::new(),
-                },
-            );
-            expect_boot_frame(&mut stream, Request::GetChannelList.id());
-            respond(
-                &mut stream,
-                &ChannelList {
-                    channels: vec![channel_row()],
-                },
-            );
-            expect_boot_frame(&mut stream, Request::ChannelLogin.id());
-            respond(
-                &mut stream,
-                &ChannelLoginResponse {
-                    result_code: 0,
-                    restricted: Some(false),
-                },
-            );
-            expect_boot_frame(&mut stream, Request::GetChannelInfo.id());
-            respond(&mut stream, &RoomList { rooms });
+            serve_room_boot(&mut stream, rooms);
             for line in chat_lines {
                 respond(&mut stream, &line);
             }
@@ -276,6 +280,90 @@ mod tests {
             reports,
             server,
         }
+    }
+
+    /// Room board gateway that answers every 2012 chat send with one 2013
+    /// broadcast, so a leg can make a line arrive at a moment it chose
+    /// (after it scrolled) instead of during boot.
+    fn spawn_room_chat_echo_gateway(
+        rooms: Vec<RoomListEntry>,
+        first_lines: Vec<MainRoomUserMessage>,
+    ) -> RoomInputGateway {
+        let (reported, reports) = mpsc::channel();
+        let (port, server) = fake_gateway(move |mut stream| {
+            serve_room_boot(&mut stream, rooms);
+            for line in first_lines {
+                respond(&mut stream, &line);
+            }
+            let mut echoed = 0u32;
+            while let Some(frame) = read_frame_until_eof(&mut stream) {
+                if frame.id == Request::SendMainRoomMessage.id() {
+                    respond(
+                        &mut stream,
+                        &MainRoomUserMessage {
+                            sender: "peer".to_owned(),
+                            content: format!("late {echoed}").into_bytes(),
+                        },
+                    );
+                    echoed += 1;
+                }
+                reported.send(frame).unwrap();
+            }
+        });
+        RoomInputGateway {
+            port,
+            reports,
+            server,
+        }
+    }
+
+    /// Send one live Room chat line: key edges into the draft, then Enter.
+    /// The gateway's echo is what appends the row, so the leg never stages
+    /// the row itself.
+    fn send_room_chat_line(session: &mut OnlineSession, keymap: &mut Keymap, text: &str) {
+        for typed in text.chars() {
+            let code = match typed {
+                'a' => KeyCode::KeyA,
+                'e' => KeyCode::KeyE,
+                'l' => KeyCode::KeyL,
+                't' => KeyCode::KeyT,
+                other => panic!("unmapped test key {other}"),
+            };
+            let mut buffer = [0u8; 4];
+            let _ = route_raw_key(session, keymap, code, Some(typed.encode_utf8(&mut buffer)));
+        }
+        let _ = route_raw_key(session, keymap, KeyCode::Enter, None);
+        assert_eq!(
+            session.game_mut().lobby_chat(LobbyChat::Room).draft(),
+            "",
+            "one Enter sends the staged Room draft"
+        );
+    }
+
+    /// Paint until the Room panel holds `want` rows (the gateway writes one
+    /// 2013 per send, and the poll that drains it runs inside a paint).
+    fn paint_until_room_chat_rows(session: &mut OnlineSession, want: usize) {
+        for _ in 0..MAX_SCREEN_PAINTS {
+            if session
+                .game_mut()
+                .lobby_chat(LobbyChat::Room)
+                .history()
+                .len()
+                == want
+            {
+                return;
+            }
+            paint(session);
+        }
+        assert_eq!(
+            session
+                .game_mut()
+                .lobby_chat(LobbyChat::Room)
+                .history()
+                .len(),
+            want,
+            "the gateway's chat rows never reached the Room panel"
+        );
     }
 
     fn boot_room_input_session(port: u16) -> OnlineSession {
@@ -871,6 +959,108 @@ mod tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "the scrollbar is local: no opcode is queued"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// #1226 Room `IDC_LIST_SROOM_CHAT` (`0x13800014`), the append's
+    /// follow branch. Live caller chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_room_input_session` -> `enter_room_by_clicks` -> scripted 2013
+    /// rows -> `OnlineSession::poll_lobby_chat` ->
+    /// `ScreenGame::push_lobby_user_message` -> `ScreenGame::after_lobby_row`
+    /// -> `ScreenGame::follow_chat_tail` -> `paint_room_chat_from_top_with_caret`.
+    ///
+    /// Exe `FUN_00510730` (VA `0x510730`, file `0x110730`, ev
+    /// `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`)
+    /// counts the new row and then steps the first-visible-row store offset
+    /// `+0x6a48` one row while `(rows - visible) - 2 < offset` (the
+    /// `SUB ECX, 0x2` at VA `0x511719`, ev
+    /// `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`);
+    /// outside the band the offset holds, so the reader keeps their place.
+    ///
+    /// Twelve wire rows, page `7`: the list sits on the newest window. A
+    /// line that arrives then keeps the tail in view (the window slides one
+    /// row). One track pixel is one row, so a press at pixel `5` of the
+    /// thirteen-row list (limit `range - page` = `6`) leaves exactly one row
+    /// hidden below the window, the first position outside the band: the
+    /// next line freezes that first visible row and the paint is unchanged.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot() {
+        if !archives_present() {
+            println!(
+                "SKIP tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot: missing install-root interface archive"
+            );
+            return;
+        }
+        let first_lines: Vec<MainRoomUserMessage> = (0..12)
+            .map(|index| MainRoomUserMessage {
+                sender: format!("peer{index}"),
+                content: format!("line {index}").into_bytes(),
+            })
+            .collect();
+        let gateway = spawn_room_chat_echo_gateway(vec![room_row()], first_lines);
+        let mut session = boot_room_input_session(gateway.port);
+        dismiss_splash(&mut session);
+        enter_room_by_clicks(&mut session);
+        paint_until_room_chat_rows(&mut session, 12);
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            0,
+            "the Room chat list opens on the newest rows"
+        );
+        let list_rect = staged_room_id_rect(&mut session, "IDC_LIST_SROOM_CHAT");
+        let track = staged_room_code_rect(&mut session, ROOM_CHAT_TRACK_CODE);
+        assert_eq!(
+            track.h, 89,
+            "the staged track is the 89 px SCROLLRANGE face"
+        );
+        let x = track.x + i32::try_from(track.w).unwrap() / 2;
+        let mut keymap = Keymap::new();
+
+        // Inside the band: the reader sits on the newest window, so the
+        // arriving line keeps the tail in view and the window slides.
+        let at_tail = paint_frame(&mut session);
+        send_room_chat_line(&mut session, &mut keymap, "late");
+        wait_for_opcode(&gateway.reports, 2012);
+        paint_until_room_chat_rows(&mut session, 13);
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            0,
+            "a line that arrives at the tail keeps the newest rows in view"
+        );
+        let followed = paint_frame(&mut session);
+        assert!(
+            changed_pixels(&at_tail, &followed, list_rect) > 0,
+            "the following window slides down one row"
+        );
+
+        // Outside the band: one row back is the first position the append
+        // leaves alone, so the next line grows the hidden count instead.
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 5));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            1,
+            "five track pixels leave one row hidden below the window"
+        );
+        let one_back = paint_frame(&mut session);
+        send_room_chat_line(&mut session, &mut keymap, "late");
+        wait_for_opcode(&gateway.reports, 2012);
+        paint_until_room_chat_rows(&mut session, 14);
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            2,
+            "the new row lands below the frozen window"
+        );
+        assert_eq!(
+            changed_pixels(&one_back, &paint_frame(&mut session), list_rect),
+            0,
+            "the frozen window keeps its first visible row"
+        );
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the follow branch is local: no opcode is queued"
         );
         finish(session, gateway.server);
     }

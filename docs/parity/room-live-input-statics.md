@@ -1599,15 +1599,23 @@ paint move.
 
 ### OPEN
 
-- **The append's follow branch is not modelled.** `FUN_00510730` steps the
-  offset down when `(rows - visible) - 2 < offset`, so the exe keeps
-  following the log only while the reader is within two rows of the
-  bottom and freezes the window otherwise. Our field keeps a fixed
-  distance from the newest line, so a reader who scrolled back still
-  trails. Next evidence step: store the offset instead of the hidden
-  count (the conversion helpers already carry the arithmetic) and port the
-  two branches of the append, then guard "a line that arrives while the
-  reader is scrolled back leaves the window alone".
+- **The append's follow branch above the history cap.** The branch is
+  ported for the reachable range (eighth wave below), but with 79 to 99
+  rows the range branch's step is `trunc(pixels per row)` pixels: the
+  `+0xc8` double falls below one pixel, `FUN_0050ec20` adds nothing, the
+  parent receives no notify (its zero delta has no sign arm) and the
+  offset stays put — there the exe stops following. From 100 rows on the
+  ring branch increments the offset in place and follows again. Our
+  history caps at `MAX_MAIN_ROOM_CHAT_ROWS` = 50, so no reachable state
+  has `rows > 78`; the zero-step is not modelled. The ring branch
+  (`range >= 100`, the `rows - 100` pin, the `FUN_0050efe0` thumb lift) is
+  the ring OPEN below. Next evidence step: raise the history bound to the
+  exe's 100-row ring and replay a 79-plus-row list.
+- **The Waiting list runs the same append but keeps the Room model.**
+  `FUN_00510730` serves both lists with the same band; the port wires
+  only `ChatScrollFaces::ROOM` because the Waiting variant (visible `5`)
+  is #1229. Until that lands a Waiting reader who scrolled back still
+  trails the log.
 - **The strip's faces are staged template-local.** `(1,19)-(19,108)` is
   the composite's own frame; the absolute screen position of the strip is
   still a geometry-audit row, and every leg clicks the staged frame.
@@ -1617,3 +1625,97 @@ paint move.
 - **The ring above 100 rows** is still unexercised by any capture; the
   store's `rows - range` lift is the bound the exe enforces there, and the
   paint's `offset % 100` side is not ported at all.
+
+## Eighth wave (room-append-follow lane): the append's follow band
+
+Same version pin. Fresh reads of the append, the clamp and the three
+helpers its follow branch calls:
+
+| batch | functions read | evidence |
+|---|---|---|
+| W | `FUN_00510730` (append), `FUN_0050fcc0` (row store), pseudocode | `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977` |
+| X | `FUN_00510730` assembly (the band compare and the increment order) | `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f` |
+| Y | `FUN_0050ebf0` (line step), `FUN_0050ec20` (thumb move + notify), `FUN_0050ee50` (notify), `FUN_0050efe0` (thumb lift) | `ev_fcc655b09c0bb7a7cc292e552eb37821149dfbd6b60b49325b141539519aa381` |
+| Z | `FUN_005f7260` (double to integer, truncation) | `ev_ecfc0bab134a8ddfa453a2dba5ae543457a4cfb4f910a6fd61abae77dd223f2a` |
+
+### What the append does to the offset, in order
+
+`FUN_00510730` (VA `0x510730`, file `0x110730`) is entered with the row
+text and the message word. It looks up the group (ring base `+0x19c`,
+end `+0x1a0`, stride `0x6a5c`, index word `+0x1ac`), writes the word and
+the text into the 100-slot rings at `rows % 100`, then **counts the row**:
+`+0x6a44` and `+0x6a54` each rise by one before anything else looks at
+them (increments at `0x510b3c`-`0x510b45` and `0x510bc1`-`0x510bd2`).
+Only then does it read the scroll control word `+0x1a8`:
+
+- **no control** — return, nothing else happens;
+- **range `+0xbc` below `100`** — seed the range to `range + 1` through
+  `FUN_0050f030`, which also re-derives the pixels-per-row double `+0xc8`
+  from the new range and the staged lengths, then run the band test;
+- **range at `100`** — run the band test, and on the freeze side pin the
+  offset to `rows - 100` and lift the thumb through `FUN_0050efe0`.
+
+### The band test, and why only the tail follows
+
+The test, in the store's own unit, is
+`(rows - visible) - 2 < offset` (the `-2` is the `SUB ECX, 0x2` at
+`0x510d9e` in the ring branch and at `0x511719` in the range branch;
+the compare follows at `0x510da4`/`0x511722`). When it holds the append
+steps the offset one row: the range branch calls `FUN_0050ebf0(1)` —
+`FUN_0050ec20(1.0 * +0xc8)` — which adds `trunc(pixels per row)` pixels
+to the thumb, clamps it to `[0, range - page]`, and notifies the parent
+with the pixel delta (`0x13` positive), and the room arm hands that
+delta to `FUN_0050fcc0`, whose ceiling `rows - visible` lands the offset
+on the newest window on top of the one-row thumb delta. The ring branch
+needs no control round trip: it adds one to the offset in place
+(`0x510e49`).
+
+Because the row is counted **before** the test, the reachable state that
+passes it is only the old bottom: with `rows` already the grown count, an
+offset of `rows - 1 - visible` (the old ceiling) satisfies the test, and
+one row further back (`rows - 2 - visible`) does not. In our hidden-row
+unit that means: a reader pinned to the tail keeps following (hidden
+stays `0`), and a reader one row back freezes — the first visible row
+stays put, so one more row ends up hidden below the window. The seventh
+wave's "within two rows of the bottom" was loose at the edge; the exact
+statement is this one.
+
+### Port and guards (this lane)
+
+Port (`crates/o2jam-shell/src/screens/lobby_controls.rs`):
+
+- `CHAT_FOLLOW_BAND_ROWS` (`2`, the `-2`);
+- `chat_offset_after_append(offset, rows, visible)` — the append's step on
+  the store offset, clamped through the existing store clamp
+  `chat_scroll_offset`. The `rows` argument already counts the new row.
+
+Port (`crates/o2jam-shell/src/screens/game/mod.rs`):
+
+- `follow_chat_tail(screen)` runs the branch. Our field counts rows hidden
+  below the newest line, which follows the list length by construction, so
+  the offset is converted against the list as it stood **before** the row
+  (`rows - 1`), stepped against the list as it stands now, and converted
+  back through `chat_hidden_from_offset`;
+- `after_lobby_row(chat, staged)` calls it for `LobbyChat::Room` from
+  `push_lobby_user_message`, `push_lobby_admin_message`,
+  `push_lobby_whisper`, `push_lobby_announcement`,
+  `push_lobby_rank_notification` and `push_send_whisper_response`. Every
+  one of those append arms now reports whether it staged a row — the
+  announcement declines an empty notice and the rank arm declines an
+  invalid one — because the exe never runs the append for a row it did
+  not count, and a declined append must not move the window.
+
+Guards:
+
+| guard | file | mutation run (assertion, not a compile error) |
+|---|---|---|
+| `chat_append_follow_band_is_two_rows_below_the_ceiling` | `lobby_controls.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 3`, `right: 2` |
+| `chat_append_steps_the_store_offset_only_inside_the_follow_band` | `lobby_controls.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 5`, `right: 4`; `= 1` -> `left: 5`, `right: 6`; drop the store clamp -> `left: 7`, `right: 6` |
+| `chat_append_keeps_the_offset_of_a_page_that_fills_the_list` | `lobby_controls.rs` | (pins the zero-step page) |
+| `chat_append_freezes_the_window_outside_the_band_and_follows_at_the_tail` | `lobby_controls.rs` | (hidden-row unit: `2 -> 3` frozen, `0 -> 0` followed) |
+| `room_chat_declined_append_leaves_the_viewport_alone` | `game/mod.rs` | ignore the append's verdict (`if chat == LobbyChat::Room`) -> `left: 2`, `right: 1`; make the empty notice report a row (`return true`) -> `left: 2`, `right: 1` |
+| `room_chat_append_follows_the_tail_only_inside_the_band` | `game/mod.rs` | drop `after_lobby_row` from `push_lobby_user_message` -> `left: 1`, `right: 2`; convert against the grown list -> `left: 0`, `right: 2` |
+| `tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot` | `live_room_input_legs.rs` | `CHAT_FOLLOW_BAND_ROWS = 3` -> `left: 1`, `right: 2`; drop `after_lobby_row` from `push_lobby_user_message` -> `left: 1`, `right: 2` |
+
+The live leg sends its line from the Room chat edit, so the gateway's
+2013 echo is what appends the row; the leg never stages the row itself.

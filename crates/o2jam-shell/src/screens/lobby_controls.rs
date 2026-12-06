@@ -196,6 +196,12 @@ pub const CHAT_RING_ROWS: usize = 100;
 /// (`FUN_0050fcc0`, VA `0x50fcc0`, file `0x10fcc0`, ev `ev_94f0a859…`):
 /// the offset never names a row the ring has already overwritten.
 pub const CHAT_RING_FLOOR: usize = 0x66;
+/// Rows the append's follow band keeps at the bottom of the store's
+/// window: `FUN_00510730` steps the offset one row only while
+/// `(rows - visible) - 2 < offset` (VA `0x510730`, file `0x110730`, the
+/// `SUB ECX, 0x2` after the rows/visible difference at VA `0x510d9e` and
+/// `0x511719`, ev `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`).
+pub const CHAT_FOLLOW_BAND_ROWS: usize = 2;
 /// Visible rows of the room chat box: the exe's list reset fills the
 /// group's visible word `+0x6a4c` from `(rect bottom - rect top) / 0x11`
 /// (`FUN_00511ce0`, VA `0x511ce0`, file `0x111ce0`,
@@ -467,6 +473,41 @@ pub fn chat_scroll_top(
         ChatScroll::Down => current + step,
     };
     chat_scroll_offset(next, rows, visible)
+}
+
+/// The store offset after one appended row, with `rows` already counted.
+///
+/// `FUN_00510730` (VA `0x510730`, file `0x110730`, ev
+/// `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`)
+/// counts the new row, seeds the control's range and then runs its follow
+/// branch in the store's own unit: while `(rows - visible) -
+/// CHAT_FOLLOW_BAND_ROWS < offset` it steps the offset one row through the
+/// control's line step, which the store clamps to `rows - visible`; outside
+/// the band the offset does not move, so the first visible row freezes and
+/// the reader keeps their place while the log grows. A list that does not
+/// exceed one page keeps the offset it has: the append's line step is zero
+/// pixels there, and below a page the append returns before the band test.
+///
+/// The step's size is `trunc(pixels per row)` and the thumb, already on its
+/// limit, reports a one-row delta; the store clamp then lands on the
+/// ceiling. That is the branch taken while the range is below 100; from
+/// there the append adds one to the offset in place. With 79 to 99 Room
+/// rows the double falls below one pixel and the step reports no delta at
+/// all, so the offset would not move (OPEN: our history caps at
+/// `MAX_MAIN_ROOM_CHAT_ROWS` = 50, below that row).
+#[must_use]
+pub fn chat_offset_after_append(offset: usize, rows: usize, visible: usize) -> usize {
+    if rows <= visible {
+        return offset;
+    }
+    let current = i64::try_from(offset).unwrap_or(i64::MAX);
+    let band = i64::try_from(rows - visible).unwrap_or(i64::MAX)
+        - i64::try_from(CHAT_FOLLOW_BAND_ROWS).unwrap_or(i64::MAX);
+    if band < current {
+        chat_scroll_offset(current.saturating_add(1), rows, visible)
+    } else {
+        offset
+    }
 }
 
 /// Master skill-selector control (`IDC_BUTTON_SWAIT_MASTER_SKILLSEL`).
@@ -865,5 +906,78 @@ mod tests {
         assert_eq!(chat_scroll_offset(2, 200, 5), 98);
         assert_eq!(chat_scroll_offset(150, 200, 5), 150);
         assert_eq!(chat_scroll_offset(3, 4, 5), 0);
+    }
+
+    #[test]
+    // Guard: the append's follow band is the exe's `-2` on the store's
+    // ceiling (`FUN_00510730` VA `0x510730`, file `0x110730`:
+    // `(rows - visible) - 2 < offset`, REA
+    // ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f).
+    fn chat_append_follow_band_is_two_rows_below_the_ceiling() {
+        assert_eq!(CHAT_FOLLOW_BAND_ROWS, 2);
+    }
+
+    #[test]
+    // Guard: one appended row steps the store offset only inside the band.
+    // Twelve Room rows grow to thirteen, seven visible: the ceiling was 5
+    // and becomes 6, so the old bottom row (5) still sits inside the band
+    // and steps to 6, while one row back (4) is already outside it and
+    // holds. The band is pinned at two rows: offset 4 holds (a three-row
+    // band would step it) and offset 5 follows (a one-row band would hold
+    // it). `FUN_00510730` VA `0x510730`, file `0x110730`, REA
+    // ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977;
+    // store clamp `FUN_0050fcc0` VA `0x50fcc0`, file `0x10fcc0`, REA
+    // ev_df1699b928149e7bf458f1102f9e0cf72763cefe04d4a4f8269e0da7e4ea8436.
+    fn chat_append_steps_the_store_offset_only_inside_the_follow_band() {
+        assert_eq!(chat_offset_after_append(0, 13, 7), 0);
+        assert_eq!(chat_offset_after_append(2, 13, 7), 2);
+        assert_eq!(chat_offset_after_append(3, 13, 7), 3);
+        assert_eq!(
+            chat_offset_after_append(4, 13, 7),
+            4,
+            "one row back is outside the band"
+        );
+        assert_eq!(
+            chat_offset_after_append(5, 13, 7),
+            6,
+            "the old bottom row steps one row and the store clamps"
+        );
+        assert_eq!(
+            chat_offset_after_append(6, 13, 7),
+            6,
+            "the ceiling never passes the newest window"
+        );
+    }
+
+    #[test]
+    // Guard: a page that is not shorter than the list keeps its offset:
+    // the append's line step is zero pixels while `range == page`, and
+    // below a page it returns before the band test (`FUN_00510730` VA
+    // `0x510730`, file `0x110730`, REA
+    // ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f).
+    fn chat_append_keeps_the_offset_of_a_page_that_fills_the_list() {
+        assert_eq!(chat_offset_after_append(0, 4, 7), 0);
+        assert_eq!(chat_offset_after_append(0, 7, 7), 0);
+        assert_eq!(chat_offset_after_append(3, 7, 7), 3);
+    }
+
+    #[test]
+    // Guard: in the hidden-row unit the append either freezes the first
+    // visible row (the reader keeps their place, so one more row is hidden
+    // below the window) or slides the window down one row at the bottom.
+    // Store clamp and conversions `FUN_0050fcc0` VA `0x50fcc0`, file
+    // `0x10fcc0`, REA
+    // ev_df1699b928149e7bf458f1102f9e0cf72763cefe04d4a4f8269e0da7e4ea8436.
+    fn chat_append_freezes_the_window_outside_the_band_and_follows_at_the_tail() {
+        // A reader two rows behind the newest line: the window holds.
+        let two_back = chat_offset_from_hidden(2, 12, 7);
+        let after_two_back = chat_offset_after_append(two_back, 13, 7);
+        assert_eq!(after_two_back, two_back, "the first visible row holds");
+        assert_eq!(chat_hidden_from_offset(after_two_back, 13, 7), 3);
+        // A reader on the newest window keeps the tail in view.
+        let at_tail = chat_offset_from_hidden(0, 12, 7);
+        let after_tail = chat_offset_after_append(at_tail, 13, 7);
+        assert_eq!(after_tail, 6, "the window slides to the new bottom");
+        assert_eq!(chat_hidden_from_offset(after_tail, 13, 7), 0);
     }
 }
