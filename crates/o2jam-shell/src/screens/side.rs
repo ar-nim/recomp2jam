@@ -5204,8 +5204,9 @@ pub fn select_random_press_after(
 /// is nonzero leaves the latch at 1 and the scan continues, and a flag of
 /// zero writes the latch 0 and ends the scan. The latch therefore reads
 /// "no difficulty is on". The arm then walks the controls again and flips
-/// the ones whose flag disagrees with that scan, rebuilding the random
-/// list for the rest, and finally stores the inverted scan.
+/// the ones whose flag disagrees with that scan (the exe rebuilds the
+/// random list for the rest, `FUN_004500d0`; this client holds no random
+/// list), and finally stores the inverted scan.
 #[must_use]
 fn select_random_all_after(
     state: SelectRandomPress,
@@ -5228,9 +5229,9 @@ fn select_random_all_after(
 }
 
 /// Scan step of the `ALL` arm (VAs `0x43ff59`..`0x43ffcb`). The difficulty
-/// flags mirror the mask bits, so a set bit is an on difficulty. With no
-/// staged control the scan keeps the latch the previous press stored, and
-/// the arm then toggles the controls it cannot find against it.
+/// flags mirror the mask bits, so a set bit is an on difficulty. A code
+/// the staged dialog does not hold is skipped; when it holds none of the
+/// four, the scan keeps the latch the previous press stored.
 #[must_use]
 fn random_all_latch(mask: u8, staged_difficulties: [bool; 4], prior: bool) -> bool {
     let mut latch = prior;
