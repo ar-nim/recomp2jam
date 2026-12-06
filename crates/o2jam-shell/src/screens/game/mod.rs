@@ -37652,7 +37652,7 @@ mod game_tests {
         assert_eq!(
             game.music_shop_notice(),
             None,
-            "the caption arm excludes NEW, so its press posts no caption"
+            "no tier press posts a caption, and the base code owns no hint at all"
         );
         let titles: Vec<String> = game
             .music_shop_visible_rows()
