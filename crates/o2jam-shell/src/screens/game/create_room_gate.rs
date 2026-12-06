@@ -53,20 +53,10 @@ pub(crate) fn catalog_opens_create_room(songs: &[SelectMusicSong]) -> bool {
 
 #[cfg(test)]
 mod scan_tests {
-    use o2jam_file::{ChartMask, SONG_TABLE_STRIDE};
+    use o2jam_file::ChartMask;
 
     use super::super::super::side::{staged_song, MyRoomNotice};
     use super::*;
-
-    /// The exe's record geometry: the divide literal `0x1b4` at file
-    /// `0x8fe23` (the song table's stride, `docs/music-availability.md`
-    /// §1 — not the room list's `0xb4`) and the availability dword at
-    /// record `+0x15c` (load VA `0x48fea4`, file `0x8fea4`). Our rows
-    /// carry the two halves of that word, not the container bytes, so
-    /// nothing in the port walks records; the geometry is pinned here
-    /// for any port that later reads the container itself.
-    const SONG_RECORD_STRIDE: usize = SONG_TABLE_STRIDE;
-    const SONG_RECORD_FLAGS_OFFSET: usize = 0x15c;
 
     /// One catalog row with the two availability halves staged
     /// independently, the shape the exe packs into one word.
@@ -77,19 +67,26 @@ mod scan_tests {
         song
     }
 
-    /// The scan's constants as the shipped image states them. A port
-    /// that widens the mask to "any chart", moves the flags offset or
-    /// walks the room list's stride fails here.
+    /// The scan's numbers as the shipped image and our shared readers
+    /// state them: the stride the arm divides by (divide literal at file
+    /// `0x8fe23`), the installed bit (file `0x8feab`) and the chart mask
+    /// the dword at VA `0x680724` holds (read
+    /// `ev_5b0d959f1569c17677435d86a006230bf2c210bcf0565f4b4f684afc1d9e606d`).
+    /// Arm evidence
+    /// `ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b10828`. A port that
+    /// widens the mask to "any chart" or walks the room list's `0xb4`
+    /// stride fails here.
     #[test]
     fn the_song_record_constants_match_the_exe_scan() {
         assert_eq!(
-            SONG_RECORD_STRIDE, 0x1b4,
+            o2jam_file::SONG_TABLE_STRIDE,
+            0x1b4,
             "the divide literal at file 0x8fe23"
         );
-        assert_eq!(SONG_RECORD_STRIDE, 436, "one record is 436 bytes");
         assert_eq!(
-            SONG_RECORD_FLAGS_OFFSET, 0x15c,
-            "the availability dword sits at record + 0x15c"
+            o2jam_file::SONG_TABLE_STRIDE,
+            436,
+            "one record is 436 bytes"
         );
         assert_eq!(INSTALLED_FLAG, 0x8, "bit 3 is the installed flag");
         assert_eq!(INSTALLED_FLAG.trailing_zeros(), 3, "bit 3, not bit 0");
