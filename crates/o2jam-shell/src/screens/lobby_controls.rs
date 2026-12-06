@@ -430,13 +430,50 @@ impl ChatScrollTrack {
         target - i64::from(self.thumb_for_top(top))
     }
 
-    /// Thumb pixel the store re-derives from one row offset
-    /// (`FUN_0050fcc0` tail: `range - (rows - offset)`, notify off).
+    /// Thumb pixel the store re-derives from one row offset.
+    ///
+    /// The store's tail ends with the lift `range - (rows - offset)`
+    /// (`FUN_0050fcc0`, VA `0x50fcc0`, file `0x10fcc0`, ev
+    /// `ev_e5315bfabefc02c4b089467b96df7a9a7f1d34e61c8a3adbda98ab5b94729fb4`),
+    /// handed to `FUN_0050efe0` with the notify word off. The lift is
+    /// clamped twice on the way in: to `[0, range]` by the wrapper
+    /// `FUN_0050efe0` (VA `0x50efe0`, file `0x10efe0`) and then to
+    /// `[0, range - page]` by the setter `FUN_0050edb0` (VA `0x50edb0`,
+    /// file `0x10edb0`), so one clamp to [`Self::thumb_limit`] covers
+    /// both. `range` is the control's own word, which the append caps at
+    /// the ring; the row count inside the lift is the store's true count.
     #[must_use]
     pub fn thumb_for_top(&self, top: usize) -> i32 {
         let top = i32::try_from(top).unwrap_or(i32::MAX);
         let derived = self.range() - (self.rows - top);
         derived.clamp(0, self.thumb_limit())
+    }
+
+    /// Pixels the lifted thumb paints below the track origin.
+    ///
+    /// The control lays the thumb rect from the track origin and replaces
+    /// that origin on the scrolling axis with `trunc(origin + pixel *
+    /// `+0xc8`)` (`FUN_0050ee50`, VA `0x50ee50`, file `0x10ee50`, ev
+    /// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`:
+    /// the integer load of the thumb word, the double multiply, the
+    /// integer add of the origin, then the `FUN_005f7260` conversion).
+    /// `FUN_005f7260` truncates toward zero (ev
+    /// `ev_ecfc0bab134a8ddfa453a2dba5ae543457a4cfb4f910a6fd61abae77dd223f2a`),
+    /// and the origin is a non-negative integer, so the whole part of the
+    /// product is the travel this returns.
+    #[must_use]
+    pub fn painted_thumb_travel(&self, top: usize) -> i32 {
+        let travel = f64::from(self.thumb_for_top(top)) * self.pixels_per_row();
+        let whole = travel.trunc();
+        if whole < 1.0 {
+            return 0;
+        }
+        if whole >= f64::from(i32::MAX) {
+            return i32::MAX;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let pixels = whole as i32;
+        pixels
     }
 }
 
@@ -893,6 +930,89 @@ mod tests {
         // A press four pixels down moves four rows, not a page.
         assert_eq!(track.track_press_rows(4, 0), 4);
         assert_eq!(chat_scroll_offset(4, 12, 5), 4);
+    }
+
+    #[test]
+    // Guard: the store's tail lifts the thumb to `range - (rows - offset)`
+    // and clamps it to the thumb limit (FUN_0050fcc0 VA 0x50fcc0 file
+    // 0x10fcc0, REA
+    // ev_e5315bfabefc02c4b089467b96df7a9a7f1d34e61c8a3adbda98ab5b94729fb4;
+    // wrapper FUN_0050efe0 VA 0x50efe0, setter FUN_0050edb0 VA 0x50edb0).
+    // The ring case pins the two different row counts: the range stops at
+    // 100 while the lift still subtracts the store's true row count.
+    fn chat_store_lift_pins_the_thumb_pixel_of_a_row_offset() {
+        // Twelve Room rows, page 7, 71 px of travel.
+        let room = ChatScrollTrack::new(7, 71, 12);
+        assert_eq!(room.range(), 12);
+        assert_eq!(room.thumb_limit(), 5);
+        assert_eq!(
+            room.thumb_for_top(5),
+            5,
+            "the newest window sits on the thumb limit"
+        );
+        assert_eq!(room.thumb_for_top(3), 3, "one row back is one pixel up");
+        assert_eq!(
+            room.thumb_for_top(0),
+            0,
+            "the oldest row sits on the origin"
+        );
+        // A page that fills the list has no travel at all.
+        let page = ChatScrollTrack::new(7, 71, 4);
+        assert_eq!(page.range(), 4);
+        assert_eq!(page.thumb_limit(), 0);
+        assert_eq!(page.thumb_for_top(0), 0);
+        // 120 rows: the range stops at the 100-row ring, the lift does not.
+        let ring = ChatScrollTrack::new(7, 71, 120);
+        assert_eq!(ring.range(), 100);
+        assert_eq!(ring.thumb_limit(), 93);
+        assert_eq!(ring.thumb_for_top(20), 0, "100 - (120 - 20) is off the top");
+        assert_eq!(ring.thumb_for_top(40), 20, "100 - (120 - 40)");
+        assert_eq!(ring.thumb_for_top(60), 40, "100 - (120 - 60)");
+        assert_eq!(ring.thumb_for_top(99), 79, "100 - (120 - 99)");
+    }
+
+    #[test]
+    // Guard: the painted position is the lifted thumb pixel times the
+    // `+0xc8` double, truncated toward zero (FUN_0050ee50 VA 0x50ee50 file
+    // 0x10ee50, REA
+    // ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6;
+    // FUN_005f7260 truncation REA
+    // ev_ecfc0bab134a8ddfa453a2dba5ae543457a4cfb4f910a6fd61abae77dd223f2a).
+    fn chat_thumb_paints_the_truncated_row_travel() {
+        // Room: 71 px of travel over 12 - 7 rows is 14.2 px per row.
+        let room = ChatScrollTrack::new(7, 71, 12);
+        assert!((room.pixels_per_row() - 14.2).abs() < 1e-9);
+        assert_eq!(
+            room.painted_thumb_travel(5),
+            71,
+            "the tail sits on the track bottom"
+        );
+        assert_eq!(room.painted_thumb_travel(4), 56, "trunc(4 * 14.2 = 56.8)");
+        assert_eq!(room.painted_thumb_travel(3), 42, "trunc(3 * 14.2 = 42.6)");
+        assert_eq!(room.painted_thumb_travel(1), 14, "trunc(14.2)");
+        assert_eq!(
+            room.painted_thumb_travel(0),
+            0,
+            "the oldest row paints on the origin"
+        );
+        // Waiting: 51 px of travel over 12 - 5 rows.
+        let waiting = ChatScrollTrack::new(5, 51, 12);
+        assert!((waiting.pixels_per_row() - 51.0 / 7.0).abs() < 1e-9);
+        assert_eq!(waiting.painted_thumb_travel(7), 51);
+        assert_eq!(
+            waiting.painted_thumb_travel(6),
+            43,
+            "trunc(6 * 7.2857 = 43.71)"
+        );
+        assert_eq!(
+            waiting.painted_thumb_travel(3),
+            21,
+            "trunc(3 * 7.2857 = 21.86)"
+        );
+        // A list that does not exceed its page has a zero double, so every
+        // offset paints the thumb on the track origin.
+        let page = ChatScrollTrack::new(7, 71, 7);
+        assert_eq!(page.painted_thumb_travel(0), 0);
     }
 
     #[test]

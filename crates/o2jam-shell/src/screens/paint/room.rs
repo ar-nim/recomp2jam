@@ -5,6 +5,7 @@
 //! existing scenario guards stay unchanged (#139 paint split).
 
 use super::*;
+use crate::screens::lobby_controls::ROOM_CHAT_THUMB_CODE;
 use crate::screens::side::next_up_threshold;
 
 /// One room row: `3 TITLE 5/8`, locked rooms suffixed `!`.
@@ -1029,9 +1030,12 @@ pub fn paint_room_scene_with_hover(
         rooms,
         highlight,
         art,
-        hovered_code,
-        hovered_panel,
+        RoomHover {
+            code: hovered_code,
+            panel: hovered_panel,
+        },
         RoomTabSelection::default(),
+        None,
     );
 }
 
@@ -1112,6 +1116,17 @@ impl Default for RoomTabSelection {
     }
 }
 
+/// Pointer state one Room paint carries: the staged chrome control under
+/// the pointer and the room panel under it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RoomHover {
+    /// Staged chrome control under the pointer; it repaints at full body
+    /// frame 0 (`docs/hover.md`).
+    pub code: Option<u32>,
+    /// Room panel under the pointer, for the row mouse-over art.
+    pub panel: Option<usize>,
+}
+
 /// Whether a placement mounts a body at rest. Row panels and text
 /// wells are not chrome buttons; an inactive `0x1320` chrome control
 /// keeps the sheet-baked rest instead of its full-colour body. The
@@ -1128,14 +1143,64 @@ pub(crate) fn room_chrome_mounts_body_at_rest(
     tabs.mode == Some(placed.code) || placed.code == tabs.chat
 }
 
+/// The chat scrollbar's thumb is laid out by its control, not by the
+/// sheet: while the caller pins a painted rect, the staged face must not
+/// paint at its authored position too.
+///
+/// The sheet stages the thumb as a `SET` child, so it is a
+/// [`PlacementRole::Clone`] and [`room_chrome_mounts_body_at_rest`] lets
+/// its body paint; the exe instead moves that rect before every paint
+/// (`FUN_0050ee50`, VA `0x50ee50`, file `0x10ee50`, ev
+/// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`).
+#[must_use]
+fn thumb_is_control_positioned(code: u32, painted_at: Option<Rect>) -> bool {
+    painted_at.is_some() && code == ROOM_CHAT_THUMB_CODE
+}
+
+/// Paint the chat scrollbar's thumb where its control lays it: the
+/// sheet's thumb body, moved to `rect`.
+///
+/// The exe sets the thumb rect from the track origin and binds that rect
+/// to the control's frame word (`FUN_0050ee50`, file `0x10ee50`), so the
+/// face paints at the derived position and not at the authored one. This
+/// replaces the staged face the rest filter would otherwise mount
+/// ([`thumb_is_control_positioned`]). The body frame stays 0:
+/// the exe's frame index (`(... + 0x238) & 0xfff`) is not mapped, so
+/// every thumb state paints the first record.
+///
+/// # Arguments
+///
+/// * `art` - the staged Room scene the thumb face and its body come from.
+/// * `rect` - the painted thumb rect (see
+///   `ScreenGame::chat_thumb_rect`).
+fn paint_room_chat_thumb(frame: &mut Frame<'_>, art: &SceneArt, rect: Rect) {
+    let Some(staged) = art
+        .placements
+        .iter()
+        .find(|placed| placed.code == ROOM_CHAT_THUMB_CODE)
+    else {
+        return;
+    };
+    let shared = shared_sprite_names(&art.placements);
+    let shares_body = staged
+        .sprite
+        .as_deref()
+        .is_some_and(|sprite| shared.contains(sprite));
+    let moved = ScenePlacement {
+        rect,
+        ..staged.clone()
+    };
+    paint_placement_layer(frame, &moved, &art.figures, 0, shares_body, None);
+}
+
 pub fn paint_room_scene_with_selection(
     frame: &mut Frame<'_>,
     rooms: &[RoomListEntry],
     highlight: usize,
     art: &SceneArt,
-    hovered_code: Option<u32>,
-    hovered_panel: Option<usize>,
+    hover: RoomHover,
     tabs: RoomTabSelection,
+    chat_thumb: Option<Rect>,
 ) {
     let panels = room_panel_instances(&art.placements);
     art.paint_backdrop_live_selected(
@@ -1146,9 +1211,13 @@ pub fn paint_room_scene_with_selection(
                 && room_chrome_mounts_body_at_rest(placed, tabs)
                 && clone_instance_live(placed, &panels, rooms.len())
                 && password_clone_is_locked(placed, &panels, rooms)
+                && !thumb_is_control_positioned(placed.code, chat_thumb)
         },
         |placed| selected_mode_tab_frame(tabs.mode, placed),
     );
+    if let Some(rect) = chat_thumb {
+        paint_room_chat_thumb(frame, art, rect);
+    }
     paint_room_row_icons(frame, art, rooms);
     paint_room_details(frame, rooms, highlight, Some(art));
     // Rows paint last so the live list and highlight cursor stay
@@ -1157,8 +1226,8 @@ pub fn paint_room_scene_with_selection(
     // per-panel rects, so the template art overlaps its own panel —
     // the exe's per-row template clone offsets stay OPEN past the
     // title/number/count pins (`findings.md` §2).
-    paint_room_rows_with_hover(frame, rooms, highlight, Some(art), hovered_panel);
-    paint_room_hover(frame, art, hovered_code);
+    paint_room_rows_with_hover(frame, rooms, highlight, Some(art), hover.panel);
+    paint_room_hover(frame, art, hover.code);
 }
 
 /// Hover repaint for one staged room chrome button (`docs/hover.md`

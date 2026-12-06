@@ -567,6 +567,68 @@ fn room_layers_rows_over_bound_room_art() {
 }
 
 #[test]
+fn room_chat_thumb_lifts_from_the_staged_sheet() {
+    // The sheet stages the strip as the exe arranges it: the track pair
+    // `+0xa8` is the 18x89 `IDC_BUTTON_SROOM_SCROLLRANGE` entry and the
+    // thumb `+0x98` the 18x18 `Room_Scroll_Bar.ojs` `SET` child, both
+    // authored on the composite's own (1,19). The exe keeps the sheet's
+    // thumb size, lays the rect from the track origin, and moves it by
+    // `trunc(thumb pixel * pixels per row)` (`FUN_0050ee50`, VA
+    // `0x50ee50`, file `0x10ee50`, ev
+    // `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`);
+    // the thumb pixel is the store's lift `range - (rows - offset)`
+    // (store `FUN_0050fcc0`, VA `0x50fcc0`, file `0x10fcc0`, ev
+    // `ev_e5315bfabefc02c4b089467b96df7a9a7f1d34e61c8a3adbda98ab5b94729fb4`).
+    let path = archive_path(INTERFACE_ARCHIVE);
+    let Some(archive) = install_archives().interface else {
+        println!(
+            "SKIP room_chat_thumb_lifts_from_the_staged_sheet: missing {}",
+            path.display()
+        );
+        return;
+    };
+    let Some(art) = stage_state(&archive, State::Room, StageContext::default()).art else {
+        panic!("room thumb: STATE_ROOM staged no art");
+    };
+    let mut game = ScreenGame::new();
+    game.load_scene(Screen::Room, art.placements, art.figures);
+    game.set_rooms(vec![one_room()]);
+    game.menu_key(MenuKey::Back, true);
+    game.click_planet(136, 88);
+    game.menu_key(MenuKey::Confirm, true);
+    assert_eq!(game.screen(), Screen::Room);
+    assert_eq!(
+        game.chat_thumb_rect(Screen::Room),
+        Some(o2jam_render::Rect {
+            x: 592,
+            y: 447,
+            w: 18,
+            h: 18
+        }),
+        "an empty list has no range above its page, so the thumb rests on the track origin"
+    );
+    for index in 0..12 {
+        game.push_lobby_user_message(
+            o2jam_shell::screens::game::LobbyChat::Room,
+            &o2jam_net::rooms::MainRoomUserMessage {
+                sender: format!("peer{index}"),
+                content: b"line".to_vec(),
+            },
+        );
+    }
+    assert_eq!(
+        game.chat_thumb_rect(Screen::Room),
+        Some(o2jam_render::Rect {
+            x: 592,
+            y: 518,
+            w: 18,
+            h: 18
+        }),
+        "twelve rows put the thumb on the track bottom: 447 + trunc(5 * 71 / 5)"
+    );
+}
+
+#[test]
 fn room_stages_pinned_back_button() {
     let path = archive_path(INTERFACE_ARCHIVE);
     let Some(archive) = install_archives().interface else {
