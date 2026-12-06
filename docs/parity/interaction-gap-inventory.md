@@ -947,9 +947,9 @@ code.
   `dialog+0x1b4`; the `+0x6d`/`+0x6e` displacements of the earlier pin do
   not occur in `FUN_0043e9b0`. One tier-3 leg
   (`tier3_live_music_select_random_all_latch_clears_a_mixed_mask_from_boot`)
-  and five tier-0 guards, four run mutations. Fresh reads, offsets and
-  evidence ids: `docs/parity/music-select-control-statics.md` § Story 3;
-  red proofs and the totals recount are in the closing comment.
+  and five tier-0 guards, five mutation runs (four distinct edits).
+  Fresh reads, offsets, evidence ids and the run-proof table:
+  `docs/parity/music-select-control-statics.md` § Story 3.
 
 ## Counts by scene
 
