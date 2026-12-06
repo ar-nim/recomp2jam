@@ -730,8 +730,8 @@ mod live_web_native_leg_tests {
 
         assert_eq!(page, Some(NativeEventPage::HotTime));
         assert!(
-            band.contains(&NATIVE_EVENT_NOTICE_TONE),
-            "the hot-time stand-in must ink the native notice band"
+            !band.contains(&NATIVE_EVENT_NOTICE_TONE),
+            "the exe creates the Result event host hidden and never shows it"
         );
         for opcode in [4016, 4041] {
             assert!(
@@ -740,6 +740,60 @@ mod live_web_native_leg_tests {
             );
         }
     }
+
+    /// #1282 Tier 3 owner-sequence leg: song end -> Result -> BACK.
+    /// Live caller chain:
+    ///   main.rs::run_play -> connect::connect_and_login_with_transport
+    ///   -> assemble_online_session -> walk_to_live_result ->
+    ///   ScreenGame::enter_screen(Result) -> arm_result_event_notice ->
+    ///   ScreenGame::paint_at -> paint_native_event_surface ->
+    ///   InputSnapshot::click_at on the staged Result BACK ->
+    ///   press_result_back_arm -> C2S 4021 -> S2C 4022 ->
+    ///   ScreenGame::enter_screen(Waiting) -> release_result_event_notice.
+    /// The exe mount `FUN_004c1b90` (VA `0x4c1b90`) creates its
+    /// `WebCtrl32` host with style `0x80000000` (no `WS_VISIBLE`) and
+    /// the Result state never shows it: `CStateResult`'s UI-message
+    /// slot `FUN_004c36e0` has no `ShowWindow` on the `0x1bbd` arm, and
+    /// the app activation show arm `FUN_005a4b90` skips state `7`.
+    /// `ev_1faf2a79c0b20db1abfcc19868bc3381bea15df420ad850ab0a0e8951ebf65ff`,
+    /// `ev_7a4e9611f12157e0900e9bcea4f73ad81ef523d215148cf557143466da00fc81`,
+    /// `ev_9a350a4e4c92ff8c87976de975d04a0e8c09b621588bed5e45e0ed70f606e3a9`.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier_3_result_event_host_stays_hidden_and_leaves_with_the_result_scene() {
+        if !archives_present() {
+            println!("SKIP tier_3_result_event_host_stays_hidden_and_leaves_with_the_result_scene: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_result_back_gateway(joined_room(0, true));
+        let mut session = walk_to_live_result(&gateway);
+        let at_result = staged_rect_pixels(&mut session, NATIVE_EVENT_NOTICE_RECT);
+        let page = session.game_mut().native_event_page();
+
+        session.ingest_snapshot(&InputSnapshot::click_at(RESULT_BACK_CLICK.0, RESULT_BACK_CLICK.1));
+        paint_until_screen(&mut session, Screen::Waiting);
+        let after_back = staged_rect_pixels(&mut session, NATIVE_EVENT_NOTICE_RECT);
+        let page_after = session.game_mut().native_event_page();
+        finish(session, gateway.server);
+
+        assert_eq!(page, Some(NativeEventPage::HotTime), "the arm still mounts");
+        assert!(
+            !at_result.contains(&NATIVE_EVENT_NOTICE_TONE),
+            "Result must paint no event page band"
+        );
+        assert_eq!(
+            page_after, None,
+            "the Result page ends with the Result scene"
+        );
+        assert!(
+            !after_back.contains(&NATIVE_EVENT_NOTICE_TONE),
+            "leaving Result must leave no band behind"
+        );
+    }
+
+    /// Centre of the pinned Result BACK button (`State_Result.bnd` rect
+    /// 5, `IDC_BUTTON_SRESULT_BACK`, (711,569)-(794,593)).
+    const RESULT_BACK_CLICK: (i32, i32) = (752, 581);
 
     /// #1145 Tier 3 page-open arm. Live caller chain:
     ///   main.rs::run_play -> connect::connect_and_login_with_transport
