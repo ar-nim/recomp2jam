@@ -1889,7 +1889,7 @@ mod live_itemshop_input_tests {
         assert_eq!(
             session.game_mut().shop_page(),
             0,
-            "the shop enters on page 1"
+            "the shop enters on the first goods page"
         );
         while gateway.reports.try_recv().is_ok() {}
 
