@@ -54,9 +54,10 @@ pub use message::{
     AuthResponse, AuthResult, AuthorizeRequest, ChannelList, ChannelLogin, ChannelLoginResponse,
     ChannelLoginResult, ChannelLogoutResponse, ChannelState, CreateResult, CreateRoom,
     CreateRoomResponse, CreatedRoom, EmptyMessage, ForceReauthorize, GameMode, Gender,
-    GetChannelList, GetCharacterInfo, GetUserList, KeyMode, LegacyPing, MultiSessionError, Ping,
-    RoomCreated, RoomRemoved, SendMusicList, SessionKeys, SessionKeysRequest, SubscriptionAlert,
-    Terminate, WireMessage, MEMORYER_CLIENT_ID,
+    GetChannelList, GetCharacterInfo, GetUserList, KeyMode, KeyModeDescriptorChanged, LegacyPing,
+    MultiSessionError, Ping, RoomCreated, RoomRemoved, SendMusicList, SessionKeys,
+    SessionKeysRequest, SetRoomParams, SubscriptionAlert, Terminate, WireMessage,
+    MEMORYER_CLIENT_ID,
 };
 pub use play::{
     AcquireMusic, AcquireMusicRequest, ConfirmMusicLoaded, DownloadProgressChanged, ExitPlaying,

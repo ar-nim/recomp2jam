@@ -144,18 +144,19 @@ use super::side::{
     shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
     side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
     wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm,
-    LankingSong, LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter,
-    MusicShopMessengerState, MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice,
-    MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand,
-    PlanetOptionTab, PlanetPromo, RoomDialog, SelectBulkAction, SelectChromeAction,
-    SelectDialogTab, SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode,
-    SelectMusicPick, SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectSearchField,
-    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
-    TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
-    WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
-    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
-    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
-    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
+    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
+    MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
+    PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
+    RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
+    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
+    SelectMusicSong, SelectPagerStep, SelectSearchField, SelectSortKey, SelectSpecialSearch,
+    ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen, TutorialChartGlobals,
+    TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow, WalletState,
+    CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL, INFORMATION_OK_CODE,
+    MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE,
+    MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE,
+    QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
     SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP,
     SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, TUTORIAL_CHART_GLOBALS,
@@ -204,8 +205,8 @@ use o2jam_shell::screens::messenger_controls::{main_chrome, nickname, note_dialo
 
 use o2jam_net::{
     ChannelState, CharacterInfo, CreateRoom, Difficulty, ExitPlaying, ExitWaiting, GameMode,
-    GameSpeed, Gender, JoinRoom, JoinedRoom, KeyMode, MemberRole, Ready, RoomListEntry,
-    RoomTeamChanged, SetRoomTeam, StartGame, EQUIPMENT_SLOTS,
+    GameSpeed, Gender, JoinRoom, JoinedRoom, KeyMode, KeyModeDescriptorChanged, MemberRole, Ready,
+    RoomListEntry, RoomTeamChanged, SetRoomParams, SetRoomTeam, StartGame, EQUIPMENT_SLOTS,
 };
 use o2jam_render::{draw_text, fill_rect, scale_rect_to_frame, Frame, Rect, Rgb555Image};
 use winit::keyboard::KeyCode;
@@ -1572,6 +1573,13 @@ pub struct ScreenGame {
 
     /// Create-room form behind the dialog (cleared on open).
     create_room_form: CreateRoomForm,
+    /// Which arm the mounted create sheet commits with: a fresh create
+    /// (`+0x238 == 7`, 2004) or the Waiting change-title mount (`8`,
+    /// 3000). Set by the open call, never by a press.
+    create_sheet_mode: CreateSheetMode,
+    /// The room-info words the change-title sheet pre-fills from
+    /// (globals `0x778954`..`0x7789e6`).
+    room_info: RoomInfoWords,
     /// Password form behind the join dialog (cleared on open).
     password_form: PasswordForm,
     /// Staged create-room sheet (`DIALOG_CREATEROOM` placements+figures).
@@ -2192,6 +2200,8 @@ impl ScreenGame {
             waiting_chat_top: 0,
             change_nickname: None,
             create_room_form: CreateRoomForm::new(),
+            create_sheet_mode: CreateSheetMode::Create,
+            room_info: RoomInfoWords::default(),
             password_form: PasswordForm::new(),
             create_room_art: None,
             password_art: None,
@@ -4021,6 +4031,10 @@ impl ScreenGame {
         // song: every Waiting entry defaults to the random-flagged
         // value from `FUN_004bb2c0`. A named room song cannot clear it
         // because `FUN_004ad350` rejects low words >= `0x25` (757 fails).
+        // The exe keeps the room's own words in five globals that the
+        // change-title sheet reads back (`FUN_004351e0`, file `0x351e0`).
+        // The joined snapshot is our client's source for them.
+        self.room_info = RoomInfoWords::from_joined_room(&room);
         self.waiting = Some(room);
         self.stage_venue_theme();
         self.waiting_local_selection_random = true;
@@ -4514,8 +4528,30 @@ impl ScreenGame {
     pub fn open_create_room_dialog(&mut self) {
         self.create_room_form =
             CreateRoomForm::with_default_title(default_room_title(opening_default_title_index()));
+        self.create_sheet_mode = CreateSheetMode::Create;
         self.create_focus_password = false;
         self.room_dialog = Some(RoomDialog::CreateRoom);
+    }
+
+    /// Mount the create sheet in its change mode, the exe's record
+    /// `(4<<16)|8`. The pump's type-`4` case is `CDCreateRoom`
+    /// (`FUN_00434f10`, file `0x34f10`) and its open method
+    /// `FUN_004351e0` (VA `0x4351e0`, file `0x351e0`) stores that
+    /// second word as the sheet mode: mode `8` seeds the whole form
+    /// from the room-info words and relights the matching toggles
+    /// instead of the fresh `7` sentinels. The master-only Waiting
+    /// change-title press is the one 7.55 mount that posts an `8`.
+    /// Without the staged sheet the modal stays shut, like the create
+    /// press.
+    pub fn open_change_title_sheet(&mut self) -> bool {
+        if self.create_room_art.is_none() {
+            return false;
+        }
+        self.create_room_form = CreateRoomForm::for_change_title(&self.room_info);
+        self.create_sheet_mode = CreateSheetMode::ChangeTitle;
+        self.create_focus_password = false;
+        self.room_dialog = Some(RoomDialog::CreateRoom);
+        true
     }
 
     /// One Room CREATE press (`IDC_BUTTON_SROOM_CREATE`, `0x13200007`;
@@ -4604,6 +4640,24 @@ impl ScreenGame {
     pub fn take_create_room(&mut self) -> Option<CreateRoom> {
         self.outbox.take_create_room()
     }
+    /// Committed change-room body awaiting the session send (3000).
+    pub fn take_change_room_info(&mut self) -> Option<SetRoomParams> {
+        self.outbox.take_change_room_info()
+    }
+    /// Put a failed 3000 back so the next paint retries the same body.
+    pub fn requeue_change_room_info(&mut self, request: SetRoomParams) {
+        self.outbox.requeue_change_room_info(request);
+    }
+    /// Which arm the mounted create sheet commits with.
+    #[must_use]
+    pub const fn create_sheet_mode(&self) -> CreateSheetMode {
+        self.create_sheet_mode
+    }
+    /// The room-info words the change-title sheet pre-fills from.
+    #[must_use]
+    pub fn room_info(&self) -> &RoomInfoWords {
+        &self.room_info
+    }
     /// Committed locked-room join awaiting the session send (3002).
     pub fn take_join(&mut self) -> Option<JoinRoom> {
         self.outbox.take_join()
@@ -4631,6 +4685,42 @@ impl ScreenGame {
     pub fn password_form(&self) -> &PasswordForm {
         &self.password_form
     }
+    /// One CREATE press on the mounted sheet, following the sheet mode
+    /// word (`FUN_00436360`, VA `0x436360`, file `0x36360`). Mode `7`
+    /// builds the `0x7d4` (2004) create body and the session opens a
+    /// room; mode `8` builds the `0xbb8` (3000) room-info body for the
+    /// room the player already holds, so the board stays where it is.
+    /// Both arms copy their title and mode/key bytes back into the
+    /// room-info words (files `0x36431`-`0x36564`) before the close
+    /// event. A refused body leaves the sheet mounted, exactly as the
+    /// shared validator `FUN_00436ac0` does.
+    fn commit_create_sheet(&mut self) {
+        let title = self.create_room_form.title.clone();
+        match self.create_sheet_mode {
+            CreateSheetMode::Create => {
+                let Some(body) = self.create_room_form.commit() else {
+                    return;
+                };
+                self.room_info
+                    .adopt_commit(&title, body.key_mode.as_u8(), body.game_mode.as_u8());
+                self.outbox.pending_create_room = Some(body);
+                self.room_dialog = None;
+            }
+            CreateSheetMode::ChangeTitle => {
+                let Some(body) = self
+                    .create_room_form
+                    .change_room_info(self.room_info.info_word)
+                else {
+                    return;
+                };
+                self.room_info
+                    .adopt_commit(&title, body.key_mode.as_u8(), body.game_mode.as_u8());
+                self.outbox.pending_change_room_info = Some(body);
+                self.room_dialog = None;
+            }
+        }
+    }
+
     /// Room dialog click: the CREATE/CANCEL/mode/edit actions on the
     /// staged `Dialog_CreateRoom.bnd` rects, or OK/CANCEL on the
     /// staged `Dialog_Password.bnd` rects. The modal owns Room while
@@ -4672,12 +4762,7 @@ impl ScreenGame {
                     Some(CreateRoomAction::FocusPassword) => {
                         self.create_focus_password = true;
                     }
-                    Some(CreateRoomAction::Commit) => {
-                        if let Some(body) = self.create_room_form.commit() {
-                            self.outbox.pending_create_room = Some(body);
-                            self.room_dialog = None;
-                        }
-                    }
+                    Some(CreateRoomAction::Commit) => self.commit_create_sheet(),
                     Some(CreateRoomAction::Cancel) => {
                         self.room_dialog = None;
                     }
@@ -4746,7 +4831,7 @@ impl ScreenGame {
     /// Only Room with a dialog open accepts typing; control chars and
     /// overlong input never enter (form caps bound the line).
     pub fn push_room_dialog_char(&mut self, typed: char) {
-        if self.flow.current() != Screen::Room || self.room_dialog.is_none() {
+        if !self.room_dialog_owns_input() {
             return;
         }
         match self.room_dialog {
@@ -4766,7 +4851,7 @@ impl ScreenGame {
     /// Lease turn: no-op kept for symmetry with the chat draft driver.
     /// Room-dialog deletion routes through [`Self::delete_room_dialog_char`].
     pub fn delete_room_dialog_char(&mut self) {
-        if self.flow.current() != Screen::Room {
+        if !self.room_dialog_owns_input() {
             return;
         }
         match self.room_dialog {
@@ -5106,6 +5191,18 @@ impl ScreenGame {
             return;
         }
         self.chat.erase_waiting_char();
+    }
+
+    /// Whether the mounted room sheet owns pointer and keyboard: Room
+    /// always routes to its dialog, and a create sheet mounted from the
+    /// Waiting board (`FUN_004351e0` open, mode `8`) covers that board
+    /// the same way.
+    fn room_dialog_owns_input(&self) -> bool {
+        match self.flow.current() {
+            Screen::Room => self.room_dialog.is_some(),
+            Screen::Waiting => self.room_dialog == Some(RoomDialog::CreateRoom),
+            _ => false,
+        }
     }
 
     /// Erase the last character of the on-screen lobby draft. The
@@ -5622,12 +5719,27 @@ impl ScreenGame {
 
     /// Commit one staged ambient control press. Only the two authored
     /// codes reach a message; CHANGE_TITLE is master-owned in the exe.
+    ///
+    /// The change-title press is a real mount, not a separate sheet:
+    /// `FUN_004b2540` (file `0xb2540`, case at file `0xb26ac`) posts
+    /// `(4<<16)|8` only while the master byte `0x77cd30` is set, and the
+    /// pump's type-`4` case is `CDCreateRoom`, whose open method stores
+    /// that `8` as the sheet mode and re-opens the create form on the
+    /// room's own words. A non-master press posts nothing at all — the
+    /// exe arm falls straight through to its epilogue, with no notice,
+    /// no cue and no sheet.
     fn press_waiting_ambient(&mut self, code: u32) {
         let request = match WaitingAmbientRequest::from_code_for_role(code, self.is_room_master()) {
             Some(request) => request,
             None => return,
         };
         self.last_waiting_ambient_request = Some(request);
+        if request == WaitingAmbientRequest::ChangeTitle && !self.open_change_title_sheet() {
+            self.last_room_control_noop = Some(RoomControlNoop {
+                id: "IDC_BUTTON_SWAIT_CHANGE_TITLE",
+                next_step: DIALOG_STAGE_STEP,
+            });
+        }
     }
 
     /// Commit one staged effect toggle. Only the two authored codes
@@ -5968,6 +6080,9 @@ impl ScreenGame {
             room.difficulty = difficulty;
             room.speed = speed;
         }
+        // The room song is the low part of the room-info dword the
+        // change-title sheet copies into its 3000 body.
+        self.room_info.set_song_id(music_id);
         self
     }
 
@@ -6886,9 +7001,21 @@ impl ScreenGame {
     }
 
     /// Stage the two descriptor strings and five raw bytes a 3001
-    /// frame rewrote (`0x55ca00`, file `0x15ca00`).
+    /// frame rewrote (`0x55ca00`, file `0x15ca00`). The same answer
+    /// owns the room-info words, so the fold that the change-title
+    /// sheet pre-fills from rides here (`FUN_0055ca00` writes
+    /// `0x778954`/`0x778994`, the five bytes and the dword `0x7789d8`).
     pub fn stage_waiting_descriptor(&mut self, descriptor: WaitingRoomDescriptor) -> &mut Self {
         self.waiting_descriptor = descriptor;
+        self
+    }
+
+    /// Fold one 3001 answer into the room-info words: the two strings,
+    /// the five bytes (password flag, level pair, key, mode) and the
+    /// answer word's high nibble ORed into the room-info dword's bits
+    /// 28..31 (`FUN_0055ca00`, file `0x15ca00`).
+    pub fn apply_key_mode_descriptor(&mut self, change: &KeyModeDescriptorChanged) -> &mut Self {
+        self.room_info.apply_key_mode_descriptor(change);
         self
     }
 
@@ -9539,7 +9666,11 @@ impl ScreenGame {
             self.click_planet_modal(x, y);
             return;
         }
-        if self.flow.current() == Screen::Room && self.room_dialog.is_some() {
+        // The mounted form sheet owns the canvas: Room's dialogs
+        // always did, and the change-title mount puts the same create
+        // sheet over the Waiting board, where the exe's modal dispatch
+        // reaches the sheet's own arms instead of the board beneath.
+        if self.room_dialog_owns_input() {
             self.click_room_dialog(x, y);
             return;
         }

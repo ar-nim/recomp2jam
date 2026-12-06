@@ -28,7 +28,8 @@ use o2jam_net::wallet::{
     FreePassType, SyncCashPointResponse, SyncFreePassResponse, SyncFreePassResult,
 };
 use o2jam_net::{
-    CharacterInfo, CreateRoom, GameMode, GameStatsUpdate, KeyMode, RankDelta, RankEntry,
+    CharacterInfo, CreateRoom, GameMode, GameStatsUpdate, JoinedRoom, KeyMode,
+    KeyModeDescriptorChanged, RankDelta, RankEntry, SetRoomParams,
 };
 use o2jam_render::{Frame, Rect};
 
@@ -6846,6 +6847,122 @@ pub const DEFAULT_ROOM_TITLES: [&str; 8] = [
 pub fn default_room_title(index: usize) -> &'static str {
     DEFAULT_ROOM_TITLES[index % DEFAULT_ROOM_TITLES.len()]
 }
+/// Which arm of the create sheet's dispatch (`FUN_00436360`, VA
+/// `0x436360`, file `0x36360`) the mounted sheet commits with.
+///
+/// The open method `FUN_004351e0` (VA `0x4351e0`, file `0x351e0`)
+/// stores its second argument in the sheet's mode word `+0x238`
+/// (store at file `0x35241`); the constructor `FUN_00434f10` seeds
+/// `7` (store at file `0x34fe8`). Two record posts carry a word:
+/// the Room CREATE press `(4<<16)|7` (file `0x8ff4a`) and the
+/// master-only Waiting change-title press `(4<<16)|8` (files
+/// `0xac4b6`/`0xb26c2`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CreateSheetMode {
+    /// `+0x238 == 7`: a fresh create form that sends `CreateRoom` 2004.
+    #[default]
+    Create,
+    /// `+0x238 == 8`: the form re-opens on the room's own words and
+    /// sends `SetRoomParams` 3000.
+    ChangeTitle,
+}
+
+impl CreateSheetMode {
+    /// The sheet mode word the open method stores at `+0x238`.
+    #[must_use]
+    pub const fn word(self) -> u8 {
+        match self {
+            Self::Create => 7,
+            Self::ChangeTitle => 8,
+        }
+    }
+}
+
+/// The exe's room-info words: the globals the change-title sheet
+/// pre-fills from and the 3000 body names (`FUN_004351e0`, VA
+/// `0x4351e0`, file `0x351e0`).
+///
+/// Two writers reach them. The 3001 answer (`FUN_0055ca00`, VA
+/// `0x55ca00`, file `0x15ca00`) rewrites both strings and the five
+/// bytes and ORs its answer word's high nibble into bits 28..31 of the
+/// room-info dword. The sheet's own arms copy their title and the mode
+/// and key bytes back (`FUN_00436360`, files `0x36431`, `0x36520`,
+/// `0x36564`). Our client seeds the same words from the 3003 snapshot
+/// at room entry, because the scripted boot never runs the exe's own
+/// create send.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RoomInfoWords {
+    /// Room title (`0x778954`).
+    pub title: String,
+    /// Room password text (`0x778994`).
+    pub password: String,
+    /// Password flag byte (`0x7789d4`).
+    pub password_flagged: bool,
+    /// Minimum level limit (`0x7789d5`).
+    pub min_level: u8,
+    /// Maximum level limit (`0x7789d6`).
+    pub max_level: u8,
+    /// Key-mode byte (`0x7789e4`): `0` 3KEY, `2` 7KEY, `3` unset.
+    pub key_mode: u8,
+    /// Game-mode byte (`0x7789e6`): `0` normal, `1` Live.
+    pub game_mode: u8,
+    /// The room-info dword (`0x7789d8`): low 28 bits are the chosen
+    /// song id, bits 28..31 are the 3001 answer's high nibble.
+    pub info_word: u32,
+}
+
+impl RoomInfoWords {
+    /// Mask of the song-id field inside [`Self::info_word`].
+    pub const SONG_ID_MASK: u32 = 0x0fff_ffff;
+
+    /// Words a joined room snapshot leaves behind: title, key byte,
+    /// mode byte and the room song id.
+    #[must_use]
+    pub fn from_joined_room(room: &JoinedRoom) -> Self {
+        Self {
+            title: room.title.clone(),
+            password: String::new(),
+            password_flagged: false,
+            min_level: 0,
+            max_level: 0,
+            key_mode: room.key_mode,
+            game_mode: room.game_mode,
+            info_word: u32::from(room.music_id),
+        }
+    }
+
+    /// Stage the chosen song id in the low 28 bits (`FUN_004351e0`'s
+    /// twin write: the select dialog's arm copies the row's first dword,
+    /// file `0x3f379`).
+    pub fn set_song_id(&mut self, music_id: u16) {
+        self.info_word = (self.info_word & !Self::SONG_ID_MASK) | u32::from(music_id);
+    }
+
+    /// Fold one 3001 answer: both strings, the five descriptor bytes in
+    /// wire order (password flag, level pair, key, mode) and the answer
+    /// word's high nibble ORed into bits 28..31 of the room-info dword
+    /// (`FUN_0055ca00`, file `0x15ca00`).
+    pub fn apply_key_mode_descriptor(&mut self, change: &KeyModeDescriptorChanged) {
+        self.title.clone_from(&change.first_string);
+        self.password.clone_from(&change.second_string);
+        self.password_flagged = change.flag_bytes[0] != 0;
+        self.min_level = change.flag_bytes[1];
+        self.max_level = change.flag_bytes[2];
+        self.key_mode = change.flag_bytes[3];
+        self.game_mode = change.flag_bytes[4];
+        let nibble = u32::from(change.member_word_flag & 0xf000) << 16;
+        self.info_word |= nibble;
+    }
+
+    /// Copy the sheet's committed title and mode and key bytes back
+    /// into the words, as both arms do before they post the close event.
+    pub fn adopt_commit(&mut self, title: &str, key_mode: u8, game_mode: u8) {
+        self.title = title.to_owned();
+        self.key_mode = key_mode;
+        self.game_mode = game_mode;
+    }
+}
+
 /// Create-room form behind the dialog: title/password edits plus the
 /// two toggle pairs (Normal/Live battle, 3/7 keys). Caps follow the
 /// `CreateRoom` wire (`ROOM_TITLE_CAP` 22 / `ROOM_PASSWORD_CAP` 12).
@@ -6860,6 +6977,18 @@ pub struct CreateRoomForm {
     pub title_selected: bool,
     /// Password edit (cap 12).
     pub password: String,
+    /// The sheet's password flag byte `+0x205`. A fresh create form
+    /// leaves it clear; the change-title open loads it from the
+    /// room-info byte `0x7789d4` (`FUN_004351e0`, file `0x351e0`). The
+    /// 2004 arm derives its flag from the password text instead, so
+    /// only [`Self::change_room_info`] reads this word.
+    pub password_flagged: bool,
+    /// Level-band bytes `+0x212`/`+0x213`: zero on a fresh create form,
+    /// loaded from `0x7789d5`/`0x7789d6` when the change-title sheet
+    /// opens. No staged edit writes them yet (OPEN: the two level
+    /// spinners).
+    pub min_level: u8,
+    pub max_level: u8,
     /// Battle mode (Live) versus normal. `None` is the exe's fresh
     /// open sentinel (`+0x20d = 3`, `+0x20e = 2`, `FUN_004351e0`):
     /// no toggle is lit until one is pressed (cw-02). `Some(false)`
@@ -6952,33 +7081,105 @@ impl CreateRoomForm {
     /// lock.
     #[must_use]
     pub fn commit(&self) -> Option<CreateRoom> {
+        self.validate()?;
+        let (key_mode, game_mode) = self.toggle_bytes();
+        Some(CreateRoom {
+            title: self.title.clone(),
+            key_mode,
+            game_mode,
+            has_password: !self.password.is_empty(),
+            password: self.wire_password(),
+            // The exe copies the form's `+0x212`/`+0x213` bytes
+            // (files `0x36520`/`0x36564`); a fresh dialog leaves both
+            // zero, so the old hardcoded 99 bound was wrong.
+            min_level: self.min_level,
+            max_level: self.max_level,
+            premium: false,
+        })
+    }
+
+    /// Commit body for `SetRoomParams` 3000, the sheet's change arm
+    /// (`FUN_00436360` case `0x24200002` with sheet word `+0x238 == 8`).
+    /// The same validator `FUN_00436ac0` gates it, then the arm builds
+    /// title, key, mode, the password flag byte `+0x205`, the password
+    /// buffer, the level pair and the room-info word `room_info`
+    /// (`0x7789d8`): the 8 arm never writes the `0x31` password
+    /// placeholder the 7 arm uses.
+    #[must_use]
+    pub fn change_room_info(&self, room_info: u32) -> Option<SetRoomParams> {
+        self.validate()?;
+        let (key_mode, game_mode) = self.toggle_bytes();
+        Some(SetRoomParams {
+            title: self.title.clone(),
+            key_mode,
+            game_mode,
+            has_password: self.password_flagged,
+            password: self.password.clone(),
+            min_level: self.min_level,
+            max_level: self.max_level,
+            room_info,
+        })
+    }
+
+    /// Shared gate of both arms: the title must be real text (the exe
+    /// tests empty and all-space), and both toggle pairs must be off
+    /// their fresh-open sentinels.
+    fn validate(&self) -> Option<()> {
         if self.title.is_empty() || self.title.chars().all(|c| c == ' ') {
             return None;
         }
         if self.live_battle.is_none() || self.seven_key.is_none() {
             return None;
         }
-        Some(CreateRoom {
-            title: self.title.clone(),
-            key_mode: if self.seven_key == Some(true) {
-                KeyMode::SevenKeys
-            } else {
-                KeyMode::ThreeKeys
+        Some(())
+    }
+
+    /// The two toggle bytes both arms copy out of the form.
+    fn toggle_bytes(&self) -> (KeyMode, GameMode) {
+        let key_mode = if self.seven_key == Some(true) {
+            KeyMode::SevenKeys
+        } else {
+            KeyMode::ThreeKeys
+        };
+        let game_mode = if self.live_battle == Some(true) {
+            GameMode::Live
+        } else {
+            GameMode::Normal
+        };
+        (key_mode, game_mode)
+    }
+
+    /// Change-title form: the exe's open method seeds the whole sheet
+    /// from the room-info words before any arm can run (`FUN_004351e0`,
+    /// VA `0x4351e0`, file `0x351e0`): mode byte `+0x20e` from
+    /// `0x7789e6`, key byte `+0x20d` from `0x7789e4`, title buffer
+    /// `+0x185` from `0x778954`, password buffer `+0x1c5` from
+    /// `0x778994`, password flag `+0x205` from `0x7789d4`, level bytes
+    /// `+0x212`/`+0x213` from `0x7789d5`/`0x7789d6`. It then writes the
+    /// title into the edit and selects all of it, and relights the
+    /// faces that match: mode `0` lights NORMAL, mode `1` lights LIVE,
+    /// key `0` lights 3KEY and key `2` lights 7KEY. Any other byte
+    /// leaves its pair dark, exactly as the exe's two compares do.
+    #[must_use]
+    pub fn for_change_title(info: &RoomInfoWords) -> Self {
+        Self {
+            title: info.title.clone(),
+            title_selected: !info.title.is_empty(),
+            password: info.password.clone(),
+            password_flagged: info.password_flagged,
+            min_level: info.min_level,
+            max_level: info.max_level,
+            live_battle: match info.game_mode {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
             },
-            game_mode: if self.live_battle == Some(true) {
-                GameMode::Live
-            } else {
-                GameMode::Normal
+            seven_key: match info.key_mode {
+                0 => Some(false),
+                2 => Some(true),
+                _ => None,
             },
-            has_password: !self.password.is_empty(),
-            password: self.wire_password(),
-            // The exe copies the form's `+0x212`/`+0x213` bytes
-            // (files `0x36520`/`0x36564`); a fresh dialog leaves both
-            // zero, so the old hardcoded 99 bound was wrong.
-            min_level: 0,
-            max_level: 0,
-            premium: false,
-        })
+        }
     }
 }
 /// Password-entry form behind the join dialog (cap 12, control chars refused).

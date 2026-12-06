@@ -7,7 +7,9 @@ use o2jam_net::shop::{
     CheckName, EnterShop, EquipItem, ExitShop, RefreshBag, SyncItemPurchase, SyncMusicPurchase,
 };
 use o2jam_net::wallet::StartPayment;
-use o2jam_net::{CreateRoom, ExitPlaying, ExitWaiting, JoinRoom, Ready, SetRoomTeam, StartGame};
+use o2jam_net::{
+    CreateRoom, ExitPlaying, ExitWaiting, JoinRoom, Ready, SetRoomParams, SetRoomTeam, StartGame,
+};
 
 /// UI message posted by a staged Waiting ambient control. The exe
 /// builds the word as `kind << 16 | (code & 0xfff)` and posts it through
@@ -98,6 +100,9 @@ pub struct MyRoomWireSend {
 pub(crate) struct PendingOutbox {
     /// Committed create-room body awaiting the session send (2004).
     pub(crate) pending_create_room: Option<CreateRoom>,
+    /// Committed change-room body awaiting the session send (3000): the
+    /// create sheet's mode-`8` arm rewrites the room the player holds.
+    pub(crate) pending_change_room_info: Option<SetRoomParams>,
     /// Committed locked-room join awaiting the session send (3002).
     pub(crate) pending_join: Option<JoinRoom>,
     /// Draft accepted by the change-nickname sheet's OK arm awaiting the
@@ -269,6 +274,14 @@ impl PendingOutbox {
     /// Committed create-room body awaiting the session send (2004).
     pub(crate) fn take_create_room(&mut self) -> Option<CreateRoom> {
         self.pending_create_room.take()
+    }
+    /// Committed change-room body awaiting the session send (3000).
+    pub(crate) fn take_change_room_info(&mut self) -> Option<SetRoomParams> {
+        self.pending_change_room_info.take()
+    }
+    /// Put a failed 3000 back so the next paint retries the same body.
+    pub(crate) fn requeue_change_room_info(&mut self, request: SetRoomParams) {
+        self.pending_change_room_info = Some(request);
     }
     /// Committed locked-room join awaiting the session send (3002).
     pub(crate) fn take_join(&mut self) -> Option<JoinRoom> {
