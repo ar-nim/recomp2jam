@@ -14376,6 +14376,8 @@ impl GameLoop for ScreenGame {
         for typed in text.chars() {
             if self.select_music_dialog_open() {
                 self.push_select_search_char(typed);
+            } else if self.room_dialog_owns_input() {
+                self.push_room_dialog_char(typed);
             } else if self.side == Some(SideScreen::MusicShop) {
                 self.push_music_shop_search_char(typed);
             } else if self.flow.current() == Screen::Waiting {
@@ -14389,6 +14391,8 @@ impl GameLoop for ScreenGame {
     fn delete_text(&mut self) {
         if self.select_music_dialog_open() {
             self.delete_select_search_char();
+        } else if self.room_dialog_owns_input() {
+            self.delete_room_dialog_char();
         } else if self.side == Some(SideScreen::MusicShop) {
             self.delete_music_shop_search_char();
         } else if self.flow.current() == Screen::Waiting {

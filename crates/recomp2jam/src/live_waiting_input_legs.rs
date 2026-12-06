@@ -15,13 +15,16 @@ mod live_waiting_input_tests {
     use o2jam_net::testing::{fake_gateway, read_frame};
     use o2jam_net::{
         AuthResponse, ChannelList, ChannelLoginResponse, JoinRoomResponse, Request, RoomList,
-        RoomSlot, RoomSlotState, WireMessage,
+        RoomSlot, RoomSlotState, SetRoomParams, WireMessage,
     };
     use o2jam_shell::screens::lobby_controls::{
         WAITING_CHAT_SCROLL_DOWN_CODE, WAITING_CHAT_SCROLL_UP_CODE, WAITING_CHAT_TRACK_CODE,
     };
     use o2jam_shell::screens::paint::WaitingSkillItem;
-    use o2jam_shell::{GameLoop, InputSnapshot, Screen};
+    use o2jam_shell::screens::side::{CreateSheetMode, RoomDialog, CREATE_ROOM_CREATE_CODE};
+    use o2jam_shell::staging::Dialog;
+    use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
+    use winit::keyboard::KeyCode;
 
     use crate::live_leg_support::*;
     use crate::session::OnlineSession;
@@ -1234,6 +1237,158 @@ mod live_waiting_input_tests {
         assert!(
             observed(&gateway.reports).is_empty(),
             "the scrollbar is local: no opcode is queued"
+        );
+        finish(session, gateway.server);
+    }
+
+    /// The 3003 snapshot in a three-key normal room: the change-title
+    /// sheet's CREATE arm copies key byte `0` and mode byte `0` back into
+    /// its 3000 body, and the exe's two seven-key refusals (web level
+    /// `0x77cd20`, channel scan `FUN_00437460`) gate the key byte `2`
+    /// arm only.
+    fn joined_room_three_key_normal() -> o2jam_net::JoinedRoom {
+        let mut room = joined_room(0, true);
+        room.key_mode = 0;
+        room.game_mode = 0;
+        room
+    }
+
+    /// #916 `IDC_BUTTON_SWAIT_CHANGE_TITLE` (`0x16200047`) into
+    /// `IDC_BUTTON_DCROOM_CREATE` (`0x24200002`). The master's press
+    /// posts the type-`4` record with second word `8` (`FUN_004b2540`,
+    /// VA `0x4b2540`, file `0xb2540`, case at file `0xb26ac`), the
+    /// pump's type-`4` case opens `CDCreateRoom` with that word as the
+    /// sheet mode (`FUN_004351e0`, VA `0x4351e0`, file `0x351e0`,
+    /// store at file `0x35241`), and the sheet's CREATE arm on mode `8`
+    /// builds the `0xbb8` (3000) room-info body (`FUN_00436360`, VA
+    /// `0x436360`, file `0x36360`). Live caller chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_live_leg_with_prestaged_art` -> `dismiss_splash` ->
+    /// `enter_room_by_clicks` -> `join_waiting_by_click` ->
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting`
+    /// -> `ScreenGame::press_waiting_ambient` ->
+    /// `ScreenGame::open_change_title_sheet` -> `click_room_dialog` ->
+    /// `ScreenGame::commit_create_sheet` -> `flush_change_room_info` ->
+    /// `C2S 3000`. Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn tier3_live_waiting_change_title_commit_posts_one_3000_from_boot() {
+        if !archives_present() {
+            println!("SKIP tier3_live_waiting_change_title_commit_posts_one_3000_from_boot: missing install-root interface archive");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room_three_key_normal());
+        let mut session = boot_waiting(&gateway);
+        assert!(
+            session.game_mut().is_room_master(),
+            "seat zero owns the change-title row"
+        );
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "no sheet is mounted before the press"
+        );
+
+        press(&mut session, "IDC_BUTTON_SWAIT_CHANGE_TITLE");
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "the change-title press mounts the create sheet"
+        );
+        assert_eq!(
+            session.game_mut().create_sheet_mode(),
+            CreateSheetMode::ChangeTitle,
+            "the record's second word 8 is the sheet mode"
+        );
+        let form = session.game_mut().create_room_form();
+        assert_eq!(form.title, "Lobby", "the form opens on the room-info title");
+        assert!(form.title_selected, "the open selects the whole title");
+        assert_eq!(
+            form.seven_key,
+            Some(false),
+            "the room's key byte 0 lights 3KEY at open"
+        );
+        assert_eq!(
+            form.live_battle,
+            Some(false),
+            "the room's mode byte 0 lights NORMAL at open"
+        );
+        let sheet_open = paint_frame(&mut session);
+        assert!(
+            observed(&gateway.reports).is_empty(),
+            "the mount itself writes no socket"
+        );
+
+        let mut keymap = Keymap::new();
+        for (code, text) in [
+            (KeyCode::KeyR, "r"),
+            (KeyCode::KeyO, "o"),
+            (KeyCode::KeyC, "c"),
+            (KeyCode::KeyK, "k"),
+        ] {
+            let _ = route_raw_key(&mut session, &mut keymap, code, Some(text));
+        }
+        assert_eq!(
+            session.game_mut().create_room_form().title,
+            "rock",
+            "the first typed char replaces the selected pre-fill"
+        );
+
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_CREATE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().room_dialog(),
+            None,
+            "CREATE closes the sheet before the answer arrives"
+        );
+        paint(&mut session);
+
+        let body = wait_for_opcode(&gateway.reports, Request::SetRoomParams.id());
+        let sent = SetRoomParams::decode_body(&body).expect("the 3000 body decodes");
+        assert_eq!(sent.title, "rock", "title from the sheet's title edit");
+        assert_eq!(sent.key_mode, o2jam_net::KeyMode::ThreeKeys);
+        assert_eq!(sent.game_mode, o2jam_net::GameMode::Normal);
+        assert!(!sent.has_password, "an unlocked room carries no flag");
+        assert_eq!(sent.password, "", "the 8 arm sends no 0x31 placeholder");
+        assert_eq!((sent.min_level, sent.max_level), (0, 0));
+        assert_eq!(
+            sent.room_info, 757,
+            "the tail is the whole room-info word: the room's song id"
+        );
+        assert_eq!(
+            sent.encode_body().len(),
+            body.len(),
+            "one frame, exactly the pinned layout"
+        );
+        assert_eq!(
+            observed(&gateway.reports)
+                .iter()
+                .filter(|(id, _)| *id == Request::CreateRoom.id())
+                .count(),
+            0,
+            "the change arm never posts a 2004"
+        );
+        assert_eq!(
+            observed(&gateway.reports)
+                .iter()
+                .filter(|(id, _)| *id == Request::SetRoomParams.id())
+                .count(),
+            0,
+            "one CREATE press posts one 3000, never a second"
+        );
+        assert_eq!(
+            session.game_mut().screen(),
+            Screen::Waiting,
+            "the player keeps the room they were in"
+        );
+        assert_eq!(
+            session.game_mut().room_info().title,
+            "rock",
+            "the arm copies its title back into the room-info word"
+        );
+        let closed = paint_frame(&mut session);
+        assert_ne!(
+            closed, sheet_open,
+            "the closed sheet stops inking the board underneath"
         );
         finish(session, gateway.server);
     }
