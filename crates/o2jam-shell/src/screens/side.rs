@@ -701,9 +701,9 @@ pub const SHOP_SCROLL_CODE: u32 = 0x1402_2047;
 pub const SHOP_ROWS_PER_SCROLL_VALUE: i32 = 2;
 /// Leading value unit the shop keeps above half the goods count: a
 /// catalog landing stages `+0xbc = count/2 + 1 + column` through
-/// `FUN_0050f030` (VA `0x50f030`) and that word is the composite's
-/// value ceiling (`FUN_0050edb0`, `FUN_0050ed00`, `FUN_0050ec20`
-/// clamp to `0..+0xbc - +0xc0`).
+/// `FUN_0050f030` (VA `0x50f030`), and that word is the composite's
+/// value maximum: `FUN_0050edb0`, `FUN_0050ed00` and `FUN_0050ec20`
+/// keep the value at `0..+0xbc - +0xc0`.
 pub const SHOP_SCROLL_RANGE_LEAD: i32 = 1;
 /// Trailing rows the forward arm resets to when the row offset runs
 /// past the goods count: `+0x78 = count/2 - 7` (`FUN_0049c640`). The
