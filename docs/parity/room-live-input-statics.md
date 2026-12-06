@@ -349,8 +349,11 @@ the one the join refusal and the waiting wire sheets use). Guard:
 proofs: `matches!(self, Self::ChangeTitle)` -> `Self::Create` fails the
 tier-3 leg (`left: None`, `right: Some(ChangeTitleModeFixed)`); one caption
 byte `0xB4` -> `0xB5` fails the seam pin; and silencing the caption paint
-(`if let Some(hint) = self.create_sheet_hint` -> `None::<CreateSheetHint>`)
-fails the leg at *the caption inks over the sheet it refused on*.
+(`if let Some(hint) = self.create_sheet_hint()` -> `None::<CreateSheetHint>`)
+fails the leg at *the caption inks over the sheet it refused on*. The caption's
+owner is the mounted sheet: `ScreenGame::create_sheet_hint` reports the
+caption only while `RoomDialog::CreateRoom` is mounted, so a screen change or
+a dismissed layer hides it without a second cleanup rule.
 Still OPEN: the notice box's own rects and hide timer, and the LIVE arm's
 `[0x768358]+0x10410` refusal, which precedes this one — our client takes
 the sheet-word refusal for LIVE every time.
