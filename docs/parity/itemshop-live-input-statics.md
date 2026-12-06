@@ -2275,7 +2275,7 @@ restored the source and rebuilt after each run.
 | `shop.rs`: `fn arm ... self.held = true;` -> `self.held = false;` | unit: `assertion failed: board.scroll_snapshot().held`; leg: panic in `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot`; `MUTATION RED`, exit 101 |
 | `side.rs`: `SHOP_ROWS_PER_SCROLL_VALUE: i32 = 2;` -> `= 1;` | unit: `assertion left == right failed: 2 * delta rows`, `left: 5 / right: 10`; exit 101 |
 | `side.rs`: `SHOP_SCROLL_AUTHORED_SPAN: i32 = 4;` -> `= 5;` | unit `goods_scroll_constants_match_the_pinned_exe_arithmetic`: `assertion left == right failed`, `left: 5 / right: 4`; exit 101 |
-| `shop.rs`: `if !self.held {` -> `if false {` (the tick's early return) | unit: `no drag, no motion`, `left: 10 / right: 0`; leg: `arming the drag moves no row`, `left: 762 / right: 0`; exit 101 |
+| `shop.rs`: `if !self.held {` -> `if false {` (the tick's early return) | unit: `no drag, no motion`, `left: 10 / right: 0`; leg: `arming the drag moves no row`, `left: 762 / right: 0`; exit 101. Superseded by the thirteenth wave, whose leg asserts the press grab instead of the no-move arm |
 | `shop.rs`: `self.row_offset.max(0)` -> `.max(-1)` (backward arm) | unit: `a negative offset stores zero`, `left: -1 / right: 0`; exit 101 |
 | `shop.rs`: `rows / 2 - SHOP_SCROLL_OVERSHOOT_TRAIL` -> `rows / 2` (forward arm) | unit: `20/2 - 7 after 40 rows`, `left: 10 / right: 3`; exit 101 |
 | `shop.rs`: `settled = maximum.saturating_sub(SHOP_SCROLL_AUTHORED_SPAN)` -> `settled = maximum` (range clamp) | leg: `the staged range stops the value at rows/2 + 1 - span`, `left: 479 / right: 475`; unit: `3 - 4 falls to zero`, `left: 3 / right: 0`; exit 101 |
@@ -2482,11 +2482,11 @@ script restored the source and rebuilt after each run.
 
 | guard | mutation (file, `--from` -> `--to`) | exact assertion line |
 |---|---|---|
-| `a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel` | `shop.rs`: `if let Some(track_pixel) = forwarded {` -> `if let Some(track_pixel) = None::<i32> {` | the grab assertions, `left: 0 / right: 6` |
-| `a_thumb_only_press_holds_the_drag_and_moves_nothing` | `shop.rs`: `self.held = true;` -> `self.held = false;` | `the press holds the drag` |
-| `goods_scroll_constants_match_the_pinned_exe_arithmetic` (the `+1` pin) | `side.rs`: `SHOP_SCROLL_FORWARD_X_BIAS: i32 = 1;` -> `= 2;` | `assertion left == right failed`, `left: 2 / right: 1` |
-| `the_ext_menu_column_widens_the_scroll_range_by_one_unit` | `shop.rs`: `half.saturating_add(SHOP_SCROLL_RANGE_LEAD)\n            .saturating_add(column)` -> drop the column term | `the widened range settles at 12 - 4`, `left: 7 / right: 8` |
-| `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | `mod.rs`: `faces.track_pixel(x.saturating_add(SHOP_SCROLL_FORWARD_X_BIAS), y)` -> `faces.track_pixel(x, y)` | the leg's `a track press grabs the value to the forwarded pixel`, one value short |
+| `a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel` | `shop.rs`: `if let Some(track_pixel) = forwarded {` -> `if let Some(track_pixel) = None::<i32> {` | `panicked ... shop.rs:1670:9: assertion left == right failed`, `left: 0 / right: 6`; `MUTATION RED`, exit 101 |
+| `a_thumb_only_press_holds_the_drag_and_moves_nothing` | `shop.rs`: `self.held = true;` -> `self.held = false;` | `panicked ... shop.rs:1695:9: the press holds the drag`; `MUTATION RED`, exit 101 |
+| `goods_scroll_constants_match_the_pinned_exe_arithmetic` (the `+1` pin) | `side.rs`: `SHOP_SCROLL_FORWARD_X_BIAS: i32 = 1;` -> `= 2;` | `panicked ... shop.rs:1648:9: assertion left == right failed`, `left: 2 / right: 1`; `MUTATION RED`, exit 101 |
+| `the_ext_menu_column_widens_the_scroll_range_by_one_unit` | `shop.rs`: `half.saturating_add(SHOP_SCROLL_RANGE_LEAD)` + the next line `.saturating_add(column)` -> only the lead line | `panicked ... shop.rs:1714:9: assertion left == right failed: the widened range settles at 12 - 4`, `left: 7 / right: 8`; `MUTATION RED`, exit 101 |
+| `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot` | `mod.rs`: `faces.track_pixel(x.saturating_add(SHOP_SCROLL_FORWARD_X_BIAS), y)` -> `faces.track_pixel(x, y)` | `panicked ... live_itemshop_input_legs.rs:1957:9: assertion left == right failed: a track press grabs the value to the forwarded pixel`, `left: 64 / right: 65`; `MUTATION RED`, exit 101 |
 
 What stays OPEN after this wave:
 

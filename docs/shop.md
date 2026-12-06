@@ -97,9 +97,15 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   "eight rows per page". That is the visible row count, not the model:
   the exe keeps a continuous row offset `+0x78` and moves it by
   `2 * delta` of the scroll composite's value. The port now carries that
-  offset, the thumb value `+0xb8` and the held word `+0xc4`, so the strip
-  press arms a drag and only cursor motion moves the goods
+  offset, the thumb value `+0xb8` and the held word `+0xc4`
   (`docs/parity/itemshop-live-input-statics.md` § twelfth wave).
+- **Correction, thirteenth wave:** a track press does move the goods.
+  The pump sets the held word and forwards the press to the manager's
+  controls as `(x + 1, y)`; the scroll composite is one of them and its
+  tick grabs the value to that pixel, so the press lands the thumb under
+  the cursor and the forward arm spends `2 * delta` rows at press time.
+  Only the thumb's one-pixel overhang column (outside the track) arms
+  without moving (`FUN_0050e8d0` → `FUN_00548940` → `FUN_0050e7c0`).
 - The value range is `0..+0xbc - +0xc0`: the shop stages
   `+0xbc = count/2 + 1 + column` on every catalog landing
   (`FUN_0049ead0` tail → `FUN_0050f030`) and the ControlList comment
@@ -111,9 +117,11 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   staged rects (track 509 px, thumb 63 px) is 63 units on a 20-row board,
   so the exe reaches the end of a short list in one press. Our port still
   moves one eight-row page per press (`SHOP_ARROW_STEP_VALUES`); threading
-  the two spans into the board is the next step. Also OPEN: the column
-  word `+0x16c`, the pump's child-cursor forward `(x + 1, y)`, and a
-  stopped-state read of `+0x78`/`+0xb8` around one real drag.
+  the two spans into the board is the next step. The column word `+0x16c`
+  and the pump's child-cursor forward are settled by the thirteenth wave
+  (the column is the `EXTMENU_ON` state and widens the landing's range by
+  one unit). Still OPEN: a stopped-state read of `+0x78`/`+0xb8` around
+  one real drag.
 
 The player-visible gap was the repaint, not the click path or the
 page state: `paint_shop_board` painted either the eight row cells or
