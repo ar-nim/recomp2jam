@@ -45853,19 +45853,41 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(100 + index * 40 + 15, 210));
     }
 
+    /// One staged control at its own rect, used to probe the code tables.
+    fn staged_code_placement(code: u32) -> ScenePlacement {
+        ScenePlacement {
+            role: PlacementRole::Single,
+            id: format!("IDC_BUTTON_DSMUSIC_PROBE_{code:08x}"),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 500,
+                y: 200,
+                w: 30,
+                h: 20,
+            },
+        }
+    }
+
+    /// Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
+    /// the four difficulty codes the `ALL` arm walks (VAs `0x43ff59` and
+    /// `0x43ffcd`), the low-nibble mask it fills (VA `0x4400c8`) and the
+    /// latch it stores (VAs `0x4400a1`..`0x400d2`).
     #[test]
     fn select_random_all_press_pins_the_latch_and_mask_words() {
-        // Evidence: ev_45e9eb5505cfaab6a86799a1b2bca128c6747d3323e514b743a1f0eacb5d6378;
-        // the four difficulty codes (VAs `0x43ff59`/`0x43ffcd`) and the
-        // latch the arm stores (VAs `0x4400a1`..`0x400d2`).
         use super::super::side::SelectRandomChoice;
-        use super::super::side::{SELECT_RANDOM_ALL_BITS, SELECT_RANDOM_DIFFICULTY_CODES};
+        let codes = [0x2720_104f, 0x2720_1050, 0x2720_1051, 0x2720_1052];
+        let staged: Vec<_> = codes.iter().copied().map(staged_code_placement).collect();
         assert_eq!(
-            SELECT_RANDOM_DIFFICULTY_CODES,
-            [0x2720_104f, 0x2720_1050, 0x2720_1051, 0x2720_1052],
-            "the arm walks the four RANDOM1 difficulty codes in climb order"
+            select_random_difficulties_staged(&staged),
+            [true; 4],
+            "the ALL arm walks exactly these four difficulty codes"
         );
-        assert_eq!(SELECT_RANDOM_ALL_BITS, 0x0f, "ALL sets the low nibble");
+        assert_eq!(
+            select_random_difficulties_staged(&[staged_code_placement(0x2720_104e)]),
+            [false; 4],
+            "a neighbouring code is not a difficulty control"
+        );
         assert_eq!(SelectRandomChoice::All.bit(), None, "ALL owns no bit");
         let set = select_random_press_after(
             SelectRandomPress::default(),

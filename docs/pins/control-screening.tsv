@@ -200,7 +200,6 @@ code	verdict	evidence
 0x27200046	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
 0x27200047	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_PAGER_BUTTONS -> click_select_chrome; exe file 0x3e1f0
 0x2720004C	PORTED	crates/o2jam-shell/src/screens/game/mod.rs click_select_chrome SelectChromeAction::Search; exe file 0x3e9b0
-0x2720004E	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
 0x27200053	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_HELP_BUTTONS); exe file 0x419f0
 0x27200055	PORTED	crates/o2jam-shell/src/screens/side.rs select_chrome_action_at (SELECT_HELP_BUTTONS); exe file 0x419f0
 0x27200059	RANGE	crates/o2jam-file/src/tables/mid.rs code - 0x27200058; exe file 0x4464c
@@ -252,10 +251,6 @@ code	verdict	evidence
 0x27201038	PORTED	file 0x3e9b0 -> 0x44ac50 arm: marks every row picked and rebuilds the picked list
 0x27201049	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_SEARCH_BUTTONS -> SelectChromeAction::SearchField; exe file 0x3e1f0
 0x2720104A	PORTED	crates/o2jam-shell/src/screens/side.rs SELECT_SEARCH_BUTTONS -> SelectChromeAction::SearchField; exe file 0x3e1f0
-0x2720104F	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
-0x27201050	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
-0x27201051	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
-0x27201052	PORTED	file 0x3e9b0 -> 0x4337c0 arm: toggles one difficulty bit in the random-selection mask
 0x2720B021	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
 0x2720B022	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
 0x2720B023	RANGE	crates/o2jam-shell/src/screens/side.rs SELECT_LABEL_BUTTONS; exe file 0x3e9b0, code - 0x2720B021
