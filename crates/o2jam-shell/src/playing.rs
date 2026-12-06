@@ -7965,7 +7965,9 @@ mod highway_tests {
     fn lane_note_ink_table_matches_the_shipped_lane_art() {
         // The shipped `Note_Image.ojs` head records run white, blue,
         // white, amber, white, blue, white over lanes 1..7 (#1281).
-        let cores: Vec<u32> = (0..HIGHWAY_LANES).map(|lane| lane_note_ink(lane).core).collect();
+        let cores: Vec<u32> = (0..HIGHWAY_LANES)
+            .map(|lane| lane_note_ink(lane).core)
+            .collect();
         assert_eq!(
             cores,
             vec![
@@ -8033,7 +8035,9 @@ mod highway_tests {
                     .collect()
             };
             let pixels = column_pixels(&buf);
-            let painted = pixels.iter().filter(|pixel| **pixel == expected[lane as usize]);
+            let painted = pixels
+                .iter()
+                .filter(|pixel| **pixel == expected[lane as usize]);
             assert!(
                 painted.count() >= width,
                 "lane {lane}: its own note ink does not fill a lane row"

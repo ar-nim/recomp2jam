@@ -752,9 +752,7 @@ mod tests {
         // -> PlayingView::paint_note.
         // Archives absent -> skip cleanly (CI has no game data).
         if !playing_render_archives_present() {
-            println!(
-                "SKIP live_song_start_keeps_the_exe_lane_note_inks: install-root absent"
-            );
+            println!("SKIP live_song_start_keeps_the_exe_lane_note_inks: install-root absent");
             return;
         }
         let (mut session, gateway) = boot_loading_leg();

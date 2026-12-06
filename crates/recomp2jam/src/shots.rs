@@ -3906,7 +3906,12 @@ mod tests {
         let flat_rows: Vec<usize> = core_rows
             .iter()
             .copied()
-            .filter(|row| (left..right).filter(|x| staged[row * SHOT_W + x] == lane_core).count() > 2)
+            .filter(|row| {
+                (left..right)
+                    .filter(|x| staged[row * SHOT_W + x] == lane_core)
+                    .count()
+                    > 2
+            })
             .collect();
         assert!(
             flat_rows.is_empty(),
