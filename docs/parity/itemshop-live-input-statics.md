@@ -2450,6 +2450,14 @@ difference.
 | landing `+0xbc = rows/2 + 1 + column` | `GoodsScroll::stage(rows, column)` stores the maximum; `set_value` clamps against it instead of recomputing |
 | `EXTMENU_ON` toggle re-stages | `ShopState::stage_goods_range` on the toggle's tail, with `ext_menu_open` as the column word |
 
+Recorded residual: the exe reaches the landing from both toggle branches
+only while the two cart-face words are clear; with a cart face up it
+repaints the card face and re-stages the grid formula instead
+(`FUN_00499760`, open/close arms, VA `0x499760`). This port has one range
+formula and no cart-face branch in the toggle, so it stages the landing
+formula on both branches. The observable matches whenever the cart face
+is closed, which is the state every guard drives.
+
 ### Port and guard map (thirteenth wave)
 
 | item | change |
@@ -2496,7 +2504,8 @@ script restored the source and rebuilt after each run.
 What stays OPEN after this wave:
 
 - the grid faces' range formula (`category limit + column`) and the
-  category-limit word it reads, which this port does not stage;
+  category-limit word it reads, which this port does not stage (the
+  residual above);
 - the manager's `+0x4c` entry index beyond "the entry the create method
   registered into": how the index moves between scenes is unpinned here;
 - the thumb's painted position during the grab (the value changes, the

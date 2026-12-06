@@ -1297,10 +1297,11 @@ impl ShopState {
                 if self.ext_menu_open {
                     self.ext_menu_secondary_word = 0;
                 }
-                // Both branches end in a catalog rebuild (the close arm
-                // calls `FUN_0049ead0`, the open arm re-stages the card
-                // face), and every rebuild reads the new column word
-                // `+0x16c` into the range maximum through `FUN_0050f030`.
+                // Each branch ends in a catalog rebuild while the two
+                // cart-face words `+0x168`/`+0x144` are clear, and every
+                // rebuild reads the new column word `+0x16c` into the
+                // range maximum through `FUN_0050f030`
+                // (`FUN_00499760`, case `0x14200099`).
                 self.stage_goods_range();
                 false
             }
