@@ -1533,6 +1533,40 @@ mod tests {
     }
 
     #[test]
+    fn mode_toggle_collapses_the_shared_bind_table_to_mode_defaults() {
+        // Exe: FUN_00547d50 / FUN_00547d70 + memset replace the whole
+        // shared array with the mode's defaults on every toggle.
+        let mut settings = OptionsSettings::default();
+        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        assert_ne!(settings.lane_dik(), DEFAULT_LANE_DIK);
+        settings.set_three_key(true);
+        assert_eq!(
+            settings.lane_dik(),
+            DEFAULT_THREE_KEY_DIK,
+            "toggling to 3-key collapses the shared table to 3-key defaults"
+        );
+        settings.set_three_key(false);
+        assert_eq!(
+            settings.lane_dik(),
+            DEFAULT_LANE_DIK,
+            "toggling to 7-key collapses the shared table to 7-key defaults"
+        );
+    }
+
+    #[test]
+    fn default_button_restores_the_active_mode_defaults() {
+        let mut settings = OptionsSettings::default();
+        settings.set_three_key(true);
+        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        settings.reset_binds();
+        assert_eq!(settings.lane_dik(), DEFAULT_THREE_KEY_DIK);
+        settings.set_three_key(false);
+        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        settings.reset_binds();
+        assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
+    }
+
+    #[test]
     fn missing_option_ini_falls_back_to_the_exe_defaults() {
         let settings = OptionsSettings::load_text("[MODE]\nMode=abc\n");
         assert_eq!(settings.mode(), DEFAULT_MODE);
