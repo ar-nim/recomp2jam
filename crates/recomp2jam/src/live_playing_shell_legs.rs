@@ -69,11 +69,15 @@ mod tests {
     }
 
     fn marker_sprite(word: u16) -> SkinSprite {
+        solid_sprite(10, 10, word)
+    }
+
+    fn solid_sprite(w: usize, h: usize, word: u16) -> SkinSprite {
         SkinSprite::new(
             Rgb555Image {
-                w: 10,
-                h: 10,
-                words: vec![word; 100],
+                w,
+                h,
+                words: vec![word; w * h],
             },
             0,
         )
@@ -415,6 +419,62 @@ mod tests {
         // the previous tier at the same screen position.
         let miss = paint_at_frame(&mut session, 1_050);
         assert_eq!(miss[WORD_CENTRE], MISS_INK, "Miss must replace Cool ink");
+        paint(&mut session);
+        finish(session, gateway.server);
+    }
+
+    /// Tier 3 live chain: `main.rs::run_online` -> live boot ->
+    /// `ScreenGame::enter_screen(Playing)` -> `ScreenGame::load_chart` ->
+    /// `ScreenGame::strike_at` -> `LivePlay::rate` ->
+    /// `LivePlay::paint_action_layers` -> `LivePlay::paint_judgement_word`.
+    /// The real `Note_Miss1.ojt` body is 128x128; 7.55 halves that sprite
+    /// (`FUN_004deec0` VA `0x4deec0`, image scale at file `0xde4c1`,
+    /// `FUN_0042ea30` VA `0x42ea30`), so a note outside the half-size quad
+    /// keeps its ink. Markers replace the two bodies only:
+    /// a solid 128x128 word and a solid lane-3 note head. Archives absent
+    /// -> skip cleanly.
+    #[test]
+    fn live_judgement_word_leaves_note_ink_outside_the_half_size_word() {
+        if !archives_present() {
+            println!("SKIP live_judgement_word_leaves_note_ink_outside_the_half_size_word: install archives absent");
+            return;
+        }
+        let gateway = spawn_live_leg_gateway(joined_room(0, false));
+        let mut session = boot_live_leg_with_art(gateway.port, false);
+        dismiss_splash(&mut session);
+        session.attach_initial_audio(false);
+        walk_to_playing(&mut session);
+        session
+            .game_mut()
+            .load_chart(vec![(2, 1_000, 0), (2, 1_501, 0)]);
+        // `load_chart` rebuilds `LivePlay`, so stage the markers after it.
+        let word = solid_sprite(128, 128, 0x7C00);
+        session.game_mut().set_play_skin(
+            PlaySkin::default()
+                .with_judgement_word(Judgement::Cool, word.clone())
+                .with_judgement_word(Judgement::Good, word.clone())
+                .with_judgement_word(Judgement::Bad, word.clone())
+                .with_judgement_word(Judgement::Miss, word)
+                .with_note_head(2, solid_sprite(10, 10, 0x03E0)),
+        );
+        session.game_mut().strike_at(2, 1_000);
+
+        const WORD_CENTRE: usize = 368 * NATIVE_WIDTH as usize + 126;
+        // Lane 3's 10 px head spans x64..73 at this row. The full-size
+        // 128x128 word spans x62..189; the exe's half-size quad starts
+        // at x94, so x68 is a probe that only survives with the scale.
+        const NOTE_OUTSIDE_SCALED_WORD: usize = 368 * NATIVE_WIDTH as usize + 68;
+        const WORD_INK: u32 = 0x00FF_0000;
+        const NOTE_INK: u32 = 0x0000_FF00;
+        let frame = paint_at_frame(&mut session, 1_000);
+        assert_eq!(
+            frame[WORD_CENTRE], WORD_INK,
+            "the rated word must ink its pinned centre"
+        );
+        assert_eq!(
+            frame[NOTE_OUTSIDE_SCALED_WORD], NOTE_INK,
+            "the note must ink outside the exe's half-size judgement word"
+        );
         paint(&mut session);
         finish(session, gateway.server);
     }
