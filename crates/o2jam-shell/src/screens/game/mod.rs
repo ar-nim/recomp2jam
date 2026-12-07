@@ -30083,8 +30083,9 @@ mod game_tests {
         // Live chain: main.rs::run_online -> run_windowed_session ->
         // window::InputHandler::route_key -> GameLoop::capture_raw_key
         // -> ScreenGame::options_dialog.rebind_armed_lane ->
-        // OptionsSettings::set_three_key_dik. Exe 0x4395e0 skips
-        // 3K index 1 (the duplicate staged rect) and advances the arm.
+        // OptionsSettings::rebind_lane + set_three_key_dik. Exe 0x4395e0
+        // skips 3K index 1 (the duplicate staged rect), advances the arm
+        // and writes the ONE bind array at +0x18b.
         use super::super::side::OPTION_KEY_3KEY_FIRST;
         use winit::keyboard::KeyCode;
         let lanes = [0u32, 2, 3];
@@ -30125,8 +30126,9 @@ mod game_tests {
         }
         assert_eq!(
             game.options().lane_dik()[0],
-            0x1F,
-            "3K rebinds never overwrite the seven-key table"
+            expected_dik[0],
+            "the 3K bind also lands in the shared table (+0x18b), which is what \
+             the lanes, the window key map and option.ini read"
         );
     }
 

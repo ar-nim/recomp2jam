@@ -28,12 +28,14 @@ mod live_options_key_leg_tests {
     use o2jam_file::data_root::install_root;
     use o2jam_render::NATIVE_WIDTH;
     use o2jam_shell::screens::paint::dialog_origin;
-    use o2jam_shell::screens::side::{
-        PlanetOptionTab, OPTION_KEY_7KEY_MODE,
-    };
+    use o2jam_shell::screens::side::{PlanetOptionTab, OPTION_KEY_7KEY_MODE};
     use o2jam_shell::staging::{read_install_archives, stage_dialog, Dialog, StageContext};
     use o2jam_shell::{route_key_event, GameLoop, InputSnapshot, Keymap};
     use winit::keyboard::KeyCode;
+
+    /// The Key sheet's SAVE control (`Option_Save.ojs`, exe arm
+    /// `0x25200016`), whose click commits `option.ini`.
+    const OPTION_KEY_SAVE_CODE: u32 = 0x2520_0016;
 
     /// The Key sheet's mode-variant backdrop (records 0/1 = 3-key /
     /// 7-key, exe frames 1/2 via `FUN_004383d0`).
@@ -120,7 +122,12 @@ mod live_options_key_leg_tests {
 
         /// Largest colour distance between two frame records and the
         /// native point where it happens (a readable failure line).
-        fn frame_gap(&self, sprite: &str, left: usize, right: usize) -> Option<(i32, i32, u32, u32)> {
+        fn frame_gap(
+            &self,
+            sprite: &str,
+            left: usize,
+            right: usize,
+        ) -> Option<(i32, i32, u32, u32)> {
             let anchor = self.anchor(sprite, left)?;
             let frame = self.figure_rect(sprite, left)?;
             let mut best: Option<(u32, i32, i32, u32, u32)> = None;
@@ -128,9 +135,10 @@ mod live_options_key_leg_tests {
                 for local_x in 0..frame.2 {
                     let x = anchor.0 + local_x;
                     let y = anchor.1 + local_y;
-                    let (Some(left_word), Some(right_word)) =
-                        (self.word(sprite, left, x, y), self.word(sprite, right, x, y))
-                    else {
+                    let (Some(left_word), Some(right_word)) = (
+                        self.word(sprite, left, x, y),
+                        self.word(sprite, right, x, y),
+                    ) else {
                         continue;
                     };
                     let distance = rgb_distance(left_word, right_word);
@@ -193,14 +201,6 @@ mod live_options_key_leg_tests {
         }
     }
 
-    fn rect_dim(value: usize) -> i32 {
-        i32::try_from(value).unwrap_or(i32::MAX)
-    }
-
-    fn is_backdrop(placement: &o2jam_shell::avatar::ScenePlacement) -> bool {
-        placement.rect.w >= 300 && placement.rect.h >= 400
-    }
-
     /// Sum of channel deltas between two XRGB words.
     fn rgb_distance(left: u32, right: u32) -> u32 {
         let channels = |word: u32| [(word >> 16) & 0xFF, (word >> 8) & 0xFF, word & 0xFF];
@@ -256,6 +256,10 @@ mod live_options_key_leg_tests {
             );
             return;
         };
+        // SAVE writes beside the remembered root; keep it out of the
+        // shared install data.
+        let save_root = scratch_save_root("options-key-rebind");
+        session.game_mut().load_options(&save_root);
         let Some(sheet) = KeySheet::staged() else {
             println!("SKIP: Key sheet stages no figures");
             finish(session, server);
@@ -275,13 +279,7 @@ mod live_options_key_leg_tests {
         );
         let mut keymap = Keymap::new();
         // The session IS the shipped `dyn GameLoop`: no `game_mut()`.
-        let route = route_key_event(
-            &mut session,
-            &mut keymap,
-            KeyCode::KeyA,
-            true,
-            Some("a"),
-        );
+        let route = route_key_event(&mut session, &mut keymap, KeyCode::KeyA, true, Some("a"));
         assert!(
             route.captured && route.text.is_none() && route.edges.is_empty(),
             "the Options sheet must capture the key through the session loop: {route:?}"
@@ -308,7 +306,32 @@ mod live_options_key_leg_tests {
             cell_pixels_before, cell_pixels_after,
             "the bound glyph must repaint on the selected cell"
         );
+        // The exe's two rebind readers write ONE bind array (+0x18b),
+        // and SAVE folds that array into `[Key] KEY_1..7`.
+        assert_eq!(
+            session.game_mut().lane_bindings().map(|binds| binds[0]),
+            Some(KeyCode::KeyA),
+            "the rebound lane must answer the game's lane map"
+        );
+        let (x, y) = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_SAVE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        let ini = std::fs::read_to_string(save_root.join("option.ini"))
+            .expect("SAVE writes option.ini beside the remembered root");
+        let dik = o2jam_shell::options::dik_of_keycode(KeyCode::KeyA).expect("A has a DIK");
+        assert!(
+            ini.contains(&format!("KEY_1={dik}\n")),
+            "the saved profile must carry the rebound lane: {ini}"
+        );
         finish(session, server);
+    }
+
+    /// A scratch install root for one SAVE leg: removed first so a
+    /// stale profile cannot answer.
+    fn scratch_save_root(name: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("recomp2jam-{name}"));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("scratch root");
+        root
     }
 
     /// #1283 paint probe: one key-count frame, one selection frame, no
@@ -334,11 +357,13 @@ mod live_options_key_leg_tests {
             finish(session, server);
             return;
         };
-        let origin = sheet.origin();
-        let (probe_x, probe_y, three_key_word, seven_key_word) = sheet
+        let (_, _, three_key_word, seven_key_word) = sheet
             .frame_gap(SHEET_SPRITE, 0, 1)
             .expect("the two mode frames disagree somewhere");
-        assert_ne!(three_key_word, seven_key_word, "the probe separates the frames");
+        assert_ne!(
+            three_key_word, seven_key_word,
+            "the probe separates the frames"
+        );
         let frame = paint_frame(&mut session);
         let three_key_ink = sheet.frame_word_hits(&frame, SHEET_SPRITE, 0, Some((SHEET_SPRITE, 1)));
         let seven_key_ink = sheet.frame_word_hits(&frame, SHEET_SPRITE, 1, Some((SHEET_SPRITE, 0)));
@@ -356,22 +381,14 @@ mod live_options_key_leg_tests {
         // The selection frame: the exe shows ONE record of the 3-key
         // selection sprite, on the selected slot only (`FUN_004383d0`
         // sets the select image frame to the slot).
-        let selected_ink = sheet.frame_word_hits(
-            &frame,
-            THREE_KEY_SELECT_SPRITE,
-            0,
-            Some((SHEET_SPRITE, 0)),
-        );
+        let selected_ink =
+            sheet.frame_word_hits(&frame, THREE_KEY_SELECT_SPRITE, 0, Some((SHEET_SPRITE, 0)));
         assert!(
             selected_ink > 50,
             "the selected slot must carry its selection frame (matched {selected_ink} words)"
         );
-        let unselected_ink = sheet.frame_word_hits(
-            &frame,
-            THREE_KEY_SELECT_SPRITE,
-            3,
-            Some((SHEET_SPRITE, 0)),
-        );
+        let unselected_ink =
+            sheet.frame_word_hits(&frame, THREE_KEY_SELECT_SPRITE, 3, Some((SHEET_SPRITE, 0)));
         assert!(
             unselected_ink * 10 <= selected_ink,
             "an unselected slot must not carry a selection frame \
@@ -426,22 +443,14 @@ mod live_options_key_leg_tests {
             "the 7-key sheet must dominate its differ band ({seven_key_ink} own words, \
              {three_key_ink} 3-key words)"
         );
-        let selected_ink = sheet.frame_word_hits(
-            &frame,
-            SEVEN_KEY_SELECT_SPRITE,
-            0,
-            Some((SHEET_SPRITE, 1)),
-        );
+        let selected_ink =
+            sheet.frame_word_hits(&frame, SEVEN_KEY_SELECT_SPRITE, 0, Some((SHEET_SPRITE, 1)));
         assert!(
             selected_ink > 50,
             "the 7-key sheet selects its first slot (matched {selected_ink} words)"
         );
-        let unselected_ink = sheet.frame_word_hits(
-            &frame,
-            SEVEN_KEY_SELECT_SPRITE,
-            6,
-            Some((SHEET_SPRITE, 1)),
-        );
+        let unselected_ink =
+            sheet.frame_word_hits(&frame, SEVEN_KEY_SELECT_SPRITE, 6, Some((SHEET_SPRITE, 1)));
         assert!(
             unselected_ink * 10 <= selected_ink,
             "an unselected 7-key slot must not carry a selection frame \

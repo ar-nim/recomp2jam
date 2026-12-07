@@ -151,10 +151,14 @@ impl OptionsDialog {
         self.rebind = None;
     }
 
-    /// Write a mapped key into the active mode's bind table, then
-    /// advance the arm like the exe rebind handlers `0x438e80` /
-    /// `0x4395e0`: the DIK lands at `+0x18a + armed`, and an unmapped
-    /// key or invalid arm leaves both the table and the arm alone.
+    /// Write a mapped key into the bind tables, then advance the arm
+    /// like the exe rebind handlers `0x438e80` / `0x4395e0`: the DIK
+    /// lands at `+0x18a + armed`, and an unmapped key or invalid arm
+    /// leaves both the tables and the arm alone. Both exe readers write
+    /// ONE 7-byte array (`+0x18b`), so a 3-key bind also lands in the
+    /// shared table that the lanes, the window key map and `option.ini`
+    /// read; the 3-key table keeps its own default set until the
+    /// mode-switch default load is ported (OPEN).
     pub(super) fn rebind_armed_lane(
         &mut self,
         lane: usize,
@@ -169,7 +173,7 @@ impl OptionsDialog {
             return false;
         };
         let written = if is_three_key {
-            self.settings.set_three_key_dik(lane, dik)
+            self.settings.rebind_lane(lane, code) && self.settings.set_three_key_dik(lane, dik)
         } else {
             self.settings.rebind_lane(lane, code)
         };

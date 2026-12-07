@@ -132,12 +132,7 @@ fn paint_key_area(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCaptions) 
 }
 
 /// Paint the sheet under the exe's per-control frame rule.
-fn paint_key_sheet(
-    frame: &mut Frame<'_>,
-    art: &SceneArt,
-    captions: KeyCaptions,
-    key_test: bool,
-) {
+fn paint_key_sheet(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCaptions, key_test: bool) {
     paint_dialog_scene_frames(frame, art, |placed| {
         key_sheet_frame(placed, captions, key_test)
     });
@@ -159,9 +154,7 @@ fn key_sheet_frame(placed: &ScenePlacement, captions: KeyCaptions, key_test: boo
         // opaque over it, so it never shows.
         KEY_BACK_SPRITE => FrameChoice::Hidden,
         // Key-test bodies: the exe hides them while key test is off.
-        _ if !key_test
-            && (is_key_test_panel(sprite) || sprite == KEY_TEST_CHECK_SPRITE) =>
-        {
+        _ if !key_test && (is_key_test_panel(sprite) || sprite == KEY_TEST_CHECK_SPRITE) => {
             FrameChoice::Hidden
         }
         KEY_SHEET_SPRITE => FrameChoice::At(mode_frame_index(captions.three_key)),
@@ -620,8 +613,8 @@ mod tests {
         let frame = sheet.layer(0).expect("3-key face decodes");
         let x = 314 - frame.dx;
         let y = 243 - frame.dy;
-        let word = frame.image.words[usize::try_from(y).unwrap() * frame.image.w
-            + usize::try_from(x).unwrap()];
+        let word = frame.image.words
+            [usize::try_from(y).unwrap() * frame.image.w + usize::try_from(x).unwrap()];
         let (r, g, b) = o2jam_render::expand_rgb555(word);
         assert_eq!(
             painted[243 * 800 + 314],
@@ -736,7 +729,7 @@ mod tests {
     }
 
     #[test]
-    fn rebind_advances_the_arm_and_keeps_seven_key_binds_separate() {
+    fn rebind_advances_the_arm_and_lands_in_the_shared_bind_table() {
         // Live caller chain: pointer -> OptionsDialog::click ->
         // click_key_tab -> window::route_key -> GameLoop::capture_raw_key
         // -> OptionsDialog::rebind_armed_lane -> paint_planet_modal.
@@ -770,12 +763,13 @@ mod tests {
 
         game.switch_option_tab(PlanetOptionTab::Key);
         click_staged(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
+        // The exe has ONE bind array for both readers (+0x18b), so the
+        // 3-key bind shows in the seven-key family too.
         let seven_key_buffer = paint_live_key_tab(&game);
-        let default_s = figure.layer(13).expect("S glyph decodes");
         assert_eq!(
-            glyph_mismatches(&seven_key_buffer, default_s, (310, 350)),
+            glyph_mismatches(&seven_key_buffer, a_glyph, (310, 350)),
             0,
-            "a 3K rebind must not overwrite the 7K bind table"
+            "the shared bind table carries the 3-key rebind into the 7-key lane"
         );
 
         click_staged(&mut game, staged_point(&art, OPTION_KEY_LANE_FIRST, false));
@@ -863,9 +857,8 @@ mod tests {
         // anchor and size (the pad sits in its lower band).
         let x = column.dx + width / 2;
         let y = column.dy + height - height / 8;
-        let sheet_word = frame.image.words
-            [usize::try_from(y - frame.dy).unwrap() * frame.image.w
-                + usize::try_from(x - frame.dx).unwrap()];
+        let sheet_word = frame.image.words[usize::try_from(y - frame.dy).unwrap() * frame.image.w
+            + usize::try_from(x - frame.dx).unwrap()];
         let (r, g, b) = o2jam_render::expand_rgb555(sheet_word);
         let sheet_ink = o2jam_render::pack_xrgb(r, g, b);
         let at = usize::try_from(y).unwrap() * 800 + usize::try_from(x).unwrap();
