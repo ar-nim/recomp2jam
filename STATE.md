@@ -19,10 +19,9 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- #1294: sim half landed (31-row conformance table, doc-only; tier-word
-  writer OPEN). Paint half respawned as playing-paint-conformance2 —
-  first attempt was STOPPED for editing the main checkout twice; its
-  receptor fix survives as ~/scratch/receptor-g6.patch and is the new
-  lane's start. Review the order-proof guard before landing.
-- Main green. Frontier: #1293 key-test panels; rig #1284/#1223/#1291;
-  Waiting-exit disband read; measure-line message-7.
+- #1294 Playing conformance CLOSED: sim 31 rows conforming/OPEN; paint
+  receptor stem/pad split landed (G6 pads after notes, stems in shell,
+  order-proof guard). Batch verify PASS. Main green.
+- OPEN threads: tier-word writer dossier (+0xb58+lane*2), census rows
+  2-8 (measure lines need a dispatcher breakpoint log), #1293 key-test
+  panels, rig queue #1284/#1223/#1291, Waiting-exit disband read.
