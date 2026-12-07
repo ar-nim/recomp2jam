@@ -545,6 +545,48 @@ pub const fn native_web_stand_in_for_billing_page(
     }
 }
 
+/// One mounted event/help page host.
+///
+/// The exe creates every host hidden (`CreateWindowExA` style
+/// `0x80000000`, no `WS_VISIBLE`) and shows it only from a pinned show
+/// arm: the bingo, cash-bill and 1:1 Q&A builders call the show-both
+/// helper `FUN_005a8b20` (VA `0x5a8b20`), while the Result arm
+/// `FUN_004c1b90` (VA `0x4c1b90`) does not and `CStateResult`'s
+/// UI-message slot never calls `ShowWindow`. A hidden host has no
+/// pixels, so the notice keeps the arm's own visibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeEventNotice {
+    page: NativeEventPage,
+    shown: bool,
+}
+
+impl NativeEventNotice {
+    /// A page mounted without a show arm: the handle is stored (and
+    /// the page navigates) but nothing on the host state shows it.
+    #[must_use]
+    pub const fn hidden(page: NativeEventPage) -> Self {
+        Self { page, shown: false }
+    }
+
+    /// A page whose mounting arm also shows the host.
+    #[must_use]
+    pub const fn shown(page: NativeEventPage) -> Self {
+        Self { page, shown: true }
+    }
+
+    /// The pinned page behind this mount.
+    #[must_use]
+    pub const fn page(self) -> NativeEventPage {
+        self.page
+    }
+
+    /// Whether a show arm reaches this host.
+    #[must_use]
+    pub const fn is_shown(self) -> bool {
+        self.shown
+    }
+}
+
 /// One native event/help stand-in. The enum names only pinned pages;
 /// no page body, question, reward, or outbound link is represented.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -402,6 +402,12 @@ pages and the coupon arm. The shell's stand-in for the event notices paints
 `method` and target from the same builder, so a POST arm reads as one on
 screen.
 
+One arm paints nothing, and that is the exe's own behavior (#1282): Result
+entry creates its `hot_time.php` / `ticket_add.php` host hidden and no
+Result show arm reaches it, so the shell stages that page without a
+stand-in. The mount and its visibility are pinned in
+`docs/parity/web-frame-request-statics.md` § the Result event host.
+
 Contradiction recorded, not silently resolved: `wallet::BillingWebPage::url`
 used to build `http://<host>/<path>?USER_INDEX_ID=<index>` for every billing
 page, which is right for the Jamcard and coupon arms and wrong for the
