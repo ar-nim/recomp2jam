@@ -39,6 +39,7 @@ Cross-scene notes (one sheet, not a state):
 
 - [Long-note combo visibility](docs/parity/playing-long-combo-visibility.md) — the `FUN_004e21c0` armed-chain show gate, the 1000 ms hide timer, the counter word and reset points, with the tier-3 guard and its red mutation.
 - [Playing spec rows 9/17/18](docs/parity/playing-battle-result-statics.md) — key routing, the 4016 build and Result row arms, and the verdict-source contradiction, with the live legs each row still needs.
+- [Playing exits and audio teardown](docs/parity/playing-exit-audio-statics.md) — the life-zero scorer gate, song-end marker, shared state-release teardown, and the failure-arm negative; the ported `enter_screen` seam with three backend-probed guards.
 - [Playing spec rows 20–22](docs/parity/playing-battle-stats-hold-statics.md) — the 4015 value word before the place bytes, the Cool/Good-only 4014 jam gate, and the seat-local hold machine, with each live leg still OPEN.
 - [Playing spec rows 57 and 70–78](docs/parity/playing-edit-control-statics.md) — image draw mode, room-row cells and captions, and the seven edit-control/IME arms: fresh exe reads, shell ports, tier-0 guards and ten assertion-red mutations. Each row's Tier 3 leg stays OPEN.
 - [Messenger open arms](docs/parity/messenger-open-statics.md) — the
