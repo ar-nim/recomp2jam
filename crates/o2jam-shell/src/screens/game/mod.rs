@@ -2651,6 +2651,40 @@ impl ScreenGame {
         self.audio.as_ref().and_then(|rig| rig.bgm.current())
     }
 
+    /// Shared Playing exit: drop the chart's queued voices and silence
+    /// the scene channel before the next state's cue runs.
+    ///
+    /// The exe puts no stop in any terminal arm. `FUN_00570a50`'s
+    /// callers and the network handlers only request a state change;
+    /// `FUN_00477990` (VA `0x477990`) releases the mounted Playing
+    /// state on every change, and that release reaches `FUN_004d9070`
+    /// (VA `0x4d9070`) → `FUN_0056ff50` (chart sample slots,
+    /// `0x56ff8b`) and `FUN_0048a190` → `FUN_00551850` (scene stop,
+    /// `0x48a3f6`) plus `FUN_00551ae0` (one-shots, `0x48a401`). This
+    /// is that one seam for clear, fail, give-up and disconnect.
+    fn stop_playing_audio(&mut self) {
+        // The chart's own schedule and every queued cue belong to the
+        // run being left; a retry restages them from `load_chart`.
+        self.playing.drain_sounds();
+        self.playing.drain_backing_sounds();
+        let Some(rig) = self.audio.as_mut() else {
+            return;
+        };
+        rig.bgm.silence();
+        let _ = rig.backend.set_scene_bgm(None, false);
+        let _ = rig.backend.stop_song_audio();
+    }
+
+    /// Give up an in-progress song from a Playing key press. The
+    /// shared exit seam does the audio teardown; the wire body for a
+    /// give-up (`ExitPlaying`) stays OPEN until its exe host is pinned.
+    pub fn give_up_playing(&mut self) {
+        if self.flow.current() != Screen::Playing {
+            return;
+        }
+        self.enter_screen(Screen::Result);
+    }
+
     /// Stop the scene BGM when the window leaves the active state.
     /// The exe's `0x5a4b90` path stops the worker through `0x551850(0)`;
     /// here the latched selection and the sink's voice both stop.
@@ -2939,6 +2973,9 @@ impl ScreenGame {
         let previous = self.flow.current();
         let entered = self.flow.go(next).is_ok();
         if entered {
+            if previous == Screen::Playing && next != Screen::Playing {
+                self.stop_playing_audio();
+            }
             // A scene change drops the Waiting confirm's armed face, the
             // planet board's rule: the body and its records belong to
             // the scene being left (the exe rebuilds its controls and
@@ -14893,6 +14930,7 @@ impl GameLoop for ScreenGame {
             Screen::Loading => self.loading_key(key),
             Screen::Waiting => self.waiting_key(key),
             Screen::Result => self.result_key(key),
+            Screen::Playing if key == MenuKey::Back => self.give_up_playing(),
             _ => {}
         }
     }
@@ -32675,6 +32713,8 @@ mod game_tests {
         /// Second log: one-shot effect ids, read off the marker sample
         /// of the staged effect bank (slot id in sample 0).
         effects: Rc<RefCell<Vec<u8>>>,
+        /// Playing-exit song stops, counted at the backend seam.
+        song_stops: Rc<RefCell<usize>>,
     }
 
     impl AudioBackend for CueLog {
@@ -32703,6 +32743,11 @@ mod game_tests {
                 .unwrap_or(-1);
             self.pushes.borrow_mut().push(marker);
             self.inner.set_scene_bgm(pcm, repeat)
+        }
+
+        fn stop_song_audio(&mut self) -> Result<(), o2jam_audio::AudioError> {
+            *self.song_stops.borrow_mut() += 1;
+            self.inner.stop_song_audio()
         }
 
         fn scene_bgm_playing(&self) -> bool {
@@ -32784,10 +32829,20 @@ mod game_tests {
         pushes: &Rc<RefCell<Vec<i16>>>,
         effects: &Rc<RefCell<Vec<u8>>>,
     ) -> Box<dyn AudioBackend> {
+        cue_log_backend_with_stops(pushes, effects, &Rc::new(RefCell::new(0)))
+    }
+
+    /// Same log with the Playing-exit stop counter exposed to the guard.
+    fn cue_log_backend_with_stops(
+        pushes: &Rc<RefCell<Vec<i16>>>,
+        effects: &Rc<RefCell<Vec<u8>>>,
+        song_stops: &Rc<RefCell<usize>>,
+    ) -> Box<dyn AudioBackend> {
         Box::new(CueLog {
             inner: o2jam_audio::NullBackend::new(),
             pushes: Rc::clone(pushes),
             effects: Rc::clone(effects),
+            song_stops: Rc::clone(song_stops),
         })
     }
 
@@ -32956,6 +33011,152 @@ mod game_tests {
             vec![81],
             "the backing sample fires at its chart time on the live clock"
         );
+    }
+
+    /// #1290 tier 3: a bar drained to zero must silence the song at the
+    /// shared Playing exit. Live chain: boot staging → `walk_to_playing` →
+    /// `ScreenGame::paint` → `paint_at` → `should_leave_playing_for_result`
+    /// → `ScreenGame::enter_screen(Result)` → `stop_playing_audio` →
+    /// `AudioBackend::stop_song_audio`. The probe reads the sink's own
+    /// stop counter and cue log, never a flag inside the shell.
+    #[test]
+    fn lifebar_zero_fail_stops_the_song_voice_from_the_playing_seam() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let stops = Rc::new(RefCell::new(0));
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            cue_log_backend_with_stops(&pushes, &effects, &stops),
+            song_marker_bank(&[981]),
+        );
+        game.stage_scene_bgm(marker_bank(&[3, 8, 9]));
+        let notes: Vec<(u8, u64, u32)> = (0..20).map(|i| (0, 1_000 + i * 1_000, 7)).collect();
+        game.load_chart(notes);
+        walk_to_playing(&mut game);
+        game.load_backing(vec![(1_000, 981)]);
+
+        let mut buf = vec![0u32; 16 * 12];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 16,
+            h: 12,
+        };
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        game.paint(&mut frame);
+        assert_eq!(
+            *effects.borrow(),
+            vec![81],
+            "the chart's BGM sample sounds before the fail"
+        );
+
+        // One empty-lane press judges every due note as a Miss; the
+        // verified Easy -50 drain empties the 1000-point bar.
+        game.strike_at(6, 1_000_000);
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000_000));
+        game.paint(&mut frame);
+
+        assert_eq!(game.screen(), Screen::Result, "the dead bar ends the song");
+        assert_eq!(game.life(), 0);
+        assert_eq!(*stops.borrow(), 1, "the sink got the shared stop");
+        assert!(
+            pushes.borrow().contains(&-1),
+            "the scene voice was silenced before the next cue"
+        );
+        let heard = effects.borrow().clone();
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_100_000));
+        game.paint(&mut frame);
+        assert_eq!(*effects.borrow(), heard, "no chart voice rings into Result");
+    }
+
+    /// #1290 tier 3: an ESC give-up is another Playing exit, so it must
+    /// reach the same `enter_screen` teardown as a fail or a clear.
+    /// Live chain: boot staging → `walk_to_playing` → window raw key →
+    /// `ScreenGame::menu_key(Back)` → `give_up_playing` → `enter_screen` →
+    /// `stop_playing_audio` → `AudioBackend::stop_song_audio`.
+    #[test]
+    fn give_up_from_playing_stops_the_song_voice() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let stops = Rc::new(RefCell::new(0));
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            cue_log_backend_with_stops(&pushes, &effects, &stops),
+            song_marker_bank(&[981]),
+        );
+        game.stage_scene_bgm(marker_bank(&[3, 8, 9]));
+        game.load_chart(vec![(0, 20_000, 7)]);
+        walk_to_playing(&mut game);
+        game.load_backing(vec![(1_000, 981)]);
+
+        let mut buf = vec![0u32; 16 * 12];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 16,
+            h: 12,
+        };
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        game.paint(&mut frame);
+        assert_eq!(*effects.borrow(), vec![81], "the song sounds before ESC");
+
+        game.menu_key(MenuKey::Back, true);
+
+        assert_eq!(game.screen(), Screen::Result, "give-up leaves Playing");
+        assert_eq!(*stops.borrow(), 1, "the sink got the shared stop");
+        assert!(
+            pushes.borrow().contains(&-1),
+            "the scene voice was silenced"
+        );
+        let heard = effects.borrow().clone();
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(2_000));
+        game.paint(&mut frame);
+        assert_eq!(*effects.borrow(), heard, "no chart voice after give-up");
+    }
+
+    /// #1290: a relay disconnect / focus exit is the third Playing exit.
+    /// Live chain: window Focused(false) → `GameLoop::focus_changed` →
+    /// `ScreenGame::focus_changed` → `apply_focus_change` →
+    /// `install_focus_exit` → `enter_screen(Room)` → `stop_playing_audio`.
+    #[test]
+    fn disconnect_exit_stops_the_song_voice() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let stops = Rc::new(RefCell::new(0));
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            cue_log_backend_with_stops(&pushes, &effects, &stops),
+            song_marker_bank(&[981]),
+        );
+        game.stage_scene_bgm(marker_bank(&[3, 8, 9]));
+        game.load_chart(vec![(0, 20_000, 7)]);
+        walk_to_playing(&mut game);
+        game.load_backing(vec![(1_000, 981)]);
+        let mut buf = vec![0u32; 16 * 12];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 16,
+            h: 12,
+        };
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(1_000));
+        game.paint(&mut frame);
+        assert_eq!(
+            *effects.borrow(),
+            vec![81],
+            "the song sounds before disconnect"
+        );
+
+        game.focus_changed(false);
+        game.focus_changed(true);
+
+        assert_ne!(game.screen(), Screen::Playing, "focus exit leaves Playing");
+        assert_eq!(*stops.borrow(), 1, "the sink got the shared stop");
+        assert!(
+            pushes.borrow().contains(&-1),
+            "the scene voice was silenced"
+        );
+        let heard = effects.borrow().clone();
+        game.set_playing_wall_elapsed(std::time::Duration::from_millis(2_000));
+        game.paint(&mut frame);
+        assert_eq!(*effects.borrow(), heard, "no chart voice after disconnect");
     }
 
     /// #1186 + #1184: a Result RETRY replays the whole song, so the music
