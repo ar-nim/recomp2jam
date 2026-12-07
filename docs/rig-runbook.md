@@ -455,6 +455,14 @@ rig; method and transcripts in `~/scratch/rig-stopped-state/findings.md`):
   the next boot's pre-boot guard refuses with exit 12. Kill the debuggee by
   PID (the `OTwo.exe` whose `/proc/<pid>/environ` carries this run's
   `WINEPREFIX`) before `quit`.
+- **The debugger PTY must be raw.** With `ICRNL` on, the runbook's `\r`
+  arrives as `\n` and `winedbg` never runs the command (two boots sat on
+  `cont` with the game never started). `tty.setraw()` on the slave makes
+  `\r` a command and `\x03` a byte; a fallback `SIGINT` to the debugger
+  covers hosts where the byte is not read as a break.
+- **A kill sweep must match `argv[0]`, not a substring.** A driver whose
+  own command line carries the exe path (`--exe .../OTwo.exe`) matched its
+  own sweep and SIGKILLed itself, leaving the game alive (#1221).
 - **Playing is reachable.** The host script's `4048` tick-sync (#378)
   carries the guest past Loading, which retires the Attempt-13 wedge note
   in `docs/overnight-evidence/e2-attempt13-wedge.md`. The song ends early

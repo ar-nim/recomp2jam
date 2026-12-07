@@ -2663,3 +2663,153 @@ What stays OPEN after this wave:
 - whether any other control family calls the wrapper with a magnitude
   above one unit (`FUN_0050ebf0` has eleven incoming references; only the
   shop's two arrow branches are ported here).
+
+## Fifteenth wave: the live words (#1221) — geometry and range confirmed, the grab not seen
+
+Ticket #1221 is the stopped-state read the four earlier waves named as their
+next evidence step: the three words `+0x78` (row offset), `+0xb8` (value)
+and `+0xc4` (held) around one real drag in the Wine client. Method:
+`docs/rig-runbook.md` § "Stopped-state reads under winedbg (2026-12-06)".
+Target and address rule are the same as the tenth to fourteenth waves:
+`OTwo.exe` 7.55, 5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4d2e9dd1def72c823b`;
+VA = file offset + `0x400000`. No bytes or decompiled text are copied; the
+raw transcripts and `reads.json` of every boot live in the git-ignored pack
+`~/scratch/drag-rig-1221/` (findings file `findings.md` in the same pack).
+
+### 30. A new anchor: the composite is `shop state + 0x285c`
+
+The four earlier waves assumed the scroll composite could be found through
+the state's control array. It cannot: the live entry frame's array at
+`S+0x44`/`+0x48` holds 88 controls and none carries code `0x14022047`
+(measured, boot `rest2`). The catalog landing names the real pointer: its
+tail tests `state + 0x285c` and then loads that field into `ECX` for both
+`FUN_0050f030` (range) and `FUN_0050efe0` (value 0), at VA `0x49ee0d`
+..`0x49ee5e` (`ev_3155cdf069a31289e43704910d89bb8e88bff7aa067ee61bce3bbc39e2635725`
+pseudo, `ev_643b20d0b35e37c63b80260742e02298ecd4c8da9bd2d4d1d8300c78a71414c2`
+assembly). So the live chain is `[0x762b44]` → `P`, `[P+0xf6c]` → `S`,
+`[S+0x285c]` → `C`, and `C+0x10 = 0x14022047` proves the object.
+
+The pump's two helpers were re-read at instruction level and confirm the
+manager path (`ev_359b698622ccb0c7a3c209d4d7ae7a51bf8f5b565c5cdb5d275e2adef7773a2e`
+pump, `ev_2526ba1a62ba5663087bc5fd2fffc644be72215c87e214a57d1bed7b9718b23c`
+child-cursor helper):
+
+- both call sites load `ECX` from the global `0x768124` (VA `0x50e9a9` and
+  `0x50e9bf`); the capture helper stores at manager `+0x64`, the child-cursor
+  helper stores its two arguments at manager `+0x70`/`+0x74` in its first two
+  instructions (VA `0x548964`, `0x54896d`) and then walks the vector at
+  manager `+0x40`/`+0x44` (the vector object starts at `+0x3c`), calling each
+  registered control's slot `+0x14`;
+- `+0xc4 = 1` has exactly two writers in the whole `.text`: the pump's track
+  branch (VA `0x50e99b`) and its thumb branch (VA `0x50e9fc`), found by a byte
+  search `C7 ?? C4 00 00 00 01` over `0x401000`-`0x63efff`
+  (`ev_475cfb7a8efd51bbc3b1ab671a5480f31b01da7b7e923293dde7668fc13534ed`).
+
+### 31. What the live words say (boot `rest2`, entry face, no press)
+
+| word | live value |
+|---|---|
+| `S` vtable | `0x6485bc` (`CStateShop`) |
+| `C` | `0x19cfcd0`, `C+0x10 = 0x14022047` |
+| `C+0x64` style | `2` (`O2_SBS_HORZ`) |
+| `C+0x78` left arrow rect | `220,374 – 238,392` |
+| `C+0xa8` track rect | **`239,374 – 748,392`** (509 px) |
+| `C+0x98` thumb rect | **`239,374 – 302,392`** (63 px) |
+| `C+0x88` right arrow rect | `747,374 – 765,392` |
+| `C+0xb8` value | `0` |
+| `C+0xbc` maximum | `6` |
+| `C+0xc0` span | `4` |
+| `C+0xc4` held | `0` |
+| `C+0xc8` step double | **`223.0`** |
+| `S+0x78` row offset | `0` |
+| `S+0x74` row count | `6` |
+| `S+0x144` card-face word | **`1`** |
+| `S+0x168` second face word | `0` |
+| `S+0xcc` card column | `0` |
+
+Three facts this settles, and one that it corrects:
+
+1. **The staged rect is one pixel off.** The `.bnd` track child stages at
+   strip `221 + 19 = 240`; the live track starts at **239**, because the
+   composite's create (`FUN_0050e320`) decrements its origin word and
+   increments its far word for `O2_SBS_HORZ`. The value the tick subtracts
+   from the cursor is 239, not 240. The thumb and the track start on the same
+   pixel, so the thirteenth wave's one-pixel overhang column does not exist on
+   this face.
+2. **The value range is stale against the mounted vector.** `+0xbc = 6` is
+   `count/2 + 1 + column` for a 10-row landing while the mounted goods vector
+   holds 6 rows: the maximum is staged when the catalog lands, not when a face
+   repaints. The live value range is `0..6-4 = 0..2` and the step double is
+   `(748-239-63)/(6-4) = 223.0`, which is the ported
+   `ShopScrollSpans::pixels_per_unit` formula on live numbers.
+3. **The entry face has the card face armed** (`S+0x144 = 1`, `S+0x168 = 0`).
+   That is the branch `FUN_0049c640` / `FUN_0049c840` take instead of the row
+   offset: with `+0x144 != 0` a notify moves `+0xcc` by the delta, not
+   `+0x78` by `2 * delta`. So on the live entry frame the row offset cannot
+   move at all, whatever the drag does — the port's single range formula
+   (the thirteenth wave's recorded residual) is the wrong branch for this
+   frame.
+4. **Correction to the eleventh to thirteenth waves' portrait of the press.**
+   A delivered press sets the held word `+0xc4 = 1` and the manager's capture,
+   and the release clears both (measured: `held = 1` after two presses,
+   `held = 0` and capture `0` after press-move-release). The value `+0xb8`
+   stayed `0` and the manager's cursor slot `+0x70`/`+0x74` was never written
+   by the forward in any press boot, so the "a track press grabs the thumb
+   under the cursor at press time" claim of the thirteenth wave was **not**
+   observed on the live client.
+
+### 32. The contradiction, with its static proof
+
+Set against the assembly, the three live facts cannot all hold:
+
+- only the pump's track and thumb branches write `+0xc4 = 1`
+  (`ev_475cfb7a…3534ed`), and the observed triple (held set, capture written,
+  no forward) is exactly the **thumb** branch's shape;
+- the thumb branch needs `PtInRect(track) == 0`, and the live thumb
+  (`239..302`) lies strictly inside the live track (`239..748`), so a press in
+  the thumb is a track press;
+- a track press must store `(x+1, y)` at manager `+0x70`/`+0x74` in the
+  helper's first two instructions, and the shop boots without a press already
+  hold `400,300` there, which is the value a press boot also reads.
+
+Neither branch was seen to do what it must, so the port's grab is left
+**unconfirmed** rather than refuted. The named candidates, each with its next
+step, are:
+
+1. **The track rect may be empty at the press instant.** An empty track
+   (`+0xb0 <= +0xa8`) is the only shape that makes the thumb branch reachable
+   and produces exactly the observed triple. Next step: read `C+0xa8..+0xb4`
+   in the same stop as a press whose manager cursor slot is unwritten.
+2. **The pump's `(x, y)` may not be canvas pixels** under Wine SendInput;
+   a forwarded point already outside the track also leaves the value alone.
+   Next step: read `C+0xa8..+0xb4`, `C+0xb8` and `M+0x70` in one stop while
+   the press is held.
+3. **The notify chain itself may be dead on this frame** (the card-face
+   branch may not repaint). Next step: press the right arrow child
+   (`747..765`) and read `C+0xb8` and `S+0xcc`; the arrow path never touches
+   the manager cursor slot, so it separates the two dead ends.
+
+Delivery is also a measured rig fact, not a hypothesis: 3 of 7 SendInput
+presses on this canvas reached the composite at all (the ledger is in the
+pack's `findings.md`). A repeat down is harmless (the pump's `+0xc4 == 1` gate
+ignores it) and the later boots use it.
+
+### 33. What the port does now, and what stays OPEN
+
+No port change belongs to this wave: the live read confirms the geometry, the
+value range and the step-double formula the fourteenth wave ported, and it
+leaves the grab unconfirmed. Two gaps are now named with live evidence:
+
+- `ShopState` has one range formula and no card-face branch, while the live
+  entry frame has `+0x144 = 1` and would spend a drag's delta into `+0xcc`
+  (the thirteenth wave recorded the same residual for the toggle's tail);
+- the drag's press grab needs the tie-breaker read of §32 before it can be
+  called live-confirmed; the ported unit guards
+  (`a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel` and the
+  tier-3 leg `tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot`)
+  keep their standing as seam and synthetic-leg evidence, not as live proof.
+
+The rig pack holds the raw winedbg transcripts (`dbg.log`), the per-boot
+`reads.json`, and the frames; the pack is git-ignored (the run dir has the
+copyrighted client and its pixels), so this section carries the values.

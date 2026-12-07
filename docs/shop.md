@@ -125,8 +125,15 @@ REA 6.10.1 / Ghidra 12.2, target `83a045418b62`):
   `docs/parity/itemshop-live-input-statics.md` § fourteenth wave. The
   column word `+0x16c` and the pump's child-cursor forward are settled by
   the same wave (the column is the `EXTMENU_ON` state and widens the
-  landing's range by one unit). Still OPEN: a stopped-state read of
-  `+0x78`/`+0xb8` around one real drag and one real arrow press.
+  landing's range by one unit). **Live read taken (ticket #1221, fifteenth
+  wave):** the composite lives at shop state `+0x285c`, the live track
+  starts at 239 (the staged `.bnd` says 240), the live value range is
+  `0..2` with a `223.0` step double, and the entry face arms the card
+  face (`+0x144 = 1`), so a notify spends the card column `+0xcc` and can
+  never move `+0x78` on that frame. A delivered press sets `+0xc4` and the
+  manager's capture but was never seen to grab `+0xb8`, so the press grab
+  stays OPEN with three named next steps
+  (`docs/parity/itemshop-live-input-statics.md` § fifteenth wave).
 
 The player-visible gap was the repaint, not the click path or the
 page state: `paint_shop_board` painted either the eight row cells or
