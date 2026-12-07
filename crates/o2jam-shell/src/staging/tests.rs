@@ -1182,19 +1182,33 @@ fn solo_seven_key_context() -> StageContext {
         arena_stage: Some(2),
         key_mode: 2,
         team_play: false,
-        chart_slot: 2,
     }
 }
 
 #[test]
-fn playing_backdrop_name_cycles_by_chart_slot_mod_three() {
-    // The exe setup sprintf's the BACK1 family with `%d = index % 3`,
-    // a zero remainder taking 3 (file `0x4dc79f`-`0x4dc7bb`).
+fn playing_backdrop_name_cycles_by_arena_stage_mod_three() {
+    // The exe setup sprintf's the BACK1 family with `%d = stage % 3`,
+    // a zero remainder taking 3 (VA `0x4dc79f`-`0x4dc7bb`; caller
+    // `FUN_004ee600` case 0 passes the arena stage).
     assert_eq!(playing_backdrop_sprite(false, 0), "Playing_NormalBG3.ojs");
     assert_eq!(playing_backdrop_sprite(false, 1), "Playing_NormalBG1.ojs");
     assert_eq!(playing_backdrop_sprite(false, 2), "Playing_NormalBG2.ojs");
     assert_eq!(playing_backdrop_sprite(false, 3), "Playing_NormalBG3.ojs");
     assert_eq!(playing_backdrop_sprite(true, 2), "Playing_P2PBG2.ojs");
+}
+
+/// Red guard (#1287): BACK1's `%d` is the arena stage, not the chart
+/// slot. The P2P arm divides by 2 (`FUN_004dcab0`, VA `0x4dcab0`,
+/// `param_2 % 2`, zero -> 2; batch
+/// `ev_727977c554013c65ad6bd500e42caa603333d097f7aff321e71b22d40cbd7449`),
+/// so stage 4 still selects `Playing_P2PBG2.ojs`. A chart-slot read
+/// with the solo modulus 3 would select body 1 here.
+#[test]
+fn playing_team_backdrop_uses_the_arena_stage_mod_two() {
+    assert_eq!(playing_backdrop_sprite(true, 1), "Playing_P2PBG1.ojs");
+    assert_eq!(playing_backdrop_sprite(true, 2), "Playing_P2PBG2.ojs");
+    assert_eq!(playing_backdrop_sprite(true, 3), "Playing_P2PBG1.ojs");
+    assert_eq!(playing_backdrop_sprite(true, 4), "Playing_P2PBG2.ojs");
 }
 
 #[test]
@@ -1294,7 +1308,6 @@ fn playing_context_selects_team_family_members() {
         arena_stage: Some(2),
         key_mode: 2,
         team_play: true,
-        chart_slot: 2,
     };
     let report = stage_state(&full_playing_archive(), State::Playing, ctx);
     let art = report.art.expect("playing stages with synthetic bytes");
@@ -1310,7 +1323,6 @@ fn playing_key_mode_selects_note_background() {
         arena_stage: Some(2),
         key_mode: 0,
         team_play: false,
-        chart_slot: 2,
     };
     let report = stage_state(&full_playing_archive(), State::Playing, ctx);
     let art = report.art.expect("playing stages with synthetic bytes");

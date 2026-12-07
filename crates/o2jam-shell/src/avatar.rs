@@ -1413,19 +1413,28 @@ pub const PLAYING_VENUE_THEME_SPRITE: &str = "Wait_NormaMap.ojs";
 /// placement with the same code.
 pub const PLAYING_BACKDROP_CODE: u32 = 0x1B500071;
 
-/// Runtime-built BACK1 backdrop name for the room mode and chart
-/// slot: the exe setup sprintf's `Playing_NormalBG%d.ojs` (solo),
-/// `Playing_P2PBG%d.ojs` (team), or `Playing_TutorialBG.ojs`
-/// (tutorial) with `%d = chart_index % 3`, a zero remainder taking 3
-/// (file `0x4dc79f`–`0x4dc7bb`; the caller's arg semantic stays
-/// OPEN — the walk feeds its chart slot, `docs/playing-backdrop.md`).
-/// The solo/team families number 1..=3 / 1..=2 in the archive; the
-/// shell has no tutorial arm.
+/// Runtime-built BACK1 backdrop name for the room mode and arena
+/// stage: the exe setup sprintf's `Playing_NormalBG%d.ojs` (solo,
+/// `FUN_004dc750`, VA `0x4dc750`) or `Playing_P2PBG%d.ojs` (team,
+/// `FUN_004dcab0`, VA `0x4dcab0`). The `%d` is the arena stage from
+/// global `0x7789dc` passed by the applier's case 0
+/// (`FUN_004ee600` / `FUN_004e7850`, batch
+/// `ev_da8b7f5860c3cb94c43504f9a7811de9d9b90c3515cd8250be78306566ad41df`),
+/// not the chart difficulty: solo takes `stage % 3` (zero -> 3),
+/// team takes `stage % 2` (zero -> 2). The archive families number
+/// 1..=3 / 1..=2; the shell has no tutorial arm.
 #[must_use]
-pub fn playing_backdrop_sprite(team_play: bool, chart_slot: u8) -> String {
-    let variant = match chart_slot % 3 {
-        0 => 3,
-        remainder => remainder,
+pub fn playing_backdrop_sprite(team_play: bool, arena_stage: u16) -> String {
+    let variant = if team_play {
+        match arena_stage % 2 {
+            0 => 2,
+            remainder => remainder,
+        }
+    } else {
+        match arena_stage % 3 {
+            0 => 3,
+            remainder => remainder,
+        }
     };
     if team_play {
         format!("Playing_P2PBG{variant}.ojs")

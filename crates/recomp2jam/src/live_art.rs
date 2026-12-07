@@ -34,7 +34,7 @@ use o2jam_shell::staging::{
     stage_shopping_bag_add_sheet, stage_skill_info_sheet, stage_state, stage_whisper_sheet, Dialog,
     StageContext, StagingArchive, State, BYNAME_TABLE, MESSENGER_SHEETS,
 };
-use o2jam_shell::{PlaySkin, Screen, ScreenGame};
+use o2jam_shell::{PlayArtSelection, PlaySkin, Screen, ScreenGame};
 
 /// Data root for live art: `O2JAM_INSTALL_ROOT` when set, else the
 /// repository's git-ignored `install-root`.
@@ -475,22 +475,24 @@ fn stage_playing_scenes(game: &mut ScreenGame, archive: &[u8]) {
         }
     }
     let mode = live_playing_mode(game);
-    let chart_slot = game
-        .selected_music()
-        .map(|music| music.difficulty)
-        .unwrap_or(0);
     let ctx = StageContext {
         arena_stage: Some(game.arena_stage()),
         key_mode: mode.key_mode,
         team_play: mode.team_play,
-        chart_slot,
     };
     let Some(art) = stage_state(archive, State::Playing, ctx).art else {
         return;
     };
     game.load_scene(Screen::Playing, art.placements, art.figures);
     game.stage_venue_theme();
-    if let Some(skin) = PlaySkin::from_archive_for_stage(archive, Some(game.arena_stage())) {
+    if let Some(skin) = PlaySkin::from_archive_for_room(
+        archive,
+        PlayArtSelection {
+            arena_stage: game.arena_stage(),
+            key_mode: mode.key_mode,
+            team_play: mode.team_play,
+        },
+    ) {
         // The wire key mode picks the exe's key-down family: `0` is
         // `KeyDownImage_3Key_Left.ojs` (`FUN_004e7420`, file `0xe7420`),
         // the other modes use the 7-key pair from `FUN_004e7850` case 10.
@@ -1380,7 +1382,6 @@ mod live_art_tests {
             arena_stage: Some(expected.arena_stage()),
             key_mode: mode.key_mode,
             team_play: mode.team_play,
-            chart_slot: 0,
         };
         if let Some(art) = stage_state(&playing, State::Playing, playing_ctx).art {
             expected.load_scene(Screen::Playing, art.placements, art.figures);

@@ -701,11 +701,6 @@ pub struct StageContext {
     pub key_mode: u8,
     /// Team/versus room.
     pub team_play: bool,
-    /// Chart slot index (`0` Easy, `1` Normal, `2` Hard): feeds the
-    /// Playing BACK1 backdrop's `%d` variant (exe staging function
-    /// file `0x4dc79f`–`0x4dc7bb`; the arg semantic stays OPEN, see
-    /// `docs/playing-backdrop.md`).
-    pub chart_slot: u8,
 }
 
 /// Art one staging call returns: layout plus figures. The caller
@@ -1889,7 +1884,7 @@ fn stage_playing_row(archive: &[u8], row: &StageRow, ctx: StageContext) -> Stage
         return report;
     };
     let block_name = resolved.block_name;
-    let backdrop = playing_backdrop_sprite(ctx.team_play, ctx.chart_slot);
+    let backdrop = playing_backdrop_sprite(ctx.team_play, ctx.arena_stage.unwrap_or(1));
     let mut names = vec![backdrop.clone()];
     names.extend(resolved.names.iter().cloned());
     let mut art = StagedArt {

@@ -133,7 +133,6 @@ mod tests {
             arena_stage: Some(game.arena_stage()),
             key_mode: game.room_key_mode(),
             team_play: game.room_team_play(),
-            chart_slot: 0,
         };
         stage_state(&playing, State::Playing, context)
             .art
