@@ -19,12 +19,10 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- OWNER BUG BATCH 2 (Playing), on hy4-flash: fresh-eyes review each
-  lane's static SPEC first (re-read cited VAs via REA myself), then
-  guards+mutations, then land+close: #1287 wrong OPI image, #1288
-  judgement blocks highway, #1289 LN combo always shown, #1290 BGM
-  keeps playing on lifebar-0 fail (PATTERN question: why do teardowns
-  get missed — fix the pattern), + playing-paint-census spec lane
-  (docs/parity/playing-paint-order.md = review reference).
-- Rig queue: #1284 hover read, #1285 drag tie-breakers, #1223 owner.
-- Frontier after bugs: #1229 waiting thumb, #1286 hold columns.
+- Owner Playing batch: #1287/#1288/#1289 LANDED+CLOSED (specs reviewed
+  against the exe myself). Only #1290 (BGM-on-fail + pattern answer)
+  in flight — review spec, land, close. Then synthesize the PATTERN
+  answer for the owner.
+- New ruling: subagents spawn on beam-contributor from now on.
+- Rig queue: #1284 hover, #1285 drag tie-breakers, #1223 owner. Then
+  #1229 waiting thumb, #1286 hold columns, #1232 capture.
