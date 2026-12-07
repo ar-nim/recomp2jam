@@ -282,10 +282,10 @@ mod tests {
         let captures = recorder.captures();
         assert_eq!(
             captures.len(),
-            5,
-            "the walk cues Planet, Room, Waiting, silence, then Result"
+            6,
+            "the walk cues Planet, Room, Waiting, silence, Playing silence, then Result"
         );
-        let result_cue = &captures[4];
+        let result_cue = &captures[5];
         assert_eq!(
             result_cue.pcm().map(PcmSamples::content_hash),
             Some(expected.content_hash()),
@@ -496,8 +496,8 @@ mod tests {
         let result_cue = recorder.captures().pop().expect("Result cued once");
         assert!(session.game_mut().enter_screen(Screen::Room));
         let captures = recorder.captures();
-        assert_eq!(captures.len(), 6, "Room replaces the Result cue");
-        let replacement = &captures[5];
+        assert_eq!(captures.len(), 7, "Room replaces the Result cue");
+        let replacement = &captures[6];
         assert_ne!(
             replacement.pcm().map(PcmSamples::content_hash),
             result_cue.pcm().map(PcmSamples::content_hash),

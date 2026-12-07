@@ -148,6 +148,22 @@ pub trait AudioBackend {
         }
         Ok(())
     }
+    /// Drop the queued one-shot voices that carry a song's chart
+    /// audio. Called once when Playing exits, as the exe's
+    /// `CPlayingGame` teardown releases its chart sample slots
+    /// (`FUN_00551390` via `FUN_0056ff50`, VA `0x56ff8b`).
+    ///
+    /// The scene-BGM voice has its own cue seam and is untouched
+    /// here. Sinks without a one-shot queue accept the no-op default;
+    /// a sink with queued voices must clear them so no chart audio
+    /// rings into the next scene.
+    ///
+    /// # Errors
+    ///
+    /// `AudioError::Backend` when the sink cannot reach its queue.
+    fn stop_song_audio(&mut self) -> Result<(), AudioError> {
+        Ok(())
+    }
     /// Whether the scene-BGM voice is still sounding: `true` while
     /// a cued track plays, `false` once it stopped (a once-voice
     /// that played out, or a stop cue). The shell's cue policy asks
@@ -265,6 +281,9 @@ impl SceneBgmCapture {
 #[derive(Clone, Debug, Default)]
 pub struct SceneBgmRecorder {
     captures: Rc<RefCell<Vec<SceneBgmCapture>>>,
+    /// Playing-exit stop calls, counted separately from scene cues so a
+    /// guard can tell a shared teardown from the next scene's re-cue.
+    song_audio_stops: Rc<RefCell<usize>>,
 }
 
 impl SceneBgmRecorder {
@@ -284,6 +303,16 @@ impl SceneBgmRecorder {
         self.captures
             .borrow_mut()
             .push(SceneBgmCapture::new(pcm, repeat));
+    }
+
+    /// Number of Playing-exit song-audio stops seen by this sink.
+    #[must_use]
+    pub fn song_audio_stops(&self) -> usize {
+        *self.song_audio_stops.borrow()
+    }
+
+    fn record_song_audio_stop(&self) {
+        *self.song_audio_stops.borrow_mut() += 1;
     }
 }
 
@@ -315,6 +344,11 @@ impl AudioBackend for RecordingBackend {
     fn set_scene_bgm(&mut self, pcm: Option<&PcmSamples>, repeat: bool) -> Result<(), AudioError> {
         self.recorder.record(pcm, repeat);
         self.inner.set_scene_bgm(pcm, repeat)
+    }
+
+    fn stop_song_audio(&mut self) -> Result<(), AudioError> {
+        self.recorder.record_song_audio_stop();
+        self.inner.stop_song_audio()
     }
 
     fn scene_bgm_playing(&self) -> bool {
@@ -439,6 +473,13 @@ impl PcmQueue {
     /// Buffered sample count for the realtime callback's underflow check.
     fn buffered_samples(&self) -> usize {
         self.buf.len()
+    }
+
+    /// Drop queued one-shots while leaving the BGM voice and the
+    /// consumed-frame clock untouched (Playing's song clock is
+    /// wall-derived, so a stop must not move it).
+    fn clear_one_shots(&mut self) {
+        self.buf.clear();
     }
 
     /// Pull one device sample: queued one-shots layer over a BGM
@@ -713,6 +754,21 @@ impl CpalBackend {
     pub fn latency_probe(&self, device_latency_frames: u64) -> LatencyProbe {
         LatencyProbe::new(self.rate, self.pending_frames(), device_latency_frames)
     }
+
+    /// Drop every queued chart voice when Playing exits; the scene-BGM
+    /// voice and the consumed-frame clock stay as they are.
+    ///
+    /// # Errors
+    ///
+    /// `AudioError::Backend` when the queue lock is poisoned.
+    pub fn stop_song_audio(&mut self) -> Result<(), AudioError> {
+        let mut guard = self
+            .queue
+            .lock()
+            .map_err(|_| AudioError::Backend("audio queue poisoned".into()))?;
+        guard.clear_one_shots();
+        Ok(())
+    }
 }
 
 impl AudioBackend for CpalBackend {
@@ -735,6 +791,10 @@ impl AudioBackend for CpalBackend {
 
     fn scene_bgm_playing(&self) -> bool {
         self.queue.lock().is_ok_and(|queue| queue.has_bgm())
+    }
+
+    fn stop_song_audio(&mut self) -> Result<(), AudioError> {
+        CpalBackend::stop_song_audio(self)
     }
 
     fn samples_played(&self) -> u64 {
@@ -998,6 +1058,18 @@ mod tests {
     }
 
     #[test]
+    fn recording_backend_counts_a_song_stop_separately_from_scene_cues() {
+        let recorder = SceneBgmRecorder::new();
+        let mut backend = RecordingBackend::new(recorder.clone());
+
+        backend.stop_song_audio().unwrap();
+        backend.set_scene_bgm(None, false).unwrap();
+
+        assert_eq!(recorder.song_audio_stops(), 1);
+        assert_eq!(recorder.captures().len(), 1, "the stop is not a scene cue");
+    }
+
+    #[test]
     fn recording_backend_captures_the_exact_scene_pcm_and_loop_flag() {
         let pcm = stereo_pcm(&[1000, -1000, 2000, -2000]);
         let recorder = SceneBgmRecorder::new();
@@ -1257,6 +1329,26 @@ mod tests {
         assert!(queue.has_bgm());
         queue.stop_bgm();
         assert_eq!(queue.pop_sample(), 0.0);
+    }
+
+    #[test]
+    fn playing_exit_clears_queued_song_voices_but_keeps_the_scene_bgm() {
+        let mut queue = PcmQueue::default();
+        queue.start_bgm(&mono_pcm(&[16384, -16384]), 1, 44_100, true);
+        queue.push_pcm(&mono_pcm(&[8192; 16]), 1, 44_100);
+        queue.mark_frame_consumed();
+        let before = queue.consumed_frames;
+
+        queue.clear_one_shots();
+
+        assert_eq!(
+            queue.pending_samples(),
+            0,
+            "no chart tail rings into Result"
+        );
+        assert!(queue.has_bgm(), "the scene channel keeps its own cue seam");
+        assert_eq!(queue.pop_sample(), 0.5, "the BGM voice is untouched");
+        assert_eq!(queue.consumed_frames, before, "the clock does not move");
     }
 
     #[test]
