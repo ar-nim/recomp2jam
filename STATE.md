@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-08 ~19:00 UTC)
+## RESUMED (2026-12-09 ~01:30 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on opencode-go/hy4-flash (weekend deepseek ruling over, owner 2026-12-08).
@@ -22,9 +22,9 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- OWNER BUGS FIRST: verify+land #1281 (note colors), #1282 (PHP popup),
-  #1283 (options keys) — exe-only diagnosis, owner rule. Then wave 91:
-  strip-rects-1228, gate-nodata-1231, tier-tooltip-1243, rig-1221.
-  Close tickets with gh issue close too.
+- All 3 owner bugs LANDED+CLOSED (#1281/#1282/#1283) + #1228/#1231/
+  #1221/#1243. Frontier: #1229 (waiting thumb), #1286 (hold columns),
+  #1230s done; rig queue #1284/#1285/#1223; then #1232 capture.
+  Gate THEN gh issue close (order matters). Batch verify PASS.
 - BACKFILL + REWRITE DONE: 47 retro tickets rewritten as real tickets,
   retitled, closed. --close only posts — `gh issue close` is separate.
