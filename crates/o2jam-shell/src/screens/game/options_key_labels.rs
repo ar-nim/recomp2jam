@@ -29,7 +29,7 @@ use super::super::paint::{
     FrameChoice, SceneArt,
 };
 use super::super::side::PlanetOptionTab;
-use super::options_key_mode;
+use super::options_key_mode::{caption_lane, is_visible, select_code};
 use crate::avatar::ScenePlacement;
 use o2jam_render::{blit_rgb555, Frame, Rect};
 
@@ -119,12 +119,7 @@ fn paint_selection_frame(
     let Some(lane) = captions.armed_lane.filter(|_| !key_test) else {
         return;
     };
-    paint_dialog_frame_record(
-        frame,
-        art,
-        options_key_mode::select_code(captions.three_key),
-        lane,
-    );
+    paint_dialog_frame_record(frame, art, select_code(captions.three_key), lane);
 }
 
 fn paint_key_area(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCaptions) {
@@ -140,7 +135,7 @@ fn paint_key_sheet(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCaptions,
 
 /// Which record of one staged control shows in the current mode.
 fn key_sheet_frame(placed: &ScenePlacement, captions: KeyCaptions, key_test: bool) -> FrameChoice {
-    if !options_key_mode::is_visible(placed.code, captions.three_key) {
+    if !is_visible(placed.code, captions.three_key) {
         return FrameChoice::Hidden;
     }
     let Some(sprite) = placed.sprite.as_deref() else {
@@ -158,7 +153,7 @@ fn key_sheet_frame(placed: &ScenePlacement, captions: KeyCaptions, key_test: boo
             FrameChoice::Hidden
         }
         KEY_SHEET_SPRITE => FrameChoice::At(mode_frame_index(captions.three_key)),
-        _ if placed.code == options_key_mode::select_code(captions.three_key) => captions
+        _ if placed.code == select_code(captions.three_key) => captions
             .armed_lane
             .filter(|_| !key_test)
             .map_or(FrameChoice::Hidden, FrameChoice::At),
@@ -189,7 +184,7 @@ fn paint_bound_captions(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCapt
     };
     let origin = dialog_origin(&art.placements);
     for placed in &art.placements {
-        let Some(lane) = options_key_mode::caption_lane(placed.code, captions.three_key) else {
+        let Some(lane) = caption_lane(placed.code, captions.three_key) else {
             continue;
         };
         let Some(dik) = captions.lane_dik.get(lane) else {
