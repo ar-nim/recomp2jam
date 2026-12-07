@@ -6601,7 +6601,7 @@ mod live_play_tests {
         // notes. With the old order (receptors in the shell, before
         // notes) the note head's ink would win instead.
         let geom = HighwayGeometry::centered(70, 60);
-        let view = PlayingView::new(vec![(0, 200)]);
+        let view = PlayingView::new(vec![(0, 83)]);
         let mut buf = vec![0u32; 70 * 60];
         view.paint(
             &mut Frame {
