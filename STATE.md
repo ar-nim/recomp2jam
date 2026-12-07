@@ -19,12 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Owner Playing batch COMPLETE 5/5, all closed (#1287-#1290 + census).
-  PATTERN answer synthesized + saved to memory: exe behavior lives at a
-  single parameterized seam; ports wired per-path or by side effect
-  break at untested exits and the shipped wrapper; guards must drive
-  the shipped path.
-- Lanes on beam-contributor now (first beam wave): #1286 hold columns,
-  #1229 waiting thumb, #1285 rig drag tie-breakers. Review specs vs
-  exe before landing, as with the bug batch.
-- Rig queue next: #1284 hover read, #1223 owner read. Then #1232.
+- NEW AXIS (owner): systematic exe-vs-Rust verification; fix existing
+  gaps, not ticket-queue churn. Wave V1 (beam-contributor): paint-order
+  conformance (#7 divergences), playing seam audit (state-manager
+  teardown pattern beyond #1290), coverage-open sweep (pinned-but-
+  unported rows), result-waiting flow verify (owner-played path).
+- Each lane: spec first, failing guard, fix at the exe seam, mutation
+  red, shipped-path guards. Main agent fresh-eyes reviews every spec.
+- Rig queue still: #1284 hover, #1223 owner, #1291 drag correct.

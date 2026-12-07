@@ -2333,6 +2333,7 @@ impl PlayingView {
     ) {
         self.paint_highway_shell(frame, geom);
         self.paint_notes_over_staged(frame, geom, curtain);
+        self.paint_receptors(frame, geom);
     }
 
     /// Falling notes only, over an already-blitted staged backdrop.
@@ -2376,7 +2377,6 @@ impl PlayingView {
                     pack_xrgb(0x30, 0x30, 0x30),
                 );
             }
-            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None);
         }
         let span = geom.highway_rect();
         fill_rect(
@@ -2389,6 +2389,15 @@ impl PlayingView {
             },
             pack_xrgb(0xE0, 0xE0, 0xE0),
         );
+    }
+
+    /// Receptors / key beams: painted AFTER the note layer in the exe
+    /// (G6 follows G2-G4 in FUN_00571060). Kept as a separate pass so
+    /// the note heads at the receptor row stay under the receptor art.
+    fn paint_receptors(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry) {
+        for lane in 0..HIGHWAY_LANES {
+            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None);
+        }
     }
 
     /// One lane's receptor pad resting just above the judgement line
