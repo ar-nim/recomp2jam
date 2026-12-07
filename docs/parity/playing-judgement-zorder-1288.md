@@ -146,3 +146,21 @@ the highway.
   on the four judgement controls during a live strike.
 - The frame-setter that assigns tier values 1/2/3/4 to `play+0xb58+lane*2`
   is still OPEN (the consumer is pinned here).
+
+## Guard and mutation (run, not reasoned)
+
+- `playing::live_play_tests::judgement_word_uses_the_exe_half_scale_and_keeps_its_centre`
+  pins the constant `(1,2)` and the scaled quad
+  `(94,336,64,64)` for the 128x128 stage-1 body at centre `(126,368)`.
+- `live_playing_shell_legs::tests::live_judgement_word_leaves_note_ink_outside_the_half_size_word`
+  is the tier-3 live guard: boot -> Playing -> `load_chart` ->
+  `strike_at` -> `paint_action_layers` -> `paint_judgement_word`.
+  Solid 128x128 word marker and lane-3 note head marker; the note at
+  `(68,368)` must keep green ink outside the scaled word quad while
+  the pinned centre keeps word ink. Before the fix it failed with
+  `left: 0x00FF0000, right: 0x0000FF00` at the note probe. After the fix
+  it passes.
+- Mutation `JUDGEMENT_WORD_SCALE (1,2) -> (1,1)` via `scripts/mutate.sh`
+  made both guards fail with assertion exits (not compile errors):
+  `left: (1,1), right: (1,2)` and `left: 0x00FF0000, right: 0x0000FF00`;
+  `MUTATION RED`, exit 101. Log: `~/scratch/bug-judgement-zorder-1288/mutate-half-scale.log`.
