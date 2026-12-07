@@ -26,6 +26,18 @@ const THREE_KEY_CAPTIONS: std::ops::RangeInclusive<u32> =
 const SEVEN_KEY_CAPTIONS: std::ops::RangeInclusive<u32> =
     OPTION_KEY_LANE_FIRST..=OPTION_KEY_LANE_FIRST + 6;
 
+/// Staged code of this family's selection frame (`0x25500006` 3-key,
+/// `0x25500007` 7-key). The exe shows exactly one of them
+/// (`FUN_004383d0`, VA `0x4383d0`).
+#[must_use]
+pub(super) const fn select_code(three_key: bool) -> u32 {
+    if three_key {
+        THREE_KEY_SELECTOR
+    } else {
+        SEVEN_KEY_SELECTOR
+    }
+}
+
 /// Is one staged control visible and clickable in this mode?
 /// Controls outside both families (tabs, SAVE, mode buttons) stay.
 #[must_use]

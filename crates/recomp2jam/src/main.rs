@@ -29,6 +29,7 @@ mod live_music_select_input_legs;
 mod live_musicshop_input_legs;
 mod live_myroom_input_legs;
 mod live_myroom_legs;
+mod live_options_key_legs;
 mod live_payment_legs;
 mod live_planet_channel_legs;
 mod live_playing_input_legs;

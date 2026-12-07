@@ -43,6 +43,11 @@ pub(super) struct OptionsClick {
     pub(super) switched_to: Option<PlanetOptionTab>,
 }
 
+/// Lane the Key sheet selects when it opens, switches mode or resets:
+/// the exe's slot field is 1-based, so slot 1 is lane 0
+/// (`FUN_004383d0` -> `FUN_00439780` / `FUN_00439000`).
+const FIRST_SLOT_LANE: usize = 0;
+
 /// The options modal as one state cluster: the tab sheets are keyed by
 /// declaration order (Key, Sound, Game), and every click reads the open
 /// tab's staged `.bnd` rects — never hardcoded geometry (owner rule
@@ -114,11 +119,15 @@ impl OptionsDialog {
     }
 
     /// Switch the open options tab (the `KEYSET`/`SOUNDSET`/
-    /// `GAMESET` buttons): flips the painted sheet, keeps the
-    /// dialog open, and disarms any pending rebind.
+    /// `GAMESET` buttons): flips the painted sheet and keeps the dialog
+    /// open. The Key sheet keeps the slot the exe's `+0x194` field
+    /// names; entering it selects the first slot the way the exe's
+    /// 3KEY dispatch does (`FUN_004383d0` -> `FUN_00439780`).
     pub(super) fn switch_tab(&mut self, tab: PlanetOptionTab) {
         self.tab = tab;
-        self.rebind = None;
+        if tab == PlanetOptionTab::Key {
+            self.rebind = Some(FIRST_SLOT_LANE);
+        }
     }
 
     /// Options-dialog values (every tab's settings).
@@ -142,10 +151,14 @@ impl OptionsDialog {
         self.rebind = None;
     }
 
-    /// Write a mapped key into the active mode's bind table, then
-    /// advance the arm like the exe rebind handlers `0x438e80` /
-    /// `0x4395e0`: the DIK lands at `+0x18a + armed`, and an unmapped
-    /// key or invalid arm leaves both the table and the arm alone.
+    /// Write a mapped key into the bind tables, then advance the arm
+    /// like the exe rebind handlers `0x438e80` / `0x4395e0`: the DIK
+    /// lands at `+0x18a + armed`, and an unmapped key or invalid arm
+    /// leaves both the tables and the arm alone. Both exe readers write
+    /// ONE 7-byte array (`+0x18b`), so a 3-key bind also lands in the
+    /// shared table that the lanes, the window key map and `option.ini`
+    /// read; the 3-key table keeps its own default set until the
+    /// mode-switch default load is ported (OPEN).
     pub(super) fn rebind_armed_lane(
         &mut self,
         lane: usize,
@@ -155,11 +168,12 @@ impl OptionsDialog {
         if self.rebind != Some(lane) || !options_key_mode::is_armable_lane(lane, is_three_key) {
             return false;
         }
-        let Some(dik) = dik_of_keycode(code).filter(|dik| is_rebindable_dik(*dik)) else {
+        let Some(dik) = dik_of_keycode(code).filter(|dik| is_rebindable_dik(*dik, is_three_key))
+        else {
             return false;
         };
         let written = if is_three_key {
-            self.settings.set_three_key_dik(lane, dik)
+            self.settings.rebind_lane(lane, code) && self.settings.set_three_key_dik(lane, dik)
         } else {
             self.settings.rebind_lane(lane, code)
         };
@@ -257,7 +271,14 @@ impl OptionsDialog {
         }
         if self.hit(tab.default_code(), x, y) {
             match tab {
-                PlanetOptionTab::Key => self.settings.reset_binds(),
+                PlanetOptionTab::Key => {
+                    self.settings.reset_binds();
+                    // The exe's DEFAULT reapplies a default set through
+                    // `FUN_00439000` / `FUN_00439780`, which select the
+                    // first slot.
+                    self.rebind = Some(FIRST_SLOT_LANE);
+                    return OptionsClick::default();
+                }
                 PlanetOptionTab::Sound => self.settings.reset_volumes(),
                 PlanetOptionTab::Game => self.settings.reset_game(),
             }
@@ -348,8 +369,10 @@ impl OptionsDialog {
         }
         if self.hit(OPTION_KEY_3KEY_MODE, x, y) {
             self.settings.set_three_key(true);
+            self.rebind = Some(FIRST_SLOT_LANE);
         } else if self.hit(OPTION_KEY_7KEY_MODE, x, y) {
             self.settings.set_three_key(false);
+            self.rebind = Some(FIRST_SLOT_LANE);
         } else if self.hit(OPTION_KEY_TEST, x, y) {
             let tested = self.settings.key_test();
             self.settings.set_key_test(!tested);

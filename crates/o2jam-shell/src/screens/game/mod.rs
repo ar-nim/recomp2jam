@@ -13074,7 +13074,12 @@ impl ScreenGame {
         else {
             return;
         };
-        options_key_labels::paint_key_area_after_hover(frame, art, self.options_key_captions());
+        options_key_labels::paint_key_area_after_hover(
+            frame,
+            art,
+            self.options_key_captions(),
+            self.options_dialog.settings().key_test(),
+        );
     }
 
     /// The active side screen: staged art plus its board overlay
@@ -30122,8 +30127,9 @@ mod game_tests {
         // Live chain: main.rs::run_online -> run_windowed_session ->
         // window::InputHandler::route_key -> GameLoop::capture_raw_key
         // -> ScreenGame::options_dialog.rebind_armed_lane ->
-        // OptionsSettings::set_three_key_dik. Exe 0x4395e0 skips
-        // 3K index 1 (the duplicate staged rect) and advances the arm.
+        // OptionsSettings::rebind_lane + set_three_key_dik. Exe 0x4395e0
+        // skips 3K index 1 (the duplicate staged rect), advances the arm
+        // and writes the ONE bind array at +0x18b.
         use super::super::side::OPTION_KEY_3KEY_FIRST;
         use winit::keyboard::KeyCode;
         let lanes = [0u32, 2, 3];
@@ -30164,8 +30170,9 @@ mod game_tests {
         }
         assert_eq!(
             game.options().lane_dik()[0],
-            0x1F,
-            "3K rebinds never overwrite the seven-key table"
+            expected_dik[0],
+            "the 3K bind also lands in the shared table (+0x18b), which is what \
+             the lanes, the window key map and option.ini read"
         );
     }
 
@@ -30513,11 +30520,17 @@ mod game_tests {
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Key);
         assert_eq!(
             game.option_rebind_armed(),
-            None,
-            "switching tabs disarms a pending rebind"
+            Some(0),
+            "entering the Key sheet selects its first slot (exe `FUN_004383d0` \
+             dispatches the 3KEY command, whose applier sets the slot to 1)"
         );
         click_button(&mut game, 140, 100);
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Sound);
+        assert_eq!(
+            game.option_rebind_armed(),
+            Some(0),
+            "the other sheets never touch the Key sheet's slot field"
+        );
     }
 
     #[test]
@@ -45293,8 +45306,9 @@ mod game_tests {
         assert_eq!(game.planet_option_tab(), PlanetOptionTab::Sound);
         assert_eq!(
             game.option_rebind_armed(),
-            None,
-            "switching tabs disarms the pending rebind"
+            Some(2),
+            "the Sound sheet leaves the Key sheet's slot field alone, so returning \
+             to the Key sheet keeps lane 2 selected (exe `+0x194`)"
         );
     }
 

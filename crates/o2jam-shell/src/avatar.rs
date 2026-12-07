@@ -748,16 +748,34 @@ impl AvatarFigure {
         frame_w: usize,
         frame_h: usize,
     ) {
-        for layer in &self.layers {
-            let (dx, dy) = anchor_in_frame(layer.dx, layer.dy, frame_w, frame_h);
-            blit_rgb555(
-                frame,
-                &layer.image.view(),
-                x + dx,
-                y + dy,
-                Some(layer.colorkey),
-            );
+        for index in 0..self.layers.len() {
+            self.paint_scaled_anchor(frame, index, x, y, frame_w, frame_h);
         }
+    }
+
+    /// [`Self::paint_scaled_anchors`] for one record: the exe's image
+    /// controls show exactly one frame, so a sheet whose records are
+    /// mode or selection frames must paint the chosen one alone.
+    pub fn paint_scaled_anchor(
+        &self,
+        frame: &mut Frame<'_>,
+        index: usize,
+        x: i32,
+        y: i32,
+        frame_w: usize,
+        frame_h: usize,
+    ) {
+        let Some(layer) = self.layers.get(index) else {
+            return;
+        };
+        let (dx, dy) = anchor_in_frame(layer.dx, layer.dy, frame_w, frame_h);
+        blit_rgb555(
+            frame,
+            &layer.image.view(),
+            x + dx,
+            y + dy,
+            Some(layer.colorkey),
+        );
     }
 }
 

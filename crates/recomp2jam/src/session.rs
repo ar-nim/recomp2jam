@@ -190,7 +190,8 @@ use o2jam_shell::screens::paint::{paint_music_shop_top100_board, WaitingSkillIte
 use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknamePrelude;
 use o2jam_shell::screens::side::MyRoomNotice;
 use o2jam_shell::screens::SideScreen;
-use o2jam_shell::{GameLoop, InputEdge, InputSnapshot, MenuKey, Screen, ScreenGame};
+use o2jam_shell::{GameLoop, InputEdge, InputSnapshot, MenuKey, Screen, ScreenGame, LANE_COUNT};
+use winit::keyboard::KeyCode;
 
 use crate::connect::{net_context, SessionLogin};
 mod attempt;
@@ -5681,6 +5682,23 @@ impl OnlineSession {
 impl GameLoop for OnlineSession {
     fn dialog_owns_input(&self) -> bool {
         self.game.dialog_owns_input()
+    }
+
+    /// The Options Key sheet captures the next key press for a rebind
+    /// (exe `FUN_00438cb0`, VA `0x438cb0`). `main.rs` hands the window a
+    /// `Box<dyn GameLoop>` holding THIS type, so the forward is the
+    /// shipped path: without it the trait default answers `false` and
+    /// every key falls through to the key map (the owner's dead
+    /// rebind, #1283).
+    fn capture_raw_key(&mut self, code: KeyCode, down: bool) -> bool {
+        self.game.capture_raw_key(code, down)
+    }
+
+    /// The window syncs its key map from these binds before resolving
+    /// a lane (`InputHandler::route_key`), so a rebound lane must reach
+    /// it through the same forward.
+    fn lane_bindings(&self) -> Option<[KeyCode; LANE_COUNT]> {
+        self.game.lane_bindings()
     }
 
     fn lane_key(&mut self, lane: usize, down: bool) {
