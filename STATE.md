@@ -19,9 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- #1292 landed+closed: toggle collapse + mode-aware DEFAULT guarded;
-  5KEY proven absent; key-test panels OPEN (#1293); rig drive target
-  OPEN. Main green.
-- Frontier: #1293 key-test panels; rig queue #1284/#1223/#1291 (drag
-  correct to live shape); Waiting-exit disband exe read; measure-line
-  message-7 port (needs stopped-state dump).
+- Owner third-round report: Playing far from exe parity -> #1294
+  triaged. Two beam-contributor lanes: playing-paint-conformance (census
+  row-by-row, order-proof pixel guards) + playing-sim-conformance
+  (tick/dispatcher arms, judgement windows, score/jam/pill constants,
+  input path). Each reports a per-item conformance table; main agent
+  re-reads cited arms before landing.
+- Main green. Frontier: #1293 key-test panels; rig queue #1284/#1223/
+  #1291; Waiting-exit disband read; measure-line message-7.
