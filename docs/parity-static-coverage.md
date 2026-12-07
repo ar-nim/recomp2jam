@@ -69,6 +69,11 @@ Cross-scene notes (one sheet, not a state):
   cash-charge switch, `FUN_0045ea60` bingo, `FUN_0045f190` Q&A, `FUN_004c1b90`
   / `FUN_004f5730` Result arm, `FUN_004f38b0` billing) is specced, ported as
   `PageRequest` and pinned by two tier-0 guards; page bodies stay OPEN.
+  2026-12-06 #1282: the Result arm's host is **created hidden** — style
+  `0x80000000` without `WS_VISIBLE`, no `ShowWindow` in `CStateResult`'s
+  `0x1bbd` arm, activation show arm skipped on state `7` — so the port
+  stages that page with no stand-in and ends the mount with the Result
+  scene; the two sheet arms keep their shown stand-ins.
 - [Music-select sort, bulk and random statics](docs/parity/music-select-control-statics.md)
   — fresh reads of the `0x3e9b0` dispatcher, `0x4e4d0` sorter and
   `0x4ac50` CHECKALL arm. CHECKALL gained the exe's `+0x218` download
