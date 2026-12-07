@@ -19,6 +19,7 @@ mod tests {
     use o2jam_shell::options::DEFAULT_NOTE_TAIL;
     use o2jam_shell::playing::{
         clear_hold_art_inputs, note_tail_width, set_hold_art_inputs, HighwayGeometry,
+        NATIVE_LONG_COMBO_DIGITS,
     };
     use o2jam_shell::screens::paint::LoadingStatus;
     use o2jam_shell::staging::{
@@ -740,6 +741,95 @@ mod tests {
             shades.len()
         );
         (families[winner], *count)
+    }
+
+    /// Pixels in the photo-pinned long-note count box that differ between
+    /// two frames. The count is the only action-layer ink in that box; the
+    /// staged caption plate sits above it at `NATIVE_LONG_COMBO_PLATE`.
+    fn long_combo_box_diff(before: &[u32], after: &[u32]) -> usize {
+        let (width, _) = native_size();
+        let (x, y) = NATIVE_LONG_COMBO_DIGITS;
+        let left = usize::try_from(x).expect("digit x fits usize");
+        let top = usize::try_from(y).expect("digit y fits usize");
+        (top..top + 14)
+            .flat_map(|row| (left..left + 42).map(move |column| row * width + column))
+            .filter(|index| before[*index] != after[*index])
+            .count()
+    }
+
+    #[test]
+    fn live_long_note_combo_hides_after_the_hold_chain_breaks() {
+        // Live chain: main.rs::run_online -> assemble_online_session ->
+        // OnlineSession::stage_live_art -> GameLoop::ingest_snapshot ->
+        // ScreenGame::enter_screen(Playing) -> ScreenGame::paint_at ->
+        // ScreenGame::paint_playing -> LivePlay::paint_avatar_scene ->
+        // LivePlay::paint_long_combo_count. The exe arm is FUN_004e21c0
+        // (VA 0x4e21c0): the four digit controls show only while a lane
+        // hold is armed and hide after game +0x1818's 1000 ms timer.
+        // Archives absent -> skip cleanly (CI has no game data).
+        if !playing_render_archives_present() {
+            println!(
+                "SKIP live_long_note_combo_hides_after_the_hold_chain_breaks: install-root absent"
+            );
+            return;
+        }
+        let hold = (0u8, 1_000u64, 2_000u64, 7u32);
+        let (mut session, gateway) = boot_playing_hold_leg(DEFAULT_NOTE_TAIL, None, hold);
+        let (mut control, control_gateway) = boot_playing_hold_leg(DEFAULT_NOTE_TAIL, None, hold);
+
+        // No chain yet: the head has not been struck, so the exe's
+        // digit bank is hidden and no count ink reaches the frame.
+        let rest = paint_playing_at(&mut session, 900);
+
+        // Walk the deterministic Playing clock to the head, strike it,
+        // then sample inside the open span. Ten 100 ms paint steps put
+        // `fixed_now_ms` at 1000, the head instant.
+        session.game_mut().enable_fixed_clock(100);
+        for _ in 0..10 {
+            paint(&mut session);
+        }
+        session.game_mut().enable_fixed_clock(0);
+        let mut down = InputSnapshot::new();
+        down.push_edge(InputEdge::Lane {
+            lane: 0,
+            down: true,
+        });
+        session.ingest_snapshot(&down);
+        let active = paint_playing_at(&mut session, 1_050);
+        assert!(
+            long_combo_box_diff(&rest, &active) > 0,
+            "an armed hold chain must paint the long-note count"
+        );
+
+        // Release the tail: the chain is broken. The exe keeps the bank
+        // visible for 1000 ms, then hides it; a frame past that deadline
+        // must match a boot that never struck the hold at the same song
+        // instant.
+        let mut up = InputSnapshot::new();
+        up.push_edge(InputEdge::Lane {
+            lane: 0,
+            down: false,
+        });
+        session.ingest_snapshot(&up);
+        // One millisecond before the 1000 ms deadline the bank must
+        // still show; at the deadline it hides. Both frames compare
+        // against the same never-struck boot at the same instant.
+        let before_deadline = paint_playing_at(&mut session, 2_049);
+        let control_before = paint_playing_at(&mut control, 2_049);
+        assert!(
+            long_combo_box_diff(&control_before, &before_deadline) > 0,
+            "the long-note count vanished before the exe's 1000 ms deadline"
+        );
+        let at_deadline = paint_playing_at(&mut session, 2_050);
+        let control_at = paint_playing_at(&mut control, 2_050);
+        assert_eq!(
+            long_combo_box_diff(&control_at, &at_deadline),
+            0,
+            "the long-note count stayed painted past the exe's 1000 ms deadline"
+        );
+
+        finish(session, gateway.server);
+        finish(control, control_gateway.server);
     }
 
     #[test]
