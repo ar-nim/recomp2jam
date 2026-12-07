@@ -2333,6 +2333,12 @@ impl PlayingView {
     ) {
         self.paint_highway_shell(frame, geom);
         self.paint_notes_over_staged(frame, geom, curtain);
+        // Exe G6: receptors/key beams paint AFTER the note layer
+        // (FUN_00571060: G6 follows G2-G4). Lane tints, separators and
+        // the judgement line stay in the shell (before notes).
+        for lane in 0..HIGHWAY_LANES {
+            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None, false);
+        }
     }
 
     /// Falling notes only, over an already-blitted staged backdrop.
@@ -2376,7 +2382,7 @@ impl PlayingView {
                     pack_xrgb(0x30, 0x30, 0x30),
                 );
             }
-            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None);
+            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None, true);
         }
         let span = geom.highway_rect();
         fill_rect(
@@ -2400,7 +2406,33 @@ impl PlayingView {
         lane: u8,
         ink: u32,
         flash_age_ms: Option<u64>,
+        stem_pass: bool,
     ) {
+        // Split (main-agent diagnosis): tall tutorial STEM frames are
+        // backdrop-family art and stay in the shell (before notes); only
+        // the small receptor PAD frames (and the procedural pad) paint
+        // in the G6 pass after notes. Flash (key-press) calls always
+        // paint regardless of pass.
+        let is_flash = flash_age_ms.is_some();
+        if !is_flash {
+            let pad_h = geom.scaled_key_h(lane).max(1) as usize;
+            let is_stem = self
+                .skin
+                .receptor_frame(lane, flash_age_ms)
+                .is_some_and(|f| (f.image.h) > pad_h.saturating_mul(2));
+            if stem_pass != is_stem {
+                // staged frame belongs to the other pass
+                if self.skin.receptor_frame(lane, flash_age_ms).is_some() {
+                    return;
+                }
+            }
+            if self.skin.receptor_frame(lane, flash_age_ms).is_none() {
+                // procedural pad: only in the pad (after-notes) pass
+                if stem_pass {
+                    return;
+                }
+            }
+        }
         if let Some(rest) = self.skin.receptor_frame(lane, flash_age_ms) {
             rest.paint_bottom_anchored(frame, geom, lane, geom.line_y);
             return;
@@ -3576,7 +3608,7 @@ impl LivePlay {
     ) {
         self.paint_burst_column(frame, geom, lane, age_ms);
         self.view
-            .paint_receptor(frame, geom, lane, RECEPTOR_LIT, Some(age_ms));
+            .paint_receptor(frame, geom, lane, RECEPTOR_LIT, Some(age_ms), false);
         if let Some(press) = self.view.skin.press_key(lane) {
             press.paint_bottom_anchored(frame, geom, lane, geom.line_y);
         }
@@ -6585,6 +6617,35 @@ mod live_play_tests {
         );
         assert_eq!(buf[46 * 70], RECEPTOR_DIM);
         assert_eq!(buf[48 * 70], pack_xrgb(0xE0, 0xE0, 0xE0));
+    }
+
+    #[test]
+    fn receptor_paints_over_note_at_overlap() {
+        // ORDER-PROOF guard for G6-after-G2-G4 (FUN_00571060):
+        // a note whose box covers the receptor pad row must lose the
+        // overlap pixel to the receptor, because receptors paint after
+        // notes. With the old order (receptors in the shell, before
+        // notes) the note head's ink would win instead.
+        let geom = HighwayGeometry::centered(70, 60);
+        let view = PlayingView::new(vec![(0, 83)]);
+        let mut buf = vec![0u32; 70 * 60];
+        view.paint(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 60,
+            },
+            &geom,
+        );
+        // Receptor pad row for lane 0 (line_y ~ 47 on a 60-tall frame).
+        let line_y = geom.line_y;
+        let pad_h = geom.receptor_pad(0).h as i32;
+        let receptor_row = (line_y - pad_h / 2).max(0) as usize;
+        let col = geom.lane_rect(0).x as usize;
+        let px = buf[receptor_row * 70 + col];
+        // Print for ORDER-PROOF evidence (must be RECEPTOR_DIM, not lane note ink).
+        eprintln!("ORDER-PROOF receptor-over-note pixel = 0x{:08X}", px);
+        assert_eq!(px, RECEPTOR_DIM);
     }
 
     #[test]
