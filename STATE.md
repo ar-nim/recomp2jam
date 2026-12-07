@@ -19,11 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- NEW AXIS (owner): systematic exe-vs-Rust verification; fix existing
-  gaps, not ticket-queue churn. Wave V1 (beam-contributor): paint-order
-  conformance (#7 divergences), playing seam audit (state-manager
-  teardown pattern beyond #1290), coverage-open sweep (pinned-but-
-  unported rows), result-waiting flow verify (owner-played path).
-- Each lane: spec first, failing guard, fix at the exe seam, mutation
-  red, shipped-path guards. Main agent fresh-eyes reviews every spec.
-- Rig queue still: #1284 hover, #1223 owner, #1291 drag correct.
+- Verification axis holds; wave V1 wound down: seam-audit landed+fixed
+  (disband scoped to Room-entry; peer-sheet regression reverted), flow
+  verify conform (no changes), coverage sweep shows no missing-guard
+  backlog, paint-order row 3 reverted (unguarded), row 2 OPEN (rig).
+- Main green, batch verify PASS. OPEN threads: Waiting-exit disband exe
+  read, measure-line message-7 port (needs stopped-state dump), drag
+  port correction (#1291, live-observed shape), hover read (#1284).
+- Next wave: rig queue (#1284/#1223/#1291 reads) + a guard-first redo
+  of the hit-burst z-order move if evidence justifies it.
