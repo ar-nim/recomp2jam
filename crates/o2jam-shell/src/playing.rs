@@ -758,6 +758,12 @@ pub const NATIVE_LONG_COMBO_DIGITS: (i32, i32) = (110, 304);
 /// see [`NATIVE_LONG_COMBO_DIGITS`]).
 pub const LONG_COMBO_DIGIT_GAP: i32 = 4;
 
+/// How long the exe keeps the long-note digit bank visible after its
+/// last armed hold chain ends: the one-shot on game `+0x1818` compares
+/// 1000 ms (`0x3e8`) at VAs `0x4e2b9c`–`0x4e2bba`, then hides the four
+/// controls at VA `0x4e2c08` (`FUN_004e21c0`). Evidence `ev_45b0a94…`.
+const LONG_COMBO_HIDE_DELAY_MS: u64 = 1_000;
+
 /// One decoded skin image: raw RGB555 pixels plus the source body
 /// colorkey (skipped while blitting).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2461,6 +2467,13 @@ pub struct LivePlay {
     /// totals pin that), while the painted count must be idempotent
     /// per instant: two paints at 5 100 show the same digits.
     shown_ticks: u64,
+    /// Whether the four long-note digit controls are visible. The exe's
+    /// `FUN_004e21c0` shows them only while a lane hold is armed
+    /// (VA `0x4e2970`) and hides them once no chain remains and the
+    /// 1000 ms timer fires (VA `0x4e2c08`). Evidence `ev_45b0a94…`.
+    long_combo_visible: bool,
+    /// Last instant with an armed hold chain, for that one-shot hide.
+    long_combo_last_active_ms: u64,
     /// `NoteTail` selection copied from the exe-mirrored global at
     /// construction, like the pair copy into `+0x6c`/`+0x70`.
     note_tail: u8,
@@ -2498,6 +2511,8 @@ impl Default for LivePlay {
             lane_flash: [None; HIGHWAY_LANES as usize],
             jam_flash_at: None,
             shown_ticks: 0,
+            long_combo_visible: false,
+            long_combo_last_active_ms: 0,
             note_tail: selected_note_tail(),
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
@@ -2542,6 +2557,8 @@ impl LivePlay {
             lane_flash: [None; HIGHWAY_LANES as usize],
             jam_flash_at: None,
             shown_ticks: 0,
+            long_combo_visible: false,
+            long_combo_last_active_ms: 0,
             note_tail: selected_note_tail(),
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
@@ -2601,6 +2618,8 @@ impl LivePlay {
             lane_flash: [None; HIGHWAY_LANES as usize],
             jam_flash_at: None,
             shown_ticks: 0,
+            long_combo_visible: false,
+            long_combo_last_active_ms: 0,
             note_tail: selected_note_tail(),
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
@@ -2710,14 +2729,17 @@ impl LivePlay {
     }
 
     /// Long-note combo count under the caption plate: the verified
-    /// hold bonus ticks +1 combo per held tick (B11, the count is the
-    /// [`LongNoteBonus`] tick accumulator; whether head/tail ratings
-    /// also feed the counter is B46 OPEN). The count paints centered
-    /// under the plate through the staged `Note_LongComboNum.ojs`
-    /// font, procedural glyphs otherwise, once any tick landed (the
-    /// exe's show/hide rule is untraced — the reference photo shows
-    /// the count standing mid-song, "216" under the caption).
+    /// hold bonus ticks +1 combo per held tick (B11). `FUN_004e21c0`
+    /// paints the four digit controls only while a hold chain is armed
+    /// (VA 0x4e2970) and only when the counter word is nonzero
+    /// (VA 0x4e2a1b); after the chain ends the 1000 ms timer hides them
+    /// (VA 0x4e2c08). The count paints centered under the plate through
+    /// the staged `Note_LongComboNum.ojs` font, procedural glyphs
+    /// otherwise.
     fn paint_long_combo_count(&self, frame: &mut Frame<'_>) {
+        if !self.long_combo_visible {
+            return;
+        }
         let ticks = u32::try_from(self.shown_ticks).unwrap_or(u32::MAX);
         if ticks == 0 {
             return;
@@ -2922,10 +2944,23 @@ impl LivePlay {
             .filter_map(|note| note.hold.as_ref())
             .filter(|hold| hold.hold_tick_due(now_ms))
             .count();
+        // The exe's long-note digits belong to an armed chain: the bank
+        // is shown at VA 0x4e2970 while `+0xb2c[lane]` is set, and hidden
+        // at VA 0x4e2c08 once the `+0x1818` 1000 ms timer expires after
+        // the last chain (FUN_004e21c0, ev_45b0a94...).
+        if held_spans > 0 {
+            self.long_combo_visible = true;
+            self.long_combo_last_active_ms = now_ms;
+        } else if self.long_combo_visible
+            && now_ms.saturating_sub(self.long_combo_last_active_ms) >= LONG_COMBO_HIDE_DELAY_MS
+        {
+            self.long_combo_visible = false;
+            self.shown_ticks = 0;
+        }
         for _ in 0..held_spans {
             self.bonus.hold_tick();
         }
-        if fresh_instant {
+        if fresh_instant && self.long_combo_visible {
             self.shown_ticks = self.bonus.ticks();
         }
     }
