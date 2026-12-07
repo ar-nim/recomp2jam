@@ -4,12 +4,10 @@
 Owner: continue toward exe parity; playtest bug batches take priority.
 Main green, gate quick PASS (9 states). Lanes: opencode-go/hy4-flash,
 thinking high (weekend deepseek ruling over, owner 2026-12-08).
-Infra: mutations MUST verify ran>=1 (assertion red, not compile error);
-gate the close comment FIRST, then `gh issue close --reason completed`;
-issue comments: no DAT_ tokens, no 8-hex strings, no 7+ digit decimals;
-never chain push after land-lane; recompute inventory totals by python
-row-summation after every rebase; lanes work in worktrees ONLY, never
-the main checkout, and must REPORT (one vanished mid-wave).
+Infra: mutations verify ran>=1 (assertion red, not compile error);
+gate the close comment FIRST, then `gh issue close`; comments: no DAT_,
+no 8-hex, no 7+ digit decimals; totals by row-summation post-rebase;
+lanes work in worktrees only and must REPORT.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
