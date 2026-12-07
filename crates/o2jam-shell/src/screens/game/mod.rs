@@ -2973,18 +2973,21 @@ impl ScreenGame {
         let previous = self.flow.current();
         let entered = self.flow.go(next).is_ok();
         if entered {
-            // Shared teardown on every state change: FUN_00477990
+            eprintln!("ENTER-SCREEN-PROBE {previous:?} -> {next:?}");
+        }
+        if entered && previous != next {
+            // Shared teardown on a REAL state change: FUN_00477990
             // releases the mounted state (vtable destructor slot) before
             // installing the next one, so per-scene state must not leak
-            // across the edge.
+            // across the edge. A same-state re-entry (scene refresh) is
+            // not a change — the exe never re-enters the state it already
+            // has — and tearing down there kills mounted dialogs the
+            // refresh keeps (peer sheet, #695 flow).
             self.dialog_frames = DialogFrameState::default();
             self.planet_board.arm_press(None);
             self.channel_scene.dragging = false;
             self.room_dialog = None;
             self.gift_view = None;
-            if previous == Screen::Waiting {
-                self.disband_waiting_room();
-            }
             if previous == Screen::Playing && next != Screen::Playing {
                 self.stop_playing_audio();
             }
