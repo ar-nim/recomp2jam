@@ -1,6 +1,6 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-09 ~01:30 UTC)
+## RESUMED (2026-12-09 ~02:30 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
 (9 states), pushed at 8d4a7660. Lanes on opencode-go/hy4-flash (weekend deepseek ruling over, owner 2026-12-08).
@@ -22,9 +22,11 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- All 3 owner bugs LANDED+CLOSED (#1281/#1282/#1283) + #1228/#1231/
-  #1221/#1243. Frontier: #1229 (waiting thumb), #1286 (hold columns),
-  #1230s done; rig queue #1284/#1285/#1223; then #1232 capture.
-  Gate THEN gh issue close (order matters). Batch verify PASS.
+- OWNER BUG BATCH 2 (Playing): fresh-eyes review the SPECS first
+  (re-read cited VAs via REA myself), then guards+mutations, land:
+  #1287 layout, #1288 judgement z-order, #1289 LN combo, plus the
+  playing-paint-census spec lane (review reference). hy4-flash now.
+- Batch 1 all landed+closed (#1281/#1282/#1283). Rig queue
+  #1284/#1285/#1223; frontier #1229, #1286. Gate THEN gh issue close.
 - BACKFILL + REWRITE DONE: 47 retro tickets rewritten as real tickets,
   retitled, closed. --close only posts — `gh issue close` is separate.
