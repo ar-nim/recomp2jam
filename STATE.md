@@ -19,11 +19,10 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Owner third-round report: Playing far from exe parity -> #1294
-  triaged. Two beam-contributor lanes: playing-paint-conformance (census
-  row-by-row, order-proof pixel guards) + playing-sim-conformance
-  (tick/dispatcher arms, judgement windows, score/jam/pill constants,
-  input path). Each reports a per-item conformance table; main agent
-  re-reads cited arms before landing.
-- Main green. Frontier: #1293 key-test panels; rig queue #1284/#1223/
-  #1291; Waiting-exit disband read; measure-line message-7.
+- #1294: sim half landed (31-row conformance table, doc-only; tier-word
+  writer OPEN). Paint half respawned as playing-paint-conformance2 —
+  first attempt was STOPPED for editing the main checkout twice; its
+  receptor fix survives as ~/scratch/receptor-g6.patch and is the new
+  lane's start. Review the order-proof guard before landing.
+- Main green. Frontier: #1293 key-test panels; rig #1284/#1223/#1291;
+  Waiting-exit disband read; measure-line message-7.
