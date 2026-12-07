@@ -3,7 +3,7 @@
 ## RESUMED (2026-12-08 ~19:00 UTC)
 Owner: continue toward exe parity. Playtest bug list announced but not
 received — triage first when it comes. Main green, gate quick PASS
-(9 states), pushed at 8d4a7660. Lanes on deepseek-v4.1-flash.
+(9 states), pushed at 8d4a7660. Lanes on opencode-go/hy4-flash (weekend deepseek ruling over, owner 2026-12-08).
 Landed today (26, see PROGRESS.md): latest = census-consistency 9cd9c91a
 (census/screening sweep; Room arrow slot/word swap fixed). Earlier:
 unknown-handlers-3, shoppingbag-mount, dialog-ok-cancel, room-scrollrange.
