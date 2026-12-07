@@ -1964,6 +1964,26 @@ mod tests {
         std::fs::read(install_root().join(MUSICSELECT_CATALOG)).is_ok()
     }
 
+    /// The 7.55 Interface archive under `install-root` stages the shop
+    /// cart instant's bound sheet. Its absence is honest, not a staging
+    /// bug: CI's hidden arm has no game data.
+    fn interface_archive_present() -> bool {
+        read_install_archives(&install_root()).interface.is_some()
+    }
+
+    /// `true` when the walk's data gives one frame its ink: the loading
+    /// caption needs the song catalog and the shop cart instant needs
+    /// the Interface archive. Both keep their slot in the walk either
+    /// way, so without data the walked-frame guards still check the
+    /// geometry of every shot and the ink of every fixture-fed one.
+    fn walked_frame_staged(name: &str, loading_staged: bool, interface_present: bool) -> bool {
+        match name {
+            "loading" => loading_staged,
+            "shop-cart-native" => interface_present,
+            _ => true,
+        }
+    }
+
     /// Ink box of the bright `Ch. 0N` strokes inside one row's pinned
     /// name well. The measurement window sits inside the live-measured
     /// well `(225,row top+4)-(296,row top+36)` and excludes the bar's
@@ -2742,6 +2762,13 @@ mod tests {
     #[test]
     fn walk_covers_all_scenes_plus_solo_result() {
         let loading_staged = loading_caption_staged();
+        let interface_present = interface_archive_present();
+        if !interface_present {
+            println!(
+                "SKIP walk_covers_all_scenes_plus_solo_result: no Interface archive; \
+                 shop-cart-native keeps its slot and geometry but paints no ink to check"
+            );
+        }
         let shots: Vec<&Shot> = shared_shots()
             .unwrap()
             .iter()
@@ -2816,7 +2843,9 @@ mod tests {
             };
             assert_eq!((shot.w, shot.h), expected);
             assert_eq!(shot.rgb.len(), shot.w * shot.h * 3);
-            assert!(is_varied(&shot.rgb), "{} paints a flat frame", shot.name);
+            if walked_frame_staged(shot.name, loading_staged, interface_present) {
+                assert!(is_varied(&shot.rgb), "{} paints a flat frame", shot.name);
+            }
         }
     }
 
@@ -4907,8 +4936,15 @@ mod tests {
         let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
+        let interface_present = interface_archive_present();
+        if !interface_present {
+            println!(
+                "SKIP staging_attempt_never_breaks_the_walk: no Interface archive; \
+                 shop-cart-native stays in the walk but paints no ink to check"
+            );
+        }
         for shot in shots {
-            if !loading_staged && shot.name == "loading" {
+            if !walked_frame_staged(shot.name, loading_staged, interface_present) {
                 continue;
             }
             assert!(is_varied(&shot.rgb), "{} paints a flat frame", shot.name);
@@ -4990,17 +5026,29 @@ mod tests {
         // fails when a companion is dropped from that walk. The Item
         // Shop entry uses the same dedicated native shot as the now
         // gated `itemshop-entry` PAIRS row.
-        let shots = shared_shots().expect("scripted walk");
-        for name in [
+        //
+        // The three #207 side companions ride their staged preview: the
+        // walk drops preview and companion together without the
+        // Interface archive, so CI's hidden arm checks the five fixed
+        // stems only. With data every eight must appear, so a dropped
+        // companion still fails there.
+        let mut companions = vec![
             "planet-native",
             "channel-native",
-            "musicshop-native",
-            "myroom-native",
             "musicselect-native",
             "waiting-master-native",
-            "shop-native",
             "shop-cart-native",
-        ] {
+        ];
+        if interface_archive_present() {
+            companions.extend_from_slice(&["shop-native", "musicshop-native", "myroom-native"]);
+        } else {
+            println!(
+                "SKIP has_native_companion: no Interface archive; the three #207 side \
+                 companions need installed art, so only the five fixed stems are checked"
+            );
+        }
+        let shots = shared_shots().expect("scripted walk");
+        for name in companions {
             assert!(
                 shots.iter().any(|shot| shot.name == name),
                 "missing native companion {name}"
