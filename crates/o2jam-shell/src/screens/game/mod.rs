@@ -1708,6 +1708,11 @@ pub struct ScreenGame {
     /// The loaded chart itself, so RETRY replays it and rebuilds a
     /// fresh [`LivePlay`] (#1184).
     restart_chart: Option<ChartReload>,
+    /// Note/key art staged from the Playing archive. Kept beside the
+    /// play state because a chart load builds a fresh [`LivePlay`];
+    /// the exe's highway keeps its lane art for the whole song, so the
+    /// boot skin rides every rebuild (#1281).
+    play_skin: PlaySkin,
     side: Option<SideScreen>,
     side_origin: Option<Screen>,
     /// Chart globals installed by the FIRSTSTEP entry helper
@@ -2382,6 +2387,7 @@ impl ScreenGame {
             battle_self_team: None,
             chart_notes: 0,
             restart_chart: None,
+            play_skin: PlaySkin::default(),
             side: None,
             side_origin: None,
             tutorial_chart_globals: None,
@@ -2723,9 +2729,18 @@ impl ScreenGame {
     pub fn load_chart(&mut self, onsets: Vec<(u8, u64, u32)>) {
         self.restart_chart = Some(ChartReload::Taps(onsets.clone()));
         self.chart_notes = u32::try_from(onsets.len()).unwrap_or(u32::MAX);
-        self.playing = LivePlay::new(&onsets);
+        self.replace_play_state(LivePlay::new(&onsets));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
+    }
+
+    /// Swap in a freshly built play state and carry the staged note
+    /// and key art over. A song start loads its chart after the boot
+    /// art is staged, so the new object starts bare; without this carry
+    /// every falling note fell back to procedural ink (#1281).
+    fn replace_play_state(&mut self, play: LivePlay) {
+        self.playing = play;
+        self.playing.set_skin(self.play_skin.clone());
     }
 
     /// Stage the chart's autoplay/backing schedule `(ms, sample)`: the
@@ -2774,8 +2789,10 @@ impl ScreenGame {
     }
 
     /// Stage real note/key art into the highway paint (procedural
-    /// fallback stays on unstaged lanes).
+    /// fallback stays on unstaged lanes). The skin is remembered, so a
+    /// later chart load keeps it (#1281).
     pub fn set_play_skin(&mut self, skin: PlaySkin) {
+        self.play_skin = skin.clone();
         self.playing.set_skin(skin);
     }
 
@@ -3028,7 +3045,7 @@ impl ScreenGame {
     pub fn load_chart_holds(&mut self, entries: Vec<(u8, u64, u64, u32)>) {
         self.restart_chart = Some(ChartReload::Holds(entries.clone()));
         self.chart_notes = u32::try_from(entries.len()).unwrap_or(u32::MAX);
-        self.playing = LivePlay::new_holds(&entries);
+        self.replace_play_state(LivePlay::new_holds(&entries));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
     }
@@ -15318,7 +15335,10 @@ mod game_tests {
         let note_y = 48 - (500.0 * 48.0 / 2000.0) as i32;
         // Lane 2 spans x 4..6 at 70 wide (native x55 w28); the note
         // insets one pixel each side.
-        assert_eq!(buf[note_y as usize * 70 + 4], pack_xrgb(0x40, 0xC0, 0xFF));
+        assert_eq!(
+            buf[note_y as usize * 70 + 4],
+            crate::playing::lane_note_ink(2).core
+        );
         assert_eq!(buf[0], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
@@ -40046,7 +40066,7 @@ mod game_tests {
         );
         assert_eq!(game.screen(), Screen::Playing);
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
-        assert!(buf.contains(&pack_xrgb(0x40, 0xC0, 0xFF)));
+        assert!(buf.contains(&crate::playing::lane_note_ink(2).core));
     }
 
     #[test]

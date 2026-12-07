@@ -3856,9 +3856,9 @@ mod tests {
 
     #[test]
     fn skinned_highway_replaces_procedural_note_ink() {
-        use o2jam_render::{pack_xrgb, Frame};
-        use o2jam_shell::playing::{HighwayGeometry, LivePlay, PlaySkin};
-        const NOTE_BLUE: u32 = pack_xrgb(0x40, 0xC0, 0xFF);
+        use o2jam_render::Frame;
+        use o2jam_shell::playing::{lane_note_ink, HighwayGeometry, LivePlay, PlaySkin};
+        let lane_core = lane_note_ink(2).core;
         let Some(archive) = read_install_archives(&install_root()).playing else {
             println!(
                 "SKIP skinned_highway_replaces_procedural_note_ink: missing {PLAYING_ARCHIVE}"
@@ -3891,10 +3891,32 @@ mod tests {
             buf
         };
         let plain = paint_notes(false);
-        assert!(plain.contains(&NOTE_BLUE), "procedural note ink missing");
+        let geom = HighwayGeometry::centered(SHOT_W, SHOT_H);
+        let column = geom.lane_rect(2);
+        let left = usize::try_from(column.x).expect("lane column fits a frame index");
+        let right = left + usize::try_from(column.w).expect("lane width fits a frame index");
+        let core_rows: Vec<usize> = (0..SHOT_H)
+            .filter(|row| (left..right).any(|x| plain[row * SHOT_W + x] == lane_core))
+            .collect();
+        assert!(core_rows.len() >= 2, "procedural note ink missing");
         let staged = paint_notes(true);
         assert_ne!(plain, staged, "skin changed no pixels");
-        assert!(!staged.contains(&NOTE_BLUE), "procedural core under skin");
+        // The staged head paints its own texels; the procedural core
+        // never fills a whole lane row under it.
+        let flat_rows: Vec<usize> = core_rows
+            .iter()
+            .copied()
+            .filter(|row| {
+                (left..right)
+                    .filter(|x| staged[row * SHOT_W + x] == lane_core)
+                    .count()
+                    > 2
+            })
+            .collect();
+        assert!(
+            flat_rows.is_empty(),
+            "procedural core fills lane rows under the skin: {flat_rows:?}"
+        );
         assert!(is_varied(&to_rgb(&staged)), "skinned frame is flat");
     }
 

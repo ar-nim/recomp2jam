@@ -65,8 +65,9 @@ const AMBER_CURSOR: u32 = pack_xrgb(0xFF, 0xD0, 0x20);
 const READY_GREEN: u32 = pack_xrgb(0x30, 0xE0, 0x30);
 /// OPEN loading progress-bar ink; absent from the exe's gate frames.
 const OPEN_BAR_GREEN: u32 = pack_xrgb(0x30, 0xB0, 0x30);
-/// Highway note ink.
-const NOTE_BLUE: u32 = pack_xrgb(0x40, 0xC0, 0xFF);
+/// Highway note ink of the lane the Playing soak charts a note on
+/// (lane 2, a white lane in the shipped note art).
+const LANE_NOTE_INK: u32 = o2jam_shell::playing::lane_note_ink(2).core;
 
 /// Archive path under `install-root`.
 fn archive_path(name: &str) -> PathBuf {
@@ -915,7 +916,7 @@ fn playing_layers_notes_over_bound_gauges() {
     game.load_scene(Screen::Playing, placements, figures);
     walk_to_playing(&mut game);
     let frame = painted(&mut game, 1000);
-    assert_composed(&frame, &staged, &[NOTE_BLUE], "playing");
+    assert_composed(&frame, &staged, &[LANE_NOTE_INK], "playing");
 }
 
 #[test]

@@ -165,11 +165,65 @@ pub const NATIVE_PEER_BAR: Rect = Rect {
 /// Procedural stand-in for the skinned lane panels (sprite-55 bodies in
 /// `Playing1.opi`; exact panel codecs TBD in `docs/file-formats/opi.md`).
 pub const LANE_SKIN_ODD: u32 = pack_xrgb(0x0E, 0x0E, 0x16);
-/// Note-cap highlight row above each falling note (procedural
-/// fallback while no skin is staged; staged heads from
-/// [`NOTE_IMAGE_SPRITE`] replace the cap and core outright).
-pub const NOTE_CAP: u32 = pack_xrgb(0xB0, 0xE0, 0xFF);
-/// Long-note tail beam ink (heads keep the `NOTE_BLUE` core below).
+/// Fallback ink family for one lane's falling notes, mirroring that
+/// lane's own records in the shipped `Note_Image.ojs` (7.55,
+/// `Playing1.opi` slot 47; head records 0..20 lane-major, three frames
+/// per lane). The exe has no procedural note ink and no colour table:
+/// `FUN_0056eca0` (file `0x16eca0`) passes `FUN_0056b730`
+/// (file `0x16b730`) the lane's own sprite handle from the note bank at
+/// play `+0x40 + mode*0x38 + lane*8` and no colour argument, so the ink
+/// is the archive's (`ev_77d7523c…`,
+/// `ev_ae9ce22bef5f25f36f1418753b92eb3fef2f4a1dfae1822ae974f80204c5b92d`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaneNoteInk {
+    /// Note body rows.
+    pub core: u32,
+    /// One-row cap highlight above the body (the head's bright top row).
+    pub cap: u32,
+}
+
+/// White note lane ink (lanes 1, 3, 5, 7 in the shipped heads).
+const WHITE_LANE_INK: LaneNoteInk = LaneNoteInk {
+    core: pack_xrgb(0xEF, 0xEF, 0xEF),
+    cap: pack_xrgb(0xFF, 0xFF, 0xFF),
+};
+/// Blue note lane ink (lanes 2 and 6).
+const BLUE_LANE_INK: LaneNoteInk = LaneNoteInk {
+    core: pack_xrgb(0x9C, 0xC6, 0xF7),
+    cap: pack_xrgb(0xBD, 0xEF, 0xF7),
+};
+/// Amber note lane ink (lane 4).
+const AMBER_LANE_INK: LaneNoteInk = LaneNoteInk {
+    core: pack_xrgb(0xFF, 0xE7, 0xBD),
+    cap: pack_xrgb(0xFF, 0xF7, 0xD6),
+};
+/// Per-lane fallback note ink, lane 1..7: white, blue, white, amber,
+/// white, blue, white.
+///
+/// The no-archive fallback paints these instead of one flat blue core
+/// on every lane (#1281). Only the ink is stand-in; the exe never draws
+/// a procedural note — with archives staged, the lane's own
+/// `Note_Image.ojs` head replaces this family outright.
+pub const LANE_NOTE_INK: [LaneNoteInk; HIGHWAY_LANES as usize] = [
+    WHITE_LANE_INK,
+    BLUE_LANE_INK,
+    WHITE_LANE_INK,
+    AMBER_LANE_INK,
+    WHITE_LANE_INK,
+    BLUE_LANE_INK,
+    WHITE_LANE_INK,
+];
+
+/// Fallback note ink of one lane (out-of-range lanes keep the last
+/// lane's family, like the other lane accessors).
+#[must_use]
+pub const fn lane_note_ink(lane: u8) -> LaneNoteInk {
+    let last = HIGHWAY_LANES as usize - 1;
+    let index = lane as usize;
+    LANE_NOTE_INK[if index > last { last } else { index }]
+}
+
+/// Long-note tail beam ink (heads paint their lane's [`LANE_NOTE_INK`]).
 pub const TAIL_BEAM: u32 = pack_xrgb(0x20, 0x80, 0xE0);
 
 /// Exe `0x67fe8c` float pairs, one per accepted `NoteTail` value.
@@ -2167,10 +2221,9 @@ impl PlayingView {
 
     /// One falling note clipped to its own lane column and the
     /// curtain's y-band spans: the staged head when present (wide art
-    /// dies at the lane edge), else the [`NOTE_BLUE`] core the soak
-    /// harness (`real_art.rs` Playing row) and the shell overlay tests
-    /// key on, plus its cap highlight. Each `clips` rect paints its
-    /// own slice, so disjoint spans never leak pixels.
+    /// dies at the lane edge), else the lane's own [`LANE_NOTE_INK`]
+    /// core plus its cap highlight. Each `clips` rect paints its own
+    /// slice, so disjoint spans never leak pixels.
     fn paint_note(
         &self,
         frame: &mut Frame<'_>,
@@ -2192,12 +2245,13 @@ impl PlayingView {
             w: core.w,
             h: 1,
         };
+        let ink = lane_note_ink(lane);
         for clip in clips {
             if let Some(cap_slice) = intersect_rect(&cap, clip) {
-                fill_rect(frame, &cap_slice, NOTE_CAP);
+                fill_rect(frame, &cap_slice, ink.cap);
             }
             if let Some(core_slice) = intersect_rect(&core, clip) {
-                fill_rect(frame, &core_slice, pack_xrgb(0x40, 0xC0, 0xFF));
+                fill_rect(frame, &core_slice, ink.core);
             }
         }
     }
@@ -5803,7 +5857,7 @@ mod live_play_tests {
             &geom,
             LaneCurtain::Sudden,
         );
-        let note = pack_xrgb(0x40, 0xC0, 0xFF);
+        let note = lane_note_ink(0).core;
         assert!(full.contains(&note));
         assert!(!sudden.contains(&note));
     }
@@ -5823,7 +5877,7 @@ mod live_play_tests {
             &geom,
             LaneCurtain::Hidden,
         );
-        assert!(hidden.contains(&pack_xrgb(0x40, 0xC0, 0xFF)));
+        assert!(hidden.contains(&lane_note_ink(0).core));
     }
 
     #[test]
@@ -6248,8 +6302,8 @@ mod live_play_tests {
             &geom,
         );
         let note_y = 48 - (500.0 * 48.0 / 2000.0) as i32;
-        assert_eq!(buf[note_y as usize * 70], pack_xrgb(0x40, 0xC0, 0xFF));
-        assert_eq!(buf[(note_y - 1) as usize * 70], NOTE_CAP);
+        assert_eq!(buf[note_y as usize * 70], lane_note_ink(0).core);
+        assert_eq!(buf[(note_y - 1) as usize * 70], lane_note_ink(0).cap);
     }
 
     #[test]
@@ -7644,7 +7698,7 @@ mod highway_tests {
         assert_eq!(buf[48 * 70], pack_xrgb(0xE0, 0xE0, 0xE0));
         assert_eq!(buf[48 * 70 + 69], pack_xrgb(0x0A, 0x0A, 0x0A));
         let note_y = 48 - (500.0 * 48.0 / 2000.0) as i32;
-        assert_eq!(buf[note_y as usize * 70], pack_xrgb(0x40, 0xC0, 0xFF));
+        assert_eq!(buf[note_y as usize * 70], lane_note_ink(0).core);
         assert_eq!(buf[0], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
@@ -7697,15 +7751,15 @@ mod highway_tests {
         // The paired tail is a real record at its tail time: it must
         // paint as a scrolling note at its onset, not only ride the
         // head-to-tail beam. Synthetic chart, procedural skin: the
-        // tail core is the full-lane NOTE_BLUE ink, where the beam is
-        // a 2 px column at the lane center.
+        // tail core is the full-lane lane ink, where the beam is a
+        // 2 px column at the lane center.
         let mut live = LivePlay::new_holds(&[(0, 1_000, 2_000, 7)]);
         assert_eq!(live.strike_lane(0, 1_000), Some(Judgement::Cool));
         let buf = paint_native_highway(&mut live, 1_500);
         // 500 ms ahead of a 2000 ms lookahead on the 487-row line.
         let tail_y = 487 - (500.0 * 487.0 / 2000.0) as i32;
         let note = HighwayGeometry::centered(800, 600).note_rect(0, tail_y);
-        let core = pack_xrgb(0x40, 0xC0, 0xFF);
+        let core = lane_note_ink(0).core;
         let row = usize::try_from(note.y + 1).expect("tail row");
         let x0 = usize::try_from(note.x).expect("tail column");
         let w = usize::try_from(note.w).expect("tail width");
@@ -7834,7 +7888,7 @@ mod highway_tests {
     }
 
     #[test]
-    fn skinned_note_head_replaces_blue_core() {
+    fn skinned_note_head_replaces_the_lane_core() {
         let mut view = PlayingView::new(vec![(0, 1500)]);
         view.advance_to(1000);
         view.set_skin(PlaySkin::default().with_note_head(0, solid_sprite(6, 4, 0x7C00)));
@@ -7849,7 +7903,7 @@ mod highway_tests {
             &geom(),
         );
         assert!(buf.contains(&solid_ink(0x7C00)));
-        assert!(!buf.contains(&pack_xrgb(0x40, 0xC0, 0xFF)));
+        assert!(!buf.contains(&lane_note_ink(0).core));
     }
 
     #[test]
@@ -7888,7 +7942,7 @@ mod highway_tests {
     }
 
     #[test]
-    fn clear_skin_restores_blue_core() {
+    fn clear_skin_restores_the_lane_core() {
         let mut view = PlayingView::new(vec![(0, 1500)]);
         view.advance_to(1000);
         view.set_skin(PlaySkin::default().with_note_head(0, solid_sprite(6, 4, 0x7C00)));
@@ -7903,8 +7957,101 @@ mod highway_tests {
             },
             &geom(),
         );
-        assert!(buf.contains(&pack_xrgb(0x40, 0xC0, 0xFF)));
+        assert!(buf.contains(&lane_note_ink(0).core));
         assert!(!buf.contains(&solid_ink(0x7C00)));
+    }
+
+    #[test]
+    fn lane_note_ink_table_matches_the_shipped_lane_art() {
+        // The shipped `Note_Image.ojs` head records run white, blue,
+        // white, amber, white, blue, white over lanes 1..7 (#1281).
+        let cores: Vec<u32> = (0..HIGHWAY_LANES)
+            .map(|lane| lane_note_ink(lane).core)
+            .collect();
+        assert_eq!(
+            cores,
+            vec![
+                pack_xrgb(0xEF, 0xEF, 0xEF),
+                pack_xrgb(0x9C, 0xC6, 0xF7),
+                pack_xrgb(0xEF, 0xEF, 0xEF),
+                pack_xrgb(0xFF, 0xE7, 0xBD),
+                pack_xrgb(0xEF, 0xEF, 0xEF),
+                pack_xrgb(0x9C, 0xC6, 0xF7),
+                pack_xrgb(0xEF, 0xEF, 0xEF),
+            ]
+        );
+        for lane in 0..HIGHWAY_LANES {
+            let ink = lane_note_ink(lane);
+            assert_ne!(ink.cap, ink.core, "lane {lane}: the cap lifts the core");
+        }
+        assert_eq!(
+            lane_note_ink(HIGHWAY_LANES).core,
+            lane_note_ink(HIGHWAY_LANES - 1).core,
+            "out-of-range lanes keep the last lane's ink"
+        );
+    }
+
+    #[test]
+    fn seven_lane_notes_paint_their_own_lane_ink() {
+        // seam: the exe blits each lane's own note sprite and has no
+        // procedural fallback, so the fallback's lane ink is settled
+        // entirely at this paint seam. The expected inks are literals:
+        // reading them back from `lane_note_ink` would make the guard
+        // agree with any table.
+        let expected: [u32; 7] = [
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+            pack_xrgb(0x9C, 0xC6, 0xF7),
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+            pack_xrgb(0xFF, 0xE7, 0xBD),
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+            pack_xrgb(0x9C, 0xC6, 0xF7),
+            pack_xrgb(0xEF, 0xEF, 0xEF),
+        ];
+        let geom = HighwayGeometry::centered(800, 600);
+        let onsets: Vec<(u8, u64)> = (0..HIGHWAY_LANES).map(|lane| (lane, 1900)).collect();
+        let mut view = PlayingView::new(onsets);
+        view.advance_to(1000);
+        let mut buf = vec![0u32; 800 * 600];
+        view.paint(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &geom,
+        );
+        for lane in 0..HIGHWAY_LANES {
+            let column = geom.lane_rect(lane);
+            let left = usize::try_from(column.x.max(0)).unwrap_or(0);
+            let width = usize::try_from(column.w).unwrap_or(0);
+            let column_pixels = |buf: &[u32]| -> Vec<u32> {
+                (0..geom.line_y.max(0))
+                    .flat_map(|y| {
+                        let row = usize::try_from(y).unwrap_or(0) * 800;
+                        row + left..row + left + width
+                    })
+                    .filter(|at| *at < buf.len())
+                    .map(|at| buf[at])
+                    .collect()
+            };
+            let pixels = column_pixels(&buf);
+            let painted = pixels
+                .iter()
+                .filter(|pixel| **pixel == expected[lane as usize]);
+            assert!(
+                painted.count() >= width,
+                "lane {lane}: its own note ink does not fill a lane row"
+            );
+            for (other, ink) in expected.iter().enumerate() {
+                if *ink == expected[lane as usize] {
+                    continue;
+                }
+                assert!(
+                    !pixels.contains(ink),
+                    "lane {lane} paints lane {other}'s note ink"
+                );
+            }
+        }
     }
 }
 
