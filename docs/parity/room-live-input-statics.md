@@ -1849,17 +1849,24 @@ Probed against the shipped sheet (`Interface1.opi`, `state_state(Room)`):
 |---|---|---|---|
 | `0x13021016` | `IDC_SCROLL_SROOM_CHAT`, `"O2_SBS_VERT 7 100"` | `(591,428)` `20x127` | single |
 | `0x13800014` | `IDC_LIST_SROOM_CHAT` | `(171,432)` `412x119` | single |
-| `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE`, no sprite | `(1,19)` `18x89` | single |
-| `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR`, `Room_Scroll_Bar.ojs` | `(592,447)` `18x18` | `SET` clone |
+| `0x1320001A` | `IDC_BUTTON_SROOM_SCROLLRANGE`, no sprite | `(1,19)` `18x89` | `SET` clone |
+| `0x13200019` | `IDC_BUTTON_SROOM_SCROLLBAR`, `Room_Scroll_Bar.ojs` | `(1,19)` `18x18` | `SET` clone |
 
-Both children are authored on the composite's own `(1,19)`, so the thumb's
-rect origin *is* the track origin — only the `SET`-expanded thumb carries
-the composite offset, the sprite-less track keeps the template-local rect
-(the geometry-audit OPEN above). The port therefore takes the thumb's own
-staged origin as the layout origin (it is the on-screen one), moves it by
-the lifted travel, and keeps the sheet's thumb size. A track press still
-measures the cursor from the template-local track rect, which is the
-geometry OPEN and not this lane's arithmetic.
+Both children are authored on the composite's own `(1,19)`, and the exe
+writes the composite origin into every `SET` child (`docs/ui-loader.md`
+step 8, write-back helper `0x5487B0`, ev_3a869bb7…). Staging did that for
+the sprite-bearing thumb only, so the ninth wave took the thumb's own
+staged origin as the layout origin and a track press still measured the
+cursor from the template-local track rect — the geometry-audit OPEN.
+
+The tenth wave (#1228) closed it: `staging::stage_chat_strip_faces` writes
+the parsed composite origin into both faces, so the staged table is now
+`(592,447)` `18x18` thumb and `(592,447)` `18x89` track (plus the arrows
+`(592,429)` / `(592,536)`), and the paint, the press origin and the hit
+test all read that one rect. **What moved:** a track press used to measure
+`cursorY - 19` and now measures `cursorY - 447`; the same for Waiting
+(`496,469`). That is the fix, not a regression — before it a press on the
+visible strip was off by the composite offset.
 
 ### Port and guards (this lane)
 
@@ -1894,6 +1901,8 @@ Guards:
 | `chat_store_lift_pins_the_thumb_pixel_of_a_row_offset` | `lobby_controls.rs` | `self.range() - (self.rows - top)` -> `self.range() - top` -> `left: 5`, `right: 3` ("one row back is one pixel up") |
 | `chat_thumb_paints_the_truncated_row_travel` | `lobby_controls.rs` | `.trunc()` -> `.round()` -> `left: 57`, `right: 56` ("trunc(4 * 14.2 = 56.8)") |
 | `tier1_room_chat_thumb_paints_at_the_store_lift` | `game/mod.rs` | drop the travel (`self.thumb_rect.y`) -> `left: Some(Rect { x: 300, y: 409, .. })`, `right: Some(Rect { x: 300, y: 480, .. })`; stop skipping the staged face (`false && …`) -> ink `Some((409, 36))` vs `Some((480, 18))` |
+| `chat_thumb_lays_out_from_the_track_pair_not_the_thumb_face` | `game/mod.rs` | lay out from the thumb face (`self.thumb_rect.y.saturating_add(travel)`) -> `left: Some(Rect { x: 100, y: 331, .. })`, `right: Some(Rect { x: 100, y: 271, .. })` |
+| `chat_strip_faces_stage_at_their_composite_origin` | `staging/tests.rs` | drop the write-back (`rect: template.rect`) -> `left: Rect { x: 1, y: 19, w: 18, h: 89 }`, `right: Rect { x: 592, y: 447, w: 18, h: 89 }` |
 | `room_chat_thumb_lifts_from_the_staged_sheet` | `tests/real_art.rs` | (archive-gated: pins `(592,447)` empty and `(592,518)` at twelve rows) |
 
 The paint leg drives the boot paint chain (`GameLoop::paint` ->
@@ -1908,10 +1917,10 @@ leg is the regression net for the staged geometry.
   the port paints record 0 in every state. Next evidence step: a
   stopped-state read of the parent's `+0x54`/`+0xc` chain while a chat has
   scrolled, or a capture comparing the thumb's records.
-- **The track's template-local rect.** A press measures from `(1,19)` on
-  real art while the thumb paints from `(592,447)`. Unifying the two is a
-  geometry-audit row, not arithmetic; the tier-3 legs click the staged
-  frame and stay green either way.
+- **The track's template-local rect** — CLOSED by the tenth wave (#1228):
+  both faces now carry the composite origin (`592,447`), so the press
+  origin and the painted thumb are one rect (`docs/geometry-audit.md`
+  chat strip row).
 - **The Waiting strip keeps the staged face.** The model and
   `chat_thumb_rect` are parameterized for it, but no Waiting painter
   passes the rect yet (#1229).

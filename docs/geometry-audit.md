@@ -97,6 +97,19 @@ supply sizes only.
 | paint.rs:1627 `TEXT_CAP_FRACTION` | 0.7 | exe-measured GDI cap share (not a geometry rect) | title ~11 px in 16 px rect, music ~14 px in 19 px (`t2-room-stage.png`) | DONE (presentation) | None — rasterization is owner-decided; the fraction pins the size |
 | paint.rs `ROOM_DETAIL_LINES` | 9 | none | field count (title + 8) | RUNTIME | Keep |
 
+## Chat strip (Room + Waiting)
+
+Scene note: the strip has no painter constant left. `ScreenGame::chat_strip`
+reads the staged composite, its two face rects and the authored
+`ControlList` parameter string, so every rect below is a parse result. The
+values are the composite's own rect plus each child's authored offset — the
+write-back the exe applies to every `SET` child (`docs/ui-loader.md` step 8,
+helper `0x5487B0`, ev_3a869bb7…).
+
+| Constant | Value | Candidate | Pairing evidence | Verdict | Proposed action |
+|---|---|---|---|---|---|
+| none — `ScreenGame::chat_strip` consumes the staged rects (the sprite-less track's template-local rect was the last literal-shaped value, removed by #1228) | Room: composite `(591,428)` `20x127`, thumb `(592,447)` `18x18`, track `(592,447)` `18x89`, arrows `(592,429)` / `(592,536)`; Waiting: composite `(496,451)` `18x105`, thumb `(496,469)` `18x18`, track `(496,469)` `18x69`, arrows `(496,451)` / `(496,538)` | `State_Room.bnd` rects 24/25 and `State_Waiting.bnd` rects 57/58, authored on the composite's frame (`(1,19)` Room, `(0,18)` Waiting) | paired by `(code & 0xFFF) - 1`: `IDC_BUTTON_SROOM_SCROLLBAR 0x13200019` → 24, `IDC_BUTTON_SROOM_SCROLLRANGE 0x1320001A` → 25, `IDC_BUTTON_SWAIT_SCROLLBAR 0x1620003A` → 57, `IDC_BUTTON_SWAIT_SCROLLRANGE 0x1620003B` → 58, each staged under its composite `IDC_SCROLL_SROOM_CHAT 0x13021016` (591,428) / `IDC_SCROLL_SWAIT_CHAT 0x1602102A` (496,451); the parent origin is written into every `SET` child (ev_3a869bb7…) | DONE (#1228) | `staging::stage_chat_strip_faces`; guards `chat_strip_faces_stage_at_their_composite_origin`, `chat_thumb_lays_out_from_the_track_pair_not_the_thumb_face` |
+
 ## Waiting (paint.rs:1622–2335)
 
 | Constant | Value | Candidate | Pairing evidence | Verdict | Proposed action |
@@ -288,21 +301,24 @@ verified bound run (entries 213–229 = ordinals 1–17,
 
 ## Counts per verdict
 
-- DONE: 56 (verified archive/exe source; incl. the 2026-11-09 rig
+Summed over the class cells of the tables above (`python3` row scan:
+`DONE` 64, `RUNTIME` 18, `OPEN` 9 — 91 rows). The `RETIRED` rows of #272 left
+the tables and stay counted by name, not by row.
+
+- DONE: 64 (verified archive/exe source; incl. the 2026-11-09 rig
   pins: room inset +12/+12, waiting chat pitch/caret/row-count;
   2026-11-11 room splits: number/title/count origins + digit pitch
-  + TEXT cap fraction)
+  + TEXT cap fraction; #1228 chat strip rects)
 - RETIRED: 22 (the select-music caption anchors — the OPI button
   bodies carry those pixels; see "Select-music dialog" below)
-- FILE: 3 (the select-music click band and the INDEX inventory probe;
-  the caption anchors they used to sit beside were retired in #272)
-- RUNTIME: 22 (exe-computed / server / scaled-frame / fallback)
+- FILE: 0 rows left (the three named FILE candidates were superseded by
+  the 2026-11-10 channel row read; kept by name below)
+- RUNTIME: 18 (exe-computed / server / scaled-frame / fallback)
 - CANDIDATE: 0
-- OPEN: 11 (channel chrome 10 — partly live-measured 2026-11-09, see
-  the channel rows; playing anchors 3 — blocked by the Attempt-13
-  loading wedge; minus the 2 retired room inset rows, now DONE)
+- OPEN: 9 (channel chrome, playing anchors)
 
-Total audited: 136 named constants (114 live, 22 retired in #272).
+Total audited rows: 91 (64 DONE + 18 RUNTIME + 9 OPEN), plus 22 retired and
+3 superseded candidates named outside the tables.
 
 ## Highest-value FILE replacements (ranked)
 
