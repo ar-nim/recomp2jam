@@ -27,7 +27,9 @@ use o2jam_shell::staging::{
     stage_room_hover_overlay, stage_state, state_of_screen, state_of_side, Dialog, StageContext,
     State,
 };
-use o2jam_shell::{GameLoop, InputSnapshot, MenuKey, PlaySkin, Screen, ScreenGame};
+use o2jam_shell::{
+    GameLoop, InputSnapshot, MenuKey, PlayArtSelection, PlaySkin, Screen, ScreenGame,
+};
 
 use crate::connect::{read_avatar_source, stack_worn_figure};
 use crate::loading::{loading_phase_status, LOADING_GATE_STEPS};
@@ -797,13 +799,19 @@ fn stage_playing_archive(game: &mut ScreenGame, archive: &[u8]) {
         arena_stage: Some(game.arena_stage()),
         key_mode: game.room_key_mode(),
         team_play: false,
-        chart_slot: PLAYING_SONG.difficulty,
     };
     let Some(art) = stage_state(archive, State::Playing, ctx).art else {
         return;
     };
     game.load_scene(Screen::Playing, art.placements, art.figures);
-    if let Some(skin) = PlaySkin::from_archive(archive) {
+    if let Some(skin) = PlaySkin::from_archive_for_room(
+        archive,
+        PlayArtSelection {
+            arena_stage: game.arena_stage(),
+            key_mode: ctx.key_mode,
+            team_play: ctx.team_play,
+        },
+    ) {
         game.set_play_skin(skin);
     }
 }
@@ -2390,7 +2398,6 @@ mod tests {
             arena_stage: Some(game.arena_stage()),
             key_mode: game.room_key_mode(),
             team_play: game.room_team_play(),
-            chart_slot: PLAYING_SONG.difficulty,
         };
         assert_eq!(ctx.key_mode, 2, "the shot's room plays 7 keys");
         assert!(ctx.team_play, "the shot's room is a Live duo");
@@ -2428,7 +2435,6 @@ mod tests {
             arena_stage: Some(2),
             key_mode: 2,
             team_play: false,
-            chart_slot: PLAYING_SONG.difficulty,
         };
         let report = stage_state(&archive, State::Playing, ctx);
         let figures = &report
@@ -2478,7 +2484,6 @@ mod tests {
             arena_stage: Some(walk.arena_stage()),
             key_mode: walk.room_key_mode(),
             team_play: false,
-            chart_slot: PLAYING_SONG.difficulty,
         };
         let art = stage_state(&archive, State::Playing, solo)
             .art
@@ -2684,12 +2689,11 @@ mod tests {
                 arena_stage: Some(control.arena_stage()),
                 key_mode: control.room_key_mode(),
                 team_play: false,
-                chart_slot: PLAYING_SONG.difficulty,
             },
         )
         .art
         .expect("playing: STATE_PLAYING stages");
-        let backdrop = playing_backdrop_sprite(false, PLAYING_SONG.difficulty);
+        let backdrop = playing_backdrop_sprite(false, control.arena_stage());
         art.placements
             .retain(|placed| placed.code != PLAYING_BACKDROP_CODE);
         art.figures.remove(&backdrop);
@@ -3074,7 +3078,6 @@ mod tests {
             arena_stage: Some(2),
             key_mode: 2,
             team_play: false,
-            chart_slot: PLAYING_SONG.difficulty,
         };
         let art = stage_state(&archive, State::Playing, ctx)
             .art

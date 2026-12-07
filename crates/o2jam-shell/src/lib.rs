@@ -25,7 +25,7 @@ pub use avatar::{
 pub use avatar_source::clear_decoded_avatar_cache;
 pub use avatar_source::{decode_item_table, read_installed_avatar, AvatarSource};
 pub use music_download::{MusicDownload, MusicDownloadRequest};
-pub use playing::{HighwayGeometry, LivePlay, PlaySkin, PlayingView};
+pub use playing::{HighwayGeometry, LivePlay, PlayArtSelection, PlaySkin, PlayingView};
 pub use screen::{can_enter, BadTransition, Screen, ScreenFlow};
 pub use screens::{paint_screen, AutoPickOutcome, ScreenGame};
 

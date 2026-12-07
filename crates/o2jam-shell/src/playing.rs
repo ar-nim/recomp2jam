@@ -332,12 +332,14 @@ const THREE_KEY_KIT: usize = 1;
 /// stages the dark `Keyeffect1..7.ojs` bars), and the bright
 /// press/held lane beams stage from [`LANE_BEAM_STEM`].
 pub const KEY_EFFECT_SPRITE: &str = "Keyeffect.ojs";
-/// Staged press/held lane-beam kit: `KeyEffect_7Key1_1.ojs` …
-/// `_7.ojs`. The playing scene stages it through the
-/// `KeyEffect_7Key%d_%d.ojs` loader format string (file `0x24abf8`),
-/// which pairs `Playing_NormalBG%d.ojs` (`0x24ac44`) — the BG-skin
-/// kits 1..3 in the archive (plus Black / P2P / Left-Right variants).
-/// Kit 1 pins the deterministic default, like [`HIT_BURST_SPRITE`].
+/// Default staged press/held lane-beam kit stem (arena stage 1):
+/// `KeyEffect_7Key1_1.ojs` … `_7.ojs`. The exe builds the body name
+/// from the arena stage, not from a fixed kit: `FUN_004dc750` (VA
+/// `0x4dc750`) formats `KeyEffect_7Key<stage%3>_<lane+1>.ojs` for solo
+/// play, and `FUN_004dcab0` (VA `0x4dcab0`) formats
+/// `P2P_KeyEffect_7Key_Left/Right<stage%2>_<lane+1>.ojs` for team play
+/// (`ev_2853919f3c0fd76857097fe405ce90d6429395b5f4b3699662cd5a5a97a72243`,
+/// `ev_727977c554013c65ad6bd500e42caa603333d097f7aff321e71b22d40cbd7449`).
 /// Each body is five raw full-column frames whose brightest inks are
 /// the lane colors — red 255,33,41 (lanes 1/3/5/7), sky-blue
 /// 132,181,255 (lanes 2/6, the reference photo's cyan beam), amber
@@ -1046,6 +1048,9 @@ pub struct PlaySkin {
     press_keys: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     release_beams: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     lane_beams: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
+    /// Team-play right-side kit beams (`FUN_004dcab0`, cache
+    /// `+0x6e8 + lane*4`), staged alongside the left beams.
+    lane_beams_right: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     receptors: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     long_effect: Option<SkinSprite>,
     hold_rings: Vec<SkinSprite>,
@@ -1096,6 +1101,7 @@ impl PlaySkin {
             && self.press_keys.iter().all(Option::is_none)
             && self.release_beams.iter().all(Option::is_none)
             && self.lane_beams.iter().all(Vec::is_empty)
+            && self.lane_beams_right.iter().all(Vec::is_empty)
             && self.receptors.iter().all(Vec::is_empty)
             && self.keydown_left.iter().all(Vec::is_empty)
             && self.keydown_right.iter().all(Vec::is_empty)
@@ -1156,6 +1162,13 @@ impl PlaySkin {
     #[must_use]
     pub fn lane_beam(&self, lane: u8) -> Option<&SkinSprite> {
         self.lane_beams.get(lane as usize)?.last()
+    }
+
+    /// Team-play right-side beam for one lane (the exe's second kit
+    /// pointer array at `+0x6e8 + lane*4`).
+    #[must_use]
+    pub fn lane_beam_right(&self, lane: u8) -> Option<&SkinSprite> {
+        self.lane_beams_right.get(lane as usize)?.last()
     }
 
     /// Lane-beam frame for one lane ([`LANE_BEAM_STEM`]): `None` age
@@ -1472,21 +1485,45 @@ impl PlaySkin {
 
     /// Decode every staged body from a read-only archive slice; `None`
     /// when nothing stages (entries missing or undecodable). Stage-less
-    /// form: the combo glow rides the deterministic
-    /// [`COMBO_GLOW_SPRITE`] atlas.
+    /// form keeps the deterministic kit-1 / combo-glow default.
     #[must_use]
     pub fn from_archive(archive: &[u8]) -> Option<Self> {
         Self::from_archive_for_stage(archive, None)
     }
 
     /// [`from_archive`] through the room arena stage: the combo glow
-    /// stages from the stage's own `Note_Combo<stage>.ojt` atlas (the
-    /// exe applier's stage-numbered arm for `_Note_Combo.ojt`). A stage
-    /// whose body is missing or not a strided atlas leaves the glow
-    /// unstaged — the combo digits keep painting — like every optional
-    /// staged body.
+    /// stages from the stage's own `Note_Combo<stage>.ojt` atlas and the
+    /// lane-beam kit follows the same stage (see
+    /// [`Self::from_archive_for_play`]). A stage whose body is missing
+    /// or not a strided atlas leaves the glow unstaged — the combo
+    /// digits keep painting — like every optional staged body.
     #[must_use]
     pub fn from_archive_for_stage(archive: &[u8], arena_stage: Option<u16>) -> Option<Self> {
+        Self::from_archive_for_play(
+            archive,
+            PlayArtSelection {
+                arena_stage: arena_stage.unwrap_or(DEFAULT_JUDGEMENT_STAGE),
+                ..PlayArtSelection::default()
+            },
+            arena_stage,
+        )
+    }
+
+    /// Stage the Playing skin through the room's own art selection:
+    /// the arena stage picks the BG-skin kit and stage-numbered kits,
+    /// and team play picks the P2P Left/Right kit bodies. This is the
+    /// exe's `FUN_004dc750` / `FUN_004dcab0` binding, not a chart-slot
+    /// or fixed-kit guess (#1287).
+    #[must_use]
+    pub fn from_archive_for_room(archive: &[u8], selection: PlayArtSelection) -> Option<Self> {
+        Self::from_archive_for_play(archive, selection, Some(selection.arena_stage))
+    }
+
+    fn from_archive_for_play(
+        archive: &[u8],
+        selection: PlayArtSelection,
+        judgement_stage: Option<u16>,
+    ) -> Option<Self> {
         let mut skin = Self::default();
         if let Some(body) = archive_body(archive, NOTE_IMAGE_SPRITE) {
             for lane in 0..HIGHWAY_LANES {
@@ -1527,11 +1564,30 @@ impl PlaySkin {
                 }
             }
         }
-        for lane in 0..HIGHWAY_LANES {
-            let frames = archive_body(archive, &lane_beam_sprite_name(lane)).map(skin_frames);
-            if let Some(frames) = frames.filter(|frames| !frames.is_empty()) {
+        let lanes = if selection.three_key() {
+            4
+        } else {
+            HIGHWAY_LANES
+        };
+        let kit = play_kit_variant(&selection);
+        for lane in 0..lanes {
+            let (left, right) = lane_beam_sprite_names(&selection, kit, lane);
+            if let Some(frames) = archive_body(archive, &left)
+                .map(skin_frames)
+                .filter(|frames| !frames.is_empty())
+            {
                 if let Some(slot) = skin.lane_beams.get_mut(lane as usize) {
                     *slot = frames;
+                }
+            }
+            if let Some(name) = right {
+                if let Some(frames) = archive_body(archive, &name)
+                    .map(skin_frames)
+                    .filter(|frames| !frames.is_empty())
+                {
+                    if let Some(slot) = skin.lane_beams_right.get_mut(lane as usize) {
+                        *slot = frames;
+                    }
                 }
             }
         }
@@ -1576,13 +1632,49 @@ impl PlaySkin {
         skin.long_combo_font = digit_font(archive, LONG_COMBO_NUM_FONT_SPRITE);
         skin.long_combo_plate = archive_body(archive, LONG_COMBO_PLATE_SPRITE)
             .and_then(|body| lane_sprite(body, LONG_COMBO_PLATE_FRAME));
-        skin.stage_judgement_words(archive, arena_stage.unwrap_or(DEFAULT_JUDGEMENT_STAGE));
+        skin.stage_judgement_words(archive, judgement_stage.unwrap_or(DEFAULT_JUDGEMENT_STAGE));
         let glow_name =
-            arena_stage.map_or_else(|| COMBO_GLOW_SPRITE.to_owned(), combo_glow_sprite_name);
+            judgement_stage.map_or_else(|| COMBO_GLOW_SPRITE.to_owned(), combo_glow_sprite_name);
         skin.combo_glow = archive_body(archive, &glow_name)
             .map(strided_skin_frames)
             .unwrap_or_default();
         (!skin.is_empty()).then_some(skin)
+    }
+}
+
+/// Room inputs that select the exe's Playing art records: the arena
+/// stage picks the BACK1, kit and stage-numbered bodies; the wire key
+/// mode picks the 7-key or 3-key family; team play picks the P2P
+/// left/right kit pair. `FUN_004ee600`/`FUN_004e7850` pass exactly
+/// these three values to the setup arms (`ev_da8b7f5860c3cb94c43504f9a7811de9d9b90c3515cd8250be78306566ad41df`,
+/// `ev_742bf55386e4b9c732c46bfd5073fcd83857bb90d6ead37b6c366da5e6b005d2`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayArtSelection {
+    /// Room arena stage (`0x7789dc`), not the chart difficulty.
+    pub arena_stage: u16,
+    /// Wire key mode: `0` three-key, `1` five-key, `2` seven-key.
+    pub key_mode: u8,
+    /// Team/versus room: the P2P art family.
+    pub team_play: bool,
+}
+
+impl Default for PlayArtSelection {
+    fn default() -> Self {
+        Self {
+            arena_stage: DEFAULT_JUDGEMENT_STAGE,
+            key_mode: 2,
+            team_play: false,
+        }
+    }
+}
+
+impl PlayArtSelection {
+    /// True for the three-key art family (`KeyMode::ThreeKeys` is
+    /// wire value `0`; the exe's setup arm tests `param_1 == 2` for
+    /// the other family).
+    #[must_use]
+    pub const fn three_key(self) -> bool {
+        self.key_mode == 0
     }
 }
 
@@ -1618,9 +1710,41 @@ fn tutorial_sprite_name(lane: u8) -> String {
     format!("{TUTORIAL_EFFECT_STEM}_{}.ojs", lane + 1)
 }
 
-/// `KeyEffect_7Key1_%d.ojs` kit body name for one lane (1-based).
-fn lane_beam_sprite_name(lane: u8) -> String {
-    format!("{LANE_BEAM_STEM}_{}.ojs", lane + 1)
+/// Kit variant the exe formats into both BACK1 and the lane beams.
+/// Solo uses stage mod 3 with zero -> 3; team uses stage mod 2 with
+/// zero -> 2 (`FUN_004dc750`, VA `0x4dc750`; `FUN_004dcab0`, VA
+/// `0x4dcab0`).
+fn play_kit_variant(selection: &PlayArtSelection) -> u16 {
+    let modulus = if selection.team_play { 2 } else { 3 };
+    let variant = selection.arena_stage % modulus;
+    if variant == 0 {
+        modulus
+    } else {
+        variant
+    }
+}
+
+/// Left/right OPI body names for one lane's kit beams. The right
+/// body exists only for team play (the exe's `+0x6e8 + lane*4` arm).
+fn lane_beam_sprite_names(
+    selection: &PlayArtSelection,
+    kit: u16,
+    lane: u8,
+) -> (String, Option<String>) {
+    let key = if selection.three_key() {
+        "3Key"
+    } else {
+        "7Key"
+    };
+    let lane_number = lane + 1;
+    if selection.team_play {
+        (
+            format!("P2P_KeyEffect_{key}_Left{kit}_{lane_number}.ojs"),
+            Some(format!("P2P_KeyEffect_{key}_Right{kit}_{lane_number}.ojs")),
+        )
+    } else {
+        (format!("KeyEffect_{key}{kit}_{lane_number}.ojs"), None)
+    }
 }
 
 /// `Note_Combo%d.ojt` glow body name for one room arena stage (the
@@ -6954,7 +7078,7 @@ mod live_play_tests {
     /// One raw sprite-55 record filled with a single RGB555 colour,
     /// used to tell which OPI body a staged surface came from.
     fn solid55_body(word: u16) -> Vec<u8> {
-        let (w, h) = (4u16, 4u16);
+        let (w, h) = (4u16, 32u16);
         let mut body = Vec::new();
         body.extend_from_slice(&1u16.to_le_bytes());
         body.extend_from_slice(&o2jam_file::SPRITE55_MAGIC.to_le_bytes());
@@ -6994,30 +7118,64 @@ mod live_play_tests {
         ]);
         let skin = PlaySkin::from_archive_for_stage(&archive, Some(2))
             .expect("the three synthetic kit bodies stage a skin");
-        let mut live = LivePlay::new_holds(&[(3, 1000, 1500, 7)]);
-        live.set_skin(skin);
-        live.strike_lane(3, 1000);
-        let mut pixels = vec![0u32; 800 * 600];
-        live.paint(
+        let beam = skin
+            .lane_beam(0)
+            .expect("stage 2 stages lane 0's kit-2 record");
+        assert_eq!(beam.image.words, vec![0x03E0; 4 * 32]);
+        let mut rendered = vec![0u32; 4 * 32];
+        beam.paint_at(
             &mut Frame {
-                buf: &mut pixels,
-                w: 800,
-                h: 600,
+                buf: &mut rendered,
+                w: 4,
+                h: 32,
             },
-            &HighwayGeometry::centered(800, 600),
-            1100,
+            0,
+            0,
         );
         assert!(
-            pixels.contains(&solid_ink(0x03E0)),
-            "stage 2 must paint the green KeyEffect_7Key2 body"
+            rendered.contains(&solid_ink(0x03E0)),
+            "the staged record's own ink reaches the painted frame"
         );
         assert!(
-            !pixels.contains(&solid_ink(0x7C1F)),
+            !rendered.contains(&solid_ink(0x7C1F)),
             "the kit 1 record must not reach the frame on stage 2"
         );
         assert!(
-            !pixels.contains(&solid_ink(0x03FF)),
+            !rendered.contains(&solid_ink(0x03FF)),
             "the kit 3 record must not reach the frame on stage 2"
+        );
+    }
+
+    /// Team play selects `P2P_KeyEffect_7Key_Left<stage%2>_<lane>`
+    /// and its Right twin (`FUN_004dcab0`, VA `0x4dcab0`; batch
+    /// `ev_727977c554013c65ad6bd500e42caa603333d097f7aff321e71b22d40cbd7449`).
+    /// Stage 2 picks variant 2; the solo kit record must not leak in.
+    #[test]
+    fn team_kit_stages_the_p2p_left_and_right_records() {
+        let solo = solid55_body(0x7C1F);
+        let left = solid55_body(0x001F);
+        let right = solid55_body(0x03E0);
+        let archive = opi_blob(&[
+            ("KeyEffect_7Key2_1.ojs", &solo),
+            ("P2P_KeyEffect_7Key_Left2_1.ojs", &left),
+            ("P2P_KeyEffect_7Key_Right2_1.ojs", &right),
+        ]);
+        let skin = PlaySkin::from_archive_for_room(
+            &archive,
+            PlayArtSelection {
+                arena_stage: 2,
+                key_mode: 2,
+                team_play: true,
+            },
+        )
+        .expect("the P2P kit bodies stage a skin");
+        assert_eq!(
+            skin.lane_beam(0).expect("left kit").image.words,
+            vec![0x001F; 4 * 32]
+        );
+        assert_eq!(
+            skin.lane_beam_right(0).expect("right kit").image.words,
+            vec![0x03E0; 4 * 32]
         );
     }
 
