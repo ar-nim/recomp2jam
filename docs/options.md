@@ -47,11 +47,9 @@ Key-tab frame stays OPEN (#854).
   writing (`0x439170` / `0x4394c0`). The paired Key-rest frame
   (`~/scratch/av-verify/options/compare-residual`, exe sha256
   `80693114…384410b`) pins the unchecked chrome state: the key-test
-  checkbox shows the empty backdrop box, and all three pad faces are
-  the sheet's backdrop faces, not the lit `OptionKey_3Keydown.ojs`
-  columns (#845). The Key painter now holds those staged bodies back
-  while key test is unchecked; the checked state paints them from the
-  same staged controls. OPEN: the 3K default slot order
+  checkbox shows the empty backdrop box, and all three pad faces come
+  from the sheet frame, not the lit `OptionKey_3Keydown.ojs` columns
+  (#845, corrected by #1283 below). OPEN: the 3K default slot order
   for R Shift / Enter, exact panel animation frames, SAVE message
   text, and whether the key-count selection persists.
 - Sound tab: four Down/Up slider pairs step `GameBGVolume` /
@@ -74,6 +72,74 @@ Key-tab frame stays OPEN (#854).
 - `LongnoteMode` snapshots into the play setup at Playing entry
   (mirrors the exe `+0x17d8` cache): later edits never reach the
   running song.
+
+## Key-sheet capture and frame rule (#1283, 7.55 sha256 `83a04541…72c823b`)
+
+Owner report: the key-bind grid drew overlapping assets and pressing
+keys never changed a binding. Both faults had one cause each.
+
+**Capture.** The sheet's own per-frame drain `FUN_00438cb0` (VA
+`0x438cb0`, file `0x38cb0`; evidence `ev_4cf67b5c…`) pops queued key
+events and sends every key down to `FUN_00438e80` (7-key, VA
+`0x438e80`) or `FUN_004395e0` (3-key, VA `0x4395e0`) — evidence
+`ev_47c764f1…`. Both refuse when the selected-slot field `+0x194` is
+zero and when the DIK is not in the 37-byte order table at `+0x198`
+(`FUN_00439230`, VA `0x439230`); the 7-key reader also refuses index
+36, so Enter binds only in 3-key mode. A successful bind writes
+`+0x18a + slot`, advances the slot (`%7+1`, or `%4+1` then skip 2),
+and sets the selection image frame to the new slot. Our shipped client
+never reached any of it: `main.rs` hands the window
+`Shell::new(Box::new(session))`, so the `dyn GameLoop` is
+`OnlineSession`, which did not forward `capture_raw_key` (nor
+`lane_bindings`) — the trait default answered `false` and every key
+fell through to the key map. Every older tier-3 leg routed through
+`session.game_mut()` (the inner `ScreenGame`), which is why the suite
+stayed green.
+
+**Paint.** An image control shows exactly one frame. `FUN_00438080`
+(VA `0x438080`, evidence `ev_03027def…`) builds the sheet: it moves
+each key cell to its `.bnd` rect, sets the 3-key / 7-key key-test
+panel (`0x25500013` / `0x25500014`) frame per lane and HIDES both, then
+dispatches the 3KEY command. `FUN_004383d0` (VA `0x4383d0`, evidence
+`ev_a01e8823…`) switches the families: it shows one selection image
+(`0x25500006` 3-key, `0x25500007` 7-key) and sets the backdrop
+`0x25100001` frame to 1 (3-key) or 2 (7-key). `FUN_00439780` /
+`FUN_00439000` (VA `0x439780` / `0x439000`, evidence `ev_8a906b21…`)
+select slot 1 on entry, on a mode switch and on DEFAULT. Our painter
+drew every record of those sprites, so `Dialog_Option_Key.ojs` record 0
+(3-key face) sat under record 1 (7-key face), the
+`OptionKey_Back.ojs` body repeated the same band above the sheet, both
+key-test panels painted at rest, and all four/seven selection frames
+showed at once. The fix selects one record per control
+(`paint_dialog_scene_frames` in `screens/paint.rs`, choice from
+`options_key_labels::key_sheet_frame`); the exe frame
+`~/scratch/paired-shots-v3/states/options-key/exe.png` agrees: inside
+the back body 38415 of 40446 points equal the sheet's 3-key face (the
+rest are the selection frame and glyph ink), and the first pad carries
+`OptionKey_Select_3Key.ojs` record 0 while the fourth carries the
+sheet's own face.
+
+**Shared bind table.** Both exe readers write ONE 7-byte array
+(`+0x18b`), and the SAVE arms fold it into the `Key`/`KEY_1..7`
+section through `FUN_00547cf0` / `FUN_00547d10` (VA `0x547cf0` /
+`0x547d10`, evidence `ev_bbc5f7d7…`). A 3-key bind now also lands in
+the shared table, so the lanes, the window key map and `option.ini`
+carry it. Our port still keeps a separate 3-key default set
+(`DEFAULT_THREE_KEY_DIK`); the exe instead loads the mode's defaults
+into the shared array on every toggle (`FUN_00547d50` / `0x547d70` +
+`memset`). OPEN: collapse the two tables when that toggle default load
+is ported.
+
+Guards: `live_options_key_press_through_the_session_rebinds_and_repaints_the_glyph`
+(routes the key through the SESSION object, asserts the bind, the
+repainted cell and the `KEY_1=` line SAVE writes; mutation: revert the
+`OnlineSession::capture_raw_key` forward -> red),
+`live_options_key_sheet_paints_one_mode_frame_and_one_selection_box`,
+`live_options_key_sheet_switches_to_the_seven_key_frame_and_box`
+(both read the sibling frames from `Interface1.opi` and assert the
+sheet, the selection and the hidden panel; mutations: `FrameChoice::All`
+for the sheet, `At(0)` for the 7-key mode, `All` for the selection
+frame and `All` for the back body -> red).
 
 ## Exe pins (7.55 md5 `34b789ff…`, objdump 2.47, 2026-11-10)
 
