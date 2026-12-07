@@ -44,6 +44,9 @@ mod live_options_key_leg_tests {
     /// shows frame = slot on control `0x25500006` / `0x25500007`).
     const THREE_KEY_SELECT_SPRITE: &str = "OptionKey_Select_3Key.ojs";
     const SEVEN_KEY_SELECT_SPRITE: &str = "OptionKey_Select.ojs";
+    /// The note-panel back body (`0x25500002`): its records repeat the
+    /// sheet's note band, so they never show above the opaque sheet.
+    const KEY_BACK_SPRITE: &str = "OptionKey_Back.ojs";
     /// The 3-key key-test panel, hidden at rest by `FUN_00438080`.
     const KEY_TEST_PANEL_SPRITE: &str = "OptionKey_3Keydown.ojs";
 
@@ -376,6 +379,18 @@ mod live_options_key_leg_tests {
             "the 3-key sheet must dominate its differ band ({three_key_ink} own words, \
              {seven_key_ink} 7-key words; the residue is glyph or selection ink that \
              coincides with a frame word)"
+        );
+
+        // The note-panel back body repeats the sheet's own band. The
+        // exe's rest frame shows the SHEET's words there, so the back
+        // body must stay under the opaque sheet (its 7-key face would
+        // otherwise cover the 3-key one).
+        let back_frame_ink =
+            sheet.frame_word_hits(&frame, KEY_BACK_SPRITE, 1, Some((SHEET_SPRITE, 0)));
+        assert!(
+            back_frame_ink * 20 <= three_key_ink,
+            "the note-panel back body must not paint over the sheet \
+             ({back_frame_ink} back words against the sheet's {three_key_ink})"
         );
 
         // The selection frame: the exe shows ONE record of the 3-key
