@@ -2950,3 +2950,170 @@ fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {
         );
     }
 }
+
+/// The chat strip's four faces come from the sheet alone: the composite's
+/// own rect plus each child's authored offset. `State_Room.bnd` authors
+/// the up arrow at `(1,1)`, the `SCROLLBAR` thumb at `(1,19)` 18x18, the
+/// `SCROLLRANGE` track at `(1,19)` 18x89 and the down arrow at `(1,108)`
+/// under the composite `IDC_SCROLL_SROOM_CHAT` at `(591,428)` 20x127;
+/// `State_Waiting.bnd` authors them at `(0,0)`, `(0,18)`, `(0,18)` and
+/// `(0,87)` under its composite at `(496,451)` 18x105. The exe writes the
+/// parent origin into every `SET` child rect (`docs/ui-loader.md` step 8,
+/// write-back helper `0x5487B0`, ev_3a869bb7…), so each face stages at the
+/// sum — the sprite-less track included, which the generic expansion
+/// skips and [`stage_chat_strip_faces`] covers.
+///
+/// Live caller chain: `main.rs::run_play` -> `assemble_online_session` ->
+/// `OnlineSession::stage_live_art` -> `live_art::stage_live_scenes` ->
+/// `stage_state(State::Room | State::Waiting)` -> `stage_bound_row_hiding`
+/// -> `stage_chat_strip_faces`. Install data is local-only: CI skips
+/// cleanly.
+#[test]
+fn chat_strip_faces_stage_at_their_composite_origin() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+    let Some(interface) = read_install_archives(&root).interface else {
+        println!(
+            "SKIP chat_strip_faces_stage_at_their_composite_origin: missing install-root interface archive"
+        );
+        return;
+    };
+    // (state, composite code, composite rect, [(face code, face rect)])
+    let room = (
+        State::Room,
+        0x1302_1016u32,
+        Rect {
+            x: 591,
+            y: 428,
+            w: 20,
+            h: 127,
+        },
+        [
+            (
+                0x1320_0017u32,
+                Rect {
+                    x: 592,
+                    y: 429,
+                    w: 18,
+                    h: 18,
+                },
+                "up",
+            ),
+            (
+                0x1320_0019u32,
+                Rect {
+                    x: 592,
+                    y: 447,
+                    w: 18,
+                    h: 18,
+                },
+                "thumb",
+            ),
+            (
+                0x1320_001Au32,
+                Rect {
+                    x: 592,
+                    y: 447,
+                    w: 18,
+                    h: 89,
+                },
+                "track",
+            ),
+            (
+                0x1320_0018u32,
+                Rect {
+                    x: 592,
+                    y: 536,
+                    w: 18,
+                    h: 18,
+                },
+                "down",
+            ),
+        ],
+    );
+    let waiting = (
+        State::Waiting,
+        0x1602_102Au32,
+        Rect {
+            x: 496,
+            y: 451,
+            w: 18,
+            h: 105,
+        },
+        [
+            (
+                0x1620_0038u32,
+                Rect {
+                    x: 496,
+                    y: 451,
+                    w: 18,
+                    h: 18,
+                },
+                "up",
+            ),
+            (
+                0x1620_003Au32,
+                Rect {
+                    x: 496,
+                    y: 469,
+                    w: 18,
+                    h: 18,
+                },
+                "thumb",
+            ),
+            (
+                0x1620_003Bu32,
+                Rect {
+                    x: 496,
+                    y: 469,
+                    w: 18,
+                    h: 69,
+                },
+                "track",
+            ),
+            (
+                0x1620_0039u32,
+                Rect {
+                    x: 496,
+                    y: 538,
+                    w: 18,
+                    h: 18,
+                },
+                "down",
+            ),
+        ],
+    );
+    for (state, composite, composite_rect, faces) in [room, waiting] {
+        let art = stage_state(&interface, state, StageContext::default())
+            .art
+            .unwrap_or_else(|| panic!("{state:?} stages from the installed bind file"));
+        let composite_placed = art
+            .placements
+            .iter()
+            .find(|placed| placed.code == composite)
+            .unwrap_or_else(|| panic!("{state:?} stages its chat composite {composite:#010x}"));
+        assert_eq!(
+            composite_placed.rect, composite_rect,
+            "{state:?} composite rect comes from the bind pairing"
+        );
+        for (code, expected, name) in faces {
+            let placed = art
+                .placements
+                .iter()
+                .find(|placed| placed.code == code)
+                .unwrap_or_else(|| panic!("{state:?} stages its {name} face {code:#010x}"));
+            assert_eq!(
+                placed.rect, expected,
+                "{state:?} {name} face sits at the composite origin plus its authored offset"
+            );
+            assert_eq!(
+                placed.role,
+                PlacementRole::Clone,
+                "{state:?} {name} face is a SET child of the composite, not a template"
+            );
+            assert_eq!(
+                placed.id, composite_placed.id,
+                "{state:?} {name} face belongs to the composite instance"
+            );
+        }
+    }
+}
