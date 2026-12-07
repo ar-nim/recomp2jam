@@ -49,10 +49,19 @@ o2jam_shell::playing::LivePlay::paint_avatar_scene
 o2jam_shell::playing::LivePlay::scene
 o2jam_shell::playing::LivePlay::shown_long_note_ticks
 o2jam_shell::playing::PlaySkin::combo_glow_frame_count
+# #1287: the live, shot and session-walk paths now pass the room's arena
+# stage, key mode and team flag through from_archive_for_room; the stage-less
+# form stays a seam used by tests. Next evidence step: a non-Playing caller
+# that genuinely lacks arena context, or retire the form.
+o2jam_shell::playing::PlaySkin::from_archive
 o2jam_shell::playing::PlaySkin::hit_burst_frame_count
 o2jam_shell::playing::PlaySkin::hold_ring_frame_count
 o2jam_shell::playing::PlaySkin::jam_flash_frame_count
 o2jam_shell::playing::PlaySkin::lane_beam
+# #1287: the exe stages P2P right-side kit pointers at +0x6e8+lane*4, but
+# no shell painter consumes them yet. Next evidence step: pin which peer
+# seat paints that second kit body and wire it from the live Playing path.
+o2jam_shell::playing::PlaySkin::lane_beam_right
 o2jam_shell::playing::PlaySkin::play_time_font
 o2jam_shell::playing::PlaySkin::receptor_frame_count
 o2jam_shell::playing::PlaySkin::staged_lanes
