@@ -5,8 +5,8 @@ docs/parity/coverage/channel.md:8: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/channel.md:9: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/planet.md:8: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/planet.md:9: no evidence (ev_ id, exe site or cited doc)
-docs/parity/coverage/playing.md:16: status 'ported` (`ADR-0011`)' is not on the ladder
-docs/parity/coverage/playing.md:17: no evidence (ev_ id, exe site or cited doc)
+docs/parity/coverage/playing.md:17: status 'ported` (`ADR-0011`)' is not on the ladder
+docs/parity/coverage/playing.md:18: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/result.md:16: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/waiting.md:10: no evidence (ev_ id, exe site or cited doc)
 docs/parity/coverage/waiting.md:8: no evidence (ev_ id, exe site or cited doc)
