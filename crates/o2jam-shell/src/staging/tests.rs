@@ -1197,6 +1197,20 @@ fn playing_backdrop_name_cycles_by_chart_slot_mod_three() {
     assert_eq!(playing_backdrop_sprite(true, 2), "Playing_P2PBG2.ojs");
 }
 
+/// Red guard (#1287): BACK1's `%d` is the arena stage, not the chart
+/// slot. The P2P arm divides by 2 (`FUN_004dcab0`, VA `0x4dcab0`,
+/// `param_2 % 2`, zero -> 2; batch
+/// `ev_727977c554013c65ad6bd500e42caa603333d097f7aff321e71b22d40cbd7449`),
+/// so stage 4 still selects `Playing_P2PBG2.ojs`. A chart-slot read
+/// with the solo modulus 3 would select body 1 here.
+#[test]
+fn playing_team_backdrop_uses_the_arena_stage_mod_two() {
+    assert_eq!(playing_backdrop_sprite(true, 1), "Playing_P2PBG1.ojs");
+    assert_eq!(playing_backdrop_sprite(true, 2), "Playing_P2PBG2.ojs");
+    assert_eq!(playing_backdrop_sprite(true, 3), "Playing_P2PBG1.ojs");
+    assert_eq!(playing_backdrop_sprite(true, 4), "Playing_P2PBG2.ojs");
+}
+
 #[test]
 fn playing_backdrop_sprite_membership_matches_runtime_built_names() {
     for name in [

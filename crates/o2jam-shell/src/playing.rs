@@ -6951,6 +6951,76 @@ mod live_play_tests {
         pack_xrgb(r, g, b)
     }
 
+    /// One raw sprite-55 record filled with a single RGB555 colour,
+    /// used to tell which OPI body a staged surface came from.
+    fn solid55_body(word: u16) -> Vec<u8> {
+        let (w, h) = (4u16, 4u16);
+        let mut body = Vec::new();
+        body.extend_from_slice(&1u16.to_le_bytes());
+        body.extend_from_slice(&o2jam_file::SPRITE55_MAGIC.to_le_bytes());
+        body.extend_from_slice(&1u16.to_le_bytes());
+        body.extend_from_slice(&0u16.to_le_bytes());
+        body.extend_from_slice(&0u16.to_le_bytes()); // x
+        body.extend_from_slice(&0u16.to_le_bytes()); // y
+        body.extend_from_slice(&w.to_le_bytes());
+        body.extend_from_slice(&h.to_le_bytes());
+        body.extend_from_slice(&0u32.to_le_bytes());
+        body.extend_from_slice(&((w as u32) * (h as u32) * 2).to_le_bytes());
+        body.extend_from_slice(&0u32.to_le_bytes());
+        for _ in 0..w as usize * h as usize {
+            body.extend_from_slice(&word.to_le_bytes());
+        }
+        body
+    }
+
+    /// Red guard (#1287): the kit beam painted on a held lane must
+    /// come from the OPI body the exe selects with the arena stage
+    /// (`FUN_004dc750`, VA `0x4dc750`, `param_2 = stage % 3`;
+    /// batch `ev_da8b7f5860c3cb94c43504f9a7811de9d9b90c3515cd8250be78306566ad41df`).
+    /// Stage 2 selects `KeyEffect_7Key2_1.ojs` (green), never kit 1
+    /// (magenta) or kit 3 (cyan). Seam render guard: the boot chain
+    /// `stage_live_art -> PlaySkin::from_archive_* -> set_play_skin ->
+    /// LivePlay::paint` consumes exactly this staged skin, and the
+    /// painted pixels are the record's own ink.
+    #[test]
+    fn rendered_lane_beam_comes_from_the_arena_stage_kit_record() {
+        let kit1 = solid55_body(0x7C1F);
+        let kit2 = solid55_body(0x03E0);
+        let kit3 = solid55_body(0x03FF);
+        let archive = opi_blob(&[
+            ("KeyEffect_7Key1_1.ojs", &kit1),
+            ("KeyEffect_7Key2_1.ojs", &kit2),
+            ("KeyEffect_7Key3_1.ojs", &kit3),
+        ]);
+        let skin = PlaySkin::from_archive_for_stage(&archive, Some(2))
+            .expect("the three synthetic kit bodies stage a skin");
+        let mut live = LivePlay::new_holds(&[(3, 1000, 1500, 7)]);
+        live.set_skin(skin);
+        live.strike_lane(3, 1000);
+        let mut pixels = vec![0u32; 800 * 600];
+        live.paint(
+            &mut Frame {
+                buf: &mut pixels,
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            1100,
+        );
+        assert!(
+            pixels.contains(&solid_ink(0x03E0)),
+            "stage 2 must paint the green KeyEffect_7Key2 body"
+        );
+        assert!(
+            !pixels.contains(&solid_ink(0x7C1F)),
+            "the kit 1 record must not reach the frame on stage 2"
+        );
+        assert!(
+            !pixels.contains(&solid_ink(0x03FF)),
+            "the kit 3 record must not reach the frame on stage 2"
+        );
+    }
+
     #[test]
     fn full_lane_skin_replaces_burst_inks_on_strike() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
