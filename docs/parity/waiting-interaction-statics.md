@@ -1056,9 +1056,11 @@ OPEN:
   is ported, but no capture has exercised a chat longer than 102 rows;
   the paint side of the ring (`offset % 100`) is not ported at all —
   our port keeps the whole history and indexes it directly.
-- **The child faces are staged template-local.** The four strip rects
-  arrive with the composite's local coordinates (`(0,0)-(18,18)` and so
-  on), not offset by the control's `(496,451)`. The clicks in every leg
-  use the staged rect's own frame, so the mapping is consistent, but the
-  absolute screen position of the strip is a geometry-audit row of its
-  own.
+- **The child faces carry the composite origin** (closed by #1228): the
+  four strip rects arrive at the control's own frame — up `496,451`,
+  thumb `496,469`, track `496,469` 18x69, down `496,538` — because
+  staging writes the parsed composite origin into every `SET` child it
+  expands, the sprite-less track included
+  (`staging::stage_chat_strip_faces`; `docs/geometry-audit.md` chat
+  strip row). Clicks, the press origin and the thumb layout all read
+  that one rect.

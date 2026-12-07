@@ -46463,6 +46463,11 @@ mod game_tests {
         room_chat_scroll_scene(rows, true)
     }
 
+    /// Origin both strip faces share in the synthetic scene, the way the
+    /// shipped sheet stages them on one composite origin (`State_Room.bnd`
+    /// puts both at `(1,19)` under the composite at `(591,428)`).
+    const SYNTHETIC_STRIP_ORIGIN: (i32, i32) = (300, 409);
+
     fn room_chat_scroll_scene(rows: usize, thumb_body: bool) -> ScreenGame {
         room_chat_scroll_scene_at(
             rows,
@@ -46471,11 +46476,6 @@ mod game_tests {
             SYNTHETIC_STRIP_ORIGIN,
         )
     }
-
-    /// Origin both strip faces share in the synthetic scene, the way the
-    /// shipped sheet stages them on one composite origin (`State_Room.bnd`
-    /// puts both at `(1,19)` under the composite at `(591,428)`).
-    const SYNTHETIC_STRIP_ORIGIN: (i32, i32) = (300, 409);
 
     /// [`room_chat_scroll_scene`] with the two faces placed apart, so a
     /// guard can tell which staged rect the control lays the thumb out
