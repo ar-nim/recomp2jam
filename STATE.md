@@ -19,10 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Owner Playing batch: #1287/#1288/#1289 LANDED+CLOSED (specs reviewed
-  against the exe myself). Only #1290 (BGM-on-fail + pattern answer)
-  in flight — review spec, land, close. Then synthesize the PATTERN
-  answer for the owner.
-- New ruling: subagents spawn on beam-contributor from now on.
-- Rig queue: #1284 hover, #1285 drag tie-breakers, #1223 owner. Then
-  #1229 waiting thumb, #1286 hold columns, #1232 capture.
+- Owner Playing batch COMPLETE 5/5, all closed (#1287-#1290 + census).
+  PATTERN answer synthesized + saved to memory: exe behavior lives at a
+  single parameterized seam; ports wired per-path or by side effect
+  break at untested exits and the shipped wrapper; guards must drive
+  the shipped path.
+- Lanes on beam-contributor now (first beam wave): #1286 hold columns,
+  #1229 waiting thumb, #1285 rig drag tie-breakers. Review specs vs
+  exe before landing, as with the bug batch.
+- Rig queue next: #1284 hover read, #1223 owner read. Then #1232.
