@@ -2333,6 +2333,12 @@ impl PlayingView {
     ) {
         self.paint_highway_shell(frame, geom);
         self.paint_notes_over_staged(frame, geom, curtain);
+        // Exe G6: receptors/key beams paint AFTER the note layer
+        // (FUN_00571060: G6 follows G2-G4). Lane tints, separators and
+        // the judgement line stay in the shell (before notes).
+        for lane in 0..HIGHWAY_LANES {
+            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None);
+        }
     }
 
     /// Falling notes only, over an already-blitted staged backdrop.
@@ -6585,6 +6591,35 @@ mod live_play_tests {
         );
         assert_eq!(buf[46 * 70], RECEPTOR_DIM);
         assert_eq!(buf[48 * 70], pack_xrgb(0xE0, 0xE0, 0xE0));
+    }
+
+    #[test]
+    fn receptor_paints_over_note_at_overlap() {
+        // ORDER-PROOF guard for G6-after-G2-G4 (FUN_00571060):
+        // a note whose box covers the receptor pad row must lose the
+        // overlap pixel to the receptor, because receptors paint after
+        // notes. With the old order (receptors in the shell, before
+        // notes) the note head's ink would win instead.
+        let geom = HighwayGeometry::centered(70, 60);
+        let view = PlayingView::new(vec![(0, 200)]);
+        let mut buf = vec![0u32; 70 * 60];
+        view.paint(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 60,
+            },
+            &geom,
+        );
+        // Receptor pad row for lane 0 (line_y ~ 47 on a 60-tall frame).
+        let line_y = geom.line_y;
+        let pad_h = geom.receptor_pad(0).h as i32;
+        let receptor_row = (line_y - pad_h / 2).max(0) as usize;
+        let col = geom.lane_rect(0).x as usize;
+        let px = buf[receptor_row * 70 + col];
+        // Print for ORDER-PROOF evidence (must be RECEPTOR_DIM, not lane note ink).
+        eprintln!("ORDER-PROOF receptor-over-note pixel = 0x{:08X}", px);
+        assert_eq!(px, RECEPTOR_DIM);
     }
 
     #[test]
