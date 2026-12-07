@@ -2337,7 +2337,7 @@ impl PlayingView {
         // (FUN_00571060: G6 follows G2-G4). Lane tints, separators and
         // the judgement line stay in the shell (before notes).
         for lane in 0..HIGHWAY_LANES {
-            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None);
+            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None, false);
         }
     }
 
@@ -2382,7 +2382,7 @@ impl PlayingView {
                     pack_xrgb(0x30, 0x30, 0x30),
                 );
             }
-            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None);
+            self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None, true);
         }
         let span = geom.highway_rect();
         fill_rect(
@@ -2406,7 +2406,33 @@ impl PlayingView {
         lane: u8,
         ink: u32,
         flash_age_ms: Option<u64>,
+        stem_pass: bool,
     ) {
+        // Split (main-agent diagnosis): tall tutorial STEM frames are
+        // backdrop-family art and stay in the shell (before notes); only
+        // the small receptor PAD frames (and the procedural pad) paint
+        // in the G6 pass after notes. Flash (key-press) calls always
+        // paint regardless of pass.
+        let is_flash = flash_age_ms.is_some();
+        if !is_flash {
+            let pad_h = geom.scaled_key_h(lane).max(1) as usize;
+            let is_stem = self
+                .skin
+                .receptor_frame(lane, flash_age_ms)
+                .map_or(false, |f| (f.image.h as usize) > pad_h.saturating_mul(2));
+            if stem_pass != is_stem {
+                // staged frame belongs to the other pass
+                if self.skin.receptor_frame(lane, flash_age_ms).is_some() {
+                    return;
+                }
+            }
+            if self.skin.receptor_frame(lane, flash_age_ms).is_none() {
+                // procedural pad: only in the pad (after-notes) pass
+                if stem_pass {
+                    return;
+                }
+            }
+        }
         if let Some(rest) = self.skin.receptor_frame(lane, flash_age_ms) {
             rest.paint_bottom_anchored(frame, geom, lane, geom.line_y);
             return;
@@ -3582,7 +3608,7 @@ impl LivePlay {
     ) {
         self.paint_burst_column(frame, geom, lane, age_ms);
         self.view
-            .paint_receptor(frame, geom, lane, RECEPTOR_LIT, Some(age_ms));
+            .paint_receptor(frame, geom, lane, RECEPTOR_LIT, Some(age_ms), false);
         if let Some(press) = self.view.skin.press_key(lane) {
             press.paint_bottom_anchored(frame, geom, lane, geom.line_y);
         }
