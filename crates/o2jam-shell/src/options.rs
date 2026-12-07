@@ -848,6 +848,7 @@ impl OptionsSettings {
             settings.lane_dik[lane] = dik;
             settings.lane_keys[lane] = keycode_of_dik(dik).unwrap_or(DEFAULT_LANE_KEYS[lane]);
         }
+        settings.three_key_dik = settings.lane_dik;
         settings.bgm_music = sound_setting(&sections, "GameBGVolume", DEFAULT_SOUND_VOLUME);
         settings.bg_effect = sound_setting(&sections, "BGVolume", DEFAULT_SOUND_VOLUME);
         settings.game_music = sound_setting(&sections, "NoteBGVolume", DEFAULT_SOUND_VOLUME);
@@ -966,13 +967,21 @@ impl OptionsSettings {
         self.three_key_dik
     }
 
-    /// Write one DIK into the in-memory three-key table. The caller
-    /// owns the exe's arm-advance rule and lane-armability filter.
+    /// Write one DIK into the bind tables (shared + 3-key mirror).
+    /// The caller owns the exe's arm-advance rule and lane-armability
+    /// filter. Collapsed onto the single shared array per
+    /// `FUN_00547d50`/`0x547d70`.
     pub fn set_three_key_dik(&mut self, lane: usize, dik: u8) -> bool {
-        let Some(slot) = self.three_key_dik.get_mut(lane) else {
+        let Some(slot) = self.lane_dik.get_mut(lane) else {
             return false;
         };
         *slot = dik;
+        self.three_key_dik = self.lane_dik;
+        if let Some(code) = keycode_of_dik(dik) {
+            if let Some(key_slot) = self.lane_keys.get_mut(lane) {
+                *key_slot = code;
+            }
+        }
         true
     }
 
@@ -988,14 +997,26 @@ impl OptionsSettings {
         };
         *slot = code;
         self.lane_dik[lane] = dik;
+        self.three_key_dik = self.lane_dik;
         true
     }
 
-    /// Restore the exe `KEY_1..KEY_7` defaults (the Key-tab
-    /// DEFAULT button).
+    /// Restore the active family's exe defaults (the Key-tab DEFAULT
+    /// button). The exe's DEFAULT reapplies the mode's default set
+    /// (`FUN_00439000` / `FUN_00439780`), so a 3-key sheet restores
+    /// the 3-key defaults and a 7-key sheet the 7-key defaults.
     pub fn reset_binds(&mut self) {
-        self.lane_dik = DEFAULT_LANE_DIK;
-        self.lane_keys = DEFAULT_LANE_KEYS;
+        let defaults = if self.three_key {
+            DEFAULT_THREE_KEY_DIK
+        } else {
+            DEFAULT_LANE_DIK
+        };
+        self.lane_dik = defaults;
+        self.three_key_dik = defaults;
+        for lane in 0..OPTION_LANES {
+            self.lane_keys[lane] =
+                keycode_of_dik(defaults[lane]).unwrap_or(DEFAULT_LANE_KEYS[lane]);
+        }
     }
 
     /// Sound-tab volumes, 0–255.
@@ -1186,9 +1207,23 @@ impl OptionsSettings {
         self.three_key
     }
 
-    /// Select the key count (see [`Self::three_key`]).
+    /// Select the key count (see [`Self::three_key`]). Exe toggle
+    /// handlers `FUN_00547d50` / `FUN_00547d70` + memset replace the
+    /// shared bind array with the mode's defaults on every toggle, so
+    /// switching families resets the binds to that family's defaults.
     pub fn set_three_key(&mut self, three_key: bool) {
         self.three_key = three_key;
+        let defaults = if three_key {
+            DEFAULT_THREE_KEY_DIK
+        } else {
+            DEFAULT_LANE_DIK
+        };
+        self.lane_dik = defaults;
+        self.three_key_dik = defaults;
+        for lane in 0..OPTION_LANES {
+            self.lane_keys[lane] =
+                keycode_of_dik(defaults[lane]).unwrap_or(DEFAULT_LANE_KEYS[lane]);
+        }
     }
 
     /// Key-test checkbox (state only, behavior OPEN).
@@ -1495,6 +1530,40 @@ mod tests {
         let text = settings.to_ini_text();
         let reloaded = OptionsSettings::load_text(&text);
         assert_eq!(reloaded, settings);
+    }
+
+    #[test]
+    fn mode_toggle_collapses_the_shared_bind_table_to_mode_defaults() {
+        // Exe: FUN_00547d50 / FUN_00547d70 + memset replace the whole
+        // shared array with the mode's defaults on every toggle.
+        let mut settings = OptionsSettings::default();
+        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        assert_ne!(settings.lane_dik(), DEFAULT_LANE_DIK);
+        settings.set_three_key(true);
+        assert_eq!(
+            settings.lane_dik(),
+            DEFAULT_THREE_KEY_DIK,
+            "toggling to 3-key collapses the shared table to 3-key defaults"
+        );
+        settings.set_three_key(false);
+        assert_eq!(
+            settings.lane_dik(),
+            DEFAULT_LANE_DIK,
+            "toggling to 7-key collapses the shared table to 7-key defaults"
+        );
+    }
+
+    #[test]
+    fn default_button_restores_the_active_mode_defaults() {
+        let mut settings = OptionsSettings::default();
+        settings.set_three_key(true);
+        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        settings.reset_binds();
+        assert_eq!(settings.lane_dik(), DEFAULT_THREE_KEY_DIK);
+        settings.set_three_key(false);
+        assert!(settings.rebind_lane(0, KeyCode::KeyA));
+        settings.reset_binds();
+        assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 
     #[test]

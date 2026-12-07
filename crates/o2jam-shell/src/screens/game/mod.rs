@@ -30089,7 +30089,7 @@ mod game_tests {
         // rewrites), the Sound slider step moving 8 -> the exe's 4,
         // and #590's first-knob GameBGVolume/BGVolume coupling.
         assert_eq!(
-            hash, 0xB509_D740_6096_FAE6,
+            hash, 0x4582_C6BD_E1F6_A92E,
             "options outputs drifted: {observed}"
         );
     }
@@ -30667,7 +30667,7 @@ mod game_tests {
         game.switch_option_tab(PlanetOptionTab::Key);
         let profile = root.join("option.ini");
 
-        game.options_mut().set_three_key_dik(0, 0x36);
+        game.options_mut().set_three_key_dik(0, 0x21);
         click_button(&mut game, 100, 100);
         assert!(!profile.exists(), "a duplicate 3K bind blocks SAVE");
         assert_eq!(
@@ -30676,12 +30676,12 @@ mod game_tests {
             "a rejected SAVE leaves the dialog open"
         );
 
-        game.options_mut().set_three_key_dik(0, 0x2A);
+        game.options_mut().set_three_key_dik(0, 0x1F);
         game.options_mut().set_three_key_dik(2, 0);
         click_button(&mut game, 100, 100);
         assert!(!profile.exists(), "a zero 3K bind blocks SAVE");
 
-        game.options_mut().set_three_key_dik(2, 0x36);
+        game.options_mut().set_three_key_dik(2, 0x21);
         click_button(&mut game, 100, 100);
         assert!(profile.exists(), "distinct nonzero binds still commit");
         std::fs::remove_dir_all(&root).unwrap();
