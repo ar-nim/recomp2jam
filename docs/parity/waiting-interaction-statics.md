@@ -1064,3 +1064,38 @@ OPEN:
   (`staging::stage_chat_strip_faces`; `docs/geometry-audit.md` chat
   strip row). Clicks, the press origin and the thumb layout all read
   that one rect.
+
+## Waiting chat strip — visible=5 variant (#1229)
+
+The Waiting strip is the same control class as the Room strip, entered
+through the `FUN_0048e990` family (Room entry VA `0x48e990`, file
+`0x8e990`, ev `ev_0e431606b0ada59cc46a396fc5951a56e093fce0ac374b396df3f0772aa56482`):
+the State_Waiting entry uses scroll parent `0x1602102a` and list
+`0x1680002b` in place of Room's `0x13021016`/`0x13800014`, resets the
+parent with `FUN_0050f030(0,0)` and the list with `FUN_00511ce0(0)`, then
+seeds the list's visible word `+0x6a4c` from
+`(rect bottom - rect top) / 0x11` (`FUN_00511ce0`, VA `0x511ce0`, file
+`0x111ce0`, ev `ev_a3cd9a8e173444fdb94d08afe0ff936a027c82e07c8ed2a02a8759a1e0d118e6`).
+Room's `IDC_LIST_SROOM_CHAT` stages 119 px (119/17 = 7); Waiting's
+`IDC_LIST_SWAIT_CHAT` stages 98 px (98/17 = 5), and the authored page
+agrees (`"O2_SBS_VERT 7 100"` vs `"O2_SBS_VERT 5 35"`).
+
+The visible count enters the model in three places, all consuming
+`ChatScrollFaces::*.visible_rows` (Room 7, Waiting 5):
+
+1. Follow band — `chat_offset_after_append`: steps the offset one row only
+   while `(rows - visible) - CHAT_FOLLOW_BAND_ROWS(2) < offset`.
+2. Clamp ceiling — `chat_scroll_offset`: `rows - visible`, floored at
+   `rows - 0x66`.
+3. Thumb travel — `ChatScrollTrack::thumb_for_top` / `painted_thumb_travel`:
+   `range - (rows - top)` clamped to `[0, range - page]`, then truncated
+   pixel travel.
+
+Our model consumes the per-screen visible count (`ChatScrollFaces::WAITING.visible_rows`),
+so the Waiting variant (5 visible rows) is verified against the Room variant
+(7). No code change was needed for #1229; the strip was already wired through
+the parameterized seam.
+
+OPEN nit: our count is the pinned constant `WAITING_CHAT_VISIBLE_ROWS = 5`
+rather than derived from the staged 98 px rect. The derivation is the owner
+rule (`.bnd` controls, code parses) and is the named next step.
