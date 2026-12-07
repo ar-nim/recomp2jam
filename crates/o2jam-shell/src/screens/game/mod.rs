@@ -703,9 +703,12 @@ const fn unwired(code: u32, id: &'static str, next_step: &'static str) -> RoomCo
 /// One scene's chat scrollbar as the sheet stages it: the control's
 /// unit chain plus the two face rects the control positions.
 ///
-/// The sheet authors both faces at the track origin (Room stages `18x18`
-/// at `(1,19)` for the thumb and `18x89` at `(1,19)` for the track); the
-/// control keeps the sizes and moves the thumb along the scrolling axis
+/// The strip's composite positions both faces: the sheet authors them on
+/// its own frame (`18x18` thumb and `18x89` track, both at `(1,19)` in
+/// `State_Room.bnd`; `(0,18)` with `18x69` in `State_Waiting.bnd`) and
+/// staging writes the composite origin into each (`.bnd` pairing plus
+/// the parsed origin, `staging::stage_chat_strip_faces`), so the two
+/// rects agree on the layout origin the exe lays the thumb out from
 /// (`FUN_0050ee50`, VA `0x50ee50`, file `0x10ee50`, ev
 /// `ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6`).
 #[derive(Debug, Clone, Copy)]
@@ -725,20 +728,16 @@ struct StagedChatStrip {
 impl StagedChatStrip {
     /// The thumb's painted rect at one store offset.
     ///
-    /// The control lays the thumb out of the track origin and keeps the
-    /// sheet's thumb size; the sheet authors both children on the same
-    /// composite-local origin (Room `(1,19)`, Waiting `(0,18)`), so the
-    /// thumb's own staged origin *is* that layout origin. It is also the
-    /// only one of the two that our staging carries the composite offset
-    /// on — the sprite-less track placement keeps its template-local
-    /// rect (`docs/geometry-audit.md` OPEN) — so the scrolling axis takes
-    /// the thumb origin plus the lifted, truncated travel.
+    /// The control lays the thumb out of the track pair's origin
+    /// (`+0xa8`, `+0xac` — the rect the press pump also bounds the cursor
+    /// with), keeps the sheet's thumb size, and moves the scrolling axis
+    /// by the lifted, truncated travel (`FUN_0050ee50`, file `0x10ee50`).
     fn painted_thumb_rect(&self, offset: usize) -> Rect {
         let travel = self.track.painted_thumb_travel(offset);
         let (x, y) = if self.vertical {
-            (self.thumb_rect.x, self.thumb_rect.y.saturating_add(travel))
+            (self.track_rect.x, self.track_rect.y.saturating_add(travel))
         } else {
-            (self.thumb_rect.x.saturating_add(travel), self.thumb_rect.y)
+            (self.track_rect.x.saturating_add(travel), self.track_rect.y)
         };
         Rect {
             x,
@@ -6159,7 +6158,9 @@ impl ScreenGame {
     /// One scene's chat scrollbar as the sheet stages it: the unit chain
     /// built from the staged `ControlList` parameter (page and style) and
     /// the two staged face lengths, plus the two face rects the control
-    /// positions.
+    /// positions. Both faces carry their composite's parsed origin
+    /// (`staging::stage_chat_strip_faces`), so the track rect is the
+    /// layout origin for the paint and the cursor origin for a press.
     ///
     /// `None` when the scene carries no scroll control (nothing to press
     /// or paint).
@@ -6204,8 +6205,8 @@ impl ScreenGame {
     /// carries the origin plus the truncated travel of the store's lifted
     /// thumb pixel, the other axis stays on that origin, and the size is
     /// the sheet's own thumb size (see
-    /// [`StagedChatStrip::painted_thumb_rect`] for which of the two staged
-    /// rects supplies the origin). `None` when the scene stages no strip.
+    /// [`StagedChatStrip::painted_thumb_rect`]). `None` when the scene
+    /// stages no strip.
     #[must_use]
     pub fn chat_thumb_rect(&self, screen: Screen) -> Option<Rect> {
         let faces = Self::chat_scroll_faces(screen)?;
@@ -46463,6 +46464,28 @@ mod game_tests {
     }
 
     fn room_chat_scroll_scene(rows: usize, thumb_body: bool) -> ScreenGame {
+        room_chat_scroll_scene_at(
+            rows,
+            thumb_body,
+            SYNTHETIC_STRIP_ORIGIN,
+            SYNTHETIC_STRIP_ORIGIN,
+        )
+    }
+
+    /// Origin both strip faces share in the synthetic scene, the way the
+    /// shipped sheet stages them on one composite origin (`State_Room.bnd`
+    /// puts both at `(1,19)` under the composite at `(591,428)`).
+    const SYNTHETIC_STRIP_ORIGIN: (i32, i32) = (300, 409);
+
+    /// [`room_chat_scroll_scene`] with the two faces placed apart, so a
+    /// guard can tell which staged rect the control lays the thumb out
+    /// from.
+    fn room_chat_scroll_scene_at(
+        rows: usize,
+        thumb_body: bool,
+        track_origin: (i32, i32),
+        thumb_origin: (i32, i32),
+    ) -> ScreenGame {
         use crate::avatar::{AvatarFigure, FigureLayer, PlacementRole, ScenePlacement};
         use o2jam_render::{Rect, Rgb555Image};
         let mut game = ScreenGame::new();
@@ -46476,6 +46499,8 @@ mod game_tests {
             sprite: None,
             rect: Rect { x, y, w, h },
         };
+        // The composite carries the `ControlList` parameter the model
+        // parses; the faces carry the rects under test.
         let mut scroll_control = placement("IDC_SCROLL_SROOM_CHAT", 0x1302_1016, 300, 400, 20, 127);
         scroll_control.sprite = Some("O2_SBS_VERT\t7\t\t100".to_owned());
         // The sheet stages the thumb as a `SET` child of the composite, so
@@ -46483,7 +46508,14 @@ mod game_tests {
         // (real `STATE_ROOM`: `Room_Scroll_Bar.ojs`, 18x18 at (592,447)).
         let mut thumb = ScenePlacement {
             role: PlacementRole::Clone,
-            ..placement("IDC_SCROLL_SROOM_CHAT", 0x1320_0019, 300, 409, 18, 18)
+            ..placement(
+                "IDC_SCROLL_SROOM_CHAT",
+                0x1320_0019,
+                thumb_origin.0,
+                thumb_origin.1,
+                18,
+                18,
+            )
         };
         if thumb_body {
             thumb.sprite = Some(ROOM_CHAT_THUMB_SPRITE.to_owned());
@@ -46512,8 +46544,8 @@ mod game_tests {
                 placement(
                     "IDC_BUTTON_SROOM_SCROLLRANGE",
                     0x1320_001A,
-                    300,
-                    409,
+                    track_origin.0,
+                    track_origin.1,
                     18,
                     89,
                 ),
@@ -46805,6 +46837,38 @@ mod game_tests {
             room_chat_thumb_ink(&oldest),
             Some((409, 18)),
             "the oldest window inks the top of the track"
+        );
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> GameLoop::paint ->
+    // ScreenGame::paint_at -> paint_room -> ScreenGame::chat_thumb_rect
+    // -> StagedChatStrip::painted_thumb_rect -> paint_room_chat_thumb.
+    //
+    // EXE: FUN_0050ee50 (VA 0x50ee50, file 0x10ee50, ev
+    // ev_18b8c6b7fcf832e1e079afa6f5e3a32c1b5bf60813b98b4084cdd6d62d1521e6)
+    // lays the thumb rect out of the track pair's origin (`+0xa8`,
+    // `+0xac`) on the scrolling axis, keeps the sheet's thumb size from
+    // `+0x98`, and the press pump bounds the cursor with that same track
+    // pair (FUN_0050e8d0, file 0x10e8d0): one origin, paint and press.
+    //
+    // seam: both shipped sheets stage the two faces on the same composite
+    // origin, so only distinct rects can tell the spec's track origin from
+    // the sheet's thumb rect. The shipped values themselves are pinned by
+    // the archive-gated legs (`room_chat_thumb_lifts_from_the_staged_sheet`,
+    // `chat_strip_faces_stage_at_their_composite_origin`).
+    fn chat_thumb_lays_out_from_the_track_pair_not_the_thumb_face() {
+        let game = room_chat_scroll_scene_at(12, false, (100, 200), (500, 260));
+        assert_eq!(game.chat_viewport_top(Screen::Room), 0);
+        assert_eq!(
+            game.chat_thumb_rect(Screen::Room),
+            Some(Rect {
+                x: 100,
+                y: 271,
+                w: 18,
+                h: 18
+            }),
+            "the layout origin is the track pair: 200 + trunc(5 * 71 / 5)"
         );
     }
 

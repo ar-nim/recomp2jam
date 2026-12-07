@@ -19,6 +19,7 @@ use crate::avatar::{
     PlayingArtMode, ScenePlacement, LOADING_SPRITE, PLAYING_BACKDROP_CODE,
 };
 use crate::screen::Screen;
+use crate::screens::lobby_controls::ChatScrollFaces;
 use crate::screens::messenger::{
     MESSENGER_FRIENDADD_BLOCK, MESSENGER_INFORMATION_BLOCK, MESSENGER_MAIN_BLOCK,
     MESSENGER_NOTE_BLOCK, MESSENGER_POPUPMENU_BLOCK, MESSENGER_QUESTION_BLOCK,
@@ -1065,6 +1066,67 @@ fn stage_shop_child_origin(art: &mut StagedArt) {
     }
 }
 
+/// Put the chat composite's origin on the strip faces it positions.
+///
+/// Both sheets author the scrollbar's children on the composite's own
+/// frame: `State_Room.bnd` puts `SCROLLBAR` and `SCROLLRANGE` at
+/// `(1,19)` under the composite at `(591,428)`, and `State_Waiting.bnd`
+/// puts them at `(0,18)` under `(496,451)`. The exe writes the parent
+/// origin into every `SET` child rect (`docs/ui-loader.md` step 8,
+/// write-back helper `0x5487B0`, ev_3a869bb7…), and the generic
+/// expansion ([`bind_scene_rects`] → `expand_set_clones`) does that for
+/// the sprite-bearing members only — so the thumb (a `SET` child with a
+/// body) lands at the composite origin while the sprite-less track keeps
+/// its template-local rect. The strip's press pump measures the cursor
+/// from the track pair (`FUN_0050e8d0` / `FUN_0050e7c0`, files
+/// `0x10e8d0` / `0x10e7c0`) and the layout writes the thumb out of that
+/// same pair (`FUN_0050ee50`, file `0x10ee50`), so both faces must carry
+/// the composite origin. One clone per composite instance; the rects are
+/// `.bnd` pairing plus the parsed origin, never a literal.
+fn stage_chat_strip_faces(art: &mut StagedArt) {
+    for faces in [ChatScrollFaces::ROOM, ChatScrollFaces::WAITING] {
+        stage_chat_strip_under(art, faces);
+    }
+}
+
+/// One strip: its composite's parsed origin written into the two faces.
+fn stage_chat_strip_under(art: &mut StagedArt, faces: ChatScrollFaces) {
+    let Some((composite_id, composite_rect)) = art
+        .placements
+        .iter()
+        .find(|placed| placed.code == faces.parent)
+        .map(|placed| (placed.id.clone(), placed.rect))
+    else {
+        return;
+    };
+    let templates: Vec<ScenePlacement> = art
+        .placements
+        .iter()
+        .filter(|placed| is_strip_face(placed, faces))
+        .filter(|placed| placed.role != PlacementRole::Clone)
+        .cloned()
+        .collect();
+    if templates.is_empty() {
+        return;
+    }
+    art.placements
+        .retain(|placed| !(is_strip_face(placed, faces) && placed.role != PlacementRole::Clone));
+    for template in templates {
+        art.placements.push(ScenePlacement {
+            role: PlacementRole::Clone,
+            id: composite_id.clone(),
+            code: template.code,
+            sprite: template.sprite.clone(),
+            rect: at_parent_origin(template.rect, composite_rect),
+        });
+    }
+}
+
+/// Whether `placed` is one of the two faces a chat strip positions.
+fn is_strip_face(placed: &ScenePlacement, faces: ChatScrollFaces) -> bool {
+    placed.code == faces.thumb || placed.code == faces.track
+}
+
 /// Clone the set-item card's art-less `SET` children under each
 /// `SETITEM_EX` parent. The generic `SET` expansion clones only
 /// sprite-bearing members; the exe's `FUN_00498bc0` refresher
@@ -1752,6 +1814,7 @@ fn stage_bound_row_hiding(
         stage_shop_master_mascot(&mut art);
         stage_shop_baked_chrome(&mut art);
     }
+    stage_chat_strip_faces(&mut art);
     let visible_names: Vec<String> = staged_names(&resolved.names, row.extra_sprites)
         .into_iter()
         .filter(|name| !hidden.contains(&name.as_str()))
