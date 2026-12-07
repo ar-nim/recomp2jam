@@ -394,9 +394,9 @@ mod tests {
     }
 
     #[test]
-    fn selected_slot_paints_the_exe_selection_frame_and_no_other_slot() {
+    fn selected_slot_paints_the_exe_selection_frame_alone() {
         let Some(art) = key_art() else {
-            println!("SKIP selected_slot_paints_the_exe_selection_frame_and_no_other_slot: install-root absent");
+            println!("SKIP selected_slot_paints_the_exe_selection_frame_alone: install-root absent");
             return;
         };
         let rest = paint_key_tab(
