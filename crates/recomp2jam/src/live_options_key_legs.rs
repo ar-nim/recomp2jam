@@ -264,7 +264,10 @@ mod live_options_key_leg_tests {
         let save_root = scratch_save_root("options-key-rebind");
         session.game_mut().load_options(&save_root);
         let Some(sheet) = KeySheet::staged() else {
-            println!("SKIP: Key sheet stages no figures");
+            println!(
+                "SKIP live_options_key_press_through_the_session_rebinds_and_repaints_the_glyph: \
+                 Key sheet stages no figures"
+            );
             finish(session, server);
             return;
         };
@@ -356,7 +359,10 @@ mod live_options_key_leg_tests {
             return;
         };
         let Some(sheet) = KeySheet::staged() else {
-            println!("SKIP: Key sheet stages no figures");
+            println!(
+                "SKIP live_options_key_press_through_the_session_rebinds_and_repaints_the_glyph: \
+                 Key sheet stages no figures"
+            );
             finish(session, server);
             return;
         };
@@ -440,7 +446,10 @@ mod live_options_key_leg_tests {
             return;
         };
         let Some(sheet) = KeySheet::staged() else {
-            println!("SKIP: Key sheet stages no figures");
+            println!(
+                "SKIP live_options_key_press_through_the_session_rebinds_and_repaints_the_glyph: \
+                 Key sheet stages no figures"
+            );
             finish(session, server);
             return;
         };

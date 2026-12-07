@@ -738,7 +738,7 @@ mod tests {
         // Exe 0x4395e0/0x438e80 write +0x18a + armed, advance the arm,
         // and read mode-specific key arrays. Archives absent -> skip.
         let Some(art) = key_art() else {
-            println!("SKIP rebind_advances_the_arm_and_keeps_seven_key_binds_separate: install-root absent");
+            println!("SKIP rebind_advances_the_arm_and_lands_in_the_shared_bind_table: install-root absent");
             return;
         };
         let mut game = open_key_sheet(&art);
