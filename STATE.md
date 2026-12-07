@@ -22,10 +22,11 @@ Waiting pool DONE (0 NONE).
 Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
 
 ## Next tick
-- OWNER BUG BATCH 2 (Playing): fresh-eyes review SPECS first (re-read
-  cited VAs via REA myself), then guards, land: #1287 layout, #1288
-  judgement z-order, #1289 LN combo, + paint-census spec lane.
+- OWNER BUG BATCH 2 (Playing): review SPECS first (re-read cited VAs
+  via REA myself), then guards, land: #1287 layout, #1288 judgement
+  z-order, #1289 LN combo, #1290 BGM-on-fail (PATTERN question), + the
+  paint-census spec lane.
 - Batch 1 landed+closed (#1281-#1283). Rig: #1284/#1285/#1223.
-  Frontier: #1229, #1286. Gate THEN gh issue close. hy4-flash now.
+  Frontier: #1229, #1286. Gate THEN gh close. hy4-flash.
 - BACKFILL + REWRITE DONE: 47 retro tickets rewritten as real tickets,
   retitled, closed. --close only posts — `gh issue close` is separate.
