@@ -760,13 +760,14 @@ mod tests {
 
         game.switch_option_tab(PlanetOptionTab::Key);
         click_staged(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
-        // The exe has ONE bind array for both readers (+0x18b), so the
-        // 3-key bind shows in the seven-key family too.
+        // The exe toggle replaces the shared bind array with the 7-key
+        // defaults (FUN_00547d70), so the 3-key rebind no longer shows.
         let seven_key_buffer = paint_live_key_tab(&game);
+        let s_glyph = figure.layer(13).expect("S glyph decodes");
         assert_eq!(
-            glyph_mismatches(&seven_key_buffer, a_glyph, (310, 350)),
+            glyph_mismatches(&seven_key_buffer, s_glyph, (310, 350)),
             0,
-            "the shared bind table carries the 3-key rebind into the 7-key lane"
+            "the 7-key toggle restores the 7-key defaults"
         );
 
         click_staged(&mut game, staged_point(&art, OPTION_KEY_LANE_FIRST, false));
@@ -788,10 +789,11 @@ mod tests {
         game.switch_option_tab(PlanetOptionTab::Key);
         click_staged(&mut game, staged_point(&art, OPTION_KEY_3KEY_MODE, false));
         let three_key_restored = paint_live_key_tab(&game);
+        let l_shift = figure.layer(34).expect("L Shift glyph decodes");
         assert_eq!(
-            glyph_mismatches(&three_key_restored, a_glyph, (322, 340)),
+            glyph_mismatches(&three_key_restored, l_shift, (318, 336)),
             0,
-            "the 3K table keeps its A glyph after a 7K rebind"
+            "the 3K toggle restores the 3-key defaults"
         );
     }
 
