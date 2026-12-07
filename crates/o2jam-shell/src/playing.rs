@@ -21,9 +21,9 @@ use o2jam_game::{
 };
 use o2jam_net::GameSpeed;
 use o2jam_render::{
-    blit_rgb555, blit_rgb555_clipped, draw_number, draw_text, fill_rect, intersect_rect,
-    number_width, pack_xrgb, panel_content_rect, scale_rect_to_frame, text_width, visible_spans,
-    Frame, LaneCurtain, Rect, Rgb555Image, GLYPH_H, NATIVE_HEIGHT, NATIVE_WIDTH,
+    blit_rgb555, blit_rgb555_clipped, blit_rgb555_scaled, draw_number, draw_text, fill_rect,
+    intersect_rect, number_width, pack_xrgb, panel_content_rect, scale_rect_to_frame, text_width,
+    visible_spans, Frame, LaneCurtain, Rect, Rgb555Image, GLYPH_H, NATIVE_HEIGHT, NATIVE_WIDTH,
 };
 use std::cell::Cell;
 
@@ -1589,6 +1589,14 @@ impl PlaySkin {
 /// Stage used when no room arena stage is known: the first body of
 /// each stage-numbered judgement word family.
 const DEFAULT_JUDGEMENT_STAGE: u16 = 1;
+
+/// The exe halves the `.ojt` judgement word when it arms a rating:
+/// `FUN_004deec0` (VA `0x4deec0`) passes the float `0x3f000000` to
+/// `FUN_0042ea30` (VA `0x42ea30`), which rewrites the image's uniform
+/// scale at file `0xde4c1`. `FUN_0042e580` (VA `0x42e580`) feeds that
+/// scale to the transform. Evidence `ev_e7b6a2f6…`, `ev_cc11f75d…`,
+/// `ev_b5a7a364…` (`docs/parity/playing-judgement-zorder-1288.md`).
+const JUDGEMENT_WORD_SCALE: (u32, u32) = (1, 2);
 
 /// Word body the exe applier resolves for one tier and arena stage.
 fn judgement_word_sprite_name(stem: &str, stage: u16) -> String {
@@ -3419,6 +3427,24 @@ impl LivePlay {
         span.x + i32::try_from(span.w).unwrap_or(0) / 2
     }
 
+    /// Destination quad of the rated word. 7.55 draws the `.ojt` word
+    /// at half source size, still centred on the pinned word centre.
+    fn judgement_word_rect(word: &SkinSprite, center_x: i32, center_y: i32) -> Rect {
+        let (w, h) = word.extent();
+        let numerator = usize::try_from(JUDGEMENT_WORD_SCALE.0).unwrap_or(1);
+        let denominator = usize::try_from(JUDGEMENT_WORD_SCALE.1).unwrap_or(1);
+        let scaled_w = w.saturating_mul(numerator) / denominator;
+        let scaled_h = h.saturating_mul(numerator) / denominator;
+        let half_w = i32::try_from(scaled_w).unwrap_or(i32::MAX) / 2;
+        let half_h = i32::try_from(scaled_h).unwrap_or(i32::MAX) / 2;
+        Rect {
+            x: center_x - half_w,
+            y: center_y - half_h,
+            w: u32::try_from(scaled_w).unwrap_or(u32::MAX),
+            h: u32::try_from(scaled_h).unwrap_or(u32::MAX),
+        }
+    }
+
     /// Judgement word above the line, centered on the highway. The
     /// staged word art is center-anchored — every `Note_Cool/Good/
     /// Bad/Miss.ojs` frame carries a signed anchor near `(-w/2, -h/2)`
@@ -3449,12 +3475,8 @@ impl LivePlay {
             },
         );
         if let Some(word) = self.view.skin.judgement_word(judgement) {
-            let (word_w, word_h) = word.extent();
-            word.paint_at(
-                frame,
-                center_x - i32::try_from(word_w).unwrap_or(0) / 2,
-                center_y - i32::try_from(word_h).unwrap_or(0) / 2,
-            );
+            let dest = Self::judgement_word_rect(word, center_x, center_y);
+            blit_rgb555_scaled(frame, &word.image.view(), &dest, Some(word.colorkey));
         } else {
             let word = word_of(judgement);
             let text_w = i32::try_from(text_width(word)).unwrap_or(0);
@@ -6662,6 +6684,26 @@ mod live_play_tests {
             pack_xrgb(0xFF, 0xFF, 0xFF)
         ));
         assert!(ink_near(&buf, 70, 60, (6, 5), (10, 10), amber));
+    }
+
+    /// 7.55 halves the `.ojt` judgement word (`FUN_004deec0` VA
+    /// `0x4deec0`, image scale at file `0xde4c1`, `FUN_0042ea30` VA
+    /// `0x42ea30`). The 128x128 stage-1 body therefore inks a 64x64
+    /// quad around the pinned centre, leaving the rest of the highway
+    /// to the notes. Evidence `ev_e7b6a2f6…`, `ev_cc11f75d…`.
+    #[test]
+    fn judgement_word_uses_the_exe_half_scale_and_keeps_its_centre() {
+        assert_eq!(JUDGEMENT_WORD_SCALE, (1, 2));
+        let word = solid_sprite(128, 128, 0x7C00);
+        assert_eq!(
+            LivePlay::judgement_word_rect(&word, 126, 368),
+            Rect {
+                x: 94,
+                y: 336,
+                w: 64,
+                h: 64,
+            }
+        );
     }
 
     /// Codec gap ①: the strided combo-glow atlas (`Note_Combo4/5/6.ojt`)
