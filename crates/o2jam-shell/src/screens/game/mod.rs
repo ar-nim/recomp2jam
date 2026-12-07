@@ -47559,3 +47559,27 @@ mod game_tests {
         assert!(game.take_check_name().is_none(), "CANCEL queues no frame");
     }
 }
+
+#[cfg(test)]
+mod playing_seam_teardown_guard {
+    use super::*;
+
+    #[test]
+    fn shared_teardown_clears_mounted_state_on_real_transition() {
+        let mut game = ScreenGame::new();
+        assert!(game.enter_screen(Screen::Planet), "walk to Planet");
+        // Mount scene state that must not leak across an edge.
+        game.planet_board.arm_press(Some(PlanetAction::QuitConfirm));
+        game.room_dialog = Some(RoomDialog::CreateRoom);
+        game.channel_scene.dragging = true;
+        // A real transition through the seam (Planet -> Channel is allowed).
+        assert!(game.enter_screen(Screen::Channel));
+        assert!(
+            game.planet_board.planet_press.is_none(),
+            "board press cleared"
+        );
+        assert!(game.room_dialog.is_none(), "room dialog cleared");
+        assert!(!game.channel_scene.dragging, "drag capture cleared");
+        assert!(game.dialog_frames == DialogFrameState::default());
+    }
+}
