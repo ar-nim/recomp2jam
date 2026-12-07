@@ -356,6 +356,9 @@ pub const LONG_NOTE_EFFECT_SPRITE: &str = "LongNote_Effect.ojt";
 pub const TUTORIAL_EFFECT_STEM: &str = "KeyEffect_Tutorial";
 /// Note-head frames per lane in [`NOTE_IMAGE_SPRITE`].
 pub const NOTE_FRAMES_PER_LANE: usize = 3;
+/// Lane-slot offset of the long-note body columns in
+/// [`NOTE_IMAGE_SPRITE`] (records 21..41): `lane + 7`.
+pub const NOTE_IMAGE_BODY_SLOT_OFFSET: usize = 7;
 /// Receptor frames per tutorial body.
 pub const TUTORIAL_FRAMES_PER_LANE: usize = 5;
 /// Receptor animation step in song ms (visual only; timing untouched).
@@ -812,7 +815,7 @@ impl SkinSprite {
     /// Paint with its top at `top_y`, centered on the lane, dropping
     /// pixels outside `clip` — the per-lane curtain clip (claim A34):
     /// wide heads die at their own lane column's edge.
-    fn paint_note_at_clipped(
+    pub(crate) fn paint_note_at_clipped(
         &self,
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
@@ -1045,6 +1048,11 @@ fn padded_digits(value: u32, places: usize) -> Vec<u8> {
 #[derive(Debug, Clone, Default)]
 pub struct PlaySkin {
     note_heads: [Option<SkinSprite>; HIGHWAY_LANES as usize],
+    /// Long-note body columns (`Note_Image.ojs` records 21..41,
+    /// slot `lane + 7` of the lane handle family): the 480 px
+    /// textured columns the exe's body blit `FUN_0056eea0` paints for
+    /// a hold span.
+    note_bodies: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     press_keys: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     release_beams: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     lane_beams: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
@@ -1098,6 +1106,7 @@ impl PlaySkin {
             && self.combo_glow.is_empty()
             && self.judgement_words.iter().all(Option::is_none)
             && self.note_heads.iter().all(Option::is_none)
+            && self.note_bodies.iter().all(Option::is_none)
             && self.press_keys.iter().all(Option::is_none)
             && self.release_beams.iter().all(Option::is_none)
             && self.lane_beams.iter().all(Vec::is_empty)
@@ -1119,6 +1128,21 @@ impl PlaySkin {
     #[must_use]
     pub fn note_head(&self, lane: u8) -> Option<&SkinSprite> {
         self.note_heads.get(lane as usize)?.as_ref()
+    }
+
+    /// Long-note body column for one lane (`Note_Image.ojs` records
+    /// 21..41, slot `lane + 7`). The exe's body blit
+    /// `FUN_0056eea0` (VA `0x56eea0`) paints this handle family for a
+    /// hold span.
+    #[must_use]
+    pub fn note_body(&self, lane: u8) -> Option<&SkinSprite> {
+        self.note_bodies.get(lane as usize)?.as_ref()
+    }
+
+    /// Alias for [`Self::note_body`]: the staged 480 px lane column.
+    #[must_use]
+    pub fn note_column(&self, lane: u8) -> Option<&SkinSprite> {
+        self.note_body(lane)
     }
 
     /// Press-down key art for one lane. The exe's family-specific
@@ -1358,6 +1382,25 @@ impl PlaySkin {
         self
     }
 
+    /// Stage one lane's long-note body column (out-of-range lanes are
+    /// ignored).
+    #[must_use]
+    pub fn with_note_body(mut self, lane: u8, sprite: SkinSprite) -> Self {
+        if let Some(slot) = self.note_bodies.get_mut(lane as usize) {
+            *slot = Some(sprite);
+        }
+        self
+    }
+
+    /// Alias for [`Self::with_note_body`].
+    #[must_use]
+    pub fn with_note_column(mut self, lane: u8, sprite: SkinSprite) -> Self {
+        if let Some(slot) = self.note_bodies.get_mut(lane as usize) {
+            *slot = Some(sprite);
+        }
+        self
+    }
+
     /// Stage all four tier bodies through the same builder the tests use.
     fn stage_judgement_words(&mut self, archive: &[u8], stage: u16) {
         for (tier, stem) in JUDGEMENT_TIERS.into_iter().zip(JUDGEMENT_WORD_STEMS) {
@@ -1530,6 +1573,14 @@ impl PlaySkin {
                 let index = lane as usize * NOTE_FRAMES_PER_LANE;
                 if let Some(slot) = skin.note_heads.get_mut(lane as usize) {
                     *slot = lane_sprite(body, index);
+                }
+                // Body flag selects slot `lane + 7` (records 21..41).
+                let body_index =
+                    (lane as usize + NOTE_IMAGE_BODY_SLOT_OFFSET) * NOTE_FRAMES_PER_LANE;
+                if let Some(sprite) = lane_sprite(body, body_index) {
+                    skin = std::mem::take(&mut skin)
+                        .with_note_body(lane, sprite.clone())
+                        .with_note_column(lane, sprite);
                 }
             }
         }
@@ -3406,6 +3457,30 @@ impl LivePlay {
     ) {
         let lane = note.lane;
         let height = bottom - top;
+        // Exe body blit `FUN_0056eea0` (VA `0x56eea0`) paints the
+        // lane's column handle (slot `lane + 7`, records 21..41) for
+        // the whole span first; the head sprite is then blitted at
+        // both ends (see `docs/parity/playing-note-ink.md`). Paint the
+        // staged column (when present) so the span carries the lane's
+        // textured ink instead of the procedural `TAIL_BEAM`.
+        if let Some(body) = self
+            .view
+            .skin
+            .note_body(lane)
+            .or_else(|| self.view.skin.note_column(lane))
+        {
+            let column = geom.lane_rect(lane);
+            let clip = Rect {
+                x: column.x,
+                y: top,
+                w: column.w,
+                h: u32::try_from(height.max(0)).unwrap_or(0),
+            };
+            body.paint_note_at_clipped(frame, geom, lane, 0, &clip);
+            if let Some(head) = self.view.skin.note_head(lane) {
+                head.paint_note_at(frame, geom, lane, top);
+            }
+        }
         if note.holding {
             if let Some(beam) = self.view.skin.lane_beam_frame(lane, None) {
                 beam.paint_bottom_anchored(frame, geom, lane, geom.line_y);
@@ -3429,8 +3504,16 @@ impl LivePlay {
             beam.paint_clipped_to(frame, geom, lane, bottom, &clip);
             return;
         }
-        if let Some(clip) = self.hold_width_clip(geom, lane, top, height) {
-            fill_rect(frame, &clip, TAIL_BEAM);
+        if self
+            .view
+            .skin
+            .note_body(lane)
+            .or_else(|| self.view.skin.note_column(lane))
+            .is_none()
+        {
+            if let Some(clip) = self.hold_width_clip(geom, lane, top, height) {
+                fill_rect(frame, &clip, TAIL_BEAM);
+            }
         }
     }
 
