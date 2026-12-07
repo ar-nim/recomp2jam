@@ -429,8 +429,10 @@ mod tests {
     /// `LivePlay::paint_action_layers` -> `LivePlay::paint_judgement_word`.
     /// The real `Note_Miss1.ojt` body is 128x128; 7.55 halves that sprite
     /// (`FUN_004deec0` VA `0x4deec0`, image scale at file `0xde4c1`,
-    /// `FUN_0042ea30` VA `0x42ea30`), so a note outside the half-size quad
-    /// keeps its ink. Markers replace the two bodies only:
+    /// `FUN_0042ea30` VA `0x42ea30`; evidence
+    /// `ev_e7b6a2f61a5617af3fe2dd8f241c3af76c59509c62854996c8da94805df3e5cd`),
+    /// so a note outside the half-size quad keeps its ink. Markers replace
+    /// the two bodies only:
     /// a solid 128x128 word and a solid lane-3 note head. Archives absent
     /// -> skip cleanly.
     #[test]
