@@ -2419,7 +2419,7 @@ impl PlayingView {
             let is_stem = self
                 .skin
                 .receptor_frame(lane, flash_age_ms)
-                .map_or(false, |f| (f.image.h as usize) > pad_h.saturating_mul(2));
+                .is_some_and(|f| (f.image.h) > pad_h.saturating_mul(2));
             if stem_pass != is_stem {
                 // staged frame belongs to the other pass
                 if self.skin.receptor_frame(lane, flash_age_ms).is_some() {
