@@ -174,6 +174,19 @@ consumer (file `0x16E372`).
 
 ## OPEN (each with its rig next step)
 
+### Rig read status (lane options-rig-read, 2026-12-06)
+
+Stopped-state read of `+0x194` / DIK table `+0x198` / bind array `+0x18b`
+(armed-only vs armed-then-key, plus 3K/7K toggle collapse) is **OPEN**: the
+winedbg drive tooling only scripts `shop`/`playing` targets, so the planet ->
+gear -> Key sheet -> arm -> key press path is not yet automated. Statics
+already pin the arm flag, the 37-byte DIK order table, and the shared 7-byte
+bind array; the remaining open is the dynamic collapse of the two default
+sets on toggle (`DEFAULT_THREE_KEY_DIK` vs the shared array) and the
+mode-toggle default load (`FUN_00547d50`/`0x547d70` + memset). Protocol and
+pre-work recorded in `~/scratch/options-rig-read/findings.md`.
+
+
 1. Slider↔key mapping, slider step and first-knob coupling are pinned
    statically (see the addendum below: step 4, control IDs
    `0x26200002..09` / `0x26500013..16`, coupled setter
