@@ -68,7 +68,7 @@ impl DialogControlFrame {
 }
 
 /// Pointer/press arm for the open dialog's controls.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(super) struct DialogFrameState {
     pressed: Option<(DialogHost, u32)>,
 }

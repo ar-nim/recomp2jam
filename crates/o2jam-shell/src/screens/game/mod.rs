@@ -2973,6 +2973,18 @@ impl ScreenGame {
         let previous = self.flow.current();
         let entered = self.flow.go(next).is_ok();
         if entered {
+            // Shared teardown on every state change: FUN_00477990
+            // releases the mounted state (vtable destructor slot) before
+            // installing the next one, so per-scene state must not leak
+            // across the edge.
+            self.dialog_frames = DialogFrameState::default();
+            self.planet_board.arm_press(None);
+            self.channel_scene.dragging = false;
+            self.room_dialog = None;
+            self.gift_view = None;
+            if previous == Screen::Waiting {
+                self.disband_waiting_room();
+            }
             if previous == Screen::Playing && next != Screen::Playing {
                 self.stop_playing_audio();
             }
@@ -47545,5 +47557,29 @@ mod game_tests {
             "CANCEL closes the sheet"
         );
         assert!(game.take_check_name().is_none(), "CANCEL queues no frame");
+    }
+}
+
+#[cfg(test)]
+mod playing_seam_teardown_guard {
+    use super::*;
+
+    #[test]
+    fn shared_teardown_clears_mounted_state_on_real_transition() {
+        let mut game = ScreenGame::new();
+        assert!(game.enter_screen(Screen::Planet), "walk to Planet");
+        // Mount scene state that must not leak across an edge.
+        game.planet_board.arm_press(Some(PlanetAction::QuitConfirm));
+        game.room_dialog = Some(RoomDialog::CreateRoom);
+        game.channel_scene.dragging = true;
+        // A real transition through the seam (Planet -> Channel is allowed).
+        assert!(game.enter_screen(Screen::Channel));
+        assert!(
+            game.planet_board.planet_press.is_none(),
+            "board press cleared"
+        );
+        assert!(game.room_dialog.is_none(), "room dialog cleared");
+        assert!(!game.channel_scene.dragging, "drag capture cleared");
+        assert!(game.dialog_frames == DialogFrameState::default());
     }
 }
