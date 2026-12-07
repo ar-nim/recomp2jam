@@ -1,32 +1,32 @@
 # STATE — recomp2jam parity loop (read this first)
 
-## RESUMED (2026-12-09 ~02:30 UTC)
-Owner: continue toward exe parity. Playtest bug list announced but not
-received — triage first when it comes. Main green, gate quick PASS
-(9 states), pushed at 8d4a7660. Lanes on opencode-go/hy4-flash (weekend deepseek ruling over, owner 2026-12-08).
-Landed today (26, see PROGRESS.md): latest = census-consistency 9cd9c91a
-(census/screening sweep; Room arrow slot/word swap fixed). Earlier:
-unknown-handlers-3, shoppingbag-mount, dialog-ok-cancel, room-scrollrange.
-#301 CLOSED. #750 note posted (merge 8ebae6d7).
-Infra: mutations MUST verify ran>=1; never chain push after land-lane;
-issue comments: no DAT_ tokens, no 8-hex ev prefixes.
-Method: read jump tables, not just literals; class-virtual arms are
-invisible to scene-dispatcher searches. land-lane flaked twice (binary
-dies early, partial suite) — full re-run green; gate then push manually.
+## RESUMED (2026-12-09 ~02:45 UTC)
+Owner: continue toward exe parity; playtest bug batches take priority.
+Main green, gate quick PASS (9 states). Lanes: opencode-go/hy4-flash,
+thinking high (weekend deepseek ruling over, owner 2026-12-08).
+Infra: mutations MUST verify ran>=1 (assertion red, not compile error);
+gate the close comment FIRST, then `gh issue close --reason completed`;
+issue comments: no DAT_ tokens, no 8-hex strings, no 7+ digit decimals;
+never chain push after land-lane; recompute inventory totals by python
+row-summation after every rebase; lanes work in worktrees ONLY, never
+the main checkout, and must REPORT (one vanished mid-wave).
 
 ## Where the loop is
-Interaction pool (#916): 438 ids = 202 LIVE / 201 SEAM / 35 NONE
-(~33 of 35 NONE are DEAD-verified; true gaps ~2: MUSICINFO_CANCEL —
-friend store absent; MyRoom 0x1520002F basis now VERIFIED DEAD).
-Waiting pool DONE (0 NONE).
-Specs: all CLOSED except #293 (capture-gated), #750 (3), #297/#298. 50 open.
+Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
+Tracker: every merge traces to a closed ticket (47 retro rewritten as
+real tickets); forward queue #1219-#1243 mostly closed.
+OWNER BUG BATCH 1 landed+closed: #1281 note colors (skin dropped on
+rebuild), #1282 hidden web host painted everywhere, #1283 options keys
+(session never forwarded capture; frame stacking; shared table).
+Batch verify PASS after batch 1.
 
 ## Next tick
-- OWNER BUG BATCH 2 (Playing): review SPECS first (re-read cited VAs
-  via REA myself), then guards, land: #1287 layout, #1288 judgement
-  z-order, #1289 LN combo, #1290 BGM-on-fail (PATTERN question), + the
-  paint-census spec lane.
-- Batch 1 landed+closed (#1281-#1283). Rig: #1284/#1285/#1223.
-  Frontier: #1229, #1286. Gate THEN gh close. hy4-flash.
-- BACKFILL + REWRITE DONE: 47 retro tickets rewritten as real tickets,
-  retitled, closed. --close only posts — `gh issue close` is separate.
+- OWNER BUG BATCH 2 (Playing), on hy4-flash: fresh-eyes review each
+  lane's static SPEC first (re-read cited VAs via REA myself), then
+  guards+mutations, then land+close: #1287 wrong OPI image, #1288
+  judgement blocks highway, #1289 LN combo always shown, #1290 BGM
+  keeps playing on lifebar-0 fail (PATTERN question: why do teardowns
+  get missed — fix the pattern), + playing-paint-census spec lane
+  (docs/parity/playing-paint-order.md = review reference).
+- Rig queue: #1284 hover read, #1285 drag tie-breakers, #1223 owner.
+- Frontier after bugs: #1229 waiting thumb, #1286 hold columns.
