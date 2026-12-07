@@ -2813,3 +2813,24 @@ leaves the grab unconfirmed. Two gaps are now named with live evidence:
 The rig pack holds the raw winedbg transcripts (`dbg.log`), the per-boot
 `reads.json`, and the frames; the pack is git-ignored (the run dir has the
 copyrighted client and its pixels), so this section carries the values.
+
+### 34. Tie-breaker reads (#1285, 2026-12-07)
+
+Three stopped-state reads on slot5 (rest / press at (350,383) / arrow at
+(756,383)) settle the contradiction of §32. Full ledger:
+`~/scratch/drag-tiebreak-1285/findings.md`.
+
+- Track rect live origin is **239** (staged .bnd said 240) — off-by-one, but
+  the press at 350 lies inside the track under either origin, so it does not
+  reroute the branch.
+- Delivery is confirmed working: the right arrow moves the value by one unit
+  (`+0xb8` 0→1), spends into `S+0xcc` (0→1), and moves the thumb
+  (239..302 → 462..525).
+- The delivered track press takes the **thumb-branch shape** (held=1,
+  captured=composite, value stays 0, `S+0xcc` stays 0, thumb unchanged,
+  manager cursor unwritten) despite being geometrically inside the track.
+
+Verdict: candidates 1-3 of §32 are refuted; the ported grab is not observed
+live. A corrected port ticket follows: do not write the forward cursor on a
+delivered track press. The branch-selection reason stays OPEN (next step:
+re-read `FUN_0050e8d0`'s rect tests with the pinned live values).
