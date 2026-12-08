@@ -3997,33 +3997,6 @@ mod tests {
     }
 
     #[test]
-    fn probe_matched_walk_life_at_paint() {
-        let mut game = seeded_game();
-        walk_to_playing(&mut game);
-        if let Some(onsets) = real_757_onsets() {
-            game.load_chart(onsets);
-        }
-        let mut buf = vec![0u32; 800 * 600];
-        game.paint_at(
-            &mut o2jam_render::Frame { buf: &mut buf, w: 800, h: 600 },
-            PLAYING_MATCHED_PAINT_MS,
-        );
-        std::fs::write(
-            "/home/arnim/scratch/chan-compare/life-probe.txt",
-            format!(
-                "life={} gauge_frames={}",
-                game.life(),
-                archive_body_count(
-                    &std::fs::read(install_root().join("O2Jam/Image/Playing1.opi"))
-                        .unwrap_or_default(),
-                    "Life_gauge_left_bar.ojs",
-                ),
-            ),
-        )
-        .expect("probe writes");
-    }
-
-    #[test]
     fn play_skin_decodes_every_lane_when_present() {
         use o2jam_shell::playing::PlaySkin;
         let Some(archive) = read_install_archives(&install_root()).playing else {
