@@ -19,12 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- G6 RESOLVED: FUN_005844a0 = color-keyed sprite blit (DDBLT 0x10/0x11);
-  the G6 gate word = lane beam state (key-down) — exe rest paints NO
-  beams, matching the dark capture. The left-column divergence is the
-  SHELL layer: (1) Note_BG strip art missing (flat black vs textured),
-  (2) invented per-lane tint bands, (3) procedural green gauge vs
-  staged Life_gauge art. playing-shell-wave lane running with census
-  pins (FUN_0050ddf0 strip, FUN_004e21c0 gauge); acceptance: cells
-  0_0/0_1/0_2 (71.7/61.9/57.5) DROP, no rises, baseline rewritten.
-- Autonomous mode (owner 2026-12-08): keep driving without check-ins.
+- SHELL WAVE LANDED (1526fc60, verify PASS): lane tints deleted, strip
+  revealed — 0_0 71.7->56.0, 0_1 61.9->37.4, 0_2 65.9->47.6, zero
+  regressions; pre-existing play_skin test re-pinned to the honest
+  empty-receptor state. NEXT left-column items: the staged Life_gauge
+  port (procedural green bar remains, census pin FUN_004e21c0 ->
+  0x4e2ec0/0x4e30f0, code 0x1B50013B), key-cap art check, then the
+  remaining REPLACE waves (music shop, room/waiting, options, item
+  shop) with their measured cells.
