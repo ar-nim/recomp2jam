@@ -19,12 +19,14 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- matched-playing round 4 (final alignment): NO-INPUT capture both
-  sides — exe frame shows MAX COMBO 0/no burst (its presses missed);
-  ours showed combo 1 + burst (ours hit). New "playing-matched" walk
-  shot (no strikes, o2ma757, same song position as the exe burst
-  frame), avatar band excluded from regions, re-baseline. Then the
-  TRUE highway divergence (47-68% left column) becomes the Playing
-  REPLACE waves' target list (14 inventory sites).
-- Landed this arc: machine + Channel migration (887d4037), stage-3
-  venue match (aa6c6ec0), oracle repairs (stale target trap).
+- MATCHED ORACLE COMPLETE (6d4b8c72): playing-matched-native no-input
+  shot rides the main walk pre-strike; compare maps playing to it;
+  baseline re-written (zero non-playing regressions). TRUE highway
+  divergence measured: left column 42-63%.
+- ROOT DIAGNOSED (verified visually): rest frame paints the
+  KeyEffect_Tutorial STEMS unconditionally (bright columns); exe rest =
+  dark highway with note-bank receptor pads, beams only on key-down,
+  stems only in tutorial. playing-highway-wave lane running: port the
+  rest/key-down/tutorial semantics (FUN_0056c670 + callees), gauge +
+  key-cap art; acceptance = left-column cells DROP, no regressions,
+  guards + mutations. Main agent views the pair before landing.
