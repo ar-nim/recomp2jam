@@ -19,11 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- matched-playing-capture lane running (slot5 rig): one installed
-  chart + one deterministic trace (press/release pairs), exe burst
-  capture aligned on the press flash, our render at the same song
-  position; replaces references-o2jam/playing with a MATCHED reference,
-  re-baselines playing only, reports the TRUE playing numbers. Main
-  agent re-runs the compare and views the pair before accepting.
-- After it lands: Playing REPLACE waves (14 inventory sites) finally
-  have a true oracle; other scenes' numbers already true.
+- matched-playing-capture round 2: exe side valid (native 800x600,
+  flash-aligned) but OUR side still renders its own scripted scenario —
+  92-99% right-half cells are the wrong VENUE stage, avatars differ,
+  extra effects. Steered: our render must load o2ma100 + consume
+  fixtures/input-trace/playing-matched.json at the same song position,
+  avatar band excluded/recorded, THEN re-baseline. Main agent views
+  the pair before accepting. Do not land the current a14ad808 baseline
+  as-is (content mismatch pinned as oracle).
