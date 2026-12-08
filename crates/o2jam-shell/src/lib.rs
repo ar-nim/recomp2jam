@@ -7,6 +7,7 @@
 
 pub mod avatar;
 pub mod avatar_source;
+pub mod control_record;
 pub mod input_latency;
 pub mod music_download;
 pub mod music_install;
@@ -24,6 +25,7 @@ pub use avatar::{
 #[cfg(feature = "test-support")]
 pub use avatar_source::clear_decoded_avatar_cache;
 pub use avatar_source::{decode_item_table, read_installed_avatar, AvatarSource};
+pub use control_record::{paint_controls, resolve_frame, ControlKind, ControlRecord};
 pub use music_download::{MusicDownload, MusicDownloadRequest};
 pub use playing::{HighwayGeometry, LivePlay, PlayArtSelection, PlaySkin, PlayingView};
 pub use screen::{can_enter, BadTransition, Screen, ScreenFlow};

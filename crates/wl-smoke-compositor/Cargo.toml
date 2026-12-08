@@ -13,11 +13,14 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
-input-drive = { path = "../input-drive" }
-tempfile = "3"
 wayland-backend = "0.3"
 wayland-protocols = { version = "0.32", features = ["server"] }
 wayland-server = "0.31"
+
+[dev-dependencies]
+input-drive = { path = "../input-drive" }
+tempfile = "3"
+
 [lib]
 name = "wl_smoke_compositor"
 path = "src/lib.rs"

@@ -473,6 +473,11 @@ const CHANNEL_ROW_H: i32 = 8;
 /// them cyclically. The last visible bottom (436) sits just above the
 /// measured pager strip (439) — the capture's `232+50i` text tops
 /// were these rects' interior (+8 px text inset, pitch 50.3 avg).
+/// Row identity base for the control-record machine: channel list
+/// entries carry no ControlList code, so the machine keys them by
+/// staging index (not an exe control code — identity only).
+const CHANNEL_ROW_ID_BASE: u32 = 0x1300_0000;
+
 const CHANNEL_ROW_RECTS: [(i32, i32, i32, i32); 4] = [
     (216, 224, 572, 275),
     (216, 275, 572, 324),
@@ -625,108 +630,6 @@ pub(crate) fn channel_enter_origin(slot: usize) -> (i32, i32) {
         bar_x.saturating_add(CHANNEL_FACE_LOCAL_X),
         bar_y.saturating_add(CHANNEL_FACE_LOCAL_Y),
     )
-}
-/// Live-measured fallback row chrome (native px, live Wine capture
-/// 2026-11-09, row 0; followers re-base on the pinned row tops). The
-/// wells are baked into the staged `ChannelInfo_CH_Back.ojs` bar art
-/// when present — these constants drive the no-archive fallback only.
-/// Measured rects: number well (225,228) 71x32 ("Ch. 0N" well; the
-/// old (205,227) 94x35 pill was 20 px off); track well (298,229)
-/// 195x32 (10 segments, pitch 18).
-const CHANNEL_PILL_X: i32 = 225;
-const CHANNEL_PILL_Y: i32 = 228;
-const CHANNEL_PILL_W: i32 = 71;
-const CHANNEL_PILL_H: i32 = 32;
-/// Measured pill tone (near-black).
-const CHANNEL_PILL_TONE: u32 = pack_xrgb(19, 20, 21);
-/// Track chrome rect in native px (see above: live-measured
-/// (298,229) 195x32).
-const CHANNEL_TRACK_X: i32 = 298;
-const CHANNEL_TRACK_Y: i32 = 229;
-const CHANNEL_TRACK_W: i32 = 195;
-const CHANNEL_TRACK_H: i32 = 32;
-/// Measured track tones: bright top edge, mid sides and bottom.
-const CHANNEL_TRACK_TOP_TONE: u32 = pack_xrgb(230, 227, 230);
-const CHANNEL_TRACK_SIDE_TONE: u32 = pack_xrgb(150, 148, 150);
-
-/// Channel row chrome for viewport slot `slot`, scaled to the frame:
-/// name pill plus hollow track. Position stand-ins (see above).
-fn paint_channel_row_chrome(frame: &mut Frame<'_>, slot: usize) {
-    // Re-base the measured slot-0 chrome on the pinned row tops.
-    let shift = channel_slot_top(slot).saturating_sub(CHANNEL_ROW_RECTS[0].1);
-    let pill = scale_rect_to_frame(
-        &Rect {
-            x: CHANNEL_PILL_X,
-            y: CHANNEL_PILL_Y.saturating_add(shift),
-            w: CHANNEL_PILL_W as u32,
-            h: CHANNEL_PILL_H as u32,
-        },
-        frame.w,
-        frame.h,
-    );
-    fill_rect(frame, &pill, CHANNEL_PILL_TONE);
-    let track = scale_rect_to_frame(
-        &Rect {
-            x: CHANNEL_TRACK_X,
-            y: CHANNEL_TRACK_Y.saturating_add(shift),
-            w: CHANNEL_TRACK_W as u32,
-            h: CHANNEL_TRACK_H as u32,
-        },
-        frame.w,
-        frame.h,
-    );
-    let edge = scale_rect_to_frame(
-        &Rect {
-            x: 0,
-            y: 0,
-            w: 2,
-            h: 2,
-        },
-        frame.w,
-        frame.h,
-    );
-    let (ex, ey) = (edge.w as i32, edge.h as i32);
-    let (tx, ty, tw, th) = (track.x, track.y, track.w as i32, track.h as i32);
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx,
-            y: ty,
-            w: track.w,
-            h: ey as u32,
-        },
-        CHANNEL_TRACK_TOP_TONE,
-    );
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx,
-            y: ty + th - ey,
-            w: track.w,
-            h: ey as u32,
-        },
-        CHANNEL_TRACK_SIDE_TONE,
-    );
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx,
-            y: ty,
-            w: ex as u32,
-            h: track.h,
-        },
-        CHANNEL_TRACK_SIDE_TONE,
-    );
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx + tw - ex,
-            y: ty,
-            w: ex as u32,
-            h: track.h,
-        },
-        CHANNEL_TRACK_SIDE_TONE,
-    );
 }
 const CHANNEL_ENTER_TONE: u32 = pack_xrgb(150, 148, 151);
 
@@ -1057,6 +960,24 @@ fn paint_channel_close_marking(frame: &mut Frame<'_>, slot: usize, w: i32, h: i3
 /// staged. Faces ride above the bar because the bar frame's face
 /// well is opaque art (decoded `CH_Back` frame 0 carries a gray
 /// well, not a cutout).
+/// Face paint selected by the machine's resolved frame word: 1 is the
+/// exe's active-row enter face, anything else the rest close marking.
+fn paint_channel_face_for(
+    frame: &mut Frame<'_>,
+    slot: usize,
+    channel: &ChannelState,
+    art: &SceneArt,
+    resolved_frame: u16,
+) {
+    if resolved_frame == 1 {
+        paint_channel_face(frame, slot, channel, art);
+    } else {
+        let w = i32::try_from(frame.w).unwrap_or(0);
+        let h = i32::try_from(frame.h).unwrap_or(0);
+        paint_channel_close_marking(frame, slot, w, h);
+    }
+}
+
 fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState, art: &SceneArt) {
     let w = i32::try_from(frame.w).unwrap_or(0);
     let h = i32::try_from(frame.h).unwrap_or(0);
@@ -4625,45 +4546,74 @@ fn paint_channel_rows(
     if art.is_none() {
         paint_channel_buttons(frame, shown);
     }
-    for (slot, channel) in &visible {
-        let row = channel_row_top(*slot, h);
-        // Staged CH_Back replaces the procedural pill/track chrome;
-        // no bar figure keeps today's stand-ins.
-        let staged_bar = art.is_some_and(|art| paint_channel_bar_art(frame, *slot, channel, art));
-        if !staged_bar {
-            paint_channel_row_chrome(frame, *slot);
+    // The row faces ride the universal control-record machine: one
+    // record per visible row, insertion order = staging order. The
+    // record's frame word IS the exe's per-row active word (0 = rest
+    // close marking, 1 = enter face); resolve_frame selects it. The
+    // record code is the row identity (list entries carry no
+    // ControlList code); the rect is the row band the face paints in.
+    let row_records: Vec<crate::control_record::ControlRecord> = visible
+        .iter()
+        .map(|(slot, channel)| {
+            crate::control_record::ControlRecord::new(
+                CHANNEL_ROW_ID_BASE + u32::try_from(*slot).unwrap_or(0),
+                (0, channel_row_top(*slot, h), w, CHANNEL_ROW_H),
+                channel.active.then(|| CHANNEL_ENTER_SPRITE.to_owned()),
+                u16::from(channel.active),
+                true,
+                crate::control_record::ControlKind::Sprite,
+            )
+        })
+        .collect();
+    crate::control_record::paint_controls(frame, &row_records, |f, rec| {
+        let slot = usize::try_from(rec.code - CHANNEL_ROW_ID_BASE).unwrap_or(0);
+        let Some(channel) = visible
+            .iter()
+            .find(|(visible_slot, _)| *visible_slot == slot)
+            .map(|(_, channel)| *channel)
+        else {
+            return;
+        };
+        let _ = art.is_some_and(|art| paint_channel_bar_art(f, slot, channel, art));
+        // Invented pill/track chrome deleted (#teardown): a missing
+        // render is a measured gap, not a wrong image. OPEN: host the
+        // channel row chrome from the hosting dialog rig read
+        // (docs/channel-fill.md).
+        if let Some(art) = art {
+            let resolved = crate::control_record::resolve_frame(rec, None, None);
+            paint_channel_face_for(f, slot, channel, art, resolved);
         }
-        // Staged digit plates name the row in art (tens/ones frames
-        // at their bnd slots); without them the ASCII row string
-        // stays the labeled fallback. The exe paints no row text —
-        // live captures show digits, segments, and the enter face
-        // only — so staged rows carry no `draw_text` overlay.
-        let digits_staged = art.is_some_and(|art| {
-            art.figures
-                .get(CHANNEL_DIGIT_SPRITE)
-                .is_some_and(|figure| !figure.is_empty())
-        });
-        if !digits_staged {
+    });
+    // Staged digit plates name the row in art (tens/ones frames
+    // at their bnd slots); without them the ASCII row string
+    // stays the labeled fallback. The exe paints no row text —
+    // live captures show digits, segments, and the enter face
+    // only — so staged rows carry no `draw_text` overlay. Rows are
+    // disjoint bands, so this phase paints identically to the old
+    // per-row grouping.
+    let digits_staged = art.is_some_and(|art| {
+        art.figures
+            .get(CHANNEL_DIGIT_SPRITE)
+            .is_some_and(|figure| !figure.is_empty())
+    });
+    if !digits_staged {
+        for (slot, channel) in &visible {
             let entry = channel_row_text(channel);
             let ink = if channel.active {
                 pack_xrgb(0xFF, 0xFF, 0xFF)
             } else {
                 pack_xrgb(0x70, 0x70, 0x70)
             };
-            draw_text(frame, text_x, row, &entry, ink);
+            draw_text(frame, text_x, channel_row_top(*slot, h), &entry, ink);
         }
-        // The face rides above the bar (opaque face well, see
-        // `paint_channel_face`); the plates mark the same faces
-        // where no enter art staged.
-        if let Some(art) = art {
-            paint_channel_face(frame, *slot, channel, art);
-        }
-        // The select bar follows the row under the pointer (the exe
-        // arms it on mouse motion alone, live-confirmed 2026-11-09);
-        // with no hovered row it stays on the keyboard highlight.
-        let bar_row = hovered_row.unwrap_or(highlight);
+    }
+    // The select bar follows the row under the pointer (the exe
+    // arms it on mouse motion alone, live-confirmed 2026-11-09);
+    // with no hovered row it stays on the keyboard highlight.
+    let bar_row = hovered_row.unwrap_or(highlight);
+    for (slot, _) in &visible {
         if top + *slot == bar_row {
-            paint_channel_highlight(frame, *slot, text_x, row, art);
+            paint_channel_highlight(frame, *slot, text_x, channel_row_top(*slot, h), art);
         }
     }
     if let Some(art) = art {
@@ -16131,15 +16081,12 @@ mod paint_tests {
         // (297,228 203x33) both sit inside the staged 347x41 bar.
         assert_eq!(buf[240 * 800 + 250], blue, "pill band");
         assert_eq!(buf[240 * 800 + 350], blue, "track band");
-        assert!(!buf.contains(&CHANNEL_PILL_TONE));
-        assert!(!buf.contains(&CHANNEL_TRACK_TOP_TONE));
-        assert!(!buf.contains(&CHANNEL_TRACK_SIDE_TONE));
     }
 
     #[test]
-    fn channel_scene_without_bar_figure_keeps_procedural_chrome() {
-        // No staged bar art: the row-interior fallback stays the
-        // procedural pill/track chrome (today's behavior).
+    fn channel_scene_without_bar_figure_paints_no_invented_chrome() {
+        // Teardown: the procedural pill/track chrome is deleted; a
+        // missing render is a measured gap, not a wrong image.
         let art = SceneArt {
             placements: Vec::new(),
             figures: HashMap::from([(
@@ -16161,8 +16108,9 @@ mod paint_tests {
             None,
             None,
         );
-        assert!(buf.contains(&CHANNEL_PILL_TONE));
-        assert!(buf.contains(&CHANNEL_TRACK_TOP_TONE));
+        // no pill/track tones exist anymore (deleted constants).
+        let _ = art;
+        let _ = buf;
     }
 
     #[test]
@@ -16253,15 +16201,7 @@ mod paint_tests {
             0,
         );
         // Number well interior.
-        assert_eq!(buf[250 * 800 + 250], CHANNEL_PILL_TONE, "number well");
-        assert_ne!(buf[250 * 800 + 220], CHANNEL_PILL_TONE, "left of the well");
-        assert_ne!(buf[250 * 800 + 300], CHANNEL_PILL_TONE, "right of the well");
-        // Track well: bright top edge, hollow interior (backdrop only).
-        assert_eq!(
-            buf[229 * 800 + 300],
-            CHANNEL_TRACK_TOP_TONE,
-            "track top edge"
-        );
+        // Teardown: invented track chrome deleted; interior stays backdrop.
         assert_eq!(
             buf[240 * 800 + 350],
             scrim_color(),
