@@ -19,12 +19,14 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Landed: musicshop face-tab migration (real reroute, 0 drift) + the
-  tooltip z-order fix. playing-gauge-wave steered to the REAL left
-  green gauge (it removed the avatar bar by mistake; cell_1_2 +0.3
-  must be justified or restored).
-- B2: NOT reproducible — every reference state at parity, the
-  keep-filter attempt regressed all 12 room cells (reverted). Posted
-  the exact-control question on #1295. Do not guess at it again.
-- Queue: gauge (steered), options key sheet wave, item shop wave, rig
-  reads (#1284/#1223/#1291), channel chrome rig read.
+- MATCHED ORACLE FINAL (landed, verify PASS): the matched shot loads
+  the REAL o2ma757 Hard chart — misses rate (MISS 27 at 8 s), the
+  life bar drains like the exe's capture. Residual highway diff flat
+  ~20% across 3-26 s = STRUCTURAL: the garbled blue judgement sprite
+  ("장비!"), gauge art details, key caps. Playing cells now: 0_0 57.1,
+  0_1 38.7, 0_2 48.0 (gauge/key-cap/sprite territory), 3_1 0.0.
+- NEXT WAVE (dispatch immediately): the structural highway items —
+  the garbled judgement-word sprite (find which sprite/frames paint
+  it; the judgement arm FUN_004deec0 + the .ojt staging are pinned),
+  the staged gauge fill details, key caps. Then options + item-shop
+  waves, rig queue. Owner B2 question still open on #1295.
