@@ -19,10 +19,9 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MACHINE LANDED (887d4037, batch verify PASS): control_record.rs +
-  Channel row faces migrated for real (active word = frame word, one
-  walk; facade attempt rejected and rewritten by the main agent).
-  Invented Channel chrome deleted. Numbers unchanged (reroute).
+- MACHINE LANDED (887d4037, verify PASS): control_record.rs + Channel
+  row faces migrated for real (facade attempt rejected, rewritten by
+  the main agent). Invented Channel chrome deleted.
 - Next waves (REPLACE, baseline order): Music Shop price glyph OPEN
   items + shelf-hover invented keep; Room/Waiting (B2 folds in:
   rest=sheet record via the machine); Options key sheet (B1 folds in:
