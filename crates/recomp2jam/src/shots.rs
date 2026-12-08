@@ -4105,22 +4105,58 @@ mod tests {
         let Some(skin) = PlaySkin::from_archive(&archive) else {
             panic!("playing: PlaySkin decoded no lanes");
         };
-        let plate = skin.long_combo_plate().expect("Note_LongCombo.ojt plate");
-        let (origin_x, origin_y) = long_combo_plate_origin(
-            usize::try_from(NATIVE_WIDTH).expect("native width fits usize"),
-            usize::try_from(NATIVE_HEIGHT).expect("native height fits usize"),
+        assert!(
+            skin.long_combo_plate().is_some(),
+            "Note_LongCombo.ojt plate"
         );
+        // The caption paints only while a hold chain is armed
+        // (FUN_004e21c0, gate pinned by the #1295 B3 fix), so strike
+        // the lane-0 hold head from the shared scripted chart and
+        // compare against the caption painted by the REAL path on a
+        // frame with no holds — not a lone plate blit, whose raw-0
+        // transparent pixels are not ink.
+        let mut expected_game = seeded_game();
+        walk_to_playing(&mut expected_game);
+        seed_chart(&mut expected_game);
+        expected_game.strike_at(0, 5_000);
         let mut expected = native_probe();
-        paint_probe(&mut expected, |frame| {
-            plate.paint_at(frame, origin_x, origin_y)
-        });
+        paint_probe(&mut expected, |frame| expected_game.paint_at(frame, 5_100));
         let mut game = seeded_game();
         walk_to_playing(&mut game);
-        game.strike_at(2, 5_000);
+        seed_chart(&mut game);
+        game.strike_at(0, 5_000);
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 5_100));
         assert_eq!(game.screen(), Screen::Playing);
-        assert_pixels_came_from_font(&actual, &expected, "long-note caption");
+        assert_eq!(actual, expected, "long-note caption region diverged");
+        // Presence, not just determinism: without the armed chain the
+        // caption hides (FUN_004e21c0 gate), so the plate band must
+        // change between the two frames.
+        let mut unarmed = seeded_game();
+        walk_to_playing(&mut unarmed);
+        let mut bare = native_probe();
+        paint_probe(&mut bare, |frame| unarmed.paint_at(frame, 5_100));
+        let band = o2jam_shell::playing::long_combo_plate_origin(
+            usize::try_from(NATIVE_WIDTH).expect("native width fits usize"),
+            usize::try_from(NATIVE_HEIGHT).expect("native height fits usize"),
+        );
+        // The plate ink sits at frame offset (52,61) inside the staged
+        // 128x128 ojt frame (shell pin: ink box (91,282)-(165,291)).
+        let mut band_diffs = 0;
+        for row in 0..9u32 {
+            for col in 0..74u32 {
+                let x = band.0 + 52 + col as i32;
+                let y = band.1 + 61 + row as i32;
+                let at = y as usize * usize::try_from(NATIVE_WIDTH).unwrap() + x as usize;
+                if actual[at] != bare[at] {
+                    band_diffs += 1;
+                }
+            }
+        }
+        assert!(
+            band_diffs > 0,
+            "the armed chain changed no caption-band pixels"
+        );
     }
 
     #[test]
