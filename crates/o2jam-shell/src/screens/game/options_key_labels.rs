@@ -639,6 +639,7 @@ mod tests {
         assert_eq!(changed, 0, "hovering scenery must repaint nothing");
     }
 
+    #[test]
     fn key_tab_rest_paints_the_three_key_sheet_face() {
         // The 3-key rest face is the SHEET's own record 0, not a
         // staged pad body: `FUN_00438080` (VA `0x438080`) hides both
