@@ -187,11 +187,12 @@ impl GoodsScroll {
     /// `forwarded` is the track-relative pixel of `(x + 1, y)`, or
     /// `None` when the press is not on the track or the forwarded
     /// point falls off it (the tick's own reject).
-    fn arm(&mut self, forwarded: Option<i32>, rows: usize) {
+    fn arm(&mut self, _forwarded: Option<i32>, _rows: usize) {
+        // A delivered track press takes the thumb-branch shape: the held
+        // word is set and the manager captures, but the value does NOT
+        // move and no forward cursor is written. Motion moves the value
+        // (exe `FUN_0050e8d0` track branch, `docs/parity/...` §11/12).
         self.held = true;
-        if let Some(track_pixel) = forwarded {
-            self.set_value(track_pixel, rows);
-        }
     }
 
     /// Release: the pump clears the held word. No value change and no
@@ -1790,7 +1791,7 @@ mod tests {
     /// call; the from-boot leg drives the same call (7.55 `FUN_00548940`,
     /// VA `0x548940`, `ev_2526ba1a…`).
     #[test]
-    fn a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel() {
+    fn a_track_press_arms_only_and_moves_nothing() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(20, 0x13));
         assert_eq!(board.scroll_snapshot().row_offset, 0);
@@ -1799,15 +1800,15 @@ mod tests {
         assert!(board.scroll_snapshot().held, "the press holds the drag");
         assert_eq!(
             board.scroll_snapshot().value,
-            6,
-            "the value grabs the forwarded track pixel"
+            0,
+            "a delivered track press moves no value"
         );
         assert_eq!(
             board.scroll_snapshot().row_offset,
-            12,
-            "the grab spends 2 * 6 rows"
+            0,
+            "a delivered track press moves no rows"
         );
-        assert_eq!(visible_ids(&board), (13..=20).collect::<Vec<_>>());
+        assert_eq!(visible_ids(&board), (1..=8).collect::<Vec<_>>());
     }
 
     /// A press that only reaches the thumb face takes the pump's thumb
