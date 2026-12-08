@@ -473,6 +473,11 @@ const CHANNEL_ROW_H: i32 = 8;
 /// them cyclically. The last visible bottom (436) sits just above the
 /// measured pager strip (439) — the capture's `232+50i` text tops
 /// were these rects' interior (+8 px text inset, pitch 50.3 avg).
+/// Row identity base for the control-record machine: channel list
+/// entries carry no ControlList code, so the machine keys them by
+/// staging index (not an exe control code — identity only).
+const CHANNEL_ROW_ID_BASE: u32 = 0x1300_0000;
+
 const CHANNEL_ROW_RECTS: [(i32, i32, i32, i32); 4] = [
     (216, 224, 572, 275),
     (216, 275, 572, 324),
@@ -955,6 +960,24 @@ fn paint_channel_close_marking(frame: &mut Frame<'_>, slot: usize, w: i32, h: i3
 /// staged. Faces ride above the bar because the bar frame's face
 /// well is opaque art (decoded `CH_Back` frame 0 carries a gray
 /// well, not a cutout).
+/// Face paint selected by the machine's resolved frame word: 1 is the
+/// exe's active-row enter face, anything else the rest close marking.
+fn paint_channel_face_for(
+    frame: &mut Frame<'_>,
+    slot: usize,
+    channel: &ChannelState,
+    art: &SceneArt,
+    resolved_frame: u16,
+) {
+    if resolved_frame == 1 {
+        paint_channel_face(frame, slot, channel, art);
+    } else {
+        let w = i32::try_from(frame.w).unwrap_or(0);
+        let h = i32::try_from(frame.h).unwrap_or(0);
+        paint_channel_close_marking(frame, slot, w, h);
+    }
+}
+
 fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState, art: &SceneArt) {
     let w = i32::try_from(frame.w).unwrap_or(0);
     let h = i32::try_from(frame.h).unwrap_or(0);
@@ -4523,45 +4546,74 @@ fn paint_channel_rows(
     if art.is_none() {
         paint_channel_buttons(frame, shown);
     }
-    for (slot, channel) in &visible {
-        let row = channel_row_top(*slot, h);
-        // Staged CH_Back replaces the procedural pill/track chrome;
-        // no bar figure keeps today's stand-ins.
-        let _ = art.is_some_and(|art| paint_channel_bar_art(frame, *slot, channel, art));
+    // The row faces ride the universal control-record machine: one
+    // record per visible row, insertion order = staging order. The
+    // record's frame word IS the exe's per-row active word (0 = rest
+    // close marking, 1 = enter face); resolve_frame selects it. The
+    // record code is the row identity (list entries carry no
+    // ControlList code); the rect is the row band the face paints in.
+    let row_records: Vec<crate::control_record::ControlRecord> = visible
+        .iter()
+        .map(|(slot, channel)| {
+            crate::control_record::ControlRecord::new(
+                CHANNEL_ROW_ID_BASE + u32::try_from(*slot).unwrap_or(0),
+                (0, channel_row_top(*slot, h), w, CHANNEL_ROW_H),
+                channel.active.then(|| CHANNEL_ENTER_SPRITE.to_owned()),
+                u16::from(channel.active),
+                true,
+                crate::control_record::ControlKind::Sprite,
+            )
+        })
+        .collect();
+    crate::control_record::paint_controls(frame, &row_records, |f, rec| {
+        let slot = usize::try_from(rec.code - CHANNEL_ROW_ID_BASE).unwrap_or(0);
+        let Some(channel) = visible
+            .iter()
+            .find(|(visible_slot, _)| *visible_slot == slot)
+            .map(|(_, channel)| *channel)
+        else {
+            return;
+        };
+        let _ = art.is_some_and(|art| paint_channel_bar_art(f, slot, channel, art));
         // Invented pill/track chrome deleted (#teardown): a missing
         // render is a measured gap, not a wrong image. OPEN: host the
-        // channel row chrome from the hosting dialog rig read (docs/channel-fill.md).
-        // Staged digit plates name the row in art (tens/ones frames
-        // at their bnd slots); without them the ASCII row string
-        // stays the labeled fallback. The exe paints no row text —
-        // live captures show digits, segments, and the enter face
-        // only — so staged rows carry no `draw_text` overlay.
-        let digits_staged = art.is_some_and(|art| {
-            art.figures
-                .get(CHANNEL_DIGIT_SPRITE)
-                .is_some_and(|figure| !figure.is_empty())
-        });
-        if !digits_staged {
+        // channel row chrome from the hosting dialog rig read
+        // (docs/channel-fill.md).
+        if let Some(art) = art {
+            let resolved = crate::control_record::resolve_frame(rec, None, None);
+            paint_channel_face_for(f, slot, channel, art, resolved);
+        }
+    });
+    // Staged digit plates name the row in art (tens/ones frames
+    // at their bnd slots); without them the ASCII row string
+    // stays the labeled fallback. The exe paints no row text —
+    // live captures show digits, segments, and the enter face
+    // only — so staged rows carry no `draw_text` overlay. Rows are
+    // disjoint bands, so this phase paints identically to the old
+    // per-row grouping.
+    let digits_staged = art.is_some_and(|art| {
+        art.figures
+            .get(CHANNEL_DIGIT_SPRITE)
+            .is_some_and(|figure| !figure.is_empty())
+    });
+    if !digits_staged {
+        for (slot, channel) in &visible {
             let entry = channel_row_text(channel);
             let ink = if channel.active {
                 pack_xrgb(0xFF, 0xFF, 0xFF)
             } else {
                 pack_xrgb(0x70, 0x70, 0x70)
             };
-            draw_text(frame, text_x, row, &entry, ink);
+            draw_text(frame, text_x, channel_row_top(*slot, h), &entry, ink);
         }
-        // The face rides above the bar (opaque face well, see
-        // `paint_channel_face`); the plates mark the same faces
-        // where no enter art staged.
-        if let Some(art) = art {
-            paint_channel_face(frame, *slot, channel, art);
-        }
-        // The select bar follows the row under the pointer (the exe
-        // arms it on mouse motion alone, live-confirmed 2026-11-09);
-        // with no hovered row it stays on the keyboard highlight.
-        let bar_row = hovered_row.unwrap_or(highlight);
+    }
+    // The select bar follows the row under the pointer (the exe
+    // arms it on mouse motion alone, live-confirmed 2026-11-09);
+    // with no hovered row it stays on the keyboard highlight.
+    let bar_row = hovered_row.unwrap_or(highlight);
+    for (slot, _) in &visible {
         if top + *slot == bar_row {
-            paint_channel_highlight(frame, *slot, text_x, row, art);
+            paint_channel_highlight(frame, *slot, text_x, channel_row_top(*slot, h), art);
         }
     }
     if let Some(art) = art {
