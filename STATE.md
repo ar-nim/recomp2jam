@@ -19,14 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MATCHED ORACLE COMPLETE (6d4b8c72): playing-matched-native no-input
-  shot rides the main walk pre-strike; compare maps playing to it;
-  baseline re-written (zero non-playing regressions). TRUE highway
-  divergence measured: left column 42-63%.
-- ROOT DIAGNOSED (verified visually): rest frame paints the
-  KeyEffect_Tutorial STEMS unconditionally (bright columns); exe rest =
-  dark highway with note-bank receptor pads, beams only on key-down,
-  stems only in tutorial. playing-highway-wave lane running: port the
-  rest/key-down/tutorial semantics (FUN_0056c670 + callees), gauge +
-  key-cap art; acceptance = left-column cells DROP, no regressions,
-  guards + mutations. Main agent views the pair before landing.
+- MATCHED ORACLE COMPLETE (6d4b8c72): no-input playing-matched-native
+  shot; baseline rewritten (zero regressions). True highway divergence:
+  left column 42-63%.
+- ROOT DIAGNOSED: rest frame paints KeyEffect_Tutorial STEMS
+  unconditionally; exe rest = dark highway, note-bank pads, beams on
+  key-down only, stems in tutorial only. playing-highway-wave running:
+  port FUN_0056c670 semantics + gauge/key-cap art; left-column cells
+  must DROP, no regressions; main agent views the pair before landing.
