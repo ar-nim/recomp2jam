@@ -19,11 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- STRUCTURAL TEARDOWN running (owner: tear down everything that does
-  not follow the exe): teardown-inventory lane (full classified audit
-  -> docs/teardown-inventory.md, waves per scene in baseline order) +
-  control-machine-foundation (Channel: migrate by DELETING bespoke
-  paint and invented fallbacks; numbers must DROP, nothing regresses).
-- Standing rule: no per-screen paint fixes anywhere; symptoms recorded
-  against their scene's migration, not patched. Missing render = a
-  measured gap in rendered-compare, never a wrong image.
+- Teardown inventory LANDED (182330ae): docs/teardown-inventory.md —
+  206 KEEP / 25 DELETE / 40 REPLACE across 9 scenes, worst sites named
+  (Playing TAIL_BEAM + LANE_NOTE_INK + procedural digits/pads; Channel
+  pill/track rects OPEN; music-shop price glyph metrics OPEN). Waves
+  follow: foundation lane migrates Channel by DELETING bespoke paint;
+  then REPLACE waves in baseline order (music shop, room/waiting,
+  options, playing, item shop). Machine-owning modules already exist:
+  dialog_frame.rs / messenger_frame.rs.
