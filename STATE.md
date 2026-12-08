@@ -19,11 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- FULL PIPELINE (4 lanes, owner: keep going to 100%): waiting-guest-
-  wave (60-84% cells — biggest gap), playing-keycap-wave (key caps,
-  gauge housing, 0_0), myroom-messenger-wave (+ add myroom to the
-  compare), word-lifetime-read (FUN_0042f400 -> exe word lifetime).
-- PERMANENT RULE: the pipeline never empties — on every landing,
-  dispatch the next wave from the queue (numbers, OPENs, gated list)
-  in the same turn. Queue: BP fill arm, B1 mount scan, channel host
-  route, #1284/#1223 rig reads, two-client captures.
+- MyRoom joined the oracle (12 cells baselined, mostly 0-2.5%, worst
+  12.25% at 0_2). IN FLIGHT: waiting-guest-wave (60-84% — biggest),
+  playing-keycap-wave, word-lifetime-read. myroom REPLACE items
+  (label fallbacks, avatar fallback, messenger hover) re-queue as a
+  dedicated wave. REMINDER: heartbeat f90b7b is PAUSED — owner-only
+  resume; until then the loop runs on lane-report wakeups + a full
+  pipeline (never end a turn with fewer than 3 lanes running).
+- Queue: BP fill arm read, B1 mount scan, channel host route,
+  #1284/#1223 rig reads, myroom REPLACE wave, two-client captures.
