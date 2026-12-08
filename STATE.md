@@ -19,11 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- matched-playing-capture round 2: exe side valid (native 800x600,
-  flash-aligned) but OUR side still renders its own scripted scenario —
-  92-99% right-half cells are the wrong VENUE stage, avatars differ,
-  extra effects. Steered: our render must load o2ma100 + consume
-  fixtures/input-trace/playing-matched.json at the same song position,
-  avatar band excluded/recorded, THEN re-baseline. Main agent views
-  the pair before accepting. Do not land the current a14ad808 baseline
-  as-is (content mismatch pinned as oracle).
+- PLAYING ORACLE MATCHED (aa6c6ec0, verify PASS): venue = NormalBG3
+  (the lane sweep missed variant 3 — word 0 is filtered); venue cells
+  93-99% -> 0-40%, zero regressions. TRUE Playing gap now measured:
+  left-column highway cells 47-68% + avatar/HUD bands. NEXT: Playing
+  REPLACE waves against the highway cells (TAIL_BEAM, procedural
+  digits/pads — teardown inventory names all 14), each wave must drop
+  the left-column numbers. Also queued: options/rest-blank waves, the
+  rig queue (#1284/#1223/#1291), channel chrome rig read.
