@@ -19,12 +19,14 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- BP GAUGE FILL LANDED: the BP edge gauge masks to the jam fill
-  (exe-measured: empty at all-miss, gradient mid-play); the life band
-  is NOT a fill (exe paints it whole at life 0). 0_1 38.65->35.14,
-  0_2 47.95->46.38, zero regressions; BP legs re-anchored. Also fixed
-  on main: the wrongly-merged pass-miss gate (reverted — every rating
-  arms), dead binding, dup attrs, probe skip-audit fallout.
-- QUEUE: gauge key-cap art, BP fill arm read, options B1 mount scan,
-  MyRoom/messenger REPLACE, word-lifetime OPEN, channel host rig
-  route (0x762b44 is 0 in-dialog). B2 open on #1295.
+- FULL PIPELINE (4 lanes, owner: keep going to 100%): waiting-guest-
+  wave (the 60-84% uninvestigated cells — biggest visual gap),
+  playing-keycap-wave (key caps, gauge housing, the 0_0 score cell),
+  myroom-messenger-wave (REPLACE items + add myroom to the compare),
+  word-lifetime-read (FUN_0042f400 semantics -> the exe-derived word
+  lifetime replaces the 600ms approximation).
+- PERMANENT RULE: the pipeline never empties — on every landing,
+  dispatch the next wave from the queue (baseline numbers, OPENs,
+  capture-gated list) in the same turn. Queue after: BP fill arm,
+  options B1 mount scan, channel host route, #1284/#1223 rig reads,
+  two-client captures.
