@@ -19,12 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- ORACLE TRUTH (fresh-binary measured): channel near-parity (native
-  companion matches exe; residual = deleted-chrome gap + small items);
-  itemshop-entry 0.5% (the 63% "regression" was a STALE Dec-4 binary
-  in main's pre-redirect target/ — 60 GB deleted, habit recorded);
-  playing 92-99% = STATE-MISMATCHED reference (live-song frame vs our
-  walk frame) — the comparison is meaningless until a matched capture
-  exists. NEXT: script a state-matched playing capture (same chart,
-  same scripted inputs, same instant — input-replay skill + rig),
-  re-baseline playing, then the REPLACE waves have a true oracle.
+- matched-playing-capture lane running (slot5 rig): one installed
+  chart + one deterministic trace (press/release pairs), exe burst
+  capture aligned on the press flash, our render at the same song
+  position; replaces references-o2jam/playing with a MATCHED reference,
+  re-baselines playing only, reports the TRUE playing numbers. Main
+  agent re-runs the compare and views the pair before accepting.
+- After it lands: Playing REPLACE waves (14 inventory sites) finally
+  have a true oracle; other scenes' numbers already true.
