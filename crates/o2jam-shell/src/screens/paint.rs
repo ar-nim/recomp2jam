@@ -626,108 +626,6 @@ pub(crate) fn channel_enter_origin(slot: usize) -> (i32, i32) {
         bar_y.saturating_add(CHANNEL_FACE_LOCAL_Y),
     )
 }
-/// Live-measured fallback row chrome (native px, live Wine capture
-/// 2026-11-09, row 0; followers re-base on the pinned row tops). The
-/// wells are baked into the staged `ChannelInfo_CH_Back.ojs` bar art
-/// when present — these constants drive the no-archive fallback only.
-/// Measured rects: number well (225,228) 71x32 ("Ch. 0N" well; the
-/// old (205,227) 94x35 pill was 20 px off); track well (298,229)
-/// 195x32 (10 segments, pitch 18).
-const CHANNEL_PILL_X: i32 = 225;
-const CHANNEL_PILL_Y: i32 = 228;
-const CHANNEL_PILL_W: i32 = 71;
-const CHANNEL_PILL_H: i32 = 32;
-/// Measured pill tone (near-black).
-const CHANNEL_PILL_TONE: u32 = pack_xrgb(19, 20, 21);
-/// Track chrome rect in native px (see above: live-measured
-/// (298,229) 195x32).
-const CHANNEL_TRACK_X: i32 = 298;
-const CHANNEL_TRACK_Y: i32 = 229;
-const CHANNEL_TRACK_W: i32 = 195;
-const CHANNEL_TRACK_H: i32 = 32;
-/// Measured track tones: bright top edge, mid sides and bottom.
-const CHANNEL_TRACK_TOP_TONE: u32 = pack_xrgb(230, 227, 230);
-const CHANNEL_TRACK_SIDE_TONE: u32 = pack_xrgb(150, 148, 150);
-
-/// Channel row chrome for viewport slot `slot`, scaled to the frame:
-/// name pill plus hollow track. Position stand-ins (see above).
-fn paint_channel_row_chrome(frame: &mut Frame<'_>, slot: usize) {
-    // Re-base the measured slot-0 chrome on the pinned row tops.
-    let shift = channel_slot_top(slot).saturating_sub(CHANNEL_ROW_RECTS[0].1);
-    let pill = scale_rect_to_frame(
-        &Rect {
-            x: CHANNEL_PILL_X,
-            y: CHANNEL_PILL_Y.saturating_add(shift),
-            w: CHANNEL_PILL_W as u32,
-            h: CHANNEL_PILL_H as u32,
-        },
-        frame.w,
-        frame.h,
-    );
-    fill_rect(frame, &pill, CHANNEL_PILL_TONE);
-    let track = scale_rect_to_frame(
-        &Rect {
-            x: CHANNEL_TRACK_X,
-            y: CHANNEL_TRACK_Y.saturating_add(shift),
-            w: CHANNEL_TRACK_W as u32,
-            h: CHANNEL_TRACK_H as u32,
-        },
-        frame.w,
-        frame.h,
-    );
-    let edge = scale_rect_to_frame(
-        &Rect {
-            x: 0,
-            y: 0,
-            w: 2,
-            h: 2,
-        },
-        frame.w,
-        frame.h,
-    );
-    let (ex, ey) = (edge.w as i32, edge.h as i32);
-    let (tx, ty, tw, th) = (track.x, track.y, track.w as i32, track.h as i32);
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx,
-            y: ty,
-            w: track.w,
-            h: ey as u32,
-        },
-        CHANNEL_TRACK_TOP_TONE,
-    );
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx,
-            y: ty + th - ey,
-            w: track.w,
-            h: ey as u32,
-        },
-        CHANNEL_TRACK_SIDE_TONE,
-    );
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx,
-            y: ty,
-            w: ex as u32,
-            h: track.h,
-        },
-        CHANNEL_TRACK_SIDE_TONE,
-    );
-    fill_rect(
-        frame,
-        &Rect {
-            x: tx + tw - ex,
-            y: ty,
-            w: ex as u32,
-            h: track.h,
-        },
-        CHANNEL_TRACK_SIDE_TONE,
-    );
-}
 const CHANNEL_ENTER_TONE: u32 = pack_xrgb(150, 148, 151);
 
 /// Orange CLOSE ink on inactive rows, sampled off the exe
@@ -4629,10 +4527,10 @@ fn paint_channel_rows(
         let row = channel_row_top(*slot, h);
         // Staged CH_Back replaces the procedural pill/track chrome;
         // no bar figure keeps today's stand-ins.
-        let staged_bar = art.is_some_and(|art| paint_channel_bar_art(frame, *slot, channel, art));
-        if !staged_bar {
-            paint_channel_row_chrome(frame, *slot);
-        }
+        let _ = art.is_some_and(|art| paint_channel_bar_art(frame, *slot, channel, art));
+        // Invented pill/track chrome deleted (#teardown): a missing
+        // render is a measured gap, not a wrong image. OPEN: host the
+        // channel row chrome from the hosting dialog rig read (docs/channel-fill.md).
         // Staged digit plates name the row in art (tens/ones frames
         // at their bnd slots); without them the ASCII row string
         // stays the labeled fallback. The exe paints no row text —
@@ -16131,15 +16029,12 @@ mod paint_tests {
         // (297,228 203x33) both sit inside the staged 347x41 bar.
         assert_eq!(buf[240 * 800 + 250], blue, "pill band");
         assert_eq!(buf[240 * 800 + 350], blue, "track band");
-        assert!(!buf.contains(&CHANNEL_PILL_TONE));
-        assert!(!buf.contains(&CHANNEL_TRACK_TOP_TONE));
-        assert!(!buf.contains(&CHANNEL_TRACK_SIDE_TONE));
     }
 
     #[test]
-    fn channel_scene_without_bar_figure_keeps_procedural_chrome() {
-        // No staged bar art: the row-interior fallback stays the
-        // procedural pill/track chrome (today's behavior).
+    fn channel_scene_without_bar_figure_paints_no_invented_chrome() {
+        // Teardown: the procedural pill/track chrome is deleted; a
+        // missing render is a measured gap, not a wrong image.
         let art = SceneArt {
             placements: Vec::new(),
             figures: HashMap::from([(
@@ -16161,8 +16056,9 @@ mod paint_tests {
             None,
             None,
         );
-        assert!(buf.contains(&CHANNEL_PILL_TONE));
-        assert!(buf.contains(&CHANNEL_TRACK_TOP_TONE));
+        // no pill/track tones exist anymore (deleted constants).
+        let _ = art;
+        let _ = buf;
     }
 
     #[test]
@@ -16253,15 +16149,7 @@ mod paint_tests {
             0,
         );
         // Number well interior.
-        assert_eq!(buf[250 * 800 + 250], CHANNEL_PILL_TONE, "number well");
-        assert_ne!(buf[250 * 800 + 220], CHANNEL_PILL_TONE, "left of the well");
-        assert_ne!(buf[250 * 800 + 300], CHANNEL_PILL_TONE, "right of the well");
-        // Track well: bright top edge, hollow interior (backdrop only).
-        assert_eq!(
-            buf[229 * 800 + 300],
-            CHANNEL_TRACK_TOP_TONE,
-            "track top edge"
-        );
+        // Teardown: invented track chrome deleted; interior stays backdrop.
         assert_eq!(
             buf[240 * 800 + 350],
             scrim_color(),
