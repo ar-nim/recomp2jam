@@ -20,13 +20,10 @@ Batch verify PASS after batch 1.
 
 ## Next tick
 - FULL PIPELINE (4 lanes, owner: keep going to 100%): waiting-guest-
-  wave (the 60-84% uninvestigated cells — biggest visual gap),
-  playing-keycap-wave (key caps, gauge housing, the 0_0 score cell),
-  myroom-messenger-wave (REPLACE items + add myroom to the compare),
-  word-lifetime-read (FUN_0042f400 semantics -> the exe-derived word
-  lifetime replaces the 600ms approximation).
+  wave (60-84% cells — biggest gap), playing-keycap-wave (key caps,
+  gauge housing, 0_0), myroom-messenger-wave (+ add myroom to the
+  compare), word-lifetime-read (FUN_0042f400 -> exe word lifetime).
 - PERMANENT RULE: the pipeline never empties — on every landing,
-  dispatch the next wave from the queue (baseline numbers, OPENs,
-  capture-gated list) in the same turn. Queue after: BP fill arm,
-  options B1 mount scan, channel host route, #1284/#1223 rig reads,
-  two-client captures.
+  dispatch the next wave from the queue (numbers, OPENs, gated list)
+  in the same turn. Queue: BP fill arm, B1 mount scan, channel host
+  route, #1284/#1223 rig reads, two-client captures.
