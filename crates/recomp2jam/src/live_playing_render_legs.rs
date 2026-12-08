@@ -443,6 +443,7 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    // next evidence step: read the exe's BP fill arm (the gauge mask source) in the playing statics sweep, ticket #916.
     #[test]
     fn live_bp_buffer_bar_stays_empty_at_jam_zero_from_boot() {
         // `BpPoint_Left_bar.ojs` anchors at (2,266), not at its bound
