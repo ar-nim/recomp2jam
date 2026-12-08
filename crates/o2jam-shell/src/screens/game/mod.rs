@@ -18654,6 +18654,19 @@ mod game_tests {
     }
 
     #[test]
+    fn hovered_room_control_never_blanks_the_control() {
+        // B2 guard: hover must paint the exe shape (frame 0) and never
+        // leave the control blank. Synthetic fixture: rest is clear (0);
+        // a blanking hover would keep 0, so this fails under a hover
+        // path that clears instead of painting frame 0.
+        let mut game = hover_room_game();
+        let hover = pack_xrgb(0x00, 0x00, 0xFF);
+        game.ingest_snapshot(&InputSnapshot::motion_to(752, 581));
+        assert_ne!(room_pixel(&mut game, 752, 581), 0, "hover must not blank");
+        assert_eq!(room_pixel(&mut game, 752, 581), hover);
+    }
+
+    #[test]
     fn room_messenger_hover_repaints_the_pinned_body_frame() {
         // Spec #315 story M3: the Room MESSENGER button hover repaints
         // `Btn_Messenger.ojs` frame 0 on rect `627,571-662,590`.
