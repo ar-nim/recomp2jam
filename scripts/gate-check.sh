@@ -104,6 +104,31 @@ hide_dangling_data_links "$REPO_ROOT"
 
 step() { printf '\n===== %s =====\n' "$1"; }
 
+run_repo_clean() {
+    step "repo root clean at gate start"
+    local status diff
+    status="$(git status --porcelain --untracked-files=no)" || {
+        echo "gate-check: git status failed" >&2
+        exit 1
+    }
+    diff="$(git diff HEAD --stat)" || {
+        echo "gate-check: git diff failed" >&2
+        exit 1
+    }
+    if [ -n "$status" ] || [ -n "$diff" ]; then
+        echo "gate-check: repo root is not clean at gate start" >&2
+        if [ -n "$status" ]; then
+            echo "offending paths (git status --porcelain --untracked-files=no):" >&2
+            printf '%s\n' "$status" >&2
+        fi
+        if [ -n "$diff" ]; then
+            echo "offending diff (git diff HEAD --stat):" >&2
+            printf '%s\n' "$diff" >&2
+        fi
+        exit 1
+    fi
+}
+
 run_fmt_clippy() {
     step "cargo fmt --check"
     cargo fmt --check
@@ -360,6 +385,7 @@ run_push_verify() {
 
 case "$arm" in
     quick)
+        run_repo_clean
         run_fmt_clippy
         run_guard_evidence
         run_shell_patterns
@@ -384,6 +410,7 @@ case "$arm" in
         run_parity_ledger
         ;;
     full)
+        run_repo_clean
         run_fmt_clippy
         run_present_suite_requiring_archives
         step "hash-pinned sample of the shipped chart pack"

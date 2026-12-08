@@ -3,6 +3,12 @@
 #
 # Usage:
 #   scripts/accept-lane.sh [--base <ref>] [--mutation "<command>"]
+#                         [--notes <path>]
+#
+# --notes: path to the lane notes / close body the lane hands over. For
+# Bug-type lanes (detected from that text) the notes MUST name at least one
+# rendered-evidence artifact (an image path under ~/scratch or a shots/
+# reference) and a claim list; the lane is refused otherwise.
 #
 # Run it inside the lane worktree. A lane that cannot make this exit 0 is not
 # done, and must fix its branch rather than hand the reviewer a claim. Every
@@ -19,11 +25,13 @@ set -uo pipefail
 
 base="main"
 mutation=""
+notes=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) base="${2:?--base needs a ref}"; shift 2 ;;
         --mutation) mutation="${2:?--mutation needs a command}"; shift 2 ;;
-        *) echo "usage: accept-lane.sh [--base <ref>] [--mutation \"<cmd>\"]" >&2; exit 2 ;;
+        --notes) notes="${2:?--notes needs a path}"; shift 2 ;;
+        *) echo "usage: accept-lane.sh [--base <ref>] [--mutation \"<cmd>\"] [--notes <path>]" >&2; exit 2 ;;
     esac
 done
 
@@ -98,6 +106,27 @@ elif [ -n "$mutation" ]; then
 else
     echo " 4. no --mutation given: pass it, e.g. --mutation 'cargo test -p o2jam-shell --lib -- --exact my_guard'"
     fail "no mutation command supplied"
+fi
+
+# 5. Bug-type lanes must carry rendered evidence + a claim list
+if [ -n "$notes" ]; then
+    if [ ! -f "$notes" ]; then
+        fail "notes file not found: $notes"
+    else
+        if grep -qiE 'type:[[:space:]]*bug|bug[ -]?type' "$notes"; then
+            if ! grep -qE '(~/scratch|/scratch/|shots/)' "$notes"; then
+                fail "Bug-type lane notes must name a rendered-evidence artifact (image under ~/scratch or shots/ reference)"
+            fi
+            if ! grep -qi 'claim' "$notes"; then
+                fail "Bug-type lane notes must include a claim list"
+            fi
+            echo " 5. Bug-type lane evidence check done"
+        else
+            echo " 5. not a Bug-type lane (notes); evidence check skipped"
+        fi
+    fi
+else
+    echo " 5. no --notes given; Bug-type evidence check skipped"
 fi
 
 echo "ACCEPT: $failures failure(s) in $((SECONDS - start)) s"

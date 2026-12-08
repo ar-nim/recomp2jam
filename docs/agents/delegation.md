@@ -279,6 +279,9 @@ guarded code (guard-first rule in "Merge-conflict discipline"); push only
 after gate-check rc=0 is observed in the same output
 Thinking: medium | Skips left: 3 | Exemplars: <verified SHAs or doc entries>
 Never push; never comment on or close issues. Report: the template below.
+REPORT SHAPE (mandatory): per-item table — item | what changed | exe/artifact
+evidence (exact FUN+VA or file path) | guard (full path) | rendered/self-check
+evidence (command + result). One-line reports bounce.
 ```
 
 ### Report template

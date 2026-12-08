@@ -105,6 +105,14 @@ class GateArmTest(unittest.TestCase):
         )
         (self.bin / "cargo").chmod(0o755)
         self.log = self.repo / "cargo.log"
+        subprocess.run(['git', 'init', '-q'], cwd=self.repo, check=True)
+        subprocess.run(['git', 'config', 'user.email', 't@t.com'], cwd=self.repo, check=True)
+        subprocess.run(['git', 'config', 'user.name', 't'], cwd=self.repo, check=True)
+        subprocess.run(['git', 'add', '-A'], cwd=self.repo, check=True)
+        env = dict(os.environ)
+        env['GIT_AUTHOR_NAME']='t'; env['GIT_AUTHOR_EMAIL']='t@t.com'
+        env['GIT_COMMITTER_NAME']='t'; env['GIT_COMMITTER_EMAIL']='t@t.com'
+        subprocess.run(['git', 'commit', '-q', '-m', 'fixture'], cwd=self.repo, check=True, env=env)
         self.env = dict(os.environ)
         self.env.update(PATH=f"{self.bin}:{self.env['PATH']}", FAKE_CARGO_LOG=str(self.log))
         self.env.pop("GATE_REQUIRE_ARCHIVES", None)
@@ -159,6 +167,14 @@ class GateArmTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("real_ojn_covers_extract_and_decode", self.log.read_text(encoding="utf-8"))
 
+    def test_dirty_repo_fails_the_cleanliness_step(self) -> None:
+        (self.repo / "crates" / "fixture" / "guards.rs").write_text(
+            "dirty\n", encoding="utf-8"
+        )
+        result = self.run_gate("--arm", "quick", fake_canary=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("repo root is not clean at gate start", result.stdout + result.stderr)
+
     def test_quick_arm_runs_the_census_consistency_check(self) -> None:
         # The census ratchet is only a gate if the arm calls it; the fixture's
         # one settled row cites the guard its crates/fixture/guards.rs declares.
@@ -202,6 +218,11 @@ class GateArmTest(unittest.TestCase):
                 "\nassert_hidden_data_unreachable() { "
                 f'echo probe >> "{probe_log}"; return 1; }}\n'
             )
+        subprocess.run(["git", "add", "scripts/lib/data-root.sh"], cwd=self.repo, check=True)
+        env = dict(os.environ)
+        env['GIT_AUTHOR_NAME']='t'; env['GIT_AUTHOR_EMAIL']='t@t.com'
+        env['GIT_COMMITTER_NAME']='t'; env['GIT_COMMITTER_EMAIL']='t@t.com'
+        subprocess.run(["git", "commit", "-q", "-m", "probe"], cwd=self.repo, check=True, env=env)
         result = self.run_gate()
         self.assertEqual(result.returncode, 1)
         self.assertTrue(probe_log.is_file())
