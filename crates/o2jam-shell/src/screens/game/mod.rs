@@ -146,10 +146,10 @@ use super::side::{
     select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
     shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
     shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
-    shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, shop_tooltip_kept,
-    side_scene_slot, song_installed, stage_select_song_groups, waiting_team_for_code,
-    wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm,
-    CreateSheetHint, CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
+    shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, side_scene_slot,
+    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
+    whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint,
+    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
     MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
     MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
     PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
@@ -13362,9 +13362,9 @@ impl ScreenGame {
                     && shop_cart_face_controls_kept(placed.code, cart_face_open)
                     && shop_cart_page_digit_kept(placed.code, cart_digits)
                     && shop_cart_type_row_kept(placed, &cart_slots, cart_page, cart_len)
-                    && shop_tooltip_kept(placed, shelf_hovered)
                     && shop_submenu_caption_kept(placed.code, gender)
                     && shop_gender_kept(placed.code, gender)
+                    && !super::side::SHOP_TOOLTIP_CODES.contains(&placed.code)
                     && shop_extmenu_kept(placed, ext_menu_open)
                     && (!featured
                         || shop_category_index(placed.code)
@@ -13401,6 +13401,11 @@ impl ScreenGame {
                 );
             } else {
                 paint_side_scene_live(frame, &shop_placements, &self.side_figures, keep);
+            }
+            if shelf_hovered {
+                paint_side_scene_live(frame, &shop_placements, &self.side_figures, |placed| {
+                    super::side::SHOP_TOOLTIP_CODES.contains(&placed.code)
+                });
             }
         } else {
             paint_side_scene(frame, &self.side_placements, &self.side_figures);
