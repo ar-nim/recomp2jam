@@ -19,16 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- BP GAUGE FILL LANDED (lane/bp-gauge-fill + fixes): the BP edge gauge
-  masks to the jam fill (exe-measured: empty housing at all-miss,
-  gradient mid-play); the life band is NOT a fill (exe paints it whole
-  at life 0 — measured). Cells 0_1 38.65->35.14, 0_2 47.95->46.38,
-  zero regressions; the two BP legs re-anchored to the fill semantics
-  (gradient-subset assertions). Also fixed: the judgement-anim triple
-  merge had landed the WRONG pass-miss gate (reverted; every rating
-  arms — boot leg pinned), a dead binding, duplicate attrs, and the
-  probe-test skip-audit fallout.
-- IN FLIGHT: rig-reads-batch (three OPEN verdicts landed docs-only;
-  channel host read needs a new route — 0x762b44 is 0 in the dialog
-  state). QUEUE: gauge key-cap art, the BP fill arm read, options B1
-  (mount-path scan), MyRoom/messenger REPLACE, word-lifetime OPEN.
+- BP GAUGE FILL LANDED: the BP edge gauge masks to the jam fill
+  (exe-measured: empty at all-miss, gradient mid-play); the life band
+  is NOT a fill (exe paints it whole at life 0). 0_1 38.65->35.14,
+  0_2 47.95->46.38, zero regressions; BP legs re-anchored. Also fixed
+  on main: the wrongly-merged pass-miss gate (reverted — every rating
+  arms), dead binding, dup attrs, probe skip-audit fallout.
+- QUEUE: gauge key-cap art, BP fill arm read, options B1 mount scan,
+  MyRoom/messenger REPLACE, word-lifetime OPEN, channel host rig
+  route (0x762b44 is 0 in-dialog). B2 open on #1295.
