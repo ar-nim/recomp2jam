@@ -19,12 +19,16 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- FULL PIPELINE (4 lanes): playing-gauge2-wave (gauge fill/key caps/
-  blue band; 0_0/0_1/0_2 from 57.1/38.65/47.95), options-machine-wave
-  (B1 selection-image suspect + key-sheet migration), itemshop-
-  machine-wave (#1291 live-shape drag port + board migration),
-  rig-reads-batch (slot5: #1284 hover tooltip, #1223 change-title
-  owner words, channel chrome hosting dialog). Each verified by the
-  main agent (numbers + crops) before landing.
-- Queue behind: MyRoom/messenger REPLACE items, the word-lifetime
-  OPEN, channel chrome port after the rig read. B2 open on #1295.
+- BP GAUGE FILL LANDED (lane/bp-gauge-fill + fixes): the BP edge gauge
+  masks to the jam fill (exe-measured: empty housing at all-miss,
+  gradient mid-play); the life band is NOT a fill (exe paints it whole
+  at life 0 — measured). Cells 0_1 38.65->35.14, 0_2 47.95->46.38,
+  zero regressions; the two BP legs re-anchored to the fill semantics
+  (gradient-subset assertions). Also fixed: the judgement-anim triple
+  merge had landed the WRONG pass-miss gate (reverted; every rating
+  arms — boot leg pinned), a dead binding, duplicate attrs, and the
+  probe-test skip-audit fallout.
+- IN FLIGHT: rig-reads-batch (three OPEN verdicts landed docs-only;
+  channel host read needs a new route — 0x762b44 is 0 in the dialog
+  state). QUEUE: gauge key-cap art, the BP fill arm read, options B1
+  (mount-path scan), MyRoom/messenger REPLACE, word-lifetime OPEN.
