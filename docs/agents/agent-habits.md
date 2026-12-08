@@ -219,3 +219,13 @@ emphatic the directive was. Any lesson that references project entities
 ~/scratch vs /tmp). Same discipline everywhere: name the correct
 external oracle first (exe captures, scope taxonomy), then validate —
 never the nearest green internal proxy.
+
+## Never invoke `target/debug/<bin>` directly in the main checkout (2026-12-08)
+
+The main checkout's `.cargo/config.toml` redirects the target dir to
+`~/scratch/cargo-target-lanes/main`; a stale `target/` from before the
+redirect can sit beside it with days-old binaries that look current.
+A "regression" hunted across five bisect worktrees turned out to be a
+Dec-4 binary (60 GB of stale artifacts, since deleted). Resolve the
+binary the way the gate does (`cargo metadata`'s target_directory) or
+run `cargo run`; never trust a bare `target/debug` path in main.
