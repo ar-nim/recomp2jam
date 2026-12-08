@@ -1017,7 +1017,7 @@ fn guest_waiting_room() -> JoinedRoom {
     let mut room = waiting_room();
     room.member_id = GUEST_MEMBER_ID;
     // The creator keeps seat 0 and is a peer to the guest; stage it as
-    // an occupied (not-ready) seat instead of an empty placeholder, the
+    // an occupied READY seat (the capture's red READY banner on the master), the
     // way the 3003 snapshot delivers it to a non-master client.
     room.slots.insert(
         0,
@@ -1031,7 +1031,7 @@ fn guest_waiting_room() -> JoinedRoom {
                 gem: 0,
                 master: true,
                 team: RESULT_SELF_TEAM,
-                ready: false,
+                ready: true,
                 music_state: 0,
                 equipment: [0; 17],
                 music_ids: Vec::new(),
