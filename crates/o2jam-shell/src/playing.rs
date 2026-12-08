@@ -3132,7 +3132,7 @@ impl LivePlay {
             }
         }
         for judgement in late {
-            self.rate(judgement);
+            self.rate_inner(judgement, false);
         }
         let held_spans = self
             .pending
@@ -3375,10 +3375,25 @@ impl LivePlay {
     }
 
     fn rate(&mut self, judgement: Judgement) {
+        self.rate_inner(judgement, true);
+    }
+
+    /// Rate one judgement; `arms_word` is false for the unstruck pass
+    /// miss. The exe's judgement word belongs to the key-press rating
+    /// path: the matched all-miss capture (27 auto-misses by 8 s, no
+    /// MISS word shown) proves the pass miss drains life and breaks
+    /// combo WITHOUT arming the word (`FUN_004deec0`'s tier word is
+    /// written by the strike rating path; the pass-miss rating in the
+    /// note scan never reaches it). The staged word art is single-
+    /// frame (`Note_<tier><stage>.ojt`, 1 frame each — probed), so no
+    /// frame animation applies.
+    fn rate_inner(&mut self, judgement: Judgement, arms_word: bool) {
         let level_before = self.score.jam.level();
         self.streak.note(judgement, &mut self.pills);
         self.score.apply_rated(judgement, &mut self.pills);
-        self.last_word = Some((judgement, self.now_ms));
+        if arms_word {
+            self.last_word = Some((judgement, self.now_ms));
+        }
         if self.score.jam.level() > level_before {
             self.jam_flash_at = Some(self.now_ms);
         }
@@ -7792,6 +7807,45 @@ mod live_play_tests {
             paint_over_art_layer(&skin),
             paint_over_art_layer(&fontless),
             "staged PlayTimeNum must not paint at an invented anchor"
+        );
+    }
+
+    #[test]
+    fn pass_miss_drains_without_arming_the_judgement_word() {
+        // The exe's word belongs to the key-press rating path: the
+        // matched all-miss capture (27 auto-misses by 8 s) never shows
+        // a MISS word. A passed note drains life WITHOUT arming the
+        // word; a strike rating (within the pinned 25 ms bad window)
+        // still arms it.
+        let Some(skin) = staged_skin(stringify!(
+            pass_miss_drains_without_arming_the_judgement_word
+        )) else {
+            return;
+        };
+        let mut live = LivePlay::new(&[(0, 1_000, 7), (1, 3_000, 7)]);
+        live.set_skin(skin);
+        let life_before = live.score().life.life();
+        live.paint(
+            &mut Frame {
+                buf: &mut vec![0u32; 800 * 600],
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            3_000,
+        );
+        assert!(
+            live.score().life.life() < life_before,
+            "the passed note drains the life bar"
+        );
+        assert!(
+            live.last_word.is_none(),
+            "the pass miss must not arm the judgement word"
+        );
+        live.strike_lane(1, 3_015);
+        assert!(
+            live.last_word.is_some(),
+            "a strike rating arms the judgement word"
         );
     }
 
