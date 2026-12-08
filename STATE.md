@@ -19,11 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Word detour CLOSED: the "garble" is the correct Korean word art;
-  pass-misses DO arm (boot leg pins Miss-replaces-Cool); the exe
-  capture's word had expired (G5 = word-animation stepper; census
-  corrected; lifetime port OPEN, ~0.07pt). No behavior change landed.
-- playing-gauge2-wave RUNNING: gauge fill art/level vs the exe's
-  drained bar, key-cap rest frames, the dark-blue band (0,74,140).
-  Cells 0_0/0_1/0_2 from 57.1/38.65/47.95 must DROP. Then options +
-  item-shop waves, rig queue. B2 open on #1295.
+- FULL PIPELINE (4 lanes): playing-gauge2-wave (gauge fill/key caps/
+  blue band; 0_0/0_1/0_2 from 57.1/38.65/47.95), options-machine-wave
+  (B1 selection-image suspect + key-sheet migration), itemshop-
+  machine-wave (#1291 live-shape drag port + board migration),
+  rig-reads-batch (slot5: #1284 hover tooltip, #1223 change-title
+  owner words, channel chrome hosting dialog). Each verified by the
+  main agent (numbers + crops) before landing.
+- Queue behind: MyRoom/messenger REPLACE items, the word-lifetime
+  OPEN, channel chrome port after the rig read. B2 open on #1295.
