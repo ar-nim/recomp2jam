@@ -19,15 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Judgement-word detour CLOSED honestly: the "garble" is the correct
-  Korean word art (probed: Note_<tier>3.ojt, 1 frame each); pass-misses
-  DO arm the word (boot leg pins Miss-replaces-Cool); the exe capture
-  shows none because the animation-driven lifetime (G5 = the word
-  animation stepper, FUN_0057a240 = tempo interpolator — census
-  corrected) completed. Lifetime port = OPEN (FUN_0042f400 params),
-  worth ~0.07pt. No behavior change landed from the detour.
-- playing-gauge2-wave RUNNING: the real left-column items — gauge
-  fill art/level vs the exe's drained bar, key-cap rest frames, the
-  unexplained dark-blue band (0,74,140). Cells 0_0/0_1/0_2 from
-  57.1/38.65/47.95 must DROP. Then options + item-shop waves, rig
-  queue. B2 question open on #1295.
+- Word detour CLOSED: the "garble" is the correct Korean word art;
+  pass-misses DO arm (boot leg pins Miss-replaces-Cool); the exe
+  capture's word had expired (G5 = word-animation stepper; census
+  corrected; lifetime port OPEN, ~0.07pt). No behavior change landed.
+- playing-gauge2-wave RUNNING: gauge fill art/level vs the exe's
+  drained bar, key-cap rest frames, the dark-blue band (0,74,140).
+  Cells 0_0/0_1/0_2 from 57.1/38.65/47.95 must DROP. Then options +
+  item-shop waves, rig queue. B2 open on #1295.
