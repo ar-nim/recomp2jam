@@ -1642,14 +1642,9 @@ impl PlaySkin {
                 }
             }
         }
-        for lane in 0..HIGHWAY_LANES {
-            let frames = archive_body(archive, &tutorial_sprite_name(lane)).map(skin_frames);
-            if let Some(frames) = frames.filter(|frames| !frames.is_empty()) {
-                if let Some(slot) = skin.receptors.get_mut(lane as usize) {
-                    *slot = frames;
-                }
-            }
-        }
+        // Tutorial stems (`KeyEffect_Tutorial_*`) are TUTORIAL-mode art only;
+        // they must not be staged unconditionally into the receptor slots
+        // (exe rest frame shows receptor pads from the NOTE bank, not stems).
         if let Some(body) = archive_body(archive, LONG_NOTE_EFFECT_SPRITE) {
             skin.long_effect = lane_sprite(body, 0);
         }
@@ -7609,7 +7604,7 @@ mod live_play_tests {
             assert_eq!(head.extent().0, widths[lane as usize]);
             assert!(skin.press_key(lane).is_some());
             assert!(skin.release_beam(lane).is_some());
-            assert_eq!(skin.receptor_frame_count(lane), TUTORIAL_FRAMES_PER_LANE);
+            assert_eq!(skin.receptor_frame_count(lane), 0); // tutorial stems no longer staged at rest
         }
         assert!(skin.long_effect().is_some());
     }
