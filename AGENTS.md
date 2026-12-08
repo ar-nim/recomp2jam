@@ -49,6 +49,7 @@ Rules:
   ticket. Authoring template + tier ladder: `docs/live-path-reachability.md`;
   close discipline: `docs/agents/triage-labels.md` (rules 7-8).
 - Pin every RE note to version 7.55 with hashes, sizes, tool versions.
+- Player-facing done requires a rendered diff against the exe reference (`scripts/check-rendered-compare.py`); conformance verdicts without the rendered oracle are inadmissible.
 - **Parity method: static-first (owner ruling 2026-12-01).** The exe's
   decompiled code is the spec: pull the function with REA, write what it does
   in our own words with its offsets, strides and constants plus an evidence id,

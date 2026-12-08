@@ -212,6 +212,32 @@ except (ValueError, KeyError):
         ${SCENE_PARITY_EXE_ROOT:+--exe-root "$SCENE_PARITY_EXE_ROOT"}
 }
 
+# Per-region rendered comparison against the exe reference captures
+# (#1296). Skips cleanly when either side is absent (CI has no exe frames).
+run_rendered_compare() {
+    step "rendered compare against the exe reference captures"
+    local target_dir
+    target_dir="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps \
+        2>/dev/null | python3 -c 'import sys,json
+try:
+    print(json.load(sys.stdin)["target_directory"])
+except (ValueError, KeyError):
+    pass')"
+    local binary="${target_dir:-$REPO_ROOT/target}/debug/recomp2jam"
+    if [ ! -x "$binary" ]; then
+        echo "SKIP rendered compare: no debug binary (CI builds elsewhere)"
+        return 0
+    fi
+    local shots
+    shots="$(mktemp -d)"
+    trap 'rm -rf "$shots"' RETURN
+    ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR -u O2JAM_INSTALL_ROOT \
+        "$binary" shots --out-dir "$shots" >/dev/null )
+    python3 "$REPO_ROOT/scripts/check-rendered-compare.py" "$shots" \
+        ${RENDERED_COMPARE_REFERENCES_ROOT:+--references-root "$RENDERED_COMPARE_REFERENCES_ROOT"} \
+        ${RENDERED_COMPARE_BASELINE:+--baseline "$RENDERED_COMPARE_BASELINE"}
+}
+
 # The Python guards under scripts/tests used to rot unnoticed (#1197).
 # Discovery runs every test_*.py file; unittest's exit status fails the
 # quick arm when one of them breaks.
@@ -402,6 +428,7 @@ case "$arm" in
         run_workspace_suite
         run_build
         run_scene_parity
+        run_rendered_compare
         ;;
     hidden)
         run_hidden_suite
@@ -423,6 +450,7 @@ case "$arm" in
         run_census_consistency
         run_build
         run_scene_parity
+        run_rendered_compare
         run_push_verify
         ;;
 esac
