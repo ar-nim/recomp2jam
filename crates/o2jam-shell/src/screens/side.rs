@@ -2127,16 +2127,6 @@ pub fn shop_panel_kept(placed: &ScenePlacement, panel: ShopPanel) -> bool {
     }
 }
 
-/// Whether the hover tooltip paints. The entry frame (`05b24e64…`)
-/// shows the blue notice board with no white tooltip; the shelf
-/// hover frame (`hover-shelf-figure1`, same sweep) shows it while
-/// the pointer sits on a staged ITEMSHOW cell. Hover over the row
-/// button instead shows no tooltip (`hover-shelf-row1-buy`).
-#[must_use]
-pub fn shop_tooltip_kept(placed: &ScenePlacement, shelf_hovered: bool) -> bool {
-    !SHOP_TOOLTIP_CODES.contains(&placed.code) || shelf_hovered
-}
-
 /// One item-shop click the exe codes name: row toggles, the cart
 /// buy, the list/cart pagers, the bag pager, and the row preview.
 /// Category tabs stage a local selection (exe FASHION press frame);
