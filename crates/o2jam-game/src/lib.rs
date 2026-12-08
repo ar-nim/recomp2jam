@@ -265,6 +265,23 @@ impl JamState {
         jam_threshold_for(self.level)
     }
 
+    /// Fill of the current level in permille (progress within the
+    /// level over the level's span; 0 at an empty gauge — the exe's
+    /// all-miss state).
+    #[must_use]
+    pub fn progress_permille(&self) -> u16 {
+        let span = self.threshold().saturating_sub(jam_threshold_for(
+            self.level.saturating_sub(1),
+        ));
+        if span == 0 {
+            return 0;
+        }
+        let within = self.progress.saturating_sub(jam_threshold_for(
+            self.level.saturating_sub(1),
+        ));
+        u16::try_from(within.saturating_mul(1_000) / span).unwrap_or(0)
+    }
+
     /// Progress inside the current level (`0..50`): cumulative progress
     /// minus the base the level started from (level * 50, since every
     /// threshold step spans [`JAM_PROGRESS_PER_LEVEL`]).

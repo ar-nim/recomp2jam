@@ -428,6 +428,12 @@ impl AvatarFigure {
     /// mode-family frame cut loads through this
     /// ([`playing_member_frame`]).
     #[must_use]
+    /// Layers in paint order (read-only).
+    #[must_use]
+    pub fn layers(&self) -> &[FigureLayer] {
+        &self.layers
+    }
+
     pub fn layers_through(&self, last: usize) -> Self {
         let take = last.saturating_add(1);
         let mut layers = Vec::new();

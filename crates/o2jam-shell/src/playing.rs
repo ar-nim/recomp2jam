@@ -469,7 +469,10 @@ pub const COMBO_DIGIT_HIDE_OFFSET: (i32, i32) = (-0x5A, -0x3C);
 /// painter only consumes [`PlayingHudLayout`] and the placements it
 /// rewrites. Positive combo/hold digits, own-vs-peer fill mapping,
 /// and VOL/ghost-label scenario variants stay OPEN.
-const HUD_LIFE_BAND_SPRITE: &str = "Life_gauge_left_bar.ojs";
+pub const HUD_LIFE_BAND_SPRITE: &str = "Life_gauge_left_bar.ojs";
+/// The solo far-left BP buffer gauge art (its fill arm is OPEN — the
+/// clip rides the jam progress until the exe read lands).
+pub const HUD_BP_BAND_SPRITE: &str = "BpPoint_Left_bar.ojs";
 /// `Life_gauge_left_bar.ojs` frame-0 record anchor and extent
 /// (`Playing1.opi` slot 236). The exe's orange band starts 7 px
 /// lower than the shell's staged anchor in the paired frame.
@@ -3296,6 +3299,14 @@ impl LivePlay {
     #[must_use]
     pub fn score(&self) -> &Score {
         &self.score
+    }
+
+    /// Jam progress in permille of the current level span (the BP
+    /// edge gauge's provisional fill source; the exe's BP fill arm
+    /// is OPEN).
+    #[must_use]
+    pub fn jam_progress_permille(&self) -> u16 {
+        self.score.jam.progress_permille()
     }
 
     /// Live life word (`0..=LIFE_MAX`) behind the avatar gauge: the

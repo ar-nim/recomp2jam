@@ -6863,6 +6863,59 @@ impl ScreenGame {
 
     /// Rest/hover/active repaint over one open dialog's staged face.
     /// The state choice is pure; the painter only selects the record.
+    /// Blit one gauge art masked to its fill level: the bottom
+    /// `fill/max` of the art shows (bottom-up), the rest stays the
+    /// housing underneath. The exe masks its BP gauge column the same
+    /// way — the all-miss matched capture shows the empty gray
+    /// housing, the owner's mid-play frame the filled gradient.
+    fn paint_gauge_fill(
+        frame: &mut Frame<'_>,
+        pinned: &[ScenePlacement],
+        figures: &std::collections::HashMap<String, crate::avatar::AvatarFigure>,
+        sprite: &str,
+        fill: u16,
+        max: u16,
+    ) {
+        let Some(placed) = pinned
+            .iter()
+            .find(|placed| placed.sprite.as_deref() == Some(sprite))
+        else {
+            return;
+        };
+        let Some(figure) = figures.get(sprite) else {
+            return;
+        };
+        if max == 0 || fill == 0 {
+            return;
+        }
+        let scaled = o2jam_render::scale_rect_to_frame(&placed.rect, frame.w, frame.h);
+        let Some(layer) = figure.layer(0) else {
+            return;
+        };
+        let (dx, dy) = crate::avatar::anchor_in_frame(layer.dx, layer.dy, frame.w, frame.h);
+        let (ox, oy) = (scaled.x + dx, scaled.y + dy);
+        let art_w = i32::try_from(layer.image.w).unwrap_or(0);
+        let art_h = i32::try_from(layer.image.h).unwrap_or(0);
+        let filled = art_h * i32::from(fill.min(max)) / i32::from(max);
+        if filled <= 0 {
+            return;
+        }
+        let clip = o2jam_render::Rect {
+            x: ox,
+            y: oy + (art_h - filled),
+            w: u32::try_from(art_w).unwrap_or(0),
+            h: u32::try_from(filled).unwrap_or(0),
+        };
+        o2jam_render::blit_rgb555_clipped(
+            frame,
+            &layer.image.view(),
+            ox,
+            oy,
+            Some(layer.colorkey),
+            Some(&clip),
+        );
+    }
+
     fn paint_dialog_frame_states(&self, frame: &mut Frame<'_>) {
         let Some((host, art)) = self.open_dialog_art() else {
             return;
@@ -14574,7 +14627,30 @@ impl ScreenGame {
         }
         if let Some(art) = playing_art {
             let pinned = hud.pinned_placements(&art.placements);
-            paint_foreground_placements(frame, &pinned, &art.figures);
+            // The BP edge gauge is a FILL, not a whole blit: the exe
+            // masks the gradient column to its level (the all-miss
+            // matched capture shows the empty gray housing; the
+            // owner's mid-play frame shows the gradient). Its exe
+            // fill arm is OPEN — the clip rides the jam progress
+            // until the read lands. The life band is NOT a fill: the
+            // exe paints its orange band whole even at life 0
+            // (measured: 1141 orange px in the drained capture).
+            let gauge_free: Vec<ScenePlacement> = pinned
+                .iter()
+                .filter(|placed| {
+                    placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
+                })
+                .cloned()
+                .collect();
+            paint_foreground_placements(frame, &gauge_free, &art.figures);
+            Self::paint_gauge_fill(
+                frame,
+                &pinned,
+                &art.figures,
+                crate::playing::HUD_BP_BAND_SPRITE,
+                self.playing.jam_progress_permille(),
+                1_000,
+            );
             paint_staged_jam_label(frame, &pinned, &art.figures);
             self.playing.paint_avatar_scene_with_placements(
                 frame,
@@ -18664,6 +18740,91 @@ mod game_tests {
         assert_eq!(room_pixel(&mut game, 752, 581), hover);
         game.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
         assert_eq!(room_pixel(&mut game, 752, 581), rest);
+    }
+
+    #[test]
+    fn bp_edge_gauge_masks_to_the_jam_fill() {
+        // The BP edge gauge is a FILL: at jam 0 (the all-miss matched
+        // capture) no gradient inks; at 500 only the BOTTOM half of
+        // the art inks (the clip); at 1000 the whole art inks.
+        // Mutation: drop the clip -> the half-fill case inks the top
+        // rows -> red.
+        let Some(archive) = installed_file_bytes(
+            stringify!(bp_edge_gauge_masks_to_the_jam_fill),
+            "Image/Playing1.opi",
+        ) else {
+            return;
+        };
+        let Some(figure) = crate::avatar::load_archive_sprite_for_stage(
+            &archive,
+            crate::playing::HUD_BP_BAND_SPRITE,
+            None,
+        ) else {
+            panic!("BP band art must decode");
+        };
+        let anchor = figure.layer(0).map(|l| (l.dx, l.dy)).unwrap_or((0, 0));
+        let art_h = figure.layer(0).map(|l| l.image.h).unwrap_or(0);
+        let band = o2jam_render::Rect {
+            x: 4,
+            y: 266,
+            w: 8,
+            h: 242,
+        };
+        let placed = ScenePlacement {
+            role: PlacementRole::Clone,
+            id: "bp".to_owned(),
+            code: 0,
+            sprite: Some(crate::playing::HUD_BP_BAND_SPRITE.to_owned()),
+            rect: o2jam_render::Rect {
+                x: band.x - anchor.0,
+                y: band.y - anchor.1,
+                ..band
+            },
+        };
+        let figures = std::collections::HashMap::from([(
+            crate::playing::HUD_BP_BAND_SPRITE.to_owned(),
+            figure,
+        )]);
+        let paint = |fill: u16| -> Vec<u32> {
+            let mut buf = vec![0u32; 800 * 600];
+            ScreenGame::paint_gauge_fill(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                std::slice::from_ref(&placed),
+                &figures,
+                crate::playing::HUD_BP_BAND_SPRITE,
+                fill,
+                1_000,
+            );
+            buf
+        };
+        let zero = paint(0);
+        assert_eq!(
+            zero.iter().filter(|px| **px != 0).count(),
+            0,
+            "jam 0 paints no BP gradient"
+        );
+        let half = paint(500);
+        let top_rows = i32::try_from(art_h / 2).unwrap_or(0);
+        let half_top = (0..top_rows)
+            .flat_map(|row| (0..8i32).map(move |col| (col, row)))
+            .filter(|&(col, row)| {
+                let x = 4 + col;
+                let y = 266 + row;
+                half[(y as usize) * 800 + x as usize] != 0
+            })
+            .count();
+        let half_any = half.iter().filter(|px| **px != 0).count();
+        assert!(half_any > 0, "jam 500 paints the bottom half");
+        assert_eq!(half_top, 0, "jam 500 must NOT ink the art's top half");
+        let full = paint(1_000);
+        assert!(
+            full.iter().filter(|px| **px != 0).count() > half_any,
+            "jam 1000 inks more than jam 500"
+        );
     }
 
     #[test]
