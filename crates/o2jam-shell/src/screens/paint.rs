@@ -16087,8 +16087,7 @@ mod paint_tests {
     fn channel_scene_without_bar_figure_paints_no_invented_chrome() {
         // Teardown: the procedural pill/track chrome is deleted; a
         // missing render is a measured gap, not a wrong image.
-        // next evidence step: host the channel row chrome from the
-        // hosting-dialog rig read (docs/channel-fill.md), #916.
+        // next evidence step: host the channel row chrome from the hosting-dialog rig read (docs/channel-fill.md), ticket #916.
         let art = SceneArt {
             placements: Vec::new(),
             figures: HashMap::from([(
