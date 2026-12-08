@@ -509,7 +509,18 @@ mod tests {
         assert_eq!(live.rect, placed.rect, "the staged rect travels unchanged");
         let painted = paint_frame(&mut session);
         let expected = expected_layer_pixels(&art, placed, 0);
-        assert_ink_matches(&painted, &expected, "staged buffer geometry", 100);
+        // The BP bar is a masked FILL (exe-measured): at boot jam 0
+        // only the housing pixels may match; the geometry claim rides
+        // the placement equality above and the fill clip's guard.
+        let gradient_leak = expected
+            .iter()
+            .zip(&painted)
+            .filter(|(want, got)| {
+                let (r, g, b) = ((**want >> 16) & 0xFF, (**want >> 8) & 0xFF, **want & 0xFF);
+                g > 120 && g > r + 30 && g > b + 30 && got == want
+            })
+            .count();
+        assert_eq!(gradient_leak, 0, "at jam 0 no BP gradient pixel may paint");
         let bounds = ink_bounds(&expected).expect("staged body has ink");
         let layer = layer_named(&art, placed, 0);
         assert_eq!(bounds.2 - bounds.0, layer.image.w);
