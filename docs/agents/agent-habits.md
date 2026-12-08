@@ -200,3 +200,22 @@ lane over the difference. Load the gate's function and use it.
 
 Also: never run `compare -subimage-search` on two 800x600 frames. It is a
 search, not a diff, and it does not finish.
+
+## Fail-only-in-main triage order (retro S5, 2026-12-08)
+
+When a test passes in a fresh worktree but fails in the main checkout,
+the FIRST checks are `git show HEAD --stat` and `git status` — a stray
+or swept commit is the most common cause (2026-12-08: a lane's patch
+swept into a docs commit reded two shots legs; the data/env bisect
+burned ~15 calls before `git show` found it). Only after the tree is
+proven clean do data, env, or artifact-chase bisects.
+
+## Memory scope taxonomy (retro S6, 2026-12-08)
+
+Classify a memory's scope by its CONTENT's applicability, never by how
+emphatic the directive was. Any lesson that references project entities
+(exe, OTwo, lanes, gates, tickets) gets `project` (or `session`);
+`everywhere` is only for entity-free content (pgrep self-match,
+~/scratch vs /tmp). Same discipline everywhere: name the correct
+external oracle first (exe captures, scope taxonomy), then validate —
+never the nearest green internal proxy.
