@@ -100,3 +100,7 @@ No check makes these calls; each names the question a reviewer asks.
   whether it should become one shared rule. The JAM shell blitted
   off-screen because its anchor cancellation was the third copy of a
   subtraction and the copy was missed.
+- **Player-facing close** (#1297, #1299): a green gate is not the
+  verdict for a player-facing close. The reviewer re-verifies at least one
+  rendered claim themselves — opens the diff image or re-runs the compare —
+  before the close stands. Guard green only proves the guard ran.
