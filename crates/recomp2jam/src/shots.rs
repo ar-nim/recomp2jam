@@ -391,7 +391,12 @@ const MUSICSELECT_FALLBACK_SONGS: [(u32, &str, &str); 4] = [
 /// deck, noon-blue for the sunset-orange sky, no parapet railing or
 /// blimps. Rides the room's arena word so the shot exercises the
 /// room-entry stage wiring end to end.
-const PLAYING_ARENA_STAGE: i32 = 2;
+/// The matched exe Playing capture's room stage: the venue band
+/// pixel-matches `Playing_NormalBG3.ojs` (arena word ≡ 0 mod 3, the
+/// zero→3 variant; probes at 1/2 render the other two venues). The
+/// lane sweep 0/1/2 missed it because word 0 is filtered by
+/// `arena_stage_word` (1..=36).
+const PLAYING_ARENA_STAGE: i32 = 3;
 
 /// Side-screen stage data through the staging declaration: one
 /// full-canvas or bound State per side screen (`visit_side` +
@@ -2398,9 +2403,9 @@ mod tests {
 
     #[test]
     fn playing_venue_stages_the_room_arena_backdrop() {
-        // The joined room's arena word (stage 2) drives the venue
-        // resolution: the staged `_Playing_BG.ojs` figure is the
-        // `Playing_BG2.ojs` body, not the bare stem's.
+        // The joined room's arena word (the matched capture's stage 3)
+        // drives the venue resolution: the staged `_Playing_BG.ojs`
+        // figure is the `Playing_BG3.ojs` body, not the bare stem's.
         let Some(archive) = read_install_archives(&install_root()).playing else {
             println!(
                 "SKIP playing_venue_stages_the_room_arena_backdrop: missing {PLAYING_ARCHIVE}"
@@ -2408,7 +2413,7 @@ mod tests {
             return;
         };
         let game = seeded_game();
-        assert_eq!(game.arena_stage(), 2);
+        assert_eq!(game.arena_stage(), 3);
         let ctx = StageContext {
             arena_stage: Some(game.arena_stage()),
             key_mode: game.room_key_mode(),
@@ -2425,7 +2430,7 @@ mod tests {
             .expect("the venue runtime ref stages a figure");
         assert_eq!(
             venue,
-            &load_archive_sprite(&archive, "Playing_BG2.ojs").expect("stage 2 body decodes"),
+            &load_archive_sprite(&archive, "Playing_BG3.ojs").expect("stage 3 body decodes"),
             "venue must load the arena stage's numbered body"
         );
         assert_ne!(
