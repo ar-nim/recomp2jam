@@ -269,14 +269,19 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     game.menu_key(MenuKey::Confirm, true);
     // The matched no-input Playing frame rides THIS walk (the full
     // channel->waiting->loading staging the 7.5% venue probe used)
-    // BEFORE any strike: same chart, no effects, painted at the
-    // aligned song position.
+    // BEFORE any strike, with the REAL o2ma757 Hard chart loaded so
+    // passed notes rate Miss and drain the life bar exactly like the
+    // exe's all-miss capture. The scripted fixture reloads after.
+    if let Some(onsets) = real_757_onsets() {
+        game.load_chart(onsets);
+    }
     shots.push(shoot_checked_native(
         &mut game,
         "playing-matched-native",
         Screen::Playing,
         PLAYING_MATCHED_PAINT_MS,
     )?);
+    seed_chart(&mut game);
     game.strike_at(2, 5_000);
     game.strike_at(0, SCRIPTED_HOLD_STRIKE_MS);
     shots.push(shoot_checked(&mut game, "playing", Screen::Playing, 5_100)?);
@@ -408,11 +413,13 @@ const MUSICSELECT_FALLBACK_SONGS: [(u32, &str, &str); 4] = [
 /// `arena_stage_word` (1..=36).
 const PLAYING_ARENA_STAGE: i32 = 3;
 
-/// Song position of the matched no-input Playing frame: chosen by
-/// minimizing the highway-band pixel diff against the exe's all-miss
-/// capture (the alignment search is recorded in
-/// docs/parity/playing.md's matched-capture provenance).
-const PLAYING_MATCHED_PAINT_MS: u64 = 3_000;
+/// Song position of the matched no-input Playing frame: the real
+/// o2ma757 Hard chart loads and passed notes rate Miss, so the life
+/// bar drains like the exe's all-miss capture. The highway diff is
+/// flat (~20%) from 3 s to 26 s — the residual is structural (gauge
+/// art, the garbled judgement sprite, key caps), not state; 8 s sits
+/// mid-plateau, clear of the fail edge.
+const PLAYING_MATCHED_PAINT_MS: u64 = 8_000;
 
 /// Side-screen stage data through the staging declaration: one
 /// full-canvas or bound State per side screen (`visit_side` +
@@ -953,6 +960,19 @@ const SCRIPTED_CHART: [(u8, u64, u64, u32); 2] = [(2, 5_000, 5_000, 7), SCRIPTED
 /// spent by Result through the scripted key-up, which rates the tail
 /// Cool). The solo walk strikes the same onsets, so its top-panel
 /// numbers and grade plate match the battle walk's play data.
+/// Real o2ma757 Hard-slice onsets for the matched no-input Playing
+/// frame: the exe reference plays the real chart (its misses drain the
+/// life bar to empty by the capture instant), so the comparison must
+/// load the same notes — the scripted two-note fixture leaves the bar
+/// full and the highway empty. `None` keeps a missing archive silent.
+fn real_757_onsets() -> Option<Vec<(u8, u64, u32)>> {
+    let bytes = std::fs::read(install_root().join("O2Jam/Music/o2ma757.ojn")).ok()?;
+    let (header, _) = o2jam_file::open_chart(&bytes).ok()?;
+    let events = o2jam_file::parse_ojn_level_events(&bytes, 2).ok()?;
+    let chart = o2jam_game::build_level_chart(header.bpm, &events);
+    Some(chart.hit_onsets_ms())
+}
+
 fn seed_chart(game: &mut ScreenGame) {
     game.load_chart_holds(SCRIPTED_CHART.to_vec());
 }
