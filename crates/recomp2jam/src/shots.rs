@@ -3914,7 +3914,6 @@ mod tests {
         assert_eq!(game.planet_modal(), None, "Escape closes options");
     }
 
-
     fn archive_body_count(archive: &[u8], name: &str) -> usize {
         let Ok(entries) = o2jam_file::parse_opi(archive) else {
             return 0;
@@ -3958,7 +3957,11 @@ mod tests {
             let (w, h) = word.extent();
             let mut buf = vec![0u32; w * h];
             word.paint_at(
-                &mut o2jam_render::Frame { buf: &mut buf, w, h },
+                &mut o2jam_render::Frame {
+                    buf: &mut buf,
+                    w,
+                    h,
+                },
                 0,
                 0,
             );
@@ -3974,7 +3977,16 @@ mod tests {
                 format!("extent {w}x{h} inked {nonzero} frames {frames} body {body}"),
             )
             .expect("probe txt");
-            let rgb: Vec<u8> = buf.iter().flat_map(|px| [((px >> 16) & 0xFF) as u8, ((px >> 8) & 0xFF) as u8, (px & 0xFF) as u8]).collect();
+            let rgb: Vec<u8> = buf
+                .iter()
+                .flat_map(|px| {
+                    [
+                        ((px >> 16) & 0xFF) as u8,
+                        ((px >> 8) & 0xFF) as u8,
+                        (px & 0xFF) as u8,
+                    ]
+                })
+                .collect();
             let png = encode_png(u32::try_from(w).unwrap(), u32::try_from(h).unwrap(), &rgb);
             std::fs::write(
                 format!("/home/arnim/scratch/chan-compare/word-{name}.png"),
