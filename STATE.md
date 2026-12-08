@@ -19,14 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MATCHED ORACLE FINAL (landed, verify PASS): the matched shot loads
-  the REAL o2ma757 Hard chart — misses rate (MISS 27 at 8 s), the
-  life bar drains like the exe's capture. Residual highway diff flat
-  ~20% across 3-26 s = STRUCTURAL: the garbled blue judgement sprite
-  ("장비!"), gauge art details, key caps. Playing cells now: 0_0 57.1,
-  0_1 38.7, 0_2 48.0 (gauge/key-cap/sprite territory), 3_1 0.0.
-- NEXT WAVE (dispatch immediately): the structural highway items —
-  the garbled judgement-word sprite (find which sprite/frames paint
-  it; the judgement arm FUN_004deec0 + the .ojt staging are pinned),
-  the staged gauge fill details, key caps. Then options + item-shop
-  waves, rig queue. Owner B2 question still open on #1295.
+- MATCHED ORACLE FINAL (verify PASS): the matched shot loads the REAL
+  o2ma757 Hard chart — misses rate (MISS 27 at 8 s), the bar drains
+  like the exe. Residual highway diff flat ~20% (3-26 s) = STRUCTURAL:
+  the garbled blue judgement sprite, gauge art, key caps. Cells: 0_0
+  57.1, 0_1 38.7, 0_2 48.0, 3_1 0.0.
+- NEXT WAVE: the structural items — the garbled judgement sprite
+  (FUN_004deec0 + .ojt staging pinned), gauge fill art, key caps;
+  then options + item-shop waves, rig queue. B2 question open on
+  #1295.
