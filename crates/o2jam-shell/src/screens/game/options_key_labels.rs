@@ -594,6 +594,52 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn hovering_a_sheet_gap_does_not_repaint_the_mode_face() {
+        // #1295 B1: the key sheet backdrop (Dialog_Option_Key.ojs,
+        // code 0x25100001) is scenery, not a control — when the
+        // pointer rests in a gap between lane rects, the hover pass
+        // must not repaint its record 0 (the 3-key face) over the
+        // selected mode's face. Exe: FUN_00438080 shows image
+        // controls as one frame; FUN_004383d0 sets the backdrop
+        // frame from the selected mode.
+        let Some(art) = key_art() else {
+            println!(
+                "SKIP hovering_a_sheet_gap_does_not_repaint_the_mode_face: install-root absent"
+            );
+            return;
+        };
+        let mut game = open_key_sheet(&art);
+        let at_rest = paint_live_key_tab(&game);
+        // A sheet gap: the sheet's own rect minus any control rect —
+        // the backdrop answers there per dialog_control_code.
+        let sheet_rect = art
+            .placements
+            .iter()
+            .find(|placed| placed.sprite.as_deref() == Some(KEY_SHEET_SPRITE))
+            .map(|placed| placed.rect)
+            .expect("the key sheet stages a backdrop rect");
+        let gap = (
+            sheet_rect.x + i32::try_from(sheet_rect.w / 2).unwrap_or(0),
+            sheet_rect.y + 2,
+        );
+        game.hover_at_for_test(gap.0, gap.1);
+        let hovered_frame = paint_live_key_tab(&game);
+        // The mode-face probe pixel from the rest test: hover must not
+        // change it (nor anything outside caption rows).
+        assert_eq!(
+            at_rest[243 * 800 + 314],
+            hovered_frame[243 * 800 + 314],
+            "hovering a sheet gap repainted the mode face (record 0 over it)"
+        );
+        let changed = (0..600)
+            .flat_map(|y| (0..800).map(move |x| (x, y)))
+            .filter(|&(x, y)| at_rest[y * 800 + x] != hovered_frame[y * 800 + x])
+            .count();
+        println!("hovering the sheet gap changed {changed} pixels");
+        assert_eq!(changed, 0, "hovering scenery must repaint nothing");
+    }
+
     fn key_tab_rest_paints_the_three_key_sheet_face() {
         // The 3-key rest face is the SHEET's own record 0, not a
         // staged pad body: `FUN_00438080` (VA `0x438080`) hides both
