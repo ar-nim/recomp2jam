@@ -19,11 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- PLAYING ORACLE MATCHED (aa6c6ec0, verify PASS): venue = NormalBG3
-  (the lane sweep missed variant 3 — word 0 is filtered); venue cells
-  93-99% -> 0-40%, zero regressions. TRUE Playing gap now measured:
-  left-column highway cells 47-68% + avatar/HUD bands. NEXT: Playing
-  REPLACE waves against the highway cells (TAIL_BEAM, procedural
-  digits/pads — teardown inventory names all 14), each wave must drop
-  the left-column numbers. Also queued: options/rest-blank waves, the
-  rig queue (#1284/#1223/#1291), channel chrome rig read.
+- matched-playing round 4 (final alignment): NO-INPUT capture both
+  sides — exe frame shows MAX COMBO 0/no burst (its presses missed);
+  ours showed combo 1 + burst (ours hit). New "playing-matched" walk
+  shot (no strikes, o2ma757, same song position as the exe burst
+  frame), avatar band excluded from regions, re-baseline. Then the
+  TRUE highway divergence (47-68% left column) becomes the Playing
+  REPLACE waves' target list (14 inventory sites).
+- Landed this arc: machine + Channel migration (887d4037), stage-3
+  venue match (aa6c6ec0), oracle repairs (stale target trap).
