@@ -19,9 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Waves in flight: playing-gauge-wave (Life_gauge port), room-waiting-
-  shell-wave (machine migration, B2), musicshop-machine-migration
-  (the real migration; the tooltip z-order fix landed separately as
-  7a59d25f — tooltip now paints last on hover, exe's floating-window
-  shape, zero number drift). Queue after: options key sheet, item
-  shop, rig reads (#1284/#1223/#1291), channel chrome rig read.
+- Landed: musicshop face-tab migration (real reroute, 0 drift) + the
+  tooltip z-order fix. playing-gauge-wave steered to the REAL left
+  green gauge (it removed the avatar bar by mistake; cell_1_2 +0.3
+  must be justified or restored).
+- B2: NOT reproducible — every reference state at parity, the
+  keep-filter attempt regressed all 12 room cells (reverted). Posted
+  the exact-control question on #1295. Do not guess at it again.
+- Queue: gauge (steered), options key sheet wave, item shop wave, rig
+  reads (#1284/#1223/#1291), channel chrome rig read.
