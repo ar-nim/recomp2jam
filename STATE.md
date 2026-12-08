@@ -19,12 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MyRoom joined the oracle (12 cells baselined, mostly 0-2.5%, worst
-  12.25% at 0_2). IN FLIGHT: waiting-guest-wave (60-84% — biggest),
-  playing-keycap-wave, word-lifetime-read. myroom REPLACE items
-  (label fallbacks, avatar fallback, messenger hover) re-queue as a
-  dedicated wave. REMINDER: heartbeat f90b7b is PAUSED — owner-only
-  resume; until then the loop runs on lane-report wakeups + a full
-  pipeline (never end a turn with fewer than 3 lanes running).
+- IN FLIGHT (3): waiting-guest-wave (steered with the seat-grid spec:
+  the exe shows 2 occupied avatar seats + 6 empty; ours stages 8
+  placeholder bear cards — rebuild the fixture + port the occupied/
+  empty seat composition), playing-keycap-wave, myroom-replace-wave
+  (the 4 worst myroom cells + REPLACE items). Word-lifetime: honest
+  OPEN (the stepper chain underived; 600ms stays; census has it).
 - Queue: BP fill arm read, B1 mount scan, channel host route,
-  #1284/#1223 rig reads, myroom REPLACE wave, two-client captures.
+  #1284/#1223 rig reads, two-client captures.
