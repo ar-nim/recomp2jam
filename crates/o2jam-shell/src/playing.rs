@@ -2992,6 +2992,14 @@ impl LivePlay {
     /// show/hide rule is untraced, so the plate paints while staged
     /// (the reference photo shows it standing mid-song).
     fn paint_long_combo_caption(&self, frame: &mut Frame<'_>) {
+        // Exe paints the LONGNOTE COMBO plate only while a hold chain
+        // is armed (FUN_004e21c0 VA 0x4e21c0, arm at 0x4e2970 gates
+        // on the armed word; 0x4e2c08 hides after the 1000 ms timer).
+        // Match the count's visibility gate so the plate never floats
+        // over an empty background.
+        if !self.long_combo_visible {
+            return;
+        }
         let Some(plate) = self.view.skin.long_combo_plate() else {
             return;
         };
