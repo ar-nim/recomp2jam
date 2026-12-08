@@ -7823,6 +7823,34 @@ mod live_play_tests {
     }
 
     #[test]
+    #[test]
+    fn long_combo_caption_hides_without_an_armed_chain() {
+        // Exe show/hide rule (FUN_004e21c0 VA 0x4e21c0): the plate
+        // paints only while a hold chain is armed (0x4e2970) and hides
+        // after the 1000 ms timer (0x4e2c08). With no holds staged,
+        // the plate region must stay clear — the owner's 'plate
+        // floating over black' symptom.
+        let Some(skin) = staged_skin(stringify!(long_combo_caption_hides_without_an_armed_chain))
+        else {
+            return;
+        };
+        let plate = skin.long_combo_plate().expect("Note_LongCombo.ojt plate");
+        let (origin_x, origin_y) = long_combo_plate_origin(800, 600);
+        let actual = paint_over_art_layer(&skin);
+        let (w, h) = (800usize, 600usize);
+        for row in 0..plate.extent().1.min(h) {
+            for col in 0..plate.extent().0.min(w) {
+                let x = origin_x + col as i32;
+                let y = origin_y + row as i32;
+                if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+                    continue;
+                }
+                let px = actual[y as usize * w + x as usize];
+                assert_eq!(px, 0, "plate ink at ({x},{y}) with no armed hold chain");
+            }
+        }
+    }
+
     fn long_combo_caption_paints_the_staged_plate_on_the_photo_box() {
         // The caption stages from the runtime body (`Note_LongCombo.ojt`
         // frame 1, clean 74x9 plate ink at frame offset (52,61)) and
