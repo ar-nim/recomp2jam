@@ -1019,27 +1019,30 @@ fn guest_waiting_room() -> JoinedRoom {
     // The creator keeps seat 0 and is a peer to the guest; stage it as
     // an occupied (not-ready) seat instead of an empty placeholder, the
     // way the 3003 snapshot delivers it to a non-master client.
-    room.slots.insert(0, RoomSlot {
-        index: 0,
-        state_code: 1,
-        member: Some(RoomMember {
-            nickname: "Alpha".to_owned(),
-            level: 12,
-            gender: 0,
-            gem: 0,
-            master: true,
-            team: RESULT_SELF_TEAM,
-            ready: false,
-            music_state: 0,
-            equipment: [0; 17],
-            music_ids: Vec::new(),
-            cash_point: 0,
-            free_pass: 0,
-            playing_state: 0,
-            administrator: false,
-            super_manager: false,
-        }),
-    });
+    room.slots.insert(
+        0,
+        RoomSlot {
+            index: 0,
+            state_code: 1,
+            member: Some(RoomMember {
+                nickname: "Alpha".to_owned(),
+                level: 12,
+                gender: 0,
+                gem: 0,
+                master: true,
+                team: RESULT_SELF_TEAM,
+                ready: false,
+                music_state: 0,
+                equipment: [0; 17],
+                music_ids: Vec::new(),
+                cash_point: 0,
+                free_pass: 0,
+                playing_state: 0,
+                administrator: false,
+                super_manager: false,
+            }),
+        },
+    );
     room
 }
 
