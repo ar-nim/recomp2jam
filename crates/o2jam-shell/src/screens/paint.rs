@@ -2571,28 +2571,66 @@ pub fn paint_music_shop_face(
     placements: &[ScenePlacement],
     face: MusicShopFace,
 ) {
-    let code = match face {
+    let active_code = match face {
         MusicShopFace::Download => MSHOP_TAB_DOWN_CODE,
         MusicShopFace::Cart => MSHOP_TAB_DELETE_CODE,
     };
-    let Some(staged) = placements.iter().find(|placed| placed.code == code) else {
-        return;
-    };
-    let rect = scale_rect_to_frame(&staged.rect, frame.w, frame.h);
-    let band_height = 2_u32.min(rect.h);
-    if band_height == 0 {
-        return;
-    }
-    fill_rect(
-        frame,
-        &Rect {
-            x: rect.x,
-            y: rect.y + i32::try_from(rect.h - band_height).unwrap_or(0),
-            w: rect.w,
-            h: band_height,
-        },
-        MUSIC_SHOP_FACE_TONE,
-    );
+    // Both tabs stage a record; the active one resolves to frame 1
+    // (the inked band), the rest stay at frame 0 (no band). One walk.
+    let tab_codes = [MSHOP_TAB_DOWN_CODE, MSHOP_TAB_DELETE_CODE];
+    let records: Vec<crate::control_record::ControlRecord> = tab_codes
+        .iter()
+        .filter_map(|&code| {
+            placements
+                .iter()
+                .find(|placed| placed.code == code)
+                .map(|staged| {
+                    crate::control_record::ControlRecord::new(
+                        code,
+                        (
+                            staged.rect.x,
+                            staged.rect.y,
+                            i32::try_from(staged.rect.w).unwrap_or(0),
+                            i32::try_from(staged.rect.h).unwrap_or(0),
+                        ),
+                        None,
+                        0,
+                        true,
+                        crate::control_record::ControlKind::Sprite,
+                    )
+                })
+        })
+        .collect();
+    crate::control_record::paint_controls(frame, &records, |f, rec| {
+        let resolved = crate::control_record::resolve_frame(rec, None, Some(active_code));
+        if resolved != 1 {
+            return;
+        }
+        let rect = scale_rect_to_frame(
+            &Rect {
+                x: rec.rect.0,
+                y: rec.rect.1,
+                w: u32::try_from(rec.rect.2).unwrap_or(0),
+                h: u32::try_from(rec.rect.3).unwrap_or(0),
+            },
+            f.w,
+            f.h,
+        );
+        let band_height = 2_u32.min(rect.h);
+        if band_height == 0 {
+            return;
+        }
+        fill_rect(
+            f,
+            &Rect {
+                x: rect.x,
+                y: rect.y + i32::try_from(rect.h - band_height).unwrap_or(0),
+                w: rect.w,
+                h: band_height,
+            },
+            MUSIC_SHOP_FACE_TONE,
+        );
+    });
 }
 
 /// Ink decoded 2028 standings into the staged TOP100 chrome rects.
