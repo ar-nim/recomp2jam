@@ -7823,7 +7823,6 @@ mod live_play_tests {
     }
 
     #[test]
-    #[test]
     fn long_combo_caption_hides_without_an_armed_chain() {
         // Exe show/hide rule (FUN_004e21c0 VA 0x4e21c0): the plate
         // paints only while a hold chain is armed (0x4e2970) and hides
@@ -7851,6 +7850,7 @@ mod live_play_tests {
         }
     }
 
+    #[test]
     fn long_combo_caption_paints_the_staged_plate_on_the_photo_box() {
         // The caption stages from the runtime body (`Note_LongCombo.ojt`
         // frame 1, clean 74x9 plate ink at frame offset (52,61)) and
@@ -7877,10 +7877,29 @@ mod live_play_tests {
             origin_x,
             origin_y,
         );
-        let actual = paint_over_art_layer(&skin);
+        // The plate paints only while a hold chain is armed
+        // (FUN_004e21c0 gate): arm one through the same path the count
+        // uses, then paint the over-art layer at the same instant.
+        let mut armed = LivePlay::new_holds(&[(0, 5_000, 5_400, 7)]);
+        armed.set_skin(skin.clone());
+        armed.strike_lane(0, 5_000);
+        armed.advance_to(5_100);
+        let mut buf = vec![0u32; 800 * 600];
+        armed.paint_avatar_scene(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            None,
+            5_100,
+        );
+        let actual = buf;
         let mut checked = 0;
         for at in 0..expected.len() {
-            if expected[at] != BACKDROP {
+            // Raw-0 plate pixels are transparent, not ink — armed-play
+            // art (hold beams, flashes) legitimately shows through them.
+            if expected[at] != BACKDROP && expected[at] != 0 {
                 assert_eq!(
                     actual[at], expected[at],
                     "plate pixel {at} must land on the photo box"

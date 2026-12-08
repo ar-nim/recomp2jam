@@ -4095,7 +4095,6 @@ mod tests {
         // body `Note_LongCombo.ojt` frame 1 and paints over the staged
         // scene art: every plate ink pixel of a lone blit at the
         // pinned origin must appear in the playing shot's frame.
-        use o2jam_shell::playing::long_combo_plate_origin;
         let Some(archive) = read_install_archives(&install_root()).playing else {
             println!(
                 "SKIP playing_shot_paints_the_staged_long_note_caption: missing {PLAYING_ARCHIVE}"
