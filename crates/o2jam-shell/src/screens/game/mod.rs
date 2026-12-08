@@ -13365,12 +13365,25 @@ impl ScreenGame {
                     // BUYITEM's native MESSAGE sheet is up (#877).
                     && !(charge_sheet_open && placed.code == SHOP_MASTER_MASCOT_CODE)
             };
+            // Value->thumb write (`FUN_0050ee50`): the staged thumb
+            // rect slides by trunc(value * step double) on every value
+            // change, so the scrollbar visibly follows arrow presses
+            // and drag motion.
+            let mut shop_placements = self.side_placements.clone();
+            {
+                let offset = self.shop.thumb_offset_px();
+                for placed in &mut shop_placements {
+                    if placed.code == SHOP_SCROLL_THUMB_CODE {
+                        placed.rect.x = placed.rect.x.saturating_add(offset);
+                    }
+                }
+            }
             if featured {
                 let category = self.shop.category();
                 let submenu = self.shop.selected_submenu();
                 paint_side_scene_selected(
                     frame,
-                    &self.side_placements,
+                    &shop_placements,
                     &self.side_figures,
                     keep,
                     |placed| {
@@ -13379,7 +13392,7 @@ impl ScreenGame {
                     },
                 );
             } else {
-                paint_side_scene_live(frame, &self.side_placements, &self.side_figures, keep);
+                paint_side_scene_live(frame, &shop_placements, &self.side_figures, keep);
             }
         } else {
             paint_side_scene(frame, &self.side_placements, &self.side_figures);
