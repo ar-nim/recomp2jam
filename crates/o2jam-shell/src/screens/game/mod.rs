@@ -6875,6 +6875,14 @@ impl ScreenGame {
             if placed.code == 0 {
                 continue;
             }
+            // Backdrops are scenery, not controls: their record 0 is a
+            // mode/variant face, not a hover body. Repainting it on hover
+            // stacks the unselected mode's plate over the chosen one
+            // (#1295 B1). The base sheet pass already paints the chosen
+            // face.
+            if is_dialog_backdrop(placed) {
+                continue;
+            }
             if key_modes_inert && Self::is_create_room_key_mode_code(placed.code) {
                 continue;
             }
