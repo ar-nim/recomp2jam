@@ -270,15 +270,15 @@ impl JamState {
     /// all-miss state).
     #[must_use]
     pub fn progress_permille(&self) -> u16 {
-        let span = self.threshold().saturating_sub(jam_threshold_for(
-            self.level.saturating_sub(1),
-        ));
+        let span = self
+            .threshold()
+            .saturating_sub(jam_threshold_for(self.level.saturating_sub(1)));
         if span == 0 {
             return 0;
         }
-        let within = self.progress.saturating_sub(jam_threshold_for(
-            self.level.saturating_sub(1),
-        ));
+        let within = self
+            .progress
+            .saturating_sub(jam_threshold_for(self.level.saturating_sub(1)));
         u16::try_from(within.saturating_mul(1_000) / span).unwrap_or(0)
     }
 
