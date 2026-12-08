@@ -1754,14 +1754,21 @@ mod tests {
     #[test]
     fn thumb_offset_px_truncates_value_times_step_double() {
         // FUN_0050ee50: thumb = track origin + trunc(value * +0xc8).
-        let spans = ShopScrollSpans { track: 509, thumb: 63 };
+        let spans = ShopScrollSpans {
+            track: 509,
+            thumb: 63,
+        };
         let value_max = 11;
         let ppu = spans.pixels_per_unit(value_max);
         let mut scroll = GoodsScroll::default();
         scroll.stage_spans(spans);
         scroll.stage(20, 0);
         // value 0 -> offset 0
-        assert_eq!(scroll.thumb_offset_px(), 0, "value 0 pins the thumb at origin");
+        assert_eq!(
+            scroll.thumb_offset_px(),
+            0,
+            "value 0 pins the thumb at origin"
+        );
         // move value to 1 via set_value
         scroll.set_value(1, 20);
         let expected = (1.0_f64 * ppu).trunc() as i32;
