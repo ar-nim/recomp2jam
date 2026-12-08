@@ -19,10 +19,9 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- THREE WAVES RUNNING (the idle gap the owner called out is closed):
-  playing-gauge-wave (staged Life_gauge, 0_0/0_1/0_2 must DROP),
-  room-waiting-shell-wave (machine migration; B2 dies by the one rest
-  rule), musicshop-shell-wave (machine migration; hover-keep deleted;
-  price glyph stays OPEN). Each: numbers DROP, zero regressions,
-  guards + mutations; the main agent verifies before landing.
-- RULE: never end a turn with an idle pipeline.
+- Waves in flight: playing-gauge-wave (Life_gauge port), room-waiting-
+  shell-wave (machine migration, B2), musicshop-machine-migration
+  (the real migration; the tooltip z-order fix landed separately as
+  7a59d25f — tooltip now paints last on hover, exe's floating-window
+  shape, zero number drift). Queue after: options key sheet, item
+  shop, rig reads (#1284/#1223/#1291), channel chrome rig read.
