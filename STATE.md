@@ -19,11 +19,13 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- SHELL WAVE LANDED (1526fc60, verify PASS): lane tints deleted, strip
-  revealed — 0_0 71.7->56.0, 0_1 61.9->37.4, 0_2 65.9->47.6, zero
-  regressions; pre-existing play_skin test re-pinned to the honest
-  empty-receptor state. NEXT left-column items: the staged Life_gauge
-  port (procedural green bar remains, census pin FUN_004e21c0 ->
-  0x4e2ec0/0x4e30f0, code 0x1B50013B), key-cap art check, then the
-  remaining REPLACE waves (music shop, room/waiting, options, item
-  shop) with their measured cells.
+- THREE WAVES RUNNING (autonomous, dispatched after the idle gap the
+  owner called out): playing-gauge-wave (staged Life_gauge port, cells
+  0_0/0_1/0_2 from 56.0/37.4/47.6 must DROP), room-waiting-shell-wave
+  (machine migration; B2 blank-at-rest dies by the one rest rule),
+  musicshop-shell-wave (machine migration; invented hover-keep rules
+  deleted; price glyph stays OPEN). Each: numbers DROP, zero
+  regressions, baseline rewritten, crops + guards + mutations; the
+  main agent verifies each before landing.
+- RULE: never end a turn with an idle pipeline — always have the next
+  wave in flight before wrapping a landing.
