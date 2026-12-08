@@ -19,9 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- #1294 Playing conformance CLOSED: sim 31 rows conforming/OPEN; paint
-  receptor stem/pad split landed (G6 pads after notes, stems in shell,
-  order-proof guard). Batch verify PASS. Main green.
-- OPEN threads: tier-word writer dossier (+0xb58+lane*2), census rows
-  2-8 (measure lines need a dispatcher breakpoint log), #1293 key-test
-  panels, rig queue #1284/#1223/#1291, Waiting-exit disband read.
+- Retro fixes in flight (beam): #1296 rendered-compare gate arm
+  (baseline-delta so main stays green; honest per-region numbers),
+  #1297+#1299 gate sentinel + accept-lane evidence gate. Batch-4 owner
+  bugs in flight: #1295-B3 playing-broken (rendered diff vs
+  av-verify3 refs), #1295-B4 itemshop scrollbar/empty grid. Remaining
+  batch-4: B1 options 3K/7K overlap, B2 blank-on-hover — dispatch when
+  slots free. All lanes under the f72b0 standard: rendered evidence,
+  REPORT SHAPE tables, worktree-only.
