@@ -1972,7 +1972,6 @@ mod live_itemshop_input_tests {
             held_rows,
             "a thumb-only press forwards no cursor and moves nothing"
         );
-        let held_value = session.game_mut().shop_scroll().value;
 
         // 3. Press, then move the cursor three track pixels: the value
         //    takes the cursor pixel and the forward arm spends it as
