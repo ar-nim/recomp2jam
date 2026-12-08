@@ -19,11 +19,13 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MATCHED ORACLE COMPLETE (6d4b8c72): no-input playing-matched-native
-  shot; baseline rewritten (zero regressions). True highway divergence:
-  left column 42-63%.
-- ROOT DIAGNOSED: rest frame paints KeyEffect_Tutorial STEMS
-  unconditionally; exe rest = dark highway, note-bank pads, beams on
-  key-down only, stems in tutorial only. playing-highway-wave running:
-  port FUN_0056c670 semantics + gauge/key-cap art; left-column cells
-  must DROP, no regressions; main agent views the pair before landing.
+- Playing highway wave landed HONEST-GAP style (2c64e0d8): tutorial
+  stems deleted from rest (wrong-mode art); baseline raised for
+  cell_0_0/0_1 WITH the reason recorded (never re-add invented art).
+  Census G6 row CORRECTED: FUN_0056c670's callees are a note-record
+  sort + span painter (FUN_0056c810 sort, FUN_0056c2f0 walk+blit via
+  FUN_005844a0, gate word lane*3+6) — NOT a receptor pair. The exe's
+  true rest layer is OPEN: identify FUN_005844a0's blit target + the
+  span pair, then port it (numbers drop by porting, not invention).
+- NEXT: that G6-layer identification + port (the true highway rest
+  art); then gauge/key-cap art; then the remaining REPLACE waves.
