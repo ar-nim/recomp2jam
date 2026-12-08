@@ -154,6 +154,14 @@ impl GoodsScroll {
         self.value
     }
 
+    /// Value->thumb write (`FUN_0050ee50`): thumb offset in track
+    /// pixels = trunc(value * step double `+0xc8`), i.e. value in the
+    /// value domain spread over the staged travel.
+    pub(crate) fn thumb_offset_px(&self) -> i32 {
+        let ppu = self.spans.pixels_per_unit(self.maximum);
+        (self.value as f64 * ppu).trunc() as i32
+    }
+
     /// Whether a strip press holds the drag (`+0xc4`).
     fn held(&self) -> bool {
         self.held
@@ -525,6 +533,12 @@ impl ShopState {
             track_span: self.goods_scroll.spans().track,
             thumb_span: self.goods_scroll.spans().thumb,
         }
+    }
+
+    /// Thumb offset in track pixels for the value->thumb write
+    /// (`FUN_0050ee50`).
+    pub(crate) fn thumb_offset_px(&self) -> i32 {
+        self.goods_scroll.thumb_offset_px()
     }
 
     /// Arm the goods drag on a press on the staged scroll's track or
@@ -1735,6 +1749,35 @@ mod tests {
         assert_eq!(GoodsScroll::value_max(20, 0), 11, "rows/2 + 1");
         assert_eq!(GoodsScroll::value_max(4, 0), 3, "rows/2 + 1");
         assert_eq!(GoodsScroll::value_max(20, 1), 12, "rows/2 + 1 + column");
+    }
+
+    #[test]
+    fn thumb_offset_px_truncates_value_times_step_double() {
+        // FUN_0050ee50: thumb = track origin + trunc(value * +0xc8).
+        let spans = ShopScrollSpans {
+            track: 509,
+            thumb: 63,
+        };
+        let value_max = 11;
+        let ppu = spans.pixels_per_unit(value_max);
+        let mut scroll = GoodsScroll::default();
+        scroll.stage_spans(spans);
+        scroll.stage(20, 0);
+        // value 0 -> offset 0
+        assert_eq!(
+            scroll.thumb_offset_px(),
+            0,
+            "value 0 pins the thumb at origin"
+        );
+        // move value to 1 via set_value
+        scroll.set_value(1, 20);
+        let expected = (1.0_f64 * ppu).trunc() as i32;
+        assert_eq!(
+            scroll.thumb_offset_px(),
+            expected,
+            "ppu={ppu} value=1 -> trunc(1*ppu)={expected}"
+        );
+        println!("ppu={ppu} expected_offset={expected}");
     }
 
     /// The pump's track branch forwards the press point `(x + 1, y)` to

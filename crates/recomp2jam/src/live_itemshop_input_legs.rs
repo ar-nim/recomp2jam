@@ -2153,4 +2153,55 @@ mod live_itemshop_input_tests {
         );
         finish(session, gateway.server);
     }
+
+    #[test]
+    fn tier3_live_itemshop_scroll_thumb_rect_slides_after_arrow_presses() {
+        // Value->thumb write (FUN_0050ee50, file 0x10ee50): the staged
+        // thumb rect slides by trunc(value * step double). The shipped
+        // spread is sub-pixel per unit (travel 446 px over 475 value
+        // units), so one press truncates to 0 px — the exe crawls too —
+        // and two presses land the first visible pixel.
+        if !archives_present() {
+            println!("SKIP tier3_live_itemshop_scroll_thumb_rect_slides_after_arrow_presses: missing install-root interface archive");
+            return;
+        }
+        let (mut session, _gateway) = boot_item_shop();
+        let thumb = scroll_faces(&mut session).thumb;
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let frame_a = frame_at(&mut session, 1_000);
+        click_staged(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
+        click_staged(&mut session, SHOP_SCROLL_RIGHT_CODE, 0);
+        assert_eq!(
+            session.game_mut().shop_scroll().value,
+            2,
+            "two RIGHT arrows step the scroll value by two units"
+        );
+        let frame_b = frame_at(&mut session, 1_000);
+        let mut diffs = 0usize;
+        let mut samples: Vec<(i32, i32, u32, u32)> = Vec::new();
+        for dy in 0..thumb.h {
+            for dx in 0..thumb.w {
+                let x = thumb.x + i32::try_from(dx).unwrap_or(0);
+                let y = thumb.y + i32::try_from(dy).unwrap_or(0);
+                if x < 0 || y < 0 {
+                    continue;
+                }
+                let at = y as usize * width + x as usize;
+                let (a, b) = (frame_a[at], frame_b[at]);
+                if a != b {
+                    diffs += 1;
+                    if samples.len() < 3 {
+                        samples.push((x, y, a, b));
+                    }
+                }
+            }
+        }
+        println!(
+            "thumb rect {thumb:?} changed pixels after two RIGHT arrows: {diffs} (samples {samples:?})"
+        );
+        assert!(
+            diffs > 0,
+            "the staged thumb rect changed no pixels after two arrow presses — the value->thumb write is not wired"
+        );
+    }
 }
