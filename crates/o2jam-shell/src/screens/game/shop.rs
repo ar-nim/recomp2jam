@@ -154,6 +154,15 @@ impl GoodsScroll {
         self.value
     }
 
+    /// Value->thumb write (`FUN_0050ee50`): thumb offset in track
+    /// pixels = trunc(value * step double `+0xc8`), i.e. value in the
+    /// value domain spread over the staged travel.
+    #[allow(dead_code)]
+    pub(crate) fn thumb_offset_px(&self) -> i32 {
+        let ppu = self.spans.pixels_per_unit(self.maximum);
+        (self.value as f64 * ppu).trunc() as i32
+    }
+
     /// Whether a strip press holds the drag (`+0xc4`).
     fn held(&self) -> bool {
         self.held
@@ -525,6 +534,13 @@ impl ShopState {
             track_span: self.goods_scroll.spans().track,
             thumb_span: self.goods_scroll.spans().thumb,
         }
+    }
+
+    /// Thumb offset in track pixels for the value->thumb write
+    /// (`FUN_0050ee50`).
+    #[allow(dead_code)]
+    pub(crate) fn thumb_offset_px(&self) -> i32 {
+        self.goods_scroll.thumb_offset_px()
     }
 
     /// Arm the goods drag on a press on the staged scroll's track or
