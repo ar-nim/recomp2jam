@@ -14652,11 +14652,21 @@ impl ScreenGame {
                 1_000,
             );
             paint_staged_jam_label(frame, &pinned, &art.figures);
+            // The avatar-scene pass must not re-blit the BP bar whole
+            // either — the clipped fill above owns it.
+            let scene_placements: Vec<ScenePlacement> = art
+                .placements
+                .iter()
+                .filter(|placed| {
+                    placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
+                })
+                .cloned()
+                .collect();
             self.playing.paint_avatar_scene_with_placements(
                 frame,
                 self.avatar.as_ref(),
                 now_ms,
-                Some(&art.placements),
+                Some(&scene_placements),
             );
         } else {
             self.playing.paint_avatar_scene_with_placements(

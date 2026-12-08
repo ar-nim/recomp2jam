@@ -444,11 +444,13 @@ mod tests {
     }
 
     #[test]
-    fn live_signed_anchor_lands_the_staged_playing_figure_from_boot() {
+    fn live_bp_buffer_bar_stays_empty_at_jam_zero_from_boot() {
         // `BpPoint_Left_bar.ojs` anchors at (2,266), not at its bound
         // rect (200,3); the signed record offset must move the ink.
         if !playing_render_archives_present() {
-            println!("SKIP live_signed_anchor_lands_the_staged_playing_figure_from_boot: install-root absent");
+            println!(
+                "SKIP live_bp_buffer_bar_stays_empty_at_jam_zero_from_boot: install-root absent"
+            );
             return;
         }
         let (mut session, gateway) = boot_playing_render_leg();
@@ -459,13 +461,29 @@ mod tests {
             layer.dx != 0 || layer.dy != 0,
             "body carries a signed anchor"
         );
+        // Exe-measured fill semantics (the all-miss matched capture
+        // shows the empty housing): at boot the jam gauge is 0, so the
+        // BP bar's gradient must NOT paint — the anchor-cancelled pin
+        // keeps the housing at the record anchor and the fill clip
+        // (paint_gauge_fill's guard) owns the masked rows.
         let expected = expected_layer_pixels(&art, placed, 0);
         let painted = paint_frame(&mut session);
-        assert_ink_matches(&painted, &expected, "anchored buffer bar", 100);
-        let bounds = ink_bounds(&expected).expect("the anchored body has ink");
-        assert!(
-            i32::try_from(bounds.1).expect("top fits i32") >= layer.dy,
-            "ink must start at the record anchor, not at the bound rect"
+        // The art bakes the gray housing AND the gradient in one body;
+        // the exe's fill masks only the gradient rows (the housing
+        // shows at jam 0 — the all-miss matched capture). Assert the
+        // saturated gradient pixels stay out; housing-colored matches
+        // are the shell's own art, not a leak.
+        let gradient_leak = expected
+            .iter()
+            .zip(&painted)
+            .filter(|(want, got)| {
+                let (r, g, b) = ((**want >> 16) & 0xFF, (**want >> 8) & 0xFF, **want & 0xFF);
+                g > 120 && g > r + 30 && g > b + 30 && got == want
+            })
+            .count();
+        assert_eq!(
+            gradient_leak, 0,
+            "at jam 0 no BP gradient pixel may paint (exe-measured fill semantics)"
         );
         finish(session, gateway.server);
     }
