@@ -2403,9 +2403,9 @@ mod tests {
 
     #[test]
     fn playing_venue_stages_the_room_arena_backdrop() {
-        // The joined room's arena word (stage 2) drives the venue
-        // resolution: the staged `_Playing_BG.ojs` figure is the
-        // `Playing_BG2.ojs` body, not the bare stem's.
+        // The joined room's arena word (the matched capture's stage 3)
+        // drives the venue resolution: the staged `_Playing_BG.ojs`
+        // figure is the `Playing_BG3.ojs` body, not the bare stem's.
         let Some(archive) = read_install_archives(&install_root()).playing else {
             println!(
                 "SKIP playing_venue_stages_the_room_arena_backdrop: missing {PLAYING_ARCHIVE}"
@@ -2413,7 +2413,7 @@ mod tests {
             return;
         };
         let game = seeded_game();
-        assert_eq!(game.arena_stage(), 2);
+        assert_eq!(game.arena_stage(), 3);
         let ctx = StageContext {
             arena_stage: Some(game.arena_stage()),
             key_mode: game.room_key_mode(),
@@ -2430,7 +2430,7 @@ mod tests {
             .expect("the venue runtime ref stages a figure");
         assert_eq!(
             venue,
-            &load_archive_sprite(&archive, "Playing_BG2.ojs").expect("stage 2 body decodes"),
+            &load_archive_sprite(&archive, "Playing_BG3.ojs").expect("stage 3 body decodes"),
             "venue must load the arena stage's numbered body"
         );
         assert_ne!(
