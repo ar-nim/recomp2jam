@@ -35,6 +35,8 @@ WAVE1_SCENES = [
     "channel",
     "room",
     "musicshop",
+    "myroom",
+    "myroom-native",
 ]
 
 SCENE_TO_SHOT = {
@@ -47,6 +49,8 @@ SCENE_TO_SHOT = {
     "channel": "channel-native",
     "room": "room-native",
     "musicshop": "musicshop-native",
+    "myroom": "myroom-native",
+    "myroom-native": "myroom-native",
 }
 
 
