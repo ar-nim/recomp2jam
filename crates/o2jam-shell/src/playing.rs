@@ -160,11 +160,6 @@ pub const NATIVE_PEER_BAR: Rect = Rect {
     w: 46,
     h: 8,
 };
-/// Odd-lane skin tint (even lanes keep the flat Playing backdrop so the
-/// staged `Playing1.opi` gauges ring unchanged edges; lifecycle §10).
-/// Procedural stand-in for the skinned lane panels (sprite-55 bodies in
-/// `Playing1.opi`; exact panel codecs TBD in `docs/file-formats/opi.md`).
-pub const LANE_SKIN_ODD: u32 = pack_xrgb(0x0E, 0x0E, 0x16);
 /// Fallback ink family for one lane's falling notes, mirroring that
 /// lane's own records in the shipped `Note_Image.ojs` (7.55,
 /// `Playing1.opi` slot 47; head records 0..20 lane-major, three frames
@@ -1751,11 +1746,6 @@ const fn judgement_index(judgement: Judgement) -> usize {
     }
 }
 
-/// `KeyEffect_Tutorial_%d.ojs` body name for one lane (1-based).
-fn tutorial_sprite_name(lane: u8) -> String {
-    format!("{TUTORIAL_EFFECT_STEM}_{}.ojs", lane + 1)
-}
-
 /// Kit variant the exe formats into both BACK1 and the lane beams.
 /// Solo uses stage mod 3 with zero -> 3; team uses stage mod 2 with
 /// zero -> 2 (`FUN_004dc750`, VA `0x4dc750`; `FUN_004dcab0`, VA
@@ -2360,23 +2350,11 @@ impl PlayingView {
     /// ringing a readable highway. The line spans the staged lane
     /// columns, not the full frame.
     fn paint_highway_shell(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry) {
+        // The exe paints no per-lane tint bands at rest: the staged
+        // Note_BG strip (BACK2, FUN_0050ddf0 / 0x50ddf0) is the
+        // highway surface, already blitted by paint_playing_backdrop.
+        // Only receptors and the judgement line belong to the shell.
         for lane in 0..HIGHWAY_LANES {
-            let column = geom.lane_rect(lane);
-            if lane % 2 == 1 {
-                fill_rect(frame, &column, LANE_SKIN_ODD);
-            }
-            if column.w > 0 {
-                fill_rect(
-                    frame,
-                    &Rect {
-                        x: column.x + column.w as i32 - 1,
-                        y: 0,
-                        w: 1,
-                        h: column.h,
-                    },
-                    pack_xrgb(0x30, 0x30, 0x30),
-                );
-            }
             self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None, true);
         }
         let span = geom.highway_rect();
@@ -6208,7 +6186,7 @@ mod live_play_tests {
         // …and rejects the off-lane pixel inside lane 1's column
         // (odd lanes carry the shell tint there, never the overhang).
         assert_ne!(px(36), solid_ink(0x7C1F));
-        assert_eq!(px(36), LANE_SKIN_ODD);
+        assert_eq!(px(36), pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
     #[test]
@@ -6581,9 +6559,9 @@ mod live_play_tests {
             0,
         );
         assert_eq!(buf[5 * 70], pack_xrgb(0x0A, 0x0A, 0x0A));
-        // Lane 3 (odd) spans x 7..8 with its divider on x 8; x 7
-        // keeps the skin tint.
-        assert_eq!(buf[5 * 70 + 7], LANE_SKIN_ODD);
+        // Lane 3 (odd) no longer carries a skin tint (strip is the
+        // surface); the backdrop fill shows through.
+        assert_eq!(buf[5 * 70 + 7], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
     #[test]
@@ -6771,7 +6749,7 @@ mod live_play_tests {
             1200,
         );
         assert_eq!(faded[46 * 70 + 7], RECEPTOR_DIM);
-        assert_eq!(faded[42 * 70 + 7], LANE_SKIN_ODD);
+        assert_eq!(faded[42 * 70 + 7], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
     #[test]

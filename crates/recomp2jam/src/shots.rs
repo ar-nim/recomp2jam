@@ -3908,9 +3908,15 @@ mod tests {
         assert_eq!(skin.staged_lanes(), 7);
         for lane in 0..7u8 {
             assert!(skin.note_head(lane).is_some(), "lane {lane}: no note head");
-            assert!(
-                skin.receptor_frame_count(lane) > 0,
-                "lane {lane}: no receptor frames"
+            // Receptor slots stay EMPTY at rest since the wrong-mode
+            // KeyEffect_Tutorial stem staging was deleted (2c64e0d8);
+            // the exe's true rest layer is OPEN (census G6 row,
+            // ev_38b4401d/ev_ad097507). Assert the honest state so a
+            // re-added invented stem turns this red.
+            assert_eq!(
+                skin.receptor_frame_count(lane),
+                0,
+                "lane {lane}: invented receptor stems returned"
             );
         }
     }
