@@ -19,12 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MACHINE LANDED (887d4037, verify PASS): control_record.rs + Channel
-  row faces migrated for real (facade attempt rejected, rewritten by
-  the main agent). Invented Channel chrome deleted.
-- Next waves (REPLACE, baseline order): Music Shop price glyph OPEN
-  items + shelf-hover invented keep; Room/Waiting (B2 folds in:
-  rest=sheet record via the machine); Options key sheet (B1 folds in:
-  one selection function); Playing REPLACE 14 (TAIL_BEAM, procedural
-  digits/pads); Item Shop. Every wave: numbers must DROP, zero orphans,
-  no invented substitutes.
+- ORACLE TRUTH (fresh-binary measured): channel near-parity (native
+  companion matches exe; residual = deleted-chrome gap + small items);
+  itemshop-entry 0.5% (the 63% "regression" was a STALE Dec-4 binary
+  in main's pre-redirect target/ — 60 GB deleted, habit recorded);
+  playing 92-99% = STATE-MISMATCHED reference (live-song frame vs our
+  walk frame) — the comparison is meaningless until a matched capture
+  exists. NEXT: script a state-matched playing capture (same chart,
+  same scripted inputs, same instant — input-replay skill + rig),
+  re-baseline playing, then the REPLACE waves have a true oracle.
