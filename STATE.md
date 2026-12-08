@@ -19,10 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Highway wave landed honest-gap (2c64e0d8): tutorial stems deleted
-  from rest; baseline raised for cell_0_0/0_1 with the reason recorded.
-  Census G6 CORRECTED: FUN_0056c670 = note-record sort (FUN_0056c810)
-  + span painter (FUN_0056c2f0 walk+blit via FUN_005844a0, gate word
-  lane*3+6), NOT a receptor pair. True rest layer OPEN: identify
-  FUN_005844a0's target + the span pair, port it (numbers drop by
-  porting, never invention). Then gauge/key-cap art, REPLACE waves.
+- G6 RESOLVED: FUN_005844a0 = color-keyed sprite blit (DDBLT 0x10/0x11);
+  the G6 gate word = lane beam state (key-down) — exe rest paints NO
+  beams, matching the dark capture. The left-column divergence is the
+  SHELL layer: (1) Note_BG strip art missing (flat black vs textured),
+  (2) invented per-lane tint bands, (3) procedural green gauge vs
+  staged Life_gauge art. playing-shell-wave lane running with census
+  pins (FUN_0050ddf0 strip, FUN_004e21c0 gauge); acceptance: cells
+  0_0/0_1/0_2 (71.7/61.9/57.5) DROP, no rises, baseline rewritten.
+- Autonomous mode (owner 2026-12-08): keep driving without check-ins.
