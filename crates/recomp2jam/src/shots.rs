@@ -267,6 +267,16 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     // above validate; only the rig is missing on this scripted walk.
     arm_loading_gate(&mut game);
     game.menu_key(MenuKey::Confirm, true);
+    // The matched no-input Playing frame rides THIS walk (the full
+    // channel->waiting->loading staging the 7.5% venue probe used)
+    // BEFORE any strike: same chart, no effects, painted at the
+    // aligned song position.
+    shots.push(shoot_checked_native(
+        &mut game,
+        "playing-matched",
+        Screen::Playing,
+        PLAYING_MATCHED_PAINT_MS,
+    )?);
     game.strike_at(2, 5_000);
     game.strike_at(0, SCRIPTED_HOLD_STRIKE_MS);
     shots.push(shoot_checked(&mut game, "playing", Screen::Playing, 5_100)?);
@@ -397,6 +407,12 @@ const MUSICSELECT_FALLBACK_SONGS: [(u32, &str, &str); 4] = [
 /// lane sweep 0/1/2 missed it because word 0 is filtered by
 /// `arena_stage_word` (1..=36).
 const PLAYING_ARENA_STAGE: i32 = 3;
+
+/// Song position of the matched no-input Playing frame: chosen by
+/// minimizing the highway-band pixel diff against the exe's all-miss
+/// capture (the alignment search is recorded in
+/// docs/parity/playing.md's matched-capture provenance).
+const PLAYING_MATCHED_PAINT_MS: u64 = 3_000;
 
 /// Side-screen stage data through the staging declaration: one
 /// full-canvas or bound State per side screen (`visit_side` +
