@@ -119,6 +119,12 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         "gear plate -> options sheet"
     );
     shots.push(shoot_checked(&mut game, "options", Screen::Planet, 0)?);
+    shots.push(shoot_checked_native(
+        &mut game,
+        "options-native",
+        Screen::Planet,
+        0,
+    )?);
     game.menu_key(MenuKey::Back, true);
     assert_eq!(game.planet_modal(), None, "Escape closes options");
     // A lit-emblem click (HARD through its pinned `.bnd` rect)
@@ -177,6 +183,7 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         0,
     ));
     shots.push(shoot_guest_waiting()?);
+    shots.push(shoot_guest_waiting_native()?);
     // Side states (lifecycle §12): every lobby opens every side
     // screen, so the walk visits each from Waiting with its genuine
     // bound art staged and shoots the placement-driven paint. Without
@@ -1011,6 +1018,14 @@ fn shoot_guest_waiting() -> anyhow::Result<Shot> {
     guest.menu_key(MenuKey::Confirm, true);
     guest.menu_key(MenuKey::Confirm, true);
     shoot_checked(&mut guest, "waiting-guest", Screen::Waiting, 0)
+}
+fn shoot_guest_waiting_native() -> anyhow::Result<Shot> {
+    let mut guest = seeded_guest_game();
+    guest.menu_key(MenuKey::Back, true);
+    guest.click_planet(136, 88);
+    guest.menu_key(MenuKey::Confirm, true);
+    guest.menu_key(MenuKey::Confirm, true);
+    shoot_checked_native(&mut guest, "waiting-guest-native", Screen::Waiting, 0)
 }
 
 /// Solo waiting room for the solo walk: the same arena, key mode,
@@ -2801,6 +2816,7 @@ mod tests {
             "planet",
             "planet-native",
             "options",
+            "options-native",
             "channel",
             "channel-digits-native",
             "channel-native",
@@ -2809,6 +2825,7 @@ mod tests {
             "waiting",
             "waiting-master-native",
             "waiting-guest",
+            "waiting-guest-native",
         ];
         // tutorial-native must be shot after tutorial-mid, because the
         // mid-lesson frame winds the visit clock to 48.5 s between the
@@ -4936,7 +4953,7 @@ mod tests {
         // room and waiting-master companions join their previews)
         // plus the mid-lesson tutorial frame, one preview per staged
         // side and one native per staged #207 side.
-        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 24 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
         let interface_present = interface_archive_present();
@@ -4985,7 +5002,7 @@ mod tests {
         // wire-mirror natives, loading, the playing/result family and
         // the mid-lesson tutorial frame) plus staged previews and
         // #207 natives.
-        let fixed = 22 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        let fixed = 24 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
