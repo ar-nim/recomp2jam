@@ -391,7 +391,12 @@ const MUSICSELECT_FALLBACK_SONGS: [(u32, &str, &str); 4] = [
 /// deck, noon-blue for the sunset-orange sky, no parapet railing or
 /// blimps. Rides the room's arena word so the shot exercises the
 /// room-entry stage wiring end to end.
-const PLAYING_ARENA_STAGE: i32 = 2;
+/// The matched exe Playing capture's room stage: the venue band
+/// pixel-matches `Playing_NormalBG3.ojs` (arena word ≡ 0 mod 3, the
+/// zero→3 variant; probes at 1/2 render the other two venues). The
+/// lane sweep 0/1/2 missed it because word 0 is filtered by
+/// `arena_stage_word` (1..=36).
+const PLAYING_ARENA_STAGE: i32 = 3;
 
 /// Side-screen stage data through the staging declaration: one
 /// full-canvas or bound State per side screen (`visit_side` +
