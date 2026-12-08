@@ -19,11 +19,13 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Teardown inventory LANDED (182330ae): docs/teardown-inventory.md —
-  206 KEEP / 25 DELETE / 40 REPLACE across 9 scenes, worst sites named
-  (Playing TAIL_BEAM + LANE_NOTE_INK + procedural digits/pads; Channel
-  pill/track rects OPEN; music-shop price glyph metrics OPEN). Waves
-  follow: foundation lane migrates Channel by DELETING bespoke paint;
-  then REPLACE waves in baseline order (music shop, room/waiting,
-  options, playing, item shop). Machine-owning modules already exist:
-  dialog_frame.rs / messenger_frame.rs.
+- MACHINE LANDED (887d4037, batch verify PASS): control_record.rs +
+  Channel row faces migrated for real (active word = frame word, one
+  walk; facade attempt rejected and rewritten by the main agent).
+  Invented Channel chrome deleted. Numbers unchanged (reroute).
+- Next waves (REPLACE, baseline order): Music Shop price glyph OPEN
+  items + shelf-hover invented keep; Room/Waiting (B2 folds in:
+  rest=sheet record via the machine); Options key sheet (B1 folds in:
+  one selection function); Playing REPLACE 14 (TAIL_BEAM, procedural
+  digits/pads); Item Shop. Every wave: numbers must DROP, zero orphans,
+  no invented substitutes.
