@@ -19,13 +19,10 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Playing highway wave landed HONEST-GAP style (2c64e0d8): tutorial
-  stems deleted from rest (wrong-mode art); baseline raised for
-  cell_0_0/0_1 WITH the reason recorded (never re-add invented art).
-  Census G6 row CORRECTED: FUN_0056c670's callees are a note-record
-  sort + span painter (FUN_0056c810 sort, FUN_0056c2f0 walk+blit via
-  FUN_005844a0, gate word lane*3+6) — NOT a receptor pair. The exe's
-  true rest layer is OPEN: identify FUN_005844a0's blit target + the
-  span pair, then port it (numbers drop by porting, not invention).
-- NEXT: that G6-layer identification + port (the true highway rest
-  art); then gauge/key-cap art; then the remaining REPLACE waves.
+- Highway wave landed honest-gap (2c64e0d8): tutorial stems deleted
+  from rest; baseline raised for cell_0_0/0_1 with the reason recorded.
+  Census G6 CORRECTED: FUN_0056c670 = note-record sort (FUN_0056c810)
+  + span painter (FUN_0056c2f0 walk+blit via FUN_005844a0, gate word
+  lane*3+6), NOT a receptor pair. True rest layer OPEN: identify
+  FUN_005844a0's target + the span pair, port it (numbers drop by
+  porting, never invention). Then gauge/key-cap art, REPLACE waves.
