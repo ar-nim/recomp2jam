@@ -19,12 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- MATCHED ORACLE FINAL (verify PASS): the matched shot loads the REAL
-  o2ma757 Hard chart — misses rate (MISS 27 at 8 s), the bar drains
-  like the exe. Residual highway diff flat ~20% (3-26 s) = STRUCTURAL:
-  the garbled blue judgement sprite, gauge art, key caps. Cells: 0_0
-  57.1, 0_1 38.7, 0_2 48.0, 3_1 0.0.
-- NEXT WAVE: the structural items — the garbled judgement sprite
-  (FUN_004deec0 + .ojt staging pinned), gauge fill art, key caps;
-  then options + item-shop waves, rig queue. B2 question open on
-  #1295.
+- Structural wave round 2: the garbled sprite is the MISS judgement
+  word (elimination-proven). The lane's "never arm on Miss" was
+  REJECTED — the exe shows MISS words (the _Note_Miss.ojt staging +
+  #843's paired MISS frame pin); our words expire at 600 ms and the
+  exe capture caught a note gap. Steered: (1) fix the MISS word's
+  garbled rendering (frame/layer/scale for tier 4 — COOL paints
+  clean), (2) lock the oracle instant to a >600 ms note gap computed
+  from the real chart. Then gauge fill + key caps, options/item-shop
+  waves, rig queue. B2 question open on #1295.
