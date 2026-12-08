@@ -19,11 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Retro fixes in flight (beam): #1296 rendered-compare gate arm
-  (baseline-delta so main stays green; honest per-region numbers),
-  #1297+#1299 gate sentinel + accept-lane evidence gate. Batch-4 owner
-  bugs in flight: #1295-B3 playing-broken (rendered diff vs
-  av-verify3 refs), #1295-B4 itemshop scrollbar/empty grid. Remaining
-  batch-4: B1 options 3K/7K overlap, B2 blank-on-hover — dispatch when
-  slots free. All lanes under the f72b0 standard: rendered evidence,
-  REPORT SHAPE tables, worktree-only.
+- Batch-4: B2 blank-on-hover — owner clarified "BLANK at rest, text on
+  hover": exe shape is rest = SHEET ink + hover mounts frame 0 full
+  colour, so our rest likely drops the sheet body for those controls —
+  dispatch a lane with that exact direction. B3 caption fixed (rest
+  OPEN: highway geometry, HUD). B4 thumb wired + guarded (crawl is
+  exe-exact; empty-grid OPEN, live-drag repro). B1 OPEN: frame-state
+  repaint RULED OUT (no-op fix reverted); next suspect = mode-selection
+  images in options_key_labels.
+- Gate quick green (rendered-compare + sentinel active). Main green.
