@@ -594,7 +594,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn hovering_a_sheet_gap_does_not_repaint_the_mode_face() {
         // #1295 B1: the key sheet backdrop (Dialog_Option_Key.ojs,
         // code 0x25100001) is scenery, not a control — when the
@@ -623,7 +622,7 @@ mod tests {
             sheet_rect.x + i32::try_from(sheet_rect.w / 2).unwrap_or(0),
             sheet_rect.y + 2,
         );
-        game.hover_at_for_test(gap.0, gap.1);
+        game.ingest_snapshot(&crate::InputSnapshot::motion_to(gap.0, gap.1));
         let hovered_frame = paint_live_key_tab(&game);
         // The mode-face probe pixel from the rest test: hover must not
         // change it (nor anything outside caption rows).
