@@ -19,12 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- Batch-4: B2 blank-on-hover — owner clarified "BLANK at rest, text on
-  hover": exe shape is rest = SHEET ink + hover mounts frame 0 full
-  colour, so our rest likely drops the sheet body for those controls —
-  dispatch a lane with that exact direction. B3 caption fixed (rest
-  OPEN: highway geometry, HUD). B4 thumb wired + guarded (crawl is
-  exe-exact; empty-grid OPEN, live-drag repro). B1 OPEN: frame-state
-  repaint RULED OUT (no-op fix reverted); next suspect = mode-selection
-  images in options_key_labels.
-- Gate quick green (rendered-compare + sentinel active). Main green.
+- STRUCTURAL TEARDOWN running (owner: tear down everything that does
+  not follow the exe): teardown-inventory lane (full classified audit
+  -> docs/teardown-inventory.md, waves per scene in baseline order) +
+  control-machine-foundation (Channel: migrate by DELETING bespoke
+  paint and invented fallbacks; numbers must DROP, nothing regresses).
+- Standing rule: no per-screen paint fixes anywhere; symptoms recorded
+  against their scene's migration, not patched. Missing render = a
+  measured gap in rendered-compare, never a wrong image.
