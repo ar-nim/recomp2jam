@@ -347,8 +347,10 @@ pub fn write_shots(out_dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// Worn-figure archive under `install-root` (avatar item art + table).
 const AVATAR_ARCHIVE: &str = "O2Jam/Image/avatar.opa";
 /// Equipment the playing shot wears, verified to resolve against 7.55
-/// `avatar.opa` (`Itemdata_Korea.dat` rows: male hair 16, body 30,
-/// torso+arms outfit 376, pants 383, shoes 389).
+/// Five-item worn kit for test scenarios that need a dressed figure
+/// (`avatar.opa` rows: male hair 16, body 30, outfit 376, pants 383,
+/// shoes 389). The shots walk itself stages the capture kit.
+#[cfg(test)]
 const PLAYING_EQUIPMENT: [i32; 5] = [16, 30, 376, 383, 389];
 
 /// The #329 Wine capture's 2001 reply equips only face item 35; the exe
@@ -1585,7 +1587,11 @@ fn stage_playing_scene(game: &mut ScreenGame) {
     game.set_player(level, name);
     game.set_volume(PLAYING_VOLUME);
     if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
-        if let Ok(figure) = stack_worn_figure(&archive, &PLAYING_EQUIPMENT, true) {
+        // The matched capture's deck avatar is the #329 session's
+        // kit (face 35 over the default body 30 — bare, like the exe
+        // frame); the 5-item kit dressed it where the exe is bare
+        // (cell 2_1's amber figure).
+        if let Ok(figure) = stack_worn_figure(&archive, &CAPTURE_KIT_EQUIPMENT, true) {
             if !figure.is_empty() {
                 game.load_avatar(figure);
             }
