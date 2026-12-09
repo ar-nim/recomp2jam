@@ -19,11 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- IN FLIGHT (3): waiting-guest-wave (steered with the seat-grid spec:
-  the exe shows 2 occupied avatar seats + 6 empty; ours stages 8
-  placeholder bear cards — rebuild the fixture + port the occupied/
-  empty seat composition), playing-keycap-wave, myroom-replace-wave
-  (the 4 worst myroom cells + REPLACE items). Word-lifetime: honest
-  OPEN (the stepper chain underived; 600ms stays; census has it).
+- IN FLIGHT (3): waiting-seat-composition (the seat-grid port: member
+  avatar figures in occupied cards, empty slots as plain plates — the
+  biggest oracle gap), playing-keycap-evidence (the RE reads ARE the
+  task: cap art arm, the 0_0 cell, the gauge housing), myroom-replace-
+  wave (4 worst cells + REPLACE items). Landed: the guest fixture
+  (seat 0 occupied+READY per the capture; cell_0_0 60.6->55.9).
 - Queue: BP fill arm read, B1 mount scan, channel host route,
   #1284/#1223 rig reads, two-client captures.
