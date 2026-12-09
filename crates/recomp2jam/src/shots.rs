@@ -642,6 +642,9 @@ fn stage_paired_room_identity(game: &mut ScreenGame) {
             .collect();
         game.stage_room_notice_text(&visible);
     }
+    // The frame's DESC well prints the type-1 PC-room branch of
+    // FUN_00491af0 (VA 0x64805c); stage that branch's caption.
+    game.stage_room_desc_text(o2jam_shell::screens::paint::room_desc_caption(1, false));
     game.stage_room_selected_panel(Some(4));
     game.stage_room_chat_caret(false);
     game.set_myroom_character(o2jam_net::CharacterInfo {
@@ -5588,20 +5591,22 @@ mod tests {
             "the exe notice head must ink up to its rect's right edge: {notice_ink} px, \
              x {notice_left}..{notice_right}"
         );
-        // The frame's rank well prints the exe's fallback literal, not
-        // the staged level-7 rank. Its Korean glyphs carry far more
-        // bright ink in this cell than the old `7위` caption did.
+        // The frame's rank well prints the exe's out-of-rank literal
+        // (" 순위권외", VA `0x648150` in `FUN_00491af0`), not a staged
+        // rank number: the staged word 0 sits outside the writer's
+        // 1..=300000 window. Its small-face ink fills the well's left
+        // span (exe ink `x=717..737`, `y=75..82`).
         let mut fallback_ink = 0;
-        for y in 73..79 {
-            for x in 715..745 {
+        for y in 72..83 {
+            for x in 717..770 {
                 if shot_rgb(shot, x, y).iter().all(|channel| *channel > 150) {
                     fallback_ink += 1;
                 }
             }
         }
         assert!(
-            fallback_ink > 40,
-            "the rank well must print 준비중..., got {fallback_ink} bright px"
+            fallback_ink > 30,
+            "the rank well must print 순위권외, got {fallback_ink} bright px"
         );
     }
 
@@ -5612,6 +5617,97 @@ mod tests {
     /// The state dispatcher at file `0xf6a30` (EV `ev_bae8a9e…`) leaves
     /// the inactive `0x1320` body unmounted; these sampled pixels are
     /// the sheet's rest art (7.55 frame, `states/room/exe.png`).
+    /// The two control-state rows the pinned frame names must paint
+    /// their exe states: the waiting-view toggle (`0x1320c04b`) mounts
+    /// body record 0 (`W 대기방`) over its blank sheet plate, and the
+    /// messenger lamps (`0x13500049`/`0x1350004a`) stay hidden at rest
+    /// (sheet purple smiley, no popup bubble). Live chain:
+    /// `capture_all` -> `paired_room_game` -> `paint_room` ->
+    /// `paint_room_scene_with_selection` (`room_rest_frame_index` +
+    /// the lamp hold-out; `FUN_0048fd20` names the toggle code,
+    /// `FUN_004c0690` gates the lamps like their Waiting twins).
+    #[test]
+    fn room_native_shot_paints_the_control_state_rows() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_paints_the_control_state_rows: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        // Record 0's plate centre (exe pixel-exact against the body).
+        let centre = shot_rgb(shot, 215, 390);
+        assert!(
+            centre
+                .iter()
+                .zip([33, 82, 181])
+                .all(|(value, pin)| (i32::from(*value) - pin).abs() <= 8),
+            "waiting-view plate must mount record 0, got {centre:?}"
+        );
+        let mut label_ink = 0;
+        for y in 372..407 {
+            for x in 174..251 {
+                if shot_rgb(shot, x, y).iter().all(|channel| *channel > 200) {
+                    label_ink += 1;
+                }
+            }
+        }
+        assert!(
+            label_ink > 200,
+            "waiting-view label must ink over the blank plate, got {label_ink}"
+        );
+        // No white popup bubble above the messenger button at rest.
+        let mut bubble_ink = 0;
+        for y in 545..574 {
+            for x in 614..648 {
+                if shot_rgb(shot, x, y).iter().all(|channel| *channel > 200) {
+                    bubble_ink += 1;
+                }
+            }
+        }
+        assert_eq!(bubble_ink, 0, "messenger popup must stay hidden at rest");
+        // The smiley plate is the sheet's purple rest, not the alarm
+        // body's orange record.
+        let smiley = shot_rgb(shot, 630, 575);
+        assert!(
+            smiley[0] < smiley[2] && smiley[2] > 200,
+            "messenger smiley must rest purple, got {smiley:?}"
+        );
+    }
+
+    /// The DESC well inks the type-1 PC-room caption
+    /// (`'오투잼 PC방 이용 중'` + the free-play line, VA `0x64805c` in
+    /// `FUN_00491af0`). Live chain: `capture_all` ->
+    /// `paired_room_game` -> `stage_paired_room_identity` ->
+    /// `stage_room_desc_text(room_desc_caption(1, false))` ->
+    /// `paint_room` -> `paint_room_desc_caption`.
+    #[test]
+    fn room_native_shot_inks_the_staged_desc_caption() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP room_native_shot_inks_the_staged_desc_caption: no art");
+            return;
+        }
+        let shot = shared_shots()
+            .unwrap()
+            .iter()
+            .find(|shot| shot.name == "room-native")
+            .expect("the native room companion is in the shot set");
+        let mut desc_ink = 0;
+        for y in 468..534 {
+            for x in 646..776 {
+                if shot_rgb(shot, x, y).iter().all(|channel| *channel > 120) {
+                    desc_ink += 1;
+                }
+            }
+        }
+        assert!(
+            desc_ink > 100,
+            "the DESC well must ink its two caption lines, got {desc_ink}"
+        );
+    }
+
     #[test]
     fn room_native_shot_keeps_inactive_chrome_on_the_sheet_rest() {
         if read_install_archives(&install_root()).interface.is_none() {

@@ -20,9 +20,13 @@ grayscale, 2 px blur) against
 0.9937**. Room now has a `PAIRS` row.
 
 Exe reads (7.55 sha256 `83a04541…72c823b`): `FUN_00491af0` (file
-`0x91af0`, EV `ev_71c5651f…`, read-bytes EV `ev_8a1f3071…`) writes
-`MYRANK 0x13400036` from a web word in `1..=300000` with `" %d위"` at
-file `0x64815c` and the fallback `"준비중..."` at `0x648154`; `FUN_004925a0`/`FUN_00495a80` (files `0x4925a0`/`0x495a80`) arm one row
+`0x91af0`, EV `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`,
+read-bytes EV `ev_b86afcdc263ca7985a3d10738c23ea8d3794c57781c7033881e26c262962bbc8`)
+writes `MYRANK 0x13400036` from a web word in `1..=300000` with
+`"%d위"` at VA `0x64815b` and the out-of-window literal `" 순위권외"`
+at VA `0x648150` (corrected 2026-12-10: the earlier `0x648154`
+`준비중...` pin overlaps the suffix bytes and was a misread —
+`준비중..` at VA `0x648144` is the grade/band literal); `FUN_004925a0`/`FUN_00495a80` (files `0x4925a0`/`0x495a80`) arm one row
 body through `0x1301201b + i`; `FUN_0048ef00` (file `0x48ef00`) creates
 and focuses the chat edit, so the caret blinks.
 
@@ -49,12 +53,37 @@ decode to `오투잼 PC방에서 접속하셨습니다. 오투잼 전곡을 무�
 `NOTICE_TEXT` rect `(308,49)-(780,61)` with its ink at x 675..779, so the
 shot stages that head and right-aligns it to the rect's right edge at a
 10 px/em modern raster (owner ruling `e8d01`: glyph shape is
-presentation, not gameplay). The frame's rank well shows the fallback
-literal, so the staged rank word is outside the writer's window.
+presentation, not gameplay). The frame's rank well shows the
+out-of-rank literal, so the staged rank word is outside the writer's
+window.
+
+**Control-state rows (2026-12-10, rendered-compare cells).**
+Per-rect pixel audit of the pinned frame against the sheet and each
+body record names three rows the rest rule missed: the waiting-view
+toggle (`0x1320c04b`, sheet plate blank) mounts body record 0
+(`W 대기방`) pixel-exact at rest — records 3-5 carry the alternate
+`A 모든방` label and the press toggle stays OPEN; the messenger
+lamps (`0x13500049`/`0x1350004a`) paint nothing at rest (sheet
+purple smiley, no popup bubble) and mount record 0 only while the
+800 ms alert stands (`FUN_004c0690`, the Waiting twin's gate). The
+DESC branch of `FUN_00491af0` is ported (`room_desc_caption`): the
+pinned frame stands on the type-`1` literal at VA `0x64805c`
+(`'오투잼 PC방 이용 중'` + free-play line, bytes EV
+`ev_2ea1a878…`/`ev_5816a637…`), painted at the frame's ink layout
+(2 px inset, 11 px pitch, 9 px em). Cells (`check-rendered-compare`):
+`cell_1_2` 8.6425 -> 8.5050, `cell_3_0` 8.08 -> 7.9450, `cell_3_2`
+6.3025 -> 3.6875, `cell_0_1`/`cell_1_1` -> 0. The suspects named
+before pixel localization (mode/difficulty plates) do not appear in
+this frame: the mode tabs already match at 0.0000.
 
 Guards (all live-path named; red-proved with `scripts/mutate.sh`):
 `room_native_shot_prints_the_pinned_level_seven_record`,
-`room_native_shot_inks_the_staged_banner_and_rank`,
+`room_native_shot_inks_the_staged_banner_and_rank` (now pins
+`순위권외` ink),
+`room_native_shot_paints_the_control_state_rows`,
+`room_native_shot_inks_the_staged_desc_caption`,
+`room_messenger_lamps_hide_at_rest_and_ink_only_on_an_alert`,
+`room_desc_caption_uses_the_exe_type_branches`,
 `room_native_shot_keeps_inactive_chrome_on_the_sheet_rest`,
 `room_native_shot_marks_the_staged_row_outline`,
 `room_native_shot_leaves_the_chat_caret_off`,

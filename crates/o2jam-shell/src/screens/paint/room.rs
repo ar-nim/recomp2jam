@@ -1036,6 +1036,7 @@ pub fn paint_room_scene_with_hover(
         },
         RoomTabSelection::default(),
         None,
+        false,
     );
 }
 
@@ -1127,11 +1128,34 @@ pub struct RoomHover {
     pub panel: Option<usize>,
 }
 
+/// The waiting-view toggle button (`IDC_BUTTON_SROOM_WATINGVIEW`,
+/// code `0x1320c04b`): the `0xC0` nibble rides in its low word, so the
+/// generic inactive-chrome rest rule must name it apart. Its sheet
+/// bake is the blank plate (the label is toggle state), and the pinned
+/// 7.55 frame mounts body record 0 (`W 대기방`) pixel-exact over that
+/// plate while records 3-5 carry the alternate `A 모든방` label; the
+/// press toggle stays OPEN (census HANDLED seam,
+/// `docs/pins/control-census.md`, click dispatch `FUN_0048fd20`).
+pub(crate) const ROOM_WATINGVIEW_CODE: u32 = 0x1320_C04B;
+
+/// Frame index painted for one kept placement at rest: the
+/// waiting-view toggle mounts record 0, mode tabs keep their
+/// [`selected_mode_tab_frame`] choice, everything else stacks.
+fn room_rest_frame_index(tabs: RoomTabSelection, placed: &ScenePlacement) -> Option<usize> {
+    if placed.code == ROOM_WATINGVIEW_CODE && placed.role == PlacementRole::Single {
+        return Some(0);
+    }
+    selected_mode_tab_frame(tabs.mode, placed)
+}
+
 /// Whether a placement mounts a body at rest. Row panels and text
 /// wells are not chrome buttons; an inactive `0x1320` chrome control
 /// keeps the sheet-baked rest instead of its full-colour body. The
 /// selected mode tab and the selected chat tab are the two exceptions:
-/// the exe mounts exactly one frame-1 body per radio group.
+/// the exe mounts exactly one frame-1 body per radio group. The
+/// waiting-view toggle is the third exception: its sheet plate is
+/// blank, so the exe mounts its record 0 there (see
+/// [`ROOM_WATINGVIEW_CODE`]).
 #[must_use]
 pub(crate) fn room_chrome_mounts_body_at_rest(
     placed: &ScenePlacement,
@@ -1140,7 +1164,9 @@ pub(crate) fn room_chrome_mounts_body_at_rest(
     if placed.role != PlacementRole::Single || placed.code >> 16 != ROOM_CHROME_CODE_PREFIX >> 16 {
         return true;
     }
-    tabs.mode == Some(placed.code) || placed.code == tabs.chat
+    tabs.mode == Some(placed.code)
+        || placed.code == tabs.chat
+        || placed.code == ROOM_WATINGVIEW_CODE
 }
 
 /// The chat scrollbar's thumb is laid out by its control, not by the
@@ -1193,6 +1219,37 @@ fn paint_room_chat_thumb(frame: &mut Frame<'_>, art: &SceneArt, rect: Rect) {
     paint_placement_layer(frame, &moved, &art.figures, 0, shares_body, None);
 }
 
+/// Messenger alarm lamp codes (`IDC_IMAGE_SROOM_MESSENGER_ALRAM` /
+/// `..._ALRAM1`, `0x13500049`/`0x1350004a`): image controls whose
+/// bodies are the alert lamp and its popup bubble. Like their Waiting
+/// twins (`paint_waiting_messenger_lamps`), the exe animates them only
+/// while the alert word stands (`FUN_004c0690`, file `0xc0690`); at
+/// rest the sheet's purple messenger body shows and no popup paints.
+pub(crate) const ROOM_MESSENGER_LAMP_CODES: [u32; 2] = [0x1350_0049, 0x1350_004A];
+
+/// Whether a staged control is one of the Room messenger lamps.
+#[must_use]
+fn room_is_messenger_lamp(code: u32) -> bool {
+    ROOM_MESSENGER_LAMP_CODES.contains(&code)
+}
+
+/// Paint the two Room messenger lamps at record 0 while the alert
+/// stands; the caller holds them out of the rest stack entirely.
+fn paint_room_messenger_lamps(frame: &mut Frame<'_>, art: &SceneArt) {
+    let shared = shared_sprite_names(&art.placements);
+    for code in ROOM_MESSENGER_LAMP_CODES {
+        let Some(placed) = art.placements.iter().find(|placed| placed.code == code) else {
+            continue;
+        };
+        let shares_body = placed
+            .sprite
+            .as_deref()
+            .is_some_and(|sprite| shared.contains(sprite));
+        paint_placement_layer(frame, placed, &art.figures, 0, shares_body, None);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn paint_room_scene_with_selection(
     frame: &mut Frame<'_>,
     rooms: &[RoomListEntry],
@@ -1201,6 +1258,7 @@ pub fn paint_room_scene_with_selection(
     hover: RoomHover,
     tabs: RoomTabSelection,
     chat_thumb: Option<Rect>,
+    messenger_lamp_lit: bool,
 ) {
     let panels = room_panel_instances(&art.placements);
     art.paint_backdrop_live_selected(
@@ -1212,9 +1270,13 @@ pub fn paint_room_scene_with_selection(
                 && clone_instance_live(placed, &panels, rooms.len())
                 && password_clone_is_locked(placed, &panels, rooms)
                 && !thumb_is_control_positioned(placed.code, chat_thumb)
+                && !room_is_messenger_lamp(placed.code)
         },
-        |placed| selected_mode_tab_frame(tabs.mode, placed),
+        |placed| room_rest_frame_index(tabs, placed),
     );
+    if messenger_lamp_lit {
+        paint_room_messenger_lamps(frame, art);
+    }
     if let Some(rect) = chat_thumb {
         paint_room_chat_thumb(frame, art, rect);
     }
@@ -1308,6 +1370,57 @@ pub(crate) const ROOM_AVATAR_ID: &str = "IDC_IMAGE_SROOM_AVATA";
 /// `준비중..` in both, beside real values in the other wells.
 pub(crate) const ROOM_PANEL_PLACEHOLDER: &str = "준비중..";
 
+/// Rank-well ink layout in the pinned frame: ink starts 3 px below
+/// the well top (`y=75` against rect `y=72`) and runs 21 px for the
+/// out-of-rank literal (`x=717..737`), a ~9 px em like the DESC well.
+pub(crate) const ROOM_RANK_TOP_INSET: i32 = 3;
+/// Rank-well glyph em in native px (pinned frame above).
+pub(crate) const ROOM_RANK_PX_SCALE: f32 = 9.0;
+
+/// Paint the rank caption into its well at the pinned frame's ink
+/// layout (the 12 px GDI cell the other wells ride overflows this
+/// 11 px well; the exe's rank ink is the small face above).
+fn paint_room_rank_caption(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    caption: &str,
+    ink: [u8; 4],
+) {
+    let Some(staged) = staged_field_rect(placements, ROOM_PANEL_RANK_ID) else {
+        return;
+    };
+    let rect = scale_rect_to_frame(&staged, frame.w, frame.h);
+    if rect.w == 0 || rect.h == 0 {
+        return;
+    }
+    let frame_scale = text_frame_scale(frame);
+    let scale = ROOM_RANK_PX_SCALE * frame_scale;
+    if scale <= 0.0 {
+        return;
+    }
+    let inset = (ROOM_RANK_TOP_INSET as f32 * frame_scale).round() as i32;
+    let dest = Rect {
+        x: rect.x,
+        y: rect.y.saturating_add(inset),
+        w: rect.w,
+        h: rect.h.saturating_sub(inset.max(0) as u32),
+    };
+    if dest.w == 0 || dest.h == 0 {
+        return;
+    }
+    let mut image = o2jam_text::Image::blank(dest.w, dest.h);
+    o2jam_text::draw_text(
+        &mut image,
+        o2jam_text::system_font(),
+        0,
+        0,
+        caption,
+        ink,
+        scale,
+    );
+    composite_text_image(frame, &dest, &image);
+}
+
 /// Paint the room's user panel: the worn figure in its staged slot and
 /// the identity readouts in their staged text wells.
 ///
@@ -1324,29 +1437,120 @@ pub(crate) const ROOM_PANEL_PLACEHOLDER: &str = "준비중..";
 /// capture at different exp/level, plus identifying the setter among
 /// the twelve `0x50f520` sites in `FUN_00491af0`.
 ///
-/// OPEN well (nothing painted, next step named):
-/// - `DESC`: web-served text, no client source (the capture shows
-///   notice text in `DESC`, so the bottom plate paints bare).
+/// `DESC` is no longer web-only: `FUN_00491af0` writes its caption
+/// from session words (see [`room_desc_caption`]); the shell paints
+/// the staged caption when a caller stages the words' branch.
 ///
-/// `MYRANK` and the top-strip `NOTICE_TEXT` are web-served too; the
-/// shell paints only what a caller stages, never a guessed value.
+/// `NOTICE_TEXT` is web-served; the shell paints only what a caller
+/// stages, never a guessed value.
 ///
 /// Rank caption written into the staged `MYRANK` well. The exe's
-/// rank branch of `FUN_00491af0` (file `0x91af0`, batch EV
-/// `ev_71c5651f…`) accepts a word in `1..=300000`, pads its digits to
-/// an 11-cell strip and appends the CP949 suffix at file `0x64815c`
-/// (`" %d위"`, bytes EV `ev_8a1f3071…`); all other words print the
-/// literal at file `0x648154` (`"준비중..."`). The word's web writer
-/// is OPEN, so callers stage the value.
+/// rank branch of `FUN_00491af0` (file `0x91af0`, ev
+/// `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`)
+/// accepts a word in `1..=300000`, pads its digits to an 11-cell strip
+/// and appends the CP949 suffix at VA `0x64815b` ("%d위", bytes ev
+/// `ev_b86afcdc263ca7985a3d10738c23ea8d3794c57781c7033881e26c262962bbc8`);
+/// any other word prints the literal at VA `0x648150` (`" 순위권외"`,
+/// same bytes read). The word's web writer is OPEN, so callers stage
+/// the value.
 #[must_use]
 pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
     let word = rank_word?;
     if !(1..=300_000).contains(&word) {
-        return Some("준비중...".to_owned());
+        return Some(" 순위권외".to_owned());
     }
     let digits = word.to_string();
     let pad = 11usize.saturating_sub(digits.chars().count()) / 2;
     Some(format!(" {}{}위", " ".repeat(pad), digits))
+}
+
+/// DESC well caption (`IDC_TEXT_SROOM_DESC`, code `0x13400046`) for
+/// one PC-room type word and the second session word, ported from
+/// the DESC branch of `FUN_00491af0` (file `0x91af0`, ev
+/// `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`):
+/// type `0x20`/`0x800` prints the free-play pair (with the infinite
+/// ring prefix while the second word stands), type `0` prints the
+/// purchase or infinite-ring line, type `1` the PC-room line; every
+/// other type leaves the cell empty. Literals at VA
+/// `0x648008`/`0x648044`/`0x64805c`/`0x648098`/`0x6480d0` with the
+/// shared tail at VA `0x648108` (bytes ev
+/// `ev_2ea1a87882d4ab124ac730e1216c93c852a18747ffc9eefdf13bffda986a84d3`
+/// and `ev_5816a6375252b7cee4465127f4a1772f17b973780689ed2b6a46900ce81c0463`).
+/// The pinned Room frame stands on the type-`1` branch.
+#[must_use]
+pub fn room_desc_caption(pc_type_word: u32, second_word_nonzero: bool) -> Option<&'static str> {
+    match pc_type_word {
+        0x20 | 0x800 => Some(if second_word_nonzero {
+            "'무한반지'+'전곡무료 이용중'\n오투잼 전곡을 플레이 및 사용 할 수 있습니다."
+        } else {
+            "'전곡 무료 이용중'\n오투잼 전곡을 플레이할 수 있습니다."
+        }),
+        0 => Some(if second_word_nonzero {
+            "'무한반지 이용중'\n사용 할 수 있습니다."
+        } else {
+            "전곡이용권을 구입하시면 오투잼 전곡을 플레이할 수 있습니다."
+        }),
+        1 => Some("'오투잼 PC방 이용 중'\n오투잼 전곡을 플레이할 수 있습니다."),
+        _ => None,
+    }
+}
+
+/// DESC well control id (`IDC_TEXT_SROOM_DESC`, code `0x13400046`).
+pub(crate) const ROOM_DESC_ID: &str = "IDC_TEXT_SROOM_DESC";
+
+/// DESC ink layout in the pinned frame: the first line's ink starts
+/// 2 px below the well's top edge (`y=470` against rect `y=468`) and
+/// lines pitch 11 px (`y=470..477`, `481..488`), at a ~9 px em
+/// (line 2 runs `x=646..745`). Frame-measured like the notice em.
+pub(crate) const ROOM_DESC_TOP_INSET: i32 = 2;
+/// DESC line pitch in native px (pinned frame above).
+pub(crate) const ROOM_DESC_LINE_PITCH: i32 = 11;
+/// DESC glyph em in native px (pinned frame above).
+pub(crate) const ROOM_DESC_PX_SCALE: f32 = 9.0;
+
+/// Paint the staged DESC caption into its `.bnd` well at the pinned
+/// frame's ink layout. An unstaged caption leaves the sheet plate
+/// bare, like the exe's untouched wells.
+pub fn paint_room_desc_caption(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    caption: Option<&str>,
+) {
+    let Some(text) = caption.filter(|text| !text.is_empty()) else {
+        return;
+    };
+    let Some(staged) = staged_field_rect(placements, ROOM_DESC_ID) else {
+        return;
+    };
+    let rect = scale_rect_to_frame(&staged, frame.w, frame.h);
+    if rect.w == 0 || rect.h == 0 {
+        return;
+    }
+    let frame_scale = text_frame_scale(frame);
+    let scale = ROOM_DESC_PX_SCALE * frame_scale;
+    if scale <= 0.0 {
+        return;
+    }
+    let inset = (ROOM_DESC_TOP_INSET as f32 * frame_scale).round() as i32;
+    let pitch = (ROOM_DESC_LINE_PITCH as f32 * frame_scale).round().max(1.0) as i32;
+    let mut image = o2jam_text::Image::blank(rect.w, rect.h);
+    for (index, line) in text.lines().enumerate() {
+        let y =
+            inset.saturating_add(pitch.saturating_mul(i32::try_from(index).unwrap_or(i32::MAX)));
+        if y >= rect.h as i32 {
+            break;
+        }
+        o2jam_text::draw_text(
+            &mut image,
+            o2jam_text::system_font(),
+            0,
+            y.max(0),
+            line,
+            caption_ink(art_title_ink()),
+            scale,
+        );
+    }
+    composite_text_image(frame, &rect, &image);
 }
 
 /// Em size of the web-served notice strip at the pinned frame: its
@@ -1357,7 +1561,7 @@ pub fn room_rank_caption(rank_word: Option<i32>) -> Option<String> {
 /// the width pin, not a claim about the web renderer's glyph faces.
 pub(crate) const ROOM_NOTICE_PX_SCALE: f32 = 10.0;
 /// Exe ink starts 3 px below the notice rect's top edge in the pinned
-/// frame (`y=52` against rect `y=49`).
+/// frame (`y=52` against rect `y=49`, glyph cores).
 pub(crate) const ROOM_NOTICE_TOP_INSET: i32 = 3;
 
 /// Pixel advance of one caption at the notice em, with the same
@@ -1480,7 +1684,7 @@ pub fn paint_room_user_panel_with_rank_and_caption_mode(
     if let Some(character) = character {
         let ink = caption_ink(art_title_ink());
         if let Some(caption) = room_rank_caption(rank_word) {
-            paint_room_panel_value(frame, placements, ROOM_PANEL_RANK_ID, &caption, ink);
+            paint_room_rank_caption(frame, placements, &caption, ink);
         }
         let nickname = format!("Lv.{} {}", character.level, character.nickname);
         paint_room_panel_value(frame, placements, ROOM_NICKNAME_ID, &nickname, ink);
@@ -1617,18 +1821,51 @@ mod static_room_panel_pin {
     }
 
     /// The rank branch of `FUN_00491af0` (file `0x91af0`, EV
-    /// `ev_71c5651f…`) accepts 1..=300000, pads to eleven cells and
-    /// appends the CP949 suffix at file `0x64815c` (EV `ev_8a1f3071…`);
-    /// any other word prints the file `0x648154` fallback.
+    /// `ev_50cbe6c76f66b702c0fec0f80bf5e422bc5fff2e832c78104e49fa26afcbb6d8`)
+    /// accepts 1..=300000, pads to eleven cells and appends the CP949
+    /// suffix at VA `0x64815b`; any other word prints the literal at
+    /// VA `0x648150` (`" 순위권외"`, bytes EV
+    /// `ev_b86afcdc263ca7985a3d10738c23ea8d3794c57781c7033881e26c262962bbc8`).
     #[test]
     fn room_rank_caption_uses_the_exe_window_and_suffix() {
         assert_eq!(room_rank_caption(None), None);
-        assert_eq!(room_rank_caption(Some(0)).as_deref(), Some("준비중..."));
+        assert_eq!(room_rank_caption(Some(0)).as_deref(), Some(" 순위권외"));
         assert_eq!(room_rank_caption(Some(7)).as_deref(), Some("      7위"));
         assert_eq!(
             room_rank_caption(Some(300_001)).as_deref(),
-            Some("준비중...")
+            Some(" 순위권외")
         );
+    }
+
+    /// The DESC branch of `FUN_00491af0` (control `0x13400046`)
+    /// selects its caption from the PC-room type word: `0x20`/`0x800`
+    /// free-play pair, `0` purchase/infinite-ring, `1` PC-room line,
+    /// anything else empty (literals VA `0x648008`..`0x648108`, ev
+    /// `ev_2ea1a878…` / `ev_5816a637…`).
+    #[test]
+    fn room_desc_caption_uses_the_exe_type_branches() {
+        use super::room_desc_caption;
+        assert_eq!(
+            room_desc_caption(1, false),
+            Some("'오투잼 PC방 이용 중'\n오투잼 전곡을 플레이할 수 있습니다.")
+        );
+        assert_eq!(
+            room_desc_caption(0x20, false),
+            Some("'전곡 무료 이용중'\n오투잼 전곡을 플레이할 수 있습니다.")
+        );
+        assert_eq!(
+            room_desc_caption(0x800, true),
+            Some("'무한반지'+'전곡무료 이용중'\n오투잼 전곡을 플레이 및 사용 할 수 있습니다.")
+        );
+        assert_eq!(
+            room_desc_caption(0, false),
+            Some("전곡이용권을 구입하시면 오투잼 전곡을 플레이할 수 있습니다.")
+        );
+        assert_eq!(
+            room_desc_caption(0, true),
+            Some("'무한반지 이용중'\n사용 할 수 있습니다.")
+        );
+        assert_eq!(room_desc_caption(2, false), None);
     }
 
     #[test]
@@ -1677,7 +1914,9 @@ mod static_room_panel_pin {
     /// The `0x6000` arm of the state dispatcher at file `0xf6a30`
     /// (EV `ev_bae8a9e…`) leaves inactive chrome at rest on the bound
     /// `State_Room.ojs` sheet; only the selected mode tab and the
-    /// active chat tab mount a body. A row panel is not chrome.
+    /// active chat tab mount a body. A row panel is not chrome. The
+    /// waiting-view toggle (`0x1320c04b`) is the named exception: its
+    /// sheet plate is blank and the pinned frame mounts record 0.
     #[test]
     fn inactive_room_chrome_rests_on_the_bound_sheet() {
         let placement = |code: u32| ScenePlacement {
@@ -1732,6 +1971,17 @@ mod static_room_panel_pin {
             &placement(ROOM_ACTIVE_CHAT_TAB_CODE),
             whisper
         ));
+        // The waiting-view toggle mounts its record 0 at rest: the
+        // sheet plate under it is blank (pinned 7.55 frame, layer 0
+        // pixel-exact), unlike the sheet-baked chrome above.
+        assert!(room_chrome_mounts_body_at_rest(
+            &placement(0x1320_C04B),
+            normal
+        ));
+        assert_eq!(
+            super::room_rest_frame_index(normal, &placement(0x1320_C04B)),
+            Some(0)
+        );
     }
 }
 
@@ -1800,5 +2050,83 @@ mod room_control_row_statics {
             assert_eq!(room_caption_for_mode(1, code, true), None);
         }
         assert_eq!(room_caption_for_mode(1, 0x1350_0099, false), None);
+    }
+
+    /// Seam: the Room messenger lamps (`0x13500049`/`0x1350004a`) hold
+    /// out of the rest stack and paint record 0 only while the alert
+    /// stands, like their Waiting twins (`FUN_004c0690`, file
+    /// `0xc0690`). The shipped path is `ScreenGame::paint_room` ->
+    /// `paint_room_scene_with_selection` with `messenger_lamp_lit_at`.
+    #[test]
+    fn room_messenger_lamps_hide_at_rest_and_ink_only_on_an_alert() {
+        fn solid_layer_figure(word: [u8; 2]) -> AvatarFigure {
+            let mut pixels = vec![0u8; 20 * 10 * 2];
+            for px in pixels.as_chunks_mut::<2>().0 {
+                px.copy_from_slice(&word);
+            }
+            let mut figure = AvatarFigure::default();
+            figure.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&pixels, 20, 10).unwrap(),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+            });
+            figure
+        }
+        let lamp = |code: u32, sprite: &str, x: i32| ScenePlacement {
+            id: String::new(),
+            code,
+            sprite: Some(sprite.to_owned()),
+            rect: Rect {
+                x,
+                y: 10,
+                w: 20,
+                h: 10,
+            },
+            role: PlacementRole::Single,
+        };
+        let art = SceneArt {
+            placements: vec![
+                lamp(ROOM_MESSENGER_LAMP_CODES[0], "LampA.ojs", 10),
+                lamp(ROOM_MESSENGER_LAMP_CODES[1], "LampB.ojs", 40),
+            ],
+            figures: HashMap::from([
+                ("LampA.ojs".to_owned(), solid_layer_figure([0x00, 0x7C])),
+                ("LampB.ojs".to_owned(), solid_layer_figure([0x1F, 0x00])),
+            ]),
+        };
+        let paint_with = |lit: bool| {
+            let mut buf = vec![0u32; 800 * 600];
+            let mut frame = Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            };
+            paint_room_scene_with_selection(
+                &mut frame,
+                &[],
+                0,
+                &art,
+                RoomHover::default(),
+                RoomTabSelection::default(),
+                None,
+                lit,
+            );
+            buf
+        };
+        let rest = paint_with(false);
+        assert!(
+            !rest.contains(&pack_xrgb(255, 0, 0)) && !rest.contains(&pack_xrgb(0, 0, 255)),
+            "both lamps stay hidden without an alert"
+        );
+        let lit = paint_with(true);
+        assert!(
+            lit.contains(&pack_xrgb(255, 0, 0)),
+            "alert lamp A inks while lit"
+        );
+        assert!(
+            lit.contains(&pack_xrgb(0, 0, 255)),
+            "alert lamp B inks while lit"
+        );
     }
 }
