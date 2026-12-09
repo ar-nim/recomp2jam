@@ -159,7 +159,7 @@ fn oja_canvas(w: u16, h: u16, rows: &[Sprite55RowSpan<'_>]) -> Rgb555Image {
 /// their anchors (single-image bodies are unaffected; whether
 /// multi-image plain bodies are layers or animation frames is OPEN —
 /// true animation lives in the strided/`.oja` types).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct AvatarFigure {
     /// Layers in paint order.
     layers: Vec<FigureLayer>,
@@ -169,6 +169,30 @@ pub struct AvatarFigure {
     /// so the painter selects the breathing frame per run instead of
     /// gating on the flat layer count). Empty runs never appear.
     part_lens: Vec<usize>,
+    /// Paint-clock ms at which this figure was constructed (the exe's
+    /// CAvatar ctor stores `global_now` at `+0x1f4`). The breathing
+    /// phase reads elapsed since this instant. Defaults to 0 for
+    /// figures staged at boot. ev_0354fb65 (FUN_0052b180).
+    pub(crate) born_ms: u64,
+}
+
+impl PartialEq for AvatarFigure {
+    fn eq(&self, other: &Self) -> bool {
+        self.layers == other.layers && self.part_lens == other.part_lens
+    }
+}
+
+impl Eq for AvatarFigure {}
+
+impl AvatarFigure {
+    /// Record the paint-clock ms at which this figure was constructed
+    /// (the exe's CAvatar ctor stores `global_now` at `+0x1f4`,
+    /// ev_0354fb65). Returns self for chaining at the load seam.
+    #[must_use]
+    pub fn with_born_ms(mut self, born_ms: u64) -> Self {
+        self.born_ms = born_ms;
+        self
+    }
 }
 
 impl AvatarFigure {
@@ -249,6 +273,7 @@ impl AvatarFigure {
                 vec![layers.len()]
             },
             layers,
+            born_ms: 0,
         }
     }
 
@@ -444,7 +469,11 @@ impl AvatarFigure {
             }
             offset += run;
         }
-        Self { layers, part_lens }
+        Self {
+            layers,
+            part_lens,
+            born_ms: self.born_ms,
+        }
     }
 
     /// Whether any layer carries a nonzero record anchor. Such a body
@@ -619,7 +648,10 @@ impl AvatarFigure {
         let mut offset = 0;
         for &run in &self.part_lens {
             let part = &self.layers[offset..offset + run];
-            if let Some(layer) = part.get(worn_part_frame(avatar_animation_phase(now_ms), run)) {
+            if let Some(layer) = part.get(worn_part_frame(
+                avatar_animation_phase(now_ms.saturating_sub(self.born_ms)),
+                run,
+            )) {
                 selected.push(layer);
             }
             offset += run;
@@ -671,7 +703,7 @@ impl AvatarFigure {
         // paints exactly one of them for the current animation phase
         // (`worn_part_frame`), whatever the run length, so no run falls
         // through to painting all frames at once (ticket #222).
-        let phase = avatar_animation_phase(now_ms);
+        let phase = avatar_animation_phase(now_ms.saturating_sub(self.born_ms));
         let mut selected: Vec<&FigureLayer> = Vec::new();
         let mut offset = 0;
         for &run in &self.part_lens {
@@ -5265,7 +5297,7 @@ mod avatar_figure_tests {
         //   main.rs::run_play -> GameLoop paint -> ScreenGame::paint
         //   -> ScreenGame::paint_at(now_ms) -> paint_room
         //   -> paint_room_user_panel -> AvatarFigure::paint_visible_centered
-        //   -> paint_box_centered -> avatar_animation_phase(now_ms).
+        //   -> paint_box_centered -> avatar_animation_phase(now_ms.saturating_sub(self.born_ms)).
         // Pinned numbers (`docs/equip.md`, CAvatar ctor VA `0x52b290`
         // stores 0x42 at +0x1f0): one step per 66 ms, 48 steps per
         // phase cycle (paint VA `0x52b9b0` wraps at 0x30).
@@ -5279,6 +5311,27 @@ mod avatar_figure_tests {
         assert_eq!(avatar_animation_phase(47 * 66), 47);
         // 1000 ms at the 66 ms phase: fifteen whole steps.
         assert_eq!(avatar_animation_phase(1000), 15);
+    }
+
+    #[test]
+    fn avatar_construction_clock_phase_guard() {
+        // Live caller chain:
+        //   ScreenGame::load_avatar(figure, now_ms) records born_ms
+        //   (exe CAvatar ctor, ev_0354fb65, stores global_now at +0x1f4)
+        //   -> ScreenGame::paint_playing(now_ms) -> AvatarScene ->
+        //   AvatarFigure::paint_extent_centered(now_ms) ->
+        //   avatar_animation_phase(now_ms.saturating_sub(born_ms)).
+        // Two avatars constructed at different paint-clock instants
+        // show different phases at the same paint instant:
+        // phase = (now - born) / 66 % 48.
+        let early = AvatarFigure::default().with_born_ms(0);
+        let late = AvatarFigure::default().with_born_ms(66);
+        let now = 66u64;
+        let phase_early = avatar_animation_phase(now.saturating_sub(early.born_ms));
+        let phase_late = avatar_animation_phase(now.saturating_sub(late.born_ms));
+        assert_ne!(phase_early, phase_late);
+        assert_eq!(phase_early, 1);
+        assert_eq!(phase_late, 0);
     }
 
     #[test]

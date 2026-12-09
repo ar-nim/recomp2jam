@@ -898,7 +898,7 @@ pub(crate) fn stage_avatar_figures(game: &mut ScreenGame) {
     };
     game.set_myroom_character(hero);
     game.load_room_avatar(figure.clone());
-    game.load_avatar(figure);
+    game.load_avatar(figure, 0);
     // The source restages the self seat and every later peer join.
     game.set_avatar_source(archive, table);
 }
@@ -1593,7 +1593,7 @@ fn stage_playing_scene(game: &mut ScreenGame) {
         // (cell 2_1's amber figure).
         if let Ok(figure) = stack_worn_figure(&archive, &CAPTURE_KIT_EQUIPMENT, true) {
             if !figure.is_empty() {
-                game.load_avatar(figure);
+                game.load_avatar(figure, 0);
             }
         }
     }

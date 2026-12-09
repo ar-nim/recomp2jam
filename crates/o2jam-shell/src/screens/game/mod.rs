@@ -2453,7 +2453,14 @@ impl ScreenGame {
     }
 
     /// Load the result-screen avatar figure.
-    pub fn load_avatar(&mut self, figure: AvatarFigure) -> &mut Self {
+    /// Stage the deck avatar figure. `now_ms` is the paint-clock
+    /// instant of construction (the exe's CAvatar ctor stores
+    /// `global_now` at `+0x1f4`, ev_0354fb65); the breathing phase
+    /// reads elapsed since it. Keeping the clock here (not bridging
+    /// to `Self::now_ms`) preserves the paint-clock identity the
+    /// painter uses.
+    pub fn load_avatar(&mut self, mut figure: AvatarFigure, now_ms: u64) -> &mut Self {
+        figure.born_ms = now_ms;
         self.avatar = Some(figure);
         self
     }
@@ -15726,7 +15733,7 @@ mod game_tests {
         // avatar figure walks the whole session without ever inking
         // the result frame.
         let mut game = ScreenGame::new();
-        game.load_avatar(tiny_avatar_sprite());
+        game.load_avatar(tiny_avatar_sprite(), 0);
         for next in [
             Screen::Planet,
             Screen::Channel,
@@ -42199,7 +42206,7 @@ mod game_tests {
         blob.extend_from_slice(&[0x00, 0x00, 0x00, 0x7C]);
         let sprite = parse_sprite55(&blob).unwrap();
         let mut game = ScreenGame::new();
-        game.load_avatar(AvatarFigure::from_sprite55(&sprite));
+        game.load_avatar(AvatarFigure::from_sprite55(&sprite), 0);
         game.load_chart(vec![(2, 5000, 7)]);
         walk_to_playing(&mut game);
         game.set_player(43, "HOST");

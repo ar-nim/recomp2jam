@@ -1638,7 +1638,7 @@ fn stage_identity_avatar(
             // The Room lobby slot and the Result banner show the same
             // worn stack.
             game.load_room_avatar(figure.clone());
-            game.load_avatar(figure);
+            game.load_avatar(figure, 0);
         } else {
             tracing::debug!("character equipment stacks empty; figure slots stay empty");
         }
@@ -1852,7 +1852,7 @@ fn setup_avatar(
         // The Result banner and the Room lobby both show the worn
         // figure (the room's `IDC_IMAGE_SROOM_AVATA` slot, ticket #30).
         game.load_room_avatar(figure.clone());
-        game.load_avatar(figure);
+        game.load_avatar(figure, 0);
         // Waiting seats restage through the same source on every join
         // (peers wear their wire equipment; ticket #40).
         game.set_avatar_source(archive, table);
