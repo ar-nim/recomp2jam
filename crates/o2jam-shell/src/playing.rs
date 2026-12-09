@@ -1109,16 +1109,17 @@ pub struct PlaySkin {
     /// Control-list `Keyeffect1..7.ojs` column frames per lane
     /// (five rising-fill frames each, anchored at the lane x):
     /// staged per lane for the effect-state column paint (issue
-    /// #1311). The at-rest paint itself is REVERTED (2026-12-09):
-    /// every opaque variant measured against the exe capture
-    /// regressed playing cell 0_2 (after-strip group frames
-    /// 32.47%, rest frame 25.23%, before-strip 22.01%, glow-band
-    /// clip 15.53% vs baseline 15.0775%) — the exe band is the
-    /// BACK1/strip gradient composited with the columns
-    /// device-side (blend OPEN, `docs/blend-arms.md`). Next
-    /// evidence step: pin that blend before re-enabling the paint;
-    /// staging, anchors, zero-alias, and the frame selector stay
-    /// pinned by guards below.
+    /// #1311). The at-rest paint itself is REVERTED (2026-12-09,
+    /// re-measured 2026-12-09 on lane/effect-impl): every opaque
+    /// variant measured against the exe capture regressed playing
+    /// cell 0_2 (after-strip group frames 32.47%, rest frame
+    /// 25.23%, before-strip 22.01%, glow-band clip 15.53%, and the
+    /// literal rest-frame before-strip wire 16.9050% vs baseline
+    /// 15.0775%) — the exe band rows 470-479 are a device-side
+    /// composite matching no sprite (blend OPEN, see issue #1311).
+    /// Next evidence step: pin that blend/composite writer before
+    /// re-enabling the paint; staging, anchors, zero-alias, and
+    /// the frame selector stay pinned by guards below.
     keyeffect_columns: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     lane_beams: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     /// Team-play right-side kit beams (`FUN_004dcab0`, cache
@@ -2120,19 +2121,20 @@ fn anchored_skin_frames(body: &[u8]) -> Vec<SkinSprite> {
 }
 
 /// `KeyeffectN` column frame a lane's effect state selects
-/// (issue #1311): the paint switch (`layer_group_for_state`,
-/// groups 1..=4) indexes the body's rising-fill frames directly,
-/// clamped to the staged count; a lane with no matching note
-/// (state 0) keeps the rest frame 0.
+/// (issue #1311): the avatar pose-row switch
+/// (`pose_row_for_catalog_byte`, rows 0..=4) indexes the body's
+/// rising-fill frames directly, clamped to the staged count.
+/// Chart loads derive state 0 for every lane
+/// (`effect_state::compute_lane_states` — no exe writer derives a
+/// per-lane state from chart notes), so the live selection is
+/// the rest frame 0; the switch mapping itself is pinned by
+/// `keyeffect_frame_index_pins_the_group_switch`.
 #[must_use]
 pub fn keyeffect_frame_index(state: u8, frame_count: usize) -> usize {
     if frame_count == 0 {
         return 0;
     }
-    match o2jam_game::effect_state::layer_group_for_state(state) {
-        Some(group) => group.min(frame_count - 1),
-        None => 0,
-    }
+    o2jam_game::effect_state::pose_row_for_catalog_byte(state).min(frame_count - 1)
 }
 
 /// Glow frames of one strided atlas body in stored order (record-major,
@@ -8129,12 +8131,17 @@ mod live_play_tests {
     #[test]
     // Live chain: the matched shot's chart load
     // (`shots.rs::real_757_onsets` -> `ScreenGame::load_chart` ->
-    // `LivePlay::new` -> `compute_lane_states`). The per-lane layer
-    // choice for the real o2ma757 Hard chart must be non-uniform:
-    // lanes 0/2 last-match state 0x11 (group 3), lane 3 state 0x12
-    // (group 2), the chartless lanes keep frame 0 (issue #1311).
-    fn matched_757_hard_chart_yields_nonuniform_lane_layers() {
-        let test_name = stringify!(matched_757_hard_chart_yields_nonuniform_lane_layers);
+    // `LivePlay::new` -> `compute_lane_states`). Fresh REA reads
+    // (ev_43266f41…, ev_d9197fff…) show no exe writer deriving a
+    // per-lane state from chart notes: the bit-26 flag table is
+    // indexed by sample slot, and the mode switches read the
+    // equipped-items vector. The real 757 Hard chart therefore
+    // derives rest state 0 on every lane (frames all 0) — this
+    // replaces the earlier fabricated non-uniform pin, whose
+    // uniformity came from chart sample ids hitting the item
+    // switches by coincidence (issue #1311 contradiction).
+    fn matched_757_hard_chart_yields_rest_lane_states() {
+        let test_name = stringify!(matched_757_hard_chart_yields_rest_lane_states);
         let Some(bytes) = installed_file_bytes(test_name, "Music/o2ma757.ojn") else {
             return;
         };
@@ -8142,17 +8149,20 @@ mod live_play_tests {
         let events = o2jam_file::parse_ojn_level_events(&bytes, 2).expect("Hard events parse");
         let chart = o2jam_game::build_level_chart(header.bpm, &events);
         let onsets = chart.hit_onsets_ms();
+        // The decode-derived flag table for this chart is empty
+        // (no bit-26 payload ships on 757; pinned in
+        // o2jam-file/tests/ojn_effect_flags.rs), consistent with
+        // no chart-derived effect state.
+        assert!(o2jam_file::effect_flag_table(&events)
+            .iter()
+            .all(|marked| !marked));
         let states = o2jam_game::effect_state::compute_lane_states(&onsets);
-        assert_eq!(states, [0x11, 0, 0x11, 0x12, 0, 0, 0]);
+        assert_eq!(states, [0; o2jam_game::effect_state::LANE_COUNT]);
         let frames: Vec<usize> = states
             .iter()
             .map(|&state| keyeffect_frame_index(state, 5))
             .collect();
-        assert_eq!(frames, vec![3, 0, 3, 2, 0, 0, 0]);
-        assert!(
-            frames.iter().any(|&frame| frame != frames[0]),
-            "lanes must not all select the same layer"
-        );
+        assert_eq!(frames, vec![0; o2jam_game::effect_state::LANE_COUNT]);
         let live = LivePlay::new(&onsets);
         assert_eq!(live.lane_effect_states(), states);
     }
