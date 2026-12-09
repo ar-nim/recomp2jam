@@ -684,7 +684,13 @@ pub fn paint_waiting_scene_with_confirm(
             && !(captions.channel_family.is_some() && placed.id == WAITING_CHANNEL_CATEGORY_ID)
             && !waiting_inactive_overlay_hidden_by_role(&placed.id, member_role)
             && !waiting_header_chip_hidden(&placed.id)
-            && !(worn_figures_staged && placed.sprite.as_deref() == Some(WAIT_COVER_SPRITE))
+            && !(placed.sprite.as_deref() == Some(WAIT_COVER_SPRITE)
+                && (worn_figures_staged
+                    || WAITING_COVER_IDS
+                        .iter()
+                        .position(|id| *id == placed.id)
+                        .and_then(|i| seats.get(i))
+                        .is_none_or(|seat| !seat.present)))
             && !(member_role != MemberRole::Challenger
                 && WAITING_SELECT_OVERLAY_CODES.contains(&placed.code))
     });

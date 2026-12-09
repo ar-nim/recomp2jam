@@ -1072,6 +1072,14 @@ fn seeded_game_in(room: JoinedRoom) -> ScreenGame {
     stage_waiting_chat(&mut game);
     stage_empty_channel_scene(&mut game);
     stage_real_art(&mut game);
+    if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+        if let Ok(figure) = stack_worn_figure(&archive, &[], true) {
+            if !figure.is_empty() {
+                game.set_waiting_avatar(0, figure.clone());
+                game.set_waiting_avatar(1, figure);
+            }
+        }
+    }
     game
 }
 
