@@ -377,9 +377,21 @@ def caller_reaches(decl: Declaration, call: CallSite) -> bool:
         if decl.owner and decl.owner in call.qualifiers:
             return True
         parts = decl.key.split("::")
+        # A `crate::`-prefixed call names the caller's own crate: drop
+        # the leading segment before matching (2026-12-09:
+        # `crate::avatar::paint_strip_placement(` read as an orphan).
+        qualifiers = call.qualifiers
+        if qualifiers and qualifiers[0] == "crate":
+            qualifiers = qualifiers[1:]
+            if not qualifiers:
+                return True
         return (
-            tuple(parts[: len(call.qualifiers)]) == call.qualifiers
-            or tuple(parts[-len(call.qualifiers) :]) == call.qualifiers
+            tuple(parts[: len(qualifiers)]) == qualifiers
+            or tuple(parts[-len(qualifiers) :]) == qualifiers
+            # `avatar::name(` / `crate::avatar::name(`: the qualifiers
+            # are the MODULE tail of the key (everything before the fn
+            # name), not a slice that includes the fn name.
+            or tuple(parts[: -1][-len(qualifiers) :]) == qualifiers
         )
     source = call.source
     if decl.file == str(source.path) or decl.name in source.imports.names:
