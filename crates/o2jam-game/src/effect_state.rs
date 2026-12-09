@@ -49,7 +49,6 @@ pub const LANE_COUNT: usize = 7;
 /// (`GetPrivateProfileIntA(..., 3, "Option.ini")` in
 /// `FUN_0056f900`, ev_d9197fff…), stored at `+0x17d8`. Consumer
 /// OPEN: no reader of that word is pinned yet.
-pub const LONGNOTE_MODE_DEFAULT: u32 = 3;
 
 /// Type-3 equipped-item code byte -> mode word.
 /// Pinned switch (`FUN_0056f900`, ev_d9197fff…):
@@ -285,8 +284,10 @@ mod tests {
     fn chart_sample_ids_never_produce_lane_states() {
         // Regression pin for the removed fabrication: onsets whose
         // sample ids (5,6,7,9,10,11,2) hit every old switch value
-        // still derive no per-lane state (ev_43266f41…: no such
-        // writer exists; the flag table is slot-indexed).
+        // still derive no per-lane state — no such writer exists and
+        // the decoder flag table is slot-indexed, not lane-indexed
+        // (FUN_00571d60 batch ev_43266f41c55550f9b0a2e4f2f2a0a53b4a2ecdb9607d46c52e8d0e2e0dbd0996,
+        //  FUN_005734e0 batch ev_fb7bb1727f6cd3c9e9aa97c34c28e1131b79bd0d0e82fb447d24d69c45da83a8).
         let onsets: Vec<(u8, u64, u32)> = [5, 6, 7, 9, 10, 11, 2]
             .into_iter()
             .enumerate()
@@ -294,6 +295,5 @@ mod tests {
             .collect();
         assert_eq!(compute_lane_states(&onsets), [0; LANE_COUNT]);
         assert_eq!(compute_lane_states(&[]), [0; LANE_COUNT]);
-        assert_eq!(LONGNOTE_MODE_DEFAULT, 3);
     }
 }
