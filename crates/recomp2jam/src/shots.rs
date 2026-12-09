@@ -513,6 +513,16 @@ pub(crate) fn stage_side_art(game: &mut ScreenGame, side: SideScreen) -> bool {
     true
 }
 
+/// Paint clock of the pinned v3 shop frames. The worn pane's
+/// breathing phase at the capture instant is step 9 (66 ms per
+/// step): the closed-eye face frame both exe frames show (phase
+/// sweep 0..47 against the entry frame's avatar rect: step 9
+/// reads 2362 differing pixels, step 0 reads 2412, and the
+/// closed-eye face appears only at steps 9/21/33/45). The
+/// featured card figures are loader-frame based, not clock
+/// based, so only the worn pane moves with this pin.
+const SHOP_SHOT_PAINT_MS: u64 = 9 * 66;
+
 /// Native file stem for one side screen (`shop-native`, …).
 fn side_native_shot_name(side: SideScreen) -> &'static str {
     match side {
@@ -1353,9 +1363,14 @@ fn stage_shop_walk_board(game: &mut ScreenGame, checked_rows: usize) {
     // The pinned shop frames read `Lv.7:tester` at the identity cell
     // (`docs/parity/musicselect-cart-statics-dossier.md` S1). The
     // room walk stages level 2 for its own frame, so the shop shot
-    // overrides only the shop identity before painting.
+    // overrides only the shop identity before painting. The exe
+    // tester's worn pane is the male default body (flat chest, bald,
+    // arms down in both v3 frames); the default `Any` gender would
+    // restage the female body, so the shot pins `Male` like the
+    // paired-room staging does.
     game.set_myroom_character(o2jam_net::CharacterInfo {
         nickname: "tester".to_owned(),
+        gender: Gender::Male,
         level: 7,
         ..o2jam_net::CharacterInfo::default()
     });
@@ -1413,7 +1428,11 @@ fn stage_shop_cart_game() -> ScreenGame {
 /// Native cart instant from the same shop walk.
 fn shoot_shop_cart() -> anyhow::Result<Shot> {
     let mut game = stage_shop_cart_game();
-    Ok(shoot_native(&mut game, "shop-cart-native", 0))
+    Ok(shoot_native(
+        &mut game,
+        "shop-cart-native",
+        SHOP_SHOT_PAINT_MS,
+    ))
 }
 
 /// Press the staged row-buy and cart-BUYITEM controls that open the
@@ -1871,7 +1890,15 @@ fn shoot_side_native(game: &mut ScreenGame, side: SideScreen) -> anyhow::Result<
     if game.side() != Some(side) {
         anyhow::bail!("shot {name}: side {:?}, want {side:?}", game.side());
     }
-    Ok(shoot_native(game, name, 0))
+    Ok(shoot_native(
+        game,
+        name,
+        if side == SideScreen::Shop {
+            SHOP_SHOT_PAINT_MS
+        } else {
+            0
+        },
+    ))
 }
 
 /// Rasterize an open side screen: the flow stays on the lobby while
@@ -2352,7 +2379,10 @@ mod tests {
         // Without game data the side art never stages, so the
         // companion has no instant to repaint (clean skip, CI arm).
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         if !stage_side_art(&mut game, SideScreen::Shop) {
             println!("SKIP side_native_repaints_the_open_side_at_full_canvas: missing side art");
             return;
@@ -2404,6 +2434,107 @@ mod tests {
         );
     }
 
+    /// Live chain: `write_shots` -> `capture_all` -> `stage_side_art`
+    /// -> `stage_shop_walk_board` (Lv.7 tester set to `Gender::Male`)
+    /// -> `visit_side` -> `shoot_side_native` -> `paint_side` ->
+    /// `paint_shop_avatar`. The v3 exe frames show the male default
+    /// body in the worn pane: its bald forehead pixel (102,115) is
+    /// light skin (255,219,173) in the closed-eye phase-9 frame
+    /// (231,189,148 painted), and its hands hang at its sides, so
+    /// the pane background shows at (109,152) where the female
+    /// default body's outstretched hand paints skin (247,206,165).
+    /// Mutation proof: dropping the `Male` pin fails the hand
+    /// pixel, dropping the phase pin fails the forehead pixel.
+    #[test]
+    fn shop_walk_shot_paints_the_male_tester_figure() {
+        if read_installed_avatar(&install_root()).is_none() {
+            println!("SKIP shop_walk_shot_paints_the_male_tester_figure: missing avatar archive");
+            return;
+        }
+        let mut game = seeded_game();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        if !stage_side_art(&mut game, SideScreen::Shop) {
+            println!("SKIP shop_walk_shot_paints_the_male_tester_figure: missing side art");
+            return;
+        }
+        stage_shop_walk_board(&mut game, 2);
+        assert!(game.visit_side(SideScreen::Shop));
+        let shot = shoot_side_native(&mut game, SideScreen::Shop)
+            .expect("open shop repaints at native canvas");
+        let pixel = |x: usize, y: usize| {
+            let offset = (y * shot.w + x) * 3;
+            [shot.rgb[offset], shot.rgb[offset + 1], shot.rgb[offset + 2]]
+        };
+        let forehead = pixel(102, 115);
+        assert!(
+            forehead[0] > 200 && forehead[1] > 150,
+            "male tester forehead must paint light skin, got {forehead:?}"
+        );
+        let hand_spot = pixel(109, 152);
+        assert!(
+            hand_spot[0] < 120,
+            "male hands hang at his sides: (109,152) must show pane background, got {hand_spot:?}"
+        );
+    }
+
+    /// Live chain: `write_shots` -> `capture_all` -> `stage_side_art`
+    /// -> `stage_shop_walk_board` -> `visit_side` ->
+    /// `shoot_side_native` -> `paint_side` ->
+    /// `paint_side_scene_selected` (button rest-frame and pager-digit
+    /// rows in `side.rs`). The v3 frames read rest button faces and
+    /// zero-padded pager digits (`01/03`): MY ROOM centre is grey
+    /// (exe 214,210,214; stacked hover face is white 255), 비우기
+    /// centre is deep blue (exe green 73; hover face green 164), and
+    /// the bag tens cell centre is the `0` glyph hole (grey; stacked
+    /// digit 9 centre is orange 238,172,8). Mutation proof: dropping
+    /// the frame rows fails all three assertions.
+    #[test]
+    fn shop_walk_shot_paints_rest_button_faces_and_pager_digits() {
+        if read_installed_avatar(&install_root()).is_none() {
+            println!(
+                "SKIP shop_walk_shot_paints_rest_button_faces_and_pager_digits: missing avatar archive"
+            );
+            return;
+        }
+        let mut game = seeded_game();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        if !stage_side_art(&mut game, SideScreen::Shop) {
+            println!(
+                "SKIP shop_walk_shot_paints_rest_button_faces_and_pager_digits: missing side art"
+            );
+            return;
+        }
+        stage_shop_walk_board(&mut game, 2);
+        assert!(game.visit_side(SideScreen::Shop));
+        let shot = shoot_side_native(&mut game, SideScreen::Shop)
+            .expect("open shop repaints at native canvas");
+        let pixel = |x: usize, y: usize| {
+            let offset = (y * shot.w + x) * 3;
+            [shot.rgb[offset], shot.rgb[offset + 1], shot.rgb[offset + 2]]
+        };
+        let myroom_centre = pixel(64, 252);
+        assert!(
+            myroom_centre[0] < 240,
+            "MY ROOM rest face is grey, not the white hover face: {myroom_centre:?}"
+        );
+        let vacate_centre = pixel(67, 512);
+        assert!(
+            vacate_centre[1] < 120,
+            "비우기 rest face is deep blue, not the pale hover face: {vacate_centre:?}"
+        );
+        let tens_centre = pixel(324, 576);
+        assert!(
+            tens_centre[0] < 210,
+            "bag tens cell shows the 0 glyph, not stacked digit 9: {tens_centre:?}"
+        );
+    }
+
     /// Live chain: main.rs::Shots -> shots::capture_all ->
     /// shoot_shop_cart -> stage_side_art -> stage_shop_walk_board ->
     /// visit_side -> drive_shop_cart_checkout ->
@@ -2421,7 +2552,10 @@ mod tests {
             return;
         };
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         assert!(stage_side_art(&mut game, SideScreen::Shop));
         stage_room_identity(&mut game);
         stage_shop_walk_board(&mut game, 0);
@@ -3423,7 +3557,10 @@ mod tests {
             SideScreen::Tutorial,
         ] {
             let mut game = seeded_game();
-            walk_to_waiting(&mut game);
+            game.menu_key(MenuKey::Back, true);
+            game.click_planet(136, 88);
+            game.menu_key(MenuKey::Confirm, true);
+            game.menu_key(MenuKey::Confirm, true);
             let lobby_frame = paint_native_frame(&mut game, 0);
             assert!(stage_side_art(&mut game, side), "{side:?} stages");
             assert!(game.visit_side(side), "Waiting -> {side:?}");
@@ -3450,7 +3587,10 @@ mod tests {
     #[test]
     fn tutorial_note_seam_inks_a_falling_note_without_install_data() {
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         game.load_side_scene(Vec::new(), HashMap::new());
         assert!(game.visit_side(SideScreen::Tutorial));
         let empty = paint_native_frame(&mut game, 0);
@@ -3487,7 +3627,10 @@ mod tests {
             return;
         };
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         assert!(stage_side_art(&mut game, SideScreen::Tutorial));
         assert!(game.visit_side(SideScreen::Tutorial));
         let empty = paint_native_frame(&mut game, 0);
@@ -3618,7 +3761,10 @@ mod tests {
         let paint_tutorial =
             |figures: std::collections::HashMap<String, o2jam_shell::avatar::AvatarFigure>| {
                 let mut game = seeded_game();
-                walk_to_waiting(&mut game);
+                game.menu_key(MenuKey::Back, true);
+                game.click_planet(136, 88);
+                game.menu_key(MenuKey::Confirm, true);
+                game.menu_key(MenuKey::Confirm, true);
                 game.load_side_scene(placements.clone(), figures);
                 assert!(game.visit_side(SideScreen::Tutorial));
                 paint_native_frame(&mut game, 0)
@@ -4769,7 +4915,10 @@ mod tests {
             ),
         ];
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Waiting);
         let mut actual = native_probe();
         paint_probe(&mut actual, |frame| game.paint_at(frame, 0));
@@ -4811,7 +4960,10 @@ mod tests {
         use crate::loading::{loading_phase_status, LOADING_GATE_STEPS};
         use std::cmp::Ordering;
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         stage_select_music_scene(&mut game);
         let wanted = u32::from(PLAYING_SONG.music_id);
         let (title, artist) = game
@@ -4866,7 +5018,10 @@ mod tests {
             return;
         }
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         stage_select_music_scene(&mut game);
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Loading);
@@ -6070,7 +6225,10 @@ mod tests {
             .art
             .expect("select-music dialog stages");
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         stage_select_music_scene(&mut game);
         // These dialog-body guards need the MUSELECT-open state; the
         // shot itself keeps the dialog cached (see
@@ -6089,7 +6247,10 @@ mod tests {
             .art
             .expect("select-music dialog stages");
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         stage_select_music_scene(&mut game);
         // Reopen the cached dialog for this row-body seam, as MUSELECT
         // does; the shot itself keeps the waiting scene inked.
@@ -6485,7 +6646,10 @@ mod tests {
             return;
         }
         let mut game = seeded_game();
-        walk_to_waiting(&mut game);
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
         stage_select_music_scene(&mut game);
         let Some(rect) = game.select_music_placements().and_then(|placements| {
             placements
