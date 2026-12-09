@@ -6868,13 +6868,6 @@ impl ScreenGame {
     /// housing underneath. The exe masks its BP gauge column the same
     /// way — the all-miss matched capture shows the empty gray
     /// housing, the owner's mid-play frame the filled gradient.
-    /// `IDC_IMAGE_SPLAY_CHATWINDOW` — hidden at rest (see the
-    /// rest-hidden filter in the playing paint).
-    const PLAYING_CHATWINDOW_CODE: u32 = 0x1B50_0002;
-    /// `IDC_IMAGE_SPLAY_HOTTIME_ALRAM` — the event banner, hidden at
-    /// rest.
-    const PLAYING_HOTTIME_CODE: u32 = 0x1B50_000F;
-
     fn paint_gauge_fill(
         frame: &mut Frame<'_>,
         pinned: &[ScenePlacement],
@@ -14668,53 +14661,52 @@ impl ScreenGame {
             // 0x1B50007F): the exe masks the green column to the level
             // progress — the matched capture at jam 0 shows the dark
             // housing, ours blitted the full green art (owner item A).
-            // Rest-hidden controls (the matched capture paints
-            // neither): the chat window body (its opaque row band
-            // boxed over the venue sky) and the HOT TIME alarm badge
-            // (an event banner). Their arming events are OPEN (rig:
-            // the controls' visible words at rest).
-            let rest_hidden = |placed: &ScenePlacement| {
-                matches!(
-                    placed.code,
-                    Self::PLAYING_CHATWINDOW_CODE | Self::PLAYING_HOTTIME_CODE
-                )
+            // ONE rule, from the control-state table
+            // (`playing_controls`): a control paints whole, paints
+            // masked, or stays hidden — the painter holds no
+            // per-sprite branches. Fills paint after the whole blits;
+            // no control overlaps a gauge, so the two-phase split is
+            // pixel-identical to a strict vector interleave.
+            let state_of = |placed: &ScenePlacement| {
+                crate::playing_controls::playing_control_state(placed.code)
             };
-            let gauge_free: Vec<ScenePlacement> = pinned
+            let whole: Vec<ScenePlacement> = pinned
                 .iter()
                 .filter(|placed| {
-                    placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
-                        && placed.sprite.as_deref() != Some(crate::playing::HUD_JAM_BAR_SPRITE)
-                        && !rest_hidden(placed)
+                    let state = state_of(placed);
+                    state.visible_at_rest && state.fill.is_none()
                 })
                 .cloned()
                 .collect();
-            paint_foreground_placements(frame, &gauge_free, &art.figures);
-            Self::paint_gauge_fill(
-                frame,
-                &pinned,
-                &art.figures,
-                crate::playing::HUD_BP_BAND_SPRITE,
-                self.playing.jam_progress_permille(),
-                1_000,
-            );
-            Self::paint_gauge_fill(
-                frame,
-                &pinned,
-                &art.figures,
-                crate::playing::HUD_JAM_BAR_SPRITE,
-                u16::try_from(self.playing.jam_level_progress()).unwrap_or(u16::MAX),
-                u16::try_from(o2jam_game::JAM_PROGRESS_PER_LEVEL).unwrap_or(u16::MAX),
-            );
+            paint_foreground_placements(frame, &whole, &art.figures);
+            for placed in pinned
+                .iter()
+                .filter(|placed| state_of(placed).fill.is_some())
+            {
+                let state = state_of(placed);
+                let (fill, max) = match state.fill {
+                    Some(crate::playing_controls::FillArm::JamPermille) => {
+                        (self.playing.jam_progress_permille(), 1_000)
+                    }
+                    Some(crate::playing_controls::FillArm::JamLevelProgress) => (
+                        u16::try_from(self.playing.jam_level_progress()).unwrap_or(u16::MAX),
+                        u16::try_from(o2jam_game::JAM_PROGRESS_PER_LEVEL).unwrap_or(u16::MAX),
+                    ),
+                    None => continue,
+                };
+                if let Some(sprite) = placed.sprite.as_deref() {
+                    Self::paint_gauge_fill(frame, &pinned, &art.figures, sprite, fill, max);
+                }
+            }
             paint_staged_jam_label(frame, &pinned, &art.figures);
-            // The avatar-scene pass must not re-blit the BP bar whole
-            // either — the clipped fill above owns it.
+            // The avatar-scene pass walks the same table: hidden and
+            // masked controls stay out of the whole-blit set.
             let scene_placements: Vec<ScenePlacement> = art
                 .placements
                 .iter()
                 .filter(|placed| {
-                    placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
-                        && placed.sprite.as_deref() != Some(crate::playing::HUD_JAM_BAR_SPRITE)
-                        && !rest_hidden(placed)
+                    let state = state_of(placed);
+                    state.visible_at_rest && state.fill.is_none()
                 })
                 .cloned()
                 .collect();
