@@ -3558,50 +3558,6 @@ mod tests {
     }
 
     #[test]
-    fn probe_matched_art_at_point() {
-        if real_757_onsets().is_none() {
-            println!("SKIP probe_matched_art_at_point: install-root absent");
-            return;
-        }
-        let mut game = seeded_game();
-        walk_to_waiting(&mut game);
-        stage_loading_status(&mut game);
-        arm_loading_gate(&mut game);
-        game.menu_key(MenuKey::Confirm, true);
-        if let Some(onsets) = real_757_onsets() {
-            game.load_chart(onsets);
-        }
-        let Some(art) = game.scene_art_for_probe(Screen::Playing) else {
-            println!("no playing art");
-            return;
-        };
-        for placed in &art.placements {
-            let Some(sprite) = placed.sprite.as_deref() else {
-                continue;
-            };
-            let Some(figure) = art.figures.get(sprite) else {
-                continue;
-            };
-            for i in 0..figure.len() {
-                let Some(layer) = figure.layer(i) else {
-                    continue;
-                };
-                let (x, y) = (layer.dx, layer.dy);
-                let (w, h) = (layer.image.w as i32, layer.image.h as i32);
-                if (600..770).contains(&x) || (x <= 650 && x + w >= 650 && y <= 500 && y + h >= 500)
-                {
-                    if x <= 650 && x + w >= 650 && y <= 500 && y + h >= 500 {
-                        println!(
-                            "HIT {} layer {i}: {w}x{h} at ({x},{y}) code={:#x} rect={:?}",
-                            sprite, placed.code, placed.rect
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
     fn tutorial_shot_inks_the_b7_bubble_and_coach_rects() {
         // B7 qualified pack: manifest `064bec85c998dbeb5d9073f312ef949d490a4f8a2cc9d62adfccdb0c1183272d`,
         // screenshot `612830b57103ce808b6f28739ce9bf71018223d84701516681c1a8ced10e77b8`.
