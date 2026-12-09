@@ -13,6 +13,7 @@ pub mod music_download;
 pub mod music_install;
 pub mod options;
 pub mod playing;
+pub mod playing_controls;
 pub mod screen;
 pub mod screens;
 pub mod song_clock_replay;
