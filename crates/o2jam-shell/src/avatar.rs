@@ -1390,13 +1390,18 @@ fn is_playing_backdrop_panel(sprite: &str) -> bool {
 /// Every name resolves in `Playing1.opi`. Couple-mode variants ride
 /// unreferenced by the block, so only these five stage here — never
 /// invented art.
-pub const PLAYING_BEHIND_SPRITES: [&str; 6] = [
-    "Playing_BG.ojs",
+pub const PLAYING_BEHIND_SPRITES: [&str; 2] = ["Playing_BG.ojs", PLAYING_VENUE_THEME_SPRITE];
+
+/// The note-strip family (BACK2): the exe paints it in the CONTROL
+/// pass, AFTER the gameplay surface (the census C-chain: BACK2 follows
+/// BACK1 and the whole G-chain — the strip's opaque top gradient dims
+/// the falling notes as they enter, the exe's fade-in). Painted over
+/// the note layer, never behind it.
+pub const PLAYING_STRIP_SPRITES: [&str; 4] = [
     "Note_BG.ojs",
     "3Key_Note_BG.ojs",
     "P2P3KeyNote_BG.ojs",
     "P2P7KeyNote_BG.ojs",
-    PLAYING_VENUE_THEME_SPRITE,
 ];
 
 /// Waiting preview body that carries the arena's three venue themes
@@ -2127,6 +2132,21 @@ pub fn paint_placement_layer(
 /// 1:1 at its record anchor scaled into the frame, over the staged
 /// view position (see [`paint_scene_figures`] for the draw chain),
 /// unclipped.
+/// Paint one placed figure through the verified step-8 chain
+/// (public seam for the C-chain strip pass).
+pub fn paint_placed_figure_public(
+    frame: &mut Frame<'_>,
+    placement: &ScenePlacement,
+    figures: &HashMap<String, AvatarFigure>,
+) {
+    let shared = shared_sprite_names(std::slice::from_ref(placement));
+    let shares_body = placement
+        .sprite
+        .as_deref()
+        .is_some_and(|sprite| shared.contains(sprite));
+    paint_placed_figure(frame, placement, figures, shares_body);
+}
+
 fn paint_placed_figure(
     frame: &mut Frame<'_>,
     placement: &ScenePlacement,
