@@ -3994,7 +3994,7 @@ mod avatar_figure_tests {
             Some(1),
             "the exe view paints image 0; image 1 stays unloaded"
         );
-        let placed = vec![ScenePlacement {
+        let placed = [ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SPLAY_BACK2".to_owned(),
             code: 0x1B50_0072,
