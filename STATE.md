@@ -19,11 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- LANDED: waiting-seat-composition (biggest gap closed: 56-84% ->
-  0-23%, avatars in occupied cards, empty slots plain) + the orphan
-  fix. B1 CLOSED not-reproducible (mount scan clean; owner re-test
-  asked on #1295). IN FLIGHT: keycap-port at thinking MAX (owner's
-  escalate rule; cap arms found: FUN_0050f680 lane0 tint, FUN_0050f6f0
-  frames (0,3,4); + 0_0 + gauge housing).
-- Queue: #1305, #1284/#1223 rig, #1304, #1303 frame-word writer,
-  two-client captures.
+- OWNER MODEL: the main agent does the thinking (diagnosis + exact
+  spec); lanes implement precisely-specified changes. Applied: my
+  crop diagnosis named 4 concrete items (A: JAM bar unmasked fill —
+  reuse paint_gauge_fill; B: navy band y~460-475 over the red glow;
+  C: per-lane dark column stripes in 0_0 + the orange plate/white
+  pill; D: gauge housing frame) — keycap-port lane implementing.
+- LANDED: waiting seat grid (56-84% -> 0-23%). B1 closed
+  not-reproducible. Queue: #1305, #1284/#1223 rig, #1304, #1303
+  frame-word writer, two-client captures.
