@@ -14,9 +14,14 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Four lanes respawned on opencode-go/muse-ember-1.1-free (owner pick):
-  effect-paint-e (Playing 0_2/2_1 wiring), waiting-cells-w, channel-cells-c
-  (38.6/36.5 — worst in the oracle), musicshop-cells-m. Same briefs.
-- Dead beam-contributor lane handles retained (rate limit till 2026-12-10
-  00:00 UTC); suffixed names used.
-- Next wave after reports: itemshop/myroom/room cells; rig trio.
+- LANDED + verified + baselined: channel collapse (38.6->0.005, 36.5->0.008,
+  0_0->0.49; the 1px inset + rest frames CH_Back f1/CH_Enter f2 + emblem
+  active-band after the sheet); musicshop tag faces (2_0 10.98, 2_1 10.73);
+  effect-paint staging/plumbing (paint reverted: the exe band arc is a
+  device-side composite, no sprite matches - the blend-arms 'no blend'
+  statics contradiction is OPEN, rendered oracle wins).
+- Audit: 6 paint-side accessors OPEN-marked with the #1311 evidence step.
+- Lane LIVE: waiting-cells-w. New issue #1312 (musicshop tab plates +
+  lightboard text).
+- Queue: itemshop/myroom/room cells next wave; the band-arc writer statics;
+  #1303/#1305/#1308 rig trio.
