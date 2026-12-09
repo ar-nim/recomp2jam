@@ -240,6 +240,27 @@ mod tests {
             .count()
     }
 
+    /// The staged ink must be ABSENT from the painted frame (a
+    /// rest-hidden control): fewer than 5% of the expected ink
+    /// pixels may coincide (venue pixels can collide by chance).
+    fn assert_no_ink_matches(actual: &[u32], expected: &[u32], label: &str) {
+        let mut total = 0usize;
+        let mut coincident = 0usize;
+        for (want, got) in expected.iter().zip(actual.iter()) {
+            if *want != 0 {
+                total += 1;
+                if want == got {
+                    coincident += 1;
+                }
+            }
+        }
+        assert!(total > 0, "{label}: no expected ink to check");
+        assert!(
+            coincident * 20 < total,
+            "{label}: {coincident} of {total} staged ink pixels painted — the control must stay hidden at rest"
+        );
+    }
+
     fn assert_ink_matches(actual: &[u32], expected: &[u32], label: &str, percent: usize) {
         let total = ink(expected);
         assert!(total > 0, "{label}: staged body has no ink");
@@ -332,10 +353,13 @@ mod tests {
         }
         let (mut session, gateway) = boot_playing_render_leg();
         let art = stage_playing_art(&mut session);
-        let placed = placement_named(&art, "IDC_IMAGE_SPLAY_HOTTIME_ALRAM");
+        // Subject: the BACK2 strip (Note_BG.ojs) — the HOT TIME badge
+        // this leg used before is rest-hidden now (the matched exe
+        // capture paints no badge; the arming event is OPEN).
+        let placed = placement_named(&art, "IDC_IMAGE_SPLAY_BACK2");
         let expected = expected_layer_pixels(&art, placed, 0);
         let painted = paint_frame(&mut session);
-        assert_ink_matches(&painted, &expected, "hot-time frame", 100);
+        assert_ink_matches(&painted, &expected, "strip frame", 60);
         assert_colorkey_stays_out(
             &painted,
             placed,
@@ -357,16 +381,19 @@ mod tests {
         }
         let (mut session, gateway) = boot_playing_render_leg();
         let art = stage_playing_art(&mut session);
+        // The chat window STAGES (the row-copy decode stays pinned by
+        // the staged layer) but paints NOTHING at rest: the matched
+        // exe capture shows no chat body over the venue sky (its
+        // opaque row band boxed over the sky before the gate). The
+        // arming event (chat activity) is OPEN.
         let placed = placement_named(&art, "IDC_IMAGE_SPLAY_CHATWINDOW");
         let expected = expected_layer_pixels(&art, placed, 0);
-        let painted = paint_frame(&mut session);
-        assert_ink_matches(&painted, &expected, "chat-window rows", 95);
-        assert_colorkey_stays_out(
-            &painted,
-            placed,
-            figure_named(&art, placed),
-            layer_named(&art, placed, 0),
+        assert!(
+            ink(&expected) > 1_000,
+            "the staged chat body still decodes its rows"
         );
+        let painted = paint_frame(&mut session);
+        assert_no_ink_matches(&painted, &expected, "chat-window rows at rest");
         finish(session, gateway.server);
     }
 
@@ -387,7 +414,9 @@ mod tests {
             ink(&expected) > 20_000,
             "the packed-run body must carry many run pixels"
         );
-        assert_ink_matches(&painted, &expected, "packed chat-window runs", 95);
+        // Rest-hidden (see the row-copy leg): the packed runs decode
+        // and stage, and none of them paints.
+        assert_no_ink_matches(&painted, &expected, "packed chat-window runs at rest");
         finish(session, gateway.server);
     }
 

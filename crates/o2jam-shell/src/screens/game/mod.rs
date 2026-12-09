@@ -6868,6 +6868,13 @@ impl ScreenGame {
     /// housing underneath. The exe masks its BP gauge column the same
     /// way — the all-miss matched capture shows the empty gray
     /// housing, the owner's mid-play frame the filled gradient.
+    /// `IDC_IMAGE_SPLAY_CHATWINDOW` — hidden at rest (see the
+    /// rest-hidden filter in the playing paint).
+    const PLAYING_CHATWINDOW_CODE: u32 = 0x1B50_0002;
+    /// `IDC_IMAGE_SPLAY_HOTTIME_ALRAM` — the event banner, hidden at
+    /// rest.
+    const PLAYING_HOTTIME_CODE: u32 = 0x1B50_000F;
+
     fn paint_gauge_fill(
         frame: &mut Frame<'_>,
         pinned: &[ScenePlacement],
@@ -14661,11 +14668,23 @@ impl ScreenGame {
             // 0x1B50007F): the exe masks the green column to the level
             // progress — the matched capture at jam 0 shows the dark
             // housing, ours blitted the full green art (owner item A).
+            // Rest-hidden controls (the matched capture paints
+            // neither): the chat window body (its opaque row band
+            // boxed over the venue sky) and the HOT TIME alarm badge
+            // (an event banner). Their arming events are OPEN (rig:
+            // the controls' visible words at rest).
+            let rest_hidden = |placed: &ScenePlacement| {
+                matches!(
+                    placed.code,
+                    Self::PLAYING_CHATWINDOW_CODE | Self::PLAYING_HOTTIME_CODE
+                )
+            };
             let gauge_free: Vec<ScenePlacement> = pinned
                 .iter()
                 .filter(|placed| {
                     placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
                         && placed.sprite.as_deref() != Some(crate::playing::HUD_JAM_BAR_SPRITE)
+                        && !rest_hidden(placed)
                 })
                 .cloned()
                 .collect();
@@ -14695,6 +14714,7 @@ impl ScreenGame {
                 .filter(|placed| {
                     placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
                         && placed.sprite.as_deref() != Some(crate::playing::HUD_JAM_BAR_SPRITE)
+                        && !rest_hidden(placed)
                 })
                 .cloned()
                 .collect();

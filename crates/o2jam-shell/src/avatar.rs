@@ -1603,7 +1603,9 @@ pub fn load_scene_figures_for_room(
         // ptr), which skips zero words: the exe's rendered strip band
         // shows the venue through 86% of the sprite (Note_BG.ojs,
         // key 0x0000). .ojs key-0 PLATES stay opaque (#371/#373) —
-        // they ride DXSurface::Load, a different blit path.
+        // they ride DXSurface::Load, a different blit path. A
+        // scene-wide alias was measured WRONG (the venue's black sky
+        // words must stay opaque; cells 0_0/0_1/0_2/1_2 regressed).
         if PLAYING_STRIP_SPRITES.contains(&name.as_str()) {
             *figure = std::mem::take(figure).with_prefixed_zero_key_as_colorkey();
         }
