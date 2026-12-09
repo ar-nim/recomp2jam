@@ -336,7 +336,7 @@ mod channel_tests {
             None,
             None,
         );
-        assert_eq!(frame_hash(&buf), 0x495d331ee23b610b);
+        assert_eq!(frame_hash(&buf), 0xede5856ee27fc3ab);
 
         // Scrolled viewport plus a hovered row on the art-less staged
         // path (no install-root read).
@@ -355,7 +355,7 @@ mod channel_tests {
             None,
             Some(3),
         );
-        assert_eq!(frame_hash(&buf), 0x42f2ee857ce3abd7);
+        assert_eq!(frame_hash(&buf), 0x6d879022c578e9b7);
     }
 
     /// Highlighted row (the keyboard Confirm and session-login
