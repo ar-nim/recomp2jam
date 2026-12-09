@@ -2453,7 +2453,7 @@ mod tests {
 
 
     #[test]
-    fn playing_kit_stacks_a_worn_figure() {    #[test]
+    #[test]
     fn playing_kit_stacks_a_worn_figure() {
         let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
             println!("SKIP playing_kit_stacks_a_worn_figure: missing {AVATAR_ARCHIVE}");
