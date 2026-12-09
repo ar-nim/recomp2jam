@@ -20,8 +20,11 @@ Batch verify PASS after batch 1.
 
 ## Next tick
 - IN FLIGHT (3): waiting-seat-composition (biggest gap), playing-
-  keycap-evidence, bp-fill-arm (#1303). MyRoom REPLACE items verified
-  NOT PRESENT (inventory superseded; residual cells = frame shades).
-- Queue: options B1 mount scan, #1305 channel host, #1284/#1223 rig
-  reads, #1304 word lifetime, two-client captures. #1302 ledger
-  updated per landing; spec bodies carry current state.
+  keycap-evidence, b1-mount-scan (the narrowed B1 suspect: the mount
+  path; sequence-scan + FUN_004383d0's show-one rule). bp-fill-arm
+  landed docs-only (#1303: no mask arm traced; next = the control's
+  frame-word writer). NOTE: bp-fill-arm edited the MAIN checkout's
+  playing.md directly — discarded (worktree commit carried it);
+  briefs now say ALL file ops inside the worktree.
+- Queue: #1305 channel host, #1284/#1223 rig reads, #1304 word
+  lifetime, two-client captures.
