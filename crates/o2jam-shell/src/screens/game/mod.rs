@@ -14724,6 +14724,21 @@ impl ScreenGame {
                 })
                 .cloned()
                 .collect();
+            // Thread the staged CAvatar (0x1B70) seat (Map_Avatar.bnd
+            // rect[0]) into the avatar-scene pass so the deck seat rides
+            // the staged data, not the Map_Avatar literal.
+            let mut scene_placements = scene_placements;
+            if let Some(map) = self.byname_art.get(MAP_AVATAR_BIND) {
+                if let Some(first) = map.placements.first() {
+                    scene_placements.push(ScenePlacement {
+                        role: crate::avatar::PlacementRole::Single,
+                        id: "IDC_IMAGE_SPLAY_AVATAR1".to_owned(),
+                        code: 0x1B70_0001,
+                        sprite: None,
+                        rect: first.rect,
+                    });
+                }
+            }
             self.playing.paint_avatar_scene_with_placements(
                 frame,
                 self.avatar.as_ref(),
@@ -20145,7 +20160,7 @@ mod game_tests {
                     placement("IDC_BUTTON_SWAIT_MAPLEFT", 0x1620_000C, 10),
                     placement("IDC_BUTTON_SWAIT_MAPRIGHT", 0x1620_000D, 40),
                     ScenePlacement {
-                        role: PlacementRole::Single,
+                        role: crate::avatar::PlacementRole::Single,
                         id: "IDC_IMAGE_SWAIT_COVERAVATAR1".to_owned(),
                         code: 0x1650_003D,
                         sprite: None,

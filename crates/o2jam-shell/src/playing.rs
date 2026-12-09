@@ -4545,7 +4545,22 @@ impl AvatarLayout {
         let fields = placements.map_or_else(PlayingBoundFields::fallback, |staged| {
             PlayingBoundFields::from_placements(staged)
         });
-        let seat = scale_scene_rect(&AVATAR_SEAT_NATIVE, frame_w, frame_h);
+        // The playing deck seat is the staged CAvatar (0x1B70) block's
+        // rect[0] (Map_Avatar.bnd), mirroring how the other pinned HUD
+        // rects flow from staged placements; fall back to the
+        // Map_Avatar literal only when no staged seat is present.
+        let seat_native = placements
+            .and_then(|staged| {
+                staged
+                    .iter()
+                    .find(|placement| {
+                        placement.code & 0x00FF_0000 == 0x0070_0000
+                            || placement.id == "IDC_IMAGE_SPLAY_AVATAR1"
+                    })
+                    .map(|placement| placement.rect)
+            })
+            .unwrap_or(AVATAR_SEAT_NATIVE);
+        let seat = scale_scene_rect(&seat_native, frame_w, frame_h);
         Self {
             level_origin: scale_scene_origin(seat_offset(AVATAR_LEVEL_OFFSET), frame_w, frame_h),
             life_bar: Rect {
@@ -5136,6 +5151,34 @@ mod live_play_tests {
             !rows.iter().any(|&row| row >= 548),
             "the label must not fall back to the low band; found {rows:?}"
         );
+    }
+
+    #[test]
+    fn avatar_seat_flows_from_staged_cavatar_rect_not_map_avatar_constant() {
+        // Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
+        // LivePlay::paint_avatar_scene_with_placements ->
+        // AvatarScene::paint_with_placements ->
+        // AvatarLayout::for_frame_placed -> seat (this seam).
+        // The staged 0x1B70 rect overrides AVATAR_SEAT_NATIVE.
+        let staged_rect = Rect {
+            x: 10,
+            y: 20,
+            w: 30,
+            h: 40,
+        };
+        let placement = crate::avatar::ScenePlacement {
+            role: crate::avatar::PlacementRole::Single,
+            id: "IDC_IMAGE_SPLAY_AVATAR1".to_owned(),
+            code: 0x1B70_0001,
+            sprite: None,
+            rect: staged_rect,
+        };
+        let staged = [placement];
+        let layout = AvatarLayout::for_frame_placed(800, 600, Some(&staged));
+        assert_eq!(layout.seat, staged_rect);
+        // Fallback (no staged seat) keeps the Map_Avatar literal.
+        let fallback = AvatarLayout::for_frame(800, 600);
+        assert_eq!(fallback.seat.x, AVATAR_SEAT_NATIVE.x);
     }
 
     #[test]
