@@ -49,6 +49,11 @@ pub struct OwnedRow {
     pub installed: bool,
     /// This row's check mark on the visible owned page.
     pub marked: bool,
+    /// Colour-label tier slot (OJNList table-5 bucket, `category - 1`:
+    /// 0 GOLD … 4 SILVER) selecting this row's `MShop_MMY_Color` face;
+    /// `None` when no label table is staged, so the tag keeps the
+    /// stored gold face.
+    pub label_slot: Option<usize>,
 }
 
 /// Exe's five-song selection cap (`FUN_004cdca0`, VA `0x64a7d8`).
@@ -492,6 +497,14 @@ impl MusicShopState {
             .map_or_else(|| song_id.to_string(), |song| song.title.clone())
     }
 
+    /// Staged tier slot of one song's colour label (the bucket its id
+    /// sits in); `None` when no label table is staged or the song has
+    /// no bucket, so its tag keeps the stored face.
+    fn label_slot_for(&self, song_id: u32) -> Option<usize> {
+        let buckets = self.music_shop_tier_songs.as_ref()?;
+        buckets.iter().position(|ids| ids.contains(&song_id))
+    }
+
     /// Exe-backed compare for one owned header. Play time and
     /// download date have no staged value source, so their local
     /// fallback keys are id and installed bit respectively.
@@ -544,6 +557,7 @@ impl MusicShopState {
                 title: self.owned_title(entry.id),
                 installed: song_installed(u32::from(entry.id), self.music_shop_installed.as_ref()),
                 marked: self.music_shop_owned_marks[slot],
+                label_slot: self.label_slot_for(u32::from(entry.id)),
             })
             .collect()
     }
@@ -563,6 +577,7 @@ impl MusicShopState {
                     title: self.owned_title(slot_id),
                     installed: false,
                     marked: false,
+                    label_slot: self.label_slot_for(id),
                 }
             })
             .collect()
