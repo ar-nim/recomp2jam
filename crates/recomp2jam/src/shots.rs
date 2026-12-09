@@ -548,7 +548,12 @@ fn stage_room_identity(game: &mut ScreenGame) {
     };
     game.set_myroom_character(character);
     if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
-        if let Ok(figure) = stack_worn_figure(&archive, &PLAYING_EQUIPMENT, true) {
+        // The walk's oracles are the #329 rig captures: their 2001
+        // reply equips face 35 over the default body 30 (the exe
+        // paints the bare body beneath it). The 5-item PLAYING_EQUIPMENT
+        // kit predated the capture and dressed the avatar where the
+        // exe capture is bare (matched playing cell 2_1).
+        if let Ok(figure) = stack_worn_figure(&archive, &CAPTURE_KIT_EQUIPMENT, true) {
             if !figure.is_empty() {
                 game.load_room_avatar(figure);
             }
@@ -2446,6 +2451,8 @@ mod tests {
         );
     }
 
+
+    #[test]
     #[test]
     fn playing_kit_stacks_a_worn_figure() {
         let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
