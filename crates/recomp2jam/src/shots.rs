@@ -2496,18 +2496,24 @@ mod tests {
             .art
             .expect("playing: STATE_PLAYING stages figures")
             .figures;
+        // The exe setup REPLACES BACK1's body with the runtime
+        // sprintf name (FUN_004dc750 solo `Playing_NormalBG%d`,
+        // FUN_004dcab0 team `Playing_P2PBG%d`). This ctx is the shot
+        // room's Live duo: team arm, stage 3 -> P2PBG1. The old
+        // `_`-ref -> Playing_BG3 resolution painted a second venue
+        // (its photo-frame prop boxed over the deck) and is gone.
+        assert!(
+            figures.get("_Playing_BG.ojs").is_none(),
+            "the `_` ref never loads a body of its own"
+        );
+        let expected_name = o2jam_shell::avatar::playing_backdrop_sprite(ctx.team_play, 3);
         let venue = figures
-            .get("_Playing_BG.ojs")
-            .expect("the venue runtime ref stages a figure");
+            .get(&expected_name)
+            .unwrap_or_else(|| panic!("the runtime backdrop body {expected_name} stages"));
         assert_eq!(
             venue,
-            &load_archive_sprite(&archive, "Playing_BG3.ojs").expect("stage 3 body decodes"),
-            "venue must load the arena stage's numbered body"
-        );
-        assert_ne!(
-            figures.get("_Playing_BG.ojs"),
-            load_archive_sprite(&archive, "Playing_BG.ojs").as_ref(),
-            "stage-less bare stem must not win while a stage is set"
+            &load_archive_sprite(&archive, &expected_name).expect("runtime body decodes"),
+            "venue must load the runtime-resolved body"
         );
     }
 
@@ -2532,7 +2538,11 @@ mod tests {
             .art
             .expect("playing: STATE_PLAYING stages figures")
             .figures;
-        for staged in ["_Playing_BG.ojs", "Note_BG.ojs", "Life_gauge_left_bar.ojs"] {
+        for staged in [
+            "Playing_NormalBG2.ojs",
+            "Note_BG.ojs",
+            "Life_gauge_left_bar.ojs",
+        ] {
             assert!(
                 figures.contains_key(staged),
                 "{staged} must stage in a solo 7-key room"

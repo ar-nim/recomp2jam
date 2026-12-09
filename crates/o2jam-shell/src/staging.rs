@@ -1885,13 +1885,40 @@ fn stage_playing_row(archive: &[u8], row: &StageRow, ctx: StageContext) -> Stage
     };
     let block_name = resolved.block_name;
     let backdrop = playing_backdrop_sprite(ctx.team_play, ctx.arena_stage.unwrap_or(1));
+    // The exe setup REPLACES the BACK1 control's body with the
+    // runtime-sprintf'd name (FUN_004dc750 / FUN_004dcab0) — one
+    // control, one body. Re-point the `_Playing_BG.ojs` entry at the
+    // runtime body instead of stacking a synthetic second placement
+    // on top of it (the double venue: NormalBG3 under the strip plus
+    // the `_`-ref's Playing_BG3 sibling painting its photo-frame prop
+    // over the deck; matched-capture pixels at (650,500) are
+    // NormalBG3's words exactly).
     let mut names = vec![backdrop.clone()];
-    names.extend(resolved.names.iter().cloned());
+    names.extend(
+        resolved
+            .names
+            .iter()
+            .filter(|name| name.as_str() != "_Playing_BG.ojs")
+            .cloned(),
+    );
+    let mut placements = bind_scene_rects(&resolved.block, &resolved.bind);
+    let mut repointed = false;
+    for placed in &mut placements {
+        if placed.sprite.as_deref() == Some("_Playing_BG.ojs") {
+            placed.sprite = Some(backdrop.clone());
+            repointed = true;
+        }
+    }
     let mut art = StagedArt {
-        placements: bind_scene_rects(&resolved.block, &resolved.bind),
+        placements,
         figures: load_playing_figures(archive, &names, ctx, &mut report, row.state, block_name),
     };
-    art.placements.insert(0, backdrop_placement(&backdrop));
+    if !repointed {
+        // Synthetic blocks without the BACK1 entry keep the fallback
+        // placement (the exe's stack-built record has no ControlList
+        // line to re-point).
+        art.placements.insert(0, backdrop_placement(&backdrop));
+    }
     for extra in row.extra_sprites {
         match load_staged_figure(archive, extra, ctx.arena_stage) {
             Some(figure) => {
