@@ -114,22 +114,23 @@ use super::paint::{
     paint_myroom_confirm, paint_myroom_figure, paint_myroom_information, paint_planet_options,
     paint_planet_quit, paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows,
     paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top_with_caret,
-    paint_room_detail_readout, paint_room_list_with_detail_gate, paint_room_member_word,
-    paint_room_no_response_dialog, paint_room_notice_text, paint_room_scene_with_selection,
-    paint_room_user_panel_with_rank, paint_screen, paint_shop_add_sheet, paint_shop_avatar,
-    paint_shop_bag_pager, paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
-    paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
-    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
-    paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
-    playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
-    room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
-    seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
-    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
-    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover, RoomTabSelection,
-    SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
-    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
-    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
-    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
+    paint_room_desc_caption, paint_room_detail_readout, paint_room_list_with_detail_gate,
+    paint_room_member_word, paint_room_no_response_dialog, paint_room_notice_text,
+    paint_room_scene_with_selection, paint_room_user_panel_with_rank, paint_screen,
+    paint_shop_add_sheet, paint_shop_avatar, paint_shop_bag_pager, paint_shop_board,
+    paint_shop_charge_confirm, paint_shop_featured_icons, paint_shop_identity_captions,
+    paint_shop_item_icons, paint_shop_notice_text, paint_shop_preview, paint_shop_scene,
+    paint_waiting_chat_from_top, paint_waiting_members, paint_waiting_scene_with_confirm,
+    paint_waiting_seat_avatar_at, paint_waiting_seat_avatars, playing_backdrop_staged,
+    quit_fallback_rects, rect_hit, room_chrome_visible, room_detail_enable_is_set,
+    room_detail_readout_art, room_panel_hit, scene_index, seat_figure_is_male, staged_rect_hit,
+    waiting_confirm_control_id, waiting_local_is_master, waiting_map_cycle, BattleVerdict,
+    CashChargeArt, ChannelChatMessage, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
+    ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
+    WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
+    WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
+    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
+    WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -1286,6 +1287,10 @@ pub struct ScreenGame {
     /// Top-strip notice caption staged for a scripted room instant.
     /// The exe's notice writer is web-served; no value is invented.
     room_notice_caption: Option<String>,
+    /// DESC caption staged from the exe's type-word branch
+    /// (the `room_desc_caption` branch); the live session words stay OPEN, so
+    /// nothing paints until a caller stages the branch.
+    room_desc_caption: Option<String>,
     /// Row outline staged for a frame whose transient click outline
     /// outlives the pointer. The live hover path stays pointer-driven.
     room_selected_panel: Option<usize>,
@@ -2377,6 +2382,7 @@ impl ScreenGame {
             channel_reconnect: None,
             room_chat_top: 0,
             room_notice_caption: None,
+            room_desc_caption: None,
             room_selected_panel: None,
             room_chat_caret_visible: true,
             waiting_chat_top: 0,
@@ -5526,6 +5532,15 @@ impl ScreenGame {
     /// (`0x1350003b`). The exe's writer is web-served and untraced.
     pub fn stage_room_notice_text(&mut self, text: &str) -> &mut Self {
         self.room_notice_caption = Some(text.to_owned());
+        self
+    }
+
+    /// Stage the DESC well caption for a scripted room instant (the
+    /// exe's `FUN_00491af0` branch value, e.g. `room_desc_caption(1, false)`
+    /// for the PC-room type word). Nothing is invented: an unstaged
+    /// DESC plate keeps the sheet rest.
+    pub fn stage_room_desc_text(&mut self, text: Option<&str>) -> &mut Self {
+        self.room_desc_caption = text.map(ToOwned::to_owned);
         self
     }
 
@@ -13961,6 +13976,7 @@ impl ScreenGame {
                     chat: self.room_chat_tab.code(),
                 },
                 self.chat_thumb_rect(Screen::Room),
+                self.messenger_lamp_lit_at(now_ms),
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
                 paint_room_detail_readout(frame, readout, self.room_highlight, &art.placements);
@@ -14015,7 +14031,12 @@ impl ScreenGame {
             );
             // Local stand-in for the exe's browser-hosted user list:
             // no web text is invented, only the staged DESC well fills
-            // while the sheet is mounted (#948, `0x495a30`).
+            // while the sheet is mounted (#948, `0x495a30`). Without
+            // the sheet, a staged DESC caption (`FUN_00491af0` branch)
+            // paints into the same well.
+            if !self.chat.room_user_sheet_open() {
+                paint_room_desc_caption(frame, &art.placements, self.room_desc_caption.as_deref());
+            }
             if self.chat.room_user_sheet_open() {
                 if let Some(well) = art
                     .placements
