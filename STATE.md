@@ -14,15 +14,13 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED: per-avatar construction clock (avatar-clock lane); EXIT
-  caption removal baselined (3_2 6.33).
-- Lanes LIVE (2, steered with exact diagnoses): shadow-seat (off-by-one:
-  skip(9) grabbed NICKNAMEs; must select by ordinal 9..16) and
-  keycap-band (right verdict, two bugs: wrong x — must paint at the
-  sprite anchors 5-193, not lane rects; and the zero-key needs the
-  strip-family alias).
-- Lesson recorded by practice: briefs must name the commit step + the
-  selection identity, not positions (owner rule db7d0: unclear brief =
-  my fault, steer with exact context).
-- Main queue: worn-part frame rule statics (FUN_0041e140/e0f0), #1309,
-  #1303/#1305/#1308 (rig).
+- Gate repairs landed: with_born_ms production caller (orphan), census
+  + inventory regen (shadow staging shifted both).
+- LANDED this batch: avatar-clock (construction clock), shadow-seat
+  (8 shadows staged by ordinal; bnd rects are top-right strips, NOT
+  pads - the under-avatar pad arm is OPEN statics).
+- keycap-band steered again: anchor fix green on note-ink leg; strip
+  leg needs an exe-cited re-anchor (expectation = staged pixels minus
+  the Keyeffect-covered band, NOT a lowered threshold).
+- Main queue: the re-anchored keycap-band landing, worn-part frame
+  rule statics, #1309/#1303/#1305/#1308.
