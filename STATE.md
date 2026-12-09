@@ -14,11 +14,9 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Owner correction: breadth over the local optimum. Full cross-scene
-  pass done. Worst cells: channel 1_1 38.6/2_1 36.5, waiting-guest
-  3_1 23.2, waiting-master 3_1 21.7, musicshop 1_2 14.5, itemshop-entry
-  0_1 13.2, myroom 0_2 12.3, room 1_2 8.6.
-- Lanes LIVE (4): effect-paint (Playing 0_2/2_1 wiring), waiting-cells,
-  channel-cells, musicshop-cells — all localize-first briefs.
-- Next wave queued: itemshop (entry+cart), myroom, room cells; then
-  #1309/#1303/#1305/#1308 (rig).
+- Four lanes respawned on opencode-go/muse-ember-1.1-free (owner pick):
+  effect-paint-e (Playing 0_2/2_1 wiring), waiting-cells-w, channel-cells-c
+  (38.6/36.5 — worst in the oracle), musicshop-cells-m. Same briefs.
+- Dead beam-contributor lane handles retained (rate limit till 2026-12-10
+  00:00 UTC); suffixed names used.
+- Next wave after reports: itemshop/myroom/room cells; rig trio.
