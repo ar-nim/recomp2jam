@@ -19,10 +19,12 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- SPEC AUDIT DONE: closed #1296-#1301 + #1291 (all landed); updated
-  #1284/#1223, #293, #291, #178/#179/#180; FILED #1302 (structural
-  teardown program — the living wave ledger), #1303 (BP fill arm),
-  #1304 (word lifetime), #1305 (channel host route). All triaged.
+- SPEC AUDIT DONE: closed #1296-#1301 + #1291; FILED #1302 (the
+  living wave ledger), #1303, #1304, #1305; the spec issue BODIES
+  rewritten with current state (#916/#1295/#293/#291/#178/#179/#180
+  — a <!-- living-spec-state --> header block, original acceptance
+  preserved; owner: update bodies, don't append). RULE: every finding
+  updates the owning issue BODY in the same turn.
 - IN FLIGHT: waiting-seat-composition, playing-keycap-evidence,
   myroom-replace-wave. RULE: every finding updates its owning issue
   in the same turn; #1302's ledger updates per landing.
