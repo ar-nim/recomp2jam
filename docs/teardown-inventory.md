@@ -67,6 +67,15 @@ REPLACE: `SHOP_PRICE_CELL_SHIFT_X`/`SHOP_WON_PRICE_ANCHOR_X`/`SHOP_GEM_PRICE_ANC
 Worst 3: (1) paint.rs:1528-1534 price glyph metrics (no bnd font record); (2) game/mod.rs:13342-13365 shelf-hover invented keep; (3) paint.rs:1500 card ink origin.
 
 ### MyRoom
+
+> **2026-12-09 correction (myroom-replace-wave):** the REPLACE items
+> below were NOT FOUND in the shipped path — caption text is
+> data-driven (no stand-in strings), `paint_myroom_figure` returns
+> empty on a missing avatar (no wrong-figure fallback), and no
+> MyRoom messenger-hover repaint exists. The rows are superseded;
+> MyRoom's residual cells (0-12%) are frame/state shades, not
+> invented art. The original rows kept below for the record.
+
 Files: `crates/o2jam-shell/src/screens/paint/myroom.rs`,
 `crates/o2jam-shell/src/screens/game/myroom.rs`.
 
