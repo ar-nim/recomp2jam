@@ -12,18 +12,19 @@ use super::ScreenGame;
 use crate::avatar::{avatar_item_by_id, AvatarFigure, ScenePlacement};
 use crate::screen::Screen;
 use crate::screens::paint::{
-    myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
-    myroom_pc_room_mark_kept, paint_gift_view_sheet, paint_myroom_data, paint_myroom_figure,
-    paint_myroom_slot_icons, paint_screen, rect_hit, GiftViewPage,
+    myroom_button_hover_frame, myroom_notice_board_frame, myroom_page_number_frame,
+    myroom_pc_room_mark_frame, myroom_pc_room_mark_kept, paint_gift_view_sheet, paint_myroom_data,
+    paint_myroom_figure, paint_myroom_slot_icons, paint_screen, rect_hit, GiftViewPage,
 };
 use crate::screens::side::{
-    myroom_action_at, myroom_bag_page_digit, myroom_bag_pages, myroom_bag_rows, myroom_equip_slot,
-    myroom_freeinfo_captions, myroom_gift_captions, myroom_gift_page, myroom_gift_pages,
-    myroom_gift_views, myroom_identity_captions, myroom_panel_kept, myroom_rank_caption,
-    myroom_record_slot, myroom_tab_kept, myroom_wallet_captions, myroom_worn_well_items,
-    MyRoomAction, MyRoomLowerTab, MyRoomMessengerState, MyRoomNotice, MyRoomPanel, MyRoomState,
-    SideScreen, MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, MYROOM_BAG_CELLS,
-    MYROOM_NOTICE_TEXT_CODE, MYROOM_RANK_CODE,
+    myroom_action_at, myroom_bag_page_digit, myroom_bag_pages, myroom_bag_rows,
+    myroom_button_body_code, myroom_equip_slot, myroom_freeinfo_captions, myroom_gift_captions,
+    myroom_gift_page, myroom_gift_pages, myroom_gift_views, myroom_identity_captions,
+    myroom_panel_kept, myroom_rank_caption, myroom_record_slot, myroom_tab_kept,
+    myroom_wallet_captions, myroom_worn_well_items, MyRoomAction, MyRoomLowerTab,
+    MyRoomMessengerState, MyRoomNotice, MyRoomPanel, MyRoomState, SideScreen, MYROOM_ALARM_CODE,
+    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, MYROOM_BAG_CELLS, MYROOM_NOTICE_TEXT_CODE,
+    MYROOM_RANK_CODE, MYROOM_SELECT_CODE,
 };
 use o2jam_file::AvatarItemTable;
 use o2jam_net::gift::{ClaimGift, GiftMessage, GiftType, ReadGiftMessage};
@@ -581,6 +582,17 @@ impl ScreenGame {
                             && myroom_tab_kept(placed, tab)
                             && myroom_pc_room_mark_kept(placed, pass_word)
                             && placed.code != MYROOM_ALARM_POPUP_CODE
+                            // The selection frame's staged rect is the
+                            // dead (0,0) origin (`docs/myroom.md`): the
+                            // captured faces never show it there, and
+                            // `paint_myroom_selection` repaints the same
+                            // body over a picked populated cell.
+                            && placed.code != MYROOM_SELECT_CODE
+                            // Button bodies mount only on hover (below);
+                            // their dim rest plates are baked into the
+                            // backdrop sheet.
+                            && !myroom_button_body_code(placed.code)
+                            && placed.code != MYROOM_ALARM_CODE
                     },
                     |placed| {
                         myroom_notice_board_frame(placed, &art.figures)
@@ -595,6 +607,22 @@ impl ScreenGame {
                             .or_else(|| myroom_pc_room_mark_frame(placed, pass_word, &art.figures))
                     },
                 );
+                // Hover mount over the baked rest plate, frame 0
+                // (same arm as the side path in `paint_side`).
+                if let Some((pointer_x, pointer_y)) = self.pointer {
+                    crate::avatar::paint_scene_figures_selected(
+                        frame,
+                        &art.placements,
+                        &art.figures,
+                        |placed| {
+                            myroom_button_body_code(placed.code)
+                                && myroom_panel_kept(placed, panel)
+                                && myroom_tab_kept(placed, tab)
+                                && rect_hit(&placed.rect, pointer_x, pointer_y)
+                        },
+                        |placed| myroom_button_hover_frame(placed, &art.figures),
+                    );
+                }
                 paint_myroom_figure(frame, &art.placements, self.myroom_worn_figure(), now_ms);
                 self.paint_myroom_overlay(frame, &art.placements, &art.figures);
             }
@@ -649,13 +677,17 @@ impl ScreenGame {
             if let Some(rank) = myroom_rank_caption(self.myroom_rank_word) {
                 status.push((MYROOM_RANK_CODE, rank));
             }
+            // FREEINFO lines and skill rows live on the status
+            // plate (their rects sit inside `MYROOM_USERINFO_CODE`);
+            // on the Inventory face that plate is hidden, so the
+            // lines hide with it instead of inking over the slot
+            // grid. Wire source of the pass word stays OPEN
+            // (EV ev_bf4287e7…).
+            status.extend(myroom_freeinfo_captions(&self.myroom_pass));
             status
         } else {
             Vec::new()
         };
-        // FREEINFO lines and skill rows come from the staged pass word
-        // (EV ev_bf4287e7…); its wire source stays OPEN.
-        captions.extend(myroom_freeinfo_captions(&self.myroom_pass));
         // Money paints from the single wallet (#202): the character
         // record fed it at staging, purchases refresh it after.
         captions.extend(myroom_wallet_captions(&self.wallet));
