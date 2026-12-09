@@ -18341,8 +18341,8 @@ mod game_tests {
         assert_eq!(guest[10 * 800 + 10], 0, "guest loses the arrows");
         assert_eq!(
             guest[10 * 800 + 20],
-            pack_xrgb(0xFF, 0, 0xFF),
-            "guest cover takes record 1"
+            pack_xrgb(0, 0xFF, 0),
+            "guest cover takes layer 0 (frame 1)"
         );
     }
 
@@ -21928,14 +21928,16 @@ mod game_tests {
     }
 
     #[test]
-    fn guest_skill_covers_paint_their_second_record_after_the_arrows() {
+    fn guest_skill_covers_paint_their_first_record_after_the_arrows() {
         // #883 right column: the guest arm of `FUN_004ae350` sets all
         // three skill covers to frame 1 (REA batch `ev_fb099d23…`,
-        // file `0xae7..`), so the dark cover wins over the bright
-        // arrow body. Live chain: `set_joined_room` -> `walk_to_waiting`
-        // -> `paint_at` -> `paint_waiting` ->
-        // `paint_waiting_scene_with_confirm` -> `paint_waiting_staged`
-        // -> `paint_waiting_skill_covers`.
+        // file `0xae7..`). Frames are 1-based, so frame 1 is layer 0:
+        // the installed cover bodies' layer 0 spans all three arrow
+        // rows while layer 1 spans rows 2-3 only, so the dark cover
+        // wins over the bright arrow body at layer 0. Live chain:
+        // `set_joined_room` -> `walk_to_waiting` -> `paint_at` ->
+        // `paint_waiting` -> `paint_waiting_scene_with_confirm` ->
+        // `paint_waiting_staged` -> `paint_waiting_skill_covers`.
         let cover_id = "IDC_IMAGE_SWAIT_COVERSKILLLEFT";
         let later_id = "IDC_IMAGE_SWAIT_SPEED_NUM";
         let mut figures = HashMap::new();
@@ -21960,8 +21962,8 @@ mod game_tests {
         let frame = paint_waiting_frame(&mut game, 800, 600);
         assert_eq!(
             frame[20 * 800 + 20],
-            pack_xrgb(0, 0, 255),
-            "guest cover record 1 must sit above the arrow body"
+            pack_xrgb(0, 0xFF, 0),
+            "guest cover layer 0 (frame 1) must sit above the arrow body"
         );
     }
 
