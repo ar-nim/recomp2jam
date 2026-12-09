@@ -2459,8 +2459,8 @@ impl ScreenGame {
     /// reads elapsed since it. Keeping the clock here (not bridging
     /// to `Self::now_ms`) preserves the paint-clock identity the
     /// painter uses.
-    pub fn load_avatar(&mut self, mut figure: AvatarFigure, now_ms: u64) -> &mut Self {
-        figure.born_ms = now_ms;
+    pub fn load_avatar(&mut self, figure: AvatarFigure, now_ms: u64) -> &mut Self {
+        let figure = figure.with_born_ms(now_ms);
         self.avatar = Some(figure);
         self
     }
