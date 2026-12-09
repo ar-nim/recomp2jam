@@ -669,7 +669,12 @@ fn stage_paired_room_identity(game: &mut ScreenGame) {
 /// Stage the waiting-master frame's two seats: the master owns cover
 /// 0, the local guest cover 1, both carry a nonzero free-pass word,
 /// only the master is ready. Every other wire field stays neutral so
-/// no unevidenced badge or caption is invented.
+/// no unevidenced badge or caption is invented. Wire team 0 for both
+/// members: the local seat's plate derives its stored team by the
+/// wire+1 rule (`stored_team_from_wire`), so wire 0 lands on the
+/// frame's orange stored-1 plate, while wire 1 would paint the
+/// yellow stored-2 plate the frame does not show. Difficulty 2 is
+/// the frame's Hard pick, printed `HX1` on the level badge at speed 1.
 fn paired_waiting_room() -> JoinedRoom {
     let member = |nickname: &str, master: bool, ready: bool| RoomMember {
         nickname: nickname.to_owned(),
@@ -677,7 +682,7 @@ fn paired_waiting_room() -> JoinedRoom {
         gender: 0,
         gem: 0,
         master,
-        team: if master { 0 } else { 1 },
+        team: 0,
         ready,
         music_state: 0,
         equipment: [0; 17],
@@ -696,7 +701,7 @@ fn paired_waiting_room() -> JoinedRoom {
         arena: 0,
         key_mode: 2,
         game_mode: GameMode::Normal as u8,
-        difficulty: 0,
+        difficulty: 2,
         speed: 1,
         has_super_manager: false,
         user_count: 2,
@@ -1102,12 +1107,14 @@ fn shoot_guest_waiting() -> anyhow::Result<Shot> {
     guest.menu_key(MenuKey::Confirm, true);
     shoot_checked(&mut guest, "waiting-guest", Screen::Waiting, 0)
 }
+/// Guest waiting native: the pinned `waiting-guest` exe frame is
+/// the paired room seen from the guest seat (the guest and master
+/// exe frames differ only in the seat figures' faces), so the native
+/// shot stages [`paired_waiting_game`] — local guest on cover 1,
+/// creator on cover 0 — instead of the battle preview scenario the
+/// downscaled `waiting-guest` shot keeps.
 fn shoot_guest_waiting_native() -> anyhow::Result<Shot> {
-    let mut guest = seeded_guest_game();
-    guest.menu_key(MenuKey::Back, true);
-    guest.click_planet(136, 88);
-    guest.menu_key(MenuKey::Confirm, true);
-    guest.menu_key(MenuKey::Confirm, true);
+    let mut guest = paired_waiting_game();
     shoot_checked_native(&mut guest, "waiting-guest-native", Screen::Waiting, 0)
 }
 
@@ -5433,6 +5440,68 @@ mod tests {
             assert!(
                 badge[0] > 200 && badge[1] > 80 && badge[2] < 60,
                 "{name} seat must ink the orange PC badge, got {badge:?}"
+            );
+        }
+    }
+
+    /// The paired native frames must paint the guest skill covers
+    /// (exe frame 1 = layer 0, spanning every arrow row), the Hard
+    /// `HX1` badge, and the local seat's orange plate with no team-A
+    /// band above it. Live caller chain: `main.rs::Command::Shots` ->
+    /// `shots::write_shots` -> `shared_shots` -> `capture_all` ->
+    /// `paired_waiting_game` / `shoot_guest_waiting_native` ->
+    /// `ScreenGame::paint_at` -> `paint_waiting` ->
+    /// `paint_waiting_scene_with_confirm` ->
+    /// `paint_waiting_guest_skill_covers` + `paint_waiting_seat_marks`.
+    /// Sample points are the pinned exe frame's own pixels: grey
+    /// arrows (132,130,132), grey apply face, red badge ground
+    /// (165,24,8), orange plate (247,130,25), gradient above it.
+    #[test]
+    fn waiting_native_shots_paint_grey_covers_hx1_badge_and_orange_plate() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!(
+                "SKIP waiting_native_shots_paint_grey_covers_hx1_badge_and_orange_plate: no art"
+            );
+            return;
+        }
+        let shots = shared_shots().unwrap();
+        for name in ["waiting-master-native", "waiting-guest-native"] {
+            let shot = shots
+                .iter()
+                .find(|shot| shot.name == name)
+                .unwrap_or_else(|| panic!("{name} must be in the shot set"));
+            for (label, point) in [
+                ("row-1 left arrow", (679usize, 223usize)),
+                ("row-1 right arrow", (753, 223)),
+                ("row-2 left arrow", (679, 261)),
+            ] {
+                let arrow = shot_rgb(shot, point.0, point.1);
+                assert!(
+                    arrow.iter().all(|channel| (110..=150).contains(channel))
+                        && arrow.iter().max().unwrap() - arrow.iter().min().unwrap() < 12,
+                    "{name} {label} must paint the grey guest cover, got {arrow:?}"
+                );
+            }
+            let apply = shot_rgb(shot, 645, 344);
+            assert!(
+                apply.iter().all(|channel| *channel > 150)
+                    && apply.iter().max().unwrap() - apply.iter().min().unwrap() < 12,
+                "{name} skill-apply button must paint its grey cover face, got {apply:?}"
+            );
+            let badge = shot_rgb(shot, 224, 20);
+            assert!(
+                badge[0] > 120 && badge[0] > badge[1] + 80,
+                "{name} level badge must paint the red HX1 ground, got {badge:?}"
+            );
+            let plate = shot_rgb(shot, 250, 218);
+            assert!(
+                plate[0] > 200 && (90..=170).contains(&plate[1]) && plate[2] < 80,
+                "{name} seat-1 plate must paint orange, got {plate:?}"
+            );
+            let band = shot_rgb(shot, 250, 196);
+            assert!(
+                band[0] < 100,
+                "{name} seat-1 band must not paint the team-A red band, got {band:?}"
             );
         }
     }

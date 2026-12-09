@@ -679,6 +679,11 @@ pub fn paint_waiting_scene_with_confirm(
     art.paint_backdrop_live(frame, Screen::Waiting, |placed| {
         placed.sprite.as_deref() != Some(WAITING_BACKDROP_SPRITE)
             && waiting_seat_clone_live(placed, &seats)
+            // The team plate's frame owner is the marks pass below:
+            // the exe image control paints one team frame, never the
+            // layer-0 base under it (team A's red band would leak
+            // above every other team's plate).
+            && placed.sprite.as_deref() != Some(SeatIndicator::TeamPlate.sprite())
             && waiting_control_armed_for_role(&placed.id, is_room_master)
             && !waiting_paints_one_record(&placed.id)
             && !(captions.channel_family.is_some() && placed.id == WAITING_CHANNEL_CATEGORY_ID)
@@ -2178,16 +2183,22 @@ fn waiting_inactive_overlay_hidden_by_role(id: &str, role: MemberRole) -> bool {
 
 /// Stage the guest's three skill covers after the generic art pass:
 /// the guest arm of `FUN_004ae350` sets frame 1 on each (REA batch
-/// `ev_fb099d23…`). The two inactive overlays take frame 1 too, but
-/// their bodies have one record only, so `waiting_paints_one_record`
-/// leaves them unpainted for both roles. The master arm clears the
-/// covers, so nothing is painted there.
+/// `ev_fb099d23…`). Frames are 1-based, so frame 1 is layer 0 — the
+/// installed `Wait_Cover_SkillLeft/Right.ojs` layer 0 spans all three
+/// arrow rows (34x114 at dy 204) while layer 1 covers rows 2-3 only
+/// (dy 242), and `Wait_Cover_SkillSel.ojs` holds layer 0 alone;
+/// painting layer 1 left the sheet's blue first row and the gold
+/// apply stack exposed against the 7.55 pair. The two inactive
+/// overlays take frame 1 too, but their bodies have one record only,
+/// so `waiting_paints_one_record` leaves them unpainted for both
+/// roles. The master arm clears the covers, so nothing is painted
+/// there.
 fn paint_waiting_guest_skill_covers(frame: &mut Frame<'_>, art: &SceneArt, is_room_master: bool) {
     if is_room_master {
         return;
     }
     for id in WAITING_SKILL_COVER_IDS {
-        paint_waiting_one_record(frame, art, id, 1);
+        paint_waiting_one_record(frame, art, id, 0);
     }
 }
 
