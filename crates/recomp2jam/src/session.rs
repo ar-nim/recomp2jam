@@ -15518,13 +15518,9 @@ pub(super) mod session_tests {
             .scene_placements(Screen::Playing)
             .iter()
             .any(|placed| placed.sprite.as_deref() == Some("Wait_NormaMap.ojs"));
-        assert!(themed, "4003 stage 25 did not stage the venue backdrop");
-        assert_eq!(
-            session
-                .game
-                .staged_figure_layers(Screen::Playing, "Wait_NormaMap.ojs"),
-            Some(1),
-            "stage 25 selects the first theme frame"
+        assert!(
+            !themed,
+            "the waiting preview thumbnail must not stage as the playing venue"
         );
     }
 
@@ -15544,12 +15540,14 @@ pub(super) mod session_tests {
         session.menu_key(MenuKey::Confirm, true);
         paint_until(&mut session, |session| session.selected_song().is_some());
         server.join().unwrap();
-        assert_eq!(
-            session
-                .game
-                .staged_figure_layers(Screen::Playing, "Wait_NormaMap.ojs"),
-            Some(3),
-            "stage 30 selects the third theme frame"
+        let themed = session
+            .game
+            .scene_placements(Screen::Playing)
+            .iter()
+            .any(|placed| placed.sprite.as_deref() == Some("Wait_NormaMap.ojs"));
+        assert!(
+            !themed,
+            "the waiting preview thumbnail must not stage as the playing venue"
         );
     }
 

@@ -1256,8 +1256,9 @@ fn playing_subset_orders_behind_backdrops_then_bound_run() {
     assert_eq!(
         sprites,
         vec![
+            // The BACK1 entry is re-pointed at the runtime body
+            // (one control, one body — no synthetic duplicate).
             Some("Playing_NormalBG2.ojs"),
-            Some("_Playing_BG.ojs"),
             Some("Note_BG.ojs"),
             Some("P2P7KeyNote_BG.ojs"),
             Some("3Key_Note_BG.ojs"),
@@ -1270,8 +1271,8 @@ fn playing_subset_orders_behind_backdrops_then_bound_run() {
         art.placements[0].code, PLAYING_BACKDROP_CODE,
         "the synthetic backdrop placement carries the BACK1 control code"
     );
-    assert_eq!(art.placements[5].rect.x, 1, "EXIT takes ordinal 1");
-    assert_eq!(art.placements[6].rect.x, 10, "VOL takes ordinal 2");
+    assert_eq!(art.placements[4].rect.x, 1, "EXIT takes ordinal 1");
+    assert_eq!(art.placements[5].rect.x, 10, "VOL takes ordinal 2");
 }
 
 #[test]
@@ -1282,8 +1283,10 @@ fn playing_context_selects_solo_family_members() {
         solo_seven_key_context(),
     );
     let art = report.art.expect("playing stages with synthetic bytes");
+    // The BACK1 body is the runtime-resolved name (the exe setup
+    // sprintf); the `_Playing_BG.ojs` ref itself never loads.
     for staged in [
-        "_Playing_BG.ojs",
+        "Playing_NormalBG2.ojs",
         "Note_BG.ojs",
         "Playing_Menu.ojs",
         "Vol_Mark.ojs",
@@ -1313,7 +1316,7 @@ fn playing_context_selects_team_family_members() {
     assert!(art.figures.contains_key("P2P7KeyNote_BG.ojs"));
     assert!(!art.figures.contains_key("Note_BG.ojs"));
     assert!(!art.figures.contains_key("3Key_Note_BG.ojs"));
-    assert_eq!(art.placements.len(), 7, "placements ignore the family");
+    assert_eq!(art.placements.len(), 6, "placements ignore the family");
 }
 
 #[test]
@@ -1342,7 +1345,7 @@ fn playing_missing_body_keeps_placement_with_empty_slot() {
     ]);
     let report = stage_state(&archive, State::Playing, solo_seven_key_context());
     let art = report.art.expect("a missing body never fails the scene");
-    assert_eq!(art.placements.len(), 7, "placements survive the miss");
+    assert_eq!(art.placements.len(), 6, "placements survive the miss");
     assert!(!art.figures.contains_key("Vol_Mark.ojs"));
     assert_eq!(report.misses.len(), 1);
     assert_eq!(report.misses[0].state, State::Playing);

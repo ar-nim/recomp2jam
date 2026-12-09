@@ -2010,6 +2010,14 @@ pub fn venue_theme_frame(arena: i32) -> Option<usize> {
 /// True for the Playing venue placement that the arena theme replaces:
 /// the `_` ref and its stage-numbered sibling share the stem.
 fn is_stage_venue_placement(placement: &ScenePlacement) -> bool {
+    // Matches only the raw `_Playing_BG*` stems. The BACK1 entry now
+    // carries the runtime-resolved body (staging re-points it), so
+    // this matches nothing in a staged scene — which is CORRECT for
+    // numbered arenas: the matched capture proves BACK1 paints the
+    // runtime body alone (the re-hang stacked the Wait_NormaMap
+    // waiting PREVIEW thumbnail over the deck — the 3_2 "miniature").
+    // The theme-room arm of #848 needs re-derivation against a real
+    // theme-room capture before it may paint again (OPEN).
     placement.sprite.as_deref().is_some_and(|sprite| {
         sprite
             .strip_prefix('_')
@@ -4307,7 +4315,13 @@ impl ScreenGame {
         // The joined snapshot is our client's source for them.
         self.room_info = RoomInfoWords::from_joined_room(&room);
         self.waiting = Some(room);
-        self.stage_venue_theme();
+        // #848's theme re-hang is OPEN and must not paint: it stacked
+        // the waiting PREVIEW thumbnail (Wait_NormaMap) over the deck
+        // in every numbered arena — the matched capture proves BACK1
+        // paints the runtime sprintf body alone (FUN_004dc750). A
+        // real theme-room capture re-arms the arm with the exe's
+        // actual theme-venue resolution.
+        // self.stage_venue_theme();
         self.waiting_local_selection_random = true;
         self.waiting_team_highlight_armed = false;
         self.announced_room_master_id = None;
@@ -10001,6 +10015,12 @@ impl ScreenGame {
     /// Staged art for one screen, if any.
     fn scene_art(&self, screen: Screen) -> Option<&SceneArt> {
         self.scene_art[scene_index(screen)].as_ref()
+    }
+
+    /// Test seam: read one screen's staged art.
+    #[must_use]
+    pub fn scene_art_for_probe(&self, screen: Screen) -> Option<&SceneArt> {
+        self.scene_art(screen)
     }
 
     /// Open side screen, if any.

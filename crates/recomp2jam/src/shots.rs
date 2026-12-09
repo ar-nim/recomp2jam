@@ -2496,18 +2496,24 @@ mod tests {
             .art
             .expect("playing: STATE_PLAYING stages figures")
             .figures;
+        // The exe setup REPLACES BACK1's body with the runtime
+        // sprintf name (FUN_004dc750 solo `Playing_NormalBG%d`,
+        // FUN_004dcab0 team `Playing_P2PBG%d`). This ctx is the shot
+        // room's Live duo: team arm, stage 3 -> P2PBG1. The old
+        // `_`-ref -> Playing_BG3 resolution painted a second venue
+        // (its photo-frame prop boxed over the deck) and is gone.
+        assert!(
+            figures.get("_Playing_BG.ojs").is_none(),
+            "the `_` ref never loads a body of its own"
+        );
+        let expected_name = o2jam_shell::avatar::playing_backdrop_sprite(ctx.team_play, 3);
         let venue = figures
-            .get("_Playing_BG.ojs")
-            .expect("the venue runtime ref stages a figure");
+            .get(&expected_name)
+            .unwrap_or_else(|| panic!("the runtime backdrop body {expected_name} stages"));
         assert_eq!(
             venue,
-            &load_archive_sprite(&archive, "Playing_BG3.ojs").expect("stage 3 body decodes"),
-            "venue must load the arena stage's numbered body"
-        );
-        assert_ne!(
-            figures.get("_Playing_BG.ojs"),
-            load_archive_sprite(&archive, "Playing_BG.ojs").as_ref(),
-            "stage-less bare stem must not win while a stage is set"
+            &load_archive_sprite(&archive, &expected_name).expect("runtime body decodes"),
+            "venue must load the runtime-resolved body"
         );
     }
 
@@ -2532,7 +2538,11 @@ mod tests {
             .art
             .expect("playing: STATE_PLAYING stages figures")
             .figures;
-        for staged in ["_Playing_BG.ojs", "Note_BG.ojs", "Life_gauge_left_bar.ojs"] {
+        for staged in [
+            "Playing_NormalBG2.ojs",
+            "Note_BG.ojs",
+            "Life_gauge_left_bar.ojs",
+        ] {
             assert!(
                 figures.contains_key(staged),
                 "{staged} must stage in a solo 7-key room"
@@ -3544,6 +3554,50 @@ mod tests {
         );
         for rect in &kit_rects[1..] {
             assert_eq!(changed_in(*rect), 0, "other lanes stay at rest");
+        }
+    }
+
+    #[test]
+    fn probe_matched_art_at_point() {
+        if real_757_onsets().is_none() {
+            println!("SKIP probe_matched_art_at_point: install-root absent");
+            return;
+        }
+        let mut game = seeded_game();
+        walk_to_waiting(&mut game);
+        stage_loading_status(&mut game);
+        arm_loading_gate(&mut game);
+        game.menu_key(MenuKey::Confirm, true);
+        if let Some(onsets) = real_757_onsets() {
+            game.load_chart(onsets);
+        }
+        let Some(art) = game.scene_art_for_probe(Screen::Playing) else {
+            println!("no playing art");
+            return;
+        };
+        for placed in &art.placements {
+            let Some(sprite) = placed.sprite.as_deref() else {
+                continue;
+            };
+            let Some(figure) = art.figures.get(sprite) else {
+                continue;
+            };
+            for i in 0..figure.len() {
+                let Some(layer) = figure.layer(i) else {
+                    continue;
+                };
+                let (x, y) = (layer.dx, layer.dy);
+                let (w, h) = (layer.image.w as i32, layer.image.h as i32);
+                if (600..770).contains(&x) || (x <= 650 && x + w >= 650 && y <= 500 && y + h >= 500)
+                {
+                    if x <= 650 && x + w >= 650 && y <= 500 && y + h >= 500 {
+                        println!(
+                            "HIT {} layer {i}: {w}x{h} at ({x},{y}) code={:#x} rect={:?}",
+                            sprite, placed.code, placed.rect
+                        );
+                    }
+                }
+            }
         }
     }
 

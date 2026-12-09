@@ -4274,6 +4274,190 @@ mod avatar_figure_tests {
     }
 
     #[test]
+    fn probe_staged_anchor_in_box() {
+        let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Image/Playing1.opi");
+        let Ok(archive) = std::fs::read(&archive_path) else {
+            println!("SKIP probe_staged_anchor_in_box: install-root absent");
+            return;
+        };
+        let solo7 = PlayingArtMode {
+            key_mode: 2,
+            team_play: false,
+        };
+        let entries = o2jam_file::parse_opi(&archive).expect("opi");
+        let names: Vec<String> = entries
+            .iter()
+            .filter(|e| {
+                let l = e.name.to_ascii_lowercase();
+                l.ends_with(".ojs") || l.ends_with(".oji") || l.ends_with(".ojt")
+            })
+            .map(|e| e.name.clone())
+            .collect();
+        let figures = load_scene_figures_for_room(&archive, &names, None, &solo7);
+        for (name, figure) in &figures {
+            for i in 0..figure.len() {
+                let Some(layer) = figure.layer(i) else {
+                    continue;
+                };
+                let (x, y, w, h): (i32, i32, i32, i32) = (
+                    layer.dx,
+                    layer.dy,
+                    layer.image.w as i32,
+                    layer.image.h as i32,
+                );
+                if x < 760 && x + w > 600 && y < 545 && y + h > 440 && w < 400 && h < 200 {
+                    println!(
+                        "{name} layer {i}: {w}x{h} at ({x},{y}) key={:#06x}",
+                        layer.colorkey
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn probe_venue_layers() {
+        let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Image/Playing1.opi");
+        let Ok(archive) = std::fs::read(&archive_path) else {
+            println!("SKIP probe_venue_layers: install-root absent");
+            return;
+        };
+        for name in [
+            "BG_Ani.oji",
+            "BG_Ani02.oji",
+            "BG_Ani03.oji",
+            "BG_Ani04.oji",
+            "BG_Ani01.oji",
+            "Guide_Ani.ojs",
+        ] {
+            let Some(figure) = load_archive_sprite_for_stage(&archive, name, None) else {
+                println!("{name}: absent");
+                continue;
+            };
+            for i in 0..figure.len() {
+                let Some(layer) = figure.layer(i) else {
+                    continue;
+                };
+                println!(
+                    "{name} layer {i}: {}x{} at ({},{}) key={:#06x}",
+                    layer.image.w, layer.image.h, layer.dx, layer.dy, layer.colorkey
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn probe_venue_layer_content() {
+        let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Image/Playing1.opi");
+        let Ok(archive) = std::fs::read(&archive_path) else {
+            println!("SKIP probe_venue_layer_content: install-root absent");
+            return;
+        };
+        let figure = load_archive_sprite_for_stage(&archive, "Playing_NormalBG3.ojs", None)
+            .expect("venue loads");
+        for i in 0..figure.len() {
+            let layer = figure.layer(i).expect("layer");
+            // count non-key pixels in the miniature box (610,455)-(750,540)
+            let mut inked = 0usize;
+            let view = layer.image.view();
+            for y in 455..540usize {
+                for x in 610..750usize {
+                    let at = y * view.stride + x;
+                    if view.pixels.get(at).is_some_and(|&px| px != 0) {
+                        inked += 1;
+                    }
+                }
+            }
+            println!("venue layer {i}: {inked} non-zero words in the miniature box");
+        }
+        let a = figure.layer(0).expect("layer 0");
+        let b = figure.layer(1).expect("layer 1");
+        let (va, vb) = (a.image.view(), b.image.view());
+        let (mut diff, mut min_x, mut min_y, mut max_x, mut max_y) =
+            (0usize, usize::MAX, usize::MAX, 0usize, 0usize);
+        for y in 0..600usize {
+            for x in 0..800usize {
+                let at = y * va.stride + x;
+                if va.pixels.get(at) != vb.pixels.get(at) {
+                    diff += 1;
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+            }
+        }
+        println!("layers differ at {diff} px, box ({min_x},{min_y})-({max_x},{max_y})");
+    }
+
+    #[test]
+    fn probe_picture_prop_owner() {
+        let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Image/Playing1.opi");
+        let Ok(archive) = std::fs::read(&archive_path) else {
+            println!("SKIP probe_picture_prop_owner: install-root absent");
+            return;
+        };
+        // the picture box on canvas: (610,455)-(750,540)
+        for (name, ox, oy) in [
+            ("Playing_NormalBG3.ojs", 0i32, 0i32),
+            ("Playing_BG3.ojs", 204i32, 0i32),
+        ] {
+            let Some(figure) = load_archive_sprite_for_stage(&archive, name, None) else {
+                println!("{name}: absent");
+                continue;
+            };
+            for i in 0..figure.len() {
+                let layer = figure.layer(i).expect("layer");
+                let view = layer.image.view();
+                // sample a few pixels inside the box, in LOCAL coords
+                let mut sample = Vec::new();
+                for (cx, cy) in [(650, 500), (700, 480), (620, 520)] {
+                    let (lx, ly) = ((cx - ox) as usize, (cy - oy) as usize);
+                    let at = ly * view.stride + lx;
+                    sample.push(view.pixels.get(at).copied().unwrap_or(0xFFFF));
+                }
+                println!("{name} layer {i} samples: {sample:04x?}");
+            }
+        }
+    }
+
+    #[test]
+    fn probe_miniature_box() {
+        let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../install-root/O2Jam/Image/Playing1.opi");
+        let Ok(archive) = std::fs::read(&archive_path) else {
+            println!("SKIP probe_miniature_box: install-root absent");
+            return;
+        };
+        let entries = o2jam_file::parse_opi(&archive).expect("opi");
+        for entry in &entries {
+            let lower = entry.name.to_ascii_lowercase();
+            if !lower.ends_with(".ojs") && !lower.ends_with(".oji") && !lower.ends_with(".ojt") {
+                continue;
+            }
+            let bytes = &archive[entry.data_offset..entry.data_offset + entry.size as usize];
+            let Ok(sprite) = o2jam_file::parse_sprite55(bytes) else {
+                continue;
+            };
+            for (i, image) in sprite.images.iter().enumerate() {
+                let (x, y, w, h) = (
+                    i32::from(image.x),
+                    i32::from(image.y),
+                    i32::from(image.w),
+                    i32::from(image.h),
+                );
+                if x < 760 && x + w > 600 && y < 545 && y + h > 450 && w < 400 && h < 200 {
+                    println!("{} image {i}: {}x{} at ({},{})", entry.name, w, h, x, y);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn behind_names_match_quoted_and_resolved_forms() {
         assert!(is_playing_behind_sprite("_Playing_BG.ojs"));
         assert!(is_playing_behind_sprite("Playing_BG.ojs"));
