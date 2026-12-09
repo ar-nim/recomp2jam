@@ -14,13 +14,11 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Gate repairs landed: with_born_ms production caller (orphan), census
-  + inventory regen (shadow staging shifted both).
-- LANDED this batch: avatar-clock (construction clock), shadow-seat
-  (8 shadows staged by ordinal; bnd rects are top-right strips, NOT
-  pads - the under-avatar pad arm is OPEN statics).
-- keycap-band steered again: anchor fix green on note-ink leg; strip
-  leg needs an exe-cited re-anchor (expectation = staged pixels minus
-  the Keyeffect-covered band, NOT a lowered threshold).
-- Main queue: the re-anchored keycap-band landing, worn-part frame
-  rule statics, #1309/#1303/#1305/#1308.
+- keycap-band lane DISCARDED (regressing port never landed): the
+  Keyeffect layers are opaque color variants selected per lane by the
+  effect/dance state; uniform layer-0 paint = 0_2 21.0. Evidence in
+  #1310. 0_2 floor stays 15.08 (documented).
+- Lanes: none live. Next delegable: none until the effect-state statics
+  land (main session: the per-lane Keyeffect-layer writer + the
+  worn-part rule FUN_0041e140/e0f0 — one REA batch).
+- Then: #1309 theme venue, #1303/#1305/#1308 (rig reads).
