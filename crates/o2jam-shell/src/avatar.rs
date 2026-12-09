@@ -1360,8 +1360,13 @@ const PLAYING_SUBSET_FIRST_ENTRY: usize = 213;
 /// Right-hand gauge bars ride unreferenced by the block (only the
 /// left shells are named), so only staged — never invented — art
 /// appears below.
-pub const PLAYING_BACKDROP_PANELS: [&str; 6] = [
-    "Playing_Menu.ojs",
+// Playing_Menu.ojs (BACK3 0x1B500073) stages NOWHERE: its decoded
+// art is the blue O2Jam swoosh (596x42 at (204,558), fully opaque),
+// but the exe's matched capture shows the dark counter band there —
+// the exe's BACK3 control does not paint its rest state (hidden
+// until the menu opens, or a runtime-swapped body; OPEN, next
+// evidence: the BACK3 control's visible word at rest).
+pub const PLAYING_BACKDROP_PANELS: [&str; 5] = [
     "Life_gauge_back.ojs",
     "Life_gauge_left_bar.ojs",
     "Jamgauge_left_bar.ojs",
@@ -4220,7 +4225,9 @@ mod avatar_figure_tests {
         let placed = bind_scene_rects(&block, &bnd);
         // The strip family rides the C-chain pass now (over the
         // notes, census BACK2); only the venue backdrop stages in the
-        // behind prefix.
+        // behind prefix. BACK3 (Playing_Menu.ojs) stages nowhere —
+        // the exe does not paint its rest state (see the panels
+        // list's gap note).
         assert_eq!(placed.len(), 2 + PLAYING_BACKDROP_PANELS.len() + 17);
         let behind = &placed[..2];
         assert_eq!(behind[0].sprite.as_deref(), Some("_Playing_BG.ojs"));
@@ -4466,7 +4473,7 @@ mod avatar_figure_tests {
                 role: PlacementRole::Single,
                 id: "IDC_IMAGE_SPLAY_BACK3".to_owned(),
                 code: 0,
-                sprite: Some("Playing_Menu.ojs".to_owned()),
+                sprite: Some("Vol_Mark.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
                     y: 0,
@@ -4477,7 +4484,7 @@ mod avatar_figure_tests {
         ];
         let figures = HashMap::from([
             ("Playing_BG.ojs".to_owned(), behind),
-            ("Playing_Menu.ojs".to_owned(), overlay),
+            ("Vol_Mark.ojs".to_owned(), overlay),
         ]);
         let mut foreground = vec![0u32; 1];
         paint_foreground_placements(
