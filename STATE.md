@@ -22,8 +22,9 @@ Batch verify PASS after batch 1.
 - IN FLIGHT (3): waiting-seat-composition (avatar figures in occupied
   cards, empty slots plain — biggest gap), playing-keycap-evidence,
   myroom-replace-wave. Landed: guest fixture (cell_0_0 60.6->55.9).
-- SPEC CONSOLIDATED (cf49a25f): oracle-era findings now live in the
-  spec — playing.md (7 superseding findings), waiting statics (seat-
-  grid spec + B2 negative), options.md (B1 elimination chain),
-  parity-method.md (the oracle recipe). Spec-first from now on.
+- SPEC = GITHUB ISSUES (owner): the living spec surface is the
+  tracker; docs carry the evidence it cites. Oracle-era spec updates
+  posted to #916 (pool state + queue) and #1295 (batch-4 truth
+  table). Rule: every finding lands in docs (evidence) AND the
+  owning issue's spec is updated in the same turn.
 - Queue: BP fill arm, B1 mount scan, channel host route, rig reads.
