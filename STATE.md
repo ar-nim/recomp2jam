@@ -25,11 +25,8 @@ Batch verify PASS after batch 1.
   task: cap art arm, the 0_0 cell, the gauge housing), myroom-replace-
   wave (4 worst cells + REPLACE items). Landed: the guest fixture
   (seat 0 occupied+READY per the capture; cell_0_0 60.6->55.9).
-- SPEC CONSOLIDATED (cf49a25f): the oracle-era findings live in the
-  spec now — playing.md (matched-oracle section, 7 superseding
-  findings), waiting statics (the seat-grid capture spec + B2
-  negative), options.md (the B1 elimination chain), parity-method.md
-  (the rendered-oracle recipe). Findings go to the spec FIRST from
-  now on, scratch second.
-- Queue: BP fill arm read, B1 mount scan, channel host route,
-  #1284/#1223 rig reads, two-client captures.
+- SPEC CONSOLIDATED (cf49a25f): oracle-era findings now live in the
+  spec — playing.md (7 superseding findings), waiting statics (seat-
+  grid spec + B2 negative), options.md (B1 elimination chain),
+  parity-method.md (the oracle recipe). Spec-first from now on.
+- Queue: BP fill arm, B1 mount scan, channel host route, rig reads.
