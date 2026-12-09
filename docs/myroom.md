@@ -630,6 +630,23 @@ five elements, none of them room furniture.
    blink frames), and a pointer hover repaints frame 0 through
    `myroom_button_hover_frame`, gated by the same panel/tab
    liveness. Press frames stay OPEN (no myroom press capture).
+
+Writer audit (2026-12-09): the mount-on-hover rule is the generic
+control hover machine, not a MyRoom-local writer. The hover-enter
+arm `FUN_004f6fd0` (VA `0x4f6fd0`, file `0xf6fd0`; REA
+`ev_4cfcf075ddbc99d34e1f1645bede51e41374507eee80dfb76a8b034fc8cd6028`)
+writes current frame = rest + 1 (`FUN_0042f850`, file `0x2f850`)
+for kind-0 controls (code & 0xf000 == 0, the MyRoom buttons
+included), and the hover-leave arm `FUN_004f7130` (file `0xf7130`)
+restores the rest word (`FUN_0042f810`, file `0x2f810`). The rest
+word is set by the mode setter `FUN_0042f5a0` (file `0x2f5a0`;
+REA `ev_ba8b5f514bb0579e9dd93a43117963c01b1a59a2fc8ffafa6e3d7617c39d7fe3`):
+modes 1/4/5/6/8/9 store rest 0, so hover mounts frame arg 1 =
+layer 0 — the landed `myroom_button_hover_frame` value.
+**Verdict: CONFIRMED** (mechanism). The per-control mode arg each
+MyRoom button receives at scene entry (`FUN_004a3730`) was not
+separately read in this lane; it stays OPEN with the next step of
+reading that entry's mode-set calls per button code.
 3. FREEINFO pass lines inked over the Inventory slot grid: their
    rects sit inside the status plate, which the Inventory face
    hides. The overlay now extends the freeinfo captions only on

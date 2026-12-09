@@ -1207,7 +1207,19 @@ impl SeatIndicator {
     }
 
     /// Icon-control frame for this seat (frame *n* paints layer *n−1*;
-    /// the setter clamps, see [`icon_frame_layer`]).
+    /// the setter clamps, see [`icon_frame_layer`]). The team plate's
+    /// frame word is writer-pinned (2026-12-09 audit): the seat
+    /// setter `FUN_0052abd0` (VA `0x52abd0`, file `0x12abd0`; REA
+    /// `ev_1e2a3ce1…`) copies the stored team byte (wire value + 1,
+    /// self word `0x77cd31` / peer seat `+0x31`, written by
+    /// `FUN_004b5850` file `0xb5850` / `FUN_004af1e0`) into the seat
+    /// control at `+0x88`, and the applier `FUN_0052a2b0` (file
+    /// `0x12a2b0`; REA `ev_17aabdd8…`) writes that word as the child-0
+    /// frame arg while the mode byte `0x7789e6` is zero. Peer seats
+    /// stage the raw wire team, so returning it + 1 matches the
+    /// writer; the own seat stages the already-derived byte (see
+    /// `staged_seats`), so its frame arg runs one past the writer
+    /// value — divergence recorded in `docs/waiting-chrome.md`.
     fn frame(self, seat: &StagedSeat) -> Option<u8> {
         if !seat.present {
             return None;
@@ -2183,7 +2195,13 @@ fn waiting_inactive_overlay_hidden_by_role(id: &str, role: MemberRole) -> bool {
 
 /// Stage the guest's three skill covers after the generic art pass:
 /// the guest arm of `FUN_004ae350` sets frame 1 on each (REA batch
-/// `ev_fb099d23…`). Frames are 1-based, so frame 1 is layer 0 — the
+/// `ev_fb099d23…`). Writer-confirmed (2026-12-09 audit): the guest
+/// arm `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA
+/// `ev_17aabdd8…`) writes frame arg 1 through the setter
+/// `FUN_0042f870` on covers `0x1650005B..5D` in its no-skill-
+/// selection branch, and the master arm `FUN_004b4a00` (file
+/// `0xb4a00`, same batch) writes frame arg 0 (hidden) on the same
+/// three covers. Frames are 1-based, so frame 1 is layer 0 — the
 /// installed `Wait_Cover_SkillLeft/Right.ojs` layer 0 spans all three
 /// arrow rows (34x114 at dy 204) while layer 1 covers rows 2-3 only
 /// (dy 242), and `Wait_Cover_SkillSel.ojs` holds layer 0 alone;
