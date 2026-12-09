@@ -14,11 +14,17 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED: frame-audits (docs-only, 0 code lines proved) — CH_Back,
-  skill covers (guest), myroom hover mount CONFIRMED from exe writers;
-  finds filed as #1313 (skill-selected guests 2/2/0, TeamPlate own-seat
-  off-by-one + hidden arm, channel FULL stamped-population source,
-  CH_Enter rest writer OPEN, myroom per-button mode args).
-- Lane LIVE: effect-impl-x (the #1311 machine port).
-- Queue: #1313 fixes, #1312, #1309, rig trio, avatar breathing-phase
-  capture.
+- LANDED: effect-impl (the #1311 machine, literal port). The lane's
+  fresh exe reads CORRECTED this session's earlier derivations: the
+  flags index SAMPLE slots (audio-side id+1000 set), the scans walk
+  the EQUIPPED-ITEMS vector (one global mode word, no per-lane chart
+  state), the type-3 switch's last pair is swapped (9->6, b->5), the
+  part table is 5x36 byte-exact. Fabricated lane-state computation
+  removed. Paint reverted (0_2 regression); band-arc writer OPEN.
+- Finds filed: #1313 (writer-audit finds), #1314 (longnote default
+  1 vs exe 3).
+- Batch verify PASS (pin-audit repair: unconsumed constant dropped,
+  full evidence IDs, orphan doc).
+- Queue: #1313/#1314 fixes, #1312, #1309, rig trio, avatar
+  breathing-phase capture. No lanes live - dispatch next wave on
+  wake.
