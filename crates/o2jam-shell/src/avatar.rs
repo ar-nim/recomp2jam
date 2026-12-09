@@ -1593,6 +1593,16 @@ pub fn load_scene_figures_for_room(
         if let Some(last) = playing_member_frame(name) {
             *figure = figure.layers_through(last);
         }
+        // The strip family paints through the exe's sprite-player
+        // chain (control vtable -> FUN_0042f040 -> FUN_0041df80 draw
+        // ptr), which skips zero words: the exe's rendered strip band
+        // shows the venue through 86% of the sprite (Note_BG.ojs,
+        // key 0x0000). .ojs key-0 PLATES stay opaque (#371/#373) —
+        // they ride DXSurface::Load, a different blit path.
+        if PLAYING_STRIP_SPRITES.contains(&name.as_str()) {
+            *figure = std::mem::take(figure)
+                .with_prefixed_zero_key_as_colorkey();
+        }
     }
     figures
 }
@@ -2137,6 +2147,16 @@ pub fn paint_placement_layer(
 /// 1:1 at its record anchor scaled into the frame, over the staged
 /// view position (see [`paint_scene_figures`] for the draw chain),
 /// unclipped.
+/// Paint one staged strip placement (the C-chain pass; the figure
+/// blits skip zero words like every other colorkey blit).
+pub fn paint_strip_placement(
+    frame: &mut Frame<'_>,
+    placement: &ScenePlacement,
+    figures: &HashMap<String, AvatarFigure>,
+) {
+    paint_placed_figure(frame, placement, figures, false);
+}
+
 fn paint_placed_figure(
     frame: &mut Frame<'_>,
     placement: &ScenePlacement,
@@ -2208,11 +2228,9 @@ pub fn paint_foreground_placements(
 ) {
     let shared = shared_sprite_names(placements);
     for placement in placements.iter().filter(|placed| {
-        // The strip family is staged but paints nowhere yet: the
-        // exe runs it in the control pass over the notes with a
-        // translucent blend our colorkey blit does not reproduce
-        // (measured: painting it regresses matched cell 0_0 from
-        // 2.75% to 56.3%). Honest gap until #1307 derives the blend.
+        // The strip family paints in the mid-pipe C-chain slot
+        // (paint_curtained_highway, between notes and receptors),
+        // never in the generic foreground pass.
         !placement_is_behind(placed)
             && !placed
                 .sprite
