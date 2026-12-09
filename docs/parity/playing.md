@@ -30,11 +30,20 @@ Findings that supersede earlier rows:
 2. **The BP edge gauge is a FILL, not a whole blit** — the exe masks
    the gradient column to its level (the all-miss capture shows the
    empty gray housing; the owner's mid-play frame the gradient). Our
-   `paint_gauge_fill` clips the art bottom-up by the jam progress
-   (the exe's BP fill arm is OPEN — next step: the arm behind the
-   `BpPoint_Left_bar` control's frame/mask). Guard:
-   `bp_edge_gauge_masks_to_the_jam_fill` (jam 0 inks nothing, 500
-   inks the bottom half only, 1000 more than 500).
+   `paint_gauge_fill` clips the art bottom-up by the jam progress.
+   REA reads (TICKET #1303): creator FUN_004ed650 (VA 0x4ed650) loads
+   `BpPoint_Left_bar.ojs` at loop index 2 (code 0x1b500002) and paints
+   via vtable +0x24; string xrefs 0x4e602c/0x4ed928/0x4f1289. The
+   life-gauge family FUN_004e21c0 (VA 0x4e21c0) paints combo/life
+   digits via FUN_004e2ec0/FUN_004e30f0 and does not mask the BpPoint
+   art; no separate BP fill/mask arm was located, and no source word
+   (jam +0x214e/+0x214c, life +0x2150, combo +0x2152, hold +0x2158)
+   is read by a traced arm. OPEN: the exe's BP fill source stays
+   unread; provisional jam progress retained. Next step: winedbg
+   stopped-state read of the BpPoint control's frame fields during
+   play, or trace the origin of FUN_004e21c0's in_stack_0000215e.
+   Guard: `bp_edge_gauge_masks_to_the_jam_fill` (jam 0 inks nothing,
+   500 inks the bottom half only, 1000 more than 500).
 3. **The life band is NOT a fill**: the exe paints the orange band
    whole even at life 0 (measured 1141 orange px in the drained
    capture at (238,271,12,247)). A clip there was tried and reverted
