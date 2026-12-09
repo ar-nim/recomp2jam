@@ -14,13 +14,15 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Owner ruling recorded: exe statics top priority, render-fit without
-  writer statics = debt. Effect machine FULLY READ: FUN_00571d60
-  (decode, 0x4000000 flag + value-class records) + FUN_005734e0
-  (loader, parallel sample set id+1000 for flagged notes) + the scan
-  family + paint selector. Port surface complete in #1311.
-- LANDED + baselined: myroom collapse (six cells to 0.0, 0_2
-  12.25->0.0; baked rest plates + hover-mount bodies + FREEINFO gating).
-- Lanes LIVE: itemshop-cells-i, room-cells-r.
-- Next: the #1311 implementation lane (parser + state + selection);
-  render-fit pin audits (CH_Back/CH_Enter writers); #1312; rig trio.
+- Wave 2 ALL LANDED + baselined: room (exe-static ports: rank literal
+  from FUN_00491af0 VAs, DESC captions, messenger lamps; 3_2 6.30->3.69,
+  0_1/1_1 to 0; import conflict unioned), itemshop (male tester phase-9,
+  rest button faces, pager digits; entry 0_1 13.2->10.6, cart 0_1
+  11.9->9.3). Featured-card names reverted (e8d01 font residual).
+- Lesson: the gate's cargo test does NOT refresh the standalone shots
+  binary - always cargo build before re-measuring/baselining.
+- Statics COMPLETE for the effect machine (#1311: decoder flags,
+  loader's id+1000 set, scans, selector). Next dispatch: the #1311
+  implementation lane (parser flag + per-lane state + paint selection).
+- Queue: render-fit writer audits (CH_Back/CH_Enter), #1312, #1309,
+  rig trio (#1303/#1305/#1308), avatar breathing-phase capture.
