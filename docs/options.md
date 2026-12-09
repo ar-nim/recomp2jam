@@ -362,3 +362,28 @@ OPEN: the exe rule that selects sheet ramp under staged bars/pads
 (colorkey range, blend, or z-order for control `0x25500013` — one REA pass
 on the image-control blit plus a rest/press A/B pack). The 0.0005 residual
 is *not* claimed as a pass.
+
+## 2026-12-09 — B1 (3K/7K overlap) elimination chain
+
+Owner report: with the pointer in the key area, the 3KEY and 7KEY
+plates overlap (screenshot `~/scratch/owner-bugs-20261208/B1-options-overlap.png`).
+Three hypotheses tested, all ruled out — the spec records them so no
+lane retries them:
+
+1. The dialog frame-state repaint pass repainting the backdrop's
+   record 0 on hover — RULED OUT: `dialog_control_code` already
+   filters backdrops; removing the skip changes zero pixels (the
+   "fix" was a measurable no-op, reverted).
+2. Both mode-selection images painting at rest — RULED OUT: with
+   7KEY selected, every face-differing pixel matches the 7-key face
+   word (probe (303,187): 0x4a8c21 = 7-key; 3-key would be 0x4a9421).
+3. Skipping the inactive family's selection image on repaint —
+   CONFLICTS with the pinned hover contract
+   (`options_key_hover_preserves_rest_ink_with_distinct_off_on_off_frames`:
+   the exe's hover legitimately repaints the selector frames).
+
+Remaining suspect: the MOUNT/staging path — both selection images
+staged visible at rest or on tab switch, not the repaint.
+`FUN_004383d0` shows ONE selection image at the selected slot at
+init; the next step is a rest-frame ink scan for both selection
+images across the tab-switch sequence, then the exe's mount arm.

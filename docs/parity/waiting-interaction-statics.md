@@ -1099,3 +1099,31 @@ the parameterized seam.
 OPEN nit: our count is the pinned constant `WAITING_CHAT_VISIBLE_ROWS = 5`
 rather than derived from the staged 98 px rect. The derivation is the owner
 rule (`.bnd` controls, code parses) and is the named next step.
+
+## 2026-12-09 — the waiting-guest capture spec (the seat-grid gap)
+
+The matched guest capture (`~/scratch/references-o2jam/waiting-guest/exe.png`,
+native 800x600) is the seat-grid spec, from direct inspection:
+
+- Seat 0: a DRESSED avatar figure standing in the card (green hat,
+  full body), a red READY banner across the card bottom, the name
+  plate `PL※kim7867` (the master; the red banner means READY).
+- Seat 1: a pale avatar figure, an orange plate (the second member).
+- Seats 2-7: EMPTY — the plain dark plate only; NO placeholder card,
+  NO banner, NO level text.
+
+Our divergence (the oracle's biggest: cells 1_0 74.4%, 2_0 72.2%,
+0_1 ~69%): the walk staged placeholder bear cards on ALL EIGHT slots
+with READY banners on 0/1/5 — wrong on every seat. The fixture now
+stages seat 0 occupied + READY (the capture's banner; cell_0_0
+60.6→55.9); the composition port (member avatar figure in the card,
+the name plate, the banner per ready state, empty = plate only) is
+the waiting-seat-composition wave, with the exe seat-paint arm to be
+cited from the 3003 seat fill + the seat control paint.
+
+B2 note (owner: "blank at rest, text on hover"): every reference
+state swept (room, room-no-hover, room-hover, waiting-master,
+waiting-guest) is at parity — the blank control is in NONE of the
+captures. The exact-control question is posted on #1295; do not
+guess (a keep-filter attempt regressed all 12 room cells and was
+reverted).

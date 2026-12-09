@@ -148,3 +148,40 @@ Both ratchets baselined today's debt (`scripts/pin-audit-baseline.txt`,
 reverse-engineering phase ends, the ledger is the record that survives: each
 row names its exe site, the fields it reads and an evidence id, and CI keeps
 that true without ever needing the binary.
+
+## The rendered oracle (2026-12-08)
+
+Statics pin behavior; the rendered oracle proves the COMPOSITION.
+The two failure modes it exists to catch: correct parts integrated
+wrong (z-order, staging order, record selection), and invented art
+passing blurred structural metrics.
+
+The recipe (each step was learned by a failure):
+
+1. **State-matched captures or nothing.** A reference frame and our
+   frame must show the SAME state: same chart (the REAL o2ma757 Hard
+   chart, not a scripted fixture — the fixture leaves MISS 0 and a
+   full life bar where the exe's all-miss capture drains to 0), same
+   room state (the venue is the ROOM's arena-stage word, not the
+   chart's), same input outcomes (an all-miss capture compares
+   against a no-input walk), same instant class (a flat diff across
+   a wide instant sweep means the residual is structural — the
+   alignment is done).
+2. **Native 800x600 only**, per-region numbers (the 4x3 grid),
+   baseline-delta gating: a region may only move DOWN; an
+   intentional honest-gap raise carries its reason in the baseline
+   file.
+3. **View the pair.** Every acceptance includes crops the reviewer
+   opens; numbers localise, eyes identify.
+4. **Never trust a bare `target/debug` binary in the main checkout**
+   (the `.cargo` target redirect leaves stale binaries that look
+   current — a 4-day-old binary produced a phantom 63% regression
+   and a five-worktree bisect; resolve via `cargo metadata`).
+5. **The oracle covers what it covers.** Cells at parity in the
+   captured state say nothing about hover/dialog/transition states —
+   an unreproduced owner symptom (B2) is a capture-coverage gap, not
+   a refutation.
+
+References live machine-local (`~/scratch/references-o2jam/<scene>/`),
+never in the repo (copyrighted bytes). The compare:
+`scripts/check-rendered-compare.py` (gate quick+full).

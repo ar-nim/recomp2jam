@@ -8,3 +8,62 @@
 | Music | BGM/bank/note stream mix order and buffer sizing on the DirectSound path (DSOUND imports pinned: `DirectSoundCreate` only, B38); volumes read/write per B44; bgRoom 53.8 s parity already shown on the Rust sample clock | mixer + probe machinery landed in `o2jam-audio`: `SongMixer` guards `mixer_applies_per_note_gain`, `mixer_offsets_late_voices_with_silence`, `mixer_clamps_instead_of_wrapping`, and latency guard `latency_probe_guard_records_measurement_for_budget_gate` (ev: claims B38/B44, B51) | OPEN (R+G, v: 9692d41) (next step: mixer + probe machinery landed in `o2jam-audio` (`SongMixer` levels/gain/offsets/clamp tests, playhead mixing, `measure_output_latency` with a synthetic-clock guard); device-number arm OPEN — loopback timing on the sample clock under Wine fills `device_latency_frames`; then the ADR-0009 static sweep + REA dossier of the mixer district for exe mix order) |
 | Transitions | `Loading → Playing → Result` | Implemented + tested, incl. auto-advance (guards: `finished_song_lands_on_result_without_invented_score_digits`, `unfinished_chart_stays_in_playing`, `flow_allows_every_documented_edge`, `e2e_walk_boots_from_splash_to_result_through_every_landed_state`; ev: lifecycle §10, smoke `docs/smoke/e2e-walk.md`) | (R+G) PASS (v: 9692d41) |
 | Gameplay | Cool/Good continue combo, Bad/Miss break; pills (15-Cool mint, spend-on-Bad); score `200+10X/100+5X/4/−10`; life max 1000, per-difficulty deltas Cool +3/+2/+1, Good +2/+1/0, Bad −10/−7/−5, Miss −50/−40/−30, dead gate at 0 (gameplay, all VERIFIED; life: switch `0x170fa2` ev `feebe490…`, scorer `0x170510` → adder `0x540a80`) | Implemented + tested in `o2jam-game` (`LifeBar` + `LifeDeltas`: difficulty sets, 0..=1000 saturation, dead gate — guards `life_delta_sets_match_the_verified_switch_arms`, `rated_uses_verified_score_bases`, `dead_bar_ignores_further_deltas`), now wired to shell scenes through `ScreenGame::set_life_difficulty` and `AvatarScene::paint_life_bar` — guards `life_bar_fill_tracks_live_life`, `dead_life_bar_freezes_at_the_empty_shell`, `life_difficulty_selects_the_verified_drain_rate` (ev: judgement file `0x176540` ev `14992eb2…`; life switch `0x170fa2` ev `feebe490…`; scorer `0x170510`) | (R+G) OPEN (v: 9692d41) (next step: wire the `o2jam-game` `LifeBar`/score into shell scenes behind the `ScreenGame` seam, then replay the e2e walk to Result). Scoping #69 (2026-11-12): the scoring-family OPEN arms ride this cell — long-note combo path (claim B46), rating-event sink `+0xa14` semantics (B47), pill/jam-score shop earn flow (B49, shop side minted as SHOP.GAME); grade mapping mints RESULT.GAME (B48). Each arm carries an execution issue under map #66 |
+
+## 2026-12-08/09 — the matched-oracle era (supersedes the November verdicts where they conflict)
+
+The rendered oracle is now state-matched: `playing-matched-native`
+loads the REAL o2ma757 Hard chart (misses rate — MISS 27 by 8 s — and
+the life bar drains to 0 exactly like the exe's all-miss capture),
+rides the main walk pre-strike, venue = `Playing_NormalBG3` (arena
+word ≡ 0 mod 3, the zero→3 variant; the lane sweep 0/1/2 missed it
+because word 0 is filtered by `arena_stage_word`, 1..=36). The
+reference: `~/scratch/references-o2jam/playing/exe.png` (native
+800x600, all-miss instant). The residual highway diff is FLAT ~20%
+from 3 s to 26 s — structural, not state.
+
+Findings that supersede earlier rows:
+
+1. **The venue is the ROOM's arena-stage word** (`0x7789dc`), never
+   the chart: same chart + different stage word = different venue
+   (probed: solo stages 1/2/4/5 all 82-98% off; the duo walk's
+   stage 3 art pixel-matches the capture at 7.5%).
+2. **The BP edge gauge is a FILL, not a whole blit** — the exe masks
+   the gradient column to its level (the all-miss capture shows the
+   empty gray housing; the owner's mid-play frame the gradient). Our
+   `paint_gauge_fill` clips the art bottom-up by the jam progress
+   (the exe's BP fill arm is OPEN — next step: the arm behind the
+   `BpPoint_Left_bar` control's frame/mask). Guard:
+   `bp_edge_gauge_masks_to_the_jam_fill` (jam 0 inks nothing, 500
+   inks the bottom half only, 1000 more than 500).
+3. **The life band is NOT a fill**: the exe paints the orange band
+   whole even at life 0 (measured 1141 orange px in the drained
+   capture at (238,271,12,247)). A clip there was tried and reverted
+   on the numbers (cells 1_1/1_2 rose).
+4. **The lane tints and the tutorial stems were invented** — both
+   deleted (the strip art `Note_BG.ojs` is the highway surface; the
+   `KeyEffect_Tutorial_*` stems are tutorial-mode art). Receptor
+   slots stay EMPTY at rest until the G6 layer is identified.
+5. **G5 is the judgement-word ANIMATION stepper**, not an expiry
+   timer: `FUN_00578110` steps `+0x988+lane*4` by 6 per tempo tick
+   inside `[+0x9c0, +0x9dc)` and decrements the tier counter when the
+   sweep completes (decompile ev_55939a11…); `FUN_0057a240` is the
+   tempo interpolator (ms at tick), not the window. Pass-misses DO
+   arm the word (the boot leg pins Miss replacing Cool). The word art
+   is single-frame (`Note_<tier><stage>.ojt`, probed: 1 frame each —
+   the "garbled sprite" was the correct Korean MISS art). OPEN: the
+   animation-to-ms conversion (the `FUN_0042f400(0x32, 0x1e)`
+   sprite-player semantics + `+0x988`'s armed start); our 600 ms
+   approximation stands until then.
+6. **G6 is a lane note-body/span painter**, not a receptor pair
+   (decompile ev_38b4401d…/ev_ad097507…: gate word `lane*3+6`, a
+   note-record sort `FUN_0056c810`, two span walks `FUN_0056c2f0`
+   blitting via the color-keyed sprite blit `FUN_005844a0` = DDBLT
+   0x10/0x11). Which visual layer this maps to is OPEN (next step:
+   `FUN_005844a0`'s target + the `param_3`/`param_5` span pair
+   against a live frame).
+7. **Cells after the December waves**: 3_1 0.0 (venue core), 1_1
+   10.3, 2_1 14.3, 3_0 19.3, 2_2 22.0, 1_0 27.4, 1_2 27.2, 2_0 32.9,
+   0_1 35.1, 3_2 40.3, 0_2 46.4, 0_0 57.1. The left column (0_x) is
+   the structural remainder: key-cap rest frames, the 0_0 score area,
+   the gauge housing frame — each OPEN with its crop pair under
+   `~/scratch/chan-compare/`.
