@@ -19,12 +19,13 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- IN FLIGHT (3): waiting-seat-composition (biggest gap), playing-
-  keycap-evidence, b1-mount-scan (the narrowed B1 suspect: the mount
-  path; sequence-scan + FUN_004383d0's show-one rule). bp-fill-arm
-  landed docs-only (#1303: no mask arm traced; next = the control's
-  frame-word writer). NOTE: bp-fill-arm edited the MAIN checkout's
-  playing.md directly — discarded (worktree commit carried it);
-  briefs now say ALL file ops inside the worktree.
+- IN FLIGHT (2): waiting-seat-composition LANDED (the biggest gap
+  closed: waiting-guest 56-84% -> 0-23%, avatars in occupied cards,
+  empty slots plain; baseline rewritten) + keycap-port (thinking MAX
+  per the owner's escalate-on-repeat rule — the cap colour/frame arms
+  are found: FUN_0050f680 lane0 tint 0xff60, FUN_0050f6f0 frames
+  (0,3,4); port + 0_0 + gauge housing) + b1 CLOSED as not-reproducible
+  (mount scan clean at every step; owner re-test asked on #1295).
+- Fixed on main: the seat merge's orphan (AvatarFigure::layers).
 - Queue: #1305 channel host, #1284/#1223 rig reads, #1304 word
-  lifetime, two-client captures.
+  lifetime, #1303 frame-word writer, two-client captures.
