@@ -2137,21 +2137,6 @@ pub fn paint_placement_layer(
 /// 1:1 at its record anchor scaled into the frame, over the staged
 /// view position (see [`paint_scene_figures`] for the draw chain),
 /// unclipped.
-/// Paint one placed figure through the verified step-8 chain
-/// (public seam for the C-chain strip pass).
-pub fn paint_placed_figure_public(
-    frame: &mut Frame<'_>,
-    placement: &ScenePlacement,
-    figures: &HashMap<String, AvatarFigure>,
-) {
-    let shared = shared_sprite_names(std::slice::from_ref(placement));
-    let shares_body = placement
-        .sprite
-        .as_deref()
-        .is_some_and(|sprite| shared.contains(sprite));
-    paint_placed_figure(frame, placement, figures, shares_body);
-}
-
 fn paint_placed_figure(
     frame: &mut Frame<'_>,
     placement: &ScenePlacement,
@@ -4013,7 +3998,7 @@ mod avatar_figure_tests {
             .iter()
             .filter(|p| PLAYING_STRIP_SPRITES.contains(&p.sprite.as_deref().unwrap_or("")))
         {
-            paint_placed_figure_public(
+            paint_placed_figure(
                 &mut Frame {
                     buf: &mut buf,
                     w: 800,
@@ -4021,6 +4006,7 @@ mod avatar_figure_tests {
                 },
                 placed,
                 &figures,
+                false,
             );
         }
         let red_ink = o2jam_render::pack_xrgb(255, 0, 0);
