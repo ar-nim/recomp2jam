@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 pub mod chart;
 pub mod chart_replay;
 pub mod lane_effect;
+pub mod effect_state;
 pub mod peer;
 pub mod rating_sink;
 pub use chart::{
@@ -3040,3 +3041,4 @@ mod tests {
         assert_eq!(score.points, 1, "11 points -> 1");
     }
 }
+
