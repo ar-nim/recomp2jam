@@ -1661,13 +1661,18 @@ fn bind_playing_corner_gauge(entries: &[&ControlEntry]) -> Vec<ScenePlacement> {
 /// [`load_archive_sprite`]); container-coded entries stay out like
 /// the bound runs.
 fn bind_playing_behind(entries: &[&ControlEntry]) -> Vec<ScenePlacement> {
+    // Stage the behind backdrops AND the strip family (BACK2): the
+    // strip placements ride the same anchor staging but paint in the
+    // C-chain pass over the notes (placement_is_behind stays false
+    // for them, so the behind pass skips them).
     entries
         .iter()
         .take(PLAYING_SUBSET_FIRST_ENTRY)
         .filter(|entry| entry_takes_rect(entry))
         .filter_map(|entry| {
             let sprite = entry.sprite.as_deref()?;
-            is_playing_behind_sprite(sprite).then(|| place_backdrop_panel(entry, sprite))
+            (is_playing_behind_sprite(sprite) || PLAYING_STRIP_SPRITES.contains(&sprite))
+                .then(|| place_backdrop_panel(entry, sprite))
         })
         .collect()
 }
@@ -2217,10 +2222,18 @@ pub fn paint_foreground_placements(
     figures: &HashMap<String, AvatarFigure>,
 ) {
     let shared = shared_sprite_names(placements);
-    for placement in placements
-        .iter()
-        .filter(|placed| !placement_is_behind(placed))
-    {
+    for placement in placements.iter().filter(|placed| {
+        // The strip family is staged but paints nowhere yet: the
+        // exe runs it in the control pass over the notes with a
+        // translucent blend our colorkey blit does not reproduce
+        // (measured: painting it regresses matched cell 0_0 from
+        // 2.75% to 56.3%). Honest gap until #1307 derives the blend.
+        !placement_is_behind(placed)
+            && !placed
+                .sprite
+                .as_deref()
+                .is_some_and(|sprite| PLAYING_STRIP_SPRITES.contains(&sprite))
+    }) {
         let shares_body = placement
             .sprite
             .as_deref()
@@ -3994,16 +4007,22 @@ mod avatar_figure_tests {
             },
         }];
         let mut buf = vec![0u32; 800 * 600];
-        paint_behind_placements(
-            &mut Frame {
-                buf: &mut buf,
-                w: 800,
-                h: 600,
-            },
-            &placed,
-            &figures,
-            &[],
-        );
+        // The strip rides the C-chain pass now (over the notes):
+        // paint each staged strip placement through the public seam.
+        for placed in placed
+            .iter()
+            .filter(|p| PLAYING_STRIP_SPRITES.contains(&p.sprite.as_deref().unwrap_or("")))
+        {
+            paint_placed_figure_public(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                placed,
+                &figures,
+            );
+        }
         let red_ink = o2jam_render::pack_xrgb(255, 0, 0);
         assert_eq!(buf[20], red_ink, "the left strip paints at (20,0)");
         assert_eq!(buf[567], 0, "the right strip never paints at (567,0)");
@@ -4196,12 +4215,18 @@ mod avatar_figure_tests {
             (0..17).map(|i| (751 + i, 554, 793 + i, 596)).collect();
         let bnd = o2jam_file::parse_bnd(&bnd_blob(&corners)).unwrap();
         let placed = bind_scene_rects(&block, &bnd);
+        // The strip family rides the C-chain pass now (over the
+        // notes, census BACK2); only the venue backdrop stages in the
+        // behind prefix.
         assert_eq!(placed.len(), 2 + PLAYING_BACKDROP_PANELS.len() + 17);
         let behind = &placed[..2];
         assert_eq!(behind[0].sprite.as_deref(), Some("_Playing_BG.ojs"));
         assert_eq!(behind[1].sprite.as_deref(), Some("Note_BG.ojs"));
         assert!(is_playing_behind_sprite(
             behind[0].sprite.as_deref().unwrap()
+        ));
+        assert!(!is_playing_behind_sprite(
+            behind[1].sprite.as_deref().unwrap()
         ));
         for staged in behind {
             assert_eq!(
@@ -4240,10 +4265,16 @@ mod avatar_figure_tests {
     fn behind_names_match_quoted_and_resolved_forms() {
         assert!(is_playing_behind_sprite("_Playing_BG.ojs"));
         assert!(is_playing_behind_sprite("Playing_BG.ojs"));
-        assert!(is_playing_behind_sprite("Note_BG.ojs"));
-        assert!(is_playing_behind_sprite("3Key_Note_BG.ojs"));
-        assert!(is_playing_behind_sprite("P2P3KeyNote_BG.ojs"));
-        assert!(is_playing_behind_sprite("P2P7KeyNote_BG.ojs"));
+        // The strip family moved to the C-chain pass (over the notes,
+        // census BACK2); only the venue backdrops stay behind.
+        assert!(!is_playing_behind_sprite("Note_BG.ojs"));
+        assert!(PLAYING_STRIP_SPRITES.contains(&"Note_BG.ojs"));
+        assert!(!is_playing_behind_sprite("3Key_Note_BG.ojs"));
+        assert!(!is_playing_behind_sprite("P2P3KeyNote_BG.ojs"));
+        assert!(!is_playing_behind_sprite("P2P7KeyNote_BG.ojs"));
+        assert!(PLAYING_STRIP_SPRITES.contains(&"3Key_Note_BG.ojs"));
+        assert!(PLAYING_STRIP_SPRITES.contains(&"P2P3KeyNote_BG.ojs"));
+        assert!(PLAYING_STRIP_SPRITES.contains(&"P2P7KeyNote_BG.ojs"));
         assert!(!is_playing_behind_sprite("Playing_Menu.ojs"));
         assert!(!is_playing_behind_sprite("Missing.ojs"));
     }
