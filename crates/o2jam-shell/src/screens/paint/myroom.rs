@@ -167,9 +167,19 @@ pub fn myroom_pc_room_mark_frame(
 /// full-colour body the exe mounts over the baked dim rest plate
 /// while the pointer hovers the control (planet pin, `docs/hover.md`
 /// #361; the room MYROOM button hover matches frame 0 at 100%).
-/// The rest stack omits these bodies entirely (see
-/// `myroom_button_body_code`), so this frame only ever repaints on
-/// hover. `None` for single-frame bodies and missing sprites.
+/// Writer-confirmed mechanism (2026-12-09 audit): the generic
+/// control hover-enter arm `FUN_004f6fd0` (VA `0x4f6fd0`, file
+/// `0xf6fd0`; REA `ev_4cfcf075…`) writes the current frame word as
+/// rest + 1 (`FUN_0042f850`, file `0x2f850`) for kind-0 controls
+/// such as the MyRoom buttons, and the hover-leave arm
+/// `FUN_004f7130` (file `0xf7130`) restores the rest word
+/// (`FUN_0042f810`, file `0x2f810`); the rest word itself is set by
+/// the mode setter `FUN_0042f5a0` (file `0x2f5a0`; REA
+/// `ev_ba8b5f51…`). With rest 0, hover mounts frame arg 1 = layer
+/// 0, which is this selector's return. The rest stack omits these
+/// bodies entirely (see `myroom_button_body_code`), so this frame
+/// only ever repaints on hover. `None` for single-frame bodies and
+/// missing sprites.
 #[must_use]
 pub fn myroom_button_hover_frame(
     placed: &ScenePlacement,

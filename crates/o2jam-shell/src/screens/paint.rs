@@ -783,9 +783,11 @@ fn paint_channel_bar_art(
     }
     // Status frame first: FULL rows show the baked frame-2 face
     // (which covers the enter well), every other row the normal
-    // frame 1. Both records are exe-pinned by direct composite
-    // against the qualified channel frame (2026-12-09): frame 1 +
-    // digits + enter frame 2 byte-matches the exe row.
+    // frame 1. Both records are writer-confirmed by the row
+    // applier `FUN_00524750` child-0 arm (see
+    // [`CHANNEL_BAR_SPRITE`]); the render-fit composite that
+    // landed them (2026-12-09) still holds: frame 1 + digits +
+    // enter frame 2 byte-matches the exe row.
     let full = channel_row_full(channel);
     let frame_index = if full {
         CHANNEL_BAR_FULL_FRAME
@@ -1034,14 +1036,24 @@ fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState
 /// exact row-rect match, `docs/channel-fill.md` "METHOD CORRECTION
 /// 2026-11-10"). Replaces the procedural pill/track chrome while
 /// staged (same row-interior role). Normal rows paint frame 1 and
-/// FULL rows the baked frame 2 — direct record-vs-capture
-/// composites against the qualified exe channel frame (2026-12-09).
+/// FULL rows the baked frame 2 — render-fit composites against
+/// the qualified exe channel frame (2026-12-09), now writer-
+/// confirmed: the row applier `FUN_00524750` (VA `0x524750`, file
+/// `0x124750`; REA `ev_d95faa9f…`, assembly `ev_6f054624…`) writes
+/// frame arg 2 (layer 1) on child 0 when the population word is
+/// at most 99 and frame arg 3 (layer 2, the FULL face) at 100 or
+/// more, through the frame setter `FUN_0042f870` (VA `0x42f870`:
+/// 1-based frame arg, layer = arg - 1). The applier also stamps
+/// capacity 100 into the entry (file `0x124789`).
 pub const CHANNEL_BAR_SPRITE: &str = "ChannelInfo_CH_Back.ojs";
 
 /// `CH_Back` record a joinable row paints (frame 0 is never shown
-/// by the exe dialog).
+/// by the exe dialog): exe writer `FUN_00524750` child-0 arm,
+/// frame arg 2, layer 1 (see [`CHANNEL_BAR_SPRITE`]).
 const CHANNEL_BAR_NORMAL_FRAME: usize = 1;
-/// `CH_Back` record a FULL row paints (baked face covers the well).
+/// `CH_Back` record a FULL row paints (baked face covers the
+/// well): exe writer `FUN_00524750` child-0 arm at population
+/// >= 100, frame arg 3, layer 2 (see [`CHANNEL_BAR_SPRITE`]).
 const CHANNEL_BAR_FULL_FRAME: usize = 2;
 
 /// `CH_Enter` record a joinable row paints at rest (see

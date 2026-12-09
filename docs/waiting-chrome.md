@@ -63,6 +63,28 @@ map to authored bodies.
 - Slots 9/10 (Downloading and its bar) share the word set from
   `+0x217c == 4`, the existing matched-ab-339 pin. Slot 3 (BossMark)
   is the #303 master emblem pin.
+- Slot 0 (`Wait_ReadyWindow.ojs`, the team plate) — writer audit
+  2026-12-09: the applier `FUN_0052a2b0` (file `0x12a2b0`) writes
+  frame arg = seat word `+0x88` when the mode byte `0x7789e6` is
+  zero, else frame 0 (hidden). The `+0x88` word is written by the
+  setter `FUN_0052abd0` (VA `0x52abd0`, file `0x12abd0`; store at
+  file `0x12abdd`, REA `ev_1e2a3ce1578c1c12982b379217a0ad85fa8ce733ea97da6c155afaa2ac504f70`),
+  called from the seat refreshes `FUN_004b5850` (file `0xb5850`;
+  REA `ev_727d2f2fed3e2b9c07ae67f1704c760927ae491538d4ee7bb186668a41fea230`)
+  and `FUN_004af1e0` with the stored team byte — self word
+  `0x77cd31`, peer seat `+0x31` — which the wire reader stores as
+  wire team + 1 (`FUN_00540d40`; see `staged_derived_team`). So
+  the exe frame arg = wire team + 1 and layer = wire team. Peer
+  seats in the shell stage the raw wire team and return
+  `team + 1`: **CONFIRMED**. The own seat stages the already-
+  derived byte (`staged_derived_team` in `staged_seats`), so the
+  shell frame arg runs one past the writer value there:
+  **REFUTED for the own-seat arm** (audit find, not fixed in
+  this lane; next step: stage the own seat's raw wire team like
+  the peers and let `frame()` derive, with a guard on the own
+  seat's plate layer). The `0x7789e6 == 1` hidden arm is also
+  not modelled by the shell; it stays OPEN with the same next
+  step.
 
 The shell stages NoGem and PC-room bodies per seat from those two wire
 words; `Wait_ReadyWindow`, `Wait_BossMark`, `Wait_ReadyText`,

@@ -195,6 +195,22 @@ side-by-side sheet are in
 | EFFECT_1 bright magenta border, EFFECT_2 dim → reversed | Applier mounts `Wait_Effect_Rand1/2.ojs` at bind rects 68/69; staged effect-button bodies carry bright record 1 and dim record 0 | `FUN_004ad350` `ev_2cb3a3c4…`, init `FUN_00495110` `ev_a3538fc8c72f4bcffda25b4568f09db915985864f597b5345bb29be5b50f08b9` | quiesced arena-0 border pass paints record 1 then 0. The click animation is OPEN. |
 | BACK dark face → blue face | `0x16200002`, bind rect 1 `(711,569,794,593)`. Corrected in #934/T8: the quiesced crop equals record 0 of the full-canvas `State_Waiting.ojs` at that rect, not a record of the hot `Wait_Back.ojs` body; both real hot records are bright blue | code-reference scan `ev_cfdec478bf1c6aad889b118f2e8a91960000443bfa1be0354c4442e37ca5eda9` finds only a control pin in the missing-song path, **not** a frame setter | **PINNED presentation**: `paint_waiting_back_rest` cuts the baked sheet's record 0 at the bound rect; the hot body's second record stays for the press animation. The earlier synthetic-figure reading of `Wait_Back.ojs` record 0 is withdrawn (real archive bytes contradict it). Live-paint guard `live_waiting_back_rest_inks_the_staged_exe_plate_from_boot` |
 
+Writer audit (2026-12-09) for the skill-cover row above: the guest
+arm `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA batch
+`ev_17aabdd8f7daca28c7a169f05c2a5903eac93b8de7bf47bacb9caa81b62ea182`)
+writes frame arg 1 on covers `0x1650005B..5D` through the setter
+`FUN_0042f870` (1-based: arg 1 = layer 0) in both its
+no-skill-selection branches, and frame args 2 / 2 / 0
+(`0x5B`/`0x5C` = layer 1, `0x5D` = hidden) in its skill-selected
+branch; the master arm `FUN_004b4a00` (file `0xb4a00`, same batch)
+writes frame arg 0 (hidden) on all three. **Verdict: CONFIRMED**
+for the landed shell value (guest rest paints layer 0, master
+paints nothing). The skill-selected guest arm is not modelled by
+`paint_waiting_guest_skill_covers` (it has no skill-selection
+input); that divergence is recorded here as an audit find, not
+fixed in this lane. Next step: thread the local skill-selection
+state into the cover painter and pin the 2/2/0 arm with a guard.
+
 The v6 master-name mismatch was a **content verdict**: both legs used
 the same account, so a wire-plus-server-log A/B was the next evidence
 step (owner rule); no paint change was warranted then. V13 keeps that

@@ -862,6 +862,48 @@ data evidence only, joined against `~/scratch/t-chanlist.png` /
   live dialog per the `~/scratch/planet-verify/` recipe (highlight
   via dialog+`0x94`, phase flag at parent+`0xF64`).
 
+## Channel row-bar frame writers — writer audit (2026-12-09)
+
+The render-fit row records landed 2026-12-09 (`CH_Back` normal
+record 1, FULL record 2) are now pinned to their exe writer.
+The row re-stager `FUN_00475000` (VA `0x475000`, file `0x75000`)
+resolves each `EXTEND1..4` control and calls the row applier
+`FUN_00524750` (VA `0x524750`, file `0x124750`; REA
+`ev_d95faa9f1f0a1557da60b70b948e756e931dc086458061c7c6f15d834b3b2799`,
+assembly `ev_6f054624da317be9e40b6d8324e4b0544206ebe76540b73ceec82d49772d6de1`)
+with ECX = the row control and the channel entry as its argument.
+In the applier:
+
+- it stamps the entry capacity word to 100 (store at VA
+  `0x524789`, file `0x124789`) and the population dword (entry
+  `+8`) into row `+0x6c`;
+- child 0 (the `CH_Back` bar): frame arg **2** (layer 1) when
+  population <= 99 (`CMP +0x6c,0x63` / `JLE`, VA `0x52486a`),
+  frame arg **3** (layer 2, the baked FULL face) at population
+  >= 100 (push at VA `0x524872`). Both writes go through the
+  frame setter `FUN_0042f870` (VA `0x42f870`, file `0x2f870`;
+  `ev_17aabdd8…`): the frame arg is 1-based, layer = arg - 1,
+  clamped to the record count word. **Verdict: CONFIRMED** —
+  the shell's `CHANNEL_BAR_NORMAL_FRAME` (1) and
+  `CHANNEL_BAR_FULL_FRAME` (2) are the writer's layers.
+- child 4 (the `CH_Enter` face): the applier only saves its rect
+  (row `+0x74..0x80`) when population < 100 and writes frame
+  arg **0** (hidden) at population >= 100 (VA `0x524b13`). It
+  never writes a rest frame for a joinable row, so the rest
+  record 2 landed by render-fit keeps **OPEN** status: its
+  writer is the creation/template-clone path or the generic
+  control hover machine, not this applier. Next evidence step:
+  the `CDChannelInfo` vtable init that builds the row template
+  (frame-word copy at clone), or an incoming-reference sweep of
+  `FUN_0042f870` filtered to the `0x474xxx` dialog procedures.
+
+Note the capacity stamp: the exe overwrites the entry capacity
+with 100 before comparing, so the FULL decision is
+`population >= 100` regardless of the wire capacity word. The
+shell's `channel_row_full` still reads the wire capacity; the
+difference is recorded here as an audit find, not fixed in
+this lane.
+
 ## Channel row digits — EXE-PINNED to `channel_id + 1` (2026-11-10 rig capture)
 
 Settles the OPEN half of issue #28: the "Ch.NN" wells show the wire
