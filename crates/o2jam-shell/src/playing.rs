@@ -768,18 +768,62 @@ pub const LONG_COMBO_DIGIT_GAP: i32 = 4;
 const LONG_COMBO_HIDE_DELAY_MS: u64 = 1_000;
 
 /// One decoded skin image: raw RGB555 pixels plus the source body
-/// colorkey (skipped while blitting).
+/// colorkey (skipped while blitting) and its sprite-record anchor
+/// (native pixels; `(0, 0)` for bodies staged without one).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkinSprite {
     image: Rgb555Image,
     colorkey: u16,
+    anchor_x: i32,
+    anchor_y: i32,
 }
 
 impl SkinSprite {
     /// Wrap decoded pixels with their transparent colour key.
     #[must_use]
     pub fn new(image: Rgb555Image, colorkey: u16) -> Self {
-        Self { image, colorkey }
+        Self {
+            image,
+            colorkey,
+            anchor_x: 0,
+            anchor_y: 0,
+        }
+    }
+
+    /// Stamp the sprite record's own anchor (native pixels) on the
+    /// sprite; anchored paints blit there, never at a lane rect.
+    #[must_use]
+    pub fn with_anchor(mut self, x: i32, y: i32) -> Self {
+        self.anchor_x = x;
+        self.anchor_y = y;
+        self
+    }
+
+    /// The sprite record's own anchor (native pixels).
+    #[must_use]
+    pub const fn anchor(&self) -> (i32, i32) {
+        (self.anchor_x, self.anchor_y)
+    }
+
+    /// Map a stored zero colorkey to the canonical alias word and
+    /// rewrite zero pixels to it, so zero words skip while blitting
+    /// (the strip-family zero-alias, `AvatarFigure::
+    /// with_prefixed_zero_key_as_colorkey`): bodies whose key field
+    /// is `0x0000` (every `KeyeffectN.ojs`) would otherwise paint
+    /// their transparent pixels as opaque black, since the renderer
+    /// treats a zero key as no key.
+    #[must_use]
+    pub fn with_zero_key_aliased(mut self) -> Self {
+        const ZERO_KEY_ALIAS: u16 = 0x7D5F;
+        if self.colorkey == 0 {
+            self.colorkey = ZERO_KEY_ALIAS;
+            for word in &mut self.image.words {
+                if *word == 0 {
+                    *word = ZERO_KEY_ALIAS;
+                }
+            }
+        }
+        self
     }
 
     /// Pixel extent.
@@ -848,6 +892,15 @@ impl SkinSprite {
     /// Paint with its top-left at `(x, y)` (blits clip to the frame).
     pub fn paint_at(&self, frame: &mut Frame<'_>, x: i32, y: i32) {
         blit_rgb555(frame, &self.image.view(), x, y, Some(self.colorkey));
+    }
+
+    /// Paint 1:1 at the sprite record's own anchor (scaled into
+    /// the frame like every native anchor); lane geometry never
+    /// moves anchored art.
+    pub fn paint_at_anchor(&self, frame: &mut Frame<'_>) {
+        let (dx, dy) =
+            crate::avatar::anchor_in_frame(self.anchor_x, self.anchor_y, frame.w, frame.h);
+        self.paint_at(frame, dx, dy);
     }
 
     /// Paint with its bottom at `bottom_y` (tall columns anchor their
@@ -1053,6 +1106,20 @@ pub struct PlaySkin {
     note_bodies: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     press_keys: [Option<SkinSprite>; HIGHWAY_LANES as usize],
     release_beams: [Option<SkinSprite>; HIGHWAY_LANES as usize],
+    /// Control-list `Keyeffect1..7.ojs` column frames per lane
+    /// (five rising-fill frames each, anchored at the lane x):
+    /// staged per lane for the effect-state column paint (issue
+    /// #1311). The at-rest paint itself is REVERTED (2026-12-09):
+    /// every opaque variant measured against the exe capture
+    /// regressed playing cell 0_2 (after-strip group frames
+    /// 32.47%, rest frame 25.23%, before-strip 22.01%, glow-band
+    /// clip 15.53% vs baseline 15.0775%) — the exe band is the
+    /// BACK1/strip gradient composited with the columns
+    /// device-side (blend OPEN, `docs/blend-arms.md`). Next
+    /// evidence step: pin that blend before re-enabling the paint;
+    /// staging, anchors, zero-alias, and the frame selector stay
+    /// pinned by guards below.
+    keyeffect_columns: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     lane_beams: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     /// Team-play right-side kit beams (`FUN_004dcab0`, cache
     /// `+0x6e8 + lane*4`), staged alongside the left beams.
@@ -1107,6 +1174,7 @@ impl PlaySkin {
             && self.note_bodies.iter().all(Option::is_none)
             && self.press_keys.iter().all(Option::is_none)
             && self.release_beams.iter().all(Option::is_none)
+            && self.keyeffect_columns.iter().all(Vec::is_empty)
             && self.lane_beams.iter().all(Vec::is_empty)
             && self.lane_beams_right.iter().all(Vec::is_empty)
             && self.receptors.iter().all(Vec::is_empty)
@@ -1177,6 +1245,22 @@ impl PlaySkin {
     #[must_use]
     pub fn release_beam(&self, lane: u8) -> Option<&SkinSprite> {
         self.release_beams.get(lane as usize)?.as_ref()
+    }
+
+    /// Staged `KeyeffectN` column frame for one lane at the
+    /// effect-state-selected frame index; `None` while unstaged.
+    #[must_use]
+    pub fn keyeffect_column_frame(&self, lane: u8, frame_index: usize) -> Option<&SkinSprite> {
+        self.keyeffect_columns.get(lane as usize)?.get(frame_index)
+    }
+
+    /// Staged `KeyeffectN` column frames for one lane.
+    #[must_use]
+    pub fn keyeffect_column_frames(&self, lane: u8) -> &[SkinSprite] {
+        const EMPTY: &[SkinSprite] = &[];
+        self.keyeffect_columns
+            .get(lane as usize)
+            .map_or(EMPTY, Vec::as_slice)
     }
 
     /// Steady lane-beam body for one lane ([`LANE_BEAM_STEM`]): the
@@ -1443,6 +1527,15 @@ impl PlaySkin {
         self
     }
 
+    /// Stage one lane's `KeyeffectN` column frames (anchored).
+    #[must_use]
+    pub fn with_keyeffect_columns(mut self, lane: u8, frames: Vec<SkinSprite>) -> Self {
+        if let Some(slot) = self.keyeffect_columns.get_mut(lane as usize) {
+            *slot = frames;
+        }
+        self
+    }
+
     /// Stage one lane's kit lane-beam frames ([`LANE_BEAM_STEM`]).
     #[must_use]
     pub fn with_lane_beams(mut self, lane: u8, frames: Vec<SkinSprite>) -> Self {
@@ -1610,6 +1703,21 @@ impl PlaySkin {
             for lane in 0..HIGHWAY_LANES {
                 if let Some(slot) = skin.release_beams.get_mut(lane as usize) {
                     *slot = lane_sprite(body, lane as usize);
+                }
+            }
+        }
+        // Control-list `Keyeffect1..7.ojs` columns (codes
+        // `0x1B500074..7A`): one five-frame body per lane at the
+        // lane's own record anchor. Frames carry their anchor and
+        // the zero-key alias (the bodies store colorkey `0x0000`).
+        for lane in 0..HIGHWAY_LANES {
+            let name = format!("Keyeffect{}.ojs", lane + 1);
+            if let Some(frames) = archive_body(archive, &name)
+                .map(anchored_skin_frames)
+                .filter(|frames| !frames.is_empty())
+            {
+                if let Some(slot) = skin.keyeffect_columns.get_mut(lane as usize) {
+                    *slot = frames;
                 }
             }
         }
@@ -1984,6 +2092,49 @@ fn skin_frames(body: &[u8]) -> Vec<SkinSprite> {
         .collect()
 }
 
+/// Every raw image in stored order with its record anchor kept
+/// (the `KeyeffectN.ojs` columns paint at their own anchors) and
+/// the strip-family zero-key alias applied, so zero words skip
+/// instead of painting opaque black.
+fn anchored_skin_frames(body: &[u8]) -> Vec<SkinSprite> {
+    let Ok(sprite) = o2jam_file::parse_sprite55(body) else {
+        return Vec::new();
+    };
+    sprite
+        .images
+        .iter()
+        .filter(|record| sprite.is_raw_rgb555(record))
+        .filter_map(|record| {
+            Rgb555Image::decode(
+                sprite.pixel_data(record),
+                record.w as usize,
+                record.h as usize,
+            )
+            .map(|decoded| {
+                SkinSprite::new(decoded, sprite.colorkey)
+                    .with_anchor(i32::from(record.x), i32::from(record.y))
+                    .with_zero_key_aliased()
+            })
+        })
+        .collect()
+}
+
+/// `KeyeffectN` column frame a lane's effect state selects
+/// (issue #1311): the paint switch (`layer_group_for_state`,
+/// groups 1..=4) indexes the body's rising-fill frames directly,
+/// clamped to the staged count; a lane with no matching note
+/// (state 0) keeps the rest frame 0.
+#[must_use]
+pub fn keyeffect_frame_index(state: u8, frame_count: usize) -> usize {
+    if frame_count == 0 {
+        return 0;
+    }
+    match o2jam_game::effect_state::layer_group_for_state(state) {
+        Some(group) => group.min(frame_count - 1),
+        None => 0,
+    }
+}
+
 /// Glow frames of one strided atlas body in stored order (record-major,
 /// [`o2jam_file::Sprite55Strided::frame_data`] — the exe consumes the
 /// blob flat): empty unless the body parses as a strided atlas with
@@ -2179,6 +2330,11 @@ pub struct PlayingView {
     lookahead_ms: u64,
     /// Staged note/receptor art (empty falls back to procedural).
     skin: PlaySkin,
+    /// Per-lane effect state from chart load (issue #1311), staged
+    /// for the column/avatar paint (both paints reverted after
+    /// measured regressions — see `keyeffect_columns`).
+    /// All-zero while no chart loaded.
+    lane_effect_states: [u8; o2jam_game::effect_state::LANE_COUNT],
 }
 
 impl PlayingView {
@@ -2191,6 +2347,7 @@ impl PlayingView {
             now_ms: 0,
             lookahead_ms: DEFAULT_LOOKAHEAD_MS,
             skin: PlaySkin::default(),
+            lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
         }
     }
 
@@ -2198,6 +2355,19 @@ impl PlayingView {
     /// on staged lanes only.
     pub fn set_skin(&mut self, skin: PlaySkin) {
         self.skin = skin;
+    }
+
+    /// The per-lane effect states computed from the loaded chart
+    /// (issue #1311); the column layer and avatar dance group
+    /// select from these at paint.
+    pub fn set_lane_effect_states(&mut self, states: [u8; o2jam_game::effect_state::LANE_COUNT]) {
+        self.lane_effect_states = states;
+    }
+
+    /// Per-lane effect states currently staged for paint.
+    #[must_use]
+    pub fn lane_effect_states(&self) -> [u8; o2jam_game::effect_state::LANE_COUNT] {
+        self.lane_effect_states
     }
 
     /// Drop staged art and restore the full procedural highway.
@@ -2748,13 +2918,15 @@ impl LivePlay {
             .map(|(lane, at_ms, sample)| PendingNote::tap(*lane, *at_ms, *sample))
             .collect();
         pending.sort_by_key(|note| note.at_ms);
+        let mut view = PlayingView::new(
+            onsets
+                .iter()
+                .map(|(lane, at_ms, _)| (*lane, *at_ms))
+                .collect(),
+        );
+        view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(onsets));
         Self {
-            view: PlayingView::new(
-                onsets
-                    .iter()
-                    .map(|(lane, at_ms, _)| (*lane, *at_ms))
-                    .collect(),
-            ),
+            view,
             pending,
             score: Score::default(),
             pills: PillStock::default(),
@@ -2815,8 +2987,14 @@ impl LivePlay {
                 onsets.push((*lane, *tail_ms));
             }
         }
+        let mut view = PlayingView::new(onsets);
+        let head_onsets: Vec<(u8, u64, u32)> = entries
+            .iter()
+            .map(|entry| (entry.0, entry.1, entry.3))
+            .collect();
+        view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(&head_onsets));
         Self {
-            view: PlayingView::new(onsets),
+            view,
             pending,
             score: Score::default(),
             pills: PillStock::default(),
@@ -3026,6 +3204,18 @@ impl LivePlay {
     /// fallback stays on unstaged lanes).
     pub fn set_skin(&mut self, skin: PlaySkin) {
         self.view.set_skin(skin);
+    }
+
+    /// Stage the per-lane effect states computed from the chart at
+    /// load (issue #1311) for the column and avatar paint.
+    pub fn set_lane_effect_states(&mut self, states: [u8; o2jam_game::effect_state::LANE_COUNT]) {
+        self.view.set_lane_effect_states(states);
+    }
+
+    /// Per-lane effect states staged for paint.
+    #[must_use]
+    pub fn lane_effect_states(&self) -> [u8; o2jam_game::effect_state::LANE_COUNT] {
+        self.view.lane_effect_states()
     }
 
     /// Drop staged art and restore the full procedural highway.
@@ -7862,6 +8052,109 @@ mod live_play_tests {
             skin.lane_beam_frame(1, Some(0)).map(|b| b.extent()),
             Some((23, 480))
         );
+    }
+
+    #[test]
+    // Live chain: `ScreenGame::load_chart` -> `LivePlay::new` ->
+    // `effect_state::compute_lane_states` -> `keyeffect_frame_index`
+    // (the `KeyeffectN` column frame selector, issue #1311).
+    fn keyeffect_frame_index_pins_the_group_switch() {
+        assert_eq!(keyeffect_frame_index(0x0f, 5), 4);
+        assert_eq!(keyeffect_frame_index(0x10, 5), 1);
+        assert_eq!(keyeffect_frame_index(0x11, 5), 3);
+        assert_eq!(keyeffect_frame_index(0x12, 5), 2);
+        assert_eq!(keyeffect_frame_index(0x00, 5), 0);
+        assert_eq!(keyeffect_frame_index(0x0f, 2), 1, "group clamps to frames");
+        assert_eq!(keyeffect_frame_index(0x0f, 0), 0);
+    }
+
+    #[test]
+    // Live chain: `PlaySkin::from_archive_for_play` ->
+    // `anchored_skin_frames` -> `SkinSprite::with_zero_key_aliased`
+    // -> `paint_at_anchor` (the `KeyeffectN` staging seam).
+    fn zero_aliased_keyeffect_sprite_skips_zero_words_at_its_anchor() {
+        let image = Rgb555Image {
+            w: 2,
+            h: 1,
+            words: vec![0, 0x7C00],
+        };
+        let sprite = SkinSprite::new(image, 0)
+            .with_zero_key_aliased()
+            .with_anchor(3, 4);
+        let background = pack_xrgb(1, 2, 3);
+        let mut buf = vec![background; 800 * 600];
+        {
+            let mut frame = Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            };
+            sprite.paint_at_anchor(&mut frame);
+        }
+        assert_eq!(
+            buf[4 * 800 + 3],
+            background,
+            "zero word must skip, not paint black"
+        );
+        assert_eq!(buf[4 * 800 + 4], pack_xrgb(0xFF, 0, 0));
+    }
+
+    #[test]
+    // Live chain: `PlaySkin::from_archive` -> `anchored_skin_frames`
+    // over `Keyeffect1..7.ojs` (archive slots 470-476).
+    fn from_archive_stages_keyeffect_columns_anchored_and_zero_aliased() {
+        let Some(skin) = staged_skin(stringify!(
+            from_archive_stages_keyeffect_columns_anchored_and_zero_aliased
+        )) else {
+            return;
+        };
+        let anchors = [5, 33, 55, 83, 115, 143, 165];
+        for lane in 0..HIGHWAY_LANES {
+            let frames = skin.keyeffect_column_frames(lane);
+            assert_eq!(frames.len(), 5, "lane {lane} stages five rising frames");
+            for frame in frames {
+                assert_eq!(frame.anchor(), (anchors[lane as usize], 0));
+                assert!(
+                    frame.image.words.iter().all(|&word| word != 0),
+                    "lane {lane} zero words aliased away"
+                );
+            }
+            assert_ne!(
+                frames[0], frames[4],
+                "lane {lane} frames are the fill steps"
+            );
+        }
+    }
+
+    #[test]
+    // Live chain: the matched shot's chart load
+    // (`shots.rs::real_757_onsets` -> `ScreenGame::load_chart` ->
+    // `LivePlay::new` -> `compute_lane_states`). The per-lane layer
+    // choice for the real o2ma757 Hard chart must be non-uniform:
+    // lanes 0/2 last-match state 0x11 (group 3), lane 3 state 0x12
+    // (group 2), the chartless lanes keep frame 0 (issue #1311).
+    fn matched_757_hard_chart_yields_nonuniform_lane_layers() {
+        let test_name = stringify!(matched_757_hard_chart_yields_nonuniform_lane_layers);
+        let Some(bytes) = installed_file_bytes(test_name, "Music/o2ma757.ojn") else {
+            return;
+        };
+        let (header, _) = o2jam_file::open_chart(&bytes).expect("o2ma757 header parses");
+        let events = o2jam_file::parse_ojn_level_events(&bytes, 2).expect("Hard events parse");
+        let chart = o2jam_game::build_level_chart(header.bpm, &events);
+        let onsets = chart.hit_onsets_ms();
+        let states = o2jam_game::effect_state::compute_lane_states(&onsets);
+        assert_eq!(states, [0x11, 0, 0x11, 0x12, 0, 0, 0]);
+        let frames: Vec<usize> = states
+            .iter()
+            .map(|&state| keyeffect_frame_index(state, 5))
+            .collect();
+        assert_eq!(frames, vec![3, 0, 3, 2, 0, 0, 0]);
+        assert!(
+            frames.iter().any(|&frame| frame != frames[0]),
+            "lanes must not all select the same layer"
+        );
+        let live = LivePlay::new(&onsets);
+        assert_eq!(live.lane_effect_states(), states);
     }
 
     /// Stage the pinned skin; a named SKIP line replaces a silent

@@ -1245,6 +1245,10 @@ pub struct ScreenGame {
     /// the rig's backend without invalidating these one-shots.
     ui_effect_bank: Vec<Option<PcmSamples>>,
     avatar: Option<AvatarFigure>,
+    /// Per-lane effect state computed from the chart at load
+    /// (effect_state::compute_lane_states). Drives the KeyeffectN
+    /// column layer and the avatar dance layer group.
+    lane_effect_states: [u8; o2jam_game::effect_state::LANE_COUNT],
     /// Channel rows, highlight, scrolled list top, and drag capture
     /// (#259 scene cluster): every row word lives behind the scene
     /// seam; queries, presses, and drag motion go through its methods.
@@ -2261,6 +2265,7 @@ impl ScreenGame {
             focus_exit_notice: None,
             ui_effect_bank: Vec::new(),
             avatar: None,
+            lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
             channel_scene: ChannelScene::default(),
             pointer: None,
             chat: ChatState::default(),
@@ -2778,6 +2783,7 @@ impl ScreenGame {
     /// [`LivePlay`] (see [`Self::apply_life_difficulty`]); the note
     /// count feeds the result grade's ratio.
     pub fn load_chart(&mut self, onsets: Vec<(u8, u64, u32)>) {
+        self.lane_effect_states = o2jam_game::effect_state::compute_lane_states(&onsets);
         self.restart_chart = Some(ChartReload::Taps(onsets.clone()));
         self.chart_notes = u32::try_from(onsets.len()).unwrap_or(u32::MAX);
         self.replace_play_state(LivePlay::new(&onsets));
@@ -3117,11 +3123,29 @@ impl ScreenGame {
     /// and the note count feeds the grade ratio, like
     /// [`Self::load_chart`].
     pub fn load_chart_holds(&mut self, entries: Vec<(u8, u64, u64, u32)>) {
+        let onsets: Vec<(u8, u64, u32)> = entries.iter().map(|e| (e.0, e.1, e.3)).collect();
+        self.lane_effect_states = o2jam_game::effect_state::compute_lane_states(&onsets);
         self.restart_chart = Some(ChartReload::Holds(entries.clone()));
         self.chart_notes = u32::try_from(entries.len()).unwrap_or(u32::MAX);
         self.replace_play_state(LivePlay::new_holds(&entries));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
+    }
+
+    /// Per-lane effect state computed from the loaded chart.
+    #[must_use]
+    pub fn lane_effect_states(&self) -> [u8; o2jam_game::effect_state::LANE_COUNT] {
+        self.lane_effect_states
+    }
+
+    /// Per-lane paint layer group selected by the effect state
+    /// (`layer_group_for_state`), or `None` for lanes with no matching note.
+    #[must_use]
+    pub fn lane_effect_layer(&self, lane: u8) -> Option<usize> {
+        if (lane as usize) >= o2jam_game::effect_state::LANE_COUNT {
+            return None;
+        }
+        o2jam_game::effect_state::layer_group_for_state(self.lane_effect_states[lane as usize])
     }
 
     /// Screen currently shown.
@@ -14636,6 +14660,10 @@ impl ScreenGame {
             PlayingHudLayout::from_placements(&art.placements)
         });
         self.playing.set_hud_layout(hud);
+        // Chart-load effect states ride into the highway paint
+        // (issue #1311): staged for the KeyeffectN column paint
+        // (reverted after measured regressions — see PlaySkin).
+        self.playing.set_lane_effect_states(self.lane_effect_states);
         let staged_backdrop = playing_art.is_some_and(playing_backdrop_staged);
         if staged_backdrop {
             if let Some(art) = playing_art {
