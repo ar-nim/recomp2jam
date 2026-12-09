@@ -425,12 +425,6 @@ impl AvatarFigure {
     /// only. The exe image control paints one frame per view (the view
     /// draws the current frame's surface, `docs/ui-draw.md` steps 3–6;
     /// a frame setter swaps the image, it never stacks frames), so a
-    /// Layers in paint order (read-only).
-    #[must_use]
-    pub fn layers(&self) -> &[FigureLayer] {
-        &self.layers
-    }
-
     /// mode-family frame cut loads through this
     /// ([`playing_member_frame`]).
     #[must_use]
