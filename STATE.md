@@ -19,13 +19,10 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- SPEC AUDIT DONE (owner: is the spec current on the tracker?):
-  closed #1296-#1301 (retro, landed) + #1291 (drag port landed);
-  updated #1284/#1223 (rig attempt states), #293 (playing oracle),
-  #291 (waiting seat spec), #178/#179/#180 (shop/myroom deltas);
-  FILED #1302 (the structural teardown program — the living wave
-  ledger), #1303 (BP fill arm read), #1304 (word lifetime), #1305
-  (channel chrome host route). All triaged ready-for-agent.
+- SPEC AUDIT DONE: closed #1296-#1301 + #1291 (all landed); updated
+  #1284/#1223, #293, #291, #178/#179/#180; FILED #1302 (structural
+  teardown program — the living wave ledger), #1303 (BP fill arm),
+  #1304 (word lifetime), #1305 (channel host route). All triaged.
 - IN FLIGHT: waiting-seat-composition, playing-keycap-evidence,
   myroom-replace-wave. RULE: every finding updates its owning issue
   in the same turn; #1302's ledger updates per landing.
