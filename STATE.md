@@ -22,5 +22,5 @@ Owner bug batches landed: #1281-#1295 family; strip gap landed.
 - Remaining playing cells: 0_2 15.1 (strip bottom border under the
   keycap band - the exe keycap-band rect arm), 2_1 13.0 (avatar phase
   + shadow), 3_2 6.96 (counter digits/plates), 0_0/0_1/1_1 2-3%.
-- Queue: the CAvatar clock-origin + shadow-paint statics (main agent),
-  #1309 theme venue, #1303, #1305, #1308 rig reads.
+- Queue: xrefs to +0x1e0 / the CAvatar reset (0x52b290) for the phase
+  origin; then the shadow paint arm. #1309, #1303, #1305, #1308.
