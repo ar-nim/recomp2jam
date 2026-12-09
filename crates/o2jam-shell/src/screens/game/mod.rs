@@ -10017,12 +10017,6 @@ impl ScreenGame {
         self.scene_art[scene_index(screen)].as_ref()
     }
 
-    /// Test seam: read one screen's staged art.
-    #[must_use]
-    pub fn scene_art_for_probe(&self, screen: Screen) -> Option<&SceneArt> {
-        self.scene_art(screen)
-    }
-
     /// Open side screen, if any.
     #[must_use]
     pub fn side(&self) -> Option<SideScreen> {
