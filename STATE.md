@@ -14,11 +14,13 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED + baselined: waiting collapse (3_1 23.2->2.64, 1_0 15.1->8.1,
-  master same; skill-cover layer 0 + paired HX1 room + TeamPlate marks).
-  The flagged load-flake leg passed isolated; noted as an infra pattern.
-- Wave 2 LIVE (3 lanes, muse-ember): itemshop-cells-i (0_1 13.2),
-  myroom-cells-y (0_2 12.3), room-cells-r (1_2 8.6).
-- Remaining known floors: playing 0_2 15.08 / 2_1 13.04 (band-arc writer
-  statics), musicshop 1_2 14.53 (#1312), waiting 1_0 8.06 (avatar-part
-  raster OPEN), channel captions (e8d01 metrics).
+- Owner ruling recorded: exe statics top priority, render-fit without
+  writer statics = debt. Effect machine FULLY READ: FUN_00571d60
+  (decode, 0x4000000 flag + value-class records) + FUN_005734e0
+  (loader, parallel sample set id+1000 for flagged notes) + the scan
+  family + paint selector. Port surface complete in #1311.
+- LANDED + baselined: myroom collapse (six cells to 0.0, 0_2
+  12.25->0.0; baked rest plates + hover-mount bodies + FREEINFO gating).
+- Lanes LIVE: itemshop-cells-i, room-cells-r.
+- Next: the #1311 implementation lane (parser + state + selection);
+  render-fit pin audits (CH_Back/CH_Enter writers); #1312; rig trio.
