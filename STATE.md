@@ -19,14 +19,13 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- LANDED: keycap items B/C (rest receptor pads gone — the navy band +
-  column stripes; cell_0_2 46.4->31.2) + the WORD SPLIT (visibility
-  arms on Cool/Good only per ev_e546e438; content = latest tier; my
-  implementation, mutation red, both judgement legs green, oracle 0
-  regressions). #1304 updated (ms length OPEN). Item A (JAM fill)
-  reverted by the lane (regression) — re-attempt needs the jam-bar
-  rect/mask evidence; item D negative.
-- IN FLIGHT: rig-batch2 (slot5: #1223 change-title words FIRST,
-  #1284 tooltip, #1305 channel host via the state vector).
-- Queue: JAM fill re-attempt (needs evidence), 0_0 score area,
-  #1303 frame-word writer, two-client captures.
+- LANDED: the note-strip honest gap (my diagnosis + implementation):
+  the strip family leaves the behind-set, stages unpainted; matched
+  cells collapse 0_0 57.1->2.75, 0_1 35.1->2.4, 1_1 10.3->3.5, 0_2
+  31.2->16.3 (zero regressions; the strip painted opaquely would be
+  56.3 — the blend is underived, #1306 OPEN). Also landed: the word
+  split (Cool/Good arm, latest-tier content).
+- Rig batch 2: all three reads OPEN again (no boot completed); the
+  rig work needs a main-agent session or a proven recipe.
+- Queue: #1306 strip blend, #1303 frame word, #1305 channel host,
+  JAM fill re-attempt, 0_0 score plate, two-client captures.
