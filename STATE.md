@@ -11,12 +11,7 @@ lanes work in worktrees only and must REPORT.
 
 ## Where the loop is
 Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
-Tracker: every merge traces to a closed ticket (47 retro rewritten as
-real tickets); forward queue #1219-#1243 mostly closed.
-OWNER BUG BATCH 1 landed+closed: #1281 note colors (skin dropped on
-rebuild), #1282 hidden web host painted everywhere, #1283 options keys
-(session never forwarded capture; frame stacking; shared table).
-Batch verify PASS after batch 1.
+Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
 - LANDED: the note-strip honest gap (my diagnosis + implementation):
