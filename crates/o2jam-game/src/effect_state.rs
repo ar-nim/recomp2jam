@@ -45,11 +45,6 @@
 /// stages per-lane selectors).
 pub const LANE_COUNT: usize = 7;
 
-/// Option.ini `[LONGNOTEMODE] LongnoteMode` default
-/// (`GetPrivateProfileIntA(..., 3, "Option.ini")` in
-/// `FUN_0056f900`, ev_d9197fff…), stored at `+0x17d8`. Consumer
-/// OPEN: no reader of that word is pinned yet.
-
 /// Type-3 equipped-item code byte -> mode word.
 /// Pinned switch (`FUN_0056f900`, ev_d9197fff…):
 /// `5/6/7/9/10/0xb -> 1/2/3/4/6/5` — note the last pair is
