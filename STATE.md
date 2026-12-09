@@ -19,12 +19,13 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- IN FLIGHT (3): waiting-seat-composition (avatar figures in occupied
-  cards, empty slots plain — biggest gap), playing-keycap-evidence,
-  myroom-replace-wave. Landed: guest fixture (cell_0_0 60.6->55.9).
-- SPEC = GITHUB ISSUES (owner): the living spec surface is the
-  tracker; docs carry the evidence it cites. Oracle-era spec updates
-  posted to #916 (pool state + queue) and #1295 (batch-4 truth
-  table). Rule: every finding lands in docs (evidence) AND the
-  owning issue's spec is updated in the same turn.
-- Queue: BP fill arm, B1 mount scan, channel host route, rig reads.
+- SPEC AUDIT DONE (owner: is the spec current on the tracker?):
+  closed #1296-#1301 (retro, landed) + #1291 (drag port landed);
+  updated #1284/#1223 (rig attempt states), #293 (playing oracle),
+  #291 (waiting seat spec), #178/#179/#180 (shop/myroom deltas);
+  FILED #1302 (the structural teardown program — the living wave
+  ledger), #1303 (BP fill arm read), #1304 (word lifetime), #1305
+  (channel chrome host route). All triaged ready-for-agent.
+- IN FLIGHT: waiting-seat-composition, playing-keycap-evidence,
+  myroom-replace-wave. RULE: every finding updates its owning issue
+  in the same turn; #1302's ledger updates per landing.
