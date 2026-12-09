@@ -377,6 +377,36 @@ pub fn myroom_tab_kept(placed: &ScenePlacement, tab: MyRoomLowerTab) -> bool {
     }
 }
 
+/// Button-body controls whose dim rest plates are baked into the
+/// full-screen backdrop sheet: in the 7.55 pair the backdrop alone
+/// matches the exe frame at every one of these rects (ITEM SHOP,
+/// BACK, messenger, pager arrows, the nickname plate), while the
+/// stored bright bodies diff. The exe mounts a button body only
+/// on hover/press — the planet pin (`docs/hover.md` #361: dim rest
+/// art baked into the sheet, body mounted on hover) and the room
+/// MYROOM button hover pin (frame 0, 100% pixel match) — so the
+/// rest stack omits these bodies and the hover pass repaints
+/// frame 0 over the baked plate. The single-frame STATUS badge
+/// (`MYROOM_STATUS_BADGE_CODE`) is not a hover body: on the Status
+/// face its INVENTORY plate paints at rest, exactly as staged.
+#[must_use]
+pub const fn myroom_button_body_code(code: u32) -> bool {
+    matches!(
+        code,
+        MYROOM_BACK_CODE
+            | MYROOM_GOSHOP_CODE
+            | MYROOM_VACATE_CODE
+            | MYROOM_BAG_LEFT_CODE
+            | MYROOM_BAG_RIGHT_CODE
+            | MYROOM_GIFT_LEFT_CODE
+            | MYROOM_GIFT_RIGHT_CODE
+            | MYROOM_WEBAVATAR_CODE
+            | MYROOM_CONFERENCE_CODE
+            | MYROOM_BAGSORT_CODE
+            | MYROOM_MESSENGER_CODE
+    )
+}
+
 /// One pager step: which end of the row run the press moves toward.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MyRoomStep {

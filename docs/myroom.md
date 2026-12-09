@@ -605,3 +605,50 @@ that emptied the whole portrait. `stage_myroom_shot_scenario` now stacks
 three-part run `[12, 1, 12]` in the shot's caller. The pinned pair's
 structural SSIM moved 0.9889 → 0.9907, clearing the owner's 0.99 bar;
 `docs/parity/scene-parity-gate.md` records the resolved exception.
+
+## Rest plates are baked; button bodies mount on hover (2026-12-09)
+
+Pixel localization against the pinned pair
+(`~/scratch/references-o2jam/myroom/exe.png`, rendered-compare
+cells 0_0 8.33%, 0_1 8.77%, 0_2 12.25%, 3_2 8.39%): the diff named
+five elements, none of them room furniture.
+
+1. The selection frame body painted at its dead staged rect
+   (0,0,86,69) over the O2Jam logo (612 diff px). The captured
+   faces never show it there; `paint_myroom_selection` repaints
+   the same body over a picked populated cell. The backdrop keep
+   now excludes `MYROOM_SELECT_CODE` in both paint arms.
+2. Every button body (ITEM SHOP, BACK, VACATE, BAGSORT, both
+   pagers, messenger, conference, web-avatar) painted at rest as
+   a bright blue plate. Decoding `State_Myroom.ojs` alone matches
+   the exe frame at each of those rects with 0 diff px: the dim
+   rest plates are baked into the sheet, and the stored bodies
+   (two near-identical blue frames each) mount only on hover —
+   the planet pin (`docs/hover.md` #361) and the room MYROOM
+   button hover pin (frame 0, 100%). The rest stack now excludes
+   `myroom_button_body_code` controls (and the messenger alarm
+   blink frames), and a pointer hover repaints frame 0 through
+   `myroom_button_hover_frame`, gated by the same panel/tab
+   liveness. Press frames stay OPEN (no myroom press capture).
+3. FREEINFO pass lines inked over the Inventory slot grid: their
+   rects sit inside the status plate, which the Inventory face
+   hides. The overlay now extends the freeinfo captions only on
+   the Status face, with the identity captions.
+
+Measured after the port (same compare, baseline untouched):
+0_0 8.3275→2.6825, 0_1 8.77→3.40, 0_2 12.2525→0.0,
+3_2 8.39→1.315, 2_1 1.885→0.0, 1_2 2.5675→0.0, 2_2 1.55→0.0,
+3_1 0.125→0.0; every other scene cell unchanged.
+
+Residuals, both named OPEN classes rather than this scene:
+
+- The avatar figure (2412 px inside cells 0_0/0_1) differs only
+  in face/feet pixels at the identical extent: the breathing
+  frame phase. Same class as the room panel's OPEN arm
+  (`docs/parity/room.md`: pin the breathing frame from a
+  stopped-state read or a phase-matched capture, 66 ms step,
+  48-step phase, `docs/equip.md`). Not touched here.
+- The wallet G/W digits (507 px in 3_2) are the modern-font
+  raster over the exe's cyan-outlined GDI digits. Glyph
+  rasterization is presentation by owner decision; positions
+  stay exe-pinned. Not touched here.

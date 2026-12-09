@@ -234,6 +234,10 @@ mod live_myroom_input_tests {
         let samples = staged_shop_samples();
         let (mut session, gateway) = boot_into_myroom();
         let before = paint_frame(&mut session);
+        let goshop_rect = session
+            .game_mut()
+            .staged_side_control_rect(MYROOM_GOSHOP_CODE)
+            .expect("MyRoom stages its GOSHOP control");
 
         click_staged_side_code(&mut session, MYROOM_GOSHOP_CODE);
         let after = paint_frame(&mut session);
@@ -255,9 +259,15 @@ mod live_myroom_input_tests {
             .game_mut()
             .staged_side_control_rect(SHOP_STATIC_BACK_CODE)
             .expect("the mounted side has the staged SHOP BACK control");
+        // The repaint proof rides the GOSHOP rect itself: before is
+        // MyRoom's baked grey ITEM SHOP plate, after is the Shop
+        // board over the same pixels. (The shared BACK plate at
+        // `shop_back` is baked identically into both sheets, so a
+        // before/after diff there proved only the old stacked
+        // bright MyRoom BACK body, now hover-only.)
         assert!(
-            changed_pixels(&before, &after, shop_back) > 0,
-            "the mounted shop board must re-ink the staged BACK plate"
+            changed_pixels(&before, &after, goshop_rect) > 0,
+            "the mounted shop board repaints over the MyRoom GOSHOP plate (shop BACK rect {shop_back:?} staged)"
         );
         assert!(
             observed(&gateway.reports).is_empty(),

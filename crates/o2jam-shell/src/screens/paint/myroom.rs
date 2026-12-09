@@ -163,6 +163,22 @@ pub fn myroom_pc_room_mark_frame(
     figures.get(sprite)?.layer(MARK_FRAME).map(|_| MARK_FRAME)
 }
 
+/// Hover face of a multi-frame MyRoom button body: record 0, the
+/// full-colour body the exe mounts over the baked dim rest plate
+/// while the pointer hovers the control (planet pin, `docs/hover.md`
+/// #361; the room MYROOM button hover matches frame 0 at 100%).
+/// The rest stack omits these bodies entirely (see
+/// `myroom_button_body_code`), so this frame only ever repaints on
+/// hover. `None` for single-frame bodies and missing sprites.
+#[must_use]
+pub fn myroom_button_hover_frame(
+    placed: &ScenePlacement,
+    figures: &HashMap<String, AvatarFigure>,
+) -> Option<usize> {
+    let sprite = placed.sprite.as_deref()?;
+    figures.get(sprite)?.len().gt(&1).then_some(0)
+}
+
 /// Avatar room: staged bound art, flat card fallback.
 /// Slot images name no bodies and captions join nowhere, so figures
 /// alone paint — no slot icons, captions, or selection state.
@@ -404,6 +420,70 @@ pub fn paint_myroom_figure(
 #[cfg(test)]
 mod myroom_paint_tests {
     use super::*;
+
+    #[test]
+    fn myroom_button_hover_frame_selects_record_zero_only_for_multi_frame_bodies() {
+        // Synthetic seam for the selector both MyRoom backdrop arms
+        // ride (`paint_side` and the flow-screen `paint_myroom`):
+        // a two-frame button body (rest + hover, the live
+        // `Myroom_GoShop.ojs` shape) resolves to record 0, a
+        // single-frame backdrop body and a missing sprite resolve
+        // to no selection so the normal stack still paints.
+        let layer = |word: u16| crate::avatar::FigureLayer {
+            image: o2jam_render::Rgb555Image::decode(
+                &[word.to_le_bytes(), word.to_le_bytes()].concat(),
+                2,
+                1,
+            )
+            .expect("probe layer decodes"),
+            dx: 0,
+            dy: 0,
+            colorkey: 0x7D5F,
+        };
+        let mut button = AvatarFigure::default();
+        button.push_layer(layer(1));
+        button.push_layer(layer(2));
+        let mut backdrop = AvatarFigure::default();
+        backdrop.push_layer(layer(3));
+        let figures: HashMap<String, AvatarFigure> = [
+            ("Button.ojs".to_owned(), button),
+            ("Backdrop.ojs".to_owned(), backdrop),
+        ]
+        .into_iter()
+        .collect();
+        let placed = |sprite: Option<&str>| ScenePlacement {
+            role: crate::avatar::PlacementRole::Single,
+            id: String::new(),
+            code: MYROOM_SELECT_CODE,
+            sprite: sprite.map(str::to_owned),
+            rect: Rect {
+                x: 41,
+                y: 307,
+                w: 99,
+                h: 23,
+            },
+        };
+        assert_eq!(
+            myroom_button_hover_frame(&placed(Some("Button.ojs")), &figures),
+            Some(0),
+            "multi-frame button body mounts frame 0 on hover"
+        );
+        assert_eq!(
+            myroom_button_hover_frame(&placed(Some("Backdrop.ojs")), &figures),
+            None,
+            "single-frame body keeps the normal stack"
+        );
+        assert_eq!(
+            myroom_button_hover_frame(&placed(Some("Missing.ojs")), &figures),
+            None,
+            "missing sprite paints nothing"
+        );
+        assert_eq!(
+            myroom_button_hover_frame(&placed(None), &figures),
+            None,
+            "sprite-less placement paints nothing"
+        );
+    }
 
     #[test]
     fn myroom_wallet_digits_ink_height_and_first_row_match_the_exe() {
