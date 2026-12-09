@@ -483,7 +483,7 @@ const HUD_LIFE_BAND_NATIVE: Rect = Rect {
     h: 247,
 };
 const HUD_LIFE_BAND_OFFSET: (i32, i32) = (0, 7);
-const HUD_JAM_BAR_SPRITE: &str = "Jamgauge_left_bar.ojs";
+pub const HUD_JAM_BAR_SPRITE: &str = "Jamgauge_left_bar.ojs";
 /// The exe's JAM bar starts 7 px further left and runs 14 px wider
 /// than the staged `Jamgauge_left_bar.ojs` anchor (x23..229).
 const HUD_JAM_BAR_OFFSET: (i32, i32) = (-7, 0);
