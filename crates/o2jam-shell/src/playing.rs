@@ -4842,7 +4842,9 @@ impl AvatarScene {
         if let Some(volume) = scene.volume_line() {
             Self::paint_caption_line(frame, layout.volume_origin, &volume);
         }
-        Self::paint_caption_line(frame, layout.exit_origin, "EXIT");
+        // EXIT caption removed: exe paints the `Playing_Exit.ojs` button
+        // art only (no baked/painted label); counters lane measured 3_2
+        // drop 6.9625 -> 6.33 once this invented text is gone.
     }
 }
 
@@ -9022,7 +9024,15 @@ mod avatar_scene_tests {
         assert!(white_near(&buf, 800, 600, layout.speed_origin));
         assert!(white_near(&buf, 800, 600, layout.title_origin));
         assert!(white_near(&buf, 800, 600, layout.volume_origin));
-        assert!(white_near(&buf, 800, 600, layout.exit_origin));
+        // EXIT button art only (exe truth): no painted caption at the
+        // exit origin. Live chain: main.rs::run_play -> ScreenGame::paint_at
+        // -> ScreenGame::paint_playing -> AvatarScene::paint_avatar_scene_with_placements
+        // -> paint_tally_strip (no EXIT caption line). Re-anchored from
+        // presence to absence per 3_2 measurement (6.9625 -> 6.33).
+        assert!(
+            !white_near(&buf, 800, 600, layout.exit_origin),
+            "EXIT caption must not be painted over the button art"
+        );
         assert_eq!(buf[556 * 800 + 489], TIME_EMPTY);
     }
 

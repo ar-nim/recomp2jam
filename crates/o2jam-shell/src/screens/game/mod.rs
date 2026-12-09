@@ -42223,8 +42223,9 @@ mod game_tests {
             pack_xrgb(255, 0, 0),
             "figure extent-centers in the seat"
         );
-        // Life gauge shows full amber; plate, speed, song, VOL, counts,
-        // EXIT ink white.
+        // Life gauge shows full amber; plate, speed, song, VOL, counts
+        // ink white. EXIT button art only (no painted caption) per exe
+        // truth (3_2 measurement 6.9625 -> 6.33).
         assert_eq!(buf[215 * 800 + 400], pack_xrgb(255, 180, 16));
         for origin in [
             layout.level_origin,
@@ -42232,10 +42233,14 @@ mod game_tests {
             layout.title_origin,
             layout.volume_origin,
             layout.counts_origins[0],
-            layout.exit_origin,
         ] {
             assert!(white_near(&buf, 800, 600, origin));
         }
+        // EXIT caption absence: exe paints `Playing_Exit.ojs` art alone.
+        assert!(
+            !white_near(&buf, 800, 600, layout.exit_origin),
+            "EXIT caption must not be painted over the button art"
+        );
         // The struck note's COOL feeds the tally through the score.
         assert_eq!(game.playing.score().counts[0], 1);
     }
