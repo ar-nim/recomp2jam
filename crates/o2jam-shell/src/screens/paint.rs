@@ -309,10 +309,10 @@ pub const CHANNEL_DIALOG_SPRITE: &str = "Dialog_ChannelInfo.ojs";
 
 /// The join ("입장") button body (`ChannelInfo_CH_Enter.ojs`, three
 /// 44x21 frames at anchor (0,0)). Staged at the bnd-derived face
-/// origins: bar origin (row origin +1 inset) + bar-local (285,11),
-/// so row 0 face = (502,236) — exact against the reference capture
-/// (`docs/channel-fill.md` "METHOD CORRECTION 2026-11-10"); frame 0
-/// paints (no hover or press state is evidenced). The staged art
+/// origins: bar origin (the row-rect origin) + bar-local (285,11),
+/// so row 0 face = (501,235) — exact against the reference capture
+/// (`docs/channel-fill.md` "METHOD CORRECTION 2026-11-10"); record 2
+/// paints at rest (see [`paint_channel_face`]). The staged art
 /// replaces the procedural enter-button plates only while it covers
 /// the same measured faces.
 pub const CHANNEL_ENTER_SPRITE: &str = "ChannelInfo_CH_Enter.ojs";
@@ -521,15 +521,16 @@ pub(crate) fn channel_row_hit(x: i32, y: i32, row_count: usize) -> Option<usize>
 
 /// Bnd-pinned row-bar geometry (`Dialog_ChannelInfo.bnd`, pairing
 /// exe-verified by the exact row-rect match; `docs/channel-fill.md`
-/// "METHOD CORRECTION 2026-11-10"). Live measurement agreed within ±2
-/// px (brightness-run tolerance, live 2026-11-09: face art measured
-/// (501,row_top+10) 44x21 vs the bnd-derived (502,row.t+12)): the `CH_Back` bar mounts at the
-/// row origin +1 inset, and every bar child is bar-local. The enter
-/// face is bar-local (285,11) with size 44x21, so the face origin of
-/// row `i` is `(row.l+286, row.t+12)` — row 0 reads (502,236), exact
-/// against the exe-pinned face inset (face Y 236 = row0 top 224 + 12,
-/// live memory read 2026-11-09).
-const CHANNEL_BAR_INSET: i32 = 1;
+/// "METHOD CORRECTION 2026-11-10"). The `CH_Back` bar mounts at the
+/// row-rect origin itself and every bar child is bar-local: the
+/// qualified exe channel frame composites frame-exact at that origin
+/// (bar body, digit wells and enter face all byte-match `CH_Back`/
+/// `CH_Num`/`CH_Enter` records at row origin + bar-local offsets,
+/// 2026-12-09 lane measurement), so row 0's face reads (501,235) =
+/// row origin (216,224) + face-local (285,11). The enter face is
+/// bar-local (285,11) with size 44x21, so the face origin of row `i`
+/// is `(row.l+285, row.t+11)`.
+const CHANNEL_BAR_INSET: i32 = 0;
 const CHANNEL_FACE_LOCAL_X: i32 = 285;
 const CHANNEL_FACE_LOCAL_Y: i32 = 11;
 const CHANNEL_FACE_W: i32 = 44;
@@ -599,7 +600,7 @@ pub(crate) fn channel_scroll_hit(x: i32, y: i32) -> Option<ChannelScroll> {
 
 /// True while native pixel (`x`, `y`) sits inside the enter face of
 /// viewport `slot`: the bnd bar-local face (285,11) 44x21 over the
-/// slot's bar origin — row 0 reads (502,236)-(546,257), tops and
+/// slot's bar origin — row 0 reads (501,235)-(545,256), tops and
 /// lefts inclusive like the row rects.
 #[must_use]
 pub(crate) fn channel_face_hit(x: i32, y: i32, slot: usize) -> bool {
@@ -621,7 +622,7 @@ fn channel_bar_origin(slot: usize) -> (i32, i32) {
 
 /// Face origin (native px) of viewport slot `slot`: the bar origin
 /// plus the bnd bar-local face offset (285,11) — row 0 reads
-/// (502,236), exact against both the exe-pinned face inset and the
+/// (501,235), exact against both the exe-pinned face inset and the
 /// reference capture.
 #[must_use]
 pub(crate) fn channel_enter_origin(slot: usize) -> (i32, i32) {
@@ -755,13 +756,13 @@ fn paint_bar_layer(
 }
 
 /// Staged row-bar art for viewport slot `slot`: the `CH_Back` body at
-/// the bnd bar origin (row origin +1) plus the digit plates and the
-/// count plate at their bnd bar-local slots. Returns `true` while the
-/// bar body staged — it then replaces the procedural pill/track
+/// the bnd bar origin (the row-rect origin) plus the digit plates and
+/// the count plate at their bnd bar-local slots. Returns `true` while
+/// the bar body staged — it then replaces the procedural pill/track
 /// chrome (same row-interior role); each plate paints only while its
 /// own figure staged (absent parts fall back to no plate, never a
 /// stand-in). The bar shows its status frame (FULL rows show the
-/// baked frame-2 face, every other row frame 0), the digit slots
+/// baked frame-2 face, every other row frame 1), the digit slots
 /// show the live channel number's tens/ones frames, and the count
 /// strip clips to the live population share.
 fn paint_channel_bar_art(
@@ -781,9 +782,16 @@ fn paint_channel_bar_art(
         return false;
     }
     // Status frame first: FULL rows show the baked frame-2 face
-    // (which covers the enter well), every other row frame 0.
+    // (which covers the enter well), every other row the normal
+    // frame 1. Both records are exe-pinned by direct composite
+    // against the qualified channel frame (2026-12-09): frame 1 +
+    // digits + enter frame 2 byte-matches the exe row.
     let full = channel_row_full(channel);
-    let frame_index = if full { 2 } else { 0 };
+    let frame_index = if full {
+        CHANNEL_BAR_FULL_FRAME
+    } else {
+        CHANNEL_BAR_NORMAL_FRAME
+    };
     let Some(body) = bar.layer(frame_index).or(bar.layer(0)) else {
         return false;
     };
@@ -955,7 +963,7 @@ fn paint_channel_close_marking(frame: &mut Frame<'_>, slot: usize, w: i32, h: i3
 /// Per-row enter face after the bar: the CLOSE marking on inactive
 /// rows (no staged CLOSE figure exists, so it paints procedurally —
 /// see [`paint_channel_close_marking`]), staged [`CHANNEL_ENTER_SPRITE`]
-/// frame 0 for joinable rows, nothing for FULL rows (the baked FULL
+/// rest record for joinable rows, nothing for FULL rows (the baked FULL
 /// bar covers the well), and the procedural plate where no enter art
 /// staged. Faces ride above the bar because the bar frame's face
 /// well is opaque art (decoded `CH_Back` frame 0 carries a gray
@@ -996,7 +1004,15 @@ fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState
     if channel_row_full(channel) {
         return;
     }
-    let Some(face) = figure.layer(0) else {
+    // Rest face record 2: direct record-vs-capture match against
+    // the qualified exe channel frame (2026-12-09) — record 2 at
+    // the bnd face origin byte-matches; records 0/1 are brighter
+    // states the dialog never shows at rest. A figure without
+    // record 2 keeps its first record (never invented art).
+    let Some(face) = figure
+        .layer(CHANNEL_ENTER_REST_FRAME)
+        .or_else(|| figure.layer(0))
+    else {
         return;
     };
     // Face origin (native px): the bnd-derived bar origin + the
@@ -1013,12 +1029,24 @@ fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState
 }
 
 /// Row bar body (`ChannelInfo_CH_Back.ojs`, 347x41, 3 frames):
-/// mounted at the row origin +1 inset per `Dialog_ChannelInfo.bnd`
-/// rect 2+i (row 0 bar at (217,225); pairing exe-verified by the
+/// mounted at the row-rect origin per `Dialog_ChannelInfo.bnd`
+/// rect 2+i (row 0 bar at (216,224); pairing exe-verified by the
 /// exact row-rect match, `docs/channel-fill.md` "METHOD CORRECTION
 /// 2026-11-10"). Replaces the procedural pill/track chrome while
-/// staged (same row-interior role).
+/// staged (same row-interior role). Normal rows paint frame 1 and
+/// FULL rows the baked frame 2 — direct record-vs-capture
+/// composites against the qualified exe channel frame (2026-12-09).
 pub const CHANNEL_BAR_SPRITE: &str = "ChannelInfo_CH_Back.ojs";
+
+/// `CH_Back` record a joinable row paints (frame 0 is never shown
+/// by the exe dialog).
+const CHANNEL_BAR_NORMAL_FRAME: usize = 1;
+/// `CH_Back` record a FULL row paints (baked face covers the well).
+const CHANNEL_BAR_FULL_FRAME: usize = 2;
+
+/// `CH_Enter` record a joinable row paints at rest (see
+/// [`paint_channel_face`]).
+const CHANNEL_ENTER_REST_FRAME: usize = 2;
 
 /// Channel number digit plate (`ChannelInfo_CH_Num.ojs`, 13x18),
 /// two slots per row bar at bar-local (50,11) and (63,11) (bnd-pinned).
@@ -1052,8 +1080,8 @@ fn channel_dialog_sheet_staged(art: Option<&SceneArt>) -> bool {
 }
 
 /// Enter-button faces for the visible rows: staged
-/// [`CHANNEL_ENTER_SPRITE`] frame 0 at the bnd-derived face origins
-/// (row origin +1 inset + bar-local (285,11); row 0 = (502,236),
+/// [`CHANNEL_ENTER_SPRITE`] rest record at the bnd-derived face origins
+/// (row-rect origin + bar-local (285,11); row 0 = (501,235),
 /// exact against the reference measurement) while the row stays
 /// joinable; FULL rows paint no face (the baked FULL bar covers the
 /// well). The staged art covers the same measured rect the plates
@@ -3463,7 +3491,56 @@ pub struct StagedPlanetBoard<'a> {
     pub art: &'a SceneArt,
     /// Banner frame and PLAYSTOP face mounted by the exe's controls.
     pub promo: PlanetPromoPaint,
+    /// Family whose channel dialog is open, if any: the exe mounts
+    /// that emblem's selected-family record (frame 1, orange ring)
+    /// while the dialog is open on its family (`docs/hover.md`
+    /// #26 pin; record-vs-capture 98% frame-1 match).
+    pub active_band: Option<PlanetBand>,
 }
+
+/// Selected-family emblem face (record 1) for `band`, painted over
+/// the dim rest badge baked into the board sheet. Only the channel
+/// dialog mounts it — the bare board's selection indication stays
+/// the documented amber-cursor stand-in. A staged emblem body
+/// without record 1 paints nothing (never an invented face).
+fn paint_planet_active_emblem(frame: &mut Frame<'_>, art: &SceneArt, band: PlanetBand) {
+    let action = PlanetAction::Emblem { band: Some(band) };
+    let Some(placement) = art
+        .placements
+        .iter()
+        .find(|placed| planet_action_for_code(placed.code) == Some(action))
+    else {
+        return;
+    };
+    let Some(figure) = placement
+        .sprite
+        .as_ref()
+        .and_then(|sprite| art.figures.get(sprite))
+    else {
+        return;
+    };
+    if figure.layer(PLANET_ACTIVE_EMBLEM_FRAME).is_none() {
+        return;
+    }
+    let shared = shared_sprite_names(&art.placements);
+    let shares_body = placement
+        .sprite
+        .as_deref()
+        .is_some_and(|sprite| shared.contains(sprite));
+    paint_placement_layer(
+        frame,
+        placement,
+        &art.figures,
+        PLANET_ACTIVE_EMBLEM_FRAME,
+        shares_body,
+        None,
+    );
+}
+
+/// Emblem record the exe mounts for the family whose channel dialog
+/// is open (`docs/hover.md` #26: frame 1 is the selected-family art,
+/// orange ring and dark plate).
+const PLANET_ACTIVE_EMBLEM_FRAME: usize = 1;
 
 /// Planet board beneath a scene: the exe's image control mounts ONE
 /// banner frame (refresh arm VA `0x48e4b0`), so the rest stack omits
@@ -4819,6 +4896,19 @@ pub fn paint_channel_scene(
     }
     paint_channel_dialog_body(frame, art);
     art.paint_backdrop(frame, Screen::Channel);
+    // The open family's selected emblem record paints over the
+    // dialog sheet too (the exe keeps the live board behind the
+    // sheet; `docs/hover.md` #26 frame-1 pin). It lands after the
+    // sheet: the sheet body's top strip is a baked board copy that
+    // would otherwise wipe it. The board TEXT captions stay with
+    // the bare board painter for now — under the dialog their
+    // modern-font glyphs (owner decision `e8d01`) net-regress the
+    // neighbouring tol-8 cells; revisit with caption-metric parity.
+    if let Some(board) = board.filter(|board| board.art.has_figures()) {
+        if let Some(band) = board.active_band {
+            paint_planet_active_emblem(frame, board.art, band);
+        }
+    }
     // An art-less channel scene has no label ink of its own, so the
     // shell title keeps it readable (the pinned no-fill test); staged
     // art never gets the stamp (#36).
@@ -8710,6 +8800,7 @@ mod paint_tests {
             Some(StagedPlanetBoard {
                 art: &board,
                 promo: PlanetPromoPaint::spinning(1),
+                active_band: None,
             }),
             None,
         );
@@ -12133,6 +12224,7 @@ mod paint_tests {
             Some(StagedPlanetBoard {
                 art: &board,
                 promo: PlanetPromoPaint::spinning(1),
+                active_band: None,
             }),
             None,
         );
@@ -15743,7 +15835,7 @@ mod paint_tests {
         let green = pack_xrgb(0x00, 0xFF, 0x00);
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let frame = channel_strip_frame(10, 100);
-        assert_eq!(frame[245 * 800 + 325], green, "whole first segment lights");
+        assert_eq!(frame[245 * 800 + 324], green, "whole first segment lights");
         assert_eq!(frame[245 * 800 + 330], blue, "second segment stays dark");
     }
 
@@ -16343,7 +16435,7 @@ mod paint_tests {
     #[test]
     fn channel_face_hit_covers_the_measured_faces() {
         // Ticket #56: the bnd bar-local face (285,11) 44x21 over each
-        // slot's bar origin — row 0 reads (502,236)-(546,257), lefts
+        // slot's bar origin — row 0 reads (501,235)-(545,256), lefts
         // and tops inclusive like the row rects.
         for slot in 0..CHANNEL_SLOT_COUNT {
             let (face_x, face_y) = channel_enter_origin(slot);
@@ -16352,7 +16444,7 @@ mod paint_tests {
             assert!(!channel_face_hit(face_x + 44, face_y, slot));
             assert!(!channel_face_hit(face_x, face_y + 21, slot));
         }
-        assert_eq!(channel_enter_origin(0), (502, 236));
+        assert_eq!(channel_enter_origin(0), (501, 235));
         assert!(!channel_face_hit(300, 240, 0), "row body is no face");
         assert!(!channel_face_hit(524, 246, 1), "slot 1 face, not slot 0");
     }
@@ -16457,20 +16549,234 @@ mod paint_tests {
 
     #[test]
     fn channel_enter_face_is_bar_local_per_row() {
-        // Bnd bar-local math: bar origin = row origin +1; face = bar +
-        // (285,11). Row 0 reads (502,236) — exact against the exe-
-        // pinned face inset and the reference capture.
-        assert_eq!(channel_enter_origin(0), (502, 236));
-        assert_eq!(channel_enter_origin(1), (502, 287));
-        assert_eq!(channel_enter_origin(2), (502, 336));
-        assert_eq!(channel_enter_origin(3), (502, 387));
+        // Bnd bar-local math: bar origin = row origin; face = bar +
+        // (285,11). Row 0 reads (501,235) — exact against the exe
+        // channel frame composite (2026-12-09).
+        assert_eq!(channel_enter_origin(0), (501, 235));
+        assert_eq!(channel_enter_origin(1), (501, 286));
+        assert_eq!(channel_enter_origin(2), (501, 335));
+        assert_eq!(channel_enter_origin(3), (501, 386));
         for (slot, &(row_l, row_t, ..)) in CHANNEL_ROW_RECTS.iter().enumerate() {
             assert_eq!(
                 channel_enter_origin(slot),
-                (row_l + 1 + 285, row_t + 1 + 11),
+                (row_l + 285, row_t + 11),
                 "face of row {slot} = bar + (285,11)"
             );
         }
+    }
+
+    /// Three solid-colour frames (`w` x `h` at (0,0), white colorkey):
+    /// layer `i` in `words[i]`, so a frame-index choice reads as a
+    /// colour choice — a stand-in for the three-record `CH_Back` /
+    /// `CH_Enter` bodies.
+    fn three_frame_figure(w: usize, h: usize, words: [[u8; 2]; 3]) -> AvatarFigure {
+        let mut figure = AvatarFigure::default();
+        for word in words {
+            figure.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&word.repeat(w * h), w, h).unwrap(),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+            });
+        }
+        figure
+    }
+
+    #[test]
+    fn channel_bar_art_paints_frame_one_at_the_row_origin() {
+        // Live caller chain:
+        //   main.rs::run_play -> setup_online -> OnlineSession::paint
+        //   -> ScreenGame::paint -> paint_channel_scene
+        //   -> paint_channel_rows -> paint_channel_bar_art.
+        // Exe pin (2026-12-09 composite): a joinable row's CH_Back
+        // body is record 1 at the row-rect origin (216,224) —
+        // record 0 or a +1 inset repaint the row and fail here.
+        let blue = pack_xrgb(0x00, 0x00, 0xFF);
+        let green = pack_xrgb(0x00, 0xFF, 0x00);
+        let red = pack_xrgb(0xFF, 0x00, 0x00);
+        let art = SceneArt {
+            placements: Vec::new(),
+            figures: HashMap::from([
+                (
+                    CHANNEL_BAR_SPRITE.to_owned(),
+                    three_frame_figure(347, 41, [[0x1F, 0x00], [0xE0, 0x03], [0x00, 0x7C]]),
+                ),
+                (
+                    CHANNEL_DIGIT_SPRITE.to_owned(),
+                    solid_figure(13, 18, [0xFF, 0x7F]),
+                ),
+            ]),
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        paint_channel_scene(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &[ChannelState {
+                gateway_id: 0,
+                channel_id: 0,
+                capacity: 100,
+                population: 0,
+                active: true,
+            }],
+            0,
+            0,
+            &art,
+            None,
+            None,
+        );
+        assert_eq!(buf[224 * 800 + 216], green, "frame 1 at the row origin");
+        assert_ne!(buf[224 * 800 + 215], green, "no ink left of the row");
+        assert!(!buf.contains(&blue), "frame 0 never paints a normal row");
+        assert!(
+            !buf.contains(&red),
+            "FULL frame 2 never paints a normal row"
+        );
+    }
+
+    #[test]
+    fn channel_enter_face_paints_rest_frame_two() {
+        // Live caller chain: same as
+        // `channel_bar_art_paints_frame_one_at_the_row_origin`,
+        // through paint_channel_face_for -> paint_channel_face.
+        // Exe pin (2026-12-09): the rest join face is CH_Enter
+        // record 2 at (501,235); record 0 is brighter and fails.
+        let blue = pack_xrgb(0x00, 0x00, 0xFF);
+        let green = pack_xrgb(0x00, 0xFF, 0x00);
+        let red = pack_xrgb(0xFF, 0x00, 0x00);
+        let art = SceneArt {
+            placements: Vec::new(),
+            figures: HashMap::from([(
+                CHANNEL_ENTER_SPRITE.to_owned(),
+                three_frame_figure(44, 21, [[0x1F, 0x00], [0xE0, 0x03], [0x00, 0x7C]]),
+            )]),
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        paint_channel_scene(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &[ChannelState {
+                gateway_id: 0,
+                channel_id: 0,
+                capacity: 100,
+                population: 0,
+                active: true,
+            }],
+            0,
+            0,
+            &art,
+            None,
+            None,
+        );
+        assert_eq!(buf[235 * 800 + 501], red, "rest frame 2 at the face origin");
+        assert!(!buf.contains(&blue), "frame 0 never paints the rest face");
+        assert!(!buf.contains(&green), "frame 1 never paints the rest face");
+    }
+
+    #[test]
+    fn channel_scene_paints_active_family_emblem_over_the_dialog_sheet() {
+        // Live caller chain:
+        //   ScreenGame::paint_channel -> staged_channel_board
+        //   -> paint_channel_scene -> paint_planet_board
+        //   (+ paint_planet_active_emblem after the dialog sheet).
+        // Exe pin (`docs/hover.md` #26): while the channel dialog is
+        // open on a family, that emblem mounts its selected-family
+        // record 1 (orange ring) over the sheet's baked board copy.
+        use super::super::side::{PlanetBand, PLANET_BUTTON_EASY_CODE};
+        let sprite = "Planet_Btn_Easy.ojs";
+        let mut sheet = AvatarFigure::default();
+        sheet.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&[0xE0, 0x03].repeat(99 * 112), 99, 112)
+                .expect("sheet plate"),
+            dx: 87,
+            dy: 32,
+            colorkey: 0xFFFF,
+        });
+        let board_art = SceneArt {
+            placements: vec![
+                ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: "sheet".to_owned(),
+                    code: 0,
+                    sprite: Some("State_Planet_Fixture.ojs".to_owned()),
+                    rect: Rect {
+                        x: 87,
+                        y: 32,
+                        w: 99,
+                        h: 112,
+                    },
+                },
+                ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: String::new(),
+                    code: PLANET_BUTTON_EASY_CODE,
+                    sprite: Some(sprite.to_owned()),
+                    rect: Rect {
+                        x: 87,
+                        y: 32,
+                        w: 99,
+                        h: 112,
+                    },
+                },
+            ],
+            figures: HashMap::from([
+                ("State_Planet_Fixture.ojs".to_owned(), sheet),
+                (
+                    sprite.to_owned(),
+                    anchored_two_frame_figure(99, 112, 87, 32, [0x1F, 0x00], [0x00, 0x7C]),
+                ),
+            ]),
+        };
+        let red = pack_xrgb(0xFF, 0x00, 0x00);
+        let paint_with = |active_band: Option<PlanetBand>| {
+            let mut buf = vec![0u32; 800 * 600];
+            // Magenta dialog sheet: opaque over the whole board, so
+            // the emblem record only shows if it paints after it.
+            let dialog_art = SceneArt {
+                placements: Vec::new(),
+                figures: HashMap::from([(
+                    CHANNEL_DIALOG_SPRITE.to_owned(),
+                    solid_figure(800, 466, [0x1F, 0xF8]),
+                )]),
+            };
+            paint_channel_scene(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &[],
+                0,
+                0,
+                &dialog_art,
+                Some(StagedPlanetBoard {
+                    art: &board_art,
+                    promo: PlanetPromoPaint::spinning(0),
+                    active_band,
+                }),
+                None,
+            );
+            buf
+        };
+        let active = paint_with(Some(PlanetBand::Easy));
+        assert_eq!(
+            active[80 * 800 + 120],
+            red,
+            "open family's emblem mounts frame 1"
+        );
+        let (mr, mg, mb) = o2jam_file::rgb555_to_rgb888(0xF81F);
+        let magenta = pack_xrgb(mr, mg, mb);
+        let rest = paint_with(None);
+        assert_eq!(
+            rest[80 * 800 + 120],
+            magenta,
+            "no open family: the dialog sheet's baked badge copy stands"
+        );
     }
 
     #[test]
@@ -16511,6 +16817,7 @@ mod paint_tests {
             Some(StagedPlanetBoard {
                 art: &board,
                 promo: PlanetPromoPaint::spinning(0),
+                active_band: None,
             }),
             None,
         );
@@ -16555,6 +16862,7 @@ mod paint_tests {
             Some(StagedPlanetBoard {
                 art: &empty_board,
                 promo: PlanetPromoPaint::spinning(0),
+                active_band: None,
             }),
             None,
         );

@@ -13874,6 +13874,7 @@ impl ScreenGame {
         self.scene_art(Screen::Planet).map(|art| StagedPlanetBoard {
             art,
             promo: self.promo_paint(),
+            active_band: self.planet_selection(),
         })
     }
 

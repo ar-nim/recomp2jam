@@ -127,17 +127,20 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     )?);
     game.menu_key(MenuKey::Back, true);
     assert_eq!(game.planet_modal(), None, "Escape closes options");
-    // A lit-emblem click (HARD through its pinned `.bnd` rect)
+    // A lit-emblem click (EASY through its pinned `.bnd` rect)
     // opens the channel dialog over the board (family select,
     // live-verified 2026-11-09; the dialog-edge link stays OPEN per
     // E1) and records the pick; the amber cursor stand-in stays
-    // labeled OPEN. The MENU bar stays visible in the bottom strip
+    // labeled OPEN. EASY is the family the qualified exe channel
+    // frame shows active (its emblem carries the selected-family
+    // orange ring), so the native companion below pins that same
+    // scenario. The MENU bar stays visible in the bottom strip
     // (y>468) beneath the opaque 800x466 dialog sheet.
-    game.click_planet(386, 88);
+    game.click_planet(136, 88);
     assert_eq!(game.screen(), Screen::Channel, "lit emblem → Channel");
     assert_eq!(
         game.planet_selection(),
-        Some(o2jam_shell::screens::side::PlanetBand::Hard)
+        Some(o2jam_shell::screens::side::PlanetBand::Easy)
     );
     shots.push(shoot_checked(&mut game, "channel", Screen::Channel, 0)?);
     // The native companions paint the four active ids 0-3 the
@@ -2238,7 +2241,9 @@ mod tests {
         // highlight stays row 0, so Confirm still enters id 0.
         let mut game = seeded_game();
         game.menu_key(MenuKey::Back, true);
-        game.click_planet(386, 88);
+        // EASY click: the qualified exe frame's active family (see
+        // the capture_all walk); the staged rows are its ids 0-3.
+        game.click_planet(136, 88);
         stage_channel_parity_rows(&mut game);
         assert_eq!(game.channel_select_bar_row(), Some(2));
         assert_eq!(
@@ -3854,7 +3859,7 @@ mod tests {
         game.click_planet(136, 88);
         assert_eq!(game.screen(), Screen::Channel);
         // Ticket #56: only the enter face advances — row 0 face
-        // (502,236)-(546,257).
+        // (501,235)-(545,256).
         game.ingest_snapshot(&InputSnapshot::click_at(524, 246));
         assert_eq!(
             game.screen(),
