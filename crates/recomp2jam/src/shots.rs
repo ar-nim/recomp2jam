@@ -1442,7 +1442,11 @@ fn staged_shop_click_point(
 fn stage_music_shop_walk_board(game: &mut ScreenGame) {
     if let Ok(archive) = std::fs::read(install_root().join(MUSICSELECT_CATALOG)) {
         if let Ok(entries) = o2jam_file::parse_ojn_list(&archive) {
-            game.set_music_shop_catalog(&entries);
+            // Mirror the live boot seam: the table-5 label buckets ride
+            // the same file, and a label-less re-stage would wipe the
+            // tier buckets the colour tags (and tier filters) read.
+            let labels = o2jam_file::parse_ojn_list_labels(&archive).unwrap_or_default();
+            game.set_song_catalog_with_labels(&entries, &labels);
             if !game.music_shop_visible_rows().is_empty() {
                 game.stage_music_shop_board(music_shop_walk_stub_flags(game));
                 stage_music_shop_walk_cart(game);

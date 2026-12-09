@@ -3395,6 +3395,26 @@ pub const MSHOP_OWNED_TITLE_TEXT_CODE: u32 = 0x1A40_0055;
 /// `(209,0,96,11)`). The 7.55 entry frame centers its copy in the
 /// cell (v3 exe pair, row ink x 665..703 in cell 637..733).
 pub const MSHOP_OWNED_TIME_TEXT_CODE: u32 = 0x1A40_0056;
+/// Row-local owned COLOR tag (`IDC_BUTTON_MY_EX`, `MShop_MMY_Color.ojs`,
+/// staged clone rect `(443,93,17,11)` per row). The body stores five
+/// 17x11 faces in tier order GOLD/BLACK/BLUE/RED/SILVER: pixel-compared
+/// against the exe entry frame (`~/scratch/references-o2jam/musicshop/
+/// exe.png`), frame 0/2/4 match the gold/blue/silver rows with zero
+/// differing pixels, so the face index is the song's table-5 tier slot
+/// (`category - 1`, `ojn_wheel_slot`).
+pub const MSHOP_OWNED_COLOR_CODE: u32 = 0x1A50_0054;
+/// Sprite body behind [`MSHOP_OWNED_COLOR_CODE`].
+pub const MSHOP_OWNED_COLOR_SPRITE: &str = "MShop_MMY_Color.ojs";
+/// Colour-tag face for one owned row: the row's staged tier slot when
+/// this placement is the COLOR clone, else `None` (the painter keeps
+/// its stored-frame rule). An unstaged label falls back the same way.
+#[must_use]
+pub fn music_shop_owned_color_frame(code: u32, label_slot: Option<usize>) -> Option<usize> {
+    if code != MSHOP_OWNED_COLOR_CODE {
+        return None;
+    }
+    label_slot
+}
 /// Owner of a service-ended catalog song in the right panel
 /// (v3 exe frame, `4f6d9a2f…`; rows without a free flag ink this
 /// exact CP949 copy in the TIME cell). The wire field behind it is
@@ -9984,6 +10004,33 @@ mod side_tests {
                 false
             ));
         }
+    }
+
+    #[test]
+    fn musicshop_owned_color_frame_selects_the_row_tier_face() {
+        // Live caller chain: `paint_side` (MusicShop arm) ->
+        // `paint_side_scene_selected` -> this selector for each staged
+        // `MShop_MMY_Color.ojs` clone. Oracle: the exe entry frame's
+        // label rects match frames 0/2/4 pixel-exactly (gold/blue/
+        // silver rows); a label-less row keeps the stored gold face
+        // through the painter's multi-frame rule, never this selector.
+        for slot in 0..MSHOP_TIER_COUNT {
+            assert_eq!(
+                music_shop_owned_color_frame(MSHOP_OWNED_COLOR_CODE, Some(slot)),
+                Some(slot),
+                "tier slot {slot} selects its own colour face"
+            );
+        }
+        assert_eq!(
+            music_shop_owned_color_frame(MSHOP_OWNED_COLOR_CODE, None),
+            None,
+            "an unstaged label leaves the stored face to the painter"
+        );
+        assert_eq!(
+            music_shop_owned_color_frame(MSHOP_OWNED_TITLE_TEXT_CODE, Some(2)),
+            None,
+            "non-colour controls never take a colour face"
+        );
     }
 
     #[test]

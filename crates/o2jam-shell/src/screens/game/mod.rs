@@ -135,15 +135,15 @@ use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, RO
 use super::side::{
     can_return_side, can_visit_side, cart_pager_digits, cash_charge_close_hit,
     create_room_action_at, default_room_title, lanking_action_at, music_shop_action_at,
-    music_shop_page_digit, music_shop_scene_kept, music_shop_tooltip_hovered,
-    myroom_bag_page_digit, myroom_equip_slot, myroom_gift_rows_from_messages, myroom_panel_kept,
-    myroom_record_slot, myroom_tab_kept, paint_side_scene, paint_side_scene_live,
-    paint_side_scene_selected, paint_tutorial_scene, password_action_at, planet_action_at,
-    select_chrome_action_at, select_filter_button_id, select_filter_choice_at,
-    select_index_matches, select_music_rows_owned_by, select_music_songs_with_labels,
-    select_new_row_matches, select_random_difficulties_staged, select_random_press_after,
-    select_random_pressed_ids, select_row_column_text, select_row_hit, select_rows_newest,
-    select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
+    music_shop_owned_color_frame, music_shop_page_digit, music_shop_scene_kept,
+    music_shop_tooltip_hovered, myroom_bag_page_digit, myroom_equip_slot,
+    myroom_gift_rows_from_messages, myroom_panel_kept, myroom_record_slot, myroom_tab_kept,
+    paint_side_scene, paint_side_scene_live, paint_side_scene_selected, paint_tutorial_scene,
+    password_action_at, planet_action_at, select_chrome_action_at, select_filter_button_id,
+    select_filter_choice_at, select_index_matches, select_music_rows_owned_by,
+    select_music_songs_with_labels, select_new_row_matches, select_random_difficulties_staged,
+    select_random_press_after, select_random_pressed_ids, select_row_column_text, select_row_hit,
+    select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
     shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
     shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
     shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, side_scene_slot,
@@ -159,14 +159,15 @@ use super::side::{
     SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
-    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_PAGER_SONGS_PER_PAGE,
-    MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
-    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
-    ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
-    SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
-    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
-    SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
-    TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
+    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_COLOR_CODE,
+    MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL,
+    PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE,
+    ROOM_ITEMSHOP_BUTTON_CODE, ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE,
+    SELECT_NOT_DOWNLOADED_NOTICE, SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT,
+    SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS,
+    SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS,
+    SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT,
+    TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -13362,12 +13363,42 @@ impl ScreenGame {
                 .catalog_len()
                 .div_ceil(MSHOP_PAGER_SONGS_PER_PAGE);
             let page = self.music_shop_page();
+            // Per-row colour-tag faces: the twelve staged MMY_Color
+            // clones take the face of the song on their row (the same
+            // rows the overlay inks below), keyed by clone rect so the
+            // selector stays a plain per-placement lookup.
+            let color_rows = if face == MusicShopFace::Cart {
+                self.music_shop.owned_rows()
+            } else {
+                self.music_shop.entry_panel_rows()
+            };
+            let mut color_slots: std::collections::HashMap<(u32, i32, i32), usize> =
+                std::collections::HashMap::new();
+            for (placed, row) in self
+                .side_placements
+                .iter()
+                .filter(|placed| placed.code == MSHOP_OWNED_COLOR_CODE)
+                .zip(color_rows.iter())
+            {
+                if let Some(slot) = row.label_slot {
+                    color_slots.insert((placed.code, placed.rect.x, placed.rect.y), slot);
+                }
+            }
             paint_side_scene_selected(
                 frame,
                 &self.side_placements,
                 &self.side_figures,
                 |placed| music_shop_scene_kept(placed, genre, face, hovered),
                 |placed| {
+                    let label_frame = music_shop_owned_color_frame(
+                        placed.code,
+                        color_slots
+                            .get(&(placed.code, placed.rect.x, placed.rect.y))
+                            .copied(),
+                    );
+                    if label_frame.is_some() {
+                        return label_frame;
+                    }
                     if placed.sprite.as_deref() == Some("MShop_PageNumber.ojs") {
                         return music_shop_page_digit(placed.code, page, pager_pages);
                     }
@@ -39763,6 +39794,146 @@ mod game_tests {
         assert_eq!(rows.len(), MSHOP_ENTRY_BOARD_SONG_IDS.len());
         assert_eq!(rows[0].song_id, 887);
         assert_eq!(rows.last().map(|row| row.song_id), Some(832));
+    }
+
+    #[test]
+    fn musicshop_entry_rows_carry_their_staged_label_tiers() {
+        // Live caller chain: `set_song_catalog_with_labels` ->
+        // `stage_tier_labels` buckets ->
+        // `MusicShopState::entry_panel_rows` -> `paint_side` colour
+        // selector. Synthetic labels pin the plumbing: category 3 is
+        // the blue slot, 5 the silver slot, 1 gold; unlabelled rows
+        // keep `None` and the stored gold face.
+        use super::super::side::MSHOP_ENTRY_BOARD_SONG_IDS;
+        let mut game = ScreenGame::new();
+        walk_to_waiting(&mut game);
+        let mut blob = Vec::new();
+        for id in MSHOP_ENTRY_BOARD_SONG_IDS {
+            blob.extend_from_slice(&lanking_record(id, 120.0, "Tune", "Band"));
+        }
+        let entries = o2jam_file::parse_ojn_list(&blob).unwrap();
+        let labels: Vec<o2jam_file::OjnMidTagEntry> = [
+            (887, 1),
+            (879, 3),
+            (836, 5),
+            (880, 3),
+            (869, 5),
+            (837, 3),
+            (832, 5),
+        ]
+        .iter()
+        .map(|&(song_id, category)| o2jam_file::OjnMidTagEntry { song_id, category })
+        .collect();
+        game.set_song_catalog_with_labels(&entries, &labels);
+        let slots: Vec<Option<usize>> = game
+            .music_shop
+            .entry_panel_rows()
+            .iter()
+            .map(|row| row.label_slot)
+            .collect();
+        assert_eq!(
+            slots,
+            vec![
+                Some(0),
+                None,
+                None,
+                None,
+                Some(2),
+                Some(4),
+                None,
+                None,
+                Some(2),
+                Some(4),
+                Some(2),
+                Some(4),
+            ]
+        );
+    }
+
+    #[test]
+    fn musicshop_painted_color_tags_match_the_exe_label_faces() {
+        // Live caller chain: `stage_state(MusicShop)` ->
+        // `load_side_scene` -> `visit_side` -> `paint_at` ->
+        // `paint_side` -> `paint_side_scene_selected` colour selector.
+        // Oracle: `MShop_MMY_Color.ojs` frames 0/2/4 pixel-match the
+        // exe entry frame's gold/blue/silver label rects (0 diff px);
+        // row 4 (id 879) must paint the blue face, not stored gold.
+        // Skips cleanly without install-root (CI has no game data).
+        use super::super::side::MSHOP_OWNED_COLOR_SPRITE;
+        use crate::staging::{stage_state, StageContext, State};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+        let (Ok(archive), Ok(catalog)) = (
+            std::fs::read(root.join("O2Jam/Image/Interface1.opi")),
+            std::fs::read(root.join("O2Jam/Image/OJNList.dat")),
+        ) else {
+            println!("SKIP musicshop_painted_color_tags_match_the_exe_label_faces: missing install-root art");
+            return;
+        };
+        let Ok(entries) = o2jam_file::parse_ojn_list(&catalog) else {
+            println!("SKIP musicshop_painted_color_tags_match_the_exe_label_faces: unparseable OJNList.dat");
+            return;
+        };
+        let labels = o2jam_file::parse_ojn_list_labels(&catalog).unwrap_or_default();
+        let staged = stage_state(&archive, State::MusicShop, StageContext::default())
+            .art
+            .expect("music-shop state stages with real bytes");
+        let Some(color_figure) =
+            crate::avatar::load_archive_sprite(&archive, MSHOP_OWNED_COLOR_SPRITE)
+        else {
+            println!("SKIP musicshop_painted_color_tags_match_the_exe_label_faces: missing colour-tag body");
+            return;
+        };
+        let mut game = ScreenGame::new();
+        walk_to_waiting(&mut game);
+        game.set_song_catalog_with_labels(&entries, &labels);
+        game.load_side_scene(
+            staged.placements.clone(),
+            HashMap::from([(MSHOP_OWNED_COLOR_SPRITE.to_owned(), color_figure.clone())]),
+        );
+        assert!(game.visit_side(SideScreen::MusicShop));
+        let mut buf = vec![0_u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            0,
+        );
+        // Row 4's staged clone rect is the fifth `MY_EX` clone; find a
+        // pixel where the gold and blue faces disagree and require the
+        // blue one on screen.
+        let (Some(gold), Some(blue)) = (color_figure.layer(0), color_figure.layer(2)) else {
+            panic!("colour-tag body carries gold and blue faces");
+        };
+        let width = gold.image.w;
+        let mut checked = false;
+        for (index, (&gold_word, &blue_word)) in gold
+            .image
+            .words
+            .iter()
+            .zip(blue.image.words.iter())
+            .enumerate()
+        {
+            if gold_word == gold.colorkey || blue_word == blue.colorkey {
+                continue;
+            }
+            let (gr, gg, gb) = o2jam_render::expand_rgb555(gold_word);
+            let (br, bg, bb) = o2jam_render::expand_rgb555(blue_word);
+            if (gr, gg, gb) == (br, bg, bb) {
+                continue;
+            }
+            let x = 443 + (index % width) as i32;
+            let y = 93 + 18 * 4 + (index / width) as i32;
+            assert_eq!(
+                buf[usize::try_from(y).unwrap() * 800 + usize::try_from(x).unwrap()],
+                pack_xrgb(br, bg, bb),
+                "row 4 colour tag paints the blue face at ({x},{y})"
+            );
+            checked = true;
+            break;
+        }
+        assert!(checked, "gold and blue faces differ somewhere");
     }
 
     #[test]

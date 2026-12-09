@@ -394,6 +394,17 @@ title cell is left-anchored, the owner/status cell centered, and the
 bottom wallet amounts right-aligned. Only the modern glyph outlines
 remain different (owner decision `e8d01`).
 
+The twelve rows' colour tags (`MShop_MMY_Color.ojs`, code
+`0x1A500054` clones at `(443,93+18r,17,11)`) now take the face of
+the song's table-5 tier slot instead of the stored gold face for
+every row: `paint_side` selects the frame per clone from
+`OwnedRow.label_slot`. Pixel proof: frames 0/2/4 match the exe
+entry frame's gold/blue/silver label rects with zero differing
+pixels (rendered-compare cells 2_0/2_1 drop by exactly the label
+rects). The shots walk stages the catalog through
+`set_song_catalog_with_labels` like live boot, so the buckets
+survive to the paint.
+
 Guards: `musicshop_entry_state_keeps_the_promo_and_download_faces_only`,
 `musicshop_pager_frames_spell_the_exe_01_of_47`,
 `musicshop_entry_panel_reads_the_exe_twelve_song_order`,
