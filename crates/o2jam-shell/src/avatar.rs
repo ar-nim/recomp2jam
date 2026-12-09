@@ -1600,8 +1600,7 @@ pub fn load_scene_figures_for_room(
         // key 0x0000). .ojs key-0 PLATES stay opaque (#371/#373) —
         // they ride DXSurface::Load, a different blit path.
         if PLAYING_STRIP_SPRITES.contains(&name.as_str()) {
-            *figure = std::mem::take(figure)
-                .with_prefixed_zero_key_as_colorkey();
+            *figure = std::mem::take(figure).with_prefixed_zero_key_as_colorkey();
         }
     }
     figures
