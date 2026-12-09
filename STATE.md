@@ -14,14 +14,11 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED + verified + baselined: channel collapse (38.6->0.005, 36.5->0.008,
-  0_0->0.49; the 1px inset + rest frames CH_Back f1/CH_Enter f2 + emblem
-  active-band after the sheet); musicshop tag faces (2_0 10.98, 2_1 10.73);
-  effect-paint staging/plumbing (paint reverted: the exe band arc is a
-  device-side composite, no sprite matches - the blend-arms 'no blend'
-  statics contradiction is OPEN, rendered oracle wins).
-- Audit: 6 paint-side accessors OPEN-marked with the #1311 evidence step.
-- Lane LIVE: waiting-cells-w. New issue #1312 (musicshop tab plates +
-  lightboard text).
-- Queue: itemshop/myroom/room cells next wave; the band-arc writer statics;
-  #1303/#1305/#1308 rig trio.
+- LANDED + baselined: waiting collapse (3_1 23.2->2.64, 1_0 15.1->8.1,
+  master same; skill-cover layer 0 + paired HX1 room + TeamPlate marks).
+  The flagged load-flake leg passed isolated; noted as an infra pattern.
+- Wave 2 LIVE (3 lanes, muse-ember): itemshop-cells-i (0_1 13.2),
+  myroom-cells-y (0_2 12.3), room-cells-r (1_2 8.6).
+- Remaining known floors: playing 0_2 15.08 / 2_1 13.04 (band-arc writer
+  statics), musicshop 1_2 14.53 (#1312), waiting 1_0 8.06 (avatar-part
+  raster OPEN), channel captions (e8d01 metrics).
