@@ -100,44 +100,44 @@ use super::paint::playing_chrome::{
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
     information_cancel_fallback_rect, information_ok_fallback_rect, is_dialog_backdrop,
-    list_row_hit, myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
-    myroom_pc_room_mark_kept, paint_avi_scene, paint_billing_failure_notice,
-    paint_cash_charge_frame, paint_channel_button_pair, paint_channel_chat, paint_cp949_into_rect,
-    paint_dialog_frame_record, paint_dialog_frame_record_at_anchor_of, paint_dialog_scene,
-    paint_dialog_scene_filtered, paint_information_message, paint_lanking_board,
-    paint_lanking_scene, paint_loading_scene, paint_loading_scene_with_status,
-    paint_lobby_backdrop, paint_music_shop_board, paint_music_shop_cart,
-    paint_music_shop_cashfillup_notice, paint_music_shop_face, paint_music_shop_genre_frames,
-    paint_music_shop_lightboard_entry_notice, paint_music_shop_notice, paint_music_shop_owned_rows,
-    paint_music_shop_progress, paint_music_shop_row_selection, paint_music_shop_search,
-    paint_music_shop_tooltip, paint_music_shop_top100_chrome, paint_music_shop_wallet,
-    paint_myroom_confirm, paint_myroom_figure, paint_myroom_information, paint_planet_options,
-    paint_planet_quit, paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows,
-    paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top_with_caret,
-    paint_room_desc_caption, paint_room_detail_readout, paint_room_list_with_detail_gate,
-    paint_room_member_word, paint_room_no_response_dialog, paint_room_notice_text,
-    paint_room_scene_with_selection, paint_room_user_panel_with_rank, paint_screen,
-    paint_shop_add_sheet, paint_shop_avatar, paint_shop_bag_pager, paint_shop_board,
-    paint_shop_charge_confirm, paint_shop_featured_icons, paint_shop_identity_captions,
-    paint_shop_item_icons, paint_shop_notice_text, paint_shop_preview, paint_shop_scene,
-    paint_waiting_chat_from_top, paint_waiting_members, paint_waiting_scene_with_confirm,
-    paint_waiting_seat_avatar_at, paint_waiting_seat_avatars, playing_backdrop_staged,
-    quit_fallback_rects, rect_hit, room_chrome_visible, room_detail_enable_is_set,
-    room_detail_readout_art, room_panel_hit, scene_index, seat_figure_is_male, staged_rect_hit,
-    waiting_confirm_control_id, waiting_local_is_master, waiting_map_cycle, BattleVerdict,
-    CashChargeArt, ChannelChatMessage, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
-    ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
-    WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
-    WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
-    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
-    WAITING_MAP_DEFAULT_FRAMES,
+    list_row_hit, myroom_button_hover_frame, myroom_notice_board_frame, myroom_page_number_frame,
+    myroom_pc_room_mark_frame, myroom_pc_room_mark_kept, paint_avi_scene,
+    paint_billing_failure_notice, paint_cash_charge_frame, paint_channel_button_pair,
+    paint_channel_chat, paint_cp949_into_rect, paint_dialog_frame_record,
+    paint_dialog_frame_record_at_anchor_of, paint_dialog_scene, paint_dialog_scene_filtered,
+    paint_information_message, paint_lanking_board, paint_lanking_scene, paint_loading_scene,
+    paint_loading_scene_with_status, paint_lobby_backdrop, paint_music_shop_board,
+    paint_music_shop_cart, paint_music_shop_cashfillup_notice, paint_music_shop_face,
+    paint_music_shop_genre_frames, paint_music_shop_lightboard_entry_notice,
+    paint_music_shop_notice, paint_music_shop_owned_rows, paint_music_shop_progress,
+    paint_music_shop_row_selection, paint_music_shop_search, paint_music_shop_tooltip,
+    paint_music_shop_top100_chrome, paint_music_shop_wallet, paint_myroom_confirm,
+    paint_myroom_figure, paint_myroom_information, paint_planet_options, paint_planet_quit,
+    paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows, paint_relay_down_dialog,
+    paint_result, paint_result_scene, paint_room_chat_from_top_with_caret, paint_room_desc_caption,
+    paint_room_detail_readout, paint_room_list_with_detail_gate, paint_room_member_word,
+    paint_room_no_response_dialog, paint_room_notice_text, paint_room_scene_with_selection,
+    paint_room_user_panel_with_rank, paint_screen, paint_shop_add_sheet, paint_shop_avatar,
+    paint_shop_bag_pager, paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
+    paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
+    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
+    paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
+    playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
+    room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
+    seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
+    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
+    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover, RoomTabSelection,
+    SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
+    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
+    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
+    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
     can_return_side, can_visit_side, cart_pager_digits, cash_charge_close_hit,
     create_room_action_at, default_room_title, lanking_action_at, music_shop_action_at,
     music_shop_owned_color_frame, music_shop_page_digit, music_shop_scene_kept,
-    music_shop_tooltip_hovered, myroom_bag_page_digit, myroom_equip_slot,
+    music_shop_tooltip_hovered, myroom_bag_page_digit, myroom_button_body_code, myroom_equip_slot,
     myroom_gift_rows_from_messages, myroom_panel_kept, myroom_record_slot, myroom_tab_kept,
     paint_side_scene, paint_side_scene_live, paint_side_scene_selected, paint_tutorial_scene,
     password_action_at, planet_action_at, select_chrome_action_at, select_filter_button_id,
@@ -161,14 +161,14 @@ use super::side::{
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
     INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_COLOR_CODE,
-    MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, O2_CASH_LABEL,
-    PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE,
-    ROOM_ITEMSHOP_BUTTON_CODE, ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE,
-    SELECT_NOT_DOWNLOADED_NOTICE, SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT,
-    SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS,
-    SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS, SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS,
-    SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT,
-    TUTORIAL_EXIT_SPRITE,
+    MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_CODE, MYROOM_ALARM_POPUP_CODE,
+    MYROOM_BAG_CAPACITY_SLOTS, MYROOM_SELECT_CODE, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
+    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
+    ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
+    SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
+    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
+    SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
+    TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -13375,6 +13375,16 @@ impl ScreenGame {
                         && myroom_tab_kept(placed, tab)
                         && myroom_pc_room_mark_kept(placed, pass_word)
                         && placed.code != MYROOM_ALARM_POPUP_CODE
+                        // Dead (0,0) staging rect for the selection
+                        // frame body; `paint_myroom_selection`
+                        // repaints it over a picked populated cell.
+                        && placed.code != MYROOM_SELECT_CODE
+                        // Button bodies mount only on hover (below);
+                        // their dim rest plates are baked into the
+                        // backdrop sheet. The messenger alarm blink
+                        // frames likewise mount on no rest face.
+                        && !myroom_button_body_code(placed.code)
+                        && placed.code != MYROOM_ALARM_CODE
                 },
                 |placed| {
                     myroom_notice_board_frame(placed, &self.side_figures)
@@ -13391,6 +13401,24 @@ impl ScreenGame {
                         })
                 },
             );
+            // Hover mount: the hovered button body repaints frame 0
+            // at full colour over its baked rest plate (planet pin,
+            // `docs/hover.md` #361). Panel/tab liveness still gates
+            // the mount, so a hidden tab's buttons never appear.
+            if let Some((pointer_x, pointer_y)) = self.pointer {
+                paint_scene_figures_selected(
+                    frame,
+                    &self.side_placements,
+                    &self.side_figures,
+                    |placed| {
+                        myroom_button_body_code(placed.code)
+                            && myroom_panel_kept(placed, panel)
+                            && myroom_tab_kept(placed, tab)
+                            && rect_hit(&placed.rect, pointer_x, pointer_y)
+                    },
+                    |placed| myroom_button_hover_frame(placed, &self.side_figures),
+                );
+            }
         } else if self.side == Some(SideScreen::MusicShop) {
             let hovered = self
                 .pointer
@@ -24217,6 +24245,71 @@ mod game_tests {
         );
     }
 
+    #[test]
+    fn myroom_rest_paints_the_baked_plates_and_hover_mounts_frame_zero() {
+        // Live caller chain: `stage_state(State::MyRoom)` ->
+        // `load_side_scene` -> `visit_side(MyRoom)` -> `paint_side`
+        // (the side arm every live MyRoom entry rides) -> backdrop
+        // rest stack, then a pointer-only snapshot -> hover mount.
+        // Oracle: the 7.55 pair `~/scratch/references-o2jam/myroom/
+        // exe.png` — the dim rest plates (grey ITEM SHOP/BACK,
+        // purple messenger, deep-blue pager arrows) are baked into
+        // `State_Myroom.ojs` (backdrop alone matches the exe frame
+        // at those rects, 0 diff px), and the stored bright button
+        // bodies mount only on hover, frame 0 (`docs/hover.md`
+        // #361 planet pin; MODIFY: stacking the bodies at rest was
+        // the old blue-plate diff). Skips cleanly without
+        // install-root (CI has no game data).
+        use crate::staging::{stage_state, StageContext, State};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+        let Ok(archive) = std::fs::read(root.join("O2Jam/Image/Interface1.opi")) else {
+            println!(
+                "SKIP myroom_rest_paints_the_baked_plates_and_hover_mounts_frame_zero: missing install-root art"
+            );
+            return;
+        };
+        let Some(art) = stage_state(&archive, State::MyRoom, StageContext::default()).art else {
+            println!(
+                "SKIP myroom_rest_paints_the_baked_plates_and_hover_mounts_frame_zero: no MyRoom art"
+            );
+            return;
+        };
+        let mut game = ScreenGame::new();
+        walk_to_lobby(&mut game, Screen::Waiting);
+        game.load_side_scene(art.placements, art.figures);
+        assert!(game.visit_side(SideScreen::MyRoom));
+        let at = |buf: &[u32], x: usize, y: usize| buf[y * 800 + x];
+        let rest = paint_myroom_panel(&mut game);
+        // Exe pixels measured on the pinned pair, one per baked plate.
+        for ((x, y), (r, g, b)) in [
+            ((5_usize, 5_usize), (156_u8, 194_u8, 247_u8)),
+            ((50, 312), (132, 130, 132)),
+            ((720, 575), (197, 194, 197)),
+            ((630, 574), (197, 162, 255)),
+            ((80, 100), (99, 130, 58)),
+            ((280, 575), (90, 178, 230)),
+            ((30, 498), (165, 227, 255)),
+        ] {
+            assert!(
+                near_xrgb(at(&rest, x, y), pack_xrgb(r, g, b)),
+                "rest pixel ({x},{y}) equals the exe baked plate rgb({r},{g},{b}); got {:#x}",
+                at(&rest, x, y)
+            );
+        }
+        // Hover over ITEM SHOP mounts its frame-0 body: the corner
+        // pixel becomes the stored body pixel (sprite px (9,5) of
+        // `Myroom_GoShop.ojs` layer 0), not the grey rest plate.
+        let mut hover = InputSnapshot::new();
+        hover.set_pointer(Some((90, 318)));
+        game.ingest_snapshot(&hover);
+        let hovered = paint_myroom_panel(&mut game);
+        assert!(
+            near_xrgb(at(&hovered, 50, 312), pack_xrgb(98, 131, 189)),
+            "hover mounts GoShop frame 0 at the corner; got {:#x}",
+            at(&hovered, 50, 312)
+        );
+    }
+
     /// MyRoom side with a staged blue selection frame body, one bag
     /// cell, and a picked row. The frame body is the archive's
     /// `Myroom_MybagSelect.oji` stand-in (10x10 synthetic pixels);
@@ -24495,12 +24588,33 @@ mod game_tests {
 
         let (mut game, page_rect) = myroom_tab_chrome_overlay();
         let ink = |buf: &[u32], x: i32, y: i32| buf[y as usize * 800 + x as usize];
+        let hover_at = |game: &mut ScreenGame, x: i32, y: i32| {
+            let mut hover = InputSnapshot::new();
+            hover.set_pointer(Some((x, y)));
+            game.ingest_snapshot(&hover);
+        };
         let before = paint_myroom_panel(&mut game);
         // Synthetic fixture pixel, not an exe claim.
         assert_eq!(
             ink(&before, 115, 55),
             pack_xrgb(0x0E, 0x0E, 0xFF),
             "bag cell on entry"
+        );
+        // Button bodies mount only on hover: at rest the synthetic
+        // stage has no baked plate, so BAGSORT inks nothing until
+        // the pointer hovers it (real-art rest plates are pinned by
+        // `myroom_rest_paints_the_baked_plates_and_hover_mounts_frame_zero`).
+        assert_eq!(
+            ink(&before, 165, 55),
+            0,
+            "BAGSORT body rest: baked plate only"
+        );
+        hover_at(&mut game, 165, 55);
+        let hovered = paint_myroom_panel(&mut game);
+        assert!(
+            near_xrgb(ink(&hovered, 165, 55), pack_xrgb(0x0E, 0x0E, 0xFF)),
+            "BAGSORT body mounts on hover; got {:#x}",
+            ink(&hovered, 165, 55)
         );
         assert_eq!(
             ink(&before, page_rect.x + 5, page_rect.y + 5),
@@ -24520,8 +24634,22 @@ mod game_tests {
         );
         assert_eq!(
             ink(&after, 265, 55),
-            pack_xrgb(0, 255, 0),
-            "gift pager art shown"
+            0,
+            "gift pager body rest: baked plate only (hover mounts it below)"
+        );
+        hover_at(&mut game, 265, 55);
+        let pager_hovered = paint_myroom_panel(&mut game);
+        assert!(
+            near_xrgb(ink(&pager_hovered, 265, 55), pack_xrgb(0, 255, 0)),
+            "gift pager art shown on hover; got {:#x}",
+            ink(&pager_hovered, 265, 55)
+        );
+        hover_at(&mut game, 165, 55);
+        let bagsort_hidden_hover = paint_myroom_panel(&mut game);
+        assert_eq!(
+            ink(&bagsort_hidden_hover, 165, 55),
+            0,
+            "the tab filter gates the hover mount too"
         );
         assert_eq!(
             ink(&after, 315, 55),
@@ -24780,6 +24908,18 @@ mod game_tests {
             "the picked bag cell keeps the staged frame"
         );
         myroom_enable_gift_tab(&mut game);
+        // The selection frame paints only over a populated cell
+        // (exe2 empty-cell pack): stage one gift row so cell 0 is
+        // populated. Before the backdrop stopped painting the
+        // select body at its dead (0,0) rect, this assertion passed
+        // vacuously on those origin pixels.
+        let mut with_gift = myroom_test_character(Vec::new());
+        with_gift.item_gifts.push(o2jam_net::GiftItemInfo {
+            gift_id: 9001,
+            item_id: 1,
+            sender: "Sender".to_owned(),
+        });
+        game.set_myroom_character(with_gift);
         game.ingest_snapshot(&InputSnapshot::click_at(510, 110));
         assert_eq!(game.myroom().gift_cell(), Some(0));
         let buf = paint_myroom_panel(&mut game);
