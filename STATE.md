@@ -14,12 +14,11 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Wave 2 COMPLETE (all landed, baselined, batch verify PASS): room
-  (exe-static ports; 3_2 6.30->3.69), itemshop (0_1 13.2->10.6,
-  cart 0_1 11.9->9.3). Census citation fixed (renamed test).
-- Effect machine FULLY READ (#1311) - next dispatch: the implementation
-  lane (parser 0x4000000 flag + per-lane state from the real decode +
-  paint selection).
-- Queue: render-fit writer audits (CH_Back/CH_Enter), #1312 musicshop
-  remainders, #1309, rig trio (#1303/#1305/#1308), avatar
-  breathing-phase capture (waiting/myroom residual class).
+- LANDED: frame-audits (docs-only, 0 code lines proved) — CH_Back,
+  skill covers (guest), myroom hover mount CONFIRMED from exe writers;
+  finds filed as #1313 (skill-selected guests 2/2/0, TeamPlate own-seat
+  off-by-one + hidden arm, channel FULL stamped-population source,
+  CH_Enter rest writer OPEN, myroom per-button mode args).
+- Lane LIVE: effect-impl-x (the #1311 machine port).
+- Queue: #1313 fixes, #1312, #1309, rig trio, avatar breathing-phase
+  capture.
