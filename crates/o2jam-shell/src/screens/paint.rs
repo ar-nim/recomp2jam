@@ -8371,8 +8371,10 @@ mod paint_tests {
     #[test]
     fn playing_overlay_layers_bound_panels_over_backdrop() {
         // Backdrop-first file order: the bound button pixel wins
-        // the shared menu-strip pixel, the strip survives beside
-        // it, and the lane pixel keeps its highway ink.
+        // the shared overlay pixel, the overlay survives beside
+        // it, and the lane pixel keeps its highway ink. (A non-family
+        // sprite stands in: Playing_Menu.ojs rides the C-chain strip
+        // pass now, not the foreground overlay.)
         let mut menu = AvatarFigure::default();
         for dx in [750, 751] {
             menu.push_layer(FigureLayer {
@@ -8388,7 +8390,7 @@ mod paint_tests {
                     role: PlacementRole::Single,
                     id: "IDC_IMAGE_SPLAY_BACK3".to_owned(),
                     code: 0,
-                    sprite: Some("Playing_Menu.ojs".to_owned()),
+                    sprite: Some("Vol_Mark.ojs".to_owned()),
                     rect: Rect {
                         x: 0,
                         y: 0,
@@ -8410,7 +8412,7 @@ mod paint_tests {
                 },
             ],
             figures: HashMap::from([
-                ("Playing_Menu.ojs".to_owned(), menu),
+                ("Vol_Mark.ojs".to_owned(), menu),
                 (
                     "Playing_Exit.ojs".to_owned(),
                     anchored_pixel(751, 550, &[0x1F, 0x00]),

@@ -1261,7 +1261,6 @@ fn playing_subset_orders_behind_backdrops_then_bound_run() {
             Some("Note_BG.ojs"),
             Some("P2P7KeyNote_BG.ojs"),
             Some("3Key_Note_BG.ojs"),
-            Some("Playing_Menu.ojs"),
             None,
             Some("Vol_Mark.ojs"),
         ],
@@ -1271,8 +1270,8 @@ fn playing_subset_orders_behind_backdrops_then_bound_run() {
         art.placements[0].code, PLAYING_BACKDROP_CODE,
         "the synthetic backdrop placement carries the BACK1 control code"
     );
-    assert_eq!(art.placements[6].rect.x, 1, "EXIT takes ordinal 1");
-    assert_eq!(art.placements[7].rect.x, 10, "VOL takes ordinal 2");
+    assert_eq!(art.placements[5].rect.x, 1, "EXIT takes ordinal 1");
+    assert_eq!(art.placements[6].rect.x, 10, "VOL takes ordinal 2");
 }
 
 #[test]
@@ -1314,7 +1313,7 @@ fn playing_context_selects_team_family_members() {
     assert!(art.figures.contains_key("P2P7KeyNote_BG.ojs"));
     assert!(!art.figures.contains_key("Note_BG.ojs"));
     assert!(!art.figures.contains_key("3Key_Note_BG.ojs"));
-    assert_eq!(art.placements.len(), 8, "placements ignore the family");
+    assert_eq!(art.placements.len(), 7, "placements ignore the family");
 }
 
 #[test]
@@ -1343,7 +1342,7 @@ fn playing_missing_body_keeps_placement_with_empty_slot() {
     ]);
     let report = stage_state(&archive, State::Playing, solo_seven_key_context());
     let art = report.art.expect("a missing body never fails the scene");
-    assert_eq!(art.placements.len(), 8, "placements survive the miss");
+    assert_eq!(art.placements.len(), 7, "placements survive the miss");
     assert!(!art.figures.contains_key("Vol_Mark.ojs"));
     assert_eq!(report.misses.len(), 1);
     assert_eq!(report.misses[0].state, State::Playing);
