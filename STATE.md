@@ -14,13 +14,14 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED: the note-strip honest gap (my diagnosis + implementation):
-  the strip family leaves the behind-set, stages unpainted; matched
-  cells collapse 0_0 57.1->2.75, 0_1 35.1->2.4, 1_1 10.3->3.5, 0_2
-  31.2->16.3 (zero regressions; the strip painted opaquely would be
-  56.3 — the blend is underived, #1306 OPEN). Also landed: the word
-  split (Cool/Good arm, latest-tier content).
-- Rig batch 2: all three reads OPEN again (no boot completed); the
-  rig work needs a main-agent session or a proven recipe.
-- Queue: #1306 strip blend, #1303 frame word, #1305 channel host,
-  JAM fill re-attempt, 0_0 score plate, two-client captures.
+- LANDED: the note strip in its exe slot (statics chain ev_8085fa68:
+  control walker -> sprite player -> draw ptr; zero words skip on the
+  sprite-player blit; strip zero-aliases at load, paints mid-pipe
+  between notes and keycaps). 0_0 2.70 / 0_1 2.34 best yet; #1306
+  CLOSED. 0_2/1_2 raised (21.58/25.43) with reason: the keycap-band
+  plate is unported (#1307, ready-for-agent).
+- Rig batch 2: all reads OPEN (no boot); rig needs a main-agent
+  session.
+- Queue: #1307 band plate, #1303 frame word, #1305 channel host,
+  JAM fill re-attempt (item A), 0_0 score plate, two-client
+  captures.
