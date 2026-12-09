@@ -19,12 +19,9 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- IN FLIGHT (3): waiting-seat-composition (the seat-grid port: member
-  avatar figures in occupied cards, empty slots as plain plates — the
-  biggest oracle gap), playing-keycap-evidence (the RE reads ARE the
-  task: cap art arm, the 0_0 cell, the gauge housing), myroom-replace-
-  wave (4 worst cells + REPLACE items). Landed: the guest fixture
-  (seat 0 occupied+READY per the capture; cell_0_0 60.6->55.9).
+- IN FLIGHT (3): waiting-seat-composition (avatar figures in occupied
+  cards, empty slots plain — biggest gap), playing-keycap-evidence,
+  myroom-replace-wave. Landed: guest fixture (cell_0_0 60.6->55.9).
 - SPEC CONSOLIDATED (cf49a25f): oracle-era findings now live in the
   spec — playing.md (7 superseding findings), waiting statics (seat-
   grid spec + B2 negative), options.md (B1 elimination chain),
