@@ -14620,21 +14620,33 @@ impl ScreenGame {
             if let Some(art) = playing_art {
                 paint_playing_backdrop(frame, art);
             }
+            // The strip family (BACK2) rides INTO the paint pipe: it
+            // paints between the note layer and the receptor keycaps
+            // (the exe's control-pass order; the keycaps cover the
+            // strip's bottom decorations in the matched crops).
+            let strip_placements: Vec<crate::avatar::ScenePlacement> = playing_art
+                .map(|art| {
+                    art.placements
+                        .iter()
+                        .filter(|placed| {
+                            placed.sprite.as_deref().is_some_and(|sprite| {
+                                crate::avatar::PLAYING_STRIP_SPRITES.contains(&sprite)
+                            })
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            let strip = playing_art.map(|art| crate::playing::StripLayer {
+                placements: strip_placements.as_slice(),
+                figures: &art.figures,
+            });
             self.playing
-                .paint_over_staged_backdrop(frame, &geom, now_ms);
+                .paint_over_staged_backdrop(frame, &geom, now_ms, strip.as_ref());
         } else {
             self.playing.paint(frame, &geom, now_ms);
         }
-        // The note strip (BACK2) is STAGED but NOT painted (the
-        // foreground pass excludes the family; the behind pass never
-        // had it): the exe
-        // paints it in the control pass over the notes (census
-        // C-chain), where its translucent top gradient dims the
-        // entering notes. Our strip art paints OPAQUE — measured: it
-        // regresses matched cell 0_0 from 2.75% (strip absent) to
-        // 56.3% — so the honest state is the gap: no strip until the
-        // exe's strip blend/frame is derived (#1307). The warm venue
-        // showing through is closer to the exe than our opaque art.
+
         if let Some(art) = playing_art {
             let pinned = hud.pinned_placements(&art.placements);
             // The BP edge gauge is a FILL, not a whole blit: the exe

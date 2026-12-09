@@ -2263,7 +2263,7 @@ impl PlayingView {
     /// placeholder backdrop (the no-archive fallback fill).
     pub fn paint(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry) {
         self.paint_backdrop_fill(frame);
-        self.paint_curtained_highway(frame, geom, LaneCurtain::Full);
+        self.paint_curtained_highway(frame, geom, LaneCurtain::Full, None);
     }
 
     /// Fill the frame with the flat Playing backdrop: the loop's
@@ -2295,7 +2295,7 @@ impl PlayingView {
         curtain: LaneCurtain,
     ) {
         self.paint_backdrop_fill(frame);
-        self.paint_curtained_highway(frame, geom, curtain);
+        self.paint_curtained_highway(frame, geom, curtain, None);
     }
 
     /// Paint the highway through a skill-ring curtain over an
@@ -2307,8 +2307,9 @@ impl PlayingView {
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         curtain: LaneCurtain,
+        strip: Option<&StripLayer<'_>>,
     ) {
-        self.paint_curtained_highway(frame, geom, curtain);
+        self.paint_curtained_highway(frame, geom, curtain, strip);
     }
 
     /// Lane shells, receptors, judgement line, and the visible notes
@@ -2318,9 +2319,22 @@ impl PlayingView {
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         curtain: LaneCurtain,
+        strip: Option<&StripLayer<'_>>,
     ) {
         self.paint_highway_shell(frame, geom);
         self.paint_notes_over_staged(frame, geom, curtain);
+        // The note strip (BACK2) paints between the note layer and
+        // the receptors: the exe's control pass follows the whole
+        // gameplay surface, and inside it BACK2 precedes the keycap
+        // controls 0x1B400008..0E (the exe's keycaps cover the
+        // strip's bottom decorations — matched-crop evidence). Its
+        // 86% zero words skip (sprite-player blit), so the venue
+        // shows through and the top gradient dims entering notes.
+        if let Some(strip) = strip {
+            for placement in strip.placements {
+                crate::avatar::paint_strip_placement(frame, placement, strip.figures);
+            }
+        }
         // Exe G6: receptors/key beams paint AFTER the note layer
         // (FUN_00571060: G6 follows G2-G4). Lane tints, separators and
         // the judgement line stay in the shell (before notes).
@@ -4046,10 +4060,11 @@ impl LivePlay {
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         now_ms: u64,
+        strip: Option<&StripLayer<'_>>,
     ) {
         self.advance_to(now_ms);
         self.view
-            .paint_curtained_over_staged(frame, geom, self.curtain);
+            .paint_curtained_over_staged(frame, geom, self.curtain, strip);
         self.paint_action_layers(frame, geom, now_ms);
     }
 
@@ -4066,6 +4081,16 @@ impl LivePlay {
         self.paint_combo_word(frame);
         self.paint_judgement_word(frame, geom, now_ms);
     }
+}
+
+/// The staged note-strip layer (BACK2 family placements + their
+/// figures), painted mid-pipe between the note layer and the
+/// receptors (see `paint_curtained_highway`).
+pub struct StripLayer<'a> {
+    /// Staged strip placements (the `PLAYING_STRIP_SPRITES` family).
+    pub placements: &'a [crate::avatar::ScenePlacement],
+    /// Decoded strip figures by sprite name.
+    pub figures: &'a std::collections::HashMap<String, crate::avatar::AvatarFigure>,
 }
 
 /// Native scene width the avatar layout scales from (800x600 canvas).
@@ -5077,7 +5102,7 @@ mod live_play_tests {
                 h: 600,
             };
             crate::screens::paint::paint_playing_backdrop(&mut frame, &art);
-            live.paint_over_staged_backdrop(&mut frame, &geom, 0);
+            live.paint_over_staged_backdrop(&mut frame, &geom, 0, None);
             let pinned = hud.pinned_placements(&art.placements);
             paint_foreground_placements(&mut frame, &pinned, &art.figures);
             paint_staged_jam_label(&mut frame, &pinned, &art.figures);
