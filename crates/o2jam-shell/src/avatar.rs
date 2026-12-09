@@ -1867,11 +1867,30 @@ fn entry_placement(placed: PlacedControl<'_>) -> ScenePlacement {
 /// gauges and buttons keep their top slot. Container-coded entries
 /// stay out in every run; a window ordinal missing the table stages
 /// the all-zero rect (anchor draw), like the bound path.
+/// Anchor the eight solo avatar shadow pads (IDC_IMAGE_SPLAY_SHADOW1..8,
+/// entries 9..16 of STATE_PLAYING) at their `.bnd` rects (indices 8..15).
+/// They are control entries before PLAYING_SUBSET_FIRST_ENTRY, so the
+/// bound run never stages them; the exe paints them at rest under the
+/// deck avatar. Each rides its code ordinal to the paired rect.
+fn bind_playing_shadows(block: &ControlBlock, bnd: &Bnd) -> Vec<ScenePlacement> {
+    pair_entries_with_rects(block, bnd)
+        .into_iter()
+        .filter(|placed| {
+            let low = placed.entry.code & 0xFFF;
+            (9..=16).contains(&low)
+                && entry_takes_rect(placed.entry)
+                && placed.entry.sprite.as_deref() == Some("Avatar_Shadow.oji")
+        })
+        .map(entry_placement)
+        .collect()
+}
+
 fn bind_playing_subset(block: &ControlBlock, bnd: &Bnd) -> Vec<ScenePlacement> {
     let entries = block.all_entries();
     let mut placed = bind_playing_corner_gauge(&entries);
     placed.extend(bind_playing_behind(&entries));
     placed.extend(bind_playing_backdrops(&entries));
+    placed.extend(bind_playing_shadows(block, bnd));
     placed.extend(
         pair_entries_with_rects(block, bnd)
             .into_iter()
