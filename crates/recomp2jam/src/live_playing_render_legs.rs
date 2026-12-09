@@ -692,9 +692,16 @@ mod tests {
         let blue = pixel & 0xFF;
         let high = red.max(green).max(blue);
         let low = red.min(green).min(blue);
-        if blue >= red + LANE_INK_CHROMA && blue >= green + LANE_INK_CHROMA / 2 {
+        // Chromatic inks need the same brightness floor as white:
+        // the venue navy behind a moved note (e.g. (0,16,41)) is
+        // chromatic but far below note-ink brightness — without the
+        // floor the background bleed out-votes the note family.
+        if high >= LANE_INK_FLOOR
+            && blue >= red + LANE_INK_CHROMA
+            && blue >= green + LANE_INK_CHROMA / 2
+        {
             Some(LaneInk::Blue)
-        } else if red >= blue + LANE_INK_CHROMA && green >= blue {
+        } else if high >= LANE_INK_FLOOR && red >= blue + LANE_INK_CHROMA && green >= blue {
             Some(LaneInk::Amber)
         } else if high - low <= LANE_INK_TINT && low >= LANE_INK_FLOOR {
             Some(LaneInk::White)
