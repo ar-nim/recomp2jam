@@ -3337,6 +3337,14 @@ impl LivePlay {
         self.score.jam.progress_permille()
     }
 
+    /// Raw progress inside the current jam level (`0..JAM_PROGRESS_PER_LEVEL`):
+    /// the staged JAM bar art's fill word (exe IDC_IMAGE_SPLAY_JAMGAUGE
+    /// masks the green column to this).
+    #[must_use]
+    pub fn jam_level_progress(&self) -> u64 {
+        self.score.jam.level_progress()
+    }
+
     /// Live life word (`0..=LIFE_MAX`) behind the avatar gauge: the
     /// public shell read for the Life channel (the rank snapshot row
     /// 0 carries points, jam level, and bonus — never life). Reads
@@ -3900,12 +3908,16 @@ impl LivePlay {
     /// staged figures bind (its `(0,0)` anchor is unbound).
     fn paint_jam_gauge(&self, frame: &mut Frame<'_>) {
         let progress = self.score.jam.level_progress();
-        let mut bars = jam_bar_rects(frame.w, frame.h);
-        if let Some(pinned) = self.hud.jam_bar {
-            bars[0] = scale_rect_to_frame(&pinned, frame.w, frame.h);
-        }
-        for bar in &bars {
-            Self::paint_jam_bar(frame, bar, progress);
+        // The staged HUD path owns the bar: the housing is the staged
+        // plate art and the fill is the masked `Jamgauge_left_bar.ojs`
+        // blit (exe IDC_IMAGE_SPLAY_JAMGAUGE). The procedural
+        // navy/orange bar paints only in the unstaged fallback — with
+        // staged art it double-paints (the navy slab in the matched
+        // bottom-band crops).
+        if self.hud.jam_bar.is_none() {
+            for bar in &jam_bar_rects(frame.w, frame.h) {
+                Self::paint_jam_bar(frame, bar, progress);
+            }
         }
         self.paint_jam_word(frame);
         self.paint_jam_level(frame);
@@ -3938,6 +3950,12 @@ impl LivePlay {
     /// levels leave the baked `Jam_gauge_text.ojs` label alone.
     fn paint_jam_word(&self, frame: &mut Frame<'_>) {
         let level = self.score.jam.level();
+        // Level 0 shows only the baked `Jam_gauge_text.ojs` label:
+        // the matched capture at jam 0 carries no word art (the word
+        // control arms on jam events; FUN_004a1310 attribute pass).
+        if level == 0 {
+            return;
+        }
         let Some(word) = self.view.skin.jam_word_frame(level) else {
             return;
         };
