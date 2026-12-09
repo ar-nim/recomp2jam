@@ -2637,7 +2637,15 @@ pub struct LivePlay {
     /// the Playing scene's placements by the game loop.
     hud: PlayingHudLayout,
     now_ms: u64,
+    /// The word CONTENT: the latest rating's tier (every rating
+    /// writes it — exe `FUN_00570510` stores `+0xb58+lane*2`).
     last_word: Option<(Judgement, u64)>,
+    /// The word VISIBILITY arm: only Cool/Good head strikes arm the
+    /// animation (exe `FUN_00576540` writes `+0x9f8[lane]=1` on
+    /// tiers 0x10/0x20 only; ev_e546e438…). Bad/Miss/pass-misses swap
+    /// the content of a running animation but never start one — the
+    /// all-miss matched capture never shows a word.
+    word_armed_at: Option<u64>,
     sounds: Vec<u32>,
     /// Autoplay/backing schedule `(ms, sample)`, sorted by time, and how
     /// many entries have already fired. The exe plays these on their own
@@ -2698,6 +2706,7 @@ impl Default for LivePlay {
             hud: PlayingHudLayout::default(),
             now_ms: 0,
             last_word: None,
+            word_armed_at: None,
             sounds: Vec::new(),
             backing: Vec::new(),
             backing_played: 0,
@@ -2744,6 +2753,7 @@ impl LivePlay {
             hud: PlayingHudLayout::default(),
             now_ms: 0,
             last_word: None,
+            word_armed_at: None,
             sounds: Vec::new(),
             backing: Vec::new(),
             backing_played: 0,
@@ -2805,6 +2815,7 @@ impl LivePlay {
             hud: PlayingHudLayout::default(),
             now_ms: 0,
             last_word: None,
+            word_armed_at: None,
             sounds: Vec::new(),
             backing: Vec::new(),
             backing_played: 0,
@@ -3398,6 +3409,9 @@ impl LivePlay {
         self.streak.note(judgement, &mut self.pills);
         self.score.apply_rated(judgement, &mut self.pills);
         self.last_word = Some((judgement, self.now_ms));
+        if matches!(judgement, Judgement::Cool | Judgement::Good) {
+            self.word_armed_at = Some(self.now_ms);
+        }
         if self.score.jam.level() > level_before {
             self.jam_flash_at = Some(self.now_ms);
         }
@@ -3698,7 +3712,12 @@ impl LivePlay {
         let Some((judgement, at)) = self.last_word else {
             return;
         };
-        if now_ms.saturating_sub(at) >= 600 {
+        // Visibility = the Cool/Good-armed animation window (exe G5
+        // stepper, census G5 row); content = the latest tier word.
+        let Some(armed_at) = self.word_armed_at else {
+            return;
+        };
+        if now_ms.saturating_sub(armed_at) >= 600 {
             return;
         }
         // #843: the paired MISS frame pins the word centre at
@@ -7811,6 +7830,48 @@ mod live_play_tests {
             paint_over_art_layer(&skin),
             paint_over_art_layer(&fontless),
             "staged PlayTimeNum must not paint at an invented anchor"
+        );
+    }
+
+    #[test]
+    fn pass_miss_never_arms_the_word_but_swaps_a_running_contents() {
+        // The exe rule (ev_e546e438…, FUN_00576540): the word
+        // VISIBILITY arms only on Cool/Good head strikes; every rating
+        // writes the CONTENT. A pass-miss alone never shows a word
+        // (the all-miss matched capture); a pass-miss during a running
+        // Cool animation swaps the shown art to MISS (the boot leg).
+        let mut live = LivePlay::new(&[(0, 1_000, 7), (1, 2_000, 7), (2, 3_000, 7)]);
+        live.paint(
+            &mut Frame {
+                buf: &mut vec![0u32; 800 * 600],
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            1_100,
+        );
+        assert_eq!(live.last_word.map(|(j, _)| j), Some(Judgement::Miss));
+        assert_eq!(live.word_armed_at, None, "a pass miss never arms");
+        live.strike_lane(1, 2_005);
+        assert_eq!(live.word_armed_at, Some(2_005));
+        live.paint(
+            &mut Frame {
+                buf: &mut vec![0u32; 800 * 600],
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            3_100,
+        );
+        assert_eq!(
+            live.last_word.map(|(j, _)| j),
+            Some(Judgement::Miss),
+            "the pass miss swapped the content"
+        );
+        assert_eq!(
+            live.word_armed_at,
+            Some(2_005),
+            "the pass miss did not re-arm"
         );
     }
 
