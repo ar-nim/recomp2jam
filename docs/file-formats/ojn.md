@@ -522,6 +522,22 @@ Signature `(song_id, ?, level 0..2)`. Flow, in own words:
   bit 26 (only Tutorial-BGM `0x0400000N` words and kind-0/1 `f32`
   bit patterns do), so this path is live code whose on-disk trigger
   is essentially absent — hold decoding stays UNVERIFIED.
+- Effect-flag extraction, RE-READ 2026-12-09 (`FUN_00571d60`
+  ev_43266f41…, `FUN_005734e0` ev_fb7bb172…, issue #1311): the
+  bit-26 test sits ONLY in the backing arm (kinds >= 9, `+0x504`
+  array, 25 entries, index `kind - 9`), and the table index
+  `(value & 0xfff) - 1` is a SAMPLE SLOT, not a lane. The loader
+  stages a second copy of each flagged entry at id +1000 (entries
+  with `+0x28` bit31 set and the flag byte set). Port:
+  `o2jam_file::extract_value_class_notes` /
+  `effect_flag_table` / `OJN_EFFECT_FLAG_*`; real-chart pins:
+  o2ma757 value-class 307/247/234 with an all-zero table,
+  Tutorial level 0 marks slots 0..=11 (`ojn_effect_flags.rs`).
+  The mode scans (`FUN_0056f900`/`FUN_0056ffa0`, ev_d9197fff…)
+  and the avatar pose-row paint (`FUN_0052b9b0`) read the
+  equipped-items vector and the item catalog — no statics read
+  derives a per-lane state from chart notes (contradiction with
+  #1311's derived rule kept in `effect_state.rs`).
 
 Validator `FUN_005718b0` (file offset `0x1718b0`) — dossier `ev_66e60d16…`:
 returns 0 = valid, 1 = invalid. Requires size ≥ 300, `__stricmp(buf+4,

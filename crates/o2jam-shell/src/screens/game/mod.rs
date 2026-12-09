@@ -1249,8 +1249,9 @@ pub struct ScreenGame {
     ui_effect_bank: Vec<Option<PcmSamples>>,
     avatar: Option<AvatarFigure>,
     /// Per-lane effect state computed from the chart at load
-    /// (effect_state::compute_lane_states). Drives the KeyeffectN
-    /// column layer and the avatar dance layer group.
+    /// (`effect_state::compute_lane_states`): rest (0) on every
+    /// lane — no exe writer derives a per-lane state from chart
+    /// notes (issue #1311 contradiction, ev_43266f41…).
     lane_effect_states: [u8; o2jam_game::effect_state::LANE_COUNT],
     /// Channel rows, highlight, scrolled list top, and drag capture
     /// (#259 scene cluster): every row word lives behind the scene
@@ -3146,14 +3147,18 @@ impl ScreenGame {
         self.lane_effect_states
     }
 
-    /// Per-lane paint layer group selected by the effect state
-    /// (`layer_group_for_state`), or `None` for lanes with no matching note.
+    /// Per-lane pose-row selection from the effect state
+    /// (`pose_row_for_catalog_byte`): row 0 (idle/rest) for lanes
+    /// whose state byte matches no switch case, `None` only for
+    /// out-of-range lanes.
     #[must_use]
     pub fn lane_effect_layer(&self, lane: u8) -> Option<usize> {
         if (lane as usize) >= o2jam_game::effect_state::LANE_COUNT {
             return None;
         }
-        o2jam_game::effect_state::layer_group_for_state(self.lane_effect_states[lane as usize])
+        Some(o2jam_game::effect_state::pose_row_for_catalog_byte(
+            self.lane_effect_states[lane as usize],
+        ))
     }
 
     /// Screen currently shown.

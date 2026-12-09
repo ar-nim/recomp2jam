@@ -874,6 +874,19 @@ pub struct OjnNoteValue {
     pub flags: u16,
 }
 
+impl OjnNoteValue {
+    /// Whether the raw payload set bit 26 (`0x4000000`), the flag the
+    /// in-exe chart decoder (`FUN_00571d60`, file `0x171d60`, survey
+    /// at `0x172a4f`) tests on backing-class payloads to mark the
+    /// sample slot for a duplicate load at slot +1000
+    /// (`FUN_005734e0`, ev_129849d1…). Bit 26 is flags bit 10
+    /// (`0x0400`) because `flags` is the raw high word.
+    #[must_use]
+    pub fn effect_flagged(&self) -> bool {
+        self.flags & OJN_EFFECT_FLAG_BITS != 0
+    }
+}
+
 /// Split a raw note payload word (kinds 2+) into sample id + flags.
 ///
 /// Returns `None` for empty slots (`0`, or a zero low word). Lanes
@@ -908,6 +921,116 @@ pub fn ojn_sub_position(sub_index: usize, sub_count: usize) -> Option<u32> {
         return None;
     }
     Some(scaled / sub_count as u32)
+}
+
+/// First backing/value-class channel kind. The in-exe decoder
+/// (`FUN_00571d60`, ev_583c01f2…) routes kinds 0/1 to meter/BPM,
+/// playable lane kinds 2..=8 to the regular array at `+0x42c`
+/// (stride `0xc`), and every kind from 9 up to the value-class
+/// array at `+0x504` (stride `0xc`, 25 entries, index `kind - 9`).
+pub const OJN_VALUE_CLASS_KIND_FIRST: u16 = 9;
+
+/// Value-class channel count in the decoder's `+0x504` array:
+/// 25 entries (`0x19`), kinds 9..=33. The decoder rejects kinds
+/// above `0x21` (33) outright, so the array covers the whole
+/// backing range with no overflow arm.
+pub const OJN_VALUE_CLASS_COUNT: usize = 0x19;
+
+/// Bit 26 of a raw note payload (`0x4000000`): the effect-flag bit
+/// the decoder tests on backing-class payloads (survey at file
+/// `0x172a4f`, `and eax, 0x4000000`) before marking
+/// `flags[(value & 0xfff) - 1] = 1` (store at file `0x172a6a`).
+pub const OJN_EFFECT_FLAG_BIT: u32 = 0x0400_0000;
+
+/// Bit 26 as it lands in [`OjnNoteValue::flags`] (the raw high
+/// word): flags bit 10.
+pub const OJN_EFFECT_FLAG_BITS: u16 = 0x0400;
+
+/// Length of the decoder's 1000-byte effect-flag table
+/// (`memset(local_704, 0, 1000)` in `FUN_00571d60`, ev_583c01f2…).
+/// Indexed by sample slot `(value & 0xfff) - 1`, NOT by lane: the
+/// table feeds the sample loader (`FUN_005734e0`, ev_129849d1…),
+/// which loads a flagged entry's second copy at id +1000.
+pub const OJN_EFFECT_FLAG_TABLE_LEN: usize = 1000;
+
+/// One nonzero backing/value-class payload (kinds 9..=33), the
+/// record class the decoder stages into its `+0x504` array
+/// (stride `0xc`, 25 channel entries) and later flattens into the
+/// `+0x630` sorted table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OjnValueClassNote {
+    /// Channel kind (9..=33).
+    pub kind: u16,
+    /// Measure index head word of the carrying event.
+    pub measure: i32,
+    /// Payload index inside the carrying event.
+    pub sub_index: usize,
+    /// Raw payload word, verbatim.
+    pub raw: u32,
+    /// Sample slot `(raw & 0xfff) - 1` (the decoder's flag-table
+    /// index); `None` when the low 12 bits are zero, where the
+    /// exe's unchecked store would wrap — shipped charts never do
+    /// this (Tutorial flagged words carry ids 0..=11).
+    pub sample_slot: Option<usize>,
+    /// Bit 26 set on the raw word ([`OJN_EFFECT_FLAG_BIT`]).
+    pub effect_flagged: bool,
+}
+
+/// Extract the value-class (backing) notes of a decoded level: every
+/// nonzero payload on kinds 9..=33, in event order. Playable lane
+/// kinds (2..=8) and meter/BPM kinds (0/1) never enter the
+/// decoder's `+0x504` array, so they never appear here.
+#[must_use]
+pub fn extract_value_class_notes(events: &[OjnEvent]) -> Vec<OjnValueClassNote> {
+    let mut notes = Vec::new();
+    for event in events {
+        if !(OJN_VALUE_CLASS_KIND_FIRST..OJN_VALUE_CLASS_KIND_FIRST + OJN_VALUE_CLASS_COUNT as u16)
+            .contains(&event.kind)
+        {
+            continue;
+        }
+        for (sub_index, raw) in event.values.iter().copied().enumerate() {
+            if raw == 0 {
+                continue;
+            }
+            let slot12 = (raw & 0xFFF).checked_sub(1);
+            notes.push(OjnValueClassNote {
+                kind: event.kind,
+                measure: event.measure,
+                sub_index,
+                raw,
+                sample_slot: slot12.map(|slot| slot as usize),
+                effect_flagged: raw & OJN_EFFECT_FLAG_BIT != 0,
+            });
+        }
+    }
+    notes
+}
+
+/// The decoder's 1000-byte effect-flag table for one decoded level:
+/// `flags[(value & 0xfff) - 1] = 1` for every backing/value-class
+/// payload with bit 26 set (`FUN_00571d60` backing arm,
+/// ev_583c01f2…). Playable lane payloads never mark the table even
+/// when bit 26 is set — they decode through the regular `+0x42c`
+/// arm, which has no flag test. The exe store is unchecked; this
+/// port drops out-of-range slots (OPEN residual: slots at or
+/// past 1000, or a zero low-12, cannot occur on shipped charts —
+/// o2ma757 carries no bit-26 payload at all, Tutorial carries
+/// slots 0..=11 on kind 9).
+#[must_use]
+pub fn effect_flag_table(events: &[OjnEvent]) -> [bool; OJN_EFFECT_FLAG_TABLE_LEN] {
+    let mut flags = [false; OJN_EFFECT_FLAG_TABLE_LEN];
+    for note in extract_value_class_notes(events) {
+        if !note.effect_flagged {
+            continue;
+        }
+        if let Some(slot) = note.sample_slot {
+            if slot < OJN_EFFECT_FLAG_TABLE_LEN {
+                flags[slot] = true;
+            }
+        }
+    }
+    flags
 }
 
 /// Walked note totals for one level's event stream.
@@ -1406,5 +1529,76 @@ mod tests {
             ojn_cover_jpeg(&blob),
             Err(FileError::UnknownFormat { .. })
         ));
+    }
+
+    /// Synthetic value-class mix: a flagged backing note (slot 4),
+    /// a plain backing note, a flagged PLAYABLE lane note (must not
+    /// mark — it decodes through the regular arm), a BPM float word
+    /// whose bits happen to set bit 26, and empty slots.
+    fn effect_flag_events() -> Vec<OjnEvent> {
+        vec![
+            OjnEvent {
+                measure: 3,
+                kind: 9,
+                values: vec![0x0400_0005, 0, 7],
+            },
+            OjnEvent {
+                measure: 3,
+                kind: 2,
+                values: vec![0x0400_0009],
+            },
+            OjnEvent {
+                measure: 4,
+                kind: 1,
+                values: vec![0x0400_0003],
+            },
+            OjnEvent {
+                measure: 5,
+                kind: 33,
+                values: vec![0x0400_0001],
+            },
+            OjnEvent {
+                measure: 6,
+                kind: 34,
+                values: vec![0x0400_0002],
+            },
+        ]
+    }
+
+    #[test]
+    fn value_class_extraction_keeps_only_backing_kinds() {
+        // Live chain: `parse_ojn_level_events` -> `FUN_00571d60`
+        // backing arm (+0x504 array, ev_583c01f2…) ->
+        // `extract_value_class_notes`.
+        let notes = extract_value_class_notes(&effect_flag_events());
+        assert_eq!(notes.len(), 3);
+        assert_eq!(notes[0].kind, 9);
+        assert_eq!(notes[0].measure, 3);
+        assert_eq!(notes[0].sub_index, 0);
+        assert_eq!(notes[0].sample_slot, Some(4));
+        assert!(notes[0].effect_flagged);
+        assert_eq!(notes[1].raw, 7);
+        assert!(!notes[1].effect_flagged);
+        // Kind 33 is the last value-class channel; kind 34 is out.
+        assert_eq!(notes[2].kind, 33);
+        assert_eq!(notes[2].sample_slot, Some(0));
+        assert!(notes[2].effect_flagged);
+        // The decoded view agrees: bit 26 = flags bit 0x0400.
+        let decoded = decode_note_value(0x0400_0005).expect("nonzero low word");
+        assert!(decoded.effect_flagged());
+        assert!(!decode_note_value(7).expect("plain note").effect_flagged());
+    }
+
+    #[test]
+    fn effect_flag_table_marks_backing_slots_only() {
+        // Live chain: `FUN_00571d60` backing arm sets
+        // `flags[(value & 0xfff) - 1] = 1` (ev_583c01f2…); the
+        // playable-arm bit-26 word and the BPM-arm word set nothing.
+        let flags = effect_flag_table(&effect_flag_events());
+        assert!(flags[4], "backing slot 4 marked");
+        assert!(flags[0], "kind-33 slot 0 marked");
+        assert!(!flags[8], "playable lane note must not mark");
+        assert!(!flags[2], "kind-34/BPM arm must not mark");
+        assert_eq!(flags.iter().filter(|marked| **marked).count(), 2);
     }
 }
