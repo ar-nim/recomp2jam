@@ -14,14 +14,13 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED: the Playing control machine (owner ruling: no per-cell
-  number chasing — diffs are structural patterns). playing_controls.rs
-  carries the exe's control state words as DATA (visible_at_rest,
-  fill arms, blit path); the painter's six per-sprite special cases
-  deleted; pixel-identical refactor, 3127 tests green.
-- Remaining playing cells are now TABLE questions: 0_2 (15.1), 2_1
-  (14.3), 3_2 (20.8) — diagnose which control's state word or art is
-  wrong, decompile the exe arm, add/fix the table row. Never a new
-  painter branch.
-- Queue: 0_2/2_1/3_2 mechanism diagnoses, #1303 BP fill arm, #1305
-  channel host, #1308 arming events (rig), two-client captures.
+- LANDED: BACK1 double-venue kill (staging re-points the _Playing_BG
+  entry at the runtime body; the 3_2 'miniature' was #848's theme
+  re-hang stacking the waiting PREVIEW thumbnail — gated OPEN with a
+  ticket). 3_2 20.79->6.96. Remaining playing: 0_2 15.1, 2_1 14.3,
+  3_2 6.96, 0_0 2.70, 0_1 2.34, 1_1 3.00.
+- Discipline (owner): every fix this session named the exe mechanism
+  first (control-vector walker, runtime sprintf, sprite-player blit,
+  control state words as data). Cells are table questions now.
+- Queue: 0_2 + 2_1 mechanism diagnoses, theme-venue #848 re-derive,
+  #1303, #1305, #1308 rig reads.
