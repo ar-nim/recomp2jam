@@ -19,12 +19,14 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- OWNER MODEL: the main agent does the thinking (diagnosis + exact
-  spec); lanes implement precisely-specified changes. Applied: my
-  crop diagnosis named 4 concrete items (A: JAM bar unmasked fill —
-  reuse paint_gauge_fill; B: navy band y~460-475 over the red glow;
-  C: per-lane dark column stripes in 0_0 + the orange plate/white
-  pill; D: gauge housing frame) — keycap-port lane implementing.
-- LANDED: waiting seat grid (56-84% -> 0-23%). B1 closed
-  not-reproducible. Queue: #1305, #1284/#1223 rig, #1304, #1303
-  frame-word writer, two-client captures.
+- WORD ARMING DERIVED (ev_e546e438, FUN_00576540): visibility arms
+  ONLY on Cool/Good head strikes (+0x9f8); content = the latest tier
+  word (all ratings write +0xb58). Reconciles the all-miss capture
+  (never arms -> never shows) AND the boot leg (pass-miss swaps a
+  running Cool animation's content to MISS). PORT PENDING (after the
+  keycap lane lands — same file): split last_word into content +
+  armed_at (Cool/Good only); lifetime stays 600ms (#1304 OPEN for the
+  animation-ms derivation). Spec in the census G5 row + #1304.
+- IN FLIGHT: keycap-port (implementing items A-D: JAM bar fill, navy
+  band, 0_0 column stripes, gauge housing). Queue: #1305, #1284/#1223
+  rig reads, two-client captures.
