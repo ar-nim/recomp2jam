@@ -1239,3 +1239,12 @@ assertion failure and no `error[` line.
 |---|---|
 | `side.rs`: `MSHOP_RED_TIER_HINT` `...자작곡` -> `...곡들` / `tier_hints_match_the_exe_literals_byte_for_byte` | ``assertion `left == right` failed: Red must carry the exe literal for its tier code`` — `left: "…가요풍의 곡들"`, `right: "…가요풍의 자작곡"` |
 | `musicshop.rs`: the `Genre` arm's `MusicShopEffect::None` -> a `post_notice` on the pressed code / `gold_tier_button_…` and the live tier-3 leg | ``assertion `left == right` failed: tier 1: the exe paints these hints in a floating tooltip, so the pressed plate carries no caption fill`` — `left: 1235`, `right: 0`; T0: ``the tier press frames plates and rebuilds rows only…`` `left: Some((EmptySearch, 438308881))`, `right: None` |
+
+## Rig batch 2 (2026-12-09) — tier-hint hover (#1284)
+
+Stopped-state read not obtained this batch: no hover frame on a labelled
+tier (GOLD..SILVER) was captured, so tooltip global 0x7683e4
+(+0x390/+0x394) was not read. Verdict: OPEN. Statics already exclude the
+press path (FUN_004c9f8f calls no text writer); a non-empty tooltip
+after hover would settle hover delivery, but the read was not obtained.
+Findings: ~/scratch/rig-batch2/findings.md.

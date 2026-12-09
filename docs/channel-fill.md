@@ -1114,3 +1114,12 @@ out of scope (still OPEN). Guard:
 ScreenGame::ingest_snapshot → ScreenGame::menu_key →
 ScreenGame::channel_key`; red-proven: old step+re-seat behavior FAILs
 it, the no-op PASSes it).
+
+## Rig batch 2 (2026-12-09) — channel chrome host (#1305)
+
+Stopped-state read not obtained this batch: the Channel dialog's control
+vector was not enumerated, so no control whose rect matches the measured
+wells (225,228 71x32 / 298,229 195x32) was found and its art source
+was not read. Verdict: OPEN. The room parent 0x762b44 reads 0 in the
+dialog state; the state-manager route at +0xf6c was not exercised.
+Findings: ~/scratch/rig-batch2/findings.md.

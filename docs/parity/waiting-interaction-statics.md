@@ -1127,3 +1127,12 @@ waiting-guest) is at parity — the blank control is in NONE of the
 captures. The exact-control question is posted on #1295; do not
 guess (a keep-filter attempt regressed all 12 room cells and was
 reverted).
+
+## Rig batch 2 (2026-12-09) — change-title owner (#1223)
+
+Stopped-state read not obtained this batch: the rig did not reach a clean
+stopped frame in a hosted room, so 0x77ee86 / 0x77cd30 were not read for
+master or guest. Verdict: OPEN. Statics already pin 0x77cd30 as the
+master byte and 0x77ee86 as the member/seat word; the live read that
+settles which word owns the change-title press remains the next evidence
+step. Findings: ~/scratch/rig-batch2/findings.md.

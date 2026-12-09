@@ -19,11 +19,14 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- WORD ARMING DERIVED (ev_e546e438, FUN_00576540): visibility arms
-  ONLY on Cool/Good head strikes; content = latest tier word (all
-  ratings). Reconciles the all-miss capture AND the boot leg. PORT
-  PENDING (after keycap lands — same file): split last_word into
-  content + armed_at (Cool/Good only); 600ms stays (#1304 OPEN).
-  Spec: census G5 row + #1304.
-- IN FLIGHT: keycap-port (items A-D: JAM fill, navy band, 0_0
-  stripes, gauge housing). Queue: #1305, #1284/#1223, two-client.
+- LANDED: keycap items B/C (rest receptor pads gone — the navy band +
+  column stripes; cell_0_2 46.4->31.2) + the WORD SPLIT (visibility
+  arms on Cool/Good only per ev_e546e438; content = latest tier; my
+  implementation, mutation red, both judgement legs green, oracle 0
+  regressions). #1304 updated (ms length OPEN). Item A (JAM fill)
+  reverted by the lane (regression) — re-attempt needs the jam-bar
+  rect/mask evidence; item D negative.
+- IN FLIGHT: rig-batch2 (slot5: #1223 change-title words FIRST,
+  #1284 tooltip, #1305 channel host via the state vector).
+- Queue: JAM fill re-attempt (needs evidence), 0_0 score area,
+  #1303 frame-word writer, two-client captures.
