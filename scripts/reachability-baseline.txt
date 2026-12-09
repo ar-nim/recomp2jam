@@ -493,3 +493,14 @@ o2jam_shell::screens::game::ScreenGame::conference_sheet_placements
 o2jam_shell::screens::game::ScreenGame::conference_sheet_staged
 o2jam_shell::screens::side::SelectMusicRow::pick
 o2jam_shell::screens::side::stage_select_song_date
+
+# OPEN (2026-12-09, lane/effect-paint): Keyeffect paint-side accessors; the
+# at-rest paint is reverted until the band-arc writer is pinned
+# (issue #1311, docs/blend-arms.md contradiction). The staging + selector
+# stay exercised by shipped-path guards; these accessors land with the paint.
+o2jam_shell::playing::PlaySkin::keyeffect_column_frame
+o2jam_shell::playing::PlaySkin::keyeffect_column_frames
+o2jam_shell::playing::PlaySkin::with_keyeffect_columns
+o2jam_shell::playing::SkinSprite::paint_at_anchor
+o2jam_shell::playing::keyeffect_frame_index
+o2jam_shell::screens::game::ScreenGame::lane_effect_layer
