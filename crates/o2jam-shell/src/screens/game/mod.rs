@@ -14657,10 +14657,15 @@ impl ScreenGame {
             // until the read lands. The life band is NOT a fill: the
             // exe paints its orange band whole even at life 0
             // (measured: 1141 orange px in the drained capture).
+            // The JAM bar art is a FILL too (exe IDC_IMAGE_SPLAY_JAMGAUGE
+            // 0x1B50007F): the exe masks the green column to the level
+            // progress — the matched capture at jam 0 shows the dark
+            // housing, ours blitted the full green art (owner item A).
             let gauge_free: Vec<ScenePlacement> = pinned
                 .iter()
                 .filter(|placed| {
                     placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
+                        && placed.sprite.as_deref() != Some(crate::playing::HUD_JAM_BAR_SPRITE)
                 })
                 .cloned()
                 .collect();
@@ -14673,6 +14678,14 @@ impl ScreenGame {
                 self.playing.jam_progress_permille(),
                 1_000,
             );
+            Self::paint_gauge_fill(
+                frame,
+                &pinned,
+                &art.figures,
+                crate::playing::HUD_JAM_BAR_SPRITE,
+                u16::try_from(self.playing.jam_level_progress()).unwrap_or(u16::MAX),
+                u16::try_from(o2jam_game::JAM_PROGRESS_PER_LEVEL).unwrap_or(u16::MAX),
+            );
             paint_staged_jam_label(frame, &pinned, &art.figures);
             // The avatar-scene pass must not re-blit the BP bar whole
             // either — the clipped fill above owns it.
@@ -14681,6 +14694,7 @@ impl ScreenGame {
                 .iter()
                 .filter(|placed| {
                     placed.sprite.as_deref() != Some(crate::playing::HUD_BP_BAND_SPRITE)
+                        && placed.sprite.as_deref() != Some(crate::playing::HUD_JAM_BAR_SPRITE)
                 })
                 .cloned()
                 .collect();
