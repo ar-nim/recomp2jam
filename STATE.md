@@ -14,11 +14,11 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- keycap-band lane DISCARDED (regressing port never landed): the
-  Keyeffect layers are opaque color variants selected per lane by the
-  effect/dance state; uniform layer-0 paint = 0_2 21.0. Evidence in
-  #1310. 0_2 floor stays 15.08 (documented).
-- Lanes: none live. Next delegable: none until the effect-state statics
-  land (main session: the per-lane Keyeffect-layer writer + the
-  worn-part rule FUN_0041e140/e0f0 — one REA batch).
-- Then: #1309 theme venue, #1303/#1305/#1308 (rig reads).
+- Statics COMPLETE for the effect-state machine: chart-load scans ->
+  mode words -> per-lane records -> paint layer selection (all REA-
+  pinned, in #1311 + #1310). Lane LIVE: effect-state (the port; first
+  read FUN_00571d60, then the Keyeffect/dance layer selection).
+- This one machine owns both remaining big cells: 0_2 (15.08) and
+  2_1 (13.04). Everything else sits at its floor (0.0-6.33).
+- Queue after it: #1309 theme venue, #1303/#1305/#1308 (rig reads —
+  need a focused main-session stopped-state run).
