@@ -7103,8 +7103,8 @@ mod paint_tests {
             "the total cell must ink nine pages, not the five-row slice's one"
         );
         assert!(
-            !has_ink_in(&buf, 800, 140, 100, 14, 17),
-            "nine pages has no total tens digit"
+            has_ink_in(&buf, 800, 140, 100, 14, 17),
+            "nine pages zero-pads the total tens cell (the v3 cart frame reads 01/01)"
         );
     }
 

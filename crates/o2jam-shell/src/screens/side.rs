@@ -1068,6 +1068,77 @@ pub fn shop_shop_frame_for(
     None
 }
 
+/// Rest frame of the shop's two-frame button bodies. Each body
+/// stores `[rest, hover]` at one anchor (archive read: both layers
+/// share the placement anchor); stacking them paints the hover
+/// face over the rest face. The v3 entry/cart frames show the rest
+/// face on every button below — per-sprite layer-vs-frame pixel
+/// counts (layer0 vs layer1 against the exe frame) name frame 0
+/// for `Shop_GoMyroom`, `Shop_Btn_MCashCharge`, `Shop_Btn_Vacate`,
+/// `Shop_Btn_BagLeft`, `Shop_ItemBack`, `Shop_Btn_BuyItem`,
+/// `Shop_Btn_GiftItem`, `Shop_Btn_CartListLeft`, the planet arrows
+/// and `Shop_Btn_Boy` (5.7% vs 55.7% of the button rect).
+/// `None` keeps the verified all-layer stack for backdrop bodies.
+#[must_use]
+pub fn shop_button_frame_for(code: u32) -> Option<usize> {
+    let in_run = |first: u32, count: u32| code.checked_sub(first).is_some_and(|slot| slot < count);
+    let rest_button = matches!(
+        code,
+        SHOP_GOMYROOM_CODE
+            | SHOP_CHARGE_MONEY_CODE
+            | SHOP_ITEMVACATE_CODE
+            | SHOP_ITEMBACK_CODE
+            | SHOP_BAG_LEFT_CODE
+            | SHOP_BAG_RIGHT_CODE
+            | SHOP_CART_LEFT_CODE
+            | SHOP_CART_RIGHT_CODE
+            | SHOP_BUYITEM_CODE
+            | SHOP_GIFTITEM_CODE
+            | SHOP_GIRL_CODE
+            | SHOP_BOY_CODE
+            | SHOP_PLANET_UP_CODE
+            | SHOP_PLANET_DOWN_CODE
+    ) || in_run(SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEM_ROWS as u32)
+        || in_run(SHOP_ITEMPRE_FIRST_CODE, SHOP_ITEM_ROWS as u32);
+    rest_button.then_some(0)
+}
+
+/// One bag-pager digit frame (`MShop_PageNumber.ojs` stores the ten
+/// glyphs in order; stacking showed `99/99` on the v3 entry frame,
+/// which reads `01/03`). Zero-padded like [`myroom_bag_page_digit`].
+#[must_use]
+pub fn shop_bag_page_digit_frame(code: u32, page: usize, pages: usize) -> Option<usize> {
+    let value = if code == SHOP_BAG_PAGE_CUR_TENS_CODE || code == SHOP_BAG_PAGE_CUR_ONES_CODE {
+        page.saturating_add(1)
+    } else if code == SHOP_BAG_PAGE_TOT_TENS_CODE || code == SHOP_BAG_PAGE_TOT_ONES_CODE {
+        pages.max(1)
+    } else {
+        return None;
+    };
+    let tens = code == SHOP_BAG_PAGE_CUR_TENS_CODE || code == SHOP_BAG_PAGE_TOT_TENS_CODE;
+    Some(if tens { value / 10 } else { value % 10 }.min(9))
+}
+
+/// One cart-pager digit frame from [`CartPagerDigits`] (`Shop_CartPageNum.ojs`
+/// stores the ten glyphs in order; the v3 cart frame reads `01/01`).
+/// A blank cell (`None`, empty cart) selects no frame: the keeper
+/// hides the placement.
+#[must_use]
+pub fn shop_cart_page_digit_frame(code: u32, digits: CartPagerDigits) -> Option<usize> {
+    let digit = if code == SHOP_CART_PAGE_CUR_TENS_CODE {
+        digits.current_tens
+    } else if code == SHOP_CART_PAGE_CUR_ONES_CODE {
+        digits.current_ones
+    } else if code == SHOP_CART_PAGE_TOT_TENS_CODE {
+        digits.total_tens
+    } else if code == SHOP_CART_PAGE_TOT_ONES_CODE {
+        digits.total_ones
+    } else {
+        return None;
+    }?;
+    digit.to_digit(10).map(|value| value as usize)
+}
+
 /// Whether one staged control still answers a press and paints for the
 /// staged gender byte. Of the two faces (`0x14202006`/`0x14202007`) only
 /// the eligible one is live: the press walk skips a control whose
@@ -1602,7 +1673,9 @@ pub fn cart_pager_digits(cart_len: usize, page: usize) -> CartPagerDigits {
 /// Page digits from the staged cart page count (`shop +0x233c`) and
 /// the current page (`shop +0x2338`, `FUN_0x4a1b10`). The empty flag
 /// keeps the exe's blank-cell rule: a zero-length vector inks no units
-/// even though its page count is one.
+/// even though its page count is one. Tens zero-pad: the v3 cart
+/// frame's sprite readout reads `01/01`, like the bag (`01/03`) and
+/// music-shop (`01/47`) pagers.
 #[must_use]
 pub fn cart_pager_digits_from_pages(
     total_pages: usize,
@@ -1616,11 +1689,10 @@ pub fn cart_pager_digits_from_pages(
     let total = total_pages.max(1);
     let digit =
         |value: usize| char::from_digit(u32::try_from(value % 10).unwrap_or(0), 10).unwrap_or('0');
-    let tens = |value: usize| (value >= 10).then(|| digit(value / 10));
     CartPagerDigits {
-        current_tens: tens(current),
+        current_tens: Some(digit(current / 10)),
         current_ones: Some(digit(current)),
-        total_tens: tens(total),
+        total_tens: Some(digit(total / 10)),
         total_ones: Some(digit(total)),
     }
 }
@@ -12894,21 +12966,81 @@ mod cart_cell_mapping_tests {
     }
 
     #[test]
-    fn cart_pager_digits_blank_tens_and_empty_units_from_the_vector() {
+    fn cart_pager_digits_zero_pads_tens_and_blanks_empty_units_from_the_vector() {
         // Live chain: ScreenGame::paint_side -> paint_shop_board ->
         // paint_shop_cart -> cart_pager_digits -> staged 0x14500080..83.
-        // Statics: FUN_0x4a1b10 blanks tens below ten and blanks
-        // units when the vector is empty (ev_f9176ad5…).
+        // The v3 cart frame's sprite readout reads `01/01` (zero-padded
+        // tens, like the bag `01/03` and music-shop `01/47` pagers);
+        // an empty vector still blanks every cell.
         let one = cart_pager_digits(1, 0);
-        assert_eq!(one.current_tens, None, "page 1 has no tens digit");
+        assert_eq!(one.current_tens, Some('0'), "page 1 zero-pads tens");
         assert_eq!(one.current_ones, Some('1'), "page 1 units");
-        assert_eq!(one.total_tens, None, "one page has no tens digit");
+        assert_eq!(one.total_tens, Some('0'), "one page zero-pads tens");
         assert_eq!(one.total_ones, Some('1'), "one total page");
         let two_pages = cart_pager_digits(6, 1);
         assert_eq!(two_pages.current_ones, Some('2'), "second page");
         assert_eq!(two_pages.total_ones, Some('2'), "ceil(6/5) pages");
         let empty = cart_pager_digits(0, 0);
         assert_eq!(empty.total_ones, None, "an empty cart blanks units");
+    }
+
+    #[test]
+    fn shop_control_rows_name_the_rest_frames_and_pager_digits() {
+        // Live chain: ScreenGame::paint_side -> paint_side_scene_selected
+        // -> shop_button_frame_for / shop_bag_page_digit_frame /
+        // shop_cart_page_digit_frame -> paint_placement_layer. Pinned
+        // frames: the v3 entry/cart exe frames (layer-vs-frame pixel
+        // counts name frame 0 as the rest face; pagers read 01/03 and
+        // 01/01). Mutation: returning the stacked last frame (9) for a
+        // digit or 1 for a button fails the frame assertions below.
+        for code in [
+            SHOP_GOMYROOM_CODE,
+            SHOP_CHARGE_MONEY_CODE,
+            SHOP_ITEMVACATE_CODE,
+            SHOP_ITEMBACK_CODE,
+            SHOP_BAG_LEFT_CODE,
+            SHOP_CART_RIGHT_CODE,
+            SHOP_BUYITEM_CODE,
+            SHOP_GIFTITEM_CODE,
+            SHOP_BOY_CODE,
+            SHOP_PLANET_UP_CODE,
+            SHOP_ITEMBUY_FIRST_CODE + 3,
+            SHOP_ITEMPRE_FIRST_CODE + 2,
+        ] {
+            assert_eq!(shop_button_frame_for(code), Some(0), "rest frame");
+        }
+        assert_eq!(shop_button_frame_for(SHOP_BACK_CODE), None);
+        assert_eq!(
+            shop_bag_page_digit_frame(SHOP_BAG_PAGE_CUR_TENS_CODE, 0, 3),
+            Some(0)
+        );
+        assert_eq!(
+            shop_bag_page_digit_frame(SHOP_BAG_PAGE_CUR_ONES_CODE, 0, 3),
+            Some(1)
+        );
+        assert_eq!(
+            shop_bag_page_digit_frame(SHOP_BAG_PAGE_TOT_TENS_CODE, 0, 3),
+            Some(0)
+        );
+        assert_eq!(
+            shop_bag_page_digit_frame(SHOP_BAG_PAGE_TOT_ONES_CODE, 0, 3),
+            Some(3)
+        );
+        assert_eq!(shop_bag_page_digit_frame(SHOP_BACK_CODE, 0, 3), None);
+        let digits = cart_pager_digits(1, 0);
+        assert_eq!(
+            shop_cart_page_digit_frame(SHOP_CART_PAGE_CUR_TENS_CODE, digits),
+            Some(0)
+        );
+        assert_eq!(
+            shop_cart_page_digit_frame(SHOP_CART_PAGE_TOT_ONES_CODE, digits),
+            Some(1)
+        );
+        assert_eq!(
+            shop_cart_page_digit_frame(SHOP_CART_PAGE_CUR_ONES_CODE, cart_pager_digits(0, 0)),
+            None,
+            "empty cart blanks the cell"
+        );
     }
 
     #[test]

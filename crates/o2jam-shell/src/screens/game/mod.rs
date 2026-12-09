@@ -144,7 +144,8 @@ use super::side::{
     select_music_songs_with_labels, select_new_row_matches, select_random_difficulties_staged,
     select_random_press_after, select_random_pressed_ids, select_row_column_text, select_row_hit,
     select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
-    shop_cart_face_controls_kept, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
+    shop_bag_page_digit_frame, shop_button_frame_for, shop_cart_face_controls_kept,
+    shop_cart_page_digit_frame, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
     shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
     shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, side_scene_slot,
     song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
@@ -13486,6 +13487,8 @@ impl ScreenGame {
             let cart_digits = cart_pager_digits(cart_len, cart_page);
             let cart_slots = shop_cart_slots(&self.side_placements);
             let cart_goods = self.shop_visible_cart();
+            let bag_page = self.shop_bag_page();
+            let bag_pages = self.shop_bag_pages();
             let keep = |placed: &ScenePlacement| {
                 shop_panel_kept(placed, panel)
                     && shop_cart_face_controls_kept(placed.code, cart_face_open)
@@ -13515,22 +13518,32 @@ impl ScreenGame {
                     }
                 }
             }
-            if featured {
-                let category = self.shop.category();
-                let submenu = self.shop.selected_submenu();
-                paint_side_scene_selected(
-                    frame,
-                    &shop_placements,
-                    &self.side_figures,
-                    keep,
-                    |placed| {
-                        shop_cart_type_frame(placed, &cart_slots, &cart_goods, cart_page)
-                            .or_else(|| shop_shop_frame_for(placed, category, submenu))
-                    },
-                );
-            } else {
-                paint_side_scene_live(frame, &shop_placements, &self.side_figures, keep);
-            }
+            // One frame per image control on both faces: cart row
+            // types, pager digits, button rest faces, and (featured
+            // only) category/submenu/card faces. Stacking the stored
+            // frames showed hover faces and digit 9s where the exe
+            // frames read rest faces and 01/03 / 01/01.
+            let category = self.shop.category();
+            let submenu = self.shop.selected_submenu();
+            paint_side_scene_selected(
+                frame,
+                &shop_placements,
+                &self.side_figures,
+                keep,
+                |placed| {
+                    shop_cart_type_frame(placed, &cart_slots, &cart_goods, cart_page)
+                        .or_else(|| shop_cart_page_digit_frame(placed.code, cart_digits))
+                        .or_else(|| shop_bag_page_digit_frame(placed.code, bag_page, bag_pages))
+                        .or_else(|| shop_button_frame_for(placed.code))
+                        .or_else(|| {
+                            if featured {
+                                shop_shop_frame_for(placed, category, submenu)
+                            } else {
+                                None
+                            }
+                        })
+                },
+            );
             if shelf_hovered {
                 paint_side_scene_live(frame, &shop_placements, &self.side_figures, |placed| {
                     super::side::SHOP_TOOLTIP_CODES.contains(&placed.code)
