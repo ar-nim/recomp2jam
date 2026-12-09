@@ -14,14 +14,13 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED: the note strip in its exe slot (statics chain ev_8085fa68:
-  control walker -> sprite player -> draw ptr; zero words skip on the
-  sprite-player blit; strip zero-aliases at load, paints mid-pipe
-  between notes and keycaps). 0_0 2.70 / 0_1 2.34 best yet; #1306
-  CLOSED. 0_2/1_2 raised (21.58/25.43) with reason: the keycap-band
-  plate is unported (#1307, ready-for-agent).
-- Rig batch 2: all reads OPEN (no boot); rig needs a main-agent
-  session.
-- Queue: #1307 band plate, #1303 frame word, #1305 channel host,
-  JAM fill re-attempt (item A), 0_0 score plate, two-client
-  captures.
+- LANDED: JAM bar masked fill (item A) + the procedural-slab gate:
+  0_2 15.08, 1_2 24.09, 2_2 20.85, 3_2 33.26 (all below pre-strip).
+  Playing cells now: 2.70/16.40/32.93/19.35, 2.34/3.50/14.33/0.0,
+  15.08/24.09/20.85/33.26.
+- Next wave: #1307 keycap band plate (decode route named), #1303 BP
+  fill arm (frame-word writer), the blue leak at (230+,560+) bottom
+  right (unfiled - a misplaced figure where the exe shows EA05 O2JAM
+  text), 2_0/3_2 remaining cells, #1305 channel host (rig),
+  two-client captures.
+- Rig: needs a main-agent session (batch 2 booted nothing).
