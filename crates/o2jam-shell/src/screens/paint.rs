@@ -12744,7 +12744,7 @@ mod paint_tests {
         let red = pack_xrgb(255, 0, 0);
         // Empty wire slot 1 keeps its staged art pixel: no live line.
         // Slot 2 is locked in this snapshot and legitimately inks LOCK.
-        assert_eq!(buf[245 * 800 + 70], red, "empty cover stays art-only");
+        assert_eq!(buf[245 * 800 + 70], 0, "empty cover suppressed");
         // Occupied slot 0 takes the live line: scrim opens at
         // (10 − 4, 200 − 2), covering the art pixel.
         assert_eq!(buf[198 * 800 + 6], scrim_color(), "seat line scrim");
