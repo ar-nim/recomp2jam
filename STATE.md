@@ -14,14 +14,14 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Statics this turn (all in #1310): the avatar phase = per-avatar
-  elapsed since CONSTRUCTION / 66 mod 48 (clock +0x1f4 seeded at ctor;
-  FUN_00411ea0 wall-ms accumulator). Our formula is right; the port =
-  per-avatar construction clock, not the song/paint clock. Seat: the
-  playing CAvatar is programmatic (4 ctor callers; rect via
-  FUN_00548640 bnd lookup; the avatar code + bnd row OPEN). Shadow:
-  8 seat controls; visible-word rig read OPEN.
-- The 2_1 residual (13.04) is documented with evidence IDs — measured
-  floor until the three named arms land.
-- Queue: per-avatar construction clock (port), avatar code+bnd row
-  (statics), shadow visible word (rig), #1309/#1303/#1305/#1308.
+- Owner directive: delegate — main session thinks + verifies, lanes
+  implement. Two lanes LIVE: avatar-seat (bnd per-class blocks; the
+  0x1B70 avatar block rect[0] = the playing seat; shadow gap) and
+  counters (3_2 = judgement counter plates/values).
+- Static wins this turn: FUN_00548640 resolves rects per CLASS block
+  (state +0x40 vector, +0x4c selects; ordinal inside the block) —
+  explains the EXIT-run vs 8-avatar-seat coexistence. 8 CAvatar
+  controls 0X1B700001..008. Phase = per-avatar elapsed since
+  construction / 66 mod 48.
+- Main-session queue: 0_2 keycap-band rect arm (REA reads), #1309,
+  #1303/#1305/#1308 (rig).
