@@ -19,13 +19,11 @@ rebuild), #1282 hidden web host painted everywhere, #1283 options keys
 Batch verify PASS after batch 1.
 
 ## Next tick
-- IN FLIGHT (2): waiting-seat-composition LANDED (the biggest gap
-  closed: waiting-guest 56-84% -> 0-23%, avatars in occupied cards,
-  empty slots plain; baseline rewritten) + keycap-port (thinking MAX
-  per the owner's escalate-on-repeat rule — the cap colour/frame arms
-  are found: FUN_0050f680 lane0 tint 0xff60, FUN_0050f6f0 frames
-  (0,3,4); port + 0_0 + gauge housing) + b1 CLOSED as not-reproducible
-  (mount scan clean at every step; owner re-test asked on #1295).
-- Fixed on main: the seat merge's orphan (AvatarFigure::layers).
-- Queue: #1305 channel host, #1284/#1223 rig reads, #1304 word
-  lifetime, #1303 frame-word writer, two-client captures.
+- LANDED: waiting-seat-composition (biggest gap closed: 56-84% ->
+  0-23%, avatars in occupied cards, empty slots plain) + the orphan
+  fix. B1 CLOSED not-reproducible (mount scan clean; owner re-test
+  asked on #1295). IN FLIGHT: keycap-port at thinking MAX (owner's
+  escalate rule; cap arms found: FUN_0050f680 lane0 tint, FUN_0050f6f0
+  frames (0,3,4); + 0_0 + gauge housing).
+- Queue: #1305, #1284/#1223 rig, #1304, #1303 frame-word writer,
+  two-client captures.
