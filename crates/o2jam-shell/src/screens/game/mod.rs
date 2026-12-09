@@ -14625,6 +14625,16 @@ impl ScreenGame {
         } else {
             self.playing.paint(frame, &geom, now_ms);
         }
+        // The note strip (BACK2) is STAGED but NOT painted (the
+        // foreground pass excludes the family; the behind pass never
+        // had it): the exe
+        // paints it in the control pass over the notes (census
+        // C-chain), where its translucent top gradient dims the
+        // entering notes. Our strip art paints OPAQUE — measured: it
+        // regresses matched cell 0_0 from 2.75% (strip absent) to
+        // 56.3% — so the honest state is the gap: no strip until the
+        // exe's strip blend/frame is derived (#1307). The warm venue
+        // showing through is closer to the exe than our opaque art.
         if let Some(art) = playing_art {
             let pinned = hud.pinned_placements(&art.placements);
             // The BP edge gauge is a FILL, not a whole blit: the exe
