@@ -4361,6 +4361,14 @@ mod avatar_figure_tests {
         for i in 0..figure.len() {
             let layer = figure.layer(i).expect("layer");
             // count non-key pixels in the miniature box (610,455)-(750,540)
+            for (cx, cy) in [(520usize, 350usize), (500, 380)] {
+                let view = layer.image.view();
+                let at = cy * view.stride + cx;
+                println!(
+                    "venue layer {i} word at ({cx},{cy}): {:#06x}",
+                    view.pixels.get(at).copied().unwrap_or(0xffff)
+                );
+            }
             let mut inked = 0usize;
             let view = layer.image.view();
             for y in 455..540usize {
