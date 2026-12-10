@@ -287,6 +287,11 @@ pub struct WaitingCaptions<'a> {
     /// `None` keeps the ring ids from `JoinedRoom.skills` and the
     /// counts from `skill_counts` (OPEN 4: no wire fill is pinned).
     pub skill_slots: Option<&'a WaitingSkillSlots>,
+    /// The 4024 readiness word the exe stores at `0x778a5c` ("a
+    /// super-manager item is already applied"). The guest skill-cover
+    /// arm reads it: nonzero keeps the no-selection covers
+    /// (`FUN_004b4d30`, file `0xb4d30`; REA `ev_87a8bffa…`).
+    pub waiting_skill_word: u32,
     /// Difficulty and speed behind the `LEVEL` badge, from the same
     /// pick-or-room source as `song`.
     pub level: Option<WaitingLevel>,
@@ -716,7 +721,7 @@ pub fn paint_waiting_scene_with_confirm(
     } else {
         paint_waiting_rows(frame, room);
     }
-    paint_waiting_guest_skill_covers(frame, art, is_room_master);
+    paint_waiting_guest_skill_covers(frame, art, is_room_master, guest_skill_selected(captions));
     paint_waiting_back_rest(frame, art);
     // The quiesced pair pins the border records for an arena-0 room;
     // a named arena keeps the toggle records (next evidence step:
@@ -2193,30 +2198,70 @@ fn waiting_inactive_overlay_hidden_by_role(id: &str, role: MemberRole) -> bool {
     role != MemberRole::Spectator && WAITING_INACTIVE_OVERLAY_IDS.contains(&id)
 }
 
+/// Guest skill-cover layers by selection arm, in
+/// `WAITING_SKILL_COVER_IDS` order (`0x1650005B..5D`). `None` is the
+/// writer's frame arg 0 (hidden). Frames are 1-based through
+/// `FUN_0042f870`, so writer arg 1 is layer 0 and arg 2 is layer 1.
+const GUEST_SKILL_COVER_LAYERS_WITHOUT_SELECTION: [Option<usize>; 3] = [Some(0), Some(0), Some(0)];
+const GUEST_SKILL_COVER_LAYERS_WITH_SELECTION: [Option<usize>; 3] = [Some(1), Some(1), None];
+
+/// Whether the guest arm takes its skill-selected branch. The writer
+/// `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA `ev_87a8bffa…`)
+/// reaches that branch only while the readiness word `0x778a5c` is
+/// zero and its scan of the first owned vector (stride `0xc`, kind
+/// byte at `+0`) finds a record whose kind is not `8` (the
+/// super-manager ring). Every other guest state takes the
+/// no-selection branch. The no-selection branch's extra `+0xda`
+/// frame-word gate stays OPEN (branch 4 of
+/// `docs/parity/waiting-interaction-statics.md`); the skill-selected
+/// branch writes its three covers without that gate.
+#[must_use]
+fn guest_skill_selected(captions: &WaitingCaptions<'_>) -> bool {
+    captions.waiting_skill_word == 0
+        && captions
+            .skill_slots
+            .is_some_and(WaitingSkillSlots::first_slot_has_non_super_manager_item)
+}
+
 /// Stage the guest's three skill covers after the generic art pass:
 /// the guest arm of `FUN_004ae350` sets frame 1 on each (REA batch
 /// `ev_fb099d23…`). Writer-confirmed (2026-12-09 audit): the guest
-/// arm `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA
-/// `ev_17aabdd8…`) writes frame arg 1 through the setter
-/// `FUN_0042f870` on covers `0x1650005B..5D` in its no-skill-
-/// selection branch, and the master arm `FUN_004b4a00` (file
-/// `0xb4a00`, same batch) writes frame arg 0 (hidden) on the same
-/// three covers. Frames are 1-based, so frame 1 is layer 0 — the
-/// installed `Wait_Cover_SkillLeft/Right.ojs` layer 0 spans all three
-/// arrow rows (34x114 at dy 204) while layer 1 covers rows 2-3 only
-/// (dy 242), and `Wait_Cover_SkillSel.ojs` holds layer 0 alone;
-/// painting layer 1 left the sheet's blue first row and the gold
-/// apply stack exposed against the 7.55 pair. The two inactive
-/// overlays take frame 1 too, but their bodies have one record only,
-/// so `waiting_paints_one_record` leaves them unpainted for both
+/// arm `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA batch
+/// `ev_17aabdd8…`, branch pin `ev_87a8bffa…`) writes frame arg 1
+/// through the setter `FUN_0042f870` on covers `0x1650005B..5D` in
+/// its no-skill-selection branch, frame args 2 / 2 / 0 in its
+/// skill-selected branch (see [`guest_skill_selected`]), and the
+/// master arm `FUN_004b4a00` (file `0xb4a00`, same batch) writes
+/// frame arg 0 (hidden) on the same three covers. Frames are
+/// 1-based, so frame 1 is layer 0 and frame 2 is layer 1 — the
+/// installed `Wait_Cover_SkillLeft/Right.ojs` layer 0 spans all
+/// three arrow rows (34x114 at dy 204) while layer 1 covers rows
+/// 2-3 only (dy 242), and `Wait_Cover_SkillSel.ojs` holds layer 0
+/// alone; painting layer 1 in the no-selection arm left the sheet's
+/// blue first row and the gold apply stack exposed against the
+/// 7.55 pair. The two inactive overlays take frame 1 too, but
+/// their bodies have one record only, so
+/// `waiting_paints_one_record` leaves them unpainted for both
 /// roles. The master arm clears the covers, so nothing is painted
 /// there.
-fn paint_waiting_guest_skill_covers(frame: &mut Frame<'_>, art: &SceneArt, is_room_master: bool) {
+fn paint_waiting_guest_skill_covers(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    is_room_master: bool,
+    skill_selected: bool,
+) {
     if is_room_master {
         return;
     }
-    for id in WAITING_SKILL_COVER_IDS {
-        paint_waiting_one_record(frame, art, id, 0);
+    let layers = if skill_selected {
+        GUEST_SKILL_COVER_LAYERS_WITH_SELECTION
+    } else {
+        GUEST_SKILL_COVER_LAYERS_WITHOUT_SELECTION
+    };
+    for (id, layer) in WAITING_SKILL_COVER_IDS.iter().zip(layers) {
+        if let Some(layer) = layer {
+            paint_waiting_one_record(frame, art, id, layer);
+        }
     }
 }
 
@@ -2315,6 +2360,10 @@ impl WaitingSkillItem {
     }
 }
 
+/// Catalog kind byte of the super-manager ring (`+0` of an owned
+/// record, `FUN_004b4d30` scan, REA `ev_87a8bffa…`).
+pub const SUPER_MANAGER_RING_KIND: u8 = 8;
+
 /// Direction of one `1/2/3SKILLLEFT/RIGHT` press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitingSkillStep {
@@ -2355,6 +2404,19 @@ impl WaitingSkillSlots {
         let items = self.items.get(slot)?;
         let index = *self.selected.get(slot)?;
         items.get(index)
+    }
+
+    /// Whether the first owned vector holds a record that is not the
+    /// super-manager ring. This is the scan the guest arm of
+    /// `FUN_004b4d30` (file `0xb4d30`, REA `ev_87a8bffa…`) runs before
+    /// it chooses its skill-selected cover frames.
+    #[must_use]
+    pub fn first_slot_has_non_super_manager_item(&self) -> bool {
+        self.items.first().is_some_and(|items| {
+            items
+                .iter()
+                .any(|item| item.kind != SUPER_MANAGER_RING_KIND)
+        })
     }
 
     /// Cycle one slot's selection with the exe's wrap rule. Returns
