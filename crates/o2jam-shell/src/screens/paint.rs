@@ -7224,14 +7224,14 @@ mod paint_tests {
         );
     }
 
+    /// Exe pin: `FUN_004ce800` (VA `0x4ce800`, `ev_10e41d56…`) clips each
+    /// progress sprite to a value-scaled width, empty at idle, so this
+    /// painter inks nothing and the panel groove under the staged rects
+    /// stays the visible face.
     #[test]
     fn idle_download_bars_paint_nothing_over_the_panel_groove() {
         // Live caller chain: `ScreenGame::paint_side` ->
         // `paint_music_shop_progress` with no active transfer.
-        // Exe pin: `FUN_004ce800` (VA `0x4ce800`, `ev_10e41d56…`)
-        // clips each progress sprite to a value-scaled width, empty
-        // at idle, so this painter inks nothing and the panel
-        // groove under the staged rects stays the visible face.
         let placements = [
             shop_placement(MSHOP_CURRENT_PROGRESS_CODE, 436, 447, 334, 15),
             shop_placement(MSHOP_TOTAL_PROGRESS_CODE, 436, 491, 334, 15),
