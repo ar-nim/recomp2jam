@@ -209,3 +209,64 @@ digits at (110,304)–(148,315)), replacing the invented
    (`score.combo > 0`), so the top box is empty in both — the
    measured pair needs a struck-combo capture before item 1 can
    close.
+
+## 6. CCNumberCtrl strip painters (pinned 2026-12-11)
+
+Bottom-strip numbers (score, four tier counts, own combo) are sprite digits
+painted right-aligned at a table origin; higher digits step left. Pinned on
+OTwo.exe 7.55 (sha256 `83a04541…72c823b`, Ghidra 12.2 through REA 6.10.1;
+file offset = VA − 0x400000), in our own words:
+
+- **Strip painter (E1)** `FUN_004df5d0` (VA `0x4df5d0`, file `0xdf5d0`;
+  instructions `ev_eac00029…`, pseudocode `ev_1d2062af…`) picks one table
+  row — row 1 when the word at VA `0x77ee84` is 1 or 2, else row 0 — then
+  calls, in order: score (stack dwords `EBP+0x2160` + `EBP+0x2168`,
+  surface 0), the four counts (words `EBP+0x214A/4C/4E/50`), and own combo
+  (word `EBP+0x2164`, surface 0), each with its row x/y pair.
+- **Coordinate table (E2)** at VA `0x67e120` (file `0x27e120`; `ev_a89dbb8e…`),
+  96 bytes, row stride `0x30`. Every entry is the ONES-digit blit origin.
+  Row 0: score (`0xd0`, `0x23a`), counts (`0x170`, `0x231`), (`0x170`, `0x244`),
+  (`0x1b7`, `0x231`), (`0x1b7`, `0x244`), combo (`0x6b`, `0x23d`). Row 1: score
+  (`0xd0`, `0x23a`); (`0x16c`, `0x207`), (`0x16c`, `0x21b`), (`0x16c`, `0x22e`),
+  (`0x16c`, `0x242`); combo (`0x75`, `0x23d`). Inference: the tier NAME of each
+  count slot follows the reference frame layout — COOL and GOOD in the left
+  column, BAD and MISS in the right.
+- **Score/combo painter (E3)** `FUN_0050d2d0` (VA `0x50d2d0`, file `0x10d2d0`;
+  `ev_094f6737…`) and its byte-identical twin `FUN_0050d430` (`ev_fe21883c…`):
+  decimal digits least significant first (0 gives one digit 0); digit index
+  `i` paints at x + `STRIP[i]`, `STRIP = [0, -0x0B, -0x16, -0x21, -0x2C, -0x37,
+  -0x42, -0x4D]`; a digit 1 paints 2 px further right. More than 8 digits
+  reads past the ladder (undefined; unreachable for real scores).
+- **Count painter (E4)** `FUN_0050d590` (VA `0x50d590`, file `0x10d590`;
+  `ev_debe0842…`): same rule with `TIER = [0, -0x07, -0x0E, -0x17]` and a +1
+  nudge for digit 1, default surface. Counts are `u16` stack words.
+- **Frame select and blit (E5)** `FUN_0041e0f0` (VA `0x41e0f0`; `ev_f69bdd0b…`)
+  writes the frame index only below the frame count. Blit `FUN_0041df80`
+  (VA `0x41df80`; `ev_4e832241…`) adds a signed 16-bit anchor from an optional
+  anchor table (object + `0x120`, stride `0x14`). This lane applies NO record
+  anchor: `NotePointNum.ojs` records carry (−4, −4) (digit 1: (−2, −4)), yet
+  the reference frame shows glyph boxes at the table origins.
+- **Bank loader (E6)** `FUN_0050d060` (VA `0x50d060`, file `0x10d060`;
+  `ev_6f54bb04…`) binds seven banks by slot (`ComboScroe.ojs` +4, `Scroe.ojs`
+  +8, `Note_JamNum.ojs` +0xC, `equalizer_ani.ojs` +0x10, `PlayTimeNum.ojs`
+  +0x14, `Buffer.ojs` +0x18, `P2P_MaxComboScroe.ojs` +0x24). This lane
+  changes no bank, color, or colorkey.
+- **Reference frame (E7)** `scratch/references-o2jam/playing/exe.png` (800x600):
+  the score glyph frame's top-left corner sits at (208, 570) — white core
+  columns 212..215 on rows 574..585, black outline at columns 210 and 217 —
+  matching `Scroe.ojs` frame 0 blitted at (`0xd0`, `0x23a`).
+
+OPEN:
+
+1. Anchor table population (E5): whether the optional anchor table holds the
+   record anchors is unproven.
+2. Tally bank identity and its white color (E6, issue #1324): the reference
+   tally digits are white 9x10 glyphs; `NotePointNum.ojs` in `Playing1.opi`
+   is a cyan 9x9 ramp with magenta key `0x7d5f`. Which loader slot the tally
+   blit uses is OPEN.
+3. Mode word source at VA `0x77ee84`: no ported source, so the battle row is
+   not selected yet; do not invent a mode.
+4. Caller gate for the own-combo digit: the reference song-start frame shows
+   no bright own-combo digit, only a dim 7x15 placeholder at about x
+   109..116, y 574..588, which is not `ComboScroe.ojs` at 7x10.
+5. Clip rect set before the score call (score roll-up width): not ported.

@@ -642,21 +642,105 @@ const HUD_COMBO_WORD_NATIVE: Rect = Rect {
     w: 36,
     h: 24,
 };
-const HUD_OWN_COMBO_NATIVE: (i32, i32) = (105, 570);
+/// Right-aligned blit origin of one `CCNumberCtrl` strip number
+/// (E1, E2): `right_x`/`y` is where the ONES digit blits, and
+/// higher digits step left along a ladder (E3, E4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumberCtrlOrigin {
+    pub right_x: i32,
+    pub y: i32,
+}
+
+/// One row of the exe strip coordinate table at VA `0x67e120`
+/// (file `0x27e120`; E2): score, the four tier counts, and own
+/// combo, painted right-aligned by the strip painter (E1). The
+/// tier names are an inference from the reference frame layout:
+/// COOL and GOOD sit in the left column, BAD and MISS in the right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumberCtrlRow {
+    pub score: NumberCtrlOrigin,
+    pub cool: NumberCtrlOrigin,
+    pub good: NumberCtrlOrigin,
+    pub bad: NumberCtrlOrigin,
+    pub miss: NumberCtrlOrigin,
+    pub combo: NumberCtrlOrigin,
+}
+
+/// Row 0 of the exe table (mode word at VA `0x77ee84` is not 1 or
+/// 2; E1, E2).
+pub const NUMBER_CTRL_ROW_NORMAL: NumberCtrlRow = NumberCtrlRow {
+    score: NumberCtrlOrigin {
+        right_x: 0xd0,
+        y: 0x23a,
+    },
+    cool: NumberCtrlOrigin {
+        right_x: 0x170,
+        y: 0x231,
+    },
+    good: NumberCtrlOrigin {
+        right_x: 0x170,
+        y: 0x244,
+    },
+    bad: NumberCtrlOrigin {
+        right_x: 0x1b7,
+        y: 0x231,
+    },
+    miss: NumberCtrlOrigin {
+        right_x: 0x1b7,
+        y: 0x244,
+    },
+    combo: NumberCtrlOrigin {
+        right_x: 0x6b,
+        y: 0x23d,
+    },
+};
+/// Row 1 of the exe table (mode word at VA `0x77ee84` is 1 or 2;
+/// E1, E2).
+pub const NUMBER_CTRL_ROW_BATTLE: NumberCtrlRow = NumberCtrlRow {
+    score: NumberCtrlOrigin {
+        right_x: 0xd0,
+        y: 0x23a,
+    },
+    cool: NumberCtrlOrigin {
+        right_x: 0x16c,
+        y: 0x207,
+    },
+    good: NumberCtrlOrigin {
+        right_x: 0x16c,
+        y: 0x21b,
+    },
+    bad: NumberCtrlOrigin {
+        right_x: 0x16c,
+        y: 0x22e,
+    },
+    miss: NumberCtrlOrigin {
+        right_x: 0x16c,
+        y: 0x242,
+    },
+    combo: NumberCtrlOrigin {
+        right_x: 0x75,
+        y: 0x23d,
+    },
+};
+/// Score/combo digit ladder (E3): x offset of digit index `i`
+/// (0 = ones) from the blit origin, ones first.
+pub const STRIP_DIGIT_OFFSETS: [i32; 8] = [0, -0x0B, -0x16, -0x21, -0x2C, -0x37, -0x42, -0x4D];
+/// Extra x for a digit equal to 1 in the score/combo painter (E3).
+pub const STRIP_DIGIT_ONE_NUDGE: i32 = 2;
+/// Tier-count digit ladder (E4): x offset of digit index `i`
+/// (0 = ones) from the blit origin, ones first.
+pub const TIER_DIGIT_OFFSETS: [i32; 4] = [0, -0x07, -0x0E, -0x17];
+/// Extra x for a digit equal to 1 in the count painter (E4).
+pub const TIER_DIGIT_ONE_NUDGE: i32 = 1;
 /// Ink box centre of the exe's `MISS` judgement word (x97..155,
 /// y360..375). The shell's line-relative anchor lands 84 px lower.
 const HUD_JUDGEMENT_CENTER_NATIVE: (i32, i32) = (126, 368);
 /// Bottom tally label ink origins, from the paired frame. The old
-/// photo grid sat 10–15 px left and 2 px low.
+/// photo grid sat 10–15 px left and 2 px low. This grid is the
+/// no-archive TEXT fallback only; with a staged font the exe
+/// paints sprite digits, right-aligned, at
+/// [`NUMBER_CTRL_ROW_NORMAL`].
 const HUD_TALLY_COUNTS_NATIVE: [(i32, i32); 4] = [(320, 558), (420, 558), (320, 578), (420, 578)];
-/// Tier-count digit origins on the native canvas, measured from the
-/// exe reference frame (COOL/BAD top row, GOOD/MISS bottom row):
-/// the baked plate carries the dim label, and the exe inks only the
-/// sprite digit at these origins — never label text (there is no
-/// tally text control in `ControlList_Playing.txt`; issue #1321).
-/// The digit-blit writer itself stays OPEN (next step: the per-tier
-/// origin words + the `NotePointNum.ojs` frame blit call site).
-const TIER_DIGIT_ORIGINS_NATIVE: [(i32, i32); 4] = [(367, 561), (438, 561), (367, 580), (438, 580)];
 /// `State_Playing.bnd` rect 2 is (489,556,254,10); the exe paints
 /// its TIME shell 4 px lower in the paired frame.
 const HUD_TIME_BAR_OFFSET: (i32, i32) = (0, 4);
@@ -675,8 +759,10 @@ pub struct PlayingHudLayout {
     pub jam_label: Option<Rect>,
     /// `MAX COMBO` caption rect (native).
     pub combo_word: Option<Rect>,
-    /// Own-combo digit ink origin (native).
-    pub own_combo: Option<(i32, i32)>,
+    /// Own-combo right-aligned digit origin
+    /// (`NUMBER_CTRL_ROW_NORMAL.combo`), staged while the strip has
+    /// placements.
+    pub own_combo: Option<NumberCtrlOrigin>,
     /// Judgement word ink centre (native).
     pub judgement_center: Option<(i32, i32)>,
 }
@@ -709,7 +795,7 @@ impl PlayingHudLayout {
             jam_label: staged(HUD_JAM_LABEL_SPRITE)
                 .then(|| translate_rect(HUD_JAM_LABEL_NATIVE, HUD_JAM_LABEL_OFFSET)),
             combo_word: (!placements.is_empty()).then_some(HUD_COMBO_WORD_NATIVE),
-            own_combo: (!placements.is_empty()).then_some(HUD_OWN_COMBO_NATIVE),
+            own_combo: (!placements.is_empty()).then_some(NUMBER_CTRL_ROW_NORMAL.combo),
             judgement_center: (!placements.is_empty()).then_some(HUD_JUDGEMENT_CENTER_NATIVE),
         }
     }
@@ -1131,10 +1217,11 @@ impl DigitFont {
         self.width_of_digits(&padded_digits(value, places))
     }
 
-    /// Paint `value`'s digits left to right from `(x, y)`, each frame
-    /// at its stored (0,0) anchor (top-left; every digit frame carries
-    /// a zero anchor on 7.55). Blits clip to the frame like any skin
-    /// art.
+    /// Paint `value`'s digits left to right from `(x, y)`. These
+    /// painters blit at the origin only; the record anchors
+    /// (`NotePointNum.ojs` carries (-4, -4)) are not applied, and
+    /// whether the exe's anchor table holds them is OPEN (E5).
+    /// Blits clip to the frame like any skin art.
     pub fn paint(&self, frame: &mut Frame<'_>, x: i32, y: i32, value: u32) {
         self.paint_digits(frame, x, y, &decimal_digits(value));
     }
@@ -1162,6 +1249,35 @@ impl DigitFont {
     pub fn paint_centered(&self, frame: &mut Frame<'_>, center_x: i32, y: i32, value: u32) {
         let width = i32::try_from(self.width_of(value)).unwrap_or(0);
         self.paint(frame, center_x - width / 2, y, value);
+    }
+
+    /// Paint `value` right-aligned at `(right_x, y)` (E3, E4): the
+    /// ones digit blits at `right_x` and each higher digit steps
+    /// left along `offsets` (index 0 = ones ladder), with a digit
+    /// `1` nudged `one_nudge` px right. Digits past the ladder are
+    /// skipped: the exe reads past its ladder there, which is
+    /// undefined and unreachable for `u16` counts and real scores.
+    /// No record anchor is applied (E5).
+    pub fn paint_right_aligned(
+        &self,
+        frame: &mut Frame<'_>,
+        right_x: i32,
+        y: i32,
+        value: u32,
+        offsets: &[i32],
+        one_nudge: i32,
+    ) {
+        let digits = decimal_digits(value);
+        for (from_right, digit) in digits.iter().rev().enumerate() {
+            if from_right >= offsets.len() {
+                continue;
+            }
+            let x = right_x + offsets[from_right] + if *digit == 1 { one_nudge } else { 0 };
+            let Some(sprite) = self.digit(*digit) else {
+                continue;
+            };
+            blit_rgb555(frame, &sprite.image.view(), x, y, Some(sprite.colorkey));
+        }
     }
 
     /// Sum of the digit frames' widths.
@@ -4706,17 +4822,33 @@ impl LivePlay {
     }
 
     /// Score and combo digits in the highway-panel strip (below the
-    /// jam bar, on the staged strip row) — replacing the invented
-    /// top-left `(16,16)`/`(16,32)` anchors. Score digits paint
-    /// through the staged `Scroe.ojs` font when present, procedural
-    /// glyphs otherwise; the strip combo keeps the procedural glyphs
-    /// (its own 7x10 `ComboScroe.ojs` family is outside this
-    /// three-font binding).
+    /// jam bar, on the staged strip row). With the staged font the
+    /// score and own combo follow the exe chain of E1..E4
+    /// (right-aligned at the `CCNumberCtrl` table origins); the
+    /// procedural fallback layout is capture-pinned and no exe rule
+    /// is claimed for it.
     fn paint_panel_strip(&self, frame: &mut Frame<'_>) {
         let (combo_x, score_center_x, row) = Self::strip_origins(frame.w, frame.h);
         let points = u32::try_from(self.score.points).unwrap_or(u32::MAX);
         match self.view.skin.score_font() {
-            Some(font) => font.paint_centered(frame, score_center_x, row, points),
+            Some(font) => {
+                let (x, y) = scale_scene_origin(
+                    (
+                        NUMBER_CTRL_ROW_NORMAL.score.right_x,
+                        NUMBER_CTRL_ROW_NORMAL.score.y,
+                    ),
+                    frame.w,
+                    frame.h,
+                );
+                font.paint_right_aligned(
+                    frame,
+                    x,
+                    y,
+                    points,
+                    &STRIP_DIGIT_OFFSETS,
+                    STRIP_DIGIT_ONE_NUDGE,
+                );
+            }
             None => {
                 let digits = i32::try_from(number_width(points)).unwrap_or(0);
                 draw_number(
@@ -4731,10 +4863,17 @@ impl LivePlay {
         // #843: the exe's own-combo zero sits below the strip row.
         // It stays visible at combo 0; the caption lives in
         // [`Self::paint_combo_word`] above it.
-        if let Some((x, y)) = self.hud.own_combo {
-            let (x, y) = scale_scene_origin((x, y), frame.w, frame.h);
+        if let Some(origin) = self.hud.own_combo {
+            let (x, y) = scale_scene_origin((origin.right_x, origin.y), frame.w, frame.h);
             match self.view.skin.own_combo_font() {
-                Some(font) => font.paint(frame, x, y, self.score.combo),
+                Some(font) => font.paint_right_aligned(
+                    frame,
+                    x,
+                    y,
+                    self.score.combo & 0xFFFF,
+                    &STRIP_DIGIT_OFFSETS,
+                    STRIP_DIGIT_ONE_NUDGE,
+                ),
                 None => {
                     draw_number(frame, x, y, self.score.combo, pack_xrgb(0xFF, 0xFF, 0x40));
                 }
@@ -5608,17 +5747,28 @@ impl AvatarScene {
         // The exe inks only sprite digits over the baked plates (the
         // tally labels are plate art; no tally text control exists in
         // `ControlList_Playing.txt`). The staged `NotePointNum.ojs`
-        // font paints the counts; the procedural caption is the
-        // no-archive fallback only (issue #1321).
-        let counts = [
-            score.counts[0],
-            score.counts[2],
-            score.counts[1],
-            score.counts[3],
-        ];
+        // font paints the counts right-aligned at the exe table
+        // origins (E1, E2, E4); the procedural caption is the
+        // no-archive fallback only (issue #1321). The battle row
+        // (`NUMBER_CTRL_ROW_BATTLE`) is not selected yet because the
+        // mode word at VA 0x77ee84 has no ported source (OPEN); do
+        // not invent a mode.
         if let Some(font) = tier_font {
-            for (origin, count) in TIER_DIGIT_ORIGINS_NATIVE.iter().zip(counts) {
-                font.paint(frame, origin.0, origin.1, count);
+            let row = NUMBER_CTRL_ROW_NORMAL;
+            for (origin, count) in [
+                (row.cool, score.counts[0]),
+                (row.good, score.counts[1]),
+                (row.bad, score.counts[2]),
+                (row.miss, score.counts[3]),
+            ] {
+                font.paint_right_aligned(
+                    frame,
+                    origin.right_x,
+                    origin.y,
+                    count & 0xFFFF,
+                    &TIER_DIGIT_OFFSETS,
+                    TIER_DIGIT_ONE_NUDGE,
+                );
             }
         } else {
             for (origin, line) in layout.counts_origins.iter().zip(Self::tier_lines(score)) {
@@ -5747,7 +5897,7 @@ mod live_play_tests {
             "JAM label: the duplicate text lands on the bar's baked word"
         );
         assert_eq!(layout.combo_word, Some(HUD_COMBO_WORD_NATIVE));
-        assert_eq!(layout.own_combo, Some(HUD_OWN_COMBO_NATIVE));
+        assert_eq!(layout.own_combo, Some(NUMBER_CTRL_ROW_NORMAL.combo));
         assert_eq!(layout.judgement_center, Some(HUD_JUDGEMENT_CENTER_NATIVE));
         let pinned = layout.pinned_placements(&staged);
         assert_eq!(pinned.len(), staged.len());
@@ -8571,6 +8721,148 @@ mod live_play_tests {
     }
 
     #[test]
+    fn number_ctrl_table_matches_the_exe_bytes() {
+        // Pure seam pin: the rows are consumed by
+        // LivePlay::paint_panel_strip and AvatarScene::paint_tally_strip
+        // on the live Playing paint chain, so pinning every field
+        // here pins both painters' origins (E2).
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.score.right_x, 0xd0);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.score.y, 0x23a);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.cool.right_x, 0x170);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.cool.y, 0x231);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.good.right_x, 0x170);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.good.y, 0x244);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.bad.right_x, 0x1b7);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.bad.y, 0x231);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.miss.right_x, 0x1b7);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.miss.y, 0x244);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.combo.right_x, 0x6b);
+        assert_eq!(NUMBER_CTRL_ROW_NORMAL.combo.y, 0x23d);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.score.right_x, 0xd0);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.score.y, 0x23a);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.cool.right_x, 0x16c);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.cool.y, 0x207);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.good.right_x, 0x16c);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.good.y, 0x21b);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.bad.right_x, 0x16c);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.bad.y, 0x22e);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.miss.right_x, 0x16c);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.miss.y, 0x242);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.combo.right_x, 0x75);
+        assert_eq!(NUMBER_CTRL_ROW_BATTLE.combo.y, 0x23d);
+    }
+
+    #[test]
+    fn right_aligned_digits_use_the_exe_ladder() {
+        // Seam pin for the painters on the live chain
+        // (LivePlay::paint_panel_strip / AvatarScene::paint_tally_strip
+        // -> DigitFont::paint_right_aligned, E3, E4): each step paints
+        // into a fresh frame and samples the synthetic ink.
+        let font = digit_font();
+        // 12 on the strip ladder: digit 2 at 200, digit 1 nudged to
+        // 200 - 0x0B + 2 = 191 (the un-nudged tens slot stays clean).
+        let mut buf = vec![0u32; 800 * 600];
+        font.paint_right_aligned(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            200,
+            50,
+            12,
+            &STRIP_DIGIT_OFFSETS,
+            STRIP_DIGIT_ONE_NUDGE,
+        );
+        assert_eq!(buf[51 * 800 + 203], digit_ink(2));
+        assert_eq!(buf[51 * 800 + 194], digit_ink(1));
+        assert_eq!(buf[51 * 800 + 190], 0);
+        // 0 on the tier ladder: exactly one digit 0 at 200.
+        let mut buf = vec![0u32; 800 * 600];
+        font.paint_right_aligned(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            200,
+            50,
+            0,
+            &TIER_DIGIT_OFFSETS,
+            TIER_DIGIT_ONE_NUDGE,
+        );
+        assert_eq!(buf[51 * 800 + 203], digit_ink(0));
+        assert_eq!(buf[51 * 800 + 196], 0);
+        // 1234 on the tier ladder: 4 at 200, 3 at 193, 2 at 186, 1 at
+        // 200 - 0x17 + 1 = 178 (the fourth slot is -0x17, not -0x15).
+        let mut buf = vec![0u32; 800 * 600];
+        font.paint_right_aligned(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            200,
+            50,
+            1234,
+            &TIER_DIGIT_OFFSETS,
+            TIER_DIGIT_ONE_NUDGE,
+        );
+        assert_eq!(buf[51 * 800 + 203], digit_ink(4));
+        assert_eq!(buf[51 * 800 + 196], digit_ink(3));
+        assert_eq!(buf[51 * 800 + 189], digit_ink(2));
+        assert_eq!(buf[51 * 800 + 181], digit_ink(1));
+        assert_eq!(buf[51 * 800 + 178], digit_ink(1));
+        // 12 on a one-slot ladder: only the ones digit paints.
+        let mut buf = vec![0u32; 800 * 600];
+        font.paint_right_aligned(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            200,
+            50,
+            12,
+            &STRIP_DIGIT_OFFSETS[..1],
+            STRIP_DIGIT_ONE_NUDGE,
+        );
+        assert_eq!(buf[51 * 800 + 203], digit_ink(2));
+        assert_eq!(buf[51 * 800 + 194], 0);
+    }
+
+    #[test]
+    fn staged_score_font_paints_at_the_exe_table_origin_from_song_start() {
+        // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+        // ScreenGame::paint_playing ->
+        // LivePlay::paint_over_staged_backdrop -> paint_action_layers
+        // -> paint_panel_strip. This is the song-start state of the
+        // reference frame (E7): score 0 paints its ones digit at the
+        // exe table origin (208, 570), not at the old centered spot.
+        let mut live = LivePlay::new(&[(0, 1000, 7)]);
+        live.set_skin(PlaySkin::default().with_score_font(digit_font()));
+        let mut buf = vec![0u32; 800 * 600];
+        live.paint(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &HighwayGeometry::centered(800, 600),
+            100,
+        );
+        assert_eq!(buf[571 * 800 + 211], digit_ink(0));
+        // The old centered strip row (x 95..=102, rows 554..=557) holds
+        // no digit ink: its plate pixel is 0x0A0A0A, not the zero the
+        // pre-port painter left there.
+        for y in 554..=557 {
+            for x in 95..=102 {
+                assert_ne!(buf[y * 800 + x], digit_ink(0), "no old-row 0 at ({x},{y})");
+            }
+        }
+    }
+
+    #[test]
     fn staged_score_font_replaces_strip_digits() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.strike_lane(0, 1000); // Cool: 200 points → "200"
@@ -8585,12 +8877,21 @@ mod live_play_tests {
             &HighwayGeometry::centered(800, 600),
             1400,
         );
-        // Score "200" centered on the bottom jam bar's center x 99:
-        // 24 px wide, so digit 2 opens at 87, the zeros at 95/103,
-        // row 554 (the staged strip row).
-        assert_eq!(buf[554 * 800 + 87], digit_ink(2));
-        assert_eq!(buf[554 * 800 + 95], digit_ink(0));
-        assert_eq!(buf[554 * 800 + 103], digit_ink(0));
+        // Score "200" right-aligned at the exe table origin
+        // (208, 570): digit 2 at x 186, the zeros at x 197 and 208,
+        // sampled 3 px in on row 571. The old centered spot on the
+        // strip row stays clean.
+        assert_eq!(buf[571 * 800 + 211], digit_ink(0));
+        assert_eq!(buf[571 * 800 + 200], digit_ink(0));
+        assert_eq!(buf[571 * 800 + 189], digit_ink(2));
+        // The old centered strip row (x 87..=110 after a 24 px "200"
+        // centered on x 99, rows 554..=557) holds no score digit ink.
+        for y in 554..=557 {
+            for x in 87..=110 {
+                assert_ne!(buf[y * 800 + x], digit_ink(2), "no old-row 2 at ({x},{y})");
+                assert_ne!(buf[y * 800 + x], digit_ink(0), "no old-row 0 at ({x},{y})");
+            }
+        }
         // The strip combo keeps its procedural amber glyph: the TTF
         // rasterizes it with antialiased coverage near the bar's
         // left edge (x 0..16 on the strip row).
@@ -8645,7 +8946,7 @@ mod live_play_tests {
         // (`ControlList_Playing.txt` has none) and inks only count
         // sprites over the baked plates (issue #1321): with the font
         // staged, the old `COOL 0` caption + scrim must be gone and
-        // digit ink must sit at the capture-pinned digit origins.
+        // digit ink must sit at the exe table origins (E1, E2, E4).
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.set_skin(PlaySkin::default().with_tier_digit_font(digit_font()));
         let mut buf = vec![0u32; 800 * 600];
@@ -8661,8 +8962,13 @@ mod live_play_tests {
             None,
         );
         // All four tier counts are zero: synthetic digit 0 inks
-        // `digit_ink(0)` across its 8x4 frame at every digit origin.
-        for (x, y) in TIER_DIGIT_ORIGINS_NATIVE {
+        // `digit_ink(0)` across its 8x4 frame at every table origin.
+        for (x, y) in [
+            (0x170, 0x231),
+            (0x170, 0x244),
+            (0x1b7, 0x231),
+            (0x1b7, 0x244),
+        ] {
             let (x, y) = (x as usize, y as usize);
             assert_eq!(buf[y * 800 + x], digit_ink(0), "digit ink at ({x},{y})");
             assert_eq!(
