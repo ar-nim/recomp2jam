@@ -3203,11 +3203,14 @@ pub const MSHOP_NO_SEARCH_HITS_NOTICE: &str = "검색된 곡이 없습니다.";
 pub const MSHOP_LIGHTBOARD_TOOLTIP_CODE: u32 = 0x1A50_006E;
 pub const MSHOP_LIGHTBOARD_FONT: &str = "굴림체";
 pub const MSHOP_LIGHTBOARD_FALLBACK: &str = "신나는 음악게임 오투잼";
-/// Magenta rest notice on the lightboard, read from the v4 quiesced
-/// exe frame (`~/scratch/paired-shots-v4/states/musicshop/exe.png`,
-/// ink bbox (709,21)-(772,30)) and inked into the staged tooltip
-/// rect until a pointer hover replaces it. The exe's notice writer
-/// is not in the static walk; its text source stays OPEN.
+/// Magenta notice read from the v4 quiesced exe frame
+/// (`~/scratch/paired-shots-v4/states/musicshop/exe.png`, ink bbox
+/// (709,21)-(772,30)): one entry of that scenario's lightboard
+/// notice list, not the rest source. The exe rest writer
+/// (`FUN_004c7b80`, VA `0x4c7b80`, `ev_5577698d…`) draws the staged
+/// notice entries, or the pinned fallback string at VA `0x64a5bc`
+/// (`ev_a3da8646…`) when the list is empty; see
+/// `paint_music_shop_lightboard_rest_notice`.
 pub const MSHOP_LIGHTBOARD_ENTRY_NOTICE: &str = "바뀐 음악점수 확인";
 
 /// Whether a lightboard figure stays painted at a hover point.
@@ -3243,8 +3246,14 @@ pub const MSHOP_CART_BACK_CODE: u32 = 0x1A50_005A;
 /// `State_MShop.ojs`: BACK and the two pager pairs. Painting their
 /// multi-frame bodies over it produced the bright blue pressed face
 /// in the v3 pair; no press is pinned at entry (#399/#814).
-const MUSIC_SHOP_BAKED_CHROME_CODES: [u32; 20] = [
+/// DOWN_START (`0x1A20000E`) rests baked too: at the Download entry
+/// the exe rect `(699,312)-(781,336)` equals the backdrop exactly
+/// (0 diff px) while its sheet frames differ (904/1352 px), and
+/// `FUN_004cf480` writes its words from the inverse face word
+/// (`ev_f90d7180…`); hover/press paint stays OPEN like the others.
+const MUSIC_SHOP_BAKED_CHROME_CODES: [u32; 21] = [
     0x1A20_0008,
+    MSHOP_DOWN_START_CODE,
     MSHOP_OWNED_TITLE_SORT_CODE,
     MSHOP_OWNED_PLAYTIME_SORT_CODE,
     MSHOP_OWNED_DOWNSTATUS_SORT_CODE,
@@ -3324,6 +3333,19 @@ pub fn music_shop_scene_kept(
     if MUSIC_SHOP_CART_ART_CODES.contains(&placed.code) {
         return face == MusicShopFace::Cart;
     }
+    // Tab-delete cluster (`FUN_004cf480`, VA `0x4cf480`,
+    // `ev_f90d7180…`): TABDELETE_BACK and MUSICDELETE_BASE take the
+    // face word at control+0x20 and frame 0 on their +0x58 view
+    // (`FUN_0042f870(1, 0)`); MUSICDELETE takes the face word at
+    // +0x20/+0x24. At the Download face word (0, `FUN_004c7d50`
+    // `ev_31423d6f…`) the exe rects equal the backdrop exactly, so
+    // the plates paint only on the Cart face.
+    if placed.code == MSHOP_TAB_DELETE_BACK_CODE
+        || placed.code == MSHOP_MUSICDELETE_BASE_CODE
+        || placed.code == MSHOP_MUSICDELETE_CODE
+    {
+        return face == MusicShopFace::Cart;
+    }
     true
 }
 
@@ -3356,6 +3378,14 @@ pub const MSHOP_DOWN_TEXT_CODE: u32 = 0x1A40_001B;
 /// `0x1A600076/77`): FUN_004c7d50 writes 0/1 to the face flag.
 pub const MSHOP_TAB_DOWN_CODE: u32 = 0x1A60_0076;
 pub const MSHOP_TAB_DELETE_CODE: u32 = 0x1A60_0077;
+/// Delete-tab back plate (`IDC_IMAGE_MSHOP_TABDELETE_BACK`,
+/// `MShop_DeleteTab.ojs`): `FUN_004cf480` writes the face word at
+/// +0x20 and pins view frame 0 (`ev_f90d7180…`, `ev_5e1f6442…`).
+pub const MSHOP_TAB_DELETE_BACK_CODE: u32 = 0x1A50_0078;
+/// Music-delete base plate (`IDC_IMAGE_MSHOP_MUSICDELETE_BASE`,
+/// `MShop_Btn_MDeleteBase.ojs`): same face-word and frame-0 writes
+/// as the back plate (`ev_f90d7180…`).
+pub const MSHOP_MUSICDELETE_BASE_CODE: u32 = 0x1A50_0079;
 /// Which face the two tab images select. The exe's two flag writes
 /// are pinned; naming the faces follows the tab control names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -9973,6 +10003,44 @@ mod side_tests {
             MusicShopFace::Cart,
             false
         ));
+        // Tab-delete cluster: `FUN_004cf480` writes the face word
+        // (0 at Download) at +0x20 and pins frame 0; the exe rects
+        // equal the backdrop at Download, so the plates paint only
+        // on the Cart face. DOWN_START rests baked at both faces
+        // (its rect equals the backdrop at Download entry).
+        for code in [
+            MSHOP_TAB_DELETE_BACK_CODE,
+            MSHOP_MUSICDELETE_BASE_CODE,
+            MSHOP_MUSICDELETE_CODE,
+        ] {
+            assert!(
+                !music_shop_scene_kept(
+                    &art(code),
+                    MusicShopGenreFilter::New,
+                    MusicShopFace::Download,
+                    false
+                ),
+                "Download face hides the tab-delete plate {code:#x}"
+            );
+            assert!(
+                music_shop_scene_kept(
+                    &art(code),
+                    MusicShopGenreFilter::New,
+                    MusicShopFace::Cart,
+                    false
+                ),
+                "Cart face shows the tab-delete plate {code:#x}"
+            );
+        }
+        assert!(
+            !music_shop_scene_kept(
+                &art(MSHOP_DOWN_START_CODE),
+                MusicShopGenreFilter::New,
+                MusicShopFace::Download,
+                false
+            ),
+            "DOWN_START rest face stays baked in the backdrop"
+        );
         assert!(
             !music_shop_scene_kept(
                 &art(MSHOP_TOP100_CODE),

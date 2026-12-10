@@ -62,18 +62,17 @@ use super::side::{
     music_shop_page_rects, music_shop_slots, music_shop_tiled_rect, music_shop_top100_rects,
     planet_action_for_code, planet_band_rect, planet_caption_for_code, planet_plate_clip,
     shop_bag_page_rects, shop_cart_page_digit_rects, shop_cart_slots, shop_cart_total_rects,
-    wallet_amount_caption, CartRecord, CartTotals, LankingSong, MusicShopFace, MusicShopNotice,
-    MusicShopRow, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, ShopGood, ShopPanel,
-    WalletState, INFORMATION_MESSAGE_CODE, INFORMATION_OK_CODE, LANKING_LVIEW_TEXT_CODES,
+    wallet_amount_caption, CartRecord, CartTotals, LankingSong, MusicShopNotice, MusicShopRow,
+    PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, ShopGood, ShopPanel, WalletState,
+    INFORMATION_MESSAGE_CODE, INFORMATION_OK_CODE, LANKING_LVIEW_TEXT_CODES,
     LANKING_MUSICNAME_CODE, LANKING_RVIEW_TEXT_CODES, MSHOP_BOX_FRAME_COUNT,
     MSHOP_BOX_FRAME_FIRST_CODE, MSHOP_CART_ITEMNAME_CODE, MSHOP_CART_NUM_CODE, MSHOP_CART_ROWS,
     MSHOP_CASHFILLUP_FALLBACK_CAPTION, MSHOP_CASH_FILLUP_CODE, MSHOP_CURRENT_PROGRESS_CODE,
     MSHOP_DIFF_CODE, MSHOP_DOWN_TEXT_CODE, MSHOP_ENTRY_FREE_SONG_IDS, MSHOP_GEM_PRICE_CODE,
-    MSHOP_LIGHTBOARD_ENTRY_NOTICE, MSHOP_LIGHTBOARD_FALLBACK, MSHOP_LIGHTBOARD_TOOLTIP_CODE,
-    MSHOP_MONEY_GEM_CODE, MSHOP_MONEY_WON_CODE, MSHOP_OWNED_FREE_OWNER,
-    MSHOP_OWNED_SERVICE_ENDED_OWNER, MSHOP_OWNED_TIME_TEXT_CODE, MSHOP_OWNED_TITLE_TEXT_CODE,
-    MSHOP_ROW_TEXT_CODES, MSHOP_SEARCH_EDIT_CODE, MSHOP_SEARCH_HINT, MSHOP_TAB_DELETE_CODE,
-    MSHOP_TAB_DOWN_CODE, MSHOP_TOTAL_PROGRESS_CODE, MSHOP_WON_PRICE_CODE,
+    MSHOP_LIGHTBOARD_FALLBACK, MSHOP_LIGHTBOARD_TOOLTIP_CODE, MSHOP_MONEY_GEM_CODE,
+    MSHOP_MONEY_WON_CODE, MSHOP_OWNED_FREE_OWNER, MSHOP_OWNED_SERVICE_ENDED_OWNER,
+    MSHOP_OWNED_TIME_TEXT_CODE, MSHOP_OWNED_TITLE_TEXT_CODE, MSHOP_ROW_TEXT_CODES,
+    MSHOP_SEARCH_EDIT_CODE, MSHOP_SEARCH_HINT, MSHOP_TOTAL_PROGRESS_CODE, MSHOP_WON_PRICE_CODE,
     NO_RESPONSE_MESSAGE_CP949, PLANET_PROMO_IMAGE_CODE, QUIT_MESSAGE_CP949,
     RELAY_DOWN_MESSAGE_CP949, SHOP_AVATAR_CODE, SHOP_CART_ITEMNAME_CODE, SHOP_CART_NUM_CODE,
     SHOP_CART_PRICE_CODE, SHOP_CART_ROWS, SHOP_GEMMONEY_CODE, SHOP_GEM_UNPRICED_WORD,
@@ -2223,12 +2222,6 @@ const MUSIC_SHOP_PICK_TONE: u32 = pack_xrgb(0x2E, 0xC4, 0xF2);
 /// staged geometry only (ADR-0003).
 const MUSIC_SHOP_TOP100_TONE: u32 = pack_xrgb(0xE2, 0x8A, 0x3C);
 
-/// Own-by-design ink for the active owned-face tab: a band inside
-/// the tab's staged rect. The exe pins the tab codes and the flag
-/// writes, not the face pixel, so no control-visibility claim rides
-/// on this marker (#820).
-const MUSIC_SHOP_FACE_TONE: u32 = pack_xrgb(0xE2, 0xC8, 0x4A);
-
 /// Own-by-design ink for a row whose `o2ma<id>.ojn` exists: a small
 /// tick inside the row's staged hit rect. The exe's bit `0x8` is
 /// pinned; the tick's size and color are presentation (§1).
@@ -2468,7 +2461,7 @@ pub fn paint_music_shop_tooltip(
 
 /// Magenta ink of the lightboard rest notice, sampled from the v4
 /// quiesced exe frame (dominant magenta glyph pixel `FF55FF`).
-const MSHOP_LIGHTBOARD_ENTRY_INK: [u8; 4] = [0xFF, 0x55, 0xFF, 0xFF];
+const MSHOP_LIGHTBOARD_REST_INK: [u8; 4] = [0xFF, 0x55, 0xFF, 0xFF];
 
 /// Notice cell measured from the exe lightboard crop.
 /// Frame: `~/scratch/paired-shots-v3/states/musicshop/exe.png`;
@@ -2476,18 +2469,24 @@ const MSHOP_LIGHTBOARD_ENTRY_INK: [u8; 4] = [0xFF, 0x55, 0xFF, 0xFF];
 /// row 21, exe ink band 64 px wide. The em scale gives the modern
 /// face the exe's 10 px cap ink; the wider Hangul advance stays
 /// presentation (owner decision `e8d01`), not a size pin.
-const MSHOP_LIGHTBOARD_NOTICE_CLASS: MeasuredTextClass = MeasuredTextClass {
+const MSHOP_LIGHTBOARD_REST_NOTICE_CLASS: MeasuredTextClass = MeasuredTextClass {
     px_per_em: 17.0,
     ink_origin_y: 0,
 };
 
-/// Rest-face lightboard notice. The v4 paired frame carries this
-/// caption while the pointer is parked; a hover swaps in the pinned
-/// tooltip lines. Geometry comes only from the staged control.
-pub fn paint_music_shop_lightboard_entry_notice(
+/// Rest-face lightboard notice. The exe writer (`FUN_004c7b80`,
+/// VA `0x4c7b80`, `ev_5577698d…`, called at shop entry) inks the
+/// staged notice entries, or the pinned fallback string at VA
+/// `0x64a5bc` (`ev_a3da8646…`) when the list is empty. Empty
+/// staged lines therefore ink the fallback; a nonempty list
+/// inks its first entry (multi-entry ticker order stays OPEN).
+/// A hover swaps in the tooltip painter instead. Geometry comes
+/// only from the staged control.
+pub fn paint_music_shop_lightboard_rest_notice(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     hovered: bool,
+    lines: &[String],
 ) {
     if hovered {
         return;
@@ -2498,17 +2497,20 @@ pub fn paint_music_shop_lightboard_entry_notice(
     else {
         return;
     };
+    let text = lines
+        .first()
+        .map_or(MSHOP_LIGHTBOARD_FALLBACK, String::as_str);
     let rect = scale_rect_to_frame(&staged.rect, frame.w, frame.h);
-    let scale = MSHOP_LIGHTBOARD_NOTICE_CLASS.px_per_em * text_frame_scale(frame);
-    let text_width = cp949_width_at_scale(MSHOP_LIGHTBOARD_ENTRY_NOTICE, scale);
+    let scale = MSHOP_LIGHTBOARD_REST_NOTICE_CLASS.px_per_em * text_frame_scale(frame);
+    let text_width = cp949_width_at_scale(text, scale);
     let left = (rect.w as f32 - text_width).max(0.0).round() as i32;
     paint_measured_text_cell(
         frame,
         staged.rect,
         left,
-        MSHOP_LIGHTBOARD_ENTRY_NOTICE,
-        MSHOP_LIGHTBOARD_ENTRY_INK,
-        MSHOP_LIGHTBOARD_NOTICE_CLASS,
+        text,
+        MSHOP_LIGHTBOARD_REST_INK,
+        MSHOP_LIGHTBOARD_REST_NOTICE_CLASS,
     );
 }
 
@@ -2609,75 +2611,6 @@ pub fn paint_music_shop_owned_rows(
             fill_rect(frame, &status, MUSIC_SHOP_OWNED_STATUS_TONE);
         }
     }
-}
-
-/// Ink the selected owned-face tab inside its staged `.bnd` rect.
-/// An unstaged tab paints nothing (ADR-0003).
-pub fn paint_music_shop_face(
-    frame: &mut Frame<'_>,
-    placements: &[ScenePlacement],
-    face: MusicShopFace,
-) {
-    let active_code = match face {
-        MusicShopFace::Download => MSHOP_TAB_DOWN_CODE,
-        MusicShopFace::Cart => MSHOP_TAB_DELETE_CODE,
-    };
-    // Both tabs stage a record; the active one resolves to frame 1
-    // (the inked band), the rest stay at frame 0 (no band). One walk.
-    let tab_codes = [MSHOP_TAB_DOWN_CODE, MSHOP_TAB_DELETE_CODE];
-    let records: Vec<crate::control_record::ControlRecord> = tab_codes
-        .iter()
-        .filter_map(|&code| {
-            placements
-                .iter()
-                .find(|placed| placed.code == code)
-                .map(|staged| {
-                    crate::control_record::ControlRecord::new(
-                        code,
-                        (
-                            staged.rect.x,
-                            staged.rect.y,
-                            i32::try_from(staged.rect.w).unwrap_or(0),
-                            i32::try_from(staged.rect.h).unwrap_or(0),
-                        ),
-                        None,
-                        0,
-                        true,
-                        crate::control_record::ControlKind::Sprite,
-                    )
-                })
-        })
-        .collect();
-    crate::control_record::paint_controls(frame, &records, |f, rec| {
-        let resolved = crate::control_record::resolve_frame(rec, None, Some(active_code));
-        if resolved != 1 {
-            return;
-        }
-        let rect = scale_rect_to_frame(
-            &Rect {
-                x: rec.rect.0,
-                y: rec.rect.1,
-                w: u32::try_from(rec.rect.2).unwrap_or(0),
-                h: u32::try_from(rec.rect.3).unwrap_or(0),
-            },
-            f.w,
-            f.h,
-        );
-        let band_height = 2_u32.min(rect.h);
-        if band_height == 0 {
-            return;
-        }
-        fill_rect(
-            f,
-            &Rect {
-                x: rect.x,
-                y: rect.y + i32::try_from(rect.h - band_height).unwrap_or(0),
-                w: rect.w,
-                h: band_height,
-            },
-            MUSIC_SHOP_FACE_TONE,
-        );
-    });
 }
 
 /// Ink decoded 2028 standings into the staged TOP100 chrome rects.
@@ -6796,9 +6729,11 @@ mod paint_tests {
     fn lightboard_notice_cell_ink_height_and_first_row_match_the_exe() {
         // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
         // ScreenGame::paint_side -> paint_music_shop ->
-        // paint_music_shop_lightboard_entry_notice.
+        // paint_music_shop_lightboard_rest_notice.
         // Exe: `~/scratch/paired-shots-v3/states/musicshop/exe.png`,
-        // crop (705,21)-(778,31): ink h10, first row 21.
+        // crop (705,21)-(778,31): ink h10, first row 21. The v4
+        // scenario's notice list held the entry notice, staged here
+        // as the single rest line.
         // Seam: a 75x10 tooltip stand-in proves the class at the
         // exe's crop rows; archive geometry is unchanged.
         let placements = [ScenePlacement {
@@ -6814,7 +6749,7 @@ mod paint_tests {
             },
         }];
         let mut buf = vec![0_u32; 800 * 600];
-        paint_music_shop_lightboard_entry_notice(
+        paint_music_shop_lightboard_rest_notice(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
@@ -6822,6 +6757,7 @@ mod paint_tests {
             },
             &placements,
             false,
+            &[crate::screens::side::MSHOP_LIGHTBOARD_ENTRY_NOTICE.to_owned()],
         );
         let block = super::text_ink::ink_block(&buf, 800, [695, 15, 785, 40]);
         assert_eq!(
@@ -6847,6 +6783,53 @@ mod paint_tests {
             "OPEN width: exe w64; ours w{} (modern Hangul advance in a 75 px cell)",
             block.w
         );
+    }
+
+    #[test]
+    fn lightboard_rest_notice_uses_the_fallback_when_no_line_is_staged() {
+        // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
+        // ScreenGame::paint_side -> paint_music_shop ->
+        // paint_music_shop_lightboard_rest_notice. Exe writer
+        // `FUN_004c7b80` (VA `0x4c7b80`, `ev_5577698d…`): empty notice
+        // list draws the string at VA `0x64a5bc` (`ev_a3da8646…`),
+        // the repo fallback; a staged entry replaces it. The wide
+        // 251 px cell keeps both texts inside the rect so the ink
+        // widths differ by source, not by clipping.
+        let placements = [ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code: MSHOP_LIGHTBOARD_TOOLTIP_CODE,
+            sprite: None,
+            rect: Rect {
+                x: 527,
+                y: 20,
+                w: 251,
+                h: 11,
+            },
+        }];
+        let paint_rest = |lines: &[String]| {
+            let mut buf = vec![0_u32; 800 * 600];
+            paint_music_shop_lightboard_rest_notice(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &placements,
+                false,
+                lines,
+            );
+            super::text_ink::ink_block(&buf, 800, [520, 15, 785, 38])
+        };
+        let fallback = paint_rest(&[]);
+        let staged = paint_rest(&[crate::screens::side::MSHOP_LIGHTBOARD_ENTRY_NOTICE.to_owned()]);
+        assert!(
+            fallback.w > staged.w,
+            "fallback ink w{} must exceed the staged entry w{} (source swapped)",
+            fallback.w,
+            staged.w
+        );
+        assert_eq!(fallback.first_row(), 20, "fallback inks in the staged row");
     }
 
     #[test]
