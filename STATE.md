@@ -14,7 +14,6 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Parity 98.18% (mean 1.82%), batch green, all pushed. Wave 6 LANDED: scoring-x, counter-cells, lifebar-x + scroll-speed/judge-audit/audio-cues2/shadow-ink/waiting-1_0/cells-3_0 (pool now 12 slots, CoW cheap).
-- Worst: room 1_2 7.39, musicshop trio ~6.5, playing 2_2/3_2 ~6.4 — glyph-class or named OPENs; statics tail (266 rows) is the lever.
-- Matched-capture speed CONTRADICTION stands (docs/scroll-map.md): caption X1 vs positions code 3; oracle governs (staging code 3).
-- Queue: #1309 applier statics, endgame per ADR-0017.
+- Parity 98.22% (mean diff 1.777%), gate green, all pushed. Landed this turn: scoring-x (jam multiplier source + win rule), lifebar-x (4016 life byte + high-bank slot; fragment-source fix), counter-cells (musicshop baked chrome), guard-evidence pin, state-commit discipline.
+- Lanes LIVE: room-1_2 (room cell_1_2 7.39%), mshop-trio (musicshop 3_2/2_1/2_0).
+- Queue: #1309 applier statics, statics tail (266 rows), rig trio (#1303/#1305/#1308), endgame per ADR-0017.
