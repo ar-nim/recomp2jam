@@ -1632,9 +1632,7 @@ fn stage_identity_records(
     // when the avatar archive is missing (mirrors the item-shop hook
     // below and ticket #192 reopen). Missing/unparsable catalog leaves
     // the boards row-less; no fallback rows are invented.
-    let catalog_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root")
-        .join("O2Jam/Image/OJNList.dat");
+    let catalog_path = install_root().join("O2Jam/Image/OJNList.dat");
     if let Ok(bytes) = std::fs::read(&catalog_path) {
         if let Ok(entries) = o2jam_file::parse_ojn_list(&bytes) {
             game.set_song_catalog(&entries);
@@ -1738,9 +1736,7 @@ fn stage_session_catalog(session: &mut session::OnlineSession) {
     // not-downloaded notice and refuses the pick. Staged first so the
     // catalog inherits it; without game data the scan answers `None`.
     session.set_installed_music(o2jam_shell::music_install::scan_installed_music());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root")
-        .join(SESSION_CATALOG);
+    let path = install_root().join(SESSION_CATALOG);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -1827,9 +1823,7 @@ fn stage_installed_song_catalog(game: &mut o2jam_shell::ScreenGame) {
     // The offline walk stages the same local availability the online
     // boot stages (§1); `None` without game data.
     game.set_installed_music(o2jam_shell::music_install::scan_installed_music());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root")
-        .join(SESSION_CATALOG);
+    let path = install_root().join(SESSION_CATALOG);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -1939,8 +1933,8 @@ const SCENE_WORKER_SLOT_COUNT: usize = 0x17;
 /// worker bank are decoded into the shared cache; the UI effect bank also
 /// feeds the separate one-shot emitter.
 fn boot_bank_path(index: usize) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Music")
+    install_root()
+        .join("O2Jam/Music")
         .join(BOOT_BGM_BANK_FILES[index])
 }
 
@@ -2116,8 +2110,7 @@ fn stage_mode3_records(
 /// or unparsable data yields no records, so CI stays green without an
 /// install and no substitute sample ever sounds.
 pub(crate) fn load_tutorial_ojm_bank() -> Vec<Option<o2jam_audio::PcmSamples>> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Music/Tutorial.ojm");
+    let path = install_root().join("O2Jam/Music/Tutorial.ojm");
     let Ok(bytes) = std::fs::read(&path) else {
         tracing::debug!("tutorial bank missing; its entry cue stays silent");
         return Vec::new();

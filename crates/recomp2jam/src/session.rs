@@ -5929,11 +5929,11 @@ fn catalog_row(entry: &OjnListEntry<'_>) -> CatalogRow {
     }
 }
 
-/// Install `Music` folder under the repository-local `install-root`
-/// (git-ignored game data; the same layout `shots.rs` reads the
-/// catalog and the shell reads covers from).
+/// Install `Music` folder under the runtime game-data root (the
+/// same layout `shots.rs` reads the catalog and the shell reads
+/// covers from).
 fn install_music_dir() -> PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root/O2Jam/Music")
+    o2jam_file::data_root::install_root().join("O2Jam/Music")
 }
 
 /// Chart/bank file for one catalog container token (`o2ma757.ojm` ->

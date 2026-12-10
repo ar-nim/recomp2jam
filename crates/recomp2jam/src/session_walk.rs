@@ -303,8 +303,7 @@ fn stage_live_lists(session: &mut OnlineSession, report: &crate::connect::Connec
 
 /// Installed `OJNList.dat` rows (missing files keep the dialog row-less).
 fn stage_catalog(session: &mut OnlineSession) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Image/OJNList.dat");
+    let path = install_root().join("O2Jam/Image/OJNList.dat");
     let Ok(bytes) = std::fs::read(path) else {
         return;
     };
@@ -543,8 +542,8 @@ fn finish_chart(session: &mut OnlineSession, music_id: u16, difficulty: u8) -> R
 ///
 /// Unreadable chart bytes or a rejected loading gate.
 fn strike_full_chart(session: &mut OnlineSession, music_id: u16, difficulty: u8) -> Result<usize> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Music")
+    let path = install_root()
+        .join("O2Jam/Music")
         .join(format!("o2ma{music_id}.ojn"));
     let bytes =
         std::fs::read(&path).with_context(|| format!("reading walk chart {}", path.display()))?;
