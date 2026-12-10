@@ -14,11 +14,16 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- land-lane EXIT-trap rollback LANDED (airtight: any post-merge abort
-  resets main; three merges had leaked before it).
-- Gate rejected all three wave-4 lanes back for re-work (owner flow):
-  av-placement (1 centered-seat leg), entry-1_1 (2 shop toggle legs +
-  the shared-walk options_key shot), room-1_2 (6 chat legs whose list
-  expectations predate the exe's 4 entry hints). All three fixes look
-  right in substance; re-anchor with citations or fix real bugs.
-- Parity 97.57%; queue unchanged after re-gate.
+- Parity 97.80% (mean 2.20%), batch verified green, all pushed. Wave 4
+  LANDED after reject-and-rework: av-placement (stored CAvatar origin +
+  shadow pad rect; 2_1 13.04->5.76), entry-1_1 (card-back pills, baked
+  heading, ext-menu hit/paint split; 1_1 8.72->2.90 + bonuses),
+  room-1_2 (entry hints as opcode-0 system rows; 1_2 8.51->7.39).
+- Gate repairs landed: EXIT-trap rollback, paint_layout arg pair, dead
+  paint_extent_centered/extent_origin removed, shadow rows documented.
+- Worst: waiting 1_0 8.09 (both variants; avatar kit-part raster),
+  room 3_0 7.95, entry 0_0 7.60, room 1_2 7.39 (hint glyph residual),
+  cart 0_0 6.08, playing 2_2 6.49, 3_2 6.33, 2_1 5.76.
+- Shadow-ink OPEN (.oji spans all zero words; the 50% ellipse blend is
+  device-side) — the .oji loader span->alpha construction is the next
+  statics step.
