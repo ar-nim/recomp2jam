@@ -135,3 +135,57 @@ string at the exe layout box `(0x59,0x3C)–(0xD5,0xD2)` with glyph
 offsets from the art (as it already photo-anchors the long-note
 digits at (110,304)–(148,315)), replacing the invented
 `COMBO_ROW_ABOVE_LINE` anchor with the pinned box + engine offsets.
+3. **Anchor-writer chain pinned, pen source still OPEN** (2026-12-11,
+   #1322 item 1; EXE 7.55 `83a04541…`, Ghidra 12.2):
+   - Layout engine `FUN_00528e20` (VA `0x528e20`, file `0x128e20`;
+     batch `ev_6aaf27…`, pseudocode `ev_ad26b45…`, instructions
+     `ev_ee69d8de…`) drives the 13 glyph sub-objects. Null string:
+     hide write `(slot − 0x5A, slot − 0x3C)` to sub-object 1 at
+     `+0x1E4`/`+0x1E8` (the `(-1, 0)` park). Live string: the
+     literal `SetRect(0x59, 0x3C, 0xD5, 0xD2)` (instruction stream
+     `PUSH 0xD2/0xD5/0x3C/0x59` + indirect `SetRect` at file
+     `0x129034`) copied 16 bytes to sub-object 1 `+0x1FC`;
+     per-character glyph lookup through the `0x52dba0` table
+     (width byte at entry `+4`, art handle at entry `+0x1C`);
+     widths `0xF`–`0x12` take a narrow-width arm, every width
+     stored by `FUN_005405f0`; then each char's art handle is
+     assigned to sub-objects `3+i`. Sub-object 1 position =
+     (`GetValueNoAlloc` field `+0x3C` − `0x5A`, field `+0x40` −
+     `0x3C`).
+   - View sync `FUN_0052b480` (VA `0x52b480`, file `0x12b480`;
+     batch `ev_76de70…`, pseudocode `ev_de10d42…`): width-keyed
+     slot map (`slot[width] = char` at layout `+0x2040`, width 5
+     special-cased) and width→style bits (`0xF→0x18`, `0x10→8`,
+     `0x11→0x20`, `0x12→0x10`, OR'd with the `0x40`/`0x80`
+     presence flag); handle sync into the 29 view slots.
+   - `FUN_005405f0(width, char)` (VA `0x5405f0`, file `0x1405f0`;
+     batch `ev_3244db88…`, pseudocode `ev_e2c6a328…`) is a
+     width-indexed character store, not a pen accumulator — the
+     earlier pen hypothesis is withdrawn.
+   - `FUN_0050dc60` is the VS2010 Debug
+     `CMFCFilterChunkValueImpl::GetValueNoAlloc` library match
+     (batch `ev_76521c…`, pseudocode `ev_329d9703…`): returns
+     `this+0x3C`…`this+0x48`.
+   - OPEN remainder: the writer of sub-object 1 `+0x3C`/`+0x40`
+     (the position source read back minus offsets). Candidates:
+     the `0x50f520` art-setter side effect, dialog-init
+     constants, or the `0x52e730` frame computation. Next step:
+     decompile `0x50f520` + `0x52e730` and read whose write
+     lands `+0x3C`/`+0x40` — no pixel port until that writer
+     names the first-glyph x.
+4. **Bottom-strip two-zeros measurement** (2026-12-11, #1322 item
+   1; matched pair `playing-matched-native.png` vs exe ref): ours
+   paints two bright zeros — score `0` centered at strip center
+   x≈99 (staged `Scroe.ojs` 11x21) plus own-combo `0` at
+   `HUD_OWN_COMBO_NATIVE` (105,570) (staged `ComboScroe.ojs`
+   7x10; observed bright ink spans ~99–118 with the plate edge)
+   — while the ref paints one dim zero at ~113–122 and no bright
+   digit. Candidate mapping: (a) the exe hides score at 0
+   [score-painter statics needed], (b) own-combo sits ~113 not
+   105 [bottom-strip consumer of the `0x50d060` banks needed],
+   (c) bright-vs-dim color rule OPEN. The top-digit `"0"`
+   from the owner report does not reproduce on this pair: combo
+   is 0 in both renders and our big-digit path is zero-guarded
+   (`score.combo > 0`), so the top box is empty in both — the
+   measured pair needs a struck-combo capture before item 1 can
+   close.
