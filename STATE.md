@@ -14,12 +14,15 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- #1319 RESOLVED as reference-drift: the refresh capture proved the
-  reference accurate (SSIM 0.999922); the 0.9846 gap is our shots
-  fixture's scenario (Lujia/AdminWelcome/Jam vs JrTester/Korean/WINEJOIN).
-  Lane LIVE: msel-fixture state-matches the fixture to the v3 scenario;
-  on its report: swap nothing, re-measure, KNOWN_FAIL at the true value
-  only if the e8d01 Korean-text residual keeps it under 0.99 (ADR-0017
-  r5), then push the batch green.
-- Queue after: #1309 applier statics, band-arc writer, endgame captures,
-  the 266-row statics tail.
+- BATCH VERIFIED GREEN and pushed: #1319 (fixture state-match,
+  0.9846->0.9907, all 9 scene-parity states pass), #1317 (tutorial
+  judging per owner ruling), #1312 (musicshop tabs + lightboard,
+  approved raise), plus the morning's landings (#1315 lane geometry,
+  #1318 options gate, #1316 crash-flow guard, writer-audit fixes,
+  option.ini isolation, gate/audit repairs, land-lane rollback).
+- Owner bugs #1315-#1318 all closed with evidence; #1319 closed;
+  #1312/#1317 closed; ADR-0017 records the six rulings.
+- Queue (autonomous): #1309 applier statics, the band-arc writer,
+  #1313's two remaining statics, then the 266-row statics tail;
+  endgame: captures (theme-room, two-client), the rig reads, the
+  font-metric workstream.
