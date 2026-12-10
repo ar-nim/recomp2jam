@@ -31499,15 +31499,15 @@ mod game_tests {
         assert_eq!(game.options().note_tail(), 2);
     }
 
+    /// Live chain: main.rs::run_online -> run_windowed_session ->
+    /// window::InputHandler::route_mouse_edge -> GameLoop::ingest_snapshot
+    /// -> ScreenGame::click_dispatch -> click_planet -> click_planet_modal
+    /// -> click_options_dialog -> OptionsDialog::click ->
+    /// OptionsSettings::reset_game. The exe profile read passes
+    /// default 3 (`FUN_0056f900`, file `0x16fb06`; REA
+    /// `ev_d9197fff…`); DEFAULT restores that 3.
     #[test]
     fn game_tab_default_restores_the_pinned_longnote_raw_default() {
-        // Live chain: main.rs::run_online -> run_windowed_session ->
-        // window::InputHandler::route_mouse_edge -> GameLoop::ingest_snapshot
-        // -> ScreenGame::click_dispatch -> click_planet -> click_planet_modal
-        // -> click_options_dialog -> OptionsDialog::click ->
-        // OptionsSettings::reset_game. The exe profile read passes
-        // default 3 (`FUN_0056f900`, file `0x16fb06`; REA
-        // `ev_d9197fff…`); DEFAULT restores that 3.
         use super::super::side::OPTION_GAME_LONGNOTE_USED;
         use crate::options::DEFAULT_LONGNOTE_MODE;
         let mut game = ScreenGame::new();
