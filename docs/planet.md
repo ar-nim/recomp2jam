@@ -225,7 +225,11 @@ the hover reveals the body's own plate band (the band pixels match
 the body's frame-0 pixels at that offset within ±30/255; frame 1 is
 the *selected family* art, a click state, not hover). The discs and
 arrows restore their own frame 0 over a dimmed rest; only PLAYSTOP
-swaps frames. FREE/DRUM render dim and never react.
+swaps frames. FREE/DRUM render dim and never react. 2026-12-11:
+the shell rest now mounts body frame 0 only for these four bodies
+(OPTION, EXIT, promo LEFT/RIGHT); before, the all-layers stack
+painted their dark second record on top. The exe's subtle rest
+alpha stays OPEN.
 
 Ticket #137 lit-state rule (PINNED 2026-11-12, always-dim,
 unconditional): the QUEST (DRUM rect `0x19201006`) and TUTORIAL

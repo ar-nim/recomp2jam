@@ -23,7 +23,10 @@ All captures are native 800x600 canvas pixels. Artifacts live under
   arrows**: hover repaints the control at full body **frame 0**
   (100% of the frame's opaque pixels); the rest paint is a dimmed /
   desaturated rendering of that same frame, so the frame index does not
-  change either.
+  change either. 2026-12-11: the shell rest now mounts body frame 0
+  only for these four bodies; before, the all-layers stack painted
+  their dark second record on top. The exe's subtle rest alpha stays
+  OPEN.
 - **Promo `PLAYSTOP`**: the one true frame swap — rest paints frame 0,
   hover paints body **frame 1** (both 100%). The carousel's rotation
   flag swaps the *rest* face too (#711 pin below): raw record 0 while
