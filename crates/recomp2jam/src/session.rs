@@ -15497,6 +15497,16 @@ pub(super) mod session_tests {
 
     #[test]
     fn arena_19000080_echo_stages_venue_frame_zero() {
+        // The negative assertion needs the REAL playing re-stage;
+        // without archives the synthetic venue stays mounted and the
+        // assert reads the fallback, not the seam (0a3ba guard).
+        if !o2jam_file::data_root::install_root()
+            .join("O2Jam/OTwo.exe")
+            .is_file()
+        {
+            println!("SKIP arena_19000080_echo_stages_venue_frame_zero: install-root absent");
+            return;
+        }
         // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
         // ScreenGame::paint -> paint_playing -> paint_playing_backdrop ->
         // paint_behind_placements. This guard stops at staging: the
@@ -15526,6 +15536,13 @@ pub(super) mod session_tests {
 
     #[test]
     fn arena_1e000080_echo_stages_venue_frame_two() {
+        if !o2jam_file::data_root::install_root()
+            .join("O2Jam/OTwo.exe")
+            .is_file()
+        {
+            println!("SKIP arena_1e000080_echo_stages_venue_frame_two: install-root absent");
+            return;
+        }
         // Same caller chain as the stage-25 guard; the paired boot
         // with 4003 hex `1e000080` paints the storm theme.
         let arena = flagged_arena_word(30);
