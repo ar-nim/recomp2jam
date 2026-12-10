@@ -1422,7 +1422,11 @@ mod live_art_tests {
         if let Some(skin) =
             o2jam_shell::PlaySkin::from_archive_for_stage(&playing, Some(expected.arena_stage()))
         {
-            expected.set_play_skin(skin);
+            // The keyband-arc resolver runs on the live path
+            // (`stage_playing_scenes` -> `attach_keyband_arc`);
+            // the declaration path applies the same attach so
+            // the no-delta oracle holds on Playing paints.
+            expected.set_play_skin(super::attach_keyband_arc(skin));
         }
         Some(expected)
     }
