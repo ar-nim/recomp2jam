@@ -659,6 +659,40 @@ impl AvatarFigure {
         selected
     }
 
+    /// Stored-origin offset of a `.bnd` avatar control: the exe's
+    /// control setter `FUN_0048c8c0` (VA `0x48c8c0`, file `0x8c8c0`,
+    /// REA `ev_ed1f329819665b1a92a30203e2e1d81f051dcb036661f1dc978c970626084723`)
+    /// writes `rect.x - 0x5A` / `rect.y - 0x3C` into the CAvatar
+    /// origin words `+0x1e4`/`+0x1e8`. Pixel-pinned on both avatar
+    /// panes: room rect (649,117) and shop rect (35,79) minus
+    /// (90,60) place the capture-kit face layers exactly on the exe
+    /// frames (0 diff over the opaque face pixels).
+    pub const AVATAR_CONTROL_ORIGIN_OFFSET: (i32, i32) = (-0x5A, -0x3C);
+
+    /// Paint the worn figure for one native `.bnd` avatar control
+    /// rect at the exe stored origin (`FUN_0048c8c0` minus
+    /// [`Self::AVATAR_CONTROL_ORIGIN_OFFSET`], then
+    /// [`Self::paint_at_stored_origin`]). The room user panel and
+    /// the shop avatar pane mount through this setter; the waiting
+    /// seats' `Map_Avatar.bnd` rects already carry canvas coords
+    /// and keep their own path.
+    pub fn paint_at_control_rect(
+        &self,
+        frame: &mut Frame<'_>,
+        rect: &Rect,
+        frame_w: usize,
+        frame_h: usize,
+        now_ms: u64,
+    ) {
+        let origin = anchor_in_frame(
+            rect.x.saturating_add(Self::AVATAR_CONTROL_ORIGIN_OFFSET.0),
+            rect.y.saturating_add(Self::AVATAR_CONTROL_ORIGIN_OFFSET.1),
+            frame_w,
+            frame_h,
+        );
+        self.paint_at_stored_origin(frame, origin, frame_w, frame_h, now_ms);
+    }
+
     /// Paint the worn figure at its stored CAvatar origin, the exe
     /// way (`FUN_0052b9b0`, VA `0x52b9b0`, file `0x12b9b0`, REA
     /// `ev_c4c9cde90b3890d46a316fae7e0cc380d81929dc3835d144a8ce4ccbea21b23c`):

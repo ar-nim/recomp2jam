@@ -315,10 +315,21 @@ fn paint_myroom_selection(
     figures: &HashMap<String, AvatarFigure>,
     cell: &Rect,
 ) {
-    let Some(selection) = placements
-        .iter()
-        .find(|placed| placed.code == MYROOM_SELECT_CODE)
-    else {
+    paint_selection_frame_over_cell(frame, placements, figures, MYROOM_SELECT_CODE, cell);
+}
+
+/// [`paint_myroom_selection`] for any scene's bag-select control:
+/// the shop's `SHOP_MYBAGSELECT_CODE` mounts the same archive
+/// frame body over its picked bag cell (its staged `.bnd` rect is
+/// the dead (0,0,86,69) the generic pass must never paint).
+pub(crate) fn paint_selection_frame_over_cell(
+    frame: &mut Frame<'_>,
+    placements: &[ScenePlacement],
+    figures: &HashMap<String, AvatarFigure>,
+    select_code: u32,
+    cell: &Rect,
+) {
+    let Some(selection) = placements.iter().find(|placed| placed.code == select_code) else {
         return;
     };
     let Some(sprite) = selection.sprite.as_deref() else {

@@ -2199,8 +2199,10 @@ pub fn paint_shop_avatar(
     now_ms: u64,
 ) {
     if let (Some(figure), Some(slot)) = (figure, shop_template_rect(placements, SHOP_AVATAR_CODE)) {
-        let slot = scale_rect_to_frame(&slot, frame.w, frame.h);
-        figure.paint_visible_centered(frame, &slot, frame.w, frame.h, now_ms);
+        // Exe setter `FUN_0048c8c0` (REA `ev_ed1f3298…`): the pane
+        // rect minus (0x5A, 0x3C) is the CAvatar stored origin; the
+        // paint adds its literal +1 and each record anchor.
+        figure.paint_at_control_rect(frame, &slot, frame.w, frame.h, now_ms);
     }
 }
 
@@ -7168,11 +7170,18 @@ mod paint_tests {
     }
 
     #[test]
-    fn shop_avatar_pane_paints_staged_figure_on_paint_clock() {
-        // Ticket #196: the equipped (or preview) figure inks at the
-        // staged `IDC_IMAGE_SSHOP_AVATAR` rect on the paint clock
-        // (ticket #193 breathing path, no fork); `None` paints
-        // nothing so the staged art stays alone.
+    fn shop_avatar_pane_paints_staged_figure_at_the_exe_stored_origin() {
+        // Ticket #196 pane, exe placement: the setter
+        // `FUN_0048c8c0` (REA `ev_ed1f3298…`) writes the
+        // `IDC_IMAGE_SSHOP_AVATAR` rect minus (0x5A, 0x3C) as the
+        // CAvatar stored origin. The synthetic rect (600,100) with
+        // the one-pixel figure anchored (0,0) must land at exactly
+        // (600-90+1, 100-60) = (511,40), and `None` paints nothing.
+        // Mutation: zeroing `AVATAR_CONTROL_ORIGIN_OFFSET` moves
+        // the pixel to (601,100) and this guard goes red.
+        // Live caller chain:
+        //   main::run_play -> ScreenGame::paint_at -> paint_side
+        //   -> paint_shop_avatar -> AvatarFigure::paint_at_control_rect.
         let placements = vec![shop_placement(SHOP_AVATAR_CODE, 600, 100, 120, 200)];
         let figure = red_figure();
         let mut buf = vec![0u32; 800 * 600];
@@ -7186,9 +7195,15 @@ mod paint_tests {
             Some(&figure),
             0,
         );
-        assert!(
-            has_ink_in(&buf, 800, 600, 100, 120, 200),
-            "staged figure paints in the avatar pane"
+        assert_ne!(
+            buf[40 * 800 + 511],
+            0,
+            "the anchored pixel must land at the exe stored origin (511,40)"
+        );
+        assert_eq!(
+            buf.iter().filter(|pixel| **pixel != 0).count(),
+            1,
+            "the one-pixel figure paints exactly one pixel"
         );
         let mut dark = vec![0u32; 800 * 600];
         paint_shop_avatar(
@@ -7201,8 +7216,9 @@ mod paint_tests {
             None,
             0,
         );
-        assert!(
-            !has_ink_in(&dark, 800, 600, 100, 120, 200),
+        assert_eq!(
+            dark.iter().filter(|pixel| **pixel != 0).count(),
+            0,
             "unstaged pane paints no figure"
         );
     }
@@ -13540,14 +13556,28 @@ mod paint_tests {
     }
 
     #[test]
-    fn room_user_panel_paints_the_worn_figure_in_its_slot() {
+    fn room_user_panel_paints_the_worn_figure_at_the_exe_stored_origin() {
+        // Exe setter `FUN_0048c8c0` (REA `ev_ed1f3298…`): the
+        // `IDC_IMAGE_SROOM_AVATA` rect (649,117) minus (0x5A, 0x3C)
+        // is the CAvatar stored origin, and the paint blits at
+        // origin + literal +1 + record anchor (`FUN_0052b9b0`,
+        // REA `ev_5aad7398…`). A 1x1 layer anchored (134,81) — the
+        // capture-kit face record — must land at exactly
+        // (649-90+1+134, 117-60+81) = (694,138), and nowhere else.
+        // Mutation: zeroing `AVATAR_CONTROL_ORIGIN_OFFSET` moves
+        // the pixel to (784,198) and this guard goes red.
+        // Live caller chain:
+        //   main::run_play -> ScreenGame::paint_at -> paint_room
+        //   -> paint_room_user_panel_with_rank_and_caption_mode
+        //   -> AvatarFigure::paint_at_control_rect.
         let placements = room_user_panel_placements();
-        let slot = placements
-            .iter()
-            .find(|placed| placed.id == ROOM_AVATAR_ID)
-            .expect("slot staged")
-            .rect;
-        let figure = icon_figure(&[0x7C00]);
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
+            dx: 134,
+            dy: 81,
+            colorkey: 0xFFFF,
+        });
         let mut buf = vec![0u32; 800 * 600];
         paint_room_user_panel(
             &mut Frame {
@@ -13560,9 +13590,29 @@ mod paint_tests {
             Some(&figure),
             0,
         );
-        assert!(
-            ink_in_rect(&buf, 800, slot) > 0,
-            "figure ink must land inside the staged slot"
+        let mut bare = vec![0u32; 800 * 600];
+        paint_room_user_panel(
+            &mut Frame {
+                buf: &mut bare,
+                w: 800,
+                h: 600,
+            },
+            &placements,
+            None,
+            None,
+            0,
+        );
+        let diff: Vec<usize> = buf
+            .iter()
+            .zip(bare.iter())
+            .enumerate()
+            .filter(|(_, (painted, unpainted))| painted != unpainted)
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(
+            diff,
+            vec![138 * 800 + 694],
+            "the figure pixel must land at the exe stored origin (694,138) and nowhere else"
         );
     }
 

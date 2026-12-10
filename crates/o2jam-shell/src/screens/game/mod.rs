@@ -117,20 +117,20 @@ use super::paint::{
     paint_room_desc_caption, paint_room_detail_readout, paint_room_list_with_detail_gate,
     paint_room_member_word, paint_room_no_response_dialog, paint_room_notice_text,
     paint_room_scene_with_selection, paint_room_user_panel_with_rank, paint_screen,
-    paint_shop_add_sheet, paint_shop_avatar, paint_shop_bag_pager, paint_shop_board,
-    paint_shop_charge_confirm, paint_shop_featured_icons, paint_shop_identity_captions,
-    paint_shop_item_icons, paint_shop_notice_text, paint_shop_preview, paint_shop_scene,
-    paint_waiting_chat_from_top, paint_waiting_members, paint_waiting_scene_with_confirm,
-    paint_waiting_seat_avatar_at, paint_waiting_seat_avatars, playing_backdrop_staged,
-    quit_fallback_rects, rect_hit, room_chrome_visible, room_detail_enable_is_set,
-    room_detail_readout_art, room_panel_hit, scene_index, seat_figure_is_male, staged_rect_hit,
-    waiting_confirm_control_id, waiting_local_is_master, waiting_map_cycle, BattleVerdict,
-    CashChargeArt, ChannelChatMessage, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
-    ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
-    WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
-    WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
-    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
-    WAITING_MAP_DEFAULT_FRAMES,
+    paint_selection_frame_over_cell, paint_shop_add_sheet, paint_shop_avatar, paint_shop_bag_pager,
+    paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
+    paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
+    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
+    paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
+    playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
+    room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
+    seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
+    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
+    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover, RoomTabSelection,
+    SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
+    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
+    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
+    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -166,9 +166,10 @@ use super::side::{
     MYROOM_BAG_CAPACITY_SLOTS, MYROOM_SELECT_CODE, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
     QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
     ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
-    SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_GIFTITEM_ID,
-    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
-    SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
+    SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_BAG_CELLS,
+    SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE,
+    SHOP_ITEM_ROWS, SHOP_MYBAGITEM_FIRST_CODE, SHOP_MYBAGSELECT_CODE, SHOP_SCROLL_CODE,
+    SHOP_SCROLL_FORWARD_X_BIAS, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
     TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
@@ -11698,6 +11699,30 @@ impl ScreenGame {
         self.shop.bag_selection()
     }
 
+    /// Staged rect of the picked bag cell on the current page:
+    /// the selection rides only a populated cell of the shown
+    /// page (the press handler writes the selection only for an
+    /// owned row; a page flip clears it). Cell order is staged
+    /// file order, the same order the click dispatch counts.
+    fn shop_picked_bag_cell_rect(&self) -> Option<Rect> {
+        let selected = self.shop.bag_selection()?;
+        if selected / SHOP_BAG_CELLS != self.shop_bag_page() {
+            return None;
+        }
+        let slot = selected % SHOP_BAG_CELLS;
+        if slot >= self.shop_visible_bag().len() {
+            return None;
+        }
+        self.side_placements
+            .iter()
+            .filter(|placed| {
+                (SHOP_MYBAGITEM_FIRST_CODE..SHOP_MYBAGITEM_FIRST_CODE + SHOP_BAG_CELLS as u32)
+                    .contains(&placed.code)
+            })
+            .nth(slot)
+            .map(|placed| placed.rect)
+    }
+
     /// Notice posted by the last bag-cell press.
     #[must_use]
     pub fn shop_bag_notice(&self) -> Option<super::side::ShopBagNotice> {
@@ -13575,6 +13600,10 @@ impl ScreenGame {
                     && shop_submenu_caption_kept(placed.code, gender)
                     && shop_gender_kept(placed.code, gender)
                     && !super::side::SHOP_TOOLTIP_CODES.contains(&placed.code)
+                    // Dead (0,0) staging rect for the selection
+                    // frame body; the overlay below repaints it over
+                    // a picked populated bag cell (myroom precedent).
+                    && placed.code != SHOP_MYBAGSELECT_CODE
                     && shop_extmenu_kept(placed, ext_menu_open)
                     && (!featured
                         || shop_category_index(placed.code)
@@ -13713,6 +13742,15 @@ impl ScreenGame {
                     self.shop_bag_page(),
                     self.shop_bag_pages(),
                 );
+                if let Some(cell) = self.shop_picked_bag_cell_rect() {
+                    paint_selection_frame_over_cell(
+                        frame,
+                        &self.side_placements,
+                        &self.side_figures,
+                        SHOP_MYBAGSELECT_CODE,
+                        &cell,
+                    );
+                }
             }
             paint_shop_avatar(
                 frame,
@@ -37081,6 +37119,60 @@ mod game_tests {
             Some(ShopBagNotice::Category {
                 target: 0x1460_003F
             })
+        );
+    }
+
+    #[test]
+    fn shop_bag_selection_frame_paints_over_picked_cell_not_at_origin() {
+        // Live caller chain:
+        //   main::run_play -> ingest_snapshot -> click_side_screen
+        //   -> click_shop(MYBAGITEM) -> ShopState::apply_action
+        //   (SelectBagItem) -> ScreenGame::paint_at -> paint_side
+        //   -> keep excludes SHOP_MYBAGSELECT_CODE ->
+        //   paint_selection_frame_over_cell over the picked cell.
+        // The select control's staged rect is the dead (0,0,86,69):
+        // painting it in the generic pass drew a blue frame at the
+        // screen origin on the MyBag face (shop entry cell_0_0).
+        // Mutation: dropping the keep exclusion paints the 10x10
+        // body at (0,0) and this guard goes red at (1,1).
+        // Synthetic placement: no install-root data (hidden-arm safe).
+        let mut game = bag_cell_board();
+        game.side_placements.push(ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code: SHOP_MYBAGSELECT_CODE,
+            sprite: Some("Shop_MybagSelect.oji".to_owned()),
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 86,
+                h: 69,
+            },
+        });
+        game.side_figures.insert(
+            "Shop_MybagSelect.oji".to_owned(),
+            solid_figure(10, 10, 0x001F),
+        );
+        game.click_shop(15, 35);
+        assert_eq!(game.shop_bag_selection(), Some(0));
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            0,
+        );
+        assert_eq!(
+            buf[35 * 800 + 15],
+            pack_xrgb(0, 0, 255),
+            "the selection frame paints over the picked bag cell"
+        );
+        assert_eq!(
+            buf[800 + 1],
+            0,
+            "no selection frame may paint at the dead (0,0) staging rect"
         );
     }
 
