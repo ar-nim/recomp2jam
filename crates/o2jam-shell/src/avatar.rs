@@ -5714,10 +5714,13 @@ mod avatar_figure_tests {
     fn tt222d_live_kit_moves_between_animation_steps() {
         // MOTION-ACROSS-TICKS guard on the live kit (ticket #222d): two
         // paints one animation step apart (66 ms, `docs/equip.md`) must
-        // differ, so the worn figure is seen to move with no input, and
-        // a 12-frame body must return to its first frame after 12 steps.
-        // The idle sleeves and jacket torso are one-image bodies, so
-        // they hold their pose (guard
+        // differ, so the worn figure is seen to move with no input.
+        // After 12 steps the exe else arm (paint VA `0x52b9b0`, REA asm
+        // ev_52f016af…) asks frame 1 for every run of 12 or fewer frames
+        // (modulo-zero bump; one-image bodies hold frame 0), so the
+        // figure equals the one-step paint — it does NOT return to its
+        // first frames. The idle sleeves and jacket torso are one-image
+        // bodies, so they hold their pose (guard
         // tt222d_idle_hand_body_stays_still_across_steps pins that half).
         // Live caller chain:
         //   main.rs::run_play -> WindowHandler::paint
@@ -5767,8 +5770,12 @@ mod avatar_figure_tests {
             u64::try_from(AVATAR_BREATHING_FRAME_COUNT).unwrap() * AVATAR_BREATHING_TICK_MS,
         );
         assert_eq!(
+            wrapped, stepped,
+            "at phase 12 the else arm asks frame 1 (exe zero bump, ev_52f016af…)"
+        );
+        assert_ne!(
             wrapped, parked,
-            "one 12-frame cycle returns the figure to its first frames"
+            "the figure never returns to its first frames at phase 12"
         );
     }
 }
