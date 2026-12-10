@@ -1735,9 +1735,13 @@ pub struct ScreenGame {
     /// them; no exit writer is pinned.
     tutorial_chart_globals: Option<TutorialChartGlobals>,
     /// Visual key-cap/glow lights for the Tutorial's seven kit bodies.
-    /// No judgement or score state: the boot2 key frames keep every
-    /// tally at zero.
+    /// Lights only: the judgement tally lives in [`Self::tutorial_play`].
     tutorial_key_lights: TutorialKeyLights,
+    /// Judging instance for the staged tutorial chart (#1317):
+    /// strikes rate here on the tutorial paint clock, apart from
+    /// [`Self::playing`] so a side visit never resets a live
+    /// Playing chart or its score.
+    tutorial_play: LivePlay,
     /// Tutorial's copy of the staged Playing note entities. Kept apart
     /// from [`Self::playing`] so a side visit never resets a live
     /// Playing chart or its score.
@@ -2416,6 +2420,7 @@ impl ScreenGame {
             side_origin: None,
             tutorial_chart_globals: None,
             tutorial_key_lights: TutorialKeyLights::default(),
+            tutorial_play: LivePlay::default(),
             tutorial_notes: PlayingView::default(),
             tutorial_clock_start_ms: None,
             tutorial_entered_wall: None,
@@ -2587,10 +2592,15 @@ impl ScreenGame {
         self.apply_bgm_cue_from((TUTORIAL_OJM_BGM_RECORD, true), SceneBgmBank::TutorialOjm);
     }
 
-    /// Stage the Tutorial chart's playable onsets into its note view.
-    /// No score, life or Playing-chart state is touched: the exe's
-    /// tutorial uses the same note entities but never joins a live
-    /// Playing run.
+    /// Stage the Tutorial chart's playable onsets into its note view
+    /// and its judging instance (#1317). The exe binds the same note
+    /// entities for the tutorial (`FUN_004f0950` calls the
+    /// `FUN_0056f6a0`/`FUN_0056ff30` pair) but its tutorial update
+    /// `FUN_004f19e0` never reaches the judge (REA `ev_1074ff02…`,
+    /// callees `ev_0011cba9…`; `docs/captures/n-judge.md`) — a
+    /// documented divergence from the exe under owner ruling #1317,
+    /// which requires tutorial strikes to be judged. The Playing
+    /// instance is untouched.
     pub fn stage_tutorial_chart(&mut self, onsets: &[(u8, u64, u32)]) {
         self.tutorial_notes = PlayingView::new(
             onsets
@@ -2598,6 +2608,7 @@ impl ScreenGame {
                 .map(|&(lane, at_ms, _)| (lane, at_ms))
                 .collect(),
         );
+        self.tutorial_play = LivePlay::new(onsets);
     }
 
     /// Chart time of the current Tutorial paint. The paint clock is
@@ -10083,6 +10094,13 @@ impl ScreenGame {
         self.tutorial_chart_globals
     }
 
+    /// Judging instance for the staged tutorial chart (#1317):
+    /// tutorial strikes land here, never in [`Self::live_play`].
+    #[must_use]
+    pub fn tutorial_play(&self) -> &LivePlay {
+        &self.tutorial_play
+    }
+
     /// Stage real side art: `.bnd` placements plus figures loaded
     /// through [`load_scene_figures`](super::super::avatar::load_scene_figures).
     pub fn load_side_scene(
@@ -15187,14 +15205,29 @@ impl GameLoop for ScreenGame {
 
     fn lane_key(&mut self, lane: usize, down: bool) {
         if self.side == Some(SideScreen::Tutorial) {
-            // Tutorial keys light their own cap and glow; they never
-            // reach the Playing strike path or any judgement tally.
+            // #1317 (owner ruling): tutorial keys light their cap
+            // AND strike the staged tutorial chart on the tutorial
+            // paint clock, judged by the shared `LivePlay` windows
+            // into `tutorial_play` (the Playing tally is untouched).
+            // DIVERGENCE vs exe, documented: the exe tutorial update
+            // `FUN_004f19e0` (file `0xf19e0`) calls neither the
+            // Playing advance `FUN_00571060` nor any judge (REA
+            // `ev_1074ff02…`, callees `ev_0011cba9…`, advance sole
+            // caller `FUN_004de7e0` `ev_a0d5850b…`; see
+            // `docs/captures/n-judge.md`). Key-up releases the armed
+            // hold tail through the same release path as Playing.
+            let pressed_at_ms = self.tutorial_paint_position_ms();
             if down {
-                let pressed_at_ms = self.tutorial_paint_position_ms();
                 self.tutorial_key_lights.press(lane, pressed_at_ms);
+                self.tutorial_play.strike_lane(lane as u8, pressed_at_ms);
             } else {
                 self.tutorial_key_lights.release(lane);
+                self.tutorial_play.release_lane(lane as u8, pressed_at_ms);
             }
+            // Tutorial strikes drain silently: the note-click sample
+            // queue is a Playing-bank sound, and the tutorial's own
+            // OJM records ride the scene-BGM seam, not this queue.
+            let _ = self.tutorial_play.drain_sounds();
             return;
         }
         if !down {
@@ -15276,7 +15309,14 @@ impl GameLoop for ScreenGame {
 
     fn text_input(&mut self, text: &str) {
         for typed in text.chars() {
-            if self.select_music_dialog_open() {
+            if self.side.is_some_and(SideScreen::owns_lane_keys) {
+                // #1317: the tutorial active state owns lane keys;
+                // the host Room state's lobby chat arm never runs
+                // (exe `ChangeState(0xb)`, `FUN_00495110` ->
+                // `FUN_00478c50(0xb)`, REA `ev_368b5ab1…`), so no
+                // committed lane-key text reaches the room draft.
+                continue;
+            } else if self.select_music_dialog_open() {
                 self.push_select_search_char(typed);
             } else if self.room_dialog_owns_input() {
                 self.push_room_dialog_char(typed);
@@ -15291,6 +15331,12 @@ impl GameLoop for ScreenGame {
     }
 
     fn delete_text(&mut self) {
+        if self.side.is_some_and(SideScreen::owns_lane_keys) {
+            // Same active-state gate as `text_input` (#1317):
+            // Backspace while the tutorial owns lane keys never
+            // erases the host Room lobby draft.
+            return;
+        }
         if self.select_music_dialog_open() {
             self.delete_select_search_char();
         } else if self.room_dialog_owns_input() {
@@ -45790,6 +45836,90 @@ mod game_tests {
         let released = paint(&mut game);
         assert_eq!(ink(&released, 2, 487), ink(&rest, 2, 487));
         assert_eq!(ink(&released, 2, 520), ink(&rest, 2, 520));
+    }
+
+    #[test]
+    fn tutorial_lane_key_through_route_is_judged_and_never_reaches_room_chat() {
+        // #1317 shipped path: window `route_key` -> `route_key_event`
+        // (text gate + queued Lane edge) -> `ingest_snapshot` ->
+        // `ScreenGame::lane_key` -> tutorial `LivePlay` strike on the
+        // tutorial paint clock. Mutation-proof: dropping the strike
+        // zeroes the tutorial tally; dropping the text gate appends
+        // `f` to the pre-typed room draft. Exe divergence is
+        // documented at `lane_key` (exe tutorial never judges,
+        // REA `ev_1074ff02…`); the chat gate cites the exe's
+        // active-state `ChangeState(0xb)` (`ev_368b5ab1…`).
+        use crate::{route_key_event, Keymap};
+        use winit::keyboard::KeyCode;
+
+        let mut game = room_lobby_with_control(0x1320_0032, "IDC_BUTTON_SROOM_FIRSTSTEP");
+        game.enable_fixed_clock(0);
+        game.text_input("x");
+        assert_eq!(game.lobby_chat(LobbyChat::Room).draft(), "x");
+        game.load_tutorial_scene(vec![], HashMap::new());
+        game.ingest_snapshot(&InputSnapshot::click_at(
+            ROOM_CONTROL_TEST_CLICK.0,
+            ROOM_CONTROL_TEST_CLICK.1,
+        ));
+        assert_eq!(game.side(), Some(SideScreen::Tutorial));
+        // One tutorial-chart note at t=0 on lane 2; the fixed clock
+        // holds the tutorial paint position at 0, an exact strike.
+        game.stage_tutorial_chart(&[(2, 0, 0)]);
+        assert_eq!(crate::lane_key(2), Some(KeyCode::KeyF));
+
+        let mut keymap = Keymap::new();
+        let drive = |game: &mut ScreenGame,
+                     keymap: &mut Keymap,
+                     code: KeyCode,
+                     down: bool,
+                     text: Option<&str>| {
+            let route = route_key_event(game, keymap, code, down, text);
+            let mut snapshot = InputSnapshot::new();
+            for edge in &route.edges {
+                snapshot.push_edge(edge.clone());
+            }
+            game.ingest_snapshot(&snapshot);
+            route
+        };
+        let route = drive(&mut game, &mut keymap, KeyCode::KeyF, true, Some("f"));
+        assert_eq!(
+            route.edges,
+            vec![InputEdge::Lane {
+                lane: 2,
+                down: true
+            }],
+            "the lane edge reaches the frame sweep"
+        );
+        assert_eq!(
+            game.tutorial_play().score().counts,
+            [1, 0, 0, 0],
+            "on-note tutorial strike judged Cool"
+        );
+        assert_eq!(
+            game.live_play().score().counts,
+            [0, 0, 0, 0],
+            "Playing tally untouched by the tutorial strike"
+        );
+        assert_eq!(
+            game.lobby_chat(LobbyChat::Room).draft(),
+            "x",
+            "lane-key text never reaches the room chat draft"
+        );
+        let route = drive(&mut game, &mut keymap, KeyCode::KeyF, false, None);
+        assert_eq!(
+            route.edges,
+            vec![InputEdge::Lane {
+                lane: 2,
+                down: false
+            }]
+        );
+        assert_eq!(game.tutorial_play().score().counts, [1, 0, 0, 0]);
+        let _ = drive(&mut game, &mut keymap, KeyCode::Backspace, true, None);
+        assert_eq!(
+            game.lobby_chat(LobbyChat::Room).draft(),
+            "x",
+            "Backspace under the tutorial never erases the room draft"
+        );
     }
 
     #[test]

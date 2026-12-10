@@ -54,3 +54,22 @@ e2e guard in `crates/recomp2jam/src/e2e.rs`.
 A live Wine capture that pairs a chart-timed Tutorial press with a HUD
 pixel read remains outside this static dossier; boot-2 frames pin only
 the off-note case. This note does not claim an on-note Tutorial rating.
+
+## Addendum #1317 (2026-12-10) — owner ruling diverges from the exe
+
+Re-verified with REA MCP (Ghidra 12.2, same exe sha256 above): tutorial
+update `FUN_004f19e0` decompile `ev_1074ff0285e118ac75a2075ce3e28a20540a8524fa65b68ce3e1427f3d463d5b`
+and its callee list `ev_0011cba93d57c659df4fd86ab9c15a7748ece8cf3efea7a7682ed9404d27daa8`
+contain no judge or Playing-advance call; the Playing advance
+`FUN_00571060` has the single caller `FUN_004de7e0`
+(`ev_a0d5850b9f04023f990017ff27b42b5bbfec367181b6ea6eb12b31e8b126a608`).
+The exe therefore does **not** judge tutorial strikes — the verdict
+above stands. Owner ruling #1317 nevertheless requires recomp2jam
+tutorial keys to be judged (and never leak to room chat), so the port
+strikes the staged tutorial chart through the shared `LivePlay`
+windows into a tutorial-only tally: a documented divergence, pinned
+by `tutorial_lane_key_through_route_is_judged_and_never_reaches_room_chat`.
+The chat gate follows the exe: FIRSTSTEP helper `FUN_00495110` posts
+state `0xb` via `FUN_00478c50(0xb)` (`ev_368b5ab1c41b972ba8774a6154b42706d44e8be28abd45115a24f19ddf1782da`),
+so the Room chat arm is not the active state while the tutorial owns
+lane keys (`SideScreen::owns_lane_keys`).
