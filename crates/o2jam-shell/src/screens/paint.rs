@@ -14044,22 +14044,48 @@ mod paint_tests {
     }
 
     #[test]
-    fn team_highlight_marks_our_team_button() {
+    fn lit_team_button_paints_record_1_and_unlit_tiles_stay_bare() {
         // Team rects 3/4 `(652,65,676,89)`/`(682,65,706,89)` with
-        // their staged `Wait_Team?.ojs` bodies: our team (1 = B)
-        // takes the amber bar, A stays art-only.
-        let placements = vec![
-            waiting_probe(
-                "IDC_BUTTON_SWAIT_TEAMA",
-                Some("Wait_TeamA.ojs"),
-                (652, 65, 676, 89),
-            ),
-            waiting_probe(
-                "IDC_BUTTON_SWAIT_TEAMB",
-                Some("Wait_TeamB.ojs"),
-                (682, 65, 706, 89),
-            ),
-        ];
+        // their staged `Wait_Team?.ojs` bodies: entry frame-resets
+        // all eight buttons (`FUN_004ae350`, `FUN_0042f870(0, 0)`
+        // publishes no record) and the entry highlight lights the
+        // room's own wire team (`FUN_004b06a0`). Our team (1 = B)
+        // paints record 1; A is unlit and paints nothing, so the
+        // backdrop sheet's baked tile shows (paired-capture pin).
+        fn team_pair_figure() -> AvatarFigure {
+            let mut figure = AvatarFigure::default();
+            figure.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&[0xE0, 0x03], 1, 1).unwrap(),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+            });
+            figure.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+            });
+            figure
+        }
+        let art = SceneArt {
+            placements: vec![
+                waiting_probe(
+                    "IDC_BUTTON_SWAIT_TEAMA",
+                    Some("Wait_TeamA.ojs"),
+                    (652, 65, 676, 89),
+                ),
+                waiting_probe(
+                    "IDC_BUTTON_SWAIT_TEAMB",
+                    Some("Wait_TeamB.ojs"),
+                    (682, 65, 706, 89),
+                ),
+            ],
+            figures: HashMap::from([
+                ("Wait_TeamA.ojs".to_owned(), team_pair_figure()),
+                ("Wait_TeamB.ojs".to_owned(), team_pair_figure()),
+            ]),
+        };
         let mut buf = vec![0u32; 800 * 600];
         paint_waiting_team_highlight(
             &mut Frame {
@@ -14068,10 +14094,9 @@ mod paint_tests {
                 h: 600,
             },
             &champion_room(),
-            &placements,
-            true,
+            &art,
         );
-        assert_eq!(buf[65 * 800 + 682], pack_xrgb(0xFF, 0xD0, 0x20));
+        assert_eq!(buf[65 * 800 + 682], pack_xrgb(255, 0, 0));
         assert_eq!(buf[65 * 800 + 652], 0);
     }
 
@@ -14501,7 +14526,6 @@ mod paint_tests {
             &placements_stage(&placements),
             &WaitingCaptions::default(),
             true,
-            false,
         );
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
@@ -14930,7 +14954,6 @@ mod paint_tests {
             &placements_stage(&placements),
             &WaitingCaptions::default(),
             true,
-            false,
         );
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
@@ -14979,7 +15002,6 @@ mod paint_tests {
                 ..WaitingCaptions::default()
             },
             true,
-            false,
         );
         assert_eq!(
             buf[460 * 800 + 740],
@@ -15034,7 +15056,6 @@ mod paint_tests {
                 ..WaitingCaptions::default()
             },
             true,
-            false,
         );
         assert!(
             frame.buf.iter().all(|pixel| *pixel == 0),
@@ -15049,7 +15070,6 @@ mod paint_tests {
                 ..WaitingCaptions::default()
             },
             true,
-            false,
         );
         assert_eq!(
             frame.buf[575 * 800 + 675],
@@ -15107,7 +15127,6 @@ mod paint_tests {
             &art,
             &WaitingCaptions::default(),
             true,
-            false,
         );
         let mut noticed = vec![0u32; 800 * 600];
         paint_waiting_staged(
@@ -15123,7 +15142,6 @@ mod paint_tests {
                 ..Default::default()
             },
             true,
-            false,
         );
         assert_eq!(titled[13 * 800 + 270], scrim_color());
         assert_eq!(noticed[13 * 800 + 270], scrim_color());
@@ -15148,7 +15166,6 @@ mod paint_tests {
             &placements_stage(&empty),
             &WaitingCaptions::default(),
             true,
-            false,
         );
         assert!(buf.iter().all(|pixel| *pixel == 0));
     }
@@ -17151,7 +17168,6 @@ mod paint_tests {
             &placements_stage(&placements),
             &WaitingCaptions::default(),
             true,
-            false,
         );
         assert_eq!(buf[13 * 800 + 476], scrim_color(), "mapname inks");
         assert_eq!(buf[40 * 800 + 480], 0, "instname untouched");

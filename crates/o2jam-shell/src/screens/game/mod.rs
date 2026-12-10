@@ -1353,13 +1353,6 @@ pub struct ScreenGame {
     /// it: `FUN_004ad350` rejects low words >= `0x25`. Cleared only by
     /// an explicit staged local pick.
     waiting_local_selection_random: bool,
-    /// Whether a local TEAM press has armed its highlight. Both role
-    /// branches of `FUN_004ae350` frame-reset the eight team buttons
-    /// on entry (REA `ev_83890fdaf7…`), and `FUN_004b22d0` calls the
-    /// toggle mapper `FUN_0048c810` on both the gated and send paths
-    /// (REA `ev_dad8a2f721…`), with no master gate. Entry stays dark;
-    /// a press lights the selected team for master and guest alike.
-    waiting_team_highlight_armed: bool,
     /// Level ceiling the auto-pick arm applies to catalog rows (`
     /// 0x7798bc`). `u16::MAX` while no source is staged: the exe's
     /// 2035 handler writes the byte, so an unstaged cap admits every
@@ -2298,7 +2291,6 @@ impl ScreenGame {
             room_song_variant_nibble: 0,
             room_member_words: HashMap::new(),
             waiting_local_selection_random: true,
-            waiting_team_highlight_armed: false,
             auto_pick_level_cap: u16::MAX,
             selected_music: None,
             loading_status: None,
@@ -4378,7 +4370,6 @@ impl ScreenGame {
         // actual theme-venue resolution.
         // self.stage_venue_theme();
         self.waiting_local_selection_random = true;
-        self.waiting_team_highlight_armed = false;
         self.announced_room_master_id = None;
         self.local_download_badge_armed = false;
         self.chat.clear_waiting();
@@ -4554,9 +4545,11 @@ impl ScreenGame {
     /// shared toggle helper `FUN_0048c810` (file `0x8c810`, REA
     /// `ev_0f6bbde1...`; also the E1 planet-emblem toggle): the helper
     /// lights exactly the pressed button and returns
-    /// `pressed - 0x16201004` (team 0..7). The highlight always moves
-    /// (`battle_self_team` + the joined room's self team, so the
-    /// staged `Wait_Team?.ojs` highlight follows).
+    /// `pressed - 0x16201004` (team 0..7). The lit face follows the
+    /// room mirror below (`battle_self_team` + the joined room's self
+    /// team), so the staged `Wait_Team?.ojs` record 1 moves with the
+    /// selection; entry already lights the own wire team
+    /// (`FUN_004b06a0`).
     ///
     /// The send follows the dispatch `FUN_004b22d0` (file `0xb22d0`):
     /// the gate helper `FUN_00556680` (file `0x16680`, opcode-id scan)
@@ -4573,7 +4566,6 @@ impl ScreenGame {
         // lights; the room mirror follows so the staged highlight
         // tracks the selection.
         self.battle_self_team = Some(team);
-        self.waiting_team_highlight_armed = true;
         if let Some(room) = self.waiting.as_mut() {
             room.team = team;
         }
@@ -14466,7 +14458,6 @@ impl ScreenGame {
             level: self.waiting_level(),
             random: self.waiting_random_song(),
             local_random_selection: self.waiting_local_selection_random,
-            team_highlight_armed: self.waiting_team_highlight_armed,
             notice: self.waiting_notice,
             channel_number: self.waiting_channel_number,
             channel_family: None,
@@ -22282,26 +22273,44 @@ mod game_tests {
     }
 
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn guest_team_buttons_hold_no_highlight_cursor() {
-        // The guest branch disables every team button and resets its
-        // frame (`FUN_004ae350`, REA batch `ev_fb099d23…`), so the
-        // amber cursor must not mark the room's team.
+    fn guest_entry_lights_own_team_button_record() {
+        // Entry frame-resets all eight team buttons in both role
+        // branches (`FUN_004ae350`, `FUN_0042f870(0, 0)` publishes no
+        // record), then the entry highlight lights the own wire team
+        // (`FUN_004b06a0` → `FUN_0048c890(code, 1)`): the guest's
+        // team-1 tile paints `Wait_TeamB.ojs` record 1 (red here,
+        // record 0 is blue) with no press.
         let id = "IDC_BUTTON_SWAIT_TEAMB";
         let mut figures = HashMap::new();
         figures.insert(
             "Wait_TeamB.ojs".to_owned(),
-            waiting_record_pair(0x7C00, 0x7C00),
+            waiting_record_pair(0x001F, 0x7C00),
+        );
+        figures.insert(
+            "Wait_TeamA.ojs".to_owned(),
+            waiting_record_pair(0x001F, 0x7C00),
         );
         let mut placement = waiting_placed(id, 40, 40);
         placement.sprite = Some("Wait_TeamB.ojs".to_owned());
-        let mut game = waiting_right_column_game(waiting_guest_room(), vec![placement], figures);
+        let mut unlit = waiting_placed("IDC_BUTTON_SWAIT_TEAMA", 50, 50);
+        unlit.sprite = Some("Wait_TeamA.ojs".to_owned());
+        let mut game =
+            waiting_right_column_game(waiting_guest_room(), vec![placement, unlit], figures);
         let frame = paint_waiting_frame(&mut game, 800, 600);
-        assert_ne!(
+        assert_eq!(
             frame[40 * 800 + 40],
-            pack_xrgb(0xFF, 0xD0, 0x20),
-            "guest team button must not carry the cursor"
+            pack_xrgb(255, 0, 0),
+            "guest entry lights its own team button record 1"
+        );
+        assert_ne!(
+            frame[50 * 800 + 50],
+            pack_xrgb(255, 0, 0),
+            "unlit team A paints no record 1 through the shipped paint"
+        );
+        assert_ne!(
+            frame[50 * 800 + 50],
+            pack_xrgb(0, 0, 255),
+            "unlit team A paints no record 0 either (backdrop tile shows)"
         );
     }
 
@@ -22311,12 +22320,12 @@ mod game_tests {
         // send paths (REA `ev_dad8a2f721…`), and both role branches of
         // `FUN_004ae350` only frame-reset the buttons on entry (REA
         // `ev_83890fdaf7…`). A guest press must therefore light the
-        // selected team; the quiesced guest guard stays dark.
+        // selected team with record 1 (red here, record 0 is blue).
         let id = "IDC_BUTTON_SWAIT_TEAMB";
         let mut figures = HashMap::new();
         figures.insert(
             "Wait_TeamB.ojs".to_owned(),
-            waiting_record_pair(0x7C00, 0x7C00),
+            waiting_record_pair(0x001F, 0x7C00),
         );
         let mut placement = waiting_placed(id, 40, 40);
         placement.sprite = Some("Wait_TeamB.ojs".to_owned());
@@ -22327,8 +22336,8 @@ mod game_tests {
         let frame = paint_waiting_frame(&mut game, 800, 600);
         assert_eq!(
             frame[40 * 800 + 40],
-            pack_xrgb(0xFF, 0xD0, 0x20),
-            "guest press lights the pressed team button"
+            pack_xrgb(255, 0, 0),
+            "guest press lights the pressed team button record 1"
         );
     }
 
