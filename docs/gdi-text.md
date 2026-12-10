@@ -230,3 +230,19 @@ credits consumer and the Trebuchet 27x65 caption consumer are NOT in
 this function — they are the gate dialog's draw arms; next step: the
 dialog vftable's draw slot, then the "cover without baked credits"
 capture. This pins the staging side of #616/#618 only.
+
+### Ported: FreeType LCD path for Cell::Box (2026-12-11)
+
+`Cell::Box` text now paints through FreeType following the measured
+Wine-GDI recipe (`/home/arnim/scratch/text-raster/recipe.md`): square
+8 px char size at 72 dpi with a 0.75 horizontal condense transform
+(E1), hinted load with LCD rendering and the default LCD filter (E2),
+integer pens stepping by the ceiling of the transformed advance with
+baseline at call y plus the face ascender (E3), and per-channel
+coverage compositing (E4). The face loads from the same embedded
+bytes as the `ab_glyph` path; any load failure falls back to that
+path. Result and Loading cells stay on the old path: their
+descriptors are unmeasured (OPEN). The anchor and advance tables
+are pinned by the `freetype_box_*` unit tests in
+`crates/o2jam-render/src/font.rs`; pixel truth stays with the
+rendered oracle.
