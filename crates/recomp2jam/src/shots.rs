@@ -138,23 +138,24 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     // frame shows (3KEY selected, key-test preview lit). Pairing
     // the first-open Sound shot against that frame measured
     // 81%/80%/47%/47% cell diffs — a scenario mismatch, not art.
+    // The tab press commits only against the staged Key sheet: without
+    // the Interface archive the tab control never exists, the press is
+    // a no-op, and the pair is skipped (the gate's hidden arm runs the
+    // reduced walk; the compare's SKIP covers the missing pair).
     game.ingest_snapshot(&InputSnapshot::press_at(300, 125));
     game.ingest_snapshot(&InputSnapshot::release_at(300, 125));
-    assert_eq!(
-        game.planet_option_tab(),
-        o2jam_shell::screens::side::PlanetOptionTab::Key,
-        "Keyboard tab aim -> Key sheet"
-    );
-    let mut park = InputSnapshot::new();
-    park.set_pointer(Some((900, 700)));
-    game.ingest_snapshot(&park);
-    shots.push(shoot_checked(&mut game, "options-key", Screen::Planet, 0)?);
-    shots.push(shoot_checked_native(
-        &mut game,
-        "options-key-native",
-        Screen::Planet,
-        0,
-    )?);
+    if game.planet_option_tab() == o2jam_shell::screens::side::PlanetOptionTab::Key {
+        let mut park = InputSnapshot::new();
+        park.set_pointer(Some((900, 700)));
+        game.ingest_snapshot(&park);
+        shots.push(shoot_checked(&mut game, "options-key", Screen::Planet, 0)?);
+        shots.push(shoot_checked_native(
+            &mut game,
+            "options-key-native",
+            Screen::Planet,
+            0,
+        )?);
+    }
     game.menu_key(MenuKey::Back, true);
     assert_eq!(game.planet_modal(), None, "Escape closes options");
     // A lit-emblem click (EASY through its pinned `.bnd` rect)
@@ -3155,9 +3156,8 @@ mod tests {
         if !interface_present {
             println!(
                 "SKIP walk_covers_all_scenes_plus_solo_result: no Interface archive; \
-                 the shared walk drives the Key-tab press through staged art"
+                 shop-cart-native keeps its slot and geometry but paints no ink to check"
             );
-            return;
         }
         let shots: Vec<&Shot> = shared_shots()
             .unwrap()
@@ -3229,6 +3229,10 @@ mod tests {
             "result-solo-native",
         ]);
         expected.retain(|name| loading_staged || *name != "loading");
+        // The Keyboard-tab pair needs the staged Key sheet.
+        if !interface_present {
+            expected.retain(|name| !name.starts_with("options-key"));
+        }
         assert_eq!(names, expected);
         for shot in &shots {
             let expected = if shot.name.ends_with("-native") {
@@ -5519,12 +5523,17 @@ mod tests {
         // Keyboard-tab pair, channel plus its wire-mirror natives,
         // loading, the playing/result family and the mid-lesson
         // tutorial frame) plus staged previews and #207 natives.
-        let fixed = 27 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // The Keyboard-tab pair commits only against the staged Key
+        // sheet (Interface archive), so the hidden arm writes 25.
+        let key_pair = usize::from(interface_archive_present()) * 2;
+        let fixed = 25 + key_pair + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
         assert!(dir.join("planet-native.png").exists());
-        assert!(dir.join("options-key-native.png").exists());
+        if key_pair > 0 {
+            assert!(dir.join("options-key-native.png").exists());
+        }
         assert!(dir.join("channel-native.png").exists());
         assert!(dir.join("channel-digits-native.png").exists());
         assert!(dir.join("shop-cart-native.png").exists());
