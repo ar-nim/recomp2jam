@@ -286,7 +286,10 @@ fn game_tab_default_repaints_every_value_family_in_one_click() {
         settings.set_note_tail(3);
         settings.set_blend_half(0);
         settings.set_mode(1);
-        settings.set_longnote_mode(0);
+        // Longnote paints from `longnote_used()` (== 1): park it at
+        // Used (1) so DEFAULT (profile default 3, not used) visibly
+        // repaints the family, exactly as 1 -> 0 would.
+        settings.set_longnote_mode(1);
         settings.set_effect_level(2);
     }
     let before = painted(&mut game);
@@ -304,7 +307,10 @@ fn game_tab_default_repaints_every_value_family_in_one_click() {
             settings.longnote_mode(),
             settings.effect_level(),
         ),
-        (0, 2, 1, 2, 1, 0),
+        // LongnoteMode 3 is the exe profile-read default
+        // (FUN_0056f900, ev_d9197fff…); the other values are the
+        // load-rewritten effective defaults.
+        (0, 2, 1, 2, 3, 0),
         "DEFAULT restores every exe-pinned game value"
     );
     let after = painted(&mut game);

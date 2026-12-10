@@ -287,6 +287,11 @@ pub struct WaitingCaptions<'a> {
     /// `None` keeps the ring ids from `JoinedRoom.skills` and the
     /// counts from `skill_counts` (OPEN 4: no wire fill is pinned).
     pub skill_slots: Option<&'a WaitingSkillSlots>,
+    /// The 4024 readiness word the exe stores at `0x778a5c` ("a
+    /// super-manager item is already applied"). The guest skill-cover
+    /// arm reads it: nonzero keeps the no-selection covers
+    /// (`FUN_004b4d30`, file `0xb4d30`; REA `ev_87a8bffa…`).
+    pub waiting_skill_word: u32,
     /// Difficulty and speed behind the `LEVEL` badge, from the same
     /// pick-or-room source as `song`.
     pub level: Option<WaitingLevel>,
@@ -716,7 +721,7 @@ pub fn paint_waiting_scene_with_confirm(
     } else {
         paint_waiting_rows(frame, room);
     }
-    paint_waiting_guest_skill_covers(frame, art, is_room_master);
+    paint_waiting_guest_skill_covers(frame, art, is_room_master, guest_skill_selected(captions));
     paint_waiting_back_rest(frame, art);
     // The quiesced pair pins the border records for an arena-0 room;
     // a named arena keeps the toggle records (next evidence step:
@@ -1146,6 +1151,11 @@ pub(crate) struct StagedSeat {
     /// A nonzero free-pass word arms the PC-room badge
     /// (exe seat `+0x212c`, refresh slot 8).
     pub(crate) pc_room: bool,
+    /// Mode byte `0x7789e6 == 1` (a Live room) hides the team plate:
+    /// the applier writes frame arg 0 there (`FUN_0052a2b0`, file
+    /// `0x12a2b0`). Carried as staged data so the painter's frame
+    /// lookup stays a table read, not a mode branch.
+    pub(crate) team_plate_hidden: bool,
 }
 
 /// Seat parents of the `SET 0x0C 0x00015000` seat template, in seat
@@ -1208,24 +1218,25 @@ impl SeatIndicator {
 
     /// Icon-control frame for this seat (frame *n* paints layer *n−1*;
     /// the setter clamps, see [`icon_frame_layer`]). The team plate's
-    /// frame word is writer-pinned (2026-12-09 audit): the seat
-    /// setter `FUN_0052abd0` (VA `0x52abd0`, file `0x12abd0`; REA
-    /// `ev_1e2a3ce1…`) copies the stored team byte (wire value + 1,
-    /// self word `0x77cd31` / peer seat `+0x31`, written by
-    /// `FUN_004b5850` file `0xb5850` / `FUN_004af1e0`) into the seat
-    /// control at `+0x88`, and the applier `FUN_0052a2b0` (file
-    /// `0x12a2b0`; REA `ev_17aabdd8…`) writes that word as the child-0
-    /// frame arg while the mode byte `0x7789e6` is zero. Peer seats
-    /// stage the raw wire team, so returning it + 1 matches the
-    /// writer; the own seat stages the already-derived byte (see
-    /// `staged_seats`), so its frame arg runs one past the writer
-    /// value — divergence recorded in `docs/waiting-chrome.md`.
+    /// frame word is writer-pinned: the seat setter `FUN_0052abd0`
+    /// (VA `0x52abd0`, file `0x12abd0`; REA `ev_1e2a3ce1…`) copies
+    /// the stored team byte (wire value + 1, self word `0x77cd31` /
+    /// peer seat `+0x31`, written by `FUN_004b5850` file `0xb5850` /
+    /// `FUN_004af1e0`) into the seat control at `+0x88`, and the
+    /// applier `FUN_0052a2b0` (file `0x12a2b0`; REA `ev_ee564ef6…`)
+    /// writes that word as the child-0 frame arg while the mode
+    /// byte `0x7789e6` is zero, else frame arg 0 (hidden). Every
+    /// staged seat therefore carries the raw wire team and this
+    /// lookup derives the stored byte once (`staged_derived_team`),
+    /// for the own seat exactly as for peers.
     fn frame(self, seat: &StagedSeat) -> Option<u8> {
         if !seat.present {
             return None;
         }
         match self {
-            SeatIndicator::TeamPlate => Some(seat.team.saturating_add(1)),
+            SeatIndicator::TeamPlate => {
+                (!seat.team_plate_hidden).then(|| staged_derived_team(seat.team))
+            }
             SeatIndicator::MasterStar => seat.master.then_some(1),
             SeatIndicator::ReadyPlate => seat.ready.then_some(1),
             SeatIndicator::NoSong => (!seat.has_song).then_some(1),
@@ -1386,7 +1397,11 @@ fn is_no_gem(member: &o2jam_net::RoomMember) -> bool {
 
 /// Staged seats in cover order: wire slot `i` owns cover `i`, and our
 /// own seat owns cover `member_id` when the 3003 snapshot does not
-/// list it. The p343 matched capture pins both: the slot-0 master
+/// list it. Every seat stages the raw wire team byte; the team
+/// plate's stored byte is derived once, in `SeatIndicator::frame`
+/// (writer `FUN_0052abd0`/`FUN_0052a2b0`), including for the own
+/// seat — staging the derived byte there double-incremented it.
+/// The p343 matched capture pins both covers: the slot-0 master
 /// (star, PC, READY) on the left cover, the guest on the next one.
 /// `local_download_badge_armed` is the S2C `4035` paint arm (#838):
 /// only the local seat may show the two download bodies. Pass `false`
@@ -1397,6 +1412,9 @@ pub(crate) fn staged_seats(
     local_download_badge_armed: bool,
 ) -> Vec<StagedSeat> {
     let own = usize::from(room.member_id);
+    // Mode byte `0x7789e6` (`JoinedRoom.game_mode`): `1` (Live) hides
+    // every seat's team plate in the applier `FUN_0052a2b0`.
+    let team_plate_hidden = room.game_mode == o2jam_net::GameMode::Live.as_u8();
     let mut seats: Vec<StagedSeat> = (0..WAITING_SEATS).map(|_| empty_staged_seat()).collect();
     for slot in room.slots.iter() {
         let index = usize::from(slot.index);
@@ -1404,9 +1422,7 @@ pub(crate) fn staged_seats(
             continue;
         };
         *seat = staged_slot_seat(slot);
-        if slot.index == room.member_id {
-            seat.team = staged_derived_team(seat.team);
-        }
+        seat.team_plate_hidden = team_plate_hidden;
     }
     if seats.get(own).is_some_and(|seat| !seat.present) {
         let own_slot = room
@@ -1417,7 +1433,7 @@ pub(crate) fn staged_seats(
         seats[own] = StagedSeat {
             name: local_name.unwrap_or("YOU").to_owned(),
             level: own_slot.map(|member| member.level),
-            team: own_slot.map_or(room.team, |member| staged_derived_team(member.team)),
+            team: own_slot.map_or(room.team, |member| member.team),
             ready: own_slot.is_some_and(|member| member.ready),
             present: true,
             locked: false,
@@ -1428,6 +1444,7 @@ pub(crate) fn staged_seats(
             download_badge_armed: false,
             no_gem: own_slot.is_some_and(is_no_gem),
             pc_room: own_slot.is_some_and(|member| member.free_pass != 0),
+            team_plate_hidden,
         };
     }
     if local_download_badge_armed {
@@ -1454,6 +1471,7 @@ fn staged_slot_seat(slot: &RoomSlot) -> StagedSeat {
             download_badge_armed: false,
             no_gem: is_no_gem(member),
             pc_room: member.free_pass != 0,
+            team_plate_hidden: false,
         },
         None if slot.state_code == RoomSlotState::Locked as i32 => StagedSeat {
             name: String::new(),
@@ -1468,6 +1486,7 @@ fn staged_slot_seat(slot: &RoomSlot) -> StagedSeat {
             download_badge_armed: false,
             no_gem: false,
             pc_room: false,
+            team_plate_hidden: false,
         },
         None => empty_staged_seat(),
     }
@@ -1488,6 +1507,7 @@ fn empty_staged_seat() -> StagedSeat {
         download_badge_armed: false,
         no_gem: false,
         pc_room: false,
+        team_plate_hidden: false,
     }
 }
 
@@ -2193,30 +2213,70 @@ fn waiting_inactive_overlay_hidden_by_role(id: &str, role: MemberRole) -> bool {
     role != MemberRole::Spectator && WAITING_INACTIVE_OVERLAY_IDS.contains(&id)
 }
 
+/// Guest skill-cover layers by selection arm, in
+/// `WAITING_SKILL_COVER_IDS` order (`0x1650005B..5D`). `None` is the
+/// writer's frame arg 0 (hidden). Frames are 1-based through
+/// `FUN_0042f870`, so writer arg 1 is layer 0 and arg 2 is layer 1.
+const GUEST_SKILL_COVER_LAYERS_WITHOUT_SELECTION: [Option<usize>; 3] = [Some(0), Some(0), Some(0)];
+const GUEST_SKILL_COVER_LAYERS_WITH_SELECTION: [Option<usize>; 3] = [Some(1), Some(1), None];
+
+/// Whether the guest arm takes its skill-selected branch. The writer
+/// `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA `ev_87a8bffa…`)
+/// reaches that branch only while the readiness word `0x778a5c` is
+/// zero and its scan of the first owned vector (stride `0xc`, kind
+/// byte at `+0`) finds a record whose kind is not `8` (the
+/// super-manager ring). Every other guest state takes the
+/// no-selection branch. The no-selection branch's extra `+0xda`
+/// frame-word gate stays OPEN (branch 4 of
+/// `docs/parity/waiting-interaction-statics.md`); the skill-selected
+/// branch writes its three covers without that gate.
+#[must_use]
+fn guest_skill_selected(captions: &WaitingCaptions<'_>) -> bool {
+    captions.waiting_skill_word == 0
+        && captions
+            .skill_slots
+            .is_some_and(WaitingSkillSlots::first_slot_has_non_super_manager_item)
+}
+
 /// Stage the guest's three skill covers after the generic art pass:
 /// the guest arm of `FUN_004ae350` sets frame 1 on each (REA batch
 /// `ev_fb099d23…`). Writer-confirmed (2026-12-09 audit): the guest
-/// arm `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA
-/// `ev_17aabdd8…`) writes frame arg 1 through the setter
-/// `FUN_0042f870` on covers `0x1650005B..5D` in its no-skill-
-/// selection branch, and the master arm `FUN_004b4a00` (file
-/// `0xb4a00`, same batch) writes frame arg 0 (hidden) on the same
-/// three covers. Frames are 1-based, so frame 1 is layer 0 — the
-/// installed `Wait_Cover_SkillLeft/Right.ojs` layer 0 spans all three
-/// arrow rows (34x114 at dy 204) while layer 1 covers rows 2-3 only
-/// (dy 242), and `Wait_Cover_SkillSel.ojs` holds layer 0 alone;
-/// painting layer 1 left the sheet's blue first row and the gold
-/// apply stack exposed against the 7.55 pair. The two inactive
-/// overlays take frame 1 too, but their bodies have one record only,
-/// so `waiting_paints_one_record` leaves them unpainted for both
+/// arm `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA batch
+/// `ev_17aabdd8…`, branch pin `ev_87a8bffa…`) writes frame arg 1
+/// through the setter `FUN_0042f870` on covers `0x1650005B..5D` in
+/// its no-skill-selection branch, frame args 2 / 2 / 0 in its
+/// skill-selected branch (see [`guest_skill_selected`]), and the
+/// master arm `FUN_004b4a00` (file `0xb4a00`, same batch) writes
+/// frame arg 0 (hidden) on the same three covers. Frames are
+/// 1-based, so frame 1 is layer 0 and frame 2 is layer 1 — the
+/// installed `Wait_Cover_SkillLeft/Right.ojs` layer 0 spans all
+/// three arrow rows (34x114 at dy 204) while layer 1 covers rows
+/// 2-3 only (dy 242), and `Wait_Cover_SkillSel.ojs` holds layer 0
+/// alone; painting layer 1 in the no-selection arm left the sheet's
+/// blue first row and the gold apply stack exposed against the
+/// 7.55 pair. The two inactive overlays take frame 1 too, but
+/// their bodies have one record only, so
+/// `waiting_paints_one_record` leaves them unpainted for both
 /// roles. The master arm clears the covers, so nothing is painted
 /// there.
-fn paint_waiting_guest_skill_covers(frame: &mut Frame<'_>, art: &SceneArt, is_room_master: bool) {
+fn paint_waiting_guest_skill_covers(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    is_room_master: bool,
+    skill_selected: bool,
+) {
     if is_room_master {
         return;
     }
-    for id in WAITING_SKILL_COVER_IDS {
-        paint_waiting_one_record(frame, art, id, 0);
+    let layers = if skill_selected {
+        GUEST_SKILL_COVER_LAYERS_WITH_SELECTION
+    } else {
+        GUEST_SKILL_COVER_LAYERS_WITHOUT_SELECTION
+    };
+    for (id, layer) in WAITING_SKILL_COVER_IDS.iter().zip(layers) {
+        if let Some(layer) = layer {
+            paint_waiting_one_record(frame, art, id, layer);
+        }
     }
 }
 
@@ -2315,6 +2375,10 @@ impl WaitingSkillItem {
     }
 }
 
+/// Catalog kind byte of the super-manager ring (`+0` of an owned
+/// record, `FUN_004b4d30` scan, REA `ev_87a8bffa…`).
+pub const SUPER_MANAGER_RING_KIND: u8 = 8;
+
 /// Direction of one `1/2/3SKILLLEFT/RIGHT` press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitingSkillStep {
@@ -2355,6 +2419,19 @@ impl WaitingSkillSlots {
         let items = self.items.get(slot)?;
         let index = *self.selected.get(slot)?;
         items.get(index)
+    }
+
+    /// Whether the first owned vector holds a record that is not the
+    /// super-manager ring. This is the scan the guest arm of
+    /// `FUN_004b4d30` (file `0xb4d30`, REA `ev_87a8bffa…`) runs before
+    /// it chooses its skill-selected cover frames.
+    #[must_use]
+    pub fn first_slot_has_non_super_manager_item(&self) -> bool {
+        self.items.first().is_some_and(|items| {
+            items
+                .iter()
+                .any(|item| item.kind != SUPER_MANAGER_RING_KIND)
+        })
     }
 
     /// Cycle one slot's selection with the exe's wrap rule. Returns

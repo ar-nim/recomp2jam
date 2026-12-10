@@ -207,10 +207,12 @@ pub const DEFAULT_BLEND_HALF: i32 = 1;
 /// (`0x1a46e0`) and its load path rewrites 0 to 2 (`0x43a630`).
 pub const DEFAULT_MODE: i32 = 2;
 
-/// Effective default `LONGNOTEMODE`/`LongnoteMode`: the exe reads
-/// raw default 3 (`0x16fb06`) and its load path rewrites 3 to 1
-/// (`0x43a630`). Its one consumer tests equality with 1.
-pub const DEFAULT_LONGNOTE_MODE: i32 = 1;
+/// Default `LONGNOTEMODE`/`LongnoteMode`: the exe's
+/// `GetPrivateProfileIntA` read passes default 3 (`FUN_0056f900`,
+/// file `0x16fb06`; REA `ev_d9197fff…`) and stores the result
+/// unrewritten, so a missing key yields 3. Its one consumer tests
+/// equality with 1, so the default reads as not used.
+pub const DEFAULT_LONGNOTE_MODE: i32 = 3;
 
 /// `option.ini` file name beside the install root (lifecycle §3).
 /// The exe reads `option.ini` for most keys and `Option.ini` for
@@ -872,10 +874,12 @@ impl OptionsSettings {
             DEFAULT_NOTE_TAIL,
         );
         stage_note_tail(settings.note_tail);
-        settings.longnote_mode = profile_int(&sections, "LONGNOTEMODE", "LongnoteMode", 3);
-        if settings.longnote_mode == 3 {
-            settings.longnote_mode = DEFAULT_LONGNOTE_MODE;
-        }
+        settings.longnote_mode = profile_int(
+            &sections,
+            "LONGNOTEMODE",
+            "LongnoteMode",
+            DEFAULT_LONGNOTE_MODE,
+        );
         settings.mouse_cursor = MouseCursorMode::from_raw(profile_int(
             &sections,
             MOUSE_CURSOR_SECTION,
@@ -1261,8 +1265,8 @@ impl OptionsSettings {
 
     /// Restore the exe Game-tab defaults (the Game-tab DEFAULT
     /// button): `NoteType` 0, `NoteTail` 2, `BlendHalf` 1, `Mode` 2
-    /// and `LongnoteMode` 1 — the effective values after the exe's
-    /// load rewrites. The 7.55 capture also shows the effect row
+    /// and `LongnoteMode` 3 (the exe profile-read default). The
+    /// 7.55 capture also shows the effect row
     /// moving to High (`0`), so the in-memory effect arm resets too.
     pub fn reset_game(&mut self) {
         self.note_type = DEFAULT_NOTE_TYPE;
@@ -1429,10 +1433,14 @@ mod tests {
     }
 
     #[test]
-    fn ini_load_rewrites_the_raw_defaults_of_mode_longnote_and_blend_half() {
+    fn ini_load_rewrites_the_raw_defaults_of_mode_and_blend_half() {
         let settings = OptionsSettings::load_text("");
         assert_eq!(settings.mode(), 2, "raw Mode 0 is rewritten to 2");
-        assert_eq!(settings.longnote_mode(), 1, "raw 3 is rewritten to 1");
+        assert_eq!(
+            settings.longnote_mode(),
+            3,
+            "missing LongnoteMode keeps the exe profile default 3 (FUN_0056f900, ev_d9197fff…)"
+        );
         assert_eq!(settings.blend_half(), 1, "raw 3 is rewritten to 1");
         let settings = OptionsSettings::load_text(
             "[MODE]\nMode=0\n[LONGNOTEMODE]\nLongnoteMode=3\n[NoteScreen]\nBlendHalf=3\n",
@@ -1443,7 +1451,7 @@ mod tests {
                 settings.longnote_mode(),
                 settings.blend_half()
             ),
-            (2, 1, 1)
+            (2, 3, 1)
         );
     }
 
