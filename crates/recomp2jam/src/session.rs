@@ -1403,6 +1403,7 @@ impl OnlineSession {
         let chart = o2jam_game::build_level_chart(prepared.bpm, &events);
         self.game
             .load_chart_with_flags(chart.hit_onsets_with_flags_ms());
+        self.game.set_chart_tempo(chart.tempo.clone());
         // The song's music rides the chart's autoplay channel; without
         // it Playing is silent and the audio-driven clock parks (#1186).
         self.game
