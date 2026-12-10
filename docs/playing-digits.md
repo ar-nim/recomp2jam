@@ -173,6 +173,26 @@ digits at (110,304)–(148,315)), replacing the invented
      decompile `0x50f520` + `0x52e730` and read whose write
      lands `+0x3C`/`+0x40` — no pixel port until that writer
      names the first-glyph x.
+   - Resolution 2026-12-11 (same exe/toolchain; batch
+     `ev_398d2ed9…`, pseudocode `ev_e10dca83…` for `0x50f520`,
+     `ev_124f8994…` for `0x52e730`): NEITHER writes `+0x3C`/
+     `+0x40`. `FUN_0050f520` (VA `0x50f520`, file `0x10f520`)
+     is a text setter — copies the C string (capped 0xFF) to
+     `this+0x60`, derives wrap extents `+0x168 = +0x44 − +0x3C`
+     and `+0x16C = +0x48 − +0x40` (so `+0x3C`…`+0x48` read as a
+     rect here), counts `\n` line breaks at `+0x170`, advances
+     a float pen 7.0 (6.5 when the char's low nibble has bit 3)
+     with wrap at the `+0x168` width. `FUN_0052e730(handle,
+     flags)` (VA `0x52e730`, file `0x12e730`) is a style-indexed
+     frame fetcher: slot `base[handle * 0x184 + 0xDC + style *
+     4]` over `[ECX+8, ECX+0xC]`, style from flag bits
+     (`0x38`→4/6/8/10/2, `0x700`→+0/+10/+0x14/+0x1E,
+     `0x40`→+1; low bits 1/2→slots 0/1). No pixel port: the
+     `+0x3C`/`+0x40` writer is now narrowed to dialog-init or
+     the `0x528e20` caller — decisive experiment is a
+     stopped-state read at the position write (file
+     `0x129097`–`0x1290AF`) of sub-object 1 `+0x3C`/`+0x40`
+     with a live combo string (rig work, not statics).
 4. **Bottom-strip two-zeros measurement** (2026-12-11, #1322 item
    1; matched pair `playing-matched-native.png` vs exe ref): ours
    paints two bright zeros — score `0` centered at strip center
