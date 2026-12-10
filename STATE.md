@@ -14,19 +14,15 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Owner ruling (a) LANDED: the shots walk isolates option.ini (private
-  per-process root seeded from the shipped file) — the options-key
-  SAVE commits no longer rewrite the shared install-root (#1319 root
-  cause). Gate snapshots the data per run; TMPDIR=~/scratch/tmp pins
-  the suites off tmpfs (the "flake" storm was /tmp quota).
-- BLOCKED (needs owner): music-select scene-parity is bimodal by gate
-  invocation context (1.0 vs 0.9846, deterministic within each) even
-  post-isolation — #1319 owns it; options: refresh the Nov-23
-  reference, or bless the KNOWN_FAIL, or point me at the pristine
-  data. Main is local-ahead, unpushed (gate red on this one check).
-- Pending owner decisions: tut-keys #1317 (exe statics say the
-  tutorial does NOT judge — contradicts your observation; land per
-  your ruling or rig-capture?), ms-remainders #1312 (+123px font
-  pitch raise: approve or hold the lightboard part).
-- Lanes live: none (tut-keys, ms-remainders committed, held for the
-  above decisions).
+- Grill session DONE: ADR-0017 records all six rulings (music-select
+  refresh now; #1317 lands per owner observation; rig reads statics-first;
+  the live harness is a byproduct of the RE; font-metric residuals are
+  documented tolerances; btrfs CoW slots + one-way refresh).
+- LANDED + pushed: #1317 (tutorial judging per owner ruling), #1312
+  (musicshop tabs + lightboard, approved raise baselined), closes for
+  #1315/#1318/#1314, land-lane rollback-on-red.
+- LIVE: msel-refresh lane captures the new music-select exe reference
+  (boot+screenshot only); on its report I swap the reference, re-pin, and
+  push the held batch green.
+- Then: #1309 deeper statics (applier case table), band-arc writer, the
+  endgame capture queue, and the statics long tail (266 OPEN rows).
