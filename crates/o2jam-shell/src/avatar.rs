@@ -535,16 +535,6 @@ impl AvatarFigure {
         }
         origin.unwrap_or((0, 0))
     }
-    #[must_use]
-    pub fn extent_origin(&self) -> (i32, i32) {
-        let (mut x, mut y) = (0, 0);
-        for layer in &self.layers {
-            x = x.min(layer.dx);
-            y = y.min(layer.dy);
-        }
-        (x, y)
-    }
-
     /// Paint so the visible box centers in `seat`: the drawn-content
     /// box ([`Self::visible_origin`]..[`Self::extent`]) centers per
     /// axis on the native canvas, and every layer blits 1:1 at its
