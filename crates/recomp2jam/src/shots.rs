@@ -685,20 +685,22 @@ fn stage_paired_room_identity(game: &mut ScreenGame) {
 /// Stage the waiting-master frame's two seats: the master owns cover
 /// 0, the local guest cover 1, both carry a nonzero free-pass word,
 /// only the master is ready. Every other wire field stays neutral so
-/// no unevidenced badge or caption is invented. Wire team 0 for both
-/// members: the local seat's plate derives its stored team by the
-/// wire+1 rule (`stored_team_from_wire`), so wire 0 lands on the
-/// frame's orange stored-1 plate, while wire 1 would paint the
-/// yellow stored-2 plate the frame does not show. Difficulty 2 is
+/// no unevidenced badge or caption is invented. Wire teams follow
+/// the plate writer (`FUN_0052abd0`/`FUN_0052a2b0`): the frame arg
+/// is the stored byte (wire + 1) and paints layer wire, so the
+/// master's wire 0 paints layer 0 and the local seat's wire 1
+/// (the room's own `team` field) paints layer 1 — the red and
+/// orange plates the exe frame shows at (110,218) and (250,218).
+/// Difficulty 2 is
 /// the frame's Hard pick, printed `HX1` on the level badge at speed 1.
 fn paired_waiting_room() -> JoinedRoom {
-    let member = |nickname: &str, master: bool, ready: bool| RoomMember {
+    let member = |nickname: &str, master: bool, ready: bool, team: u8| RoomMember {
         nickname: nickname.to_owned(),
         level: PAIRED_WAITING_LEVEL,
         gender: 0,
         gem: 0,
         master,
-        team: 0,
+        team,
         ready,
         music_state: 0,
         equipment: [0; 17],
@@ -725,12 +727,12 @@ fn paired_waiting_room() -> JoinedRoom {
             RoomSlot {
                 index: 0,
                 state_code: 1,
-                member: Some(member(PAIRED_WAITING_MASTER, true, true)),
+                member: Some(member(PAIRED_WAITING_MASTER, true, true, 0)),
             },
             RoomSlot {
                 index: 1,
                 state_code: 1,
-                member: Some(member(PAIRED_WAITING_MEMBER, false, false)),
+                member: Some(member(PAIRED_WAITING_MEMBER, false, false, 1)),
             },
         ],
         skills: Vec::new(),

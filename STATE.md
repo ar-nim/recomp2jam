@@ -14,13 +14,12 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Goal restated (owner): exe-parity Rust code — 100% exact behavior,
-  visual render, and code. Statics-first; render-fit without writers
-  is debt; a render mismatch means we have not followed the exe.
-- Lanes LIVE: audit-fixes-a (#1313 x3 + #1314: skill-guest frames,
-  TeamPlate own-seat + hidden arm, channel FULL stamped word,
-  longnote default 3) and ms-remainders-m (#1312 tab plates +
-  lightboard text; first reads FUN_0042f870/FUN_0050dd90).
-- Queue: #1309 theme venue, rig trio (#1303/#1305/#1308 - needs a
-  focused stopped-state session), avatar breathing-phase capture
-  (waiting/myroom residual class), the band-arc writer (#1311 OPEN).
+- Owner bugs #1317/#1318 filed + diagnosed + LANES LIVE: tut-keys-t
+  (tutorial judging: our lane_key tutorial branch was an INVENTED
+  cap-light simplification that never judges; keys leak to room chat
+  via text_input) and opt-gate-o (options 7key/3key hover not
+  mode-gated). Plus lane-geom-g (#1315), crash-repro-c (#1316),
+  audit-fixes-a (#1313/14), ms-remainders-m (#1312) = 6 lanes.
+- Owner directive: 100x faster — briefs are diagnosis-first, lanes
+  implement; sparing builds.
+- Queue: #1309, rig trio, breathing-phase capture, band-arc writer.

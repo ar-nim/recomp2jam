@@ -644,14 +644,21 @@ const CHANNEL_CLOSE_TONE: u32 = pack_xrgb(0xF7, 0x90, 0x28);
 /// bar frame-0 well is blank gray.
 const CHANNEL_CLOSE_WELL_TONE: u32 = pack_xrgb(0x10, 0x10, 0x10);
 
-/// Whether a row shows the baked FULL bar: a live row at (or past)
-/// capacity shows the `CH_Back` frame-2 FULL face instead of the
-/// enter button. Zero capacity never reads full — the quiet-server
-/// all-zero rows paint an empty track, not FULL. Which capacity the
-/// exe compares (slot capacity vs channel cap) rides the wire row;
-/// the frame-1 bar state stays OPEN (no capture pins its trigger).
+/// Population at which a channel row reads FULL. The row applier
+/// `FUN_00524750` (VA `0x524750`, file `0x124750`; REA
+/// `ev_d95faa9f…`, assembly `ev_6f054624…`) stamps the entry
+/// capacity word to 100 (store at VA `0x524789`) and copies the
+/// population (`+8`) into the row before comparing, so the FULL
+/// decision never reads the wire capacity.
+const CHANNEL_FULL_POPULATION: i32 = 100;
+
+/// Whether a row shows the baked FULL bar: a live row at population
+/// 100 or more shows the `CH_Back` frame-2 FULL face instead of
+/// the enter button (writer frame arg 3 at VA `0x524872`, arg 2
+/// at population <= 99, VA `0x52486a`). Inactive rows keep the
+/// empty-slot paint owned by the bar/face passes.
 fn channel_row_full(channel: &ChannelState) -> bool {
-    channel.active && channel.capacity > 0 && channel.population >= channel.capacity
+    channel.active && channel.population >= CHANNEL_FULL_POPULATION
 }
 
 /// Native width of the count strip art (`CH_ConnectCount` 185x19).
@@ -8877,6 +8884,30 @@ mod paint_tests {
     }
 
     #[test]
+    fn channel_full_reads_the_stamped_population_not_the_wire_capacity() {
+        // Writer `FUN_00524750` (VA `0x524750`, file `0x124750`; REA
+        // `ev_d95faa9f…`) stamps the entry capacity word to 100
+        // (VA `0x524789`) before comparing the population, so the
+        // FULL arm is `population >= 100` on any wire capacity.
+        let stamped_full = channel_row(0, 9, 200, 100, true);
+        assert!(
+            channel_row_full(&stamped_full),
+            "population 100 is FULL even with wire capacity 200"
+        );
+        assert_eq!(channel_row_text(&stamped_full), "Ch. 10 / FULL");
+        let just_open = channel_row(0, 9, 100, 99, true);
+        assert!(
+            !channel_row_full(&just_open),
+            "population 99 is not FULL at wire capacity 100"
+        );
+        let over_wire_capacity = channel_row(0, 9, 10, 99, true);
+        assert!(
+            !channel_row_full(&over_wire_capacity),
+            "population 99 is not FULL even past a wire capacity of 10"
+        );
+    }
+
+    #[test]
     fn channel_rows_dim_inactive_channels() {
         let mut buf = vec![0u32; 64 * 48];
         paint_channel_list(
@@ -14437,6 +14468,7 @@ mod paint_tests {
             download_badge_armed: false,
             no_gem: false,
             pc_room: false,
+            team_plate_hidden: false,
         };
         assert_eq!(waiting_seat_caption(&host), "Lv.9:host");
         let local = StagedSeat {
@@ -14452,6 +14484,7 @@ mod paint_tests {
             download_badge_armed: false,
             no_gem: false,
             pc_room: false,
+            team_plate_hidden: false,
         };
         assert_eq!(waiting_seat_caption(&local), "Lv.-:YOU");
     }
