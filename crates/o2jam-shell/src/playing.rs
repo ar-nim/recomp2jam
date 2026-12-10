@@ -9073,6 +9073,10 @@ mod live_play_tests {
 
     #[test]
     fn strip_number_banks_are_the_exe_slots() {
+        // Slot loads, instruction level: score painter FUN_0050d2d0 reads holder + 8
+        // (Scroe.ojs, ev_c96cea15); counts painter FUN_0050d590 reads holder + 4 at
+        // VA 0x50d63c (ComboScroe.ojs, ev_5e532d2e); combo painter FUN_0050d430 reads
+        // holder + 0x24 at VA 0x50d50e (P2P_MaxComboScroe.ojs, ev_ffff923c).
         // Holder slots (E2): loader `FUN_0050d060` fills
         // `ComboScroe.ojs` at +4, `Scroe.ojs` at +8, and
         // `P2P_MaxComboScroe.ojs` at +0x24; each strip painter
