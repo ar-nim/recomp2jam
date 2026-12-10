@@ -225,11 +225,16 @@ complete-object-locator `0x668a78` → `.?AVCAvatar@@`; ctor VA
   and sets each part's frame from the same counter
   (setter VA `0x41e0f0`), so all parts advance together.
 - **Frame rule**: a body with more frames than the phase shows the
-  phase as its frame; a 12-frame body shows `phase % 12`; a 24-frame
-  body `phase % 24`; any other length asks for frame 1, which the
-  setter rejects (index ≥ count), so a **1-image body never changes
-  pose** and an 11- or 13-frame body freezes on frame 1 after the
-  first steps.
+  phase as its frame; in the else arm (`phase >= count`, REA asm
+  `ev_52f016afe3d9d9d13901f7d6fea8ef3698777dce2be0d41c56d074db36c09d83`,
+  VAs `0x52bbd9`/`0x52bc17` on the 7.55 exe above) only a 12-frame
+  body (`phase % 12`) or a 24-frame body (`phase % 24`) wraps, the
+  frame variable then bumps 0 -> 1 before the setter — so a 12-frame
+  body shows frame 1 (not 0) at phases 12/24/36 and a 24-frame body
+  frame 1 at phase 24 — and any other length asks for frame 1, which
+  the setter accepts above count 1 and rejects for a 1-image body,
+  so a **1-image body never changes pose** and an 11- or 13-frame
+  body freezes on frame 1 after the first steps.
 - **Pose is static per kit**: the restage (VA `0x52b480`) builds ONE
   pose word per avatar. Bits 3–5 choose the block's variant slot
   (selector VA `0x52e730`: variant 0 → slot base 2, 1 → 4, 2 → 6,
@@ -242,7 +247,14 @@ complete-object-locator `0x668a78` → `.?AVCAvatar@@`; ctor VA
   `0x77b530` (init `0x52b21e`, restage `0x52b4c8`, reload
   `0x52b624`), which the image initialises to 0 at `0x63d1d3` /
   `0x63d1dd` and never writes again — so a live 7.55 avatar always
-  wears variant 0.
+  wears variant 0. Contradiction kept explicit: the paint's own
+  pose-row switch on the same record byte `+4` (VA `0x52ba28` in the
+  `ev_52f016af…` assembly read) maps `0xf/0x10/0x11/0x12` to rows
+  `4/1/3/2` (landed `effect_state::pose_row_for_catalog_byte`,
+  `ev_d9197fff…`), disagreeing with the restage switch on the
+  `0xf`/`0x11` bytes. Our staging selects the pose family through
+  the paint switch; which switch the exe's surface staging uses at
+  runtime stays OPEN.
 - **What the five variants are**: row type bytes `0x0f..0x12` are
   the instrument skins (`Itemdata_Korea.dat`: 15 keyboard
   `피쉬키보드`, 16 guitar `샤인`/`이글 스트라이크`, 17 drum

@@ -60,12 +60,13 @@ pub fn avatar_animation_phase(now_ms: u64) -> usize {
 }
 
 /// Frame one worn part body shows at `phase`, mirroring the exe's
-/// frame rule (`docs/equip.md`, paint VA `0x52b9b0`): a body with more
-/// frames than the phase shows the phase as its frame, a 12- or
-/// 24-frame body wraps the phase, and every other length holds frame
-/// 0 — the exe asks its setter for frame 1 there, which the setter
-/// rejects, so a one-image body (`I` idle sleeves and torso) never
-/// changes pose.
+/// frame rule (paint VA `0x52b9b0`, REA asm ev_52f016af…): the count
+/// word (`FUN_0041e140`, `+0x11c`) above the phase shows the phase;
+/// otherwise only 12- and 24-frame bodies wrap (`phase % count`),
+/// the frame variable then bumps 0 -> 1 before the setter
+/// (`FUN_0041e0f0`, clamp-reject at `+0x134`), and every other
+/// length asks for frame 1 — accepted above count 1, rejected for a
+/// one-image body (`I` idle sleeves and torso), which holds frame 0.
 #[must_use]
 fn worn_part_frame(phase: usize, frame_count: usize) -> usize {
     if frame_count > phase {
@@ -73,7 +74,14 @@ fn worn_part_frame(phase: usize, frame_count: usize) -> usize {
     } else if frame_count == AVATAR_BREATHING_FRAME_COUNT
         || frame_count == 2 * AVATAR_BREATHING_FRAME_COUNT
     {
-        phase % frame_count
+        let remainder = phase % frame_count;
+        if remainder == 0 {
+            1
+        } else {
+            remainder
+        }
+    } else if frame_count > 1 {
+        1
     } else {
         0
     }
@@ -2523,12 +2531,14 @@ const ITEM_PART_BLOCKS: usize =
 ///
 /// The five variant slots of a part block are the idle pose plus the
 /// four instrument-playing poses, and the 7.55 exe picks ONE of them
-/// for the whole avatar from the instrument it wears (`docs/equip.md`,
-/// CAvatar pose word): item type `16` (guitar) wears `G`, `18` (bass)
-/// `B`, `15` (keyboard) `K`, `17` (drum) `D`, and a kit with no
-/// instrument wears the idle pose `I`. All parts advance together on
-/// the paint clock inside that pose; the pose itself never changes
-/// while the kit stays the same.
+/// for the whole avatar from the instrument it wears: the paint's
+/// pose-row switch on catalog record byte `+4` (`FUN_0052b9b0` at VA
+/// `0x52ba28`, landed as `effect_state::pose_row_for_catalog_byte`,
+/// ev_d9197fff…) maps `0xf/0x10/0x11/0x12` to rows `4/1/3/2`, and
+/// row indices share the variant numbering in [`AvatarPose::variant`].
+/// A kit with no instrument wears the idle pose `I`. All parts
+/// advance together on the paint clock inside that pose; the pose
+/// itself never changes while the kit stays the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AvatarPose {
     /// Idle pose (`I` slots): a one-image still for most garments.
@@ -2551,13 +2561,25 @@ impl AvatarPose {
     /// Pose one item row declares (`Idle` for every non-instrument row).
     #[must_use]
     pub fn of_item(row: &o2jam_file::AvatarItemRow) -> Self {
-        // Exe switch table at VA `0x52b96c` maps the row type byte to
-        // the variant bits of the avatar pose word.
-        match row.item_type & 0xFF {
-            16 => Self::Guitar,
-            18 => Self::Bass,
-            15 => Self::Keyboard,
-            17 => Self::Drum,
+        // Paint pose-row switch on record byte `+4` (VA `0x52ba28` in
+        // `FUN_0052b9b0`; the byte is the row's item type, `docs/equip.md`):
+        // `0xf/0x10/0x11/0x12 -> rows 4/1/3/2`, default row 0. Routed
+        // through the landed effect-state machine so the switch lives
+        // in one place (`o2jam_game::effect_state`, ev_d9197fff…).
+        Self::from_pose_row(o2jam_game::effect_state::pose_row_for_catalog_byte(
+            u8::try_from(row.item_type & 0xFF).unwrap_or(0),
+        ))
+    }
+
+    /// Pose family for a pose-row index — the `0x64c770` row order:
+    /// 0 idle, 1 guitar, 2 bass, 3 keyboard, 4 drum.
+    #[must_use]
+    fn from_pose_row(row: usize) -> Self {
+        match row {
+            1 => Self::Guitar,
+            2 => Self::Bass,
+            3 => Self::Keyboard,
+            4 => Self::Drum,
             _ => Self::Idle,
         }
     }
@@ -2852,22 +2874,30 @@ mod avatar_figure_tests {
 
     #[test]
     fn worn_pose_reads_the_instrument_row_type() {
-        // Exe type->pose switch (VA `0x52b96c`): 16 guitar, 18 bass,
-        // 15 keyboard, 17 drum; any other row type keeps the idle pose.
+        // Live caller chain: `load_worn_figure` -> `worn_pose` ->
+        // `AvatarPose::of_item` -> `pick_wear_sprites` (every block
+        // wears the one kit pose). Paint pose-row switch on record
+        // byte `+4` (VA `0x52ba28`, ev_d9197fff…): `0xf -> row 4`,
+        // `0x10 -> row 1`, `0x11 -> row 3`, `0x12 -> row 2`; any other
+        // row type keeps the idle pose.
         let mut guitar = wear_row(Vec::new());
         guitar.item_type = 16;
         let mut bass = wear_row(Vec::new());
         bass.item_type = 18;
-        let mut keyboard = wear_row(Vec::new());
-        keyboard.item_type = 15;
-        let mut drum = wear_row(Vec::new());
-        drum.item_type = 17;
+        let mut row_type_0f = wear_row(Vec::new());
+        row_type_0f.item_type = 15;
+        let mut row_type_11 = wear_row(Vec::new());
+        row_type_11.item_type = 17;
         let top = wear_row(Vec::new());
         assert_eq!(worn_pose([&top]), AvatarPose::Idle);
         assert_eq!(worn_pose([&top, &guitar]), AvatarPose::Guitar);
         assert_eq!(worn_pose([&bass]), AvatarPose::Bass);
-        assert_eq!(worn_pose([&keyboard]), AvatarPose::Keyboard);
-        assert_eq!(worn_pose([&drum]), AvatarPose::Drum);
+        assert_eq!(worn_pose([&row_type_0f]), AvatarPose::Drum, "0xf -> row 4");
+        assert_eq!(
+            worn_pose([&row_type_11]),
+            AvatarPose::Keyboard,
+            "0x11 -> row 3"
+        );
     }
 
     /// 7.55 selector VA `0x52e730` returns null on an empty exact slot
@@ -5358,20 +5388,29 @@ mod avatar_figure_tests {
 
     #[test]
     fn avatar_part_frame_follows_the_exe_frame_rule() {
-        // Exe frame rule (paint VA `0x52b9b0`): a body longer than the
-        // phase shows the phase; 12- and 24-frame bodies wrap it; any
-        // other length holds frame 0 (the exe asks for frame 1, which
-        // its setter rejects, so a one-image body never advances).
+        // Exe frame rule (paint VA `0x52b9b0`, REA asm ev_52f016af…):
+        // count above the phase shows the phase; in the else arm only
+        // 12- and 24-frame bodies wrap (`phase % count`), then a zero
+        // frame variable bumps to 1 before the clamp-reject setter —
+        // so a 12-frame body shows frame 1 at phases 12 and 13, never
+        // frame 0 again in that cycle. Every other length asks for
+        // frame 1: accepted above count 1 (a 5-, 11- or 13-frame body
+        // freezes on frame 1 once the phase passes its count), rejected
+        // for a one-image body, which holds frame 0.
         assert_eq!(worn_part_frame(0, 1), 0);
         assert_eq!(worn_part_frame(47, 1), 0);
         let twelve: Vec<usize> = (0..24).map(|phase| worn_part_frame(phase, 12)).collect();
         assert_eq!(
             twelve,
-            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
         );
         assert_eq!(worn_part_frame(30, 24), 6);
+        assert_eq!(worn_part_frame(24, 24), 1, "24-frame wrap bumps 0 -> 1");
+        assert_eq!(worn_part_frame(0, 24), 0);
         assert_eq!(worn_part_frame(4, 5), 4);
-        assert_eq!(worn_part_frame(5, 5), 0);
+        assert_eq!(worn_part_frame(5, 5), 1, "else arm asks frame 1");
+        assert_eq!(worn_part_frame(47, 11), 1);
+        assert_eq!(worn_part_frame(47, 13), 1);
     }
 
     #[test]
@@ -5399,9 +5438,13 @@ mod avatar_figure_tests {
             &figure,
             u64::try_from(AVATAR_BREATHING_FRAME_COUNT).unwrap() * AVATAR_BREATHING_TICK_MS,
         );
-        assert_eq!(
+        assert_ne!(
             wrapped, parked,
-            "a 12-frame body wraps to its first frame after 12 steps"
+            "a 12-frame body never returns to frame 0 at phase 12 (exe zero bump)"
+        );
+        assert_eq!(
+            wrapped, stepped,
+            "at phase 12 the else arm asks frame 1, the stepped frame"
         );
     }
 
@@ -5671,10 +5714,13 @@ mod avatar_figure_tests {
     fn tt222d_live_kit_moves_between_animation_steps() {
         // MOTION-ACROSS-TICKS guard on the live kit (ticket #222d): two
         // paints one animation step apart (66 ms, `docs/equip.md`) must
-        // differ, so the worn figure is seen to move with no input, and
-        // a 12-frame body must return to its first frame after 12 steps.
-        // The idle sleeves and jacket torso are one-image bodies, so
-        // they hold their pose (guard
+        // differ, so the worn figure is seen to move with no input.
+        // After 12 steps the exe else arm (paint VA `0x52b9b0`, REA asm
+        // ev_52f016af…) asks frame 1 for every run of 12 or fewer frames
+        // (modulo-zero bump; one-image bodies hold frame 0), so the
+        // figure equals the one-step paint — it does NOT return to its
+        // first frames. The idle sleeves and jacket torso are one-image
+        // bodies, so they hold their pose (guard
         // tt222d_idle_hand_body_stays_still_across_steps pins that half).
         // Live caller chain:
         //   main.rs::run_play -> WindowHandler::paint
@@ -5724,8 +5770,12 @@ mod avatar_figure_tests {
             u64::try_from(AVATAR_BREATHING_FRAME_COUNT).unwrap() * AVATAR_BREATHING_TICK_MS,
         );
         assert_eq!(
+            wrapped, stepped,
+            "at phase 12 the else arm asks frame 1 (exe zero bump, ev_52f016af…)"
+        );
+        assert_ne!(
             wrapped, parked,
-            "one 12-frame cycle returns the figure to its first frames"
+            "the figure never returns to its first frames at phase 12"
         );
     }
 }
