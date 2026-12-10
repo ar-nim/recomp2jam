@@ -60,6 +60,8 @@ crates/o2jam-shell/src/screens/messenger.rs: coupon_form_cites_the_archived_body
 crates/o2jam-shell/src/screens/messenger.rs: uhp_start_walks_all_three_staged_peer_tables: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/messenger.rs: uhp_start_walks_all_three_staged_peer_tables: tautology — UHP_ENDPOINT_STRIDE_BYTES is declared here, compared to 6, and has no production consumer
 crates/o2jam-shell/src/screens/messenger.rs: uhp_start_walks_all_three_staged_peer_tables: tautology — UHP_MEMBER_STRIDE_BYTES is declared here, compared to 4, and has no production consumer
+crates/o2jam-shell/src/screens/paint.rs: empty_rank_rows_leave_the_row_band_unpainted: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/paint.rs: empty_rank_rows_leave_the_row_band_unpainted: tautology — RESULT_ROW_BASE_Y is declared here, compared to 320, and has no production consumer
 crates/o2jam-shell/src/screens/paint.rs: result_fallback_rects_equal_the_state_result_bind_rects: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/paint.rs: waiting_chat_native_fallback_rects_match_the_state_waiting_bnd: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/paint.rs: planet_board_reference_geometry_is_pinned: no exe evidence in the 15 lines above
@@ -70,9 +72,11 @@ crates/o2jam-shell/src/screens/paint.rs: planet_board_reference_geometry_is_pinn
 crates/o2jam-shell/src/screens/paint.rs: channel_visible_rows_pin_the_exe_dialog_row_count: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/paint.rs: waiting_caption_ids_name_the_pinned_controls: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/paint.rs: result_loader_names_top_bottom_and_winlose: no exe evidence in the 15 lines above
-crates/o2jam-shell/src/screens/paint.rs: empty_rank_rows_leave_the_row_band_unpainted: no exe evidence in the 15 lines above
-crates/o2jam-shell/src/screens/paint.rs: empty_rank_rows_leave_the_row_band_unpainted: tautology — RESULT_ROW_BASE_Y is declared here, compared to 320, and has no production consumer
 crates/o2jam-shell/src/screens/paint/waiting.rs: waiting_seat_count_is_eight: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs: select_music_dialog_names_entries_in_block_order: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs: select_music_dialog_names_entries_in_block_order: tautology — SELECT_MUSIC_BIND_FILE is declared here, compared to "Dialog_SelectMusic.bnd", and has no production consumer
+crates/o2jam-shell/src/screens/side.rs: select_genre_filters_name_the_reference_columns: no exe evidence in the 15 lines above
+crates/o2jam-shell/src/screens/side.rs: select_genre_filters_name_the_reference_columns: tautology — SELECT_GENRE_FILTERS is declared here, compared to [, and has no production consumer
 crates/o2jam-shell/src/screens/side.rs: planet_bands_cover_every_level_slot: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/side.rs: planet_bands_cover_every_level_slot: tautology — PLANET_FREE_LABEL is declared here, compared to "FREE", and has no production consumer
 crates/o2jam-shell/src/screens/side.rs: item_shop_category_buttons_is_five: no exe evidence in the 15 lines above
@@ -82,10 +86,6 @@ crates/o2jam-shell/src/screens/side.rs: payment_covers_both_billing_views: no ex
 crates/o2jam-shell/src/screens/side.rs: tutorial_is_stub_with_backdrop_art: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/side.rs: default_room_titles_are_the_eight_pinned_exe_entries: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/side.rs: default_room_titles_are_the_eight_pinned_exe_entries: tautology — DEFAULT_ROOM_TITLES is declared here, compared to [, and has no production consumer
-crates/o2jam-shell/src/screens/side.rs: select_music_dialog_names_entries_in_block_order: no exe evidence in the 15 lines above
-crates/o2jam-shell/src/screens/side.rs: select_music_dialog_names_entries_in_block_order: tautology — SELECT_MUSIC_BIND_FILE is declared here, compared to "Dialog_SelectMusic.bnd", and has no production consumer
-crates/o2jam-shell/src/screens/side.rs: select_genre_filters_name_the_reference_columns: no exe evidence in the 15 lines above
-crates/o2jam-shell/src/screens/side.rs: select_genre_filters_name_the_reference_columns: tautology — SELECT_GENRE_FILTERS is declared here, compared to [, and has no production consumer
 crates/o2jam-shell/src/screens/text_fit_tests.rs: room_value_height_matches_the_exe_six_pixel_cell_and_position_and_width_are_open: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/text_fit_tests.rs: channel_notice_row_three_height_and_row_match_the_exe_width_is_open: no exe evidence in the 15 lines above
 crates/o2jam-shell/src/screens/text_fit_tests.rs: music_shop_hint_height_and_position_are_open_against_the_exe: no exe evidence in the 15 lines above
