@@ -78,6 +78,7 @@ o2jam_shell::playing::PlaySkin::with_press_key
 o2jam_shell::playing::PlaySkin::with_receptors
 o2jam_shell::playing::PlaySkin::with_release_beam
 o2jam_shell::playing::PlaySkin::with_score_font
+o2jam_shell::playing::PlaySkin::with_tier_digit_font
 o2jam_shell::playing::PlayingBoundFields::fallback
 o2jam_shell::playing::clear_hold_art_inputs
 o2jam_shell::playing::combo_digit_hide_origin
