@@ -79,6 +79,23 @@ The exe's remaining consumers of the bit (post-parse fix-up
 have no modeled Rust counterpart yet; the strike-slot bank is what a
 rig chart swap would observe.
 
+## Update (2026-12-10): slot mapping settled statically
+
+The rig chart swap named below is no longer needed for the slot
+mapping. `+0x3E8` is a slot-index addend in `FUN_005703f0`
+(assembly `ev_74847eb2…`): slot `(payload & 0xFFF) - 1`, plus
+1000 on bit 26, into the sound singleton's 2000-entry table at
+`+0x34220` (`ev_420b9a9d…`). The fix-up `FUN_00572f50`
+(`ev_b58496fd…`) never clears bit 26 (it inserts a bit-31 copy
+record and clears bit 31 only), so a synthetic bit-26 lane
+payload reaches the helper unchanged. The port's
+`exe_cue_slot` therefore takes the decoded id (code minus one)
+plus 1000; the earlier `+999` form misrouted decoded id 0 to
+slot 999 (NoteKey word) instead of slot 1000 (NoteBG word).
+Remaining OPEN, narrowed in `docs/gameplay.md`: which emitter
+sends a tail payload through the dispatcher's ungated code-9
+arm.
+
 ## Verdict (B50, sharpened)
 
 Shipped data **does** set bit 26 — exclusively on Tutorial BGM

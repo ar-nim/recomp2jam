@@ -55,8 +55,12 @@ instruction read `ev_c2d34550848edba63bd7a5b7aa22cc6de1d793739298ac7f87813e03d3d
 The builder writes the 4016 opcode and a four-byte body marker, then the
 local member byte at `0x77cd04`. It appends seven `u16` from the local member
 record in this order: `+0x2142`, `+0x2144`, `+0x2146`, `+0x2148`, `+0x215c`,
-`+0x2140`, `+0x215e`; then the `u32` at `+0x2160`; then a rounded `u8` life
-derived from `+0x2150`; then the speed byte at `0x779808`; then the `u32` at
+`+0x2140`, `+0x215e`; then the `u32` at `+0x2160`; then the life
+byte: the `u16` at `+0x2150` (read at file `0xddb83`) scaled by
+100, less one half, divided by 1000.0 and truncated toward
+zero — over `0..=1000` exactly `(word - 1) / 10`, so a full bar
+submits 99 (2026-12-10 re-read, `ev_e48b6c1a…` /
+`ev_6b477c90…`; ported as `SubmitScore::life_wire_byte`); then the speed byte at `0x779808`; then the `u32` at
 `DAT_0077ee58`. Absolute references to that last word are enumerated in
 `ev_12b3b5c7419a262f26a880e047093623dca51ced4425dadf4644cfb051ab669d`; it
 is the self record's `+0x2158` word, written by the 4018 row reader when the
