@@ -14780,31 +14780,25 @@ impl ScreenGame {
         let staged_backdrop = playing_art.is_some_and(playing_backdrop_staged);
         if staged_backdrop {
             if let Some(art) = playing_art {
+                // Exe order: the control walker (`FUN_0050ddf0`,
+                // ev_835f55d6) paints the BACK2 strip family BEFORE
+                // the synthetic BACK1 slot (`FUN_004dc750` stores
+                // the NormalBG body at object +0x53c, ev_e0bd157f),
+                // whose opaque panel covers the strip gradient —
+                // the matched capture's lane rows 426-469 are
+                // NormalBG3 words exactly. Strip first, backdrop
+                // over it, gameplay (notes/caps/arc) over both.
+                for placed in art.placements.iter().filter(|placed| {
+                    placed.sprite.as_deref().is_some_and(|sprite| {
+                        crate::avatar::PLAYING_STRIP_SPRITES.contains(&sprite)
+                    })
+                }) {
+                    crate::avatar::paint_strip_placement(frame, placed, &art.figures);
+                }
                 paint_playing_backdrop(frame, art);
             }
-            // The strip family (BACK2) rides INTO the paint pipe: it
-            // paints between the note layer and the receptor keycaps
-            // (the exe's control-pass order; the keycaps cover the
-            // strip's bottom decorations in the matched crops).
-            let strip_placements: Vec<crate::avatar::ScenePlacement> = playing_art
-                .map(|art| {
-                    art.placements
-                        .iter()
-                        .filter(|placed| {
-                            placed.sprite.as_deref().is_some_and(|sprite| {
-                                crate::avatar::PLAYING_STRIP_SPRITES.contains(&sprite)
-                            })
-                        })
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            let strip = playing_art.map(|art| crate::playing::StripLayer {
-                placements: strip_placements.as_slice(),
-                figures: &art.figures,
-            });
             self.playing
-                .paint_over_staged_backdrop(frame, &geom, now_ms, strip.as_ref());
+                .paint_over_staged_backdrop(frame, &geom, now_ms);
         } else {
             self.playing.paint(frame, &geom, now_ms);
         }

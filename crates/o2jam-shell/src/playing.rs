@@ -2552,7 +2552,7 @@ impl PlayingView {
     /// placeholder backdrop (the no-archive fallback fill).
     pub fn paint(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry) {
         self.paint_backdrop_fill(frame);
-        self.paint_curtained_highway(frame, geom, LaneCurtain::Full, None);
+        self.paint_curtained_highway(frame, geom, LaneCurtain::Full, false);
     }
 
     /// Fill the frame with the flat Playing backdrop: the loop's
@@ -2584,7 +2584,7 @@ impl PlayingView {
         curtain: LaneCurtain,
     ) {
         self.paint_backdrop_fill(frame);
-        self.paint_curtained_highway(frame, geom, curtain, None);
+        self.paint_curtained_highway(frame, geom, curtain, false);
     }
 
     /// Paint the highway through a skill-ring curtain over an
@@ -2596,9 +2596,8 @@ impl PlayingView {
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         curtain: LaneCurtain,
-        strip: Option<&StripLayer<'_>>,
     ) {
-        self.paint_curtained_highway(frame, geom, curtain, strip);
+        self.paint_curtained_highway(frame, geom, curtain, true);
     }
 
     /// Lane shells, receptors, judgement line, and the visible notes
@@ -2608,23 +2607,20 @@ impl PlayingView {
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         curtain: LaneCurtain,
-        strip: Option<&StripLayer<'_>>,
+        staged_backdrop: bool,
     ) {
-        self.paint_highway_shell(frame, geom);
+        self.paint_highway_shell(frame, geom, !staged_backdrop);
         self.paint_notes_over_staged(frame, geom, curtain);
-        // The note strip (BACK2) paints between the note layer and
-        // the receptors: the exe's control pass follows the whole
-        // gameplay surface, and inside it BACK2 precedes the keycap
-        // controls 0x1B400008..0E (the exe's keycaps cover the
-        // strip's bottom decorations — matched-crop evidence). Its
-        // 86% zero words skip (sprite-player blit), so the venue
-        // shows through and the top gradient dims entering notes.
-        if let Some(strip) = strip {
-            for placement in strip.placements {
-                crate::avatar::paint_strip_placement(frame, placement, strip.figures);
-            }
-        }
-        // Keycap-band arc over the strip's glow rows: the exe
+        // The note strip (BACK2) does NOT paint here: the exe's
+        // control walker (`FUN_0050ddf0`, ev_835f55d6) paints it
+        // BEFORE the synthetic BACK1 slot (`FUN_004dc750` stores the
+        // NormalBG body at object +0x53c, ev_e0bd157f), whose opaque
+        // panel covers the strip gradient — the matched capture's
+        // lane rows 426-469 are NormalBG3 words exactly (alpha fit
+        // 0.000 vs the strip). `ScreenGame::paint_playing` paints
+        // the strip placements ahead of the backdrop to keep that
+        // order on the shipped path.
+        // Keycap-band arc over the backdrop's glow rows: the exe
         // blits the resource-converted disc after the strip
         // (`FUN_0056af00` -> `FUN_00585500` at (23, 470), left
         // strip; record pick = variant field, 0 at rest). The
@@ -2664,13 +2660,21 @@ impl PlayingView {
     /// carry the tint above so staged `Playing1.opi` edge gauges keep
     /// ringing a readable highway. The line spans the staged lane
     /// columns, not the full frame.
-    fn paint_highway_shell(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry) {
+    fn paint_highway_shell(&self, frame: &mut Frame<'_>, geom: &HighwayGeometry, paint_line: bool) {
         // The exe paints no per-lane tint bands at rest: the staged
         // Note_BG strip (BACK2, FUN_0050ddf0 / 0x50ddf0) is the
         // highway surface, already blitted by paint_playing_backdrop.
-        // Only receptors and the judgement line belong to the shell.
+        // Only receptors belong to the shell over a staged
+        // backdrop: the backdrop body carries its own separator
+        // rows above the keycaps, and the exe paints no line over
+        // the cap tops (matched capture rows 487-488 are cap/BG
+        // words). The procedural line is no-archive fallback ink,
+        // gated by the caller on the unstaged entries.
         for lane in 0..HIGHWAY_LANES {
             self.paint_receptor(frame, geom, lane, RECEPTOR_DIM, None, true);
+        }
+        if !paint_line {
+            return;
         }
         let span = geom.highway_rect();
         fill_rect(
@@ -4396,11 +4400,10 @@ impl LivePlay {
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         now_ms: u64,
-        strip: Option<&StripLayer<'_>>,
     ) {
         self.advance_to(now_ms);
         self.view
-            .paint_curtained_over_staged(frame, geom, self.curtain, strip);
+            .paint_curtained_over_staged(frame, geom, self.curtain);
         self.paint_action_layers(frame, geom, now_ms);
     }
 
@@ -4417,16 +4420,6 @@ impl LivePlay {
         self.paint_combo_word(frame);
         self.paint_judgement_word(frame, geom, now_ms);
     }
-}
-
-/// The staged note-strip layer (BACK2 family placements + their
-/// figures), painted mid-pipe between the note layer and the
-/// receptors (see `paint_curtained_highway`).
-pub struct StripLayer<'a> {
-    /// Staged strip placements (the `PLAYING_STRIP_SPRITES` family).
-    pub placements: &'a [crate::avatar::ScenePlacement],
-    /// Decoded strip figures by sprite name.
-    pub figures: &'a std::collections::HashMap<String, crate::avatar::AvatarFigure>,
 }
 
 /// Native scene width the avatar layout scales from (800x600 canvas).
@@ -5455,7 +5448,7 @@ mod live_play_tests {
                 h: 600,
             };
             crate::screens::paint::paint_playing_backdrop(&mut frame, &art);
-            live.paint_over_staged_backdrop(&mut frame, &geom, 0, None);
+            live.paint_over_staged_backdrop(&mut frame, &geom, 0);
             let pinned = hud.pinned_placements(&art.placements);
             paint_foreground_placements(&mut frame, &pinned, &art.figures);
             paint_staged_jam_label(&mut frame, &pinned, &art.figures);
@@ -8278,8 +8271,8 @@ mod live_play_tests {
     // Live chain: `main.rs::run_play` -> `stage_live_art` ->
     // `stage_playing_scenes` -> `set_play_skin` ->
     // `ScreenGame::paint_playing` -> `paint_curtained_over_staged`
-    // (the disc paints after the strip placements, before the
-    // receptor pass).
+    // (the disc paints in the gameplay pass over the backdrop,
+    // before the receptor pass).
     fn keyband_arc_paints_at_rest_over_the_strip() {
         let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
         let mut view = PlayingView::new(vec![]);
@@ -8294,7 +8287,6 @@ mod live_play_tests {
             },
             &geom,
             LaneCurtain::Full,
-            None,
         );
         assert_eq!(
             buf[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_LEFT_X as usize + 1)],
@@ -8939,6 +8931,56 @@ mod highway_tests {
             &geom,
         );
         assert_eq!(buf[9 * 21], pack_xrgb(0xE0, 0xE0, 0xE0));
+    }
+
+    /// The procedural judgement line is no-archive fallback ink:
+    /// over a staged backdrop the exe paints no line over the
+    /// keycap tops (matched capture rows 487-488 are cap/BG words,
+    /// band-0_2 localization), so the staged entry must leave the
+    /// blitted backdrop word at the line row untouched while the
+    /// fallback entry still paints the line.
+    /// Live chain: `ScreenGame::paint_playing` ->
+    /// `paint_playing_backdrop` -> `LivePlay::paint_over_staged_backdrop`
+    /// -> `PlayingView::paint_curtained_over_staged` ->
+    /// `paint_highway_shell`; fallback arm via `PlayingView::paint`.
+    /// Mutation proof: restoring the unconditional shell fill turns
+    /// the staged assert red (sentinel overwritten by 0xE0E0E0).
+    #[test]
+    fn staged_backdrop_paint_skips_the_fallback_judgement_line() {
+        let geom = HighwayGeometry::centered(800, 600);
+        let view = PlayingView::default();
+        let span = geom.highway_rect();
+        let line_at = |buf: &[u32]| buf[(geom.line_y as usize) * 800 + span.x as usize];
+        let sentinel = pack_xrgb(0x12, 0x34, 0x56);
+        let mut staged = vec![sentinel; 800 * 600];
+        view.paint_curtained_over_staged(
+            &mut Frame {
+                buf: &mut staged,
+                w: 800,
+                h: 600,
+            },
+            &geom,
+            LaneCurtain::Full,
+        );
+        assert_eq!(
+            line_at(&staged),
+            sentinel,
+            "staged backdrop entry must not paint the fallback line over the cap tops"
+        );
+        let mut fallback = vec![sentinel; 800 * 600];
+        view.paint(
+            &mut Frame {
+                buf: &mut fallback,
+                w: 800,
+                h: 600,
+            },
+            &geom,
+        );
+        assert_eq!(
+            line_at(&fallback),
+            pack_xrgb(0xE0, 0xE0, 0xE0),
+            "unstaged fallback keeps its judgement line"
+        );
     }
 
     fn solid_sprite(w: usize, h: usize, word: u16) -> SkinSprite {
