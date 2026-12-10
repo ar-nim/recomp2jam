@@ -126,6 +126,46 @@ impl TempoMap {
             / ((ticks_per_measure as f64) * f64::from(self.bpm_at(measure_start)));
         ms.round() as u64
     }
+
+    /// Absolute tick of a song time in whole milliseconds: the
+    /// largest tick whose [`Self::ms_at_tick`] does not pass `ms`.
+    /// The exe scrolls notes in tick space (the draw dispatcher's
+    /// tick field against this clock, `docs/scroll-map.md`), so the
+    /// shell needs the inverse map at paint time. Whole measures
+    /// accumulate exactly as in [`Self::ms_at_tick`]; the in-measure
+    /// estimate is then walked onto the rounded boundary, so the
+    /// pair round-trips by construction.
+    #[must_use]
+    pub fn tick_at_ms(&self, ms: u64) -> u64 {
+        let ticks_per_measure = u64::from(OJN_TICKS_PER_MEASURE);
+        let mut acc_ms = 0.0f64;
+        let mut measure_start = 0u64;
+        loop {
+            let measure_ms = f64::from(self.beats_at(measure_start)) * 60_000.0
+                / f64::from(self.bpm_at(measure_start));
+            if (ms as f64) < acc_ms + measure_ms {
+                break;
+            }
+            acc_ms += measure_ms;
+            measure_start += ticks_per_measure;
+        }
+        let step_ms = (f64::from(self.beats_at(measure_start)) * 60_000.0
+            / f64::from(self.bpm_at(measure_start)))
+            / ticks_per_measure as f64;
+        let into_measure = if step_ms > 0.0 {
+            (((ms as f64 - acc_ms) / step_ms).floor() as u64).min(ticks_per_measure - 1)
+        } else {
+            0
+        };
+        let mut tick = measure_start + into_measure;
+        while tick > 0 && self.ms_at_tick(tick) > ms {
+            tick -= 1;
+        }
+        while self.ms_at_tick(tick + 1) <= ms {
+            tick += 1;
+        }
+        tick
+    }
 }
 
 /// One difficulty level as timed notes: playable hits, backing notes,
@@ -367,6 +407,38 @@ mod tests {
         assert_eq!(tempo.ms_at_tick(192), 2000);
         assert_eq!(tempo.ms_at_tick(768), 8000);
         assert_eq!(tempo.ms_at_tick(96), 1000);
+    }
+
+    #[test]
+    fn tick_at_ms_inverts_ms_at_tick_at_measure_and_half_measure() {
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        };
+        assert_eq!(tempo.tick_at_ms(0), 0);
+        assert_eq!(tempo.tick_at_ms(1000), 96);
+        assert_eq!(tempo.tick_at_ms(2000), 192);
+        assert_eq!(tempo.tick_at_ms(5000), 480);
+        assert_eq!(tempo.tick_at_ms(8000), 768);
+    }
+
+    #[test]
+    fn tick_at_ms_follows_a_bpm_change() {
+        // 120 BPM for one measure (2000 ms), then 240 BPM: the second
+        // measure runs 1000 ms, so 2500 ms lands mid-second-measure
+        // at tick 192 + 96.
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: vec![TempoChange {
+                tick: 192,
+                bpm: 240.0,
+            }],
+            meters: Vec::new(),
+        };
+        assert_eq!(tempo.ms_at_tick(288), 2500);
+        assert_eq!(tempo.tick_at_ms(2500), 288);
+        assert_eq!(tempo.tick_at_ms(2000), 192);
     }
 
     #[test]
