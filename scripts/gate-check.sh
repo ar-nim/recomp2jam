@@ -206,7 +206,13 @@ except (ValueError, KeyError):
     local shots
     shots="$(mktemp -d)"
     trap 'rm -rf "$shots"' RETURN
-    ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR -u O2JAM_INSTALL_ROOT \
+    # Pin the data context: with both env routes scrubbed the binary
+    # fell back to checkout detection from the target dir / CWD, which
+    # resolved a stale snapshot (music-select measured 1.0 against a
+    # fallback render instead of the real 0.9846 — integrator find
+    # 2026-12-10, #1319). The override makes the gate's shots use the
+    # same install-root as the rendered-compare arm.
+    ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR         O2JAM_INSTALL_ROOT="$(cd "$REPO_ROOT" && readlink -f install-root 2>/dev/null || echo "$REPO_ROOT/install-root")" \
         "$binary" shots --out-dir "$shots" >/dev/null )
     python3 "$REPO_ROOT/scripts/check-scene-parity.py" "$shots" \
         ${SCENE_PARITY_EXE_ROOT:+--exe-root "$SCENE_PARITY_EXE_ROOT"}
