@@ -14,11 +14,12 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Parity 96.89% (grid mean 3.11%). Wave LIVE (3 lanes, max thinking):
-  shop-cells (entry 1_1/0_1 ~10.7, cart 0_1 9.3), waiting-c30 (3_0 10.06
-  both variants), ms-1_2 (musicshop 1_2 14.53 — the #1312 remainder
-  OPENs: cluster paint, type-6 Cart face, ticker).
-- Statics pinned for the next wave: the part-frame primitives (+0x11c
-  count, +0x134 clamped current-frame, ev_86a8d87a…) — posted to #1310;
-  the 2_1 pose lane gets them. Queue: playing 0_2 remainder (keycap
-  band), #1309 applier statics, the 266-row tail.
+- Parity 97.19% (mean 2.81%). LANDED: ms-1_2 (musicshop 1_2 14.53->0.72,
+  0_2 8.56->4.48; OPENVIEW/CASHFILLUP baked, box-line gate) and
+  waiting-c30 (3_0 10.06->1.09 both variants; only the lit wire team's
+  tile record 1 paints; banner residual = e8d01 tolerance).
+- Worst: playing 2_1 13.04 (the pose lane gets the +0x11c/+0x134
+  primitives), playing 0_2 10.73 (keycap band), itemshop cells (lane
+  LIVE: shop-cells), waiting 1_0 8.09 (avatar raster class).
+- Queue: shop-cells report -> land + next wave (2_1 pose, 0_2 band,
+  #1309 applier, statics tail).
