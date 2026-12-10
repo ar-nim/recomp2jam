@@ -205,14 +205,18 @@ except (ValueError, KeyError):
     fi
     local shots
     shots="$(mktemp -d)"
-    trap 'rm -rf "$shots"' RETURN
-    # Pin the data context: with both env routes scrubbed the binary
-    # fell back to checkout detection from the target dir / CWD, which
-    # resolved a stale snapshot (music-select measured 1.0 against a
-    # fallback render instead of the real 0.9846 — integrator find
-    # 2026-12-10, #1319). The override makes the gate's shots use the
-    # same install-root as the rendered-compare arm.
-    ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR         O2JAM_INSTALL_ROOT="$(cd "$REPO_ROOT" && readlink -f install-root 2>/dev/null || echo "$REPO_ROOT/install-root")" \
+    # Pin the data context against slot churn: lanes refresh the
+    # shared install-root slot mid-gate (worktree-setup), which flipped
+    # music-select between 0.9846 and 1.0 across runs (integrator find
+    # 2026-12-10, #1319). A hardlink snapshot is instant and immune to
+    # later slot refreshes (replacement breaks the link, not the inode).
+    local data_snap
+    data_snap="$(mktemp -d)"
+    trap 'rm -rf "$shots" "$data_snap"' RETURN
+    cp -al "$REPO_ROOT/install-root/." "$data_snap/" 2>/dev/null || \
+        cp -a "$REPO_ROOT/install-root/." "$data_snap/"
+    ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR \
+        O2JAM_INSTALL_ROOT="$data_snap" \
         "$binary" shots --out-dir "$shots" >/dev/null )
     python3 "$REPO_ROOT/scripts/check-scene-parity.py" "$shots" \
         ${SCENE_PARITY_EXE_ROOT:+--exe-root "$SCENE_PARITY_EXE_ROOT"}
