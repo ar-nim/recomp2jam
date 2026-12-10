@@ -22380,14 +22380,15 @@ mod game_tests {
         // Writer: `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA
         // `ev_87a8bffa…`, batch `ev_17aabdd8…`) takes its
         // skill-selected branch while the readiness word `0x778a5c`
-        // is zero and the first owned vector holds a record whose
-        // kind byte is not `8`; it then writes frame args 2 / 2 / 0
-        // on covers `0x1650005B..5D` (layers 1, 1, hidden). Live
-        // chain: `set_joined_room` -> `walk_to_waiting` ->
-        // `paint_at` -> `paint_waiting` ->
+        // is zero and the first owned vector holds a kind-8 record
+        // (kind 8 is the super-manager ring,
+        // `SUPER_MANAGER_RING_KIND`); it then writes frame args
+        // 2 / 2 / 0 on covers `0x1650005B..5D` (layers 1, 1,
+        // hidden). Live chain: `set_joined_room` ->
+        // `walk_to_waiting` -> `paint_at` -> `paint_waiting` ->
         // `paint_waiting_scene_with_confirm` ->
         // `paint_waiting_guest_skill_covers`. The first slot stages
-        // a kind-0 owned item and the readiness word keeps its
+        // a kind-8 owned item and the readiness word keeps its
         // zero default.
         let cover_ids = [
             "IDC_IMAGE_SWAIT_COVERSKILLLEFT",
@@ -22418,7 +22419,7 @@ mod game_tests {
             ],
             figures,
         );
-        assert!(game.set_skill_slot_items(0, vec![WaitingSkillItem::owned(11, 1, 0)],));
+        assert!(game.set_skill_slot_items(0, vec![WaitingSkillItem::owned(11, 1, 8)]));
         let frame = paint_waiting_frame(&mut game, 800, 600);
         assert_eq!(
             frame[20 * 800 + 20],
@@ -22434,6 +22435,71 @@ mod game_tests {
             frame[20 * 800 + 22],
             pack_xrgb(255, 0, 0),
             "skill-selected third cover is hidden (frame arg 0), so the body under it shows"
+        );
+    }
+
+    #[test]
+    fn guest_without_a_super_manager_ring_paints_all_three_covers_layer_zero() {
+        // Writer: `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA
+        // `ev_87a8bffa…`, batch `ev_17aabdd8…`) takes its
+        // all-disabled branch when the scan of the first owned
+        // vector finds no kind-8 record (kind 8 is the
+        // super-manager ring, `SUPER_MANAGER_RING_KIND`); that
+        // branch writes frame arg 1 on all three covers
+        // `0x1650005B..5D` (layer 0). Live chain:
+        // `set_joined_room` -> `walk_to_waiting` -> `paint_at` ->
+        // `paint_waiting` -> `paint_waiting_scene_with_confirm` ->
+        // `paint_waiting_guest_skill_covers`. The first slot stages
+        // a kind-0 owned item (no kind-8 record) and the readiness
+        // word keeps its zero default. The record pair used here
+        // paints layer 0 green and layer 1 blue; the third cover's
+        // hidden frame would let the red body under it show, so
+        // the third assertion proves the cover is not hidden.
+        let cover_ids = [
+            "IDC_IMAGE_SWAIT_COVERSKILLLEFT",
+            "IDC_IMAGE_SWAIT_COVERSKILLRIGHT",
+            "IDC_IMAGE_SWAIT_COVERSKILLSEL",
+        ];
+        let under_id = "IDC_IMAGE_SWAIT_COVERSKILLSELUNDER";
+        let mut figures = HashMap::new();
+        for cover_id in cover_ids {
+            figures.insert(
+                format!("{cover_id}.ojs"),
+                waiting_record_pair(0x03E0, 0x001F),
+            );
+        }
+        figures.insert(
+            format!("{under_id}.ojs"),
+            waiting_record_pair(0x7C00, 0x7C00),
+        );
+        let mut guest = waiting_guest_room();
+        guest.speed = 0;
+        let mut game = waiting_right_column_game(
+            guest,
+            vec![
+                waiting_placed(cover_ids[0], 20, 20),
+                waiting_placed(cover_ids[1], 21, 20),
+                waiting_placed(under_id, 22, 20),
+                waiting_placed(cover_ids[2], 22, 20),
+            ],
+            figures,
+        );
+        assert!(game.set_skill_slot_items(0, vec![WaitingSkillItem::owned(11, 1, 0)]));
+        let frame = paint_waiting_frame(&mut game, 800, 600);
+        assert_eq!(
+            frame[20 * 800 + 20],
+            pack_xrgb(0, 0xFF, 0),
+            "no kind-8 record: cover 1 paints layer 0 (frame arg 1)"
+        );
+        assert_eq!(
+            frame[20 * 800 + 21],
+            pack_xrgb(0, 0xFF, 0),
+            "no kind-8 record: cover 2 paints layer 0 (frame arg 1)"
+        );
+        assert_eq!(
+            frame[20 * 800 + 22],
+            pack_xrgb(0, 0xFF, 0),
+            "no kind-8 record: cover 3 paints layer 0 (frame arg 1)"
         );
     }
 

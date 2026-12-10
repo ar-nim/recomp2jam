@@ -2272,21 +2272,24 @@ const GUEST_SKILL_COVER_LAYERS_WITHOUT_SELECTION: [Option<usize>; 3] = [Some(0),
 const GUEST_SKILL_COVER_LAYERS_WITH_SELECTION: [Option<usize>; 3] = [Some(1), Some(1), None];
 
 /// Whether the guest arm takes its skill-selected branch. The writer
-/// `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; REA `ev_87a8bffa…`)
+/// `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`; listing
+/// `ev_3c07431c469a2cee76ffa3359bade88efe29c9b32958e866822318c97783e92d`)
 /// reaches that branch only while the readiness word `0x778a5c` is
-/// zero and its scan of the first owned vector (stride `0xc`, kind
-/// byte at `+0`) finds a record whose kind is not `8` (the
-/// super-manager ring). Every other guest state takes the
-/// no-selection branch. The no-selection branch's extra `+0xda`
-/// frame-word gate stays OPEN (branch 4 of
-/// `docs/parity/waiting-interaction-statics.md`); the skill-selected
-/// branch writes its three covers without that gate.
+/// zero AND the first owned vector holds a record whose kind byte
+/// is `8` (the super-manager ring). The scan (VA `0x4b4fc5` ..
+/// `0x4b50b6`: vector header `0x77960c`, records of `0xc` bytes,
+/// kind byte at `+0`) stops at the first kind-`8` record
+/// (compare VA `0x4b50a8`); reaching the vector end without one
+/// (compare VA `0x4b5097`; decision VA `0x4b5157` .. `0x4b5171`)
+/// takes the no-selection branch. That branch's extra gate on the
+/// dialog dword at object `+0x368` stays OPEN; the skill-selected
+/// branch has no such gate.
 #[must_use]
 fn guest_skill_selected(captions: &WaitingCaptions<'_>) -> bool {
     captions.waiting_skill_word == 0
         && captions
             .skill_slots
-            .is_some_and(WaitingSkillSlots::first_slot_has_non_super_manager_item)
+            .is_some_and(WaitingSkillSlots::first_slot_has_super_manager_ring)
 }
 
 /// Stage the guest's three skill covers after the generic art pass:
@@ -2472,16 +2475,22 @@ impl WaitingSkillSlots {
         items.get(index)
     }
 
-    /// Whether the first owned vector holds a record that is not the
-    /// super-manager ring. This is the scan the guest arm of
-    /// `FUN_004b4d30` (file `0xb4d30`, REA `ev_87a8bffa…`) runs before
-    /// it chooses its skill-selected cover frames.
+    /// Whether the first owned vector holds a super-manager ring
+    /// record (kind byte `8` at record `+0`). The guest arm of
+    /// `FUN_004b4d30` scans that vector (VA `0x4b4fc5` ..
+    /// `0x4b50b6`; header `0x77960c`, stride `0xc`) and stops at
+    /// the first kind-`8` record (compare VA `0x4b50a8`); finding
+    /// one falls through to the skill arm (VA `0x4b5177`), while
+    /// reaching the past-the-last pointer (compare VA `0x4b5097`;
+    /// decision VA `0x4b5157` .. `0x4b5171`) takes the
+    /// all-disabled arm (listing
+    /// `ev_3c07431c469a2cee76ffa3359bade88efe29c9b32958e866822318c97783e92d`).
     #[must_use]
-    pub fn first_slot_has_non_super_manager_item(&self) -> bool {
+    pub fn first_slot_has_super_manager_ring(&self) -> bool {
         self.items.first().is_some_and(|items| {
             items
                 .iter()
-                .any(|item| item.kind != SUPER_MANAGER_RING_KIND)
+                .any(|item| item.kind == SUPER_MANAGER_RING_KIND)
         })
     }
 
