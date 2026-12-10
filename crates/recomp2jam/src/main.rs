@@ -2191,7 +2191,8 @@ fn setup_chart_audio(
     let mut bank = std::collections::HashMap::new();
     if let Some(path) = chart {
         let (level_chart, format_version) = load_level_chart(game, path, level)?;
-        game.load_chart(level_chart.hit_onsets_ms());
+        game.load_chart_with_flags(level_chart.hit_onsets_with_flags_ms());
+        game.set_chart_tempo(level_chart.tempo.clone());
         tracing::info!(hits = level_chart.hit_count(), "chart loaded");
         if let Some(bank_path) = ojm {
             let bank_bytes = std::fs::read(bank_path)?;

@@ -97,14 +97,17 @@
 //! caller maps. No `o2jam-game` dependency on `o2jam-net` is added.
 //!
 //! OPEN with next steps: the exact mode bytes gating the relay
-//! dispatcher (`0x77cd33`, `0x77ee84`, `+0xb54`) and the Miss sound
-//! gate stay abstracted behind [`RatingSink::relay_live`] — next
-//! step is a Ghidra dossier on the writers of those cells plus a
-//! live capture of when `0x56ddf0` sends. The sound helper's
-//! `+0xb54 == 1` suppression and the `0x778a50 == 1` solo branch are
-//! pinned at the read sites; their writers stay OPEN. The pill /
-//! long-note mode-`6` exemptions follow the existing crate rule
-//! (documented, not modeled).
+//! dispatcher (`0x77cd33`, `0x77ee84`, `+0xb54`) stay abstracted
+//! behind [`RatingSink::relay_live`] — next step is a Ghidra dossier
+//! on the writers of those cells plus a live capture of when
+//! `0x56ddf0` sends. The Miss sound gate is pinned (2026-12-06,
+//! `docs/audio-playing-cues-statics.md`): the code-1 Miss arm sounds
+//! the payload only in battle mode (word `0x77ee84` == 2) with the
+//! tail bit clear; [`RatingSink::set_miss_sounds`] carries that arm.
+//! The sound helper's `+0xb54 == 1` suppression and the
+//! `0x778a50 == 1` solo branch are pinned at the read sites; their
+//! writers stay OPEN. The pill / long-note mode-`6` exemptions follow
+//! the existing crate rule (documented, not modeled).
 
 use crate::{CoolStreak, HoldSpan, Judgement, LongNoteBonus, PillStock, Score};
 
@@ -305,6 +308,9 @@ pub struct RatingSink {
     local_id: u8,
     player_count: u32,
     relay_live: bool,
+    /// Battle-mode Miss sound arm (word `0x77ee84` == 2): a Miss
+    /// judgement sounds its payload sample only under this flag.
+    miss_sounds: bool,
 }
 
 impl RatingSink {
@@ -345,6 +351,18 @@ impl RatingSink {
     /// Arm or disarm the relay dispatcher (Live on/off).
     pub fn set_relay_live(&mut self, live: bool) {
         self.relay_live = live;
+    }
+
+    /// Arm or disarm the battle-mode Miss sound (mode word
+    /// `0x77ee84` == 2; NORMAL and relay modes keep Miss silent).
+    pub fn set_miss_sounds(&mut self, arm: bool) {
+        self.miss_sounds = arm;
+    }
+
+    /// Whether a Miss judgement sounds its payload sample.
+    #[must_use]
+    pub fn miss_sounds(&self) -> bool {
+        self.miss_sounds
     }
 
     /// Dispatch one event code (`1` / `9` / `14`; others are silent).
@@ -524,9 +542,14 @@ impl RatingSink {
         }
     }
 
-    /// Sound for a judgement: tails and the tail kill stay silent.
+    /// Sound for a judgement: tails and the tail kill stay silent,
+    /// and a Miss sounds only under the battle arm (sink code-1
+    /// `0x80` arm: mode word `0x77ee84` == 2 and the tail bit clear).
     fn judgement_sound(&self, payload: u32, class: RatingClass, lane: u8) -> Option<SoundTrigger> {
         if class == RatingClass::TailKill || HoldSpan::marks_hold_tail(payload) {
+            return None;
+        }
+        if class == RatingClass::Miss && !self.miss_sounds {
             return None;
         }
         Some(SoundTrigger {
@@ -665,6 +688,25 @@ mod tests {
         assert!(saved.pill_spent);
         assert_eq!(saved.jam_gateway, None);
         assert_eq!(saved.jam_local, None);
+    }
+
+    #[test]
+    fn miss_sounds_only_under_the_battle_arm() {
+        // Sink code-1 `0x80` arm (file `0x16e437` region): the payload
+        // sounds only when the mode word `0x77ee84` == 2 (battle) and
+        // the tail bit is clear. NORMAL/relay modes stay silent.
+        let mut sink = live_sink();
+        let quiet = sink.handle_judgement(tap_payload(), RatingClass::Miss, 0);
+        assert_eq!(quiet.sound, None, "NORMAL-mode Miss is silent");
+        sink.set_miss_sounds(true);
+        let loud = sink.handle_judgement(tap_payload(), RatingClass::Miss, 0);
+        assert_eq!(
+            loud.sound.map(|trigger| trigger.sample_id),
+            Some(sample_id_of(tap_payload())),
+            "battle-mode Miss sounds the payload sample"
+        );
+        let tail = sink.handle_judgement(tail_payload(), RatingClass::Miss, 0);
+        assert_eq!(tail.sound, None, "tail-bit Miss stays silent");
     }
 
     #[test]

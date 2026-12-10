@@ -13759,9 +13759,12 @@ mod paint_tests {
     #[test]
     fn waiting_seat_avatar_centers_the_stacked_worn_figure_in_its_slot() {
         // The proven reference for #171: the same hero stack through
-        // the waiting seat-0 slot must land centered and contained
-        // too — the room panel matches this figure for the same
-        // equipment, both through the shared seat-slot helper.
+        // the waiting seat-0 slot lands at the exe stored origin
+        // (`FUN_0052a6a0`: slot origin − `(0x5a, 0x3c)`, then anchor +
+        // paint `+1` x), which for this kit sits near the slot centre
+        // and contained — the ±12 px centre tolerance below still
+        // holds. (The room panel centres through its own helper;
+        // the waiting seat never centred.)
         let Some(figure) = stacked_hero_figure() else {
             println!("SKIP waiting_seat_avatar_centers_the_stacked_worn_figure_in_its_slot: missing install-root avatar.opa");
             return;
@@ -13828,7 +13831,7 @@ mod paint_tests {
     ///   main.rs::run_play -> WindowHandler::paint
     ///   -> Shell::paint_backbuffer -> ScreenGame::paint_at
     ///   -> paint_waiting_scene -> paint_waiting_seat_avatar
-    ///   -> paint_figure_in_seat_slot -> AvatarFigure::paint_visible_centered.
+    ///   -> paint_figure_in_seat_slot -> AvatarFigure::paint_at_stored_origin.
     /// Archives absent -> skipped (CI has no game data).
     #[test]
     fn waiting_seat_paints_bare_arms_for_the_face_only_row() {
@@ -13978,7 +13981,7 @@ mod paint_tests {
             seat(WAITING_SEAT_PARENT_IDS[0], 0x1601_5022, (37, 55, 123, 150)),
             seat(WAITING_AVATAR_SLOT_ID, 0x1670_002E, (0, 0, 123, 150)),
         ];
-        let figure = icon_figure(&[0x7C00]);
+        let figure = waiting_seat_icon_figure();
         let mut buf = vec![0u32; 800 * 600];
         paint_waiting_seat_avatar(
             &mut Frame {
@@ -14002,6 +14005,22 @@ mod paint_tests {
                 }
             ) > 0,
             "figure ink must land inside seat 0's slot"
+        );
+        // Exe origin rule (`FUN_0052a6a0`): slot origin − `(0x5a, 0x3c)`
+        // + anchor `(128, 81)` + paint `+1` on x = slot + `(39, 21)`.
+        assert_eq!(
+            ink_in_rect(
+                &buf,
+                800,
+                Rect {
+                    x: 37 + 39,
+                    y: 55 + 21,
+                    w: 40,
+                    h: 20,
+                }
+            ),
+            40 * 20,
+            "the figure inks exactly at slot + (39,21) under the exe origin rule"
         );
         assert_eq!(
             ink_in_rect(
@@ -14075,6 +14094,23 @@ mod paint_tests {
         }
     }
 
+    /// One opaque 40x20 block at the default kit's minimum anchor
+    /// `(128, 81)` (the `avatar.opa` default stack's visible origin,
+    /// measured from `load_worn_figure(&[], true)`): under the exe
+    /// seat-origin rule (`FUN_0052a6a0` offset `(0x5a, 0x3c)`, paint
+    /// `+1` on x) its ink lands at slot `+(39, 21)`.
+    fn waiting_seat_icon_figure() -> AvatarFigure {
+        let mut figure = AvatarFigure::default();
+        let pixels = vec![0x7C00u16.to_le_bytes(); 40 * 20].concat();
+        figure.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&pixels, 40, 20).unwrap(),
+            dx: 128,
+            dy: 81,
+            colorkey: 0xFFFF,
+        });
+        figure
+    }
+
     #[test]
     fn waiting_seat_avatars_paint_each_occupied_seat_slot() {
         // `waiting_room` has one occupied wire slot (the host at
@@ -14084,7 +14120,7 @@ mod paint_tests {
         let placements = waiting_avatar_placements();
         let room = waiting_room();
         let figures: Vec<Option<AvatarFigure>> = (0..WAITING_SEATS)
-            .map(|index| (index < 2).then(|| icon_figure(&[0x7C00])))
+            .map(|index| (index < 2).then(waiting_seat_icon_figure))
             .collect();
         let mut buf = vec![0u32; 800 * 600];
         paint_waiting_seat_avatars(
@@ -14101,6 +14137,22 @@ mod paint_tests {
         assert!(
             ink_in_rect(&buf, 800, waiting_slot_box(0)) > 0,
             "the occupied wire slot takes its figure"
+        );
+        // Exe origin rule: the block lands at slot + `(39, 21)`.
+        let slot0 = waiting_slot_box(0);
+        assert_eq!(
+            ink_in_rect(
+                &buf,
+                800,
+                Rect {
+                    x: slot0.x + 39,
+                    y: slot0.y + 21,
+                    w: 40,
+                    h: 20,
+                }
+            ),
+            40 * 20,
+            "the occupied slot inks the figure at the exe origin offset"
         );
         assert_eq!(
             ink_in_rect(&buf, 800, waiting_slot_box(1)),
@@ -14130,7 +14182,7 @@ mod paint_tests {
         let placements = waiting_avatar_placements();
         let room = waiting_room();
         let figures: Vec<Option<AvatarFigure>> = (0..WAITING_SEATS)
-            .map(|index| (index == 2 || index == 3).then(|| icon_figure(&[0x7C00])))
+            .map(|index| (index == 2 || index == 3).then(waiting_seat_icon_figure))
             .collect();
         let mut buf = vec![0u32; 800 * 600];
         paint_waiting_seat_avatars(
@@ -15258,7 +15310,10 @@ mod paint_tests {
 
     #[test]
     fn room_title_anchors_to_the_roomname_rect() {
-        // `ROOMNAME` rect 21 `(274,15,466,38)`: the joined-room title.
+        // `ROOMNAME` rect 21 `(274,15,466,38)`: the joined-room title
+        // as bare glyphs at the shared caption bearing `(6,7)` over
+        // the grey bar — the exe TEXT control is transparent (#274
+        // MUSICNAME rule); the old detail line scrimmed `(270,13)`.
         let placements = vec![waiting_probe(
             "IDC_TEXT_SWAIT_ROOMNAME",
             None,
@@ -15274,7 +15329,20 @@ mod paint_tests {
             &champion_room(),
             &placements,
         );
-        assert_eq!(buf[13 * 800 + 270], scrim_color());
+        assert_eq!(buf[13 * 800 + 270], 0, "the title line has no shell scrim");
+        let mut expected = vec![0u32; 800 * 600];
+        draw_text(
+            &mut Frame {
+                buf: &mut expected,
+                w: 800,
+                h: 600,
+            },
+            274 + 6,
+            15 + 7,
+            "Jam",
+            art_title_ink(),
+        );
+        assert_eq!(buf, expected, "title ink must use the bare caption bearing");
     }
 
     #[test]
@@ -15316,8 +15384,16 @@ mod paint_tests {
             },
             true,
         );
-        assert_eq!(titled[13 * 800 + 270], scrim_color());
-        assert_eq!(noticed[13 * 800 + 270], scrim_color());
+        assert_eq!(
+            titled[13 * 800 + 270],
+            0,
+            "no shell scrim on the title line"
+        );
+        assert_eq!(
+            noticed[13 * 800 + 270],
+            0,
+            "no shell scrim under the notice either"
+        );
         assert_ne!(titled, noticed, "the notice inks its own glyphs");
     }
 
@@ -18104,8 +18180,11 @@ mod paint_tests {
         // sheet's baked `Random`, inks BPM bare, and keeps the bright
         // speed-arrow record. Named guards + quiesced pairs carry it.
         // #955 re-pins the local team plate to the derived byte.
+        // Cell_1_0 re-pins the seat figures to the exe stored origin
+        // (`FUN_0052a6a0` offset `(0x5a, 0x3c)`) and the room-title line
+        // to the bare caption (no shell scrim, #274 rule).
         assert_eq!(
-            hash, 0x9CD9_5D55_C32D_C0C0,
+            hash, 0x9D7E_B4C2_0718_B0A2,
             "waiting paint generation changed; re-check the exe pins before updating"
         );
     }

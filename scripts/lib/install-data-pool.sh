@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Shared helpers for the persistent install-data slot pool.
 #
-# Four slots live under ~/scratch/install-data/slot{1..4}. Each slot owns its
+# Twelve slots live under ~/scratch/install-data/slot{1..12} (owner ruling
+# 2026-12-10: btrfs CoW makes each slot ~free, so the pool is sized to the
+# lane count, never the cap on parallelism). Each slot owns its
 # own real install-root/extracted copies. A worktree claims one slot and
 # symlinks its data paths there; a claim marker is the lock. Two worktrees
 # never resolve to the same physical data dir, so a hidden-arm run cannot
@@ -9,7 +11,7 @@
 
 POOL_ROOT="${INSTALL_DATA_POOL:-$HOME/scratch/install-data}"
 POOL_SOURCE_ROOT="${INSTALL_DATA_SOURCE:-/home/arnim/Projects/recomp2jam}"
-POOL_SLOT_COUNT=4
+POOL_SLOT_COUNT=12
 POOL_DATA_DIRS=(install-root extracted)
 POOL_CLAIM_DIR=".claimed"
 POOL_OWNER_FILE="owner"
