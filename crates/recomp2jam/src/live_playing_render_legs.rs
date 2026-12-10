@@ -353,13 +353,53 @@ mod tests {
         }
         let (mut session, gateway) = boot_playing_render_leg();
         let art = stage_playing_art(&mut session);
-        // Subject: the BACK2 strip (Note_BG.ojs) — the HOT TIME badge
-        // this leg used before is rest-hidden now (the matched exe
-        // capture paints no badge; the arming event is OPEN).
+        // Subjects: the BACK1 slot body (the synthetic NormalBG
+        // backdrop the exe stores at Playing-object +0x53c,
+        // FUN_004dc750) must reach the painted frame, and the
+        // BACK2 strip gradient (Note_BG rows 426-483) must NOT:
+        // the exe's control walker (FUN_0050ddf0) paints the strip
+        // BEFORE the BACK1 slot paint, whose opaque panel covers
+        // it (matched capture lane rows 426-469 are NormalBG words
+        // exactly; band-0_2 localization). The HOT TIME badge this
+        // leg used before is rest-hidden (arming event OPEN).
+        let back1 = placement_named(&art, "IDC_IMAGE_SPLAY_BACK1");
+        let back1_top = figure_named(&art, back1).len() - 1;
+        let back1_expected = expected_layer_pixels(&art, back1, back1_top);
         let placed = placement_named(&art, "IDC_IMAGE_SPLAY_BACK2");
-        let expected = expected_layer_pixels(&art, placed, 0);
+        let strip_expected = expected_layer_pixels(&art, placed, 0);
         let painted = paint_frame(&mut session);
-        assert_ink_matches(&painted, &expected, "strip frame", 60);
+        assert_ink_matches(&painted, &back1_expected, "backdrop frame", 60);
+        // Strip gradient covered by the backdrop slot: at every
+        // gradient-band pixel where the strip word differs from
+        // the backdrop word, the painted frame must carry the
+        // backdrop word, not the strip word. Mutation proof:
+        // painting the strip after the backdrop (the pre-#band-0_2
+        // mid-pipe slot) turns this assert red on ~every differing
+        // pixel.
+        let (width, _) = native_size();
+        let (mut differ, mut strip_visible) = (0usize, 0usize);
+        for (at, want) in strip_expected.iter().enumerate() {
+            let row = at / width;
+            if !(426..484).contains(&row) || *want == 0 {
+                continue;
+            }
+            let backdrop = back1_expected[at];
+            if *want == backdrop {
+                continue;
+            }
+            differ += 1;
+            if painted[at] == *want {
+                strip_visible += 1;
+            }
+        }
+        assert!(
+            differ > 1_000,
+            "strip gradient differs from the backdrop at only {differ} pixels"
+        );
+        assert!(
+            strip_visible * 20 < differ,
+            "strip gradient painted over the backdrop at {strip_visible}/{differ} differing pixels — walker-before-slot order broken"
+        );
         assert_colorkey_stays_out(
             &painted,
             placed,
