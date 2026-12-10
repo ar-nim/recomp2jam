@@ -92,6 +92,11 @@ touched_after=$(git rev-parse --short main)
 # landings left their merge commits on main and a rejected lane's code
 # reached the shared history (2026-12-10).
 rollback() { git reset --hard "$touched_before" >/dev/null 2>&1; }
+# Airtight: ANY post-merge abort (set -e, signal, die) resets main
+# unless LAND_OK is set right before the push. The explicit die paths
+# above stay as the readable reason; the trap is the safety net.
+LAND_OK=0
+trap 'if [ "${LAND_OK:-0}" != 1 ] && [ "$(git rev-parse HEAD)" != "$touched_after" ]; then git reset --hard "$touched_before" >/dev/null 2>&1; fi' EXIT
 
 # 2b. formatting: a lane's unformatted code must fail HERE, not in the next
 # gate run (gp-timer landed unformatted and reddened the gate three runs).
@@ -168,6 +173,7 @@ if [ "$(git rev-parse --short main~1 2>/dev/null || echo none)" != "none" ]; the
 fi
 
 # 4. push, then release the lane
+LAND_OK=1
 git push -q origin main
 worktree=$(git worktree list | { grep -F "[$lane]" || true; } | awk '{print $1}' | head -1)
 [ -n "$worktree" ] && [ "$worktree" != "$MAIN_WORKTREE" ] && {
