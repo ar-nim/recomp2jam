@@ -1151,6 +1151,11 @@ pub(crate) struct StagedSeat {
     /// A nonzero free-pass word arms the PC-room badge
     /// (exe seat `+0x212c`, refresh slot 8).
     pub(crate) pc_room: bool,
+    /// Mode byte `0x7789e6 == 1` (a Live room) hides the team plate:
+    /// the applier writes frame arg 0 there (`FUN_0052a2b0`, file
+    /// `0x12a2b0`). Carried as staged data so the painter's frame
+    /// lookup stays a table read, not a mode branch.
+    pub(crate) team_plate_hidden: bool,
 }
 
 /// Seat parents of the `SET 0x0C 0x00015000` seat template, in seat
@@ -1213,24 +1218,25 @@ impl SeatIndicator {
 
     /// Icon-control frame for this seat (frame *n* paints layer *n−1*;
     /// the setter clamps, see [`icon_frame_layer`]). The team plate's
-    /// frame word is writer-pinned (2026-12-09 audit): the seat
-    /// setter `FUN_0052abd0` (VA `0x52abd0`, file `0x12abd0`; REA
-    /// `ev_1e2a3ce1…`) copies the stored team byte (wire value + 1,
-    /// self word `0x77cd31` / peer seat `+0x31`, written by
-    /// `FUN_004b5850` file `0xb5850` / `FUN_004af1e0`) into the seat
-    /// control at `+0x88`, and the applier `FUN_0052a2b0` (file
-    /// `0x12a2b0`; REA `ev_17aabdd8…`) writes that word as the child-0
-    /// frame arg while the mode byte `0x7789e6` is zero. Peer seats
-    /// stage the raw wire team, so returning it + 1 matches the
-    /// writer; the own seat stages the already-derived byte (see
-    /// `staged_seats`), so its frame arg runs one past the writer
-    /// value — divergence recorded in `docs/waiting-chrome.md`.
+    /// frame word is writer-pinned: the seat setter `FUN_0052abd0`
+    /// (VA `0x52abd0`, file `0x12abd0`; REA `ev_1e2a3ce1…`) copies
+    /// the stored team byte (wire value + 1, self word `0x77cd31` /
+    /// peer seat `+0x31`, written by `FUN_004b5850` file `0xb5850` /
+    /// `FUN_004af1e0`) into the seat control at `+0x88`, and the
+    /// applier `FUN_0052a2b0` (file `0x12a2b0`; REA `ev_ee564ef6…`)
+    /// writes that word as the child-0 frame arg while the mode
+    /// byte `0x7789e6` is zero, else frame arg 0 (hidden). Every
+    /// staged seat therefore carries the raw wire team and this
+    /// lookup derives the stored byte once (`staged_derived_team`),
+    /// for the own seat exactly as for peers.
     fn frame(self, seat: &StagedSeat) -> Option<u8> {
         if !seat.present {
             return None;
         }
         match self {
-            SeatIndicator::TeamPlate => Some(seat.team.saturating_add(1)),
+            SeatIndicator::TeamPlate => {
+                (!seat.team_plate_hidden).then(|| staged_derived_team(seat.team))
+            }
             SeatIndicator::MasterStar => seat.master.then_some(1),
             SeatIndicator::ReadyPlate => seat.ready.then_some(1),
             SeatIndicator::NoSong => (!seat.has_song).then_some(1),
@@ -1391,7 +1397,11 @@ fn is_no_gem(member: &o2jam_net::RoomMember) -> bool {
 
 /// Staged seats in cover order: wire slot `i` owns cover `i`, and our
 /// own seat owns cover `member_id` when the 3003 snapshot does not
-/// list it. The p343 matched capture pins both: the slot-0 master
+/// list it. Every seat stages the raw wire team byte; the team
+/// plate's stored byte is derived once, in `SeatIndicator::frame`
+/// (writer `FUN_0052abd0`/`FUN_0052a2b0`), including for the own
+/// seat — staging the derived byte there double-incremented it.
+/// The p343 matched capture pins both covers: the slot-0 master
 /// (star, PC, READY) on the left cover, the guest on the next one.
 /// `local_download_badge_armed` is the S2C `4035` paint arm (#838):
 /// only the local seat may show the two download bodies. Pass `false`
@@ -1402,6 +1412,9 @@ pub(crate) fn staged_seats(
     local_download_badge_armed: bool,
 ) -> Vec<StagedSeat> {
     let own = usize::from(room.member_id);
+    // Mode byte `0x7789e6` (`JoinedRoom.game_mode`): `1` (Live) hides
+    // every seat's team plate in the applier `FUN_0052a2b0`.
+    let team_plate_hidden = room.game_mode == o2jam_net::GameMode::Live.as_u8();
     let mut seats: Vec<StagedSeat> = (0..WAITING_SEATS).map(|_| empty_staged_seat()).collect();
     for slot in room.slots.iter() {
         let index = usize::from(slot.index);
@@ -1409,9 +1422,7 @@ pub(crate) fn staged_seats(
             continue;
         };
         *seat = staged_slot_seat(slot);
-        if slot.index == room.member_id {
-            seat.team = staged_derived_team(seat.team);
-        }
+        seat.team_plate_hidden = team_plate_hidden;
     }
     if seats.get(own).is_some_and(|seat| !seat.present) {
         let own_slot = room
@@ -1422,7 +1433,7 @@ pub(crate) fn staged_seats(
         seats[own] = StagedSeat {
             name: local_name.unwrap_or("YOU").to_owned(),
             level: own_slot.map(|member| member.level),
-            team: own_slot.map_or(room.team, |member| staged_derived_team(member.team)),
+            team: own_slot.map_or(room.team, |member| member.team),
             ready: own_slot.is_some_and(|member| member.ready),
             present: true,
             locked: false,
@@ -1433,6 +1444,7 @@ pub(crate) fn staged_seats(
             download_badge_armed: false,
             no_gem: own_slot.is_some_and(is_no_gem),
             pc_room: own_slot.is_some_and(|member| member.free_pass != 0),
+            team_plate_hidden,
         };
     }
     if local_download_badge_armed {
@@ -1459,6 +1471,7 @@ fn staged_slot_seat(slot: &RoomSlot) -> StagedSeat {
             download_badge_armed: false,
             no_gem: is_no_gem(member),
             pc_room: member.free_pass != 0,
+            team_plate_hidden: false,
         },
         None if slot.state_code == RoomSlotState::Locked as i32 => StagedSeat {
             name: String::new(),
@@ -1473,6 +1486,7 @@ fn staged_slot_seat(slot: &RoomSlot) -> StagedSeat {
             download_badge_armed: false,
             no_gem: false,
             pc_room: false,
+            team_plate_hidden: false,
         },
         None => empty_staged_seat(),
     }
@@ -1493,6 +1507,7 @@ fn empty_staged_seat() -> StagedSeat {
         download_badge_armed: false,
         no_gem: false,
         pc_room: false,
+        team_plate_hidden: false,
     }
 }
 

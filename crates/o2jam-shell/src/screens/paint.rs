@@ -14433,6 +14433,7 @@ mod paint_tests {
             download_badge_armed: false,
             no_gem: false,
             pc_room: false,
+            team_plate_hidden: false,
         };
         assert_eq!(waiting_seat_caption(&host), "Lv.9:host");
         let local = StagedSeat {
@@ -14448,6 +14449,7 @@ mod paint_tests {
             download_badge_armed: false,
             no_gem: false,
             pc_room: false,
+            team_plate_hidden: false,
         };
         assert_eq!(waiting_seat_caption(&local), "Lv.-:YOU");
     }

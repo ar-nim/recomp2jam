@@ -20989,6 +20989,113 @@ mod game_tests {
         }
     }
 
+    /// Waiting scene with only the team plate staged on the own and
+    /// peer seats, both at wire team 2. The plate figure carries one
+    /// solid layer per team: layer 2 is blue, layer 3 white, so a
+    /// one-step frame error changes the pixel.
+    fn waiting_team_plate_game(game_mode: u8) -> ScreenGame {
+        let mut room = waiting_room();
+        room.game_mode = game_mode;
+        room.slots[0].member.as_mut().expect("host seat").team = 2;
+        let mut peer = room.slots[0].member.clone().expect("host seat");
+        peer.master = false;
+        room.slots.push(RoomSlot {
+            index: 1,
+            state_code: 1,
+            member: Some(peer),
+        });
+        let mut game = ScreenGame::new();
+        game.set_joined_room(room);
+        walk_to_waiting(&mut game);
+        let mut placements: Vec<ScenePlacement> =
+            ["IDC_BUTTON_SWAIT_EXTEND1", "IDC_BUTTON_SWAIT_EXTEND2"]
+                .iter()
+                .enumerate()
+                .map(|(index, parent)| ScenePlacement {
+                    role: PlacementRole::Clone,
+                    id: (*parent).to_owned(),
+                    code: 0x1650_002C,
+                    sprite: Some("Wait_ReadyWindow.ojs".to_owned()),
+                    rect: Rect {
+                        x: 48 + (index as i32) * 142,
+                        y: 127,
+                        w: 8,
+                        h: 8,
+                    },
+                })
+                .collect();
+        // One staged cover takes the real staged paint path; the
+        // flat fallback would scrim over the probe pixels.
+        placements.push(ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_IMAGE_SWAIT_COVERAVATAR1".to_owned(),
+            code: 0x1650_003D,
+            sprite: None,
+            rect: Rect {
+                x: 28,
+                y: 53,
+                w: 141,
+                h: 175,
+            },
+        });
+        let mut plate = AvatarFigure::default();
+        for word in [
+            0x7C00u16, 0x03E0, 0x001F, 0x7FFF, 0x7C00, 0x03E0, 0x001F, 0x7FFF,
+        ] {
+            plate.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&word.to_le_bytes(), 1, 1).unwrap(),
+                dx: 0,
+                dy: 0,
+                colorkey: 0x0000,
+            });
+        }
+        game.load_scene(
+            Screen::Waiting,
+            placements,
+            HashMap::from([("Wait_ReadyWindow.ojs".to_owned(), plate)]),
+        );
+        game
+    }
+
+    #[test]
+    fn own_seat_team_plate_uses_the_wire_team_layer_and_live_mode_hides_it() {
+        // Writer: `FUN_0052abd0` (VA `0x52abd0`, file `0x12abd0`; REA
+        // `ev_1e2a3ce1…`) copies the stored team byte (wire + 1) to
+        // seat `+0x88`; `FUN_0052a2b0` (file `0x12a2b0`) writes it as
+        // the frame arg while mode byte `0x7789e6` is zero, else
+        // frame arg 0 (hidden). Frame arg N paints layer N-1, so
+        // wire team 2 paints layer 2 on the own seat exactly as on
+        // a peer. Live chain: `set_joined_room` -> `walk_to_waiting`
+        // -> `paint_at` -> `paint_waiting_scene_with_confirm` ->
+        // `staged_seats` -> `paint_waiting_seat_marks`. The plate
+        // paints 22 px below its clone rect (the exe-corrected
+        // team-plate offset), at y=149.
+        let mut normal = waiting_team_plate_game(o2jam_net::GameMode::Normal.as_u8());
+        let frame = paint_waiting_frame(&mut normal, 800, 600);
+        assert_eq!(
+            frame[149 * 800 + 48],
+            pack_xrgb(0, 0, 255),
+            "own seat paints wire-team layer 2 (frame arg 3), not layer 3"
+        );
+        assert_eq!(
+            frame[149 * 800 + 190],
+            pack_xrgb(0, 0, 255),
+            "peer seat paints wire-team layer 2 (frame arg 3)"
+        );
+        let mut live = waiting_team_plate_game(o2jam_net::GameMode::Live.as_u8());
+        let frame = paint_waiting_frame(&mut live, 800, 600);
+        assert_eq!(
+            frame[149 * 800 + 48],
+            0,
+            "mode byte 0x7789e6 == 1 hides the own seat plate"
+        );
+        assert_eq!(
+            frame[149 * 800 + 190],
+            0,
+            "mode byte 0x7789e6 == 1 hides the peer seat plate"
+        );
+    }
+
     /// Waiting scene whose only staged bodies are the two download
     /// indicators at their seat-template `.bnd` origins. Solid pixels
     /// keep the guard independent of archived art.
