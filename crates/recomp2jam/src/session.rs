@@ -1401,10 +1401,12 @@ impl OnlineSession {
         let prepared = prepare_chart(chart_bytes, level)?;
         let events = o2jam_file::parse_ojn_level_events(chart_bytes, level)?;
         let chart = o2jam_game::build_level_chart(prepared.bpm, &events);
-        self.game.load_chart_with_flags(chart.hit_onsets_with_flags_ms());
+        self.game
+            .load_chart_with_flags(chart.hit_onsets_with_flags_ms());
         // The song's music rides the chart's autoplay channel; without
         // it Playing is silent and the audio-driven clock parks (#1186).
-        self.game.load_backing_with_flags(chart.backing_onsets_with_flags_ms());
+        self.game
+            .load_backing_with_flags(chart.backing_onsets_with_flags_ms());
         stage_loading_cover(&mut self.game, chart_bytes);
         self.stage_loading_caption(prepared.song_id);
         Ok(prepared)

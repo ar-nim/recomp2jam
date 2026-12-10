@@ -3070,8 +3070,10 @@ impl LivePlay {
     /// defaults: pan step 8, volume step 16).
     #[must_use]
     pub fn new(onsets: &[(u8, u64, u32)]) -> Self {
-        let flagged: Vec<(u8, u64, u32, u16)> =
-            onsets.iter().map(|&(lane, at_ms, sample)| (lane, at_ms, sample, 0)).collect();
+        let flagged: Vec<(u8, u64, u32, u16)> = onsets
+            .iter()
+            .map(|&(lane, at_ms, sample)| (lane, at_ms, sample, 0))
+            .collect();
         Self::new_with_flags(&flagged)
     }
 
@@ -3097,8 +3099,10 @@ impl LivePlay {
                 .map(|(lane, at_ms, ..)| (*lane, *at_ms))
                 .collect(),
         );
-        let triplets: Vec<(u8, u64, u32)> =
-            onsets.iter().map(|&(lane, at_ms, sample, _)| (lane, at_ms, sample)).collect();
+        let triplets: Vec<(u8, u64, u32)> = onsets
+            .iter()
+            .map(|&(lane, at_ms, sample, _)| (lane, at_ms, sample))
+            .collect();
         view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(&triplets));
         Self {
             view,

@@ -31848,11 +31848,7 @@ mod game_tests {
         fn play_pcm(&mut self, _pcm: &PcmSamples) -> Result<(), o2jam_audio::AudioError> {
             Ok(())
         }
-        fn play_key(
-            &mut self,
-            pcm: &PcmSamples,
-            gain: f32,
-        ) -> Result<(), o2jam_audio::AudioError> {
+        fn play_key(&mut self, pcm: &PcmSamples, gain: f32) -> Result<(), o2jam_audio::AudioError> {
             let marker = pcm.samples.first().copied().unwrap_or(-1);
             self.cues.borrow_mut().push((marker, gain));
             Ok(())

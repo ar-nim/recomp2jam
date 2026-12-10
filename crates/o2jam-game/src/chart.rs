@@ -172,7 +172,14 @@ impl LevelChart {
     pub fn hit_onsets_with_flags_ms(&self) -> Vec<(Lane, u64, u32, u16)> {
         self.hits
             .iter()
-            .map(|hit| (hit.lane, self.tempo.ms_at_tick(hit.tick), hit.sample_id, hit.flags))
+            .map(|hit| {
+                (
+                    hit.lane,
+                    self.tempo.ms_at_tick(hit.tick),
+                    hit.sample_id,
+                    hit.flags,
+                )
+            })
             .collect()
     }
 
