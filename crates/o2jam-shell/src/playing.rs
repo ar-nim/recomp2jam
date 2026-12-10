@@ -8852,7 +8852,14 @@ mod live_play_tests {
             100,
         );
         assert_eq!(buf[571 * 800 + 211], digit_ink(0));
-        assert_eq!(buf[555 * 800 + 99], 0);
+        // The old centered strip row (x 95..=102, rows 554..=557) holds
+        // no digit ink: its plate pixel is 0x0A0A0A, not the zero the
+        // pre-port painter left there.
+        for y in 554..=557 {
+            for x in 95..=102 {
+                assert_ne!(buf[y * 800 + x], digit_ink(0), "no old-row 0 at ({x},{y})");
+            }
+        }
     }
 
     #[test]
@@ -8877,7 +8884,14 @@ mod live_play_tests {
         assert_eq!(buf[571 * 800 + 211], digit_ink(0));
         assert_eq!(buf[571 * 800 + 200], digit_ink(0));
         assert_eq!(buf[571 * 800 + 189], digit_ink(2));
-        assert_eq!(buf[554 * 800 + 99], 0);
+        // The old centered strip row (x 87..=110 after a 24 px "200"
+        // centered on x 99, rows 554..=557) holds no score digit ink.
+        for y in 554..=557 {
+            for x in 87..=110 {
+                assert_ne!(buf[y * 800 + x], digit_ink(2), "no old-row 2 at ({x},{y})");
+                assert_ne!(buf[y * 800 + x], digit_ink(0), "no old-row 0 at ({x},{y})");
+            }
+        }
         // The strip combo keeps its procedural amber glyph: the TTF
         // rasterizes it with antialiased coverage near the bar's
         // left edge (x 0..16 on the strip row).
