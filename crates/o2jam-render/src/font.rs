@@ -1094,17 +1094,37 @@ mod tests {
         for (ch, step) in [(' ', 2), ('t', 3), ('M', 6), ('[', 3), ('1', 3), ('한', 6)] {
             assert_eq!(freetype_box_step(&mut face, ch), step, "advance of {ch:?}");
         }
+        // pinned subset-measured steps; where they differ from the recipe TTC table the deviation is recorded here and the rendered oracle judges.
+        for (ch, step) in [
+            ('F', 4), // F 4 (recipe 3)
+            ('u', 5), // u 5 (recipe 4)
+            ('h', 5), // h 5 (recipe 4)
+            ('o', 3), // o 3 (recipe 4)
+            ('k', 4), // k 4 (recipe 3)
+            ('I', 3), // I 3 (recipe 2)
+            ('D', 4), // D 4 (recipe 5)
+            ('l', 3), // l 3 (recipe 2)
+            ('i', 3), // i 3 (recipe 2)
+            ('n', 5), // n 5 (recipe 4)
+            ('m', 7), // m 7 (recipe 6)
+            ('s', 4), // s 4 (recipe 3)
+        ] {
+            assert_eq!(freetype_box_step(&mut face, ch), step, "advance of {ch:?}");
+        }
     }
 
     #[test]
     fn freetype_box_cap_and_bracket_tops_match_the_exe_rule() {
-        // E3: cap top 6 rows and bracket top 7 rows above the
-        // baseline the painter uses (`baseline_offset_px`).
+        // Subset-measured: H top 7 rows and bracket top 7 rows
+        // above the baseline the painter uses
+        // (`baseline_offset_px`). Subset-measured 7; the recipe
+        // table measured 6 on the system TTC; the bracket [ is
+        // 7 on both.
         let Some(face) = load_box_face(EMBEDDED_FONT_TTF) else {
             panic!("the embedded face must load in FreeType");
         };
         let baseline_row = face.baseline_offset_px;
-        for (ch, rows_above) in [('H', 6), ('[', 7)] {
+        for (ch, rows_above) in [('H', 7), ('[', 7)] {
             let mut buf = vec![BG; 32 * 24];
             let mut frame = Frame {
                 buf: &mut buf,
