@@ -460,6 +460,19 @@ impl SideScreen {
             SideScreen::Lanking | SideScreen::Tutorial => (BGM_SILENCE_ID, false),
         }
     }
+
+    /// Whether this side screen owns the lane keys as gameplay, so
+    /// committed key text never falls through to the host lobby's
+    /// chat draft (#1317). Exe gate: Room FIRSTSTEP dispatch arm
+    /// `0x4902bb` -> entry helper `FUN_00495110` posts pending state
+    /// `0xb` via `FUN_00478c50(0xb)` (REA `ev_368b5ab1…`), making
+    /// `CStateTutorial` the active state; the Room state's char arm
+    /// that feeds its lobby draft is not the active state and never
+    /// runs. Only the tutorial claims lane keys this way.
+    #[must_use]
+    pub const fn owns_lane_keys(self) -> bool {
+        matches!(self, SideScreen::Tutorial)
+    }
 }
 
 /// Full-screen scene slot holding the same declaration State behind
