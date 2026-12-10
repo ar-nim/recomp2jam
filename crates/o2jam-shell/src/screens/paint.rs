@@ -3572,6 +3572,20 @@ fn paint_planet_active_emblem(frame: &mut Frame<'_>, art: &SceneArt, band: Plane
 /// orange ring and dark plate).
 const PLANET_ACTIVE_EMBLEM_FRAME: usize = 1;
 
+/// Rest frame selector for the planet discs and promo arrows: the
+/// OPTION gear, EXIT power disc, and promo LEFT/RIGHT arrows mount
+/// body frame 0 only at rest (their dark second record stays out).
+/// Every other body keeps the all-layers stack (`None`).
+fn planet_disc_or_promo_arrow_rest_frame(code: u32) -> Option<usize> {
+    match planet_action_for_code(code) {
+        Some(PlanetAction::OptionsDialog | PlanetAction::QuitConfirm) => Some(0),
+        Some(PlanetAction::Promo {
+            cell: PlanetPromo::Left | PlanetPromo::Right,
+        }) => Some(0),
+        _ => None,
+    }
+}
+
 /// Planet board beneath a scene: the exe's image control mounts ONE
 /// banner frame (refresh arm VA `0x48e4b0`), so the rest stack omits
 /// the banner placement and the selected layer is laid over it. Both
@@ -3581,19 +3595,29 @@ const PLANET_ACTIVE_EMBLEM_FRAME: usize = 1;
 /// the exe mounts a button body only on hover/press. The matched #361
 /// A/B measures sheet versus exe within ~1 level per channel; the old
 /// all-layers stack painted the bright button body over the sheet.
-/// Other bodies keep their verified all-layers stack.
+/// The gear disc, exit disc, and promo LEFT/RIGHT arrows likewise
+/// mount body frame 0 only at rest: their two-record bodies stack the
+/// dark twin on top under the all-layers paint, while the exe shows
+/// the lit frame 0 (its subtle rest alpha stays OPEN,
+/// `docs/hover.md`). Other bodies keep their verified all-layers
+/// stack.
 fn paint_planet_board(frame: &mut Frame<'_>, art: &SceneArt, promo: PlanetPromoPaint) {
-    art.paint_backdrop_live(frame, Screen::Planet, |placed| {
-        placed.code != PLANET_PROMO_IMAGE_CODE
-            && planet_action_for_code(placed.code)
-                != Some(PlanetAction::Promo {
-                    cell: PlanetPromo::Stop,
-                })
-            && !matches!(
-                planet_action_for_code(placed.code),
-                Some(PlanetAction::Emblem { .. })
-            )
-    });
+    art.paint_backdrop_live_selected(
+        frame,
+        Screen::Planet,
+        |placed| {
+            placed.code != PLANET_PROMO_IMAGE_CODE
+                && planet_action_for_code(placed.code)
+                    != Some(PlanetAction::Promo {
+                        cell: PlanetPromo::Stop,
+                    })
+                && !matches!(
+                    planet_action_for_code(placed.code),
+                    Some(PlanetAction::Emblem { .. })
+                )
+        },
+        |placed| planet_disc_or_promo_arrow_rest_frame(placed.code),
+    );
     paint_planet_promo_frame(frame, art, promo.banner_index);
     paint_planet_playstop_face(frame, art, promo.spinning);
 }
@@ -12450,9 +12474,137 @@ mod paint_tests {
     }
 
     #[test]
+    fn planet_discs_and_promo_arrows_rest_on_frame_zero_only() {
+        // Live caller chain: boot -> walk_to_planet ->
+        // ScreenGame::paint_at -> paint_planet -> paint_planet_scene ->
+        // paint_planet_board. The four discs and promo arrows rest on
+        // body frame 0 only: record 1 in each two-record fixture is
+        // the dark twin (black stand-in) that must stay out at rest.
+        use super::super::side::{
+            PLANET_EXIT_CODE, PLANET_OPTION_CODE, PLANET_PROMO_LEFT_CODE, PLANET_PROMO_RIGHT_CODE,
+        };
+        const BRIGHT_FRAME_ZERO: [u8; 2] = [0xE0, 0x03];
+        const DARK_FRAME_ONE: [u8; 2] = [0x00, 0x00];
+        let cases = [
+            (
+                PLANET_OPTION_CODE,
+                "Planet_Btn_Option.ojs",
+                Rect {
+                    x: 710,
+                    y: 561,
+                    w: 38,
+                    h: 38,
+                },
+                (728, 579),
+            ),
+            (
+                PLANET_EXIT_CODE,
+                "Planet_btn_Exit.ojs",
+                Rect {
+                    x: 750,
+                    y: 561,
+                    w: 38,
+                    h: 38,
+                },
+                (768, 579),
+            ),
+            (
+                PLANET_PROMO_LEFT_CODE,
+                "Planet_Btn_Promotion_Left.ojs",
+                Rect {
+                    x: 353,
+                    y: 511,
+                    w: 26,
+                    h: 24,
+                },
+                (364, 521),
+            ),
+            (
+                PLANET_PROMO_RIGHT_CODE,
+                "Planet_Btn_Promotion_Right.ojs",
+                Rect {
+                    x: 421,
+                    y: 511,
+                    w: 26,
+                    h: 24,
+                },
+                (434, 521),
+            ),
+        ];
+        let mut sheet = AvatarFigure::default();
+        let sheet_word: u16 = 0x001F;
+        sheet.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&sheet_word.to_le_bytes().repeat(800 * 600), 800, 600)
+                .expect("sheet fixture"),
+            dx: 0,
+            dy: 0,
+            colorkey: 0xFFFF,
+            covered: Vec::new(),
+        });
+        let sheet_sprite = "State_Planet_Fixture.ojs";
+        let mut placements = vec![ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code: 0,
+            sprite: Some(sheet_sprite.to_owned()),
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 800,
+                h: 600,
+            },
+        }];
+        let mut figures = HashMap::from([(sheet_sprite.to_owned(), sheet)]);
+        let mut interior_pixels: Vec<(u32, (usize, usize))> = Vec::new();
+        for (code, sprite, rect, pixel) in cases {
+            placements.push(ScenePlacement {
+                role: PlacementRole::Single,
+                id: String::new(),
+                code,
+                sprite: Some(sprite.to_owned()),
+                rect,
+            });
+            figures.insert(
+                sprite.to_owned(),
+                anchored_two_frame_figure(
+                    usize::try_from(rect.w).expect("fixture width"),
+                    usize::try_from(rect.h).expect("fixture height"),
+                    rect.x,
+                    rect.y,
+                    BRIGHT_FRAME_ZERO,
+                    DARK_FRAME_ONE,
+                ),
+            );
+            interior_pixels.push((code, pixel));
+        }
+        let art = SceneArt {
+            placements,
+            figures,
+        };
+        let rest = painted_planet_frame(&art, None);
+        let bright = pack_xrgb(0x00, 0xFF, 0x00);
+        let dark_twin = pack_xrgb(0x00, 0x00, 0x00);
+        assert_ne!(
+            bright, dark_twin,
+            "the modeled frames are provably distinct"
+        );
+        for (code, (x, y)) in interior_pixels {
+            let pixel = rest[y * 800 + x];
+            assert_eq!(
+                pixel, bright,
+                "code {code:#X} rests on bright frame 0 at ({x},{y})"
+            );
+            assert_ne!(
+                pixel, dark_twin,
+                "code {code:#X} leaves the dark twin out at rest"
+            );
+        }
+    }
+
+    #[test]
     fn gear_hover_restores_the_first_frame() {
-        // OPTION/EXIT and the promo arrows (`docs/hover.md`): hover
-        // repaints body frame 0 at full colour over the dimmed rest.
+        // OPTION/EXIT and the promo arrows (`docs/hover.md`): rest
+        // mounts body frame 0, and hover repaints the same frame.
         use super::super::side::{PlanetAction, PLANET_OPTION_CODE};
         let sprite = "Planet_Btn_Option.ojs";
         let art = SceneArt {
@@ -12488,7 +12640,12 @@ mod paint_tests {
             None,
             PlanetPromoPaint::spinning(1),
         );
-        assert_eq!(rest[575 * 800 + 725], red, "rest keeps the top layer");
+        assert_eq!(
+            rest[575 * 800 + 725],
+            blue,
+            "rest mounts frame 0, not the top layer"
+        );
+        assert_ne!(rest[575 * 800 + 725], red, "rest leaves out the dark twin");
         let mut hovered = vec![0u32; 800 * 600];
         paint_planet_scene(
             &mut Frame {
@@ -12510,9 +12667,9 @@ mod paint_tests {
         // Ticket #163 (planet leg): the EXIT disc rides the same
         // hover arm as OPTION (`docs/hover.md`: EXIT diff bbox
         // 754,565-783,594, hover paints body frame 0 at full
-        // colour). Two stacked layers stand in for rest over
-        // hover-top, so the guard pins the repaint, not the
-        // exe's desaturated rest (OPEN, `docs/hover.md`).
+        // colour). At rest the disc mounts frame 0 only, so the
+        // second record stays out (the exe's subtle rest alpha
+        // stays OPEN, `docs/hover.md`).
         use super::super::side::{PlanetAction, PLANET_EXIT_CODE};
         let sprite = "Planet_Btn_Exit.ojs";
         let art = SceneArt {
@@ -12548,7 +12705,12 @@ mod paint_tests {
             None,
             PlanetPromoPaint::spinning(1),
         );
-        assert_eq!(rest[575 * 800 + 765], red, "rest keeps the top layer");
+        assert_eq!(
+            rest[575 * 800 + 765],
+            blue,
+            "rest mounts frame 0, not the top layer"
+        );
+        assert_ne!(rest[575 * 800 + 765], red, "rest leaves out the dark twin");
         let mut hovered = vec![0u32; 800 * 600];
         paint_planet_scene(
             &mut Frame {
@@ -12563,58 +12725,6 @@ mod paint_tests {
             PlanetPromoPaint::spinning(1),
         );
         assert_eq!(hovered[575 * 800 + 765], blue, "hover restores frame 0");
-    }
-
-    /// The offA/onA-modeled hover pair (ticket #63, rule in
-    /// `docs/parity/art-delta-guards.md`): the measured dimmed-rest pattern for the
-    /// planet board buttons (`docs/hover.md`, OPTION gear diff bbox
-    /// (714,565)-(743,594), 615 changed px — hover paints body
-    /// frame 0 at full colour over the desaturated rest frame 0).
-    /// The staged body has the real-art shape (one layer,
-    /// full-colour frame 0) and the rest frame is the desaturated
-    /// decode of that same frame, so the two frames differ at every
-    /// saturated pixel — provably distinct, unlike the stacked
-    /// two-layer stand-ins whose frames differ by construction.
-    /// Synthetic words only; no captured bytes.
-    struct OffOnHoverPair {
-        /// Staged single-frame body (the figure the scene paints).
-        figure: AvatarFigure,
-        /// Frame 0 at full colour — the hover paint.
-        hover_word: u16,
-        /// The desaturated frame 0 — the rest paint once ticket #26
-        /// implements rest-dim.
-        rest_word: u16,
-    }
-
-    /// Archive-entry name of the synthetic offA/onA body.
-    const OFFON_HOVER_SPRITE: &str = "OffOn_Gear_Fixture.ojs";
-
-    /// Build the pair: a 38x38 saturated red body at the gear disc's
-    /// pinned anchor (710,561), full colour vs its desaturated
-    /// decode.
-    fn offon_hover_fixture() -> OffOnHoverPair {
-        const BODY_W: usize = 38;
-        const BODY_H: usize = 38;
-        const FULL_COLOUR_RED: u16 = 0x7C00;
-        let hover_word = FULL_COLOUR_RED;
-        let mut figure = AvatarFigure::default();
-        figure.push_layer(FigureLayer {
-            image: Rgb555Image::decode(
-                &FULL_COLOUR_RED.to_le_bytes().repeat(BODY_W * BODY_H),
-                BODY_W,
-                BODY_H,
-            )
-            .expect("fixture body decodes"),
-            dx: 710,
-            dy: 561,
-            colorkey: 0xFFFF,
-            covered: Vec::new(),
-        });
-        OffOnHoverPair {
-            figure,
-            hover_word,
-            rest_word: desaturate_rgb555(hover_word),
-        }
     }
 
     /// Rec. 601 luma of an RGB555 word, folded back into all three
@@ -12646,26 +12756,19 @@ mod paint_tests {
     }
 
     #[test]
-    #[ignore = "rest-dim is OPEN: ticket #26's fix activates this guard (kept red-by-design per the #63 art-delta-guard rule; see also #26)"]
-    fn gear_hover_repaints_over_the_dimmed_rest_frame() {
-        // Ticket #63 (rule: `docs/parity/art-delta-guards.md` "Art-dependent delta
-        // guards"): with the offA/onA-modeled fixture — rest =
-        // desaturated frame 0, hover = frame 0 at full colour — the
-        // guard asserts the rest ink differs from the hover ink at
-        // the pinned pixel. Today the rest stack paints frame 0 at
-        // full colour, so hover repaints identical pixels and this
-        // guard is red; ticket #26's rest-dim flips it to running.
-        let fixture = offon_hover_fixture();
-        assert_ne!(
-            fixture.rest_word, fixture.hover_word,
-            "the modeled frames are provably distinct at the pinned pixel"
-        );
+    fn gear_rest_and_hover_mount_frame_zero() {
+        // Live caller chain: boot -> walk_to_planet ->
+        // ScreenGame::paint_at -> paint_planet -> paint_planet_scene ->
+        // paint_planet_board (rest), then paint_planet_hover. Rest
+        // already mounts frame 0, so a hover over the gear changes
+        // no pixel of the gear rect.
+        let sprite = "Planet_Btn_Option.ojs";
         let art = SceneArt {
             placements: vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: String::new(),
                 code: PLANET_OPTION_CODE,
-                sprite: Some(OFFON_HOVER_SPRITE.to_owned()),
+                sprite: Some(sprite.to_owned()),
                 rect: Rect {
                     x: 710,
                     y: 561,
@@ -12673,15 +12776,32 @@ mod paint_tests {
                     h: 38,
                 },
             }],
-            figures: HashMap::from([(OFFON_HOVER_SPRITE.to_owned(), fixture.figure)]),
+            figures: HashMap::from([(
+                sprite.to_owned(),
+                anchored_two_frame_figure(38, 38, 710, 561, [0x1F, 0x00], [0x00, 0x7C]),
+            )]),
         };
-        let pinned = 575 * 800 + 725;
+        let frame_zero = pack_xrgb(0x00, 0x00, 0xFF);
+        let dark_twin = pack_xrgb(0xFF, 0x00, 0x00);
+        assert_ne!(
+            frame_zero, dark_twin,
+            "the modeled frames are provably distinct at the pinned pixel"
+        );
         let rest = painted_planet_frame(&art, None);
         let hovered = painted_planet_frame(&art, Some(PlanetAction::OptionsDialog));
-        assert_ne!(
-            rest[pinned], hovered[pinned],
-            "rest-dim keeps the measured delta: hover must repaint the dimmed frame"
-        );
+        let pinned = 575 * 800 + 725;
+        assert_eq!(rest[pinned], frame_zero, "rest mounts frame 0");
+        assert_ne!(rest[pinned], dark_twin, "rest leaves out record 1");
+        assert_eq!(hovered[pinned], frame_zero, "hover mounts frame 0");
+        for y in 561usize..599usize {
+            for x in 710usize..748usize {
+                assert_eq!(
+                    hovered[y * 800 + x],
+                    rest[y * 800 + x],
+                    "hover changes no gear-rect pixel at ({x},{y})"
+                );
+            }
+        }
     }
 
     #[test]
