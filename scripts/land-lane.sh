@@ -22,6 +22,8 @@
 # was the bulk of the merge cost. Batch it: land lanes back to back, then run
 # `scripts/land-lane.sh --verify` once.
 set -euo pipefail
+export TMPDIR="${TMPDIR:-$HOME/scratch/tmp}"
+mkdir -p "$TMPDIR"
 
 land_step_started=$(date +%s)
 note_step() { echo "   [$(( $(date +%s) - land_step_started ))s] $1"; }

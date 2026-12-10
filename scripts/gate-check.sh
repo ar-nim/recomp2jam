@@ -32,6 +32,8 @@
 #                              [--quick [--] [crate...]] [--hidden]
 #   GATE_CHECK_NO_PUSH=1 : same as --no-push, via environment.
 set -euo pipefail
+export TMPDIR="${TMPDIR:-$HOME/scratch/tmp}"
+mkdir -p "$TMPDIR"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
