@@ -376,6 +376,16 @@ def caller_reaches(decl: Declaration, call: CallSite) -> bool:
                     return True
         if decl.owner and decl.owner in call.qualifiers:
             return True
+        # Path-qualified method reference used as a fn value
+        # (`WaitingSkillSlots::first_slot_has_non_super_manager_item`):
+        # the owner type in the qualifiers names the defining impl.
+        if (
+            decl.is_method
+            and decl.owner
+            and call.qualifiers
+            and call.qualifiers[-1] == decl.owner
+        ):
+            return True
         parts = decl.key.split("::")
         # A `crate::`-prefixed call names the caller's own crate: drop
         # the leading segment before matching (2026-12-09:
