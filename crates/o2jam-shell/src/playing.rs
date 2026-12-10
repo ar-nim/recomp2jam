@@ -5091,6 +5091,10 @@ impl AvatarScene {
 
     /// Shared scene paint over one layout (the fallback and
     /// placement-driven entries differ only in the strip origins).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "paint chain threads frame, figures, score, clock, and placements together"
+    )]
     fn paint_layout(
         &self,
         frame: &mut Frame<'_>,
