@@ -547,19 +547,20 @@ pub const SCORE_FONT_SPRITE: &str = "Scroe.ojs";
 /// Staged combo-digit body: `Note_ComboNum.ojs`, ten raw frames up
 /// to 33x51 in digit order 0..=9 (archive slot 44).
 pub const COMBO_FONT_SPRITE: &str = "Note_ComboNum.ojs";
-/// Staged tier-count digit body: `NotePointNum.ojs`, ten raw 9x9
-/// frames (digit 1 is 5 px wide) in digit order 0..=9, magenta
-/// `0x7d5f` key. The exe paints the tally COOL/GOOD/BAD/MISS counts
-/// as sprites — the ControlList carries no tally text controls — so
-/// the procedural count text is the no-archive fallback only (issue
-/// #1321). OPEN color transform: the staged words are a cyan ramp
-/// (bright core `0x2bbf`, navy outline `0x008c`) while the exe
-/// reference inks neutral-white glyphs with gray coverage edges, so
-/// the writer does not blit these words literally (mask/coverage or
-/// tint at the paint call site). Next evidence step: pin the
-/// `NotePointNum.ojs` painter (string refs in `OTwo.exe`) and its
-/// per-pixel transform, then re-measure playing cells 1_2/2_2.
-pub const TIER_COUNT_FONT_SPRITE: &str = "NotePointNum.ojs";
+/// Staged tier-count digit body: `ComboScroe.ojs`, ten raw 7x10
+/// frames in digit order 0..=9, key `0x0000`, anchors (0,0) (E5;
+/// parsed from 7.55 `Playing1.opi`). The counts painter
+/// `FUN_0050d590` (VA `0x50d590`) loads holder+4 before the frame
+/// select and blit (E2; instructions `ev_5e532d2e…`, holder loader
+/// batch `ev_4201b008…`): the tally COOL/GOOD/BAD/MISS counts draw
+/// from this bank, not `NotePointNum.ojs`. No color transform sits
+/// on the path (E3): only the header colorkey word selecting the
+/// keyed blit, a 15-bit to 16-bit key repack on 16-bit surfaces, a
+/// per-frame source color key, and the final plain or keyed blit —
+/// no palette, modulation, or alpha arithmetic. The white tally
+/// digits in the reference are this bank; the cyan ramp belongs to
+/// `NotePointNum.ojs`, which this strip never draws.
+pub const TIER_COUNT_FONT_SPRITE: &str = "ComboScroe.ojs";
 /// Staged combo-milestone glow body: `Note_Combo4.ojt`, the lowest
 /// strided glow atlas in `Playing1.opi` — stages 4/5/6 store four
 /// 64x64 glow frames per record (196,736 B exact; the other 33 stage
@@ -634,8 +635,18 @@ const HUD_JAM_LABEL_OFFSET: (i32, i32) = (29, 2);
 /// `MAX COMBO` caption; the shell previously left the venue's
 /// `SC...` art in its place.
 pub const COMBO_WORD_SPRITE: &str = "P2P_MaxCombo_Text.ojs";
-/// Own-combo digit font: `ComboScroe.ojs`, ten 7x10 frames.
-const OWN_COMBO_FONT_SPRITE: &str = "ComboScroe.ojs";
+/// Own-combo digit font: `P2P_MaxComboScroe.ojs`, ten frames
+/// 11x18 (digit 1 is 8 wide), key `0x0000`, anchors (0,0) (E5;
+/// parsed from 7.55 `Playing1.opi`). The own-combo painter
+/// `FUN_0050d430` (VA `0x50d430`) loads holder+0x24 before the
+/// frame select and blit (E2; instructions `ev_ffff923c…`, holder
+/// loader batch `ev_4201b008…`). No gate hides the digit at zero
+/// (E4): the strip painter calls this painter on a straight line
+/// (VA `0x4dfa30`..`0x4dfa62`) and its callers gate only on
+/// screen-surface fields, so the dim zero in the reference
+/// song-start frame is this bank's frame 0 at the table origin
+/// (107, 573).
+const OWN_COMBO_FONT_SPRITE: &str = "P2P_MaxComboScroe.ojs";
 const HUD_COMBO_WORD_NATIVE: Rect = Rect {
     x: 32,
     y: 572,
@@ -8995,11 +9006,11 @@ mod live_play_tests {
     #[test]
     fn archive_stages_the_ten_frame_tier_digit_font() {
         // Data-gated (install-root absent -> skip cleanly in CI):
-        // `NotePointNum.ojs` on 7.55 `Playing1.opi` holds ten raw
-        // 9x9 frames in digit order 0..=9 (REA census,
-        // `docs/parity/judgement-input-audit.md` #1321). The skin
-        // must stage all ten, or the tally strip falls back to the
-        // procedural caption text.
+        // the tier counts stage `ComboScroe.ojs` (holder+4, E2),
+        // which on 7.55 `Playing1.opi` holds ten raw 7x10 frames
+        // in digit order 0..=9 (E5). The skin must stage all ten,
+        // or the tally strip falls back to the procedural caption
+        // text.
         let Some(archive) = installed_file_bytes(
             stringify!(archive_stages_the_ten_frame_tier_digit_font),
             "Image/Playing1.opi",
@@ -9009,7 +9020,7 @@ mod live_play_tests {
         let skin = PlaySkin::from_archive(&archive).expect("skin stages from Playing1.opi");
         let font = skin
             .tier_digit_font()
-            .expect("NotePointNum.ojs stages the tier-count font");
+            .expect("ComboScroe.ojs stages the tier-count font");
         for digit in 0..10u8 {
             assert!(
                 font.digit(digit).is_some(),
@@ -9019,37 +9030,56 @@ mod live_play_tests {
         let zero = font.digit(0).expect("digit 0 stages");
         assert_eq!(
             (zero.image.w, zero.image.h),
-            (9, 9),
-            "digit 0 is the 9x9 frame the exe census decoded"
+            (7, 10),
+            "digit 0 is the 7x10 ComboScroe frame the decoder parsed"
         );
+    }
+
+    #[test]
+    fn archive_stages_the_own_combo_max_combo_bank() {
         // Data-gated (install-root absent -> skip cleanly in CI):
-        // `NotePointNum.ojs` on 7.55 `Playing1.opi` holds ten raw
-        // 9x9 frames in digit order 0..=9 (REA census,
-        // `docs/parity/judgement-input-audit.md` #1321). The skin
-        // must stage all ten, or the tally strip falls back to the
-        // procedural caption text.
+        // the own combo stages `P2P_MaxComboScroe.ojs` (holder+0x24,
+        // E2), which on 7.55 `Playing1.opi` holds ten frames, 11x18
+        // with digit 1 only 8 wide (E5).
         let Some(archive) = installed_file_bytes(
-            stringify!(archive_stages_the_ten_frame_tier_digit_font),
+            stringify!(archive_stages_the_own_combo_max_combo_bank),
             "Image/Playing1.opi",
         ) else {
             return;
         };
         let skin = PlaySkin::from_archive(&archive).expect("skin stages from Playing1.opi");
         let font = skin
-            .tier_digit_font()
-            .expect("NotePointNum.ojs stages the tier-count font");
+            .own_combo_font()
+            .expect("P2P_MaxComboScroe.ojs stages the own-combo font");
         for digit in 0..10u8 {
             assert!(
                 font.digit(digit).is_some(),
-                "tier digit {digit} stages a frame"
+                "own-combo digit {digit} stages a frame"
             );
         }
         let zero = font.digit(0).expect("digit 0 stages");
         assert_eq!(
             (zero.image.w, zero.image.h),
-            (9, 9),
-            "digit 0 is the 9x9 frame the exe census decoded"
+            (11, 18),
+            "digit 0 is the 11x18 P2P max-combo frame the decoder parsed"
         );
+        let one = font.digit(1).expect("digit 1 stages");
+        assert_eq!(
+            (one.image.w, one.image.h),
+            (8, 18),
+            "digit 1 is the 8x18 P2P max-combo frame the decoder parsed"
+        );
+    }
+
+    #[test]
+    fn strip_number_banks_are_the_exe_slots() {
+        // Holder slots (E2): loader `FUN_0050d060` fills
+        // `ComboScroe.ojs` at +4, `Scroe.ojs` at +8, and
+        // `P2P_MaxComboScroe.ojs` at +0x24; each strip painter
+        // loads its own slot before the frame select and blit.
+        assert_eq!(TIER_COUNT_FONT_SPRITE, "ComboScroe.ojs");
+        assert_eq!(OWN_COMBO_FONT_SPRITE, "P2P_MaxComboScroe.ojs");
+        assert_eq!(SCORE_FONT_SPRITE, "Scroe.ojs");
     }
 
     #[test]

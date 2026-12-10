@@ -255,18 +255,53 @@ file offset = VA − 0x400000), in our own words:
   the score glyph frame's top-left corner sits at (208, 570) — white core
   columns 212..215 on rows 574..585, black outline at columns 210 and 217 —
   matching `Scroe.ojs` frame 0 blitted at (`0xd0`, `0x23a`).
+- **Resolution 2026-12-11 (number-bank research)** One holder
+  object (0x28 bytes, `FUN_0050cf30`, global VA `0x768184`) holds
+  seven bank pointers; loader `FUN_0050d060` (VA `0x50d060`) fills
+  slots via `FUN_0040ced0(slot, name, 2, 1)` — `ComboScroe.ojs` +4,
+  `Scroe.ojs` +8, `P2P_MaxComboScroe.ojs` +0x24 among them (batch
+  `ev_4201b008d6291869615e41c3209f3ea6636e5e85ecb6218297147150b47c72e7`).
+  Strip painter `FUN_004df5d0` sets the holder register for every
+  call (`ev_eac00029ed85bc5046daade4693d2832e3e5efa362658fa46cdf707689bfd87c`).
+  Each painter loads its own slot before frame select and blit
+  (E2): score `FUN_0050d2d0` (VA `0x50d2d0`) holder+8 `Scroe.ojs`
+  (`ev_c96cea15…`); counts `FUN_0050d590` (VA `0x50d590`, loads
+  VA `0x50d63c`/`0x50d65f`) holder+4 `ComboScroe.ojs`
+  (`ev_5e532d2e2c3f8e22ef0265bc292c72e498dd1cb39d981d079e26771ea14585d8`);
+  own combo `FUN_0050d430` (VA `0x50d430`, loads VA `0x50d50e`/
+  `0x50d533`) holder+0x24 `P2P_MaxComboScroe.ojs`
+  (`ev_ffff923ca7c93d2a3791c39bafc82a270bdf1ed51ae183d0d7a6a33e0510eee6`).
+  Geometry from `Playing1.opi` (E5): `ComboScroe.ojs` ten 7x10,
+  key 0, anchors (0,0); `P2P_MaxComboScroe.ojs` ten 11x18 (digit 1
+  is 8 wide), key 0, anchors (0,0); `Scroe.ojs` ten 11x21 key 0.
+  Ported ladders match: counts stride 7, digit-1 nudge +1; own
+  combo stride 11, nudge +2.
+  No color transform exists on the path (E3): only the header
+  colorkey word selecting the keyed blit via mode setter
+  `FUN_00424100`, a 15-bit to 16-bit key repack on 16-bit
+  surfaces, a per-frame source color key, and the final plain or
+  keyed blit — no palette, modulation, or alpha arithmetic
+  (`ev_78838e40…`, `ev_9fbb8916…`, `ev_ab8c3acd…`). The reference
+  tally digits are white `ComboScroe.ojs`; the cyan ramp is
+  `NotePointNum.ojs`, never drawn by this strip.
+  No gate hides the own combo at zero (E4): the strip painter
+  calls it on a straight line (VA `0x4dfa30`..`0x4dfa62`); its
+  four callers gate only on screen-surface fields. The dim zero
+  at song start is `P2P_MaxComboScroe.ojs` frame 0 at (107, 573).
+  Correction: the 2026-12-11 tally port staged `NotePointNum.ojs`
+  (cyan 9x9, key `0x7d5f`, record anchors (-4,-4)), which this
+  strip never draws.
 
 OPEN:
 
 1. Anchor table population (E5): whether the optional anchor table holds the
    record anchors is unproven.
-2. Tally bank identity and its white color (E6, issue #1324): the reference
-   tally digits are white 9x10 glyphs; `NotePointNum.ojs` in `Playing1.opi`
-   is a cyan 9x9 ramp with magenta key `0x7d5f`. Which loader slot the tally
-   blit uses is OPEN.
+2. **RESOLVED tally bank identity and its white color**:
+   counts draw `ComboScroe.ojs` (holder+4, E2); no color
+   transform exists (E3) — see the resolution block above.
 3. Mode word source at VA `0x77ee84`: no ported source, so the battle row is
    not selected yet; do not invent a mode.
-4. Caller gate for the own-combo digit: the reference song-start frame shows
-   no bright own-combo digit, only a dim 7x15 placeholder at about x
-   109..116, y 574..588, which is not `ComboScroe.ojs` at 7x10.
+4. **RESOLVED caller gate for the own-combo digit**: no gate
+   at zero (E4); the dim zero is `P2P_MaxComboScroe.ojs` frame 0
+   at (107, 573).
 5. Clip rect set before the score call (score roll-up width): not ported.
