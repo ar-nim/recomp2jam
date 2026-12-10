@@ -14,12 +14,11 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Parity ratchet: proxy 94.3% -> 96.89% (grid mean 5.66 -> 3.11%, 31
-  cells at zero). LANDED: optkey-cells (options-key Keyboard-tab
-  pairing) + arc-writer (the keyband disc = exe PE resource 0xaa, the
-  'device-side composite' theory dead) + the option.ini isolation.
-- Worst remaining: playing 0_2 10.73 (arc follow-ons + keycap band),
-  2_1 13.04 (pose/part statics), 3_2 6.33 (counters), waiting 8-23
-  (avatar raster/phase), musicshop 6.3-7.0, room 8.5.
-- Queue: next wave from those cells (localize-first lanes); the statics
-  tail; endgame per ADR-0017.
+- Parity 96.89% (grid mean 3.11%). Wave LIVE (3 lanes, max thinking):
+  shop-cells (entry 1_1/0_1 ~10.7, cart 0_1 9.3), waiting-c30 (3_0 10.06
+  both variants), ms-1_2 (musicshop 1_2 14.53 — the #1312 remainder
+  OPENs: cluster paint, type-6 Cart face, ticker).
+- Main-agent queue while lanes run: playing 2_1 pose/part statics (the
+  worn-part frame rule FUN_0041e140/e0f0 entries — still unread), the
+  playing 0_2 remainder (keycap band), #1309 applier statics.
+- Endgame per ADR-0017 after the grid cells exhaust.
