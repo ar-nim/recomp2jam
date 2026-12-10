@@ -1678,8 +1678,10 @@ pub fn paint_room_user_panel_with_rank_and_caption_mode(
     now_ms: u64,
 ) {
     if let (Some(figure), Some(slot)) = (figure, staged_field_rect(placements, ROOM_AVATAR_ID)) {
-        let slot = scale_rect_to_frame(&slot, frame.w, frame.h);
-        figure.paint_visible_centered(frame, &slot, frame.w, frame.h, now_ms);
+        // Exe setter `FUN_0048c8c0` (REA `ev_ed1f3298…`): the slot
+        // rect minus (0x5A, 0x3C) is the CAvatar stored origin; the
+        // paint adds its literal +1 and each record anchor.
+        figure.paint_at_control_rect(frame, &slot, frame.w, frame.h, now_ms);
     }
     if let Some(character) = character {
         let ink = caption_ink(art_title_ink());

@@ -202,12 +202,21 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     game.menu_key(MenuKey::Confirm, true);
     assert_eq!(game.screen(), Screen::Room, "row confirm → Room");
     stage_room_identity(&mut game);
-    shots.push(shoot_checked(&mut game, "room", Screen::Room, 0)?);
+    shots.push(shoot_checked(
+        &mut game,
+        "room",
+        Screen::Room,
+        ROOM_SHOT_PAINT_MS,
+    )?);
     // The two native companions use their own walks: each pins the
     // scenario of one qualified 7.55 frame, so staging them here must
     // not move the preview walk's chat, seats, or room rows.
     let mut paired_room = paired_room_game();
-    shots.push(shoot_native(&mut paired_room, "room-native", 0));
+    shots.push(shoot_native(
+        &mut paired_room,
+        "room-native",
+        ROOM_SHOT_PAINT_MS,
+    ));
     game.menu_key(MenuKey::Confirm, true);
     shots.push(shoot_checked(&mut game, "waiting", Screen::Waiting, 0)?);
     let mut paired_waiting = paired_waiting_game();
@@ -554,6 +563,15 @@ pub(crate) fn stage_side_art(game: &mut ScreenGame, side: SideScreen) -> bool {
 /// featured card figures are loader-frame based, not clock
 /// based, so only the worn pane moves with this pin.
 const SHOP_SHOT_PAINT_MS: u64 = 9 * 66;
+
+/// Paint clock of the pinned room frames. The worn pane's
+/// breathing phase at the capture instant is step 2 (66 ms per
+/// step): the face layer of the capture kit (body 30 + face 35)
+/// matches the exe room frame's face only at frames 2/4/8 with
+/// 0 differing opaque pixels at the exe stored origin (phase-sweep
+/// layer search against `room/exe.png`; frame 0 reads 654 face px
+/// off). Same pin method as [`SHOP_SHOT_PAINT_MS`].
+const ROOM_SHOT_PAINT_MS: u64 = 2 * 66;
 
 /// Native file stem for one side screen (`shop-native`, …).
 fn side_native_shot_name(side: SideScreen) -> &'static str {
