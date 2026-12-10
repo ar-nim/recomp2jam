@@ -14,12 +14,15 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Parity baseline measured: rendered grid 120 cells, mean 5.66%
-  (proxy ~94.3%), 28 cells at 0.0. Worst: options-key 81/80/48/48%
-  (never worked — highest leverage), then playing 0_2 15.08, 2_1 13.04,
-  waiting cells 8-23.
-- Lanes LIVE: optkey-cells (the four worst cells) and arc-writer (the
-  band-arc gradient writer statics; the color table search found
-  nothing — computed at runtime).
-- Queue: whichever reports second spawns the next wave (waiting cells,
-  2_1 pose statics, #1309 applier, the 266-row tail).
+- LANDED + baselined: optkey-cells (options-key Keyboard-tab pairing:
+  81.06->3.09, 80.53->1.55, 47.80->0, 47.71->0; batch verify PASS). Grid
+  mean recomputes on the next baseline write (the two cells 0_2/1_2
+  from arc-writer-m land next).
+- arc-writer-m: the band disc = exe PE BINARY resource 0xaa (206x10
+  RGB24, >>3 to 555), painted (23,470) variant 0 (FUN_004e3340 ->
+  FUN_0056af00); ported, cells 0_2 15.16->10.73 / 1_2 5.66->4.94 —
+  REJECTED at my gate: the live_art declaration leg paints the arc on
+  AVI (2060 diffs = the arc's exact pixels); steered back to fix the
+  staging asymmetry (exe: the disc is Playing-scoped).
+- Queue: the arc re-gate, then waiting cells / 2_1 pose / #1309
+  applier / the statics tail.
