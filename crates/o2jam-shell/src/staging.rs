@@ -756,6 +756,7 @@ pub fn stage_state(archive: &[u8], state: State, ctx: StageContext) -> StageRepo
     };
     if state == State::Shop {
         publish_shop_price_fonts(stage_shop_price_fonts(archive, ctx));
+        publish_shop_gem_font(stage_shop_gem_font(archive, ctx));
     }
     match row.arm {
         PlacementArm::Bound => stage_bound_row(archive, row, ctx),
@@ -964,6 +965,45 @@ fn publish_shop_price_fonts(fonts: Option<ShopPriceFonts>) {
 #[must_use]
 pub fn staged_shop_price_fonts() -> Option<Arc<ShopPriceFonts>> {
     SHOP_PRICE_FONTS
+        .get()?
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+/// Wallet digit atlas (`Shop_GemFont.ojs`): the exe wallet writer
+/// `FUN_004a1d30` (file `0xa1d30`, `ev_b60a4e38…`) draws one digit
+/// sprite per decimal place at a 9-px pitch, inset 2 px (4 px for
+/// the narrow `1` frame). Frames `0..9` are the digits; the wallet
+/// cells (`GEMMONEY`/`MGASH`) right-align them over the baked
+/// `G`/`W` letters. Neither name appears in `ControlList`, so the
+/// Shop row stages it by literal name like the price atlases.
+pub const SHOP_GEM_FONT_SPRITE: &str = "Shop_GemFont.ojs";
+
+/// Published wallet digit atlas for the current Shop stage.
+/// Staging a Shop scene with no archive clears the slot.
+static SHOP_GEM_FONT: OnceLock<Mutex<Option<Arc<AvatarFigure>>>> = OnceLock::new();
+
+/// Decode the wallet digit atlas from the staged Interface
+/// archive. `None` when the literal entry is absent or unreadable
+/// or carries fewer than ten digit frames.
+#[must_use]
+pub fn stage_shop_gem_font(archive: &[u8], ctx: StageContext) -> Option<AvatarFigure> {
+    let font = load_staged_figure(archive, SHOP_GEM_FONT_SPRITE, ctx.arena_stage)?;
+    (font.len() >= 10).then_some(font)
+}
+
+/// Publish the Shop arm's wallet digit atlas for the paint pass.
+fn publish_shop_gem_font(font: Option<AvatarFigure>) {
+    let slot = SHOP_GEM_FONT.get_or_init(|| Mutex::new(None));
+    let mut slot = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *slot = font.map(Arc::new);
+}
+
+/// The wallet digit atlas the current Shop stage decoded, if any.
+#[must_use]
+pub fn staged_shop_gem_font() -> Option<Arc<AvatarFigure>> {
+    SHOP_GEM_FONT
         .get()?
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
