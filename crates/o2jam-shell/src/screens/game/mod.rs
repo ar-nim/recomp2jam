@@ -107,30 +107,30 @@ use super::paint::{
     paint_dialog_frame_record_at_anchor_of, paint_dialog_scene, paint_dialog_scene_filtered,
     paint_information_message, paint_lanking_board, paint_lanking_scene, paint_loading_scene,
     paint_loading_scene_with_status, paint_lobby_backdrop, paint_music_shop_board,
-    paint_music_shop_cart, paint_music_shop_cashfillup_notice, paint_music_shop_face,
-    paint_music_shop_genre_frames, paint_music_shop_lightboard_entry_notice,
-    paint_music_shop_notice, paint_music_shop_owned_rows, paint_music_shop_progress,
-    paint_music_shop_row_selection, paint_music_shop_search, paint_music_shop_tooltip,
-    paint_music_shop_top100_chrome, paint_music_shop_wallet, paint_myroom_confirm,
-    paint_myroom_figure, paint_myroom_information, paint_planet_options, paint_planet_quit,
-    paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows, paint_relay_down_dialog,
-    paint_result, paint_result_scene, paint_room_chat_from_top_with_caret, paint_room_desc_caption,
-    paint_room_detail_readout, paint_room_list_with_detail_gate, paint_room_member_word,
-    paint_room_no_response_dialog, paint_room_notice_text, paint_room_scene_with_selection,
-    paint_room_user_panel_with_rank, paint_screen, paint_shop_add_sheet, paint_shop_avatar,
-    paint_shop_bag_pager, paint_shop_board, paint_shop_charge_confirm, paint_shop_featured_icons,
-    paint_shop_identity_captions, paint_shop_item_icons, paint_shop_notice_text,
-    paint_shop_preview, paint_shop_scene, paint_waiting_chat_from_top, paint_waiting_members,
-    paint_waiting_scene_with_confirm, paint_waiting_seat_avatar_at, paint_waiting_seat_avatars,
-    playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
-    room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
-    seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
-    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
-    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover, RoomTabSelection,
-    SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
-    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
-    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
-    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
+    paint_music_shop_cart, paint_music_shop_cashfillup_notice, paint_music_shop_genre_frames,
+    paint_music_shop_lightboard_rest_notice, paint_music_shop_notice, paint_music_shop_owned_rows,
+    paint_music_shop_progress, paint_music_shop_row_selection, paint_music_shop_search,
+    paint_music_shop_tooltip, paint_music_shop_top100_chrome, paint_music_shop_wallet,
+    paint_myroom_confirm, paint_myroom_figure, paint_myroom_information, paint_planet_options,
+    paint_planet_quit, paint_planet_scene, paint_playing_backdrop, paint_premium_time_rows,
+    paint_relay_down_dialog, paint_result, paint_result_scene, paint_room_chat_from_top_with_caret,
+    paint_room_desc_caption, paint_room_detail_readout, paint_room_list_with_detail_gate,
+    paint_room_member_word, paint_room_no_response_dialog, paint_room_notice_text,
+    paint_room_scene_with_selection, paint_room_user_panel_with_rank, paint_screen,
+    paint_shop_add_sheet, paint_shop_avatar, paint_shop_bag_pager, paint_shop_board,
+    paint_shop_charge_confirm, paint_shop_featured_icons, paint_shop_identity_captions,
+    paint_shop_item_icons, paint_shop_notice_text, paint_shop_preview, paint_shop_scene,
+    paint_waiting_chat_from_top, paint_waiting_members, paint_waiting_scene_with_confirm,
+    paint_waiting_seat_avatar_at, paint_waiting_seat_avatars, playing_backdrop_staged,
+    quit_fallback_rects, rect_hit, room_chrome_visible, room_detail_enable_is_set,
+    room_detail_readout_art, room_panel_hit, scene_index, seat_figure_is_male, staged_rect_hit,
+    waiting_confirm_control_id, waiting_local_is_master, waiting_map_cycle, BattleVerdict,
+    CashChargeArt, ChannelChatMessage, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
+    ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
+    WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
+    WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
+    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
+    WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -13705,7 +13705,6 @@ impl ScreenGame {
                 &self.side_placements,
                 self.music_shop_frame_index(),
             );
-            paint_music_shop_face(frame, &self.side_placements, self.music_shop.face());
             let right_rows = if cart_visible {
                 self.music_shop.owned_rows()
             } else {
@@ -13733,10 +13732,11 @@ impl ScreenGame {
             let lightboard_hovered = self
                 .pointer
                 .is_some_and(|(x, y)| music_shop_tooltip_hovered(&self.side_placements, x, y));
-            paint_music_shop_lightboard_entry_notice(
+            paint_music_shop_lightboard_rest_notice(
                 frame,
                 &self.side_placements,
                 lightboard_hovered,
+                self.music_shop.tooltip_lines(),
             );
             paint_music_shop_tooltip(
                 frame,
@@ -38192,13 +38192,16 @@ mod game_tests {
     }
 
     #[test]
-    fn music_shop_lightboard_entry_notice_yields_to_the_hover_tooltip() {
+    fn music_shop_lightboard_rest_notice_yields_to_the_hover_tooltip() {
         // Live caller chain: main.rs::run_play -> GameLoop::ingest_snapshot
         // (pointer) -> ScreenGame::paint_side ->
-        // paint_music_shop_lightboard_notice / paint_music_shop_tooltip
-        // -> staged lightboard rect. Oracle: the v4 quiesced pair has
-        // the magenta `바뀐 음악점수 확인` notice at rest (bbox 709,21
-        // to 772,30) and the pinned fallback string on hover.
+        // paint_music_shop_lightboard_rest_notice /
+        // paint_music_shop_tooltip -> staged lightboard rect. Oracle:
+        // the reference entry frame inks the fallback copy at rest
+        // (empty notice list, exe writer `FUN_004c7b80`
+        // `ev_5577698d…`); the v4 quiesced pair inks a staged entry
+        // (`바뀐 음악점수 확인`) at rest and the pinned fallback
+        // string on hover.
         let mut game = open_music_shop_tooltip_board();
         let paint = |game: &mut ScreenGame| {
             let mut buf = vec![0_u32; 800 * 600];
@@ -38216,13 +38219,13 @@ mod game_tests {
         let inked = |buf: &[u32]| -> bool {
             (25..75).any(|row| (515..650).any(|col| buf[row * 800 + col] != 0))
         };
-        assert!(inked(&idle), "the v4 entry notice inks at rest");
+        assert!(inked(&idle), "the fallback copy inks at rest");
         let mut pointer = InputSnapshot::new();
         pointer.set_pointer(Some((560, 50)));
         game.ingest_snapshot(&pointer);
         let hovered = paint(&mut game);
         assert!(inked(&hovered), "the pinned fallback banner inks on hover");
-        assert_ne!(idle, hovered, "hover replaces the entry notice");
+        assert_ne!(idle, hovered, "hover replaces the rest notice");
     }
 
     #[test]

@@ -430,7 +430,8 @@ banner (0.9378), right list (0.9394/0.9465), and bottom pager band
   read from the v4 exe pixels. A hover replaces it with the pinned
   tooltip lines. The exe's notice writer is not in the static walk;
   the string's protocol source stays OPEN — the pixel pair pins
-  only the rendered copy and the staged rect.
+  only the rendered copy and the staged rect. (Superseded below:
+  the writer is pinned in #1312.)
 
 The right-panel sort buttons `0x1A200016..18` also have a dark rest
 face baked into `State_MShop.ojs`; the staged bodies overpaint it
@@ -438,3 +439,53 @@ bright in the v4 rust leg. They join the baked-chrome gate (click
 dispatch keeps the staged rects). The remaining right-list and
 bottom-wallet cells are glyph raster under the owner's presentation
 rule (`e8d01`); no element is missing.
+
+## Tab-delete cluster and lightboard rest source (#1312, 2026-12-09)
+
+Exe pin: `OTwo.exe` 5,029,888 B, SHA-256 `83a04541…72c823b`.
+
+Tab press `FUN_004c7d50` (file `0xc7d50`, `ev_31423d6f…`) writes
+state `+0x90` = 0 and the face word (global `+0x94`) 0 for
+TABDOWN (`0x1A600076`) / 1 for TABDELETE (`0x1A600077`), then
+calls `FUN_004cf480` (file `0xcf480`, `ev_f90d7180…`): TABDOWN
+takes the face word at control `+0x24`, TABDELETE its inverse;
+TABDELETE_BACK (`0x1A500078`, `MShop_DeleteTab.ojs`) and
+MUSICDELETE_BASE (`0x1A500079`) take the face word at `+0x20`
+(setter `FUN_00409bd0`) and pin view frame 0 through the
+`+0x58` sub-object (`FUN_0050dd90` returns it; `FUN_0042f870(1,0)`
+sets the 1-based current word to 1 and frame index 0 via
+`FUN_0041e0f0`, `ev_5e1f6442…`); MUSICDELETE (`0x1A20007A`)
+takes the face word at `+0x20`/`+0x24`; DOWN_START
+(`0x1A20000E`) takes the inverse at both. Property setters:
+`FUN_00409bf0` writes `+0x24`, `FUN_00409bd0` writes `+0x20`
+(`ev_efff1250…`).
+
+Pixel proof at the Download entry face: the exe pixels equal
+the `State_MShop.ojs` backdrop exactly in the TABDELETE_BACK
+rect (389,82,35x229) and the MUSICDELETE_BASE rect
+(699,312,82x24) — 0 diff px — while the sheets differ by
+5430/902 px. The protruding top plate is baked in the
+backdrop; the sheets paint only on the Cart face.
+`music_shop_scene_kept` gates the three cluster codes on
+`face == Cart`; DOWN_START joins the baked-chrome codes (its
+rect also equals the backdrop at entry; hover/press paint
+OPEN). The type-6 tabs carry no sprite and paint nothing
+visible at Download; the invented 2 px face band painter is
+removed (Cart-face type-6 paint stays OPEN, no capture).
+
+Lightboard rest writer `FUN_004c7b80` (file `0xc7b80`,
+`ev_5577698d…`, called only from shop entry `FUN_004c6d70`):
+looks up `0x1A50006E`, sets the text pen with font `굴림체`
+(VA `0x64407c`, `ev_fd6fad73…`), align word 3; if the notice
+list predicate (`FUN_00505130`, `ev_9112d254…`) returns 0 it
+draws the string at VA `0x64a5bc` (`ev_a3da8646…`, CP949
+`신나는 음악게임 오투잼` = `MSHOP_LIGHTBOARD_FALLBACK`), else
+it draws each staged entry (`FUN_005051a0(0, vec)` then
+`FUN_0050b990` per entry; ticker order OPEN). The rest painter
+now takes the staged lines: empty inks the fallback (the
+reference entry scenario), nonempty inks the first entry (the
+v4 frame's `바뀐 음악점수 확인` was such an entry). Guards:
+`lightboard_rest_notice_uses_the_fallback_when_no_line_is_staged`,
+`lightboard_notice_cell_ink_height_and_first_row_match_the_exe`,
+`music_shop_lightboard_rest_notice_yields_to_the_hover_tooltip`,
+`musicshop_entry_state_keeps_the_promo_and_download_faces_only`.
