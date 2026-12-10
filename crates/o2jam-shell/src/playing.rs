@@ -547,6 +547,19 @@ pub const SCORE_FONT_SPRITE: &str = "Scroe.ojs";
 /// Staged combo-digit body: `Note_ComboNum.ojs`, ten raw frames up
 /// to 33x51 in digit order 0..=9 (archive slot 44).
 pub const COMBO_FONT_SPRITE: &str = "Note_ComboNum.ojs";
+/// Staged tier-count digit body: `NotePointNum.ojs`, ten raw 9x9
+/// frames (digit 1 is 5 px wide) in digit order 0..=9, magenta
+/// `0x7d5f` key. The exe paints the tally COOL/GOOD/BAD/MISS counts
+/// as sprites — the ControlList carries no tally text controls — so
+/// the procedural count text is the no-archive fallback only (issue
+/// #1321). OPEN color transform: the staged words are a cyan ramp
+/// (bright core `0x2bbf`, navy outline `0x008c`) while the exe
+/// reference inks neutral-white glyphs with gray coverage edges, so
+/// the writer does not blit these words literally (mask/coverage or
+/// tint at the paint call site). Next evidence step: pin the
+/// `NotePointNum.ojs` painter (string refs in `OTwo.exe`) and its
+/// per-pixel transform, then re-measure playing cells 1_2/2_2.
+pub const TIER_COUNT_FONT_SPRITE: &str = "NotePointNum.ojs";
 /// Staged combo-milestone glow body: `Note_Combo4.ojt`, the lowest
 /// strided glow atlas in `Playing1.opi` — stages 4/5/6 store four
 /// 64x64 glow frames per record (196,736 B exact; the other 33 stage
@@ -636,6 +649,14 @@ const HUD_JUDGEMENT_CENTER_NATIVE: (i32, i32) = (126, 368);
 /// Bottom tally label ink origins, from the paired frame. The old
 /// photo grid sat 10–15 px left and 2 px low.
 const HUD_TALLY_COUNTS_NATIVE: [(i32, i32); 4] = [(320, 558), (420, 558), (320, 578), (420, 578)];
+/// Tier-count digit origins on the native canvas, measured from the
+/// exe reference frame (COOL/BAD top row, GOOD/MISS bottom row):
+/// the baked plate carries the dim label, and the exe inks only the
+/// sprite digit at these origins — never label text (there is no
+/// tally text control in `ControlList_Playing.txt`; issue #1321).
+/// The digit-blit writer itself stays OPEN (next step: the per-tier
+/// origin words + the `NotePointNum.ojs` frame blit call site).
+const TIER_DIGIT_ORIGINS_NATIVE: [(i32, i32); 4] = [(367, 561), (438, 561), (367, 580), (438, 580)];
 /// `State_Playing.bnd` rect 2 is (489,556,254,10); the exe paints
 /// its TIME shell 4 px lower in the paired frame.
 const HUD_TIME_BAR_OFFSET: (i32, i32) = (0, 4);
@@ -1266,6 +1287,7 @@ pub struct PlaySkin {
     score_font: Option<DigitFont>,
     combo_font: Option<DigitFont>,
     own_combo_font: Option<DigitFont>,
+    tier_digit_font: Option<DigitFont>,
     combo_word: Option<SkinSprite>,
     play_time_font: Option<DigitFont>,
     long_combo_font: Option<DigitFont>,
@@ -1296,6 +1318,7 @@ impl PlaySkin {
             && self.score_font.is_none()
             && self.combo_font.is_none()
             && self.own_combo_font.is_none()
+            && self.tier_digit_font.is_none()
             && self.combo_word.is_none()
             && self.play_time_font.is_none()
             && self.long_combo_font.is_none()
@@ -1532,6 +1555,12 @@ impl PlaySkin {
         self.own_combo_font.as_ref()
     }
 
+    /// Staged tier-count digit font ([`TIER_COUNT_FONT_SPRITE`]).
+    #[must_use]
+    pub fn tier_digit_font(&self) -> Option<&DigitFont> {
+        self.tier_digit_font.as_ref()
+    }
+
     /// Staged `MAX COMBO` caption ([`COMBO_WORD_SPRITE`]).
     #[must_use]
     pub fn combo_word(&self) -> Option<&SkinSprite> {
@@ -1730,6 +1759,13 @@ impl PlaySkin {
         self
     }
 
+    /// Stage the tier-count digit font.
+    #[must_use]
+    pub fn with_tier_digit_font(mut self, font: DigitFont) -> Self {
+        self.tier_digit_font = Some(font);
+        self
+    }
+
     /// Stage the play-time-digit font.
     #[must_use]
     pub fn with_play_time_font(mut self, font: DigitFont) -> Self {
@@ -1925,6 +1961,7 @@ impl PlaySkin {
             .unwrap_or_default();
         skin.score_font = digit_font(archive, SCORE_FONT_SPRITE);
         skin.combo_font = digit_font(archive, COMBO_FONT_SPRITE);
+        skin.tier_digit_font = digit_font(archive, TIER_COUNT_FONT_SPRITE);
         skin.own_combo_font = digit_font(archive, OWN_COMBO_FONT_SPRITE);
         skin.combo_word =
             archive_body(archive, COMBO_WORD_SPRITE).and_then(|body| lane_sprite(body, 0));
@@ -3483,6 +3520,7 @@ impl LivePlay {
             now_ms,
             self.song_end_ms(),
             placements,
+            self.view.skin.tier_digit_font(),
         );
         self.paint_long_combo_caption(frame);
         self.paint_long_combo_count(frame);
@@ -5399,6 +5437,7 @@ impl AvatarScene {
             score,
             now_ms,
             song_end_ms,
+            None,
             AvatarLayout::for_frame(frame.w, frame.h),
         );
     }
@@ -5421,6 +5460,7 @@ impl AvatarScene {
         now_ms: u64,
         song_end_ms: Option<u64>,
         placements: Option<&[ScenePlacement]>,
+        tier_font: Option<&DigitFont>,
     ) {
         let layout = AvatarLayout::for_frame_placed(frame.w, frame.h, placements);
         let shadow_pad = shadow.zip(layout.shadow_rect);
@@ -5431,6 +5471,7 @@ impl AvatarScene {
             score,
             now_ms,
             song_end_ms,
+            tier_font,
             layout,
         );
     }
@@ -5449,6 +5490,7 @@ impl AvatarScene {
         score: &Score,
         now_ms: u64,
         song_end_ms: Option<u64>,
+        tier_font: Option<&DigitFont>,
         layout: AvatarLayout,
     ) {
         Self::paint_caption_line(frame, layout.level_origin, &self.player_line());
@@ -5472,7 +5514,7 @@ impl AvatarScene {
                 now_ms,
             );
         }
-        Self::paint_tally_strip(frame, &layout, score, now_ms, song_end_ms, self);
+        Self::paint_tally_strip(frame, &layout, score, now_ms, song_end_ms, self, tier_font);
     }
 
     /// One caption line: dark scrim plus white ink; empty text paints
@@ -5561,9 +5603,27 @@ impl AvatarScene {
         now_ms: u64,
         song_end_ms: Option<u64>,
         scene: &Self,
+        tier_font: Option<&DigitFont>,
     ) {
-        for (origin, line) in layout.counts_origins.iter().zip(Self::tier_lines(score)) {
-            Self::paint_caption_line(frame, *origin, &line);
+        // The exe inks only sprite digits over the baked plates (the
+        // tally labels are plate art; no tally text control exists in
+        // `ControlList_Playing.txt`). The staged `NotePointNum.ojs`
+        // font paints the counts; the procedural caption is the
+        // no-archive fallback only (issue #1321).
+        let counts = [
+            score.counts[0],
+            score.counts[2],
+            score.counts[1],
+            score.counts[3],
+        ];
+        if let Some(font) = tier_font {
+            for (origin, count) in TIER_DIGIT_ORIGINS_NATIVE.iter().zip(counts) {
+                font.paint(frame, origin.0, origin.1, count);
+            }
+        } else {
+            for (origin, line) in layout.counts_origins.iter().zip(Self::tier_lines(score)) {
+                Self::paint_caption_line(frame, *origin, &line);
+            }
         }
         Self::paint_time_bar(frame, &layout.time_bar, now_ms, song_end_ms);
         if let Some(speed) = scene.speed_code {
@@ -8577,6 +8637,116 @@ mod live_play_tests {
     }
 
     #[test]
+    fn staged_tier_font_replaces_tally_text_with_sprite_digits() {
+        // Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
+        // LivePlay::paint_avatar_scene_with_placements ->
+        // AvatarScene::paint_with_placements -> paint_layout ->
+        // paint_tally_strip. The exe carries no tally text controls
+        // (`ControlList_Playing.txt` has none) and inks only count
+        // sprites over the baked plates (issue #1321): with the font
+        // staged, the old `COOL 0` caption + scrim must be gone and
+        // digit ink must sit at the capture-pinned digit origins.
+        let mut live = LivePlay::new(&[(0, 1000, 7)]);
+        live.set_skin(PlaySkin::default().with_tier_digit_font(digit_font()));
+        let mut buf = vec![0u32; 800 * 600];
+        live.paint_avatar_scene_with_placements(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            None,
+            None,
+            0,
+            None,
+        );
+        // All four tier counts are zero: synthetic digit 0 inks
+        // `digit_ink(0)` across its 8x4 frame at every digit origin.
+        for (x, y) in TIER_DIGIT_ORIGINS_NATIVE {
+            let (x, y) = (x as usize, y as usize);
+            assert_eq!(buf[y * 800 + x], digit_ink(0), "digit ink at ({x},{y})");
+            assert_eq!(
+                buf[(y + 3) * 800 + x + 7],
+                digit_ink(0),
+                "digit frame far corner at ({x},{y})"
+            );
+        }
+        // The old text path's scrim band left of the COOL digit
+        // stays clean: neither scrim fill nor white text paints.
+        for y in 556..570 {
+            for x in 318..360 {
+                let px = buf[y * 800 + x];
+                assert_ne!(px, AVATAR_SCRIM, "no scrim at ({x},{y})");
+                let (r, g, b) = (px >> 16 & 0xFF, px >> 8 & 0xFF, px & 0xFF);
+                assert!(
+                    !(r > 0xC0 && g > 0xC0 && b > 0xC0),
+                    "no text ink at ({x},{y})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn archive_stages_the_ten_frame_tier_digit_font() {
+        // Data-gated (install-root absent -> skip cleanly in CI):
+        // `NotePointNum.ojs` on 7.55 `Playing1.opi` holds ten raw
+        // 9x9 frames in digit order 0..=9 (REA census,
+        // `docs/parity/judgement-input-audit.md` #1321). The skin
+        // must stage all ten, or the tally strip falls back to the
+        // procedural caption text.
+        let Some(archive) = installed_file_bytes(
+            stringify!(archive_stages_the_ten_frame_tier_digit_font),
+            "Image/Playing1.opi",
+        ) else {
+            return;
+        };
+        let skin = PlaySkin::from_archive(&archive).expect("skin stages from Playing1.opi");
+        let font = skin
+            .tier_digit_font()
+            .expect("NotePointNum.ojs stages the tier-count font");
+        for digit in 0..10u8 {
+            assert!(
+                font.digit(digit).is_some(),
+                "tier digit {digit} stages a frame"
+            );
+        }
+        let zero = font.digit(0).expect("digit 0 stages");
+        assert_eq!(
+            (zero.image.w, zero.image.h),
+            (9, 9),
+            "digit 0 is the 9x9 frame the exe census decoded"
+        );
+        // Data-gated (install-root absent -> skip cleanly in CI):
+        // `NotePointNum.ojs` on 7.55 `Playing1.opi` holds ten raw
+        // 9x9 frames in digit order 0..=9 (REA census,
+        // `docs/parity/judgement-input-audit.md` #1321). The skin
+        // must stage all ten, or the tally strip falls back to the
+        // procedural caption text.
+        let Some(archive) = installed_file_bytes(
+            stringify!(archive_stages_the_ten_frame_tier_digit_font),
+            "Image/Playing1.opi",
+        ) else {
+            return;
+        };
+        let skin = PlaySkin::from_archive(&archive).expect("skin stages from Playing1.opi");
+        let font = skin
+            .tier_digit_font()
+            .expect("NotePointNum.ojs stages the tier-count font");
+        for digit in 0..10u8 {
+            assert!(
+                font.digit(digit).is_some(),
+                "tier digit {digit} stages a frame"
+            );
+        }
+        let zero = font.digit(0).expect("digit 0 stages");
+        assert_eq!(
+            (zero.image.w, zero.image.h),
+            (9, 9),
+            "digit 0 is the 9x9 frame the exe census decoded"
+        );
+    }
+
+    #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn staged_play_time_font_paints_nothing_without_a_verified_anchor() {
@@ -10760,6 +10930,7 @@ mod avatar_scene_tests {
             0,
             Some(3000),
             Some(&staged),
+            None,
         );
         // Uncovered pad pixel keeps the venue; covered pixels
         // halve it lane-wise in 565 space ((100,150,200) ->
