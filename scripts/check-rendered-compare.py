@@ -43,7 +43,7 @@ SCENE_TO_SHOT = {
     "playing": "playing-matched-native",
     "waiting-master": "waiting-master-native",
     "waiting-guest": "waiting-guest-native",
-    "options-key": "options-native",
+    "options-key": "options-key-native",
     "itemshop-entry": "shop-native",
     "itemshop-cart": "shop-cart-native",
     "channel": "channel-native",

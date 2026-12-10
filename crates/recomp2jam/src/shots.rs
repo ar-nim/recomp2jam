@@ -111,7 +111,8 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
         0,
     )?);
     // The gear plate opens the staged options sheet over the board
-    // (pinned modal seam; the Key tab is the exe-pinned first open).
+    // (pinned modal seam; the Sound sheet is the exe-pinned first
+    // open, b3/b4 gear captures, #359).
     game.click_planet(729, 580);
     assert_eq!(
         game.planet_modal(),
@@ -122,6 +123,35 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     shots.push(shoot_checked_native(
         &mut game,
         "options-native",
+        Screen::Planet,
+        0,
+    )?);
+    // The `options-key` reference scenario is NOT first-open: the
+    // paired-shots-v3 recipe clicks the Keyboard tab (aim
+    // (300,125)) after the gear and parks the pointer before the
+    // capture. Drive that click through the shipped snapshot
+    // press/release sweep (the press arms the dialog frame, the
+    // release on the same staged control commits the tab switch;
+    // the direct board click never reaches an open modal), park
+    // the pointer off-canvas like the recipe quiesce (900,700),
+    // so the native companion paints the Key sheet the pinned exe
+    // frame shows (3KEY selected, key-test preview lit). Pairing
+    // the first-open Sound shot against that frame measured
+    // 81%/80%/47%/47% cell diffs — a scenario mismatch, not art.
+    game.ingest_snapshot(&InputSnapshot::press_at(300, 125));
+    game.ingest_snapshot(&InputSnapshot::release_at(300, 125));
+    assert_eq!(
+        game.planet_option_tab(),
+        o2jam_shell::screens::side::PlanetOptionTab::Key,
+        "Keyboard tab aim -> Key sheet"
+    );
+    let mut park = InputSnapshot::new();
+    park.set_pointer(Some((900, 700)));
+    game.ingest_snapshot(&park);
+    shots.push(shoot_checked(&mut game, "options-key", Screen::Planet, 0)?);
+    shots.push(shoot_checked_native(
+        &mut game,
+        "options-key-native",
         Screen::Planet,
         0,
     )?);
@@ -3151,6 +3181,8 @@ mod tests {
             "planet-native",
             "options",
             "options-native",
+            "options-key",
+            "options-key-native",
             "channel",
             "channel-digits-native",
             "channel-native",
@@ -4217,6 +4249,76 @@ mod tests {
         assert_ne!(sheet, board, "options sheet painted nothing");
         game.menu_key(MenuKey::Back, true);
         assert_eq!(game.planet_modal(), None, "Escape closes options");
+    }
+
+    /// The `options-key` shot scenario through the shipped path:
+    /// `capture_all` -> gear `click_planet(729,580)` (first-open
+    /// Sound, b3/b4 #359 pin) -> Keyboard-tab press/release
+    /// snapshot pair at `(300,125)` (paired-shots-v3
+    /// `options-key-exe.json` recipe; the shipped sweep that
+    /// reaches an open modal)
+    /// -> parked pointer. The frame must change tab, stay modal,
+    /// and paint the Key sheet (a pixel the green Key body owns
+    /// and the blue Sound body never paints at that point).
+    /// Mutation: drop the tab click (or flip the KEYSET hit) ->
+    /// `planet_option_tab()` stays Sound and this guard goes red.
+    #[test]
+    fn options_key_shot_clicks_the_keyboard_tab_through_the_shipped_path() {
+        use o2jam_shell::screens::side::PlanetOptionTab;
+        let mut game = seeded_game();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(729, 580);
+        assert_eq!(
+            game.planet_modal(),
+            Some(o2jam_shell::screens::game::PlanetModal::Options)
+        );
+        assert_eq!(
+            game.planet_option_tab(),
+            PlanetOptionTab::Sound,
+            "first-open sheet is Sound (b3/b4, #359)"
+        );
+        let sound = paint_native_frame(&mut game, 0);
+        game.ingest_snapshot(&InputSnapshot::press_at(300, 125));
+        game.ingest_snapshot(&InputSnapshot::release_at(300, 125));
+        assert_eq!(
+            game.planet_option_tab(),
+            PlanetOptionTab::Key,
+            "Keyboard tab aim must switch the sheet"
+        );
+        assert_eq!(
+            game.planet_modal(),
+            Some(o2jam_shell::screens::game::PlanetModal::Options),
+            "tab switch keeps the dialog open"
+        );
+        let mut park = InputSnapshot::new();
+        park.set_pointer(Some((900, 700)));
+        game.ingest_snapshot(&park);
+        let key = paint_native_frame(&mut game, 0);
+        assert_ne!(key, sound, "Key sheet must paint differently");
+        // Body sample inside the Key sheet's green field (below the
+        // tab strip, above the footer); the Sound body's teal field
+        // differs there in every channel, so either sheet passing
+        // as the other goes red.
+        let at = |frame: &[u32], x: usize, y: usize| {
+            let word = frame[y * 800 + x];
+            (
+                ((word >> 16) & 0xFF) as u8,
+                ((word >> 8) & 0xFF) as u8,
+                (word & 0xFF) as u8,
+            )
+        };
+        let (r, g, b) = at(&key, 280, 160);
+        assert!(
+            g > r + 20 && g > b + 20,
+            "Key body is green-dominant at (280,160), got {:?}",
+            (r, g, b)
+        );
+        let (sr, sg, sb) = at(&sound, 280, 160);
+        assert!(
+            !(sg > sr + 20 && sg > sb + 20),
+            "Sound body must not pass as Key green, got {:?}",
+            (sr, sg, sb)
+        );
     }
 
     #[test]
@@ -5346,11 +5448,11 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty-two fixed scenes (the native planet, cart, music-select,
-        // room and waiting-master companions join their previews)
-        // plus the mid-lesson tutorial frame, one preview per staged
-        // side and one native per staged #207 side.
-        let fixed = 25 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // Twenty-seven fixed scenes (the native planet, options-key,
+        // cart, music-select, room and waiting-master companions join
+        // their previews) plus the mid-lesson tutorial frame, one
+        // preview per staged side and one native per staged #207 side.
+        let fixed = 27 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(shots.len(), fixed + side_count + native_count);
         let loading_staged = loading_caption_staged();
         let interface_present = interface_archive_present();
@@ -5394,16 +5496,17 @@ mod tests {
         .into_iter()
         .filter(|side| side_stage_data(*side).is_some())
         .count();
-        // Twenty-three fixed files (avi, the planet, cart, music-select, room
-        // and waiting-master companions, options, channel plus its
-        // wire-mirror natives, loading, the playing/result family and
-        // the mid-lesson tutorial frame) plus staged previews and
-        // #207 natives.
-        let fixed = 25 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // Twenty-seven fixed files (avi, the planet, cart, music-select,
+        // room and waiting-master companions, options plus its
+        // Keyboard-tab pair, channel plus its wire-mirror natives,
+        // loading, the playing/result family and the mid-lesson
+        // tutorial frame) plus staged previews and #207 natives.
+        let fixed = 27 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
         assert!(dir.join("planet-native.png").exists());
+        assert!(dir.join("options-key-native.png").exists());
         assert!(dir.join("channel-native.png").exists());
         assert!(dir.join("channel-digits-native.png").exists());
         assert!(dir.join("shop-cart-native.png").exists());
