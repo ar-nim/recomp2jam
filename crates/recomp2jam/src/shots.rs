@@ -306,8 +306,9 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     // BEFORE any strike, with the REAL o2ma757 Hard chart loaded so
     // passed notes rate Miss and drain the life bar exactly like the
     // exe's all-miss capture. The scripted fixture reloads after.
-    if let Some(onsets) = real_757_onsets() {
+    if let Some((onsets, tempo)) = real_757_chart() {
         game.load_chart(onsets);
+        game.set_chart_tempo(tempo);
     }
     shots.push(shoot_checked_native(
         &mut game,
@@ -1052,12 +1053,16 @@ const SCRIPTED_CHART: [(u8, u64, u64, u32); 2] = [(2, 5_000, 5_000, 7), SCRIPTED
 /// life bar to empty by the capture instant), so the comparison must
 /// load the same notes — the scripted two-note fixture leaves the bar
 /// full and the highway empty. `None` keeps a missing archive silent.
-fn real_757_onsets() -> Option<Vec<(u8, u64, u32)>> {
+/// Real 757 chart slice for the matched frame: onsets plus the
+/// tempo map behind them (the scroll rule's tick clock).
+type Real757Chart = (Vec<(u8, u64, u32)>, o2jam_game::TempoMap);
+
+fn real_757_chart() -> Option<Real757Chart> {
     let bytes = std::fs::read(install_root().join("O2Jam/Music/o2ma757.ojn")).ok()?;
     let (header, _) = o2jam_file::open_chart(&bytes).ok()?;
     let events = o2jam_file::parse_ojn_level_events(&bytes, 2).ok()?;
     let chart = o2jam_game::build_level_chart(header.bpm, &events);
-    Some(chart.hit_onsets_ms())
+    Some((chart.hit_onsets_ms(), chart.tempo.clone()))
 }
 
 fn seed_chart(game: &mut ScreenGame) {

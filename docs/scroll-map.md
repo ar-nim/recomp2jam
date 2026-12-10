@@ -74,16 +74,66 @@ rounded (VAs `0x56eb03`–`0x56eb14`) — and is linear in the same way
   sequencer/BGA callback path (the `+0xa14` messages above); neither
   feeds a note-row y. The note-row map is closed-form linear.
 
+## Speed-code provenance — PINNED (scroll-speed lane, #1320 item 1)
+
+The per-lane rate's seed is the room speed code, resolved statically:
+
+- Setter `FUN_00570a70` (VA `0x570a70`, file `0x170a70`,
+  ev_ccec9252f5f56ade8137c6ea19fde02e8fdd6a88fed81f2e43e6999951982f68)
+  writes the speed float at play-object `+0xc` per code: 0→0.5, 1→1.0,
+  2→1.5, 3→2.0, 4→2.5, 5→3.0, 6→3.5, 7→4.0, 8→4.5, 9→5.0, 10→6.0
+  (the same code→label chain as `docs/room-enums.md`). Code 11 (XR)
+  picks a fresh float per lane from {1.0, 1.5, 2.0, 2.5, 3.0} by tick
+  count and rand, then leaves the scalar at 1.0; codes above 11 have
+  no case. Each lane slot at `+0x10 + lane*4` receives
+  `trunc(speed_float * 2.0)` (double 2.0 at VA `0x6458b8`,
+  ev_56736dd38bff30d820c39f72b4c27b5e476d597ce5730ac41193a88e3afde831;
+  assembly ev_836c5a37d4ce6a22a60bece53690066f43bbf0f193b86093a7959b56728d75e4):
+  rates 1,2,3,4,5,6,7,8,9,10,12 px per tick. The setter also stores
+  `trunc(speed * 384)` at `+0x2c` and `trunc(speed * 96)` at `+0x30`
+  (constants at VAs `0x64dc60` / `0x644758`, ev_af1f6ce7… /
+  ev_2ec530aa…); no note-row reader of those two fields is pinned.
+- The song-load attach `FUN_005702b0` (file `0x1702b0`, assembly
+  ev_efb4ef23d5be25405fa8d608b1c1d451b57afe09a4718d9c474a16083378f67b)
+  feeds the setter from the global speed byte at `0x7789e9` when the
+  game-mode byte is 0 (normal), installs the dispatcher, and stores
+  the scan window `ceil(240.0 / speed_float)` ticks at sequencer
+  `+0x880` with 0 behind at `+0x884` (double 240.0 at VA `0x64dc48`,
+  ev_a9f69a57916af498437e66daad2dcd5730eab337a8520bfd6987d27d84cbc4d2).
+- The note scan `FUN_00577920` (file `0x177920`,
+  ev_9bb159687b170b59d910b5e300267add827fbdb3abd636e3e6a360c2a2226155)
+  dispatches a record only while its tick field is below
+  `now + window` and at or after `now`. The record's compared field
+  is its tick (node +8/+8 from the decoder struct: sample flags,
+  ms, tick), and the dispatcher refresh arm's clock is the
+  time-map's tick output — so the scroll unit is the 192nd-note
+  tick, not the millisecond. Travel time is `240/speed` ticks
+  (480 px at `trunc(2*speed)` px/tick), i.e. BPM-relative.
+- Documented contradiction kept open: the matched-session brief
+  claimed speed byte 3 = X3.5, but both exe tables (setter floats and
+  the room label chain) pin 3→2.0/X2 and 6→3.5/X3.5; the exe
+  reference frame's own strip caption reads X1. The exe tables rule;
+  the shots staging (`PLAYING_SONG.speed = 3`, commented X3.5) is a
+  pre-existing staging mismatch, not retuned here.
+
 ## Consequence for the shell
 
 The shell's `y_for_onset` (`crates/o2jam-shell/src/playing.rs`)
 — `y = line_y - ahead * (line_y / lookahead)`, shared by notes and
 tail beams — is the same shape: constant velocity, y(onset == now) at
 the judgement row, linear in `ahead`. The linear map survives as
-EXE-truth; no shell change. Two numeric arms stay separately owned by
-other audits (exe judgement row `480` vs the staged receptor row; exe
-per-lane integer speed vs the shell's `line_y / lookahead` scale) —
-both are linear-scale constants, not shape deviations.
+EXE-truth.
+
+Update (scroll-speed lane): with a room speed code and the chart
+tempo map staged on the play state, the shell now rides the exe
+tick rule itself — `y = line_y - (Δticks * trunc(2*speed) + 6) *
+line_y / 480`, culled outside the `ceil(240/speed)` tick window —
+through `PlayingView::y_at`, shared by falling notes and long-note
+tails. The sub-tick height term `round(frac(now) * rate + 0.5)`
+sits at 0 (the shell clock is integral ms; at most `rate` exe px).
+Without a staged code/tempo the legacy 2000 ms window still runs
+(synthetic charts). The exe judgement row `480` vs the staged
+receptor row remains the separate scale arm above.
 
 Follow-up per the ticket's guard plan (not this ticket): a
 `y_for_onset` characterization guard (constant velocity over the
@@ -95,6 +145,8 @@ parity row.
 High for shape (constant-velocity linear, per-lane integer speed,
 judgement row 480, culled when y < 0): every note arm in the only
 draw dispatcher computes the same closed-form expression, and the
-negative sweep found no competing writer. Medium for the exact speed
-constants' provenance (geometry object `+0x10` table content is
-runtime state; its seed table is not part of this ruling).
+negative sweep found no competing writer. High for the speed
+constants' provenance as of the scroll-speed lane: the setter,
+attach, and both double constants are pinned above with evidence
+ids; the XR per-lane random draw stays OPEN (unstageable
+statically), as does any reader of the `+0x2c`/`+0x30` scalar rates.
