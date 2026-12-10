@@ -545,42 +545,6 @@ impl AvatarFigure {
         (x, y)
     }
 
-    /// Paint so the anchored-extent box centers in `seat`: the box
-    /// ([`Self::extent_origin`]..[`Self::extent`]) centers per axis on
-    /// the native canvas, the center scales into the frame like every
-    /// record anchor, and every layer blits 1:1 at its anchor offset
-    /// from the extent origin. Empty figures paint nothing. The
-    /// Playing seat painter uses this — the worn figure's layers
-    /// carry `avatar.opa` canvas anchors, so the extent, not the
-    /// first layer, is what must land in the seat.
-    pub fn paint_extent_centered(
-        &self,
-        frame: &mut Frame<'_>,
-        seat: &Rect,
-        frame_w: usize,
-        frame_h: usize,
-        now_ms: u64,
-    ) {
-        if self.layers.is_empty() {
-            return;
-        }
-        let (extent_w, extent_h) = self.extent();
-        let (origin_x, origin_y) = self.extent_origin();
-        // Extent box centered in the seat, on the native canvas.
-        self.paint_box_centered(
-            frame,
-            seat,
-            frame_w,
-            frame_h,
-            now_ms,
-            (origin_x, origin_y),
-            (
-                u64::try_from(extent_w).unwrap_or(0),
-                u64::try_from(extent_h).unwrap_or(0),
-            ),
-        );
-    }
-
     /// Paint so the visible box centers in `seat`: the drawn-content
     /// box ([`Self::visible_origin`]..[`Self::extent`]) centers per
     /// axis on the native canvas, and every layer blits 1:1 at its
