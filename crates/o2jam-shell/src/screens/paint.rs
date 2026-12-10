@@ -10725,37 +10725,49 @@ mod paint_tests {
         }
     }
 
+    // (7.55, word `0x10d14`)
     #[test]
     fn grade_thresholds_climb_the_pinned_table() {
-        // `FUN_004c4dd0` f64 compares at 0.30/0.50/0.70/0.80/0.90/
-        // 0.95, each lifting the plate one frame.
+        // Chooser `FUN_004c4dd0` (file `0xc4dd0`) against reference
+        // 10_450: the truncated edges 3134/5225/7314/8360/9405/9927
+        // climb frames 2..6 in compare order; the exact max takes 8
+        // and an over-max score returns the clamp sentinel 100.
         let cases = [
-            (0.29, 0u8),
-            (0.30, 1),
-            (0.49, 1),
-            (0.50, 2),
-            (0.69, 2),
-            (0.70, 3),
-            (0.79, 3),
-            (0.80, 4),
-            (0.89, 4),
-            (0.90, 5),
-            (0.949, 5),
-            (0.95, 6),
-            (1.0, 6),
+            (0u64, 10_450u64, 2u16),
+            (3_133, 10_450, 2),
+            (3_134, 10_450, 3),
+            (5_224, 10_450, 3),
+            (5_225, 10_450, 4),
+            (7_313, 10_450, 4),
+            (7_314, 10_450, 5),
+            (8_359, 10_450, 5),
+            (8_360, 10_450, 6),
+            (9_405, 10_450, 6),
+            (9_927, 10_450, 6),
+            (10_449, 10_450, 6),
+            (10_450, 10_450, 8),
+            (10_451, 10_450, 100),
         ];
-        for (ratio, frame) in cases {
-            assert_eq!(grade_frame(ratio, false, false), frame, "ratio {ratio}");
+        for (score, reference, frame) in cases {
+            assert_eq!(
+                grade_frame(score, reference, false, false),
+                frame,
+                "score {score}"
+            );
         }
     }
 
+    // (7.55, word `0x77ee5c`)
     #[test]
     fn grade_promotes_combo_top_and_max_score() {
-        // Max combo == note count - 1 promotes grade 6 only; a score
-        // equal to the max reference gives 8 outright.
-        assert_eq!(grade_frame(0.95, true, false), 7);
-        assert_eq!(grade_frame(0.90, true, false), 5);
-        assert_eq!(grade_frame(0.30, false, true), 8);
+        // Max combo == note count − 1 promotes every top band
+        // (0.80 and up) from 6 to 7; a score equal to the max
+        // reference gives 8 outright; a zero life word takes frame 1.
+        assert_eq!(grade_frame(9_927, 10_450, true, false), 7);
+        assert_eq!(grade_frame(8_360, 10_450, true, false), 7);
+        assert_eq!(grade_frame(5_225, 10_450, true, false), 4);
+        assert_eq!(grade_frame(10_451, 10_450, true, false), 100);
+        assert_eq!(grade_frame(10_450, 10_450, false, true), 1);
     }
 
     /// Score with a fixed live total behind the plate selector.
@@ -10767,57 +10779,62 @@ mod paint_tests {
         }
     }
 
+    // (7.55, word `0x77ee60`)
     #[test]
     fn live_plate_climbs_one_frame_per_band() {
         // Word 51 pins the reference at 10_450 (full-word base), so
         // each point total below lands its band's frame through the
-        // live ratio.
+        // live ladder; 10451 clamps through the setter rule to 8.
         let cases = [
-            (3_134, 0u8),
-            (3_135, 1),
-            (5_225, 2),
-            (7_315, 3),
-            (8_360, 4),
-            (9_405, 5),
-            (9_928, 6),
+            (1_574u64, 2u8),
+            (3_134, 3),
+            (5_225, 4),
+            (7_314, 5),
+            (8_360, 6),
+            (9_405, 6),
+            (9_927, 6),
+            (10_450, 8),
+            (10_451, 8),
         ];
         for (points, frame) in cases {
             let grade = result_grade_frame(&scored_plate(points, 0), 51);
-            assert_eq!(grade, (frame >= 1).then_some(frame), "{points} points");
+            assert_eq!(grade, Some(frame), "{points} points");
         }
     }
 
+    // (7.55, word `0x77ee5c`)
     #[test]
     fn live_plate_promotes_combo_top_and_max_score() {
-        // 9_928 points read past 0.95 (frame 6): combo 50 (word 51 −
-        // 1) promotes to 7, combo 49 stays at 6, and an exact-max
-        // total gives 8 outright.
+        // 9_928 points sit in the top band (frame 6): combo 50 (word
+        // 51 − 1) promotes to 7, combo 49 stays at 6, the 0.80 edge
+        // promotes too, and an exact-max total gives 8 outright.
         assert_eq!(result_grade_frame(&scored_plate(9_928, 50), 51), Some(7));
         assert_eq!(result_grade_frame(&scored_plate(9_928, 49), 51), Some(6));
-        assert_eq!(result_grade_frame(&scored_plate(9_405, 50), 51), Some(5));
+        assert_eq!(result_grade_frame(&scored_plate(9_405, 50), 51), Some(7));
+        assert_eq!(result_grade_frame(&scored_plate(8_360, 50), 51), Some(7));
         assert_eq!(result_grade_frame(&scored_plate(10_450, 0), 51), Some(8));
     }
 
+    // (7.55, word `0x778a00`)
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn live_plate_stays_off_without_chart_or_ratio() {
-        // No word, or a word with no reference (26 unscored records),
-        // or a ratio under 0.30: the enter painter's frame 0 stays.
+    fn live_plate_stays_off_without_a_chart_word() {
+        // No word, or a word with no reference (26 unscored records):
+        // no plate. A live but low score still paints the worst
+        // band (frame 2) — the ladder has no empty band.
         assert_eq!(result_grade_frame(&scored_plate(5_250, 0), 0), None);
         assert_eq!(result_grade_frame(&scored_plate(0, 0), 26), None);
-        assert_eq!(result_grade_frame(&scored_plate(1_574, 0), 51), None);
+        assert_eq!(result_grade_frame(&scored_plate(1_574, 0), 51), Some(2));
     }
 
     #[test]
     fn live_plate_paints_its_frame_at_the_pinned_anchor() {
-        // End-to-end wiring: the live ratio selects the frame and the
-        // staged plate paints it at (395,531) — band 1 paints image
-        // 0, the promoted band paints image 6.
+        // End-to-end wiring: the live ladder selects the frame and
+        // the staged plate paints it at (395,531) — the 0.30-edge
+        // band paints image 2, the promoted top band image 6.
         let at = |buf: &[u32], x: i32, y: i32| buf[y as usize * 800 + x as usize];
         let low = result_grade_frame(&scored_plate(3_135, 0), 51);
         let buf = painted_native_scene(&rank_art(), ResultVerdict::Solo, low);
-        assert_eq!(at(&buf, 395, 531), frame_ink(0));
+        assert_eq!(at(&buf, 395, 531), frame_ink(2));
         let top = result_grade_frame(&scored_plate(9_928, 50), 51);
         let buf = painted_native_scene(&rank_art(), ResultVerdict::Solo, top);
         assert_eq!(at(&buf, 395, 531), frame_ink(6));
@@ -17608,7 +17625,7 @@ mod paint_tests {
         // #294 T4 removed the walked-OJN cover layer; the new pin
         // certifies the OPI-only painter at the same staged inputs.
         assert_eq!(
-            hash, 0x3C69_15F1_2ACB_0F03,
+            hash, 0x23F7_9D83_0276_FE49,
             "result paint generation changed; re-check the exe pins before updating"
         );
     }

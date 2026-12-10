@@ -1614,93 +1614,132 @@ impl Score {
         self.points
     }
 
-    /// Live grade ratio the chooser thresholds (PINNED `FUN_004c4dd0`,
-    /// dossier `ev_615e034c…`): [`Score::grade_numerator`] over
-    /// [`crate::grade_max_reference`]. Zero while the reference is zero
-    /// (26 or fewer records: nothing scored), so the plate stays off.
-    /// `note_count` is the u16 word at `0x778a00` (reference word,
-    /// unscored 26 included).
-    #[must_use]
-    pub fn grade_ratio(&self, note_count: u16) -> f64 {
-        let max = crate::grade_max_reference(note_count);
-        if max == 0 {
-            return 0.0;
-        }
-        self.grade_numerator() as f64 / max as f64
-    }
-
-    /// Grade 6→7 promotion arm (PINNED `FUN_004c4dd0`, dossier
-    /// `ev_615e034c…`): max combo one under the note-count word
+    /// Grade 6→7 promotion arm (PINNED `FUN_004c4dd0`, file `0xc4dd0`;
+    /// instruction read `ev_828fd9ba14df6f2b6e6c6e14b0302473e6b6648c66c67517ddbaee8dbd8d590b`):
+    /// max combo one under the note-count word
     /// (`0x77ee5c == 0x778a00 − 1`).
     #[must_use]
     pub fn is_combo_at_top(&self, note_count: u16) -> bool {
         u64::from(self.max_combo) + 1 == u64::from(note_count)
     }
 
-    /// Grade 8 arm (PINNED `FUN_004c4dd0`, dossier `ev_615e034c…`):
-    /// the live total equals the max reference. Never armed while the
-    /// reference is zero, so an empty chart cannot read as perfect.
-    #[must_use]
-    pub fn is_score_at_max(&self, note_count: u16) -> bool {
-        let max = crate::grade_max_reference(note_count);
-        max != 0 && self.grade_numerator() == max
-    }
-
-    /// Grade plate frame 1..=8 for this finished play (`FUN_004c4dd0`,
-    /// rule 6 of `docs/result-variants.md`): the live
-    /// [`Score::grade_ratio`] climbs [`grade_frame`]; the combo-top and
-    /// max-score arms feed the promotion arguments.
+    /// Grade plate frame 1..=8 for this finished play (grade chooser
+    /// `FUN_004c4dd0`, file `0xc4dd0`, PINNED below): the live total
+    /// climbs [`grade_frame`] against [`crate::grade_max_reference`];
+    /// the combo-top arm and the zero life word (`0x77ee50`, the self
+    /// record's `+0x2150`) feed its promotion and dead arguments.
+    /// `None` only while the reference is zero (26 or fewer records:
+    /// nothing scored, so the plate stays off). `note_count` is the
+    /// u16 word at `0x778a00` (unscored 26 included).
     #[must_use]
     pub fn grade_frame(&self, note_count: u16) -> Option<u8> {
-        if note_count == 0 {
+        let reference = crate::grade_max_reference(note_count);
+        if reference == 0 {
             return None;
         }
         let frame = grade_frame(
-            self.grade_ratio(note_count),
+            self.grade_numerator(),
+            reference,
             self.is_combo_at_top(note_count),
-            self.is_score_at_max(note_count),
+            self.life.is_dead(),
         );
-        (frame >= 1).then_some(frame)
+        // The exe returns 100 above the reference and stores nothing;
+        // its frame setter clamps the selection to the sprite's last
+        // image — frame 8 on the eight-image plate.
+        Some(u8::try_from(frame.min(8)).unwrap_or(8))
     }
 }
 
-/// Pinned grade thresholds (grade chooser `FUN_004c4dd0`, dossier
-/// `ev_615e034c…`; constants byte-verified 2026-11-12, #78): score ≥
-/// max × t lifts the plate to the paired frame, compared in this order.
-/// The f64 constants sit at
-/// `0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/0x64a4e0`.
-const GRADE_THRESHOLDS: [(f64, u8); 6] = [
-    (0.30, 1),
-    (0.50, 2),
-    (0.70, 3),
-    (0.80, 4),
-    (0.90, 5),
-    (0.95, 6),
-];
+/// Grade threshold constants of the chooser `FUN_004c4dd0` (file
+/// `0xc4dd0`; instruction read
+/// `ev_828fd9ba14df6f2b6e6c6e14b0302473e6b6648c66c67517ddbaee8dbd8d590b`):
+/// the six f64 constants sit at
+/// `0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/0x64a4e0` and hold
+/// 0.30/0.50/0.70/0.80/0.90/0.95 (byte-verified 2026-11-12, #78, and
+/// re-read this lane).
+const GRADE_THRESHOLD_CONSTANTS: [f64; 6] = [0.30, 0.50, 0.70, 0.80, 0.90, 0.95];
 
-/// Grade plate frame 0..=8 for one finished play (`FUN_004c4dd0`,
-/// PINNED, rule 6 of `docs/result-variants.md`): `ratio` climbs the
-/// pinned threshold table; a max combo one under the note-count word
-/// promotes grade 6 to 7; a score equal to the max reference gives 8.
-/// Frame 0 means the ratio sits under the lowest band — the enter
-/// painter's empty plate state. The live wiring is
-/// [`Score::grade_frame`]; the shell paints the selected frame at
-/// (395,531).
+/// One chooser threshold: the reference times the constant, truncated
+/// toward zero. The exe loads the reference to an x87 register,
+/// multiplies in extended precision, then stores with the rounding
+/// control set to chop (`OR 0xc00` before `FISTP` at file `0xc5104`),
+/// so the compared threshold is the exact product truncated — a plain
+/// f64 product rounds first (10450 × 0.3 reads 3135.0 in f64 but the
+/// exact product truncates to 3134). Decompose the constant and
+/// multiply in integers to match.
+fn grade_threshold(reference: u64, constant: f64) -> u64 {
+    let bits = constant.to_bits();
+    let exponent_field = i32::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
+    let fraction = bits & ((1u64 << 52) - 1);
+    let (mantissa, shift) = if exponent_field == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | (1u64 << 52), exponent_field - 1023 - 52)
+    };
+    let product = u128::from(reference) * u128::from(mantissa);
+    if shift >= 0 {
+        let shifted = u32::try_from(shift).unwrap_or(u32::MAX);
+        u64::try_from(product << shifted).unwrap_or(u64::MAX)
+    } else {
+        let shifted = u32::try_from(-shift).unwrap_or(u32::MAX);
+        u64::try_from(product >> shifted).unwrap_or(u64::MAX)
+    }
+}
+
+/// Grade plate frame for one finished play (grade chooser
+/// `FUN_004c4dd0`, file `0xc4dd0`, PINNED, rule 6 of
+/// `docs/result-variants.md`; decompile
+/// `ev_6977a027f183c3f19e4088b90758e90afafcff1f18597d7bb12ddf6a02370373`,
+/// instructions
+/// `ev_828fd9ba14df6f2b6e6c6e14b0302473e6b6648c66c67517ddbaee8dbd8d590b`).
+/// The chooser's sole caller is the result top-panel painter
+/// `FUN_004c38a0` (file `0xc38a0`, dossier
+/// `ev_91c3319ba4bff7cdc9fa0121e610e67356091dacc09371bd8b096dcdd53fec53`),
+/// which passes the score word `0x77ee60` and feeds the return value
+/// straight to the grade-field setter `FUN_004c56a0` (file `0xc56a0`,
+/// dossier `ev_9c30a85beeecd4da0c4523fed5ffd727a991ea8cd63ea0c31f44e38d9fed2b`):
+/// frame *n* paints image *n−1* (`0x42f870`, dossier
+/// `ev_5ce481b19cedfc77173eb562628599d0cb09e3dffe86654b272a3059f60e50d7`).
+///
+/// Ladder, in the exe's compare order (score below the truncated
+/// threshold falls to that arm; the bands are half-open):
+///
+/// - life word zero (`0x77ee50` ≤ 0): frame 1;
+/// - score below 0.30 × reference: frame 2;
+/// - below 0.50: frame 3; below 0.70: frame 4; below 0.80: frame 5;
+/// - below 0.90, 0.95, then the reference itself: frame 6, promoted
+///   to 7 when the max combo sits one under the note-count word;
+/// - score equal to the reference: frame 8;
+/// - score above the reference: 100 (the setter clamps it to the
+///   plate's last image; the exe stores no grade record on this arm).
+///
+/// The live wiring is [`Score::grade_frame`]; the shell paints the
+/// selected frame at (395,531).
 #[must_use]
-pub fn grade_frame(ratio: f64, combo_at_top: bool, score_at_max: bool) -> u8 {
-    let mut grade = 0;
-    for (threshold, frame) in GRADE_THRESHOLDS {
-        if ratio >= threshold {
-            grade = grade.max(frame);
-        }
+pub fn grade_frame(score: u64, reference: u64, combo_at_top: bool, life_is_zero: bool) -> u16 {
+    if life_is_zero {
+        return 1;
     }
-    if grade == 6 && combo_at_top {
-        grade = 7;
+    let below = |index: usize| score < grade_threshold(reference, GRADE_THRESHOLD_CONSTANTS[index]);
+    if below(0) {
+        return 2;
     }
-    if score_at_max {
-        grade = 8;
+    if below(1) {
+        return 3;
     }
-    grade
+    if below(2) {
+        return 4;
+    }
+    if below(3) {
+        return 5;
+    }
+    if below(4) || below(5) || score < reference {
+        return if combo_at_top { 7 } else { 6 };
+    }
+    if score == reference {
+        return 8;
+    }
+    100
 }
 
 /// Records in the note-count word the grade reference leaves unscored,
@@ -2747,51 +2786,80 @@ mod tests {
         assert_eq!(score.grade_numerator(), 5_200 + 105);
     }
 
+    // (7.55, word `0x778a00`)
     #[test]
-    fn grade_ratio_divides_live_total_by_the_reference() {
+    fn grade_reference_pins_the_full_word_base() {
         // Word 51 = full-word base 51 * 200 plus the first-group bonus
-        // 250 (files 0xc2316-0xc2356), reference 10_450; a 3_135 live
-        // total reads exactly 0.30.
-        let score = Score {
-            points: 3_135,
-            ..Score::default()
-        };
-        assert_eq!(score.grade_ratio(51), 0.30);
+        // 250 (files 0xc2316-0xc2356), reference 10_450. Word 52 adds
+        // the pro-rated trailing note at level 2 (10_670).
         assert_eq!(grade_max_reference(51), 10_450);
+        assert_eq!(grade_max_reference(52), 10_670);
+        assert_eq!(grade_max_reference(0), 0);
+        assert_eq!(grade_max_reference(26), 0);
     }
 
+    // (7.55, word `0x10d14`)
     #[test]
     fn grade_thresholds_pinned_to_production_chooser() {
-        // Grade chooser FUN_004c4dd0 (file 0xc4dd0): the six f64
-        // constants at 0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/
-        // 0x64a4e0 lift the plate to frames 1..=6 in order.
-        assert_eq!(grade_frame(0.30, false, false), 1);
-        assert_eq!(grade_frame(0.499999, false, false), 1);
-        assert_eq!(grade_frame(0.50, false, false), 2);
-        assert_eq!(grade_frame(0.70, false, false), 3);
-        assert_eq!(grade_frame(0.80, false, false), 4);
-        assert_eq!(grade_frame(0.90, false, false), 5);
-        assert_eq!(grade_frame(0.95, false, false), 6);
-        assert_eq!(grade_frame(0.299999, false, false), 0);
-        // Promotion arms read production too.
-        assert_eq!(grade_frame(0.95, true, false), 7);
-        assert_eq!(grade_frame(0.95, false, true), 8);
+        // Grade chooser `FUN_004c4dd0` (file `0xc4dd0`): reference
+        // 10_450 truncates the six f64 constants at
+        // `0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/0x64a4e0` to
+        // 3134/5225/7314/8360/9405/9927; scores below each truncated
+        // edge take that arm's frame in compare order.
+        let reference = 10_450;
+        let cases = [
+            (0u64, 2u16),
+            (3_133, 2),
+            (3_134, 3),
+            (5_224, 3),
+            (5_225, 4),
+            (7_313, 4),
+            (7_314, 5),
+            (8_359, 5),
+            (8_360, 6),
+            (9_404, 6),
+            (9_405, 6),
+            (9_926, 6),
+            (9_927, 6),
+            (10_449, 6),
+            (10_450, 8),
+            (10_451, 100),
+        ];
+        for (score, frame) in cases {
+            assert_eq!(
+                grade_frame(score, reference, false, false),
+                frame,
+                "{score}"
+            );
+        }
+        // The combo-top promotion covers every top band from 0.80 up,
+        // and no band below it; an exact-max score still takes 8.
+        assert_eq!(grade_frame(8_360, reference, true, false), 7);
+        assert_eq!(grade_frame(9_405, reference, true, false), 7);
+        assert_eq!(grade_frame(9_927, reference, true, false), 7);
+        assert_eq!(grade_frame(10_449, reference, true, false), 7);
+        assert_eq!(grade_frame(5_225, reference, true, false), 4);
+        assert_eq!(grade_frame(10_450, reference, true, false), 8);
+        // A zero life word takes the dead arm outright, full score or not.
+        assert_eq!(grade_frame(10_450, reference, true, true), 1);
+        assert_eq!(grade_frame(0, reference, false, true), 1);
     }
 
+    // (7.55, word `0x778a00`)
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn grade_ratio_stays_zero_without_a_reference() {
-        // 26 or fewer records score nothing (files 0xc22e5-0xc2307):
-        // no denominator, no ratio, never a divide-by-zero.
+    fn grade_plate_stays_off_without_a_reference() {
+        // 26 or fewer records leave no reference (files
+        // `0xc22e5`-`0xc2307`): the plate stays off, never a
+        // divide-by-zero and never a perfect read on zero.
         let score = Score {
             points: 200,
             ..Score::default()
         };
-        assert_eq!(score.grade_ratio(26), 0.0);
-        assert_eq!(score.grade_ratio(0), 0.0);
+        assert_eq!(score.grade_frame(26), None);
+        assert_eq!(score.grade_frame(0), None);
     }
 
+    // (7.55, word `0x77ee5c`)
     #[test]
     fn combo_at_top_arms_only_one_under_the_word() {
         // Promotion arm `0x77ee5c == 0x778a00 - 1` (dossier
@@ -2808,39 +2876,26 @@ mod tests {
         assert!(!short.is_combo_at_top(51));
     }
 
-    #[test]
-    fn score_at_max_arms_only_on_an_exact_nonzero_match() {
-        // Equal-to-max gives grade 8; an empty chart (reference 0)
-        // never arms, so zeroes cannot read as perfect.
-        let perfect = Score {
-            points: grade_max_reference(51),
-            ..Score::default()
-        };
-        assert!(perfect.is_score_at_max(51));
-        let short = Score {
-            points: grade_max_reference(51) - 1,
-            ..Score::default()
-        };
-        assert!(!short.is_score_at_max(51));
-        assert!(!Score::default().is_score_at_max(26));
-    }
-
+    // (7.55, word `0x77ee60`)
     #[test]
     fn grade_mapping_selects_the_pinned_frame_at_band_boundaries() {
-        // Synthetic boundary sweep (issue #79 guard): the note word 51
-        // pins the reference at 10_450, so each point total below sits
-        // exactly at its band edge through the live ratio — frames 1..6
-        // climb the pinned 0.30/0.50/0.70/0.80/0.90/0.95 table, combo
-        // 50 (word − 1) promotes band 6 to 7, and the exact max gives 8.
+        // Synthetic boundary sweep: the note word 51 pins the
+        // reference at 10_450, so each point total below sits exactly
+        // on a truncated band edge (3134/5225/7314/8360/9405/9927) —
+        // frames 2..6 climb the chooser ladder, combo 50 (word − 1)
+        // promotes every top band to 7, the exact max gives 8, and
+        // an over-max total clamps to 8 through the setter rule.
         let cases = [
-            (3_134, None),
-            (3_135, Some(1)),
-            (5_225, Some(2)),
-            (7_315, Some(3)),
-            (8_360, Some(4)),
-            (9_405, Some(5)),
-            (9_928, Some(6)),
+            (3_133, Some(2)),
+            (3_134, Some(3)),
+            (5_225, Some(4)),
+            (7_314, Some(5)),
+            (8_360, Some(6)),
+            (9_405, Some(6)),
+            (9_927, Some(6)),
+            (10_449, Some(6)),
             (10_450, Some(8)),
+            (10_451, Some(8)),
         ];
         for (points, frame) in cases {
             let score = Score {
@@ -2855,9 +2910,112 @@ mod tests {
             ..Score::default()
         };
         assert_eq!(combo_top.grade_frame(51), Some(7));
+        let combo_low_band = Score {
+            points: 8_360,
+            max_combo: 50,
+            ..Score::default()
+        };
+        assert_eq!(combo_low_band.grade_frame(51), Some(7));
+        // A zero life word takes the dead arm (frame 1) even at max.
+        let dead = Score {
+            points: 10_450,
+            life: LifeBar {
+                life: 0,
+                deltas: LifeDeltas::EASY,
+            },
+            ..Score::default()
+        };
+        assert_eq!(dead.grade_frame(51), Some(1));
         // No chart word, or a word with no reference: no plate at all.
         assert_eq!(combo_top.grade_frame(0), None);
         assert_eq!(Score::default().grade_frame(26), None);
+    }
+
+    // (7.55, word `0x396e`)
+    #[test]
+    fn score_at_exact_jam_levels_adds_the_pinned_bases() {
+        // Scorer `FUN_00570510` (file `0x170510`; decompile
+        // `ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`):
+        // the score adder reads the jam level word at game `+0x396e`
+        // and adds X×10+200 for Cool, X×5+100 for Good, before the
+        // jam feed can grant the next level.
+        for (level, cool_points, good_points) in [
+            (0u32, 200u64, 100u64),
+            (1, 210, 105),
+            (7, 270, 135),
+            (399, 4_190, 2_095),
+        ] {
+            let preset = || Score {
+                jam: JamState {
+                    level,
+                    progress: u64::from(level) * JAM_PROGRESS_PER_LEVEL,
+                    max_level: level,
+                },
+                ..Score::default()
+            };
+            let mut cool_score = preset();
+            cool_score.apply(Judgement::Cool);
+            assert_eq!(cool_score.points, cool_points, "cool at jam {level}");
+            let mut good_score = preset();
+            good_score.apply(Judgement::Good);
+            assert_eq!(good_score.points, good_points, "good at jam {level}");
+        }
+    }
+
+    // (7.55, word `0x396c`)
+    #[test]
+    fn granting_note_scores_at_the_pre_feed_level() {
+        // Progress sitting exactly on the level-0 threshold (50,
+        // table `FUN_00570260` file `0x170260`): the strict-greater
+        // grant has not fired, so the granting Cool still scores at
+        // X=0; only the next Cool reads the granted level.
+        let mut score = Score {
+            jam: JamState {
+                level: 0,
+                progress: 50,
+                max_level: 0,
+            },
+            ..Score::default()
+        };
+        score.apply(Judgement::Cool);
+        assert_eq!(score.points, 200);
+        assert_eq!((score.jam.level(), score.jam.progress()), (1, 52));
+        score.apply(Judgement::Cool);
+        assert_eq!(score.points, 410);
+    }
+
+    // (7.55, word `0x396e`)
+    #[test]
+    fn bad_resets_the_jam_level_word_and_pill_saved_bad_feeds_it() {
+        // Bad tail of the scorer (file `0x170936` region): progress
+        // and level clear to 0 after the maxJam snapshot; a
+        // pill-saved Bad instead runs the Cool branch verbatim and
+        // feeds like a Cool at the current level.
+        let preset = || Score {
+            jam: JamState {
+                level: 7,
+                progress: 350,
+                max_level: 7,
+            },
+            ..Score::default()
+        };
+        let mut broken = preset();
+        broken.apply(Judgement::Bad);
+        assert_eq!(broken.points, 4);
+        assert_eq!(
+            (
+                broken.jam.level(),
+                broken.jam.progress(),
+                broken.jam.max_level()
+            ),
+            (0, 0, 7)
+        );
+        let mut saved = preset();
+        let mut pills = PillStock::new(1);
+        saved.apply_rated(Judgement::Bad, &mut pills);
+        assert_eq!(saved.points, 270);
+        assert_eq!(pills.count(), 0);
+        assert_eq!((saved.jam.level(), saved.jam.progress()), (7, 352));
     }
 
     #[test]
