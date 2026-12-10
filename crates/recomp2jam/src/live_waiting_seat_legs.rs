@@ -320,6 +320,7 @@ fn breathing_figure() -> AvatarFigure {
             dx: 128 + i32::try_from(frame_index).expect("frame index fits a pixel offset"),
             dy: 81,
             colorkey: 0,
+            covered: Vec::new(),
         });
     }
     figure
@@ -335,6 +336,7 @@ fn still_figure() -> AvatarFigure {
         dx: 128,
         dy: 81,
         colorkey: 0,
+        covered: Vec::new(),
     });
     figure
 }

@@ -937,6 +937,10 @@ fn stage_playing_archive(game: &mut ScreenGame, archive: &[u8]) {
     ) {
         game.set_play_skin(crate::live_art::attach_keyband_arc(skin));
     }
+    // Same live-call chain as `live_art::stage_playing_scenes`:
+    // without the by-name sheets the deck shadow template placement
+    // never stages and the pad cannot paint in the captures.
+    crate::live_art::stage_playing_byname_sheets(game, archive);
 }
 
 /// Layer genuine 7.55 archive art under every scene when
@@ -6215,6 +6219,12 @@ mod tests {
         // Same walked instant, same painter: downscaling each native
         // XRGB frame must reproduce its preview RGB byte-exact, and
         // each native must carry full 800x600 detail.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!(
+                "SKIP native_shots_share_the_walked_source_frame: missing {INTERFACE_ARCHIVE}"
+            );
+            return;
+        }
         let shots = shared_shots().unwrap();
         let by_name = |name: &str| {
             shots

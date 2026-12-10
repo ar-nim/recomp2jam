@@ -449,6 +449,7 @@ mod myroom_paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x7D5F,
+            covered: Vec::new(),
         };
         let mut button = AvatarFigure::default();
         button.push_layer(layer(1));

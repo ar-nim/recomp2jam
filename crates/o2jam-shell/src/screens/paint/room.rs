@@ -2070,6 +2070,7 @@ mod room_control_row_statics {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         }

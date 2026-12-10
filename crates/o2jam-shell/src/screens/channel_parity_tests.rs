@@ -269,6 +269,7 @@ fn solid_bar_figure() -> AvatarFigure {
         dx: 0,
         dy: 0,
         colorkey: 0xFFFF,
+        covered: Vec::new(),
     });
     figure
 }

@@ -2027,6 +2027,7 @@ mod live_boot_gate_tests {
             dx,
             dy,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }

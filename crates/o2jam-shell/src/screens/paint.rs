@@ -5734,6 +5734,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x7D5F,
+            covered: Vec::new(),
         });
         figure
     }
@@ -6224,6 +6225,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -7445,6 +7447,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         }
     }
 
@@ -7478,6 +7481,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let cell = Rect {
@@ -8368,6 +8372,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         SceneArt {
@@ -8584,6 +8589,7 @@ mod paint_tests {
             dx,
             dy,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -8602,6 +8608,7 @@ mod paint_tests {
                 dx,
                 dy: 550,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let art = SceneArt {
@@ -8689,6 +8696,7 @@ mod paint_tests {
                 dx,
                 dy,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         SceneArt {
@@ -8776,6 +8784,7 @@ mod paint_tests {
                 dx: 204,
                 dy: 100,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let mut art = venue_backdrop_art();
@@ -8900,6 +8909,7 @@ mod paint_tests {
                 dx: 49,
                 dy: 163,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let board = SceneArt {
@@ -9935,6 +9945,7 @@ mod paint_tests {
                 dx: *dx,
                 dy: *dy,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         figure
@@ -10996,6 +11007,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -11062,6 +11074,7 @@ mod paint_tests {
                 dx: 2,
                 dy: 1,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let art = SceneArt {
@@ -11142,6 +11155,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -11410,6 +11424,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let art = SceneArt {
             placements: unbound_scene_placements(&[LOADING_SPRITE.to_owned()]),
@@ -11602,6 +11617,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0,
+            covered: Vec::new(),
         });
         let mut art = SceneArt::default();
         art.figures
@@ -11682,6 +11698,7 @@ mod paint_tests {
                 dx,
                 dy,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -11706,6 +11723,7 @@ mod paint_tests {
             dx: 87,
             dy: 32,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let art = SceneArt {
             placements: vec![
@@ -12029,6 +12047,7 @@ mod paint_tests {
                 dx: 387,
                 dy: 511,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         SceneArt {
@@ -12125,6 +12144,7 @@ mod paint_tests {
                 dx: anchor.0,
                 dy: anchor.1,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let art = SceneArt {
@@ -12555,6 +12575,7 @@ mod paint_tests {
             dx: 710,
             dy: 561,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         OffOnHoverPair {
             figure,
@@ -12681,6 +12702,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let art = SceneArt {
             placements: unbound_scene_placements(&[LOADING_SPRITE.to_owned()]),
@@ -12716,6 +12738,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         figure
     }
@@ -13071,6 +13094,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         };
         let mut backdrop = AvatarFigure::default();
         backdrop.push_layer(layer(WAITING_TEST_PLAIN));
@@ -14234,12 +14258,14 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure.push_layer(FigureLayer {
                 image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         }
@@ -14369,6 +14395,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut random = solid_figure(89, 65, [0x00, 0x7C]);
         random.push_layer(FigureLayer {
@@ -14376,6 +14403,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let art = SceneArt {
             placements: vec![
@@ -14433,6 +14461,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let art = SceneArt {
             placements: vec![
@@ -15819,6 +15848,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -15836,6 +15866,7 @@ mod paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x7D5F,
+            covered: Vec::new(),
         });
         figure
     }
@@ -15856,6 +15887,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -15881,6 +15913,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -16830,6 +16863,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -16949,6 +16983,7 @@ mod paint_tests {
             dx: 87,
             dy: 32,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let board_art = SceneArt {
             placements: vec![
@@ -17890,6 +17925,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let mut confirm = AvatarFigure::default();
@@ -17899,6 +17935,7 @@ mod paint_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let caption = |id: &'static str, rect: (i32, i32, i32, i32)| waiting_probe(id, None, rect);
@@ -18351,6 +18388,7 @@ mod dialog_paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -18362,6 +18400,7 @@ mod dialog_paint_tests {
             dx,
             dy,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         }
     }
 
@@ -18750,6 +18789,7 @@ mod dialog_paint_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         SceneArt {
             placements: vec![

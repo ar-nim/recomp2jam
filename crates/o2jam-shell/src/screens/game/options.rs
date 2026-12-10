@@ -505,6 +505,7 @@ fn crop_bar_figure(figure: &AvatarFigure, visible_width: usize) -> Option<Avatar
         dx: layer.dx,
         dy: layer.dy,
         colorkey: layer.colorkey,
+        covered: Vec::new(),
     });
     Some(cropped)
 }

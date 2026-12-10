@@ -22,9 +22,13 @@ use o2jam_file::{
 };
 use o2jam_net::CharacterInfo;
 use o2jam_render::{
-    blit_rgb555, blit_rgb555_clipped, rect_from_corners, scale_rect_to_frame, stretch_blit_rgb555,
-    Frame, Rect, Rgb555Image,
+    blit_rgb555, blit_rgb555_clipped, blit_rgb555_half_average, rect_from_corners,
+    scale_rect_to_frame, stretch_blit_rgb555, Frame, Rect, Rgb555Image,
 };
+
+/// Canonical colour-key word the prefixed zero key aliases to at
+/// staging ([`AvatarFigure::with_prefixed_zero_key_as_colorkey`]).
+const PREFIXED_ZERO_ALIAS: u16 = 0x7D5F;
 
 /// Archive body name for a table filename: same stem, `.ojs`
 /// container (the table spells `.oji`).
@@ -98,6 +102,15 @@ pub struct FigureLayer {
     pub dy: i32,
     /// Transparent colour key of the source body.
     pub colorkey: u16,
+    /// Row-group span membership, row-major over the canvas
+    /// (`w * h` long when present): the prefixed and `.oja`
+    /// decoders fill it from their stored spans, because the exe's
+    /// span kernels (`FUN_00421ed0`/`FUN_00421690`/`FUN_004219d0`,
+    /// evidence `ev_ee0f99f8…`) paint covered pixels only and the
+    /// canvas word alone cannot tell a covered zero from an
+    /// uncovered one. Empty means every pixel is covered (flat
+    /// bodies store no spans).
+    pub covered: Vec<bool>,
 }
 
 impl FigureLayer {
@@ -115,11 +128,13 @@ impl FigureLayer {
     /// [`o2jam_file::Oja55Frame::alpha`] for a blended paint.
     #[must_use]
     pub(crate) fn from_oja_frame(frame: &Oja55Frame<'_>) -> Self {
+        let (image, covered) = oja_canvas(frame.w, frame.h, &frame.rows);
         Self {
-            image: oja_canvas(frame.w, frame.h, &frame.rows),
+            image,
             dx: i32::from(frame.x),
             dy: i32::from(frame.y),
             colorkey: 0x0000,
+            covered,
         }
     }
 
@@ -132,11 +147,13 @@ impl FigureLayer {
     /// tabulated alpha.
     #[must_use]
     pub(crate) fn from_oja_trailing_frame(frame: &Oja55TrailingFrame<'_>) -> Self {
+        let (image, covered) = oja_canvas(frame.w, frame.h, &frame.rows);
         Self {
-            image: oja_canvas(frame.w, frame.h, &frame.rows),
+            image,
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered,
         }
     }
 }
@@ -146,21 +163,26 @@ impl FigureLayer {
 /// no colour-key word; claims A12 key `0x0000`) and each row span
 /// pastes at its `(x, y)`. The parser guarantees spans stay inside
 /// their row, so uncovered pixels stay transparent — nothing is
-/// invented.
-fn oja_canvas(w: u16, h: u16, rows: &[Sprite55RowSpan<'_>]) -> Rgb555Image {
+/// invented. Returns the canvas plus its span-membership mask.
+fn oja_canvas(w: u16, h: u16, rows: &[Sprite55RowSpan<'_>]) -> (Rgb555Image, Vec<bool>) {
     let mut words = vec![0u16; usize::from(w) * usize::from(h)];
+    let mut covered = vec![false; usize::from(w) * usize::from(h)];
     for span in rows {
         let base = usize::from(span.y) * usize::from(w) + usize::from(span.x);
         let (pairs, _) = span.pixels.as_chunks::<2>();
         for (index, pair) in pairs.iter().enumerate() {
             words[base + index] = u16::from_le_bytes(*pair);
+            covered[base + index] = true;
         }
     }
-    Rgb555Image {
-        w: usize::from(w),
-        h: usize::from(h),
-        words,
-    }
+    (
+        Rgb555Image {
+            w: usize::from(w),
+            h: usize::from(h),
+            words,
+        },
+        covered,
+    )
 }
 
 /// Drawable decoded sprite-55 body: layers painted back to front at
@@ -219,6 +241,7 @@ impl AvatarFigure {
                         dx: i32::from(image.x),
                         dy: i32::from(image.y),
                         colorkey: sprite.colorkey,
+                        covered: Vec::new(),
                     })
             })
             .collect();
@@ -246,6 +269,7 @@ impl AvatarFigure {
             dx: i32::from(image.x),
             dy: i32::from(image.y),
             colorkey: sprite.colorkey,
+            covered: Vec::new(),
         }])
     }
 
@@ -311,6 +335,7 @@ impl AvatarFigure {
                         dx: i32::from(image.x),
                         dy: i32::from(image.y),
                         colorkey: sprite.colorkey,
+                        covered: Vec::new(),
                     });
                 }
             }
@@ -360,11 +385,13 @@ impl AvatarFigure {
             .zip(&sprite.rows)
             .map(|(image, rows)| {
                 let mut words = vec![sprite.colorkey; image.w as usize * image.h as usize];
+                let mut covered = vec![false; image.w as usize * image.h as usize];
                 for span in rows {
                     let base = span.y as usize * image.w as usize + span.x as usize;
                     let (pairs, _) = span.pixels.as_chunks::<2>();
                     for (index, pair) in pairs.iter().enumerate() {
                         words[base + index] = u16::from_le_bytes(*pair);
+                        covered[base + index] = true;
                     }
                 }
                 FigureLayer {
@@ -376,6 +403,7 @@ impl AvatarFigure {
                     dx: i32::from(image.x),
                     dy: i32::from(image.y),
                     colorkey: sprite.colorkey,
+                    covered,
                 }
             })
             .collect();
@@ -389,7 +417,6 @@ impl AvatarFigure {
     /// only) would otherwise paint those pixels as opaque black.
     #[must_use]
     pub fn with_prefixed_zero_key_as_colorkey(mut self) -> Self {
-        const PREFIXED_ZERO_ALIAS: u16 = 0x7D5F;
         for layer in &mut self.layers {
             if layer.colorkey == 0 {
                 layer.colorkey = PREFIXED_ZERO_ALIAS;
@@ -814,6 +841,42 @@ impl AvatarFigure {
             y + dy,
             Some(layer.colorkey),
         );
+    }
+
+    /// Paint every layer through the exe's layer-3 half-average
+    /// kernel (`FUN_00421690`, VA `0x421690`): covered span pixels
+    /// average masked-half with the venue (`blend_half_average_565`),
+    /// uncovered canvas pixels stay untouched. Placement matches
+    /// [`Self::paint_scaled_anchors`] (view origin plus scaled
+    /// record anchor); only the pixel op differs. The Playing
+    /// shadow pad is the live consumer: its painter `FUN_004e00d0`
+    /// (VA `0x4e00d0`) sets sprite layer 3 via `FUN_00430130(3)`
+    /// and draws through `FUN_00422040` case 3, so the all-zero
+    /// `Avatar_Shadow.oji` spans halve the venue under the feet
+    /// (evidence `ev_ee0f99f8…`, `ev_cf753a86…`). The prefixed
+    /// zero-key alias un-reverses here: staging maps stored zero
+    /// words to [`PREFIXED_ZERO_ALIAS`] for colour-key blits, but
+    /// the exe kernel averages the stored zero words themselves.
+    pub fn paint_shadow_average(
+        &self,
+        frame: &mut Frame<'_>,
+        x: i32,
+        y: i32,
+        frame_w: usize,
+        frame_h: usize,
+    ) {
+        for layer in &self.layers {
+            let (dx, dy) = anchor_in_frame(layer.dx, layer.dy, frame_w, frame_h);
+            let zero_alias = (layer.colorkey == PREFIXED_ZERO_ALIAS).then_some(PREFIXED_ZERO_ALIAS);
+            blit_rgb555_half_average(
+                frame,
+                &layer.image.view(),
+                (!layer.covered.is_empty()).then_some(&layer.covered),
+                zero_alias,
+                x + dx,
+                y + dy,
+            );
+        }
     }
 }
 
@@ -1973,6 +2036,7 @@ pub fn ojn_cover_figure(ojn_bytes: &[u8]) -> Option<AvatarFigure> {
         // Ignored by the opaque loading-cover paint; kept only so
         // the layer stays a well-formed figure member.
         colorkey: 0x0000,
+        covered: Vec::new(),
     });
     Some(figure)
 }
@@ -2974,12 +3038,14 @@ mod avatar_figure_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         figure.push_layer(FigureLayer {
             image: Rgb555Image::decode(&[0xE0, 0x03, 0xE0, 0x03], 2, 1).unwrap(),
             dx: 1,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut buf = vec![0u32; 3];
         figure.paint(
@@ -3716,6 +3782,7 @@ mod avatar_figure_tests {
             dx,
             dy,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -3913,12 +3980,14 @@ mod avatar_figure_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure.push_layer(FigureLayer {
             image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
             dx: 2,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let figures = HashMap::from([("Room_Mode.ojs".to_owned(), figure)]);
         let placement = ScenePlacement {
@@ -4717,6 +4786,7 @@ mod avatar_figure_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut overlay = AvatarFigure::default();
         overlay.push_layer(FigureLayer {
@@ -4724,6 +4794,7 @@ mod avatar_figure_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let placed = vec![
             ScenePlacement {
@@ -4945,6 +5016,7 @@ mod avatar_figure_tests {
             dx: 2,
             dy: 3,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figures.insert("Room_Button.ojs".to_owned(), button);
         let list = o2jam_file::parse_control_list(&room_control_text()).unwrap();
@@ -4979,6 +5051,7 @@ mod avatar_figure_tests {
             dx: 5,
             dy: 7,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let placed = anchor_placements(
             &o2jam_file::parse_control_list(
@@ -5253,6 +5326,7 @@ mod avatar_figure_tests {
             dx,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         }
     }
 

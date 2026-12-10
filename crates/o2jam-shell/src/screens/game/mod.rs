@@ -14859,6 +14859,27 @@ impl ScreenGame {
         // (issue #1311): staged for the KeyeffectN column paint
         // (reverted after measured regressions — see PlaySkin).
         self.playing.set_lane_effect_states(self.lane_effect_states);
+        // Seat rows stage before every paint arm below: the exe
+        // builder painters run on the tick (`FUN_004efe70` ->
+        // `FUN_004da630`, pump step 2), ahead of the control paint
+        // (`+0x24` slot, step 3), so the per-seat OHM/effect
+        // animations ink before the gameplay pass — combo digits
+        // paint over them, never under (docs/parity/playing-paint-
+        // order.md §1; OHM painters `FUN_004e0b00`/`FUN_004e0bf0`).
+        let seats = stage_playing_chrome(
+            self.waiting.as_ref(),
+            &self.playing.occupied_peer_seats(),
+            self.playing.peers(),
+        );
+        if let Some(info) = self.byname_art.get(AVATAR_INFO_BIND) {
+            paint_playing_avatar_animations(
+                frame,
+                &byname_rects(&info.placements),
+                &seats,
+                self.playing.staged_skin(),
+                now_ms,
+            );
+        }
         let staged_backdrop = playing_art.is_some_and(playing_backdrop_staged);
         if staged_backdrop {
             if let Some(art) = playing_art {
@@ -14998,11 +15019,6 @@ impl ScreenGame {
         // Playing. It is independent of the 17-rect bound-state block:
         // the avatar builder loads `Avatar_Info.bnd`/`Map_Avatar.bnd` by
         // name (`BYNAME_TABLE`, file `0x24aba7`, `ev_69289669…`).
-        let seats = stage_playing_chrome(
-            self.waiting.as_ref(),
-            &self.playing.occupied_peer_seats(),
-            self.playing.peers(),
-        );
         if let (Some(info), Some(map)) = (
             self.byname_art.get(AVATAR_INFO_BIND),
             self.byname_art.get(MAP_AVATAR_BIND),
@@ -15014,13 +15030,6 @@ impl ScreenGame {
                 &seats,
                 &self.waiting_figures,
                 playing_art.and_then(|art| art.figures.get(AVATAR_SHADOW_SPRITE)),
-                now_ms,
-            );
-            paint_playing_avatar_animations(
-                frame,
-                &byname_rects(&info.placements),
-                &seats,
-                self.playing.staged_skin(),
                 now_ms,
             );
             if let Some(figures) = playing_art.map(|art| &art.figures) {
@@ -17996,6 +18005,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             f
         };
@@ -18090,6 +18100,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let placement =
             |id: &str, sprite: Option<&str>, x: i32, y: i32, w: i32, h: i32| ScenePlacement {
@@ -18173,6 +18184,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             body
         };
@@ -18289,6 +18301,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -18298,12 +18311,14 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         body.push_layer(FigureLayer {
             image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut game = ScreenGame::new();
         let mut room = waiting_room();
@@ -18374,6 +18389,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -18383,12 +18399,14 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         body.push_layer(FigureLayer {
             image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut room = waiting_room();
         room.member_id = 1;
@@ -18882,6 +18900,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -18907,6 +18926,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -18931,6 +18951,7 @@ mod game_tests {
                 dx: 387,
                 dy: 511,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -19481,6 +19502,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -20864,6 +20886,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -20959,6 +20982,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -21102,6 +21126,7 @@ mod game_tests {
                     dx: 0,
                     dy: 0,
                     colorkey: 0xFFFF,
+                    covered: Vec::new(),
                 });
             }
             figures.insert(sprite.to_owned(), figure);
@@ -21198,6 +21223,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -21398,6 +21424,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -22038,6 +22065,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         figure
@@ -22053,6 +22081,7 @@ mod game_tests {
                 dx: x,
                 dy: y,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         figure
@@ -22232,6 +22261,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let placements = vec![
@@ -22528,6 +22558,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         figure
     }
@@ -23155,6 +23186,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         (
@@ -23263,6 +23295,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let (mut placements, _) = level_badge_scene();
@@ -24910,6 +24943,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         };
         let mut figure = AvatarFigure::default();
         figure.push_layer(layer(0x7C00));
@@ -26414,6 +26448,7 @@ mod game_tests {
             dx,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         };
         let mut figure = AvatarFigure::default();
         for frame in 0..12u16 {
@@ -26726,6 +26761,7 @@ mod game_tests {
             dx,
             dy: rect.y,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         };
         let mut figure = AvatarFigure::default();
         figure.push_layer(layer(0xF800, rect.x));
@@ -26946,6 +26982,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -27700,6 +27737,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut game = ScreenGame::new();
         game.load_scene(
@@ -27962,6 +28000,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut game = ScreenGame::new();
         game.load_scene(
@@ -28178,6 +28217,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut game = ScreenGame::new();
         walk_to_lobby(&mut game, Screen::Channel);
@@ -28290,6 +28330,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -28317,6 +28358,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -28896,6 +28938,7 @@ mod game_tests {
                 dx: 49,
                 dy: 163,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -29199,6 +29242,7 @@ mod game_tests {
                 dx: 128 + i32::try_from(frame).unwrap_or(0),
                 dy: 81,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         figure
@@ -30096,6 +30140,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -30201,6 +30246,7 @@ mod game_tests {
                     dx,
                     dy,
                     colorkey: 0xFFFF,
+                    covered: Vec::new(),
                 });
             }
             figure
@@ -30303,6 +30349,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -30463,6 +30510,7 @@ mod game_tests {
             dx: anchor_x,
             dy: anchor_y,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -30816,6 +30864,7 @@ mod game_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut placements = vec![ScenePlacement {
             role: PlacementRole::Single,
@@ -30866,6 +30915,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -31244,6 +31294,7 @@ mod game_tests {
             dx: 66,
             dy: row.bar_y,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         figures.insert(row.sprite.to_owned(), bar_figure);
         let control = |id: String, code: u32, x: i32, sprite: Option<String>| ScenePlacement {
@@ -31292,6 +31343,7 @@ mod game_tests {
             dx: 217,
             dy: 42,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut figures = HashMap::from([(back_sprite.to_owned(), back_figure)]);
         let mut placements = vec![ScenePlacement {
@@ -33019,6 +33071,7 @@ mod game_tests {
             dx: 188,
             dy: 71,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -33034,6 +33087,7 @@ mod game_tests {
             dx: x,
             dy: y + dy,
             colorkey: 0,
+            covered: Vec::new(),
         };
         let mut figure = AvatarFigure::default();
         figure.push_layer(record(0x7C00, 0));
@@ -33276,6 +33330,7 @@ mod game_tests {
                     dx: 0,
                     dy: 0,
                     colorkey: 0xFFFF,
+                    covered: Vec::new(),
                 });
             }
             figure
@@ -42286,6 +42341,7 @@ mod game_tests {
                 dx: rect.x,
                 dy: rect.y,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         let mut game = ScreenGame::new();
@@ -42714,6 +42770,7 @@ mod game_tests {
                 dx: 49,
                 dy: 163,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -45780,6 +45837,7 @@ mod game_tests {
                 dx: 374,
                 dy: 297,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         let placement = ScenePlacement {
@@ -45844,6 +45902,7 @@ mod game_tests {
                     dx: x,
                     dy: y,
                     colorkey: 0xFFFF,
+                    covered: Vec::new(),
                 });
             }
             figure
@@ -45962,6 +46021,7 @@ mod game_tests {
                 dx: 374,
                 dy: 297,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_tutorial_scene(
@@ -46035,6 +46095,7 @@ mod game_tests {
                     dx: 100 + (lane as i32) * 20,
                     dy: 487,
                     colorkey: 0x0000,
+                    covered: Vec::new(),
                 });
             }
             placements.push(ScenePlacement {
@@ -46132,6 +46193,7 @@ mod game_tests {
                         dx: 100 + (lane as i32) * 20,
                         dy,
                         colorkey: 0x0000,
+                        covered: Vec::new(),
                     });
                 }
             }
@@ -46881,6 +46943,7 @@ mod game_tests {
                 dx: x,
                 dy: y,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             figure
         };
@@ -48339,6 +48402,7 @@ mod game_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
             HashMap::from([(ROOM_CHAT_THUMB_SPRITE.to_owned(), body)])
         } else {
