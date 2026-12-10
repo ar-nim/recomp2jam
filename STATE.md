@@ -14,17 +14,13 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- LANDED: effect-impl (the #1311 machine, literal port). The lane's
-  fresh exe reads CORRECTED this session's earlier derivations: the
-  flags index SAMPLE slots (audio-side id+1000 set), the scans walk
-  the EQUIPPED-ITEMS vector (one global mode word, no per-lane chart
-  state), the type-3 switch's last pair is swapped (9->6, b->5), the
-  part table is 5x36 byte-exact. Fabricated lane-state computation
-  removed. Paint reverted (0_2 regression); band-arc writer OPEN.
-- Finds filed: #1313 (writer-audit finds), #1314 (longnote default
-  1 vs exe 3).
-- Batch verify PASS (pin-audit repair: unconsumed constant dropped,
-  full evidence IDs, orphan doc).
-- Queue: #1313/#1314 fixes, #1312, #1309, rig trio, avatar
-  breathing-phase capture. No lanes live - dispatch next wave on
-  wake.
+- Goal restated (owner): exe-parity Rust code — 100% exact behavior,
+  visual render, and code. Statics-first; render-fit without writers
+  is debt; a render mismatch means we have not followed the exe.
+- Lanes LIVE: audit-fixes-a (#1313 x3 + #1314: skill-guest frames,
+  TeamPlate own-seat + hidden arm, channel FULL stamped word,
+  longnote default 3) and ms-remainders-m (#1312 tab plates +
+  lightboard text; first reads FUN_0042f870/FUN_0050dd90).
+- Queue: #1309 theme venue, rig trio (#1303/#1305/#1308 - needs a
+  focused stopped-state session), avatar breathing-phase capture
+  (waiting/myroom residual class), the band-arc writer (#1311 OPEN).
