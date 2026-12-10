@@ -489,3 +489,39 @@ v4 frame's `바뀐 음악점수 확인` was such an entry). Guards:
 `lightboard_notice_cell_ink_height_and_first_row_match_the_exe`,
 `music_shop_lightboard_rest_notice_yields_to_the_hover_tooltip`,
 `musicshop_entry_state_keeps_the_promo_and_download_faces_only`.
+
+## Bottom-bar baked chrome: OPENVIEW, CASHFILLUP, box-line bottom (cell 1_2, 2026-12-10)
+
+Cell `1_2` (x200-400, y400-600) held no tab pixels (tabs sit in
+cells `*_0`/`*_1`); its diff bands were the OPENVIEW button
+(y477-509), the CASHFILLUP button and bottom box line (y558-586),
+and the W wallet digit. Pixel proof at Download entry (tol 8):
+the exe OPENVIEW rect (238,477)-(349,509) equals the
+`MShop_Front_BG.ojs` bake exactly and the CASHFILLUP rect
+(271,560)-(365,585) equals the `State_MShop.ojs` backdrop
+exactly (0 diff px each), while both sheets' frame 0 differ
+(2715/1545 px); the bottom box-line strip (x200-271, y558-587)
+equals the backdrop (88 px = W-digit glyphs) under every
+composited `MShop_LeftBoxLine_Bottom.ojs` frame 0-5
+(806-809 px each). Ours painted sheet frame 0 over each bake.
+
+Statics (`ev_1568167a…` `FUN_004cf480`, `ev_724d8c1d…`
+`FUN_004cf610`, entry `FUN_004c6d70`): none of the three codes
+has a resting writer; the cf480/cf610 writers cover only the
+tab cluster, DOWN_START, download/cart rows. The OPENVIEW code
+bytes occur only inside the press dispatcher `FUN_004c7f70`
+(`ev_3136c69c…`); the bottom box-line code has no immediate
+occurrence (`ev_1c4a4f2a…`, reached by the #813 base+offset
+filter arm). So OPENVIEW + CASHFILLUP join the baked-chrome
+codes (press paint OPEN, cf. DOWN_START) and the bottom box
+line joins the `genre != New` gate beside the row art. The
+LEFT/RIGHT/TOP lines keep painting frame 0 (pixel-identical to
+the bake at entry, 0-68 px rounding). Guard:
+`musicshop_entry_keeps_openview_cashfillup_and_boxline_bottom_baked`
+(both mutations — baked codes removed, box-line gate removed —
+fail it). Measured (check-rendered-compare, tol 8, baseline
+not rewritten): cell_1_2 14.53 -> 0.715, cell_0_2 8.555 -> 4.48,
+all other musicshop cells unchanged, PASS 120, zero REGRESSION.
+Residual in 1_2: the y509 box-frame marker row (185 px,
+own-by-design #813 presentation) and the W-digit glyphs
+(101 px, `e8d01`).
