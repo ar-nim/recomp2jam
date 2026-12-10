@@ -13601,6 +13601,7 @@ mod paint_tests {
             dx: 134,
             dy: 81,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut buf = vec![0u32; 800 * 600];
         paint_room_user_panel(

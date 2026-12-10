@@ -5994,6 +5994,10 @@ mod live_play_tests {
     }
 
     #[test]
+    // Exe pin (7.55, word `0x77ee84`): the pass-Miss sound arm reads
+    // the battle mode word == 2 with the tail bit clear (sink code-1 `0x80`
+    // arm, file `0x16e437`); outside battle mode an expired note is
+    // silent. docs/audio-playing-cues-statics.md.
     fn expired_miss_queues_no_sound_outside_battle_mode() {
         // Sink code-1 `0x80` arm: the payload sounds only in battle
         // mode (word `0x77ee84` == 2). Default NORMAL expiry is silent.
@@ -7018,10 +7022,11 @@ mod live_play_tests {
     }
 
     #[test]
-    // Judge-audit guard (key-up with nothing armed): the exe key-up
-    // branch reads `+0x864[lane]` (file `0x1765e4`); a null or
+    // Exe pin (7.55, cursor `+0x864[lane]`, file `0x1765e4`): the
+    // key-up branch rates only the single tail cursor; a null or
     // never-armed cursor rates nothing, sounds nothing, and leaves
-    // the head for a later key-down.
+    // the head for a later key-down. Judge-audit (a)-(f) table:
+    // docs/parity/judgement-input-audit.md.
     fn release_without_armed_cursor_rates_nothing() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.release_lane(2, 1000), None);
