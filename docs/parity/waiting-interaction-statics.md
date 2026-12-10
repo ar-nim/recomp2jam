@@ -488,7 +488,7 @@ next wave does not re-read it.
 ### Blocker that keeps both selector codes NONE
 
 The readiness branch tests the **first byte of the owned record** (`== 8`),
-and the role refresh scans the same byte (first record `!= 8`). Our client
+and the role refresh scans the same byte (the scan stops at the first record whose kind byte is 8, and finding one takes the 2 / 2 / 0 skill branch; correction of 2026-12-11, listing `ev_3c07431c469a2cee76ffa3359bade88efe29c9b32958e866822318c97783e92d`). Our client
 stages only ids and counts: `OnlineSession::stage_skill_item_ids` builds
 `WaitingSkillItem { id, count: 0 }` from 4024/4026 and the shell's item has
 no type byte. The writer of the three owned vectors is still not located:
