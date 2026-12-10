@@ -18,7 +18,7 @@ Owner bug batches landed: #1281-#1295 family; strip gap landed.
   shop-cells (entry 1_1/0_1 ~10.7, cart 0_1 9.3), waiting-c30 (3_0 10.06
   both variants), ms-1_2 (musicshop 1_2 14.53 — the #1312 remainder
   OPENs: cluster paint, type-6 Cart face, ticker).
-- Main-agent queue while lanes run: playing 2_1 pose/part statics (the
-  worn-part frame rule FUN_0041e140/e0f0 entries — still unread), the
-  playing 0_2 remainder (keycap band), #1309 applier statics.
-- Endgame per ADR-0017 after the grid cells exhaust.
+- Statics pinned for the next wave: the part-frame primitives (+0x11c
+  count, +0x134 clamped current-frame, ev_86a8d87a…) — posted to #1310;
+  the 2_1 pose lane gets them. Queue: playing 0_2 remainder (keycap
+  band), #1309 applier statics, the 266-row tail.
