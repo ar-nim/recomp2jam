@@ -14,6 +14,7 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Parity 98.22% (mean diff 1.777%), gate green, all pushed. Landed this turn: scoring-x (jam multiplier source + win rule), lifebar-x (4016 life byte + high-bank slot; fragment-source fix), counter-cells (musicshop baked chrome), guard-evidence pin, state-commit discipline.
-- Lanes LIVE: room-1_2 (room cell_1_2 7.39%), mshop-trio (musicshop 3_2/2_1/2_0).
+- Parity 98.22% (mean diff 1.777%), gate green, all pushed. Landed: scoring-x, lifebar-x (+fragment-source fix), counter-cells, guard-evidence pin, state-commit discipline.
+- room cell_1_2 (7.39%, ex-worst): main-agent verdict 2026-12-10 — e8d01 glyph tolerance (100% of 2377 diff px inside text band y420-540, zero shift helps); no code change.
+- Lanes: none live (room-1_2 + mshop-trio stopped per owner, worktrees removed). Next: owner names the subagent model before any respawn.
 - Queue: #1309 applier statics, statics tail (266 rows), rig trio (#1303/#1305/#1308), endgame per ADR-0017.
