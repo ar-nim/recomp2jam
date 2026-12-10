@@ -1143,3 +1143,45 @@ entry `cell_0_1` 10.6425 → 1.1875, `cell_1_1` 10.69 → 8.7175, cart
 `cell_0_1` 9.26 → 1.14, cart `cell_1_1` 6.205 → 4.505; entry
 `cell_0_2` 6.5625 → 0.0. Remaining cell diffs are modern-font
 glyph raster (`e8d01`) and scenario catalog content.
+
+## 2026-12-10 — featured pills and heading are card-back art; ext tab and scroll arrows baked (lane/entry-1_1)
+
+Version pin: `OTwo.exe` 7.55, SHA-256 `83a04541…72c823b`; REA
+`ev_43cfe1c1…` (`FUN_00529230` card writer), `ev_bf3ebe41…`
+(`FUN_00528e20`/`FUN_00409bf0`/`FUN_0042f870` batch), `ev_ab9ea9ea…`
+(`FUN_00498bc0`/`FUN_0049e8d0`/`FUN_004a0660`). Supersedes the
+child-3 heading reading in the shop-cells section above.
+
+- **Pill bodies hidden on the featured face.** Decoded-sheet pixel
+  proof (tol 8 vs the exe entry rects): both `Shop_SetItem_Back`
+  frames carry the 담기/입기 pills at 100%; `Shop_Btn_ItemCheck.ojs`
+  frame 0 matches ours 100% but the exe only 8.9%, frame 1 4.6%;
+  `Shop_ItemPre.ojs` frame 0 best mismatch 46.9%. The card writer
+  frame-sets only `SET_BACK` (child 0) and never the Buy/Wear
+  children 9/10 (`SET_BTN_BUY`/`SET_BTN_WEAR` sheets are
+  byte-identical to ItemCheck/ItemPre). `shop_featured_pill_kept`
+  hides the ITEMBUY/ITEMPRE runs and both card children while
+  featured; flat-face and hover/press arms unchanged/OPEN.
+- **Heading is baked, never inked.** The writer clears children
+  2-7 (`SET_TITLE`, `SET_TYPE1..5`) then sets only children 4/5
+  (bonus formats `0x64c6cc`/`0x64c6b4`) — `SET_TYPE1` stays blank.
+  The orange `코스튬속성:` glyphs equal `Shop_SetItem_Back` frame 1
+  at 100% tol-8 (meanabs 0.12). Our white heading ink over it is
+  removed (`shop_card_attribute_lines` line 0 is `None`).
+- **Ext-menu ON tab waits for the open state.** Exe rect
+  `(196,187)-(209,237)` equals the decoded `State_ItemShop.ojs`
+  backdrop at 100% tol-8 on entry and cart frames; the painted
+  `Shop_ExtMenuON` body matched only 15.9% against the backdrop.
+  `shop_extmenu_kept` now gates `SHOP_EXTMENU_ON_CODE` with the menu.
+- **Scroll arrows baked on both faces.** Exe rects at
+  `(221,374)`/`(748,374)` equal the backdrop 100% tol-8 on entry and
+  cart; ours painted `Shop_ItemScroll_Left` frame 0 at 100%. Both
+  arrow codes join `SHOP_BAKED_REST_BOTH_FACES_CODES`.
+
+Rendered compare (tol 8, one measured run, zero regressions):
+entry `cell_1_1` 8.7175 → 2.8950 (residue is the two bonus lines,
+modern-font raster `e8d01`, inside the landed ink-block tolerances);
+same-root drops entry `cell_2_1` 5.925→3.0525, `cell_3_1`
+5.2325→1.9825; cart `cell_1_1` 4.505→2.2525, `cell_3_1` 5.2325→1.9825.
+Baseline file untouched (no `--write-baseline`); the integrator
+re-baselines on merge.

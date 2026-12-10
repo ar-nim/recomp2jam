@@ -1127,17 +1127,22 @@ pub fn shop_button_frame_for(code: u32) -> Option<usize> {
 /// setter, which stays OPEN like the music-shop baked chrome
 /// (`MUSIC_SHOP_BAKED_CHROME_CODES`).
 ///
-/// Baked on both faces: GO MY ROOM, CHARGE MONEY, ITEMBACK and
-/// the planet pager arrows (entry and cart rects both equal the
-/// backdrop). Baked only on the MY BAG face: ITEMVACATE and the
+/// Baked on both faces: GO MY ROOM, CHARGE MONEY, ITEMBACK,
+/// the planet pager arrows and the item-scroll arrows (entry and
+/// cart rects both equal the backdrop: lane entry-1_1 pixel proof,
+/// exe vs decoded `State_ItemShop.ojs` layer 100% tol-8 at the
+/// scroll-arrow rects while the left arrow body frame matches ours
+/// 100%). Baked only on the MY BAG face: ITEMVACATE and the
 /// bag pager arrows (the cart face paints its own plates there
 /// and the exe rects differ from the backdrop).
-pub const SHOP_BAKED_REST_BOTH_FACES_CODES: [u32; 5] = [
+pub const SHOP_BAKED_REST_BOTH_FACES_CODES: [u32; 7] = [
     SHOP_GOMYROOM_CODE,
     SHOP_CHARGE_MONEY_CODE,
     SHOP_ITEMBACK_CODE,
     SHOP_PLANET_UP_CODE,
     SHOP_PLANET_DOWN_CODE,
+    SHOP_SCROLL_LEFT_CODE,
+    SHOP_SCROLL_RIGHT_CODE,
 ];
 
 /// Baked-rest shop buttons that paint on the SHOPPING BAG face.
@@ -1156,6 +1161,36 @@ pub fn shop_baked_rest_kept(code: u32, cart_face: bool) -> bool {
         return false;
     }
     !(SHOP_BAKED_REST_MY_BAG_CODES.contains(&code) && !cart_face)
+}
+
+/// `SET_BTN_BUY` image child of a featured card (`Shop_Btn_SetItem_Buy.ojs`,
+/// byte-identical to the row buttons' `Shop_Btn_ItemCheck.ojs`).
+pub const SHOP_SET_BTN_BUY_CODE: u32 = 0x1450_0095;
+/// `SET_BTN_WEAR` image child of a featured card (`Shop_Btn_SetItem_Wear.ojs`,
+/// byte-identical to `Shop_ItemPre.ojs`).
+pub const SHOP_SET_BTN_WEAR_CODE: u32 = 0x1450_0096;
+
+/// Whether a featured-card pill body paints. On the featured face the
+/// exe's 담기/입기 pills are the `Shop_SetItem_Back` card art itself:
+/// the entry rects match both back frames at 100% tol-8 but neither
+/// Buy/Wear body frame (lane entry-1_1 pixel proof against the decoded
+/// sheets; the card writer `FUN_00529230`, file `0x529230`,
+/// `ev_43cfe1c1…`, frame-sets only `SET_BACK` child 0 and never the
+/// Buy/Wear children 9/10). The row-button bodies (`ITEMBUY` whole run,
+/// `ITEMPRE` whole run) and the Buy/Wear card children therefore stay
+/// hidden while featured; they paint on the flat face, and on
+/// hover/press the frame-setter arm stays OPEN like the other
+/// baked-rest bodies.
+#[must_use]
+pub fn shop_featured_pill_kept(code: u32, featured: bool) -> bool {
+    if !featured {
+        return true;
+    }
+    let in_run = |first: u32, count: u32| code.checked_sub(first).is_some_and(|slot| slot < count);
+    !(in_run(SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEM_ROWS as u32)
+        || in_run(SHOP_ITEMPRE_FIRST_CODE, SHOP_ITEM_ROWS as u32)
+        || code == SHOP_SET_BTN_BUY_CODE
+        || code == SHOP_SET_BTN_WEAR_CODE)
 }
 
 /// One bag-pager digit frame (`MShop_PageNumber.ojs` stores the ten
@@ -1222,18 +1257,23 @@ pub fn shop_gender_kept(code: u32, gender: Option<ShopGender>) -> bool {
 pub const SHOP_EXTMENU_BACK_CODE: u32 = 0x1450_009A;
 
 /// Whether one staged control paints with the ext-menu state. The
-/// 12 filters and their backdrop plate appear on open and hide on
-/// close; the eight first-row controls and four side controls do
-/// the reverse. Every other placement keeps its own gate. The
-/// layout helper hides all filters at entry, which our closed
-/// default reproduces.
+/// 12 filters, their backdrop plate and the EXTMENU_ON tab appear
+/// on open and hide on close; the eight first-row controls and four
+/// side controls do the reverse. Every other placement keeps its
+/// own gate. The layout helper hides all filters at entry, which
+/// our closed default reproduces. The ON tab's closed face is the
+/// dim tab baked into `State_ItemShop.ojs` (lane entry-1_1 pixel
+/// proof: exe rect `(196,187)-(209,237)` equals the decoded backdrop
+/// layer 100% tol-8 on entry and cart frames, 15.9% for the painted
+/// `Shop_ExtMenuON` body), so the body waits for the open state.
 #[must_use]
 pub fn shop_extmenu_kept(placed: &ScenePlacement, open: bool) -> bool {
     let in_filter_run = placed
         .code
         .checked_sub(SHOP_EXTMENU_FIRST_CODE)
         .is_some_and(|offset| offset < SHOP_EXTMENU_BUTTONS as u32);
-    if in_filter_run || placed.code == SHOP_EXTMENU_BACK_CODE {
+    if in_filter_run || placed.code == SHOP_EXTMENU_BACK_CODE || placed.code == SHOP_EXTMENU_ON_CODE
+    {
         return open;
     }
     if SHOP_EXTMENU_GROUP_CODES.contains(&placed.code)
@@ -13305,6 +13345,32 @@ mod cart_cell_mapping_tests {
     }
 
     #[test]
+    fn featured_face_hides_pill_bodies_so_the_card_back_shows() {
+        // Live chain: ScreenGame::paint_at -> paint_shop ->
+        // paint_side_scene_selected keep filter ->
+        // shop_featured_pill_kept. Pixel proof (lane entry-1_1):
+        // exe pill rects equal both Shop_SetItem_Back frames at
+        // 100% tol-8 and neither Buy/Wear body frame; mutation:
+        // unhiding any pill group on the featured face fails below.
+        for code in [
+            SHOP_ITEMBUY_FIRST_CODE,
+            SHOP_ITEMBUY_FIRST_CODE + SHOP_ITEM_ROWS as u32 - 1,
+            SHOP_ITEMPRE_FIRST_CODE,
+            SHOP_ITEMPRE_FIRST_CODE + SHOP_ITEM_ROWS as u32 - 1,
+            SHOP_SET_BTN_BUY_CODE,
+            SHOP_SET_BTN_WEAR_CODE,
+        ] {
+            assert!(!shop_featured_pill_kept(code, true), "{code:#x}: featured");
+            assert!(
+                shop_featured_pill_kept(code, false),
+                "{code:#x}: flat face paints"
+            );
+        }
+        assert!(shop_featured_pill_kept(SHOP_BACK_CODE, true));
+        assert!(shop_featured_pill_kept(SHOP_GOMYROOM_CODE, true));
+    }
+
+    #[test]
     fn extmenu_backdrop_paints_only_while_the_menu_is_open() {
         // Live chain: ScreenGame::paint_at -> paint_shop ->
         // paint_side_scene_selected keep filter ->
@@ -13328,6 +13394,11 @@ mod cart_cell_mapping_tests {
         assert!(shop_extmenu_kept(&placed(SHOP_EXTMENU_BACK_CODE), true));
         assert!(!shop_extmenu_kept(&placed(SHOP_EXTMENU_FIRST_CODE), false));
         assert!(shop_extmenu_kept(&placed(SHOP_EXTMENU_FIRST_CODE), true));
+        // The ON tab's closed face is baked into the backdrop (lane
+        // entry-1_1: exe rect equals the decoded backdrop 100% tol-8
+        // on entry and cart frames); its body waits for the open state.
+        assert!(!shop_extmenu_kept(&placed(SHOP_EXTMENU_ON_CODE), false));
+        assert!(shop_extmenu_kept(&placed(SHOP_EXTMENU_ON_CODE), true));
         assert!(shop_extmenu_kept(&placed(SHOP_GOMYROOM_CODE), false));
     }
 
