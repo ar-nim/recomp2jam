@@ -22614,6 +22614,7 @@ mod game_tests {
             dx: 128,
             dy: 81,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         figure
     }

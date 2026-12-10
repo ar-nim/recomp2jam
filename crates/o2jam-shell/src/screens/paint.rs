@@ -14081,6 +14081,7 @@ mod paint_tests {
             dx: 128,
             dy: 81,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
