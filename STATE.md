@@ -14,15 +14,17 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- GAMEPLAY PROGRAM #1320 filed (owner directive: the main loop has
-  non-parity behaviors screenshots cannot show). First-audit find: the
-  note scroll is a FIXED 2000 ms lookahead regardless of speed code —
-  the exe scrolls by speed (X1-X5). Lanes LIVE (max thinking):
-  scroll-speed (the speed->travel-time table + note-y formula statics
-  -> port), judge-audit (strike/judge chain audit a-f: window edges,
-  empty press, key-up, order, pass-miss timing, combo break),
-  audio-cues2 (strike/LN/BGM gain/teardown/Miss sounds; cue-index
-  guards; null sink).
-- Visual wave 5 still LIVE: waiting-1_0, cells-3_0, shadow-ink.
-- Parity 97.80% on the rendered grid; gameplay parity is a separate
-  axis measured by statics verdicts + deterministic drivers.
+- judge-audit at the gate: FOUR gameplay-parity bugs found + ported
+  (0x180 tail-kill silent mark -> rated Miss; per-release tail rating ->
+  the single +0x864[lane] cursor; pill-saved Bad hold head froze combo
+  -> breaks after pill spend; tails on the head path -> combo-silent
+  scorer + helper +1/+10). Rejected back for 2 shots pins (620->630,
+  bonus 0->10 = the landed Cool-tail tick) awaiting re-anchor with cites.
+- shadow-ink at the gate: the deck shadow = the exe's CPU half-average
+  kernel (FUN_00421690, layer 3, M=0xf7de); 2_1 5.76->3.33 exact
+  ellipse px; rejected back for 2 clean-skip guards (data-less worktree
+  artifact).
+- LIVE: scroll-speed, audio-cues2, waiting-1_0, cells-3_0.
+- Rendered parity 97.80%; gameplay axis now has its first verdict
+  table (docs/parity/judgement-input-audit.md) with 2 OPENs named
+  (empty-lane sample; pass-miss scan reachability).
