@@ -8508,8 +8508,13 @@ mod highway_tests {
         // Exe-correction (#1315), not a weakening: the old
         // 5/33/55/83/115/143/165 origins were the `Keyeffect`
         // sprite anchors. The exe pins lane x-origins in the
-        // table at VA `0x680038` (ev_ecdb1349…; ctor row pick
-        // ev_31895b0e…, copy ev_57f973ce…): session defaults
+        // table at VA `0x680038` (read_bytes
+        // ev_ecdb1349e217a4d5d6b6f68907d36db1675bd6d8daab661ba8a7e60deaeb1c5d;
+        // ctor row pick FUN_0056f6a0
+        // ev_31895b0e9b6f7dbbb376ab133312a66f3ba8e9da252ba4a75a53460b76cd9d0d;
+        // copy FUN_0056f900
+        // ev_57f973ce738e1e3d11c8b24a18d7740a5cd7f0d8ce602ef6a5e6f6b5b04b8de7):
+        // session defaults
         // key-mode 2 (7KEY) + game-mode 0 (normal) pick row 1.
         let geom = HighwayGeometry::centered(800, 600);
         assert_eq!(geom.lanes, NATIVE_LANE_RECTS);
