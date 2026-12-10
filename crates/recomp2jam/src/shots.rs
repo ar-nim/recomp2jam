@@ -3628,6 +3628,126 @@ mod tests {
         assert!(changed > 0, "the fill must actually paint mid-song");
     }
 
+    /// Slice one named entry's stored body out of the parsed OPI
+    /// table (`data_offset..data_offset+size`).
+    fn archive_body_named<'a>(
+        archive: &'a [u8],
+        entries: &[o2jam_file::OpiEntry],
+        name: &str,
+    ) -> &'a [u8] {
+        let entry = entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap_or_else(|| panic!("{name} is in the archive table"));
+        let start = entry.data_offset;
+        let end = start + entry.size as usize;
+        archive
+            .get(start..end)
+            .unwrap_or_else(|| panic!("{name} body reads inside the archive"))
+    }
+
+    /// True when every pixel of the decoded frame equals the shot
+    /// RGB triplet at the same offset from `origin`. The bank
+    /// colorkey is 0, which installs no color key, so no pixel is
+    /// skipped: the whole frame rect must match.
+    fn decoded_frame_matches_shot(
+        frame: &[(u8, u8, u8)],
+        frame_w: usize,
+        frame_h: usize,
+        shot: &Shot,
+        origin: (usize, usize),
+    ) -> bool {
+        if frame.len() != frame_w * frame_h {
+            return false;
+        }
+        let (origin_x, origin_y) = origin;
+        (0..frame_h).all(|row| {
+            (0..frame_w).all(|col| {
+                let shot_at = ((origin_y + row) * shot.w + origin_x + col) * 3;
+                let shot_rgb = shot.rgb.get(shot_at..shot_at + 3);
+                let frame_rgb = frame[row * frame_w + col];
+                shot_rgb.is_some_and(|rgb| (rgb[0], rgb[1], rgb[2]) == frame_rgb)
+            })
+        })
+    }
+
+    #[test]
+    fn playing_strip_blits_the_archive_digit_frames_at_the_table_origins() {
+        // Tier 3 live chain: main.rs::shots -> capture_all -> ScreenGame::paint_at
+        // -> ScreenGame::paint_playing -> LivePlay::paint_avatar_scene_with_placements
+        // -> AvatarScene::paint_tally_strip (and LivePlay::paint_panel_strip for
+        // the own combo). Banks per painter: counts draw ComboScroe.ojs (holder
+        // slot +4, VA 0x50d63c), own combo draws P2P_MaxComboScroe.ojs (slot
+        // +0x24, VA 0x50d50e); FUN_0050d590 and FUN_0050d430 blit at the table
+        // origins of VA 0x67e120 with no anchor (both banks carry (0,0) records).
+        let Some(archive) = read_install_archives(&install_root()).playing else {
+            println!("SKIP playing_strip_blits_the_archive_digit_frames_at_the_table_origins: missing {PLAYING_ARCHIVE}");
+            return;
+        };
+        let shot = shared_shots()
+            .expect("scripted walk stays on its scenes")
+            .iter()
+            .find(|shot| shot.name == "playing-matched-native")
+            .expect("the matched native playing shot is in the shot set");
+        assert_eq!((shot.w, shot.h), (800, 600), "native playing shot size");
+        let entries = o2jam_file::parse_opi(&archive).expect("Playing1.opi parses");
+        let decode_frames = |sprite: &o2jam_file::Sprite55| {
+            sprite
+                .images
+                .iter()
+                .map(|image| {
+                    let pixels: Vec<(u8, u8, u8)> = sprite
+                        .pixel_data(image)
+                        .chunks_exact(2)
+                        .map(|pair| {
+                            o2jam_render::expand_rgb555(u16::from_le_bytes([pair[0], pair[1]]))
+                        })
+                        .collect();
+                    (image.w as usize, image.h as usize, pixels)
+                })
+                .collect::<Vec<(usize, usize, Vec<(u8, u8, u8)>)>>()
+        };
+        let tally_sprite =
+            o2jam_file::parse_sprite55(archive_body_named(&archive, &entries, "ComboScroe.ojs"))
+                .expect("ComboScroe.ojs parses");
+        assert_eq!(
+            tally_sprite.colorkey, 0,
+            "ComboScroe.ojs installs no color key, so every frame pixel paints"
+        );
+        let tally_frames = decode_frames(&tally_sprite);
+        assert_eq!(tally_frames.len(), 10, "ComboScroe.ojs holds ten frames");
+        let combo_sprite = o2jam_file::parse_sprite55(archive_body_named(
+            &archive,
+            &entries,
+            "P2P_MaxComboScroe.ojs",
+        ))
+        .expect("P2P_MaxComboScroe.ojs parses");
+        assert_eq!(
+            combo_sprite.colorkey, 0,
+            "P2P_MaxComboScroe.ojs installs no color key, so every frame pixel paints"
+        );
+        let combo_frames = decode_frames(&combo_sprite);
+        assert_eq!(
+            combo_frames.len(),
+            10,
+            "P2P_MaxComboScroe.ojs holds ten frames"
+        );
+        for origin in [(368, 561), (368, 580), (439, 561), (439, 580)] {
+            assert!(
+                tally_frames.iter().any(|(w, h, pixels)| {
+                    decoded_frame_matches_shot(pixels, *w, *h, shot, origin)
+                }),
+                "a ComboScroe.ojs frame must blit exactly at the tally origin {origin:?}"
+            );
+        }
+        assert!(
+            combo_frames.iter().any(|(w, h, pixels)| {
+                decoded_frame_matches_shot(pixels, *w, *h, shot, (107, 573))
+            }),
+            "a P2P_MaxComboScroe.ojs frame must blit exactly at the own-combo origin (107, 573)"
+        );
+    }
+
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
