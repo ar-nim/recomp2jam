@@ -87,6 +87,12 @@ PY
 fi
 touched_after=$(git rev-parse --short main)
 
+# Rollback discipline (ADR-0017): every red gate AFTER the merge resets
+# main to the pre-merge commit before exiting. Without this, three failed
+# landings left their merge commits on main and a rejected lane's code
+# reached the shared history (2026-12-10).
+rollback() { git reset --hard "$touched_before" >/dev/null 2>&1; }
+
 # 2b. formatting: a lane's unformatted code must fail HERE, not in the next
 # gate run (gp-timer landed unformatted and reddened the gate three runs).
 if [ -n "$(git diff --name-only "$touched_before".."$touched_after" -- '*.rs')" ]; then
@@ -94,6 +100,8 @@ if [ -n "$(git diff --name-only "$touched_before".."$touched_after" -- '*.rs')" 
         echo "land-lane: rustfmt would change this landing:" >&2
         head -20 /tmp/land-fmt.$$ >&2
         rm -f /tmp/land-fmt.$$
+        rollback
+        echo "NOT LANDED: $lane (rolled back to $touched_before)" >&2
         exit 1
     fi
     rm -f /tmp/land-fmt.$$
@@ -136,8 +144,8 @@ if [ -n "${crates// /}" ]; then
         echo "   $c: $passed passed, $failed failed across $suites suite(s)"
         note_step "tests $c"
         # a run that matched zero tests is not a pass (git-notes lesson)
-        [ "${failed:-0}" -eq 0 ] || { rm -f "$log"; die "$c has $failed failing test(s)"; }
-        [ "${passed:-0}" -gt 0 ] || { rm -f "$log"; die "$c ran zero tests — that is not a pass"; }
+        [ "${failed:-0}" -eq 0 ] || { rm -f "$log"; rollback; die "$c has $failed failing test(s); rolled back to $touched_before"; }
+        [ "${passed:-0}" -gt 0 ] || { rm -f "$log"; rollback; die "$c ran zero tests — that is not a pass; rolled back to $touched_before"; }
         rm -f "$log"
     done
 else
@@ -152,6 +160,8 @@ if [ "$(git rev-parse --short main~1 2>/dev/null || echo none)" != "none" ]; the
         echo "land-lane: pin audit failed on this landing:" >&2
         tail -20 /tmp/pin-audit.$$ >&2
         rm -f /tmp/pin-audit.$$
+        rollback
+        echo "NOT LANDED: $lane (rolled back to $touched_before)" >&2
         exit 1
     fi
     rm -f /tmp/pin-audit.$$
