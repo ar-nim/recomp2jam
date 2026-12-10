@@ -1387,15 +1387,22 @@ pub fn paint_shop_board(
     board: ShopBoard<'_>,
 ) -> usize {
     // Exe `FUN_0049ee90` (file 0x9ee90) inks the ITEMNAME cells from
-    // the staged goods vector; `FUN_0049e8d0` (file 0x9e8d0) adds the
-    // four featured card captions. Both layers paint (#1180/#1181).
-    // The price cells are a separate writer: `FUN_004a21a0` (file
+    // the staged goods vector on the flat face only: its scroll
+    // callers run it solely while the card-face word `+0x144` is
+    // zero (`FUN_0049c640`/`FUN_0049c840`, `ev_03cc8789…`), and the
+    // card face inks titles through `FUN_0049e8d0` ->
+    // `FUN_00529230` child 2 instead (`ev_b60a4e38…`). The price
+    // cells are a separate writer: `FUN_004a21a0` (file
     // 0xa21a0) writes ITEMWON/ITEMGEM only in its flat-grid arm
     // (state +0x144 zero); the featured-card arm writes the four card
     // prices at +0x249c + slot*0x10 instead, leaving the row price
     // cells dark (ev_a5645add…). Ink both rows of prices in the
     // featured face put `4500 0` on the blank y392 strip.
-    let rows_inked = paint_shop_row_names(frame, placements, board.goods);
+    let rows_inked = if board.featured_cards {
+        0
+    } else {
+        paint_shop_row_names(frame, placements, board.goods)
+    };
     if !board.featured_cards {
         paint_shop_row_prices(frame, placements, board.goods);
     }
@@ -1469,8 +1476,11 @@ const SHOP_CARD_INK_ORIGIN_Y: i32 = 3;
 /// Card attribute cells: the exe formats two percentages from the
 /// selected item row (`FUN_00529230`, file `0x529230`). Its format
 /// strings live at VA `0x64c6cc` (`경험치`) and `0x64c6b4` (`잼머니`);
-/// a zero word blanks that cell (REA `ev_ee6fcc7…fb`). The header is
-/// the card's own caption, pinned from the v3 exe entry frame.
+/// a zero word blanks that cell (REA `ev_ee6fcc7…fb`). The header
+/// caption (child 3) reads `코스튬속성:` in the paired 7.55 entry
+/// frame (lane shop-cells native crop of the card description
+/// pane); an earlier ghost-attribute reading of the same cells
+/// was a thumbnail misread.
 fn shop_card_attribute_lines(
     experience_percent: u32,
     jam_money_percent: u32,
@@ -1478,7 +1488,7 @@ fn shop_card_attribute_lines(
     let bonus_line =
         |label: &str, percent: u32| (percent != 0).then(|| format!("- {label} : {percent}% 증가"));
     [
-        Some("고스트속성:".to_owned()),
+        Some("코스튬속성:".to_owned()),
         bonus_line("경험치", experience_percent),
         bonus_line("잼머니", jam_money_percent),
     ]
@@ -1492,6 +1502,9 @@ fn shop_card_attribute_lines(
 /// The modern-font ink below stays only as the no-archive fallback
 /// (owner decision `e8d01`); with staged art the raster is the exe's.
 const SHOP_SET_PRICE_CODE: u32 = super::side::SHOP_SET_PRICE_CODE;
+/// Cloned `SET_TITLE` cell under each featured card (child 2 of
+/// the exe card writer; `SHOP_SET_CARD_CHILD_CODES[1]`).
+const SHOP_SET_TITLE_CODE: u32 = 0x1440_008E;
 const SHOP_PRICE_CELL_SHIFT_X: i32 = 0x28;
 const SHOP_WON_PRICE_ANCHOR_X: i32 = 5;
 const SHOP_GEM_PRICE_ANCHOR_X: i32 = 0x46;
@@ -1697,12 +1710,14 @@ fn paint_shop_card_price_row(
 }
 
 /// Featured card captions: the state-3 entry's four goods ink their
-/// cloned bonus cells and `SET_PRICE` row. The staged `SET_TITLE`
-/// stays dark in the v3 frame: exe `FUN_0049e8d0` (file `0x9e8d0`)
-/// only calls `FUN_00529230` (file `0x529230`) for the card's own
-/// five child controls, and the quiesced card has no title ink
-/// (ev_731f1a89…). Each child is a clone under one `SETITEM_EX`
-/// parent; text stays left anchored in that cloned rect.
+/// cloned `SET_TITLE`, bonus cells and `SET_PRICE` row. Exe
+/// `FUN_0049e8d0` (file `0x9e8d0`, `ev_b60a4e38…`) calls
+/// `FUN_00529230` (file `0x529230`) for each card's own child
+/// controls: child 2 takes the record's name word, children 4/5
+/// take the formatted bonus lines. Each child is a clone under one
+/// `SETITEM_EX` parent whose staged rect lands on the card's top
+/// strip (parent origin + `(13,8)`); text stays left anchored in
+/// that cloned rect.
 fn paint_shop_featured_captions(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
@@ -1714,6 +1729,15 @@ fn paint_shop_featured_captions(
         let Some(parent) = super::side::SHOP_SET_CARD_PARENT_IDS.get(slot) else {
             return;
         };
+        // Card title: child 2 of the card writer takes the record
+        // name word (`FUN_00529230` record `+0x1c`).
+        if let Some(rect) = placements
+            .iter()
+            .find(|placed| placed.code == SHOP_SET_TITLE_CODE && placed.id == *parent)
+            .map(|placed| placed.rect)
+        {
+            paint_text_left_in_cell(frame, rect, &good.name, CP949_INK, SHOP_CARD_INK_ORIGIN_Y);
+        }
         // Each card inks the bonuses of its own selected good into the
         // cloned `SET_TYPE1..3` cells; a zero bonus leaves its cell dark.
         let attribute_lines =
@@ -1870,15 +1894,67 @@ pub(super) fn paint_wallet_numeral_digits(frame: &mut Frame<'_>, native_rect: Re
 
 /// One wallet cell: digits only, right-aligned over the baked `G`/`W`
 /// letter in the staged art. `FUN_0x4a21a0` -> `FUN_0x4a1d30` (files
-/// `0xa21a0`/`0xa1d30`, `ev_45b073c8…`/`ev_3cec7935…`) decomposes the
-/// folded word into one digit sprite per place; it emits no letters.
-/// An unknown or negative word paints nothing: the cell keeps its
-/// baked letter instead of inventing a placeholder format.
+/// `0xa21a0`/`0xa1d30`, `ev_45b073c8…`/`ev_3cec7935…`, re-pinned
+/// `ev_b60a4e38…`) decomposes the folded word into one digit sprite
+/// per place; it emits no letters. An unknown or negative word paints
+/// nothing: the cell keeps its baked letter instead of inventing a
+/// placeholder format.
 fn paint_shop_wallet_cell(frame: &mut Frame<'_>, native_rect: Rect, amount: Option<i32>) {
     let Some(amount) = amount.and_then(|amount| u32::try_from(amount).ok()) else {
         return;
     };
-    paint_wallet_numeral_digits(frame, native_rect, &amount.to_string());
+    let word = amount.to_string();
+    match crate::staging::staged_shop_gem_font() {
+        Some(font) => paint_wallet_sprite_digits(frame, native_rect, &word, &font),
+        // No-archive fallback: the measured modern-font digits keep
+        // the exe pitch and bearing (owner decision `e8d01`).
+        None => paint_wallet_numeral_digits(frame, native_rect, &word),
+    }
+}
+
+/// Wallet digit pitch in native px (`FUN_004a1d30` slot step,
+/// `ev_b60a4e38…`): ten slots at `param_2 - 0x5a + 9*i`.
+const SHOP_WALLET_DIGIT_PITCH: i32 = 9;
+/// Glyph inset inside its 9-px slot; the narrow `1` frame insets
+/// further so its ink centres in the slot.
+const SHOP_WALLET_DIGIT_INSET: i32 = 2;
+const SHOP_WALLET_DIGIT_ONE_INSET: i32 = 4;
+/// Last slot's left edge sits this far inside the staged cell's
+/// right edge (`GEMMONEY` `(82,288,95)`: last slot at `167`).
+const SHOP_WALLET_LAST_SLOT_RIGHT_INSET: i32 = 10;
+
+/// Decimal digits as wallet-atlas sprites, right-aligned in the
+/// staged cell at the exe pitch. The most significant digit's slot
+/// starts `pitch * (count - 1)` left of the last slot.
+fn paint_wallet_sprite_digits(
+    frame: &mut Frame<'_>,
+    native_rect: Rect,
+    word: &str,
+    font: &AvatarFigure,
+) {
+    if word.is_empty() || !word.bytes().all(|digit| digit.is_ascii_digit()) {
+        return;
+    }
+    let count = shop_price_word_digit_count(word);
+    let right = native_rect
+        .x
+        .saturating_add(i32::try_from(native_rect.w).unwrap_or(i32::MAX));
+    let last_slot = right.saturating_sub(SHOP_WALLET_LAST_SLOT_RIGHT_INSET);
+    let first_slot = last_slot.saturating_sub(SHOP_WALLET_DIGIT_PITCH.saturating_mul(count - 1));
+    for (index, digit) in word.bytes().enumerate() {
+        let Some(layer) = font.layer(usize::from(digit - b'0')) else {
+            continue;
+        };
+        let inset = if digit == b'1' {
+            SHOP_WALLET_DIGIT_ONE_INSET
+        } else {
+            SHOP_WALLET_DIGIT_INSET
+        };
+        let slot_x = first_slot.saturating_add(
+            SHOP_WALLET_DIGIT_PITCH.saturating_mul(i32::try_from(index).unwrap_or(i32::MAX)),
+        );
+        paint_shop_price_sprite_glyph(frame, slot_x.saturating_add(inset), native_rect.y, layer);
+    }
 }
 
 /// Wallet gem cell (`GEMMONEY`) plus the cash cell (`MGASH`): digits
@@ -5821,7 +5897,7 @@ mod paint_tests {
         assert_eq!(
             shop_card_attribute_lines(10, 10),
             [
-                Some("고스트속성:".to_owned()),
+                Some("코스튬속성:".to_owned()),
                 Some("- 경험치 : 10% 증가".to_owned()),
                 Some("- 잼머니 : 10% 증가".to_owned()),
             ]
@@ -5833,7 +5909,7 @@ mod paint_tests {
         assert_eq!(
             shop_card_attribute_lines(0, 10),
             [
-                Some("고스트속성:".to_owned()),
+                Some("코스튬속성:".to_owned()),
                 None,
                 Some("- 잼머니 : 10% 증가".to_owned()),
             ]
@@ -6279,17 +6355,28 @@ mod paint_tests {
     }
 
     /// Exe `FUN_0049ee90` (file `0x9ee90`) inks ITEMNAME from the
-    /// staged goods vector, while `FUN_0049e8d0` (file `0x9e8d0`)
-    /// adds the four featured card captions. Price cells belong to
-    /// `FUN_004a21a0` (file `0xa21a0`): its flat-grid arm writes them,
-    /// its featured-card arm writes card prices elsewhere. The old
-    /// additive reading (#1180) put an extra `4500 0` row on the
-    /// blank y392 strip. Seam suffices: this is the whole paint
-    /// contract of `paint_shop_board`; the live guard names the chain.
+    /// staged goods vector on the flat face only: its scroll
+    /// callers (`FUN_0049c640`/`FUN_0049c840`, `ev_03cc8789…`) run it
+    /// solely while the card-face word `+0x144` is zero. On the
+    /// featured face `FUN_0049e8d0` (`ev_b60a4e38…`) inks each card
+    /// title through `FUN_00529230` child 2 (the cloned `SET_TITLE`
+    /// cell) and the bonus lines through children 4/5; price cells
+    /// belong to `FUN_004a21a0`, whose featured-card arm writes card
+    /// prices elsewhere. Seam suffices: this is the whole paint
+    /// contract of `paint_shop_board`; the live guard in
+    /// `itemshop_entry_parity_tests` names the capture chain.
     #[test]
-    fn featured_shop_face_inks_row_names_but_not_row_prices() {
+    fn featured_shop_face_inks_card_titles_but_not_row_cells() {
+        if o2jam_text::system_font().is_none() {
+            return;
+        }
+        // Literal child code (not the painter const) so a wrong
+        // production code misses this rect and the test goes red.
+        let mut title = shop_placement(0x1440_008E, 260, 219, 38, 13);
+        title.id = super::super::side::SHOP_SET_CARD_PARENT_IDS[0].to_owned();
         let placements = vec![
             shop_placement(SHOP_ITEMNAME_FIRST_CODE, 260, 239, 38, 13),
+            title,
             shop_placement(SHOP_ITEMGEM_FIRST_CODE, 300, 239, 38, 13),
         ];
         let goods = vec![ShopGood {
@@ -6304,7 +6391,7 @@ mod paint_tests {
             jam_money_bonus_percent: 0,
         }];
         let mut painted = vec![0u32; 800 * 600];
-        paint_shop_board(
+        let rows_inked = paint_shop_board(
             &mut Frame {
                 buf: &mut painted,
                 w: 800,
@@ -6322,58 +6409,21 @@ mod paint_tests {
                 cart_pages: 1,
             },
         );
+        assert_eq!(
+            rows_inked, 0,
+            "the flat row-name pass stays dark on the card face"
+        );
         assert!(
-            has_ink_in(&painted, 800, 260, 239, 38, 13),
-            "the featured face still inks the staged row name"
+            !has_ink_in(&painted, 800, 260, 239, 38, 13),
+            "the featured face leaves the staged row name dark"
+        );
+        assert!(
+            has_ink_in(&painted, 800, 260, 219, 38, 13),
+            "the featured face inks the cloned card title"
         );
         assert!(
             !has_ink_in(&painted, 800, 300, 239, 38, 13),
             "the featured face leaves the row gem cell dark"
-        );
-    }
-
-    /// Seam guard for the featured-card face: exe `FUN_0049e8d0`
-    /// (file 0x9e8d0) refreshes the card with `FUN_00529230` (file
-    /// 0x529230), but the quiesced 7.55 card leaves SET_TITLE dark
-    /// (ev_731f1a89…). Our earlier name ink wrote a ring item title
-    /// into the blank card face.
-    #[test]
-    fn featured_card_keeps_the_staged_set_title_dark() {
-        let mut placement = shop_placement(0x1440_008E, 700, 190, 80, 14);
-        placement.id = super::super::side::SHOP_SET_CARD_PARENT_IDS[0].to_owned();
-        let goods = [ShopGood {
-            item_id: 1541,
-            name: "Ring+10".to_owned(),
-            price: 4500,
-            won_price_word: 0,
-            gem_price_word: 0,
-            purchase_kind: None,
-            gem_price: None,
-            experience_bonus_percent: 0,
-            jam_money_bonus_percent: 0,
-        }];
-        let mut painted = vec![0u32; 800 * 600];
-        paint_shop_board(
-            &mut Frame {
-                buf: &mut painted,
-                w: 800,
-                h: 600,
-            },
-            &[placement],
-            ShopBoard {
-                message_sheet_up: false,
-                featured_cards: true,
-                panel: ShopPanel::MyBag,
-                goods: &goods,
-                wallet: &WalletState::default(),
-                cart: &[],
-                cart_page: 0,
-                cart_pages: 1,
-            },
-        );
-        assert!(
-            !has_ink_in(&painted, 800, 700, 190, 80, 14),
-            "the featured card has no title ink"
         );
     }
 
@@ -6678,14 +6728,17 @@ mod paint_tests {
         // Live caller chain: main.rs::run_play -> Shell::run ->
         // WindowHandler::paint -> ScreenGame::paint ->
         // ScreenGame::paint_at -> ScreenGame::paint_shop ->
-        // paint_shop_board -> paint_shop_wallet -> paint_shop_wallet_cell.
+        // paint_shop_board -> paint_shop_wallet -> paint_shop_wallet_cell
+        // -> paint_wallet_numeral_digits (the no-archive fallback;
+        // with staged art the cell paints GemFont sprite digits,
+        // pinned by `wallet_sprite_digits_land_at_the_exe_pitch_and_insets`).
         // Exe: `~/scratch/paired-shots-v3/states/myroom/exe.png`,
         // crop (738,422)-(781,433): ink h11, first row 422.
         // Seam: the 95x13 stand-in is the exe's G cell; it proves the
         // numeral class at the crop coordinates. The MyRoom caller
         // lives in `paint/myroom.rs`, outside this lane's files.
         let mut buf = vec![0_u32; 800 * 600];
-        paint_shop_wallet_cell(
+        paint_wallet_numeral_digits(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
@@ -6697,7 +6750,7 @@ mod paint_tests {
                 w: 95,
                 h: 13,
             },
-            Some(15_533),
+            "15533",
         );
         let block = super::text_ink::ink_block(&buf, 800, [680, 415, 785, 440]);
         assert_eq!(
@@ -7401,6 +7454,77 @@ mod paint_tests {
     fn digit_word(atlas: u16, index: u16) -> u16 {
         let level = 4 + atlas + index;
         (level << 10) | (level << 5) | level
+    }
+
+    /// Wallet digits from the GemFont atlas at the exe pitch:
+    /// `FUN_004a1d30` (`ev_b60a4e38…`) slots digits at 9-px pitch
+    /// inside the staged cell, inset 2 px (4 px for `1`), last slot
+    /// 10 px inside the cell's right edge. Each synthetic digit
+    /// frame is one solid colour, so a wrong pitch, inset or
+    /// anchor lands the wrong colour in the probed pixel.
+    /// Seam: the slot arithmetic is a pure painter branch; the
+    /// shipped path reaches it through `paint_shop_wallet_cell`
+    /// with the staged `Shop_GemFont.ojs` atlas.
+    #[test]
+    fn wallet_sprite_digits_land_at_the_exe_pitch_and_insets() {
+        let mut font = AvatarFigure::default();
+        for digit in 0..10u16 {
+            let width = if digit == 1 { 5 } else { 9 };
+            let word_bytes = digit_word(7, digit)
+                .to_le_bytes()
+                .repeat(usize::try_from(width * 13).unwrap_or(0));
+            font.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&word_bytes, width as usize, 13)
+                    .expect("synthetic wallet glyph decodes"),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+            });
+        }
+        let cell = Rect {
+            x: 82,
+            y: 288,
+            w: 95,
+            h: 13,
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        paint_wallet_sprite_digits(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            cell,
+            "15533",
+            &font,
+        );
+        let pixel = |x: i32, y: i32| buf[y as usize * 800 + x as usize];
+        let expect = |digit: u16| {
+            let (r, g, b) = o2jam_render::expand_rgb555(digit_word(7, digit));
+            o2jam_render::pack_xrgb(r, g, b)
+        };
+        // Last slot at right-inset 10: x=167; `3` insets 2 -> 169..178.
+        assert_eq!(pixel(170, 294), expect(3), "last digit at the last slot");
+        // Previous `3` (slot 158) tiles seamlessly: its last column is 168,
+        // and the `5` before it (slot 149) ends at 159.
+        assert_eq!(
+            pixel(168, 294),
+            expect(3),
+            "previous digit tiles to the seam"
+        );
+        assert_eq!(pixel(159, 294), expect(5), "second five tiles to its seam");
+        // Full-width glyphs tile at pitch 9; blanks survive only in
+        // the leading slot inset and after the narrow `1`.
+        assert_eq!(pixel(131, 294), 0, "leading slot inset stays blank");
+        assert_eq!(pixel(141, 294), 0, "second slot inset stays blank");
+        // First slot: 167 - 4*9 = 131; `1` insets 4 -> ink at 135..140.
+        assert_eq!(pixel(137, 294), expect(1), "leading one at its wider inset");
+        assert_eq!(pixel(134, 294), 0, "one inset stays blank");
+        // Empty slots left of the word stay blank.
+        assert_eq!(pixel(100, 294), 0, "no ink left of the word");
+        // Row lands on the cell top (glyph height 13).
+        assert_eq!(pixel(170, 288), expect(3), "top row");
+        assert_eq!(pixel(170, 301), 0, "below the glyphs");
     }
 
     /// Twelve frames per atlas in stored order: `0..9` digits, `10`

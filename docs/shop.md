@@ -1095,3 +1095,51 @@ Gate metric on `~/scratch/paired-shots-v3/states/itemshop-cart/exe.png`:
 small labels (owner decision `e8d01`) plus the unpinned animation
 phase; no glyph shape was tuned. The cart state is not added to
 `PAIRS` because it is still below the 0.99 bar.
+
+## 2026-12-10 — baked rest faces, featured titles, wallet sprite digits (lane/shop-cells)
+
+Version pin: `OTwo.exe` 7.55, SHA-256 `83a04541…72c823b`; REA
+`ev_b60a4e38…` (batch decompile), `ev_03cc8789…` (scroll callers),
+`ev_5466baf8…` (rebuild). Supersedes two readings above: the row-name
+writer does **not** ink both faces, and `SET_TITLE` is **not** dark.
+
+- **Row names are flat-face only.** `FUN_0049c640`/`FUN_0049c840`
+  call `FUN_0049ee90` solely while the card-face word `+0x144` is
+  zero; on the card face they call `FUN_0049e8d0`. The paired entry
+  frame shows the ITEMNAME bottom cells dark and the top strips
+  inked. Our painter now inks row names only when
+  `featured_cards` is false.
+- **Card titles come from `FUN_00529230` child 2.** `FUN_0049e8d0`
+  refreshes each `SETITEM_EX` card through that writer, which sets
+  child 2's text to the record name word (`+0x1c`) and children 4/5
+  to the bonus lines (formats at `0x64c6cc`/`0x64c6b4`). The cloned
+  `SET_TITLE` cell (`0x1440008E`, parent origin + `(13,8)`) lands on
+  the card top strip. The earlier "SET_TITLE stays dark" pin
+  (`ev_731f1a89…`) is superseded by this decompile plus the paired
+  frame's inked top strips. The description header (child 3) reads
+  `코스튬속성:` in the paired frame; the earlier ghost-attribute
+  reading was a thumbnail misread.
+- **Baked rest button faces.** GO MY ROOM, CHARGE MONEY, ITEMBACK
+  and the planet arrows equal the `State_ItemShop.ojs` backdrop at
+  rest on both faces; ITEMVACATE and the bag pager arrows equal it
+  on the MY BAG face only (cart-face rects paint their own plates).
+  Proof: decoded backdrop layer vs exe rects (≤8-px tolerance
+  99–100%) against both body layers (32–66%). Bodies paint on
+  hover/press only — that arm stays OPEN, like the music-shop
+  baked chrome. Gated by `shop_baked_rest_kept`.
+- **Ext-menu backdrop gate.** `Shop_ExtMenuBACK.ojs`
+  (`0x1450009A`, staged `(209,62)`) paints only while the ext menu
+  is open; at entry it inked card 1's left edge (columns
+  `x210..213` on every row of the cell diff).
+- **Wallet digits are sprites.** `FUN_004a1d30` draws one
+  `Shop_GemFont.ojs` digit frame per place at 9-px pitch, inset
+  2 px (4 px for `1`), last slot 10 px inside the cell's right
+  edge. The shop wallet now paints those sprites over the baked
+  `G`/`W` letters, falling back to the measured modern-font digits
+  only without staged art.
+
+Rendered compare (`scripts/check-rendered-compare.py`, tol 8):
+entry `cell_0_1` 10.6425 → 1.1875, `cell_1_1` 10.69 → 8.7175, cart
+`cell_0_1` 9.26 → 1.14, cart `cell_1_1` 6.205 → 4.505; entry
+`cell_0_2` 6.5625 → 0.0. Remaining cell diffs are modern-font
+glyph raster (`e8d01`) and scenario catalog content.

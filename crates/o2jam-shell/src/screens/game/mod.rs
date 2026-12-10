@@ -145,14 +145,14 @@ use super::side::{
     select_music_songs_with_labels, select_new_row_matches, select_random_difficulties_staged,
     select_random_press_after, select_random_pressed_ids, select_row_column_text, select_row_hit,
     select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
-    shop_bag_page_digit_frame, shop_button_frame_for, shop_cart_face_controls_kept,
-    shop_cart_page_digit_frame, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
-    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_gender_kept,
-    shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept, side_scene_slot,
-    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
-    whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint,
-    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
-    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
+    shop_bag_page_digit_frame, shop_baked_rest_kept, shop_button_frame_for,
+    shop_cart_face_controls_kept, shop_cart_page_digit_frame, shop_cart_page_digit_kept,
+    shop_cart_slots, shop_cart_type_frame, shop_cart_type_row_kept, shop_category_index,
+    shop_extmenu_kept, shop_gender_kept, shop_panel_kept, shop_shop_frame_for,
+    shop_submenu_caption_kept, side_scene_slot, song_installed, stage_select_song_groups,
+    waiting_team_for_code, wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction,
+    CreateRoomForm, CreateSheetHint, CreateSheetMode, LankingSong, LankingSort, MusicShopAction,
+    MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
     MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
     PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
     RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
@@ -13557,6 +13557,10 @@ impl ScreenGame {
             let bag_pages = self.shop_bag_pages();
             let keep = |placed: &ScenePlacement| {
                 shop_panel_kept(placed, panel)
+                    && shop_baked_rest_kept(
+                        placed.code,
+                        panel == super::side::ShopPanel::ShoppingBag,
+                    )
                     && shop_cart_face_controls_kept(placed.code, cart_face_open)
                     && shop_cart_page_digit_kept(placed.code, cart_digits)
                     && shop_cart_type_row_kept(placed, &cart_slots, cart_page, cart_len)

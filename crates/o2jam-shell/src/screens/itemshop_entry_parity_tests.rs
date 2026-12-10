@@ -377,25 +377,27 @@ fn itemshop_entry_mybag_plate_matches_the_exe_ink_block() {
 }
 
 /// The featured Item Shop face inks the eight goods rows on entry and
-/// again after a page turn. The exe always inks the row list
-/// (`FUN_0049ee90`, file `0x9ee90`) and its featured captions
-/// (`FUN_0049e8d0`, file `0x9e8d0`) add to it rather than replace it
-/// (#1180/#1181); the row pass reports how many slots it inked, so a
-/// face that skips the rows reads 0 here while captions and icons
-/// still change pixels in the same cells.
+/// again after a page turn. The exe inks the flat row list
+/// (`FUN_0049ee90`, file `0x9ee90`) only on the flat face: its
+/// scroll callers gate it on the card-face word `+0x144` being
+/// zero (`FUN_0049c640`/`FUN_0049c840`, `ev_03cc8789…`), while the
+/// featured face inks card titles and bonuses through
+/// `FUN_0049e8d0` -> `FUN_00529230` (`ev_b60a4e38…`). The row pass
+/// reports how many slots it inked, so the featured face reads 0
+/// here while titles and icons still change pixels in the cards.
 #[test]
-fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
+fn shop_featured_face_skips_rows_on_entry_and_page_turn() {
     // Live caller chain: main.rs::run -> (entry identity) ->
     // ScreenGame::stage_exe_item_shop_catalog -> ScreenGame::visit_side ->
     // ScreenGame::mount_staged_side_art -> ScreenGame::paint_at ->
     // ScreenGame::paint (side == Shop) -> paint_side_scene_selected ->
     // paint_shop_featured_icons -> paint_shop_board ->
-    // paint_shop_rows (FUN_0049ee90, file 0x9ee90, always inks the
-    // eight ITEMNAME/ITEMWON/ITEMGEM cells) -> paint_shop_featured_captions.
-    // Exe oracle: FUN_0049ee90 (file 0x9ee90) always inks the eight cells
-    // on every face; docs/gameplay.md item shop. Archives absent -> skip.
+    // paint_shop_featured_captions (SET_TITLE + bonus children).
+    // Exe oracle: FUN_0049ee90 (file 0x9ee90) inks the eight cells
+    // on the flat face only; the featured face inks card titles
+    // through FUN_0049e8d0 -> FUN_00529230 child 2. Archives absent -> skip.
     let Some((mut game, _)) = staged_shop_game(stage_featured_catalog) else {
-        println!("SKIP shop_featured_face_inks_rows_on_entry_and_page_turn: install-root absent");
+        println!("SKIP shop_featured_face_skips_rows_on_entry_and_page_turn: install-root absent");
         return;
     };
     assert!(game.shop_entry_catalog(), "entry catalogue must be staged");
@@ -405,13 +407,13 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
     let _pixels = painted_pixels(&mut game);
     assert_eq!(
         game.shop_rows_painted_count(),
-        8,
-        "row pass must ink all eight goods slots on the featured entry face"
+        0,
+        "row pass stays dark on the featured entry face (titles ink via SET_TITLE)"
     );
 
     // Plain (non-featured) face: row pass is the only name-cell ink.
     let Some((mut plain, _)) = staged_shop_game(stage_raw_catalog) else {
-        println!("SKIP shop_featured_face_inks_rows_on_entry_and_page_turn: install-root absent");
+        println!("SKIP shop_featured_face_skips_rows_on_entry_and_page_turn: install-root absent");
         return;
     };
     assert!(
@@ -464,8 +466,8 @@ fn shop_featured_face_inks_rows_on_entry_and_page_turn() {
     let _ = painted_pixels(&mut game);
     assert_eq!(
         game.shop_rows_painted_count(),
-        8,
-        "row pass must ink eight slots again on the featured face after page turn"
+        0,
+        "row pass stays dark again on the featured face after page turn"
     );
     assert!(
         game.shop_entry_catalog(),

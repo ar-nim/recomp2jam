@@ -1116,6 +1116,48 @@ pub fn shop_button_frame_for(code: u32) -> Option<usize> {
     rest_button.then_some(0)
 }
 
+/// Shop buttons whose resting face is already baked into the
+/// `State_ItemShop.ojs` backdrop: at rest the exe rect equals the
+/// backdrop sprite exactly, while the button body's own frames
+/// differ (lane shop-cells pixel proof against the decoded
+/// backdrop layer and both body layers: GO MY ROOM and CHARGE
+/// rects match the backdrop at the 100%/99% level but their
+/// bodies at 50%/32%). Painting the body at rest washed the
+/// face out; the bodies paint on hover/press through the frame
+/// setter, which stays OPEN like the music-shop baked chrome
+/// (`MUSIC_SHOP_BAKED_CHROME_CODES`).
+///
+/// Baked on both faces: GO MY ROOM, CHARGE MONEY, ITEMBACK and
+/// the planet pager arrows (entry and cart rects both equal the
+/// backdrop). Baked only on the MY BAG face: ITEMVACATE and the
+/// bag pager arrows (the cart face paints its own plates there
+/// and the exe rects differ from the backdrop).
+pub const SHOP_BAKED_REST_BOTH_FACES_CODES: [u32; 5] = [
+    SHOP_GOMYROOM_CODE,
+    SHOP_CHARGE_MONEY_CODE,
+    SHOP_ITEMBACK_CODE,
+    SHOP_PLANET_UP_CODE,
+    SHOP_PLANET_DOWN_CODE,
+];
+
+/// Baked-rest shop buttons that paint on the SHOPPING BAG face.
+pub const SHOP_BAKED_REST_MY_BAG_CODES: [u32; 3] = [
+    SHOP_ITEMVACATE_CODE,
+    SHOP_BAG_LEFT_CODE,
+    SHOP_BAG_RIGHT_CODE,
+];
+
+/// Whether one staged shop placement's body paints on the current
+/// panel face: baked-rest bodies stay hidden so the backdrop face
+/// shows; every other placement keeps its own gate.
+#[must_use]
+pub fn shop_baked_rest_kept(code: u32, cart_face: bool) -> bool {
+    if SHOP_BAKED_REST_BOTH_FACES_CODES.contains(&code) {
+        return false;
+    }
+    !(SHOP_BAKED_REST_MY_BAG_CODES.contains(&code) && !cart_face)
+}
+
 /// One bag-pager digit frame (`MShop_PageNumber.ojs` stores the ten
 /// glyphs in order; stacking showed `99/99` on the v3 entry frame,
 /// which reads `01/03`). Zero-padded like [`myroom_bag_page_digit`].
@@ -1170,18 +1212,28 @@ pub fn shop_gender_kept(code: u32, gender: Option<ShopGender>) -> bool {
     code == gender.eligible_button()
 }
 
+/// Ext-menu backdrop plate (`IDC_IMAGE_SSHOP_EXTMENU_BACK`,
+/// `Shop_ExtMenuBACK.ojs` at staged rect `(209,62)`): the menu
+/// panel behind the twelve filters. It paints only while the
+/// ext menu is open; at entry the exe card face shows the bare
+/// cards (paired entry frame, card-1 left edge). Lane shop-cells
+/// pixel proof: the plate's left columns inked over the entry
+/// frame's backdrop edge at `x210..213` on every row.
+pub const SHOP_EXTMENU_BACK_CODE: u32 = 0x1450_009A;
+
 /// Whether one staged control paints with the ext-menu state. The
-/// 12 filters appear on open and hide on close; the eight first-row
-/// controls and four side controls do the reverse. Every other
-/// placement keeps its own gate. The layout helper hides all filters
-/// at entry, which our closed default reproduces.
+/// 12 filters and their backdrop plate appear on open and hide on
+/// close; the eight first-row controls and four side controls do
+/// the reverse. Every other placement keeps its own gate. The
+/// layout helper hides all filters at entry, which our closed
+/// default reproduces.
 #[must_use]
 pub fn shop_extmenu_kept(placed: &ScenePlacement, open: bool) -> bool {
     let in_filter_run = placed
         .code
         .checked_sub(SHOP_EXTMENU_FIRST_CODE)
         .is_some_and(|offset| offset < SHOP_EXTMENU_BUTTONS as u32);
-    if in_filter_run {
+    if in_filter_run || placed.code == SHOP_EXTMENU_BACK_CODE {
         return open;
     }
     if SHOP_EXTMENU_GROUP_CODES.contains(&placed.code)
@@ -13122,6 +13174,58 @@ mod cart_cell_mapping_tests {
             None,
             "empty cart blanks the cell"
         );
+    }
+
+    #[test]
+    fn baked_rest_bodies_stay_hidden_at_rest_on_their_faces() {
+        // Live chain: ScreenGame::paint_at -> paint_shop ->
+        // paint_side_scene_selected keep filter ->
+        // shop_baked_rest_kept. Pixel proof (lane shop-cells):
+        // the exe entry/cart rects for these codes equal the
+        // decoded State_ItemShop.ojs backdrop layer, not either
+        // body frame. Mutation: keeping a baked code (or hiding a
+        // cart-face plate) fails the assertions below.
+        for code in SHOP_BAKED_REST_BOTH_FACES_CODES {
+            assert!(!shop_baked_rest_kept(code, false), "{code:#x}: MY BAG face");
+            assert!(!shop_baked_rest_kept(code, true), "{code:#x}: cart face");
+        }
+        for code in SHOP_BAKED_REST_MY_BAG_CODES {
+            assert!(!shop_baked_rest_kept(code, false), "{code:#x}: MY BAG face");
+            assert!(
+                shop_baked_rest_kept(code, true),
+                "{code:#x}: cart face paints"
+            );
+        }
+        assert!(shop_baked_rest_kept(SHOP_BACK_CODE, false));
+        assert!(shop_baked_rest_kept(SHOP_BUYITEM_CODE, true));
+        assert!(shop_baked_rest_kept(SHOP_ITEMBUY_FIRST_CODE, false));
+    }
+
+    #[test]
+    fn extmenu_backdrop_paints_only_while_the_menu_is_open() {
+        // Live chain: ScreenGame::paint_at -> paint_shop ->
+        // paint_side_scene_selected keep filter ->
+        // shop_extmenu_kept. The backdrop plate (209,62) covers
+        // card 1; the exe entry frame shows the bare card, so the
+        // plate stays hidden while the menu is closed. Mutation:
+        // dropping the plate from the open-only gate fails below.
+        let placed = |code| ScenePlacement {
+            id: String::new(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 0,
+            },
+            role: crate::avatar::PlacementRole::Single,
+        };
+        assert!(!shop_extmenu_kept(&placed(SHOP_EXTMENU_BACK_CODE), false));
+        assert!(shop_extmenu_kept(&placed(SHOP_EXTMENU_BACK_CODE), true));
+        assert!(!shop_extmenu_kept(&placed(SHOP_EXTMENU_FIRST_CODE), false));
+        assert!(shop_extmenu_kept(&placed(SHOP_EXTMENU_FIRST_CODE), true));
+        assert!(shop_extmenu_kept(&placed(SHOP_GOMYROOM_CODE), false));
     }
 
     #[test]
