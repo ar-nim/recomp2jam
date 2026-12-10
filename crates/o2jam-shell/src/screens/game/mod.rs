@@ -30792,9 +30792,12 @@ mod game_tests {
         // Re-based across both options lanes: #716 (Game DEFAULT
         // restores the exe's effective values after the pinned load
         // rewrites), the Sound slider step moving 8 -> the exe's 4,
-        // and #590's first-knob GameBGVolume/BGVolume coupling.
+        // #590's first-knob GameBGVolume/BGVolume coupling, and
+        // #1314 (Game DEFAULT restores LongnoteMode 3, the exe
+        // profile default; the observed string differs from the old
+        // pin only in `longnote_mode`).
         assert_eq!(
-            hash, 0x4582_C6BD_E1F6_A92E,
+            hash, 0x0758_8C33_E9FA_4894,
             "options outputs drifted: {observed}"
         );
     }
@@ -31502,9 +31505,9 @@ mod game_tests {
         // window::InputHandler::route_mouse_edge -> GameLoop::ingest_snapshot
         // -> ScreenGame::click_dispatch -> click_planet -> click_planet_modal
         // -> click_options_dialog -> OptionsDialog::click ->
-        // OptionsSettings::reset_game. The exe reads raw
-        // `LONGNOTEMODE` 3 (file `0x16fb06`) and its load path rewrites
-        // it to 1 (`0x43a630`); DEFAULT must restore the effective 1.
+        // OptionsSettings::reset_game. The exe profile read passes
+        // default 3 (`FUN_0056f900`, file `0x16fb06`; REA
+        // `ev_d9197fff…`); DEFAULT restores that 3.
         use super::super::side::OPTION_GAME_LONGNOTE_USED;
         use crate::options::DEFAULT_LONGNOTE_MODE;
         let mut game = ScreenGame::new();
@@ -31524,8 +31527,9 @@ mod game_tests {
         assert_eq!(
             game.options().longnote_mode(),
             DEFAULT_LONGNOTE_MODE,
-            "Game DEFAULT restores the exe effective default, not 0"
+            "Game DEFAULT restores the exe profile default 3, not 0 or 1"
         );
+        assert_eq!(DEFAULT_LONGNOTE_MODE, 3);
     }
 
     #[test]
