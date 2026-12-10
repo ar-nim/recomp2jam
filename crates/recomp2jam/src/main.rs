@@ -610,7 +610,9 @@ struct OnlineCli {
 /// Whatever login, room setup, or the window reports.
 fn run_online(opts: OnlineCli) -> Result<()> {
     let mut game = o2jam_shell::ScreenGame::new();
-    game.load_options(&install_root());
+    let root = install_root();
+    warn_once_when_game_data_is_missing(&root);
+    game.load_options(&root);
     setup_splash(&mut game, &opts.interface)?;
     live_art::stage_relay_down_from_install(&mut game);
     let connect_options = connect::ConnectOptions {
@@ -851,6 +853,7 @@ impl OnlineParams {
 /// Whatever the song-flow build, the login-options build, or the
 /// login flow reports.
 fn run_connect(song_flow: SongFlowParams, params: ConnectParams) -> Result<()> {
+    warn_once_when_game_data_is_missing(&install_root());
     let song = song_flow.into_song_flow()?;
     let hold_seconds = params.hold_after_join;
     let options = params.into_connect_options(song)?;
@@ -1147,7 +1150,9 @@ fn run_play(opts: PlayOptions) -> Result<()> {
     tracing::info!(chart = ?opts.chart, window = opts.window, "play stub");
     if opts.window {
         let mut game = o2jam_shell::ScreenGame::new();
-        game.load_options(&install_root());
+        let root = install_root();
+        warn_once_when_game_data_is_missing(&root);
+        game.load_options(&root);
         setup_splash(&mut game, &opts.interface)?;
         live_art::stage_relay_down_from_install(&mut game);
         let gateway = setup_online(
@@ -1242,6 +1247,7 @@ fn run_play(opts: PlayOptions) -> Result<()> {
 ///
 /// Whatever the walk wiring or the filesystem reports.
 fn run_e2e(out_dir: &str) -> Result<()> {
+    warn_once_when_game_data_is_missing(&install_root());
     let report = e2e::write_e2e_evidence(std::path::Path::new(out_dir))?;
     for step in &report.steps {
         println!(
@@ -1346,15 +1352,37 @@ fn setup_splash(game: &mut o2jam_shell::ScreenGame, interface: &Option<String>) 
     Ok(())
 }
 
-/// Installed interface archive for the offline splash fallback.
-const INSTALLED_INTERFACE_OPI: &str = "../../install-root/O2Jam/Image/Interface1.opi";
+/// Set after the missing-data warning has printed: the live
+/// commands print it once per process, never per root resolution.
+static MISSING_GAME_DATA_WARNING_PRINTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
-/// Repository-local install root (git-ignored game data): the edge
-/// that supplies game paths to the shell. `option.ini` loads from
-/// and saves beside this directory (a missing file keeps the exe
-/// defaults, so CI stays green without game data).
+/// Print the missing-data line once when `root` holds no game data:
+/// a live boot away from its data must say so instead of painting
+/// fallback art in silence. Only the live entry points call this;
+/// the shots path resolves the root without it.
+fn warn_once_when_game_data_is_missing(root: &std::path::Path) {
+    if o2jam_file::data_root::root_has_game_data(root) {
+        return;
+    }
+    if MISSING_GAME_DATA_WARNING_PRINTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    eprintln!(
+        "recomp2jam: game data not found under {}; set O2JAM_INSTALL_ROOT or run beside O2Jam/Image - painting fallback art",
+        root.display()
+    );
+}
+
+/// Game-data root resolved at runtime: the `O2JAM_INSTALL_ROOT`
+/// override, otherwise the checkout routes, then the data beside
+/// the working directory or the executable (see
+/// `o2jam_file::data_root`). The edge that supplies game paths to
+/// the shell. `option.ini` loads from and saves beside this
+/// directory (a missing file keeps the exe defaults, so CI stays
+/// green without game data).
 fn install_root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root")
+    o2jam_file::data_root::install_root()
 }
 
 /// High nibble the exe puts on every id in its `SendMusicList` report
@@ -1433,7 +1461,7 @@ where
 /// a missing archive keeps the flat card so CI stays green without
 /// game data).
 fn installed_interface_archive() -> Option<Vec<u8>> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(INSTALLED_INTERFACE_OPI);
+    let path = o2jam_file::data_root::game_data_dir(&install_root())?.join("Image/Interface1.opi");
     std::fs::read(path).ok()
 }
 
@@ -1604,9 +1632,7 @@ fn stage_identity_records(
     // when the avatar archive is missing (mirrors the item-shop hook
     // below and ticket #192 reopen). Missing/unparsable catalog leaves
     // the boards row-less; no fallback rows are invented.
-    let catalog_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root")
-        .join("O2Jam/Image/OJNList.dat");
+    let catalog_path = install_root().join("O2Jam/Image/OJNList.dat");
     if let Ok(bytes) = std::fs::read(&catalog_path) {
         if let Ok(entries) = o2jam_file::parse_ojn_list(&bytes) {
             game.set_song_catalog(&entries);
@@ -1710,9 +1736,7 @@ fn stage_session_catalog(session: &mut session::OnlineSession) {
     // not-downloaded notice and refuses the pick. Staged first so the
     // catalog inherits it; without game data the scan answers `None`.
     session.set_installed_music(o2jam_shell::music_install::scan_installed_music());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root")
-        .join(SESSION_CATALOG);
+    let path = install_root().join(SESSION_CATALOG);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -1799,9 +1823,7 @@ fn stage_installed_song_catalog(game: &mut o2jam_shell::ScreenGame) {
     // The offline walk stages the same local availability the online
     // boot stages (§1); `None` without game data.
     game.set_installed_music(o2jam_shell::music_install::scan_installed_music());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root")
-        .join(SESSION_CATALOG);
+    let path = install_root().join(SESSION_CATALOG);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -1911,8 +1933,8 @@ const SCENE_WORKER_SLOT_COUNT: usize = 0x17;
 /// worker bank are decoded into the shared cache; the UI effect bank also
 /// feeds the separate one-shot emitter.
 fn boot_bank_path(index: usize) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Music")
+    install_root()
+        .join("O2Jam/Music")
         .join(BOOT_BGM_BANK_FILES[index])
 }
 
@@ -2088,8 +2110,7 @@ fn stage_mode3_records(
 /// or unparsable data yields no records, so CI stays green without an
 /// install and no substitute sample ever sounds.
 pub(crate) fn load_tutorial_ojm_bank() -> Vec<Option<o2jam_audio::PcmSamples>> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../install-root/O2Jam/Music/Tutorial.ojm");
+    let path = install_root().join("O2Jam/Music/Tutorial.ojm");
     let Ok(bytes) = std::fs::read(&path) else {
         tracing::debug!("tutorial bank missing; its entry cue stays silent");
         return Vec::new();

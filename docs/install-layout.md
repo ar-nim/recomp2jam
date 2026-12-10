@@ -82,3 +82,20 @@ repeating 4-byte pattern). Looks encrypted/obfuscated — do NOT treat
 fixed XOR in/near the OJN loader; `OJNList.dat` starts `3202 0000 6400
 0000 6f6a6e00…` = maybe 562 entries + `"ojn\0"` — cross-check after
 decoding one file).
+
+## Runtime discovery
+
+The live client resolves its data root at runtime, in this order:
+
+1. `O2JAM_INSTALL_ROOT`, when set and non-empty.
+2. The checkout routes: the manifest dir (`crates/<crate>/../..`), then
+   the executable's ancestors, then the working directory's ancestors,
+   first that is a checkout; its `install-root` wins with game data.
+3. Only with no manifest dir set: the working directory holding
+   `O2Jam/`/`o2jam/`, then the executable's directory and ancestors up
+   to four levels up, first holding game data — the exe's own layout.
+4. Otherwise that checkout `install-root` path, and live commands
+   print one stderr line naming it and the override.
+
+Cargo test binaries always carry a manifest dir, so they always take
+route 2 and never reach route 3: a hidden-data arm stays hidden.
