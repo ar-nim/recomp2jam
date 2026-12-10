@@ -13379,6 +13379,170 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// #1316 owner-flow crash repro. Live chain: boot staging
+    /// (`main.rs` tutorial bank + art) -> joined Waiting (room
+    /// created, music selected by the harness arming) -> START
+    /// 4010/4011 -> Loading Confirm 4012 -> Playing -> every note
+    /// missed (life empties, the fail arm) -> Result -> BACK click
+    /// (752,581) posts 4021 and settles in Waiting -> Tutorial
+    /// side visit (`ScreenGame::visit_side`, the seam the Room
+    /// FIRSTSTEP press rides) -> session paints of the open
+    /// Tutorial. The owner reports a crash at the last leg; this
+    /// guard pins the whole walk surviving it. The spent loading
+    /// gate is cleared at the Waiting leg: live, the 25 s gate
+    /// deadline expires across a song, so the gate no longer
+    /// stands ready when FIRSTSTEP is pressed; the harness
+    /// compresses that elapsed time with `clear_loading` (the
+    /// same idiom the shell FIRSTSTEP gate guard uses).
+    #[test]
+    fn owner_flow_fail_then_waiting_then_tutorial_does_not_crash() {
+        use o2jam_shell::screens::side::SideScreen;
+        use std::path::PathBuf;
+
+        // Real-archive guard mirrors the shots suite: without
+        // install data the walk skips cleanly (CI has none).
+        let install_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
+        let playing_archive = install_root.join("O2Jam/Image/Playing1.opi");
+        let interface_archive = install_root.join("O2Jam/Image/Interface1.opi");
+        if !playing_archive.exists() || !interface_archive.exists() {
+            println!("SKIP owner_flow_fail_then_waiting_then_tutorial_does_not_crash: missing playing or interface archive");
+            return;
+        }
+
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            assert_eq!(read_frame(&mut stream).id, Request::StartGame.id());
+            stream
+                .write_all(&encode_frame(4011, &CAPTURED_START_ANSWER_BODY))
+                .unwrap();
+            // Tally/finalize frames ride past; count the two 4021
+            // exits (Result entry drain, then the BACK click).
+            let mut exits = 0;
+            while exits < 2 {
+                if read_frame(&mut stream).id == Request::ExitPlaying.id() {
+                    exits += 1;
+                }
+            }
+            // Drain the rest of the walk (3005 Waiting leave, 5006
+            // EnterShop) until the socket goes quiet.
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut header = [0u8; HEADER_LEN];
+            while stream.read_exact(&mut header).is_ok() {
+                let body_len = usize::from(u16::from_le_bytes([header[0], header[1]]));
+                let mut rest = vec![0u8; body_len.saturating_sub(HEADER_LEN)];
+                if stream.read_exact(&mut rest).is_err() {
+                    break;
+                }
+            }
+        });
+
+        // Live-boot staging on the shipped session seams: silent
+        // sink (sound never reaches the speakers), real decoded
+        // banks, and every real scene through `stage_live_art`
+        // (Room chrome, Playing scene + skin, tutorial art/chart).
+        session.set_silent_audio(true);
+        session.attach_initial_audio(false);
+        session.stage_live_art();
+        let tutorial_chart_bytes =
+            std::fs::read(install_root.join("O2Jam/Music/Tutorial.ojn")).ok();
+
+        // Play leg: Waiting Confirm -> Loading -> Playing.
+        session.menu_key(MenuKey::Confirm, true);
+        for _ in 0..50 {
+            if session.game.screen() == Screen::Loading {
+                break;
+            }
+            paint_frame(&mut session);
+        }
+        assert_eq!(session.game.screen(), Screen::Loading);
+        session.menu_key(MenuKey::Confirm, true);
+        assert_eq!(session.game.screen(), Screen::Playing);
+
+        // Fail leg: stage the shipped chart through the loading
+        // gate seam, then miss every note (life empties).
+        if let Some(bytes) = &tutorial_chart_bytes {
+            session
+                .stage_chart_bytes(bytes, 0)
+                .expect("shipped chart stages");
+        } else {
+            let missed_chart: Vec<(u8, u64, u32)> =
+                (0..20).map(|index| (0, 1000 + index * 1000, 7)).collect();
+            session.game_mut().load_chart(missed_chart);
+        }
+        session.game_mut().strike_at(6, 1_000_000);
+        let mut buf = vec![0u32; 800 * 600];
+        session.game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000_000,
+        );
+        assert_eq!(session.game.screen(), Screen::Result, "fail emptied life");
+        assert_eq!(session.game.life(), 0);
+        paint_frame(&mut session);
+
+        // Result BACK settles in Waiting (no second 4022).
+        session.ingest_snapshot(&InputSnapshot::click_at(752, 581));
+        paint_frame(&mut session);
+        paint_frame(&mut session);
+        assert_eq!(session.game.screen(), Screen::Waiting, "back in Waiting");
+
+        // The song's loading gate is spent (see the doc comment).
+        session.game_mut().clear_loading();
+
+        // Crisis leg (#1316): the shipped tutorial entry is the
+        // Room FIRSTSTEP press, not a bare side visit. The live
+        // staging above already parked the real Room chrome;
+        // leave Waiting for Room (BACK rides the 3005 leave), then
+        // press the pinned rect (689,16).
+        session.menu_key(MenuKey::Back, true);
+        assert_eq!(session.game.screen(), Screen::Room, "BACK leaves Waiting");
+        paint_frame(&mut session);
+        session.ingest_snapshot(&InputSnapshot::click_at(689, 16));
+        assert_eq!(
+            session.game.side(),
+            Some(SideScreen::Tutorial),
+            "FIRSTSTEP must mount the tutorial"
+        );
+        for _ in 0..3 {
+            paint_frame(&mut session);
+        }
+        // A lane press in the tutorial (key light + note view).
+        let mut snapshot = InputSnapshot::new();
+        snapshot.push_edge(o2jam_shell::InputEdge::Lane {
+            lane: 0,
+            down: true,
+        });
+        session.ingest_snapshot(&snapshot);
+        paint_frame(&mut session);
+        session.game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            33_000,
+        );
+        session.game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000_000,
+        );
+        paint_frame(&mut session);
+        assert_eq!(
+            session.game.side(),
+            Some(SideScreen::Tutorial),
+            "tutorial stays mounted"
+        );
+        server.join().unwrap();
+    }
+
     // Tier 2 scripted-gateway guard for #294 T3. Live caller chain:
     //   main.rs::run_play -> OnlineSession::ingest_snapshot ->
     //   ScreenGame::click_result_button (rect 5 at (752,581)) ->
