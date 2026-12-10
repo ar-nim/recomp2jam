@@ -732,12 +732,7 @@ impl AvatarFigure {
             return;
         }
         for layer in self.selected_layers(now_ms) {
-            let (dx, dy) = anchor_in_frame(
-                layer.dx.saturating_add(1),
-                layer.dy,
-                frame_w,
-                frame_h,
-            );
+            let (dx, dy) = anchor_in_frame(layer.dx.saturating_add(1), layer.dy, frame_w, frame_h);
             blit_rgb555(
                 frame,
                 &layer.image.view(),

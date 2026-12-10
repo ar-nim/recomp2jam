@@ -255,7 +255,13 @@ pub fn paint_playing_slot_chrome(
             let scaled_shadow = scale_rect_to_frame(&shadow_rect, frame.w, frame.h);
             match shadow {
                 Some(pad) => {
-                    pad.paint_scaled_anchors(frame, scaled_shadow.x, scaled_shadow.y, frame.w, frame.h);
+                    pad.paint_scaled_anchors(
+                        frame,
+                        scaled_shadow.x,
+                        scaled_shadow.y,
+                        frame.w,
+                        frame.h,
+                    );
                 }
                 None => fill_rect(frame, &scaled_shadow, SHADOW_COLOR),
             }

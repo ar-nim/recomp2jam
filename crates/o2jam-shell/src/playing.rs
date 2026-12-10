@@ -10077,7 +10077,9 @@ mod avatar_scene_tests {
             ScenePlacement {
                 id: SHADOW_TEMPLATE_PLACEMENT_ID.to_owned(),
                 code: 0x1B50_0009,
-                sprite: Some(crate::screens::paint::playing_chrome::AVATAR_SHADOW_SPRITE.to_owned()),
+                sprite: Some(
+                    crate::screens::paint::playing_chrome::AVATAR_SHADOW_SPRITE.to_owned(),
+                ),
                 rect: Rect {
                     x: 121,
                     y: 194,
@@ -10106,7 +10108,11 @@ mod avatar_scene_tests {
         // figure at the stored seat origin.
         assert_eq!(buf[355 * 800 + 428], pack_xrgb(0, 0, 255));
         assert_eq!(buf[161 * 800 + 308], pack_xrgb(255, 0, 0));
-        assert_eq!(buf[231 * 800 + 207], 0, "old INFO-base shadow rect stays clear");
+        assert_eq!(
+            buf[231 * 800 + 207],
+            0,
+            "old INFO-base shadow rect stays clear"
+        );
         assert_eq!(buf[310 * 800 + 456], 0, "centered figure pixel stays clear");
     }
 
