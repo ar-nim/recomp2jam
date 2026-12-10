@@ -150,7 +150,13 @@ for other systems only if one is later proven.
    unpinned.
 3. Device-side alpha (D3D quad vertex colors, render state) is
    unexamined; it is not keyed to these flags, so any fade effect must
-   live there — separate question, separate note.
+   live there — separate question, separate note. (The playing
+   keycap-band arc, #1311, is NOT such an effect: it is an opaque
+   `0x10`/`0x11` blit of surfaces the exe converts at load from its
+   `BINARY` resource id 170 — `FUN_004e3340` -> `FUN_00584e40(3, 206,
+   10, src, -1)` -> `FUN_0056af00`/`FUN_00585500` at (23, 470),
+   ev_09008c94/ev_302f6d42/ev_978b909d/ev_935c2214. Stands reconciled:
+   no blend anywhere in that arm either.)
 4. OJA format undocumented; layer-5 staging for `.oja` stems is new
    (consistent with the layer 2/3/5 callback set in `docs/ui-draw.md`
    step 3).

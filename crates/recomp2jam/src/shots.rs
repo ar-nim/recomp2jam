@@ -902,7 +902,7 @@ fn stage_playing_archive(game: &mut ScreenGame, archive: &[u8]) {
             team_play: ctx.team_play,
         },
     ) {
-        game.set_play_skin(skin);
+        game.set_play_skin(crate::live_art::attach_keyband_arc(skin));
     }
 }
 

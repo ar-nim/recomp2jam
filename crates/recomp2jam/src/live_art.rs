@@ -496,7 +496,9 @@ fn stage_playing_scenes(game: &mut ScreenGame, archive: &[u8]) {
         // The wire key mode picks the exe's key-down family: `0` is
         // `KeyDownImage_3Key_Left.ojs` (`FUN_004e7420`, file `0xe7420`),
         // the other modes use the 7-key pair from `FUN_004e7850` case 10.
-        game.set_play_skin(skin.with_three_key(mode.key_mode == KeyMode::ThreeKeys.as_u8()));
+        game.set_play_skin(
+            attach_keyband_arc(skin).with_three_key(mode.key_mode == KeyMode::ThreeKeys.as_u8()),
+        );
     }
     stage_playing_byname_sheets(game, archive);
 }
@@ -518,6 +520,33 @@ fn stage_playing_byname_sheets(game: &mut ScreenGame, archive: &[u8]) {
         };
         game.load_byname_sheet(row.bind_file, art.placements, art.figures);
     }
+}
+
+/// Stage the keycap-band arc frames from the installed exe's
+/// `BINARY` resource (id
+/// [`o2jam_shell::KEYBAND_ARC_RESOURCE_ID`]): the exe converts
+/// the RGB24 payload into 206x10 surfaces at load
+/// (`FUN_004e3340`/`FUN_00584e40`) and blits one after the strip
+/// (`FUN_0056af00`). A missing or unreadable exe keeps the skin
+/// arcless (clean skip, like the archives).
+#[must_use]
+pub(crate) fn attach_keyband_arc(skin: PlaySkin) -> PlaySkin {
+    for name in ["AngelO2Jam.exe", "OTwo.exe"] {
+        let Ok(exe) = std::fs::read(install_root().join("O2Jam").join(name)) else {
+            continue;
+        };
+        let Some(resource) =
+            o2jam_file::binary_resource(&exe, o2jam_shell::KEYBAND_ARC_RESOURCE_ID)
+        else {
+            continue;
+        };
+        let frames = o2jam_shell::keyband_arc_frames_from_resource(resource);
+        if frames.is_empty() {
+            continue;
+        }
+        return skin.with_keyband_arc_frames(frames);
+    }
+    skin
 }
 
 /// Merge the life-readout digit font into the staged Result scene:

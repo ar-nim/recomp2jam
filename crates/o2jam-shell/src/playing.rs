@@ -360,6 +360,25 @@ const THREE_KEY_KIT: usize = 1;
 /// stages the dark `Keyeffect1..7.ojs` bars), and the bright
 /// press/held lane beams stage from [`LANE_BEAM_STEM`].
 pub const KEY_EFFECT_SPRITE: &str = "Keyeffect.ojs";
+/// Keycap-band arc width in pixels: the playing loader builds
+/// three `206 x 10` surfaces from the exe `BINARY` resource
+/// (`FUN_0056aec0` -> `FUN_00584e40(3, 0xce, 10, src, -1)`,
+/// ev_302f6d42 / ev_978b909d).
+pub const KEYBAND_ARC_WIDTH: usize = 206;
+/// Keycap-band arc height in pixels (same loader call).
+pub const KEYBAND_ARC_HEIGHT: usize = 10;
+/// Keycap-band arc variants converted from the resource
+/// (loader count `3`, painted record = variant field).
+pub const KEYBAND_ARC_FRAMES: usize = 3;
+/// Left-strip arc anchor x (`0x17`, `FUN_0056af00` side arm,
+/// ev_b403bf87). The team-play twin paints at `0x23a` (570).
+pub const KEYBAND_ARC_LEFT_X: i32 = 23;
+/// Arc anchor y (`0x1d6`, same painter).
+pub const KEYBAND_ARC_Y: i32 = 470;
+/// Exe resource id of the solo-playing `BINARY` payload
+/// (`FUN_004e3340`: `0xaa` on the nonzero-flag arm, ev_09008c94;
+/// the solo capture's disc matches it pixel-exact).
+pub const KEYBAND_ARC_RESOURCE_ID: u16 = 170;
 /// Default staged press/held lane-beam kit stem (arena stage 1):
 /// `KeyEffect_7Key1_1.ojs` … `_7.ojs`. The exe builds the body name
 /// from the arena stage, not from a fixed kit: `FUN_004dc750` (VA
@@ -1148,12 +1167,24 @@ pub struct PlaySkin {
     /// cell 0_2 (after-strip group frames 32.47%, rest frame
     /// 25.23%, before-strip 22.01%, glow-band clip 15.53%, and the
     /// literal rest-frame before-strip wire 16.9050% vs baseline
-    /// 15.0775%) — the exe band rows 470-479 are a device-side
-    /// composite matching no sprite (blend OPEN, see issue #1311).
-    /// Next evidence step: pin that blend/composite writer before
-    /// re-enabling the paint; staging, anchors, zero-alias, and
-    /// the frame selector stay pinned by guards below.
+    /// 15.0775%) — the exe band rows 470-479 are NOT these
+    /// columns: they paint from the exe `BINARY` resource
+    /// surfaces instead (the keyband arc, `FUN_0056af00` /
+    /// `FUN_00585500`, ev_804e7d6d / ev_935c2214 — opaque blits,
+    /// no blend), staged as [`Self::keyband_arc`].
+    /// Next evidence step: none for the band writer; the column
+    /// at-rest paint stays reverted (nothing at rest paints
+    /// these bars), and staging, anchors, zero-alias, and the
+    /// frame selector stay pinned by guards below.
     keyeffect_columns: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
+    /// Keycap-band arc frames converted from the exe `BINARY`
+    /// resource (three 206x10 variants, `FUN_00584e40`):
+    /// painted at ([`KEYBAND_ARC_LEFT_X`], [`KEYBAND_ARC_Y`])
+    /// after the strip placements, variant 0 at rest (the exe
+    /// variant field is ctor-zeroed, `FUN_0056b0b0`,
+    /// ev_164318d4; its later writers are OPEN). Unstaged
+    /// without the installed exe (clean skip, like the archives).
+    keyband_arc: Vec<SkinSprite>,
     lane_beams: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     /// Team-play right-side kit beams (`FUN_004dcab0`, cache
     /// `+0x6e8 + lane*4`), staged alongside the left beams.
@@ -1209,6 +1240,7 @@ impl PlaySkin {
             && self.press_keys.iter().all(Option::is_none)
             && self.release_beams.iter().all(Option::is_none)
             && self.keyeffect_columns.iter().all(Vec::is_empty)
+            && self.keyband_arc.is_empty()
             && self.lane_beams.iter().all(Vec::is_empty)
             && self.lane_beams_right.iter().all(Vec::is_empty)
             && self.receptors.iter().all(Vec::is_empty)
@@ -1295,6 +1327,13 @@ impl PlaySkin {
         self.keyeffect_columns
             .get(lane as usize)
             .map_or(EMPTY, Vec::as_slice)
+    }
+
+    /// Staged keycap-band arc variant (`FUN_0056af00` record
+    /// pick); `None` while unstaged or out of range.
+    #[must_use]
+    pub fn keyband_arc_frame(&self, variant: usize) -> Option<&SkinSprite> {
+        self.keyband_arc.get(variant)
     }
 
     /// Steady lane-beam body for one lane ([`LANE_BEAM_STEM`]): the
@@ -1567,6 +1606,14 @@ impl PlaySkin {
         if let Some(slot) = self.keyeffect_columns.get_mut(lane as usize) {
             *slot = frames;
         }
+        self
+    }
+
+    /// Stage the keycap-band arc frames converted from the exe
+    /// `BINARY` resource ([`keyband_arc_frames_from_resource`]).
+    #[must_use]
+    pub fn with_keyband_arc_frames(mut self, frames: Vec<SkinSprite>) -> Self {
+        self.keyband_arc = frames;
         self
     }
 
@@ -2153,6 +2200,43 @@ fn anchored_skin_frames(body: &[u8]) -> Vec<SkinSprite> {
         .collect()
 }
 
+/// One RGB555 word from an RGB24 triplet, the exe converter's
+/// truncation (`FUN_005848d0` 555 branch, ev_814bbfd2: each
+/// channel `>> 3`).
+fn rgb24_pixel_to_rgb555_word(pixel: [u8; 3]) -> u16 {
+    let [r, g, b] = pixel;
+    (u16::from(r >> 3) << 10) | (u16::from(g >> 3) << 5) | u16::from(b >> 3)
+}
+
+/// Keycap-band arc variants from the exe `BINARY` resource
+/// bytes: three sequential 206x10 RGB24 frames (`FUN_00584e40`
+/// walks the source by `w*h*3` per record, ev_978b909d),
+/// converted per pixel (`FUN_005848d0`, ev_814bbfd2). The exe
+/// passes colorkey `-1` (none, `FUN_0056aec0`, ev_302f6d42);
+/// `0xFFFF` can never occur in a 555 word (max `0x7FFF`), so
+/// the paint stays fully opaque like the exe blit. Short or
+/// malformed payloads stage fewer (or no) frames.
+#[must_use]
+pub fn keyband_arc_frames_from_resource(resource: &[u8]) -> Vec<SkinSprite> {
+    let frame_bytes = KEYBAND_ARC_WIDTH * KEYBAND_ARC_HEIGHT * 3;
+    (0..KEYBAND_ARC_FRAMES)
+        .filter_map(|variant| {
+            let start = variant.checked_mul(frame_bytes)?;
+            let source = resource.get(start..start.checked_add(frame_bytes)?)?;
+            let mut words = Vec::with_capacity(KEYBAND_ARC_WIDTH * KEYBAND_ARC_HEIGHT);
+            for pixel in source.as_chunks::<3>().0 {
+                words.push(rgb24_pixel_to_rgb555_word(*pixel));
+            }
+            let mut bytes = Vec::with_capacity(words.len() * 2);
+            for word in &words {
+                bytes.extend_from_slice(&word.to_le_bytes());
+            }
+            let image = Rgb555Image::decode(&bytes, KEYBAND_ARC_WIDTH, KEYBAND_ARC_HEIGHT)?;
+            Some(SkinSprite::new(image, 0xFFFF))
+        })
+        .collect()
+}
+
 /// `KeyeffectN` column frame a lane's effect state selects
 /// (issue #1311): the avatar pose-row switch
 /// (`pose_row_for_catalog_byte`, rows 0..=4) indexes the body's
@@ -2539,6 +2623,15 @@ impl PlayingView {
             for placement in strip.placements {
                 crate::avatar::paint_strip_placement(frame, placement, strip.figures);
             }
+        }
+        // Keycap-band arc over the strip's glow rows: the exe
+        // blits the resource-converted disc after the strip
+        // (`FUN_0056af00` -> `FUN_00585500` at (23, 470), left
+        // strip; record pick = variant field, 0 at rest). The
+        // right-strip twin arm (570) is OPEN for solo play (the
+        // solo capture shows venue art there, no disc).
+        if let Some(arc) = self.skin.keyband_arc_frame(0) {
+            arc.paint_at(frame, KEYBAND_ARC_LEFT_X, KEYBAND_ARC_Y);
         }
         // Exe G6: receptors/key beams paint AFTER the note layer
         // (FUN_00571060: G6 follows G2-G4). Lane tints, separators and
@@ -8133,6 +8226,127 @@ mod live_play_tests {
             "zero word must skip, not paint black"
         );
         assert_eq!(buf[4 * 800 + 4], pack_xrgb(0xFF, 0, 0));
+    }
+
+    /// Synthetic `BINARY` resource: three 206x10 RGB24 frames
+    /// filled with `(136, 0, 0)`, variant 0 carrying two pinned
+    /// triplets at known pixels.
+    fn synthetic_keyband_resource() -> Vec<u8> {
+        let frame = KEYBAND_ARC_WIDTH * KEYBAND_ARC_HEIGHT * 3;
+        let mut resource = vec![0u8; frame * KEYBAND_ARC_FRAMES];
+        for variant in resource.chunks_exact_mut(frame) {
+            for pixel in variant.as_chunks_mut::<3>().0 {
+                pixel.copy_from_slice(&[136, 0, 0]);
+            }
+        }
+        let set = |resource: &mut [u8], x: usize, y: usize, rgb: [u8; 3]| {
+            let at = (y * KEYBAND_ARC_WIDTH + x) * 3;
+            resource[at..at + 3].copy_from_slice(&rgb);
+        };
+        set(&mut resource, 0, 0, [203, 0, 0]);
+        set(&mut resource, 100, 4, [140, 8, 255]);
+        resource
+    }
+
+    #[test]
+    // Live chain: exe `FUN_005848d0` conversion (`keyband_arc_frames_from_resource`)
+    // into the staged skin (`with_keyband_arc_frames` -> `paint_at`).
+    fn keyband_arc_frames_convert_rgb24_with_exe_truncation() {
+        let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
+        assert_eq!(frames.len(), KEYBAND_ARC_FRAMES);
+        for frame in &frames {
+            assert_eq!(frame.extent(), (KEYBAND_ARC_WIDTH, KEYBAND_ARC_HEIGHT));
+        }
+        assert_eq!(frames[0].image.words[0], 25 << 10, "203 >> 3 = 25");
+        assert_eq!(
+            frames[0].image.words[4 * KEYBAND_ARC_WIDTH + 100],
+            (17 << 10) | (1 << 5) | 31,
+            "per-channel >>3 truncation (FUN_005848d0)"
+        );
+        assert_eq!(
+            frames[0].image.words[1],
+            17 << 10,
+            "136 >> 3 = 17 (the capture's mid-band ink)"
+        );
+        assert!(
+            keyband_arc_frames_from_resource(&[0u8; 16]).is_empty(),
+            "short payloads stage nothing"
+        );
+    }
+
+    #[test]
+    // Live chain: `main.rs::run_play` -> `stage_live_art` ->
+    // `stage_playing_scenes` -> `set_play_skin` ->
+    // `ScreenGame::paint_playing` -> `paint_curtained_over_staged`
+    // (the disc paints after the strip placements, before the
+    // receptor pass).
+    fn keyband_arc_paints_at_rest_over_the_strip() {
+        let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
+        let mut view = PlayingView::new(vec![]);
+        view.set_skin(PlaySkin::default().with_keyband_arc_frames(frames));
+        let geom = HighwayGeometry::centered(800, 600);
+        let mut buf = vec![0u32; 800 * 600];
+        view.paint_curtained_over_staged(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &geom,
+            LaneCurtain::Full,
+            None,
+        );
+        assert_eq!(
+            buf[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_LEFT_X as usize + 1)],
+            pack_xrgb(140, 0, 0),
+            "fill triplet (136,0,0) -> 555 ink 17 -> 888 (140,0,0)"
+        );
+        assert_eq!(
+            buf[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_LEFT_X as usize - 1)],
+            0,
+            "left of the disc stays untouched"
+        );
+    }
+
+    #[test]
+    // Live chain: `stage_live_art` reads the installed exe,
+    // `binary_resource` extracts id 170, the frames stage and
+    // paint. Data-gated (install-root absent -> skip cleanly in
+    // CI); the pinned words are the solo capture's disc columns
+    // (`FUN_0056aec0` variant 0 over resource 0xaa).
+    fn keyband_arc_resource_matches_the_exe_capture_pin() {
+        let Some(exe) = installed_file_bytes(
+            stringify!(keyband_arc_resource_matches_the_exe_capture_pin),
+            "AngelO2Jam.exe",
+        ) else {
+            return;
+        };
+        let Some(resource) = o2jam_file::binary_resource(&exe, KEYBAND_ARC_RESOURCE_ID) else {
+            panic!("installed exe carries no BINARY resource {KEYBAND_ARC_RESOURCE_ID}");
+        };
+        let frames = keyband_arc_frames_from_resource(resource);
+        assert_eq!(frames.len(), KEYBAND_ARC_FRAMES);
+        let mid = 4 * KEYBAND_ARC_WIDTH + 100;
+        assert_eq!(
+            frames[0].image.words[100],
+            25 << 10,
+            "row 0 capture ink 206"
+        );
+        assert_eq!(
+            frames[0].image.words[mid],
+            17 << 10,
+            "row 4 capture ink 140"
+        );
+        assert_eq!(
+            frames[0].image.words[9 * KEYBAND_ARC_WIDTH + 100],
+            26 << 10,
+            "row 9 capture ink 214"
+        );
+        assert_eq!(frames[1].image.words[mid], 18 << 10, "variant 1 mid ink");
+        assert!(
+            frames[0].image.words.iter().all(|&word| word != 0),
+            "variant 0 carries no zero words (opaque, colorkey -1)"
+        );
     }
 
     #[test]
