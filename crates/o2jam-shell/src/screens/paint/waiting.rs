@@ -306,10 +306,6 @@ pub struct WaitingCaptions<'a> {
     /// the room-song variant above: a plain 4001 song keeps this word
     /// random without turning the top-bar caption yellow.
     pub local_random_selection: bool,
-    /// Whether a local TEAM press stands. Entry frame-resets the team
-    /// buttons; the press mapper (`FUN_0048c810`) then lights the
-    /// pressed button for either role (`FUN_004b22d0`).
-    pub team_highlight_armed: bool,
     /// Pinned notice standing over the top-bar room line (the exe's
     /// notice box above the START control,
     /// `docs/music-availability.md` §4); `None` paints the room title.
@@ -689,6 +685,14 @@ pub fn paint_waiting_scene_with_confirm(
             // layer-0 base under it (team A's red band would leak
             // above every other team's plate).
             && placed.sprite.as_deref() != Some(SeatIndicator::TeamPlate.sprite())
+            // Team buttons likewise paint only in the marks pass:
+            // entry frame-resets all eight (`FUN_004ae350` calls
+            // `FUN_0042f870(0, 0)`, a no-op record publish), so the
+            // seven unlit tiles keep the backdrop sheet's baked faces
+            // and only the lit tile paints (`FUN_004b06a0` entry
+            // highlight, `FUN_0048c810` press mapper) — see
+            // `paint_waiting_team_highlight`.
+            && !WAITING_TEAM_IDS.contains(&placed.id.as_str())
             && waiting_control_armed_for_role(&placed.id, is_room_master)
             && !waiting_paints_one_record(&placed.id)
             && !(captions.channel_family.is_some() && placed.id == WAITING_CHANNEL_CATEGORY_ID)
@@ -710,14 +714,7 @@ pub fn paint_waiting_scene_with_confirm(
     paint_waiting_seat_marks(frame, &seats, art);
     paint_waiting_stamp(frame, art, captions.wait_stamp_lit);
     if waiting_has_staged_covers(&art.placements) {
-        paint_waiting_staged(
-            frame,
-            room,
-            art,
-            captions,
-            is_room_master,
-            captions.team_highlight_armed,
-        );
+        paint_waiting_staged(frame, room, art, captions, is_room_master);
     } else {
         paint_waiting_rows(frame, room);
     }
@@ -1657,7 +1654,6 @@ pub(crate) fn paint_waiting_staged(
     art: &SceneArt,
     captions: &WaitingCaptions<'_>,
     is_room_master: bool,
-    team_highlight_armed: bool,
 ) {
     let placements = &art.placements;
     match captions.notice {
@@ -1668,7 +1664,7 @@ pub(crate) fn paint_waiting_staged(
     paint_waiting_channel_category(frame, art, captions.channel_family);
     paint_waiting_level_badge(frame, captions.level, captions.random, art);
     paint_waiting_covers(frame, room, placements, captions.local_name);
-    paint_waiting_team_highlight(frame, room, placements, team_highlight_armed);
+    paint_waiting_team_highlight(frame, room, art);
     // The quiesced arena-0 Random frame owns the two effect cards:
     // the exclusive toggle would paint the bottom card's magenta
     // rest record over the dim backdrop border the exe shows.
@@ -1949,38 +1945,54 @@ fn paint_cover_ready_dot(frame: &mut Frame<'_>, x: i32, y: i32, ready: bool) {
     );
 }
 
-/// Team highlight at our team button rect (rects 3..10): the exe
-/// highlight arm (`FUN_0048c810`) lights exactly the pressed button;
-/// the amber bar is the live mark over the staged `Wait_Team?.ojs`.
+/// Record of `Wait_Team?.ojs` the lit team button paints. Entry
+/// reset (`FUN_0042f870(0, 0)`) publishes no record, so unlit tiles
+/// paint nothing; the entry highlight (`FUN_004b06a0` →
+/// `FUN_0048c890(code, 1)` → `FUN_004f72b0(1)`) and the press mapper
+/// (`FUN_0048c810`) light exactly one button, whose face is record 1
+/// (the paired captures pin tile B pixel-exact to `Wait_TeamB.ojs`
+/// record 1 and every unlit tile pixel-exact to the backdrop sheet).
+const WAITING_TEAM_LIT_RECORD: usize = 1;
+
+/// Paint the lit team button's face at its staged rect (rects 3..10):
+/// exactly the room's own wire team, record
+/// [`WAITING_TEAM_LIT_RECORD`] — entry lights it
+/// (`FUN_004b06a0`, stored byte `DAT_0077cd31` = wire + 1) and a press
+/// moves the light (`FUN_004b22d0` → `FUN_0048c810`, both gated and
+/// send paths, either role). Unlit tiles paint nothing here; the
+/// backdrop pass excludes every team button, so their baked sheet
+/// faces show (both role branches of `FUN_004ae350` frame-reset all
+/// eight on entry).
 pub(crate) fn paint_waiting_team_highlight(
     frame: &mut Frame<'_>,
     room: &JoinedRoom,
-    placements: &[ScenePlacement],
-    team_highlight_armed: bool,
+    art: &SceneArt,
 ) {
-    // Entry resets all eight team buttons in both role branches
-    // (`FUN_004ae350`, REA `ev_83890fdaf7…`). A press runs the toggle
-    // mapper on both the gated and send paths (`FUN_004b22d0`, REA
-    // `ev_dad8a2f721…`) without a master gate, so a guest press lights
-    // its team too.
-    // Entry resets all eight buttons for both roles. A cursor is
-    // only present when a team press arms the toggle mapper, so an
-    // unpressed master frame is dark like the guest frame.
-    if !team_highlight_armed {
-        return;
-    }
     let index = usize::from(room.team);
     let (Some(button), Some(expected)) =
         (WAITING_TEAM_IDS.get(index), WAIT_TEAM_SPRITES.get(index))
     else {
         return;
     };
-    let staged = placements.iter().find(|placed| &placed.id == button);
-    if staged.is_none_or(|placed| placed.sprite.as_deref() == Some(*expected)) {
-        if let Some((x, y)) = waiting_bnd_origin(placements, button, frame) {
-            paint_cursor(frame, x + 6, y);
-        }
+    let Some(placement) = art.placements.iter().find(|placed| &placed.id == button) else {
+        return;
+    };
+    if placement.sprite.as_deref() != Some(*expected) {
+        return;
     }
+    let shared = shared_sprite_names(&art.placements);
+    let shares_body = placement
+        .sprite
+        .as_deref()
+        .is_some_and(|sprite| shared.contains(sprite));
+    paint_placement_layer(
+        frame,
+        placement,
+        &art.figures,
+        WAITING_TEAM_LIT_RECORD,
+        shares_body,
+        None,
+    );
 }
 
 /// Paint the two effect toggles as an exclusive pair: record 1 on the
