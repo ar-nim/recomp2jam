@@ -45879,7 +45879,7 @@ mod game_tests {
             let route = route_key_event(game, keymap, code, down, text);
             let mut snapshot = InputSnapshot::new();
             for edge in &route.edges {
-                snapshot.push_edge(edge.clone());
+                snapshot.push_edge(*edge);
             }
             game.ingest_snapshot(&snapshot);
             route
