@@ -2850,9 +2850,11 @@ impl ScreenGame {
 
     /// Stage the chart's autoplay/backing schedule `(ms, sample)`: the
     /// song's music, which the exe plays on its own clock with no key
-    /// press (autoplay BGM scan, file `0x1764ed`). Call it after
-    /// [`Self::load_chart`], which clears the previous song's music.
-    pub fn load_backing(&mut self, onsets: Vec<(u64, u32)>) {
+    /// press (autoplay BGM scan, file `0x1764ed`). Flag-less convenience
+    /// over [`Self::load_backing_with_flags`]; the live session stages
+    /// the flagged form, so this stays test-only.
+    #[cfg(test)]
+    pub(crate) fn load_backing(&mut self, onsets: Vec<(u64, u32)>) {
         self.load_backing_with_flags(
             onsets
                 .into_iter()
