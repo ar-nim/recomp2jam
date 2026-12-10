@@ -330,11 +330,14 @@ def declarations(shell_sources: list[Source]) -> list[Declaration]:
 def find_calls(
     sources: list[Source], names: set[str], declaration_offsets: dict[str, set[int]]
 ) -> dict[str, list[CallSite]]:
-    pattern = re.compile(rf"(?<![A-Za-z0-9_])({IDENT})\s*\(")
+    call_pattern = re.compile(rf"(?<![A-Za-z0-9_])({IDENT})\s*\(")
+    # Fn-value references (`Type::name` passed as a callback, no parens)
+    # are callers too — the call pattern above only matches invocations.
+    value_pattern = re.compile(rf"({IDENT})\s*::\s*({IDENT})\b(?!\s*\()")
     sites: dict[str, list[CallSite]] = {name: [] for name in names}
     for source in sources:
         own_declarations = declaration_offsets.get(str(source.path), set())
-        for match in pattern.finditer(source.code):
+        for match in call_pattern.finditer(source.code):
             name = match.group(1)
             if name not in sites or match.start(1) in own_declarations:
                 continue
@@ -346,6 +349,14 @@ def find_calls(
             else:
                 kind, qualifiers = "bare", ()
             sites[name].append(CallSite(name, kind, qualifiers, source, match.start(1)))
+        for match in value_pattern.finditer(source.code):
+            name = match.group(2)
+            if name not in sites or match.start(2) in own_declarations:
+                continue
+            owner = match.group(1)
+            sites[name].append(
+                CallSite(name, "path", (owner,), source, match.start(2))
+            )
     return sites
 
 
