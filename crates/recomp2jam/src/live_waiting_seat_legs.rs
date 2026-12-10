@@ -308,14 +308,17 @@ fn dialog_title_cells(session: &mut OnlineSession) -> Vec<Rect> {
 }
 
 /// A 12-record breathing body: each frame inks a different column.
+/// Anchors sit on the default kit's minimum `(128, 81)` so the ink
+/// lands inside the seat cover under the exe origin rule
+/// (`FUN_0052a6a0` offset `(0x5a, 0x3c)` + paint `+1` x).
 fn breathing_figure() -> AvatarFigure {
     let mut figure = AvatarFigure::default();
     for frame_index in 0..AVATAR_BREATHING_FRAME_COUNT {
         let ink = u16::try_from(0x0400 + frame_index).expect("breathing ink fits RGB555");
         figure.push_layer(FigureLayer {
             image: Rgb555Image::decode(&ink.to_le_bytes(), 1, 1).expect("one ink pixel decodes"),
-            dx: i32::try_from(frame_index).expect("frame index fits a pixel offset"),
-            dy: 0,
+            dx: 128 + i32::try_from(frame_index).expect("frame index fits a pixel offset"),
+            dy: 81,
             colorkey: 0,
         });
     }
@@ -323,13 +326,14 @@ fn breathing_figure() -> AvatarFigure {
 }
 
 /// A one-image body: the exe's idle sleeves hold frame 0 forever.
+/// Anchor `(128, 81)` as in [`breathing_figure`].
 fn still_figure() -> AvatarFigure {
     let mut figure = AvatarFigure::default();
     let ink = 0x07E0u16;
     figure.push_layer(FigureLayer {
         image: Rgb555Image::decode(&ink.to_le_bytes(), 1, 1).expect("one ink pixel decodes"),
-        dx: 0,
-        dy: 0,
+        dx: 128,
+        dy: 81,
         colorkey: 0,
     });
     figure
@@ -343,7 +347,7 @@ fn still_figure() -> AvatarFigure {
 ///   -> assemble_online_session -> GameLoop::ingest_snapshot (join)
 ///   -> GameLoop::idle_repaint_interval (66 ms pulse)
 ///   -> ScreenGame::paint_at -> paint_waiting_scene
-///   -> paint_waiting_seat_avatars -> AvatarFigure::paint_visible_centered.
+///   -> paint_waiting_seat_avatars -> AvatarFigure::paint_at_stored_origin.
 /// Archives absent -> skip cleanly (CI has no game data).
 #[test]
 fn live_waiting_avatars_advance_one_breathing_frame_per_pinned_tick() {
