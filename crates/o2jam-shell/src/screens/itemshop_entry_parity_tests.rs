@@ -8,7 +8,8 @@ use o2jam_render::{Frame, Rect, NATIVE_HEIGHT, NATIVE_WIDTH};
 use crate::avatar::ScenePlacement;
 use crate::avatar_source::{read_installed_avatar, AvatarSource};
 use crate::screens::side::{
-    SHOP_ITEMNAME_FIRST_CODE, SHOP_SET_CARD_CHILD_CODES, SHOP_SET_CARD_PARENT_IDS,
+    SHOP_EXTMENU_ON_CODE, SHOP_ITEMNAME_FIRST_CODE, SHOP_SCROLL_LEFT_CODE, SHOP_SET_BTN_BUY_CODE,
+    SHOP_SET_BTN_WEAR_CODE, SHOP_SET_CARD_CHILD_CODES, SHOP_SET_CARD_PARENT_IDS,
 };
 use crate::staging::{read_install_archives, stage_state, StageContext, State};
 use crate::{GameLoop, MenuKey, Screen, ScreenGame};
@@ -472,5 +473,110 @@ fn shop_featured_face_skips_rows_on_entry_and_page_turn() {
     assert!(
         game.shop_entry_catalog(),
         "face stays featured after page turn"
+    );
+}
+
+/// Pixels of one native rect matching a predicate on RGB channels.
+fn count_pixels_where(pixels: &[u32], rect: Rect, want: impl Fn([i32; 3]) -> bool) -> usize {
+    let width = usize::try_from(NATIVE_WIDTH).expect("native width");
+    let height = pixels.len() / width;
+    let (left, top, right, bottom) = clipped_bounds(rect, width, height);
+    (top..bottom)
+        .flat_map(|row| (left..right).map(move |column| row * width + column))
+        .filter(|index| want(unpack_rgb(pixels[*index])))
+        .count()
+}
+
+/// One staged placement's rect by code (first card parent for clones).
+fn first_rect_of(game: &ScreenGame, code: u32) -> Rect {
+    game.staged_side_placements()
+        .iter()
+        .find(|placed| placed.code == code)
+        .map(|placed| placed.rect)
+        .expect("staged rect for code")
+}
+
+#[test]
+fn itemshop_entry_featured_pills_and_heading_show_the_card_back_art() {
+    // Live caller chain: main.rs::stage_online_identity ->
+    // ScreenGame::stage_exe_item_shop_catalog -> ScreenGame::visit_side ->
+    // ScreenGame::paint_at -> ScreenGame::paint_shop ->
+    // paint_side_scene_selected (keep filter: shop_featured_pill_kept,
+    // shop_extmenu_kept, shop_baked_rest_kept) -> paint_shop_board
+    // (`FUN_00529230` arm: SET_TYPE1 cleared, bonuses inked).
+    // Exe oracle (lane entry-1_1 pixel proofs vs decoded sheets):
+    // pill rects equal Shop_SetItem_Back both frames (dark-navy glyphs
+    // (25,24,107)), never the Buy/Wear bodies (bright-blue glyphs
+    // ~(33,41,173)); the heading rect equals back frame 1 (baked
+    // orange (239,162,49), no white TEXT ink); the ext-menu tab and
+    // scroll-left arrow rects equal the State_ItemShop backdrop.
+    // Mutation: unhiding a pill body paints bright-blue glyph pixels;
+    // inking SET_TYPE1 paints white pixels; unhiding the tab or the
+    // scroll arrow flips the pinned sample pixels. Archives absent -> skip.
+    let Some((mut game, _)) = staged_shop_game(stage_featured_catalog) else {
+        println!("SKIP itemshop_entry_featured_pills_and_heading_show_the_card_back_art: install-root absent");
+        return;
+    };
+    assert!(game.shop_entry_catalog(), "entry catalogue must be staged");
+    let pixels = painted_pixels(&mut game);
+    let width = usize::try_from(NATIVE_WIDTH).expect("native width");
+    let pixel_at = |x: i32, y: i32| unpack_rgb(pixels[y as usize * width + x as usize]);
+
+    for code in [SHOP_SET_BTN_BUY_CODE, SHOP_SET_BTN_WEAR_CODE] {
+        let rects = placed_rects(game.staged_side_placements(), code);
+        assert_eq!(
+            rects.len(),
+            4,
+            "all four card pill clones stage ({code:#x})"
+        );
+        let rect = rects[0];
+        // ItemCheck/ItemPre frame-0 glyph core (33,41,173) in RGB555:
+        // the card-back gradient blues sit below blue=165.
+        let bright_body_glyphs = count_pixels_where(&pixels, rect, |[r, g, b]| {
+            (25..=41).contains(&r) && (33..=49).contains(&g) && (165..=181).contains(&b)
+        });
+        assert_eq!(
+            bright_body_glyphs, 0,
+            "featured pill body must stay hidden at {rect:?} ({code:#x})"
+        );
+        let card_back_glyphs = count_pixels_where(&pixels, rect, |[r, g, b]| {
+            (r - 25).abs() <= 8 && (g - 24).abs() <= 8 && (b - 107).abs() <= 8
+        });
+        assert!(
+            card_back_glyphs > 5,
+            "card-back pill glyphs must show at {rect:?} ({code:#x}), got {card_back_glyphs}"
+        );
+    }
+
+    // SET_TYPE1 heading cell: baked orange art, no white TEXT ink.
+    let heading_rects = placed_rects(game.staged_side_placements(), SHOP_SET_CARD_CHILD_CODES[2]);
+    assert_eq!(heading_rects.len(), 4, "all four heading cells stage");
+    for rect in heading_rects {
+        let white_ink =
+            count_pixels_where(&pixels, rect, |[r, g, b]| r > 200 && g > 200 && b > 200);
+        assert_eq!(white_ink, 0, "heading cell must not ink white at {rect:?}");
+        let orange_art = count_pixels_where(&pixels, rect, |[r, g, b]| {
+            r > 200 && (120..=200).contains(&g) && b < 100
+        });
+        assert!(
+            orange_art > 20,
+            "baked orange heading must show at {rect:?}, got {orange_art}"
+        );
+    }
+
+    // Ext-menu tab at closed state: backdrop dim tab, not the bright body.
+    let tab = first_rect_of(&game, SHOP_EXTMENU_ON_CODE);
+    let tab_sample = pixel_at(tab.x + 6, tab.y + 33);
+    assert!(
+        tab_sample[0] < 40,
+        "closed ext-menu tab sample must be the backdrop tab {tab_sample:?} at {tab:?}"
+    );
+
+    // Scroll-left arrow: backdrop arrow tip, not the body square.
+    let arrow = first_rect_of(&game, SHOP_SCROLL_LEFT_CODE);
+    let arrow_tip = pixel_at(arrow.x + 11, arrow.y + 4);
+    assert!(
+        (arrow_tip[0] - 16).abs() <= 8 && (arrow_tip[2] - 82).abs() <= 8,
+        "scroll arrow tip must be the backdrop tip {arrow_tip:?} at {arrow:?}"
     );
 }

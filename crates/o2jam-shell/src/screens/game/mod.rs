@@ -148,17 +148,17 @@ use super::side::{
     shop_bag_page_digit_frame, shop_baked_rest_kept, shop_button_frame_for,
     shop_cart_face_controls_kept, shop_cart_page_digit_frame, shop_cart_page_digit_kept,
     shop_cart_slots, shop_cart_type_frame, shop_cart_type_row_kept, shop_category_index,
-    shop_extmenu_kept, shop_gender_kept, shop_panel_kept, shop_shop_frame_for,
-    shop_submenu_caption_kept, side_scene_slot, song_installed, stage_select_song_groups,
-    waiting_team_for_code, wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction,
-    CreateRoomForm, CreateSheetHint, CreateSheetMode, LankingSong, LankingSort, MusicShopAction,
-    MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
-    MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
-    PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
-    RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
-    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
-    SelectMusicSong, SelectPagerStep, SelectRandomPress, SelectSearchField, SelectSortKey,
-    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    shop_extmenu_kept, shop_featured_pill_kept, shop_gender_kept, shop_panel_kept,
+    shop_shop_frame_for, shop_submenu_caption_kept, side_scene_slot, song_installed,
+    stage_select_song_groups, waiting_team_for_code, wallet_row_caption, whisper_control_at,
+    CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint, CreateSheetMode, LankingSong,
+    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
+    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
+    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
+    PlanetPromo, RoomDialog, RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab,
+    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
+    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectRandomPress, SelectSearchField,
+    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
     INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_COLOR_CODE,
@@ -13553,6 +13553,7 @@ impl ScreenGame {
                         placed.code,
                         panel == super::side::ShopPanel::ShoppingBag,
                     )
+                    && shop_featured_pill_kept(placed.code, featured)
                     && shop_cart_face_controls_kept(placed.code, cart_face_open)
                     && shop_cart_page_digit_kept(placed.code, cart_digits)
                     && shop_cart_type_row_kept(placed, &cart_slots, cart_page, cart_len)

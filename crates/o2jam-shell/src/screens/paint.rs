@@ -1476,11 +1476,12 @@ const SHOP_CARD_INK_ORIGIN_Y: i32 = 3;
 /// Card attribute cells: the exe formats two percentages from the
 /// selected item row (`FUN_00529230`, file `0x529230`). Its format
 /// strings live at VA `0x64c6cc` (`경험치`) and `0x64c6b4` (`잼머니`);
-/// a zero word blanks that cell (REA `ev_ee6fcc7…fb`). The header
-/// caption (child 3) reads `코스튬속성:` in the paired 7.55 entry
-/// frame (lane shop-cells native crop of the card description
-/// pane); an earlier ghost-attribute reading of the same cells
-/// was a thumbnail misread.
+/// a zero word blanks that cell (REA `ev_ee6fcc7…fb`). The writer
+/// loop clears children 2-7 text first and sets only children 4/5
+/// (`SET_TYPE2`/`SET_TYPE3`); `SET_TYPE1` is never inked — the
+/// orange `코스튬속성:` heading is baked into the `Shop_SetItem_Back`
+/// card art (lane entry-1_1: exe heading rect equals back frame 1
+/// at 100% tol-8, meanabs 0.12; REA `ev_43cfe1c1…`).
 fn shop_card_attribute_lines(
     experience_percent: u32,
     jam_money_percent: u32,
@@ -1488,7 +1489,7 @@ fn shop_card_attribute_lines(
     let bonus_line =
         |label: &str, percent: u32| (percent != 0).then(|| format!("- {label} : {percent}% 증가"));
     [
-        Some("코스튬속성:".to_owned()),
+        None,
         bonus_line("경험치", experience_percent),
         bonus_line("잼머니", jam_money_percent),
     ]
@@ -5893,11 +5894,13 @@ mod paint_tests {
         // Live caller chain: `paint_side` -> `paint_shop_board` ->
         // `paint_shop_featured_captions` -> this line builder. The
         // 7.55 strings are pinned at exe VAs `0x64c6cc`/`0x64c6b4`;
-        // both values come from the selected item row.
+        // both values come from the selected item row. The first
+        // cell (`SET_TYPE1`) stays blank: the exe writer clears it
+        // and the orange heading is card-back art (lane entry-1_1).
         assert_eq!(
             shop_card_attribute_lines(10, 10),
             [
-                Some("코스튬속성:".to_owned()),
+                None,
                 Some("- 경험치 : 10% 증가".to_owned()),
                 Some("- 잼머니 : 10% 증가".to_owned()),
             ]
@@ -5908,11 +5911,7 @@ mod paint_tests {
     fn card_attribute_lines_leave_zero_bonus_cells_blank() {
         assert_eq!(
             shop_card_attribute_lines(0, 10),
-            [
-                Some("코스튬속성:".to_owned()),
-                None,
-                Some("- 잼머니 : 10% 증가".to_owned()),
-            ]
+            [None, None, Some("- 잼머니 : 10% 증가".to_owned()),]
         );
     }
 
