@@ -753,11 +753,36 @@ fn walk_to_room_pair(game: &mut ScreenGame) {
     game.ingest_snapshot(&InputSnapshot::new());
 }
 
+/// Private `option.ini` root for the shots walk (owner ruling
+/// 2026-12-10: each test isolates option.ini). The options-key scene
+/// drives the dialog's SAVE commits; against the real install root
+/// every walk REWROTE the shared `option.ini` with the build's current
+/// defaults, flipping scene renders against the pinned references
+/// (#1319). The walk loads and saves beside a per-process temp root
+/// seeded with a copy of the shipped file, so renders stay
+/// reference-stable and the shared file is never touched.
+fn option_root() -> &'static std::path::Path {
+    static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        let dir =
+            std::env::temp_dir().join(format!("recomp2jam-shots-option-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("option root");
+        let seeded = dir.join("option.ini");
+        if !seeded.is_file() {
+            let shipped = install_root().join("option.ini");
+            if shipped.is_file() {
+                std::fs::copy(&shipped, &seeded).expect("seed option.ini");
+            }
+        }
+        dir
+    })
+}
+
 /// Room walk that paints the pinned `room` frame's scenario: no
 /// listed rows, level-7 tester in the user panel, no pointer hover.
 fn paired_room_game() -> ScreenGame {
     let mut game = ScreenGame::new();
-    game.load_options(&install_root());
+    game.load_options(option_root());
     game.set_rooms(Vec::new());
     stage_empty_channel_scene(&mut game);
     stage_real_art(&mut game);
@@ -772,7 +797,7 @@ fn paired_room_game() -> ScreenGame {
 /// default kit is staged into both covers, never a dressed stand-in.
 fn paired_waiting_game() -> ScreenGame {
     let mut game = ScreenGame::new();
-    game.load_options(&install_root());
+    game.load_options(option_root());
     game.set_joined_room(paired_waiting_room());
     game.set_waiting_channel_number(0);
     game.set_waiting_room_number(0);
@@ -1090,7 +1115,7 @@ fn seeded_guest_game() -> ScreenGame {
 /// byte-stable on a bare checkout).
 fn seeded_game_in(room: JoinedRoom) -> ScreenGame {
     let mut game = ScreenGame::new();
-    game.load_options(&install_root());
+    game.load_options(option_root());
     seed_lobby_lists(&mut game);
     game.set_joined_room(room);
     game.set_battle_teams(result_battle_teams());
