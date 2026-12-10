@@ -6785,6 +6785,10 @@ mod paint_tests {
         );
     }
 
+    /// Exe pin: the rest writer FUN_004c7b80 (ev_5577698d…, sole caller
+    /// the shop entry FUN_004c6d70) draws the empty-list fallback string at
+    /// VA `0x64a5bc` (ev_a3da8646…, CP949 `신나는 음악게임 오투잼`), pen from
+    /// `MShop_LightBoard.ojs` (ev_f5447275…).
     #[test]
     fn lightboard_rest_notice_uses_the_fallback_when_no_line_is_staged() {
         // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->
