@@ -9661,14 +9661,22 @@ mod avatar_scene_tests {
         assert_eq!(probe.level_origin, (34, 19));
     }
 
+    /// The worn figure paints at the stored seat origin plus its
+    /// anchor, never centered: a 1x1 red pixel anchored (40,30)
+    /// lands at seat origin (307,161) + paint `+1` x + anchor =
+    /// (348,191) on the native canvas (`FUN_0052b9b0` blit at
+    /// `+0x1e4+1`/`+0x1e8` plus anchor, REA `ev_c4c9cde9…`). The
+    /// old extent-centered pixel (476,325) stays clear, so
+    /// restoring centering reds this guard. The anchor still
+    /// measures the figure's extent from the seat origin: the
+    /// extent box (40,30)-(41,31) rides at the seat's stored
+    /// origin, not at the seat's center.
+    /// Live chain: `ScreenGame::paint_playing` ->
+    /// `LivePlay::paint_avatar_scene_with_placements` ->
+    /// `AvatarScene::paint_with_placements` ->
+    /// `AvatarFigure::paint_at_stored_origin`.
     #[test]
-    fn figure_extents_centered_in_the_avatar_seat() {
-        // Worn figures carry avatar.opa canvas anchors, so the seat
-        // painter centers the anchored-extent box, not the first
-        // layer: a 1x1 red pixel anchored (40,30) has extent box
-        // (40,30)-(41,31), centered in the 300x300 seat at
-        // (436,295), and the pixel lands at its anchor offset —
-        // (476,325) on the native canvas.
+    fn figure_paints_at_stored_origin_plus_anchor_in_the_avatar_seat() {
         let mut figure = AvatarFigure::default();
         figure.push_layer(FigureLayer {
             image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
@@ -9677,7 +9685,8 @@ mod avatar_scene_tests {
             colorkey: 0xFFFF,
         });
         let buf = paint_scene(&captioned_scene(), Some(&figure), 800, 600);
-        assert_eq!(buf[325 * 800 + 476], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[191 * 800 + 348], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[325 * 800 + 476], 0, "extent-centered pixel stays clear");
     }
 
     #[test]
