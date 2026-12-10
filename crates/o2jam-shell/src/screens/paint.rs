@@ -2419,29 +2419,28 @@ pub fn paint_music_shop_genre_frames(
 /// split here is own-by-design presentation over staged rects.
 const MUSIC_SHOP_PROGRESS_BASE_TONE: u32 = pack_xrgb(0x20, 0x60, 0x90);
 const MUSIC_SHOP_PROGRESS_FILL_TONE: u32 = pack_xrgb(0x40, 0xB0, 0xE0);
-/// Idle bar ink sampled from the v3 exe entry frame at (450,455)
-/// and (600,498): `rgb(33,49,74)`. The staged progress sprite inks
-/// a bright fill, so an idle panel covers it inside the staged rect.
-const MUSIC_SHOP_PROGRESS_IDLE_TONE: u32 = pack_xrgb(0x21, 0x31, 0x4A);
-
 /// Paint the download bars and row readout while a shop transfer
 /// owns the panel. The completed/total pair comes from the staged
-/// queue; unstaged rects or an idle panel paint nothing.
+/// queue; unstaged rects paint nothing.
+///
+/// Idle (no readout): the exe paints no bar ink. Its clip writer
+/// (`FUN_004ce800`, VA `0x4ce800`, file `0xce800`, `ev_10e41d56…`)
+/// selects each progress control (`0x1A500022`/`0x1A500023`), reads
+/// the value word, and sets a source rect whose width scales with
+/// that value (`SetRect(0, 0, scaled_width, 100)`); the style arm
+/// (`FUN_004cef60`, VA `0x4cef60`, code ref `0x4cef71`) sets style
+/// mode 2. At idle the scaled width is empty, so the staged sprite
+/// clips away entirely and the panel groove underneath (top border
+/// rows + flat interior sampled at (450,455)/(600,498) in the v3
+/// exe frame) is the visible face. The shell drops the progress
+/// sprites at idle in `paint_side` and paints nothing here; a flat
+/// rect cover would erase the groove border the exe keeps.
 pub fn paint_music_shop_progress(
     frame: &mut Frame<'_>,
     placements: &[ScenePlacement],
     readout: Option<(usize, usize)>,
 ) {
     let Some((completed, total)) = readout else {
-        for code in [MSHOP_CURRENT_PROGRESS_CODE, MSHOP_TOTAL_PROGRESS_CODE] {
-            if let Some(staged) = placements.iter().find(|placed| placed.code == code) {
-                fill_rect(
-                    frame,
-                    &scale_rect_to_frame(&staged.rect, frame.w, frame.h),
-                    MUSIC_SHOP_PROGRESS_IDLE_TONE,
-                );
-            }
-        }
         return;
     };
     // The exe styles both bars with mode 2; only the current bar
@@ -7226,17 +7225,19 @@ mod paint_tests {
     }
 
     #[test]
-    fn idle_download_bars_ink_the_exe_dark_face() {
+    fn idle_download_bars_paint_nothing_over_the_panel_groove() {
         // Live caller chain: `ScreenGame::paint_side` ->
-        // `paint_music_shop_progress` with no active transfer. The
-        // v3 exe entry frame inks RGB (33,49,74) at (450,455) and
-        // (600,498); the staged progress sprite alone paints bright
-        // blue, so idle must cover it inside the staged rect.
+        // `paint_music_shop_progress` with no active transfer.
+        // Exe pin: `FUN_004ce800` (VA `0x4ce800`, `ev_10e41d56…`)
+        // clips each progress sprite to a value-scaled width, empty
+        // at idle, so this painter inks nothing and the panel
+        // groove under the staged rects stays the visible face.
         let placements = [
             shop_placement(MSHOP_CURRENT_PROGRESS_CODE, 436, 447, 334, 15),
             shop_placement(MSHOP_TOTAL_PROGRESS_CODE, 436, 491, 334, 15),
         ];
-        let mut buf = vec![0_u32; 800 * 600];
+        let mut buf = vec![pack_xrgb(0xAA, 0xBB, 0xCC); 800 * 600];
+        let before = buf.clone();
         paint_music_shop_progress(
             &mut Frame {
                 buf: &mut buf,
@@ -7246,8 +7247,7 @@ mod paint_tests {
             &placements,
             None,
         );
-        assert_eq!(buf[455 * 800 + 450], pack_xrgb(0x21, 0x31, 0x4A));
-        assert_eq!(buf[498 * 800 + 600], pack_xrgb(0x21, 0x31, 0x4A));
+        assert_eq!(buf, before, "idle progress bars must paint no ink");
     }
 
     #[test]
