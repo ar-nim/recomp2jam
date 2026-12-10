@@ -3552,6 +3552,7 @@ mod tests {
                     h: 600,
                 },
                 None,
+                None,
                 &o2jam_game::Score::default(),
                 now_ms,
                 Some(10_000),

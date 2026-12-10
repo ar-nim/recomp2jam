@@ -3232,15 +3232,17 @@ impl LivePlay {
         avatar: Option<&AvatarFigure>,
         now_ms: u64,
     ) {
-        self.paint_avatar_scene_with_placements(frame, avatar, now_ms, None);
+        self.paint_avatar_scene_with_placements(frame, avatar, None, now_ms, None);
     }
 
     /// [`paint_avatar_scene`](Self::paint_avatar_scene) with the
-    /// bound strip fields read from staged placements.
+    /// bound strip fields read from staged placements. `shadow` is
+    /// the staged `Avatar_Shadow.oji` pad under the deck figure.
     pub fn paint_avatar_scene_with_placements(
         &self,
         frame: &mut Frame<'_>,
         avatar: Option<&AvatarFigure>,
+        shadow: Option<&AvatarFigure>,
         now_ms: u64,
         placements: Option<&[ScenePlacement]>,
     ) {
@@ -3248,6 +3250,7 @@ impl LivePlay {
         self.scene.paint_with_placements(
             frame,
             avatar,
+            shadow,
             &self.score,
             now_ms,
             self.song_end_ms(),
@@ -4429,7 +4432,9 @@ const SCENE_NATIVE_H: u32 = 600;
 /// Solo avatar seat box on the native canvas: `Map_Avatar.bnd` rect0,
 /// (307,161)-(607,461) — the exe-literal avatar-seat bind
 /// (`docs/bnd-semantics.md`: the exe loads `Map_Avatar.bnd` by name).
-/// The reference figure stands extent-centered in it.
+/// The reference figure paints at this box's stored origin
+/// (`FUN_0052b9b0` blit at `+0x1e4+1`/`+0x1e8` plus anchor), never
+/// centered in the box.
 pub(crate) const AVATAR_SEAT_NATIVE: Rect = Rect {
     x: 307,
     y: 161,
@@ -4804,6 +4809,16 @@ pub fn long_combo_digits_origin(frame_w: usize, frame_h: usize) -> (i32, i32) {
     )
 }
 
+/// Placement id carrying the staged `Avatar_Info.bnd` record-3
+/// template rect into [`AvatarLayout::for_frame_placed`]: the
+/// builder's shadow arm (`FUN_004e00d0`) copies that record and
+/// offsets it by the seat's Map origin, so the deck shadow rect
+/// is template origin plus seat origin (the backdrop-anchor
+/// subtraction in the builder is the BACK1 frame anchor `(0,0)`,
+/// `docs/parity/playing-paint-order.md`; assembly
+/// `ev_f53e9fee0d0b3934c2a89b4e8b416b90dc49d7eabfeffbba52f100dc8cdeee9f`).
+pub(crate) const SHADOW_TEMPLATE_PLACEMENT_ID: &str = "IDC_IMAGE_SPLAY_SHADOW1";
+
 /// Scaled avatar-scene layout for one frame size: every origin and
 /// bar the [`AvatarScene`] painter reads, so paint and tests share
 /// one source. Right-side panel opens at native x 330 with the tally
@@ -4814,8 +4829,12 @@ pub(crate) struct AvatarLayout {
     pub(crate) level_origin: (i32, i32),
     /// Life-gauge shell (46x8, above the figure head).
     pub(crate) life_bar: Rect,
-    /// Solo avatar seat box: the worn figure extent-centers in it.
+    /// Solo avatar seat box: the worn figure paints at its stored
+    /// origin (the seat rect origin), never centered in the box.
     pub(crate) seat: Rect,
+    /// Deck shadow pad rect (`Avatar_Info.bnd` record 3 offset by
+    /// the seat origin), `None` until the template stages.
+    pub(crate) shadow_rect: Option<Rect>,
     /// Tier-count origins: `COOL`, `BAD`, `GOOD`, `MISS` (grid row-
     /// major as painted).
     pub(crate) counts_origins: [(i32, i32); 4],
@@ -4872,6 +4891,29 @@ impl AvatarLayout {
             })
             .unwrap_or(AVATAR_SEAT_NATIVE);
         let seat = scale_scene_rect(&seat_native, frame_w, frame_h);
+        // Deck shadow rect: the Avatar_Info record-3 template plus
+        // the seat origin, both native (owner rule `f38f3`: the
+        // template rides a staged placement, never a literal).
+        let shadow_rect = placements
+            .and_then(|staged| {
+                staged
+                    .iter()
+                    .find(|placement| placement.id == SHADOW_TEMPLATE_PLACEMENT_ID)
+                    .map(|placement| placement.rect)
+            })
+            .filter(|template| template.w > 0 && template.h > 0)
+            .map(|template| {
+                scale_scene_rect(
+                    &Rect {
+                        x: seat_native.x.saturating_add(template.x),
+                        y: seat_native.y.saturating_add(template.y),
+                        w: template.w,
+                        h: template.h,
+                    },
+                    frame_w,
+                    frame_h,
+                )
+            });
         Self {
             level_origin: scale_scene_origin(seat_offset(AVATAR_LEVEL_OFFSET), frame_w, frame_h),
             life_bar: Rect {
@@ -4889,6 +4931,7 @@ impl AvatarLayout {
                 h: scale_extent(AVATAR_LIFE_SIZE.1, frame_h, SCENE_NATIVE_H),
             },
             seat,
+            shadow_rect,
             counts_origins: tally_origins_native(placements)
                 .map(|origin| scale_scene_origin(origin, frame_w, frame_h)),
             time_bar: scale_scene_rect(&fields.time_bar, frame_w, frame_h),
@@ -4991,10 +5034,10 @@ impl AvatarScene {
     }
 
     /// Paint the right-side seat scene plus bottom tally strip:
-    /// plate + amber life gauge above the extent-centered figure,
-    /// then counts grid, TIME bar, speed/title/volume lines, EXIT.
-    /// Staged art stays underneath; a missing figure paints art
-    /// without avatar.
+    /// plate + amber life gauge above the figure at its stored
+    /// seat origin, then counts grid, TIME bar, speed/title/volume
+    /// lines, EXIT. Staged art stays underneath; a missing figure
+    /// paints art without avatar.
     pub fn paint(
         &self,
         frame: &mut Frame<'_>,
@@ -5006,6 +5049,7 @@ impl AvatarScene {
         self.paint_layout(
             frame,
             avatar,
+            None,
             score,
             now_ms,
             song_end_ms,
@@ -5014,11 +5058,19 @@ impl AvatarScene {
     }
 
     /// [`paint`](Self::paint) with the bound strip fields read from
-    /// staged placements ([`PlayingBoundFields`]).
+    /// staged placements ([`PlayingBoundFields`]). `shadow` is the
+    /// staged `Avatar_Shadow.oji` pad body; it paints at
+    /// [`AvatarLayout::shadow_rect`] under the figure feet when
+    /// both stage.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "paint chain threads frame, figures, score, clock, and placements together"
+    )]
     pub fn paint_with_placements(
         &self,
         frame: &mut Frame<'_>,
         avatar: Option<&AvatarFigure>,
+        shadow: Option<&AvatarFigure>,
         score: &Score,
         now_ms: u64,
         song_end_ms: Option<u64>,
@@ -5027,6 +5079,7 @@ impl AvatarScene {
         self.paint_layout(
             frame,
             avatar,
+            shadow,
             score,
             now_ms,
             song_end_ms,
@@ -5040,6 +5093,7 @@ impl AvatarScene {
         &self,
         frame: &mut Frame<'_>,
         avatar: Option<&AvatarFigure>,
+        shadow: Option<&AvatarFigure>,
         score: &Score,
         now_ms: u64,
         song_end_ms: Option<u64>,
@@ -5047,8 +5101,22 @@ impl AvatarScene {
     ) {
         Self::paint_caption_line(frame, layout.level_origin, &self.player_line());
         Self::paint_life_bar(frame, &layout.life_bar, score.life.life());
+        // Shadow pad first (under the feet), then the figure at its
+        // stored seat origin: the exe blits CAvatar parts at
+        // `(+0x1e4 + 1, +0x1e8)` plus each surface anchor with no
+        // centering (`FUN_0052b9b0`), and the builder arms the
+        // shadow control rect for the same seat (`FUN_004e00d0`).
+        if let (Some(pad), Some(rect)) = (shadow, layout.shadow_rect) {
+            pad.paint_scaled_anchors(frame, rect.x, rect.y, frame.w, frame.h);
+        }
         if let Some(figure) = avatar {
-            figure.paint_extent_centered(frame, &layout.seat, frame.w, frame.h, now_ms);
+            figure.paint_at_stored_origin(
+                frame,
+                (layout.seat.x, layout.seat.y),
+                frame.w,
+                frame.h,
+                now_ms,
+            );
         }
         Self::paint_tally_strip(frame, &layout, score, now_ms, song_end_ms, self);
     }
@@ -5370,7 +5438,7 @@ mod live_play_tests {
                 h: 600,
             };
             paint_foreground_placements(&mut frame, &hud.pinned_placements(&staged), &figures);
-            live.paint_avatar_scene_with_placements(&mut frame, None, 0, Some(&staged));
+            live.paint_avatar_scene_with_placements(&mut frame, None, None, 0, Some(&staged));
         }
         let orange = count_orange_pixels(&buf, LIFE_BAND_INK);
         assert!(
@@ -9954,12 +10022,83 @@ mod avatar_scene_tests {
         }
     }
 
+    /// The deck figure paints at the stored seat origin plus its
+    /// anchor (`FUN_0052b9b0`: `+0x1e4+1`/`+0x1e8` + anchor, no
+    /// centering — `ev_c4c9cde9…`). A 1x1 figure anchored `(0,0)`
+    /// lands at `(307+1, 161) = (308,161)`; the old extent-centered
+    /// seat pixel `(456,310)` stays backdrop, so reverting to
+    /// centering reds this guard.
+    /// Live chain: `ScreenGame::paint_playing` ->
+    /// `LivePlay::paint_avatar_scene_with_placements` ->
+    /// `AvatarScene::paint_with_placements` ->
+    /// `AvatarFigure::paint_at_stored_origin`.
     #[test]
-    fn figure_paints_extent_centered_in_the_seat() {
+    fn figure_paints_at_the_stored_seat_origin() {
         let figure = red_figure();
         let buf = paint_scene(&captioned_scene(), Some(&figure), 800, 600);
-        // 1x1 figure anchored (0,0): extent box centers at (456,310).
-        assert_eq!(buf[310 * 800 + 456], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[161 * 800 + 308], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[310 * 800 + 456], 0);
+    }
+
+    /// The deck shadow pad paints its staged art at the exe rect
+    /// (Avatar_Info record 3 plus the seat origin = (428,355)
+    /// native for packed seat 0) under the figure, and only when
+    /// the template stages. Mutation: the old INFO-base fill rect
+    /// `(207,231)` and the centered figure `(456,310)` stay clear.
+    /// Live chain: `ScreenGame::paint_playing` ->
+    /// `LivePlay::paint_avatar_scene_with_placements` ->
+    /// `AvatarScene::paint_with_placements` (shadow arm).
+    #[test]
+    fn deck_shadow_paints_at_the_exe_rect_under_the_figure() {
+        let mut shadow = AvatarFigure::default();
+        shadow.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
+            dx: 0,
+            dy: 0,
+            colorkey: 0xFFFF,
+        });
+        let staged = [
+            ScenePlacement {
+                id: "IDC_IMAGE_SPLAY_AVATAR1".to_owned(),
+                code: 0x1B70_0001,
+                sprite: None,
+                rect: AVATAR_SEAT_NATIVE,
+                role: crate::avatar::PlacementRole::Single,
+            },
+            ScenePlacement {
+                id: SHADOW_TEMPLATE_PLACEMENT_ID.to_owned(),
+                code: 0x1B50_0009,
+                sprite: Some(crate::screens::paint::playing_chrome::AVATAR_SHADOW_SPRITE.to_owned()),
+                rect: Rect {
+                    x: 121,
+                    y: 194,
+                    w: 58,
+                    h: 22,
+                },
+                role: crate::avatar::PlacementRole::Single,
+            },
+        ];
+        let figure = red_figure();
+        let mut buf = vec![0u32; 800 * 600];
+        captioned_scene().paint_with_placements(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            Some(&figure),
+            Some(&shadow),
+            &Score::default(),
+            0,
+            Some(3000),
+            Some(&staged),
+        );
+        // Shadow art (pure blue word) at the exe rect origin; red
+        // figure at the stored seat origin.
+        assert_eq!(buf[355 * 800 + 428], pack_xrgb(0, 0, 255));
+        assert_eq!(buf[161 * 800 + 308], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[231 * 800 + 207], 0, "old INFO-base shadow rect stays clear");
+        assert_eq!(buf[310 * 800 + 456], 0, "centered figure pixel stays clear");
     }
 
     #[test]

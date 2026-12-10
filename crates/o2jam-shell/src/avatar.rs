@@ -684,6 +684,70 @@ impl AvatarFigure {
         }
     }
 
+    /// The one frame each body run shows at `now_ms`: every run is
+    /// one worn part carrying its own frames, and the exe paint
+    /// (`FUN_0052b9b0`) sets exactly one frame per part from the
+    /// shared phase (`worn_part_frame`), whatever the run length,
+    /// so no run falls through to painting all frames at once
+    /// (ticket #222).
+    fn selected_layers(&self, now_ms: u64) -> Vec<&FigureLayer> {
+        let phase = avatar_animation_phase(now_ms.saturating_sub(self.born_ms));
+        let mut selected: Vec<&FigureLayer> = Vec::new();
+        let mut offset = 0;
+        for &run in &self.part_lens {
+            let part = &self.layers[offset..offset + run];
+            if let Some(layer) = part.get(worn_part_frame(phase, run)) {
+                selected.push(layer);
+            }
+            offset += run;
+        }
+        debug_assert_eq!(offset, self.layers.len());
+        selected
+    }
+
+    /// Paint the worn figure at its stored CAvatar origin, the exe
+    /// way (`FUN_0052b9b0`, VA `0x52b9b0`, file `0x12b9b0`, REA
+    /// `ev_c4c9cde90b3890d46a316fae7e0cc380d81929dc3835d144a8ce4ccbea21b23c`):
+    /// each selected part blits at the stored origin plus the
+    /// paint's literal `+1` on x (`+0x1e4 + 1`, `+0x1e8` on y) plus
+    /// its surface record anchor (signed shorts added by the draw
+    /// helper `FUN_0041df80`, `ev_c1604201bf64fa5f644c629f65a8387f6f47ab16b1b5bbb750deaa17e2903a30`).
+    /// There is no extent or visible-box centering anywhere in the
+    /// exe path: the seat rect contributes its origin alone (the
+    /// builder writes only the rect's left/top into `+0x1e4`/`+0x1e8`,
+    /// `FUN_004da630` first loop, assembly
+    /// `ev_f53e9fee0d0b3934c2a89b4e8b416b90dc49d7eabfeffbba52f100dc8cdeee9f`).
+    /// `origin` is the frame-space stored origin (the caller scales
+    /// the native seat origin into the frame); anchors scale into
+    /// the frame like every record anchor.
+    pub fn paint_at_stored_origin(
+        &self,
+        frame: &mut Frame<'_>,
+        origin: (i32, i32),
+        frame_w: usize,
+        frame_h: usize,
+        now_ms: u64,
+    ) {
+        if self.layers.is_empty() {
+            return;
+        }
+        for layer in self.selected_layers(now_ms) {
+            let (dx, dy) = anchor_in_frame(
+                layer.dx.saturating_add(1),
+                layer.dy,
+                frame_w,
+                frame_h,
+            );
+            blit_rgb555(
+                frame,
+                &layer.image.view(),
+                origin.0.saturating_add(dx),
+                origin.1.saturating_add(dy),
+                Some(layer.colorkey),
+            );
+        }
+    }
+
     /// Blit every layer with the box centered in `seat`: each layer
     /// lands at its anchor offset from the box origin under its own
     /// source colorkey.
@@ -707,21 +771,6 @@ impl AvatarFigure {
         let left = center_native(box_size.0, seat.w, seat.x);
         let top = center_native(box_size.1, seat.h, seat.y);
         let (origin_x, origin_y) = origin;
-        // Every body run is one worn part: it carries its own frames and
-        // paints exactly one of them for the current animation phase
-        // (`worn_part_frame`), whatever the run length, so no run falls
-        // through to painting all frames at once (ticket #222).
-        let phase = avatar_animation_phase(now_ms.saturating_sub(self.born_ms));
-        let mut selected: Vec<&FigureLayer> = Vec::new();
-        let mut offset = 0;
-        for &run in &self.part_lens {
-            let part = &self.layers[offset..offset + run];
-            if let Some(layer) = part.get(worn_part_frame(phase, run)) {
-                selected.push(layer);
-            }
-            offset += run;
-        }
-        debug_assert_eq!(offset, self.layers.len());
         // No clear here: `paint_at` fills the whole backbuffer with
         // FRAME_CLEAR_COLOR at frame start and the scene backdrop
         // repaints every frame, so the previous figure is already
@@ -730,7 +779,7 @@ impl AvatarFigure {
         // native extents (unit mismatch) and overpaints the backdrop
         // plate inked just before the figure. Transparent colour-key
         // pixels skip, so a backdrop pixel survives the figure paint.
-        for layer in selected {
+        for layer in self.selected_layers(now_ms) {
             let (dx, dy) = anchor_in_frame(
                 left.saturating_add(layer.dx.saturating_sub(origin_x)),
                 top.saturating_add(layer.dy.saturating_sub(origin_y)),
@@ -1878,30 +1927,23 @@ fn entry_placement(placed: PlacedControl<'_>) -> ScenePlacement {
 /// gauges and buttons keep their top slot. Container-coded entries
 /// stay out in every run; a window ordinal missing the table stages
 /// the all-zero rect (anchor draw), like the bound path.
-/// Anchor the eight solo avatar shadow pads (IDC_IMAGE_SPLAY_SHADOW1..8,
-/// entries 9..16 of STATE_PLAYING) at their `.bnd` rects (indices 8..15).
-/// They are control entries before PLAYING_SUBSET_FIRST_ENTRY, so the
-/// bound run never stages them; the exe paints them at rest under the
-/// deck avatar. Each rides its code ordinal to the paired rect.
-fn bind_playing_shadows(block: &ControlBlock, bnd: &Bnd) -> Vec<ScenePlacement> {
-    pair_entries_with_rects(block, bnd)
-        .into_iter()
-        .filter(|placed| {
-            let low = placed.entry.code & 0xFFF;
-            (9..=16).contains(&low)
-                && entry_takes_rect(placed.entry)
-                && placed.entry.sprite.as_deref() == Some("Avatar_Shadow.oji")
-        })
-        .map(entry_placement)
-        .collect()
-}
-
+///
+/// The eight shadow controls (`IDC_IMAGE_SPLAY_SHADOW1..8`, entries
+/// 9..16) deliberately stage no placement here: their `.bnd` pairing
+/// would land them on the top-right wait-user strips (rects 8..15),
+/// but the exe never paints them there — the seat builder overwrites
+/// each shadow control's rect at build time (`FUN_004e00d0` copies
+/// `Avatar_Info.bnd` record 3, offsets it by the seat's Map origin
+/// minus the backdrop anchor, and stores the rect on the control;
+/// assembly `ev_f53e9fee0d0b3934c2a89b4e8b416b90dc49d7eabfeffbba52f100dc8cdeee9f`).
+/// The shell paints the pad at paint time from the staged sheets
+/// (`paint_playing_slot_chrome`, the deck shadow in `AvatarScene`),
+/// where the packed occupied-only ordinal is known.
 fn bind_playing_subset(block: &ControlBlock, bnd: &Bnd) -> Vec<ScenePlacement> {
     let entries = block.all_entries();
     let mut placed = bind_playing_corner_gauge(&entries);
     placed.extend(bind_playing_behind(&entries));
     placed.extend(bind_playing_backdrops(&entries));
-    placed.extend(bind_playing_shadows(block, bnd));
     placed.extend(
         pair_entries_with_rects(block, bnd)
             .into_iter()

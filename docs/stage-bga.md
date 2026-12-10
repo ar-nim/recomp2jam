@@ -212,8 +212,10 @@ low word mod table length).
    avatar pass `LivePlay::paint_avatar_scene`
    (`crates/o2jam-shell/src/playing.rs`) paints over the highway and
    all staged art, and `AvatarScene::paint` draws the `Lv` plate plus
-   life bar, then `figure.paint_extent_centered` in the
-   `Map_Avatar.bnd` seat (307,161)-(607,461), then the tally strip.
+   life bar, then the shadow pad and `figure.paint_at_stored_origin`
+   in the `Map_Avatar.bnd` seat (307,161)-(607,461) (stored origin
+   plus anchor, no centering; `docs/playing-slot-chrome.md`), then
+   the tally strip.
    The photo avatar-scene box (`docs/playing-reference.md`) pins the
    same stack: figure over backdrop. Layering confirms it: `.ojs`
    rides layer 1 and `.oji` rides layer 2 (`SetLayer` `0x424100`,

@@ -46,8 +46,17 @@ pub const MAP_AVATAR_BIND: &str = "Map_Avatar.bnd";
 const LEVEL_TEMPLATE: usize = 0;
 const NICKNAME_TEXT_TEMPLATE: usize = 1;
 const NICKNAME_IMAGE_TEMPLATE: usize = 2;
-const SHADOW_TEMPLATE: usize = 3;
+/// Shadow template record (`Avatar_Info.bnd +0x30`): the builder's
+/// shadow arm offsets this record by the seat's Map origin and
+/// stores it as the shadow control's rect (`FUN_004e00d0`, assembly
+/// `ev_f53e9fee0d0b3934c2a89b4e8b416b90dc49d7eabfeffbba52f100dc8cdeee9f`).
+pub const SHADOW_TEMPLATE: usize = 3;
 const RANK_TEMPLATE: usize = 9;
+
+/// Sprite body of the eight shadow pad controls
+/// (`IDC_IMAGE_SPLAY_SHADOW1..8`, `0x1B500009+seat`), staged in the
+/// Playing scene figures under this archive name.
+pub const AVATAR_SHADOW_SPRITE: &str = "Avatar_Shadow.oji";
 
 /// Popup bubble templates in `Avatar_Info.bnd` (VA `0x4e11d0` copies
 /// record 5, `0x4e12a0` copies records 6, 7 and 8; evidence
@@ -211,12 +220,20 @@ fn template(rects: &[Rect], index: usize) -> Rect {
 /// Paint one family per occupied seat, at its own base rect. The
 /// loop's packed ordinal counts occupied seats only, as the exe's
 /// `local_140` does, so an empty lower seat never shifts a peer's ink.
+/// The worn figure paints at the seat's stored Map origin
+/// (`FUN_0052b9b0` blit, `+0x1e4+1`/`+0x1e8` plus anchor — no
+/// centering), and the shadow pad paints the staged
+/// `Avatar_Shadow.oji` art at the record-3 rect offset by that same
+/// Map origin (`FUN_004e00d0`; the builder's backdrop-anchor
+/// subtraction is the BACK1 `(0,0)` anchor). A missing shadow body
+/// keeps the flat pad fill as the no-archive fallback.
 pub fn paint_playing_slot_chrome(
     frame: &mut Frame<'_>,
     avatar_info: &[Rect],
     map_avatar: &[Rect],
     seats: &[Option<PlayingChromeSeat>; PEER_SLOT_COUNT],
     figures: &[Option<AvatarFigure>; PEER_SLOT_COUNT],
+    shadow: Option<&AvatarFigure>,
     now_ms: u64,
 ) {
     let mut packed = 0usize;
@@ -230,15 +247,25 @@ pub fn paint_playing_slot_chrome(
         let level = shifted(template(avatar_info, LEVEL_TEMPLATE), *base);
         let nickname = shifted(template(avatar_info, NICKNAME_TEXT_TEMPLATE), *base);
         let plate = shifted(template(avatar_info, NICKNAME_IMAGE_TEMPLATE), *base);
-        let shadow = shifted(template(avatar_info, SHADOW_TEMPLATE), *base);
-
-        let scaled_shadow = scale_rect_to_frame(&shadow, frame.w, frame.h);
-        fill_rect(frame, &scaled_shadow, SHADOW_COLOR);
+        // Shadow rect: record 3 offset by the seat's Map origin
+        // (the builder's `OffsetRect` arm), not by the Info base.
+        let map_base = map_avatar.get(packed).copied();
+        if let Some(map_base) = map_base {
+            let shadow_rect = shifted(template(avatar_info, SHADOW_TEMPLATE), map_base);
+            let scaled_shadow = scale_rect_to_frame(&shadow_rect, frame.w, frame.h);
+            match shadow {
+                Some(pad) => {
+                    pad.paint_scaled_anchors(frame, scaled_shadow.x, scaled_shadow.y, frame.w, frame.h);
+                }
+                None => fill_rect(frame, &scaled_shadow, SHADOW_COLOR),
+            }
+        }
         if let (Some(slot), Some(figure)) = (map_avatar.get(packed), figures.get(wire_seat)) {
             if let Some(figure) = figure.as_ref() {
-                figure.paint_visible_centered(
+                let scaled_slot = scale_rect_to_frame(slot, frame.w, frame.h);
+                figure.paint_at_stored_origin(
                     frame,
-                    &scale_rect_to_frame(slot, frame.w, frame.h),
+                    (scaled_slot.x, scaled_slot.y),
                     frame.w,
                     frame.h,
                     now_ms,
@@ -461,6 +488,7 @@ mod tests {
             &MAP,
             &no_seats,
             &no_figures,
+            None,
             0,
         );
         paint_playing_slot_chrome(
@@ -473,6 +501,7 @@ mod tests {
             &MAP,
             seats,
             &no_figures,
+            None,
             0,
         );
         (empty, painted)
@@ -529,11 +558,14 @@ mod tests {
         assert_only_seat_changes(family, other_box(family));
     }
 
-    // Evidence: `FUN_004e00d0` file `0xe00d0`, `ev_c1b3104f…`.
+    // Evidence: `FUN_004e00d0` file `0xe00d0`, `ev_c1b3104f…`; the
+    // rect is record 3 offset by the seat's Map origin (builder
+    // assembly `ev_f53e9fee…`), so the fallback fill lands at
+    // `shifted(INFO[3], MAP[0])` = (428,355), never at the old
+    // Info-base rect (207,231).
     #[test]
     fn shadow_chrome_inks_only_the_occupied_seat() {
-        let base = seat_base();
-        let family = shifted(INFO[SHADOW_TEMPLATE], base);
+        let family = shifted(INFO[SHADOW_TEMPLATE], MAP[0]);
         assert_only_seat_changes(family, other_box(family));
     }
 
@@ -661,9 +693,83 @@ mod tests {
             &MAP,
             &seats(),
             &figures,
+            None,
             0,
         );
         assert!(changed_in(&painted, &with_figure, MAP[0]) > 0);
         assert_eq!(changed_in(&painted, &with_figure, MAP[7]), 0);
+    }
+
+    /// One-pixel figure at anchor `(10,20)`: the exe blits at the
+    /// stored Map origin plus the paint's `+1` x plus the anchor
+    /// (`FUN_0052b9b0` + `FUN_0041df80`, `ev_c4c9cde9…` /
+    /// `ev_c1604201…`), landing at `(318,181)` — never at the
+    /// seat-centered pixel `(466,330)`. Mutation: restoring
+    /// `paint_visible_centered` reds the first assert.
+    #[test]
+    fn avatar_paints_at_stored_origin_plus_one_plus_anchor() {
+        let (_empty, painted) = frames(&seats());
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(crate::avatar::FigureLayer {
+            image: o2jam_render::Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
+            dx: 10,
+            dy: 20,
+            colorkey: 0xFFFF,
+        });
+        let mut figures: [Option<AvatarFigure>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
+        figures[OCCUPIED] = Some(figure);
+        let mut with_figure = painted.clone();
+        paint_playing_slot_chrome(
+            &mut Frame {
+                buf: &mut with_figure,
+                w: 800,
+                h: 600,
+            },
+            &INFO,
+            &MAP,
+            &seats(),
+            &figures,
+            None,
+            0,
+        );
+        assert_eq!(with_figure[181 * 800 + 318], pack_xrgb(255, 0, 0));
+        assert_ne!(with_figure[330 * 800 + 466], pack_xrgb(255, 0, 0));
+        assert_eq!(with_figure[330 * 800 + 466], painted[330 * 800 + 466]);
+    }
+
+    /// The staged shadow art paints at record 3 plus the packed
+    /// seat's Map origin (`FUN_004e00d0` arm), occupied seat only:
+    /// packed seat 0 lands at `(428,355)`; the old Info-base rect
+    /// `(207,231)` and the next packed rect `(571,355)` keep the
+    /// no-shadow frame. Mutation: filling at the Info base or
+    /// skipping the art reds the blue assert.
+    #[test]
+    fn shadow_art_paints_at_map_plus_template_for_the_occupied_seat() {
+        let (_empty, painted) = frames(&seats());
+        let mut pad = AvatarFigure::default();
+        pad.push_layer(crate::avatar::FigureLayer {
+            image: o2jam_render::Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
+            dx: 0,
+            dy: 0,
+            colorkey: 0xFFFF,
+        });
+        let no_figures: [Option<AvatarFigure>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
+        let mut with_pad = painted.clone();
+        paint_playing_slot_chrome(
+            &mut Frame {
+                buf: &mut with_pad,
+                w: 800,
+                h: 600,
+            },
+            &INFO,
+            &MAP,
+            &seats(),
+            &no_figures,
+            Some(&pad),
+            0,
+        );
+        assert_eq!(with_pad[355 * 800 + 428], pack_xrgb(0, 0, 255));
+        assert_eq!(with_pad[231 * 800 + 207], painted[231 * 800 + 207]);
+        assert_eq!(with_pad[355 * 800 + 571], painted[355 * 800 + 571]);
     }
 }

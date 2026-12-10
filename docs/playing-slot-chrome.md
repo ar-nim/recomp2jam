@@ -29,6 +29,75 @@ rect is written into the avatar object at `+0x1e4`/`+0x1e8`. Evidence
 `ev_c1b3104f…`; control ids come from `Playing1.opi`
 (`IDC_IMAGE_SPLAY_AVATAR1..8`, `0x1B700001..8`).
 
+### Avatar origin and shadow pad (VA `0x52b9b0` / `0x4e00d0`)
+
+Target hex `83a04541…72c823b`, Ghidra 12.2. Own-words summary of
+REA batch `ev_c4c9cde90b3890d46a316fae7e0cc380d81929dc3835d144a8ce4ccbea21b23c`
+(paint, ctor, shadow painter, builder), assembly
+`ev_f53e9fee0d0b3934c2a89b4e8b416b90dc49d7eabfeffbba52f100dc8cdeee9f`
+(builder), wrapper batch `ev_fff8bed74211390d60ec7e3660205804a4ae09071ca9714787dce95f5dbe8a65`,
+and draw-helper batch `ev_c1604201bf64fa5f644c629f65a8387f6f47ab16b1b5bbb750deaa17e2903a30`:
+
+- **Ctor** `FUN_0052b180` (VA `0x52b180`, dword `0x7f` = byte
+  `+0x1fc`): zeroes the stored origin words `+0x1e4`/`+0x1e8` and
+  bottoms the control rect at `SetRect(0x59, 0x3c, 0xd4, 0xd2)`
+  (89,60)-(212,210). The rect is not the paint origin; the builder
+  overwrites the origin words per scene.
+- **Builder first loop** (`FUN_004da630`, VA `0x4da630`): for each
+  admitted seat it writes `Map_Avatar.bnd` rect `packed` left/top
+  into the avatar object's `+0x1e4`/`+0x1e8` (assembly stores at
+  VA `0x4da80f`/`0x4da821`). The packed start is the caller's
+  argument: `FUN_004da630(0)` from the normal Playing setup
+  (`FUN_004ed140`) and `FUN_004da630(6)` from the tutorial setup
+  (`FUN_004f0d30`).
+- **Paint** `FUN_0052b9b0` (CAvatar vtable slot): each part blits
+  at `(+0x1e4 + 1, +0x1e8)` plus its surface record anchor; the
+  draw helper `FUN_0041df80` adds the current frame's signed
+  anchor shorts. No extent/visible-box centering exists in this
+  path. So a figure stands with its authored canvas origin at
+  the seat rect origin (+1 on x), feet at origin + feet anchor.
+- **Shadow** `FUN_004e00d0` (VA `0xe00d0`): copies
+  `Avatar_Info.bnd` record 3 (`+0x30`, shipped (121,194) 58x22),
+  offsets it by the builder-supplied `(MapLeft - anchorX,
+  MapTop - anchorY)`, stores the result as the shadow control's
+  rect and draw position. The subtracted anchor is the current
+  frame anchor of the surface at state `+0x53c` (BACK1 slot):
+  `(0,0)` for the full-screen backdrop (`docs/parity/playing-paint-order.md`),
+  so packed seat 0's pad lands at `(428,355)` native — under the
+  feet. The stage-backplate `(204,0)` candidate for the same slot
+  stays OPEN in that doc; the exe reference shadow sits at the
+  `(0,0)` result, not 204 px left of it.
+- **Shadow ink OPEN**: the shipped `Avatar_Shadow.oji` body stores
+  ellipse-shaped row spans whose pixel words are all zero
+  (byte walk of the Playing1.opi body: 22 spans, every pixel word
+  0). The exe reference ellipse is a 50% black blend over the
+  venue (inside-ellipse pixels are exactly half the unpainted
+  venue values at sampled points, venue elsewhere pixel-equal).
+  The blend consumer is the device-side page blit, still OPEN in
+  `docs/ui-draw.md` step 7. The shell blits the decoded body at
+  the exe rect (all-zero words paint nothing under the colorkey
+  rule), so the pad's position is ported but its ellipse ink is
+  not. Next evidence step: the `.oji` loader's span-to-surface
+  alpha construction (reader `FUN_0042fc10` layer-2 staging), or
+  a stopped-state read of the shadow surface alpha word.
+
+Shell port: `AvatarFigure::paint_at_stored_origin` (solo deck in
+`AvatarScene`, peers in `paint_playing_slot_chrome`) and the
+shadow pad blitted from the staged `Avatar_Shadow.oji` body at
+record 3 + Map origin (ink OPEN above; a missing body keeps the
+flat pad fill in the peer chrome). The staged shadow placements at
+`State_Playing.bnd` rects 8..15 (top-right strips) are retired:
+they were never pads. Guards:
+`figure_paints_at_the_stored_seat_origin`,
+`deck_shadow_paints_at_the_exe_rect_under_the_figure`,
+`avatar_paints_at_stored_origin_plus_one_plus_anchor`,
+`shadow_art_paints_at_map_plus_template_for_the_occupied_seat`
+(each reds under the old centered/fill placement). Waiting and
+MyRoom seat figures still center their visible box: their
+builder origin writes are not yet read (next evidence step:
+the waiting seat builder's `+0x1e4` write; `FUN_004b2e30` only
+sets frame args).
+
 ## Family paint sites
 
 All controls are reached through a copy of the 0x11c-byte control
@@ -108,7 +177,11 @@ the occupied seat's staged worn figure. Every family reads the seat's
 own packed `Avatar_Info.bnd`/`Map_Avatar.bnd` rect; nothing reads a
 global on/off. Template indices and the sign/rank offsets above are
 exe literals, documented here; all rect geometry comes from staged
-`.bnd` data through `BYNAME_TABLE`.
+`.bnd` data through `BYNAME_TABLE`. The worn figure paints at its
+stored Map origin plus anchor and the shadow pad paints its staged
+art at record 3 + Map origin (origin section above); the solo deck
+figure in `AvatarScene` follows the same stored-origin rule with
+its pad under the feet.
 
 The shell's rank place comes from the 4015 rank mirror, not the exe's
 member `+0x31` byte; the rank *frame* table is not pinned. The sign

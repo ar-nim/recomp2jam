@@ -95,7 +95,7 @@ use super::messenger_controls::whisper::WhisperRecipient;
 use super::paint::playing_chrome::{
     byname_rects, paint_playing_avatar_animations, paint_playing_chat_bubbles,
     paint_playing_slot_chrome, stage_playing_chrome, PlayingBubble, AVATAR_INFO_BIND,
-    MAP_AVATAR_BIND,
+    AVATAR_SHADOW_SPRITE, MAP_AVATAR_BIND, SHADOW_TEMPLATE,
 };
 use super::paint::{
     battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
@@ -14868,7 +14868,10 @@ impl ScreenGame {
                 .collect();
             // Thread the staged CAvatar (0x1B70) seat (Map_Avatar.bnd
             // rect[0]) into the avatar-scene pass so the deck seat rides
-            // the staged data, not the Map_Avatar literal.
+            // the staged data, not the Map_Avatar literal. The
+            // Avatar_Info record-3 shadow template rides alongside:
+            // the layout offsets it by the seat origin, the builder's
+            // `FUN_004e00d0` arm (assembly `ev_f53e9fee…`).
             let mut scene_placements = scene_placements;
             if let Some(map) = self.byname_art.get(MAP_AVATAR_BIND) {
                 if let Some(first) = map.placements.first() {
@@ -14881,9 +14884,22 @@ impl ScreenGame {
                     });
                 }
             }
+            if let Some(info) = self.byname_art.get(AVATAR_INFO_BIND) {
+                if let Some(template) = info.placements.get(SHADOW_TEMPLATE) {
+                    scene_placements.push(ScenePlacement {
+                        role: crate::avatar::PlacementRole::Single,
+                        id: crate::playing::SHADOW_TEMPLATE_PLACEMENT_ID.to_owned(),
+                        code: 0x1B50_0009,
+                        sprite: Some(AVATAR_SHADOW_SPRITE.to_owned()),
+                        rect: template.rect,
+                    });
+                }
+            }
+            let shadow_figure = art.figures.get(AVATAR_SHADOW_SPRITE);
             self.playing.paint_avatar_scene_with_placements(
                 frame,
                 self.avatar.as_ref(),
+                shadow_figure,
                 now_ms,
                 Some(&scene_placements),
             );
@@ -14891,6 +14907,7 @@ impl ScreenGame {
             self.playing.paint_avatar_scene_with_placements(
                 frame,
                 self.avatar.as_ref(),
+                None,
                 now_ms,
                 None,
             );
@@ -14914,6 +14931,7 @@ impl ScreenGame {
                 &byname_rects(&map.placements),
                 &seats,
                 &self.waiting_figures,
+                playing_art.and_then(|art| art.figures.get(AVATAR_SHADOW_SPRITE)),
                 now_ms,
             );
             paint_playing_avatar_animations(
@@ -42834,12 +42852,13 @@ mod game_tests {
         let buf = paint_playing_frame(&mut game, 800, 600);
         assert_eq!(game.screen(), Screen::Playing);
         let layout = AvatarLayout::for_frame(800, 600);
-        // Worn figure extent-centers in the seat: the 2x1 sprite's
-        // red pixel (layer x 1) lands right of the centered box origin.
+        // Worn figure paints at the stored seat origin plus its
+        // anchor (`FUN_0052b9b0`): the 2x1 sprite's red pixel
+        // (layer x 1) lands at (308+1, 161).
         assert_eq!(
-            buf[310 * 800 + 457],
+            buf[161 * 800 + 309],
             pack_xrgb(255, 0, 0),
-            "figure extent-centers in the seat"
+            "figure paints at the stored seat origin"
         );
         // Life gauge shows full amber; plate, speed, song, VOL, counts
         // ink white. EXIT button art only (no painted caption) per exe
