@@ -613,17 +613,18 @@ fn stage_room_identity(game: &mut ScreenGame) {
 const PAIRED_ROOM_LEVEL: i32 = 7;
 const PAIRED_ROOM_EXP: i32 = 9946;
 
-/// Notice lines printed in the `room` frame's chat strip. The first
-/// four are the pinned key-capability hints from the frame; the last
-/// two repeat the free-info strings already quoted below. Empty
-/// senders keep the wire rows bare, as the frame shows.
-const PAIRED_ROOM_CHAT: [&str; 6] = [
-    "/r 할말등록  : 검색 띄우기",
-    "F7        : 효과음 20/30 모드 설정",
-    "F8        : 커서 모드 설정",
-    "F9        : 입력창 ON/OFF 전환",
-    "음악검색은 오투잼 PC방을 이용 하십시요.",
-    "오투잼에서 제공하는 모든 스킬반지를 사용 할 수 있습니다.",
+/// PC-room notice lines printed in the `room` frame's chat strip
+/// below the entry hints. The four hint lines are no longer staged
+/// here: the shipped room entry posts them itself
+/// (`FUN_0048e990` default arm, `ROOM_ENTRY_HINT_LINES` in
+/// `o2jam-shell`), clearing any earlier rows, so these notices
+/// follow the walk. Both strings are the exe literals at VAs
+/// `0x64d7f4`/`0x64d7bc` (files `0x24d7f4`/`0x24d7bc`), posted by
+/// the character-info handlers `FUN_0055a9a0`/`FUN_005631b0` as
+/// opcode-0 system rows — the pinned frame's last two lines.
+const PAIRED_ROOM_CHAT: [&str; 2] = [
+    "음악전사님은 '오투잼 PC방'을 이용 중 입니다.",
+    "오투잼에서 제공하는 전곡을 자유롭게 연주할 수 있습니다.",
 ];
 
 /// Waiting master shown on the left cover of the `waiting-master`
@@ -701,14 +702,11 @@ fn stage_paired_room_identity(game: &mut ScreenGame) {
             }
         }
     }
+    // The PC-room notices land after the entry hints: the shipped
+    // room entry (in the walk below) clears and posts the hints,
+    // so these system rows stage after it, in frame order.
     for text in PAIRED_ROOM_CHAT {
-        game.push_lobby_admin_message(
-            o2jam_shell::screens::game::LobbyChat::Room,
-            &o2jam_net::rooms::MainRoomAdminMessage {
-                sender: String::new(),
-                content: text.as_bytes().to_vec(),
-            },
-        );
+        game.push_lobby_system_message(o2jam_shell::screens::game::LobbyChat::Room, text);
     }
 }
 
@@ -816,8 +814,11 @@ fn paired_room_game() -> ScreenGame {
     game.set_rooms(Vec::new());
     stage_empty_channel_scene(&mut game);
     stage_real_art(&mut game);
-    stage_paired_room_identity(&mut game);
+    // Walk into the room first: the shipped entry clears the room
+    // chat list and posts the hint lines, and the paired identity
+    // staging (PC notices included) must land after it.
     walk_to_room_pair(&mut game);
+    stage_paired_room_identity(&mut game);
     game
 }
 
