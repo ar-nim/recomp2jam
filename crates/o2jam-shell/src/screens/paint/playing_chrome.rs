@@ -225,7 +225,10 @@ fn template(rects: &[Rect], index: usize) -> Rect {
 /// centering), and the shadow pad paints the staged
 /// `Avatar_Shadow.oji` art at the record-3 rect offset by that same
 /// Map origin (`FUN_004e00d0`; the builder's backdrop-anchor
-/// subtraction is the BACK1 `(0,0)` anchor). A missing shadow body
+/// subtraction is the BACK1 `(0,0)` anchor) through the layer-3
+/// half-average kernel (`FUN_00421690`: the painter sets sprite
+/// layer 3, so covered span pixels average half-and-half with the
+/// venue instead of copying). A missing shadow body
 /// keeps the flat pad fill as the no-archive fallback.
 pub fn paint_playing_slot_chrome(
     frame: &mut Frame<'_>,
@@ -255,7 +258,7 @@ pub fn paint_playing_slot_chrome(
             let scaled_shadow = scale_rect_to_frame(&shadow_rect, frame.w, frame.h);
             match shadow {
                 Some(pad) => {
-                    pad.paint_scaled_anchors(
+                    pad.paint_shadow_average(
                         frame,
                         scaled_shadow.x,
                         scaled_shadow.y,
@@ -685,6 +688,7 @@ mod tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut figures: [Option<AvatarFigure>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
         figures[OCCUPIED] = Some(figure);
@@ -721,6 +725,7 @@ mod tests {
             dx: 10,
             dy: 20,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let mut figures: [Option<AvatarFigure>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
         figures[OCCUPIED] = Some(figure);
@@ -747,20 +752,36 @@ mod tests {
     /// seat's Map origin (`FUN_004e00d0` arm), occupied seat only:
     /// packed seat 0 lands at `(428,355)`; the old Info-base rect
     /// `(207,231)` and the next packed rect `(571,355)` keep the
-    /// no-shadow frame. Mutation: filling at the Info base or
-    /// skipping the art reds the blue assert.
+    /// no-shadow frame. The pad fixture mirrors the shipped body
+    /// after staging (zero words aliased to `0x7d5f`, first pixel
+    /// outside every span): the layer-3 kernel (`FUN_00421690`)
+    /// halves the venue under covered pixels and leaves the
+    /// uncovered pixel alone. Mutation: an opaque colour-key blit
+    /// leaves the venue whole at (429,355) and reds the halved
+    /// assert; averaging the alias word would ink magenta there.
     #[test]
     fn shadow_art_paints_at_map_plus_template_for_the_occupied_seat() {
         let (_empty, painted) = frames(&seats());
         let mut pad = AvatarFigure::default();
         pad.push_layer(crate::avatar::FigureLayer {
-            image: o2jam_render::Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
+            image: o2jam_render::Rgb555Image {
+                w: 3,
+                h: 1,
+                words: vec![0x7D5F, 0x7D5F, 0x7D5F],
+            },
             dx: 0,
             dy: 0,
-            colorkey: 0xFFFF,
+            colorkey: 0x7D5F,
+            covered: vec![false, true, true],
         });
         let no_figures: [Option<AvatarFigure>; PEER_SLOT_COUNT] = std::array::from_fn(|_| None);
         let mut with_pad = painted.clone();
+        // Known venue under the pad probes (the scene frame's own
+        // ink there is incidental; the kernel math is the pin).
+        let venue = pack_xrgb(100, 150, 200);
+        for probe_x in 428..=430 {
+            with_pad[355 * 800 + probe_x] = venue;
+        }
         paint_playing_slot_chrome(
             &mut Frame {
                 buf: &mut with_pad,
@@ -774,7 +795,17 @@ mod tests {
             Some(&pad),
             0,
         );
-        assert_eq!(with_pad[355 * 800 + 428], pack_xrgb(0, 0, 255));
+        assert_eq!(with_pad[355 * 800 + 428], venue, "uncovered pad pixel");
+        assert_eq!(
+            with_pad[355 * 800 + 429],
+            pack_xrgb(49, 73, 99),
+            "covered pixel halves the venue"
+        );
+        assert_eq!(
+            with_pad[355 * 800 + 430],
+            pack_xrgb(49, 73, 99),
+            "covered pixel halves the venue"
+        );
         assert_eq!(with_pad[231 * 800 + 207], painted[231 * 800 + 207]);
         assert_eq!(with_pad[355 * 800 + 571], painted[355 * 800 + 571]);
     }

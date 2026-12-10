@@ -1096,6 +1096,7 @@ mod result_banner_tests {
                 dx,
                 dy,
                 colorkey: 0x0000,
+                covered: Vec::new(),
             });
         }
         SceneArt {
@@ -1240,6 +1241,7 @@ mod result_page_and_band_tests {
             dx,
             dy,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         figure
     }
@@ -1305,6 +1307,7 @@ mod result_page_and_band_tests {
             dx: 700,
             dy: 10,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         let mut figures = HashMap::new();
         figures.insert(RESULT_RANK_SPRITE.to_owned(), figure);

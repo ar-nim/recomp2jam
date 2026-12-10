@@ -100,6 +100,7 @@ mod tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         figure
@@ -171,6 +172,7 @@ mod tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         assert_eq!(MessengerFrame::Hover.record(&figure), Some(0));
         assert_eq!(

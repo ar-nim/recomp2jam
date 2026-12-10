@@ -67,24 +67,55 @@ and draw-helper batch `ev_c1604201bf64fa5f644c629f65a8387f6f47ab16b1b5bbb750deaa
   feet. The stage-backplate `(204,0)` candidate for the same slot
   stays OPEN in that doc; the exe reference shadow sits at the
   `(0,0)` result, not 204 px left of it.
-- **Shadow ink OPEN**: the shipped `Avatar_Shadow.oji` body stores
-  ellipse-shaped row spans whose pixel words are all zero
-  (byte walk of the Playing1.opi body: 22 spans, every pixel word
-  0). The exe reference ellipse is a 50% black blend over the
-  venue (inside-ellipse pixels are exactly half the unpainted
-  venue values at sampled points, venue elsewhere pixel-equal).
-  The blend consumer is the device-side page blit, still OPEN in
-  `docs/ui-draw.md` step 7. The shell blits the decoded body at
-  the exe rect (all-zero words paint nothing under the colorkey
-  rule), so the pad's position is ported but its ellipse ink is
-  not. Next evidence step: the `.oji` loader's span-to-surface
-  alpha construction (reader `FUN_0042fc10` layer-2 staging), or
-  a stopped-state read of the shadow surface alpha word.
+- **Shadow ink PINNED (layer-3 half-average kernel)**: the shipped
+  `Avatar_Shadow.oji` body stores ellipse-shaped row spans whose
+  pixel words are all zero (byte walk of the Playing1.opi body:
+  22 spans, every pixel word 0; re-walked 2026-12-10: slot 100,
+  offset 36118596, tag 0, magic `0x0555`, count 1, colorkey 0,
+  58x22 at anchor (0,0), 1087 covered pixels). The exe never
+  alpha-uploads this body: the sprite loader `FUN_00420da0`
+  (VA `0x420da0`, `DXSprite.cpp`, ev_4ae0b1eb…) walks the row
+  groups in its 16bpp arm (555→565 expansion, group headers kept
+  in the frame buffer) and the draw runs through
+  `FUN_00422040` DrawClip (VA `0x422040`, ev_9043f8a8…), whose
+  layer-word switch at sprite `+0x148` picks a locked-page CPU
+  kernel per layer: 1/2 opaque span memcpy (`FUN_00421ed0`),
+  3/4 masked half-average (`FUN_00421690`: `((src&M)>>1) +
+  ((dst&M)>>1)`, M=`0xf7de` at 565 / `0x7bde` at 555), 5
+  per-pixel alpha over the byte plane (`FUN_004219d0`, the
+  `.oja` arm), 6 solid-colour alpha fill (`FUN_00421cf0`)
+  (kernels ev_ee0f99f8…). This painter sets layer 3
+  (`FUN_00430130(3)` → sprite SetLayer `FUN_00420d40` writes
+  `+0x148`, ev_cf753a86…) on the Playing tick
+  (`FUN_004efe70` → `FUN_004f03a0` → `FUN_004ed140` →
+  `FUN_004da630` → `FUN_004e00d0`; ev_cebbd14d…, ev_ee6bb71b…,
+  ev_da16b689…), so the stored zero words average against the
+  venue: `(dst & M) >> 1` inside spans — the observed 50%
+  ellipse falls out of the kernel directly. The
+  `CCImageBox::Draw` `.oji` arm (`FUN_0050a890`, ev_d0751168…)
+  stages layer 2 but draws no pixels, and the
+  `FUN_00585500`/`FUN_005844a0` flags (`0x10`/`0x11` clipped
+  bit into page slot `+0x1c`, ev_04af2273…) belong to the
+  CDXSurface page path, not this sprite copy — `docs/ui-draw.md`
+  step 7 stays OPEN for surfaces only. Port:
+  `AvatarFigure::paint_shadow_average` over the span-coverage
+  mask the prefixed decoder records (`FigureLayer::covered`),
+  through `blend_half_average_565`/`blit_rgb555_half_average`
+  in `o2jam-render`; the prefixed zero-key alias un-reverses
+  for the average (the exe averages the stored zero words).
+  Guards: `layer3_half_average_matches_the_exe_kernel`,
+  `half_average_blit_inks_only_covered_pixels`,
+  `deck_shadow_paints_at_the_exe_rect_under_the_figure`,
+  `shadow_art_paints_at_map_plus_template_for_the_occupied_seat`
+  (mutation-proven). Measured 2026-12-10: playing cell_2_1
+  5.755 → 3.3325, zero regressions (the shots walk now mirrors
+  the live by-name staging that carries the template rect).
 
 Shell port: `AvatarFigure::paint_at_stored_origin` (solo deck in
 `AvatarScene`, peers in `paint_playing_slot_chrome`) and the
 shadow pad blitted from the staged `Avatar_Shadow.oji` body at
-record 3 + Map origin (ink OPEN above; a missing body keeps the
+record 3 + Map origin through the layer-3 half-average kernel
+(shadow ink section above; a missing body keeps the
 flat pad fill in the peer chrome). The staged shadow placements at
 `State_Playing.bnd` rects 8..15 (top-right strips) are retired:
 they were never pads. Guards:

@@ -935,6 +935,10 @@ fn stage_playing_archive(game: &mut ScreenGame, archive: &[u8]) {
     ) {
         game.set_play_skin(crate::live_art::attach_keyband_arc(skin));
     }
+    // Same live-call chain as `live_art::stage_playing_scenes`:
+    // without the by-name sheets the deck shadow template placement
+    // never stages and the pad cannot paint in the captures.
+    crate::live_art::stage_playing_byname_sheets(game, archive);
 }
 
 /// Layer genuine 7.55 archive art under every scene when

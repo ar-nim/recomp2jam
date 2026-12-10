@@ -755,6 +755,7 @@ mod tests {
                     dx: 100 + (lane as i32) * 20,
                     dy: 487,
                     colorkey: 0,
+                    covered: Vec::new(),
                 });
             }
             placements.push(o2jam_shell::avatar::ScenePlacement {

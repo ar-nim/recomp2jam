@@ -5111,9 +5111,11 @@ impl AvatarScene {
         // stored seat origin: the exe blits CAvatar parts at
         // `(+0x1e4 + 1, +0x1e8)` plus each surface anchor with no
         // centering (`FUN_0052b9b0`), and the builder arms the
-        // shadow control rect for the same seat (`FUN_004e00d0`).
+        // shadow control rect for the same seat (`FUN_004e00d0`),
+        // whose layer-3 draw averages the pad spans half-and-half
+        // with the venue (`FUN_00421690`) instead of copying them.
         if let Some((pad, rect)) = shadow_pad {
-            pad.paint_scaled_anchors(frame, rect.x, rect.y, frame.w, frame.h);
+            pad.paint_shadow_average(frame, rect.x, rect.y, frame.w, frame.h);
         }
         if let Some(figure) = avatar {
             figure.paint_at_stored_origin(
@@ -6988,6 +6990,7 @@ mod live_play_tests {
             dx: 760,
             dy: 4,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let art = SceneArt {
             placements: vec![ScenePlacement {
@@ -9555,6 +9558,7 @@ mod avatar_scene_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         figure
     }
@@ -9689,6 +9693,7 @@ mod avatar_scene_tests {
             dx: 40,
             dy: 30,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         let buf = paint_scene(&captioned_scene(), Some(&figure), 800, 600);
         assert_eq!(buf[191 * 800 + 348], pack_xrgb(255, 0, 0));
@@ -10058,19 +10063,32 @@ mod avatar_scene_tests {
     /// The deck shadow pad paints its staged art at the exe rect
     /// (Avatar_Info record 3 plus the seat origin = (428,355)
     /// native for packed seat 0) under the figure, and only when
-    /// the template stages. Mutation: the old INFO-base fill rect
-    /// `(207,231)` and the centered figure `(456,310)` stay clear.
-    /// Live chain: `ScreenGame::paint_playing` ->
+    /// the template stages. The pad fixture mirrors the shipped
+    /// body after staging: zero words aliased to the prefixed
+    /// zero key (`0x7d5f`), span-covered except the first pixel.
+    /// The exe layer-3 kernel (`FUN_004e00d0` -> `FUN_00430130(3)`
+    /// -> `FUN_00421690`, mask `0xf7de`) averages covered pixels
+    /// half-and-half with the venue and leaves uncovered pixels
+    /// alone. Mutation: an opaque colour-key blit (the old paint)
+    /// skips the aliased words and leaves the venue whole at
+    /// (429,355); averaging the alias word itself would ink
+    /// magenta there instead of the halved venue. Live chain:
+    /// `ScreenGame::paint_playing` ->
     /// `LivePlay::paint_avatar_scene_with_placements` ->
     /// `AvatarScene::paint_with_placements` (shadow arm).
     #[test]
     fn deck_shadow_paints_at_the_exe_rect_under_the_figure() {
         let mut shadow = AvatarFigure::default();
         shadow.push_layer(FigureLayer {
-            image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
+            image: Rgb555Image {
+                w: 3,
+                h: 1,
+                words: vec![0x7D5F, 0x7D5F, 0x7D5F],
+            },
             dx: 0,
             dy: 0,
-            colorkey: 0xFFFF,
+            colorkey: 0x7D5F,
+            covered: vec![false, true, true],
         });
         let staged = [
             ScenePlacement {
@@ -10096,7 +10114,8 @@ mod avatar_scene_tests {
             },
         ];
         let figure = red_figure();
-        let mut buf = vec![0u32; 800 * 600];
+        let venue = pack_xrgb(100, 150, 200);
+        let mut buf = vec![venue; 800 * 600];
         captioned_scene().paint_with_placements(
             &mut Frame {
                 buf: &mut buf,
@@ -10110,16 +10129,32 @@ mod avatar_scene_tests {
             Some(3000),
             Some(&staged),
         );
-        // Shadow art (pure blue word) at the exe rect origin; red
-        // figure at the stored seat origin.
-        assert_eq!(buf[355 * 800 + 428], pack_xrgb(0, 0, 255));
+        // Uncovered pad pixel keeps the venue; covered pixels
+        // halve it lane-wise in 565 space ((100,150,200) ->
+        // (49,73,99) under `blend_half_average_565`); the red
+        // figure still lands at the stored seat origin.
+        assert_eq!(buf[355 * 800 + 428], venue, "uncovered pad pixel");
+        assert_eq!(
+            buf[355 * 800 + 429],
+            pack_xrgb(49, 73, 99),
+            "covered halves"
+        );
+        assert_eq!(
+            buf[355 * 800 + 430],
+            pack_xrgb(49, 73, 99),
+            "covered halves"
+        );
         assert_eq!(buf[161 * 800 + 308], pack_xrgb(255, 0, 0));
         assert_eq!(
             buf[231 * 800 + 207],
-            0,
+            venue,
             "old INFO-base shadow rect stays clear"
         );
-        assert_eq!(buf[310 * 800 + 456], 0, "centered figure pixel stays clear");
+        assert_eq!(
+            buf[310 * 800 + 456],
+            venue,
+            "centered figure pixel stays clear"
+        );
     }
 
     #[test]

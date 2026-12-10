@@ -206,6 +206,54 @@ pub fn blit_rgb555_clipped(
     }
 }
 
+/// Blit a sprite through the exe's layer-3 half-average kernel
+/// (`FUN_00421690`, VA `0x421690`, file `0x21690`): every covered
+/// pixel becomes `blend_half_average_565(word, dst)` — the masked
+/// 50/50 average in display space, never an opaque copy and never a
+/// colour-key skip. `covered` carries the source row-group span
+/// membership (`None` = every pixel covered, the flat-body case);
+/// uncovered pixels leave the frame untouched. `zero_alias` names
+/// the stored word that stands for the exe's zero source word (the
+/// prefixed zero-key alias), so those pixels average from black
+/// exactly as the stored zero words do in the exe; `None` averages
+/// every stored word as itself. Output clips to the frame.
+pub fn blit_rgb555_half_average(
+    frame: &mut Frame<'_>,
+    sprite: &Sprite<'_>,
+    covered: Option<&[bool]>,
+    zero_alias: Option<u16>,
+    dx: i32,
+    dy: i32,
+) {
+    if sprite.stride == 0
+        || frame.buf.len() < frame.w * frame.h
+        || sprite.pixels.len() < sprite.stride * sprite.h
+        || covered.is_some_and(|mask| mask.len() < sprite.stride * sprite.h)
+    {
+        return;
+    }
+    for row in 0..sprite.h {
+        let dest_y = dy + row as i32;
+        if dest_y < 0 || dest_y >= frame.h as i32 {
+            continue;
+        }
+        for col in 0..sprite.w {
+            let index = row * sprite.stride + col;
+            if covered.is_some_and(|mask| !mask[index]) {
+                continue;
+            }
+            let dest_x = dx + col as i32;
+            if dest_x < 0 || dest_x >= frame.w as i32 {
+                continue;
+            }
+            let at = dest_y as usize * frame.w + dest_x as usize;
+            let word = sprite.pixels[index];
+            let src = if zero_alias == Some(word) { 0 } else { word };
+            frame.buf[at] = blend_half_average_565(src, frame.buf[at]);
+        }
+    }
+}
+
 /// Stretch one RGB555 sprite over a destination rect, keeping the
 /// source colorkey transparent. Used for shop card portraits, where
 /// the exe draws the same item body into a card-sized cell.
@@ -1216,6 +1264,34 @@ pub fn blend_xrgb(src: u32, dst: u32, alpha: u8) -> u32 {
     )
 }
 
+/// The exe's layer-3 half-average blend (`FUN_00421690`, VA
+/// `0x421690`, file `0x21690`, evidence `ev_ee0f99f8…`): in 16-bit
+/// display space, `((src & 0xf7de) >> 1) + ((dst & 0xf7de) >> 1)`
+/// per pixel, where the source RGB555 word first expands to 565
+/// exactly as the exe loader expands it
+/// (`(w & 0x1f) | ((w & 0x7fe0) << 1)`) and the mask clears each
+/// channel's low bit (and the sign bit) so the whole-word halves
+/// never carry across channels. The 15bpp twin masks `0x7bde`; the
+/// reference captures are 565, so this kernel is the 16bpp form.
+/// A zero source word therefore leaves `(dst565 & 0xf7de) >> 1`
+/// expanded back to 8888 — the venue halved, lane by lane.
+#[must_use]
+pub fn blend_half_average_565(src555: u16, dst: u32) -> u32 {
+    const LAYER3_MASK: u16 = 0xf7de;
+    let src565 = (src555 & 0x001f) | ((src555 & 0x7fe0) << 1);
+    let (dr, dg, db) = unpack_xrgb(dst);
+    let dst565 = (u16::from(dr >> 3) << 11) | (u16::from(dg >> 2) << 5) | u16::from(db >> 3);
+    let mixed = ((src565 & LAYER3_MASK) >> 1) + ((dst565 & LAYER3_MASK) >> 1);
+    let r5 = (mixed >> 11) & 0x1f;
+    let g6 = (mixed >> 5) & 0x3f;
+    let b5 = mixed & 0x1f;
+    pack_xrgb(
+        ((r5 << 3) | (r5 >> 2)) as u8,
+        ((g6 << 2) | (g6 >> 4)) as u8,
+        ((b5 << 3) | (b5 >> 2)) as u8,
+    )
+}
+
 /// Per-channel tolerance of [`near_xrgb`]: a pixel whose channels all
 /// sit within `NEAR_INK_TOLERANCE` of the ink counts as glyph ink.
 /// Glyph-edge coverage blends ink into the backdrop (the bitmap face
@@ -2064,6 +2140,65 @@ mod fidelity_tests {
     fn blend_half_mixes_channels() {
         let src = pack_xrgb(0xFF, 0xFF, 0xFF);
         assert_eq!(blend_xrgb(src, 0x000000, 128), pack_xrgb(0x80, 0x80, 0x80));
+    }
+
+    /// Layer-3 kernel pins (`FUN_00421690`, mask `0xf7de`): a zero
+    /// source halves the venue lane-wise in 565 space, odd lane low
+    /// bits are masked away before halving (white over white loses
+    /// them), and a pure source halves against black.
+    #[test]
+    fn layer3_half_average_matches_the_exe_kernel() {
+        assert_eq!(
+            blend_half_average_565(0x0000, pack_xrgb(255, 255, 255)),
+            pack_xrgb(123, 125, 123)
+        );
+        assert_eq!(
+            blend_half_average_565(0x0000, pack_xrgb(100, 150, 200)),
+            pack_xrgb(49, 73, 99)
+        );
+        assert_eq!(
+            blend_half_average_565(0x7C00, 0x000000),
+            pack_xrgb(123, 0, 0)
+        );
+        assert_eq!(
+            blend_half_average_565(0x001F, 0x000000),
+            pack_xrgb(0, 0, 123)
+        );
+        assert_eq!(
+            blend_half_average_565(0x7FFF, pack_xrgb(255, 255, 255)),
+            pack_xrgb(247, 251, 247)
+        );
+    }
+
+    /// The half-average blit touches covered pixels only: the
+    /// uncovered middle pixel keeps the venue word, the aliased
+    /// zero word averages from black, and a frame-edge column clips.
+    #[test]
+    fn half_average_blit_inks_only_covered_pixels() {
+        let venue = pack_xrgb(100, 150, 200);
+        let mut buf = vec![venue; 4 * 2];
+        let image = Rgb555Image {
+            w: 3,
+            h: 1,
+            words: vec![0x7D5F, 0x7D5F, 0x7D5F],
+        };
+        let covered = [false, true, false];
+        blit_rgb555_half_average(
+            &mut Frame {
+                buf: &mut buf,
+                w: 4,
+                h: 2,
+            },
+            &image.view(),
+            Some(&covered),
+            Some(0x7D5F),
+            0,
+            0,
+        );
+        assert_eq!(buf[0], venue, "uncovered pixel keeps the venue");
+        assert_eq!(buf[1], pack_xrgb(49, 73, 99), "covered pixel halves");
+        assert_eq!(buf[2], venue, "uncovered pixel keeps the venue");
+        assert_eq!(buf[4], venue, "next row untouched");
     }
 
     #[test]

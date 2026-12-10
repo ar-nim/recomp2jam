@@ -9716,6 +9716,7 @@ pub(super) mod session_tests {
                 dx: 49,
                 dy: 163,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         session.game_mut().load_scene(
@@ -11222,6 +11223,7 @@ pub(super) mod session_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         session.game_mut().merge_scene_figures(
             Screen::Loading,
@@ -14245,6 +14247,7 @@ pub(super) mod session_tests {
             dx: 0,
             dy: 0,
             colorkey: 0x0000,
+            covered: Vec::new(),
         });
         session.game.set_waiting_avatar(1, figure);
         assert_eq!(
@@ -15661,6 +15664,7 @@ pub(super) mod session_tests {
                 dx: 0,
                 dy: 0,
                 colorkey: 0xFFFF,
+                covered: Vec::new(),
             });
         }
         game.load_scene(
@@ -15674,6 +15678,7 @@ pub(super) mod session_tests {
             dx: 0,
             dy: 0,
             colorkey: 0xFFFF,
+            covered: Vec::new(),
         });
         game.load_scene(
             Screen::Playing,

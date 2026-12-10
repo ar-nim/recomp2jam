@@ -509,8 +509,10 @@ fn stage_playing_scenes(game: &mut ScreenGame, archive: &[u8]) {
 /// stage each file's own rects into its game slot. Missing sheets
 /// keep their unstaged slots; paint wiring rides a later ticket.
 /// Restage-safe: `load_byname_sheet` overwrites per bind file, so a
-/// room change re-stages exactly the trio.
-fn stage_playing_byname_sheets(game: &mut ScreenGame, archive: &[u8]) {
+/// room change re-stages exactly the trio. The shots walk mirrors
+/// this call (`stage_playing_archive`) so its captures ride the
+/// same live staging chain.
+pub(crate) fn stage_playing_byname_sheets(game: &mut ScreenGame, archive: &[u8]) {
     for row in BYNAME_TABLE
         .iter()
         .filter(|row| row.archive == StagingArchive::Playing)

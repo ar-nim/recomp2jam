@@ -86,6 +86,28 @@ rides the device-side path inside the display wrapper. Which device
 call consumes the key is OPEN. Flag `0x10` vs `0x11` selects the
 clipped variant, not colorkeying.
 
+## Sprite CPU-copy layers — VERIFIED (2026-12-10)
+
+CDXSprite images never reach the step-7 page blit: their slot-5
+`DrawClip` (`FUN_00422040`, VA `0x422040`, evidence `ev_9043f8a8…`)
+clips to the view bounds (`+0x138`..`+0x144`) and switches on the
+layer word at sprite `+0x148` (written by SetLayer `FUN_00420d40`,
+slot 7) into locked-page CPU kernels that walk the loader's
+row-group frame buffers (`FUN_00420da0`, ev_4ae0b1eb…): layers 1/2
+opaque span memcpy (`FUN_00421ed0`), layers 3/4 masked half-average
+(`FUN_00421690`, `((src&M)>>1)+((dst&M)>>1)`, M=`0xf7de` at 565 /
+`0x7bde` at 555), layer 5 per-pixel alpha over the byte plane
+(`FUN_004219d0`), layer 6 solid-colour alpha fill (`FUN_00421cf0`);
+kernels ev_ee0f99f8…. Slot 4 (`FUN_00422020`) returns 1 — no
+unclipped sprite draw exists. No kernel compares a colour key.
+This closes blend consumption for sprite images (the Playing
+shadow pad is layer 3: `FUN_004e00d0` → `FUN_00430130(3)`,
+`docs/playing-slot-chrome.md`). Step 7's page slot `+0x1c` and the
+device-side key above stay OPEN for CDXSurface images only; the
+`FUN_00585500`/`FUN_005844a0` arms funnel into that same slot with
+flag `0x10`/`0x11` (clipped bit from object `+0x94` bit 0,
+ev_04af2273…) and carry no blend argument either.
+
 ## Entry-code draw arms: position, not blend — VERIFIED
 
 The `0x50000000`/`0xA0000000` tests on the draw-call argument are
