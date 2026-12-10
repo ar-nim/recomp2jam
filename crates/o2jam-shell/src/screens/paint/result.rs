@@ -185,6 +185,23 @@ pub enum ResultVerdict {
     Battle(Option<BattleVerdict>),
 }
 
+/// Battle frame for one server win-flag byte (verdict fill
+/// `FUN_004c3120`, file `0xc3120`; decompile
+/// `ev_531d1dedc876922b6d86bcb6cb798fac950bcc0f81e1314c3917e10e292131b1`):
+/// the local member byte at `this + index·0x2190 + 0x21d2` reads 1 →
+/// frame 1, 2 → frame 2, anything else → frame 3. The shell's
+/// [`BattleVerdict`] stands in for that byte (rank 1 → 1, rank 2 → 2,
+/// worse → 3) until the byte's writer is pinned; the writer stays
+/// OPEN (`docs/result-variants.md`).
+#[must_use]
+pub(crate) fn battle_frame_for_winflag(flag: u8) -> u8 {
+    match flag {
+        1 => 1,
+        2 => 2,
+        _ => 3,
+    }
+}
+
 /// WinLose frame for one verdict (`FUN_004c3120`, dossier
 /// `ev_38f32576…`): solo draws frame 4; a battle win-flag byte of 1
 /// draws frame 1, 2 draws frame 2, anything else frame 3. The shell
@@ -196,9 +213,11 @@ pub enum ResultVerdict {
 pub fn winlose_frame(verdict: ResultVerdict) -> Option<u8> {
     match verdict {
         ResultVerdict::Solo => Some(4),
-        ResultVerdict::Battle(Some(BattleVerdict::Win)) => Some(1),
-        ResultVerdict::Battle(Some(BattleVerdict::Lose)) => Some(2),
-        ResultVerdict::Battle(Some(BattleVerdict::Other)) => Some(3),
+        ResultVerdict::Battle(Some(standing)) => Some(battle_frame_for_winflag(match standing {
+            BattleVerdict::Win => 1,
+            BattleVerdict::Lose => 2,
+            BattleVerdict::Other => 3,
+        })),
         ResultVerdict::Battle(None) => None,
     }
 }
@@ -976,8 +995,8 @@ impl ResultGradeBandRecord {
     pub const STORED_BYTES: usize = 6;
 }
 
-/// The six grade bands as six-byte records. The band frames and
-/// thresholds (stored as thousandths) mirror the pinned chooser
+/// The six grade bands as six-byte records. The thresholds (stored
+/// as thousandths) mirror the pinned chooser
 /// ([`o2jam_game::grade_frame`]); the record fields are our storage
 /// mirror, not a claim about the exe's field semantics.
 #[cfg(test)]
@@ -1267,6 +1286,7 @@ mod result_page_and_band_tests {
     /// the six-byte vector behind the chooser and wire reader.
     /// `seam: the vector stride and band count are the whole storage
     /// contract; field semantics stay OPEN in `docs/pins/result-playing.md`.`
+    // (7.55, word `0x17500007`)
     #[test]
     fn grade_table_stages_six_byte_band_records() {
         let records = grade_band_records();
@@ -1287,9 +1307,34 @@ mod result_page_and_band_tests {
             [1, 2, 3, 4, 5, 6],
             "each band carries its own marker"
         );
-        // The chooser still climbs the pinned table independently.
-        assert_eq!(super::result_grade_frame(&band_score(3_135), 51), Some(1));
+        // The chooser still climbs the pinned ladder independently:
+        // 3135 clears the truncated 0.30 edge (3134 at reference
+        // 10_450) into frame 3; 9928 sits in the top band at frame 6.
+        assert_eq!(super::result_grade_frame(&band_score(3_135), 51), Some(3));
         assert_eq!(super::result_grade_frame(&band_score(9_928), 51), Some(6));
+    }
+
+    // (7.55, word `0x21d2`)
+    #[test]
+    fn winflag_byte_selects_the_pinned_verdict_frame() {
+        // Verdict fill `FUN_004c3120` (file `0xc3120`): win-flag byte
+        // 1 → frame 1, 2 → frame 2, anything else → frame 3. The
+        // shell verdicts route through the same byte table.
+        for (flag, frame) in [(0u8, 3u8), (1, 1), (2, 2), (3, 3), (255, 3)] {
+            assert_eq!(super::battle_frame_for_winflag(flag), frame, "flag {flag}");
+        }
+        assert_eq!(
+            super::winlose_frame(ResultVerdict::Battle(Some(BattleVerdict::Win))),
+            Some(1)
+        );
+        assert_eq!(
+            super::winlose_frame(ResultVerdict::Battle(Some(BattleVerdict::Lose))),
+            Some(2)
+        );
+        assert_eq!(
+            super::winlose_frame(ResultVerdict::Battle(Some(BattleVerdict::Other))),
+            Some(3)
+        );
     }
 
     /// #1073 page clip. Live chain: `main.rs::run_play` →

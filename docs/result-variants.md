@@ -35,13 +35,26 @@ words with file offsets and REA evidence ids.
    Solo rows carry no rank number; battle rows do. All other
    columns keep their x in both modes. (`ev_88c3ca31…`)
 6. Grade plate: identical chooser in both modes
-   (`FUN_004c4dd0`). Score global `0x77ee60` climbs reference
-   `this+0x10d14` × 0.30/0.50/0.70/0.80/0.90/0.95 (f64 constants at
-   `0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/0x64a4e0`) to
-   frames 1–6; max combo == note count − 1 (`0x77ee5c`
-   == `0x778a00`−1) promotes 6 to 7; score equal to max gives 8.
-   The plate is `Result_Imgs_Rank.ojs` frames 1–8 at (395,531).
-   (`ev_615e034c…`, `ev_c61d99f8…`)
+   (`FUN_004c4dd0`, sole caller the top-panel painter
+   `FUN_004c38a0` passing score word `0x77ee60`). With the life
+   word `0x77ee50` (self `+0x2150`) at zero the plate takes
+   frame 1. Otherwise the score climbs reference
+   `this+0x10d14` × 0.30/0.50/0.70/0.80/0.90/0.95 (f64 constants
+   at `0x64a500/0x644888/0x64a4f8/0x64a4f0/0x64a4e8/0x64a4e0`;
+   thresholds are the exact products truncated toward zero —
+   x87 extended multiply, chop store): below 0.30 frame 2, then
+   3/4/5 at 0.30/0.50/0.70, frame 6 from 0.80 through below the
+   reference; max combo == note count − 1 (`0x77ee5c`
+   == `0x778a00`−1) promotes every top band 6→7; score equal
+   to max gives 8; score above max returns 100 (setter clamps
+   to the last image, no grade record stored). The plate is
+   `Result_Imgs_Rank.ojs` frames 1–8 at (395,531) (frame *n*
+   paints image *n−1*). (`ev_615e034c…`, `ev_c61d99f8…`;
+   fresh instruction read
+   `ev_828fd9ba14df6f2b6e6c6e14b0302473e6b6648c66c67517ddbaee8dbd8d590b`,
+   #1320 item 6 — this ladder supersedes the earlier frames
+   1–6 reading, which missed the frame-2 floor band, the dead
+   arm, the 0.80-wide combo promotion, and truncation.)
 
    Byte-verified 2026-11-12 (worktree byte-walk, no providers): the
    six f64 constants hold at the pinned VAs — 0.95 at `0x64a4e0` is a
@@ -56,7 +69,10 @@ words with file offsets and REA evidence ids.
    `0xc53ea`). Direct disp32/moffs refs from the chooser district to
    the score global are zero — the score read is indirect, which is
    why a pure byte sweep cannot re-derive the compare ladder; the
-   ladder itself stays pinned on the dossier evidence ids above.
+   ladder itself stays pinned on the dossier evidence ids above
+   plus the instruction read cited in rule 6 (compare chain
+   `cmp [ebp+8],threshold` / `jnc` next-arm at files
+   `0xc511c`–`0xc53f9`, frame stores 2..8, over-max return 100).
 7. Total score: `%8d` ← `0x77cd2c` at (605,533), white Arial, in
    both modes. It overlaps the left edge of the TOTAL GEM bar. No
    gem model is pinned; the bar body is staged art. Bottom counter

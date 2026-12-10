@@ -9639,9 +9639,9 @@ impl ScreenGame {
     }
 
     /// Grade plate frame for the finished play, if a chart loaded.
-    /// The ratio runs the live scorer total against the pinned
-    /// `grade_max_reference` denominator for the chart's note word
-    /// (docs/cresult-anchors.md) through the pinned table
+    /// The live scorer total climbs the pinned reference
+    /// denominator for the chart's note word
+    /// (docs/cresult-anchors.md) through the pinned ladder
     /// [`result_grade_frame`]. The word counts chart onsets; the
     /// exe's 26 unscored records are a documented gap.
     #[must_use]

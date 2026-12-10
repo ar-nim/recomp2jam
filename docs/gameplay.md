@@ -71,7 +71,7 @@ the max-5 stock. Miss spends no pill (verified absence of pill
 logic on its path) but still breaks combo. Implemented as
 `o2jam-game::CoolStreak` + `PillStock` with synthetic tests.
 
-## Scoring formulas — VERIFIED bases, open multiplier
+## Scoring formulas — VERIFIED (bases and jam multiplier source)
 
 Scorer `FUN_00570510` (file `0x170510`), called with the
 judgement class 4/3/2/1 for Cool/Good/Bad/Miss: Cool scores
@@ -94,6 +94,32 @@ at files `0x17058f`–`0x1705ab`, Good `100 + 5*X` at
 `0x1706f9`–`0x170727`). The granting note therefore scores at the
 OLD level — `o2jam-game::Score` now scores before it feeds.
 
+Multiplier source — PINNED (#1320 item 2; fresh decompiles this
+lane, 7.55 SHA-256 `83a04541…72c823b`): the scorer reads `X`
+directly from its own game object (`this` in ECX), the u16
+word at `+0x396e`, in both score arms (decompile
+`ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`):
+Cool passes `X*10 + 200`, Good passes `X*5 + 100` to the score
+adder `0x540a50` (file `0x140a50`). `X` is the jam level: it
+starts at 0, the jam feed adds progress at `+0x396c` (sub-object
+`+0x214c`) via adder `0x5409f0` (file `0x1409f0`, fresh
+`ev_8b9c8edea3d5e6226deca5a40b4cd52e745ef98f1584cc25a16931a1789e04a8`;
++2 Cool / +1 Good), the grant arm increments `X` (`+0x214e` of
+the `+0x1820` sub-object = game `+0x396e`) via adder `0x540a20`
+(file `0x140a20`, fresh
+`ev_053155646fcdd7540936f2c352f033c9a052ed8e3c25a86a609f35d4726c5b51`)
+when progress strictly exceeds the threshold-table entry at
+`+0xb66 + X*2` (table fill `FUN_00570260`, fresh
+`ev_d8b58a2d84e83d4a10383bc50f2556ace63006432fb187c20a6700d6f8a2cc04`),
+and the Bad/Miss tail resets progress and level to 0 after the
+maxJam snapshot. So `X = f(jam progress)`: one level per 50
+cumulative progress strictly passed, cleared by Bad/Miss — not
+the combo counter and not a team/battle word. (The file
+`0x1706da`–`0x1706ef` district sometimes cited for the adder is
+the max-combo track into `+0x3974`, not a score load.)
+Ported as `o2jam-game::JamState`/`JamGauge` + `Score` (score
+before feed), guarded at exact jam levels 0/1/7/399.
+
 `X` (word at `+0x396e`) IS written — correction of an earlier
 "zero writes" claim that only grepped the `+0x396e` displacement
 spelling and missed the sub-object-offset writes (`+0x214e` of the
@@ -102,10 +128,9 @@ spelling and missed the sub-object-offset writes (`+0x214e` of the
 `+0x2152`/`+0x2154`/`+0x2158`…, called from member-setup paths
 allocating 8592 (`0x2190`)-byte slots), word stores (files
 `0x14079e`/`0x140a37`/`0x1413c2`, cross-object copies), and
-zeroing (files `0x13fb6f`/`0x13fd8e`). So `X` is populated from
-other objects, never computed in the scorer — the "read from
-some other variable" half of the report is confirmed.
-The live incremented neighbor is `+0x3972` — but it is the
+zeroing (files `0x13fb6f`/`0x13fd8e`). For the local player
+the scorer itself maintains `X` (grant/reset arms above); the
+bulk copies carry it into the `0x2190` member slots. The live incremented neighbor is `+0x3972` — but it is the
 regular COMBO counter, not jam (player report corrected a
 mislabel here): `+1` per Cool/Good hit via `FUN_00541620`
 (file `0x141620`, gated on a flag bit and mode `!= 6`),
@@ -578,15 +603,51 @@ missed the `+0x864` indirection (arming file `0x176e60`, strike files
 "Long-note hold machine — VERIFIED" below; `claims.md` B12 needs a
 second CORRECTED verdict (this doc keeps the evidence).
 
-## Win rule — player-reported
+## Win rule — VERIFIED frames, OPEN byte writer
 
-Grades exist; WIN/LOSE art goes to rank #1 by highest score,
-solo or team. Grade thresholds OPEN. Negative evidence: zero
-pointer refs in `.text` to any grade-string VA (file `0x247363`/
-`0x2473db`/`0x24765b`, `JAM` strings `0x24745e`/`0x24762b`/`0x2476b3`)
-— result-screen grades are `.ojs`-driven; no rank-comparison
-arithmetic located in-exe. `Winner_image`/`Result_WinLose` each occur
-once in-shipped-bytes (UI names only).
+Grade plate — PINNED (chooser `FUN_004c4dd0`, file `0xc4dd0`;
+decompile
+`ev_6977a027f183c3f19e4088b90758e90afafcff1f18597d7bb12ddf6a02370373`,
+instructions
+`ev_828fd9ba14df6f2b6e6c6e14b0302473e6b6648c66c67517ddbaee8dbd8d590b`;
+sole caller the result top-panel painter `FUN_004c38a0`, file
+`0xc38a0`, `ev_91c3319ba4bff7cdc9fa0121e610e67356091dacc09371bd8b096dcdd53fec53`):
+with the life word `0x77ee50` (self record `+0x2150`) at zero the
+plate takes frame 1; otherwise the score word `0x77ee60` climbs
+the reference `this+0x10d14` (writer `FUN_004c22c0`) at the
+truncated 0.30/0.50/0.70/0.80/0.90/0.95 edges to frames 2/3/4/5/6,
+the top bands promote 6→7 when max combo is note count − 1,
+an exact-max score takes frame 8, and an over-max score returns
+100, which the frame setter (`0x42f870`,
+`ev_5ce481b19cedfc77173eb562628599d0cb09e3dffe86654b272a3059f60e50d7`)
+clamps to the last image without storing a grade record.
+Thresholds are exact products truncated toward zero (the exe
+multiplies in x87 extended precision and chop-stores), not
+round-half-up and not a float ratio. Grade letters stay OPEN:
+zero pointer refs in `.text` to any grade-string VA (file
+`0x247363`/`0x2473db`/`0x24765b`, `JAM` strings
+`0x24745e`/`0x24762b`/`0x2476b3`) — plates are `.ojs`-driven.
+Ported as `o2jam-game::grade_frame`/`Score::grade_frame`.
+
+Verdict (win/lose) — byte rule VERIFIED, writer OPEN. The
+verdict fill `FUN_004c3120` (file `0xc3120`, decompile
+`ev_531d1dedc876922b6d86bcb6cb798fac950bcc0f81e1314c3917e10e292131b1`)
+never compares scores in-exe: in normal mode (`0x7789e6` == 0)
+a player count (`0x778a50`) under 2 selects the solo frame 4,
+otherwise the local member win-flag byte at
+`this + myIndex*0x2190 + 0x21d2` selects frame 1 (value 1),
+frame 2 (value 2), or frame 3 (anything else); in live mode
+(`0x7789e6` == 1) role word `0x77ee86` ∈ {1, 2} takes the same
+byte arms and role 3 draws frame 0. No in-exe site sums team
+totals or picks a winner — the byte's writer is indirect and
+unresolved (next step: stopped-state read of `+0x21d2` per seat
+at Result on a two-client leg, per
+`docs/parity/playing-battle-result-statics.md`). The shell's
+rank-by-total verdict (`RoomTeams::winner`, tie-break claim
+D26) is the documented local stand-in feeding the same frame
+table (`winlose_frame`); it is not exe behavior.
+`Winner_image`/`Result_WinLose` each occur once in-shipped-bytes
+(UI names only).
 
 ## Renderer default — VERIFIED 800x600, effectively fullscreen-only
 
