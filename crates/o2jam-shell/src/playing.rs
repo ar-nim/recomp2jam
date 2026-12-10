@@ -35,67 +35,100 @@ pub const DEFAULT_LOOKAHEAD_MS: u64 = 2000;
 /// press-down anchors sit on row 487 (archive slot 33), so due notes
 /// land there instead of one sixth up from the frame bottom.
 pub const NATIVE_LINE_Y: i32 = 487;
-/// Lane columns on the native canvas: `(x, width)` from the
-/// `Keyeffect1..7.ojs` beam anchors (archive slots 470-476). The
-/// `Keyeffect.ojs` / `KeyEffect_Tutorial_*` anchors and the
-/// `Note_Image.ojs` head widths agree at 28/22/28/32/28/22/28.
-/// Columns are uneven and hug the left of the canvas; they never
-/// tile the full width.
-pub const NATIVE_LANES: [(i32, u32); HIGHWAY_LANES as usize] = [
-    (5, 28),
-    (33, 22),
-    (55, 28),
-    (83, 32),
-    (115, 28),
-    (143, 22),
-    (165, 28),
+/// Lane head widths on the native canvas: the `Note_Image.ojs`
+/// head widths (archive slot 47), agreeing with the
+/// `Keyeffect1..7.ojs` beam extents (slots 470-476) at
+/// 28/22/28/32/28/22/28. Widths are sprite extents, not
+/// lane-table words: the exe note draw (`FUN_0056eca0`,
+/// ev_a9ed6a55…) takes the lane x from the config record copied
+/// out of the `0x680038` table and the drawn extent from the
+/// lane sprite's own rect (`FUN_0056b880` -> `FUN_0056b730`,
+/// ev_fe440fec…), so widths stay staged sprite widths while
+/// the x-origins are exe-pinned below (#1315).
+pub const LANE_HEAD_WIDTHS: [u32; HIGHWAY_LANES as usize] = [28, 22, 28, 32, 28, 22, 28];
+
+/// Exe lane x-origin table at VA `0x680038` (file `0x280038`):
+/// four rows of seven dwords (`read_bytes`, ev_ecdb1349…; prior
+/// pin ev_fed9631b…). The row index lives at play `+0x17dc`,
+/// picked in the `CNewNote` ctor `FUN_0056f6a0` (ev_31895b0e…)
+/// from the game-mode byte `0x7789e6` and the key-mode byte
+/// `0x7789e4`: normal+3KEY row 0, normal+7KEY row 1, Live+3KEY
+/// row 2, Live+7KEY row 3 (`docs/claims.md` A34; the session
+/// default writes key-mode 2, so the live rows are 1/3). Rows
+/// 0/2 are the 3KEY rows: their lane-3 origin sits right of
+/// lane 4 in the exe table itself — do not "fix" that.
+/// `FUN_0056f900` (ev_57f973ce…) copies one dword per lane
+/// into the per-lane record at `+0x40` (8-byte stride per lane
+/// inside the row's `0x38` block; lanes 0/2/3 copy only when
+/// the key-mode byte is 0 or 2).
+pub const EXE_LANE_X_ORIGINS: [[i32; HIGHWAY_LANES as usize]; 4] = [
+    [3, 33, 63, 124, 115, 143, 165],
+    [3, 33, 57, 87, 124, 154, 178],
+    [0, 33, 60, 121, 115, 143, 165],
+    [0, 30, 55, 85, 121, 151, 176],
 ];
-/// Lane columns as native rects (full canvas height; beams run each
-/// column from row 0 toward the judgement row).
-pub const NATIVE_LANE_RECTS: [Rect; HIGHWAY_LANES as usize] = [
-    Rect {
-        x: 5,
+
+/// Exe row pick (`FUN_0056f6a0`, ev_31895b0e…): game-mode byte
+/// `0x7789e6` (`1` = Live/battle, else normal — the ctor writes
+/// no row for other values, OPEN; our else arm covers them as
+/// normal by convention) crossed with key-mode byte
+/// `0x7789e4` (`0` = 3KEY, any other value picks the 7KEY row,
+/// mirroring the ctor's `== 0` test).
+#[must_use]
+pub const fn exe_lane_origin_row(key_mode_byte: u8, game_mode_byte: u8) -> usize {
+    match game_mode_byte {
+        1 if key_mode_byte == 0 => 2,
+        1 => 3,
+        _ if key_mode_byte == 0 => 0,
+        _ => 1,
+    }
+}
+
+/// Native lane rects for one exe table row: exe x-origins with
+/// the staged sprite head widths (full canvas height; beams
+/// run each column from row 0 toward the judgement row).
+#[must_use]
+pub const fn native_lane_rects_for_row(row: usize) -> [Rect; HIGHWAY_LANES as usize] {
+    let origins = EXE_LANE_X_ORIGINS[if row > 3 { 3 } else { row }];
+    let mut rects = [Rect {
+        x: 0,
         y: 0,
-        w: 28,
-        h: NATIVE_HEIGHT,
-    },
-    Rect {
-        x: 33,
-        y: 0,
-        w: 22,
-        h: NATIVE_HEIGHT,
-    },
-    Rect {
-        x: 55,
-        y: 0,
-        w: 28,
-        h: NATIVE_HEIGHT,
-    },
-    Rect {
-        x: 83,
-        y: 0,
-        w: 32,
-        h: NATIVE_HEIGHT,
-    },
-    Rect {
-        x: 115,
-        y: 0,
-        w: 28,
-        h: NATIVE_HEIGHT,
-    },
-    Rect {
-        x: 143,
-        y: 0,
-        w: 22,
-        h: NATIVE_HEIGHT,
-    },
-    Rect {
-        x: 165,
-        y: 0,
-        w: 28,
-        h: NATIVE_HEIGHT,
-    },
-];
+        w: 0,
+        h: 0,
+    }; HIGHWAY_LANES as usize];
+    let mut lane = 0;
+    while lane < HIGHWAY_LANES as usize {
+        rects[lane] = Rect {
+            x: origins[lane],
+            y: 0,
+            w: LANE_HEAD_WIDTHS[lane],
+            h: NATIVE_HEIGHT,
+        };
+        lane += 1;
+    }
+    rects
+}
+
+/// Lane columns as native rects: the exe row for the session
+/// defaults (key-mode 2 = 7KEY, game-mode 0 = normal, row 1).
+/// Live/battle rows 2/3 are ported in [`EXE_LANE_X_ORIGINS`]
+/// but not yet selected by the paint path — wiring the session
+/// mode bytes into [`HighwayGeometry::centered`] is OPEN
+/// (`docs/gameplay.md` § Lane x-origin table).
+pub const NATIVE_LANE_RECTS: [Rect; HIGHWAY_LANES as usize] =
+    native_lane_rects_for_row(exe_lane_origin_row(2, 0));
+
+/// Lane columns as `(x, width)` pairs (same exe row and sprite
+/// widths as [`NATIVE_LANE_RECTS`]).
+pub const NATIVE_LANES: [(i32, u32); HIGHWAY_LANES as usize] = {
+    let mut lanes = [(0, 0); HIGHWAY_LANES as usize];
+    let mut lane = 0;
+    while lane < HIGHWAY_LANES as usize {
+        lanes[lane] = (NATIVE_LANE_RECTS[lane].x, NATIVE_LANE_RECTS[lane].w);
+        lane += 1;
+    }
+    lanes
+};
 /// Note-head height on the native canvas: `Note_Image.ojs` heads run
 /// 7 rows tall (archive slot 47).
 pub const NATIVE_NOTE_H: u32 = 7;
@@ -3887,8 +3920,8 @@ impl LivePlay {
 
     /// Center x of the staged lane columns: the draw point the
     /// judgement word and combo cluster center on (the lane spans run
-    /// `5..193` at native, so the cluster rides the lanes, not the
-    /// frame center at 400).
+    /// `3..206` at native, exe table `0x680038` row 1, #1315, so the
+    /// cluster rides the lanes, not the frame center at 400).
     fn highway_center_x(geom: &HighwayGeometry) -> i32 {
         let span = geom.highway_rect();
         span.x + i32::try_from(span.w).unwrap_or(0) / 2
@@ -6477,7 +6510,8 @@ mod live_play_tests {
 
     #[test]
     fn hidden_curtain_culls_wide_note_head_overhang_past_its_lane_column() {
-        // Native columns tile x 5..193; lane 0 spans 5..33. A staged
+        // Native lane columns span x 3..206 (exe table `0x680038`
+        // row 1, #1315); lane 0 spans 3..31. A staged
         // head wider than its lane overhangs lane 1's column when the
         // clip is the lane-span box — the exe clips each note to its
         // own lane column (claim A34/B26, #103).
@@ -8470,12 +8504,31 @@ mod highway_tests {
     }
 
     #[test]
-    fn lanes_follow_staged_keyeffect_columns() {
-        // Native 800x600: beam anchors `Keyeffect1..7.ojs` at
-        // x 5/33/55/83/115/143/165, judgement row 487 from
-        // `KeydownImage.ojs`.
+    fn native_lanes_match_exe_table_row_for_normal_seven_key() {
+        // Exe-correction (#1315), not a weakening: the old
+        // 5/33/55/83/115/143/165 origins were the `Keyeffect`
+        // sprite anchors. The exe pins lane x-origins in the
+        // table at VA `0x680038` (ev_ecdb1349…; ctor row pick
+        // ev_31895b0e…, copy ev_57f973ce…): session defaults
+        // key-mode 2 (7KEY) + game-mode 0 (normal) pick row 1.
         let geom = HighwayGeometry::centered(800, 600);
         assert_eq!(geom.lanes, NATIVE_LANE_RECTS);
+        assert_eq!(
+            EXE_LANE_X_ORIGINS,
+            [
+                [3, 33, 63, 124, 115, 143, 165],
+                [3, 33, 57, 87, 124, 154, 178],
+                [0, 33, 60, 121, 115, 143, 165],
+                [0, 30, 55, 85, 121, 151, 176],
+            ]
+        );
+        assert_eq!(exe_lane_origin_row(0, 0), 0);
+        assert_eq!(exe_lane_origin_row(2, 0), 1);
+        assert_eq!(exe_lane_origin_row(0, 1), 2);
+        assert_eq!(exe_lane_origin_row(2, 1), 3);
+        assert_eq!(exe_lane_origin_row(3, 0), 1);
+        let xs: Vec<i32> = geom.lanes.iter().map(|rect| rect.x).collect();
+        assert_eq!(xs, vec![3, 33, 57, 87, 124, 154, 178]);
         assert_eq!(geom.line_y, NATIVE_LINE_Y);
         assert_eq!(geom.line_y, 487);
     }
@@ -8491,7 +8544,7 @@ mod highway_tests {
         let ws: Vec<u32> = (0..HIGHWAY_LANES)
             .map(|lane| geom.lane_rect(lane).w)
             .collect();
-        assert_eq!(xs, vec![0, 2, 4, 7, 10, 12, 14]);
+        assert_eq!(xs, vec![0, 2, 4, 7, 10, 13, 15]);
         assert_eq!(ws, vec![2, 1, 2, 2, 2, 1, 2]);
         assert_eq!(geom.line_y, 48);
         assert_eq!(
@@ -8499,7 +8552,7 @@ mod highway_tests {
             Rect {
                 x: 0,
                 y: 0,
-                w: 16,
+                w: 17,
                 h: 48
             }
         );
@@ -8523,7 +8576,7 @@ mod highway_tests {
         assert_eq!(
             native.note_rect(3, 100),
             Rect {
-                x: 83,
+                x: 87,
                 y: 100,
                 w: 32,
                 h: 7
@@ -8533,13 +8586,16 @@ mod highway_tests {
 
     #[test]
     fn receptor_pad_matches_press_down_height() {
-        // Lane 3 press art `KeydownImage.ojs` anchors `(83,487)`
-        // 32x46: the pad is that box resting on the line.
+        // Lane 3 press art `KeydownImage.ojs` is 32x46 resting on
+        // the line; its sprite anchor x (83) is staged art data,
+        // while the pad column follows the exe lane origin (87,
+        // table `0x680038` row 1, ev_ecdb1349… — #1315
+        // exe-correction of the anchor-derived column).
         let native = HighwayGeometry::centered(800, 600);
         assert_eq!(
             native.receptor_pad(3),
             Rect {
-                x: 83,
+                x: 87,
                 y: 487 - 46,
                 w: 32,
                 h: 46
