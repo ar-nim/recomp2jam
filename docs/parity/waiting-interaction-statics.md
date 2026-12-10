@@ -435,11 +435,17 @@ Taken together, in our words:
 `FUN_004b4d30` (VA `0x4b4d30`, file `0xb4d30`, batch H) is the role
 refresh the fourth wave already used for the armed-frame set. It adds the
 detail that decides whether the guest selector exists at all: with the
-readiness word `0x778a5c` at zero it scans the owned vector for the first
-record whose first byte is **not** `8`. A record that is not a skill arms
+readiness word `0x778a5c` at zero it scans the owned vector and stops
+at the first record whose first byte is `8` (scan VA `0x4b4fc5` ..
+`0x4b50b6`). Finding a kind-8 record arms
 the guest's `0x16202057`, the seven `0x16200050..56` arrows and cover
-frames 2/2/0; an all-skill list instead disables the selector and sets all
-three cover frames to 1. The master arm disables the guest selector,
+frames 2/2/0; reaching the vector end without a kind-8 record instead
+disables the selector and sets all
+three cover frames to 1. Correction 2026-12-11: the loop condition
+was read as the find predicate; the listing
+`ev_3c07431c469a2cee76ffa3359bade88efe29c9b32958e866822318c97783e92d` shows
+the scan stops at the first kind-8 record and finding one takes the 2 / 2 / 0
+branch. The master arm disables the guest selector,
 disables the seven arrows, and rests `0x16202056`; that is the same
 role-pairing our painter already applies.
 

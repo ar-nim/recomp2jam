@@ -206,11 +206,16 @@ no-skill-selection branches, and frame args 2 / 2 / 0
 branch; the master arm `FUN_004b4a00` (file `0xb4a00`, same batch)
 writes frame arg 0 (hidden) on all three. **Verdict: CONFIRMED**
 for the landed shell value (guest rest paints layer 0, master
-paints nothing). The skill-selected guest arm is not modelled by
-`paint_waiting_guest_skill_covers` (it has no skill-selection
-input); that divergence is recorded here as an audit find, not
-fixed in this lane. Next step: thread the local skill-selection
-state into the cover painter and pin the 2/2/0 arm with a guard.
+paints nothing). The skill-selected guest arm is now modelled by
+`guest_skill_selected` with this rule: with the readiness word
+`0x778a5c` at zero it takes the 2 / 2 / 0 branch only when the first
+owned vector holds a kind-8 record (the scan stops at the first such
+record); reaching the vector end without one takes the all-disabled
+branch with frame arg 1 on all three covers. Correction 2026-12-11:
+the loop condition was read as the find predicate; the listing
+`ev_3c07431c469a2cee76ffa3359bade88efe29c9b32958e866822318c97783e92d` shows
+the scan stops at the first kind-8 record and finding one takes the 2 / 2 / 0
+branch.
 
 The v6 master-name mismatch was a **content verdict**: both legs used
 the same account, so a wire-plus-server-log A/B was the next evidence
