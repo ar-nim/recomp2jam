@@ -150,3 +150,13 @@ constants' provenance as of the scroll-speed lane: the setter,
 attach, and both double constants are pinned above with evidence
 ids; the XR per-lane random draw stays OPEN (unstageable
 statically), as does any reader of the `+0x2c`/`+0x30` scalar rates.
+
+## Caption/position split in the matched capture (2026-12-10)
+
+Staging the matched pick at the capture caption's speed (X1, code 1)
+regressed the matched cells (0_0 1.90->3.73, 0_1 1.80->2.77, 0_2
+3.56->4.48); the capture's note positions match code 3 (X2). The
+caption at (487,579) and the note rows disagree inside the reference
+frame itself. The rendered oracle governs positions (staging stays
+code 3); which word the strip speed label reads (the tally caption's
+own source, not the pick word) is the next statics step.

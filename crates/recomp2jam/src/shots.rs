@@ -418,7 +418,16 @@ const PLAYING_PLAYER: (u32, &str) = (43, "TESTER");
 /// paints `VOL <n>` at the bound `IDC_TEXT_SPLAY_VLOLUME` rect.
 const PLAYING_VOLUME: u8 = 58;
 /// Host song pick the playing shot captions (catalog id 757, Hard
-/// chart, speed X3.5 — the paint re-syncs the song line from this).
+/// chart — the paint re-syncs the song line from this). Speed code 3
+/// = X2 by the exe setter `FUN_00570a70` (docs/scroll-map.md).
+/// CONTRADICTION, documented not resolved: the matched exe capture's
+/// strip caption reads X1 (code 1), but its note positions match code
+/// 3 — staging code 1 regresses matched cells 0_0 1.90->3.73,
+/// 0_1 1.80->2.77, 0_2 3.56->4.48. The rendered oracle wins on
+/// positions (owner rule: rendered exe over any single reading); the
+/// caption/position split in the reference frame stays OPEN in
+/// docs/scroll-map.md (next step: the strip caption's own source —
+/// which word the tally speed label reads).
 const PLAYING_SONG: SetRoomMusic = SetRoomMusic {
     music_id: 757,
     difficulty: 2,
