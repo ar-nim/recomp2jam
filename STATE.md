@@ -14,12 +14,19 @@ Interaction pool (#916): 438 ids = 206 LIVE / 198 SEAM / 34 NONE.
 Owner bug batches landed: #1281-#1295 family; strip gap landed.
 
 ## Next tick
-- Owner bugs #1317/#1318 filed + diagnosed + LANES LIVE: tut-keys-t
-  (tutorial judging: our lane_key tutorial branch was an INVENTED
-  cap-light simplification that never judges; keys leak to room chat
-  via text_input) and opt-gate-o (options 7key/3key hover not
-  mode-gated). Plus lane-geom-g (#1315), crash-repro-c (#1316),
-  audit-fixes-a (#1313/14), ms-remainders-m (#1312) = 6 lanes.
-- Owner directive: 100x faster — briefs are diagnosis-first, lanes
-  implement; sparing builds.
-- Queue: #1309, rig trio, breathing-phase capture, band-arc writer.
+- Owner ruling (a) LANDED: the shots walk isolates option.ini (private
+  per-process root seeded from the shipped file) — the options-key
+  SAVE commits no longer rewrite the shared install-root (#1319 root
+  cause). Gate snapshots the data per run; TMPDIR=~/scratch/tmp pins
+  the suites off tmpfs (the "flake" storm was /tmp quota).
+- BLOCKED (needs owner): music-select scene-parity is bimodal by gate
+  invocation context (1.0 vs 0.9846, deterministic within each) even
+  post-isolation — #1319 owns it; options: refresh the Nov-23
+  reference, or bless the KNOWN_FAIL, or point me at the pristine
+  data. Main is local-ahead, unpushed (gate red on this one check).
+- Pending owner decisions: tut-keys #1317 (exe statics say the
+  tutorial does NOT judge — contradicts your observation; land per
+  your ruling or rig-capture?), ms-remainders #1312 (+123px font
+  pitch raise: approve or hold the lightboard part).
+- Lanes live: none (tut-keys, ms-remainders committed, held for the
+  above decisions).
