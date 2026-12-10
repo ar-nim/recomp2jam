@@ -14859,6 +14859,27 @@ impl ScreenGame {
         // (issue #1311): staged for the KeyeffectN column paint
         // (reverted after measured regressions — see PlaySkin).
         self.playing.set_lane_effect_states(self.lane_effect_states);
+        // Seat rows stage before every paint arm below: the exe
+        // builder painters run on the tick (`FUN_004efe70` ->
+        // `FUN_004da630`, pump step 2), ahead of the control paint
+        // (`+0x24` slot, step 3), so the per-seat OHM/effect
+        // animations ink before the gameplay pass — combo digits
+        // paint over them, never under (docs/parity/playing-paint-
+        // order.md §1; OHM painters `FUN_004e0b00`/`FUN_004e0bf0`).
+        let seats = stage_playing_chrome(
+            self.waiting.as_ref(),
+            &self.playing.occupied_peer_seats(),
+            self.playing.peers(),
+        );
+        if let Some(info) = self.byname_art.get(AVATAR_INFO_BIND) {
+            paint_playing_avatar_animations(
+                frame,
+                &byname_rects(&info.placements),
+                &seats,
+                self.playing.staged_skin(),
+                now_ms,
+            );
+        }
         let staged_backdrop = playing_art.is_some_and(playing_backdrop_staged);
         if staged_backdrop {
             if let Some(art) = playing_art {
@@ -14998,11 +15019,6 @@ impl ScreenGame {
         // Playing. It is independent of the 17-rect bound-state block:
         // the avatar builder loads `Avatar_Info.bnd`/`Map_Avatar.bnd` by
         // name (`BYNAME_TABLE`, file `0x24aba7`, `ev_69289669…`).
-        let seats = stage_playing_chrome(
-            self.waiting.as_ref(),
-            &self.playing.occupied_peer_seats(),
-            self.playing.peers(),
-        );
         if let (Some(info), Some(map)) = (
             self.byname_art.get(AVATAR_INFO_BIND),
             self.byname_art.get(MAP_AVATAR_BIND),
@@ -15014,13 +15030,6 @@ impl ScreenGame {
                 &seats,
                 &self.waiting_figures,
                 playing_art.and_then(|art| art.figures.get(AVATAR_SHADOW_SPRITE)),
-                now_ms,
-            );
-            paint_playing_avatar_animations(
-                frame,
-                &byname_rects(&info.placements),
-                &seats,
-                self.playing.staged_skin(),
                 now_ms,
             );
             if let Some(figures) = playing_art.map(|art| &art.figures) {

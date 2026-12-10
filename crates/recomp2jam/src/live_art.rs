@@ -1430,6 +1430,12 @@ mod live_art_tests {
             // the no-delta oracle holds on Playing paints.
             expected.set_play_skin(super::attach_keyband_arc(skin));
         }
+        // The by-name sheets run on the live path
+        // (`stage_playing_scenes` -> `stage_playing_byname_sheets`);
+        // the declaration path stages the same sheets so the
+        // shadow-pad template rect and seat threading paint
+        // identically (1087 covered shadow pixels diverged).
+        super::stage_playing_byname_sheets(&mut expected, &playing);
         Some(expected)
     }
 
