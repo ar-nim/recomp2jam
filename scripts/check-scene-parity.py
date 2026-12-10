@@ -50,14 +50,12 @@ PAIRS = {
 # state -> (ticket, structural measured when the entry was added).
 # Empty since #1198 reached the 0.99 bar at 0.9907 (naked mannequin in
 # the MyRoom avatar slot); a state below the bar is a real gate failure.
-KNOWN_FAIL: dict[str, tuple[str, float]] = {
-    # music-select sits at 0.9846 vs the Nov-23 reference (bar 0.99),
-    # deterministic under the snapshot-pinned gate with option.ini
-    # isolated (owner ruling a, 2026-12-10). The drift is data/state
-    # vs the reference era, not code churn — attribution or a reference
-    # refresh lives in #1319 (needs the owner: golden-data change).
-    "music-select": ("#1319", 0.9846),
-}
+# music-select reached the bar at 0.9907 (2026-12-10, lane/msel-fixture):
+# the shots fixture now stages the paired-v3 scenario (guest alone,
+# Lv.7 tester, WINEJOIN, Korean notices) instead of the paired-room
+# stand-in, closing the #1319 gap against the Nov-23 reference
+# (new-vs-old reference SSIM 0.999922, so no reference swap is due).
+KNOWN_FAIL: dict[str, tuple[str, float]] = {}
 
 # state -> verdict for its pinned exe frame. Only states in PAIRS need an
 # entry. A state whose verdict is not "USABLE" is refused: its frame is

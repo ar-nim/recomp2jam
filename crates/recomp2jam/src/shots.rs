@@ -1267,36 +1267,93 @@ const MUSICSELECT_FRAME_SONG: SetRoomMusic = SetRoomMusic {
     speed: 1,
 };
 
-/// Stage the scenario the pinned `music-select/exe.png` shows: one
-/// seated master at cover 1 with star/PC/READY badges, X1/HX1 chrome,
-/// empty skill-count boxes, decoded header wells and the random `?`
-/// cards. The exe's role arms are `FUN_004b4a00` (file `0xb4a00`) and
-/// `FUN_004b4d30` (file `0xb4d30`); the card bodies come from
-/// `FUN_004ad350` (file `0xad350`, ev `2cb3a3c4…`). Rejoining after
-/// the pick restores the exe's local random word — a plain pick must
-/// not clear it (`docs/parity/waiting-chrome-dossier.md`).
+/// Chat rows the pinned `music-select/exe.png` frame shows, oldest
+/// first (sender, text): the two PC-room notices, the host-leave
+/// info row, then the notices again. The notice cores are the
+/// pinned [`PAIRED_CHAT_NOTICES`] strings; the frame inks them with
+/// their leading `- `/`'` marks and trailing `.` (capture read
+/// 2026-12-10, `~/scratch/msel-refresh/music-select-exe.png`).
+const MUSICSELECT_FRAME_CHAT: [(&str, &str); 5] = [
+    ("", "'오투잼 PC방 이용 중입니다."),
+    ("", "- 모든 스킬반지를 사용 할 수 있습니다."),
+    ("정보", "t207probe님이 나갔습니다."),
+    ("", "'오투잼 PC방 이용 중입니다."),
+    ("", "- 모든 스킬반지를 사용 할 수 있습니다."),
+];
+
+/// Room behind the pinned `music-select/exe.png` frame: the paired
+/// v3 leg's guest ALONE at cover 1 after the host stopped — the
+/// local seat promoted to master (3007 handoff,
+/// `docs/parity/waiting-chrome-dossier.md` §6), nickname `tester`
+/// at level 7 matching [`PAIRED_WAITING_MEMBER`] /
+/// [`PAIRED_ROOM_LEVEL`], title `WINEJOIN`, Normal mode (Live hides
+/// the team plate the frame shows orange).
+fn musicselect_frame_room() -> JoinedRoom {
+    let mut room = waiting_room();
+    room.member_id = 1;
+    room.speed = 0;
+    room.title = "WINEJOIN".to_owned();
+    room.game_mode = GameMode::Normal as u8;
+    room.user_count = 1;
+    let Some(slot) = room.slots.first_mut() else {
+        return room;
+    };
+    if let Some(member) = slot.member.as_mut() {
+        member.nickname = PAIRED_WAITING_MEMBER.to_owned();
+        member.level = PAIRED_ROOM_LEVEL;
+        member.master = true;
+        member.free_pass = 1;
+        member.ready = true;
+        // The frame's orange nameplate is plate layer 1, which the
+        // p343 pair pins to wire team 1 at this seat (`FUN_0052abd0`/
+        // `FUN_0052a2b0`; the slot-0 master on wire 0 paints the red
+        // layer 0 plate at (110,218), this seat the orange one).
+        member.team = 1;
+    }
+    room
+}
+
+/// Stage the scenario the pinned `music-select/exe.png` shows: the
+/// promoted guest alone at cover 1 with star/PC/READY badges and
+/// the orange Lv.7 `tester` plate, X1/HX1 chrome, empty
+/// skill-count boxes, decoded header wells, the five notice rows
+/// above, and the random `?` cards (song panel closed, pointer
+/// parked off-canvas per the v3 recipe). The exe's role arms are
+/// `FUN_004b4a00` (file `0xb4a00`) and `FUN_004b4d30` (file
+/// `0xb4d30`); the card bodies come from `FUN_004ad350` (file
+/// `0xad350`, ev `2cb3a3c4…`). Rejoining after the pick restores
+/// the exe's local random word — a plain pick must not clear it
+/// (`docs/parity/waiting-chrome-dossier.md`).
 fn stage_musicselect_frame_scenario(game: &mut ScreenGame) {
     game.set_selected_music(MUSICSELECT_FRAME_SONG);
     game.set_waiting_channel_number(0);
     game.set_waiting_room_number(0);
     game.set_skill_counts([0; 3]);
-
-    let mut room = waiting_room();
-    room.member_id = 1;
-    room.speed = 0;
-    let Some(slot) = room.slots.first_mut() else {
-        return;
-    };
-    if let Some(member) = slot.member.as_mut() {
-        member.master = true;
-        member.free_pass = 1;
-        // The frame's orange nameplate is the stored team 1 the wire
-        // reader derives from raw team 0 (`stored_team_from_wire`,
-        // file `0x140d40`, pin `ev ca8b.21e6…`).
-        member.team = 0;
+    game.set_joined_room(musicselect_frame_room());
+    // The join restages seat figures from the default character;
+    // the frame's seat wears the male default kit (flat chest,
+    // arms down), restaged here like [`paired_waiting_game`], and
+    // the empty cover 0 holds no figure.
+    game.set_waiting_avatar(0, AvatarFigure::default());
+    if let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) {
+        if let Ok(figure) = stack_worn_figure(&archive, &[], true) {
+            if !figure.is_empty() {
+                game.set_waiting_avatar(1, figure);
+            }
+        }
     }
-    game.set_joined_room(room);
-    stage_waiting_chat(game);
+    // Chat rows stage after the join (`set_joined_room` clears the
+    // history): the five pinned rows, oldest first.
+    for (sender, text) in MUSICSELECT_FRAME_CHAT {
+        game.push_waiting_admin_message(&WaitingAdminMessage {
+            sender: sender.to_owned(),
+            content: text.as_bytes().to_vec(),
+            member_id: 0,
+        });
+    }
+    // The v3 recipe parks the pointer off-canvas (900,700); a clear
+    // snapshot shows no hovered control.
+    game.ingest_snapshot(&InputSnapshot::new());
 }
 
 /// Stage the select-music catalog: the installed 7.55 song index
@@ -6193,6 +6250,54 @@ mod tests {
                 "skill count box ({x},{y}) must stay bare: {got:?}"
             );
         }
+    }
+
+    #[test]
+    fn musicselect_native_shot_stages_the_paired_v3_guest_alone_scenario() {
+        // Live chain: `recomp2jam shots` -> `capture_all` ->
+        // `stage_select_music_scene` -> `stage_musicselect_frame_scenario`
+        // -> `shoot_checked_native` (musicselect-native) -> `paint_at`
+        // -> `paint_waiting`. The pinned frame (v3 leg, refreshed
+        // 2026-12-10, new-vs-old SSIM 0.999922) shows the guest alone
+        // after the host stopped: cover 1, Lv.7 `tester`, orange plate,
+        // title `WINEJOIN`, five Korean notice rows. The room struct
+        // asserted here is the exact value `set_joined_room` consumes
+        // in that chain, and the walked game's chat rows plus the
+        // native shot's plate pixel prove the staging reaches paint.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP musicselect_native_shot_stages_the_paired_v3_guest_alone_scenario: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
+        let room = musicselect_frame_room();
+        assert_eq!(room.title, "WINEJOIN");
+        assert_eq!(room.member_id, 1);
+        assert_eq!(room.game_mode, GameMode::Normal as u8);
+        assert_eq!(room.slots.len(), 1);
+        let slot = &room.slots[0];
+        assert_eq!(slot.index, 1);
+        let member = slot.member.as_ref().expect("guest seat is occupied");
+        assert_eq!(member.nickname, PAIRED_WAITING_MEMBER);
+        assert_eq!(member.level, PAIRED_ROOM_LEVEL);
+        assert!(member.master && member.ready && member.free_pass != 0);
+        let mut game = seeded_game();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Waiting);
+        stage_musicselect_frame_scenario(&mut game);
+        let rows: Vec<(&str, &str)> = game
+            .waiting_chat()
+            .iter()
+            .map(|row| (row.sender.as_str(), row.text.as_str()))
+            .collect();
+        assert_eq!(rows.as_slice(), MUSICSELECT_FRAME_CHAT.as_slice());
+        let shot = musicselect_native_shot();
+        assert!(
+            near_ink(shot_ink(shot, 290, 221), [247, 132, 24]),
+            "the guest plate must ink orange like the pinned frame: {:?}",
+            shot_ink(shot, 290, 221)
+        );
     }
 
     #[test]
