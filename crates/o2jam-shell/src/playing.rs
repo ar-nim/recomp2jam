@@ -2873,6 +2873,11 @@ struct PendingNote {
     tail_judged: bool,
     /// Verified hold machine for a long note (`None` on taps).
     hold: Option<HoldState>,
+    /// Raw payload high word (flags: pan step, volume step, tail
+    /// bit, high-bank bit). Zero when the chart path carried no
+    /// flags; the sound pumps read the volume step and routing
+    /// bits from it (`docs/audio-playing-cues-statics.md`).
+    flags: u16,
 }
 
 impl PendingNote {
@@ -2888,6 +2893,7 @@ impl PendingNote {
             holding_since: None,
             tail_judged: true,
             hold: None,
+            flags: 0,
         }
     }
 
@@ -2903,6 +2909,7 @@ impl PendingNote {
             holding_since: None,
             tail_judged: false,
             hold: Some(HoldState::new(span)),
+            flags: 0,
         }
     }
 
@@ -2910,6 +2917,18 @@ impl PendingNote {
     fn done(&self) -> bool {
         self.judged && self.tail_judged
     }
+}
+
+/// One queued song sound: the decoded sample id plus the payload
+/// flag word it arrived with. The pumps derive the played slot, the
+/// volume word, and the decibel step from the pair exactly as the
+/// strike helper does (`FUN_005703f0`, file `0x1703f0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QueuedSound {
+    /// Decoded chart sample id (bank lookup key).
+    pub sample: u32,
+    /// Raw payload high word (pan/volume steps, tail and high-bank bits).
+    pub flags: u16,
 }
 
 /// Live play: scrolling view plus verified judgement/scoring.
@@ -2962,16 +2981,16 @@ pub struct LivePlay {
     /// the content of a running animation but never start one — the
     /// all-miss matched capture never shows a word.
     word_armed_at: Option<u64>,
-    sounds: Vec<u32>,
+    sounds: Vec<QueuedSound>,
     /// Autoplay/backing schedule `(ms, sample)`, sorted by time, and how
     /// many entries have already fired. The exe plays these on their own
     /// clock with no key press (autoplay BGM scan, file `0x1764ed`), so
     /// the song's music reaches the mixer and the sample clock runs.
-    backing: Vec<(u64, u32)>,
+    backing: Vec<(u64, u32, u16)>,
     backing_played: usize,
     /// Backing samples whose time has come this frame, drained by the
-    /// song-BGM pump (`NoteBGVolume`, not the key volume).
-    backing_sounds: Vec<u32>,
+    /// song-BGM pump (per-cue slot routing, not the key volume alone).
+    backing_sounds: Vec<QueuedSound>,
     /// Last strike per lane in song ms (visual hit-burst only; scoring
     /// and timing never read this).
     lane_flash: [Option<u64>; HIGHWAY_LANES as usize],
@@ -3004,6 +3023,10 @@ pub struct LivePlay {
     /// seat gauges (unset slots paint nothing — the solo room shows
     /// no peer gauges on the reference photo).
     peer_seen: [bool; PEER_SLOT_COUNT],
+    /// Battle-mode Miss sound arm (mode word `0x77ee84` == 2): an
+    /// expired note sounds its sample only under this flag (sink
+    /// code-1 `0x80` arm, file `0x16e437` region).
+    miss_sounds: bool,
 }
 
 impl Default for LivePlay {
@@ -3036,27 +3059,47 @@ impl Default for LivePlay {
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
             peer_seen: [false; PEER_SLOT_COUNT],
+            miss_sounds: false,
         }
     }
 }
 
 impl LivePlay {
     /// Notes to play (empty until a chart loads); each onset carries
-    /// its key-sound sample id.
+    /// its key-sound sample id. Flag words default to zero (the exe
+    /// defaults: pan step 8, volume step 16).
     #[must_use]
     pub fn new(onsets: &[(u8, u64, u32)]) -> Self {
+        let flagged: Vec<(u8, u64, u32, u16)> =
+            onsets.iter().map(|&(lane, at_ms, sample)| (lane, at_ms, sample, 0)).collect();
+        Self::new_with_flags(&flagged)
+    }
+
+    /// Notes to play with raw payload flag words: `(lane, ms,
+    /// sample, flags)`. The strike helper reads the pan step, the
+    /// volume step, the tail gate, and the high-bank bit from the
+    /// full payload word (`FUN_005703f0`, file `0x1703f0`), so the
+    /// live chart path carries the high word beside the sample id.
+    #[must_use]
+    pub fn new_with_flags(onsets: &[(u8, u64, u32, u16)]) -> Self {
         let mut pending: Vec<PendingNote> = onsets
             .iter()
-            .map(|(lane, at_ms, sample)| PendingNote::tap(*lane, *at_ms, *sample))
+            .map(|(lane, at_ms, sample, flags)| {
+                let mut note = PendingNote::tap(*lane, *at_ms, *sample);
+                note.flags = *flags;
+                note
+            })
             .collect();
         pending.sort_by_key(|note| note.at_ms);
         let mut view = PlayingView::new(
             onsets
                 .iter()
-                .map(|(lane, at_ms, _)| (*lane, *at_ms))
+                .map(|(lane, at_ms, ..)| (*lane, *at_ms))
                 .collect(),
         );
-        view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(onsets));
+        let triplets: Vec<(u8, u64, u32)> =
+            onsets.iter().map(|&(lane, at_ms, sample, _)| (lane, at_ms, sample)).collect();
+        view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(&triplets));
         Self {
             view,
             pending,
@@ -3085,6 +3128,7 @@ impl LivePlay {
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
             peer_seen: [false; PEER_SLOT_COUNT],
+            miss_sounds: false,
         }
     }
 
@@ -3153,6 +3197,7 @@ impl LivePlay {
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
             peer_seen: [false; PEER_SLOT_COUNT],
+            miss_sounds: false,
         }
     }
 
@@ -3476,6 +3521,7 @@ impl LivePlay {
         self.view.advance_to(now_ms);
         let windows = self.windows;
         let mut late = Vec::new();
+        let mut expired_cues = Vec::new();
         for note in &mut self.pending {
             if !note.judged && note.at_ms.saturating_add(windows.bad) < now_ms {
                 note.judged = true;
@@ -3485,10 +3531,24 @@ impl LivePlay {
                     hold.disarm();
                 }
                 late.push(Judgement::Miss);
+                expired_cues.push(QueuedSound {
+                    sample: note.sample,
+                    flags: note.flags,
+                });
             }
         }
         for judgement in late {
             self.rate(judgement);
+        }
+        // Battle-mode Miss arm (sink code-1 `0x80`, mode word
+        // `0x77ee84` == 2): an expired head/tap sounds its sample
+        // with the tail bit clear; NORMAL/relay modes stay silent.
+        if self.miss_sounds {
+            self.sounds.extend(
+                expired_cues
+                    .into_iter()
+                    .filter(|cue| cue.flags & 0x0100 == 0),
+            );
         }
         let held_spans = self
             .pending
@@ -3528,12 +3588,20 @@ impl LivePlay {
         let Some(i) = self.nearest_strike_in_lane(lane, now_ms) else {
             self.flash_lane(lane, now_ms);
             if let Some((index, _)) = self.closest_unjudged_in_lane(lane, now_ms) {
-                self.sounds.push(self.pending[index].sample);
+                let note = &self.pending[index];
+                self.sounds.push(QueuedSound {
+                    sample: note.sample,
+                    flags: note.flags,
+                });
             }
             return None;
         };
         let is_hold = self.pending[i].tail_ms.is_some();
-        self.sounds.push(self.pending[i].sample);
+        let struck = &self.pending[i];
+        self.sounds.push(QueuedSound {
+            sample: struck.sample,
+            flags: struck.flags,
+        });
         let judgement = self.strike_record(i, now_ms);
         self.pending[i].holding = is_hold;
         self.pending[i].holding_since = is_hold.then_some(now_ms);
@@ -3698,17 +3766,27 @@ impl LivePlay {
         &self.bonus
     }
 
-    /// Take queued key-sound sample ids (one per struck note).
-    pub fn drain_sounds(&mut self) -> Vec<u32> {
+    /// Take queued key-sound cues (one per strike, empty press, or
+    /// battle-mode expired Miss). Each cue carries its payload flags
+    /// for the pump's slot routing and decibel step.
+    pub fn drain_sounds(&mut self) -> Vec<QueuedSound> {
         std::mem::take(&mut self.sounds)
     }
 
-    /// Stage the chart's autoplay/backing schedule `(ms, sample)`.
-    /// Order is the chart's own time order; the schedule replaces any
-    /// previous one, so a reload never replays the last song's music.
-    pub fn stage_backing(&mut self, onsets: Vec<(u64, u32)>) {
+    /// Arm or disarm the battle-mode Miss sound (mode word
+    /// `0x77ee84` == 2). The shell sets it from the joined room's
+    /// team/battle mode at chart load; solo and relay stay silent.
+    pub fn set_miss_sounds(&mut self, arm: bool) {
+        self.miss_sounds = arm;
+    }
+
+    /// Stage the chart's autoplay/backing schedule
+    /// `(ms, sample, flags)`. Order is the chart's own time order;
+    /// the schedule replaces any previous one, so a reload never
+    /// replays the last song's music.
+    pub fn stage_backing(&mut self, onsets: Vec<(u64, u32, u16)>) {
         self.backing = onsets;
-        self.backing.sort_by_key(|&(at_ms, _)| at_ms);
+        self.backing.sort_by_key(|&(at_ms, ..)| at_ms);
         self.backing_played = 0;
         self.backing_sounds.clear();
     }
@@ -3716,18 +3794,18 @@ impl LivePlay {
     /// Queue every backing sample whose time has come. Each entry fires
     /// once, so a re-paint at one instant queues nothing new.
     pub fn fire_backing_due(&mut self, now_ms: u64) {
-        while let Some(&(at_ms, sample)) = self.backing.get(self.backing_played) {
+        while let Some(&(at_ms, sample, flags)) = self.backing.get(self.backing_played) {
             if at_ms > now_ms {
                 break;
             }
-            self.backing_sounds.push(sample);
+            self.backing_sounds.push(QueuedSound { sample, flags });
             self.backing_played += 1;
         }
     }
 
-    /// Take the backing samples due this frame: the song's music, not a
-    /// key sound (own volume, own pump).
-    pub fn drain_backing_sounds(&mut self) -> Vec<u32> {
+    /// Take the backing cues due this frame: the song's music, not a
+    /// key sound (own pump, per-cue slot routing).
+    pub fn drain_backing_sounds(&mut self) -> Vec<QueuedSound> {
         std::mem::take(&mut self.backing_sounds)
     }
 
@@ -5633,10 +5711,83 @@ mod live_play_tests {
     #[test]
     fn struck_notes_queue_their_samples() {
         let mut live = LivePlay::new(&[(2, 1000, 7), (2, 1100, 9)]);
-        assert_eq!(live.drain_sounds(), Vec::<u32>::new());
+        assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
         live.strike_lane(2, 1010);
-        assert_eq!(live.drain_sounds(), vec![7]);
-        assert_eq!(live.drain_sounds(), Vec::<u32>::new());
+        assert_eq!(
+            live.drain_sounds(),
+            vec![QueuedSound {
+                sample: 7,
+                flags: 0
+            }]
+        );
+        assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
+    }
+
+    #[test]
+    fn expired_miss_queues_no_sound_outside_battle_mode() {
+        // Sink code-1 `0x80` arm: the payload sounds only in battle
+        // mode (word `0x77ee84` == 2). Default NORMAL expiry is silent.
+        let mut live = LivePlay::new(&[(2, 1000, 7)]);
+        live.advance_to(5000);
+        assert_eq!(live.score().counts[3], 1, "the note rated Miss");
+        assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
+    }
+
+    #[test]
+    fn battle_mode_expired_miss_queues_the_payload_cue_with_flags() {
+        // Same expiry under the battle arm: the head sample queues
+        // with its flag word (volume step 8 in flags bits 4-7 here).
+        let mut live = LivePlay::new_with_flags(&[(2, 1000, 7, 0x0080)]);
+        live.set_miss_sounds(true);
+        live.advance_to(5000);
+        assert_eq!(live.score().counts[3], 1);
+        assert_eq!(
+            live.drain_sounds(),
+            vec![QueuedSound {
+                sample: 7,
+                flags: 0x0080
+            }]
+        );
+    }
+
+    #[test]
+    fn held_long_note_ticks_bonus_without_queueing_sound() {
+        // The combo helper (`FUN_00541620`, file `0x141620`) adds
+        // +10 bonus and +1 combo only; no sound call rides the tick.
+        let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7)]);
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        assert_eq!(live.drain_sounds().len(), 1, "the head strike sounds");
+        live.advance_to(1500);
+        live.advance_to(2000);
+        assert!(live.bonus().points() > 0, "hold ticks landed");
+        assert_eq!(
+            live.drain_sounds(),
+            Vec::<QueuedSound>::new(),
+            "hold ticks stay silent"
+        );
+    }
+
+    #[test]
+    fn backing_schedule_carries_payload_flags_to_the_pump() {
+        // Autoplay scan (file `0x1764ed`) dispatches the full payload
+        // word; the pump derives slot routing and the tail gate from
+        // the flags beside each backing sample.
+        let mut live = LivePlay::new(&[(0, 5000, 1)]);
+        live.stage_backing(vec![(1000, 981, 0x0080), (2000, 982, 0x0100)]);
+        live.fire_backing_due(2500);
+        assert_eq!(
+            live.drain_backing_sounds(),
+            vec![
+                QueuedSound {
+                    sample: 981,
+                    flags: 0x0080
+                },
+                QueuedSound {
+                    sample: 982,
+                    flags: 0x0100
+                },
+            ]
+        );
     }
 
     #[test]
@@ -5716,7 +5867,10 @@ mod live_play_tests {
         assert!(!live.pending[0].judged, "a far note stays unjudged");
         assert_eq!(
             live.drain_sounds(),
-            vec![7],
+            vec![QueuedSound {
+                sample: 7,
+                flags: 0
+            }],
             "code 9 sounds the nearest note"
         );
 

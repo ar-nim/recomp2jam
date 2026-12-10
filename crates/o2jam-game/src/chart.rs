@@ -162,6 +162,20 @@ impl LevelChart {
             .collect()
     }
 
+    /// Playable onsets with their raw flag words: `(lane, ms,
+    /// sample_id, flags)`. The strike path (`FUN_005703f0`, file
+    /// `0x1703f0`) derives the played slot, the pan step, the volume
+    /// step, and the tail gate from the full payload word, so the
+    /// live song path carries `flags` (the payload high word) beside
+    /// the sample id (`docs/audio-playing-cues-statics.md`).
+    #[must_use]
+    pub fn hit_onsets_with_flags_ms(&self) -> Vec<(Lane, u64, u32, u16)> {
+        self.hits
+            .iter()
+            .map(|hit| (hit.lane, self.tempo.ms_at_tick(hit.tick), hit.sample_id, hit.flags))
+            .collect()
+    }
+
     /// Backing/autoplay onsets as `(ms, sample_id)`: the samples the
     /// exe plays at their own time with no key press, through the
     /// autoplay BGM scan (file `0x1764ed`) into the same sound path a
@@ -173,6 +187,18 @@ impl LevelChart {
         self.backing
             .iter()
             .map(|note| (self.tempo.ms_at_tick(note.tick), note.sample_id))
+            .collect()
+    }
+
+    /// Backing onsets with raw flag words: `(ms, sample_id, flags)`.
+    /// The autoplay scan dispatches the full payload word (event 2,
+    /// file `0x1764ed` scan in `FUN_005763d0`), so the tail gate and
+    /// the per-note volume step ride along (`docs/audio-playing-cues-statics.md`).
+    #[must_use]
+    pub fn backing_onsets_with_flags_ms(&self) -> Vec<(u64, u32, u16)> {
+        self.backing
+            .iter()
+            .map(|note| (self.tempo.ms_at_tick(note.tick), note.sample_id, note.flags))
             .collect()
     }
 }

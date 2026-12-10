@@ -124,19 +124,25 @@ const FULL_VOLUME: f32 = 255.0;
 /// The four `Sound` words as applied by a running song.
 ///
 /// The exe pins the words (`docs/options.md`) and the first-knob
-/// coupling (`#712`). The NoteBG gain is exposed here, but no song PCM
-/// path in this client applies it yet; that application stays OPEN with
-/// the rig SAVE-diff in `docs/options.md` as the next evidence step.
+/// coupling (`#712`). The two song words (`NoteKeyVolume`,
+/// `NoteBGVolume`) reach the mixer per cue through
+/// [`Self::cue_gain`]: the strike helper `FUN_005703f0` (file
+/// `0x1703f0`) routes by the played slot id, not by which pump
+/// queued the cue (`docs/audio-playing-cues-statics.md`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InSongMix {
     /// `Sound`/`GameBGVolume` (the scene-BGM cue gain).
     scene_bgm: f32,
     /// `Sound`/`BGVolume` (the UI-effect gain).
     ui_effect: f32,
-    /// `Sound`/`NoteBGVolume` (the in-song song-BGM gain).
+    /// `Sound`/`NoteBGVolume` (high-bank song cues, slot >= 1000).
     song_bgm: f32,
-    /// `Sound`/`NoteKeyVolume` (the struck-key gain).
+    /// `Sound`/`NoteKeyVolume` (low-bank song cues, slot < 1000).
     note_key: f32,
+    /// Raw `NoteBGVolume` word (the per-cue dB term reads it fresh).
+    song_bgm_word: u8,
+    /// Raw `NoteKeyVolume` word (the per-cue dB term reads it fresh).
+    note_key_word: u8,
 }
 
 impl InSongMix {
@@ -152,7 +158,8 @@ impl InSongMix {
         self.ui_effect
     }
 
-    /// In-song song-BGM gain (`Sound`/`NoteBGVolume`).
+    /// High-bank song gain word (`Sound`/`NoteBGVolume`), linear.
+    /// Live cues read [`Self::cue_gain`] (per-slot routing + dB).
     #[must_use]
     pub const fn song_bgm_gain(self) -> f32 {
         self.song_bgm
@@ -164,6 +171,47 @@ impl InSongMix {
         self.note_key
     }
 
+    /// The slot id the strike helper derives from a decoded chart
+    /// sample and its flag word (`FUN_005703f0`, file `0x1703f0`):
+    /// bit 26 of the payload (flags bit 10) names the high bank at
+    /// `(sample & 0xfff) + 999`, every other note keeps its decoded
+    /// id. The 2000-slot table refusal (`id > 1999`) stays a bank
+    /// lookup miss in this client.
+    #[must_use]
+    pub const fn exe_cue_slot(sample: u32, flags: u16) -> u32 {
+        if flags & 0x0400 != 0 {
+            (sample & 0x0fff) + 999
+        } else {
+            sample
+        }
+    }
+
+    /// Linear gain for one song cue (strike, empty press, or backing).
+    ///
+    /// The exe sets the voice volume in hundredths of a decibel:
+    /// `(100 - volume * step / 255 * 6.25) * -30`, where `volume` is
+    /// the `NoteKeyVolume` word for slots below 1000 and the
+    /// `NoteBGVolume` word above (`FUN_00551b20` file `0x151b20`,
+    /// getters `FUN_00551580`/`FUN_005516d0`), and `step` is payload
+    /// bits 20-23 (flags bits 4-7), defaulting to 16 when the field
+    /// is zero. Defaults (word 255, step 16) give 0 dB = unity; a
+    /// zero word still gives -3000 (10^-1.5), never digital silence.
+    /// The payload pan step (bits 16-19) has no backend pan arm yet
+    /// and stays OPEN (`docs/audio-playing-cues-statics.md`).
+    #[must_use]
+    pub fn cue_gain(self, sample: u32, flags: u16) -> f32 {
+        let volume = if Self::exe_cue_slot(sample, flags) < 1000 {
+            self.note_key_word
+        } else {
+            self.song_bgm_word
+        };
+        let step = (flags >> 4) & 0x0f;
+        let step = if step == 0 { 16 } else { step };
+        let decibels_hundredths =
+            (100.0 - f32::from(volume) * f32::from(step) / FULL_VOLUME * 6.25) * -30.0;
+        10f32.powf(decibels_hundredths / 2000.0)
+    }
+
     fn from_words(words: [u8; 4]) -> Self {
         let [game_bg, bg, note_bg, note_key] = words;
         let gain = |word: u8| f32::from(word) / FULL_VOLUME;
@@ -172,6 +220,8 @@ impl InSongMix {
             ui_effect: gain(bg),
             song_bgm: gain(note_bg),
             note_key: gain(note_key),
+            song_bgm_word: note_bg,
+            note_key_word: note_key,
         }
     }
 }
