@@ -314,9 +314,9 @@ fn stage_catalog(session: &mut OnlineSession) {
     session.set_song_catalog(&entries);
 }
 
-/// Repository-local `install-root` (git-ignored game data).
+/// Game-data root resolved at runtime (see `o2jam_file::data_root`).
 fn install_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root")
+    o2jam_file::data_root::install_root()
 }
 
 /// Stage Interface-archive scenes through the declaration; each scene

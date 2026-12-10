@@ -1,11 +1,14 @@
-//! Runtime install root for data-bearing tests and the gate probe.
+//! Runtime install root for data-bearing tests and the live client.
 //!
 //! Test binaries used to bake `CARGO_MANIFEST_DIR/../../install-root`
 //! into the binary, so a stale binary could read another worktree's
 //! archives during a hidden-data arm (issue #1174). [`install_root`]
-//! reads `O2JAM_INSTALL_ROOT` at runtime and falls back to the checkout
-//! root; [`checkout_install_root`] names that fallback alone, resolved
-//! from the running checkout so the probe can compare both routes.
+//! reads `O2JAM_INSTALL_ROOT` at runtime and otherwise resolves the
+//! data root from the running process: the checkout routes first,
+//! then (with no manifest directory) the exe-parity routes beside the
+//! working directory and the executable. [`checkout_install_root`]
+//! names that fallback alone, resolved from the running process so
+//! the probe can compare both routes.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -25,38 +28,29 @@ pub fn install_root() -> PathBuf {
 /// The fallback root, named independently of the runtime override so
 /// the hidden-arm probe can see a stale fallback.
 ///
+/// Full order (see `data_root_for`): the checkout routes name
+/// `<checkout>/install-root`; only when no manifest directory is set
+/// does a data-bearing working directory, then a data-bearing
+/// executable directory or ancestor, win instead.
+///
 /// The manifest directory comes from the running process: Cargo reuses
 /// an unchanged test binary in another checkout, so a compile-time
 /// `CARGO_MANIFEST_DIR` could name a different checkout's archives
 /// (issue #1174).
 #[must_use]
 pub fn checkout_install_root() -> PathBuf {
-    running_checkout_root().join("install-root")
+    running_data_root()
 }
 
-/// The checkout this process is running from.
-///
-/// Three routes, in order, all read from the RUNNING process so a binary
-/// compiled in another checkout cannot name that checkout's archives
-/// (issue #1174):
-///
-/// 1. `CARGO_MANIFEST_DIR`, which Cargo sets for `cargo run` and for
-///    test binaries: `crates/<crate>/../..` is the checkout root.
-/// 2. The running executable, walking up to the first ancestor that is a
-///    checkout (has `Cargo.toml` and `crates/`). A client launched from
-///    `target/<profile>/<bin>` has no `CARGO_MANIFEST_DIR` at all, so
-///    this is the route that keeps its art loading (regression 2026-11-30).
-/// 3. The current directory, by the same walk.
-///
-/// The walk looks for the checkout, never for `install-root` itself, so a
-/// hidden-data arm that renames `install-root` still resolves the same
-/// path name.
-fn running_checkout_root() -> PathBuf {
+/// The data root this process resolves from its own environment,
+/// executable, and working directory. See `data_root_for` for the
+/// full route order.
+fn running_data_root() -> PathBuf {
     const MANIFEST_DIR_ENV: &str = "CARGO_MANIFEST_DIR";
     let manifest_dir = std::env::var_os(MANIFEST_DIR_ENV).filter(|value| !value.is_empty());
     let executable = std::env::current_exe().ok();
     let working_dir = std::env::current_dir().ok();
-    checkout_root_for(
+    data_root_for(
         manifest_dir.as_deref(),
         executable.as_deref(),
         working_dir.as_deref(),
@@ -83,6 +77,64 @@ fn checkout_root_for(
         return root;
     }
     working_dir.map(Path::to_path_buf).unwrap_or_default()
+}
+
+/// How many directories beside an executable the data routes may
+/// climb: the executable's own directory plus four levels up.
+const EXECUTABLE_DIR_AND_FOUR_ANCESTORS: usize = 5;
+
+/// Choose the install root from the checkout routes, then the
+/// exe-parity data routes. Pure, so a unit test can drive every case.
+///
+/// Order:
+///
+/// 1. The checkout routes ([`checkout_root_for`]): manifest dir,
+///    executable ancestors, working-dir ancestors. Their
+///    `<checkout>/install-root` wins when it holds game data.
+/// 2. Only when NO manifest directory is set (so cargo test binaries
+///    keep the hidden-arm semantics): the working directory when it
+///    holds game data, then the executable's directory and each
+///    ancestor up to four levels up, first with game data. The exe
+///    opens `Image\...` relative to its working directory, with the
+///    data beside the executable, so this is the parity route for a
+///    client launched away from its build checkout.
+/// 3. Otherwise the checkout routes' answer unchanged:
+///    `<chosen checkout>/install-root`, which is
+///    `<working dir>/install-root` when no checkout was found, so a
+///    SKIP line names the same path as before.
+fn data_root_for(
+    manifest_dir: Option<&OsStr>,
+    executable: Option<&Path>,
+    working_dir: Option<&Path>,
+) -> PathBuf {
+    let checkout_install_root =
+        checkout_root_for(manifest_dir, executable, working_dir).join("install-root");
+    if root_has_game_data(&checkout_install_root) {
+        return checkout_install_root;
+    }
+    if manifest_dir.is_some_and(|value| !value.is_empty()) {
+        return checkout_install_root;
+    }
+    if let Some(working_dir) = working_dir {
+        if root_has_game_data(working_dir) {
+            return working_dir.to_path_buf();
+        }
+    }
+    if let Some(root) = data_root_beside_executable(executable) {
+        return root;
+    }
+    checkout_install_root
+}
+
+/// The first directory at or above the executable (up to four levels
+/// up) that holds game data.
+fn data_root_beside_executable(executable: Option<&Path>) -> Option<PathBuf> {
+    let executable_dir = executable.and_then(Path::parent)?;
+    executable_dir
+        .ancestors()
+        .take(EXECUTABLE_DIR_AND_FOUR_ANCESTORS)
+        .find(|dir| root_has_game_data(*dir))
+        .map(Path::to_path_buf)
 }
 
 fn checkout_root_from_manifest_dir(manifest_dir: &Path) -> PathBuf {
@@ -276,6 +328,90 @@ mod tests {
             ),
             checkout_root_from_manifest_dir(Path::new("/other/crates/o2jam-file"))
         );
+    }
+
+    #[test]
+    fn a_working_dir_with_game_data_is_the_root_without_a_manifest_dir() {
+        let root = data_route_root("data-route-workdir");
+        let working_dir = root.join("work");
+        make_game_data(&working_dir, "O2Jam");
+        assert_eq!(data_root_for(None, None, Some(&working_dir)), working_dir);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn an_executable_ancestor_with_game_data_is_the_root_without_a_manifest_dir() {
+        let root = data_route_root("data-route-exe-ancestor");
+        let data_home = root.join("home");
+        make_game_data(&data_home, "o2jam");
+        let working_dir = root.join("work");
+        std::fs::create_dir_all(&working_dir).unwrap();
+        let executable = data_home.join("one/two/three/recomp2jam");
+        assert_eq!(
+            data_root_for(None, Some(&executable), Some(&working_dir)),
+            data_home
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_manifest_dir_route_wins_over_a_working_dir_with_game_data() {
+        let root = data_route_root("data-route-manifest-wins");
+        let checkout = root.join("checkout");
+        make_game_data(&checkout.join("install-root"), "O2Jam");
+        let working_dir = root.join("work");
+        make_game_data(&working_dir, "O2Jam");
+        let manifest_dir = checkout.join("crates/o2jam-file");
+        let expected = checkout_root_from_manifest_dir(&manifest_dir).join("install-root");
+        assert_eq!(
+            data_root_for(Some(manifest_dir.as_os_str()), None, Some(&working_dir)),
+            expected
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_manifest_dir_without_game_data_is_not_rescued_by_the_data_routes() {
+        let root = data_route_root("data-route-manifest-no-rescue");
+        let checkout = root.join("checkout");
+        std::fs::create_dir_all(checkout.join("crates/o2jam-file")).unwrap();
+        let working_dir = root.join("work");
+        make_game_data(&working_dir, "O2Jam");
+        let data_home = root.join("home");
+        make_game_data(&data_home, "o2jam");
+        let executable = data_home.join("bin/recomp2jam");
+        let manifest_dir = checkout.join("crates/o2jam-file");
+        let expected = checkout_root_from_manifest_dir(&manifest_dir).join("install-root");
+        assert_eq!(
+            data_root_for(
+                Some(manifest_dir.as_os_str()),
+                Some(&executable),
+                Some(&working_dir)
+            ),
+            expected
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn with_no_data_anywhere_the_fallback_names_the_working_dirs_install_root() {
+        let root = data_route_root("data-route-nothing");
+        let working_dir = root.join("work");
+        std::fs::create_dir_all(&working_dir).unwrap();
+        let executable = root.join("bin/recomp2jam");
+        assert_eq!(
+            data_root_for(None, Some(&executable), Some(&working_dir)),
+            working_dir.join("install-root")
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    fn data_route_root(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("o2jam-{tag}-{}", std::process::id()))
+    }
+
+    fn make_game_data(root: &Path, folder: &str) {
+        std::fs::create_dir_all(root.join(folder).join("Image")).unwrap();
     }
 
     // OPEN: the fallback root's no-checkout case is our own rule, not 7.55 behaviour.

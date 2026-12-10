@@ -6,7 +6,7 @@
 //! parallelism and concurrent lane builds cannot flake it:
 //! `cargo test --release --bin recomp2jam shop_open_profile -- --ignored --nocapture`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -28,7 +28,7 @@ fn bench_character() -> CharacterInfo {
 }
 
 fn install_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root")
+    o2jam_file::data_root::install_root()
 }
 
 fn avatar_path() -> PathBuf {
