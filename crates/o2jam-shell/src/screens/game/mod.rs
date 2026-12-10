@@ -193,7 +193,7 @@ use o2jam_file::{
     AvatarItemTable, ChartMask, InstalledMusic, OjnListEntry, OjnMidGroupEntry, OjnMidParamEntry,
     OjnMidTagEntry, OJN_LEVEL_COUNT,
 };
-use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, PEER_SLOT_COUNT};
+use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, TempoMap, PEER_SLOT_COUNT};
 use o2jam_net::gift::{ClaimGift, GiftMessage};
 use o2jam_net::message::RoomUserListEntry;
 use o2jam_net::play::{MusicListAnswer, MusicState, SetRoomArena, SetRoomMusic};
@@ -1712,6 +1712,10 @@ pub struct ScreenGame {
     /// Notes of the loaded chart, remembered for the grade plate's
     /// stand-in ratio (see [`Self::grade`]).
     chart_notes: u32,
+    /// Tempo map of the loaded chart, staged beside it so the
+    /// Playing paint can ride the exe tick-space scroll rule
+    /// (speed code from the song pick, ticks from this map).
+    chart_tempo: Option<TempoMap>,
     /// The loaded chart itself, so RETRY replays it and rebuilds a
     /// fresh [`LivePlay`] (#1184).
     restart_chart: Option<ChartReload>,
@@ -2406,6 +2410,7 @@ impl ScreenGame {
             battle_teams: RoomTeams::new(),
             battle_self_team: None,
             chart_notes: 0,
+            chart_tempo: None,
             restart_chart: None,
             play_skin: PlaySkin::default(),
             side: None,
@@ -2801,6 +2806,14 @@ impl ScreenGame {
         self.replace_play_state(LivePlay::new(&onsets));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
+    }
+
+    /// Stage the loaded chart's tempo map for the scroll rule.
+    /// Call beside [`Self::load_chart`] whenever the chart's
+    /// [`o2jam_game::LevelChart`] is at hand; without it the
+    /// highway keeps the legacy millisecond window.
+    pub fn set_chart_tempo(&mut self, tempo: TempoMap) {
+        self.chart_tempo = Some(tempo);
     }
 
     /// Swap in a freshly built play state and carry the staged note
@@ -14774,6 +14787,7 @@ impl ScreenGame {
         // order while letting the Playing art borrow live across
         // the whole pass (one lookup, no per-frame placement clone).
         self.sync_song_caption();
+        self.sync_scroll();
         // Game-loop staged blits (A44): the staged scene set threads
         // through the loop's own per-frame blits — the behind-highway
         // backdrop first (the exe paints the backdrop first of all;
@@ -14981,6 +14995,22 @@ impl ScreenGame {
             .unwrap_or("")
             .to_owned();
         self.playing.scene_mut().set_song(&title, speed_code);
+    }
+
+    /// Stage the exe tick-space scroll rule from the selected song
+    /// pick and the loaded chart tempo, like the caption re-sync:
+    /// the pick's speed code (`SetRoomMusic.speed`) plus this
+    /// chart's tempo map. Without either, the highway falls back
+    /// to the legacy millisecond window.
+    fn sync_scroll(&mut self) {
+        let scroll = match (&self.selected_music, &self.chart_tempo) {
+            (Some(selection), Some(tempo)) => Some((selection.speed, tempo.clone())),
+            _ => None,
+        };
+        match scroll {
+            Some((speed_code, tempo)) => self.playing.set_scroll(speed_code, tempo),
+            None => self.playing.clear_scroll(),
+        }
     }
 
     /// Results: staged art (`StateResult_Top/Bottom.ojs` plus
@@ -42860,6 +42890,38 @@ mod game_tests {
             1000,
         );
         buf
+    }
+
+    #[test]
+    fn playing_paint_scrolls_by_staged_room_speed_x35() {
+        // Live chain: `set_selected_music` (speed 6 = X3.5) +
+        // `set_chart_tempo` (120 BPM) + `load_chart` ->
+        // `paint_playing` -> `sync_scroll` -> `LivePlay::set_scroll`
+        // -> the exe tick rule. The paint clock here is 1000 ms
+        // (tick 96 at 120 BPM); the onset at tick 130 (1354 ms) is
+        // 34 ticks ahead, so the exe row scales to
+        // 487 - (34*7+6)*487/480 = 240 — not the legacy window's 401.
+        let mut game = ScreenGame::new();
+        game.set_selected_music(SetRoomMusic {
+            music_id: 757,
+            difficulty: 2,
+            speed: 6,
+        });
+        game.set_chart_tempo(TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        });
+        game.load_chart(vec![(2, 1354, 7)]);
+        walk_to_playing(&mut game);
+        let buf = paint_playing_frame(&mut game, 800, 600);
+        assert_eq!(game.screen(), Screen::Playing);
+        let core = pack_xrgb(0xEF, 0xEF, 0xEF);
+        assert_eq!(
+            buf[240 * 800 + 65],
+            core,
+            "X3.5 tick scroll must ink the lane-2 note core at the exe row 240"
+        );
     }
 
     /// True while white text ink lands near a caption origin (glyph

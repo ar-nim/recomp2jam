@@ -16,8 +16,8 @@ use crate::options::selected_note_tail;
 use o2jam_game::{
     lane_effect::{lane_map_for_modifier_byte, SkillRing},
     CoolStreak, HoldSpan, HoldState, Judgement, LaneMap, LifeBar, LongNoteBonus, MeasureReshuffle,
-    PeerBars, PillStock, QueueEvent, RankDelivery, Score, TimingWindows, JAM_PROGRESS_PER_LEVEL,
-    LIFE_MAX, PEER_SLOT_COUNT,
+    PeerBars, PillStock, QueueEvent, RankDelivery, Score, TempoMap, TimingWindows,
+    JAM_PROGRESS_PER_LEVEL, LIFE_MAX, PEER_SLOT_COUNT,
 };
 use o2jam_net::GameSpeed;
 use o2jam_render::{
@@ -29,8 +29,75 @@ use std::cell::Cell;
 
 /// Lanes across the highway.
 pub const HIGHWAY_LANES: u8 = 7;
-/// How far ahead notes appear, in song ms.
+/// How far ahead notes appear, in song ms, while no exe scroll rule
+/// is staged (synthetic charts and legs that stage no speed/tempo).
+/// The exe never scrolls by a fixed millisecond window: with a room
+/// speed code and a tempo map staged, [`PlayingView`] rides the
+/// tick-space rule below instead.
 pub const DEFAULT_LOOKAHEAD_MS: u64 = 2000;
+/// Exe judgement row on its native 480-row canvas (`0x1e0`): every
+/// note arm of the draw dispatcher loads it before subtracting the
+/// scrolled distance (`FUN_0056e170` cases 5/6, file `0x16e170`,
+/// ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f;
+/// `docs/scroll-map.md`). Shell rows scale from it by `line_y / 480`.
+pub const EXE_JUDGE_ROW: i32 = 480;
+/// Speed float the exe's setter puts at play-object `+0xc` per room
+/// speed code (`FUN_00570a70`, file `0x170a70`,
+/// ev_ccec9252f5f56ade8137c6ea19fde02e8fdd6a88fed81f2e43e6999951982f68):
+/// codes 0..=10 map to 0.5, 1.0, …, 6.0 in half steps. Code 11 is
+/// the exe's random arm: it picks a fresh float in
+/// {1.0, 1.5, 2.0, 2.5, 3.0} per lane, so no single float is exe
+/// truth; the setter's post-loop scalar is 1.0 and that is what the
+/// shell stages for XR (documented approximation, OPEN). Codes
+/// above 11 have no setter case (the exe leaves `+0xc` unchanged);
+/// the shell stages no scroll rule for them.
+#[must_use]
+pub const fn exe_speed_float(speed_code: u8) -> Option<f32> {
+    match speed_code {
+        0 => Some(0.5),
+        1 => Some(1.0),
+        2 => Some(1.5),
+        3 => Some(2.0),
+        4 => Some(2.5),
+        5 => Some(3.0),
+        6 => Some(3.5),
+        7 => Some(4.0),
+        8 => Some(4.5),
+        9 => Some(5.0),
+        10 => Some(6.0),
+        11 => Some(1.0),
+        _ => None,
+    }
+}
+
+/// Per-lane scroll rate in exe px per tick: the setter stores
+/// `trunc(speed_float * 2.0)` (double constant 2.0 at VA `0x6458b8`,
+/// ev_56736dd38bff30d820c39f72b4c27b5e476d597ce5730ac41193a88e3afde831)
+/// into each lane slot at play-object `+0x10 + lane*4`, in both the
+/// fixed and random arms (assembly ev_836c5a37d4ce6a22a60bece53690066f43bbf0f193b86093a7959b56728d75e4).
+/// The draw dispatcher copies the seven slots to its rate table
+/// `0x791d54` on every refresh (case 8, same evidence as
+/// [`EXE_JUDGE_ROW`]).
+#[must_use]
+pub fn exe_lane_rate(speed_code: u8) -> Option<i32> {
+    exe_speed_float(speed_code).map(|speed| (speed * 2.0) as i32)
+}
+
+/// Scan-window ahead count in ticks: the song-load attach stores
+/// `ceil(240.0 / speed_float)` (double constant 240.0 at VA
+/// `0x64dc48`, ev_a9f69a57916af498437e66daad2dcd5730eab337a8520bfd6987d27d84cbc4d2)
+/// at sequencer `+0x880` and 0 at `+0x884` (`FUN_005702b0` tail,
+/// assembly ev_efb4ef23d5be25405fa8d608b1c1d451b57afe09a4718d9c474a16083378f67b).
+/// The note scan (`FUN_00577920`, file `0x177920`,
+/// ev_9bb159687b170b59d910b5e300267add827fbdb3abd636e3e6a360c2a2226155)
+/// dispatches a record only while its tick is below `now + window`
+/// and at or after `now - behind` (behind = 0), which is why the
+/// window and the rate agree: `ceil(240/speed) * trunc(2*speed)`
+/// spans the 480-row highway at every code.
+#[must_use]
+pub fn exe_scan_window_ticks(speed_code: u8) -> Option<i32> {
+    exe_speed_float(speed_code).map(|speed| (240.0 / speed).ceil() as i32)
+}
 /// Judgement row on the native canvas: the `KeydownImage.ojs`
 /// press-down anchors sit on row 487 (archive slot 33), so due notes
 /// land there instead of one sixth up from the frame bottom.
@@ -2438,6 +2505,15 @@ impl HighwayGeometry {
     }
 }
 
+/// The exe tick-space scroll rule staged for one play state: the
+/// room speed code off the song pick plus the chart tempo map that
+/// turns song ms into the tick clock the exe scrolls in.
+#[derive(Debug, Clone)]
+struct ExeScroll {
+    speed_code: u8,
+    tempo: TempoMap,
+}
+
 /// Scrolling notes for one chart.
 #[derive(Debug, Clone, Default)]
 pub struct PlayingView {
@@ -2445,8 +2521,12 @@ pub struct PlayingView {
     onsets: Vec<(u8, u64)>,
     /// Current song position in ms.
     now_ms: u64,
-    /// Visible window ahead in ms.
+    /// Visible window ahead in ms (legacy arm, see
+    /// [`DEFAULT_LOOKAHEAD_MS`]).
     lookahead_ms: u64,
+    /// Exe tick-space scroll rule, when a speed code and tempo map
+    /// are staged; falling notes and long-note tails share it.
+    scroll: Option<ExeScroll>,
     /// Staged note/receptor art (empty falls back to procedural).
     skin: PlaySkin,
     /// Per-lane effect state from chart load (issue #1311), staged
@@ -2465,8 +2545,33 @@ impl PlayingView {
             onsets,
             now_ms: 0,
             lookahead_ms: DEFAULT_LOOKAHEAD_MS,
+            scroll: None,
             skin: PlaySkin::default(),
             lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
+        }
+    }
+
+    /// Stage the exe tick-space scroll rule for this chart: the
+    /// room speed code from the song pick and the tempo map behind
+    /// the loaded onsets. Codes with no exe setter case stage
+    /// nothing (the legacy millisecond window keeps the row).
+    pub fn set_scroll(&mut self, speed_code: u8, tempo: TempoMap) {
+        self.scroll = exe_speed_float(speed_code).map(|_| ExeScroll { speed_code, tempo });
+    }
+
+    /// Drop the staged scroll rule, restoring the legacy window.
+    pub fn clear_scroll(&mut self) {
+        self.scroll = None;
+    }
+
+    /// Row of one onset at the view clock (`None` while struck/past
+    /// or beyond the visible window). The one rule falling notes
+    /// and long-note tail beams share.
+    #[must_use]
+    pub fn y_at(&self, geom: &HighwayGeometry, at_ms: u64) -> Option<i32> {
+        match &self.scroll {
+            Some(scroll) => y_for_onset_exe(geom, at_ms, self.now_ms, scroll),
+            None => y_for_onset(geom, at_ms, self.now_ms, self.lookahead_ms),
         }
     }
 
@@ -2531,7 +2636,7 @@ impl PlayingView {
     pub fn visible(&self, geom: &HighwayGeometry) -> Vec<(u8, i32)> {
         let mut notes = Vec::new();
         for (lane, at) in &self.onsets {
-            if let Some(y) = y_for_onset(geom, *at, self.now_ms, self.lookahead_ms) {
+            if let Some(y) = self.y_at(geom, *at) {
                 notes.push((*lane, y));
             }
         }
@@ -2823,9 +2928,49 @@ fn jam_fill_rows(progress_in_level: u64, bar_h: u32) -> u32 {
     u32::try_from(filled).unwrap_or(u32::MAX).min(bar_h)
 }
 
+/// Row for one onset at `now_ms` under the exe tick-space scroll
+/// rule. The draw dispatcher (`FUN_0056e170` cases 5/6) computes,
+/// in integer ticks on its 480-row canvas,
+/// `y = 480 - (onset_tick - now_tick) * rate + (height - 6)`,
+/// culled at `y < 0`, with the note scan dispatching only inside
+/// the `ceil(240/speed)` tick window (see [`exe_lane_rate`] and
+/// [`exe_scan_window_ticks`]). The shell scales the 480-row result
+/// onto the geometry's judgement row by `line_y / 480` (the
+/// separate scale arm of `docs/scroll-map.md`). `height` is the
+/// dispatcher's sub-tick compensation `round(frac(now) * rate +
+/// 0.5)`; the shell clock is integral milliseconds, so its tick
+/// fraction is unstaged and the term rides at 0, leaving the
+/// constant `-6` (at most `rate` exe px, documented).
+fn y_for_onset_exe(
+    geom: &HighwayGeometry,
+    at_ms: u64,
+    now_ms: u64,
+    scroll: &ExeScroll,
+) -> Option<i32> {
+    if at_ms <= now_ms {
+        return None;
+    }
+    let rate = i64::from(exe_lane_rate(scroll.speed_code)?);
+    let window = i64::from(exe_scan_window_ticks(scroll.speed_code)?);
+    let ahead_ticks = i64::try_from(
+        scroll
+            .tempo
+            .tick_at_ms(at_ms)
+            .saturating_sub(scroll.tempo.tick_at_ms(now_ms)),
+    )
+    .unwrap_or(i64::MAX);
+    if ahead_ticks >= window {
+        return None;
+    }
+    let drop_px = ahead_ticks * rate + 6;
+    let y = i64::from(geom.line_y) - drop_px * i64::from(geom.line_y) / i64::from(EXE_JUDGE_ROW);
+    i32::try_from(y).ok().filter(|y| *y >= 0)
+}
+
 /// Row for one onset at `now_ms` (`None` while struck/past or beyond
 /// the lookahead). Shared by falling notes and long-note tail beams so
-/// both ride the same scroll speed.
+/// both ride the same scroll speed. This is the legacy arm: it runs
+/// only while no [`ExeScroll`] is staged on the view.
 fn y_for_onset(geom: &HighwayGeometry, at_ms: u64, now_ms: u64, lookahead_ms: u64) -> Option<i32> {
     if at_ms <= now_ms {
         return None;
@@ -3163,6 +3308,18 @@ impl LivePlay {
             .map_or(DEFAULT_HOLD_ART_WIDTH, |(scale, speed)| {
                 note_tail_width(self.note_tail, scale, speed)
             })
+    }
+
+    /// Stage the exe tick-space scroll rule (room speed code plus
+    /// chart tempo) on the falling-note view; long-note tails ride
+    /// the same rule through the view.
+    pub fn set_scroll(&mut self, speed_code: u8, tempo: TempoMap) {
+        self.view.set_scroll(speed_code, tempo);
+    }
+
+    /// Drop the staged scroll rule, restoring the legacy window.
+    pub fn clear_scroll(&mut self) {
+        self.view.clear_scroll();
     }
 
     /// Skill-ring curtain worn for this run (default: none).
@@ -3791,14 +3948,13 @@ impl LivePlay {
             if note.tail_judged || tail_ms <= self.now_ms {
                 continue;
             }
-            let Some(top) = y_for_onset(geom, tail_ms, self.now_ms, DEFAULT_LOOKAHEAD_MS) else {
+            let Some(top) = self.view.y_at(geom, tail_ms) else {
                 continue;
             };
             let bottom = if note.holding {
                 geom.line_y
             } else {
-                let Some(head_y) = y_for_onset(geom, note.at_ms, self.now_ms, DEFAULT_LOOKAHEAD_MS)
-                else {
+                let Some(head_y) = self.view.y_at(geom, note.at_ms) else {
                     continue;
                 };
                 head_y + i32::try_from(geom.note_rect(note.lane, head_y).h).unwrap_or(0)
@@ -8447,7 +8603,7 @@ mod live_play_tests {
 
     #[test]
     // Live chain: the matched shot's chart load
-    // (`shots.rs::real_757_onsets` -> `ScreenGame::load_chart` ->
+    // (`shots.rs::real_757_chart` -> `ScreenGame::load_chart` ->
     // `LivePlay::new` -> `compute_lane_states`). Fresh REA reads
     // (ev_43266f41…, ev_d9197fff…) show no exe writer deriving a
     // per-lane state from chart notes: the bit-26 flag table is
@@ -9109,6 +9265,82 @@ mod highway_tests {
             ink >= w.saturating_sub(2),
             "tail core covered only {ink}/{w} columns at row {row}"
         );
+    }
+
+    #[test]
+    fn exe_speed_table_pins_setter_floats_rates_and_windows() {
+        // Setter `FUN_00570a70` (ev_ccec9252…): code -> float at
+        // play `+0xc`, lane rate `trunc(float * 2.0)`, scan window
+        // `ceil(240.0 / float)` ticks (attach ev_efb4ef23…, constants
+        // ev_56736dd3… / ev_a9f69a57…).
+        let floats = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0];
+        let rates = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+        let windows = [480, 240, 160, 120, 96, 80, 69, 60, 54, 48, 40];
+        for code in 0..=10u8 {
+            assert_eq!(
+                exe_speed_float(code),
+                Some(floats[code as usize]),
+                "code {code}"
+            );
+            assert_eq!(
+                exe_lane_rate(code),
+                Some(rates[code as usize]),
+                "code {code}"
+            );
+            assert_eq!(
+                exe_scan_window_ticks(code),
+                Some(windows[code as usize]),
+                "code {code}"
+            );
+        }
+        // XR (11): the exe randomizes per lane; the shell stages the
+        // setter's post-loop scalar 1.0 (documented approximation).
+        assert_eq!(exe_speed_float(11), Some(1.0));
+        assert_eq!(exe_lane_rate(11), Some(2));
+        assert_eq!(exe_scan_window_ticks(11), Some(240));
+        // Codes above 11 have no setter case: no scroll rule.
+        assert_eq!(exe_speed_float(12), None);
+        assert_eq!(exe_lane_rate(12), None);
+        assert_eq!(exe_scan_window_ticks(12), None);
+    }
+
+    fn bpm120_tempo() -> TempoMap {
+        TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn x35_scroll_places_note_by_the_exe_tick_formula() {
+        // Shipped chain seam: `LivePlay` (the state `ScreenGame`
+        // paints) with the staged room speed X3.5 (code 6) and the
+        // chart tempo. At 120 BPM one tick is 240000/(120*192) ms:
+        // onset tick 480 = 5000 ms, clock tick 446 = 4646 ms, so
+        // 34 ticks ahead at rate trunc(3.5*2)=7. Exe row
+        // 480-34*7-6=236 of 480, scaled to the 487 line:
+        // 487 - (34*7+6)*487/480 = 240. The legacy 2000 ms window
+        // would put the same note at 401 instead.
+        let mut live = LivePlay::new(&[(2, 5000, 7)]);
+        live.set_scroll(6, bpm120_tempo());
+        live.advance_to(4646);
+        let geom = HighwayGeometry::centered(800, 600);
+        assert_eq!(live.view.y_at(&geom, 5000), Some(240));
+        assert_eq!(live.view.visible(&geom), vec![(2, 240)]);
+        live.clear_scroll();
+        assert_eq!(live.view.y_at(&geom, 5000), Some(401));
+    }
+
+    #[test]
+    fn exe_scroll_culls_notes_beyond_the_speed_window() {
+        // X3.5 window is ceil(240/3.5)=69 ticks: 67 ticks ahead is
+        // the last row still on the highway (y=6), 69 is culled.
+        let geom = HighwayGeometry::centered(800, 600);
+        let mut view = PlayingView::new(vec![(2, 5344), (2, 5365)]);
+        view.set_scroll(6, bpm120_tempo());
+        view.advance_to(4646);
+        assert_eq!(view.visible(&geom), vec![(2, 6)]);
     }
 
     #[test]

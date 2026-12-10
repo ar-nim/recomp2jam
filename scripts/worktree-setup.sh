@@ -9,8 +9,8 @@
 # config and once broke the main checkout's push path (issue #488). A hook can
 # be bypassed with --no-verify, so the reviewer still enforces the rule.
 #
-# It also claims one of four persistent data slots under
-# ~/scratch/install-data/slot{1..4}, refreshes that slot from the read-only
+# It also claims one of twelve persistent data slots under
+# ~/scratch/install-data/slot{1..12}, refreshes that slot from the read-only
 # main checkout, and symlinks this worktree's install-root/extracted at the
 # slot. Slots are never shared: a hidden-arm run cannot flake another
 # worktree. A claim marker is the lock; scripts/worktree-release.sh drops it
@@ -65,7 +65,7 @@ refuse_stale_data_entries() {
 
 report_busy_slots() {
     local slot_number owner_file slot_dir
-    echo "worktree-setup: all $POOL_SLOT_COUNT data slots are claimed (max 4 concurrent worktrees)" >&2
+    echo "worktree-setup: all $POOL_SLOT_COUNT data slots are claimed (max $POOL_SLOT_COUNT concurrent worktrees)" >&2
     for ((slot_number = 1; slot_number <= POOL_SLOT_COUNT; slot_number++)); do
         slot_dir="$POOL_ROOT/slot$slot_number"
         owner_file="$slot_dir/$POOL_CLAIM_DIR/$POOL_OWNER_FILE"
