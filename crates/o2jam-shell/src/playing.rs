@@ -5076,14 +5076,16 @@ impl AvatarScene {
         song_end_ms: Option<u64>,
         placements: Option<&[ScenePlacement]>,
     ) {
+        let layout = AvatarLayout::for_frame_placed(frame.w, frame.h, placements);
+        let shadow_pad = shadow.zip(layout.shadow_rect);
         self.paint_layout(
             frame,
             avatar,
-            shadow,
+            shadow_pad,
             score,
             now_ms,
             song_end_ms,
-            AvatarLayout::for_frame_placed(frame.w, frame.h, placements),
+            layout,
         );
     }
 
@@ -5093,7 +5095,7 @@ impl AvatarScene {
         &self,
         frame: &mut Frame<'_>,
         avatar: Option<&AvatarFigure>,
-        shadow: Option<&AvatarFigure>,
+        shadow_pad: Option<(&AvatarFigure, Rect)>,
         score: &Score,
         now_ms: u64,
         song_end_ms: Option<u64>,
@@ -5106,7 +5108,7 @@ impl AvatarScene {
         // `(+0x1e4 + 1, +0x1e8)` plus each surface anchor with no
         // centering (`FUN_0052b9b0`), and the builder arms the
         // shadow control rect for the same seat (`FUN_004e00d0`).
-        if let (Some(pad), Some(rect)) = (shadow, layout.shadow_rect) {
+        if let Some((pad, rect)) = shadow_pad {
             pad.paint_scaled_anchors(frame, rect.x, rect.y, frame.w, frame.h);
         }
         if let Some(figure) = avatar {
