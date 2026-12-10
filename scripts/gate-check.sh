@@ -215,8 +215,16 @@ except (ValueError, KeyError):
     local data_snap
     data_snap="$(mktemp -d)"
     trap 'rm -rf "$shots" "$data_snap"' RETURN
-    cp -al "$REPO_ROOT/install-root/." "$data_snap/" 2>/dev/null || \
-        cp -a "$REPO_ROOT/install-root/." "$data_snap/"
+    # Seed from the persistent gate snapshot (frozen 2026-12-10 in the
+    # state matching the Nov-23 scene references); fall back to the live
+    # slot only while the persistent snapshot is absent. The live slot
+    # is racy: option tests and the F8 cursor arm write option.ini into
+    # the shared install-root, which flipped music-select between 1.0
+    # and 0.9846 across gate runs (#1319).
+    local seed="$HOME/scratch/gate-data-snapshot"
+    [ -d "$seed" ] || seed="$REPO_ROOT/install-root"
+    cp -al "$seed/." "$data_snap/" 2>/dev/null || \
+        cp -a "$seed/." "$data_snap/"
     ( cd "$REPO_ROOT" && env -u CARGO_MANIFEST_DIR \
         O2JAM_INSTALL_ROOT="$data_snap" \
         "$binary" shots --out-dir "$shots" >/dev/null )

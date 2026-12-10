@@ -50,12 +50,7 @@ PAIRS = {
 # state -> (ticket, structural measured when the entry was added).
 # Empty since #1198 reached the 0.99 bar at 0.9907 (naked mannequin in
 # the MyRoom avatar slot); a state below the bar is a real gate failure.
-KNOWN_FAIL: dict[str, tuple[str, float]] = {
-    # music-select sits at 0.9846 vs the Nov-23 reference (bar 0.99);
-    # deterministic under the snapshot-pinned gate. Attribution + the
-    # reference-refresh decision live in #1319.
-    "music-select": ("#1319", 0.9846),
-}
+KNOWN_FAIL: dict[str, tuple[str, float]] = {}
 
 # state -> verdict for its pinned exe frame. Only states in PAIRS need an
 # entry. A state whose verdict is not "USABLE" is refused: its frame is
