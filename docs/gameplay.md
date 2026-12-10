@@ -304,37 +304,57 @@ not ground truth):
   It broadcasts S→C `GameStatsUpdate` (4015) with
   `memberId + type + value + 8 member ranks` to the room —
   one packet carries both the peer lifebar and live ranks.
-  The 4015 handler in our exe (where peer life would land,
-  plausibly the 8-seat member array at VA `0x77ee90` +
-  `index*8592` seen at file `0xeaf13`–`0xeaf1d`
-  (VA `0x4eaf13`–`0x4eaf1d`)) is NOT yet located — OPEN.
-  Re-checked 2026-11-06: whole-image scan finds no true `0x0FAF`
-  word or immediate — zero `push 0xFAF` vs six `push 0xFAE`
-  C→S send sites (file `0xeaf3b`/`0xeb07e`/`0xf05cb`/`0xf070b`/
-  `0x16e660`/`0x16e7dd`); the only three `AF 0F` byte pairs
-  are a lea-offset constant (file `0x749f`), an indexed-table
-  read (file `0x1c1864`), and a multiply seed (file `0x1e8b15`).
-  Re-hunted 2026-11-06 (see `docs/4015-hunt.md`): the 122-caller UI
-  event-queue family (`0x478d50`, 61 opcodes incl. 4007/4013/4017/
-  4018) has NO 4011/4014/4015/4016 forwarder — expected, since
-  S→C 4015 is never pushed; strong but UNVERIFIED candidate at
-  file `0x15fa20` (u8 slot `< 8` + u16 Life-`0`/Jam-`1` branch into
-  member-slot setters file `0x140e0`/`0x140c0`, i.e. game `+0x3970`/
-  `+0x396e`, plus an 8×8 refresh loop) lacks an REA id, so no
-  model is added.
-  The tick send site's member-slot computation (index scaled by
-  `0x2190` = 8592 onto base VA `0x77ee90`) is re-verified in
-  the tick function at VA `0x4eaf00` (dossier
-  `ev_b16e614c…`). No peer-life store found; no model added. Relay TCP op 5 mirrors UpdateGameStats
+  The 4015 handler is now LOCATED (2026-12-10, REA batch
+  `ev_b84ad7d4…` / dispatcher `ev_8313dda1…`, Ghidra 12.2,
+  exe sha256 `83a04541…`): the receive dispatcher
+  `FUN_00558080` routes opcode `0xfaf` to `FUN_0055fa20`
+  (file `0x15fa20`). It reads a slot byte (guarded `< 8`,
+  compare at file `0x15fa46`) and a `u16` kind word; kind 0
+  computes the member base `0x77ee90 + slot * 0x2190`
+  (multiply/add at files `0x15fa6d`/`0x15fa73`) and calls
+  the life setter `FUN_005410e0`, which streams the next
+  `u16` straight into member `+0x2150`; kind 1 does the
+  same through `FUN_005410c0` into member `+0x214e` (jam)
+  (`ev_420b9a9d…`). Each arm then fires UI event `0x12`
+  with (kind, slot, 0), and a trailing eight-byte loop
+  writes each broadcast rank byte through `FUN_005414a0`
+  into member `+0x217d`. So peer life lands in the same
+  member frame the submit builder reads (below): per-player
+  struct base `0x77ee90 + slot * 8592`, life word at
+  `+0x2150`, jam word at `+0x214e` — the exact offsets the
+  local scorer uses on its score sub-object. The earlier
+  byte scans found no `0xFAF` push because S→C 4015 is
+  matched inside the dispatcher switch, never pushed.
+  Relay TCP op 5 mirrors UpdateGameStats
   C→S in Live mode, with `CO2JamMissPack`/`CO2JamCoolPack`
   combo broadcasts (ops 6/7, ctors file `0x16dfe0`/`0x16e080`).
-- `SubmitScore` (4016, `push $0xfb0`) layout corroborated
-  field-for-field by Memoryer's `ScoreSubmissionRequest`
-  (`u16 cool/good/bad/miss/maxCombo/jam/maxJam`, `u32`
-  score, `u8 life`, speed, `i32 longNoteScore`); in-exe
-  sites (e.g. file `0x4eb018`) are thin `vtable+0x84`
-  wrappers, so the life field read happens downstream —
-  field offset OPEN.
+- `SubmitScore` (4016) field offset PINNED (2026-12-10,
+  builder `FUN_004dd460` file `0xdd460`, `ev_e48b6c1a…`):
+  the tick site's `vtable+0x84` call (file `0xeb018`) lands
+  on the Playing vtable at VA `0x64addc` (vtable bytes read
+  at VA `0x64ad80`, `ev_20d17b67…`), whose slot `+0x84` holds
+  forwarder `FUN_004e5230` into the builder. The `0xfb0`
+  arm (compare at file `0xdd4ba`) takes the local slot byte
+  at `0x77cd04` (read at file `0xddac0`), forms the member
+  base `0x77ee90 + slot * 0x2190` (add at file `0xddad8`),
+  and writes, in order: seven `u16` from member offsets
+  `+0x2142/+0x2144/+0x2146/+0x2148/+0x215c/+0x2140/+0x215e`,
+  the `u32` at `+0x2160`, the life byte, the speed byte,
+  and the `u32` at `0x77ee58`. The life field is the `u16`
+  at member `+0x2150` (word read at file `0xddb83`,
+  `ev_6b477c90…`) — the same `+0x2150` the scorer adds
+  into and the 4015 setter streams into. The wire byte is
+  that word scaled by 100, less one half, divided by
+  1000.0 (double constants at VAs `0x644888`/`0x644020`),
+  truncated toward zero (control-word store at file
+  `0xddbc1`, `or $0xc00` at file `0xddbce`): over
+  `0..=1000` exactly `(word - 1) / 10` (0 at word 0), so a
+  full bar submits 99. The trailing `u32` at `0x77ee58` is
+  the global frame's `+0x2158` word — the long-note
+  accumulator is therefore the proven `longNoteScore`
+  source, not a candidate (see the hold-bonus section).
+  Ported as `SubmitScore::life_wire_byte`
+  (`o2jam-net::play`), wired into the session tally.
 
 Client memory fields — FOUND (re-verified from bytes 2026-11-07):
 - Life field: the u16 word at game `+0x3970`, reached as word `+0x2150`
@@ -890,8 +910,34 @@ scans, pairing sweep and parser — VAs `0x5703f0`–`0x578300` and
   span/sample-bank marker. Refined by the #83 structural sweep
   (docs/ojn-bit26.md): bit 26 does ship — on 12 Tutorial kind-9 BGM
   records, the B22 autoplay presence marker; no shipped playable-lane
-  payload sets it, and the lane-note semantics stay a synthetic-only
-  OPEN (next step: rig chart swap reading the `+0x3E8` bank).
+  payload sets it. The lane-note slot semantics are now pinned
+  statically (2026-12-10; no rig chart swap needed): `+0x3E8` is
+  not a field in the playing object — it is a slot-index addend
+  in the strike helper `FUN_005703f0` (test at file `0x170427`,
+  add at file `0x170431`; assembly `ev_74847eb2…`). The helper
+  forms the slot as `(payload & 0xFFF) - 1` and, on bit 26, adds
+  1000, addressing the upper half of the sound singleton's
+  2000-entry sample table at `+0x34220` (spawn `FUN_00551b20` /
+  stop `FUN_00551cd0`, bound `> 1999` refused, `ev_420b9a9d…`;
+  loader registration and clear in
+  `docs/audio-cue-inventory.md` OPEN-6). The hold-tail arm of
+  the helper is its bit-24 fork in both banks (tests at files
+  `0x17043d`/`0x170487`): a tail payload routes to the stop
+  call instead of the spawn call, on slot `+1000` when bit 26
+  is also set. The rating dispatcher `FUN_0056e170`
+  (`ev_8d12957b…`) never delivers a rated tail to the helper
+  (its code-1 arms guard on bit 24 clear); only its code-9 arm
+  calls the helper ungated. The post-parse fix-up
+  `FUN_00572f50` (`ev_b58496fd…`) does not strip bit 26 from
+  any record — it inserts a bit-31 copy record after a bit-26
+  record's successor and later clears bit 31 only — so a
+  synthetic bit-26 lane payload reaches the helper unchanged
+  and strikes slot `(code & 0xFFF) - 1 + 1000`. Remaining OPEN,
+  narrowed: which emitter sends a tail payload through the
+  ungated code-9 arm (next statics step: the pass-event scan
+  family at files `0x177bc0`–`0x177f5b`); the slot mapping
+  itself needs no rig — an empty upper slot already reads as
+  silence statically (null entry refuses in both play helpers).
 
 Modeled as `o2jam-game::HoldSpan` + `o2jam-game::HoldState`
 (`judge_head`, `apply_head`, `judge_tail`, `hold_tick_due`,
@@ -934,11 +980,11 @@ at file `0x14163c`) and `+1` combo (game `+0x3972`, sub `+0x2152`,
 write at file `0x141652`; mode byte `6` exempts only the `+10`).
 Implemented as `o2jam-game::LongNoteBonus` (`hold_tick` = one
 `+10` tick, gated on hold-active by the caller) with synthetic
-tests. The accumulator is the lead candidate for the dedicated
-`longNoteScore` slot in `SubmitScore` (4016) / `UpdateGameStats`
-(4014) — layout corroborated in `net-protocol.md`, but the
-submit-side read runs through a vtable path, so that link stays
-not proven.
+tests. The accumulator is the proven `longNoteScore`
+source: both the 4016 arm and the 4014 arm of builder
+`FUN_004dd460` write the global frame's `+0x2158` word
+(`0x77ee58`) as the trailing `u32` (4016 arm in the
+Lifebar section above, `ev_e48b6c1a…`).
 
 ## Long-note combo path — VERIFIED (B46, #80)
 

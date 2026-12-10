@@ -3734,9 +3734,9 @@ impl OnlineSession {
     }
 
     /// Outgoing 4016 tally for the live play: judgement counts, best
-    /// combo, jam level and peak, saturated points, life, and hold
-    /// bonus — every narrowing conversion saturates (PERF-07:
-    /// `TryFrom`, never `as`).
+    /// combo, jam level and peak, saturated points, the exe-scaled
+    /// life byte, and hold bonus — the count/points narrowing
+    /// conversions saturate (PERF-07: `TryFrom`, never `as`).
     fn tally_packet(&self, speed: u8) -> SubmitScore {
         let play = self.game.live_play();
         let score = play.score();
@@ -3749,7 +3749,7 @@ impl OnlineSession {
             jam: saturate_u16(score.jam.level()),
             max_jam: saturate_u16(score.jam.max_level()),
             score: saturate_u32(score.points),
-            life: saturate_u8(self.game.life()),
+            life: SubmitScore::life_wire_byte(self.game.life()),
             speed,
             long_note_score: saturate_bonus(play.bonus().points()),
         }
@@ -5917,12 +5917,6 @@ fn saturate_u16(count: u32) -> u16 {
 /// the same word for its rank row; PERF-07: `TryFrom`, never `as`).
 fn saturate_u32(points: u64) -> u32 {
     u32::try_from(points).unwrap_or(u32::MAX)
-}
-
-/// Saturated life word for the 4016 life byte (the avatar gauge
-/// reads `u16`; PERF-07: `TryFrom`, never `as`).
-fn saturate_u8(life: u16) -> u8 {
-    u8::try_from(life).unwrap_or(u8::MAX)
 }
 
 /// Borrow one catalog entry as an owned chart-fetch row.
@@ -12192,7 +12186,11 @@ pub(super) mod session_tests {
                     jam: 0,
                     max_jam: 0,
                     score: 200,
-                    life: 255,
+                    // Wire life byte: the exe truncates the scaled
+                    // `0..=1000` word, so a full bar (one Cool on the
+                    // clamped word) submits 99 (`FUN_004dd460` file
+                    // `0xddb83`; `SubmitScore::life_wire_byte`).
+                    life: 99,
                     speed: 1,
                     long_note_score: 0,
                 }

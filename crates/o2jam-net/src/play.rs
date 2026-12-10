@@ -520,7 +520,11 @@ fn word_at(body: &[u8], at: usize) -> u16 {
 /// `SubmitScore` 4016: end-of-song tally (client to server).
 ///
 /// Layout corroborated field-for-field by Memoryer
-/// (`docs/net-protocol.md` §4c).
+/// (`docs/net-protocol.md` §4c). The exe builder
+/// `FUN_004dd460` (file `0xdd460`, case `0xfb0` compare at file
+/// `0xdd4ba`, `ev_e48b6c1a…`) reads the seven `u16` tallies and the
+/// score from the local member record, then derives the life byte
+/// from the member's life word (see [`SubmitScore::life_wire_byte`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubmitScore {
     /// Cool hits.
@@ -539,12 +543,31 @@ pub struct SubmitScore {
     pub max_jam: u16,
     /// Final score.
     pub score: u32,
-    /// Remaining life.
+    /// Remaining life, as the wire percent byte derived from the
+    /// `0..=1000` life word (see [`SubmitScore::life_wire_byte`]).
     pub life: u8,
     /// Scroll-speed code.
     pub speed: u8,
     /// Long-note bonus total.
     pub long_note_score: i32,
+}
+
+impl SubmitScore {
+    /// The 4016 life byte for one `0..=1000` life word, VERIFIED
+    /// against 7.55 builder `FUN_004dd460` (file `0xdd460`): the
+    /// word at member `+0x2150` (member base `0x77ee90 + slot *
+    /// 0x2190`; read at file `0xddb83`, `ev_e48b6c1a…`) is scaled
+    /// by 100, reduced by one half, divided by 1000.0 (double
+    /// constants at VAs `0x644888` / `0x644020`) and truncated to
+    /// an integer (control-word rounding at file `0xddbce`). For
+    /// a word in `0..=1000` that truncation is exactly
+    /// `(word - 1) / 10` (and 0 at word 0), so a full bar wires
+    /// as 99, never 100. Words above the life maximum saturate.
+    #[must_use]
+    pub fn life_wire_byte(life_word: u16) -> u8 {
+        let percent = u32::from(life_word.saturating_sub(1)) / 10;
+        u8::try_from(percent).unwrap_or(u8::MAX)
+    }
 }
 
 /// Body length of [`SubmitScore`]: 7×2 + 4 + 1 + 1 + 4.
@@ -2486,6 +2509,18 @@ mod song_sync_tests {
             SubmitScore::decode_body(&body),
             Err(Error::TrailingBytes(1))
         );
+    }
+
+    // Exe pin: builder `FUN_004dd460` life read at file `0xddb83`
+    // (`[ECX+0x2150]`), truncating `((word * 100) - 0.5) / 1000.0`.
+    #[test]
+    fn submit_life_byte_truncates_the_scaled_word() {
+        assert_eq!(SubmitScore::life_wire_byte(0), 0);
+        assert_eq!(SubmitScore::life_wire_byte(10), 0);
+        assert_eq!(SubmitScore::life_wire_byte(11), 1);
+        assert_eq!(SubmitScore::life_wire_byte(15), 1);
+        assert_eq!(SubmitScore::life_wire_byte(999), 99);
+        assert_eq!(SubmitScore::life_wire_byte(1000), 99);
     }
 
     #[test]

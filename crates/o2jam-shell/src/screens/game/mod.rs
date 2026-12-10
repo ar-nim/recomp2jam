@@ -32028,7 +32028,8 @@ mod game_tests {
         game.load_backing_with_flags(vec![(500, 981, 0), (600, 982, 0x0100)]);
         board_the_playing_screen(&mut game);
         game.strike_at(2, 1000);
-        // High-bank bit (flags 0x0400): exe slot (5 & 0xfff) + 999.
+        // High-bank bit (flags 0x0400): exe slot is the decoded id
+        // plus `0x3e8` (file `0x170431`), here 5 + 1000.
         game.strike_at(3, 2000);
         let mut buf = vec![0u32; 70 * 60];
         let mut frame = Frame {
@@ -32050,6 +32051,37 @@ mod game_tests {
         assert!(
             (heard[2].1 - 1.0).abs() < 1e-6,
             "backing 981 (< 1000) reads NoteKey, not NoteBG"
+        );
+    }
+
+    // Exe pin: strike helper `FUN_005703f0` (file `0x170431`) adds
+    // `0x3e8` to the decoded id on payload bit 26, so decoded id 0
+    // lands on slot 1000 and reads the NoteBG volume word.
+    #[test]
+    fn high_bank_decoded_id_zero_reads_the_note_bg_word() {
+        // Live chain: chart load -> strike_at -> Playing paint ->
+        // pump_sounds -> AudioBackend::play_key (gain probe).
+        let cues = Rc::new(RefCell::new(Vec::new()));
+        let mut game = cue_gain_game(&cues, &[0]);
+        for _ in 0..64 {
+            game.options_mut().step_game_music(false);
+        }
+        game.load_chart_with_flags(vec![(2, 1000, 0, 0x0400), (2, 2000, 0, 0)]);
+        board_the_playing_screen(&mut game);
+        game.strike_at(2, 1000);
+        game.strike_at(2, 2000);
+        let heard = cues.borrow();
+        assert_eq!(heard.len(), 2, "{heard:?}");
+        assert_eq!(heard[0].0, 0);
+        assert!(
+            (heard[0].1 - 10f32.powf(-1.5)).abs() < 1e-6,
+            "slot 1000 reads the zeroed NoteBG word: {:?}",
+            heard[0].1
+        );
+        assert!(
+            (heard[1].1 - 1.0).abs() < 1e-6,
+            "slot 0 reads the NoteKey word at unity: {:?}",
+            heard[1].1
         );
     }
 

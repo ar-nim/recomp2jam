@@ -173,14 +173,15 @@ impl InSongMix {
 
     /// The slot id the strike helper derives from a decoded chart
     /// sample and its flag word (`FUN_005703f0`, file `0x1703f0`):
-    /// bit 26 of the payload (flags bit 10) names the high bank at
-    /// `(sample & 0xfff) + 999`, every other note keeps its decoded
-    /// id. The 2000-slot table refusal (`id > 1999`) stays a bank
-    /// lookup miss in this client.
+    /// the decoded id is the payload code minus one, and bit 26 of
+    /// the payload (flags bit 10) adds `0x3e8` (1000) to that id
+    /// (add at file `0x170431`), naming the high bank. Every other
+    /// note keeps its decoded id. The 2000-slot table refusal
+    /// (`id > 1999`) stays a bank lookup miss in this client.
     #[must_use]
     pub const fn exe_cue_slot(sample: u32, flags: u16) -> u32 {
         if flags & 0x0400 != 0 {
-            (sample & 0x0fff) + 999
+            (sample & 0x0fff) + 1000
         } else {
             sample
         }
