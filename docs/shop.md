@@ -1172,7 +1172,11 @@ child-3 heading reading in the shop-cells section above.
   `(196,187)-(209,237)` equals the decoded `State_ItemShop.ojs`
   backdrop at 100% tol-8 on entry and cart frames; the painted
   `Shop_ExtMenuON` body matched only 15.9% against the backdrop.
-  `shop_extmenu_kept` now gates `SHOP_EXTMENU_ON_CODE` with the menu.
+  `shop_extmenu_kept` now gates `SHOP_EXTMENU_ON_CODE` with the menu
+  for paint only: the toggle arm (`FUN_00499760` case `0x14200099`,
+  file `0x99760`) never disables the ON control itself, so hits keep
+  it pressable in both states via `shop_extmenu_hit_kept` (filters
+  stay gated while closed).
 - **Scroll arrows baked on both faces.** Exe rects at
   `(221,374)`/`(748,374)` equal the backdrop 100% tol-8 on entry and
   cart; ours painted `Shop_ItemScroll_Left` frame 0 at 100%. Both

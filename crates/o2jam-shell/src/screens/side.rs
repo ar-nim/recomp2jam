@@ -1257,15 +1257,18 @@ pub fn shop_gender_kept(code: u32, gender: Option<ShopGender>) -> bool {
 pub const SHOP_EXTMENU_BACK_CODE: u32 = 0x1450_009A;
 
 /// Whether one staged control paints with the ext-menu state. The
-/// 12 filters, their backdrop plate and the EXTMENU_ON tab appear
-/// on open and hide on close; the eight first-row controls and four
-/// side controls do the reverse. Every other placement keeps its
-/// own gate. The layout helper hides all filters at entry, which
-/// our closed default reproduces. The ON tab's closed face is the
-/// dim tab baked into `State_ItemShop.ojs` (lane entry-1_1 pixel
-/// proof: exe rect `(196,187)-(209,237)` equals the decoded backdrop
-/// layer 100% tol-8 on entry and cart frames, 15.9% for the painted
-/// `Shop_ExtMenuON` body), so the body waits for the open state.
+/// 12 filters, their backdrop plate and the EXTMENU_ON tab *body*
+/// appear on open and hide on close; the eight first-row controls
+/// and four side controls do the reverse. Every other placement
+/// keeps its own gate. The layout helper hides all filters at
+/// entry, which our closed default reproduces. The ON tab's closed
+/// face is the dim tab baked into `State_ItemShop.ojs` (lane
+/// entry-1_1 pixel proof: exe rect `(196,187)-(209,237)` equals the
+/// decoded backdrop layer 100% tol-8 on entry and cart frames,
+/// 15.9% for the painted `Shop_ExtMenuON` body), so the body waits
+/// for the open state. Paint only — the press path uses
+/// [`shop_extmenu_hit_kept`]: the toggle arm never disables the ON
+/// control itself.
 #[must_use]
 pub fn shop_extmenu_kept(placed: &ScenePlacement, open: bool) -> bool {
     let in_filter_run = placed
@@ -1282,6 +1285,24 @@ pub fn shop_extmenu_kept(placed: &ScenePlacement, open: bool) -> bool {
         return !open;
     }
     true
+}
+
+/// Whether one staged control answers a press with the ext-menu state.
+/// Same rule as [`shop_extmenu_kept`] except the EXTMENU_ON tab,
+/// which stays pressable in both states: the exe toggle arm
+/// (`FUN_00499760` case `0x14200099`, file `0x99760`,
+/// `ev_179fdc61…`) flips the gate word and the open flag, then
+/// disables only the filters (close arm: enable word 0 plus frame 0
+/// per filter) or the first-row/side group (open arm) — it never
+/// writes the ON control's enable word, so the tab that opens the
+/// menu cannot be gated by its own body frame. The visibility
+/// writers of the `FUN_004cf480` family (`ev_9a145934…`) set the
+/// enable word and the body frame as separate writes; a frame-0
+/// body paints nothing while the control stays live. Filters stay
+/// unhittable while closed, exactly as their enable word reads.
+#[must_use]
+pub fn shop_extmenu_hit_kept(placed: &ScenePlacement, open: bool) -> bool {
+    placed.code == SHOP_EXTMENU_ON_CODE || shop_extmenu_kept(placed, open)
 }
 /// Planet pager (`IDC_BUTTON_SSHOP_PLANET_UP/DOWN`). Static arm
 /// `0x14200008/09` (`ev_f3ad15be…`) cycles index `0x17`: UP 1→12 then
@@ -2418,9 +2439,11 @@ pub fn shop_action_at(placements: &[ScenePlacement], x: i32, y: i32) -> Option<S
 
 /// Board click on the face the painter actually shows. Hidden ext-menu
 /// filters never swallow a press over the goods underneath; the same
-/// visibility rule that hides their art gates their hit rects. The two
-/// gender faces share one rect, so `gender` decides which of them is
-/// live (`shop_gender_kept`); `None` leaves both.
+/// visibility rule that hides their art gates their hit rects, except
+/// the EXTMENU_ON tab, which stays pressable while its body is hidden
+/// (`shop_extmenu_hit_kept`). The two gender faces share one rect, so
+/// `gender` decides which of them is live (`shop_gender_kept`); `None`
+/// leaves both.
 ///
 /// The scroll strip answers no action here. Its parent code
 /// ([`SHOP_SCROLL_CODE`]) is not a dispatcher case in the exe either
@@ -2439,7 +2462,7 @@ pub fn shop_action_at_on_board(
     let visible: Vec<&ScenePlacement> = placements
         .iter()
         .filter(|placed| {
-            shop_extmenu_kept(placed, ext_menu_open) && shop_gender_kept(placed.code, gender)
+            shop_extmenu_hit_kept(placed, ext_menu_open) && shop_gender_kept(placed.code, gender)
         })
         .collect();
     for placed in &visible {
@@ -13400,6 +13423,33 @@ mod cart_cell_mapping_tests {
         assert!(!shop_extmenu_kept(&placed(SHOP_EXTMENU_ON_CODE), false));
         assert!(shop_extmenu_kept(&placed(SHOP_EXTMENU_ON_CODE), true));
         assert!(shop_extmenu_kept(&placed(SHOP_GOMYROOM_CODE), false));
+        // Press path: the toggle arm never disables the ON control
+        // (`FUN_00499760` case `0x14200099`, `ev_179fdc61…`), so the
+        // tab answers in both states while filters stay gated.
+        // Mutation: gating the hit path by the paint keeper locks the
+        // menu shut and fails the press assertion below.
+        assert!(shop_extmenu_hit_kept(&placed(SHOP_EXTMENU_ON_CODE), false));
+        assert!(shop_extmenu_hit_kept(&placed(SHOP_EXTMENU_ON_CODE), true));
+        assert!(!shop_extmenu_hit_kept(
+            &placed(SHOP_EXTMENU_FIRST_CODE),
+            false
+        ));
+        assert!(shop_extmenu_hit_kept(
+            &placed(SHOP_EXTMENU_FIRST_CODE),
+            true
+        ));
+        let mut on_tab = placed(SHOP_EXTMENU_ON_CODE);
+        on_tab.rect = Rect {
+            x: 500,
+            y: 30,
+            w: 40,
+            h: 20,
+        };
+        assert_eq!(
+            shop_action_at_on_board(&[on_tab], 510, 40, false, None),
+            Some(ShopAction::ToggleExtMenu),
+            "closed-menu tab press must reach the toggle arm"
+        );
     }
 
     #[test]

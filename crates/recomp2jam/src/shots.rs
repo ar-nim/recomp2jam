@@ -4265,6 +4265,12 @@ mod tests {
     #[test]
     fn options_key_shot_clicks_the_keyboard_tab_through_the_shipped_path() {
         use o2jam_shell::screens::side::PlanetOptionTab;
+        // The walk stages the options dialog from the interface archive;
+        // without game data the (300,125) aim has no staged tab to hit.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP options_key_shot_clicks_the_keyboard_tab_through_the_shipped_path: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
         let mut game = seeded_game();
         game.menu_key(MenuKey::Back, true);
         game.click_planet(729, 580);
@@ -7113,6 +7119,12 @@ mod tests {
 
     #[test]
     fn capture_snapshot_reuses_one_walk_when_guards_share_it() {
+        // The shared walk asserts the options-key tab switch inline;
+        // without the interface archive it cannot stage that aim.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP capture_snapshot_reuses_one_walk_when_guards_share_it: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
         let first = shared_shots().unwrap();
         let second = shared_shots().unwrap();
         assert!(
