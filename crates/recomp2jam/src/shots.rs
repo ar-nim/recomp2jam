@@ -3599,6 +3599,7 @@ mod tests {
                 now_ms,
                 Some(10_000),
                 Some(&art.placements),
+                None,
             );
             buf
         };
