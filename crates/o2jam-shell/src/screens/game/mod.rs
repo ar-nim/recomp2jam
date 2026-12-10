@@ -42534,6 +42534,31 @@ mod game_tests {
         assert!(game.has_pending_music_send());
         assert!(game.has_pending_equip_send());
 
+        // Room-entry hints re-pin: this walk enters Room twice
+        // (Result BACK and the lobby re-walk), and each entry now
+        // clears the room chat list and posts the four hint lines
+        // (`FUN_0048e990` tail, REA
+        // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`;
+        // literals at VAs `0x647ca4`/`0x647c78`/`0x647c54`/`0x647c24`).
+        // The hash folds row texts, so the room panel's four hint
+        // texts are the whole delta — asserted by content here
+        // rather than trusted to the hash alone.
+        let room_texts: Vec<&str> = game
+            .room_chat()
+            .iter()
+            .map(|row| row.text.as_str())
+            .collect();
+        assert_eq!(
+            room_texts,
+            [
+                "/w 받는사람 내용 : 귓말 보내기",
+                "F7               : 이펙트 2D/3D 모드 설정",
+                "F8               : 커서 모드 설정",
+                "F9               : 이퀄라이져 ON/OFF 로 전환",
+            ],
+            "room entries leave exactly the four hint rows"
+        );
+        assert!(game.channel_chat().is_empty());
         let populated = game.state_hash();
         // #202 re-pins: staging the avatar-room character now funds
         // the single wallet (gem None -> Some(0) on this default
@@ -42561,7 +42586,7 @@ mod game_tests {
         // the four-unit stand-in, so the folded row offset walks 2 where
         // it walked 4 and the shop stream moved once more.
         assert_eq!(
-            populated, 0x7F4D_9D08_1C9B_E089,
+            populated, 0x967B_F84C_C218_4B09,
             "outbox+lanking+shop+musicshop+planet population must not move the observable hash"
         );
 
@@ -44015,8 +44040,18 @@ mod game_tests {
         }
         // #973: `ChannelChatMessage` now carries the zero-ink refusal
         // kind, so the debug-form hash includes that flag.
+        // Room-entry re-pin: `ChannelChatMessage` also carries the
+        // opcode-0 `system_line` flag (`FUN_0048f090` row classes,
+        // REA `ev_2df62c530e1c92071bb225d11c192d3a9e70e19df9352f1a1f13a6923c25db52`),
+        // so every staged row's debug form gains `system_line: false`.
+        // This game never enters Room, so no hint rows stage here;
+        // the observed rows/outputs above are otherwise identical.
+        assert_eq!(game.room_chat().len(), 1);
+        assert_eq!(game.room_chat()[0].text, "psst");
+        assert_eq!(game.channel_chat().len(), 1);
+        assert_eq!(game.channel_chat()[0].text, "chan");
         assert_eq!(
-            hash, 0x5247_4CAE_149E_ADF1,
+            hash, 0xBD68_4CD1_0525_223F,
             "chat outputs drifted: {observed}"
         );
     }

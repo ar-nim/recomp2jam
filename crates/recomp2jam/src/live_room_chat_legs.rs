@@ -11,7 +11,7 @@ mod live_room_chat_leg_tests {
         AuthResponse, ChannelList, ChannelLoginResponse, JoinRoomResponse, Request, RoomList,
         WireMessage,
     };
-    use o2jam_render::{pack_xrgb, Rect};
+    use o2jam_render::{has_ink_near, pack_xrgb, Rect};
     use o2jam_shell::screens::game::{JoinAnswerRefusal, LobbyChat, RoomJoinRefusal};
     use o2jam_shell::screens::messenger::{NativeRoomFriendHost, RoomFriendConstruction};
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
@@ -215,6 +215,49 @@ mod live_room_chat_leg_tests {
     }
 
     /// #946/#971/#972/#974 Room ord 19 and 2013/2014/2019 shell half.
+    /// Pixels that moved from `before` toward `ink` (RGB): the
+    /// projection of the change on the background-to-ink segment
+    /// reaches at least 45% of the way, with every channel within
+    /// 40 of that segment. Anti-aliased glyphs over the blue well
+    /// blend toward the background and stay outside a plain
+    /// near-ink band around the pure ink, but they still lie on
+    /// the way to it; the gray user row reaches the band, the
+    /// amber admin row is read by direction instead.
+    fn pixels_moving_toward(before: &[u32], after: &[u32], ink: [i32; 3]) -> usize {
+        fn channels(pixel: u32) -> [i32; 3] {
+            [
+                ((pixel >> 16) & 0xFF) as i32,
+                ((pixel >> 8) & 0xFF) as i32,
+                (pixel & 0xFF) as i32,
+            ]
+        }
+        before
+            .iter()
+            .zip(after)
+            .filter(|(was, now)| {
+                let back = channels(**was);
+                let pure = channels(**now);
+                let segment: [i32; 3] = [ink[0] - back[0], ink[1] - back[1], ink[2] - back[2]];
+                let delta: [i32; 3] = [pure[0] - back[0], pure[1] - back[1], pure[2] - back[2]];
+                let len_sq: i32 = segment.iter().map(|v| v * v).sum();
+                if len_sq == 0 {
+                    return false;
+                }
+                let dot: i32 = delta.iter().zip(segment).map(|(d, s)| d * s).sum();
+                // Projection at least 45% of the segment...
+                if dot * 100 < len_sq * 45 {
+                    return false;
+                }
+                // ...and the pixel lands on the segment (per-channel
+                // residual against the projected point).
+                (0..3).all(|c| {
+                    let projected = back[c] + dot * segment[c] / len_sq;
+                    (pure[c] - projected).abs() <= 40
+                })
+            })
+            .count()
+    }
+
     /// Live chain:
     ///   main.rs::run_play -> connect -> assemble_online_session ->
     ///   GameLoop::ingest_snapshot -> Screen::Room -> ScreenGame::push_lobby_user_message
@@ -247,25 +290,49 @@ mod live_room_chat_leg_tests {
             LobbyChat::Room,
             &MainRoomAdminMessage {
                 sender: "op".to_owned(),
-                content: b"quiet".to_vec(),
+                content: b"quiet please be kind".to_vec(),
             },
         );
+        // Room entry posted the four hint lines first (`FUN_0048e990`
+        // clears the list, then posts the literals as opcode-0 system
+        // rows, REA `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`),
+        // so the wire rows sit below them: find each by sender/content
+        // instead of pinning list indices.
         let rows = session.game_mut().room_chat();
-        assert_eq!(rows.len(), 2, "both decoded rows are staged");
-        assert_eq!(rows[0].sender, "alice");
-        assert!(rows[1].admin, "the second sender is an admin");
+        assert_eq!(
+            rows.iter().filter(|row| row.system_line).count(),
+            4,
+            "the four entry hints stand at the top of the room list"
+        );
+        assert_eq!(
+            rows.iter().filter(|row| !row.system_line).count(),
+            2,
+            "both decoded rows are staged below the hints"
+        );
+        let alice = rows
+            .iter()
+            .find(|row| row.sender == "alice" && row.text == "hello")
+            .expect("the 2013 row is staged");
+        assert!(!alice.admin, "the alice row is a user row");
+        let op = rows
+            .iter()
+            .find(|row| row.sender == "op" && row.admin)
+            .expect("the 2014 row is staged");
+        assert_eq!(op.text, "quiet please be kind");
 
         let painted = staged_rect_pixels(&mut session, list_rect);
         assert!(
             changed_pixels(&rest, &painted) > 0,
             "the two rows change the staged list rect"
         );
+        // Anti-aliased rows rarely reach full coverage, so presence is
+        // near-ink (the hint rows' system ink is never near gray).
         assert!(
-            painted.contains(&pack_xrgb(0xDE, 0xDE, 0xDE)),
+            has_ink_near(&painted, pack_xrgb(0xDE, 0xDE, 0xDE)),
             "the 2013 row carries the pinned light-gray ink"
         );
         assert!(
-            painted.contains(&pack_xrgb(0xE6, 0x71, 0x00)),
+            pixels_moving_toward(&rest, &painted, [0xE6, 0x71, 0x00]) > 0,
             "the 2014 row carries the pinned amber ink"
         );
         finish(session, gateway.server);
@@ -552,11 +619,26 @@ mod live_room_chat_leg_tests {
             Some(true),
             "a delivered answer keeps the recipient"
         );
-        assert_eq!(
-            session.game_mut().room_chat().len(),
-            1,
-            "echo paints one row"
-        );
+        // The room list already holds the four entry hints
+        // (`FUN_0048e990`, REA
+        // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`);
+        // count only the wire rows below them.
+        let wire_rows = |session: &mut crate::session::OnlineSession| {
+            session
+                .game_mut()
+                .room_chat()
+                .iter()
+                .filter(|row| !row.system_line)
+                .count()
+        };
+        assert_eq!(wire_rows(&mut session), 1, "echo paints one wire row");
+        let echo = session
+            .game_mut()
+            .room_chat()
+            .iter()
+            .find(|row| !row.system_line)
+            .expect("the echoed row is staged");
+        assert_eq!((echo.sender.as_str(), echo.text.as_str()), ("peer", "hi"));
         session
             .game_mut()
             .push_send_whisper_response(&SendWhisperResponse {
@@ -570,7 +652,7 @@ mod live_room_chat_leg_tests {
             "a refused answer replaces the verdict"
         );
         assert_eq!(
-            session.game_mut().room_chat().len(),
+            wire_rows(&mut session),
             1,
             "a refusal carries no echoed row"
         );

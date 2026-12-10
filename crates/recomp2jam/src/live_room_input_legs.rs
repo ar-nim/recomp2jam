@@ -780,26 +780,38 @@ mod tests {
         let mut session = boot_room_input_session(gateway.port);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
-        for _ in 0..MAX_SCREEN_PAINTS {
-            if session
+        // Room entry posted the four hint lines first (`FUN_0048e990`,
+        // REA `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`);
+        // sixteen rows are stored in all, the twelve wire lines below
+        // the hints.
+        let wire_rows = |session: &mut OnlineSession| {
+            session
                 .game_mut()
                 .lobby_chat(LobbyChat::Room)
                 .history()
-                .len()
-                == 12
-            {
+                .iter()
+                .filter(|row| !row.system_line)
+                .count()
+        };
+        for _ in 0..MAX_SCREEN_PAINTS {
+            if wire_rows(&mut session) == 12 {
                 break;
             }
             paint(&mut session);
         }
+        assert_eq!(
+            wire_rows(&mut session),
+            12,
+            "all twelve wire chat lines reach the Room panel"
+        );
         assert_eq!(
             session
                 .game_mut()
                 .lobby_chat(LobbyChat::Room)
                 .history()
                 .len(),
-            12,
-            "all twelve wire chat lines must reach the Room panel"
+            16,
+            "four entry hints plus twelve wire lines are stored"
         );
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
@@ -809,10 +821,11 @@ mod tests {
         let list_rect = staged_room_id_rect(&mut session, "IDC_LIST_SROOM_CHAT");
         let before = paint_frame(&mut session);
         // The Room page is `7` (`"O2_SBS_VERT 7 100"`), the track 89 px and
-        // the thumb 18 px, so twelve rows scale to `trunc(71 / (12 - 7)) =
-        // 14` rows per press. The store's offset names the first visible
-        // row and clamps to `[rows - 0x66, rows - visible]`, so the list
-        // opens on the last page: DOWN holds, UP steps back.
+        // the thumb 18 px, so sixteen stored rows scale to
+        // `trunc(71 / (16 - 7)) = 7` rows per press. The store's offset
+        // names the first visible row and clamps to
+        // `[rows - 0x66, rows - visible]`, so the list opens on the last
+        // page: DOWN holds, UP steps back seven rows.
         let (down_x, down_y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0018);
         session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
         assert_eq!(
@@ -838,8 +851,8 @@ mod tests {
         session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
-            5,
-            "UP steps fourteen rows back, clamped to the oldest row"
+            7,
+            "UP steps seven rows back from the newest window"
         );
         let stepped_back = paint_frame(&mut session);
         assert!(
@@ -874,8 +887,9 @@ mod tests {
     /// ChatScrollTrack` -> `ScreenGame::press_chat_track` ->
     /// `paint_room_chat_from_top_with_caret`.
     ///
-    /// Twelve rows, page `7`, track `89` px, thumb `18` px: the list opens
-    /// on the last page (store offset `5`, thumb on its limit `5`). The
+    /// Sixteen stored rows (the four entry hints over twelve wire
+    /// lines), page `7`, track `89` px, thumb `18` px: the list opens
+    /// on the last page (store offset `9`, thumb on its limit `9`). The
     /// track top puts the thumb on zero and the list on the oldest row;
     /// two pixels further down are two rows; a pixel above the track
     /// bottom saturates the thumb and returns the newest window.
@@ -898,14 +912,18 @@ mod tests {
         let mut session = boot_room_input_session(gateway.port);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
+        // Wait for the twelve wire lines below the four entry hints
+        // (`FUN_0048e990`, REA
+        // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`).
         for _ in 0..MAX_SCREEN_PAINTS {
-            if session
+            let wire = session
                 .game_mut()
                 .lobby_chat(LobbyChat::Room)
                 .history()
-                .len()
-                == 12
-            {
+                .iter()
+                .filter(|row| !row.system_line)
+                .count();
+            if wire == 12 {
                 break;
             }
             paint(&mut session);
@@ -928,7 +946,7 @@ mod tests {
         session.ingest_snapshot(&InputSnapshot::click_at(x, track.y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
-            5,
+            9,
             "the track top reaches the oldest row the store keeps"
         );
         let after_top = paint_frame(&mut session);
@@ -940,8 +958,8 @@ mod tests {
         session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 2));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
-            3,
-            "two pixels down the track are two rows"
+            7,
+            "two pixels down the track are two rows from the oldest"
         );
 
         session.ingest_snapshot(&InputSnapshot::click_at(x, bottom));
@@ -979,12 +997,14 @@ mod tests {
     /// `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`);
     /// outside the band the offset holds, so the reader keeps their place.
     ///
-    /// Twelve wire rows, page `7`: the list sits on the newest window. A
-    /// line that arrives then keeps the tail in view (the window slides one
-    /// row). One track pixel is one row, so a press at pixel `5` of the
-    /// thirteen-row list (limit `range - page` = `6`) leaves exactly one row
-    /// hidden below the window, the first position outside the band: the
-    /// next line freezes that first visible row and the paint is unchanged.
+    /// Twelve wire rows under the four entry hints (16 stored), page
+    /// `7`: the list sits on the newest window. A line that arrives
+    /// then keeps the tail in view (the window slides one row). One
+    /// track pixel is one row, so a press at pixel `9` of the
+    /// seventeen-row list (limit `range - page` = `10`) leaves exactly
+    /// one row hidden below the window, the first position outside the
+    /// band: the next line freezes that first visible row and the paint
+    /// is unchanged.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot() {
@@ -1004,7 +1024,7 @@ mod tests {
         let mut session = boot_room_input_session(gateway.port);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
-        paint_until_room_chat_rows(&mut session, 12);
+        paint_until_room_chat_rows(&mut session, 16);
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
             0,
@@ -1024,7 +1044,7 @@ mod tests {
         let at_tail = paint_frame(&mut session);
         send_room_chat_line(&mut session, &mut keymap, "late");
         wait_for_opcode(&gateway.reports, 2012);
-        paint_until_room_chat_rows(&mut session, 13);
+        paint_until_room_chat_rows(&mut session, 17);
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
             0,
@@ -1038,16 +1058,16 @@ mod tests {
 
         // Outside the band: one row back is the first position the append
         // leaves alone, so the next line grows the hidden count instead.
-        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 5));
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 9));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
             1,
-            "five track pixels leave one row hidden below the window"
+            "nine track pixels leave one row hidden below the window"
         );
         let one_back = paint_frame(&mut session);
         send_room_chat_line(&mut session, &mut keymap, "late");
         wait_for_opcode(&gateway.reports, 2012);
-        paint_until_room_chat_rows(&mut session, 14);
+        paint_until_room_chat_rows(&mut session, 18);
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
             2,

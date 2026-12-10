@@ -311,19 +311,36 @@ fn scripted_2013_and_2014_broadcasts_stage_two_distinct_lobby_rows() {
             )
             .unwrap();
     });
-    paint_until(&mut session, |session| session.game.room_chat().len() == 2);
+    // Room entry posted the four hint rows first (`FUN_0048e990`, REA
+    // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`);
+    // wait for both wire rows by sender below them.
+    paint_until(&mut session, |session| {
+        let rows = session.game.room_chat();
+        rows.iter()
+            .any(|row| row.sender == "host" && row.text == "hello")
+            && rows
+                .iter()
+                .any(|row| row.sender == "staff" && row.text == "notice")
+    });
     server.join().unwrap();
     let rows = session.game.room_chat();
     assert_eq!(
-        (rows[0].sender.as_str(), rows[0].text.as_str()),
-        ("host", "hello")
+        rows.iter().filter(|row| row.system_line).count(),
+        4,
+        "the four entry hints stand at the top of the room list"
     );
-    assert!(!rows[0].admin);
-    assert_eq!(
-        (rows[1].sender.as_str(), rows[1].text.as_str()),
-        ("staff", "notice")
-    );
-    assert!(rows[1].admin, "2014 rows carry the admin ink flag");
+    let host = rows
+        .iter()
+        .find(|row| !row.system_line && row.sender == "host")
+        .expect("the 2013 row is staged");
+    assert_eq!(host.text, "hello");
+    assert!(!host.admin);
+    let staff = rows
+        .iter()
+        .find(|row| !row.system_line && row.sender == "staff")
+        .expect("the 2014 row is staged");
+    assert_eq!(staff.text, "notice");
+    assert!(staff.admin, "2014 rows carry the admin ink flag");
 }
 
 #[test]
@@ -340,10 +357,20 @@ fn scripted_2018_whisper_answer_stages_a_double_angle_delivery_row() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&answer.encode()).unwrap();
     });
-    paint_until(&mut session, |session| session.game.room_chat().len() == 1);
+    paint_until(&mut session, |session| {
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| row.sender == "<<" && row.text == "peer: psst")
+    });
     server.join().unwrap();
-    let row = &session.game.room_chat()[0];
-    assert_eq!(row.sender, "<<");
+    let row = session
+        .game
+        .room_chat()
+        .iter()
+        .find(|row| row.sender == "<<")
+        .expect("the delivery row is staged below the entry hints");
     assert_eq!(row.text, "peer: psst");
 }
 
@@ -360,10 +387,21 @@ fn scripted_2019_whisper_names_the_sender_and_keeps_the_recipient() {
         stream.write_all(&whisper.encode()).unwrap();
     });
     session.set_local_user("me");
-    paint_until(&mut session, |session| session.game.room_chat().len() == 1);
+    paint_until(&mut session, |session| {
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| !row.system_line && row.sender == "peer" && row.text == "psst")
+    });
     server.join().unwrap();
-    let row = &session.game.room_chat()[0];
-    assert_eq!(row.sender, "peer");
+    let row = session
+        .game
+        .room_chat()
+        .iter()
+        .find(|row| !row.system_line && row.sender == "peer")
+        .expect("the whisper row is staged below the entry hints");
+    assert_eq!(row.text, "psst");
     assert_eq!(row.whisper_recipient.as_deref(), Some("me"));
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }
@@ -403,10 +441,20 @@ fn scripted_2019_whisper_stages_the_stored_display_name() {
         level: 12,
     }]);
     session.set_local_user("me");
-    paint_until(&mut session, |session| session.game.room_chat().len() == 1);
+    paint_until(&mut session, |session| {
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| !row.system_line && row.sender == "Peer Nick" && row.text == "psst")
+    });
     server.join().unwrap();
-    let row = &session.game.room_chat()[0];
-    assert_eq!(row.sender, "Peer Nick");
+    let row = session
+        .game
+        .room_chat()
+        .iter()
+        .find(|row| !row.system_line && row.sender == "Peer Nick")
+        .expect("the whisper row is staged below the entry hints");
     assert_eq!(row.text, "psst");
     assert_eq!(session.game.last_whisper_peer(), Some("peer"));
 }

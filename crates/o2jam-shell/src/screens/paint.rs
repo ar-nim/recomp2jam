@@ -5361,9 +5361,9 @@ pub use self::chat::{
 pub(crate) use self::chat::{
     chat_admin_ink, chat_row_ink, chat_row_ink_for, chat_user_ink, waiting_chat_edit_origin,
     waiting_chat_list_origin, waiting_chat_row_y, CHANNEL_CHAT_ROW_H, CHANNEL_CHAT_VISIBLE_ROWS,
-    ROOM_CHAT_CARET_INSET, ROOM_CHAT_EDIT_CODE, ROOM_CHAT_LIST_CODE, ROOM_CHAT_ROW_H,
-    WAITING_CHAT_CARET_INSET, WAITING_CHAT_CARET_SIZE, WAITING_CHAT_EDIT_RECT,
-    WAITING_CHAT_LIST_RECT, WAITING_CHAT_ROW_H, WAITING_CHAT_VISIBLE_ROWS,
+    ROOM_CHAT_CARET_INSET, ROOM_CHAT_EDIT_CODE, ROOM_CHAT_LIST_CODE, ROOM_CHAT_PX_SCALE,
+    ROOM_CHAT_ROW_H, ROOM_CHAT_TOP_INSET, WAITING_CHAT_CARET_INSET, WAITING_CHAT_CARET_SIZE,
+    WAITING_CHAT_EDIT_RECT, WAITING_CHAT_LIST_RECT, WAITING_CHAT_ROW_H, WAITING_CHAT_VISIBLE_ROWS,
 };
 pub(crate) use self::result::*;
 pub use self::result::{
@@ -17632,6 +17632,7 @@ mod paint_tests {
             ChannelChatMessage::announcement("notice"),
             ChannelChatMessage::rank("host", "M757", 1),
             ChannelChatMessage::refusal("ghost"),
+            ChannelChatMessage::system("system line"),
         ];
         for row in &channel_rows {
             fold_pin_text(&mut hash, &channel_chat_row_text(row));
@@ -17670,6 +17671,7 @@ mod paint_tests {
             CHANNEL_CHAT_VISIBLE_ROWS as i32,
             CHANNEL_CHAT_ROW_H,
             ROOM_CHAT_ROW_H,
+            ROOM_CHAT_TOP_INSET,
             ROOM_CHAT_CARET_INSET.0,
             ROOM_CHAT_CARET_INSET.1,
         ] {
@@ -17677,6 +17679,7 @@ mod paint_tests {
         }
         fold_pin_word(&mut hash, u64::from(ROOM_CHAT_LIST_CODE));
         fold_pin_word(&mut hash, u64::from(ROOM_CHAT_EDIT_CODE));
+        fold_pin_word(&mut hash, u64::from(ROOM_CHAT_PX_SCALE.to_bits()));
 
         let staged_waiting = vec![
             waiting_probe("IDC_LIST_SWAIT_CHAT", None, (24, 455, 511, 553)),
@@ -17784,8 +17787,17 @@ mod paint_tests {
 
         // #973 folds the zero-ink refusal kind into the ink pin; the
         // delivery/admin/user geometry and ink contracts are unchanged.
+        // Room-entry re-pin: the fixture gains an opcode-0 system row
+        // (its `chat_row_ink_for` fold pins the `0x129fc9` ink from the
+        // room poller `FUN_0048f090`, REA
+        // `ev_2df62c530e1c92071bb225d11c192d3a9e70e19df9352f1a1f13a6923c25db52`),
+        // the room geometry fold gains `ROOM_CHAT_TOP_INSET` and the
+        // `ROOM_CHAT_PX_SCALE` bits, and the room pixels now come from
+        // `paint_room_chat_history` (o2jam_text at the pinned frame
+        // layout; zero-ink rows paint no glyphs) instead of the Box
+        // cell painter. Waiting/channel segments are unchanged.
         assert_eq!(
-            hash, 0xCCD3_C6B7_E4A4_5D37,
+            hash, 0xC05D_118C_92E5_0017,
             "chat box generation changed; re-check the exe pins before updating"
         );
     }
