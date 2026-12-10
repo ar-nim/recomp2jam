@@ -3045,6 +3045,11 @@ impl ScreenGame {
             }
             if next == Screen::Room {
                 self.room_dialog = None;
+                // Room entry resets the room chat list and posts the
+                // four hint lines (`FUN_0048e990` tail: list clear,
+                // then the default literals while `FUN_00505130`
+                // reads zero — see `ROOM_ENTRY_HINT_LINES`).
+                self.chat.enter_room_lobby();
                 if previous == Screen::Waiting {
                     self.disband_waiting_room();
                 }
@@ -5406,6 +5411,16 @@ impl ScreenGame {
     /// Append one lobby announcement (2016) to the channel history.
     pub fn push_channel_announcement(&mut self, message: &Announcement) -> &mut Self {
         self.push_lobby_announcement(LobbyChat::Channel, message)
+    }
+
+    /// Append one opcode-0 system line (sender-less local text) to
+    /// `chat`'s history — the exe's `FUN_00479010(line, 0, 2)` arm
+    /// behind the room-entry hints and the PC-room notices
+    /// (`FUN_0055a9a0`/`FUN_005631b0`).
+    pub fn push_lobby_system_message(&mut self, chat: LobbyChat, text: &str) -> &mut Self {
+        let staged = self.chat.push_lobby_system(chat, text);
+        self.after_lobby_row(chat, staged);
+        self
     }
 
     /// Append one rank notice (2029) to the channel history.
@@ -42538,6 +42553,31 @@ mod game_tests {
         assert!(game.has_pending_music_send());
         assert!(game.has_pending_equip_send());
 
+        // Room-entry hints re-pin: this walk enters Room twice
+        // (Result BACK and the lobby re-walk), and each entry now
+        // clears the room chat list and posts the four hint lines
+        // (`FUN_0048e990` tail, REA
+        // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`;
+        // literals at VAs `0x647ca4`/`0x647c78`/`0x647c54`/`0x647c24`).
+        // The hash folds row texts, so the room panel's four hint
+        // texts are the whole delta — asserted by content here
+        // rather than trusted to the hash alone.
+        let room_texts: Vec<&str> = game
+            .room_chat()
+            .iter()
+            .map(|row| row.text.as_str())
+            .collect();
+        assert_eq!(
+            room_texts,
+            [
+                "/w 받는사람 내용 : 귓말 보내기",
+                "F7               : 이펙트 2D/3D 모드 설정",
+                "F8               : 커서 모드 설정",
+                "F9               : 이퀄라이져 ON/OFF 로 전환",
+            ],
+            "room entries leave exactly the four hint rows"
+        );
+        assert!(game.channel_chat().is_empty());
         let populated = game.state_hash();
         // #202 re-pins: staging the avatar-room character now funds
         // the single wallet (gem None -> Some(0) on this default
@@ -42565,7 +42605,7 @@ mod game_tests {
         // the four-unit stand-in, so the folded row offset walks 2 where
         // it walked 4 and the shop stream moved once more.
         assert_eq!(
-            populated, 0x7F4D_9D08_1C9B_E089,
+            populated, 0x967B_F84C_C218_4B09,
             "outbox+lanking+shop+musicshop+planet population must not move the observable hash"
         );
 
@@ -44020,8 +44060,18 @@ mod game_tests {
         }
         // #973: `ChannelChatMessage` now carries the zero-ink refusal
         // kind, so the debug-form hash includes that flag.
+        // Room-entry re-pin: `ChannelChatMessage` also carries the
+        // opcode-0 `system_line` flag (`FUN_0048f090` row classes,
+        // REA `ev_2df62c530e1c92071bb225d11c192d3a9e70e19df9352f1a1f13a6923c25db52`),
+        // so every staged row's debug form gains `system_line: false`.
+        // This game never enters Room, so no hint rows stage here;
+        // the observed rows/outputs above are otherwise identical.
+        assert_eq!(game.room_chat().len(), 1);
+        assert_eq!(game.room_chat()[0].text, "psst");
+        assert_eq!(game.channel_chat().len(), 1);
+        assert_eq!(game.channel_chat()[0].text, "chan");
         assert_eq!(
-            hash, 0x5247_4CAE_149E_ADF1,
+            hash, 0xBD68_4CD1_0525_223F,
             "chat outputs drifted: {observed}"
         );
     }
@@ -46839,6 +46889,7 @@ mod game_tests {
     /// from boot with two wire rows.
     #[test]
     fn room_chat_rows_paint_user_gray_and_admin_amber_ink() {
+        use crate::screens::paint::chat_row_ink_for;
         use o2jam_render::pack_xrgb;
 
         let list = Rect {
@@ -46861,7 +46912,10 @@ mod game_tests {
             ),
         ]);
         game.push_lobby_user_message(LobbyChat::Room, &channel_user("alice", "hello"));
-        game.push_lobby_admin_message(LobbyChat::Room, &channel_admin("op", "quiet"));
+        game.push_lobby_admin_message(
+            LobbyChat::Room,
+            &channel_admin("operator", "quiet please be kind"),
+        );
         let mut buf = vec![0u32; 800 * 600];
         game.paint_at(
             &mut Frame {
@@ -46885,13 +46939,130 @@ mod game_tests {
                     .copied()
             })
             .collect();
+        // Presence at the rasterizer's anti-aliased edges; the exact
+        // ink each pushed row carries is pinned below, where the
+        // entry hints' system ink (also in the region) cannot mask
+        // a wrong row kind.
+        let user_row = game
+            .room_chat()
+            .iter()
+            .find(|row| row.text == "hello")
+            .expect("the pushed user row stages");
+        let admin_row = game
+            .room_chat()
+            .iter()
+            .find(|row| row.text == "quiet please be kind")
+            .expect("the pushed admin row stages");
+        assert_eq!(chat_row_ink_for(user_row), pack_xrgb(0xDE, 0xDE, 0xDE));
+        assert_eq!(chat_row_ink_for(admin_row), pack_xrgb(0xE6, 0x71, 0x00));
+        use o2jam_render::has_ink_near;
         assert!(
-            region.contains(&pack_xrgb(0xDE, 0xDE, 0xDE)),
+            has_ink_near(&region, pack_xrgb(0xDE, 0xDE, 0xDE)),
             "the 2013 row inks user gray"
         );
         assert!(
-            region.contains(&pack_xrgb(0xE6, 0x71, 0x00)),
+            has_ink_near(&region, pack_xrgb(0xE6, 0x71, 0x00)),
             "the 2014 row inks admin amber"
+        );
+    }
+
+    /// Room entry posts the four hint lines as opcode-0 system
+    /// rows, clearing whatever the room panel held before.
+    /// Live caller chain: boot `ScreenGame::new` -> planet click ->
+    /// channel confirm -> `enter_screen(Screen::Room)` ->
+    /// `ChatState::enter_room_lobby` (the `FUN_0048e990` tail: list
+    /// clear, then `/w`/F7/F8/F9 literals via `FUN_00479010(line, 0,
+    /// 2)`, REA `ev_1f0f19b7…`). Mutation: any hint literal above
+    /// or the entry call reds this guard.
+    #[test]
+    fn room_entry_posts_the_four_hint_lines_as_system_rows() {
+        let mut game = room_lobby_with_placements(vec![]);
+        let hints: Vec<&str> = game
+            .room_chat()
+            .iter()
+            .map(|row| row.text.as_str())
+            .collect();
+        assert_eq!(
+            hints,
+            [
+                "/w 받는사람 내용 : 귓말 보내기",
+                "F7               : 이펙트 2D/3D 모드 설정",
+                "F8               : 커서 모드 설정",
+                "F9               : 이퀄라이져 ON/OFF 로 전환",
+            ],
+            "room entry posts the exe hint literals in order"
+        );
+        use crate::screens::paint::chat_row_ink_for;
+        use o2jam_render::pack_xrgb;
+        assert!(
+            game.room_chat()
+                .iter()
+                .all(|row| row.system_line && !row.admin && row.sender.is_empty()),
+            "hint rows are sender-less opcode-0 system rows"
+        );
+        assert!(
+            game.room_chat()
+                .iter()
+                .all(|row| chat_row_ink_for(row) == pack_xrgb(0xC9, 0x9F, 0x12)),
+            "hint rows carry the opcode-0 system ink (0x129fc9)"
+        );
+        game.push_lobby_user_message(LobbyChat::Room, &channel_user("alice", "hello"));
+        assert!(game.enter_screen(Screen::Channel));
+        assert!(game.enter_screen(Screen::Room));
+        assert_eq!(
+            game.room_chat().len(),
+            4,
+            "re-entry clears the room list before reposting the hints"
+        );
+        assert_eq!(game.room_chat()[0].text, "/w 받는사람 내용 : 귓말 보내기");
+    }
+
+    /// The entry hints paint inside the staged list rect in the
+    /// opcode-0 system ink (`0x129fc9`, room poller `FUN_0048f090`,
+    /// REA `ev_2df62c53…`), never the admin amber.
+    /// Live caller chain: `room_entry_posts_the_four_hint_lines_as_system_rows`
+    /// walk -> `paint_at` -> `paint_room` ->
+    /// `paint_room_chat_from_top_with_caret` ->
+    /// `paint_room_chat_history`. Mutation: the system ink constant
+    /// or the painter's row ink choice reds this guard.
+    #[test]
+    fn room_entry_hints_paint_the_system_ink_inside_the_list_rect() {
+        use o2jam_render::pack_xrgb;
+
+        let list = Rect {
+            x: 171,
+            y: 432,
+            w: 412,
+            h: 119,
+        };
+        let mut game = room_lobby_with_placements(vec![(0x1380_0014, "IDC_LIST_SROOM_CHAT", list)]);
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            0,
+        );
+        let (left, top) = (
+            usize::try_from(list.x).unwrap_or(0),
+            usize::try_from(list.y).unwrap_or(0),
+        );
+        let region: Vec<u32> = buf
+            .chunks(800)
+            .skip(top)
+            .take(usize::try_from(list.h).unwrap_or(0))
+            .flat_map(|row| {
+                row[left..left + usize::try_from(list.w).unwrap_or(0)]
+                    .iter()
+                    .copied()
+            })
+            .collect();
+        use o2jam_render::has_ink_near;
+        assert!(
+            has_ink_near(&region, pack_xrgb(0xC9, 0x9F, 0x12)),
+            "the entry hints ink the opcode-0 system color"
         );
     }
 
@@ -47923,7 +48094,10 @@ mod game_tests {
             ],
             figures,
         );
-        for index in 0..rows {
+        // Room entry posted the four hint lines already; top the
+        // panel up to the scenario's total row count.
+        let user_rows = rows.saturating_sub(4);
+        for index in 0..user_rows {
             game.push_lobby_user_message(
                 LobbyChat::Room,
                 &channel_user(&format!("peer{index}"), "line"),

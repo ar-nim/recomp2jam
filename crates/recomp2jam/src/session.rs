@@ -9806,11 +9806,34 @@ pub(super) mod session_tests {
             stream.write_all(&line.encode()).unwrap();
             assert_quiet(&mut stream);
         });
-        paint_until(&mut session, |s| s.game.room_chat().len() == 1);
+        // Room entry posted the four hint rows first (`FUN_0048e990`,
+        // REA `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`);
+        // wait for the wire row by content below them.
+        paint_until(&mut session, |s| {
+            s.game
+                .room_chat()
+                .iter()
+                .any(|row| !row.system_line && row.sender == "host" && row.text == "hello")
+        });
         server.join().unwrap();
-        assert_eq!(session.game.room_chat().len(), 1);
-        assert_eq!(session.game.room_chat()[0].sender, "host");
-        assert_eq!(session.game.room_chat()[0].text, "hello");
+        assert_eq!(
+            session
+                .game
+                .room_chat()
+                .iter()
+                .filter(|row| row.system_line)
+                .count(),
+            4,
+            "the four entry hints stand at the top of the room list"
+        );
+        let row = session
+            .game
+            .room_chat()
+            .iter()
+            .find(|row| !row.system_line)
+            .expect("the inbound 2013 row is staged");
+        assert_eq!(row.sender, "host");
+        assert_eq!(row.text, "hello");
         assert!(session.game.channel_chat().is_empty());
     }
 

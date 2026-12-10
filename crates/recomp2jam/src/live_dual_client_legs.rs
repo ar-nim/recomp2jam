@@ -830,11 +830,34 @@ mod live_dual_client_leg_tests {
             "the whisper must reach both painted clients"
         );
 
-        let one_row = |game: &ScreenGame| game.room_chat().len() == 1;
-        paint_until_game(&mut alpha, one_row);
-        paint_until_game(&mut beta, one_row);
-        let alpha_row = room_chat(&mut alpha).remove(0);
-        let beta_row = room_chat(&mut beta).remove(0);
+        // Room entry posted the four hint lines first (`FUN_0048e990`
+        // clears the list, then posts the literals as opcode-0 system
+        // rows, REA `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`),
+        // so wait for the whisper row by content below the hints.
+        let whisper_staged = |game: &ScreenGame| {
+            game.room_chat().iter().any(|row| {
+                !row.system_line && row.sender == WHISPER_SENDER && row.text == WHISPER_CONTENT
+            })
+        };
+        paint_until_game(&mut alpha, whisper_staged);
+        paint_until_game(&mut beta, whisper_staged);
+        let find_whisper = |rows: &[o2jam_shell::screens::paint::ChannelChatMessage]| {
+            rows.iter()
+                .find(|row| {
+                    !row.system_line && row.sender == WHISPER_SENDER && row.text == WHISPER_CONTENT
+                })
+                .expect("the whisper row is staged below the entry hints")
+                .clone()
+        };
+        let alpha_rows = room_chat(&mut alpha);
+        let beta_rows = room_chat(&mut beta);
+        assert!(
+            alpha_rows[..4].iter().all(|row| row.system_line)
+                && beta_rows[..4].iter().all(|row| row.system_line),
+            "both lists open with the four entry hints"
+        );
+        let alpha_row = find_whisper(&alpha_rows);
+        let beta_row = find_whisper(&beta_rows);
         assert_eq!(alpha_row.sender, WHISPER_SENDER);
         assert_eq!(beta_row.sender, WHISPER_SENDER);
         assert_eq!(alpha_row.whisper_recipient.as_deref(), Some(MASTER_NAME));

@@ -321,6 +321,21 @@ pub(crate) fn chat_admin_ink() -> u32 {
     pack_xrgb(0xE6, 0x71, 0x00)
 }
 
+/// Ink of opcode-0 system rows: color `0x129fc9` as a COLORREF —
+/// red `0xc9`, green `0x9f`, blue `0x12`. The room poller
+/// `FUN_0048f090` (VA `0x48f090`, file `0x8f090`, REA
+/// `ev_2df62c530e1c92071bb225d11c192d3a9e70e19df9352f1a1f13a6923c25db52`)
+/// appends packed opcode `0` rows with this color, gated on the
+/// flag word reading zero or the state's own id; the waiting poller
+/// `FUN_004b9dc0` (REA
+/// `ev_abe5fa7d145c10936064130cf8cc3ba870b4c0edff092dfcc02dd2c0418514b0`)
+/// carries the same opcode-0 arm. Room-entry hint lines and the
+/// PC-room notices post as `(2 << 16) | 0` records, so they land
+/// here, not in the admin amber.
+pub(crate) fn chat_system_ink() -> u32 {
+    pack_xrgb(0xC9, 0x9F, 0x12)
+}
+
 /// Ink of one history row: the 3013 gate picks the admin amber,
 /// every other row the user gray.
 pub(crate) fn chat_row_ink(admin: bool) -> u32 {
@@ -332,11 +347,15 @@ pub(crate) fn chat_row_ink(admin: bool) -> u32 {
 }
 
 /// Ink of one display row: the 2018 refusal kind carries the exe's
-/// zero value, so it paints no glyphs even though the row is staged.
+/// zero value, so it paints no glyphs even though the row is staged;
+/// opcode-0 system rows take the `0x129fc9` ink ([`chat_system_ink`]);
+/// every other row keeps its coloured ink.
 #[must_use]
 pub fn chat_row_ink_for(message: &ChannelChatMessage) -> u32 {
     if message.zero_ink {
         0
+    } else if message.system_line {
+        chat_system_ink()
     } else {
         chat_row_ink(message.admin)
     }
@@ -450,7 +469,9 @@ pub(crate) const CHANNEL_CHAT_ROW_H: i32 = 8;
 /// the painter never decodes the wire). Announcements (2016) carry
 /// notice text with no sender; rank notices (2029) bracket the
 /// ranked nickname around the song-plus-rank text; both ride the
-/// admin amber like 2014 rows.
+/// admin amber like 2014 rows. Opcode-0 system rows (room-entry
+/// hints, PC-room notices) carry no sender either and ride the
+/// `0x129fc9` system ink instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelChatMessage {
     /// Chatter nickname.
@@ -459,6 +480,9 @@ pub struct ChannelChatMessage {
     pub text: String,
     /// True for 2014 administrator lines (the 3013 `0x71e6` ink).
     pub admin: bool,
+    /// True for opcode-0 system lines posted locally by the exe
+    /// (`FUN_00479010(line, 0, 2)`): the `0x129fc9` ink, no sender.
+    pub system_line: bool,
     /// Whisper addressee for 2019 rows (`None` for channel lines).
     pub whisper_recipient: Option<String>,
     /// True for the exe's 2018 refusal arm, which posts its failure
@@ -475,6 +499,7 @@ impl ChannelChatMessage {
             sender: sender.to_owned(),
             text: text.to_owned(),
             admin: false,
+            system_line: false,
             whisper_recipient: None,
             zero_ink: false,
         }
@@ -487,6 +512,7 @@ impl ChannelChatMessage {
             sender: sender.to_owned(),
             text: text.to_owned(),
             admin: true,
+            system_line: false,
             whisper_recipient: None,
             zero_ink: false,
         }
@@ -500,6 +526,7 @@ impl ChannelChatMessage {
             sender: sender.to_owned(),
             text: text.to_owned(),
             admin: false,
+            system_line: false,
             whisper_recipient: Some(recipient.to_owned()),
             zero_ink: false,
         }
@@ -516,6 +543,7 @@ impl ChannelChatMessage {
             sender: String::new(),
             text: text.to_owned(),
             admin: true,
+            system_line: false,
             whisper_recipient: None,
             zero_ink: false,
         }
@@ -529,8 +557,26 @@ impl ChannelChatMessage {
             sender: String::new(),
             text: name.to_owned(),
             admin: false,
+            system_line: false,
             whisper_recipient: None,
             zero_ink: true,
+        }
+    }
+
+    /// Opcode-0 system row: sender-less local text posted through
+    /// the exe's `FUN_00479010(line, 0, 2)` arm — the room-entry
+    /// hint lines (`FUN_0048e990`, file `0x8eda8` pushes) and the
+    /// PC-room notices (`FUN_0055a9a0`/`FUN_005631b0`) — so the
+    /// painter inks it `0x129fc9` and prints it bare.
+    #[must_use]
+    pub fn system(text: &str) -> Self {
+        Self {
+            sender: String::new(),
+            text: text.to_owned(),
+            admin: false,
+            system_line: true,
+            whisper_recipient: None,
+            zero_ink: false,
         }
     }
 
@@ -546,6 +592,7 @@ impl ChannelChatMessage {
             sender: String::new(),
             text: rank_notice_board_text(nickname, song_title, ranking),
             admin: true,
+            system_line: false,
             whisper_recipient: None,
             zero_ink: false,
         }
@@ -619,12 +666,25 @@ pub fn paint_channel_chat(
 pub(crate) const ROOM_CHAT_LIST_CODE: u32 = 0x1380_0014;
 /// Staged room-lobby chat input line (`IDC_EDIT_SROOM_CHAT 0x13300015`).
 pub(crate) const ROOM_CHAT_EDIT_CODE: u32 = 0x1330_0015;
-/// Row pitch of the room history box. The waiting box is exe-measured
-/// at 17 px for the same CListBox-plus-`TEXT_*_CHAT` widget pair
-/// ([`WAITING_CHAT_ROW_H`]); the room box is UNMEASURED, so this is a
-/// labelled borrow (next step: rig capture of a live room chat list,
-/// `~/scratch/planet-verify/` recipe).
+/// Row pitch of the room history box in native px. Frame-measured
+/// in the pinned 7.55 room frame: row ink tops sit at
+/// `list.y + 2 + 17k` (y=434/451/468/485/502/519 against the list
+/// rect y=432), the same 17 px the waiting box measures
+/// ([`WAITING_CHAT_ROW_H`]) for the CListBox-plus-`TEXT_*_CHAT`
+/// widget pair.
 pub(crate) const ROOM_CHAT_ROW_H: i32 = 17;
+/// First-row ink inset below the list rect top in native px
+/// (pinned frame: ink at y=434 against rect y=432). The draw
+/// inset is one more than the ink inset: at this em the
+/// rasterizer's glyph tops land 1 px above the cell top they are
+/// drawn at, both measured against the pinned frame's ink tops.
+pub(crate) const ROOM_CHAT_TOP_INSET: i32 = 3;
+/// Glyph em of the room history rows in native px (pinned frame:
+/// 8 px ink, the ~9 px em the DESC and rank wells in the same
+/// scene ride; the exe's squeezed 6 px advance is glyph
+/// presentation under owner ruling e8d01, so the em pins the ink
+/// height while advances follow the modern rasterizer).
+pub(crate) const ROOM_CHAT_PX_SCALE: f32 = 9.0;
 /// Focus-caret inset inside the room input rect: the waiting box's
 /// exe-measured inset ([`WAITING_CHAT_CARET_INSET`]) borrowed for the
 /// taller-by-one-pixel room edit (UNMEASURED, same next step).
@@ -636,8 +696,9 @@ pub(crate) const ROOM_CHAT_CARET_INSET: (i32, i32) = WAITING_CHAT_CARET_INSET;
 /// and the draft line inks the staged `IDC_EDIT_SROOM_CHAT` origin with
 /// the focus caret at the borrowed inset. Both rects come from the
 /// parsed staged block (owner rule `f38f3`): without them the painter
-/// draws nothing (no fallback geometry is invented). Rows come only
-/// from live packets.
+/// draws nothing (no fallback geometry is invented). Rows come from
+/// live packets and the exe's local opcode-0 system posts (the
+/// room-entry hints and PC-room notices).
 pub fn paint_room_chat(
     frame: &mut Frame<'_>,
     messages: &[ChannelChatMessage],
@@ -645,6 +706,46 @@ pub fn paint_room_chat(
     placements: &[ScenePlacement],
 ) {
     paint_room_chat_from_top(frame, messages, input, placements, 0);
+}
+
+/// Paint the visible room history rows into the staged list rect
+/// at the pinned frame layout ([`ROOM_CHAT_TOP_INSET`],
+/// [`ROOM_CHAT_ROW_H`], [`ROOM_CHAT_PX_SCALE`]), each row in its
+/// appended ink. Zero-ink rows (the 2018 refusal kind) paint no
+/// glyphs, as the exe posts them with no color at all.
+fn paint_room_chat_history(frame: &mut Frame<'_>, list: Rect, rows: &[ChannelChatMessage]) {
+    if rows.is_empty() || list.w == 0 || list.h == 0 {
+        return;
+    }
+    let frame_scale = text_frame_scale(frame);
+    let scale = ROOM_CHAT_PX_SCALE * frame_scale;
+    if scale <= 0.0 {
+        return;
+    }
+    let inset = (ROOM_CHAT_TOP_INSET as f32 * frame_scale).round() as i32;
+    let pitch = (ROOM_CHAT_ROW_H as f32 * frame_scale).round().max(1.0) as i32;
+    let mut image = o2jam_text::Image::blank(list.w, list.h);
+    for (offset, message) in rows.iter().enumerate() {
+        let ink = chat_row_ink_for(message);
+        if ink == 0 {
+            continue;
+        }
+        let y =
+            inset.saturating_add(pitch.saturating_mul(i32::try_from(offset).unwrap_or(i32::MAX)));
+        if y >= list.h as i32 {
+            break;
+        }
+        o2jam_text::draw_text(
+            &mut image,
+            o2jam_text::system_font(),
+            0,
+            y.max(0),
+            &channel_chat_row_text(message),
+            caption_ink(ink),
+            scale,
+        );
+    }
+    composite_text_image(frame, &list, &image);
 }
 
 /// Same room panel with an explicit focus-caret phase. The exe
@@ -670,16 +771,7 @@ pub fn paint_room_chat_from_top_with_caret(
         let pitch = u32::try_from(ROOM_CHAT_ROW_H).unwrap_or(1);
         let rows = usize::try_from(list.h / pitch).unwrap_or(0);
         let skip = messages.len().saturating_sub(rows).saturating_sub(top);
-        for (offset, message) in messages.get(skip..).unwrap_or(&[]).iter().enumerate() {
-            let step = i32::try_from(offset).unwrap_or(i32::MAX);
-            draw_text(
-                frame,
-                list.x,
-                list.y.saturating_add(step.saturating_mul(ROOM_CHAT_ROW_H)),
-                &channel_chat_row_text(message),
-                chat_row_ink_for(message),
-            );
-        }
+        paint_room_chat_history(frame, list, messages.get(skip..).unwrap_or(&[]));
     }
     let Some(edit) = staged(ROOM_CHAT_EDIT_CODE) else {
         return;

@@ -173,11 +173,22 @@ fn live_room_wire_2018_answer_stages_a_delivery_line_from_boot() {
         content: Some("psst".to_owned()),
     };
     send.send(answer.encode()).unwrap();
+    // The list opens with the four entry hints (`FUN_0048e990`, REA
+    // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`),
+    // so wait for the delivery row by its `<<` sender below them.
     paint_until_row(&mut session, |session| {
-        !session.game_mut().room_chat().is_empty()
+        session
+            .game_mut()
+            .room_chat()
+            .iter()
+            .any(|row| row.sender == "<<")
     });
-    let row = &session.game_mut().room_chat()[0];
-    assert_eq!(row.sender, "<<");
+    let row = session
+        .game_mut()
+        .room_chat()
+        .iter()
+        .find(|row| row.sender == "<<")
+        .expect("the delivery row is staged below the entry hints");
     assert_eq!(row.text, "peer: psst");
     drop(send);
     finish(session, gateway.server);

@@ -14,6 +14,28 @@ use o2jam_net::rooms::{
     SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 
+/// Hint lines the exe posts into the room chat list on room
+/// entry, in posting order. Room entry `FUN_0048e990` (VA
+/// `0x48e990`, file `0x8e990`, REA
+/// `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`)
+/// clears the `IDC_LIST_SROOM_CHAT` list, then — while the worker
+/// poll `FUN_00505130` (file `0x105130`, REA
+/// `ev_2d16606cfe51e1082e094d272e3f2269814d8b85043c6a43527dd9b0ca321d0d`)
+/// reads zero — posts these four CP949 literals through
+/// `FUN_00479010(line, 0, 2)` (push sites files
+/// `0x8eda8`/`0x8edbc`/`0x8edd0`/`0x8ede4`, VAs `0x647ca4`/
+/// `0x647c78`/`0x647c54`/`0x647c24`; 7.55 sha256
+/// `83a04541…72c823b`). The poller's nonzero arm posts a loaded
+/// entry list instead (`FUN_005051a0(1, …)`, stride `0x1c`) — that
+/// list's producer is OPEN (next step: trace the worker behind
+/// `FUN_005051a0`); the pinned room frame shows this default arm.
+pub(super) const ROOM_ENTRY_HINT_LINES: [&str; 4] = [
+    "/w 받는사람 내용 : 귓말 보내기",
+    "F7               : 이펙트 2D/3D 모드 설정",
+    "F8               : 커서 모드 설정",
+    "F9               : 이퀄라이져 ON/OFF 로 전환",
+];
+
 /// Parsed chat draft behind the lobby/waiting slash grammar: the exe
 /// lobbies its 2017 whisper send behind `/w`, `/r`, `/h`, `/help`
 /// literals (VAs `0x647d60`+, send at file `0x8fa02`), and the waiting
@@ -279,6 +301,12 @@ impl LobbyChatPanel {
         self.history.push(row);
         let overflow = self.history.len().saturating_sub(MAX_MAIN_ROOM_CHAT_ROWS);
         self.history.drain(..overflow);
+    }
+
+    /// Drop every history row (the exe clears the room chat list
+    /// with `FUN_00511ce0(0)` before the entry hints post).
+    fn clear_history(&mut self) {
+        self.history.clear();
     }
 
     /// Outgoing 2012 body for the draft (`None` while the draft is
@@ -926,6 +954,28 @@ impl ChatState {
         let row = ChannelChatMessage::rank(&message.nickname, song_title, message.ranking);
         self.panel_mut(chat).push_row(row);
         true
+    }
+
+    /// Append one opcode-0 system row (sender-less local text, the
+    /// `FUN_00479010(line, 0, 2)` arm). `true` when the row reached
+    /// the panel.
+    pub(super) fn push_lobby_system(&mut self, chat: LobbyChat, text: &str) -> bool {
+        self.panel_mut(chat)
+            .push_row(ChannelChatMessage::system(text));
+        true
+    }
+
+    /// Reset the room lobby panel for a room entry, as
+    /// `FUN_0048e990` does: clear the room chat list, then post the
+    /// four entry hint lines ([`ROOM_ENTRY_HINT_LINES`]) as
+    /// opcode-0 system rows. The channel panel keeps its history —
+    /// the exe clears only the room list here.
+    pub(super) fn enter_room_lobby(&mut self) {
+        let panel = self.panel_mut(LobbyChat::Room);
+        panel.clear_history();
+        for line in ROOM_ENTRY_HINT_LINES {
+            panel.push_row(ChannelChatMessage::system(line));
+        }
     }
 
     /// Stage the waiting draft, truncated to the character cap.
