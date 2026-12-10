@@ -126,6 +126,46 @@ impl TempoMap {
             / ((ticks_per_measure as f64) * f64::from(self.bpm_at(measure_start)));
         ms.round() as u64
     }
+
+    /// Absolute tick of a song time in whole milliseconds: the
+    /// largest tick whose [`Self::ms_at_tick`] does not pass `ms`.
+    /// The exe scrolls notes in tick space (the draw dispatcher's
+    /// tick field against this clock, `docs/scroll-map.md`), so the
+    /// shell needs the inverse map at paint time. Whole measures
+    /// accumulate exactly as in [`Self::ms_at_tick`]; the in-measure
+    /// estimate is then walked onto the rounded boundary, so the
+    /// pair round-trips by construction.
+    #[must_use]
+    pub fn tick_at_ms(&self, ms: u64) -> u64 {
+        let ticks_per_measure = u64::from(OJN_TICKS_PER_MEASURE);
+        let mut acc_ms = 0.0f64;
+        let mut measure_start = 0u64;
+        loop {
+            let measure_ms = f64::from(self.beats_at(measure_start)) * 60_000.0
+                / f64::from(self.bpm_at(measure_start));
+            if (ms as f64) < acc_ms + measure_ms {
+                break;
+            }
+            acc_ms += measure_ms;
+            measure_start += ticks_per_measure;
+        }
+        let step_ms = (f64::from(self.beats_at(measure_start)) * 60_000.0
+            / f64::from(self.bpm_at(measure_start)))
+            / ticks_per_measure as f64;
+        let into_measure = if step_ms > 0.0 {
+            (((ms as f64 - acc_ms) / step_ms).floor() as u64).min(ticks_per_measure - 1)
+        } else {
+            0
+        };
+        let mut tick = measure_start + into_measure;
+        while tick > 0 && self.ms_at_tick(tick) > ms {
+            tick -= 1;
+        }
+        while self.ms_at_tick(tick + 1) <= ms {
+            tick += 1;
+        }
+        tick
+    }
 }
 
 /// One difficulty level as timed notes: playable hits, backing notes,
@@ -162,6 +202,27 @@ impl LevelChart {
             .collect()
     }
 
+    /// Playable onsets with their raw flag words: `(lane, ms,
+    /// sample_id, flags)`. The strike path (`FUN_005703f0`, file
+    /// `0x1703f0`) derives the played slot, the pan step, the volume
+    /// step, and the tail gate from the full payload word, so the
+    /// live song path carries `flags` (the payload high word) beside
+    /// the sample id (`docs/audio-playing-cues-statics.md`).
+    #[must_use]
+    pub fn hit_onsets_with_flags_ms(&self) -> Vec<(Lane, u64, u32, u16)> {
+        self.hits
+            .iter()
+            .map(|hit| {
+                (
+                    hit.lane,
+                    self.tempo.ms_at_tick(hit.tick),
+                    hit.sample_id,
+                    hit.flags,
+                )
+            })
+            .collect()
+    }
+
     /// Backing/autoplay onsets as `(ms, sample_id)`: the samples the
     /// exe plays at their own time with no key press, through the
     /// autoplay BGM scan (file `0x1764ed`) into the same sound path a
@@ -173,6 +234,18 @@ impl LevelChart {
         self.backing
             .iter()
             .map(|note| (self.tempo.ms_at_tick(note.tick), note.sample_id))
+            .collect()
+    }
+
+    /// Backing onsets with raw flag words: `(ms, sample_id, flags)`.
+    /// The autoplay scan dispatches the full payload word (event 2,
+    /// file `0x1764ed` scan in `FUN_005763d0`), so the tail gate and
+    /// the per-note volume step ride along (`docs/audio-playing-cues-statics.md`).
+    #[must_use]
+    pub fn backing_onsets_with_flags_ms(&self) -> Vec<(u64, u32, u16)> {
+        self.backing
+            .iter()
+            .map(|note| (self.tempo.ms_at_tick(note.tick), note.sample_id, note.flags))
             .collect()
     }
 }
@@ -367,6 +440,38 @@ mod tests {
         assert_eq!(tempo.ms_at_tick(192), 2000);
         assert_eq!(tempo.ms_at_tick(768), 8000);
         assert_eq!(tempo.ms_at_tick(96), 1000);
+    }
+
+    #[test]
+    fn tick_at_ms_inverts_ms_at_tick_at_measure_and_half_measure() {
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        };
+        assert_eq!(tempo.tick_at_ms(0), 0);
+        assert_eq!(tempo.tick_at_ms(1000), 96);
+        assert_eq!(tempo.tick_at_ms(2000), 192);
+        assert_eq!(tempo.tick_at_ms(5000), 480);
+        assert_eq!(tempo.tick_at_ms(8000), 768);
+    }
+
+    #[test]
+    fn tick_at_ms_follows_a_bpm_change() {
+        // 120 BPM for one measure (2000 ms), then 240 BPM: the second
+        // measure runs 1000 ms, so 2500 ms lands mid-second-measure
+        // at tick 192 + 96.
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: vec![TempoChange {
+                tick: 192,
+                bpm: 240.0,
+            }],
+            meters: Vec::new(),
+        };
+        assert_eq!(tempo.ms_at_tick(288), 2500);
+        assert_eq!(tempo.tick_at_ms(2500), 288);
+        assert_eq!(tempo.tick_at_ms(2000), 192);
     }
 
     #[test]

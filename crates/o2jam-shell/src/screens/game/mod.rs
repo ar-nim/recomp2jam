@@ -193,7 +193,7 @@ use o2jam_file::{
     AvatarItemTable, ChartMask, InstalledMusic, OjnListEntry, OjnMidGroupEntry, OjnMidParamEntry,
     OjnMidTagEntry, OJN_LEVEL_COUNT,
 };
-use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, PEER_SLOT_COUNT};
+use o2jam_game::{PeerBars, QueueEvent, RankDelivery, RoomTeams, TempoMap, PEER_SLOT_COUNT};
 use o2jam_net::gift::{ClaimGift, GiftMessage};
 use o2jam_net::message::RoomUserListEntry;
 use o2jam_net::play::{MusicListAnswer, MusicState, SetRoomArena, SetRoomMusic};
@@ -1187,17 +1187,18 @@ pub fn paint_error_popup(frame: &mut Frame<'_>, message: &str) {
 /// hold bonus and life bar together; a screen change alone carried the
 /// finished chart's stats into the restart.
 enum ChartReload {
-    Taps(Vec<(u8, u64, u32)>),
+    Taps(Vec<(u8, u64, u32, u16)>),
     Holds(Vec<(u8, u64, u64, u32)>),
 }
 
 pub struct ScreenGame {
     flow: ScreenFlow,
     playing: LivePlay,
-    /// The staged chart's autoplay/backing schedule `(ms, sample)`, kept
-    /// here so a Result RETRY replays the song's music with the notes
-    /// (#1184's rule: a retry restores every play stat, not one field).
-    backing_onsets: Vec<(u64, u32)>,
+    /// The staged chart's autoplay/backing schedule `(ms, sample,
+    /// flags)`, kept here so a Result RETRY replays the song's music
+    /// with the notes (#1184's rule: a retry restores every play
+    /// stat, not one field).
+    backing_onsets: Vec<(u64, u32, u16)>,
     /// Audio anchor: backend samples already played when Playing was
     /// entered. Used only by the audio position probe for device
     /// logging; it never gates song time (ADR-0011).
@@ -1712,6 +1713,10 @@ pub struct ScreenGame {
     /// Notes of the loaded chart, remembered for the grade plate's
     /// stand-in ratio (see [`Self::grade`]).
     chart_notes: u32,
+    /// Tempo map of the loaded chart, staged beside it so the
+    /// Playing paint can ride the exe tick-space scroll rule
+    /// (speed code from the song pick, ticks from this map).
+    chart_tempo: Option<TempoMap>,
     /// The loaded chart itself, so RETRY replays it and rebuilds a
     /// fresh [`LivePlay`] (#1184).
     restart_chart: Option<ChartReload>,
@@ -2406,6 +2411,7 @@ impl ScreenGame {
             battle_teams: RoomTeams::new(),
             battle_self_team: None,
             chart_notes: 0,
+            chart_tempo: None,
             restart_chart: None,
             play_skin: PlaySkin::default(),
             side: None,
@@ -2648,8 +2654,8 @@ impl ScreenGame {
         // The BGMusic volume (`Sound`/`GameBGVolume`, default 255 is
         // unity) scales the lobby cue: the Sound tab moves the live
         // scene mix (a gain change re-cues, the only path that
-        // carries the level to the mixer). The in-song song-BGM path
-        // stays OPEN (`InSongMix::song_bgm_gain`).
+        // carries the level to the mixer). The in-song song cues
+        // route per played slot through `InSongMix::cue_gain`.
         let request = SceneCue {
             id: cue_id,
             repeat: cue_repeat,
@@ -2795,12 +2801,38 @@ impl ScreenGame {
     /// [`LivePlay`] (see [`Self::apply_life_difficulty`]); the note
     /// count feeds the result grade's ratio.
     pub fn load_chart(&mut self, onsets: Vec<(u8, u64, u32)>) {
-        self.lane_effect_states = o2jam_game::effect_state::compute_lane_states(&onsets);
+        self.load_chart_with_flags(
+            onsets
+                .into_iter()
+                .map(|(lane, at_ms, sample)| (lane, at_ms, sample, 0))
+                .collect(),
+        );
+    }
+
+    /// Load a chart's onsets with raw payload flag words:
+    /// `(lane, ms, sample, flags)`. The strike helper derives the
+    /// played slot, volume word, decibel step, and tail gate from
+    /// the full word (`FUN_005703f0`, file `0x1703f0`), so the live
+    /// path carries the high word beside each sample id.
+    pub fn load_chart_with_flags(&mut self, onsets: Vec<(u8, u64, u32, u16)>) {
+        let taps: Vec<(u8, u64, u32)> = onsets
+            .iter()
+            .map(|&(lane, at_ms, sample, _)| (lane, at_ms, sample))
+            .collect();
+        self.lane_effect_states = o2jam_game::effect_state::compute_lane_states(&taps);
         self.restart_chart = Some(ChartReload::Taps(onsets.clone()));
         self.chart_notes = u32::try_from(onsets.len()).unwrap_or(u32::MAX);
-        self.replace_play_state(LivePlay::new(&onsets));
+        self.replace_play_state(LivePlay::new_with_flags(&onsets));
         self.backing_onsets.clear();
         self.apply_life_difficulty();
+    }
+
+    /// Stage the loaded chart's tempo map for the scroll rule.
+    /// Call beside [`Self::load_chart`] whenever the chart's
+    /// [`o2jam_game::LevelChart`] is at hand; without it the
+    /// highway keeps the legacy millisecond window.
+    pub fn set_chart_tempo(&mut self, tempo: TempoMap) {
+        self.chart_tempo = Some(tempo);
     }
 
     /// Swap in a freshly built play state and carry the staged note
@@ -2810,6 +2842,9 @@ impl ScreenGame {
     fn replace_play_state(&mut self, play: LivePlay) {
         self.playing = play;
         self.playing.set_skin(self.play_skin.clone());
+        // Battle-mode Miss arm (mode word `0x77ee84` == 2): team play
+        // sounds expired notes; solo/relay expiry stays silent.
+        self.playing.set_miss_sounds(self.room_team_play());
     }
 
     /// Stage the chart's autoplay/backing schedule `(ms, sample)`: the
@@ -2817,24 +2852,47 @@ impl ScreenGame {
     /// press (autoplay BGM scan, file `0x1764ed`). Call it after
     /// [`Self::load_chart`], which clears the previous song's music.
     pub fn load_backing(&mut self, onsets: Vec<(u64, u32)>) {
+        self.load_backing_with_flags(
+            onsets
+                .into_iter()
+                .map(|(at_ms, sample)| (at_ms, sample, 0))
+                .collect(),
+        );
+    }
+
+    /// Stage the chart's autoplay/backing schedule with flag words:
+    /// `(ms, sample, flags)`. The autoplay scan dispatches the full
+    /// payload word (event 2, scan in `FUN_005763d0` file
+    /// `0x1763d0`), so routing and the tail gate ride along.
+    pub fn load_backing_with_flags(&mut self, onsets: Vec<(u64, u32, u16)>) {
         self.backing_onsets = onsets;
         self.playing.stage_backing(self.backing_onsets.clone());
     }
 
-    /// Play this frame's due backing samples through the in-song BGM
-    /// volume (`Sound`/`NoteBGVolume`). A key press is not what drives
-    /// them, so this runs from the Playing paint, not from a strike.
+    /// Play this frame's due backing samples. The gain routes per
+    /// played slot (`InSongMix::cue_gain`): samples below 1000 read
+    /// `NoteKeyVolume`, the high bank reads `NoteBGVolume`, exactly
+    /// the strike helper's split (`FUN_00551b20`, file `0x151b20`).
+    /// A tail-bit payload stays silent (sink event-2 gate). A key
+    /// press is not what drives them, so this runs from the Playing
+    /// paint, not from a strike.
     fn pump_backing_sounds(&mut self) {
-        let gain = self.in_song_mix().song_bgm_gain();
+        let mix = self.in_song_mix();
         let Some(rig) = self.audio.as_mut() else {
             self.playing.drain_backing_sounds();
             return;
         };
-        for sample in self.playing.drain_backing_sounds() {
-            if let Some(pcm) = rig.bank.get(&sample) {
+        for cue in self.playing.drain_backing_sounds() {
+            if cue.flags & 0x0100 != 0 {
+                continue;
+            }
+            if let Some(pcm) = rig.bank.get(&cue.sample) {
+                let gain = mix.cue_gain(cue.sample, cue.flags);
                 match rig.backend.play_key(pcm, gain) {
-                    Ok(()) => tracing::info!(sample, "song BGM cue"),
-                    Err(source) => tracing::warn!(%source, sample, "song BGM cue failed"),
+                    Ok(()) => tracing::info!(sample = cue.sample, "song BGM cue"),
+                    Err(source) => {
+                        tracing::warn!(%source, sample = cue.sample, "song BGM cue failed")
+                    }
                 }
             }
         }
@@ -2882,17 +2940,24 @@ impl ScreenGame {
         self.playing.scene_mut().set_volume(volume);
     }
 
-    /// Play every queued key sound through the attached backend at
-    /// the GameEffect volume (`Sound`/`NoteKeyVolume`, default 255
-    /// is unity): the Sound tab moves the live key mix.
+    /// Play every queued key sound through the attached backend.
+    /// The gain routes per played slot with the payload decibel step
+    /// (`InSongMix::cue_gain`, `FUN_00551b20` file `0x151b20`): the
+    /// Sound tab's word edits apply to the next cue without a scene
+    /// change. A tail-bit payload stays silent (sink gates;
+    /// code 9's channel-stop arm plays no sample either).
     fn pump_sounds(&mut self) {
-        let gain = self.in_song_mix().note_key_gain();
+        let mix = self.in_song_mix();
         let Some(rig) = self.audio.as_mut() else {
             self.playing.drain_sounds();
             return;
         };
-        for sample in self.playing.drain_sounds() {
-            if let Some(pcm) = rig.bank.get(&sample) {
+        for cue in self.playing.drain_sounds() {
+            if cue.flags & 0x0100 != 0 {
+                continue;
+            }
+            if let Some(pcm) = rig.bank.get(&cue.sample) {
+                let gain = mix.cue_gain(cue.sample, cue.flags);
                 let _ = rig.backend.play_key(pcm, gain);
             }
         }
@@ -8551,13 +8616,13 @@ impl ScreenGame {
         // clears the schedule on the fresh play object.
         let backing_onsets = self.backing_onsets.clone();
         match self.restart_chart.take() {
-            Some(ChartReload::Taps(onsets)) => self.load_chart(onsets),
+            Some(ChartReload::Taps(onsets)) => self.load_chart_with_flags(onsets),
             Some(ChartReload::Holds(entries)) => self.load_chart_holds(entries),
             None => self.apply_life_difficulty(),
         }
         // The retry owns the whole song: its music restarts with its
         // notes (#1184). Restage the copy saved before the reload.
-        self.load_backing(backing_onsets);
+        self.load_backing_with_flags(backing_onsets);
         self.enter(Screen::Waiting);
     }
 
@@ -14774,6 +14839,7 @@ impl ScreenGame {
         // order while letting the Playing art borrow live across
         // the whole pass (one lookup, no per-frame placement clone).
         self.sync_song_caption();
+        self.sync_scroll();
         // Game-loop staged blits (A44): the staged scene set threads
         // through the loop's own per-frame blits — the behind-highway
         // backdrop first (the exe paints the backdrop first of all;
@@ -14981,6 +15047,22 @@ impl ScreenGame {
             .unwrap_or("")
             .to_owned();
         self.playing.scene_mut().set_song(&title, speed_code);
+    }
+
+    /// Stage the exe tick-space scroll rule from the selected song
+    /// pick and the loaded chart tempo, like the caption re-sync:
+    /// the pick's speed code (`SetRoomMusic.speed`) plus this
+    /// chart's tempo map. Without either, the highway falls back
+    /// to the legacy millisecond window.
+    fn sync_scroll(&mut self) {
+        let scroll = match (&self.selected_music, &self.chart_tempo) {
+            (Some(selection), Some(tempo)) => Some((selection.speed, tempo.clone())),
+            _ => None,
+        };
+        match scroll {
+            Some((speed_code, tempo)) => self.playing.set_scroll(speed_code, tempo),
+            None => self.playing.clear_scroll(),
+        }
     }
 
     /// Results: staged art (`StateResult_Top/Bottom.ojs` plus
@@ -31693,8 +31775,8 @@ mod game_tests {
         // Live chain: boot -> gear disc -> Sound tab -> Down clicks
         // -> `OptionsSettings::step_*` -> `InSongMix` -> the live
         // scene/key/effect paths. The four words and their read sites
-        // come from `docs/options.md`; the NoteBG song PCM path has no
-        // exe trace and stays OPEN in the mix model.
+        // come from `docs/options.md`. Per-cue song gains route by
+        // played slot through `cue_gain` (pinned separately).
         let mut game = ScreenGame::new();
         let full = game.in_song_mix();
         assert_eq!(full.scene_bgm_gain(), 1.0);
@@ -31761,9 +31843,12 @@ mod game_tests {
         // Live chain: main.rs::run_online -> run_windowed_session ->
         // window::InputHandler::route_key -> GameLoop::lane_key ->
         // ScreenGame::strike_at -> pump_sounds ->
-        // AudioBackend::play_key. The Sound tab edits the same GameEffect
-        // value the strike mixer reads, so a stepped slider changes the
-        // next strike gain without a scene change.
+        // AudioBackend::play_key. The gain is the exe's decibel term
+        // `(100 - word*16/255*6.25) * -30` hundredths dB
+        // (`FUN_00551b20`, file `0x151b20`): word 255 is unity, one
+        // 4-step down (251) is about 0.947, and word 0 floors at
+        // -3000 (10^-1.5), never digital silence. The Sound tab edits
+        // the same words the strike mixer reads.
         game.load_chart(vec![(2, 5000, 7), (2, 6000, 7), (2, 7000, 7)]);
         for next in [
             Screen::Planet,
@@ -31779,12 +31864,12 @@ mod game_tests {
         assert_eq!(gains.borrow().len(), 1);
         assert!((gains.borrow()[0] - 1.0).abs() < 1e-6);
         game.options_mut().step_game_effect(false);
-        let stepped_gain = f32::from(255 - crate::options::SOUND_SLIDER_STEP) / 255.0;
+        let stepped_gain = 10f32.powf((100.0 - 251.0 * 16.0 / 255.0 * 6.25) * -30.0 / 2000.0);
         game.strike_at(2, 6000);
         assert_eq!(gains.borrow().len(), 2);
         assert!(
             (gains.borrow()[1] - stepped_gain).abs() < 1e-6,
-            "one slider step scales the next strike: {:?}",
+            "one slider step follows the exe decibel curve: {:?}",
             gains.borrow()
         );
         for _ in 0..64 {
@@ -31792,7 +31877,139 @@ mod game_tests {
         }
         game.strike_at(2, 7000);
         assert_eq!(gains.borrow().len(), 3);
-        assert!(gains.borrow()[2].abs() < 1e-6, "muted effect stays silent");
+        assert!(
+            (gains.borrow()[2] - 10f32.powf(-1.5)).abs() < 1e-6,
+            "word zero floors at -3000 hundredths dB, not silence"
+        );
+    }
+
+    /// Marker+gain recording backend for the song-cue guards below:
+    /// the cue index (marker sample) and the gain ride the backend
+    /// seam, the owner's audio-over-time read. Null sink semantics:
+    /// never opens a device.
+    struct CueGainProbe {
+        cues: Rc<RefCell<Vec<(i16, f32)>>>,
+    }
+
+    impl o2jam_audio::AudioBackend for CueGainProbe {
+        fn play_pcm(&mut self, _pcm: &PcmSamples) -> Result<(), o2jam_audio::AudioError> {
+            Ok(())
+        }
+        fn play_key(&mut self, pcm: &PcmSamples, gain: f32) -> Result<(), o2jam_audio::AudioError> {
+            let marker = pcm.samples.first().copied().unwrap_or(-1);
+            self.cues.borrow_mut().push((marker, gain));
+            Ok(())
+        }
+        fn samples_played(&self) -> u64 {
+            0
+        }
+    }
+
+    fn cue_gain_game(cues: &Rc<RefCell<Vec<(i16, f32)>>>, ids: &[u32]) -> ScreenGame {
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            Box::new(CueGainProbe {
+                cues: Rc::clone(cues),
+            }),
+            song_marker_bank(ids),
+        );
+        game
+    }
+
+    #[test]
+    fn song_cues_route_gain_by_played_slot_not_by_pump() {
+        // Live chain: chart load -> strike_at / Playing paint ->
+        // pump_sounds / pump_backing_sounds -> AudioBackend::play_key.
+        // Exe pin: `FUN_00551b20` (file `0x151b20`) reads
+        // `NoteKeyVolume` for slots < 1000 and `NoteBGVolume` for
+        // slots >= 1000, whichever arm queued the cue. With the
+        // NoteBG word at zero: a low strike and the 981 backing cue
+        // stay at unity, a high-bank strike floors at 10^-1.5, and a
+        // tail-bit backing payload plays nothing (event-2 gate).
+        let cues = Rc::new(RefCell::new(Vec::new()));
+        let mut game = cue_gain_game(&cues, &[5, 7, 981, 982]);
+        for _ in 0..64 {
+            game.options_mut().step_game_music(false);
+        }
+        game.load_chart_with_flags(vec![(2, 1000, 7, 0), (3, 2000, 5, 0x0400)]);
+        game.load_backing_with_flags(vec![(500, 981, 0), (600, 982, 0x0100)]);
+        board_the_playing_screen(&mut game);
+        game.strike_at(2, 1000);
+        // High-bank bit (flags 0x0400): exe slot (5 & 0xfff) + 999.
+        game.strike_at(3, 2000);
+        let mut buf = vec![0u32; 70 * 60];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 70,
+            h: 60,
+        };
+        game.paint_at(&mut frame, 700);
+        let heard = cues.borrow();
+        assert_eq!(heard.len(), 3, "tail-bit backing stays silent: {heard:?}");
+        assert_eq!(heard[0].0, 7, "the low strike sounds first");
+        assert!((heard[0].1 - 1.0).abs() < 1e-6, "low slot reads NoteKey");
+        assert_eq!(heard[1].0, 5, "the high-bank strike sounds second");
+        assert!(
+            (heard[1].1 - 10f32.powf(-1.5)).abs() < 1e-6,
+            "high slot reads the zeroed NoteBG word"
+        );
+        assert_eq!(heard[2].0, 81, "backing 981 cues on the paint clock");
+        assert!(
+            (heard[2].1 - 1.0).abs() < 1e-6,
+            "backing 981 (< 1000) reads NoteKey, not NoteBG"
+        );
+    }
+
+    #[test]
+    fn key_strike_gain_reads_the_payload_volume_step() {
+        // Exe pin: `FUN_005703f0` (file `0x1703f0`) takes the volume
+        // step from payload bits 20-23 (flags 0x80 = step 8; zero
+        // field defaults to 16). Step 8 at word 255:
+        // (100 - 8*6.25) * -30 = -1500 hundredths dB.
+        let cues = Rc::new(RefCell::new(Vec::new()));
+        let mut game = cue_gain_game(&cues, &[7]);
+        game.load_chart_with_flags(vec![(2, 1000, 7, 0x0080), (2, 2000, 7, 0)]);
+        board_the_playing_screen(&mut game);
+        game.strike_at(2, 1000);
+        game.strike_at(2, 2000);
+        let heard = cues.borrow();
+        assert_eq!(heard.len(), 2, "{heard:?}");
+        assert!(
+            (heard[0].1 - 10f32.powf(-0.75)).abs() < 1e-6,
+            "step 8 at full word is -1500 hundredths dB: {:?}",
+            heard[0].1
+        );
+        assert!(
+            (heard[1].1 - 1.0).abs() < 1e-6,
+            "zero field defaults to step 16 (unity at word 255)"
+        );
+    }
+
+    #[test]
+    fn battle_room_expired_miss_sounds_through_the_strike_pump() {
+        // Live chain: joined Live room -> load_chart (miss arm from
+        // `room_team_play`) -> empty-lane strike advances the clock
+        // past the note -> expiry Miss -> pump_sounds -> backend.
+        // Exe pin: sink code-1 `0x80` arm sounds only in battle mode
+        // (word `0x77ee84` == 2, tail bit clear).
+        let cues = Rc::new(RefCell::new(Vec::new()));
+        let mut normal = cue_gain_game(&cues, &[7]);
+        normal.load_chart(vec![(2, 1000, 7)]);
+        board_the_playing_screen(&mut normal);
+        normal.strike_at(6, 5000);
+        assert!(cues.borrow().is_empty(), "NORMAL expiry stays silent");
+
+        let mut battle = cue_gain_game(&cues, &[7]);
+        let mut room = waiting_room();
+        room.game_mode = o2jam_net::GameMode::Live as u8;
+        battle.set_joined_room(room);
+        battle.load_chart(vec![(2, 1000, 7)]);
+        board_the_playing_screen(&mut battle);
+        battle.strike_at(6, 5000);
+        let heard = cues.borrow();
+        assert_eq!(heard.len(), 1, "battle expiry sounds once: {heard:?}");
+        assert_eq!(heard[0].0, 7);
+        assert!((heard[0].1 - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -34000,13 +34217,16 @@ mod game_tests {
 
         assert_eq!(
             game.backing_onsets,
-            vec![(1_000, 981)],
+            vec![(1_000, 981, 0)],
             "the retry keeps the song's music schedule"
         );
         game.playing.fire_backing_due(1_000);
         assert_eq!(
             game.playing.drain_backing_sounds(),
-            vec![981],
+            vec![crate::playing::QueuedSound {
+                sample: 981,
+                flags: 0
+            }],
             "the fresh play object fires the restaged music"
         );
     }
@@ -42829,6 +43049,38 @@ mod game_tests {
             1000,
         );
         buf
+    }
+
+    #[test]
+    fn playing_paint_scrolls_by_staged_room_speed_x35() {
+        // Live chain: `set_selected_music` (speed 6 = X3.5) +
+        // `set_chart_tempo` (120 BPM) + `load_chart` ->
+        // `paint_playing` -> `sync_scroll` -> `LivePlay::set_scroll`
+        // -> the exe tick rule. The paint clock here is 1000 ms
+        // (tick 96 at 120 BPM); the onset at tick 130 (1354 ms) is
+        // 34 ticks ahead, so the exe row scales to
+        // 487 - (34*7+6)*487/480 = 240 — not the legacy window's 401.
+        let mut game = ScreenGame::new();
+        game.set_selected_music(SetRoomMusic {
+            music_id: 757,
+            difficulty: 2,
+            speed: 6,
+        });
+        game.set_chart_tempo(TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        });
+        game.load_chart(vec![(2, 1354, 7)]);
+        walk_to_playing(&mut game);
+        let buf = paint_playing_frame(&mut game, 800, 600);
+        assert_eq!(game.screen(), Screen::Playing);
+        let core = pack_xrgb(0xEF, 0xEF, 0xEF);
+        assert_eq!(
+            buf[240 * 800 + 65],
+            core,
+            "X3.5 tick scroll must ink the lane-2 note core at the exe row 240"
+        );
     }
 
     /// True while white text ink lands near a caption origin (glyph

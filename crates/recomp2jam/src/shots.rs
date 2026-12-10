@@ -138,23 +138,24 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     // frame shows (3KEY selected, key-test preview lit). Pairing
     // the first-open Sound shot against that frame measured
     // 81%/80%/47%/47% cell diffs — a scenario mismatch, not art.
+    // The tab press commits only against the staged Key sheet: without
+    // the Interface archive the tab control never exists, the press is
+    // a no-op, and the pair is skipped (the gate's hidden arm runs the
+    // reduced walk; the compare's SKIP covers the missing pair).
     game.ingest_snapshot(&InputSnapshot::press_at(300, 125));
     game.ingest_snapshot(&InputSnapshot::release_at(300, 125));
-    assert_eq!(
-        game.planet_option_tab(),
-        o2jam_shell::screens::side::PlanetOptionTab::Key,
-        "Keyboard tab aim -> Key sheet"
-    );
-    let mut park = InputSnapshot::new();
-    park.set_pointer(Some((900, 700)));
-    game.ingest_snapshot(&park);
-    shots.push(shoot_checked(&mut game, "options-key", Screen::Planet, 0)?);
-    shots.push(shoot_checked_native(
-        &mut game,
-        "options-key-native",
-        Screen::Planet,
-        0,
-    )?);
+    if game.planet_option_tab() == o2jam_shell::screens::side::PlanetOptionTab::Key {
+        let mut park = InputSnapshot::new();
+        park.set_pointer(Some((900, 700)));
+        game.ingest_snapshot(&park);
+        shots.push(shoot_checked(&mut game, "options-key", Screen::Planet, 0)?);
+        shots.push(shoot_checked_native(
+            &mut game,
+            "options-key-native",
+            Screen::Planet,
+            0,
+        )?);
+    }
     game.menu_key(MenuKey::Back, true);
     assert_eq!(game.planet_modal(), None, "Escape closes options");
     // A lit-emblem click (EASY through its pinned `.bnd` rect)
@@ -305,8 +306,9 @@ pub fn capture_all() -> anyhow::Result<Vec<Shot>> {
     // BEFORE any strike, with the REAL o2ma757 Hard chart loaded so
     // passed notes rate Miss and drain the life bar exactly like the
     // exe's all-miss capture. The scripted fixture reloads after.
-    if let Some(onsets) = real_757_onsets() {
+    if let Some((onsets, tempo)) = real_757_chart() {
         game.load_chart(onsets);
+        game.set_chart_tempo(tempo);
     }
     shots.push(shoot_checked_native(
         &mut game,
@@ -1051,12 +1053,16 @@ const SCRIPTED_CHART: [(u8, u64, u64, u32); 2] = [(2, 5_000, 5_000, 7), SCRIPTED
 /// life bar to empty by the capture instant), so the comparison must
 /// load the same notes — the scripted two-note fixture leaves the bar
 /// full and the highway empty. `None` keeps a missing archive silent.
-fn real_757_onsets() -> Option<Vec<(u8, u64, u32)>> {
+/// Real 757 chart slice for the matched frame: onsets plus the
+/// tempo map behind them (the scroll rule's tick clock).
+type Real757Chart = (Vec<(u8, u64, u32)>, o2jam_game::TempoMap);
+
+fn real_757_chart() -> Option<Real757Chart> {
     let bytes = std::fs::read(install_root().join("O2Jam/Music/o2ma757.ojn")).ok()?;
     let (header, _) = o2jam_file::open_chart(&bytes).ok()?;
     let events = o2jam_file::parse_ojn_level_events(&bytes, 2).ok()?;
     let chart = o2jam_game::build_level_chart(header.bpm, &events);
-    Some(chart.hit_onsets_ms())
+    Some((chart.hit_onsets_ms(), chart.tempo.clone()))
 }
 
 fn seed_chart(game: &mut ScreenGame) {
@@ -3223,6 +3229,10 @@ mod tests {
             "result-solo-native",
         ]);
         expected.retain(|name| loading_staged || *name != "loading");
+        // The Keyboard-tab pair needs the staged Key sheet.
+        if !interface_present {
+            expected.retain(|name| !name.starts_with("options-key"));
+        }
         assert_eq!(names, expected);
         for shot in &shots {
             let expected = if shot.name.ends_with("-native") {
@@ -4742,8 +4752,14 @@ mod tests {
     fn scripted_hold_keyup_spends_the_chart_into_result() {
         // The verified release path closes the walked hold: the
         // key-up on the tail rates the armed tail Cool and marks it
-        // judged, so the chart finishes and the walked rows carry the
-        // zero bonus the paint-free walk accumulates.
+        // judged, so the chart finishes. The paint-free walk earns
+        // no span tick (no playing paint inside the span; the key-up
+        // advance lands at the tail), but the Cool tail earns the
+        // combo helper's +10 tick (sink tail arm `FUN_00541620`,
+        // files `0x16e5c1`/`0x16e73e`; dispatcher
+        // `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
+        // scorer `ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`;
+        // `docs/parity/judgement-input-audit.md`).
         let mut game = seeded_game();
         walk_to_playing(&mut game);
         game.strike_at(2, 5_000);
@@ -4758,7 +4774,7 @@ mod tests {
         );
         let rows = game.result_rank_rows();
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].bonus, Some(0));
+        assert_eq!(rows[0].bonus, Some(10));
     }
 
     #[test]
@@ -4801,11 +4817,17 @@ mod tests {
     /// scripted all-Cool walk: tap, hold head, and tail plus the
     /// follow-up tap all rate Cool.
     const RANK_ROW_JUDGEMENTS: (i32, i32, &str) = (230, 317, "    3 /    0 /  0 /  0");
-    /// Row score text (`%8d`) for the scripted 600-point walk.
-    const RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     600");
+    /// Row score text (`%8d`) for the scripted walk: 600 played
+    /// points plus the helper-tick hold word (see `SOLO_ROW_BONUS`).
+    const RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     610");
     /// Duo walk: the exe's row painter adds the local hold word (`+0x2158`)
-    /// to the 600 played points, and this walk advances the hold twice.
-    const DUO_RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     620");
+    /// to the 600 played points. This walk advances the hold twice
+    /// (+20 span ticks) plus the Cool tail's helper tick (+10, sink
+    /// `FUN_00541620` files `0x16e5c1`/`0x16e73e`; dispatcher
+    /// `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
+    /// scorer `ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`),
+    /// so the cell reads 630.
+    const DUO_RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     630");
     /// Peer name text on row 1 (name column, one 22 px pitch down).
     const RANK_ROW_PEER: (i32, i32, &str) = (128, 340, RESULT_PEER_NAME);
     /// Scripted rank numbers (`%d` at x=91): local rank 1 on row 0,
@@ -4814,14 +4836,20 @@ mod tests {
     const RANK_ROW_RANK_PEER: (i32, i32, &str) = (91, 339, "2");
     /// GEM bonus text (`+ %d`) for the walked hold bonus on the
     /// battle walk: the accumulator ticks +10 per advance while the
-    /// armed span is open, and the battle walk advances twice through
-    /// it (the two playing paints) — the key-up advance lands past
-    /// the tail, so it adds nothing. A walked total, never a blank.
-    const RANK_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 20");
+    /// armed span is open (the battle walk advances twice through
+    /// it — the two playing paints) plus the Cool tail's combo-
+    /// helper tick (`FUN_00541620`, files `0x16e5c1`/`0x16e73e`;
+    /// dispatcher `ev_8d12957b…`, scorer `ev_683e2090…`; see
+    /// `docs/parity/judgement-input-audit.md`) — the key-up advance
+    /// lands at the tail, so it adds no span tick. A walked total,
+    /// never a blank: +30.
+    const RANK_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 30");
     /// GEM bonus text on the solo single row: the solo walk paints no
-    /// playing frames before its key-up, so the accumulator stays
-    /// zero — a walked zero, never a blank.
-    const SOLO_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 0");
+    /// playing frames before its key-up, so no span tick fires; the
+    /// Cool tail's combo-helper tick (`FUN_00541620`; dispatcher
+    /// `ev_8d12957b…`, scorer `ev_683e2090…`) leaves +10 — a walked
+    /// total, never a blank.
+    const SOLO_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 10");
     /// Shared room speed text on both rows (the room's X1 code).
     const RANK_ROW_SPEED_LOCAL: (i32, i32, &str) = (685, 317, "X1");
     const RANK_ROW_SPEED_PEER: (i32, i32, &str) = (685, 339, "X1");
@@ -4830,9 +4858,9 @@ mod tests {
     fn result_shot_paints_the_rank_table_rows() {
         // The rank table (`FUN_004c3b40`) paints row 0 from the local
         // tally: rank 1, name `YOU`, the all-Cool walk (counts
-        // 3/0/0/0, 600 points plus the local 20-point hold word the
-        // exe folds into that cell, `+ 20` reward from the two playing
-        // paints, shared X1 speed) at the pinned
+        // 3/0/0/0, 600 points plus the local 30-point hold word the
+        // exe folds into that cell, `+ 30` reward from the two playing
+        // paints plus the tail helper tick, shared X1 speed) at the pinned
         // columns, plus the wire peer's rank 2, name, and shared
         // speed on row 1. A stale shot from before the duo
         // walk leaves the peer band empty; the re-shoot must carry
@@ -4889,8 +4917,8 @@ mod tests {
         assert_eq!(rows[0].name.as_deref(), Some("YOU"));
         assert_eq!(rows[0].rank, Some(1));
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].score, Some(620));
-        assert_eq!(rows[0].bonus, Some(20));
+        assert_eq!(rows[0].score, Some(630));
+        assert_eq!(rows[0].bonus, Some(30));
         assert_eq!(rows[0].speed, Some(1));
         assert_eq!(rows[1].name.as_deref(), Some(RESULT_PEER_NAME));
         assert_eq!(rows[1].rank, Some(2));
@@ -5354,8 +5382,12 @@ mod tests {
         assert_eq!(rows[0].rank, None);
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
         assert_eq!(rows[0].combos, Some((3, 0)));
-        assert_eq!(rows[0].score, Some(600));
-        assert_eq!(rows[0].bonus, Some(0));
+        // Helper tick included: no span tick (no playing paint),
+        // but the Cool tail earns `FUN_00541620`'s +10 (dispatcher
+        // `ev_8d12957b…`, scorer `ev_683e2090…`), folded into the
+        // score cell like the duo walk: 600 + 10.
+        assert_eq!(rows[0].score, Some(610));
+        assert_eq!(rows[0].bonus, Some(10));
         assert_eq!(rows[0].speed, Some(1));
     }
 
@@ -5433,6 +5465,10 @@ mod tests {
 
     #[test]
     fn staging_attempt_never_breaks_the_walk() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP staging_attempt_never_breaks_the_walk: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
         let shots = shared_shots().unwrap();
         let side_count = [
             SideScreen::Shop,
@@ -5509,12 +5545,17 @@ mod tests {
         // Keyboard-tab pair, channel plus its wire-mirror natives,
         // loading, the playing/result family and the mid-lesson
         // tutorial frame) plus staged previews and #207 natives.
-        let fixed = 27 + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
+        // The Keyboard-tab pair commits only against the staged Key
+        // sheet (Interface archive), so the hidden arm writes 25.
+        let key_pair = usize::from(interface_archive_present()) * 2;
+        let fixed = 25 + key_pair + usize::from(side_stage_data(SideScreen::Tutorial).is_some());
         assert_eq!(written.len(), fixed + side_count + native_count);
         assert!(dir.join("avi.png").exists());
         assert!(dir.join("planet.png").exists());
         assert!(dir.join("planet-native.png").exists());
-        assert!(dir.join("options-key-native.png").exists());
+        if key_pair > 0 {
+            assert!(dir.join("options-key-native.png").exists());
+        }
         assert!(dir.join("channel-native.png").exists());
         assert!(dir.join("channel-digits-native.png").exists());
         assert!(dir.join("shop-cart-native.png").exists());
@@ -5560,6 +5601,10 @@ mod tests {
         // Interface archive, so CI's hidden arm checks the five fixed
         // stems only. With data every eight must appear, so a dropped
         // companion still fails there.
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!("SKIP has_native_companion: missing {INTERFACE_ARCHIVE}");
+            return;
+        }
         let mut companions = vec![
             "planet-native",
             "channel-native",
@@ -6161,6 +6206,12 @@ mod tests {
 
     #[test]
     fn native_shots_share_the_walked_source_frame() {
+        if read_install_archives(&install_root()).interface.is_none() {
+            println!(
+                "SKIP native_shots_share_the_walked_source_frame: missing {INTERFACE_ARCHIVE}"
+            );
+            return;
+        }
         // Same walked instant, same painter: downscaling each native
         // XRGB frame must reproduce its preview RGB byte-exact, and
         // each native must carry full 800x600 detail.
