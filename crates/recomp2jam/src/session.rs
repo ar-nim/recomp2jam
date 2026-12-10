@@ -14231,7 +14231,9 @@ pub(super) mod session_tests {
         session
             .game
             .load_scene(Screen::Waiting, seat_art, HashMap::new());
-        let peer_pixel = 129 * 800 + 261; // slot centre: y uses (150 - 1) / 2
+        // Exe seat-origin spot (`FUN_0052a6a0`): slot (200,55) −
+        // `(0x5a, 0x3c)` + anchor `(128, 81)` + paint `+1` x = (239,76).
+        let peer_pixel = 76 * 800 + 239;
         let red = pack_xrgb(255, 0, 0);
         assert_ne!(
             painted_game_frame(&mut session)[peer_pixel],
@@ -14242,8 +14244,8 @@ pub(super) mod session_tests {
         let mut figure = AvatarFigure::default();
         figure.push_layer(FigureLayer {
             image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
-            dx: 0,
-            dy: 0,
+            dx: 128,
+            dy: 81,
             colorkey: 0x0000,
         });
         session.game.set_waiting_avatar(1, figure);

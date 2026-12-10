@@ -937,10 +937,29 @@ fn waiting_seat_slot_rect(placements: &[ScenePlacement], seat: usize) -> Option<
     })
 }
 
-/// Paint one worn figure into one seat slot, centred on the slot's
-/// scaled box (the shared seat-slot path: self and peers alike). The
-/// visible box centers, so the head-to-feet stack lands inside the
-/// slot (ticket #171) — the same helper the room panel uses.
+/// CAvatar origin offset under the seat avatar child
+/// (`IDC_IMAGE_SWAIT_AVATAR`, child 2 of the seat control): the exe
+/// origin writer `FUN_0052a6a0` (VA `0x52a6a0`, file `0x12a6a0`, REA
+/// `ev_96ca1f226c6a451ce90b55c926ab735209c78a6e6e2e27e7377a957fbb918f18`)
+/// stores `child_rect_origin - (0x5a, 0x3c)` into the origin words
+/// `+0x1e4/+0x1e8` when the mode byte `0x7789e6` (`JoinedRoom.game_mode`)
+/// is 0, and the same pair by default when it is 1. The mode-1
+/// member-byte arms (`+4 == 0` → `(0x50, 0x32)`, `+4 == 3` →
+/// `(0x60, 0x32)`) stay OPEN: the member-struct `+4` field source is
+/// unpinned (next step: pin it from the 4007/3003 member decode into
+/// the `0x77ee90` table). The paint (`FUN_0052b9b0`) blits each
+/// selected part at this origin plus its record anchor, the `+1` x
+/// term riding inside [`AvatarFigure::paint_at_stored_origin`].
+/// Check: seat 1's slot `(179,55)` puts the default kit's first ink
+/// (anchor `(128,81)`) at `(218,76)`, the 7.55 paired frame's pixel.
+const WAITING_AVATAR_ORIGIN_OFFSET: (u32, u32) = (0x5a, 0x3c);
+
+/// Paint one worn figure into one seat slot at the exe's stored
+/// CAvatar origin ([`WAITING_AVATAR_ORIGIN_OFFSET`]): the shared
+/// seat-slot path for the self and peer figures alike. There is no
+/// centring in the exe path — the slot rect contributes its origin
+/// minus the pinned offset, exactly as the playing seats store the
+/// Map rect origin (`docs/playing-slot-chrome.md`).
 fn paint_figure_in_seat_slot(
     frame: &mut Frame<'_>,
     figure: &AvatarFigure,
@@ -948,7 +967,25 @@ fn paint_figure_in_seat_slot(
     now_ms: u64,
 ) {
     let scaled = scale_rect_to_frame(slot, frame.w, frame.h);
-    figure.paint_visible_centered(frame, &scaled, frame.w, frame.h, now_ms);
+    let offset = scale_rect_to_frame(
+        &Rect {
+            x: 0,
+            y: 0,
+            w: WAITING_AVATAR_ORIGIN_OFFSET.0,
+            h: WAITING_AVATAR_ORIGIN_OFFSET.1,
+        },
+        frame.w,
+        frame.h,
+    );
+    let origin = (
+        scaled
+            .x
+            .saturating_sub(i32::try_from(offset.w).unwrap_or(0)),
+        scaled
+            .y
+            .saturating_sub(i32::try_from(offset.h).unwrap_or(0)),
+    );
+    figure.paint_at_stored_origin(frame, origin, frame.w, frame.h, now_ms);
 }
 
 /// Paint the local player's worn figure into their own seat's avatar
@@ -1802,9 +1839,11 @@ pub(crate) fn paint_waiting_title(
 /// sheet is not pinned, so the pinned top-bar line stands in — the same
 /// stand-in shape the song dialog's notice uses for its status line.
 fn paint_waiting_top_line(frame: &mut Frame<'_>, text: &str, placements: &[ScenePlacement]) {
-    if let Some((x, y)) = waiting_bnd_origin(placements, WAITING_ROOMNAME_ID, frame) {
-        paint_room_detail_line(frame, x, y, text, art_title_ink());
-    }
+    // Bare glyphs at the shared caption bearing, like `MUSICNAME`
+    // (#274): the exe TEXT control is transparent over the grey
+    // title bar. The old room-detail line scrimmed a black plate
+    // `(x-4, y-2, text_w+8, 9)` over it and inked at the raw origin.
+    paint_waiting_bare_caption(frame, placements, WAITING_ROOMNAME_ID, text);
 }
 
 /// Speed cells per difficulty family in `Wait_Level.ojs` — the

@@ -22486,10 +22486,24 @@ mod game_tests {
         ]
     }
 
-    /// Center pixel of the seat-0 slot box above: the 1x1 figure lands
-    /// at parent origin + half the box (`paint_visible_centered`, the
-    /// zero-anchor box it shares with `paint_extent_centered`).
-    const WAITING_SEAT_ZERO_PIXEL: (usize, usize) = (98, 129);
+    /// Exe seat-origin ink spot of the seat-0 slot box above: slot
+    /// origin `(37,55)` − `(0x5a, 0x3c)` + anchor `(128, 81)` + paint
+    /// `+1` x (`FUN_0052a6a0` / `FUN_0052b9b0`) = `(76, 76)`.
+    const WAITING_SEAT_ZERO_PIXEL: (usize, usize) = (76, 76);
+
+    /// One-pixel figure at the default kit's minimum anchor, so the
+    /// exe seat-origin rule lands its ink at [`WAITING_SEAT_ZERO_PIXEL`].
+    fn waiting_seat_pixel_figure(word: [u8; 2]) -> AvatarFigure {
+        use crate::avatar::FigureLayer;
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(FigureLayer {
+            image: o2jam_render::Rgb555Image::decode(&word, 1, 1).unwrap(),
+            dx: 128,
+            dy: 81,
+            colorkey: 0x0000,
+        });
+        figure
+    }
 
     #[test]
     fn waiting_staged_seat_beats_room_avatar_fallback() {
@@ -22514,14 +22528,14 @@ mod game_tests {
         let mut fallback_only = ScreenGame::new();
         fallback_only.set_joined_room(waiting_room());
         walk_to_waiting(&mut fallback_only);
-        fallback_only.load_room_avatar(solid_test_figure([0x1F, 0x00]));
+        fallback_only.load_room_avatar(waiting_seat_pixel_figure([0x1F, 0x00]));
         fallback_only.load_scene(Screen::Waiting, waiting_seat_zero_scene(), HashMap::new());
         assert_eq!(paint_seat(&mut fallback_only), blue);
         let mut staged_wins = ScreenGame::new();
         staged_wins.set_joined_room(waiting_room());
         walk_to_waiting(&mut staged_wins);
-        staged_wins.load_room_avatar(solid_test_figure([0x1F, 0x00]));
-        staged_wins.set_waiting_avatar(0, waiting_test_figure());
+        staged_wins.load_room_avatar(waiting_seat_pixel_figure([0x1F, 0x00]));
+        staged_wins.set_waiting_avatar(0, waiting_seat_pixel_figure([0x00, 0x7C]));
         staged_wins.load_scene(Screen::Waiting, waiting_seat_zero_scene(), HashMap::new());
         assert_eq!(paint_seat(&mut staged_wins), red);
     }
@@ -29097,8 +29111,11 @@ mod game_tests {
             let word = 0x0001 + u16::try_from(frame).unwrap_or(0);
             figure.push_layer(FigureLayer {
                 image: Rgb555Image::decode(&word.to_le_bytes(), 1, 1).unwrap(),
-                dx: i32::try_from(frame).unwrap_or(0),
-                dy: 0,
+                // Default-kit minimum anchor: the centred room paint is
+                // anchor-translation invariant, and the waiting stored
+                // origin (`FUN_0052a6a0`) lands the ink inside the seat.
+                dx: 128 + i32::try_from(frame).unwrap_or(0),
+                dy: 81,
                 colorkey: 0x0000,
             });
         }
