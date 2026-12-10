@@ -458,6 +458,44 @@ Which ring selects which byte value is translated room-side — OPEN.
   `MeasureReshuffle` (rebuild every plain measure, once per hold
   span) with synthetic tests.
 
+### Lane x-origin table (VERIFIED in-exe, #1315)
+
+Static table at VA `0x680038` (file `0x280038`): four rows ×
+seven dwords (`read_bytes` ev_ecdb1349…, prior pin
+ev_fed9631b…). The `CNewNote` ctor `FUN_0056f6a0`
+(ev_31895b0e…) stores the row index at play `+0x17dc` picked
+from the game-mode byte `0x7789e6` and the key-mode byte
+`0x7789e4`, then `FUN_0056f900` (ev_57f973ce…) copies one
+x-origin dword per lane into the per-lane record at `+0x40`
+(8-byte stride per lane; lanes 0/2/3 copy only when the
+key-mode byte is 0 or 2):
+
+| row | mode | lane x-origins |
+|---|---|---|
+| 0 | normal (`0x7789e6`=0) + 3KEY (`0x7789e4`=0) | 3, 33, 63, 124, 115, 143, 165 |
+| 1 | normal + 7KEY (`0x7789e4`≠0) | 3, 33, 57, 87, 124, 154, 178 |
+| 2 | Live (`0x7789e6`=1) + 3KEY | 0, 33, 60, 121, 115, 143, 165 |
+| 3 | Live + 7KEY | 0, 30, 55, 85, 121, 151, 176 |
+
+Row 0 is the 3KEY row, not a 7-key default: the session
+default writes key-mode 2 (7KEY; `docs/claims.md` A34, live
+rows 1/3). Rows 0/2 are non-monotonic at lanes 3/4 in the
+exe table itself. The note draw `FUN_0056eca0`
+(ev_a9ed6a55…) reads the lane x from this record and the
+drawn extent from the lane sprite's own rect
+(`FUN_0056b880` → `FUN_0056b730`, ev_fe440fec…), so our lane
+widths stay the staged `Note_Image.ojs` head widths
+(28/22/28/32/28/22/28) while the origins are exe-pinned —
+widths are sprite-derived, origins are the exe pin. Our
+port: `EXE_LANE_X_ORIGINS` + `exe_lane_origin_row` +
+`NATIVE_LANE_RECTS` (row 1) in
+`crates/o2jam-shell/src/playing.rs`, consumed unchanged by
+`HighwayGeometry::centered`. OPEN: wiring the session mode
+bytes into `centered` so Live rows 2/3 become reachable
+(the ctor writes no row for game-mode values other than
+0/1, and key-mode values other than 0/2 skip the lane
+0/2/3 copy and the head draw in `FUN_0056eca0`).
+
 ### Visibility application point (item-text geometry, in-exe clips OPEN)
 
 The play-scene setup `FUN_0056f900` (file `0x16f900`, dossier

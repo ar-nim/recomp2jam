@@ -8556,13 +8556,17 @@ mod paint_tests {
     }
 
     /// Behind scene with red pixels across the frame: one in a lane
-    /// column (10,100), the venue body box (204,100), and the former
+    /// column (10,100), the venue body box (210,100), and the former
     /// HUD-zone cutouts — judgement band row (400,447), peer-stack
     /// corner (760,4), jam-bar row (600,540) — so the exe-order rule
-    /// is observable: only lane columns stay clear.
+    /// is observable: only lane columns stay clear. The venue probe
+    /// sits at x=210, just right of lane 6's exe span (178+28=206,
+    /// table `0x680038` row 1, #1315): at the old anchor-derived
+    /// span (165+28=193) x=204 served; the exe-corrected lane
+    /// strip now covers x=204 itself.
     fn venue_backdrop_art() -> SceneArt {
         let mut venue = AvatarFigure::default();
-        for (dx, dy) in [(10, 100), (204, 100), (400, 447), (760, 4), (600, 540)] {
+        for (dx, dy) in [(10, 100), (210, 100), (400, 447), (760, 4), (600, 540)] {
             venue.push_layer(FigureLayer {
                 image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
                 dx,
@@ -8604,7 +8608,7 @@ mod paint_tests {
         paint_playing_overlay(&mut frame, &art);
         let highway = pack_xrgb(0x0A, 0x0A, 0x0A);
         assert_eq!(buf[100 * 800 + 10], highway);
-        assert_eq!(buf[100 * 800 + 204], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[100 * 800 + 210], pack_xrgb(255, 0, 0));
         assert_eq!(buf[447 * 800 + 400], pack_xrgb(255, 0, 0));
         assert_eq!(buf[4 * 800 + 760], pack_xrgb(255, 0, 0));
         assert_eq!(buf[540 * 800 + 600], pack_xrgb(255, 0, 0));
@@ -8626,7 +8630,7 @@ mod paint_tests {
             &art,
         );
         assert_eq!(buf[100 * 800 + 10], pack_xrgb(255, 0, 0));
-        assert_eq!(buf[100 * 800 + 204], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[100 * 800 + 210], pack_xrgb(255, 0, 0));
         assert_eq!(buf[447 * 800 + 400], pack_xrgb(255, 0, 0));
         PlayingView::default().paint(
             &mut Frame {
@@ -8637,7 +8641,7 @@ mod paint_tests {
             &HighwayGeometry::centered(800, 600),
         );
         assert_eq!(buf[100 * 800 + 10], pack_xrgb(0x0A, 0x0A, 0x0A));
-        assert_eq!(buf[100 * 800 + 204], pack_xrgb(0x0A, 0x0A, 0x0A));
+        assert_eq!(buf[100 * 800 + 210], pack_xrgb(0x0A, 0x0A, 0x0A));
         assert_eq!(buf[100 * 800 + 400], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
@@ -8709,7 +8713,7 @@ mod paint_tests {
         PlayingView::default().paint(&mut frame, &HighwayGeometry::centered(800, 600));
         paint_playing_overlay(&mut frame, &art);
         assert_eq!(buf[100 * 800 + 400], pack_xrgb(0, 0, 255));
-        assert_eq!(buf[100 * 800 + 204], pack_xrgb(255, 0, 0));
+        assert_eq!(buf[100 * 800 + 210], pack_xrgb(255, 0, 0));
     }
 
     #[test]

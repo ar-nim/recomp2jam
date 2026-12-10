@@ -1384,7 +1384,8 @@ const PLAYING_SUBSET_FIRST_ENTRY: usize = 213;
 /// the bottom menu strip plus the life/jam edge gauges and the
 /// level plate. Every name is a `STATE_PLAYING` entries 0–212
 /// sprite, decodes as raw RGB555 in 7.55, and anchors clear of the
-/// note lanes (native `x5..193 × y0..487`), the score digits at
+/// note lanes (native `x3..206 × y0..487`, exe table `0x680038`
+/// row 1, #1315), the score digits at
 /// `(16, 16)`/`(16, 32)`, and the judgement word under the
 /// judgement row — so falling notes and live UI ink stay visible.
 /// Lane-covering panels stay out on purpose: they belong to the
@@ -1416,7 +1417,9 @@ fn is_playing_backdrop_panel(sprite: &str) -> bool {
 /// entries 113–114 and 209–212, quoted names in file order).
 /// `_Playing_BG.ojs` resolves through the room arena stage at load
 /// (`Playing_BG<stage>.ojs`, [`load_archive_sprite_for_stage`]) and
-/// anchors at native `(204, 0)` clear of the note lanes (`x5..193`),
+/// anchors at native `(204, 0)`, 2px inside lane 6's exe span
+/// (`178..206`, table `0x680038` row 1, #1315 — the behind
+/// painters clip the lane columns, so the overlap is covered),
 /// so the right side shows the room's venue art; the exe paints it
 /// first of all (file order `BACK1`), so it sits behind every later
 /// pass. The `Note_BG` siblings overlap the lanes on some layers, so
