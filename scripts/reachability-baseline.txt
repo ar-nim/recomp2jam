@@ -504,3 +504,8 @@ o2jam_shell::playing::PlaySkin::with_keyeffect_columns
 o2jam_shell::playing::SkinSprite::paint_at_anchor
 o2jam_shell::playing::keyeffect_frame_index
 o2jam_shell::screens::game::ScreenGame::lane_effect_layer
+
+# OPEN (2026-12-10, lane/tut-keys #1317): the tutorial_play accessor is
+# guard-side evidence of the tutorial LivePlay; the production consumer
+# is the tutorial paint clock arm (endgame statics name the seam).
+o2jam_shell::screens::game::ScreenGame::tutorial_play
