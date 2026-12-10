@@ -161,16 +161,17 @@ use super::side::{
     SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
-    INFORMATION_OK_CODE, MSHOP_MUSICDELETE_CODE, MSHOP_OWNED_COLOR_CODE,
-    MSHOP_PAGER_SONGS_PER_PAGE, MYROOM_ALARM_CODE, MYROOM_ALARM_POPUP_CODE,
-    MYROOM_BAG_CAPACITY_SLOTS, MYROOM_SELECT_CODE, O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE,
-    QUIT_CANCEL_CODE, QUIT_OK_CODE, ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE,
-    ROOM_MUSICSHOP_BUTTON_CODE, ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE,
-    SELECT_RANDOM_DIFFICULTY_COUNT, SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_BAG_CELLS,
-    SHOP_GIFTITEM_ID, SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE,
-    SHOP_ITEM_ROWS, SHOP_MYBAGITEM_FIRST_CODE, SHOP_MYBAGSELECT_CODE, SHOP_SCROLL_CODE,
-    SHOP_SCROLL_FORWARD_X_BIAS, SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE,
-    TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT, TUTORIAL_EXIT_SPRITE,
+    INFORMATION_OK_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_MUSICDELETE_CODE,
+    MSHOP_OWNED_COLOR_CODE, MSHOP_PAGER_SONGS_PER_PAGE, MSHOP_TOTAL_PROGRESS_CODE,
+    MYROOM_ALARM_CODE, MYROOM_ALARM_POPUP_CODE, MYROOM_BAG_CAPACITY_SLOTS, MYROOM_SELECT_CODE,
+    O2_CASH_LABEL, PLANET_PROMO_IMAGE_CODE, QUIT_CANCEL_CODE, QUIT_OK_CODE,
+    ROOM_FIRSTSTEP_BUTTON_CODE, ROOM_ITEMSHOP_BUTTON_CODE, ROOM_MUSICSHOP_BUTTON_CODE,
+    ROOM_MYROOM_BUTTON_CODE, SELECT_NOT_DOWNLOADED_NOTICE, SELECT_RANDOM_DIFFICULTY_COUNT,
+    SELECT_SORT_KEY_COUNT, SELECT_VISIBLE_ROWS, SHOP_BAG_CELLS, SHOP_GIFTITEM_ID,
+    SHOP_GIFT_NEXT_STEP, SHOP_ITEMGIFT_IDS, SHOP_ITEMSHOW_FIRST_CODE, SHOP_ITEM_ROWS,
+    SHOP_MYBAGITEM_FIRST_CODE, SHOP_MYBAGSELECT_CODE, SHOP_SCROLL_CODE, SHOP_SCROLL_FORWARD_X_BIAS,
+    SHOP_SCROLL_THUMB_CODE, SHOP_SCROLL_TRACK_CODE, TUTORIAL_CHART_GLOBALS, TUTORIAL_EXIT_HIT_RECT,
+    TUTORIAL_EXIT_SPRITE,
 };
 use crate::music_download::{MusicDownload, MusicDownloadCompletion};
 use crate::screens::messenger::{
@@ -13574,11 +13575,22 @@ impl ScreenGame {
                     color_slots.insert((placed.code, placed.rect.x, placed.rect.y), slot);
                 }
             }
+            // Progress sprites paint only while a transfer owns the
+            // panel: the exe clip writer (`FUN_004ce800`, VA
+            // `0x4ce800`, `ev_10e41d56…`) scales each sprite's
+            // source width by its value, empty at idle, so the
+            // panel groove under the staged rects is the idle face.
+            let progress_active = self.music_shop_download_readout().is_some();
             paint_side_scene_selected(
                 frame,
                 &self.side_placements,
                 &self.side_figures,
-                |placed| music_shop_scene_kept(placed, genre, face, hovered),
+                |placed| {
+                    music_shop_scene_kept(placed, genre, face, hovered)
+                        && (progress_active
+                            || (placed.code != MSHOP_CURRENT_PROGRESS_CODE
+                                && placed.code != MSHOP_TOTAL_PROGRESS_CODE))
+                },
                 |placed| {
                     let label_frame = music_shop_owned_color_frame(
                         placed.code,
@@ -40096,6 +40108,93 @@ mod game_tests {
         assert_eq!(buf[305 * 800 + 401], pack_xrgb(0x40, 0xB0, 0xE0));
         assert_eq!(buf[305 * 800 + 451], pack_xrgb(0x20, 0x60, 0x90));
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn idle_music_shop_progress_keeps_the_panel_groove_border() {
+        // Live caller chain: `ScreenGame::paint_at` -> `paint_side`
+        // (MusicShop arm) -> `paint_side_scene_selected` keep gate +
+        // `paint_music_shop_progress`, no active transfer.
+        // Exe pin: `FUN_004ce800` (VA `0x4ce800`, file `0xce800`,
+        // `ev_10e41d56…`) clips each progress sprite
+        // (`0x1A500022`/`0x1A500023`) to a value-scaled source
+        // width — empty at idle — so the panel groove (dark top
+        // border rows over the flat idle interior) stays visible.
+        fn pack555(r: u8, g: u8, b: u8) -> u16 {
+            (u16::from(r >> 3) << 10) | (u16::from(g >> 3) << 5) | u16::from(b >> 3)
+        }
+        fn figure_with_rows(rows: [u16; 10]) -> AvatarFigure {
+            let mut pixels = Vec::new();
+            for word in rows.iter().flat_map(|row| [row; 30]) {
+                pixels.extend_from_slice(&word.to_le_bytes());
+            }
+            let image = o2jam_render::Rgb555Image::decode(&pixels, 30, 10).expect("probe image");
+            let mut figure = AvatarFigure::default();
+            figure.push_layer(crate::avatar::FigureLayer {
+                image,
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+                covered: Vec::new(),
+            });
+            figure
+        }
+        let groove_row = pack555(0x21, 0x31, 0x4A);
+        let groove = figure_with_rows([
+            0, groove_row, groove_row, groove_row, groove_row, groove_row, groove_row, groove_row,
+            groove_row, groove_row,
+        ]);
+        let bright = pack555(0xFF, 0x00, 0x00);
+        let progress = figure_with_rows([bright; 10]);
+        let mut game = open_music_shop_board(2);
+        assert_eq!(game.music_shop_download_readout(), None);
+        let placement = |code: u32, sprite: &str, x: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code,
+            sprite: Some(sprite.to_owned()),
+            rect: Rect {
+                x,
+                y: 300,
+                w: 30,
+                h: 10,
+            },
+        };
+        let placements = vec![
+            placement(MSHOP_DOWN_TEXT_CODE, "PanelGroove.ojs", 400),
+            placement(MSHOP_CURRENT_PROGRESS_CODE, "ProgressFill.ojs", 400),
+            placement(MSHOP_DOWN_TEXT_CODE, "PanelGroove.ojs", 450),
+            placement(MSHOP_TOTAL_PROGRESS_CODE, "ProgressFill.ojs", 450),
+        ];
+        let figures = HashMap::from([
+            ("PanelGroove.ojs".to_owned(), groove),
+            ("ProgressFill.ojs".to_owned(), progress),
+        ]);
+        game.load_side_scene(placements, figures);
+        let mut buf = vec![0_u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            0,
+        );
+        assert_eq!(
+            buf[300 * 800 + 401],
+            pack_xrgb(0, 0, 0),
+            "current bar top border must stay the panel groove, not the progress sprite"
+        );
+        assert_eq!(
+            buf[300 * 800 + 451],
+            pack_xrgb(0, 0, 0),
+            "total bar top border must stay the panel groove, not the progress sprite"
+        );
+        assert_eq!(
+            buf[305 * 800 + 401],
+            pack_xrgb(0x21, 0x31, 0x4A),
+            "groove interior under the idle bar must stay the panel face"
+        );
     }
 
     #[test]

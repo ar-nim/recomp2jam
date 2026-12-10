@@ -384,8 +384,16 @@ that produces that order stays OPEN. `MShop_PageNumber.ojs` stores ten
 digit frames; `music_shop_page_digit` selects one per control instead
 of stacking them (which read `9/9/9/9`). The pager counts twelve
 songs per page (562 ÷ 12 = 47) while the left board still tiles five
-visible row slots. Idle progress bars use the frame's dark
-`rgb(33,49,74)` inside their staged rects.
+visible row slots. Idle progress bars paint no ink: the exe clip
+writer (`FUN_004ce800`, VA `0x4ce800`, file `0xce800`,
+`ev_10e41d56…`) scales each progress sprite's source width by its
+value (empty at idle; style mode 2 per `FUN_004cef60`, VA
+`0x4cef60`), so the panel groove under the staged rects — dark top
+border rows over the flat `rgb(33,49,74)` interior — is the idle
+face. The shell drops the two progress sprites at idle and its
+progress painter inks nothing without a readout (guards
+`idle_music_shop_progress_keeps_the_panel_groove_border`,
+`idle_download_bars_paint_nothing_over_the_panel_groove`).
 
 Captions follow the shared TEXT rule from `docs/gdi-text.md`: ink is
 centered or right-aligned in the staged cell as the family requires,
