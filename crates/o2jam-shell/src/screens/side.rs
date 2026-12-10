@@ -3025,6 +3025,11 @@ pub const MSHOP_TIER_HINTS: [&str; MSHOP_TIER_COUNT] = [
 ];
 pub const MSHOP_BOX_FRAME_FIRST_CODE: u32 = 0x1A50_0004;
 pub const MSHOP_BOX_FRAME_COUNT: u32 = 4;
+/// Bottom box line (`IDC_IMAGE_MSHOP_LEFTBOXLINE_BOTTOM`,
+/// `MShop_LeftBoxLine_Bottom.ojs`): the fourth box-line frame.
+/// At NEW entry its rect shows the backdrop bake, not any sheet
+/// frame (see `music_shop_scene_kept`).
+pub const MSHOP_BOXLINE_BOTTOM_CODE: u32 = MSHOP_BOX_FRAME_FIRST_CODE + 3;
 
 /// One song-shop color filter, in the exe's control-code order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -3251,9 +3256,22 @@ pub const MSHOP_CART_BACK_CODE: u32 = 0x1A50_005A;
 /// (0 diff px) while its sheet frames differ (904/1352 px), and
 /// `FUN_004cf480` writes its words from the inverse face word
 /// (`ev_f90d7180…`); hover/press paint stays OPEN like the others.
-const MUSIC_SHOP_BAKED_CHROME_CODES: [u32; 21] = [
+/// OPENVIEW (`0x1A200003`, const below as `MSHOP_PREVIEW_PLATE_CODE`)
+/// and CASHFILLUP (`0x1A200009`) rest baked too: at Download entry
+/// the exe OPENVIEW rect `(238,477)-(349,509)` equals the
+/// `MShop_Front_BG.ojs` bake exactly and the CASHFILLUP rect
+/// `(271,560)-(365,585)` equals the backdrop exactly (0 diff px
+/// each, tol 8), while both sheets' frame 0 differ (2715/1545 px).
+/// Neither code has a resting writer: `FUN_004cf480`
+/// (`ev_1568167a…`), `FUN_004cf610` (`ev_724d8c1d…`), and entry
+/// `FUN_004c6d70` never look them up, and the OPENVIEW code bytes
+/// occur only inside the press dispatcher `FUN_004c7f70`
+/// (`ev_3136c69c…`); press paint stays OPEN like DOWN_START.
+const MUSIC_SHOP_BAKED_CHROME_CODES: [u32; 23] = [
     0x1A20_0008,
     MSHOP_DOWN_START_CODE,
+    MSHOP_PREVIEW_PLATE_CODE,
+    MSHOP_CASH_FILLUP_CODE,
     MSHOP_OWNED_TITLE_SORT_CODE,
     MSHOP_OWNED_PLAYTIME_SORT_CODE,
     MSHOP_OWNED_DOWNSTATUS_SORT_CODE,
@@ -3326,8 +3344,19 @@ pub fn music_shop_scene_kept(
         return false;
     }
     if MUSIC_SHOP_ROW_ART_CODES.contains(&placed.code)
+        || placed.code == MSHOP_BOXLINE_BOTTOM_CODE
         || MSHOP_ENTRY_PAGER_DIGIT_CODES.contains(&placed.code)
     {
+        // The bottom box line rests on the same NEW gate: at entry
+        // the exe strip (x200-271, y558-587) equals the backdrop
+        // (88 px, the W-digit glyphs) while every composited sheet
+        // frame 0-5 differs by 806-809 px; the filter arm
+        // (`FUN_004c7f70`, #813) is the box-frame selector, and no
+        // box-line writer runs at entry (`ev_1568167a…`,
+        // `ev_724d8c1d…`, `ev_1c4a4f2a…`). The LEFT/RIGHT/TOP
+        // lines keep painting frame 0: pixel-identical to the
+        // bake at entry (0-68 px rounding), so no gate is proven
+        // for them.
         return genre != MusicShopGenreFilter::New;
     }
     if MUSIC_SHOP_CART_ART_CODES.contains(&placed.code) {
@@ -10076,6 +10105,80 @@ mod side_tests {
                 false
             ),
             "the BACK face is baked into the backdrop at entry"
+        );
+    }
+
+    #[test]
+    fn musicshop_entry_keeps_openview_cashfillup_and_boxline_bottom_baked() {
+        // Live caller chain: `visit_side(MusicShop)` stages the bound
+        // art -> `ScreenGame::paint_side` -> `paint_side_scene_selected`
+        // -> `music_shop_scene_kept`. Oracle: the exe entry frame
+        // (`~/scratch/references-o2jam/musicshop/exe.png`, tol 8) —
+        // OPENVIEW rect equals the `MShop_Front_BG.ojs` bake and the
+        // CASHFILLUP rect equals the backdrop exactly (0 diff px),
+        // while their sheet frame 0 differs (2715/1545 px); the
+        // bottom box-line strip equals the backdrop (88 px) under
+        // every composited frame. No resting writer exists for
+        // these codes (`FUN_004cf480` `ev_1568167a…`,
+        // `FUN_004cf610` `ev_724d8c1d…`, entry `FUN_004c6d70`).
+        let art = |code: u32| ScenePlacement {
+            role: PlacementRole::Clone,
+            id: String::new(),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 10,
+                y: 10,
+                w: 40,
+                h: 20,
+            },
+        };
+        for code in [MSHOP_PREVIEW_PLATE_CODE, MSHOP_CASH_FILLUP_CODE] {
+            assert!(
+                !music_shop_scene_kept(
+                    &art(code),
+                    MusicShopGenreFilter::New,
+                    MusicShopFace::Download,
+                    false
+                ),
+                "baked-at-rest button {code:#x} must not overpaint its bake"
+            );
+            assert!(
+                !music_shop_scene_kept(
+                    &art(code),
+                    MusicShopGenreFilter::Gold,
+                    MusicShopFace::Download,
+                    false
+                ),
+                "baked-at-rest button {code:#x} stays baked on a colour filter"
+            );
+        }
+        assert!(
+            !music_shop_scene_kept(
+                &art(MSHOP_BOXLINE_BOTTOM_CODE),
+                MusicShopGenreFilter::New,
+                MusicShopFace::Download,
+                false
+            ),
+            "NEW entry hides the bottom box line (backdrop bake shows)"
+        );
+        assert!(
+            !music_shop_scene_kept(
+                &art(MSHOP_BOXLINE_BOTTOM_CODE),
+                MusicShopGenreFilter::New,
+                MusicShopFace::Cart,
+                false
+            ),
+            "NEW entry hides the bottom box line on the cart face too"
+        );
+        assert!(
+            music_shop_scene_kept(
+                &art(MSHOP_BOXLINE_BOTTOM_CODE),
+                MusicShopGenreFilter::Gold,
+                MusicShopFace::Download,
+                false
+            ),
+            "a colour filter stages the box-line frames (#813)"
         );
     }
 
