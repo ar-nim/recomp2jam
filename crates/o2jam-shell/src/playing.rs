@@ -3001,7 +3001,8 @@ fn word_of(judgement: Judgement) -> &'static str {
 /// one-shot via [`HoldState::judge_tail`] with the shared windows
 /// (≥26 ms off = Miss, either side). The expiry scan is inert (its
 /// cursors never advance), so a held tail never expires; a missed or
-/// Bad head instead marks the tail judged (the verified kill).
+/// Bad head instead rates the paired tail through the `0x180`
+/// tail-kill arm (scorer tier 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PendingNote {
     lane: u8,
@@ -3018,6 +3019,18 @@ struct PendingNote {
     tail_judged: bool,
     /// Verified hold machine for a long note (`None` on taps).
     hold: Option<HoldState>,
+    /// The tail cursor moved to a newer same-lane arm before this
+    /// tail was released (exe `+0x864[lane]` overwrite, file
+    /// `0x176e60`): the tail can never be release-rated, so the
+    /// finish gate treats it as settled. Unreachable through the
+    /// live key path (the edge detector forces a release between
+    /// same-lane presses); only direct API strikes overlap arms.
+    tail_orphaned: bool,
+    /// Raw payload high word (flags: pan step, volume step, tail
+    /// bit, high-bank bit). Zero when the chart path carried no
+    /// flags; the sound pumps read the volume step and routing
+    /// bits from it (`docs/audio-playing-cues-statics.md`).
+    flags: u16,
 }
 
 impl PendingNote {
@@ -3033,6 +3046,8 @@ impl PendingNote {
             holding_since: None,
             tail_judged: true,
             hold: None,
+            flags: 0,
+            tail_orphaned: false,
         }
     }
 
@@ -3048,13 +3063,28 @@ impl PendingNote {
             holding_since: None,
             tail_judged: false,
             hold: Some(HoldState::new(span)),
+            flags: 0,
+            tail_orphaned: false,
         }
     }
 
-    /// Done when the head is judged and the tail (if any) is judged.
+    /// Done when the head is judged and the tail (if any) is judged
+    /// or orphaned by a newer same-lane cursor arm.
     fn done(&self) -> bool {
-        self.judged && self.tail_judged
+        self.judged && (self.tail_judged || self.tail_orphaned)
     }
+}
+
+/// One queued song sound: the decoded sample id plus the payload
+/// flag word it arrived with. The pumps derive the played slot, the
+/// volume word, and the decibel step from the pair exactly as the
+/// strike helper does (`FUN_005703f0`, file `0x1703f0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QueuedSound {
+    /// Decoded chart sample id (bank lookup key).
+    pub sample: u32,
+    /// Raw payload high word (pan/volume steps, tail and high-bank bits).
+    pub flags: u16,
 }
 
 /// Live play: scrolling view plus verified judgement/scoring.
@@ -3107,16 +3137,16 @@ pub struct LivePlay {
     /// the content of a running animation but never start one — the
     /// all-miss matched capture never shows a word.
     word_armed_at: Option<u64>,
-    sounds: Vec<u32>,
+    sounds: Vec<QueuedSound>,
     /// Autoplay/backing schedule `(ms, sample)`, sorted by time, and how
     /// many entries have already fired. The exe plays these on their own
     /// clock with no key press (autoplay BGM scan, file `0x1764ed`), so
     /// the song's music reaches the mixer and the sample clock runs.
-    backing: Vec<(u64, u32)>,
+    backing: Vec<(u64, u32, u16)>,
     backing_played: usize,
     /// Backing samples whose time has come this frame, drained by the
-    /// song-BGM pump (`NoteBGVolume`, not the key volume).
-    backing_sounds: Vec<u32>,
+    /// song-BGM pump (per-cue slot routing, not the key volume alone).
+    backing_sounds: Vec<QueuedSound>,
     /// Last strike per lane in song ms (visual hit-burst only; scoring
     /// and timing never read this).
     lane_flash: [Option<u64>; HIGHWAY_LANES as usize],
@@ -3149,6 +3179,18 @@ pub struct LivePlay {
     /// seat gauges (unset slots paint nothing — the solo room shows
     /// no peer gauges on the reference photo).
     peer_seen: [bool; PEER_SLOT_COUNT],
+    /// Per-lane tail-strike cursor (exe `+0x864[lane]`, file
+    /// `0x176e60` arm / `0x176709` clear): the pending index whose
+    /// paired tail the next key-up in that lane rates. One cursor
+    /// per lane; a newer Cool/Good head arm overwrites it and
+    /// orphans the earlier tail. A stale cursor (its record already
+    /// judged) is retained, matching the exe branch, which clears
+    /// the cursor only inside its rated path.
+    tail_cursor: [Option<usize>; HIGHWAY_LANES as usize],
+    /// Battle-mode Miss sound arm (mode word `0x77ee84` == 2): an
+    /// expired note sounds its sample only under this flag (sink
+    /// code-1 `0x80` arm, file `0x16e437` region).
+    miss_sounds: bool,
 }
 
 impl Default for LivePlay {
@@ -3181,27 +3223,52 @@ impl Default for LivePlay {
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
             peer_seen: [false; PEER_SLOT_COUNT],
+            tail_cursor: [None; HIGHWAY_LANES as usize],
+            miss_sounds: false,
         }
     }
 }
 
 impl LivePlay {
     /// Notes to play (empty until a chart loads); each onset carries
-    /// its key-sound sample id.
+    /// its key-sound sample id. Flag words default to zero (the exe
+    /// defaults: pan step 8, volume step 16).
     #[must_use]
     pub fn new(onsets: &[(u8, u64, u32)]) -> Self {
+        let flagged: Vec<(u8, u64, u32, u16)> = onsets
+            .iter()
+            .map(|&(lane, at_ms, sample)| (lane, at_ms, sample, 0))
+            .collect();
+        Self::new_with_flags(&flagged)
+    }
+
+    /// Notes to play with raw payload flag words: `(lane, ms,
+    /// sample, flags)`. The strike helper reads the pan step, the
+    /// volume step, the tail gate, and the high-bank bit from the
+    /// full payload word (`FUN_005703f0`, file `0x1703f0`), so the
+    /// live chart path carries the high word beside the sample id.
+    #[must_use]
+    pub fn new_with_flags(onsets: &[(u8, u64, u32, u16)]) -> Self {
         let mut pending: Vec<PendingNote> = onsets
             .iter()
-            .map(|(lane, at_ms, sample)| PendingNote::tap(*lane, *at_ms, *sample))
+            .map(|(lane, at_ms, sample, flags)| {
+                let mut note = PendingNote::tap(*lane, *at_ms, *sample);
+                note.flags = *flags;
+                note
+            })
             .collect();
         pending.sort_by_key(|note| note.at_ms);
         let mut view = PlayingView::new(
             onsets
                 .iter()
-                .map(|(lane, at_ms, _)| (*lane, *at_ms))
+                .map(|(lane, at_ms, ..)| (*lane, *at_ms))
                 .collect(),
         );
-        view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(onsets));
+        let triplets: Vec<(u8, u64, u32)> = onsets
+            .iter()
+            .map(|&(lane, at_ms, sample, _)| (lane, at_ms, sample))
+            .collect();
+        view.set_lane_effect_states(o2jam_game::effect_state::compute_lane_states(&triplets));
         Self {
             view,
             pending,
@@ -3230,6 +3297,8 @@ impl LivePlay {
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
             peer_seen: [false; PEER_SLOT_COUNT],
+            miss_sounds: false,
+            tail_cursor: [None; HIGHWAY_LANES as usize],
         }
     }
 
@@ -3298,6 +3367,8 @@ impl LivePlay {
             hold_art_inputs: hold_art_inputs(),
             scene: AvatarScene::default(),
             peer_seen: [false; PEER_SLOT_COUNT],
+            miss_sounds: false,
+            tail_cursor: [None; HIGHWAY_LANES as usize],
         }
     }
 
@@ -3560,6 +3631,16 @@ impl LivePlay {
     /// (mirror / shuffle built by the `LaneMap` constructors).
     /// Flashes clear: they are frame-space visuals for struck lanes.
     pub fn remap_lanes(&mut self, map: &LaneMap) {
+        // Lane remapping rebuilds the lane table; pending indices
+        // move with the sort, so armed tail cursors cannot follow:
+        // orphan their tails (never release-rated, finish gate only).
+        for cursor in self.tail_cursor.iter_mut() {
+            if let Some(previous) = cursor.take() {
+                if previous < self.pending.len() {
+                    self.pending[previous].tail_orphaned = true;
+                }
+            }
+        }
         for note in &mut self.pending {
             if let Some(destination) = map.destination(note.lane) {
                 note.lane = destination;
@@ -3623,29 +3704,57 @@ impl LivePlay {
     /// expiry scan never advances its per-lane cursors, so its Miss is
     /// unreachable (`docs/gameplay.md`) — a held tail rates only on
     /// its release strike ([`Self::release_lane`] via
-    /// [`HoldState::judge_tail`]). A missed head still marks its paired
-    /// tail judged (the scan kill — a mark, never a rating), and the
-    /// hold-bonus scan then feeds one +10 tick per armed hold whose
-    /// span window is still open (strict on both ends).
+    /// [`HoldState::judge_tail`]). A missed hold head additionally
+    /// rates its paired tail through the `0x180` tail-kill arm (scorer
+    /// tier 1 in the `FUN_0056e170` dispatcher switch; the scan marks
+    /// the tail `0x180` at file `0x1774e2` and emits rating event 1), and
+    /// the hold-bonus scan then feeds one +10 tick per armed hold
+    /// whose span window is still open (strict on both ends).
     pub fn advance_to(&mut self, now_ms: u64) {
         let fresh_instant = now_ms > self.now_ms;
         self.now_ms = now_ms;
         self.view.advance_to(now_ms);
         let windows = self.windows;
-        let mut late = Vec::new();
+        // (judgement, is_tail_kill): a missed hold head rates Miss,
+        // then its paired tail rates through the `0x180` tail-kill
+        // arm (scorer tier 1), in lane-chart order.
+        let mut late: Vec<(Judgement, bool)> = Vec::new();
+        let mut expired_cues = Vec::new();
         for note in &mut self.pending {
             if !note.judged && note.at_ms.saturating_add(windows.bad) < now_ms {
+                let is_hold = note.hold.is_some();
                 note.judged = true;
                 note.tail_judged = true;
                 note.holding = false;
                 if let Some(hold) = note.hold.as_mut() {
                     hold.disarm();
                 }
-                late.push(Judgement::Miss);
+                late.push((Judgement::Miss, false));
+                if is_hold {
+                    late.push((Judgement::Miss, true));
+                }
+                expired_cues.push(QueuedSound {
+                    sample: note.sample,
+                    flags: note.flags,
+                });
             }
         }
-        for judgement in late {
-            self.rate(judgement);
+        for (judgement, is_tail_kill) in late {
+            if is_tail_kill {
+                self.rate_tail_kill();
+            } else {
+                self.rate(judgement);
+            }
+        }
+        // Battle-mode Miss arm (sink code-1 `0x80`, mode word
+        // `0x77ee84` == 2): an expired head/tap sounds its sample
+        // with the tail bit clear; NORMAL/relay modes stay silent.
+        if self.miss_sounds {
+            self.sounds.extend(
+                expired_cues
+                    .into_iter()
+                    .filter(|cue| cue.flags & 0x0100 == 0),
+            );
         }
         let held_spans = self
             .pending
@@ -3685,12 +3794,20 @@ impl LivePlay {
         let Some(i) = self.nearest_strike_in_lane(lane, now_ms) else {
             self.flash_lane(lane, now_ms);
             if let Some((index, _)) = self.closest_unjudged_in_lane(lane, now_ms) {
-                self.sounds.push(self.pending[index].sample);
+                let note = &self.pending[index];
+                self.sounds.push(QueuedSound {
+                    sample: note.sample,
+                    flags: note.flags,
+                });
             }
             return None;
         };
         let is_hold = self.pending[i].tail_ms.is_some();
-        self.sounds.push(self.pending[i].sample);
+        let struck = &self.pending[i];
+        self.sounds.push(QueuedSound {
+            sample: struck.sample,
+            flags: struck.flags,
+        });
         let judgement = self.strike_record(i, now_ms);
         self.pending[i].holding = is_hold;
         self.pending[i].holding_since = is_hold.then_some(now_ms);
@@ -3721,32 +3838,32 @@ impl LivePlay {
 
     /// Judge the lane's armed hold tail (the verified key-up branch,
     /// judge files `0x176646`–`0x176687`, cursor clear `0x176709`):
-    /// consume the one-shot cursor via [`HoldState::judge_tail`], mark
-    /// the tail judged, and rate the fired judgement. `+0x864` is one
-    /// cursor per lane in-exe; the per-note model judges each armed
-    /// hold, so a degenerate same-lane overlap rates one release each.
-    /// Returns the last judgement fired, or `None` when nothing was
-    /// armed.
+    /// consume the one-shot per-lane cursor via
+    /// [`HoldState::judge_tail`], mark the tail judged, and rate the
+    /// fired judgement through the tail arm ([`Self::rate_tail`]).
+    /// The exe cursor holds ONE record per lane (`+0x864[lane]`);
+    /// this release rates only that record. A stale cursor (record
+    /// already judged, hold disarmed) rates nothing and is retained,
+    /// matching the exe branch, which clears the cursor only inside
+    /// its rated path. Returns the judgement fired, or `None`.
     fn judge_armed_tail(&mut self, lane: u8, now_ms: u64) -> Option<Judgement> {
+        let slot = lane as usize;
+        let index = (*self.tail_cursor.get(slot)?)?;
         let windows = self.windows;
-        let mut fired = Vec::new();
-        for note in &mut self.pending {
+        let judgement = {
+            let note = self.pending.get_mut(index)?;
             if note.lane != lane {
-                continue;
+                return None;
             }
-            let Some(hold) = note.hold.as_mut() else {
-                continue;
-            };
-            if let Some(judgement) = hold.judge_tail(now_ms, &windows) {
-                note.tail_judged = true;
-                fired.push(judgement);
-            }
+            note.hold.as_mut()?.judge_tail(now_ms, &windows)
+        };
+        let judgement = judgement?;
+        self.pending[index].tail_judged = true;
+        if let Some(cursor) = self.tail_cursor.get_mut(slot) {
+            *cursor = None;
         }
-        let last = fired.last().copied();
-        for judgement in fired {
-            self.rate(judgement);
-        }
-        last
+        self.rate_tail(judgement);
+        Some(judgement)
     }
 
     /// Index of the nearest unjudged record in `lane` within the bad
@@ -3779,10 +3896,13 @@ impl LivePlay {
 
     /// Strike record `i`: tier the offset with the shared strike
     /// windows, apply the hold wiring (Cool/Good arms the hold and the
-    /// `+0x864` tail cursor its release will judge; a Bad strike kills
-    /// the paired tail — the verified `0x180` kill, a mark, never a
-    /// rating — leaving nothing armed), remove the head from the
-    /// scroll, flash the lane, and rate. Returns the tier.
+    /// `+0x864[lane]` tail cursor its release will judge, overwriting
+    /// any earlier same-lane cursor; a Bad strike kills the paired
+    /// tail — the verified `0x180` kill: the tail is marked and rates
+    /// Miss through the scorer after the head rating, and the
+    /// code-`0xe` bookkeeping breaks the combo even when a pill saved
+    /// the head), remove the head from the scroll, flash the lane,
+    /// and rate. Returns the tier.
     fn strike_record(&mut self, i: usize, now_ms: u64) -> Judgement {
         let offset = now_ms as i64 - self.pending[i].at_ms as i64;
         let (lane, at_ms, is_hold) = (
@@ -3802,6 +3922,24 @@ impl LivePlay {
         self.view.strike(lane, at_ms);
         self.flash_lane(lane, now_ms);
         self.rate(judgement);
+        if matches!(judgement, Judgement::Cool | Judgement::Good) && is_hold {
+            // Arm `+0x864[lane]` at this hold's tail (file `0x176e60`);
+            // an earlier same-lane cursor is overwritten and its tail
+            // orphaned (never release-rated).
+            if let Some(slot) = self.tail_cursor.get_mut(lane as usize) {
+                if let Some(previous) = slot.replace(i) {
+                    self.pending[previous].tail_orphaned = true;
+                }
+            }
+        }
+        if judgement == Judgement::Bad && is_hold {
+            // Code-`0xe` bookkeeping on a hold-bit Bad resets the
+            // combo word (dispatcher case `0xe`, tier `0x40`) even
+            // when a pill saved the head rating; then the paired
+            // tail rates through the `0x180` tail-kill arm.
+            self.score.combo = 0;
+            self.rate_tail_kill();
+        }
         judgement
     }
 
@@ -3855,17 +3993,27 @@ impl LivePlay {
         &self.bonus
     }
 
-    /// Take queued key-sound sample ids (one per struck note).
-    pub fn drain_sounds(&mut self) -> Vec<u32> {
+    /// Take queued key-sound cues (one per strike, empty press, or
+    /// battle-mode expired Miss). Each cue carries its payload flags
+    /// for the pump's slot routing and decibel step.
+    pub fn drain_sounds(&mut self) -> Vec<QueuedSound> {
         std::mem::take(&mut self.sounds)
     }
 
-    /// Stage the chart's autoplay/backing schedule `(ms, sample)`.
-    /// Order is the chart's own time order; the schedule replaces any
-    /// previous one, so a reload never replays the last song's music.
-    pub fn stage_backing(&mut self, onsets: Vec<(u64, u32)>) {
+    /// Arm or disarm the battle-mode Miss sound (mode word
+    /// `0x77ee84` == 2). The shell sets it from the joined room's
+    /// team/battle mode at chart load; solo and relay stay silent.
+    pub fn set_miss_sounds(&mut self, arm: bool) {
+        self.miss_sounds = arm;
+    }
+
+    /// Stage the chart's autoplay/backing schedule
+    /// `(ms, sample, flags)`. Order is the chart's own time order;
+    /// the schedule replaces any previous one, so a reload never
+    /// replays the last song's music.
+    pub fn stage_backing(&mut self, onsets: Vec<(u64, u32, u16)>) {
         self.backing = onsets;
-        self.backing.sort_by_key(|&(at_ms, _)| at_ms);
+        self.backing.sort_by_key(|&(at_ms, ..)| at_ms);
         self.backing_played = 0;
         self.backing_sounds.clear();
     }
@@ -3873,18 +4021,18 @@ impl LivePlay {
     /// Queue every backing sample whose time has come. Each entry fires
     /// once, so a re-paint at one instant queues nothing new.
     pub fn fire_backing_due(&mut self, now_ms: u64) {
-        while let Some(&(at_ms, sample)) = self.backing.get(self.backing_played) {
+        while let Some(&(at_ms, sample, flags)) = self.backing.get(self.backing_played) {
             if at_ms > now_ms {
                 break;
             }
-            self.backing_sounds.push(sample);
+            self.backing_sounds.push(QueuedSound { sample, flags });
             self.backing_played += 1;
         }
     }
 
-    /// Take the backing samples due this frame: the song's music, not a
-    /// key sound (own volume, own pump).
-    pub fn drain_backing_sounds(&mut self) -> Vec<u32> {
+    /// Take the backing cues due this frame: the song's music, not a
+    /// key sound (own pump, per-cue slot routing).
+    pub fn drain_backing_sounds(&mut self) -> Vec<QueuedSound> {
         std::mem::take(&mut self.backing_sounds)
     }
 
@@ -3903,15 +4051,57 @@ impl LivePlay {
         now_ms >= last.saturating_add(1500) && self.pending.iter().all(|note| note.done())
     }
 
-    /// Rate one judgement. EVERY rating arms the word — pass-misses
-    /// included (the boot leg pins Miss replacing Cool at the word
-    /// centre); the matched capture's missing word is the animation
-    /// lifetime (G5 stepper), not the arming. The staged word art is
-    /// single-frame (`Note_<tier><stage>.ojt`, 1 frame each — probed).
+    /// Rate one head, tap, or pass judgement. EVERY rating arms the
+    /// word — pass-misses included (the boot leg pins Miss replacing
+    /// Cool at the word centre); the matched capture's missing word
+    /// is the animation lifetime (G5 stepper), not the arming. The
+    /// staged word art is single-frame (`Note_<tier><stage>.ojt`,
+    /// 1 frame each — probed).
     fn rate(&mut self, judgement: Judgement) {
         let level_before = self.score.jam.level();
         self.streak.note(judgement, &mut self.pills);
         self.score.apply_rated(judgement, &mut self.pills);
+        self.finish_rating(judgement, level_before);
+    }
+
+    /// Rate one armed-tail release judgement through the exe's tail
+    /// arms (`FUN_0056e170` case 1 tail branch + case `0xe`): the
+    /// scorer variant without its own combo write
+    /// ([`Score::apply_rated_without_combo`]), then the combo helper
+    /// on Cool/Good tails (`FUN_00541620` files `0x16e5c1`/`0x16e73e`:
+    /// `+1` combo and one `+10` bonus tick), or the code-`0xe` combo
+    /// reset on Bad/Miss tails — after any pill spend, so a
+    /// pill-saved Bad tail still breaks the combo. The streak and
+    /// word arms run as on heads (sink Cool/Good/Bad arms).
+    fn rate_tail(&mut self, judgement: Judgement) {
+        let level_before = self.score.jam.level();
+        self.streak.note(judgement, &mut self.pills);
+        self.score
+            .apply_rated_without_combo(judgement, &mut self.pills);
+        match judgement {
+            Judgement::Cool | Judgement::Good => {
+                self.bonus.hold_tick();
+                self.score.combo = self.score.combo.saturating_add(1);
+                self.score.max_combo = self.score.max_combo.max(self.score.combo);
+            }
+            Judgement::Bad | Judgement::Miss => {
+                self.score.combo = 0;
+            }
+        }
+        self.finish_rating(judgement, level_before);
+    }
+
+    /// Rate a paired-tail kill (`0x180`): scorer tier 1 (Miss) only —
+    /// no streak note, no relay/sound/jam arm (dispatcher case
+    /// `0x180`; `RatingSink` TailKill). The word content stamps Miss
+    /// like any scorer rating; Miss never arms the word animation.
+    fn rate_tail_kill(&mut self) {
+        self.score.apply_rated(Judgement::Miss, &mut self.pills);
+        self.last_word = Some((Judgement::Miss, self.now_ms));
+    }
+
+    /// Word/jam-flash bookkeeping shared by every rating path.
+    fn finish_rating(&mut self, judgement: Judgement, level_before: u32) {
         self.last_word = Some((judgement, self.now_ms));
         if matches!(judgement, Judgement::Cool | Judgement::Good) {
             self.word_armed_at = Some(self.now_ms);
@@ -5791,10 +5981,83 @@ mod live_play_tests {
     #[test]
     fn struck_notes_queue_their_samples() {
         let mut live = LivePlay::new(&[(2, 1000, 7), (2, 1100, 9)]);
-        assert_eq!(live.drain_sounds(), Vec::<u32>::new());
+        assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
         live.strike_lane(2, 1010);
-        assert_eq!(live.drain_sounds(), vec![7]);
-        assert_eq!(live.drain_sounds(), Vec::<u32>::new());
+        assert_eq!(
+            live.drain_sounds(),
+            vec![QueuedSound {
+                sample: 7,
+                flags: 0
+            }]
+        );
+        assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
+    }
+
+    #[test]
+    fn expired_miss_queues_no_sound_outside_battle_mode() {
+        // Sink code-1 `0x80` arm: the payload sounds only in battle
+        // mode (word `0x77ee84` == 2). Default NORMAL expiry is silent.
+        let mut live = LivePlay::new(&[(2, 1000, 7)]);
+        live.advance_to(5000);
+        assert_eq!(live.score().counts[3], 1, "the note rated Miss");
+        assert_eq!(live.drain_sounds(), Vec::<QueuedSound>::new());
+    }
+
+    #[test]
+    fn battle_mode_expired_miss_queues_the_payload_cue_with_flags() {
+        // Same expiry under the battle arm: the head sample queues
+        // with its flag word (volume step 8 in flags bits 4-7 here).
+        let mut live = LivePlay::new_with_flags(&[(2, 1000, 7, 0x0080)]);
+        live.set_miss_sounds(true);
+        live.advance_to(5000);
+        assert_eq!(live.score().counts[3], 1);
+        assert_eq!(
+            live.drain_sounds(),
+            vec![QueuedSound {
+                sample: 7,
+                flags: 0x0080
+            }]
+        );
+    }
+
+    #[test]
+    fn held_long_note_ticks_bonus_without_queueing_sound() {
+        // The combo helper (`FUN_00541620`, file `0x141620`) adds
+        // +10 bonus and +1 combo only; no sound call rides the tick.
+        let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7)]);
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        assert_eq!(live.drain_sounds().len(), 1, "the head strike sounds");
+        live.advance_to(1500);
+        live.advance_to(2000);
+        assert!(live.bonus().points() > 0, "hold ticks landed");
+        assert_eq!(
+            live.drain_sounds(),
+            Vec::<QueuedSound>::new(),
+            "hold ticks stay silent"
+        );
+    }
+
+    #[test]
+    fn backing_schedule_carries_payload_flags_to_the_pump() {
+        // Autoplay scan (file `0x1764ed`) dispatches the full payload
+        // word; the pump derives slot routing and the tail gate from
+        // the flags beside each backing sample.
+        let mut live = LivePlay::new(&[(0, 5000, 1)]);
+        live.stage_backing(vec![(1000, 981, 0x0080), (2000, 982, 0x0100)]);
+        live.fire_backing_due(2500);
+        assert_eq!(
+            live.drain_backing_sounds(),
+            vec![
+                QueuedSound {
+                    sample: 981,
+                    flags: 0x0080
+                },
+                QueuedSound {
+                    sample: 982,
+                    flags: 0x0100
+                },
+            ]
+        );
     }
 
     #[test]
@@ -5874,7 +6137,10 @@ mod live_play_tests {
         assert!(!live.pending[0].judged, "a far note stays unjudged");
         assert_eq!(
             live.drain_sounds(),
-            vec![7],
+            vec![QueuedSound {
+                sample: 7,
+                flags: 0
+            }],
             "code 9 sounds the nearest note"
         );
 
@@ -6664,8 +6930,9 @@ mod live_play_tests {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         live.advance_to(1000 + 25 + 1);
         assert_eq!(live.release_lane(2, 2000), None);
-        // The scan kill marks the tail judged without a second rating.
-        assert_eq!(live.score().counts, [0, 0, 0, 1]);
+        // The scan kill marks the tail `0x180` and rates it Miss:
+        // head Miss + tail-kill Miss, no release judgement after.
+        assert_eq!(live.score().counts, [0, 0, 0, 2]);
         assert!(live.is_finished(3500));
     }
 
@@ -6673,14 +6940,142 @@ mod live_play_tests {
     fn bad_head_strike_kills_the_paired_tail() {
         let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
         assert_eq!(live.strike_lane(2, 1020), Some(Judgement::Bad));
-        // The Bad-head kill marks the tail judged, so it never arms
-        // (no release judgement) and never rates a second Miss.
+        // The Bad-head kill (`0x180`) marks the tail and rates it
+        // Miss through the scorer, so it never arms (no release
+        // judgement) and never rates a second Miss on advance.
         assert_eq!(live.release_lane(2, 2000), None);
-        assert_eq!(live.score().counts, [0, 0, 1, 0]);
+        assert_eq!(live.score().counts, [0, 0, 1, 1]);
         live.advance_to(2000 + 25 + 1);
-        assert_eq!(live.score().counts, [0, 0, 1, 0]);
+        assert_eq!(live.score().counts, [0, 0, 1, 1]);
         assert_eq!(live.bonus().ticks(), 0);
         assert!(live.is_finished(3500));
+    }
+
+    #[test]
+    // Judge-audit guard (#1320 item 2): the `0x180` tail-kill rates
+    // through the scorer (Miss tier) after the Bad head rating —
+    // dispatcher case `0x180` calls the scorer with tier 1.
+    fn bad_hold_head_rates_the_tail_kill_miss_through_the_scorer() {
+        let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
+        assert_eq!(live.strike_lane(2, 1020), Some(Judgement::Bad));
+        assert_eq!(live.score().counts, [0, 0, 1, 1]);
+        // Bad +4 then tail-kill Miss −10 floored at zero.
+        assert_eq!(live.score().points, 0);
+        assert_eq!(live.score().combo, 0);
+        // Easy life: Bad −10, tail-kill Miss −50.
+        assert_eq!(live.score().life.life(), LIFE_MAX - 60);
+    }
+
+    #[test]
+    // Judge-audit guard: a pill saved Bad hold head still breaks the
+    // combo — the code-`0xe` bookkeeping (tier `0x40`, hold bit set)
+    // resets the combo word after the pill-saved head rating, and
+    // the `0x180` tail-kill then rates Miss.
+    fn pill_saved_bad_hold_head_still_breaks_combo_and_kills_tail() {
+        let mut live = LivePlay::new_holds(&[(0, 1000, 1000, 7), (2, 2000, 3000, 7)]);
+        live.pills = PillStock::new(1);
+        assert_eq!(live.strike_lane(0, 1000), Some(Judgement::Cool));
+        assert_eq!(live.score().combo, 1);
+        assert_eq!(live.strike_lane(2, 2020), Some(Judgement::Bad));
+        assert_eq!(live.pills.count(), 0, "the pill is spent on the head");
+        assert_eq!(live.score().combo, 0, "code-0xe breaks despite the pill");
+        assert_eq!(live.score().counts, [1, 0, 1, 1]);
+        // Cool 200 + pill-saved Bad-at-Cool 200 − tail-kill Miss 10.
+        assert_eq!(live.score().points, 390);
+    }
+
+    #[test]
+    // Judge-audit guard: a Cool tail's combo `+1` comes from the
+    // combo helper (`FUN_00541620`), which also feeds one `+10`
+    // bonus tick — at an exact-tail release the span tick does not
+    // fire (strict span end), so the helper tick is the only one.
+    fn cool_tail_feeds_the_combo_helper_tick() {
+        let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        assert_eq!(live.release_lane(2, 2000), Some(Judgement::Cool));
+        assert_eq!(live.score().combo, 2);
+        assert_eq!(
+            (live.bonus().ticks(), live.bonus().points()),
+            (1, HOLD_TICK_BONUS_POINTS)
+        );
+    }
+
+    #[test]
+    // Judge-audit guard: a Bad tail spends a pill and scores at the
+    // Cool branch, but the code-`0xe` reset still breaks the combo.
+    fn bad_tail_with_pill_spends_the_pill_but_breaks_combo() {
+        let mut live = LivePlay::new_holds(&[(0, 1000, 1000, 7), (2, 2000, 3000, 7)]);
+        live.pills = PillStock::new(1);
+        assert_eq!(live.strike_lane(0, 1000), Some(Judgement::Cool));
+        assert_eq!(live.strike_lane(2, 2000), Some(Judgement::Cool));
+        assert_eq!(live.score().combo, 2);
+        assert_eq!(live.release_lane(2, 3020), Some(Judgement::Bad));
+        assert_eq!(live.pills.count(), 0);
+        assert_eq!(live.score().combo, 0);
+        assert_eq!(live.score().counts, [2, 0, 1, 0]);
+        // Two head Cools (200+200) + pill-saved tail at Cool value.
+        assert_eq!(live.score().points, 600);
+    }
+
+    #[test]
+    // Judge-audit guard (key-up with nothing armed): the exe key-up
+    // branch reads `+0x864[lane]` (file `0x1765e4`); a null or
+    // never-armed cursor rates nothing, sounds nothing, and leaves
+    // the head for a later key-down.
+    fn release_without_armed_cursor_rates_nothing() {
+        let mut live = LivePlay::new_holds(&[(2, 1000, 2000, 7)]);
+        assert_eq!(live.release_lane(2, 1000), None);
+        assert_eq!(live.score().counts, [0, 0, 0, 0]);
+        assert!(live.drain_sounds().is_empty());
+        assert!(!live.pending[0].judged);
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+    }
+
+    #[test]
+    // Judge-audit guard: one cursor per lane — a second Cool/Good
+    // head arm overwrites `+0x864[lane]`, so one release rates only
+    // the newest tail; the earlier tail is orphaned unrated.
+    fn newest_same_lane_arm_overwrites_the_tail_cursor() {
+        let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7), (2, 1100, 1200, 8)]);
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        assert_eq!(live.strike_lane(2, 1100), Some(Judgement::Cool));
+        assert_eq!(live.release_lane(2, 1200), Some(Judgement::Cool));
+        assert_eq!(live.score().counts, [3, 0, 0, 0]);
+        assert_eq!(live.release_lane(2, 3000), None);
+        assert_eq!(live.score().counts, [3, 0, 0, 0]);
+        assert!(live.is_finished(3000 + 1500));
+    }
+
+    #[test]
+    // Judge-audit guard (window edges, exe `6/18/25` inclusive):
+    // strikes at ±6 rate Cool, ±7/±18 Good, ±19/±25 Bad; the pass
+    // edge rates Miss only strictly past `at + bad`.
+    fn strike_tiers_at_the_exe_window_edges() {
+        let edges: [(u64, i64, Judgement); 8] = [
+            (1000, 6, Judgement::Cool),
+            (2000, 7, Judgement::Good),
+            (3000, 18, Judgement::Good),
+            (4000, 19, Judgement::Bad),
+            (5000, -6, Judgement::Cool),
+            (6000, -7, Judgement::Good),
+            (7000, -25, Judgement::Bad),
+            (8000, 25, Judgement::Bad),
+        ];
+        let onsets: Vec<(u8, u64, u32)> = edges.iter().map(|(at, _, _)| (2, *at, 7)).collect();
+        let mut live = LivePlay::new(&onsets);
+        for (at, offset, want) in edges {
+            let hit = (at as i64 + offset) as u64;
+            assert_eq!(live.strike_lane(2, hit), Some(want), "offset {offset}");
+        }
+        let mut edge = LivePlay::new(&[(1, 9000, 7)]);
+        edge.advance_to(9000 + 25);
+        assert_eq!(
+            edge.score().counts,
+            [0, 0, 0, 0],
+            "at the edge: no miss yet"
+        );
+        edge.advance_to(9000 + 25 + 1);
+        assert_eq!(edge.score().counts[3], 1, "past the edge: pass Miss");
     }
 
     #[test]
@@ -6728,7 +7123,7 @@ mod live_play_tests {
         assert_eq!(live.bonus().ticks(), 0);
         live.advance_to(2000 + 25 + 1); // missed head kills the tail
         assert_eq!(live.bonus().ticks(), 0);
-        assert_eq!(live.score().counts, [0, 0, 0, 1]);
+        assert_eq!(live.score().counts, [0, 0, 0, 2]);
     }
 
     /// Exe tick `0x575d70`: miss (`FUN_005772f0`) before hold-bonus
@@ -6739,8 +7134,8 @@ mod live_play_tests {
         live2.advance_to(1000 + 26 + 1);
         assert_eq!(
             live2.score().counts[3],
-            1,
-            "miss fires for the past-due head"
+            2,
+            "head miss plus its 0x180 tail-kill miss fire for the past-due hold"
         );
         assert_eq!(
             live2.bonus().ticks(),
