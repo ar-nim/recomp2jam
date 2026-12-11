@@ -4,7 +4,7 @@
 use super::super::paint::{
     channel_dialog_exit_hit, channel_dialog_x_hit, channel_face_hit, channel_row_hit,
     channel_scroll_hit, channel_viewport_from_top, paint_channel_list, paint_channel_scene,
-    ChannelScroll, SceneArt, StagedPlanetBoard, CHANNEL_VISIBLE_ROWS,
+    ChannelPointerState, ChannelScroll, SceneArt, StagedPlanetBoard, CHANNEL_VISIBLE_ROWS,
 };
 use o2jam_net::ChannelState;
 use o2jam_render::Frame;
@@ -213,7 +213,14 @@ impl ChannelScene {
         board: Option<StagedPlanetBoard<'_>>,
         hovered_row: Option<usize>,
     ) {
-        self.paint_rows(&self.rows, frame, art, board, hovered_row);
+        self.paint_rows(
+            &self.rows,
+            frame,
+            art,
+            board,
+            hovered_row,
+            ChannelPointerState::default(),
+        );
     }
 
     /// Paint an explicit list while keeping the interactive rows (`self.rows`)
@@ -226,6 +233,7 @@ impl ChannelScene {
         art: Option<&SceneArt>,
         board: Option<StagedPlanetBoard<'_>>,
         hovered_row: Option<usize>,
+        pointer: ChannelPointerState,
     ) {
         match art {
             Some(art) => paint_channel_scene(
@@ -236,6 +244,7 @@ impl ChannelScene {
                 art,
                 board,
                 hovered_row,
+                pointer,
             ),
             None => paint_channel_list(frame, rows, self.top, self.highlight),
         }

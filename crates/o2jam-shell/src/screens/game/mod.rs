@@ -125,9 +125,9 @@ use super::paint::{
     playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
     seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
-    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, LoadingStatus,
-    PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover, RoomTabSelection,
-    SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
+    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, ChannelPointerState,
+    LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover,
+    RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
     WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
     WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
     RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
@@ -1276,6 +1276,10 @@ pub struct ScreenGame {
     /// art (the channel select bar). Test affordance and live input both
     /// feed it through [`GameLoop::ingest_snapshot`].
     pointer: Option<(i32, i32)>,
+    /// Whether the left button is held in the latest snapshot: the
+    /// channel enter face's press-state word at paint time (the exe
+    /// row motion tick reads its own press-state word `+0x94`).
+    pointer_down: bool,
     /// Last staged room chrome control the router answered without an
     /// evidenced target (see [`RoomControlNoop`]); `None` until such a
     /// press happens.
@@ -2281,6 +2285,7 @@ impl ScreenGame {
             lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
             channel_scene: ChannelScene::default(),
             pointer: None,
+            pointer_down: false,
             chat: ChatState::default(),
             last_room_control_noop: None,
             all_rooms: Vec::new(),
@@ -14209,9 +14214,20 @@ impl ScreenGame {
                 Some(art),
                 board,
                 self.channel_select_bar_row(),
+                ChannelPointerState {
+                    position: self.pointer,
+                    pressed: self.pointer_down,
+                },
             ),
             (Some(art), true) => paint_lobby_backdrop(frame, Screen::Channel, art),
-            (None, false) => self.channel_scene.paint_rows(rows, frame, None, None, None),
+            (None, false) => self.channel_scene.paint_rows(
+                rows,
+                frame,
+                None,
+                None,
+                None,
+                ChannelPointerState::default(),
+            ),
             (None, true) => paint_screen(frame, Screen::Channel),
         }
         paint_channel_chat(
@@ -15615,6 +15631,7 @@ impl GameLoop for ScreenGame {
         // Snapshot-native sweep (ADR-0013): the pointer syncs at
         // paint-time position, then each drained edge applies in
         // arrival order through the press/release helpers.
+        self.pointer_down = snapshot.left_held();
         if let Some((x, y)) = snapshot.pointer() {
             self.pointer = Some((x, y));
             if self.flow.current() == Screen::Channel {
