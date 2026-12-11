@@ -314,6 +314,16 @@ impl ScreenGame {
     /// is never appended. The server's 5005 then owns the visible
     /// restage, so the pick itself mirrors no local equipment.
     fn apply_myroom_bag_pick(&mut self, cell: usize) {
+        // Face gate (`FUN_004a3ee0` / `FUN_004a49f0` bag arms): both
+        // dispatchers answer only while the face getter
+        // `FUN_004a77c0` (file `0xa77c0`) reads zero. The shell's
+        // face word is the panel: Inventory is zero, Status is
+        // non-zero (writer: the `0x15203034` badge case through
+        // `FUN_004a77e0`, file `0xa77e0`). Evidence
+        // `ev_9ffe393b11a18702d38ac485cc5b70ae627c6264afb712bcddeeb2dd2a737dc5`.
+        if self.myroom.panel() != MyRoomPanel::Inventory {
+            return;
+        }
         self.myroom.pick_bag_cell(Some(cell));
         let Some(row_item_id) = self.myroom_items.as_ref().and_then(|table| {
             self.myroom_character.as_ref().and_then(|character| {
@@ -324,6 +334,12 @@ impl ScreenGame {
         }) else {
             return;
         };
+        // Exe bag arm (`FUN_004a3ee0`): a record pair that differs
+        // from the staged default pair records the index and cues
+        // slot `0x18` before the special-type confirms. A staged
+        // row here always carries a non-zero id (zero ids never
+        // become rows), which is the shell form of that compare.
+        self.cue_ui_effect(UiEffectId::MyRoomBagCellPress);
         let Some((item_type, record_slot)) = self
             .myroom_items
             .as_ref()
@@ -438,6 +454,13 @@ impl ScreenGame {
     /// mouse event reaches this seam through the staged well rect;
     /// which native event fires the exe handler stays OPEN (#793).
     fn apply_myroom_well_press(&mut self, well: u8) {
+        // Same face gate as the bag arm (`FUN_004a49f0` well arm):
+        // the whole arm sits inside the `FUN_004a77c0` zero test,
+        // so on the Status face the press cues nothing, sends
+        // nothing and posts no refusal notice.
+        if self.myroom.panel() != MyRoomPanel::Inventory {
+            return;
+        }
         let bag_index = {
             let Some(character) = self.myroom_character.as_ref() else {
                 return;

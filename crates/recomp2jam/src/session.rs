@@ -2244,12 +2244,13 @@ impl OnlineSession {
         self.begin_song_select(choice);
     }
 
-    /// Drain one queued Waiting team toggle: the shell's team button
-    /// stages `SetRoomTeam` 4004 followed by `Ready` 4008 (CP33 wire:
-    /// `C2S 4004 team=0` then `C2S 4008 ready`), and this bridge sends
-    /// them in that order on the next wire poll. A failed 4004 keeps the
-    /// pair staged for the next poll; a failed 4008 leaves readiness to
-    /// the guest's next Confirm, which owns the toggle retry.
+    /// Drain one queued Waiting team toggle: the shell stages
+    /// `SetRoomTeam` 4004, followed by `Ready` 4008 only on the
+    /// master-not-ready arm (`FUN_004b22d0`, file `0xb22d0`). This
+    /// bridge sends the queued frames in that order on the next
+    /// wire poll. A failed 4004 requeues the staged send for the
+    /// next poll; a failed 4008 leaves readiness to the guest's
+    /// next Confirm, which owns the toggle retry.
     /// Drain one queued map-arrow press (ticket #766): the shell's
     /// MAPLEFT/MAPRIGHT rects stage a `SetRoomArena` 4002 body with the
     /// next room word. No 4003 echo is awaited here — the exe's arrow
@@ -2279,22 +2280,22 @@ impl OnlineSession {
         let Some(team) = self.game.take_room_team() else {
             return;
         };
-        let Some(ready) = self.game.take_team_ready() else {
-            return;
-        };
+        let ready = self.game.take_team_ready();
         if let Err(source) = self
             .gateway
             .send_frame(Request::SetRoomTeam.id(), &team.encode_body())
         {
-            tracing::warn!(%source, "team send failed; the pair is requeued");
-            self.game.select_team(team.team);
+            tracing::warn!(%source, "team send failed; the send is requeued");
+            self.game.requeue_team_send(team.team);
             return;
         }
-        if let Err(source) = self
-            .gateway
-            .send_frame(Request::Ready.id(), &ready.encode_body())
-        {
-            tracing::warn!(%source, "team-ready send failed; Confirm retries readiness");
+        if let Some(ready) = ready {
+            if let Err(source) = self
+                .gateway
+                .send_frame(Request::Ready.id(), &ready.encode_body())
+            {
+                tracing::warn!(%source, "team-ready send failed; Confirm retries readiness");
+            }
         }
     }
 
@@ -13860,11 +13861,15 @@ pub(super) mod session_tests {
                 ready_sent.send(()).unwrap();
                 assert_quiet(&mut stream);
             });
-        // The pinned pair is queued by the guest's team toggle, which
-        // is the 4004/4008 order in the CP33 wire log. The session must
-        // drain that queue on the next paint; the shell alone only stages it.
+        // The guest's team toggle queues `4004` alone (the guest arm
+        // of `FUN_004b22d0` sends no `4008`); the session drains it
+        // on the next paint, and Confirm then sends the `Ready`.
+        // The CP33 wire-log pair claim for a bare guest toggle is
+        // recorded as contradicted by the exe arm in
+        // `docs/parity/coverage/waiting.md`.
         peer.game.select_team(1);
         paint_frame(&mut peer);
+        peer.menu_key(MenuKey::Confirm, true);
         assert_eq!(peer.game.screen(), Screen::Waiting);
 
         paint_until(&mut master, |session| {

@@ -998,6 +998,14 @@ pub const WAITING_START_TEAMS_NOTICE: &str = "The teams do not match.";
 /// geometry stays OPEN, so this class stands in until then.
 pub const WAITING_START_DOWNLOAD_NOTICE: &str =
     "The song is downloading. Press OK after it completes.";
+/// BACK refusal while the scene transfer word (`+0x504`) stands:
+/// the CP949 text at VA `0x649c90` (file `0x249c90`), posted by
+/// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`) as a type-1 notice
+/// with a `3000` ms hold. Evidence
+/// `ev_9ffe393b11a18702d38ac485cc5b70ae627c6264afb712bcddeeb2dd2a737dc5`
+/// (arm), `ev_420db66175e84a05f9bc010a7a725d6234070288772bb5223640d11735a4e2b6`
+/// (string bytes).
+pub const WAITING_BACK_REFUSAL_NOTICE: &str = "이미 게임이 시작된 상태여서 방을 나갈 수 없습니다.";
 /// Auto-pick miss notice at VA `0x6498b0` (EV `ev_3f58de30…`), the
 /// CP949 text the miss arm of `FUN_004b42d0` passes to VA `0x478c90`.
 pub const WAITING_AUTO_PICK_MISS_NOTICE: &str =
@@ -4650,17 +4658,29 @@ impl ScreenGame {
     /// selection; entry already lights the own wire team
     /// (`FUN_004b06a0`).
     ///
-    /// The send follows the dispatch `FUN_004b22d0` (file `0xb22d0`):
-    /// the gate helper `FUN_00556680` (file `0x16680`, opcode-id scan)
-    /// plus the room-mode bytes (`0x77cd30..32`) decide whether the
-    /// press sends. Gated presses only refresh the highlight; ungated
-    /// presses queue `SetRoomTeam` 4004 (team index) then `Ready` 4008
-    /// (ready cleared on a team switch) for the session bridge.
+    /// The press gate and sends follow the dispatch `FUN_004b22d0`
+    /// (VA `0x4b22d0`, file `0xb22d0`, evidence
+    /// `ev_a8ab19dd43ce4414728f2b7629951136f526fb8a7cf06bf44ca4e0ac9cc4196a`)
+    /// for codes `0x16201004..0b`, in the exe's order:
     ///
-    /// OPEN: the handler-table contents behind the gate helper and the
-    /// room-mode byte meanings are untraced; the shell treats "no
-    /// joined room" as gated (highlight only) and joined as sendable.
+    /// 1. a non-master local seat (master byte `0x77cd30` zero —
+    ///    the shell's [`Self::is_room_master`]) whose ready byte
+    ///    `0x77cd32` is set ([`Self::local_member_ready`]) only
+    ///    relights the own team (`FUN_0048c810` with the stored
+    ///    team byte `0x77cd31`): no cue, no send, no team change.
+    ///    The handler-table gates `FUN_00556680(0xfa4)` / `(0)`
+    ///    share this arm; a held dialog owns input above this
+    ///    dispatch, so they already held on the click path.
+    /// 2. otherwise slot `0x21` cues, `SetRoomTeam` 4004 sends,
+    ///    and `Ready` 4008 follows only when the master byte is
+    ///    set and the ready byte is zero.
+    ///
+    /// Without a joined room there is no send target; the press
+    /// only moves the local highlight, as before.
     pub fn select_team(&mut self, team: u8) {
+        if self.waiting.is_some() && !self.is_room_master() && self.local_member_ready() {
+            return;
+        }
         // Toggle-group map (FUN_0048c810): exactly the pressed team
         // lights; the room mirror follows so the staged highlight
         // tracks the selection.
@@ -4668,10 +4688,20 @@ impl ScreenGame {
         if let Some(room) = self.waiting.as_mut() {
             room.team = team;
         }
-        // Ungated join sends the pair in exe order (4004 then 4008).
-        // Without a joined room there is no send target (gated arm).
         if self.waiting.is_some() {
+            self.cue_ui_effect(UiEffectId::WaitingTeamPress);
             self.outbox.pending_room_team = Some(SetRoomTeam { team });
+            if self.is_room_master() && !self.local_member_ready() {
+                self.outbox.pending_team_ready = true;
+            }
+        }
+    }
+    /// Requeue one failed team send for the session bridge, with
+    /// the same ready arm the press queued. No cue and no
+    /// highlight change: the press already happened.
+    pub fn requeue_team_send(&mut self, team: u8) {
+        self.outbox.pending_room_team = Some(SetRoomTeam { team });
+        if self.is_room_master() && !self.local_member_ready() {
             self.outbox.pending_team_ready = true;
         }
     }
@@ -4995,11 +5025,18 @@ impl ScreenGame {
     /// cue and posts the create sheet (message type `4`, arg `7`). The
     /// staged-art gate stands in for the pump's sheet: an unpaintable
     /// sheet keeps the modal shut and records the noop.
+    ///
+    /// Slot `1` cue pin (`FUN_0048fd20` case `0x13200007`, evidence
+    /// `ev_a18677af21749730914737c52ec5c089a88a0e44bf94abe1e46c850a043bdafa`):
+    /// the eligible arm cues `1` before the sheet post; the refusal
+    /// arm cues nothing. QUICKJOIN (`0x13200006` → `FUN_004944c0`)
+    /// has no emitter call on either arm and stays silent.
     fn press_room_create(&mut self) {
         if !catalog_opens_create_room(&self.catalog_songs) {
             self.post_myroom_notice(MyRoomNotice::CreateRoomWithoutSong);
             return;
         }
+        self.cue_ui_effect(UiEffectId::RoomCreateMount);
         if self.create_room_art.is_some() {
             self.open_create_room_dialog();
         } else {
@@ -5998,6 +6035,31 @@ impl ScreenGame {
         } else {
             self.local_member_ready()
         }
+    }
+
+    /// Whether a song transfer stands in this room — the exe
+    /// Waiting scene word at `scene+0x504`. The `4035` acquire arms
+    /// set it to `1` when a member's music state is non-zero
+    /// (stores at VA `0x4b1da4`, file `0xb1da4`, in `FUN_004b0a50`
+    /// and VA `0x4abab4`, file `0xabab4`, in `FUN_004ab330`); the
+    /// scene reset clears it (`FUN_004b5e80` store at VA `0x4b5ff5`).
+    /// Evidence `ev_c41750fa40e6784ecf9063cc6bc0fd71305e7d2337effebf1ebe73ea9ccfb14c`.
+    /// The shell derives the word from the staged wire states plus
+    /// the local download queue (the local kick is driven by the
+    /// local member's non-zero `4035` state). While it stands, the
+    /// BACK arm posts its refusal notice and sends nothing; the
+    /// START arm models the same word through the local queue.
+    #[must_use]
+    fn waiting_transfer_stands(&self) -> bool {
+        if self.music_download.is_running() {
+            return true;
+        }
+        self.waiting.as_ref().is_some_and(|room| {
+            room.slots
+                .iter()
+                .filter_map(|slot| slot.member.as_ref())
+                .any(|member| member.music_state != 0)
+        })
     }
 
     /// The local player's own seat is marked ready — the exe's self
@@ -8515,13 +8577,23 @@ impl ScreenGame {
             y,
         );
         if back {
+            // Exe BACK arm first test (`FUN_004b81e0`, file `0xb81e0`):
+            // a standing transfer (scene word `+0x504`) posts the
+            // type-1 `3000` ms refusal notice and nothing else — no
+            // cue, no `3005`, no scene change (compare instruction
+            // at VA `0x4b83ab`).
+            if self.waiting_transfer_stands() {
+                self.clear_waiting_notice();
+                self.waiting_notice = Some(WAITING_BACK_REFUSAL_NOTICE);
+                return;
+            }
             // The session bridge must see a leave before this local
             // advance: the exe's BACK destroys the room (3005 ->
             // 2007), while the old click arm only moved the screen
             // (#734). Geometry stays staged: `back` came from the
             // button's own `.bnd` rect.
             // Exe BACK arm (`0x16200002`): cue slot `0x23` on the
-            // `3005` send arm (its seat-word refusal is not modeled).
+            // `3005` send arm once the transfer word reads zero.
             self.cue_ui_effect(UiEffectId::WaitingBack);
             self.queue_waiting_exit();
             self.enter(Screen::Room);
@@ -20828,13 +20900,14 @@ mod game_tests {
     }
 
     #[test]
-    fn waiting_team_sweep_queues_4004_then_4008_per_button() {
+    fn waiting_team_sweep_queues_4004_per_button_and_the_pair_when_unready() {
         // Ticket #163 (waiting leg, CLICK battle vs normal): every
-        // TEAMA..H press lights its team and queues the
-        // `SetRoomTeam` 4004 + `Ready` 4008 pair on down in both
-        // Normal and Live rooms — the exe gate helper behind the
-        // send (`FUN_00556680`) is untraced, so the shell sends in
-        // both (OPEN, same as `select_team` documents).
+        // TEAMA..H press lights its team and queues `SetRoomTeam`
+        // 4004 on down in both Normal and Live rooms. The ready
+        // `4008` follows only on the master-not-ready arm
+        // (`FUN_004b22d0`: master byte set, ready byte zero); the
+        // fixture's local seat starts ready, so the sweep queues
+        // 4004 alone until the seat drops its ready byte.
         for live in [false, true] {
             let mut room = waiting_room();
             if live {
@@ -20884,9 +20957,27 @@ mod game_tests {
                 assert_eq!(game.waiting.as_ref().expect("joined room").team, team);
                 assert_eq!(game.battle_self_team, Some(team));
                 assert_eq!(game.take_room_team(), Some(SetRoomTeam { team }));
-                assert_eq!(game.take_team_ready(), Some(Ready));
+                assert_eq!(
+                    game.take_team_ready(),
+                    None,
+                    "a ready master queues no 4008 behind the team send"
+                );
                 assert!(!game.has_pending_team_send());
             }
+            // Drop the local ready byte: the next press takes the
+            // master-not-ready arm and queues the pair.
+            game.waiting.as_mut().expect("joined room").slots[0]
+                .member
+                .as_mut()
+                .expect("local seat")
+                .ready = false;
+            game.ingest_snapshot(&InputSnapshot::click_at(664, 77));
+            assert_eq!(game.take_room_team(), Some(SetRoomTeam { team: 0 }));
+            assert_eq!(
+                game.take_team_ready(),
+                Some(Ready),
+                "an unready master queues 4008 behind 4004"
+            );
             assert_eq!(game.screen(), Screen::Waiting);
         }
     }
@@ -25012,8 +25103,12 @@ mod game_tests {
         ]);
         game.load_side_scene(placements, figures);
         assert!(game.visit_side(SideScreen::MyRoom));
-        game.show_myroom_panel(panel);
+        // Pick on the Inventory face first: the exe bag arm is
+        // face-gated (`FUN_004a77c0` zero test), so a Status-face
+        // press records nothing. The panel switch afterwards is
+        // what the Status-face paint test measures.
         game.ingest_snapshot(&InputSnapshot::click_at(110, 110));
+        game.show_myroom_panel(panel);
         (game, cell)
     }
 
@@ -32461,7 +32556,11 @@ mod game_tests {
     }
 
     #[test]
-    fn team_select_lights_joined_and_queues_4004_then_4008() {
+    fn team_select_ready_master_queues_4004_only_and_unready_queues_the_pair() {
+        // Exe pin: `FUN_004b22d0` sends `4008` only when the master
+        // byte is set and the ready byte is zero. The fixture's
+        // local seat is a ready master, so the first press queues
+        // `4004` alone; dropping the ready byte arms the pair.
         let mut game = ScreenGame::new();
         game.set_joined_room(waiting_room());
         assert_eq!(game.waiting.as_ref().unwrap().team, 1);
@@ -32470,18 +32569,28 @@ mod game_tests {
         assert_eq!(game.battle_self_team, Some(5));
         assert!(game.has_pending_team_send());
         assert_eq!(game.take_room_team(), Some(SetRoomTeam { team: 5 }));
-        assert_eq!(game.take_team_ready(), Some(Ready));
+        assert_eq!(game.take_team_ready(), None);
         assert!(!game.has_pending_team_send());
         assert_eq!(game.take_room_team(), None);
+        game.waiting.as_mut().unwrap().slots[0]
+            .member
+            .as_mut()
+            .unwrap()
+            .ready = false;
+        game.select_team(5);
+        assert_eq!(game.take_room_team(), Some(SetRoomTeam { team: 5 }));
+        assert_eq!(game.take_team_ready(), Some(Ready));
+        assert!(!game.has_pending_team_send());
     }
 
     #[test]
-    fn click_staged_team_button_queues_4004_then_4008() {
+    fn click_staged_team_button_queues_4004_only_for_the_ready_master() {
         // Team buttons answer through their staged `.bnd` rects
         // (rects 3/4, the `team_highlight` pins): a TEAMA click at
         // the staged rect moves the highlight to team 0 and queues
-        // the `SetRoomTeam` 4004 + `Ready` 4008 send pair through
-        // `select_team` — the click path, not the direct call.
+        // `SetRoomTeam` 4004 through `select_team` — the click
+        // path, not the direct call. The fixture's master seat is
+        // ready, so no `4008` follows (`FUN_004b22d0` ready arm).
         use super::super::side::WAITING_TEAM_FIRST_CODE;
         let mut game = ScreenGame::new();
         game.set_joined_room(waiting_room());
@@ -32522,7 +32631,7 @@ mod game_tests {
         assert_eq!(game.battle_self_team, Some(0));
         assert!(game.has_pending_team_send());
         assert_eq!(game.take_room_team(), Some(SetRoomTeam { team: 0 }));
-        assert_eq!(game.take_team_ready(), Some(Ready));
+        assert_eq!(game.take_team_ready(), None);
         assert!(!game.has_pending_team_send());
         // A click outside both staged buttons queues nothing.
         game.ingest_snapshot(&InputSnapshot::click_at(10, 10));
@@ -32532,9 +32641,10 @@ mod game_tests {
     #[test]
     fn waiting_hand_session_joins_team_readies_and_starts() {
         // Hand-driven waiting session trace (join team, ready, host
-        // start — no gateway): the master clicks TEAMA through the
-        // staged rect, the 4004+4008 pair stages the session sends,
-        // and Confirm runs the START readiness gate into Loading.
+        // start — no gateway): the ready master clicks TEAMA
+        // through the staged rect, `4004` stages the session send
+        // (no `4008` behind a ready master), and Confirm runs the
+        // START readiness gate into Loading.
         // Smoke: one trace, team moved, sends drained, Loading held.
         use super::super::side::WAITING_TEAM_FIRST_CODE;
         let mut game = ScreenGame::new();
@@ -32560,7 +32670,10 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(660, 75));
         assert_eq!(game.waiting.as_ref().unwrap().team, 0);
         assert!(game.take_room_team().is_some(), "4004 staged");
-        assert!(game.take_team_ready().is_some(), "4008 staged");
+        assert!(
+            game.take_team_ready().is_none(),
+            "no 4008 behind a ready master"
+        );
         assert!(game.all_peers_ready());
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Loading);
@@ -38811,6 +38924,208 @@ mod game_tests {
     }
 
     #[test]
+    fn waiting_back_refused_while_a_transfer_stands() {
+        // Live chain: ingest_snapshot -> click_waiting_button ->
+        // BACK arm -> waiting_transfer_stands (scene word `+0x504`).
+        //
+        // Exe pin: `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`)
+        // BACK `0x16200002` tests `scene+0x504` first (compare at
+        // VA `0x4b83ab`): set posts the type-1 `3000` ms notice at
+        // VA `0x649c90` and cues/sends nothing; clear goes to the
+        // `0x23` + `3005` arm. The `4035` arms set the word when a
+        // member state is non-zero (stores at files `0xb1da4` /
+        // `0xabab4`). Evidence
+        // `ev_9ffe393b11a18702d38ac485cc5b70ae627c6264afb712bcddeeb2dd2a737dc5`,
+        // `ev_c41750fa40e6784ecf9063cc6bc0fd71305e7d2337effebf1ebe73ea9ccfb14c`.
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        let mut room = waiting_room();
+        room.member_id = 1;
+        game.set_joined_room(room);
+        walk_to_waiting(&mut game);
+        game.load_scene(
+            Screen::Waiting,
+            vec![ScenePlacement {
+                id: "IDC_BUTTON_SWAIT_BACK".to_owned(),
+                code: 0x1620_0002,
+                sprite: None,
+                rect: Rect {
+                    x: 300,
+                    y: 100,
+                    w: 80,
+                    h: 30,
+                },
+                role: PlacementRole::Single,
+            }],
+            HashMap::new(),
+        );
+        // A ready room (the host peer is ready) with a local
+        // transfer queued: the word stands, so BACK refuses.
+        assert!(game.begin_music_download(757));
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(340, 115));
+        assert_eq!(game.screen(), Screen::Waiting, "refusal holds Waiting");
+        assert_eq!(
+            effects.borrow().len(),
+            before,
+            "the refusal arm cues nothing"
+        );
+        assert!(
+            game.take_waiting_exit().is_none(),
+            "the refusal queues no 3005"
+        );
+        assert_eq!(
+            game.waiting_notice(),
+            Some(WAITING_BACK_REFUSAL_NOTICE),
+            "the refusal posts the pinned VA 0x649c90 notice"
+        );
+        // Once the transfer drains, the same press takes the send arm.
+        game.finish_music_download(757);
+        game.ingest_snapshot(&InputSnapshot::click_at(340, 115));
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x23],
+            "a clear BACK press cues slot 0x23"
+        );
+        assert_eq!(game.screen(), Screen::Room);
+        assert!(game.take_waiting_exit().is_some(), "BACK queues 3005");
+    }
+
+    #[test]
+    fn waiting_team_press_gates_on_the_master_and_ready_bytes() {
+        // Live chain: ingest_snapshot -> click_waiting_button ->
+        // select_team -> cue_ui_effect / outbox sends.
+        //
+        // Exe pin: `FUN_004b22d0` (VA `0x4b22d0`, file `0xb22d0`)
+        // team codes `0x16201004..0b`: the master byte `0x77cd30`
+        // zero with the ready byte `0x77cd32` set relights the own
+        // team only; otherwise slot `0x21` cues and `4004` sends,
+        // with `4008` only on the master-not-ready arm. Evidence
+        // `ev_a8ab19dd43ce4414728f2b7629951136f526fb8a7cf06bf44ca4e0ac9cc4196a`.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        // Guest seat (slot 1) already ready: the press is refused.
+        let mut room = waiting_room();
+        room.member_id = 1;
+        let mut guest = room.slots[0].member.clone().expect("host seat");
+        guest.master = false;
+        room.slots.push(RoomSlot {
+            index: 1,
+            state_code: 1,
+            member: Some(guest),
+        });
+        game.set_joined_room(room);
+        walk_to_waiting(&mut game);
+        assert!(!game.is_room_master());
+        let own_team = game.waiting.as_ref().expect("joined room").team;
+        let before = effects.borrow().len();
+        game.select_team(3);
+        assert_eq!(
+            game.waiting.as_ref().expect("joined room").team,
+            own_team,
+            "a refused press keeps the own team lit"
+        );
+        assert_eq!(effects.borrow().len(), before, "refused press cues nothing");
+        assert!(
+            !game.has_pending_team_send(),
+            "refused press queues no send"
+        );
+        // Drop the ready byte: the same press cues `0x21` and
+        // queues `4004` alone (guest arm).
+        game.waiting.as_mut().expect("joined room").slots[1]
+            .member
+            .as_mut()
+            .expect("guest seat")
+            .ready = false;
+        game.select_team(3);
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x21],
+            "an allowed team press cues slot 0x21"
+        );
+        assert_eq!(game.take_room_team(), Some(SetRoomTeam { team: 3 }));
+        assert_eq!(game.take_team_ready(), None, "guest arm queues no 4008");
+    }
+
+    #[test]
+    fn shop_submenu_press_before_any_category_cues_the_entry_row() {
+        // Live chain: click_side_screen -> ScreenGame::click_shop ->
+        // SelectSubmenu arm -> shop_submenu_cue_kept.
+        //
+        // Exe pin: the shop constructor `FUN_00497f60` (VA
+        // `0x497f60`, file `0x97f60`) zeroes the category byte at
+        // `+0x58`, so a submenu press before any category press
+        // reads category row 0 (word `0x1d` for slot 0, not `-1`)
+        // and cues `0x0a`. Evidence
+        // `ev_f7d0e7d1b52059ad1b6f766b698b8db4b5ba1c67d670b1e0a6af5411f141f5fc`.
+        use super::super::side::SHOP_SUBMENU_FIRST_CODE;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_waiting(&mut game);
+        game.load_side_scene(shop_side_placements(), HashMap::new());
+        assert!(game.visit_side(SideScreen::Shop));
+        stage_shop_control(&mut game, SHOP_SUBMENU_FIRST_CODE, 200);
+        assert_eq!(game.shop.category(), None, "no category press yet");
+        let before = effects.borrow().len();
+        game.click_shop(210, 40);
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x0A],
+            "the entry category row 0 cues the submenu press"
+        );
+    }
+
+    // Exe pins (7.55): `FUN_0048fd20` VA `0x48fd20`/file `0x8fd20`
+    // case `0x13200007` cues slot `1` on its eligible-song mount
+    // arm only; `FUN_004944c0` VA `0x4944c0`/file `0x944c0` (the
+    // `0x13200006` QUICKJOIN helper) contains no emitter call on
+    // either arm. Evidence
+    // `ev_a18677af21749730914737c52ec5c089a88a0e44bf94abe1e46c850a043bdafa`,
+    // `ev_f7d0e7d1b52059ad1b6f766b698b8db4b5ba1c67d670b1e0a6af5411f141f5fc`.
+    #[test]
+    fn room_create_mount_cues_slot_one_and_quickjoin_stays_silent() {
+        // Live chains: click_room_control -> press_room_create
+        // (CREATE arm) and -> queue_quickjoin (QUICKJOIN arm).
+        //
+        // Exe pins: `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`)
+        // case `0x13200007` cues slot `1` on its eligible-song
+        // mount arm only; case `0x13200006` calls `FUN_004944c0`,
+        // which contains no emitter call on either arm. Evidence
+        // `ev_a18677af21749730914737c52ec5c089a88a0e44bf94abe1e46c850a043bdafa`,
+        // `ev_f7d0e7d1b52059ad1b6f766b698b8db4b5ba1c67d670b1e0a6af5411f141f5fc`.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = room_cue_game(&pushes, &effects);
+        stage_playable_song(&mut game);
+        game.load_scene(
+            Screen::Room,
+            vec![
+                room_cue_placement(0x1320_0007, 100, 100),
+                room_cue_placement(0x1320_0006, 200, 100),
+            ],
+            HashMap::new(),
+        );
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(120, 110));
+        assert_eq!(
+            effects.borrow()[before..],
+            [1],
+            "the CREATE mount arm cues slot 1"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(220, 110));
+        assert_eq!(
+            effects.borrow().len(),
+            before + 1,
+            "QUICKJOIN cues nothing on either arm"
+        );
+    }
+
+    #[test]
     fn shop_tab_presses_cue_their_pinned_slots() {
         // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
         // click_side_screen -> ScreenGame::click_shop ->
@@ -38969,6 +39284,74 @@ mod game_tests {
             "MyRoom BACK cues slot 0x23"
         );
         assert_eq!(game.side(), None);
+    }
+
+    #[test]
+    fn myroom_bag_and_well_presses_need_the_inventory_face() {
+        // Live chain: ingest_snapshot -> click_side_screen ->
+        // click_myroom_side -> PickBagCell / PressWornWell arms.
+        //
+        // Exe pins: the bag arm `FUN_004a3ee0` (VA `0x4a3ee0`,
+        // file `0xa3ee0`) and the well/send arm `FUN_004a49f0`
+        // (VA `0x4a49f0`, file `0xa49f0`) both sit inside the
+        // face getter `FUN_004a77c0` (file `0xa77c0`) zero test;
+        // the bag arm then cues slot `0x18` for a non-default
+        // record pair. The face word's writer is the `0x15203034`
+        // badge case through `FUN_004a77e0` (file `0xa77e0`);
+        // the shell source is the panel (Inventory = zero).
+        // Evidence
+        // `ev_9ffe393b11a18702d38ac485cc5b70ae627c6264afb712bcddeeb2dd2a737dc5`.
+        use super::super::side::{MYROOM_BAG_FIRST_CODE, MYROOM_SLOT_IMAGE_FIRST_CODE};
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_lobby(&mut game, Screen::Waiting);
+        game.set_myroom_items(myroom_test_table());
+        let mut character = myroom_test_character(vec![1, 2, 3]);
+        character.equipment[0] = 1;
+        game.set_myroom_character(character);
+        game.load_side_scene(
+            vec![
+                myroom_hit_placement(MYROOM_SLOT_IMAGE_FIRST_CODE, 10, 10),
+                myroom_hit_placement(MYROOM_BAG_FIRST_CODE, 300, 10),
+            ],
+            HashMap::new(),
+        );
+        assert!(game.visit_side(SideScreen::MyRoom));
+        game.show_myroom_panel(MyRoomPanel::Status);
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(20, 20));
+        game.ingest_snapshot(&InputSnapshot::click_at(310, 20));
+        assert_eq!(
+            effects.borrow().len(),
+            before,
+            "the Status face gates both presses: no cue"
+        );
+        assert!(
+            game.take_equip_send().is_none(),
+            "the Status face queues no equip send"
+        );
+        game.show_myroom_panel(MyRoomPanel::Inventory);
+        game.ingest_snapshot(&InputSnapshot::click_at(310, 20));
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x18],
+            "a bag press on the Inventory face cues slot 0x18"
+        );
+        assert!(
+            game.take_equip_send().is_some(),
+            "the bag press queues equip"
+        );
+        game.ingest_snapshot(&InputSnapshot::click_at(20, 20));
+        assert_eq!(
+            effects.borrow()[before + 1..],
+            [0x1F],
+            "a well press on the Inventory face cues slot 0x1f"
+        );
+        assert!(
+            game.take_equip_send().is_some(),
+            "the well press queues equip"
+        );
     }
 
     #[test]
@@ -43707,7 +44090,9 @@ mod game_tests {
         assert!(game.take_result_retry().is_some());
         assert!(game.take_result_back().is_some());
         assert!(game.take_room_team().is_some());
-        assert!(game.take_team_ready().is_some());
+        // The walk's team press is a ready master, so the exe arm
+        // (`FUN_004b22d0`) queues no `4008` behind the `4004`.
+        assert!(game.take_team_ready().is_none());
         assert!(game.take_music_send().is_some());
         assert!(game.take_equip_send().is_some());
         assert!(game.take_gift_claim().is_some());
