@@ -973,14 +973,16 @@ pub const SHOP_SUBMENU_CUE_WORDS: [[i32; SHOP_SUBMENU_BUTTONS]; 5] = [
 
 /// Whether a submenu press cues: the selected category row names the
 /// slot. No category press yet (`None`) reads the entry byte at
-/// `+0x58`, whose value is not pinned, so it cues nothing by guess.
+/// `+0x58`, which the shop constructor `FUN_00497f60` (VA `0x497f60`,
+/// file `0x97f60`) zeroes (dword-array slot `0x16`, byte offset
+/// `0x58`), so the entry row is category 0. Evidence
+/// `ev_f7d0e7d1b52059ad1b6f766b698b8db4b5ba1c67d670b1e0a6af5411f141f5fc`.
 #[must_use]
 pub fn shop_submenu_cue_kept(category: Option<usize>, slot: usize) -> bool {
-    category.is_some_and(|category| {
-        SHOP_SUBMENU_CUE_WORDS
-            .get(category)
-            .is_some_and(|row| row.get(slot).is_some_and(|word| *word != -1))
-    })
+    let category = category.unwrap_or(0);
+    SHOP_SUBMENU_CUE_WORDS
+        .get(category)
+        .is_some_and(|row| row.get(slot).is_some_and(|word| *word != -1))
 }
 
 /// First per-row gift button (`IDC_BUTTON_SSHOP_ITEMGIFT1`); eight

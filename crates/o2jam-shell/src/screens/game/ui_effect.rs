@@ -183,6 +183,28 @@ pub enum UiEffectId {
     /// evidence
     /// `ev_0458ef68a6aeaab61a8c595a8a09717b9083aa43c4d61d343b3c4f5014b1cf66`.
     MyRoomWellPress,
+    /// MyRoom bag-cell press (`0x15600023..2c`) on the inventory
+    /// face with a non-default record: slot `0x18`, cued after the
+    /// selection is recorded and before the special-item confirms.
+    /// Exe host `FUN_004a3ee0` (VA `0x4a3ee0`, file `0xa3ee0`), gated
+    /// on the face word getter `FUN_004a77c0` (file `0xa77c0`) and
+    /// the record-pair compare against `DAT_00779934/38`. Evidence
+    /// `ev_9ffe393b11a18702d38ac485cc5b70ae627c6264afb712bcddeeb2dd2a737dc5`.
+    MyRoomBagCellPress,
+    /// Waiting team-button press (`0x16201004..0b`) on the allowed
+    /// arm: slot `0x21`, cued before the `4004` send. The refused
+    /// arm (non-master byte zero with the ready byte set) only
+    /// relights the own team and cues nothing. Exe host
+    /// `FUN_004b22d0` (VA `0x4b22d0`, file `0xb22d0`). Evidence
+    /// `ev_a8ab19dd43ce4414728f2b7629951136f526fb8a7cf06bf44ca4e0ac9cc4196a`.
+    WaitingTeamPress,
+    /// Room CREATE press (`0x13200007`) whose song scan found an
+    /// installed Easy-chart record: slot `0x01`, cued before the
+    /// create sheet posts. The no-song refusal arm is silent.
+    /// Exe host `FUN_0048fd20` case `0x13200007` (VA `0x48fd20`,
+    /// file `0x8fd20`). Evidence
+    /// `ev_a18677af21749730914737c52ec5c089a88a0e44bf94abe1e46c850a043bdafa`.
+    RoomCreateMount,
     /// Item Shop shopmaster press (`IDC_IMAGE_SSHOP_SHOPMASTER`
     /// `0x14600053`): one of the three NPC greeting voices, slots
     /// `0x2c`/`0x2d`/`0x2e` (`O2PlanetNPC.ojm` mode-2 indices `4`/`5`/`6`).
@@ -217,6 +239,9 @@ impl UiEffectId {
             Self::ShopListScrollForward => 0x14,
             Self::ShopThemeTab => 0x1C,
             Self::MyRoomWellPress => 0x1F,
+            Self::MyRoomBagCellPress => 0x18,
+            Self::WaitingTeamPress => 0x21,
+            Self::RoomCreateMount => 0x01,
             Self::ShopMasterGreeting(greeting) => {
                 NPC_VOICE_BANK_BASE.saturating_add(greeting.index())
             }
@@ -239,7 +264,9 @@ impl UiEffectId {
             0x13 => Some(Self::ShopListScrollBackward),
             0x14 => Some(Self::ShopListScrollForward),
             0x1C => Some(Self::ShopThemeTab),
+            0x18 => Some(Self::MyRoomBagCellPress),
             0x1F => Some(Self::MyRoomWellPress),
+            0x21 => Some(Self::WaitingTeamPress),
             0x20 => Some(Self::WaitingStart),
             0x22 => Some(Self::WaitingMusicSelect),
             0x23 => Some(Self::ChannelExit),
@@ -280,6 +307,9 @@ mod tests {
             UiEffectId::ShopListScrollForward,
             UiEffectId::ShopThemeTab,
             UiEffectId::MyRoomWellPress,
+            UiEffectId::MyRoomBagCellPress,
+            UiEffectId::WaitingTeamPress,
+            UiEffectId::RoomCreateMount,
             UiEffectId::ShopMasterGreeting(ShopGreeting::First),
             UiEffectId::ShopMasterGreeting(ShopGreeting::Second),
             UiEffectId::ShopMasterGreeting(ShopGreeting::Third),
@@ -353,6 +383,12 @@ mod tests {
         assert_eq!(UiEffectId::ShopListScrollForward.slot(), 0x14);
         assert_eq!(UiEffectId::ShopThemeTab.slot(), 0x1C);
         assert_eq!(UiEffectId::MyRoomWellPress.slot(), 0x1F);
+        // Bag-cell `0x18` (`FUN_004a3ee0`), team `0x21`
+        // (`FUN_004b22d0`), CREATE mount `1` (`FUN_0048fd20` case
+        // `0x13200007`): fresh batch evidence cited per variant.
+        assert_eq!(UiEffectId::MyRoomBagCellPress.slot(), 0x18);
+        assert_eq!(UiEffectId::WaitingTeamPress.slot(), 0x21);
+        assert_eq!(UiEffectId::RoomCreateMount.slot(), 0x01);
     }
 
     #[test]

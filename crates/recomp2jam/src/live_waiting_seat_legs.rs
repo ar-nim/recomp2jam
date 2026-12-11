@@ -568,6 +568,9 @@ fn live_waiting_chat_team_and_master_emblem_stage_on_both_sides() {
 }
 
 /// #992: a staged TEAM press reaches the live socket in exe order.
+/// The fixture is a master seat whose ready byte is clear, the
+/// only arm that queues the `4004` + `4008` pair (`FUN_004b22d0`,
+/// file `0xb22d0`); a ready guest press is refused outright.
 /// Archives absent -> skip cleanly (CI has no game data).
 #[test]
 fn live_waiting_team_press_sends_4004_then_4008_from_boot() {
@@ -575,7 +578,13 @@ fn live_waiting_team_press_sends_4004_then_4008_from_boot() {
         println!("SKIP live_waiting_team_press_sends_4004_then_4008_from_boot: missing install-root interface archive");
         return;
     }
-    let (mut session, gateway) = boot_seat_leg(scripted_room(1, 0), Vec::new());
+    let mut room = scripted_room(0, 1);
+    room.slots[0]
+        .member
+        .as_mut()
+        .expect("local master seat")
+        .ready = false;
+    let (mut session, gateway) = boot_seat_leg(room, Vec::new());
     let (x, y) = staged_code_centre(&mut session, Screen::Waiting, 0x1620_1005);
     session.ingest_snapshot(&InputSnapshot::click_at(x, y));
     paint(&mut session);

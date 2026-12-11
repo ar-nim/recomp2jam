@@ -323,24 +323,23 @@ install data, each naming its live chain in the test body:
 
 ### OPEN after this batch
 
-- Waiting BACK seat-word refusal (`+0x504`): the shell exit arm is
-  unconditional, so the cue follows the modeled send arm; the
-  refusal notice arm is not modeled. Next step: pin the seat
-  word's shell source beside a BACK press in a ready room.
-- MyRoom gift-cell `0x18` and the `FUN_004a77c0` face gate on
-  both MyRoom arms: unmodeled gates, no cue wired. Next step
-  above.
-- Shop submenu press before any category press: the entry value
-  of byte `+0x58` is unpinned; `shop_submenu_cue_kept(None, _)`
-  cues nothing. Next step: read the entry byte in
-  `FUN_00497f60` construction (VA `0x497f60`).
+- Waiting BACK seat-word refusal (`+0x504`): **closed** in the
+  chrome-gates wave below (shell source pinned beside a BACK
+  press in a ready room).
+- MyRoom bag-cell `0x18` and the `FUN_004a77c0` face gate on
+  both MyRoom arms: **closed** in the chrome-gates wave below
+  (face writer pinned beside the presses; the `0x15600023..2c`
+  codes are the bag cells, not gift cells).
+- Shop submenu press before any category press: **closed** in
+  the chrome-gates wave below (constructor zeroes byte `+0x58`).
 - Room QUICKJOIN (`0x13200006` calls `FUN_004944c0`; the scan arm
   at `0x13200007` cues `1` only when an eligible row exists):
-  the shell's quickjoin helper conflates the two codes, so no
-  cue was wired. Next step: decompile `FUN_004944c0` and split
-  the shell arms by code first.
-- Team-arrow `0x21`, Tutorial record identity, and the Playing
-  in-song gain consumer: unchanged OPEN (see sections above).
+  **closed** in the chrome-gates wave below — the cue belongs
+  to CREATE's mount arm; `FUN_004944c0` has no emitter call.
+- Team-arrow `0x21`: **closed** in the chrome-gates wave below
+  (byte identities pinned; CP33 contradiction recorded).
+  Tutorial record identity and the Playing pan step remain
+  OPEN (fresh reads below).
 
 ### Verification (2026-12-11 batch)
 
@@ -360,3 +359,78 @@ install data, each naming its live chain in the test body:
   right: [20]`) and the slot-table pin.
 - `scripts/accept-lane.sh --base main --mutation ...`: exit 0
   (pin-audit clean, 9 new `#[test]` functions).
+
+## Chrome-gate wave — 2026-12-12
+
+Fresh static-first pass over the five OPEN arms above, same exe
+(5,029,888 B, SHA-256 `83a04541…72c823b`, Ghidra 12.2). Behavior
+in our own words; `VA = file offset + 0x400000`.
+
+- **Waiting BACK `+0x504` refusal — ported.** The BACK arm
+  (`FUN_004b81e0`, file `0xb81e0`, compare VA `0x4b83ab`) tests
+  the scene word first: set posts the type-1 notice at VA
+  `0x649c90` with a `3000` ms hold and queues nothing; clear goes
+  to cue `0x23` + `3005`. Writers: the two `4035` arms store `1`
+  on any non-zero member music state (files `0xb1da4`, `0xabab4`);
+  the scene reset stores `0` (file `0xb5ff5`). Evidence:
+  `ev_9ffe393b…737dc5`, `ev_c41750fa…cfb14c`, notice bytes
+  `ev_420db661…a4e2b6`. Shell source: `waiting_transfer_stands`
+  (staged member states plus the local download queue). Guard
+  `waiting_back_refused_while_a_transfer_stands` (ready room,
+  transfer queued: no cue, no `3005`, refusal notice; drained:
+  the `0x23` arm fires).
+- **MyRoom face `+0xa4` + bag cue `0x18` — ported.** The badge
+  case `0x15203034` writes the badge control's `+0x60` word into
+  `+0xa4` (setter file `0xa77e0`) and rewrites the status
+  captions from it; the getter (file `0xa77c0`) gates both the
+  bag arm (evidenced cue `0x18` on a non-default record pair)
+  and the well/send arm. Evidence `ev_9ffe393b…737dc5`,
+  `ev_a8ab19dd…9c4196a`, pair getter `ev_b99f6a2c…3aad`. Shell
+  source: `MyRoomPanel` (Inventory = zero). Guard
+  `myroom_bag_and_well_presses_need_the_inventory_face`.
+- **Shop submenu entry byte — pinned `0`.** The constructor
+  `FUN_00497f60` zeroes byte `+0x58` (and `+0x59`, theme word
+  `+0x5c` = `0xc`), so `shop_submenu_cue_kept(None, _)` reads
+  category row 0. Evidence `ev_f7d0e7d1…415fc`. Guard
+  `shop_submenu_press_before_any_category_cues_the_entry_row`.
+- **Room CREATE/QUICKJOIN — split ported.** CREATE (`0x13200007`)
+  cues slot `1` on its eligible-song mount arm only; QUICKJOIN
+  (`0x13200006` → `FUN_004944c0`) contains no emitter call (its
+  no-eligible arm posts the local notice box). Evidence
+  `ev_a18677af…43bdafa`, `ev_f7d0e7d1…415fc`. Guard
+  `room_create_mount_cues_slot_one_and_quickjoin_stays_silent`.
+- **Team arrow `0x21` — ported.** `FUN_004b22d0` refuses the press
+  (relight only) when the master byte `0x77cd30` is zero and the
+  ready byte `0x77cd32` is set; otherwise it cues `0x21`, sends
+  `4004`, and sends `4008` only when the master byte is set and
+  the ready byte is zero. Shell sources: `is_room_master` /
+  `local_member_ready`. Evidence `ev_a8ab19dd…9c4196a`. Kept
+  contradiction: a CP33 wire-log note claims a bare guest toggle
+  sent the pair; the decompiled arm is the oracle here, and the
+  ignored two-client leg now drives `4004` + Confirm `4008`.
+  Guards `waiting_team_press_gates_on_the_master_and_ready_bytes`
+  and the updated pair/sweep tests.
+- **Tutorial record — fresh read, OPEN narrowed.** Entry calls
+  the mode setter with literal `1` (`FUN_00430130`, file
+  `0x30130`): it stores the record word and lifts it to `2`
+  without the bank call only when the player word at `+0x148`
+  reads `2` (`FUN_00424170`); a freshly allocated player reads
+  zero there until the count is stamped after, so entry selects
+  record `1`. Evidence `ev_ec081fef…a5f131`, `ev_c5776816…1582b8`,
+  `ev_b99f6a2c…3aad`. The page tick's record write
+  (`FUN_0042f870` → frame−1 selected word) is unchanged. Still
+  OPEN: which shipped PCM sounds — next step remains the
+  owned-sink A/B capture. No code change.
+- **Playing gain — fresh read, pan step OPEN.** The bit-24
+  variant (`FUN_00551cd0`, file `0x151cd0`) applies no decibel
+  terms and plays nothing; the shell already skips
+  `flags & 0x0100` cues in both pumps. Evidence
+  `ev_ec081fef…a5f131`. The `cue_gain` routing is the live
+  consumer; the remaining OPEN half is the payload pan step
+  (bits 16–19) with no backend pan arm — next step is an
+  owned-sink capture of pan-stepped strikes. No code change.
+
+Verification for this wave (fmt / clippy `-D warnings` / full
+tests / run-red mutations / `accept-lane.sh`) is recorded in the
+lane report; `docs/parity/coverage/playing.md` was not touched
+(another lane owns it).
