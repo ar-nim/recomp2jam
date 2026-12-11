@@ -16,7 +16,9 @@ use super::itemshop_entry_parity_tests::{
     assert_ink_matches, mybag_plate_ink, painted_pixels as itemshop_pixels, stage_featured_catalog,
     staged_shop_game, EXE_MYBAG_PLATE_INK,
 };
-use super::{paint_channel_scene, SceneArt, CHANNEL_BAR_SPRITE, DIALOG_BAR_SPRITE};
+use super::{
+    paint_channel_scene, ChannelPointerState, SceneArt, CHANNEL_BAR_SPRITE, DIALOG_BAR_SPRITE,
+};
 use crate::avatar::{load_archive_sprite_for_stage, AvatarFigure, FigureLayer};
 use crate::screen::Screen;
 use crate::screens::messenger::{
@@ -298,6 +300,7 @@ fn four_staged_channel_rows_paint_all_bnd_row_bands() {
         &art,
         None,
         None,
+        ChannelPointerState::default(),
     );
 
     for (slot, row_top) in [224, 275, 324, 375].into_iter().enumerate() {

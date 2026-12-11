@@ -984,9 +984,10 @@ fn paint_channel_face_for(
     channel: &ChannelState,
     art: &SceneArt,
     resolved_frame: u16,
+    enter_layer: usize,
 ) {
     if resolved_frame == 1 {
-        paint_channel_face(frame, slot, channel, art);
+        paint_channel_face(frame, slot, channel, art, enter_layer);
     } else {
         let w = i32::try_from(frame.w).unwrap_or(0);
         let h = i32::try_from(frame.h).unwrap_or(0);
@@ -994,7 +995,13 @@ fn paint_channel_face_for(
     }
 }
 
-fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState, art: &SceneArt) {
+fn paint_channel_face(
+    frame: &mut Frame<'_>,
+    slot: usize,
+    channel: &ChannelState,
+    art: &SceneArt,
+    enter_layer: usize,
+) {
     let w = i32::try_from(frame.w).unwrap_or(0);
     let h = i32::try_from(frame.h).unwrap_or(0);
     if !channel.active {
@@ -1012,13 +1019,16 @@ fn paint_channel_face(frame: &mut Frame<'_>, slot: usize, channel: &ChannelState
     if channel_row_full(channel) {
         return;
     }
-    // Rest face record 2: direct record-vs-capture match against
-    // the qualified exe channel frame (2026-12-09) — record 2 at
-    // the bnd face origin byte-matches; records 0/1 are brighter
-    // states the dialog never shows at rest. A figure without
-    // record 2 keeps its first record (never invented art).
+    // Face record from the motion tick (see [`channel_enter_layer`]):
+    // at rest that is record 2 — the direct record-vs-capture match
+    // against the qualified exe channel frame (2026-12-09) — while
+    // records 0/1 are the in-face hover/pressed states the tick
+    // writes while the cursor is on the face. A figure without the
+    // selected record keeps the rest record, then its first record
+    // (never invented art).
     let Some(face) = figure
-        .layer(CHANNEL_ENTER_REST_FRAME)
+        .layer(enter_layer)
+        .or_else(|| figure.layer(CHANNEL_ENTER_REST_FRAME))
         .or_else(|| figure.layer(0))
     else {
         return;
@@ -1062,9 +1072,57 @@ const CHANNEL_BAR_NORMAL_FRAME: usize = 1;
 /// >= 100, frame arg 3, layer 2 (see [`CHANNEL_BAR_SPRITE`]).
 const CHANNEL_BAR_FULL_FRAME: usize = 2;
 
+/// Pointer state the channel paint reads for the enter faces: the
+/// latest pointer position and whether the left button is held.
+/// The exe's row motion tick reads the same two inputs (cursor
+/// point and press-state word) on every mouse-motion message.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ChannelPointerState {
+    /// Native-frame pointer position, if the pointer has moved.
+    pub position: Option<(i32, i32)>,
+    /// Whether the left button is held at paint time.
+    pub pressed: bool,
+}
+
 /// `CH_Enter` record a joinable row paints at rest (see
-/// [`paint_channel_face`]).
+/// [`paint_channel_face`]): the row motion tick's outside-face arm.
 const CHANNEL_ENTER_REST_FRAME: usize = 2;
+/// `CH_Enter` record while the cursor sits inside the face with
+/// the press-state word at 0 (motion-tick frame arg 1 at VA
+/// `0x524610`, file `0x124610`).
+const CHANNEL_ENTER_HOVER_FRAME: usize = 0;
+/// `CH_Enter` record while the cursor sits inside the face with
+/// the press-state word at 1 (motion-tick frame arg 2 at VA
+/// `0x524643`, file `0x124643`).
+const CHANNEL_ENTER_PRESSED_FRAME: usize = 1;
+
+/// Enter-face record for one row from the row motion tick
+/// `FUN_00524520` (VA `0x524520`, file `0x124520`; REA batch
+/// `ev_c6ac4a9a53a6b1898b552ba4cf59698e57a1344f8b6f8c82a1fc261a62ee46e4`,
+/// assembly `ev_e2426b607b818d98d1fd04aeba1793e8070cde80ccb9d5092cc6e8edfe12a5`,
+/// exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`):
+/// for child index 4 only, gated on the row's joinable word at
+/// `+0x98` nonzero (VA `0x524587`) and the word at `+0x9c` zero
+/// (VA `0x524597`), it point-tests the cursor against the child
+/// rect twice and writes through the setter `FUN_0042f870`:
+/// inside with press-state word `+0x94` == 0 (compare VA
+/// `0x524603`) frame arg 1; inside with the word == 1 (compare
+/// VA `0x524633`) frame arg 2; every other outcome frame arg 3
+/// (push at VA `0x52464c`). The second argument is 3 on all three
+/// writes. Frame args are 1-based layers (setter `FUN_0042f870`,
+/// VA `0x42f870`, file `0x2f870` — see [`CHANNEL_BAR_SPRITE`]), so the painted
+/// records are 0 / 1 / 2. The applier `FUN_00524750` never writes
+/// this rest record — the tick is the rest writer, which closes
+/// the OPEN rest-writer row in `docs/channel-fill.md`.
+fn channel_enter_layer(cursor_in_face: bool, press_state: i32) -> usize {
+    if cursor_in_face && press_state == 0 {
+        CHANNEL_ENTER_HOVER_FRAME
+    } else if cursor_in_face && press_state == 1 {
+        CHANNEL_ENTER_PRESSED_FRAME
+    } else {
+        CHANNEL_ENTER_REST_FRAME
+    }
+}
 
 /// Channel number digit plate (`ChannelInfo_CH_Num.ojs`, 13x18),
 /// two slots per row bar at bar-local (50,11) and (63,11) (bnd-pinned).
@@ -4702,6 +4760,7 @@ fn paint_channel_rows(
     highlight: usize,
     art: Option<&SceneArt>,
     hovered_row: Option<usize>,
+    pointer: ChannelPointerState,
 ) {
     let (top, shown) = channel_viewport_from_top(top, channels.len());
     if !channel_dialog_sheet_staged(art) {
@@ -4750,7 +4809,14 @@ fn paint_channel_rows(
         // (docs/channel-fill.md).
         if let Some(art) = art {
             let resolved = crate::control_record::resolve_frame(rec, None, None);
-            paint_channel_face_for(f, slot, channel, art, resolved);
+            // The motion tick's inputs, read at paint time: the
+            // cursor inside this slot's face rect, and the
+            // press-state word (1 while the button is held).
+            let cursor_in_face = pointer
+                .position
+                .is_some_and(|(x, y)| channel_face_hit(x, y, slot));
+            let enter_layer = channel_enter_layer(cursor_in_face, i32::from(pointer.pressed));
+            paint_channel_face_for(f, slot, channel, art, resolved, enter_layer);
         }
     });
     // Staged digit plates name the row in art (tens/ones frames
@@ -4897,7 +4963,15 @@ pub(crate) fn paint_channel_list(
 ) {
     fill_background(frame, Screen::Channel);
     paint_title(frame, "CHANNEL");
-    paint_channel_rows(frame, channels, top, highlight, None, None);
+    paint_channel_rows(
+        frame,
+        channels,
+        top,
+        highlight,
+        None,
+        None,
+        ChannelPointerState::default(),
+    );
 }
 
 /// Paint the staged channel dialog body ([`CHANNEL_DIALOG_SPRITE`]) at
@@ -4933,6 +5007,7 @@ fn paint_channel_dialog_body(frame: &mut Frame<'_>, art: &SceneArt) -> bool {
 /// promotion image follows `promo_index`: the exe's image control
 /// mounts one frame, so the flanks show that frame, not all three
 /// stacked raw layers.
+#[allow(clippy::too_many_arguments)]
 pub fn paint_channel_scene(
     frame: &mut Frame<'_>,
     channels: &[ChannelState],
@@ -4941,6 +5016,7 @@ pub fn paint_channel_scene(
     art: &SceneArt,
     board: Option<StagedPlanetBoard<'_>>,
     hovered_row: Option<usize>,
+    pointer: ChannelPointerState,
 ) {
     if !art.has_figures() && !board.is_some_and(|board| board.art.has_figures()) {
         frame.buf.fill(0);
@@ -4969,7 +5045,15 @@ pub fn paint_channel_scene(
     if !art.has_figures() && !board.is_some_and(|board| board.art.has_figures()) {
         paint_title_over_art(frame, Screen::Channel);
     }
-    paint_channel_rows(frame, channels, top, highlight, Some(art), hovered_row);
+    paint_channel_rows(
+        frame,
+        channels,
+        top,
+        highlight,
+        Some(art),
+        hovered_row,
+        pointer,
+    );
 }
 
 /// Title tucked just inside the card's top edge.
@@ -8928,6 +9012,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[0], pack_xrgb(255, 0, 0));
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
@@ -8987,6 +9072,7 @@ mod paint_tests {
                 active_band: None,
             }),
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(
             buf[164 * 800 + 50],
@@ -11464,6 +11550,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[0], pack_xrgb(255, 0, 0), "the authored anchor");
         assert_eq!(buf[70 * 128 + 100], 0, "no canvas-wide stretch");
@@ -12462,6 +12549,7 @@ mod paint_tests {
                 active_band: None,
             }),
             None,
+            ChannelPointerState::default(),
         );
         let black = pack_xrgb(0, 0, 0);
         for (x, y) in [(182, 171), (62, 226), (170, 279), (66, 289)] {
@@ -15858,6 +15946,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[0], 0);
         assert!(!buf.contains(&background_of(Screen::Channel)));
@@ -15924,6 +16013,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(
             buf[300 * 800 + 580],
@@ -15975,6 +16065,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(
             buf[220 * 800 + 580],
@@ -16017,6 +16108,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[17 * 64 + 17], pack_xrgb(255, 0, 0));
         assert!(has_ink_near(&buf, pack_xrgb(0xFF, 0xFF, 0xFF)));
@@ -16144,6 +16236,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         // Bar-local (50,11)/(63,11) over the row-0 bar origin
         // (217,225): tens well centre (273,245), ones (286,245).
@@ -16214,6 +16307,7 @@ mod paint_tests {
                 &art,
                 None,
                 None,
+                ChannelPointerState::default(),
             );
             buf
         };
@@ -16281,6 +16375,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         buf
     }
@@ -16352,6 +16447,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         // Bar-local (50,11)/(63,11) over the row-0 bar origin
         // (217,225): tens well centre (273,245), ones (286,245).
@@ -16408,6 +16504,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(
             buf[245 * 800 + 310],
@@ -16462,6 +16559,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         let face = channel_enter_rect(0, 800, 600);
         assert_eq!(
@@ -16529,6 +16627,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         // Row 0 (full): baked FULL frame over bar and face well.
         assert_eq!(buf[240 * 800 + 250], red, "full bar frame");
@@ -16568,6 +16667,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         // The old ASCII anchor (text_x 200, row 0 top 224) sits
         // inside the staged bar: no white/gray text ink paints there.
@@ -16604,6 +16704,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         let green = pack_xrgb(0x00, 0xFF, 0x00);
         // Body ink inside the measured panel band, outside row chrome.
@@ -16640,6 +16741,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         // Face of viewport slot 0 (native 502,236 + 44x21 art).
@@ -16682,6 +16784,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         // Measured pill band (205,227 94x35) and track band
@@ -16715,6 +16818,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         // no pill/track tones exist anymore (deleted constants).
         let _ = art;
@@ -16747,6 +16851,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         // Highlight 1 → viewport slot 1, row top 275: bar at (216,275).
@@ -16784,6 +16889,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert!(
             buf.contains(&pack_xrgb(0xFF, 0xD0, 0x20)),
@@ -16867,6 +16973,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert!(buf.contains(&CHANNEL_ENTER_TONE));
     }
@@ -16962,6 +17069,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[233 * 800 + 583], blue, "thumb at track top");
         // top = 2 (max) -> thumb origin at track bottom (y364).
@@ -16978,6 +17086,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[364 * 800 + 583], blue, "thumb at track bottom");
         // no ink below down arrow (y429)
@@ -17102,6 +17211,7 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[224 * 800 + 216], green, "frame 1 at the row origin");
         assert_ne!(buf[224 * 800 + 215], green, "no ink left of the row");
@@ -17148,10 +17258,114 @@ mod paint_tests {
             &art,
             None,
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[235 * 800 + 501], red, "rest frame 2 at the face origin");
         assert!(!buf.contains(&blue), "frame 0 never paints the rest face");
         assert!(!buf.contains(&green), "frame 1 never paints the rest face");
+    }
+
+    // Exe pin: row motion tick `FUN_00524520` VA `0x524520` file
+    // `0x124520`, assembly `ev_e2426b60…`, exe sha `83a04541…`.
+    #[test]
+    fn channel_enter_layer_maps_the_motion_tick_arms() {
+        // The selector is the production item `paint_channel_rows`
+        // reads for every face; pin all three tick arms plus the
+        // fall-through (exe `FUN_00524520`, VA `0x524520`, file
+        // `0x124520`; assembly `ev_e2426b60…`): cursor in face +
+        // press-state 0 -> frame arg 1 (layer 0), in face + state
+        // 1 -> arg 2 (layer 1), anything else -> arg 3 (layer 2).
+        assert_eq!(channel_enter_layer(true, 0), CHANNEL_ENTER_HOVER_FRAME);
+        assert_eq!(channel_enter_layer(true, 1), CHANNEL_ENTER_PRESSED_FRAME);
+        assert_eq!(channel_enter_layer(false, 0), CHANNEL_ENTER_REST_FRAME);
+        assert_eq!(channel_enter_layer(false, 1), CHANNEL_ENTER_REST_FRAME);
+        assert_eq!(channel_enter_layer(true, 2), CHANNEL_ENTER_REST_FRAME);
+        assert_eq!(CHANNEL_ENTER_HOVER_FRAME, 0);
+        assert_eq!(CHANNEL_ENTER_PRESSED_FRAME, 1);
+        assert_eq!(CHANNEL_ENTER_REST_FRAME, 2);
+    }
+
+    #[test]
+    fn channel_enter_face_paints_hover_and_pressed_frames_under_the_pointer() {
+        // Live caller chain:
+        //   main.rs::run_play -> setup_online -> OnlineSession::paint
+        //   -> ScreenGame::paint_channel -> ChannelScene::paint_rows
+        //   -> paint_channel_scene -> paint_channel_rows
+        //   -> paint_channel_face_for -> paint_channel_face.
+        // Exe pin: the row motion tick `FUN_00524520` (VA `0x524520`,
+        // file `0x124520`) rewrites child 4's frame on motion —
+        // in-face/state 0 arg 1 (record 0, blue), in-face/state 1
+        // arg 2 (record 1, green), outside arg 3 (record 2, red).
+        // Three paints over one three-record figure read the arm
+        // off the face pixel at the bnd origin (501,235).
+        let blue = pack_xrgb(0x00, 0x00, 0xFF);
+        let green = pack_xrgb(0x00, 0xFF, 0x00);
+        let red = pack_xrgb(0xFF, 0x00, 0x00);
+        let art = SceneArt {
+            placements: Vec::new(),
+            figures: HashMap::from([(
+                CHANNEL_ENTER_SPRITE.to_owned(),
+                three_frame_figure(44, 21, [[0x1F, 0x00], [0xE0, 0x03], [0x00, 0x7C]]),
+            )]),
+        };
+        let row = [ChannelState {
+            gateway_id: 0,
+            channel_id: 0,
+            capacity: 100,
+            population: 0,
+            active: true,
+        }];
+        let face_pixel = |pointer: ChannelPointerState| {
+            let mut buf = vec![0u32; 800 * 600];
+            paint_channel_scene(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &row,
+                0,
+                0,
+                &art,
+                None,
+                None,
+                pointer,
+            );
+            buf[235 * 800 + 501]
+        };
+        // Cursor on the face, button up: hover record 0.
+        assert_eq!(
+            face_pixel(ChannelPointerState {
+                position: Some((510, 240)),
+                pressed: false,
+            }),
+            blue,
+            "in-face hover paints record 0"
+        );
+        // Cursor on the face, button held: pressed record 1.
+        assert_eq!(
+            face_pixel(ChannelPointerState {
+                position: Some((510, 240)),
+                pressed: true,
+            }),
+            green,
+            "in-face pressed paints record 1"
+        );
+        // Cursor on the row body (not the face): rest record 2.
+        assert_eq!(
+            face_pixel(ChannelPointerState {
+                position: Some((300, 240)),
+                pressed: true,
+            }),
+            red,
+            "off-face paints the rest record 2"
+        );
+        // No pointer at all: rest record 2.
+        assert_eq!(
+            face_pixel(ChannelPointerState::default()),
+            red,
+            "no pointer paints the rest record 2"
+        );
     }
 
     #[test]
@@ -17237,6 +17451,7 @@ mod paint_tests {
                     active_band,
                 }),
                 None,
+                ChannelPointerState::default(),
             );
             buf
         };
@@ -17297,6 +17512,7 @@ mod paint_tests {
                 active_band: None,
             }),
             None,
+            ChannelPointerState::default(),
         );
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let green = pack_xrgb(0x00, 0xFF, 0x00);
@@ -17342,6 +17558,7 @@ mod paint_tests {
                 active_band: None,
             }),
             None,
+            ChannelPointerState::default(),
         );
         assert_eq!(buf[599 * 800 + 799], 0, "no-fill corner untouched");
     }
