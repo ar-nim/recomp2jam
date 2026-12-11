@@ -133,7 +133,7 @@ fn data_root_beside_executable(executable: Option<&Path>) -> Option<PathBuf> {
     executable_dir
         .ancestors()
         .take(EXECUTABLE_DIR_AND_FOUR_ANCESTORS)
-        .find(|dir| root_has_game_data(*dir))
+        .find(|dir| root_has_game_data(dir))
         .map(Path::to_path_buf)
 }
 
