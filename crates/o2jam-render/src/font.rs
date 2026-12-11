@@ -26,9 +26,9 @@ use std::sync::OnceLock;
 use ab_glyph::{Font as FontTrait, FontArc, FontVec, GlyphId, PxScale, PxScaleFont, ScaleFont};
 use freetype::freetype::{
     FT_Done_Face, FT_Done_FreeType, FT_F26Dot6, FT_Face, FT_Fixed, FT_Get_Char_Index, FT_GlyphSlot,
-    FT_Init_FreeType, FT_Int32, FT_LcdFilter_, FT_Library, FT_Library_SetLcdFilter, FT_Load_Glyph,
-    FT_Long, FT_Matrix, FT_New_Memory_Face, FT_Pixel_Mode_, FT_Render_Glyph, FT_Render_Mode_,
-    FT_Set_Char_Size, FT_Set_Transform, FT_UInt, FT_ULong, FT_Vector, FT_LOAD_DEFAULT,
+    FT_Init_FreeType, FT_Int32, FT_Library, FT_Load_Glyph, FT_Long, FT_Matrix, FT_New_Memory_Face,
+    FT_Pixel_Mode_, FT_Render_Glyph, FT_Render_Mode_, FT_Set_Char_Size, FT_Set_Transform, FT_UInt,
+    FT_ULong, FT_Vector, FT_LOAD_DEFAULT,
 };
 
 use crate::{blend_channel, blend_xrgb, pack_xrgb, unpack_xrgb, Frame};
@@ -313,8 +313,11 @@ const BOX_CONDENSE_XX: FT_Fixed = 49_152;
 /// Identity transform scale on the untouched axes (16.16 one).
 const TRANSFORM_IDENTITY: FT_Fixed = 65_536;
 
-/// Pixel mode of an LCD-rendered bitmap (E2).
-const BOX_LCD_PIXEL_MODE: u8 = FT_Pixel_Mode_::FT_PIXEL_MODE_LCD as u8;
+/// Pixel mode of a grayscale-rendered bitmap (E2): one coverage
+/// byte per pixel, equal in every channel. The exe reference
+/// tally pixels are neutral gray with no color fringe, so the
+/// Box path renders grayscale antialiasing, not LCD subpixel.
+const BOX_GRAY_PIXEL_MODE: u8 = FT_Pixel_Mode_::FT_PIXEL_MODE_GRAY as u8;
 
 /// One loaded FreeType face for [`Cell::Box`], owning its library.
 /// The face is mutated by glyph loads, so one instance serves one
@@ -343,8 +346,8 @@ impl Drop for FreeTypeBoxFace {
 }
 
 /// Load the [`Cell::Box`] FreeType face from font `bytes`: square
-/// 8 px char size, 0.75 horizontal condense transform, default
-/// LCD filter (E1, E2). `None` on any failure; callers then take
+/// 8 px char size and 0.75 horizontal condense transform (E1, E2).
+/// `None` on any failure; callers then take
 /// the `ab_glyph` path, so a bad asset never blanks text.
 fn load_box_face(bytes: &[u8]) -> Option<FreeTypeBoxFace> {
     let file_size = FT_Long::try_from(bytes.len()).ok()?;
@@ -357,10 +360,6 @@ fn load_box_face(bytes: &[u8]) -> Option<FreeTypeBoxFace> {
     let loaded = unsafe {
         freetype::succeeded(FT_Init_FreeType(&mut library))
             && !library.is_null()
-            && freetype::succeeded(FT_Library_SetLcdFilter(
-                library,
-                FT_LcdFilter_::FT_LCD_FILTER_DEFAULT,
-            ))
             && freetype::succeeded(FT_New_Memory_Face(
                 library,
                 bytes.as_ptr(),
@@ -437,7 +436,12 @@ unsafe fn box_baseline_offset_px(face: FT_Face) -> Option<i32> {
     }
     // SAFETY: `size` is the live size handle of the same face.
     let ascender = unsafe { (*size).metrics.ascender };
-    let offset_26_6 = i64::try_from(ascender).ok()?;
+    // `FT_Pos` is `c_long`: `i64` on Linux, `i32` on Windows.
+    // The conversion normalizes the width cross-platform; the
+    // lint is expected, not allowed: on a 32-bit `c_long` target
+    // it stops being useless and this attribute must go away.
+    #[expect(clippy::useless_conversion)]
+    let offset_26_6 = i64::from(ascender);
     let offset_px = (offset_26_6 + 32) / 64;
     i32::try_from(offset_px).ok()
 }
@@ -446,7 +450,7 @@ unsafe fn box_baseline_offset_px(face: FT_Face) -> Option<i32> {
 // tried, inner `None` means the load failed and stays failed.
 thread_local! {
     static FREE_TYPE_BOX_FACE: RefCell<Option<Option<FreeTypeBoxFace>>> =
-        RefCell::new(None);
+        const { RefCell::new(None) };
 }
 
 /// Run `action` with the cached Box face, or `None` when it did
@@ -497,12 +501,13 @@ fn load_box_glyph(face: &mut FreeTypeBoxFace, ch: char) -> Option<LoadedBoxGlyph
     }
     // SAFETY: `face.face` is the live loaded face.
     let loaded_slot = unsafe { glyph_slot(face.face) };
-    let Some(slot) = loaded_slot else {
-        return None;
-    };
+    let slot = loaded_slot?;
     // SAFETY: the slot is the face glyph slot just loaded above.
     let advance_26_6 = unsafe { (*slot).advance.x };
-    let advance = i64::try_from(advance_26_6).unwrap_or(0);
+    // Same `FT_Pos` width normalization as above: expected on
+    // Linux, required on Windows.
+    #[expect(clippy::useless_conversion)]
+    let advance = i64::from(advance_26_6);
     Some(LoadedBoxGlyph {
         step: ceil_advance_step(advance),
         paintable,
@@ -517,7 +522,7 @@ unsafe fn char_glyph_index(face: FT_Face, ch: char) -> FT_UInt {
     if face.is_null() {
         return 0;
     }
-    let code = FT_ULong::try_from(u32::from(ch)).unwrap_or(0);
+    let code = FT_ULong::from(u32::from(ch));
     // SAFETY: `face` is live by the caller contract.
     unsafe { FT_Get_Char_Index(face, code) }
 }
@@ -586,25 +591,32 @@ fn paint_box_glyph(
     let Some(slot) = loaded_slot else {
         return next_pen;
     };
-    // SAFETY: the slot holds the glyph loaded just above; LCD
-    // render replaces its outline with subpixel coverage (E2).
-    let rendered =
-        unsafe { freetype::succeeded(FT_Render_Glyph(slot, FT_Render_Mode_::FT_RENDER_MODE_LCD)) };
+    // SAFETY: the slot holds the glyph loaded just above; the
+    // normal render replaces its outline with grayscale coverage
+    // (E2). Grayscale, not LCD: exe reference text pixels are
+    // neutral, and LCD subpixel fringe paints false color ink
+    // (red/orange edges) around white glyphs.
+    let rendered = unsafe {
+        freetype::succeeded(FT_Render_Glyph(
+            slot,
+            FT_Render_Mode_::FT_RENDER_MODE_NORMAL,
+        ))
+    };
     if rendered {
         // SAFETY: the slot was just rendered above on this face,
         // and no further load happens until the blit is done.
-        unsafe { blit_box_lcd_bitmap(frame, slot, pen, baseline, color) };
+        unsafe { blit_box_gray_bitmap(frame, slot, pen, baseline, color) };
     }
     next_pen
 }
 
-/// Blit the slot LCD bitmap at `(pen + bitmap_left,
+/// Blit the slot grayscale bitmap at `(pen + bitmap_left,
 /// baseline - bitmap_top)`, compositing per channel (E3, E4).
 ///
 /// # Safety
 /// `slot` must hold a glyph just rendered on its owning face;
 /// the bitmap buffer stays valid until the next load on it.
-unsafe fn blit_box_lcd_bitmap(
+unsafe fn blit_box_gray_bitmap(
     frame: &mut Frame<'_>,
     slot: FT_GlyphSlot,
     pen: i32,
@@ -614,7 +626,7 @@ unsafe fn blit_box_lcd_bitmap(
     // SAFETY: the caller guarantees the slot holds a freshly
     // rendered glyph; only stable bitmap fields are read here.
     let bitmap = unsafe { (*slot).bitmap };
-    if bitmap.pixel_mode != BOX_LCD_PIXEL_MODE || bitmap.pitch <= 0 || bitmap.buffer.is_null() {
+    if bitmap.pixel_mode != BOX_GRAY_PIXEL_MODE || bitmap.pitch <= 0 || bitmap.buffer.is_null() {
         return;
     }
     // SAFETY: same caller guarantee as above.
@@ -636,7 +648,7 @@ unsafe fn blit_box_lcd_bitmap(
     // SAFETY: a positive pitch over `rows` rows bounds the buffer
     // FreeType just rendered into, per the caller guarantee.
     let buffer = unsafe { core::slice::from_raw_parts(bitmap.buffer, total) };
-    let pixel_columns = width / 3;
+    let pixel_columns = width;
     for row in 0..rows {
         let y = origin_y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
         let Some(row_start) = row.checked_mul(stride) else {
@@ -646,32 +658,33 @@ unsafe fn blit_box_lcd_bitmap(
             continue;
         };
         for column in 0..pixel_columns {
-            let Some(coverage) = row_bytes.get(column * 3..column * 3 + 3) else {
+            let Some(coverage) = row_bytes.get(column) else {
                 continue;
             };
             let x = origin_x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
-            paint_coverage_lcd(frame, x, y, color, (coverage[0], coverage[1], coverage[2]));
+            paint_coverage_gray(frame, x, y, color, *coverage);
         }
     }
 }
 
-/// Blend one LCD pixel: per-channel `out = bg + cov * (ink - bg)`
-/// (E4), reusing the channel blender of [`blend_xrgb`].
+/// Blend one grayscale pixel: per-channel `out = bg + cov * (ink - bg)`
+/// (E4), reusing the channel blender of [`blend_xrgb`]. The same
+/// coverage applies to every channel, so no color fringe forms.
 #[must_use]
-fn blend_xrgb_lcd(dst: u32, ink: u32, coverage: (u8, u8, u8)) -> u32 {
+fn blend_xrgb_gray(dst: u32, ink: u32, coverage: u8) -> u32 {
     let (ink_r, ink_g, ink_b) = unpack_xrgb(ink);
     let (dst_r, dst_g, dst_b) = unpack_xrgb(dst);
     pack_xrgb(
-        blend_channel(ink_r, dst_r, coverage.0),
-        blend_channel(ink_g, dst_g, coverage.1),
-        blend_channel(ink_b, dst_b, coverage.2),
+        blend_channel(ink_r, dst_r, coverage),
+        blend_channel(ink_g, dst_g, coverage),
+        blend_channel(ink_b, dst_b, coverage),
     )
 }
 
-/// Paint one LCD coverage triplet at `(x, y)`, clipped to the
+/// Paint one grayscale coverage byte at `(x, y)`, clipped to the
 /// frame like [`paint_coverage`].
-fn paint_coverage_lcd(frame: &mut Frame<'_>, x: i32, y: i32, color: u32, coverage: (u8, u8, u8)) {
-    if coverage == (0, 0, 0) || x < 0 || y < 0 || x >= frame.w as i32 || y >= frame.h as i32 {
+fn paint_coverage_gray(frame: &mut Frame<'_>, x: i32, y: i32, color: u32, coverage: u8) {
+    if coverage == 0 || x < 0 || y < 0 || x >= frame.w as i32 || y >= frame.h as i32 {
         return;
     }
     let Ok(row) = usize::try_from(y) else {
@@ -681,7 +694,7 @@ fn paint_coverage_lcd(frame: &mut Frame<'_>, x: i32, y: i32, color: u32, coverag
         return;
     };
     let at = row * frame.w + column;
-    frame.buf[at] = blend_xrgb_lcd(frame.buf[at], color, coverage);
+    frame.buf[at] = blend_xrgb_gray(frame.buf[at], color, coverage);
 }
 
 /// Draw `text` with the FreeType Box face at `(x, y)`, integer
@@ -705,7 +718,8 @@ fn draw_box_freetype(
     pen
 }
 
-/// Draw `text` for [`Cell::Box`]: the FreeType LCD path when
+/// Draw `text` for [`Cell::Box`]: the FreeType grayscale path
+/// when
 /// `face` loaded, today's `ab_glyph` path otherwise (E2).
 fn draw_box_text(
     font: &RasterFont,
@@ -778,7 +792,7 @@ pub fn draw_text_with(
     cell: Cell,
 ) -> i32 {
     match font {
-        // Cell::Box paints the Wine-GDI FreeType LCD recipe when
+        // Cell::Box paints the FreeType grayscale recipe when
         // the face loads, today's path otherwise (E1-E4).
         Some(font) if cell == Cell::Box => {
             with_box_face(|face| draw_box_text(font, face, frame, x, y, text, color))
@@ -1146,12 +1160,12 @@ mod tests {
 
     #[test]
     fn freetype_box_inks_antialiased_not_1bit() {
-        // LCD subpixel coverage (E2): the Box path blends many
-        // channel levels, where the old 1-bit path holds only
+        // Grayscale coverage (E2): the Box path blends many
+        // coverage levels, where the old 1-bit path holds only
         // ink and background values.
         let (buf, _) = drawn("MINUS 5", Cell::Box, 96, 24);
         let levels = distinct_non_background_channel_values(&buf);
-        assert!(levels > 2, "LCD coverage must blend levels: {levels}");
+        assert!(levels > 2, "grayscale coverage must blend levels: {levels}");
     }
 
     #[test]

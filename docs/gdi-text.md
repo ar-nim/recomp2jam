@@ -231,18 +231,32 @@ this function — they are the gate dialog's draw arms; next step: the
 dialog vftable's draw slot, then the "cover without baked credits"
 capture. This pins the staging side of #616/#618 only.
 
-### Ported: FreeType LCD path for Cell::Box (2026-12-11)
+### Ported: FreeType path for Cell::Box (2026-12-11, amended)
 
 `Cell::Box` text now paints through FreeType following the measured
 Wine-GDI recipe (`/home/arnim/scratch/text-raster/recipe.md`): square
 8 px char size at 72 dpi with a 0.75 horizontal condense transform
-(E1), hinted load with LCD rendering and the default LCD filter (E2),
-integer pens stepping by the ceiling of the transformed advance with
-baseline at call y plus the face ascender (E3), and per-channel
-coverage compositing (E4). The face loads from the same embedded
-bytes as the `ab_glyph` path; any load failure falls back to that
-path. Result and Loading cells stay on the old path: their
-descriptors are unmeasured (OPEN). The anchor and advance tables
-are pinned by the `freetype_box_*` unit tests in
+(E1), hinted load (E2), integer pens stepping by the ceiling of the
+transformed advance with baseline at call y plus the face ascender
+(E3), and per-channel coverage compositing (E4). The face loads from
+the same embedded bytes as the `ab_glyph` path; any load failure
+falls back to that path. Result and Loading cells stay on the old
+path: their descriptors are unmeasured (OPEN). The anchor and
+advance tables are pinned by the `freetype_box_*` unit tests in
 `crates/o2jam-render/src/font.rs`; pixel truth stays with the
 rendered oracle.
+
+Amendment (same day): E2 renders grayscale (`FT_RENDER_MODE_NORMAL`),
+not LCD. The exe reference frame (`docs/screenshots/reference-4x3.png`)
+tally text pixels are neutral gray (brightest 252,252,252; zero
+pixels with channel spread > 30 in the tally crop): no LCD color
+fringe exists in the exe image. LCD subpixel rendering also painted
+false red/orange fringe pixels around white glyphs, which failed
+shell ink-color guards. Grayscale keeps E1/E3/E4 unchanged. Shell
+pins were rebuilt to this painter: ink-presence probes use near-ink
+(tolerance 64) instead of exact pure-ink equality, the select-text
+bearing remainder dropped from 5 to 2 px (painter cap ink now lands
+3 px below the call origin; total bearing stays the exe-pinned
+161 - 156 = 5 px), and the six synthetic generation hashes were
+re-pinned (geometry pins in those tests were re-checked first and
+pass unchanged).

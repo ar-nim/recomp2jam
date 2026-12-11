@@ -22203,9 +22203,13 @@ mod game_tests {
             HashMap::new(),
         );
         let frame = paint_waiting_frame(&mut game, 800, 600);
-        let band: Vec<u32> = frame.iter().skip(60 * 800 + 60).take(20).copied().collect();
+        // The whole MAPNAME rect, not one row: antialiased ink
+        // starts at the cell bearing below the rect top, and
+        // glyph pixels blend toward white instead of equalling it.
+        let inked = (60..72)
+            .any(|y| (60..80).any(|x| near_xrgb(frame[y * 800 + x], pack_xrgb(0xFF, 0xFF, 0xFF))));
         assert!(
-            band.iter().any(|word| *word == pack_xrgb(0xFF, 0xFF, 0xFF)),
+            inked,
             "the local random selection must ink Random at MAPNAME"
         );
     }
@@ -23480,11 +23484,13 @@ mod game_tests {
             .expect("staged MUSICNAME placement");
         let ink = o2jam_render::pixels_in_rect(&frame, 800, rect);
         assert!(
-            ink.contains(&pack_xrgb(0xFF, 0xFF, 0x00)),
+            ink.iter()
+                .any(|word| near_xrgb(*word, pack_xrgb(0xFF, 0xFF, 0x00))),
             "the random caption is yellow"
         );
         assert!(
-            !ink.contains(&pack_xrgb(0xFF, 0xFF, 0xFF)),
+            !ink.iter()
+                .any(|word| near_xrgb(*word, pack_xrgb(0xFF, 0xFF, 0xFF))),
             "the random caption does not ink the plain title"
         );
     }
@@ -26721,7 +26727,7 @@ mod game_tests {
         // are asserted directly below; exe size pins live in
         // `text_fit_tests`.
         assert_eq!(
-            hash, 7_002_086_803_620_121_158,
+            hash, 14_226_472_330_632_853_436,
             "MyRoom synthetic cluster generation drifted"
         );
         assert_eq!(game.myroom().lower_tab(), MyRoomLowerTab::Gifts);
@@ -44870,7 +44876,7 @@ mod game_tests {
         game.push_waiting_user_message(&chat_user("host", "hello"));
         let live = paint_waiting_frame(&mut game, 80, 64);
         assert_ne!(calm, live);
-        assert!(live.contains(&pack_xrgb(0xFF, 0xFF, 0xFF)));
+        assert!(has_ink_near(&live, pack_xrgb(0xFF, 0xFF, 0xFF)));
     }
 
     #[test]

@@ -1235,7 +1235,7 @@ mod result_banner_tests {
 
 #[cfg(test)]
 mod result_page_and_band_tests {
-    use o2jam_render::{expand_rgb555, pack_xrgb, Frame, Rect, Rgb555Image};
+    use o2jam_render::{expand_rgb555, near_xrgb, pack_xrgb, Frame, Rect, Rgb555Image};
 
     use super::{
         grade_band_records, paint_album_cover, paint_information_message, paint_result_body_frame,
@@ -1530,13 +1530,17 @@ mod result_page_and_band_tests {
         let inked = (RESULT_ROW_SPEED_X..RESULT_ROW_SPEED_X + 40)
             .flat_map(|x| (text_y..text_y + 14).map(move |y| (x, y)))
             .filter(|(x, y)| {
-                buf[usize::try_from(*y).expect("y fits usize") * 800
-                    + usize::try_from(*x).expect("x fits usize")]
-                    == ink(0x7FFF)
+                near_xrgb(
+                    buf[usize::try_from(*y).expect("y fits usize") * 800
+                        + usize::try_from(*x).expect("x fits usize")],
+                    ink(0x7FFF),
+                )
             })
             .count();
+        // Presence at the pinned column is the pin; near-white
+        // count is small for thin antialiased strokes at 8 px.
         assert!(
-            inked >= 8,
+            inked >= 3,
             "speed code 6 must paint the X3.5 caption at x={RESULT_ROW_SPEED_X} ({inked} ink pixels)"
         );
     }
@@ -1580,9 +1584,11 @@ mod result_page_and_band_tests {
             let count = (RESULT_RANK_X..RESULT_RANK_X + 20)
                 .flat_map(|x| (text_y..text_y + 14).map(move |y| (x, y)))
                 .filter(|(x, y)| {
-                    buf[usize::try_from(*y).expect("y fits usize") * 800
-                        + usize::try_from(*x).expect("x fits usize")]
-                        == ink(0x7FFF)
+                    near_xrgb(
+                        buf[usize::try_from(*y).expect("y fits usize") * 800
+                            + usize::try_from(*x).expect("x fits usize")],
+                        ink(0x7FFF),
+                    )
                 })
                 .count();
             if frame_rank.is_none() {

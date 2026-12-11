@@ -303,10 +303,31 @@ mod live_result_input_leg_tests {
         );
         let frame = paint_frame(&mut session);
         let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        // A staged pixel matches when the frame pixel is the same
+        // white-ink coverage blended over some in-range background:
+        // staged pixels are neutral gray coverage over black, so
+        // the implied background per channel must stay in [0, 255]
+        // (with rounding slop). Exact equality only holds over a
+        // black background; the result art is not black.
         let matches = |expected: &[(usize, usize, u32)]| {
             expected
                 .iter()
-                .filter(|(x, y, word)| frame[y * width + x] == *word)
+                .filter(|(x, y, word)| {
+                    let cov = i32::try_from((*word >> 16) & 0xff).expect("byte fits i32");
+                    let actual = frame[y * width + x];
+                    if cov >= 250 {
+                        return [16, 8, 0]
+                            .iter()
+                            .all(|shift| (actual >> shift) & 0xff >= 191);
+                    }
+                    let denom = 255 - cov;
+                    [16, 8, 0].iter().all(|shift| {
+                        let channel =
+                            i32::try_from((actual >> shift) & 0xff).expect("byte fits i32");
+                        let bg_num = (channel - cov) * 255;
+                        bg_num >= -16 * denom && bg_num <= 271 * denom
+                    })
+                })
                 .count()
         };
         let staged = speed_caption_pixels("X5");

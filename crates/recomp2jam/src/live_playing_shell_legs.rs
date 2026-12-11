@@ -10,7 +10,7 @@ mod tests {
     use o2jam_audio::{PcmSamples, RecordingBackend, SceneBgmRecorder, RESULT_WORKER_SLOT};
     use o2jam_game::Judgement;
     use o2jam_net::play::SetRoomMusic;
-    use o2jam_render::{Rgb555Image, NATIVE_HEIGHT, NATIVE_WIDTH};
+    use o2jam_render::{near_xrgb, Rgb555Image, NATIVE_HEIGHT, NATIVE_WIDTH};
     use o2jam_shell::playing::{PlaySkin, SkinSprite};
     use o2jam_shell::screens::paint::LoadingStatus;
     use o2jam_shell::Screen;
@@ -321,7 +321,9 @@ mod tests {
                 else {
                     return false;
                 };
-                frame.get(row * width + column) == Some(&colour)
+                frame
+                    .get(row * width + column)
+                    .is_some_and(|pixel| near_xrgb(*pixel, colour))
             })
             .count()
     }

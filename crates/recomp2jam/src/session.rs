@@ -9571,7 +9571,7 @@ pub(super) mod session_tests {
         session.paint(&mut frame);
         assert_eq!(session.game.screen(), Screen::Channel);
         assert!(
-            buf.contains(&pack_xrgb(0x70, 0x70, 0x70)),
+            o2jam_render::has_ink_near(&buf, pack_xrgb(0x70, 0x70, 0x70)),
             "inactive row must paint with the dimmed ink"
         );
         server.join().unwrap();

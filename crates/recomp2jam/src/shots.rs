@@ -3698,10 +3698,10 @@ mod tests {
                 .map(|image| {
                     let pixels: Vec<(u8, u8, u8)> = sprite
                         .pixel_data(image)
-                        .chunks_exact(2)
-                        .map(|pair| {
-                            o2jam_render::expand_rgb555(u16::from_le_bytes([pair[0], pair[1]]))
-                        })
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|pair| o2jam_render::expand_rgb555(u16::from_le_bytes(*pair)))
                         .collect();
                     (image.w as usize, image.h as usize, pixels)
                 })
@@ -4129,7 +4129,7 @@ mod tests {
             "channel keeps the retired navy placeholder"
         );
         assert!(
-            frame.contains(&o2jam_render::pack_xrgb(0xFF, 0xFF, 0xFF)),
+            o2jam_render::has_ink_near(&frame, o2jam_render::pack_xrgb(0xFF, 0xFF, 0xFF)),
             "live title and list ink missing"
         );
     }
@@ -4616,14 +4616,43 @@ mod tests {
         });
     }
 
-    /// Every font pixel of `probe` must land unchanged in `actual`
-    /// (the staged font painted there, and nothing painted over it).
+    /// Every font pixel of `probe` must land in `actual` (the staged
+    /// font painted there, and nothing painted over it). Opaque
+    /// sprite pixels must match exactly. Antialiased white-ink text
+    /// pixels (neutral gray over the probe backdrop) instead match
+    /// as a blend: the coverage the probe pixel implies, blended
+    /// from white ink over some in-range background, must reproduce
+    /// the actual pixel. Grayscale coverage blends equally in every
+    /// channel, so the implied background must be in range per
+    /// channel; core glyph pixels (high coverage) still pin the
+    /// exact position and shape.
     fn assert_pixels_came_from_font(actual: &[u32], probe: &[u32], what: &str) {
         assert_eq!(actual.len(), probe.len());
         for (at, pixel) in probe.iter().enumerate() {
-            if *pixel != PROBE_BACKDROP {
-                assert_eq!(actual[at], *pixel, "{what} pixel {at}");
+            if *pixel == PROBE_BACKDROP || actual[at] == *pixel {
+                continue;
             }
+            let gray = i32::try_from((*pixel >> 16) & 0xff).expect("byte fits i32");
+            let neutral = gray == i32::try_from((*pixel >> 8) & 0xff).expect("byte fits i32")
+                && gray == i32::try_from(*pixel & 0xff).expect("byte fits i32");
+            // Backdrop is 0x020202 and ink is white: coverage of a
+            // neutral probe pixel is (gray - 2) / 253.
+            let cov_num = gray - 2;
+            let denom = 253 - cov_num;
+            let blended = neutral
+                && cov_num > 0
+                && denom > 0
+                && [16, 8, 0].iter().all(|shift| {
+                    let channel =
+                        i32::try_from((actual[at] >> shift) & 0xff).expect("byte fits i32");
+                    let bg_num = channel * 253 - cov_num * 255;
+                    bg_num >= -16 * denom && bg_num <= 271 * denom
+                });
+            assert!(
+                blended,
+                "{what} pixel {at}: actual {:#010x} is not probe {:#010x} blended over any background",
+                actual[at], *pixel
+            );
         }
     }
 
@@ -7070,7 +7099,7 @@ mod tests {
         let amber = o2jam_render::pack_xrgb(0xFF, 0xA0, 0x20);
         let inked = (94..109)
             .flat_map(|y| (356..482).map(move |x| (x, y)))
-            .filter(|(x, y)| frame[*y as usize * 800 + *x as usize] == amber)
+            .filter(|(x, y)| o2jam_render::near_xrgb(frame[*y as usize * 800 + *x as usize], amber))
             .count();
         assert!(inked > 0, "search-tab count must ink its staged slot");
         assert_ne!(

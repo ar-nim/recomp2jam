@@ -46,9 +46,12 @@ pub(crate) const ROW_BAND_ID_PREFIX: &str = "IDC_BUTTON_DSMUSIC_EXTEND";
 /// `Dialog_SelectMusic.bnd` band 150 plus `SET` template y 6 puts the
 /// first row's cell top at y 156; the 7.55 reference frame
 /// (`~/scratch/av-reports/frames/ref_musicselect.png`, #349) inks row 1
-/// from y 161. The rasterizer anchors cap tops at the cell top, so
-/// this bearing moves only the ink, never the staged geometry.
-const SELECT_TEXT_INK_BEARING_Y: i32 = 5;
+/// from y 161: a 5 px total bearing. The `Cell::Box` rasterizer now
+/// anchors by ascender, so cap ink lands 3 px below the call origin
+/// (baseline offset 10, cap top 7 above it; pinned in `o2jam-render`).
+/// This bearing is the remainder (5 - 3), so total ink bearing stays
+/// at the exe-pinned 5 px and only the ink moves, never the geometry.
+const SELECT_TEXT_INK_BEARING_Y: i32 = 2;
 
 /// Caption ink (white, the exe's dialog text tone).
 pub(crate) fn select_ink() -> u32 {
@@ -258,6 +261,7 @@ mod tests {
     use super::super::super::avatar::PlacementRole;
     use super::super::side::{select_music_rows, staged_song, SelectMusicFilter, SelectMusicSong};
     use super::*;
+    use o2jam_render::near_xrgb;
 
     /// One staged placement at a native rect.
     fn placed(id: &str, code: u32, rect: Rect) -> ScenePlacement {
@@ -376,13 +380,17 @@ mod tests {
         let width = 800usize;
         (rect.y..rect.y + rect.h as i32)
             .flat_map(|y| (rect.x..rect.x + rect.w as i32).map(move |x| (x, y)))
-            .any(|(x, y)| buf[y as usize * width + x as usize] == ink)
+            .any(|(x, y)| near_xrgb(buf[y as usize * width + x as usize], ink))
     }
 
-    /// First row with exact caption ink inside a rect.
+    /// First row with near caption ink inside a rect. Near, not
+    /// exact: grayscale-antialiased glyph pixels blend toward the
+    /// ink and rarely equal it (exe reference text is antialiased,
+    /// never pure ink at this cell size).
     fn first_ink_row(buf: &[u32], rect: Rect, ink: u32) -> Option<i32> {
         (rect.y..rect.y + rect.h as i32).find(|&y| {
-            (rect.x..rect.x + rect.w as i32).any(|x| buf[y as usize * 800 + x as usize] == ink)
+            (rect.x..rect.x + rect.w as i32)
+                .any(|x| near_xrgb(buf[y as usize * 800 + x as usize], ink))
         })
     }
 
