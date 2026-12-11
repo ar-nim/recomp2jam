@@ -600,6 +600,21 @@ owns it).
   `docs/audio-playing-cues-statics.md` is unchanged and stays
   OPEN there.
 
-Verification for this wave (fmt / clippy `-D warnings` / full
-tests / run-red mutations / `accept-lane.sh`) is recorded in the
-lane report.
+Verification for this wave: `cargo fmt --check` and
+`cargo clippy --workspace --all-targets -- -D warnings` green;
+`cargo test --workspace` exit 0 (4669 passed, 0 failed);
+`scripts/accept-lane.sh --base main --mutation ...` exit 0
+(`o2jam-audio` 55 passed, `o2jam-shell` 2296 passed, pin-audit
+clean, 8 new `#[test]` functions). Run-red mutations
+(`scripts/mutate.sh`, each exit 101, tree restored clean):
+
+- Pan step `375 -> 374` in `cue_pan_hundredths_db`: the seam pin
+  and the live-chain guard fail with `left: -2618 / right: -2625`.
+- `TUTORIAL_OJM_BGM_RECORD 1 -> 2`: the swapped-record guard
+  fails with `left: Some(2) / right: Some(1)`.
+- High-bank volume-step forcing removed in `cue_gain`: the
+  forcing pin fails (a bit-26 cue with volume step 8 no longer
+  reads unity).
+- Pan law denominator `2000 -> 1000` in `pan_channel_gains`:
+  the law pin fails with `left: (1.0, 0.00237) / right: (1.0, 0.04869)`
+  and the mixer pan guard fails with it.
