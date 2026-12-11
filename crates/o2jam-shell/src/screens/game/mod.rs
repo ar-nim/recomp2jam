@@ -1265,6 +1265,16 @@ pub struct ScreenGame {
     /// lane — no exe writer derives a per-lane state from chart
     /// notes (issue #1311 contradiction, ev_43266f41…).
     lane_effect_states: [u8; o2jam_game::effect_state::LANE_COUNT],
+    /// Equipped-items vector (exe `0x778a30`, 8-byte entries),
+    /// filled by the 4024/4058 wire handlers (`FUN_005602a0` /
+    /// `FUN_00560600`). The type-3 scan of this vector sets the
+    /// chart-load mode word staged onto each fresh play state.
+    equipped_items: Vec<o2jam_game::effect_state::EquippedItem>,
+    /// Item-effect word (exe play `+0x17d4`): the note band
+    /// cull stays open while it is zero. Its exe writer (the
+    /// word copied at song setup from a global object) is OPEN;
+    /// the shell stages 0 until it is traced.
+    item_effect_word: u32,
     /// Channel rows, highlight, scrolled list top, and drag capture
     /// (#259 scene cluster): every row word lives behind the scene
     /// seam; queries, presses, and drag motion go through its methods.
@@ -2291,6 +2301,8 @@ impl ScreenGame {
             ui_effect_bank: Vec::new(),
             avatar: None,
             lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
+            equipped_items: Vec::new(),
+            item_effect_word: 0,
             channel_scene: ChannelScene::default(),
             pointer: None,
             pointer_down: false,
@@ -2877,6 +2889,45 @@ impl ScreenGame {
         // Battle-mode Miss arm (mode word `0x77ee84` == 2): team play
         // sounds expired notes; solo/relay expiry stays silent.
         self.playing.set_miss_sounds(self.room_team_play());
+        // Chart-load mode word (#1311 wiring): the type-3 scan of
+        // the equipped vector (`FUN_0056f900` over `0x778a30`)
+        // stages the band gate on the fresh play state; the gate
+        // stays open while the item-effect word is zero.
+        let band_mode = o2jam_game::effect_state::scan_type3_mode(&self.equipped_items);
+        self.playing
+            .set_note_band(band_mode, self.item_effect_word == 0);
+    }
+
+    /// Merge one 4024/4058 wire batch into the equipped vector:
+    /// each word's id resolves through the staged avatar catalog
+    /// (`FUN_0052dba0` stride `0x184`; bytes `+10`/`+0xb` are the
+    /// row's ring kind/category), then the writer's
+    /// find-or-append rule applies (`FUN_005602a0`,
+    /// ev_3d1fcc3763ccc4bba00c9000f1719d00c00a4c4a200b2e3a29ecf5915dd7ac82).
+    /// Words whose id has no staged catalog row are skipped: the
+    /// exe always holds the shipped catalog, the shell may not.
+    pub fn apply_equipped_wire_words(&mut self, words: &[u32]) {
+        let Some(table) = self.avatar_source.as_deref().map(|s| s.table()) else {
+            return;
+        };
+        let incoming: Vec<_> = words
+            .iter()
+            .filter_map(|word| {
+                let row = avatar_item_by_id(table, word & 0x0fff_ffff)?;
+                Some(o2jam_game::effect_state::equipped_item_from_wire(
+                    *word,
+                    row.ring_kind(),
+                    row.ring_category(),
+                ))
+            })
+            .collect();
+        o2jam_game::effect_state::merge_equipped_wire(&mut self.equipped_items, &incoming);
+    }
+
+    /// Equipped-vector entries staged from 4024/4058 wire words.
+    #[must_use]
+    pub fn equipped_items(&self) -> &[o2jam_game::effect_state::EquippedItem] {
+        &self.equipped_items
     }
 
     /// Stage the chart's autoplay/backing schedule `(ms, sample)`: the
@@ -24717,6 +24768,40 @@ mod game_tests {
             .collect();
         rows.push(row(13, 5, 0));
         o2jam_file::AvatarItemTable { rows }
+    }
+
+    #[test]
+    fn equipped_wire_words_stage_the_chart_load_band_mode() {
+        // Live chain: 4024 wire words -> `apply_equipped_wire_words`
+        // (the `FUN_005602a0` merge) -> `load_chart` ->
+        // `replace_play_state` type-3 scan (`FUN_0056f900`) stages
+        // the band gate. Catalog row 42 carries byte +10 = 5 and
+        // +0xb = 3, so the scan latches mode 1 while the gate
+        // word stands; a high-nibble word drops the gate and the
+        // next load stages mode 0. Mutation: skipping the merge
+        // leaves the vector empty and the first load unbanded.
+        let row = o2jam_file::AvatarItemRow {
+            item_id: 42,
+            item_type: 0,
+            price: 0,
+            params: [(3 << 24) | (5 << 16), 0, 0, 0],
+            flags: (0, 0),
+            name: String::new(),
+            description: String::new(),
+            sprites: Vec::new(),
+        };
+        let mut game = ScreenGame::new();
+        game.set_avatar_source(Vec::new(), o2jam_file::AvatarItemTable { rows: vec![row] });
+        game.apply_equipped_wire_words(&[42]);
+        assert_eq!(game.equipped_items().len(), 1);
+        assert_eq!(game.equipped_items()[0].gate_word, 1);
+        game.load_chart(vec![(2, 1000, 7)]);
+        assert_eq!(game.live_play().note_band(), (1, true));
+        game.apply_equipped_wire_words(&[0x8000_002A]);
+        assert_eq!(game.equipped_items().len(), 1, "same id updates in place");
+        assert_eq!(game.equipped_items()[0].gate_word, 0);
+        game.load_chart(vec![(2, 1000, 7)]);
+        assert_eq!(game.live_play().note_band(), (0, true));
     }
 
     fn myroom_test_character(inventory: Vec<i32>) -> CharacterInfo {

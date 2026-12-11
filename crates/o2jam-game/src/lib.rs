@@ -609,6 +609,10 @@ pub struct HoldState {
     /// at the paired tail by a Cool/Good head (file `0x176e60`),
     /// consumed by the next release strike (file `0x176709`).
     tail_armed: bool,
+    /// Long-note bonus tick cursor, VERIFIED: game `+0x988[lane]` —
+    /// seeded at the Cool/Good head (see [`ln_tick_cursor_start`])
+    /// and advanced by [`LN_TICK_STEP_TICKS`] on each fired tick.
+    tick_cursor: Option<u64>,
 }
 
 impl HoldState {
@@ -619,6 +623,7 @@ impl HoldState {
             span,
             armed: false,
             tail_armed: false,
+            tick_cursor: None,
         }
     }
 
@@ -632,6 +637,39 @@ impl HoldState {
     pub fn disarm(&mut self) {
         self.armed = false;
         self.tail_armed = false;
+        self.tick_cursor = None;
+    }
+
+    /// Seed the bonus tick cursor at an armed head strike (game
+    /// `+0x988[lane]`, stamped by the judge; see
+    /// [`ln_tick_cursor_start`]).
+    pub fn arm_tick_cursor(&mut self, cursor_tick: u64) {
+        self.tick_cursor = Some(cursor_tick);
+    }
+
+    /// The bonus tick cursor, when seeded.
+    #[must_use]
+    pub fn tick_cursor(&self) -> Option<u64> {
+        self.tick_cursor
+    }
+
+    /// Fire one bonus tick under the verified scan gate
+    /// (`FUN_00578110`, file `0x178110`,
+    /// ev_e5cc741ba21137b12191f1e201f1d64f069113b87dd14374f85c79468b5c588c):
+    /// armed, cursor at or behind the now tick, and the song-ms
+    /// instant strictly inside the span window. A fired tick
+    /// advances the cursor by [`LN_TICK_STEP_TICKS`]; at most one
+    /// tick fires per call, matching the exe's per-frame stepper.
+    /// Returns whether a tick fired.
+    pub fn advance_tick(&mut self, now_tick: u64, now_ms: u64) -> bool {
+        let Some(cursor) = self.tick_cursor else {
+            return false;
+        };
+        if !(self.armed && cursor <= now_tick && self.hold_tick_due(now_ms)) {
+            return false;
+        }
+        self.tick_cursor = Some(ln_tick_cursor_advance(cursor));
+        true
     }
     /// The chart span this state tracks.
     #[must_use]
@@ -2502,6 +2540,35 @@ mod tests {
         assert!(hold.hold_tick_due(1999));
         assert!(!hold.hold_tick_due(2000));
         assert!(!hold.hold_tick_due(2001));
+    }
+
+    #[test]
+    fn tick_cursor_fires_once_per_six_tick_step_inside_the_span() {
+        // FUN_00578110 (ev_e5cc741b…): cursor <= now tick and the
+        // span window open fire one tick and step the cursor by
+        // LN_TICK_STEP_TICKS (6, file 0x1781ed). Mutation: a step
+        // of 0 would refire on the very next call at the same tick.
+        let span = HoldSpan::new(1000, 2000).expect("hold");
+        let mut hold = HoldState::new(span);
+        hold.apply_head(Judgement::Cool);
+        assert!(!hold.advance_tick(96, 1001), "no cursor seeded yet");
+        hold.arm_tick_cursor(96);
+        assert!(hold.advance_tick(96, 1001), "cursor at the now tick fires");
+        assert_eq!(hold.tick_cursor(), Some(102));
+        assert!(
+            !hold.advance_tick(101, 1050),
+            "cursor ahead of the now tick"
+        );
+        assert!(hold.advance_tick(102, 1060));
+        assert_eq!(hold.tick_cursor(), Some(108));
+        assert!(
+            !hold.advance_tick(200, 2000),
+            "span window closed at the tail"
+        );
+        assert!(
+            !hold.advance_tick(200, 1000),
+            "span window closed at the head"
+        );
     }
 
     #[test]
