@@ -853,6 +853,45 @@ impl LongTail {
 /// `0x14163c` via the combo helper, called at file `0x178200`).
 pub const HOLD_TICK_BONUS_POINTS: u64 = 10;
 
+/// Song-tick step of the long-note bonus cursor (VERIFIED 7.55:
+/// the scan adds 6 at file `0x1781ed` to the per-lane cursor at
+/// game `+0x988 + lane*4` on every frame the gate passes, in
+/// `FUN_00578110` file `0x178110`,
+/// ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be).
+/// The cursor is a tick, not a millisecond: the gate compares
+/// it against the tempo-interpolated tick
+/// (`FUN_0057a240`) while the span window compares song ms.
+pub const LN_TICK_STEP_TICKS: u64 = 6;
+
+/// First bonus-cursor value for an armed hold (VERIFIED 7.55:
+/// the judge `FUN_00576540`, file `0x176540`,
+/// ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be,
+/// stamps `+0x988[lane]` with the head record's tick, except a
+/// late Good — tier `0x20` struck after the head tick — which
+/// stamps the strike tick instead; the pass-scan arm
+/// `FUN_00575fa0` (file `0x1760dc`, same evidence) always stamps
+/// the head tick). Wiring OPEN: the shell's bonus tick still
+/// fires once per paint advance while the span is open (ms
+/// clock, no tempo cursor in `LivePlay`), so this pins the
+/// cursor-start arithmetic only — next step is carrying a
+/// per-hold tick cursor through the advance seam.
+#[must_use]
+pub const fn ln_tick_cursor_start(head_tick: u64, strike_tick: u64, late_good: bool) -> u64 {
+    if late_good {
+        strike_tick
+    } else {
+        head_tick
+    }
+}
+
+/// Next bonus-cursor value after one fired tick: the stepper
+/// adds [`LN_TICK_STEP_TICKS`] to the cursor at file `0x1781ed`
+/// (`FUN_00578110`, ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be).
+#[must_use]
+pub const fn ln_tick_cursor_advance(cursor_tick: u64) -> u64 {
+    cursor_tick + LN_TICK_STEP_TICKS
+}
+
 /// Accumulated bonus for held long notes — VERIFIED 7.55.
 ///
 /// While a hold stays active (per-lane flag at game `+0x9f8`, raised at
@@ -2339,6 +2378,26 @@ mod tests {
         score.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!(score.jam.progress(), progress + JAM_PROGRESS_PER_COOL);
         assert_eq!(score.combo, 1);
+    }
+
+    // FUN_00576540 file `0x176540`,
+    // ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be;
+    // step at file `0x1781ed`, assembly
+    // ev_9280817f0deb43eb2775e17d3c2ab96d3079fb46efeda633b795cf8937409728.
+    #[test]
+    fn ln_tick_cursor_start_pins_the_late_good_rule() {
+        // A Cool head (and any non-late strike) seeds the bonus
+        // cursor at the head tick; only a late Good reseeds it
+        // at the strike tick. Mutation: swapping the arms fails
+        // both pins.
+        assert_eq!(ln_tick_cursor_start(960, 963, false), 960);
+        assert_eq!(ln_tick_cursor_start(960, 975, true), 975);
+        assert_eq!(ln_tick_cursor_start(960, 960, true), 960);
+        assert_eq!(ln_tick_cursor_advance(960), 966);
+        assert_eq!(
+            ln_tick_cursor_advance(ln_tick_cursor_start(960, 975, true)),
+            981
+        );
     }
 
     #[test]

@@ -98,6 +98,44 @@ pub fn exe_lane_rate(speed_code: u8) -> Option<i32> {
 pub fn exe_scan_window_ticks(speed_code: u8) -> Option<i32> {
     exe_speed_float(speed_code).map(|speed| (240.0 / speed).ceil() as i32)
 }
+
+/// Per-lane height offset in exe px: the draw dispatcher's
+/// refresh arm (`FUN_0056e170` case 8, file `0x16e170`,
+/// ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40)
+/// stores `trunc(frac(now_tick) * rate[lane] + 0.5) - 6` into
+/// table `0x791d38` (`- 6` rides the `0x791d14` word), and every
+/// note arm adds that word to its row. `frac` is the float song
+/// clock's remainder inside its tick (`0.0..1.0`); at a whole
+/// tick the offset is `-6`, mid-tick it grows toward `rate - 6`.
+/// Lanes share the offset unless their rates differ (speed
+/// code 11's random arm, which the shell stages as the
+/// documented scalar approximation on [`exe_lane_rate`]).
+#[must_use]
+pub fn exe_lane_height_offset(rate: i32, tick_fraction: f64) -> i32 {
+    let sub_tick = (tick_fraction * f64::from(rate) + 0.5) as i32;
+    sub_tick - 6
+}
+
+/// Note-head flash frame (0, 1, 2) at a song instant.
+/// The gameplay painter (`FUN_00571060`, file `0x171060`,
+/// ev_25787db08e9c2932ebe361f024bb5a917b6f9fce98e299bc5a34e9c088ffcf9d)
+/// advances its counter word `+0x120` every 100 ms
+/// (`counter % 3 + 1`, timer cell `+0x124`); song setup
+/// (`FUN_0056f900`) zeroes both, and the head blit passes
+/// `counter - 1` as the frame index. Before the first 100 ms
+/// tick the unsigned index wraps past the frame count, so the
+/// blit's clamp keeps frame 0. The shell clock starts at chart
+/// load (the setup-equivalent instant), so elapsed 100 ms
+/// steps map to frames 0, 1, 2, 0, ...
+#[must_use]
+pub const fn exe_note_frame_index(now_ms: u64) -> usize {
+    let step = now_ms / 100;
+    if step == 0 {
+        0
+    } else {
+        ((step - 1) % NOTE_FRAMES_PER_LANE as u64) as usize
+    }
+}
 /// Judgement row on the native canvas: the `KeydownImage.ojs`
 /// press-down anchors sit on row 487 (archive slot 33), so due notes
 /// land there instead of one sixth up from the frame bottom.
@@ -1366,6 +1404,17 @@ fn padded_digits(value: u32, places: usize) -> Vec<u8> {
 #[derive(Debug, Clone, Default)]
 pub struct PlaySkin {
     note_heads: [Option<SkinSprite>; HIGHWAY_LANES as usize],
+    /// Every staged frame of one lane's head slot (`Note_Image.ojs`
+    /// records `3L..3L+2`): the head blit (`FUN_0056eca0`, file
+    /// `0x16eca0`, ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40)
+    /// passes the song-setup flash counter `+0x120 - 1` (cycling
+    /// 0,1,2 every 100 ms in `FUN_00571060`) as the frame index
+    /// through `FUN_0056b730` (file `0x16b730`,
+    /// ev_96e1bc0e735ffb0ed50c9c0719c3bcc80cfa0dd8b218ab6c07531814ceee674c),
+    /// which clamps it under the slot's frame count. The three
+    /// frames differ only in brightness (data walk, lane 5 records
+    /// 15..17: same 22x7 extent and ink count, rising mean word).
+    note_head_frames: [Vec<SkinSprite>; HIGHWAY_LANES as usize],
     /// Long-note body columns (`Note_Image.ojs` records 21..41,
     /// slot `lane + 7` of the lane handle family): the 480 px
     /// textured columns the exe's body blit `FUN_0056eea0` paints for
@@ -1754,10 +1803,49 @@ impl PlaySkin {
     /// Stage one lane's note head (out-of-range lanes are ignored).
     #[must_use]
     pub fn with_note_head(mut self, lane: u8, sprite: SkinSprite) -> Self {
+        if let Some(slot) = self.note_head_frames.get_mut(lane as usize) {
+            *slot = vec![sprite.clone()];
+        }
         if let Some(slot) = self.note_heads.get_mut(lane as usize) {
             *slot = Some(sprite);
         }
         self
+    }
+
+    /// Stage every frame of one lane's head slot in stored order
+    /// (out-of-range lanes are ignored); frame 0 also fills
+    /// [`Self::note_head`].
+    #[must_use]
+    pub fn with_note_head_frames(mut self, lane: u8, frames: Vec<SkinSprite>) -> Self {
+        if let Some(slot) = self.note_head_frames.get_mut(lane as usize) {
+            *slot = frames;
+        }
+        if let Some(slot) = self.note_heads.get_mut(lane as usize) {
+            *slot = self
+                .note_head_frames
+                .get(lane as usize)
+                .and_then(|frames| frames.first().cloned());
+        }
+        self
+    }
+
+    /// Staged head frame count for one lane (0 while unstaged).
+    #[must_use]
+    pub fn note_head_frame_count(&self, lane: u8) -> usize {
+        self.note_head_frames.get(lane as usize).map_or(0, Vec::len)
+    }
+
+    /// One lane's head frame at `frame_index`, clamped like the
+    /// exe's blit: an index past the staged count (or the
+    /// pre-first-tick counter wrap) keeps the slot's current
+    /// frame, which is frame 0 until the counter first advances.
+    #[must_use]
+    pub fn note_head_frame(&self, lane: u8, frame_index: usize) -> Option<&SkinSprite> {
+        let frames = self.note_head_frames.get(lane as usize)?;
+        frames
+            .get(frame_index)
+            .or_else(|| frames.first())
+            .or_else(|| self.note_heads.get(lane as usize).and_then(Option::as_ref))
     }
 
     /// Stage one lane's long-note body column (out-of-range lanes are
@@ -1973,8 +2061,14 @@ impl PlaySkin {
         if let Some(body) = archive_body(archive, NOTE_IMAGE_SPRITE) {
             for lane in 0..HIGHWAY_LANES {
                 let index = lane as usize * NOTE_FRAMES_PER_LANE;
+                let frames: Vec<SkinSprite> = (0..NOTE_FRAMES_PER_LANE)
+                    .filter_map(|frame| lane_sprite(body, index + frame))
+                    .collect();
                 if let Some(slot) = skin.note_heads.get_mut(lane as usize) {
-                    *slot = lane_sprite(body, index);
+                    *slot = frames.first().cloned();
+                }
+                if let Some(slot) = skin.note_head_frames.get_mut(lane as usize) {
+                    *slot = frames;
                 }
                 // Body flag selects slot `lane + 7` (records 21..41).
                 let body_index =
@@ -2153,6 +2247,50 @@ const DEFAULT_JUDGEMENT_STAGE: u16 = 1;
 /// scale to the transform. Evidence `ev_e7b6a2f6…`, `ev_cc11f75d…`,
 /// `ev_b5a7a364…` (`docs/parity/playing-judgement-zorder-1288.md`).
 const JUDGEMENT_WORD_SCALE: (u32, u32) = (1, 2);
+
+/// Judgement-word sprite-player parameters (VERIFIED 7.55, in
+/// part): the word arm `FUN_004deec0` (file `0xdeec0`,
+/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89)
+/// hides all four tier controls, halves the rated word's scale
+/// on its type-3 arm, and restarts it through
+/// `FUN_0042f400(0x32, 0x1e, 0, 0)`; the player
+/// (`FUN_0042f400`, file `0x2f400`,
+/// ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be)
+/// stores `0x32` as the loop step count (`+0x150`) and `0x1e`
+/// (30) as the frame interval in ms (`+0x140`), and its tick
+/// `FUN_0042f040` (file `0x2f040`,
+/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89)
+/// advances one frame per interval. OPEN: the word controls'
+/// animation mode (`+0x154`) and end frame (`+0x148`) are not
+/// settled statically — mode 4 would stop after
+/// 50 loops x frames x 30 ms, mode 3 would loop until the next
+/// rating hides it — so the shell keeps its provisional
+/// 600 ms window ([`JUDGEMENT_WORD_WINDOW_MS`]) until a
+/// stopped-state read of those two fields lands. Next step:
+/// read the rated word control's `+0x148/+0x154` after a Cool
+/// strike in a live frame, or trace the control ctor's mode
+/// source (`FUN_0048a620`).
+pub const JUDGEMENT_WORD_FRAME_MS: u64 = 0x1e;
+/// Loop step count the word arm passes as the player's first
+/// argument (`0x32`, file `0xdeec0`,
+/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89).
+pub const JUDGEMENT_WORD_STEP_COUNT: u64 = 0x32;
+/// Provisional word-visible window in ms. NOT exe-derived: it
+/// stands in for the sprite-player lifetime above (issue
+/// #1304) until the word mode/end-frame read lands.
+pub const JUDGEMENT_WORD_WINDOW_MS: u64 = 600;
+
+/// Mode-4 candidate word lifetime in ms: the player's tick
+/// (`FUN_0042f040`, file `0x2f040`,
+/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89)
+/// stops after [`JUDGEMENT_WORD_STEP_COUNT`] loops of
+/// `frames` frames at [`JUDGEMENT_WORD_FRAME_MS`] per frame.
+/// Not yet the paint window: it applies only if the word
+/// controls' mode reads back as 4 (see the OPEN note above).
+#[must_use]
+pub fn judgement_word_lifetime_ms(frames: u64) -> u64 {
+    JUDGEMENT_WORD_STEP_COUNT * frames.max(1) * JUDGEMENT_WORD_FRAME_MS
+}
 
 /// Word body the exe applier resolves for one tier and arena stage.
 fn judgement_word_sprite_name(stem: &str, stage: u16) -> String {
@@ -3017,7 +3155,10 @@ impl PlayingView {
         y: i32,
         clips: &[Rect],
     ) {
-        if let Some(head) = self.skin.note_head(lane) {
+        if let Some(head) = self
+            .skin
+            .note_head_frame(lane, exe_note_frame_index(self.now_ms))
+        {
             for clip in clips {
                 head.paint_note_at_clipped(frame, geom, lane, y, clip);
             }
@@ -3100,11 +3241,13 @@ fn jam_fill_rows(progress_in_level: u64, bar_h: u32) -> u32 {
 /// the `ceil(240/speed)` tick window (see [`exe_lane_rate`] and
 /// [`exe_scan_window_ticks`]). The shell scales the 480-row result
 /// onto the geometry's judgement row by `line_y / 480` (the
-/// separate scale arm of `docs/scroll-map.md`). `height` is the
-/// dispatcher's sub-tick compensation `round(frac(now) * rate +
-/// 0.5)`; the shell clock is integral milliseconds, so its tick
-/// fraction is unstaged and the term rides at 0, leaving the
-/// constant `-6` (at most `rate` exe px, documented).
+/// separate scale arm of `docs/scroll-map.md`). The height word
+/// is the dispatcher's sub-tick compensation from case 8
+/// ([`exe_lane_height_offset`]): `trunc(frac(now_tick) * rate +
+/// 0.5) - 6`, with the fraction read off the tempo map, so a
+/// whole-tick clock keeps the constant `-6` and a mid-tick clock
+/// lifts every note by up to `rate` exe px, exactly as the exe
+/// refresh arm recomputes it per frame.
 fn y_for_onset_exe(
     geom: &HighwayGeometry,
     at_ms: u64,
@@ -3126,7 +3269,11 @@ fn y_for_onset_exe(
     if ahead_ticks >= window {
         return None;
     }
-    let drop_px = ahead_ticks * rate + 6;
+    let height_offset = i64::from(exe_lane_height_offset(
+        i32::try_from(rate).unwrap_or(0),
+        scroll.tempo.tick_fraction_at_ms(now_ms),
+    ));
+    let drop_px = ahead_ticks * rate - height_offset;
     let y = i64::from(geom.line_y) - drop_px * i64::from(geom.line_y) / i64::from(EXE_JUDGE_ROW);
     i32::try_from(y).ok().filter(|y| *y >= 0)
 }
@@ -4381,7 +4528,11 @@ impl LivePlay {
                 h: u32::try_from(height.max(0)).unwrap_or(0),
             };
             body.paint_note_at_clipped(frame, geom, lane, 0, &clip);
-            if let Some(head) = self.view.skin.note_head(lane) {
+            if let Some(head) = self
+                .view
+                .skin
+                .note_head_frame(lane, exe_note_frame_index(self.now_ms))
+            {
                 head.paint_note_at(frame, geom, lane, top);
             }
         }
@@ -4570,12 +4721,16 @@ impl LivePlay {
         let Some((judgement, at)) = self.last_word else {
             return;
         };
-        // Visibility = the Cool/Good-armed animation window (exe G5
-        // stepper, census G5 row); content = the latest tier word.
+        // Visibility = the Cool/Good-armed sprite-player window
+        // (provisional 600 ms; the exe arm is `FUN_004deec0` ->
+        // `FUN_0042f400(0x32, 0x1e, 0, 0)`, see
+        // [`JUDGEMENT_WORD_FRAME_MS`]); content = the latest tier word.
+        // The G5 stepper (`FUN_00578110`) is the long-note tick
+        // bonus, not this word's timer (see `ln_tick_cursor_start`).
         let Some(armed_at) = self.word_armed_at else {
             return;
         };
-        if now_ms.saturating_sub(armed_at) >= 600 {
+        if now_ms.saturating_sub(armed_at) >= JUDGEMENT_WORD_WINDOW_MS {
             return;
         }
         // #843: the paired MISS frame pins the word centre at
@@ -8170,6 +8325,23 @@ mod live_play_tests {
         assert!(!second.contains(&solid_ink(0x03FF)));
     }
 
+    // `FUN_004deec0` file `0xdeec0`,
+    // ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89:
+    // restarts the rated word through `FUN_0042f400(0x32, 0x1e, 0, 0)`.
+    #[test]
+    fn judgement_word_player_parameters_pin_the_exe_arm() {
+        // 30 ms frame interval, 50 loop steps. Mutation:
+        // 0x1e -> 0x3c (the jam-word arm's interval) fails the
+        // lifetime pins through the production consumer.
+        assert_eq!(judgement_word_lifetime_ms(1), 1500);
+        assert_eq!(judgement_word_lifetime_ms(4), 6000);
+        assert_eq!(judgement_word_lifetime_ms(0), 1500);
+        // The provisional window stays named as provisional: it
+        // is not the derived mode-4 lifetime, whose mode/end-
+        // frame inputs stay OPEN (see the constants).
+        assert_eq!(JUDGEMENT_WORD_WINDOW_MS, 600);
+    }
+
     #[test]
     fn kit_beams_take_priority_over_the_keyeffect_slice() {
         // The exe-cited kit beams replace the exe-unnamed
@@ -9161,11 +9333,98 @@ mod live_play_tests {
         for lane in 0..HIGHWAY_LANES {
             let head = skin.note_head(lane).expect("note head per lane");
             assert_eq!(head.extent().0, widths[lane as usize]);
+            assert_eq!(
+                skin.note_head_frame_count(lane),
+                NOTE_FRAMES_PER_LANE,
+                "lane {lane}: the head slot stages all three flash frames"
+            );
             assert!(skin.press_key(lane).is_some());
             assert!(skin.release_beam(lane).is_some());
             assert_eq!(skin.receptor_frame_count(lane), 0); // tutorial stems no longer staged at rest
         }
         assert!(skin.long_effect().is_some());
+    }
+
+    #[test]
+    fn exe_note_frame_index_pins_the_100ms_flash_cycle() {
+        // `FUN_00571060` (file `0x171060`,
+        // ev_25787db08e9c2932ebe361f024bb5a917b6f9fce98e299bc5a34e9c088ffcf9d):
+        // counter `+0x120` advances every 100 ms to
+        // `counter % 3 + 1`; the head blit passes `counter - 1`.
+        // Before the first tick the wrapped index clamps to
+        // frame 0. Mutation: `% 3` -> `% 2` fails the 300 ms step.
+        assert_eq!(exe_note_frame_index(0), 0);
+        assert_eq!(exe_note_frame_index(99), 0);
+        assert_eq!(exe_note_frame_index(100), 0);
+        assert_eq!(exe_note_frame_index(199), 0);
+        assert_eq!(exe_note_frame_index(200), 1);
+        assert_eq!(exe_note_frame_index(300), 2);
+        assert_eq!(exe_note_frame_index(399), 2);
+        assert_eq!(exe_note_frame_index(400), 0);
+        assert_eq!(exe_note_frame_index(8000), 1);
+    }
+
+    #[test]
+    fn exe_lane_height_offset_pins_the_sub_tick_term() {
+        // `FUN_0056e170` case 8 (file `0x16e170`,
+        // ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
+        // height word `0x791d38[lane]` =
+        // `trunc(frac(now_tick) * rate[lane] + 0.5) - 6`.
+        // Mutation: dropping the `+ 0.5` fails the half-tick pin.
+        assert_eq!(exe_lane_height_offset(7, 0.0), -6);
+        assert_eq!(exe_lane_height_offset(7, 0.5), -2);
+        assert_eq!(exe_lane_height_offset(7, 0.99), 1);
+        assert_eq!(exe_lane_height_offset(2, 0.0), -6);
+        assert_eq!(exe_lane_height_offset(2, 0.5), -5);
+        assert_eq!(exe_lane_height_offset(2, 0.99), -4);
+    }
+
+    #[test]
+    fn note_head_frames_paint_the_counter_selected_frame() {
+        // Live seam: `PlayingView::paint_curtained` -> `paint_note`
+        // selects the staged frame by `exe_note_frame_index` over
+        // the view clock, as `FUN_0056eca0` forwards
+        // `+0x120 - 1` to `FUN_0056b730`. Three solid frames with
+        // distinct inks prove the selection, not just staging.
+        // Mutation: always frame 0 fails the 1100/1200 ms paints.
+        let geom = HighwayGeometry::centered(800, 600);
+        let skin = PlaySkin::default().with_note_head_frames(
+            0,
+            vec![
+                solid_sprite(28, 7, 0x7C1F),
+                solid_sprite(28, 7, 0x03E0),
+                solid_sprite(28, 7, 0x001F),
+            ],
+        );
+        let paint_at = |now_ms: u64| -> Vec<u32> {
+            let mut view = PlayingView::new(vec![(0, 1500)]);
+            view.advance_to(now_ms);
+            view.set_skin(skin.clone());
+            let mut buf = vec![0u32; 800 * 600];
+            view.paint_curtained(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &geom,
+                LaneCurtain::Full,
+            );
+            buf
+        };
+        let magenta = solid_ink(0x7C1F);
+        let green = solid_ink(0x03E0);
+        let blue = solid_ink(0x001F);
+        let at_1000 = paint_at(1000);
+        assert!(at_1000.contains(&magenta), "1000 ms selects frame 0");
+        assert!(!at_1000.contains(&green), "frame 1 stays off at 1000 ms");
+        let at_1100 = paint_at(1100);
+        assert!(at_1100.contains(&green), "1100 ms selects frame 1");
+        assert!(!at_1100.contains(&magenta), "frame 0 stays off at 1100 ms");
+        let at_1200 = paint_at(1200);
+        assert!(at_1200.contains(&blue), "1200 ms selects frame 2");
+        let at_1300 = paint_at(1300);
+        assert!(at_1300.contains(&magenta), "1300 ms wraps to frame 0");
     }
 
     /// The applier in `FUN_004e7850` (file `0xe7850`) strips the leading

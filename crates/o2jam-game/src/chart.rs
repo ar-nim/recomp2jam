@@ -166,6 +166,27 @@ impl TempoMap {
         }
         tick
     }
+
+    /// Fractional position inside the tick containing `ms`, in
+    /// `0.0..1.0`: the in-tick remainder between the whole-tick
+    /// boundaries [`Self::ms_at_tick`] assigns. The draw
+    /// dispatcher's refresh arm (`FUN_0056e170` case 8, file
+    /// `0x16e170`, ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40)
+    /// derives its per-lane height word from exactly this
+    /// remainder of the float song clock, so the shell needs the
+    /// fraction, not only the whole tick. A zero-width tick
+    /// (degenerate tempo) reads as fraction 0.
+    #[must_use]
+    pub fn tick_fraction_at_ms(&self, ms: u64) -> f64 {
+        let tick = self.tick_at_ms(ms);
+        let start = self.ms_at_tick(tick);
+        let step = self.ms_at_tick(tick + 1).saturating_sub(start);
+        if step == 0 {
+            return 0.0;
+        }
+        let frac = (ms.saturating_sub(start)) as f64 / step as f64;
+        frac.clamp(0.0, 1.0)
+    }
 }
 
 /// One difficulty level as timed notes: playable hits, backing notes,
@@ -454,6 +475,28 @@ mod tests {
         assert_eq!(tempo.tick_at_ms(2000), 192);
         assert_eq!(tempo.tick_at_ms(5000), 480);
         assert_eq!(tempo.tick_at_ms(8000), 768);
+    }
+
+    #[test]
+    fn tick_fraction_at_ms_is_zero_on_a_tick_boundary_and_half_mid_tick() {
+        // 120 BPM: one tick spans 2000/192 ms in exact terms, and
+        // `ms_at_tick` rounds each boundary, so tick 96 sits at
+        // 1000 ms exactly while tick 97 sits at 1010 ms. The
+        // fraction is the dispatcher's in-tick clock remainder
+        // (`FUN_0056e170` case 8, ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40).
+        let tempo = TempoMap {
+            base_bpm: 120.0,
+            changes: Vec::new(),
+            meters: Vec::new(),
+        };
+        assert_eq!(tempo.tick_fraction_at_ms(0), 0.0);
+        assert_eq!(tempo.tick_fraction_at_ms(1000), 0.0);
+        let mid = tempo.tick_fraction_at_ms(1005);
+        assert!(
+            (0.4..0.6).contains(&mid),
+            "mid-tick fraction must sit near 0.5, got {mid}"
+        );
+        assert_eq!(tempo.tick_fraction_at_ms(1010), 0.0);
     }
 
     #[test]
