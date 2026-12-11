@@ -8826,10 +8826,13 @@ mod live_play_tests {
 
     #[test]
     // Live chain: `FUN_0056eca0` head paint -> `FUN_0056c0a0`
-    // enqueue kinds -> `FUN_0056c810` sort -> `FUN_0056c670`
-    // two segment passes (`FUN_0056c2f0`). Seam: the rect math is
-    // pinned here; segment paint wiring stays OPEN (sprite at
-    // play `+0x134c + 0x74` not yet matched to a capture).
+    // enqueue kinds (ev_45e2f9cc026224311164165f0fe50b86860bf63efdfe58aa0a4a5f90dd5be7a6)
+    // -> `FUN_0056c810` sort (ev_d995d9fbbc3665cc9842eaf5805df4f9ecd7da4c6c8756a506a314c9e9b98db9)
+    // -> `FUN_0056c670` two segment passes (`FUN_0056c2f0`,
+    // ev_e500930bbf468e8d613bc3a845e02173b7f7266198197f00f7d44740f68ab8d1).
+    // Seam: the rect math is pinned here; segment paint wiring
+    // stays OPEN (sprite at play `+0x134c + 0x74` not yet
+    // matched to a capture).
     fn exe_beam_segment_kinds_and_rects_pin_the_sorted_pass() {
         assert_eq!(exe_beam_segment_kinds(0), &[0, 1]);
         assert_eq!(exe_beam_segment_kinds(0x200_0000), &[1]);
