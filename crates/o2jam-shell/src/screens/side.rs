@@ -954,6 +954,35 @@ pub fn shop_submenu_caption_kept(code: u32, gender: Option<ShopGender>) -> bool 
     slot >= SHOP_SUBMENU_BUTTONS || SHOP_SUBMENU_CAPTION_WORDS[gender.table_row()][slot] != -1
 }
 
+/// Submenu cue-gate words: the same table at VA `0x648530`, read as
+/// five category rows of six slots (row stride `0x18` bytes). The
+/// shop dispatcher `FUN_00498bc0` (VA `0x498bc0`, file `0x98bc0`)
+/// cues slot `0x0a` on a submenu press only when the word for the
+/// selected category byte (`+0x58`) and the pressed slot is not
+/// `-1`. Evidence: handler
+/// `ev_cc108a2ccc4b35bdccbc42023b9b1b63fba2c2991dbbb5233b357577983f41bf`,
+/// table read (128 bytes at VA `0x648530`)
+/// `ev_410c6d1860f436b6f87bbb1c085ebf73c18c47b6794fb7ca8ff267a2263e7f80`.
+pub const SHOP_SUBMENU_CUE_WORDS: [[i32; SHOP_SUBMENU_BUTTONS]; 5] = [
+    [0x1D, 0x1C, 0x1E, 0x14, 0x16, 0x18],
+    [0x13, 0x0D, 0x0A, 0x0E, -1, -1],
+    [0x0B, 0x08, 0x09, 0x07, 0x0C, -1],
+    [0x06, 0x17, 0x05, -1, -1, -1],
+    [0x10, 0x12, 0x0F, 0x11, 0x15, -1],
+];
+
+/// Whether a submenu press cues: the selected category row names the
+/// slot. No category press yet (`None`) reads the entry byte at
+/// `+0x58`, whose value is not pinned, so it cues nothing by guess.
+#[must_use]
+pub fn shop_submenu_cue_kept(category: Option<usize>, slot: usize) -> bool {
+    category.is_some_and(|category| {
+        SHOP_SUBMENU_CUE_WORDS
+            .get(category)
+            .is_some_and(|row| row.get(slot).is_some_and(|word| *word != -1))
+    })
+}
+
 /// First per-row gift button (`IDC_BUTTON_SSHOP_ITEMGIFT1`); eight
 /// run contiguously through `+7` (gifting is out of scope: stories
 /// 20-21 need exe pins, so all eight land nowhere).

@@ -191,3 +191,172 @@ cue log from the matched arm. No team cue is claimed here.
 - `scripts/check-parity-ledger.sh --baseline ...`: 0 new rows.
 - `scripts/accept-lane.sh --base main --mutation ...`: exit 0, with the
   new guard's mutation red (exit 101).
+
+## Per-state cue arms batch — 2026-12-11 (#1109)
+
+Fresh REA batch reads for this lane, same exe (5,029,888 B,
+SHA-256 `83a04541…72c823b`, Ghidra 12.2). Behavior in our own
+words; `VA = file offset + 0x400000`. The selector `0x551820`
+forwards `(id, loop)` to the bank sub-object and the emitter
+`0x551870` rejects slots `>= 0x34`, stopping the active one-shot
+before starting the named slot with mode `0` (batch
+`ev_0458ef68a6aeaab61a8c595a8a09717b9083aa43c4d61d343b3c4f5014b1cf66`).
+
+### Fresh reads and corrections to the inventory
+
+- **Result** `FUN_004c2cf0` (VA `0x4c2cf0`, file `0xc2cf0`,
+  `ev_8bff9f07…cef80c8`): BACK `0x17200005` cues `0x23` (file
+  `0xc2d34`) before the `4021` send; RETRY `0x17202006` cues
+  `0x23` (file `0xc2e98`) only on its send arm — the eight-seat
+  presence loop (`0x77cd04` local id skip, presence bytes at
+  `0x778a16`, stride `1`) posts the `3000` ms notice with no cue.
+  Both arms first test the word at `+0x10d28` (`in_ECX[0x434a]`);
+  the shell reaches them only from the Result board, so no
+  separate word model was added.
+- **Room** `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`,
+  `ev_7173f7ab…40a10`): BACK `0x13200002` cues `0x23` (file
+  `0x8ff45`) when the modal probe `FUN_00556680(0)` answers zero,
+  before `2021`. The scene shortcuts `0x13200008` (state 3),
+  `0x13200009` (state 4) and `0x13200037` (state 9) each cue
+  `0x0a` (files `0x900ff`/`0x9015a`/`0x902f5`) before the state
+  change and the `0x138e` (5006) send — slot `0x0a` is decimal
+  `10`, mode-2 index 10 of `bgEffect.ojm`. Paging
+  `0x1320000c`/`0d` cue `6` (files `0x901f0`/`0x9024e`) as the
+  page word at `+0x70` steps by `-6`/`+6` with clamp-before-
+  repaint. **Correction:** the inventory's "chat paging" slot-6
+  rows are this room-list paging; the Waiting chat handler
+  `FUN_004b7c60` contains no emitter call at all (instruction
+  search, `ev_2f406613…cbb114a9`), so chat scrolling is silent.
+- **Waiting** base handler `FUN_004b81e0` (VA `0x4b81e0`, file
+  `0xb81e0`, `ev_4bfa2681…91d62b5c`): BACK `0x16200002` — when
+  the seat word at `+0x504` (`in_ECX[0x141]`) is set it posts the
+  type-1 `3000` ms notice and cues nothing; otherwise, with the
+  modal probe zero, it cues `0x23` (file `0xb840c`) before
+  `0xbbd` (3005). Map arrows `0x1620000c`/`0d` run the master
+  map cycle (`FUN_004bb570(-1/+1)`, master byte `0x77cd30` and
+  probe gated) and then cue `6` (files `0xb8344`/`0xb839b`)
+  **unconditionally**, for either role.
+- **Shop** `FUN_00498bc0` (VA `0x498bc0`, file `0x98bc0`,
+  `ev_cc108a2c…397983f41bf`): category tabs `0x1420100a..0e` cue
+  `0x0a` (decimal emitter arg `10`, file `0x98c8f`) unconditionally
+  and write the category index to byte `+0x58` (clamped to `4`).
+  Submenu tabs `0x14208012..17` cue `0x0a` (file `0x98f93`) only
+  when the word at table VA `0x648530` plus category stride
+  `0x18` plus slot stride `4` is not `-1`; the 5×6 table read is
+  `ev_410c6d18…e7f80` (rows: `[1d 1c 1e 14 16 18]`,
+  `[13 0d 0a 0e -1 -1]`, `[0b 08 09 07 0c -1]`,
+  `[06 17 05 -1 -1 -1]`, `[10 12 0f 11 15 -1]`). Theme tabs
+  `0x1420109b..a6` cue `0x1c` (file `0x9941e`) and write the
+  theme word at `+0x5c` (`0xc` for the first code, `1..11` after).
+  **Corrections:** slot `0x1c` is the theme-tab cue, not
+  equip/gender (the gender arm in this dispatcher family cues
+  nothing in this body); slots `0x13`/`0x14` are not buy/sell.
+- **Shop scroll** `FUN_0049c640`/`FUN_0049c840` (VA
+  `0x49c640`/`0x49c840`, files `0x9c640`/`0x9c840`,
+  `ev_aa89263d…56b2b516`): these are the goods-list scroll
+  notify arms for control `0x14022047`. The forward arm (notify
+  word `0x13`) cues `0x14` (file `0x9c653`) at entry, then steps
+  the row offset at `+0x78` by `2 * delta` with the overshoot
+  reset; the backward arm (word `0x14`) cues `0x13` (file
+  `0x9c853`) and steps/clamps the same way. The cue is
+  unconditional on entry to the arm; the shell reaches the arms
+  only through a non-zero value delta (zero change posts no
+  notify), which is where the cue was wired (arrow steps and
+  drag motion, by delta sign).
+- **MyRoom** `FUN_004a3ee0` (VA `0x4a3ee0`, file `0xa3ee0`,
+  `ev_6fa17da3…00364`): BACK `0x15200002` cues `0x23` (file
+  `0xa4057`) before the modal-2 post and `5007`. Gift cells
+  `0x15600023..2c` cue `0x18` only when the face helper
+  `FUN_004a77c0()` answers zero and the record identity differs
+  from the staged own identity (`DAT_00779934/38` pair) — the
+  shell models neither gate, so the gift-cell cue stays OPEN
+  (next step: pin the face word `+0xa4` writer beside a gift-cell
+  press). Worn-well presses in `FUN_004a49f0` (VA `0x4a49f0`,
+  file `0xa49f0`, batch `ev_0458ef68…` above): codes
+  `0x15600013..22`, face-gated the same way, cue `0x1f` (file
+  `0xa4ab9`) only when the worn id at the well is non-zero,
+  before the equip send or its `-1` refusal.
+- **Planet/Channel, Playing, Loading:** unchanged by this batch.
+  The Planet entry body `FUN_0048dd10` contains no emitter call
+  (instruction search `ev_6e5fcd6b…d4448`); emblem/exit/quick
+  cues were already wired. Playing song audio and the Loading
+  silence negative stand as pinned in the inventory.
+
+### Ports (this lane)
+
+New `UiEffectId` variants in
+`crates/o2jam-shell/src/screens/game/ui_effect.rs`:
+`ResultBackRetry`, `RoomBack`, `WaitingBack`, `MyRoomBack` (all
+slot `0x23`); `RoomSceneShortcut`, `ShopCategoryTab`,
+`ShopSubmenuTab` (slot `0x0a`); `RoomPage`, `WaitingMapArrow`
+(slot `6`); `ShopListScrollBackward` (`0x13`),
+`ShopListScrollForward` (`0x14`); `ShopThemeTab` (`0x1c`);
+`MyRoomWellPress` (`0x1f`). Wiring: Result BACK/RETRY arms in
+`click_result_button`/`press_result_back_arm`; Room BACK,
+shortcut and paging arms in `click_room_control`; Waiting BACK
+and map-arrow arms in `click_waiting_button` (guest map presses
+now cue `6` without cycling); Shop category/submenu/theme and
+scroll-arrow arms in `click_shop`, drag motion in
+`drag_shop_scroll` via `cue_shop_scroll_delta`; MyRoom BACK in
+`click_myroom_side` and the worn-well cue in
+`apply_myroom_well_press` (after the worn-`0` return, before the
+inventory lookup, matching the exe's cue-before-refusal order).
+The submenu gate table lives in `side.rs` as
+`SHOP_SUBMENU_CUE_WORDS` with `shop_submenu_cue_kept`.
+
+### Guards (this lane)
+
+All run on the synthetic marker bank (`effect_cue_game`), no
+install data, each naming its live chain in the test body:
+
+| Guard | Session chain (short) | Pins |
+|---|---|---|
+| `result_back_and_retry_cue_slot_0x23` | snapshot -> `click_result_button` -> back/retry arms | `0x23` both arms |
+| `battle_retry_blocked_by_a_sibling_cues_no_effect` | same, Live room + present sibling | blocked arm silent |
+| `room_back_cues_slot_0x23_and_paging_cues_slot_6` | snapshot -> `click_room_row` -> `click_room_control` | `0x23`, `6` |
+| `room_itemshop_shortcut_cues_slot_0x0a` | same, EnterShopSide arm | `0x0a` + side entered |
+| `waiting_back_and_guest_map_arrow_cue_their_slots` | snapshot -> `click_waiting_button` | guest map `6` (no cycle), BACK `0x23` + `3005` |
+| `shop_tab_presses_cue_their_pinned_slots` | `click_shop` tab arms | category `0x0a`, submenu kept `0x0a` / `-1` silent, theme `0x1c` |
+| `shop_list_scroll_arrows_cue_by_spend_direction` | `click_shop` arrow arms -> scroll step | forward `0x14`, backward `0x13`, unmoved silent |
+| `myroom_back_and_worn_well_press_cue_their_slots` | snapshot -> `click_myroom_side` | well `0x1f` + equip queued, BACK `0x23` |
+| `ui_effect::tests::per_state_cue_arms_name_their_pinned_slots` | seam: slot table is the whole behavior | every new slot literal |
+
+### OPEN after this batch
+
+- Waiting BACK seat-word refusal (`+0x504`): the shell exit arm is
+  unconditional, so the cue follows the modeled send arm; the
+  refusal notice arm is not modeled. Next step: pin the seat
+  word's shell source beside a BACK press in a ready room.
+- MyRoom gift-cell `0x18` and the `FUN_004a77c0` face gate on
+  both MyRoom arms: unmodeled gates, no cue wired. Next step
+  above.
+- Shop submenu press before any category press: the entry value
+  of byte `+0x58` is unpinned; `shop_submenu_cue_kept(None, _)`
+  cues nothing. Next step: read the entry byte in
+  `FUN_00497f60` construction (VA `0x497f60`).
+- Room QUICKJOIN (`0x13200006` calls `FUN_004944c0`; the scan arm
+  at `0x13200007` cues `1` only when an eligible row exists):
+  the shell's quickjoin helper conflates the two codes, so no
+  cue was wired. Next step: decompile `FUN_004944c0` and split
+  the shell arms by code first.
+- Team-arrow `0x21`, Tutorial record identity, and the Playing
+  in-song gain consumer: unchanged OPEN (see sections above).
+
+### Verification (2026-12-11 batch)
+
+- `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings`: green.
+- `cargo test --workspace`: one failure in the `recomp2jam` suite
+  (`live_paced_guest_reaches_playing_without_scripted_loading_gate_arming`)
+  under full parallel load; the same test passes alone (exit 0,
+  124 s), matching the known parallel-load flake. The
+  `o2jam-shell` suite is green in full (2276 passed in the
+  acceptance run).
+- Mutations (`scripts/mutate.sh`, both exit 101, tree restored):
+  removing the ShopCategoryTab cue line failed
+  `shop_tab_presses_cue_their_pinned_slots` with
+  `left: [] / right: [10]`; changing the forward-scroll slot
+  `0x14` to `0x13` failed both the scroll guard (`left: [19] /
+  right: [20]`) and the slot-table pin.
+- `scripts/accept-lane.sh --base main --mutation ...`: exit 0
+  (pin-audit clean, 9 new `#[test]` functions).
