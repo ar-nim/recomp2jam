@@ -242,6 +242,110 @@ pub fn body_span_in_mode_band(mode: u8, gated: bool, top: i32, bottom: i32) -> O
     }
 }
 
+/// Device-capability words the Display init reads (`FUN_00414bc0`,
+/// file `0x14bc0`, ev_aa7d9d7f8b8cebfcc6a288592dfaefcb680ac51d873f7f09724319ed39c5b4a8):
+/// the caps struct queried from the primary surface, named here by
+/// its byte offsets from the struct base (`local_104`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DisplayCaps {
+    pub word_00: u32,
+    pub word_4c: u32,
+    pub word_50: u32,
+    pub word_5c: u32,
+    pub word_84: u32,
+    pub word_88: u32,
+    pub word_b4: u32,
+}
+
+/// Display capability level (`+0x1ec` on the Display object at
+/// `*(manager + 0x80)`, `FUN_00414bc0`): starts at 0; the caps test
+/// below raises it to 1, then the `+0xb4` word's `0xa` mask test
+/// raises it to 2 (bit 1 already had to pass, so a passing caps
+/// test lands on 2 in the exe as written). A zero registry `3D_Mode`
+/// (`FUN_00415e20`, file `0x15e20`, ev_c61d759c121bae73744b1a290488549ff163d966e5c74e93f2b5e827fe03e246)
+/// or a clear bit 0 of the Display `+0x70` word forces it back to
+/// 0. The level test (`FUN_00415fd0`, file `0x15fd0`,
+/// ev_c1c23c5380b2b65700b0b9eee049587f553ea7906e88dbe5c158eaae9d425871)
+/// reads it as `level >= arg` for `arg < 3`.
+#[must_use]
+pub fn display_capability_level(mode_3d: u32, flag_70_bit0: bool, caps: &DisplayCaps) -> u32 {
+    let mut level = 0;
+    if caps.word_00 & 0x400 != 0
+        && caps.word_5c & 8 != 0
+        && caps.word_84 > 0xff
+        && caps.word_88 > 0xff
+        && caps.word_4c & 3 != 0
+        && caps.word_50 & 3 != 0
+        && caps.word_b4 & 2 != 0
+    {
+        level = 1;
+        if caps.word_b4 & 0xa != 0 {
+            level = 2;
+        }
+    }
+    if mode_3d == 0 || !flag_70_bit0 {
+        level = 0;
+    }
+    level
+}
+
+/// Display flag word (`+0x28`, `FUN_00414bc0`): seeded from the
+/// registry `3D_Mode` (1 when the registry reads 0), with bit 1
+/// OR-ed in only on the zero-mode arm when the `+0xb4` caps word
+/// carries every bit of `0x184f` and `word_00` carries `0x400`.
+/// The song-setup gate (`FUN_004189b0` -> `FUN_00415d40`, files
+/// `0x189b0`/`0x15d40`, ev_2ec8aacdbc07bf511bc8a3c43986df0ccd38e122ac53e897a48d6a3fbdfe5945)
+/// tests bit 1 of this word.
+#[must_use]
+pub fn display_flag_word(mode_3d: u32, caps: &DisplayCaps) -> u32 {
+    let mut flags = if mode_3d == 0 { 1 } else { mode_3d };
+    if mode_3d == 0 && caps.word_00 & 0x400 != 0 && caps.word_b4 & 0x184f == 0x184f {
+        flags |= 2;
+    }
+    flags
+}
+
+/// Item-effect word at song setup (play `+0x17d4`,
+/// `FUN_0056f900`, file `0x16f900`,
+/// ev_ab0a93d4e67fd5f6a2e290043aba93b4450230715d622c0da3c7e9435beba257):
+/// copied from the Display capability level, cleared when the
+/// bit-1 gate (`FUN_004189b0` over the flag word above) fails,
+/// and cleared again when nonzero while the type-3 band mode is
+/// 0. The shell stages 0: its modern backend has no DirectDraw
+/// caps or `3D_Mode` registry source for the two inputs.
+#[must_use]
+pub fn item_effect_word_at_song_setup(
+    capability_level: u32,
+    display_gate_bit1: bool,
+    band_mode: u32,
+) -> u32 {
+    let mut word = capability_level;
+    if !display_gate_bit1 {
+        word = 0;
+    }
+    if word != 0 && band_mode == 0 {
+        word = 0;
+    }
+    word
+}
+
+/// Skill-art loads song setup performs while the item-effect word
+/// is nonzero (`FUN_0056f900` -> `FUN_00582440`): the band mode,
+/// plus mode 99 when bit 1 of the word is set. Fills `out` and
+/// returns the load count (0, 1 or 2).
+pub fn skill_art_load_modes(word: u32, band_mode: u32, out: &mut [u32; 2]) -> usize {
+    let mut count = 0;
+    if word != 0 {
+        out[count] = band_mode;
+        count += 1;
+        if word & 2 != 0 {
+            out[count] = 99;
+            count += 1;
+        }
+    }
+    count
+}
+
 /// Avatar pose row (0..=4) for a catalog record byte `+4`
 /// (`FUN_0052b9b0` switch, ev_d9197fff…): `0xf -> 4` (drum),
 /// `0x10 -> 1` (guitar), `0x11 -> 3` (keyboard), `0x12 -> 2`
@@ -473,6 +577,55 @@ mod tests {
         assert_eq!(body_span_in_mode_band(5, true, 100, 300), None);
         assert_eq!(body_span_in_mode_band(4, false, 100, 300), Some((100, 300)));
         assert_eq!(body_span_in_mode_band(0, true, 100, 300), Some((100, 300)));
+    }
+
+    #[test]
+    fn display_level_and_item_effect_word_pin_the_song_setup_chain() {
+        // Live chain (seam): song setup `FUN_0056f900` copies the
+        // Display level into play `+0x17d4`; the shell has no
+        // DirectDraw caps / `3D_Mode` registry, so it stages 0.
+        let full = DisplayCaps {
+            word_00: 0x400,
+            word_4c: 1,
+            word_50: 2,
+            word_5c: 8,
+            word_84: 0x100,
+            word_88: 0x1ff,
+            word_b4: 0x184f,
+        };
+        // Caps pass + bit3 set -> level 2 on a nonzero 3D mode;
+        // either forcing condition drops it back to 0.
+        assert_eq!(display_capability_level(1, true, &full), 2);
+        assert_eq!(display_capability_level(0, true, &full), 0);
+        assert_eq!(display_capability_level(1, false, &full), 0);
+        // The level-2 mask is `0xa` (bits 1+3), and bit 1 already
+        // had to pass for level 1, so a passing caps test always
+        // lands on 2 in the exe; clearing bit 3 changes nothing.
+        let mut no_bit3 = full;
+        no_bit3.word_b4 = 0x1847;
+        assert_eq!(display_capability_level(1, true, &no_bit3), 2);
+        let mut bit3_only = full;
+        bit3_only.word_b4 = 0x1848;
+        assert_eq!(display_capability_level(1, true, &bit3_only), 0);
+        let mut low_caps = full;
+        low_caps.word_84 = 0xff;
+        assert_eq!(display_capability_level(1, true, &low_caps), 0);
+        // Flag word: bit 1 only on the zero-mode full-caps arm.
+        assert_eq!(display_flag_word(0, &full), 1 | 2);
+        assert_eq!(display_flag_word(2, &full), 2);
+        assert_eq!(display_flag_word(0, &DisplayCaps::default()), 1);
+        // Song-setup word: gate and nonzero-mode clears.
+        assert_eq!(item_effect_word_at_song_setup(2, true, 3), 2);
+        assert_eq!(item_effect_word_at_song_setup(2, false, 3), 0);
+        assert_eq!(item_effect_word_at_song_setup(2, true, 0), 0);
+        assert_eq!(item_effect_word_at_song_setup(0, true, 3), 0);
+        // Skill loads: mode, then 99 when bit 1 is set.
+        let mut loads = [0u32; 2];
+        assert_eq!(skill_art_load_modes(0, 3, &mut loads), 0);
+        assert_eq!(skill_art_load_modes(1, 3, &mut loads), 1);
+        assert_eq!(loads[0], 3);
+        assert_eq!(skill_art_load_modes(2, 3, &mut loads), 2);
+        assert_eq!(loads, [3, 99]);
     }
 
     #[test]

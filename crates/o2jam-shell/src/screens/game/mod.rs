@@ -2889,6 +2889,10 @@ impl ScreenGame {
         // Battle-mode Miss arm (mode word `0x77ee84` == 2): team play
         // sounds expired notes; solo/relay expiry stays silent.
         self.playing.set_miss_sounds(self.room_team_play());
+        // Team keyband disc: the team painter blits the right
+        // strip disc at (570, 470) beside the left one
+        // (`FUN_004e9ab0` -> `FUN_0056af00` side 0, x `0x23a`).
+        self.playing.set_team_play(self.room_team_play());
         // Chart-load mode word (#1311 wiring): the type-3 scan of
         // the equipped vector (`FUN_0056f900` over `0x778a30`)
         // stages the band gate on the fresh play state; the gate
