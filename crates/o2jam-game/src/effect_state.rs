@@ -79,6 +79,8 @@ pub fn type2_mode(code: u8) -> Option<u8> {
 /// the switch input).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EquippedItem {
+    /// Item id, the low 28 bits of the wire word (entry `+0`).
+    pub item_id: u32,
     /// Catalog byte `+0xb` of the entry's item id (2 or 3 select
     /// the scans; anything else is walked past).
     pub catalog_type: u8,
@@ -86,6 +88,44 @@ pub struct EquippedItem {
     pub gate_word: u16,
     /// Entry byte at `+6`; the mode switch input.
     pub code_byte: u8,
+}
+
+/// One equipped-vector entry from a 4024/4058 wire word
+/// (`FUN_005602a0`, file `0x1602a0`,
+/// ev_3d1fcc3763ccc4bba00c9000f1719d00c00a4c4a200b2e3a29ecf5915dd7ac82;
+/// the 4058 handler `FUN_00560600` is the same writer body):
+/// the id is the low 28 bits, the gate word lands at entry `+4`
+/// as 1 when the word's high nibble is zero and 0 when it is
+/// set, the code byte at entry `+6` is catalog byte `+10`
+/// (resolved by the caller through the item catalog, stride
+/// `0x184`), and catalog byte `+0xb` is the scan type.
+#[must_use]
+pub fn equipped_item_from_wire(
+    word: u32,
+    catalog_byte_10: u8,
+    catalog_byte_11: u8,
+) -> EquippedItem {
+    EquippedItem {
+        item_id: word & 0x0fff_ffff,
+        catalog_type: catalog_byte_11,
+        gate_word: u16::from(word & 0xf000_0000 == 0),
+        code_byte: catalog_byte_10,
+    }
+}
+
+/// Merge one 4024/4058 batch into the equipped vector, the
+/// writer's find-or-append rule (`FUN_005602a0`, same evidence):
+/// an entry whose id already stands keeps its code and type
+/// bytes and takes only the new gate word; a new nonzero id
+/// appends in wire order; id zero never appends.
+pub fn merge_equipped_wire(existing: &mut Vec<EquippedItem>, incoming: &[EquippedItem]) {
+    for item in incoming {
+        if let Some(standing) = existing.iter_mut().find(|e| e.item_id == item.item_id) {
+            standing.gate_word = item.gate_word;
+        } else if item.item_id != 0 {
+            existing.push(*item);
+        }
+    }
 }
 
 /// The type-3 scan result (`FUN_0056f900`, ev_d9197fff…): the
@@ -271,10 +311,57 @@ mod tests {
 
     fn item(catalog_type: u8, gate_word: u16, code_byte: u8) -> EquippedItem {
         EquippedItem {
+            item_id: 7,
             catalog_type,
             gate_word,
             code_byte,
         }
+    }
+
+    #[test]
+    fn wire_word_splits_id_gate_and_catalog_bytes() {
+        // FUN_005602a0 (ev_3d1fcc37…): high nibble set -> gate 0,
+        // id is the low 28 bits; entry +6 takes catalog +10 and
+        // the scan type is catalog +0xb. Mutation: masking the
+        // id with 0xffff_ffff keeps the flag bits and fails here.
+        let flagged = equipped_item_from_wire(0x8000_0012, 6, 3);
+        assert_eq!(flagged.item_id, 0x12);
+        assert_eq!(flagged.gate_word, 0);
+        assert_eq!(flagged.code_byte, 6);
+        assert_eq!(flagged.catalog_type, 3);
+        let plain = equipped_item_from_wire(0x0123_4567, 5, 2);
+        assert_eq!(plain.item_id, 0x0123_4567);
+        assert_eq!(plain.gate_word, 1);
+        assert_eq!(plain.code_byte, 5);
+        assert_eq!(plain.catalog_type, 2);
+    }
+
+    #[test]
+    fn merge_updates_gate_only_and_appends_new_ids() {
+        // Find-or-append (same evidence): a standing id keeps its
+        // code/type bytes and takes only the new gate word; a new
+        // id appends in wire order; id zero never appends.
+        let mut standing = vec![item(3, 1, 5)];
+        let mut updated = item(2, 0, 9);
+        updated.item_id = 7;
+        let mut fresh = item(3, 1, 6);
+        fresh.item_id = 8;
+        let zero = EquippedItem {
+            item_id: 0,
+            ..fresh
+        };
+        merge_equipped_wire(&mut standing, &[updated, fresh, zero]);
+        assert_eq!(standing.len(), 2);
+        assert_eq!(
+            standing[0].gate_word, 0,
+            "standing entry takes the new gate"
+        );
+        assert_eq!(
+            standing[0].code_byte, 5,
+            "standing entry keeps its code byte"
+        );
+        assert_eq!(standing[0].catalog_type, 3, "standing entry keeps its type");
+        assert_eq!(standing[1].item_id, 8);
     }
 
     #[test]

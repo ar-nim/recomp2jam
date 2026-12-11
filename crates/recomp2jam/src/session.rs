@@ -4764,6 +4764,10 @@ impl OnlineSession {
     fn apply_waiting_skill_list(&mut self, frame: &Frame) {
         match WaitingSkillChanged::decode_frame(frame) {
             Ok(event) => {
+                // The 4024 handler is the equipped-vector writer
+                // (`FUN_005602a0` over `0x778a30`): merge the raw
+                // words first, then keep the ring-row staging.
+                self.game.apply_equipped_wire_words(&event.item_ids);
                 self.stage_skill_item_ids(0, &event.item_ids, event.value, event.member_id)
             }
             Err(_) => tracing::debug!(id = frame.id, "skill list kept its announce-only arm"),
@@ -4779,6 +4783,9 @@ impl OnlineSession {
     fn apply_waiting_skill_ex_list(&mut self, frame: &Frame) {
         match WaitingSkillExChanged::decode_frame(frame) {
             Ok(event) => {
+                // The 4058 handler is the same equipped-vector
+                // writer body (`FUN_00560600`).
+                self.game.apply_equipped_wire_words(&event.item_ids);
                 self.stage_skill_item_ids(1, &event.item_ids, event.value, event.member_id)
             }
             Err(_) => tracing::debug!(id = frame.id, "skill extension kept its announce-only arm"),

@@ -14,10 +14,11 @@ use crate::avatar::{
 };
 use crate::options::selected_note_tail;
 use o2jam_game::{
+    effect_state::{body_span_in_mode_band, head_visible_in_mode_band},
     lane_effect::{lane_map_for_modifier_byte, SkillRing},
-    CoolStreak, HoldSpan, HoldState, Judgement, LaneMap, LifeBar, LongNoteBonus, MeasureReshuffle,
-    PeerBars, PillStock, QueueEvent, RankDelivery, Score, TempoMap, TimingWindows,
-    JAM_PROGRESS_PER_LEVEL, LIFE_MAX, PEER_SLOT_COUNT,
+    ln_tick_cursor_start, CoolStreak, HoldSpan, HoldState, Judgement, LaneMap, LifeBar,
+    LongNoteBonus, MeasureReshuffle, PeerBars, PillStock, QueueEvent, RankDelivery, Score,
+    TempoMap, TimingWindows, JAM_PROGRESS_PER_LEVEL, LIFE_MAX, PEER_SLOT_COUNT,
 };
 use o2jam_net::GameSpeed;
 use o2jam_render::{
@@ -2814,6 +2815,48 @@ impl HighwayGeometry {
 struct ExeScroll {
     speed_code: u8,
     tempo: TempoMap,
+    /// Per-lane rate table (exe px per tick), copied from the
+    /// play object's `+0x10 + lane*4` slots into `0x791d54` on
+    /// every refresh (`FUN_0056e170` case 8, file `0x16eb03`
+    /// arm, ev_d922b5ecb531616e589e6561c44b9c5f6cf7c627ed4172887d81f7db87791112).
+    /// Fixed speed codes write one float to every lane, so the
+    /// table is uniform; code 11 (random) writes a per-lane
+    /// float from {1.0, 1.5, 2.0, 2.5, 3.0} (`FUN_00570a70`,
+    /// ev_da8e17422d403ff1d338ce550d87a113753e4c5d39070675d9f39dd508498595)
+    /// and the shell stages its documented scalar approximation
+    /// (rate 2 on every lane) until a draw is staged.
+    rates: [i32; HIGHWAY_LANES as usize],
+}
+
+/// The exe's integer now tick: the refresh arm truncates the
+/// float song tick toward zero before storing it at `0x791d70`
+/// (`FUN_0056e170` case 8 assembly, file `0x16ea05`–`0x16ea52`,
+/// ev_aea0d9531d24f908095c7e6f8ec525ccb46cfbc5997843d0b1df5e6b6c71f3a9;
+/// the truncating conversion is `FUN_005f6ea0`).
+#[must_use]
+pub fn exe_now_tick_trunc(now_tick_float: f64) -> i64 {
+    now_tick_float.trunc() as i64
+}
+
+/// One head row on the exe's 480-row canvas
+/// (`FUN_0056e170` case 5, file `0x16e1c8`–`0x16e1f0`, same
+/// assembly evidence): `480 - (onset_tick - now_tick) *
+/// rate[lane] + height[lane]`, with the height word
+/// [`exe_lane_height_offset`] and the rate from the `0x791d54`
+/// per-lane table. Negative rows are culled by the dispatcher.
+#[must_use]
+pub const fn exe_head_y480(onset_tick: i64, now_tick: i64, rate: i32, height: i32) -> i32 {
+    480 - (onset_tick - now_tick) as i32 * rate + height
+}
+
+/// Scan-window admission (`FUN_00577920`, file `0x177920`,
+/// ev_da8e17422d403ff1d338ce550d87a113753e4c5d39070675d9f39dd508498595):
+/// a record dispatches only while its tick is below
+/// `now + window` and at or after `now - behind` (behind word
+/// `+0x884` is 0, so a tick at the now tick still admits).
+#[must_use]
+pub const fn exe_scan_admits(onset_tick: i64, now_tick: i64, window_ticks: i32) -> bool {
+    onset_tick < now_tick + window_ticks as i64 && onset_tick >= now_tick
 }
 
 /// Scrolling notes for one chart.
@@ -2836,6 +2879,16 @@ pub struct PlayingView {
     /// measured regressions — see `keyeffect_columns`).
     /// All-zero while no chart loaded.
     lane_effect_states: [u8; o2jam_game::effect_state::LANE_COUNT],
+    /// Chart-load mode word (`+300` on the exe play object, set
+    /// by the type-3 equipped scan `FUN_0056f900`): 0 stages no
+    /// band cull. Fed by `ScreenGame` from the 4024/4058
+    /// equipped vector at chart load (issue #1311 wiring).
+    band_mode: u8,
+    /// Whether the band gate is open: the painters cull only
+    /// while the item-effect word `+0x17d4` is zero
+    /// (`FUN_0056eca0`/`FUN_0056eea0`). The shell stages the
+    /// word as 0 until its writer is traced (OPEN).
+    band_gate_open: bool,
 }
 
 impl PlayingView {
@@ -2850,6 +2903,8 @@ impl PlayingView {
             scroll: None,
             skin: PlaySkin::default(),
             lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
+            band_mode: 0,
+            band_gate_open: false,
         }
     }
 
@@ -2858,7 +2913,23 @@ impl PlayingView {
     /// the loaded onsets. Codes with no exe setter case stage
     /// nothing (the legacy millisecond window keeps the row).
     pub fn set_scroll(&mut self, speed_code: u8, tempo: TempoMap) {
-        self.scroll = exe_speed_float(speed_code).map(|_| ExeScroll { speed_code, tempo });
+        self.scroll = exe_speed_float(speed_code).map(|_| {
+            let rate = exe_lane_rate(speed_code).unwrap_or(0);
+            ExeScroll {
+                speed_code,
+                tempo,
+                rates: [rate; HIGHWAY_LANES as usize],
+            }
+        });
+    }
+
+    /// Stage the chart-load mode-word band gate (#1311): the
+    /// mode word from the type-3 equipped scan and whether the
+    /// item-effect word leaves the gate open (`+0x17d4` zero).
+    /// Mode 0 (or a closed gate) paints unbanded, like the exe.
+    pub fn set_note_band(&mut self, mode: u8, gate_open: bool) {
+        self.band_mode = mode;
+        self.band_gate_open = gate_open;
     }
 
     /// Drop the staged scroll rule, restoring the legacy window.
@@ -2870,9 +2941,9 @@ impl PlayingView {
     /// or beyond the visible window). The one rule falling notes
     /// and long-note tail beams share.
     #[must_use]
-    pub fn y_at(&self, geom: &HighwayGeometry, at_ms: u64) -> Option<i32> {
+    pub fn y_at(&self, geom: &HighwayGeometry, lane: u8, at_ms: u64) -> Option<i32> {
         match &self.scroll {
-            Some(scroll) => y_for_onset_exe(geom, at_ms, self.now_ms, scroll),
+            Some(scroll) => y_for_onset_exe(geom, lane, at_ms, self.now_ms, scroll),
             None => y_for_onset(geom, at_ms, self.now_ms, self.lookahead_ms),
         }
     }
@@ -2938,7 +3009,7 @@ impl PlayingView {
     pub fn visible(&self, geom: &HighwayGeometry) -> Vec<(u8, i32)> {
         let mut notes = Vec::new();
         for (lane, at) in &self.onsets {
-            if let Some(y) = self.y_at(geom, *at) {
+            if let Some(y) = self.y_at(geom, *lane, *at) {
                 notes.push((*lane, y));
             }
         }
@@ -3147,6 +3218,18 @@ impl PlayingView {
     /// dies at the lane edge), else the lane's own [`LANE_NOTE_INK`]
     /// core plus its cap highlight. Each `clips` rect paints its own
     /// slice, so disjoint spans never leak pixels.
+    /// Shell row scaled back onto the exe's 480-row canvas, the
+    /// row the mode-band gate reads (`FUN_0056eca0` band arm,
+    /// file `0x16eca0`): the dispatcher computes `y480` and the
+    /// shell scales it by `line_y / 480`, so the inverse is
+    /// `shell_y * 480 / line_y`.
+    fn exe_canvas_row(&self, geom: &HighwayGeometry, shell_y: i32) -> i32 {
+        if geom.line_y <= 0 {
+            return shell_y;
+        }
+        shell_y * EXE_JUDGE_ROW / geom.line_y
+    }
+
     fn paint_note(
         &self,
         frame: &mut Frame<'_>,
@@ -3155,6 +3238,17 @@ impl PlayingView {
         y: i32,
         clips: &[Rect],
     ) {
+        // Mode-word band cull (#1311 wiring): the exe head
+        // painter returns before any blit when the row leaves
+        // its mode band (gate word `+0x17d4` zero, mode at
+        // `+300`). Mode 0 paints unbanded.
+        if !head_visible_in_mode_band(
+            self.band_mode,
+            self.band_gate_open,
+            self.exe_canvas_row(geom, y),
+        ) {
+            return;
+        }
         if let Some(head) = self
             .skin
             .note_head_frame(lane, exe_note_frame_index(self.now_ms))
@@ -3250,6 +3344,7 @@ fn jam_fill_rows(progress_in_level: u64, bar_h: u32) -> u32 {
 /// refresh arm recomputes it per frame.
 fn y_for_onset_exe(
     geom: &HighwayGeometry,
+    lane: u8,
     at_ms: u64,
     now_ms: u64,
     scroll: &ExeScroll,
@@ -3257,23 +3352,19 @@ fn y_for_onset_exe(
     if at_ms <= now_ms {
         return None;
     }
-    let rate = i64::from(exe_lane_rate(scroll.speed_code)?);
-    let window = i64::from(exe_scan_window_ticks(scroll.speed_code)?);
-    let ahead_ticks = i64::try_from(
-        scroll
-            .tempo
-            .tick_at_ms(at_ms)
-            .saturating_sub(scroll.tempo.tick_at_ms(now_ms)),
-    )
-    .unwrap_or(i64::MAX);
-    if ahead_ticks >= window {
+    let rate = scroll.rates.get(lane as usize).copied()?;
+    let window = exe_scan_window_ticks(scroll.speed_code)?;
+    let onset_tick = i64::try_from(scroll.tempo.tick_at_ms(at_ms)).ok()?;
+    let now_tick = exe_now_tick_trunc(scroll.tempo.tick_at_ms(now_ms) as f64);
+    if !exe_scan_admits(onset_tick, now_tick, window) {
         return None;
     }
-    let height_offset = i64::from(exe_lane_height_offset(
-        i32::try_from(rate).unwrap_or(0),
-        scroll.tempo.tick_fraction_at_ms(now_ms),
-    ));
-    let drop_px = ahead_ticks * rate - height_offset;
+    let height_offset = exe_lane_height_offset(rate, scroll.tempo.tick_fraction_at_ms(now_ms));
+    let y480 = exe_head_y480(onset_tick, now_tick, rate, height_offset);
+    if y480 < 0 {
+        return None;
+    }
+    let drop_px = i64::from(EXE_JUDGE_ROW - y480);
     let y = i64::from(geom.line_y) - drop_px * i64::from(geom.line_y) / i64::from(EXE_JUDGE_ROW);
     i32::try_from(y).ok().filter(|y| *y >= 0)
 }
@@ -3699,6 +3790,18 @@ impl LivePlay {
         self.view.set_scroll(speed_code, tempo);
     }
 
+    /// Stage the chart-load mode-word band gate on the view
+    /// (#1311 wiring; see [`PlayingView::set_note_band`]).
+    pub fn set_note_band(&mut self, mode: u8, gate_open: bool) {
+        self.view.set_note_band(mode, gate_open);
+    }
+
+    /// The staged band gate `(mode word, gate open)`.
+    #[must_use]
+    pub fn note_band(&self) -> (u8, bool) {
+        (self.view.band_mode, self.view.band_gate_open)
+    }
+
     /// Drop the staged scroll rule, restoring the legacy window.
     pub fn clear_scroll(&mut self) {
         self.view.clear_scroll();
@@ -4068,12 +4171,33 @@ impl LivePlay {
                     .filter(|cue| cue.flags & 0x0100 == 0),
             );
         }
-        let held_spans = self
-            .pending
-            .iter()
-            .filter_map(|note| note.hold.as_ref())
-            .filter(|hold| hold.hold_tick_due(now_ms))
-            .count();
+        // Long-note bonus stepper (`FUN_00578110`): with a tempo
+        // cursor seeded, one tick fires per advance only when the
+        // cursor has come due; without one (no staged tempo) the
+        // legacy once-per-advance arm keeps the synthetic charts.
+        let now_tick = self
+            .view
+            .scroll
+            .as_ref()
+            .map(|scroll| scroll.tempo.tick_at_ms(now_ms));
+        let mut held_spans = 0usize;
+        let mut fired_ticks = 0usize;
+        for note in &mut self.pending {
+            let Some(hold) = note.hold.as_mut() else {
+                continue;
+            };
+            if !hold.hold_tick_due(now_ms) {
+                continue;
+            }
+            held_spans += 1;
+            let ticked = match (now_tick, hold.tick_cursor()) {
+                (Some(tick), Some(_)) => hold.advance_tick(tick, now_ms),
+                _ => true,
+            };
+            if ticked {
+                fired_ticks += 1;
+            }
+        }
         // The exe's long-note digits belong to an armed chain: the bank
         // is shown at VA 0x4e2970 while `+0xb2c[lane]` is set, and hidden
         // at VA 0x4e2c08 once the `+0x1818` 1000 ms timer expires after
@@ -4087,7 +4211,7 @@ impl LivePlay {
             self.long_combo_visible = false;
             self.shown_ticks = 0;
         }
-        for _ in 0..held_spans {
+        for _ in 0..fired_ticks {
             self.bonus.hold_tick();
         }
         if fresh_instant && self.long_combo_visible {
@@ -4241,6 +4365,20 @@ impl LivePlay {
             if let Some(slot) = self.tail_cursor.get_mut(lane as usize) {
                 if let Some(previous) = slot.replace(i) {
                     self.pending[previous].tail_orphaned = true;
+                }
+            }
+            // Seed the bonus tick cursor `+0x988[lane]` (judge
+            // `FUN_00576540`, file `0x176540`): the head tick,
+            // except a late Good reseeds at the strike tick.
+            // Without a staged tempo map no cursor seeds and the
+            // bonus keeps the legacy millisecond arm.
+            if let Some(scroll) = &self.view.scroll {
+                let head_tick = scroll.tempo.tick_at_ms(at_ms);
+                let strike_tick = scroll.tempo.tick_at_ms(now_ms);
+                let late_good = judgement == Judgement::Good && now_ms > at_ms;
+                let cursor = ln_tick_cursor_start(head_tick, strike_tick, late_good);
+                if let Some(hold) = self.pending[i].hold.as_mut() {
+                    hold.arm_tick_cursor(cursor);
                 }
             }
         }
@@ -4450,13 +4588,13 @@ impl LivePlay {
             if note.tail_judged || tail_ms <= self.now_ms {
                 continue;
             }
-            let Some(top) = self.view.y_at(geom, tail_ms) else {
+            let Some(top) = self.view.y_at(geom, note.lane, tail_ms) else {
                 continue;
             };
             let bottom = if note.holding {
                 geom.line_y
             } else {
-                let Some(head_y) = self.view.y_at(geom, note.at_ms) else {
+                let Some(head_y) = self.view.y_at(geom, note.lane, note.at_ms) else {
                     continue;
                 };
                 head_y + i32::try_from(geom.note_rect(note.lane, head_y).h).unwrap_or(0)
@@ -4514,26 +4652,55 @@ impl LivePlay {
         // both ends (see `docs/parity/playing-note-ink.md`). Paint the
         // staged column (when present) so the span carries the lane's
         // textured ink instead of the procedural `TAIL_BEAM`.
-        if let Some(body) = self
-            .view
-            .skin
-            .note_body(lane)
-            .or_else(|| self.view.skin.note_column(lane))
-        {
-            let column = geom.lane_rect(lane);
-            let clip = Rect {
-                x: column.x,
-                y: top,
-                w: column.w,
-                h: u32::try_from(height.max(0)).unwrap_or(0),
+        // Mode-word band clamp (#1311 wiring): the exe body
+        // painter (`FUN_0056eea0`) clamps its span to the mode
+        // band and paints nothing outside it (modes 4/5/6 paint
+        // no body while gated); the end heads pass the head
+        // band gate of `FUN_0056eca0` separately.
+        let band_span = body_span_in_mode_band(
+            self.view.band_mode,
+            self.view.band_gate_open,
+            self.view.exe_canvas_row(geom, top),
+            self.view.exe_canvas_row(geom, bottom),
+        );
+        if let Some((band_top, band_bottom)) = band_span {
+            let shell_top = if geom.line_y > 0 {
+                band_top * geom.line_y / EXE_JUDGE_ROW
+            } else {
+                top
             };
-            body.paint_note_at_clipped(frame, geom, lane, 0, &clip);
-            if let Some(head) = self
+            let shell_bottom = if geom.line_y > 0 {
+                band_bottom * geom.line_y / EXE_JUDGE_ROW
+            } else {
+                bottom
+            };
+            if let Some(body) = self
                 .view
                 .skin
-                .note_head_frame(lane, exe_note_frame_index(self.now_ms))
+                .note_body(lane)
+                .or_else(|| self.view.skin.note_column(lane))
             {
-                head.paint_note_at(frame, geom, lane, top);
+                let column = geom.lane_rect(lane);
+                let clip = Rect {
+                    x: column.x,
+                    y: shell_top,
+                    w: column.w,
+                    h: u32::try_from((shell_bottom - shell_top).max(0)).unwrap_or(0),
+                };
+                body.paint_note_at_clipped(frame, geom, lane, 0, &clip);
+                if head_visible_in_mode_band(
+                    self.view.band_mode,
+                    self.view.band_gate_open,
+                    band_top,
+                ) {
+                    if let Some(head) = self
+                        .view
+                        .skin
+                        .note_head_frame(lane, exe_note_frame_index(self.now_ms))
+                    {
+                        head.paint_note_at(frame, geom, lane, shell_top);
+                    }
+                }
             }
         }
         if note.holding {
@@ -10495,10 +10662,156 @@ mod highway_tests {
         live.set_scroll(6, bpm120_tempo());
         live.advance_to(4646);
         let geom = HighwayGeometry::centered(800, 600);
-        assert_eq!(live.view.y_at(&geom, 5000), Some(240));
+        assert_eq!(live.view.y_at(&geom, 2, 5000), Some(240));
         assert_eq!(live.view.visible(&geom), vec![(2, 240)]);
         live.clear_scroll();
-        assert_eq!(live.view.y_at(&geom, 5000), Some(401));
+        assert_eq!(live.view.y_at(&geom, 2, 5000), Some(401));
+    }
+
+    #[test]
+    fn paired_per_lane_y_walk_matches_the_exe_rate_table() {
+        // Live chain: `ScreenGame::paint_at` -> `LivePlay::paint`
+        // -> `PlayingView::visible` -> `y_at(lane, ..)`.
+        // Paired walk (#1310): at one matched instant the shell
+        // row for every lane and speed code must equal the exe
+        // dispatcher row (`FUN_0056e170` case 5, assembly
+        // ev_aea0d9531d24f908095c7e6f8ec525ccb46cfbc5997843d0b1df5e6b6c71f3a9:
+        // `480 - (onset-now)*rate[lane] + height[lane]` from the
+        // `0x791d54` table, height `trunc(frac*rate+0.5)-6` from
+        // case 8) scaled by `line_y/480`, inside the scan window
+        // (`FUN_00577920`: tick < now+window, tick >= now).
+        // Mutation: indexing `rates[lane+1]` fails the code-11
+        // per-lane block below; widening the window edge fails
+        // the admission pins.
+        let geom = HighwayGeometry::centered(800, 600);
+        let tempo = bpm120_tempo();
+        assert_eq!(exe_now_tick_trunc(446.99), 446, "now tick truncates");
+        assert!(exe_scan_admits(446, 446, 69), "tick at now still admits");
+        assert!(exe_scan_admits(446 + 68, 446, 69));
+        assert!(
+            !exe_scan_admits(446 + 69, 446, 69),
+            "window edge is exclusive"
+        );
+        assert!(
+            !exe_scan_admits(445, 446, 69),
+            "behind-0 trim drops past ticks"
+        );
+        for code in 0..=10u8 {
+            let mut view = PlayingView::new(vec![]);
+            view.set_scroll(code, tempo.clone());
+            view.advance_to(4646);
+            let rate = exe_lane_rate(code).expect("fixed code rate");
+            let window = exe_scan_window_ticks(code).expect("fixed code window");
+            for lane in 0..HIGHWAY_LANES {
+                for ahead in [1_i64, 17, 40] {
+                    let at_ms = tempo.ms_at_tick((446 + ahead) as u64);
+                    let y480 = exe_head_y480(446 + ahead, 446, rate, -6);
+                    let expected = if y480 < 0 || !exe_scan_admits(446 + ahead, 446, window) {
+                        None
+                    } else {
+                        Some(geom.line_y - (480 - y480) * geom.line_y / 480)
+                    };
+                    assert_eq!(
+                        view.y_at(&geom, lane, at_ms),
+                        expected,
+                        "code {code} lane {lane} ahead {ahead}"
+                    );
+                }
+            }
+        }
+        // Per-lane table (code 11 shape): rates differ per lane,
+        // so the rows must differ per lane at one instant.
+        let mut view = PlayingView::new(vec![]);
+        view.set_scroll(11, tempo.clone());
+        view.advance_to(4646);
+        let rates = [2, 3, 4, 5, 6, 2, 3];
+        if let Some(scroll) = view.scroll.as_mut() {
+            scroll.rates = rates;
+        }
+        let mut rows = Vec::new();
+        for (lane, rate) in rates.iter().enumerate() {
+            let at_ms = tempo.ms_at_tick(446 + 20);
+            let y480 = exe_head_y480(466, 446, *rate, -6);
+            let expected = geom.line_y - (480 - y480) * geom.line_y / 480;
+            let got = view.y_at(&geom, lane as u8, at_ms);
+            assert_eq!(got, Some(expected), "lane {lane} rate {rate}");
+            rows.push(got.expect("row"));
+        }
+        assert!(
+            rows[4] < rows[0],
+            "the fastest lane rides highest: {rows:?}"
+        );
+    }
+
+    #[test]
+    fn mode_band_gate_culls_heads_outside_the_band() {
+        // Live chain: `ScreenGame::paint_at` -> `LivePlay::paint`
+        // -> `PlayingView::paint_notes_over_staged` ->
+        // `paint_note` band arm. Mode 1 keeps exe rows <= 0xf0:
+        // the tick-480 onset (exe row 236) paints, the tick-456
+        // onset (exe row 404) is culled; a closed gate paints
+        // both. Mutation: dropping the band check paints the
+        // culled note's ink and fails the middle assert.
+        let geom = HighwayGeometry::centered(800, 600);
+        let paint_core_count = |onset_ms: u64, mode: u8, gate_open: bool| {
+            let mut view = PlayingView::new(vec![(2, onset_ms)]);
+            view.set_scroll(6, bpm120_tempo());
+            view.advance_to(4646);
+            view.set_note_band(mode, gate_open);
+            let mut buf = vec![0u32; 800 * 600];
+            view.paint_notes_over_staged(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &geom,
+                LaneCurtain::Full,
+            );
+            let core = lane_note_ink(2).core;
+            buf.iter().filter(|&&px| px == core).count()
+        };
+        assert!(
+            paint_core_count(5000, 1, true) > 0,
+            "row 236 is inside mode 1"
+        );
+        assert_eq!(
+            paint_core_count(4750, 1, true),
+            0,
+            "row 404 is culled in mode 1"
+        );
+        assert!(
+            paint_core_count(4750, 1, false) > 0,
+            "closed gate paints unbanded"
+        );
+        assert!(
+            paint_core_count(4750, 0, true) > 0,
+            "mode 0 paints unbanded"
+        );
+    }
+
+    #[test]
+    fn ln_tick_cursor_gates_bonus_ticks_through_advance() {
+        // Live chain: `ScreenGame::lane_key` -> `LivePlay::strike_lane`
+        // -> `strike_record` (cursor seed at the Cool head) ->
+        // `advance_to` stepper (`FUN_00578110` gate). At 120 BPM
+        // one tick is ~10.4 ms: the head at tick 96 seeds the
+        // cursor at 96; the +6 step (102) is due only once the
+        // now tick passes it. Mutation: firing per advance
+        // regardless of the cursor retires the middle assert.
+        let mut live = LivePlay::new_holds(&[(2, 1000, 3000, 7)]);
+        live.set_scroll(6, bpm120_tempo());
+        assert_eq!(live.strike_lane(2, 1000), Some(Judgement::Cool));
+        live.advance_to(1010);
+        assert_eq!(live.bonus().ticks(), 1, "due tick fires once");
+        live.advance_to(1050);
+        assert_eq!(
+            live.bonus().ticks(),
+            1,
+            "cursor 102 not yet due at tick 100"
+        );
+        live.advance_to(1100);
+        assert_eq!(live.bonus().ticks(), 2, "due again past tick 102");
     }
 
     #[test]
