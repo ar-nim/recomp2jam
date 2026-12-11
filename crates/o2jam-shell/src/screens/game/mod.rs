@@ -39080,6 +39080,13 @@ mod game_tests {
         );
     }
 
+    // Exe pins (7.55): `FUN_0048fd20` VA `0x48fd20`/file `0x8fd20`
+    // case `0x13200007` cues slot `1` on its eligible-song mount
+    // arm only; `FUN_004944c0` VA `0x4944c0`/file `0x944c0` (the
+    // `0x13200006` QUICKJOIN helper) contains no emitter call on
+    // either arm. Evidence
+    // `ev_a18677af21749730914737c52ec5c089a88a0e44bf94abe1e46c850a043bdafa`,
+    // `ev_f7d0e7d1b52059ad1b6f766b698b8db4b5ba1c67d670b1e0a6af5411f141f5fc`.
     #[test]
     fn room_create_mount_cues_slot_one_and_quickjoin_stays_silent() {
         // Live chains: click_room_control -> press_room_create
