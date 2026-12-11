@@ -95,6 +95,40 @@ pub fn decode_vorbis(ogg: &[u8]) -> Result<PcmSamples, AudioError> {
     })
 }
 
+/// DirectSound pan extreme for full left (`DSBPAN_LEFT`): the
+/// right channel stands attenuated by 100 dB.
+pub const DS_PAN_LEFT: i32 = -10_000;
+
+/// DirectSound pan extreme for full right (`DSBPAN_RIGHT`): the
+/// left channel stands attenuated by 100 dB.
+pub const DS_PAN_RIGHT: i32 = 10_000;
+
+/// Stereo channel gains for one DirectSound pan value (hundredths
+/// of a decibel, clamped to [`DS_PAN_LEFT`]..=[`DS_PAN_RIGHT`]).
+/// The documented contract (Microsoft `IDirectSoundBuffer::SetPan`):
+/// pan is measured in hundredths of a decibel, `0` leaves both
+/// channels at full volume, and at any other setting one channel
+/// stays at full volume while the other is attenuated by the
+/// absolute pan value. So a left pan (`< 0`) keeps the left gain at
+/// `1.0` and scales the right by `10^(pan/2000)`; a right pan
+/// (`> 0`) is the mirror image. The exe's per-cue value comes from
+/// the payload pan step (`FUN_00551b20`, file `0x151b20`,
+/// `ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180`;
+/// assembly `ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a`).
+#[must_use]
+pub fn pan_channel_gains(pan_hundredths_db: i32) -> (f32, f32) {
+    let pan = pan_hundredths_db.clamp(DS_PAN_LEFT, DS_PAN_RIGHT);
+    // The clamp bounds the value to +/-10000, exact in `i16`/`f32`.
+    let pan = f32::from(i16::try_from(pan).unwrap_or(0));
+    if pan < 0.0 {
+        (1.0, 10f32.powf(pan / 2000.0))
+    } else if pan > 0.0 {
+        (10f32.powf(-pan / 2000.0), 1.0)
+    } else {
+        (1.0, 1.0)
+    }
+}
+
 /// Minimal audio sink. Game code plays key-sounds/BGM through this;
 /// tests use [`NullBackend`].
 ///
@@ -125,6 +159,29 @@ pub trait AudioBackend {
             return Ok(());
         }
         self.play_pcm(pcm)
+    }
+    /// Mix one struck key sound at the current song position with a
+    /// voice pan in DirectSound pan units (hundredths of a decibel,
+    /// [`DS_PAN_LEFT`]..=[`DS_PAN_RIGHT`], `0` centered): the pan
+    /// setter `FUN_0054cd20` (file `0x14cd20`) passes exactly this
+    /// value to the voice buffer's `SetPan` slot `+0x40` on every
+    /// song cue (`FUN_00551b20`, file `0x151b20`). The default routes
+    /// through [`AudioBackend::play_key`] so clock-only sinks keep
+    /// counting struck frames and gain-only probes keep observing;
+    /// [`CpalBackend`] overrides this with a true stereo pan mix and
+    /// [`SongMixer::add_voice_panned`] is its offline twin.
+    ///
+    /// # Errors
+    ///
+    /// `AudioError::Backend` when the sink rejects the voice.
+    fn play_key_panned(
+        &mut self,
+        pcm: &PcmSamples,
+        gain: f32,
+        pan_hundredths_db: i32,
+    ) -> Result<(), AudioError> {
+        let _ = pan_hundredths_db;
+        self.play_key(pcm, gain)
     }
     /// Start (repeat) or stop (`None`) the scene BGM alongside the
     /// queued audio (the exe's `play_scene_music` contract, see
@@ -390,7 +447,33 @@ fn resample_linear(frames: &[f32], channels: usize, from_rate: u32, to_rate: u32
 /// every output channel, wider input folds down by averaging, narrower
 /// input picks its channel subset. Output holds whole frames only.
 fn voice_frames(pcm: &PcmSamples, out_channels: usize, out_rate: u32) -> Vec<f32> {
+    voice_frames_panned(pcm, out_channels, out_rate, 0)
+}
+
+/// [`voice_frames`] with a DirectSound pan value applied per output
+/// channel ([`pan_channel_gains`]): channel 0 takes the left gain,
+/// channel 1 the right, and any further channels alternate
+/// left/right by parity (the front pair first). A single-channel
+/// device cannot pan, so mono output stays at unity.
+fn voice_frames_panned(
+    pcm: &PcmSamples,
+    out_channels: usize,
+    out_rate: u32,
+    pan_hundredths_db: i32,
+) -> Vec<f32> {
     let out_channels = out_channels.max(1);
+    let (left_gain, right_gain) = if out_channels == 1 {
+        (1.0, 1.0)
+    } else {
+        pan_channel_gains(pan_hundredths_db)
+    };
+    let channel_gain = |ch: usize| {
+        if ch.is_multiple_of(2) {
+            left_gain
+        } else {
+            right_gain
+        }
+    };
     let in_channels = pcm.channels.max(1) as usize;
     let mono: Vec<f32> = pcm
         .samples
@@ -402,12 +485,12 @@ fn voice_frames(pcm: &PcmSamples, out_channels: usize, out_rate: u32) -> Vec<f32
     let mut frames = Vec::with_capacity(in_frames * out_channels);
     for i in 0..in_frames {
         if in_channels == 1 {
-            for _ in 0..out_channels {
-                frames.push(resampled[i]);
+            for ch in 0..out_channels {
+                frames.push(resampled[i] * channel_gain(ch));
             }
         } else if in_channels >= out_channels {
             for ch in 0..out_channels {
-                frames.push(resampled[i * in_channels + ch]);
+                frames.push(resampled[i * in_channels + ch] * channel_gain(ch));
             }
         } else {
             let mut sum = 0.0;
@@ -415,8 +498,8 @@ fn voice_frames(pcm: &PcmSamples, out_channels: usize, out_rate: u32) -> Vec<f32
                 sum += resampled[i * in_channels + c];
             }
             let average = sum / in_channels as f32;
-            for _ in 0..out_channels {
-                frames.push(average);
+            for ch in 0..out_channels {
+                frames.push(average * channel_gain(ch));
             }
         }
     }
@@ -698,13 +781,37 @@ impl CpalBackend {
     ///
     /// `AudioError::Backend` when the queue lock is poisoned.
     pub fn play_key(&mut self, pcm: &PcmSamples, gain: f32) -> Result<(), AudioError> {
+        self.play_key_panned(pcm, gain, 0)
+    }
+
+    /// Layer one struck key sound over the pending queue at the
+    /// current song position with a DirectSound pan value
+    /// ([`AudioBackend::play_key_panned`]): the voice converts with
+    /// per-channel pan gains before the linear `gain` applies, so
+    /// a panned strike keeps the exe's pan/volume split audible
+    /// instead of folding the pan into the gain.
+    ///
+    /// # Errors
+    ///
+    /// `AudioError::Backend` when the queue lock is poisoned.
+    pub fn play_key_panned(
+        &mut self,
+        pcm: &PcmSamples,
+        gain: f32,
+        pan_hundredths_db: i32,
+    ) -> Result<(), AudioError> {
         if gain <= 0.0 {
             return Ok(());
         }
-        let voice: Vec<f32> = voice_frames(pcm, usize::from(self.channels.max(1)), self.rate)
-            .iter()
-            .map(|sample| sample * gain)
-            .collect();
+        let voice: Vec<f32> = voice_frames_panned(
+            pcm,
+            usize::from(self.channels.max(1)),
+            self.rate,
+            pan_hundredths_db,
+        )
+        .iter()
+        .map(|sample| sample * gain)
+        .collect();
         let mut guard = self
             .queue
             .lock()
@@ -785,6 +892,15 @@ impl AudioBackend for CpalBackend {
         CpalBackend::play_key(self, pcm, gain)
     }
 
+    fn play_key_panned(
+        &mut self,
+        pcm: &PcmSamples,
+        gain: f32,
+        pan_hundredths_db: i32,
+    ) -> Result<(), AudioError> {
+        CpalBackend::play_key_panned(self, pcm, gain, pan_hundredths_db)
+    }
+
     fn set_scene_bgm(&mut self, pcm: Option<&PcmSamples>, repeat: bool) -> Result<(), AudioError> {
         CpalBackend::set_scene_bgm(self, pcm, repeat)
     }
@@ -858,6 +974,25 @@ impl SongMixer {
     /// Negative gains clamp to silence; the voice starts at
     /// `start_frame` song frames.
     pub fn add_voice(&mut self, pcm: &PcmSamples, gain: f32, start_frame: u64) {
+        self.add_voice_panned(pcm, gain, start_frame, 0);
+    }
+
+    /// Queue one note/BGM voice with a linear per-note `gain` and a
+    /// DirectSound pan value ([`pan_channel_gains`]): the offline
+    /// twin of [`AudioBackend::play_key_panned`]. A single-channel
+    /// mixer cannot pan and stays at unity.
+    pub fn add_voice_panned(
+        &mut self,
+        pcm: &PcmSamples,
+        gain: f32,
+        start_frame: u64,
+        pan_hundredths_db: i32,
+    ) {
+        let (left_gain, right_gain) = if self.channels == 1 {
+            (1.0, 1.0)
+        } else {
+            pan_channel_gains(pan_hundredths_db)
+        };
         let gain = gain.max(0.0);
         if gain == 0.0 {
             return;
@@ -884,7 +1019,12 @@ impl SongMixer {
                     }
                     sum / in_channels as f32
                 };
-                frames.push(sample);
+                let pan_gain = if ch.is_multiple_of(2) {
+                    left_gain
+                } else {
+                    right_gain
+                };
+                frames.push(sample * pan_gain);
             }
         }
         self.voices.push(MixerVoice {
@@ -1444,6 +1584,83 @@ mod tests {
         assert_eq!(mixed.samples.len(), 2);
         assert!((mixed.samples[0] - 15000).abs() <= 2);
         assert!((mixed.samples[1] - 15000).abs() <= 2);
+    }
+
+    // Exe pin: `FUN_00551b20` (file `0x151b20`) passes the pan term
+    // to the voice `SetPan` slot `+0x40` (`FUN_0054cd20`, file
+    // `0x14cd20`), whose value is hundredths of a decibel with one
+    // channel full and the other attenuated by |pan| (Microsoft
+    // `IDirectSoundBuffer::SetPan` contract; assembly
+    // ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a).
+    #[test]
+    fn pan_channel_gains_follow_the_directsound_hundredths_law() {
+        assert_eq!(pan_channel_gains(0), (1.0, 1.0), "center leaves both full");
+        let attenuated = 10f32.powf(-2625.0 / 2000.0);
+        assert_eq!(pan_channel_gains(-2625), (1.0, attenuated));
+        assert_eq!(pan_channel_gains(2625), (attenuated, 1.0));
+        assert_eq!(pan_channel_gains(DS_PAN_LEFT), (1.0, 1e-5));
+        assert_eq!(pan_channel_gains(DS_PAN_RIGHT), (1e-5, 1.0));
+        assert_eq!(
+            pan_channel_gains(-99_999),
+            (1.0, 1e-5),
+            "out-of-range pans clamp to the DirectSound extremes"
+        );
+        assert_eq!(pan_channel_gains(99_999), (1e-5, 1.0));
+    }
+
+    // Seam: `voice_frames_panned` is the conversion `CpalBackend::
+    // play_key_panned` mixes at the playhead (live chain:
+    // `ScreenGame::pump_sounds` -> `play_key_panned` -> queue mix).
+    // File `0x151b20` pan term, ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a.
+    #[test]
+    fn panned_voice_frames_attenuate_only_the_opposite_channel() {
+        let mono = mono_pcm(&[16384]);
+        let left = voice_frames_panned(&mono, 2, 44_100, DS_PAN_LEFT);
+        assert_eq!(left, vec![0.5, 0.5e-5], "full left keeps only the left");
+        let right = voice_frames_panned(&mono, 2, 44_100, DS_PAN_RIGHT);
+        assert_eq!(right, vec![0.5e-5, 0.5], "full right keeps only the right");
+        let centered = voice_frames_panned(&mono, 2, 44_100, 0);
+        assert_eq!(centered, vec![0.5, 0.5]);
+        let mono_out = voice_frames_panned(&mono, 1, 44_100, DS_PAN_LEFT);
+        assert_eq!(mono_out, vec![0.5], "a mono device cannot pan");
+    }
+
+    // Seam: `SongMixer::add_voice_panned` is the offline twin of the
+    // live panned mix; same file `0x151b20` pan term as above
+    // (ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a).
+    #[test]
+    fn mixer_panned_voice_attenuates_only_the_opposite_channel() {
+        let mut mixer = SongMixer::new(44_100, 2);
+        mixer.add_voice_panned(&mono_pcm(&[10000]), 1.0, 0, -2625);
+        let mixed = mixer.mix();
+        let expected_right = 10000.0 * 10f32.powf(-2625.0 / 2000.0);
+        assert!(
+            (mixed.samples[0] - 10000).abs() <= 2,
+            "left stays full: {:?}",
+            mixed.samples
+        );
+        assert!(
+            (f32::from(mixed.samples[1]) - expected_right).abs() <= 2.0,
+            "right carries the -2625 hundredths attenuation: {:?}",
+            mixed.samples
+        );
+    }
+
+    // Seam: the default `play_key_panned` routes gain-only sinks
+    // through `play_key`, so clock counting matches a centered cue.
+    // Live chain: `ScreenGame::pump_sounds` -> backend seam.
+    #[test]
+    fn null_backend_panned_key_counts_frames_like_play_key() {
+        let mut backend = NullBackend::new();
+        let pcm = PcmSamples {
+            samples: vec![1000i16; 100],
+            sample_rate: 44_100,
+            channels: 2,
+        };
+        backend.play_key_panned(&pcm, 1.0, -2625).unwrap();
+        assert_eq!(backend.samples_played(), 50);
+        backend.play_key_panned(&pcm, 0.0, 2625).unwrap();
+        assert_eq!(backend.samples_played(), 50, "silent gain stays a no-op");
     }
 
     #[test]

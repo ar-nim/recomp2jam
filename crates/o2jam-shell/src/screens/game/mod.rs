@@ -273,8 +273,13 @@ pub const fn loading_gate_timeout_ms() -> u32 {
 /// One-based mode-3 record in `Tutorial.ojm` that the tutorial state's
 /// entry helper cues (`bgsplit-01.ogg`, first of the 12 marker ids in
 /// `docs/ojn-bit26.md`). The exe loads the bank at file `0xf0a50` and
-/// calls its playback helper at file `0xf0ab0`; which shipped sample
-/// sounds remains OPEN (next step `N-AUDIO`, owned-sink A/B).
+/// calls its playback helper at file `0xf0ab0`: `FUN_00430130(1)`
+/// (file `0x30130`) on a fresh player whose count word at `+0x148`
+/// still reads `0` (`FUN_0042ee70`, file `0x2ee70`) dispatches record
+/// `1` on the bank (`ev_7bda32e1…`, `docs/audio-open-items-statics.md`
+/// Wave 3). The prior #863 owned-sink capture fingerprints the
+/// entry voice as this first record; the exact page-2+ destination
+/// PCM stays OPEN pending a record-swap Wine capture.
 const TUTORIAL_OJM_BGM_RECORD: i32 = 1;
 
 /// Exe page-deadline table at VA `0x67e2c0` (file `0x27e2c0`), read
@@ -2973,7 +2978,8 @@ impl ScreenGame {
             }
             if let Some(pcm) = rig.bank.get(&cue.sample) {
                 let gain = mix.cue_gain(cue.sample, cue.flags);
-                match rig.backend.play_key(pcm, gain) {
+                let pan = InSongMix::cue_pan_hundredths_db(cue.flags);
+                match rig.backend.play_key_panned(pcm, gain, pan) {
                     Ok(()) => tracing::info!(sample = cue.sample, "song BGM cue"),
                     Err(source) => {
                         tracing::warn!(%source, sample = cue.sample, "song BGM cue failed")
@@ -3043,7 +3049,8 @@ impl ScreenGame {
             }
             if let Some(pcm) = rig.bank.get(&cue.sample) {
                 let gain = mix.cue_gain(cue.sample, cue.flags);
-                let _ = rig.backend.play_key(pcm, gain);
+                let pan = InSongMix::cue_pan_hundredths_db(cue.flags);
+                let _ = rig.backend.play_key_panned(pcm, gain, pan);
             }
         }
     }
@@ -32486,6 +32493,105 @@ mod game_tests {
         );
     }
 
+    /// Pan-stepped strikes at the backend seam: marker, gain, and
+    /// pan ride `play_key_panned` together, and the gain stays the
+    /// volume term alone (the pan never folds into it).
+    struct CuePanProbe {
+        cues: Rc<RefCell<Vec<(i16, f32, i32)>>>,
+    }
+
+    impl o2jam_audio::AudioBackend for CuePanProbe {
+        fn play_pcm(&mut self, _pcm: &PcmSamples) -> Result<(), o2jam_audio::AudioError> {
+            Ok(())
+        }
+        fn play_key_panned(
+            &mut self,
+            pcm: &PcmSamples,
+            gain: f32,
+            pan_hundredths_db: i32,
+        ) -> Result<(), o2jam_audio::AudioError> {
+            let marker = pcm.samples.first().copied().unwrap_or(-1);
+            self.cues
+                .borrow_mut()
+                .push((marker, gain, pan_hundredths_db));
+            Ok(())
+        }
+        fn samples_played(&self) -> u64 {
+            0
+        }
+    }
+
+    // Exe pin: strike helper `FUN_005703f0` (file `0x1703f0`) reads
+    // pan step bits 16-19 (default 8) and volume step bits 20-23
+    // (default 16) into `FUN_00551b20` (file `0x151b20`), which
+    // drives the pan term through `FUN_0054cd20` (file `0x14cd20`)
+    // and the volume term through `FUN_0054ccd0` as two separate
+    // setters; the high-bank arm forces steps 8 / 16. Evidence
+    // ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180,
+    // assembly ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a.
+    #[test]
+    fn pan_stepped_strikes_reach_the_backend_beside_their_gain() {
+        // Live chain: flagged chart load -> strike_at strikes and
+        // the Playing paint's backing pump -> pump_sounds /
+        // pump_backing_sounds -> AudioBackend::play_key_panned.
+        let cues = Rc::new(RefCell::new(Vec::new()));
+        let mut game = ScreenGame::new();
+        game.with_audio(
+            Box::new(CuePanProbe {
+                cues: Rc::clone(&cues),
+            }),
+            song_marker_bank(&[5, 7, 8, 9, 981]),
+        );
+        game.load_chart_with_flags(vec![
+            // pan step 1 with volume step 8: gain -1500, pan -2625.
+            (2, 1000, 7, 0x0081),
+            // pan step 15, volume field zero (step 16): gain unity.
+            (3, 2000, 8, 0x000f),
+            // centered payload: gain unity, pan 0.
+            (4, 3000, 9, 0),
+        ]);
+        game.load_backing_with_flags(vec![(500, 981, 0x0004)]);
+        board_the_playing_screen(&mut game);
+        game.strike_at(2, 1000);
+        game.strike_at(3, 2000);
+        game.strike_at(4, 3000);
+        let mut buf = vec![0u32; 70 * 60];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 70,
+            h: 60,
+        };
+        game.paint_at(&mut frame, 700);
+        let heard = cues.borrow();
+        assert_eq!(
+            heard.len(),
+            4,
+            "three strikes plus the backing cue: {heard:?}"
+        );
+        assert_eq!(heard[0].0, 7);
+        assert!(
+            (heard[0].1 - 10f32.powf(-0.75)).abs() < 1e-6,
+            "volume step 8 gain rides beside the pan: {:?}",
+            heard[0]
+        );
+        assert_eq!(heard[0].2, -2625, "pan step 1 pans left of center");
+        assert_eq!(heard[1].0, 8);
+        assert!(
+            (heard[1].1 - 1.0).abs() < 1e-6,
+            "zero volume field is unity"
+        );
+        assert_eq!(heard[1].2, 2625, "pan step 15 pans right of center");
+        assert_eq!(heard[2].0, 9);
+        assert_eq!(heard[2].2, 0, "the zero pan field defaults to centered");
+        assert_eq!(heard[3].0, 81, "backing 981 cues on the paint clock");
+        assert_eq!(heard[3].2, -1500, "backing pan step 4 rides the same arm");
+        assert!(
+            (heard[3].1 - 1.0).abs() < 1e-6,
+            "the backing gain is untouched by its pan: {:?}",
+            heard[3]
+        );
+    }
+
     #[test]
     fn battle_room_expired_miss_sounds_through_the_strike_pump() {
         // Live chain: joined Live room -> load_chart (miss arm from
@@ -46924,6 +47030,83 @@ mod game_tests {
             pushes.borrow().as_slice(),
             &[1, 2],
             "the backend receives the entry cue then the page-2 sample"
+        );
+    }
+
+    /// A/B record-swap at the owned sink: with the first two bank
+    /// records swapped, entry must push the record-1 slot's PCM
+    /// (marker 102) and the page-2 deadline the record-2 slot's PCM
+    /// (marker 101). Identity follows the bank slot the cue names,
+    /// never the marker a record happens to carry. Exe pin: entry
+    /// `FUN_00430130(1)` at file `0x30130` on a fresh player whose
+    /// `+0x148` count word reads 0 (`FUN_0042ee70`, file `0x2ee70`;
+    /// `FUN_00424170`, file `0x24170`), then the page tick
+    /// `FUN_0042f870(page, 0)` at files `0xf19e0`/`0x2f870` selects
+    /// record `page - 1` (zero-based) at `+0x134`. Evidence
+    /// ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180,
+    /// ev_03e2cbf76118d7c4c28eebcf657b875623acd1b6828e7b33953cfd1e5a613b17.
+    #[test]
+    fn tutorial_swapped_records_sound_by_bank_slot_not_by_marker() {
+        // Live chain: boot -> Planet -> Channel -> Room -> staged
+        // FIRSTSTEP click -> `visit_side` entry cue -> Tutorial
+        // paint clock crossing the page-2 deadline -> backend
+        // `set_scene_bgm` pushes (the owned-sink seam capture).
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = room_lobby_with_control(0x1320_0032, "IDC_BUTTON_SROOM_FIRSTSTEP");
+        game.with_audio(cue_log_backend(&pushes, &effects), HashMap::new());
+        let bank = (1..=12)
+            .map(|record| {
+                let marker: i16 = match record {
+                    1 => 102,
+                    2 => 101,
+                    other => 100 + i16::try_from(other).expect("record fits i16"),
+                };
+                Some(o2jam_audio::PcmSamples {
+                    samples: vec![marker; 441],
+                    sample_rate: 44_100,
+                    channels: 1,
+                })
+            })
+            .collect();
+        game.set_tutorial_ojm_bank(bank);
+        game.ingest_snapshot(&InputSnapshot::click_at(
+            ROOM_CONTROL_TEST_CLICK.0,
+            ROOM_CONTROL_TEST_CLICK.1,
+        ));
+        assert_eq!(game.side(), Some(SideScreen::Tutorial));
+        assert_eq!(
+            game.scene_bgm_selection().map(|cue| cue.record),
+            Some(1),
+            "entry selects record 1 (FUN_00430130(1), fresh player)"
+        );
+        assert_eq!(
+            pushes.borrow().as_slice(),
+            &[102],
+            "the record-1 slot's PCM reaches the backend at entry"
+        );
+        let paint_at = |game: &mut ScreenGame, now_ms: u64| {
+            let mut buf = vec![0u32; 800 * 600];
+            game.paint_at(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                now_ms,
+            );
+        };
+        paint_at(&mut game, 0);
+        paint_at(&mut game, 33_000);
+        assert_eq!(
+            game.scene_bgm_selection().map(|cue| cue.record),
+            Some(2),
+            "page 2 selects the second bank record"
+        );
+        assert_eq!(
+            pushes.borrow().as_slice(),
+            &[102, 101],
+            "the swapped record-2 slot's PCM sounds at the page deadline"
         );
     }
 
