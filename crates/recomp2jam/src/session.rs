@@ -13414,12 +13414,12 @@ pub(super) mod session_tests {
     /// side visit (`ScreenGame::visit_side`, the seam the Room
     /// FIRSTSTEP press rides) -> session paints of the open
     /// Tutorial. The owner reports a crash at the last leg; this
-    /// guard pins the whole walk surviving it. The spent loading
-    /// gate is cleared at the Waiting leg: live, the 25 s gate
-    /// deadline expires across a song, so the gate no longer
-    /// stands ready when FIRSTSTEP is pressed; the harness
-    /// compresses that elapsed time with `clear_loading` (the
-    /// same idiom the shell FIRSTSTEP gate guard uses).
+    /// guard pins the whole walk surviving it. No harness clear
+    /// is needed at the Waiting leg: `enter_screen` retires the
+    /// Loading gate and its 25 s timer on the Loading -> Playing
+    /// edge (the exe's state manager destroys the Loading object,
+    /// timer field `+0x530` included), so the spent gate cannot
+    /// fire or block at the later FIRSTSTEP press (#1316).
     #[test]
     fn owner_flow_fail_then_waiting_then_tutorial_does_not_crash() {
         use o2jam_shell::screens::side::SideScreen;
@@ -13515,9 +13515,6 @@ pub(super) mod session_tests {
         paint_frame(&mut session);
         paint_frame(&mut session);
         assert_eq!(session.game.screen(), Screen::Waiting, "back in Waiting");
-
-        // The song's loading gate is spent (see the doc comment).
-        session.game_mut().clear_loading();
 
         // Crisis leg (#1316): the shipped tutorial entry is the
         // Room FIRSTSTEP press, not a bare side visit. The live

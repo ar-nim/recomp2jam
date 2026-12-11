@@ -2715,6 +2715,22 @@ impl ScreenGame {
         let _ = rig.backend.stop_song_audio();
     }
 
+    /// Retire the Loading gate when its scene is left. The exe's
+    /// 25 s timer lives at Loading-state `+0x530` inside its tick
+    /// arm `FUN_004ead50` (VA `0x4ead50`, file `0xead50`); the
+    /// state manager `FUN_00477990` (VA `0x477990`) releases and
+    /// destroys the mounted state on every change, so the timer
+    /// dies with the Loading object. A latched gate that outlived
+    /// its scene fired the timeout dialog and quit at the next
+    /// consult — the Room FIRSTSTEP press after a finished song
+    /// (#1316). Evidence `ev_da401bb59f4282a431cd3064e446a85940778508506c62eaa5a7799df9defdb7`
+    /// (exe SHA-256 `83a04541...`).
+    fn retire_loading_gate(&mut self) {
+        self.loading_gate_wall = None;
+        self.loading_gate_phase = 0;
+        self.loading_gate_failed = false;
+    }
+
     /// Give up an in-progress song from a Playing key press. The
     /// shared exit seam does the audio teardown; the wire body for a
     /// give-up (`ExitPlaying`) stays OPEN until its exe host is pinned.
@@ -3092,6 +3108,9 @@ impl ScreenGame {
             self.gift_view = None;
             if previous == Screen::Playing && next != Screen::Playing {
                 self.stop_playing_audio();
+            }
+            if previous == Screen::Loading {
+                self.retire_loading_gate();
             }
             // A scene change drops the Waiting confirm's armed face, the
             // planet board's rule: the body and its records belong to
@@ -45591,6 +45610,81 @@ mod game_tests {
             Some(SideScreen::Tutorial),
             "the same press enters once the gate is idle"
         );
+    }
+
+    #[test]
+    fn finished_song_retires_the_loading_gate_before_the_tutorial_press() {
+        // #1316 owner flow: create room -> select music -> play ->
+        // finish -> Waiting -> Room FIRSTSTEP -> Tutorial. Live
+        // chain: `main.rs::run_play` -> `OnlineSession` ->
+        // `ScreenGame::enter_screen(Loading -> Playing)` ->
+        // `enter_screen(Result -> Waiting -> Room)` -> staged
+        // FIRSTSTEP click -> `ScreenGame::visit_side(Tutorial)`.
+        // Exe statics (7.55, SHA-256 83a04541...): the 25 s timer
+        // lives at Loading-state `+0x530` inside `FUN_004ead50`
+        // (VA `0x4ead50`, file `0xead50`); the state manager
+        // `FUN_00477990` (VA `0x477990`, file `0x77990`) releases
+        // and destroys the mounted state on every change, so the
+        // Loading object and its timer die at the Playing edge;
+        // the FIRSTSTEP arm `FUN_00495110` (VA `0x495110`) posts
+        // pending state `0xb` with no loading check. Evidence:
+        // `ev_da401bb59f4282a431cd3064e446a85940778508506c62eaa5a7799df9defdb7`.
+        let mut game = room_lobby_with_control(0x1320_0032, "IDC_BUTTON_SROOM_FIRSTSTEP");
+        game.set_selected_music(SetRoomMusic {
+            music_id: 757,
+            difficulty: 1,
+            speed: 0,
+        });
+        game.catalog_songs = vec![super::super::side::staged_song(757)];
+        game.with_audio(Box::new(o2jam_audio::NullBackend::new()), HashMap::new());
+        assert!(game.enter_screen(Screen::Waiting));
+        assert!(game.enter_screen(Screen::Loading));
+        game.set_loading_status(LoadingStatus {
+            progress: 1.0,
+            title: "First".to_owned(),
+            artist: "Band".to_owned(),
+        });
+        assert!(game.loading_gate_ready(), "song start gate is armed");
+        // The song starts inside the exe's 25 s Loading timer
+        // window; the song itself runs far past it.
+        game.loading_gate_wall = Some(Instant::now() - std::time::Duration::from_secs(24));
+        assert!(game.enter_screen(Screen::Playing));
+        assert!(
+            game.loading_gate_wall.is_none(),
+            "the 25 s Loading timer dies at the Playing edge"
+        );
+        assert_eq!(game.loading_gate_phase(), 0, "the gate phase retires too");
+        assert!(
+            !game.loading_gate_ready(),
+            "leaving Loading retires its gate and timer with the state"
+        );
+        assert!(game.enter_screen(Screen::Result));
+        assert!(game.enter_screen(Screen::Waiting));
+        assert!(game.enter_screen(Screen::Room));
+
+        game.ingest_snapshot(&InputSnapshot::click_at(
+            ROOM_CONTROL_TEST_CLICK.0,
+            ROOM_CONTROL_TEST_CLICK.1,
+        ));
+        assert_eq!(
+            game.side(),
+            Some(SideScreen::Tutorial),
+            "FIRSTSTEP mounts the tutorial after a finished song"
+        );
+        assert!(
+            !game.quit_requested(),
+            "the retired Loading timer must not fire at the tutorial press"
+        );
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut o2jam_render::Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000,
+        );
+        assert_eq!(game.side(), Some(SideScreen::Tutorial));
     }
 
     /// Filter tabs select the list family locally (ticket #416). The
