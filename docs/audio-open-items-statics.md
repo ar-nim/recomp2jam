@@ -341,3 +341,22 @@ install data, each naming its live chain in the test body:
   the shell arms by code first.
 - Team-arrow `0x21`, Tutorial record identity, and the Playing
   in-song gain consumer: unchanged OPEN (see sections above).
+
+### Verification (2026-12-11 batch)
+
+- `cargo fmt --check` and
+  `cargo clippy --workspace --all-targets -- -D warnings`: green.
+- `cargo test --workspace`: one failure in the `recomp2jam` suite
+  (`live_paced_guest_reaches_playing_without_scripted_loading_gate_arming`)
+  under full parallel load; the same test passes alone (exit 0,
+  124 s), matching the known parallel-load flake. The
+  `o2jam-shell` suite is green in full (2276 passed in the
+  acceptance run).
+- Mutations (`scripts/mutate.sh`, both exit 101, tree restored):
+  removing the ShopCategoryTab cue line failed
+  `shop_tab_presses_cue_their_pinned_slots` with
+  `left: [] / right: [10]`; changing the forward-scroll slot
+  `0x14` to `0x13` failed both the scroll guard (`left: [19] /
+  right: [20]`) and the slot-table pin.
+- `scripts/accept-lane.sh --base main --mutation ...`: exit 0
+  (pin-audit clean, 9 new `#[test]` functions).
