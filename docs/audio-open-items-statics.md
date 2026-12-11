@@ -434,3 +434,172 @@ Verification for this wave (fmt / clippy `-D warnings` / full
 tests / run-red mutations / `accept-lane.sh`) is recorded in the
 lane report; `docs/parity/coverage/playing.md` was not touched
 (another lane owns it).
+
+## Wave 3 audio remainder — pan ported, Tutorial identity seam-pinned
+
+Fresh static-first pass, same exe (5,029,888 B, SHA-256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2). Behavior in our own words; `VA = file offset + 0x400000`.
+Captures below are the regression net only; the decompiled reads are
+the oracle. No Wine capture was run in this lane: the rig
+prerequisites (Memoryer server, Wine prefix, exe copy under
+`~/scratch/run-full`) are absent in this environment, so each
+capture leg stays OPEN with its exact next step named.
+`docs/parity/coverage/playing.md` was not touched (another lane
+owns it).
+
+### Tutorial PCM identity — entry record pinned, page destinations OPEN
+
+- **Entry chain.** `FUN_004f0950` (VA `0x4f0950`, file `0xf0950`)
+  loads the tutorial music file and calls `FUN_0048bfd0`
+  (VA `0x48bfd0`, file `0x8bfd0`) on the player slot at state
+  `+0x51c` with the bank object at `+0x518` and the literal word
+  `1`. `FUN_0048bfd0` allocates the `0x170`-byte player
+  (`FUN_0042ee00`) only when the slot is null, then delegates to
+  `FUN_0042fb30` (VA `0x42fb30`, file `0x2fb30`), which stores the
+  bank at player `+4`, the kind word `1` at `+0x14`, and calls
+  `FUN_00430130(1)` before stamping the bank count: the count
+  reader `FUN_0041e140` (bank `+0x11c`, short) feeds
+  `FUN_0042f760`, which writes player `+0x148`.
+  Evidence batch
+  `ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180`.
+- **Fresh-player arm.** `FUN_00430130` (VA `0x430130`, file
+  `0x30130`) stores its argument at `+0x16`. On the kind-`1` arm it
+  reads the count word back through `FUN_00424170`
+  (VA `0x424170`, file `0x24170`, player `+0x148` short): only the
+  exact value `2` rewrites `+0x16` to `2` with no bank call; every
+  other value dispatches the bank object's vtable slot `+0x1c`
+  with the `+0x16` word. The player initializer `FUN_0042ee70`
+  (VA `0x42ee70`, file `0x2ee70`) writes `+0x148 = 0` (with
+  `+0x16 = 1` and the selected-record word `+0x134 = 0`), and
+  `FUN_0042fb30` stamps the count only after `FUN_00430130`
+  returns, so a fresh player takes the bank-dispatch arm with
+  record word `1`. Evidence
+  `ev_255a0317d508dbdf8cae25bcfaa9a1aa876b06abcf2553eb022985586f35db19`
+  (initializer) plus the batch above.
+- **Page advance.** The tick `FUN_004f19e0` (VA `0x4f19e0`, file
+  `0xf19e0`) arms a `1000` ms hold (`FUN_00411ea0` with `1000`)
+  when a page deadline passes, then calls
+  `FUN_0042f870(page, 0)` (VA `0x42f870`, file `0x2f870`): the
+  page word lands at `+0x164` clamped to the stamped count at
+  `+0x148`, the bank selector `FUN_0042fe40` (kind `1` returns
+  the `+4` bank) runs, and `FUN_0041e0f0(page - 1)`
+  (VA `0x41e0f0`, file `0x1e0f0`) writes the zero-based
+  `page - 1` at the bank's selected-record word `+0x134` only
+  when it is below the bank count. So page `P` selects bank
+  record index `P - 1`; the shell's one-based cue `P` is the
+  same slot. Evidence
+  `ev_03e2cbf76118d7c4c28eebcf657b875623acd1b6828e7b33953cfd1e5a613b17`.
+- **Which shipped PCM sounds.** The prior owned-sink capture
+  (#863, `docs/captures/863-tutorial-notes-audio.md`,
+  `L-863-AUDIO`) fingerprints the entry voice as the first
+  mode-3 record through tutorial +31 s, with a different sample
+  family from +35 s; the page-2 deadline sits at about 32.6 s
+  plus the tick's `1000` ms hold, matching the change. That
+  capture pack is no longer present in this environment and no
+  new Wine leg ran here, so the exact destination PCM for pages
+  `2..12` stays OPEN (the records share voice and spectrum;
+  #863 records the same limit). Next step, exact: one qualified
+  rig run (`scripts/rig-wine-run.sh --target tutorial`) on a
+  *copy* of the install data whose `Tutorial.ojm` mode-3 entries
+  2 and 3 are swapped, fingerprinting the post-page-2 segment
+  of `audio/audio.wav` against the decoded swapped entries,
+  paired with stopped-state reads of the bank selected-record
+  word (`+0x134`) at successive page deadlines (one stop per
+  page, no `cont`).
+- **Shell seam (this lane).** Guard
+  `tutorial_swapped_records_sound_by_bank_slot_not_by_marker`:
+  a synthetic bank with records 1/2 carrying markers `102`/`101`
+  (swapped) pushed through boot -> Room -> FIRSTSTEP -> Tutorial
+  paint at the owned-sink seam (`cue_log_backend`). Entry pushes
+  `102` (record-1 slot PCM) and the page-2 deadline pushes `101`
+  (record-2 slot PCM), so identity follows the bank slot the cue
+  names. No production change was needed for the record map;
+  the entry-record constant comment now cites this read.
+
+### Playing pan step — ported from statics
+
+- **Derivation.** `FUN_005703f0` (VA `0x5703f0`, file `0x1703f0`):
+  with payload bit 26 clear it extracts the pan step from payload
+  bits 16-19 (mask `0x0f0000`, default `8` when the field is
+  zero) and the volume step from bits 20-23 (mask `0x0f00000`,
+  default `0x10`), then calls `FUN_00551b20(id, volume_step,
+  pan_step, channel)`. With bit 26 set it calls
+  `FUN_00551b20(id, 0x10, 8, channel)` outright: both steps are
+  forced, whatever the payload carries. With bit 24 set either
+  arm calls the clear variant instead (no sample sounds).
+  Evidence batch
+  `ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180`.
+- **Term and setters.** `FUN_00551b20` (VA `0x551b20`, file
+  `0x151b20`) shapes the pan step as `(100 - step * 12.5) * -30`:
+  the `12.5` double sits at VA `0x64c1e0`
+  (`ev_6b831d443205de31c613a61f53110faf85c2f38f41c7b11d397bc0b8dc5abffd`),
+  `100` at VA `0x644548`
+  (`ev_6c88743720d6f701941957177c91f07163661b57a773372753ca1e413fa48347`),
+  `-30` at VA `0x64ce40`
+  (`ev_6bea48acfee1b3ddac5f44f9cfaaf1c67ba6f7d66e70e78aa28c0d0da641ca5d`).
+  The floored, truncated integer result is pushed into
+  `FUN_0054cd20` (VA `0x54cd20`, file `0x14cd20`), which calls
+  the voice buffer's vtable slot `+0x40` (`SetPan`) and caches
+  the value at voice `+8`; the volume twin (constants `255` at
+  VA `0x644760`, `ev_cb801b78be115f37b917d610fc64055cadc1c2623c7142e3b893b40e3176e69e`,
+  and `6.25` at VA `0x64ce48`,
+  `ev_aba234e9ac2d0e722ad8597bb036d6572fb805c5148ad3c5adea4fff8945b3ba`;
+  getters `FUN_00551580` below slot `1000`, `FUN_005516d0` at or
+  above) goes to `FUN_0054ccd0` (file `0x14ccd0`, slot `+0x3c`,
+  `SetVolume`). Assembly
+  `ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a`
+  shows both pushes into their setters in order. Step `8` (and
+  the zero field) centers at `0`; step `1` is `-2625`, step `15`
+  is `+2625`, in equal `375` steps.
+- **Pan law.** `SetPan` values are hundredths of a decibel
+  (Microsoft `IDirectSoundBuffer::SetPan`): `-10000` attenuates
+  the right channel by 100 dB, `+10000` attenuates the left by
+  100 dB, `0` leaves both at full volume, and at any other
+  setting one channel stays full while the other is attenuated
+  by the absolute value. The port applies exactly that law and
+  stores the pan beside the gain; the shell gain itself carries
+  no pan term.
+- **Shipped-data survey.** A parser-independent sweep of the
+  full-pack charts in this environment (515 `.ojn` files,
+  2,590,956 note payloads, framing per
+  `crates/o2jam-file/tests/ojn_bit26_sweep.rs`): the pan field
+  is zero (centered default) on 2,573,791 payloads and nonzero
+  on the rest (steps `1`/`2`/`3`/`4`/`5`/`6`/`7`/`9`/`10`/`11`/
+  `12`/`13`/`14`/`15` all occur; step `8` never appears
+  explicitly). Pan-stepped strikes therefore ship in the full
+  pack, but no Wine capture was run here. Next step, exact:
+  one owned-sink Playing capture of a chart with isolated
+  pan-stepped strikes (for example `o2ma147.ojn` kind-7 payloads
+  with raw word `0x000e000e`, pan step `14` = `+2250`), measuring
+  per-strike left/right energy against centered strikes; the
+  statics predict the left channel attenuated by `2250`
+  hundredths of a decibel (factor about `0.075`).
+- **Port (this lane).** `InSongMix::cue_pan_hundredths_db`
+  (`crates/o2jam-shell/src/options.rs`) derives the pan value
+  with the high-bank forcing; `cue_gain` now applies the same
+  forcing to the volume step (a bit-26 cue ignored its payload
+  volume field before this lane). `AudioBackend::
+  play_key_panned` (`crates/o2jam-audio`) carries gain and pan
+  as separate values: `pan_channel_gains` applies the law,
+  `voice_frames_panned` converts per channel, `CpalBackend`
+  mixes it at the playhead, and `SongMixer::add_voice_panned`
+  is the offline twin. Both song pumps
+  (`pump_sounds`, `pump_backing_sounds`) pass the pan beside
+  the gain; UI effects and scene BGM keep the centered default.
+  Guards: `cue_pan_reads_the_payload_pan_step_with_the_center_default`
+  and `cue_gain_high_bank_forces_the_default_volume_step`
+  (seams), `pan_stepped_strikes_reach_the_backend_beside_their_gain`
+  (live chain: flagged chart load -> strikes / Playing paint
+  -> pumps -> backend seam; the gain stays the volume term),
+  `pan_channel_gains_follow_the_directsound_hundredths_law`,
+  `panned_voice_frames_attenuate_only_the_opposite_channel`,
+  `mixer_panned_voice_attenuates_only_the_opposite_channel`,
+  and `null_backend_panned_key_counts_frames_like_play_key`
+  (backend seams). The channel-slot mono-retrigger residual in
+  `docs/audio-playing-cues-statics.md` is unchanged and stays
+  OPEN there.
+
+Verification for this wave (fmt / clippy `-D warnings` / full
+tests / run-red mutations / `accept-lane.sh`) is recorded in the
+lane report.

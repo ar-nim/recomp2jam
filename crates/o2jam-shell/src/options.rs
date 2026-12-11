@@ -187,6 +187,31 @@ impl InSongMix {
         }
     }
 
+    /// Voice pan for one song cue in DirectSound pan units
+    /// (hundredths of a decibel, `-10000` full left to `10000` full
+    /// right), derived from the payload pan step: bits 16-19 (flags
+    /// bits 0-3), defaulting to 8 when the field is zero, shaped as
+    /// `(100 - step * 12.5) * -30` (`FUN_00551b20` file `0x151b20`:
+    /// the pan constant `12.5` at VA `0x64c1e0`, `100` at VA
+    /// `0x644548`, `-30` at VA `0x64ce40`; evidence
+    /// `ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a`).
+    /// Step 8 (and the zero field) is centered at `0`; step 1 is
+    /// `-2625`, step 15 is `+2625`, in equal `375` steps. The helper
+    /// `FUN_005703f0` (file `0x1703f0`) forces step 8 on the
+    /// high-bank arm (payload bit 26, flags bit 10): there the pan
+    /// is centered whatever the payload field carries. The value
+    /// rides [`AudioBackend::play_key_panned`] beside
+    /// [`Self::cue_gain`], never folded into the gain.
+    #[must_use]
+    pub fn cue_pan_hundredths_db(flags: u16) -> i32 {
+        if flags & 0x0400 != 0 {
+            return 0;
+        }
+        let step = i32::from(flags & 0x000f);
+        let step = if step == 0 { 8 } else { step };
+        (step - 8) * 375
+    }
+
     /// Linear gain for one song cue (strike, empty press, or backing).
     ///
     /// The exe sets the voice volume in hundredths of a decibel:
@@ -197,8 +222,10 @@ impl InSongMix {
     /// bits 20-23 (flags bits 4-7), defaulting to 16 when the field
     /// is zero. Defaults (word 255, step 16) give 0 dB = unity; a
     /// zero word still gives -3000 (10^-1.5), never digital silence.
-    /// The payload pan step (bits 16-19) has no backend pan arm yet
-    /// and stays OPEN (`docs/audio-playing-cues-statics.md`).
+    /// On the high-bank arm (payload bit 26) the strike helper
+    /// passes step `16` outright (`FUN_005703f0` file `0x1703f0`),
+    /// so the payload volume field is ignored there; the pan twin
+    /// is [`Self::cue_pan_hundredths_db`].
     #[must_use]
     pub fn cue_gain(self, sample: u32, flags: u16) -> f32 {
         let volume = if Self::exe_cue_slot(sample, flags) < 1000 {
@@ -206,8 +233,16 @@ impl InSongMix {
         } else {
             self.song_bgm_word
         };
-        let step = (flags >> 4) & 0x0f;
-        let step = if step == 0 { 16 } else { step };
+        let step = if flags & 0x0400 != 0 {
+            16
+        } else {
+            let step = (flags >> 4) & 0x0f;
+            if step == 0 {
+                16
+            } else {
+                step
+            }
+        };
         let decibels_hundredths =
             (100.0 - f32::from(volume) * f32::from(step) / FULL_VOLUME * 6.25) * -30.0;
         10f32.powf(decibels_hundredths / 2000.0)
@@ -1514,6 +1549,74 @@ mod tests {
         assert!(settings.longnote_used());
         settings.set_longnote_mode(0);
         assert!(!settings.longnote_used());
+    }
+
+    // Exe pin: `FUN_00551b20` (file `0x151b20`) shapes the payload
+    // pan step (bits 16-19, default 8) as `(100 - step * 12.5) * -30`
+    // hundredths of a decibel into `SetPan` (`FUN_0054cd20`, file
+    // `0x14cd20`); `FUN_005703f0` (file `0x1703f0`) forces step 8
+    // on the high-bank arm. Assembly
+    // ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a,
+    // batch ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180.
+    #[test]
+    fn cue_pan_reads_the_payload_pan_step_with_the_center_default() {
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0),
+            0,
+            "zero field defaults to step 8 (centered)"
+        );
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0x0008),
+            0,
+            "explicit step 8"
+        );
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0x0001),
+            -2625,
+            "step 1 is (100 - 12.5) * -30"
+        );
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0x000f),
+            2625,
+            "step 15 is (100 - 187.5) * -30"
+        );
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0x0004),
+            -1500,
+            "each step moves the pan by 375 hundredths"
+        );
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0x0401),
+            0,
+            "the high-bank arm (bit 26) forces the centered step 8"
+        );
+        assert_eq!(
+            InSongMix::cue_pan_hundredths_db(0x04f1),
+            0,
+            "high-bank forcing ignores the payload pan and volume fields"
+        );
+    }
+
+    // Exe pin: the high-bank arm of `FUN_005703f0` (file `0x1703f0`)
+    // calls `FUN_00551b20(id, 0x10, 8, channel)` outright, so a
+    // bit-26 cue reads volume step 16 whatever bits 20-23 carry,
+    // while a bit-26-clear cue keeps its payload step. Evidence
+    // ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180.
+    #[test]
+    fn cue_gain_high_bank_forces_the_default_volume_step() {
+        let mix = OptionsSettings::default().in_song_mix();
+        // Word 255 with payload volume step 8 would be -1500
+        // hundredths dB (10^-0.75); the forced step 16 is unity.
+        let high_bank = mix.cue_gain(5, 0x0400 | 0x0080);
+        assert!(
+            (high_bank - 1.0).abs() < 1e-6,
+            "bit-26 cue ignores the payload volume step: {high_bank}"
+        );
+        let plain = mix.cue_gain(5, 0x0080);
+        assert!(
+            (plain - 10f32.powf(-0.75)).abs() < 1e-6,
+            "bit-26-clear cue keeps its payload volume step: {plain}"
+        );
     }
 
     #[test]
