@@ -149,16 +149,17 @@ use super::side::{
     shop_cart_face_controls_kept, shop_cart_page_digit_frame, shop_cart_page_digit_kept,
     shop_cart_slots, shop_cart_type_frame, shop_cart_type_row_kept, shop_category_index,
     shop_extmenu_kept, shop_featured_pill_kept, shop_gender_kept, shop_panel_kept,
-    shop_shop_frame_for, shop_submenu_caption_kept, side_scene_slot, song_installed,
-    stage_select_song_groups, waiting_team_for_code, wallet_row_caption, whisper_control_at,
-    CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint, CreateSheetMode, LankingSong,
-    LankingSort, MusicShopAction, MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState,
-    MusicShopNotice, MusicShopRow, MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState,
-    OwnedSort, PasswordAction, PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab,
-    PlanetPromo, RoomDialog, RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab,
-    SelectFilterChoice, SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick,
-    SelectMusicRow, SelectMusicSong, SelectPagerStep, SelectRandomPress, SelectSearchField,
-    SelectSortKey, SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
+    shop_shop_frame_for, shop_submenu_caption_kept, shop_submenu_cue_kept, side_scene_slot,
+    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
+    whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint,
+    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
+    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
+    MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
+    PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
+    RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
+    SelectHelpSheet, SelectMusicFilter, SelectMusicMode, SelectMusicPick, SelectMusicRow,
+    SelectMusicSong, SelectPagerStep, SelectRandomPress, SelectSearchField, SelectSortKey,
+    SelectSpecialSearch, ShopAction, ShopGiftNoop, ShopGood, ShopPanel, SideScreen,
     TutorialChartGlobals, TutorialGuideFrames, TutorialKeyLights, TutorialPaintState, WalletRow,
     WalletState, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, GEM_LABEL,
     INFORMATION_OK_CODE, MSHOP_CURRENT_PROGRESS_CODE, MSHOP_MUSICDELETE_CODE,
@@ -7353,7 +7354,13 @@ impl ScreenGame {
         match control.action {
             // Leave for the channel scene (lifecycle §7: the same edge
             // the Back key rides), telling the server (pinned 2021).
-            RoomControlAction::Back => self.exit_room_to_channel(),
+            RoomControlAction::Back => {
+                // Exe BACK arm (`0x13200002`, `FUN_0048fd20` file
+                // `0x8fd20`): with no dialog held (dialogs own input
+                // above this dispatch) cue slot `0x23`, then `2021`.
+                self.cue_ui_effect(UiEffectId::RoomBack);
+                self.exit_room_to_channel();
+            }
             // Open the create-room dialog (lifecycle §7:
             // `DIALOG_CREATEROOM` `CDCreateRoom`); without the staged
             // sheet the modal would own input it cannot paint, so the
@@ -7373,6 +7380,9 @@ impl ScreenGame {
             // entry packet is not. Queue 5006 only when the visit was
             // accepted, so an occupied side never invents a wire frame.
             RoomControlAction::EnterShopSide(side) => {
+                // Exe shortcut arms (`0x13200008`/`09`/`37`): cue
+                // slot `0x0a` before the state change and `5006`.
+                self.cue_ui_effect(UiEffectId::RoomSceneShortcut);
                 self.enter_room_side_with_enter_shop(side);
             }
             // Room control `0x13200032` follows the exe chain
@@ -7393,7 +7403,12 @@ impl ScreenGame {
                 self.press_chat_track(Screen::Room, y);
             }
             RoomControlAction::ChatTab(tab) => self.select_room_chat_tab(tab),
-            RoomControlAction::RoomPage(forward) => self.turn_room_page(forward),
+            RoomControlAction::RoomPage(forward) => {
+                // Exe paging arms (`0x1320000c`/`0d`): cue slot `6`
+                // as the page word steps by six rows.
+                self.cue_ui_effect(UiEffectId::RoomPage);
+                self.turn_room_page(forward);
+            }
             RoomControlAction::RoomFilter(filter) => {
                 self.room_filter = filter;
                 self.room_page_start = 0;
@@ -8403,8 +8418,14 @@ impl ScreenGame {
         } else {
             None
         };
-        if let Some(step) = map_step.filter(|_| self.is_room_master()) {
-            self.cycle_waiting_map(step);
+        if let Some(step) = map_step {
+            if self.is_room_master() {
+                self.cycle_waiting_map(step);
+            }
+            // Exe map arrows (`0x1620000c`/`0d`, `FUN_004b81e0` file
+            // `0xb81e0`): the master cycle is optional, the slot `6`
+            // cue is not -- it fires for either role after the cycle.
+            self.cue_ui_effect(UiEffectId::WaitingMapArrow);
             return;
         }
         // Skill selector: the exe's `0x16202056`/`0x16202057` arm first
@@ -8475,6 +8496,9 @@ impl ScreenGame {
             // 2007), while the old click arm only moved the screen
             // (#734). Geometry stays staged: `back` came from the
             // button's own `.bnd` rect.
+            // Exe BACK arm (`0x16200002`): cue slot `0x23` on the
+            // `3005` send arm (its seat-word refusal is not modeled).
+            self.cue_ui_effect(UiEffectId::WaitingBack);
             self.queue_waiting_exit();
             self.enter(Screen::Room);
         } else if confirm {
@@ -8605,6 +8629,9 @@ impl ScreenGame {
     /// the settled keyboard mirror queue the same empty 4021. The
     /// scripted 4022 installs Waiting (`0x4c2cf0`, `ev_70fafb64…`).
     fn press_result_back_arm(&mut self) {
+        // Exe BACK arm (`0x17200005`, `FUN_004c2cf0` file `0xc2cf0`):
+        // cue slot `0x23` before the `4021` send.
+        self.cue_ui_effect(UiEffectId::ResultBackRetry);
         self.outbox.pending_result_back = true;
     }
 
@@ -8663,6 +8690,10 @@ impl ScreenGame {
                 self.post_myroom_notice(MyRoomNotice::RetrySiblingReady);
                 return;
             }
+            // Exe RETRY arm (`0x17202006`): the blocked sibling arm
+            // above posts its notice with no cue; the send arm cues
+            // slot `0x23` before `4010`.
+            self.cue_ui_effect(UiEffectId::ResultBackRetry);
             self.outbox.pending_result_retry = true;
             self.restart_result_song();
         } else if self.result_button_hit(RESULT_BACK_ID, &RESULT_BACK_RECT, x, y) {
@@ -12403,7 +12434,25 @@ impl ScreenGame {
         let Some(track_pixel) = faces.track_pixel(x, y) else {
             return;
         };
+        let value_before = self.shop.scroll_snapshot().value;
         self.shop.drag_goods_to(track_pixel);
+        self.cue_shop_scroll_delta(value_before);
+    }
+
+    /// Cue the goods-list scroll spend (`FUN_0049c640` forward,
+    /// `FUN_0049c840` backward): a value increase cues slot `0x14`,
+    /// a decrease slot `0x13`; an unmoved value posts no notify and
+    /// no cue, matching the composite's zero-change rule.
+    fn cue_shop_scroll_delta(&mut self, value_before: i32) {
+        match self.shop.scroll_snapshot().value.cmp(&value_before) {
+            std::cmp::Ordering::Greater => {
+                self.cue_ui_effect(UiEffectId::ShopListScrollForward);
+            }
+            std::cmp::Ordering::Less => {
+                self.cue_ui_effect(UiEffectId::ShopListScrollBackward);
+            }
+            std::cmp::Ordering::Equal => {}
+        }
     }
 
     /// Release edge on the shop board: the pump clears the held word
@@ -12517,6 +12566,33 @@ impl ScreenGame {
                 // the global branch posts a notice. No local Messenger
                 // backend or wire opcode is pinned (#648 stays OPEN).
                 self.shop.apply_action(action, &owned);
+            }
+            ShopAction::SelectCategory(_) => {
+                // Exe category arm (`0x1420100a..0e`, `FUN_00498bc0`
+                // file `0x98bc0`): cue slot `0x0a` unconditionally.
+                self.cue_ui_effect(UiEffectId::ShopCategoryTab);
+                self.shop.apply_action(action, &owned);
+            }
+            ShopAction::SelectSubmenu(slot) => {
+                // Exe submenu arm: cue slot `0x0a` only when the
+                // category row's word for this slot is not `-1`.
+                if shop_submenu_cue_kept(self.shop.category(), slot) {
+                    self.cue_ui_effect(UiEffectId::ShopSubmenuTab);
+                }
+                self.shop.apply_action(action, &owned);
+            }
+            ShopAction::SelectTheme(_) => {
+                // Exe theme arm (`0x1420109b..a6`): cue slot `0x1c`
+                // at the head of the arm.
+                self.cue_ui_effect(UiEffectId::ShopThemeTab);
+                self.shop.apply_action(action, &owned);
+            }
+            ShopAction::ItemPrev | ShopAction::ItemNext => {
+                // Arrow steps spend through the scroll notify arms:
+                // forward cues `0x14`, backward `0x13`, unmoved none.
+                let value_before = self.shop.scroll_snapshot().value;
+                self.shop.apply_action(action, &owned);
+                self.cue_shop_scroll_delta(value_before);
             }
             ShopAction::SortBag => {
                 // Static arm `0x142000b7` (file `0x9bfa8`): the sort
@@ -38468,6 +38544,391 @@ mod game_tests {
         assert_eq!(game.side(), None, "the BACK plate leaves the side");
         expected.push(0x23);
         assert_eq!(*effects.borrow(), expected, "MusicShop EXIT cues slot 0x23");
+    }
+
+    /// Room reached through the live click walk, with the marker
+    /// audio rig attached from boot (the `effect_cue_game` seam).
+    fn room_cue_game(pushes: &Rc<RefCell<Vec<i16>>>, effects: &Rc<RefCell<Vec<u8>>>) -> ScreenGame {
+        use MenuKey;
+        let mut game = effect_cue_game(pushes, effects);
+        game.set_channels(two_channels());
+        game.set_rooms(two_rooms());
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Room);
+        game
+    }
+
+    fn room_cue_placement(code: u32, x: i32, y: i32) -> ScenePlacement {
+        ScenePlacement {
+            role: PlacementRole::Single,
+            id: String::new(),
+            code,
+            sprite: None,
+            rect: Rect { x, y, w: 40, h: 20 },
+        }
+    }
+
+    #[test]
+    fn result_back_and_retry_cue_slot_0x23() {
+        // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+        // ScreenGame::click_result_button -> press_result_back_arm /
+        // retry send arm -> cue_ui_effect -> AudioBackend::play_key.
+        //
+        // Exe pin: `FUN_004c2cf0` (VA `0x4c2cf0`, file `0xc2cf0`) BACK
+        // `0x17200005` cues `0x23` at file `0xc2d34`; RETRY `0x17202006`
+        // cues `0x23` at file `0xc2e98` on its send arm. Evidence
+        // `ev_8bff9f077b2d3dea7b877adc67300870ac5c58474ddf97164f2a3a932cef80c8`.
+        for (click, expect_waiting) in [((752, 581), false), ((666, 581), true)] {
+            let pushes = Rc::new(RefCell::new(Vec::new()));
+            let effects = Rc::new(RefCell::new(Vec::new()));
+            let mut game = effect_cue_game(&pushes, &effects);
+            for next in [
+                Screen::Planet,
+                Screen::Channel,
+                Screen::Room,
+                Screen::Waiting,
+                Screen::Loading,
+                Screen::Playing,
+                Screen::Result,
+            ] {
+                game.flow.go(next).unwrap();
+            }
+            assert_eq!(game.screen(), Screen::Result);
+            let before = effects.borrow().len();
+            game.ingest_snapshot(&InputSnapshot::click_at(click.0, click.1));
+            assert_eq!(
+                effects.borrow()[before..],
+                [0x23],
+                "Result BACK/RETRY cues cache slot 0x23"
+            );
+            assert_eq!(
+                game.screen() == Screen::Waiting,
+                expect_waiting,
+                "RETRY replays into Waiting; BACK holds for its answer"
+            );
+        }
+    }
+
+    #[test]
+    fn battle_retry_blocked_by_a_sibling_cues_no_effect() {
+        // Live chain: same as the result cue guard, but the team-play
+        // sibling gate fires first. Exe pin: `FUN_004c2cf0` RETRY arm
+        // posts the type-1 notice (3000 ms) with no `0x551870` call
+        // when another seat is present. Evidence
+        // `ev_8bff9f077b2d3dea7b877adc67300870ac5c58474ddf97164f2a3a932cef80c8`.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        let mut room = waiting_room_with_peer(ready_peer());
+        room.game_mode = o2jam_net::GameMode::Live as u8;
+        game.set_joined_room(room);
+        stage_result_button(&mut game, RESULT_RETRY_ID, RESULT_RETRY_RECT);
+        finish_song(&mut game);
+        game.set_member_ready(1, false);
+        paint_result_frame(&mut game);
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(666, 581));
+        assert_eq!(game.screen(), Screen::Result, "refusal keeps Result");
+        assert_eq!(
+            effects.borrow().len(),
+            before,
+            "the blocked RETRY arm cues nothing"
+        );
+    }
+
+    #[test]
+    fn room_back_cues_slot_0x23_and_paging_cues_slot_6() {
+        // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+        // click_room_row -> click_room_control -> RoomBack/RoomPage
+        // arms -> cue_ui_effect.
+        //
+        // Exe pin: `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`) BACK
+        // `0x13200002` cues `0x23` at file `0x8ff45`; paging
+        // `0x1320000c`/`0d` cue `6` at files `0x901f0`/`0x9024e`.
+        // Evidence
+        // `ev_7173f7abde5ebef5173d0a9481638f66a11c593680ba429d5f2547c99b040a10`.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = room_cue_game(&pushes, &effects);
+        game.load_scene(
+            Screen::Room,
+            vec![
+                room_cue_placement(ROOM_BACK_BUTTON_CODE, 711, 569),
+                room_cue_placement(0x1320_000C, 10, 10),
+            ],
+            HashMap::new(),
+        );
+        // room_cue_placement stages 40x20 rects; widen the BACK rect
+        // to the pinned board shape is unnecessary at its origin.
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(20, 20));
+        assert_eq!(effects.borrow()[before..], [6], "room paging cues slot 6");
+        assert_eq!(game.screen(), Screen::Room);
+        game.ingest_snapshot(&InputSnapshot::click_at(730, 579));
+        assert_eq!(
+            effects.borrow()[before + 1..],
+            [0x23],
+            "room BACK cues slot 0x23"
+        );
+        assert_eq!(game.screen(), Screen::Channel);
+    }
+
+    #[test]
+    fn room_itemshop_shortcut_cues_slot_0x0a() {
+        // Live chain: click_room_control EnterShopSide arm ->
+        // cue_ui_effect -> enter_room_side_with_enter_shop (5006).
+        // Exe pin: `FUN_0048fd20` case `0x13200008` cues `10` at file
+        // `0x900ff` before ChangeState(3) and the `0x138e` send.
+        // Evidence
+        // `ev_7173f7abde5ebef5173d0a9481638f66a11c593680ba429d5f2547c99b040a10`.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = room_cue_game(&pushes, &effects);
+        game.load_scene(
+            Screen::Room,
+            vec![room_cue_placement(ROOM_ITEMSHOP_BUTTON_CODE, 100, 10)],
+            HashMap::new(),
+        );
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(120, 20));
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x0A],
+            "the Item Shop shortcut cues slot 0x0a"
+        );
+        assert_eq!(game.side(), Some(SideScreen::Shop));
+    }
+
+    #[test]
+    fn waiting_back_and_guest_map_arrow_cue_their_slots() {
+        // Live chains: ingest_snapshot -> click_waiting_button ->
+        // WaitingBack arm (queue_waiting_exit) and map-arrow arm
+        // (guest: cue only) -> cue_ui_effect.
+        //
+        // Exe pin: `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`) BACK
+        // `0x16200002` cues `0x23` at file `0xb840c` on the `3005` arm;
+        // map arrows `0x1620000c`/`0d` cue `6` at files
+        // `0xb8344`/`0xb839b` after the optional master cycle.
+        // Evidence
+        // `ev_4bfa26817a8460ae43514d102c33e8052e4bf2dc6bc433facb590d0191d62b5c`.
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        let mut room = waiting_room();
+        room.member_id = 1;
+        game.set_joined_room(room);
+        walk_to_waiting(&mut game);
+        game.load_scene(
+            Screen::Waiting,
+            vec![
+                ScenePlacement {
+                    id: "IDC_BUTTON_SWAIT_MAPLEFT".to_owned(),
+                    code: 0x1620_000C,
+                    sprite: None,
+                    rect: Rect {
+                        x: 100,
+                        y: 100,
+                        w: 80,
+                        h: 30,
+                    },
+                    role: PlacementRole::Single,
+                },
+                ScenePlacement {
+                    id: "IDC_BUTTON_SWAIT_BACK".to_owned(),
+                    code: 0x1620_0002,
+                    sprite: None,
+                    rect: Rect {
+                        x: 300,
+                        y: 100,
+                        w: 80,
+                        h: 30,
+                    },
+                    role: PlacementRole::Single,
+                },
+            ],
+            HashMap::new(),
+        );
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
+        assert_eq!(
+            effects.borrow()[before..],
+            [6],
+            "a guest map-arrow press still cues slot 6"
+        );
+        assert!(game.take_arena_send().is_none(), "no guest map cycle");
+        game.ingest_snapshot(&InputSnapshot::click_at(340, 115));
+        assert_eq!(
+            effects.borrow()[before + 1..],
+            [0x23],
+            "Waiting BACK cues slot 0x23"
+        );
+        assert_eq!(game.screen(), Screen::Room);
+        assert!(game.take_waiting_exit().is_some(), "BACK queues 3005");
+    }
+
+    #[test]
+    fn shop_tab_presses_cue_their_pinned_slots() {
+        // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+        // click_side_screen -> ScreenGame::click_shop ->
+        // SelectCategory/SelectSubmenu/SelectTheme arms ->
+        // cue_ui_effect.
+        //
+        // Exe pins: `FUN_00498bc0` (VA `0x498bc0`, file `0x98bc0`)
+        // category codes `0x1420100a..0e` cue `10` (file `0x98c8f`);
+        // submenu codes `0x14208012..17` cue `10` only when the
+        // category row word (table VA `0x648530`, stride `0x18`) is
+        // not `-1` (file `0x98f93`); theme codes `0x1420109b..a6`
+        // cue `0x1c` (file `0x9941e`). Evidence
+        // `ev_cc108a2ccc4b35bdccbc42023b9b1b63fba2c2991dbbb5233b357577983f41bf`,
+        // table `ev_410c6d1860f436b6f87bbb1c085ebf73c18c47b6794fb7ca8ff267a2263e7f80`.
+        use super::super::side::{
+            SHOP_CATEGORY_FIRST_CODE, SHOP_EXTMENU_FIRST_CODE, SHOP_EXTMENU_ON_CODE,
+            SHOP_SUBMENU_FIRST_CODE,
+        };
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_waiting(&mut game);
+        game.load_side_scene(shop_side_placements(), HashMap::new());
+        assert!(game.visit_side(SideScreen::Shop));
+        stage_shop_control(&mut game, SHOP_CATEGORY_FIRST_CODE + 1, 100);
+        stage_shop_control(&mut game, SHOP_SUBMENU_FIRST_CODE, 200);
+        stage_shop_control(&mut game, SHOP_SUBMENU_FIRST_CODE + 4, 300);
+        stage_shop_control(&mut game, SHOP_EXTMENU_ON_CODE, 400);
+        stage_shop_control(&mut game, SHOP_EXTMENU_FIRST_CODE + 1, 500);
+        let before = effects.borrow().len();
+        // Category slot 1: unconditional 0x0a.
+        game.click_shop(110, 40);
+        assert_eq!(effects.borrow()[before..], [0x0A], "category tab cues 0x0a");
+        assert_eq!(game.shop.category(), Some(1));
+        // Submenu slot 0 in category row 1 names word 0x13: cues.
+        game.click_shop(210, 40);
+        assert_eq!(
+            effects.borrow()[before + 1..],
+            [0x0A],
+            "a kept submenu tab cues 0x0a"
+        );
+        // Submenu slot 4 in category row 1 is the -1 word: silent.
+        game.click_shop(310, 40);
+        assert_eq!(
+            effects.borrow().len(),
+            before + 2,
+            "a -1 submenu word cues nothing"
+        );
+        // Open the ext menu, then a theme tab cues 0x1c.
+        game.shop.stage_ext_menu_ready(true);
+        game.click_shop(410, 40);
+        game.click_shop(510, 40);
+        assert_eq!(
+            effects.borrow()[before + 2..],
+            [0x1C],
+            "a theme tab cues 0x1c"
+        );
+    }
+
+    #[test]
+    fn shop_list_scroll_arrows_cue_by_spend_direction() {
+        // Live chain: click_shop ItemNext/ItemPrev arms ->
+        // ShopState scroll step -> ScreenGame::cue_shop_scroll_delta.
+        //
+        // Exe pins: notify word `0x13` (forward) reaches
+        // `FUN_0049c640` (VA `0x49c640`), which cues `0x14` at file
+        // `0x9c653`; word `0x14` (backward) reaches `FUN_0049c840`,
+        // cueing `0x13` at file `0x9c853`. A zero delta posts no
+        // notify. Evidence
+        // `ev_aa89263d4b01c73c179ca747ac8193223b4bb873ca53ffbfd9d8560b2b516ba1`.
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_waiting(&mut game);
+        let rows: Vec<o2jam_file::AvatarItemRow> = (1..=20)
+            .map(|item_id| o2jam_file::AvatarItemRow {
+                item_id,
+                item_type: 0,
+                price: item_id * 100,
+                params: [0, item_id * 100, 0, 0],
+                flags: (2, 0),
+                name: format!("Good{item_id:02}"),
+                description: String::new(),
+                sprites: Vec::new(),
+            })
+            .collect();
+        game.set_shop_catalog(&o2jam_file::AvatarItemTable { rows });
+        game.load_side_scene(shop_side_placements(), HashMap::new());
+        assert!(game.visit_side(SideScreen::Shop));
+        assert!(
+            game.shop.scroll_snapshot().rows >= 8,
+            "the staged board carries a scrollable catalog"
+        );
+        let before = effects.borrow().len();
+        game.click_shop(757, 383);
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x14],
+            "a forward scroll spend cues slot 0x14"
+        );
+        game.click_shop(230, 383);
+        assert_eq!(
+            effects.borrow()[before + 1..],
+            [0x13],
+            "a backward scroll spend cues slot 0x13"
+        );
+        game.click_shop(230, 383);
+        assert_eq!(
+            effects.borrow().len(),
+            before + 2,
+            "an unmoved backward spend posts no notify and no cue"
+        );
+    }
+
+    #[test]
+    fn myroom_back_and_worn_well_press_cue_their_slots() {
+        // Live chain: ingest_snapshot -> click_side_screen ->
+        // click_myroom_side -> BackToLobby / PressWornWell arms ->
+        // cue_ui_effect.
+        //
+        // Exe pins: `FUN_004a3ee0` BACK `0x15200002` cues `0x23` at
+        // file `0xa4057`; `FUN_004a49f0` well press on a worn item
+        // cues `0x1f` at file `0xa4ab9` before the equip send.
+        // Evidence
+        // `ev_6fa17da3ed5657a5585369baf123a1965213be3ae1388adc0627401f54800364`,
+        // `ev_0458ef68a6aeaab61a8c595a8a09717b9083aa43c4d61d343b3c4f5014b1cf66`.
+        use super::super::side::{MYROOM_BACK_CODE, MYROOM_SLOT_IMAGE_FIRST_CODE};
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        walk_to_lobby(&mut game, Screen::Waiting);
+        game.set_myroom_items(myroom_test_table());
+        let mut character = myroom_test_character(vec![1, 2, 3]);
+        character.equipment[0] = 1;
+        game.set_myroom_character(character);
+        game.load_side_scene(
+            vec![
+                myroom_hit_placement(MYROOM_SLOT_IMAGE_FIRST_CODE, 10, 10),
+                myroom_hit_placement(MYROOM_BACK_CODE, 550, 10),
+            ],
+            HashMap::new(),
+        );
+        assert!(game.visit_side(SideScreen::MyRoom));
+        let before = effects.borrow().len();
+        game.ingest_snapshot(&InputSnapshot::click_at(20, 20));
+        assert_eq!(
+            effects.borrow()[before..],
+            [0x1F],
+            "a worn-well press cues slot 0x1f"
+        );
+        assert!(game.take_equip_send().is_some(), "the press queues equip");
+        game.ingest_snapshot(&InputSnapshot::click_at(560, 20));
+        assert_eq!(
+            effects.borrow()[before + 1..],
+            [0x23],
+            "MyRoom BACK cues slot 0x23"
+        );
+        assert_eq!(game.side(), None);
     }
 
     #[test]

@@ -109,6 +109,80 @@ pub enum UiEffectId {
     /// `0x138f` (5007). Evidence
     /// `ev_fdc5400cc8c00458619ecb37a9d0dba6a704bb7baa8d8478f360971e6216944f`.
     MusicShopExit,
+    /// Result BACK (`0x17200005`) and unblocked RETRY (`0x17202006`)
+    /// presses: slot `0x23`, cued before the `4021`/`4010` send. The
+    /// sibling-blocked RETRY arm posts its notice with no cue. Exe
+    /// host `FUN_004c2cf0` (VA `0x4c2cf0`, file `0xc2cf0`), evidence
+    /// `ev_8bff9f077b2d3dea7b877adc67300870ac5c58474ddf97164f2a3a932cef80c8`.
+    ResultBackRetry,
+    /// Room BACK press (`IDC_BUTTON_SROOM_BACK` `0x13200002`): slot
+    /// `0x23`, cued (when no dialog is held) before the `2021` send.
+    /// Exe host `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`),
+    /// evidence
+    /// `ev_7173f7abde5ebef5173d0a9481638f66a11c593680ba429d5f2547c99b040a10`.
+    RoomBack,
+    /// Waiting BACK press (`IDC_BUTTON_SWAIT_BACK` `0x16200002`):
+    /// slot `0x23`, cued on the send arm before `3005`. Exe host
+    /// `FUN_004b81e0` (VA `0x4b81e0`, file `0xb81e0`), evidence
+    /// `ev_4bfa26817a8460ae43514d102c33e8052e4bf2dc6bc433facb590d0191d62b5c`.
+    WaitingBack,
+    /// MyRoom BACK press (`0x15200002`): slot `0x23`, cued before the
+    /// `5007` send. Exe host `FUN_004a3ee0` (VA `0x4a3ee0`, file
+    /// `0xa3ee0`), evidence
+    /// `ev_6fa17da3ed5657a5585369baf123a1965213be3ae1388adc0627401f54800364`.
+    MyRoomBack,
+    /// Room scene-shortcut press (Item Shop `0x13200008`, MyRoom
+    /// `0x13200009`, MusicShop `0x13200037`): slot `0x0a`, cued
+    /// before the state change and `5006`. Exe host `FUN_0048fd20`
+    /// (VA `0x48fd20`, file `0x8fd20`), evidence
+    /// `ev_7173f7abde5ebef5173d0a9481638f66a11c593680ba429d5f2547c99b040a10`.
+    RoomSceneShortcut,
+    /// Item Shop category-tab press (`0x1420100a..0e`): slot `0x0a`,
+    /// cued unconditionally at the head of the arm. Exe host
+    /// `FUN_00498bc0` (VA `0x498bc0`, file `0x98bc0`), evidence
+    /// `ev_cc108a2ccc4b35bdccbc42023b9b1b63fba2c2991dbbb5233b357577983f41bf`.
+    ShopCategoryTab,
+    /// Item Shop submenu-tab press (`0x14208012..17`): slot `0x0a`,
+    /// cued only when the caption word for the selected category and
+    /// slot is not `-1` (table at VA `0x648530`, stride `0x18`).
+    /// Exe host `FUN_00498bc0` (VA `0x498bc0`, file `0x98bc0`),
+    /// evidence `ev_cc108a2ccc4b35bdccbc42023b9b1b63fba2c2991dbbb5233b357577983f41bf`,
+    /// table read
+    /// `ev_410c6d1860f436b6f87bbb1c085ebf73c18c47b6794fb7ca8ff267a2263e7f80`.
+    ShopSubmenuTab,
+    /// Room list paging press (`IDC_BUTTON_SROOM_LEFT` `0x1320000c`,
+    /// `IDC_BUTTON_SROOM_RIGHT` `0x1320000d`): slot `0x06`, cued as
+    /// the page word steps by six. Exe host `FUN_0048fd20` (VA
+    /// `0x48fd20`, file `0x8fd20`), evidence
+    /// `ev_7173f7abde5ebef5173d0a9481638f66a11c593680ba429d5f2547c99b040a10`.
+    RoomPage,
+    /// Waiting map-arrow press (`0x1620000c`/`0x1620000d`): slot
+    /// `0x06`, cued after the optional master-only map cycle, for
+    /// either role. Exe host `FUN_004b81e0` (VA `0x4b81e0`, file
+    /// `0xb81e0`), evidence
+    /// `ev_4bfa26817a8460ae43514d102c33e8052e4bf2dc6bc433facb590d0191d62b5c`.
+    WaitingMapArrow,
+    /// Item Shop goods-list scroll, backward spend (notify word
+    /// `0x14`, negative delta): slot `0x13`. Exe host `FUN_0049c840`
+    /// (VA `0x49c840`, file `0x9c840`), evidence
+    /// `ev_aa89263d4b01c73c179ca747ac8193223b4bb873ca53ffbfd9d8560b2b516ba1`.
+    ShopListScrollBackward,
+    /// Item Shop goods-list scroll, forward spend (notify word
+    /// `0x13`, positive delta): slot `0x14`. Exe host `FUN_0049c640`
+    /// (VA `0x49c640`, file `0x9c640`), evidence
+    /// `ev_aa89263d4b01c73c179ca747ac8193223b4bb873ca53ffbfd9d8560b2b516ba1`.
+    ShopListScrollForward,
+    /// Item Shop ext-menu theme-tab press (`0x1420109b..a6`): slot
+    /// `0x1c`, cued at the head of the arm. Exe host `FUN_00498bc0`
+    /// (VA `0x498bc0`, file `0x98bc0`), evidence
+    /// `ev_cc108a2ccc4b35bdccbc42023b9b1b63fba2c2991dbbb5233b357577983f41bf`.
+    ShopThemeTab,
+    /// MyRoom worn-well press (`0x15600013..22`) on a worn item:
+    /// slot `0x1f`, cued before the equip send (or its refusal).
+    /// Exe host `FUN_004a49f0` (VA `0x4a49f0`, file `0xa49f0`),
+    /// evidence
+    /// `ev_0458ef68a6aeaab61a8c595a8a09717b9083aa43c4d61d343b3c4f5014b1cf66`.
+    MyRoomWellPress,
     /// Item Shop shopmaster press (`IDC_IMAGE_SSHOP_SHOPMASTER`
     /// `0x14600053`): one of the three NPC greeting voices, slots
     /// `0x2c`/`0x2d`/`0x2e` (`O2PlanetNPC.ojm` mode-2 indices `4`/`5`/`6`).
@@ -128,10 +202,21 @@ impl UiEffectId {
             Self::DialogDecline | Self::SliderApply => 0x02,
             Self::PlanetExit => 0x05,
             Self::ChannelRowJoin | Self::OptionTabSwitch => 0x09,
-            Self::ChannelExit | Self::MusicShopExit => 0x23,
+            Self::ChannelExit
+            | Self::MusicShopExit
+            | Self::ResultBackRetry
+            | Self::RoomBack
+            | Self::WaitingBack
+            | Self::MyRoomBack => 0x23,
             Self::WebAvatarNotice => 0x0D,
             Self::WaitingStart => 0x20,
             Self::WaitingMusicSelect => 0x22,
+            Self::RoomSceneShortcut | Self::ShopCategoryTab | Self::ShopSubmenuTab => 0x0A,
+            Self::RoomPage | Self::WaitingMapArrow => 0x06,
+            Self::ShopListScrollBackward => 0x13,
+            Self::ShopListScrollForward => 0x14,
+            Self::ShopThemeTab => 0x1C,
+            Self::MyRoomWellPress => 0x1F,
             Self::ShopMasterGreeting(greeting) => {
                 NPC_VOICE_BANK_BASE.saturating_add(greeting.index())
             }
@@ -148,7 +233,13 @@ impl UiEffectId {
             0x02 => Some(Self::DialogDecline),
             0x05 => Some(Self::PlanetExit),
             0x09 => Some(Self::ChannelRowJoin),
+            0x06 => Some(Self::RoomPage),
+            0x0A => Some(Self::RoomSceneShortcut),
             0x0D => Some(Self::WebAvatarNotice),
+            0x13 => Some(Self::ShopListScrollBackward),
+            0x14 => Some(Self::ShopListScrollForward),
+            0x1C => Some(Self::ShopThemeTab),
+            0x1F => Some(Self::MyRoomWellPress),
             0x20 => Some(Self::WaitingStart),
             0x22 => Some(Self::WaitingMusicSelect),
             0x23 => Some(Self::ChannelExit),
@@ -176,6 +267,19 @@ mod tests {
             UiEffectId::WaitingStart,
             UiEffectId::WaitingMusicSelect,
             UiEffectId::MusicShopExit,
+            UiEffectId::ResultBackRetry,
+            UiEffectId::RoomBack,
+            UiEffectId::WaitingBack,
+            UiEffectId::MyRoomBack,
+            UiEffectId::RoomSceneShortcut,
+            UiEffectId::ShopCategoryTab,
+            UiEffectId::ShopSubmenuTab,
+            UiEffectId::RoomPage,
+            UiEffectId::WaitingMapArrow,
+            UiEffectId::ShopListScrollBackward,
+            UiEffectId::ShopListScrollForward,
+            UiEffectId::ShopThemeTab,
+            UiEffectId::MyRoomWellPress,
             UiEffectId::ShopMasterGreeting(ShopGreeting::First),
             UiEffectId::ShopMasterGreeting(ShopGreeting::Second),
             UiEffectId::ShopMasterGreeting(ShopGreeting::Third),
@@ -204,6 +308,51 @@ mod tests {
             Some(UiEffectId::DialogAccept),
             "slot 1 has two named callers; dialog OK is canonical"
         );
+        assert_eq!(
+            UiEffectId::from_slot(UiEffectId::ShopCategoryTab.slot()),
+            Some(UiEffectId::RoomSceneShortcut),
+            "slot 0x0a has three named callers; the room shortcut is canonical"
+        );
+        assert_eq!(
+            UiEffectId::from_slot(UiEffectId::WaitingMapArrow.slot()),
+            Some(UiEffectId::RoomPage),
+            "slot 6 has two named callers; room paging is canonical"
+        );
+        assert_eq!(
+            UiEffectId::from_slot(UiEffectId::ResultBackRetry.slot()),
+            Some(UiEffectId::ChannelExit),
+            "slot 0x23 has several named callers; channel exit is canonical"
+        );
+    }
+
+    #[test]
+    fn per_state_cue_arms_name_their_pinned_slots() {
+        // Exe pins (file offsets in `.text`, VA = file + 0x400000):
+        // Result BACK/RETRY `FUN_004c2cf0` file `0xc2d34`/`0xc2e98`
+        // slot `0x23`; Room BACK `FUN_0048fd20` file `0x8ff45` slot
+        // `0x23`, shortcuts file `0x900ff` slot `0x0a`, paging file
+        // `0x901f0`/`0x9024e` slot `6`; Waiting BACK/map
+        // `FUN_004b81e0` file `0xb840c` slot `0x23`, file `0xb8344`
+        // slot `6`; MyRoom BACK `FUN_004a3ee0` file `0xa4057` slot
+        // `0x23`, well press `FUN_004a49f0` file `0xa4ab9` slot
+        // `0x1f`; Shop tabs `FUN_00498bc0` file `0x98c8f` slot `0x0a`,
+        // theme file `0x9941e` slot `0x1c`; shop scroll
+        // `FUN_0049c640` file `0x9c653` slot `0x14`, `FUN_0049c840`
+        // file `0x9c853` slot `0x13`. Evidence ids are cited per
+        // variant in this module.
+        assert_eq!(UiEffectId::ResultBackRetry.slot(), 0x23);
+        assert_eq!(UiEffectId::RoomBack.slot(), 0x23);
+        assert_eq!(UiEffectId::WaitingBack.slot(), 0x23);
+        assert_eq!(UiEffectId::MyRoomBack.slot(), 0x23);
+        assert_eq!(UiEffectId::RoomSceneShortcut.slot(), 0x0A);
+        assert_eq!(UiEffectId::ShopCategoryTab.slot(), 0x0A);
+        assert_eq!(UiEffectId::ShopSubmenuTab.slot(), 0x0A);
+        assert_eq!(UiEffectId::RoomPage.slot(), 6);
+        assert_eq!(UiEffectId::WaitingMapArrow.slot(), 6);
+        assert_eq!(UiEffectId::ShopListScrollBackward.slot(), 0x13);
+        assert_eq!(UiEffectId::ShopListScrollForward.slot(), 0x14);
+        assert_eq!(UiEffectId::ShopThemeTab.slot(), 0x1C);
+        assert_eq!(UiEffectId::MyRoomWellPress.slot(), 0x1F);
     }
 
     #[test]

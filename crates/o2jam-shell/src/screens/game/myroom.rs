@@ -213,9 +213,11 @@ impl ScreenGame {
         let action = myroom_action_at(&self.side_placements, self.myroom.lower_tab(), x, y);
         match action {
             Some(MyRoomAction::BackToLobby) => {
-                // The exe's BACK case changes state and sends 5007
-                // (FUN_004a3ee0 case 0x15200002, file 0xa3ee0); the
-                // session bridge owns the wire, the shell the return.
+                // The exe's BACK case cues slot 0x23, changes state
+                // and sends 5007 (FUN_004a3ee0 case 0x15200002, file
+                // 0xa4057); the session bridge owns the wire, the
+                // shell the return.
+                self.cue_ui_effect(UiEffectId::MyRoomBack);
                 if self.leave_side() {
                     self.outbox.pending_exit_shop = Some(ExitShop);
                 }
@@ -436,16 +438,23 @@ impl ScreenGame {
     /// mouse event reaches this seam through the staged well rect;
     /// which native event fires the exe handler stays OPEN (#793).
     fn apply_myroom_well_press(&mut self, well: u8) {
-        let Some(character) = self.myroom_character.as_ref() else {
-            return;
+        let bag_index = {
+            let Some(character) = self.myroom_character.as_ref() else {
+                return;
+            };
+            let Some(worn_id) = character.equipment.get(usize::from(well)).copied() else {
+                return;
+            };
+            if worn_id == 0 {
+                return;
+            }
+            character.inventory.iter().position(|id| *id == worn_id)
         };
-        let Some(worn_id) = character.equipment.get(usize::from(well)).copied() else {
-            return;
-        };
-        if worn_id == 0 {
-            return;
-        }
-        let Some(bag_index) = character.inventory.iter().position(|id| *id == worn_id) else {
+        // Exe well-press arm (FUN_004a49f0, file 0xa49f0): a worn
+        // item cues slot 0x1f before the equip send or its refusal;
+        // an empty well above cues nothing.
+        self.cue_ui_effect(UiEffectId::MyRoomWellPress);
+        let Some(bag_index) = bag_index else {
             self.post_myroom_notice(MyRoomNotice::WornWellMiss);
             return;
         };
