@@ -393,6 +393,8 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    // OPEN: the no-data-anywhere fallback is our own rule, not 7.55 behaviour.
+    // next evidence step: #1174 keeps the runtime resolution pinned; #916 tracks the inert-guard policy.
     #[test]
     fn with_no_data_anywhere_the_fallback_names_the_working_dirs_install_root() {
         let root = data_route_root("data-route-nothing");

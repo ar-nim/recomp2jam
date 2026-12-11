@@ -38611,13 +38611,17 @@ mod game_tests {
         }
     }
 
+    // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    // ScreenGame::click_result_button -> retry_blocked_by_ready_sibling
+    // -> post_myroom_notice (no cue_ui_effect on this arm).
+    //
+    // Exe pin: `FUN_004c2cf0` (VA `0x4c2cf0`, file `0xc2cf0`) RETRY arm
+    // in team play with another present seat posts the VA `0x64a3a0`
+    // one-OK notice for 3000 ms and sends no `0xfaa`; the blocked arm
+    // makes no `0x551870` cue call. Evidence
+    // `ev_f5f58cb57d593019db5ce546a1b605e3097786a22704dbcc42d741d81eee668c`.
     #[test]
     fn battle_retry_blocked_by_a_sibling_cues_no_effect() {
-        // Live chain: same as the result cue guard, but the team-play
-        // sibling gate fires first. Exe pin: `FUN_004c2cf0` RETRY arm
-        // posts the type-1 notice (3000 ms) with no `0x551870` call
-        // when another seat is present. Evidence
-        // `ev_8bff9f077b2d3dea7b877adc67300870ac5c58474ddf97164f2a3a932cef80c8`.
         let pushes = Rc::new(RefCell::new(Vec::new()));
         let effects = Rc::new(RefCell::new(Vec::new()));
         let mut game = effect_cue_game(&pushes, &effects);
