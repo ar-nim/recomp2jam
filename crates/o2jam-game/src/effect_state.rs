@@ -127,6 +127,81 @@ pub fn scan_type2_mode(items: &[EquippedItem]) -> u8 {
     0
 }
 
+/// Upper edge of the mode-1 band, exe px on the 480-row canvas:
+/// the head painter keeps rows `<= 0xf0` and the body painter
+/// clamps its span bottom to `0xf0` (`FUN_0056eca0` /
+/// `FUN_0056eea0`, file `0x16eca0`,
+/// ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40).
+pub const MODE_BAND_SPLIT: i32 = 0xf0;
+/// Lower edge of the mode-3 band (`0xcc`, file `0x16eca0`,
+/// ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
+/// the head painter keeps rows `>= 0xcc`.
+pub const MODE_BAND3_LOW: i32 = 0xcc;
+/// Upper edge of the mode-3 band (`0x113`, file `0x16eca0`,
+/// ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
+/// the head painter keeps rows `<= 0x113`.
+pub const MODE_BAND3_HIGH: i32 = 0x113;
+
+/// Whether a note head at exe-canvas row `y` paints under the
+/// chart-load mode word (`FUN_0056eca0`, file `0x16eca0`,
+/// ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
+/// the band gate is open only while the mode word is nonzero
+/// and the item-effect gate word (`+0x17d4` in the exe) is zero.
+/// Mode 1 keeps `y <= 0xf0`, mode 2 keeps `y >= 0xf0`, mode 3
+/// keeps `0xcc..=0x113`; every other mode (including 4/5/6 from
+/// [`type3_mode`]) paints unbanded. OPEN wiring: the shell has
+/// no equipped-effects source for the mode word yet (the exe
+/// reads its 8-byte vector at `0x778a30`), so this pins the
+/// arithmetic only — next step is tracing that vector's writer
+/// to a shell-side equipment source.
+#[must_use]
+pub fn head_visible_in_mode_band(mode: u8, gated: bool, y: i32) -> bool {
+    if !gated || mode == 0 {
+        return true;
+    }
+    match mode {
+        1 => y <= MODE_BAND_SPLIT,
+        2 => y >= MODE_BAND_SPLIT,
+        3 => (MODE_BAND3_LOW..=MODE_BAND3_HIGH).contains(&y),
+        _ => true,
+    }
+}
+
+/// The long-note body span that paints under the mode word
+/// (`FUN_0056eea0`, file `0x16eea0`,
+/// ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
+/// mode 1 keeps the part above `0xf0` (nothing paints once the
+/// span top reaches `0xf1`), mode 2 keeps the part below
+/// `0xf0` (nothing paints until the span bottom passes
+/// `0xef`), mode 3 clamps the span to `0xcc..=0x113`. Unlike
+/// heads, modes 4/5/6 paint NO body while gated — the body
+/// painter has no fall-through arm for them. An ungated or
+/// mode-0 span paints whole.
+#[must_use]
+pub fn body_span_in_mode_band(mode: u8, gated: bool, top: i32, bottom: i32) -> Option<(i32, i32)> {
+    if !gated || mode == 0 {
+        return Some((top, bottom));
+    }
+    match mode {
+        1 => {
+            if top < MODE_BAND_SPLIT + 1 {
+                Some((top, bottom.min(MODE_BAND_SPLIT)))
+            } else {
+                None
+            }
+        }
+        2 => {
+            if bottom > MODE_BAND_SPLIT - 1 {
+                Some((top.max(MODE_BAND_SPLIT), bottom))
+            } else {
+                None
+            }
+        }
+        3 => Some((top.max(MODE_BAND3_LOW), bottom.min(MODE_BAND3_HIGH))),
+        _ => None,
+    }
+}
+
 /// Avatar pose row (0..=4) for a catalog record byte `+4`
 /// (`FUN_0052b9b0` switch, ev_d9197fff…): `0xf -> 4` (drum),
 /// `0x10 -> 1` (guitar), `0x11 -> 3` (keyboard), `0x12 -> 2`
@@ -273,6 +348,44 @@ mod tests {
         for row in UNK_0064C770 {
             assert_eq!(row[0], 0x23);
         }
+    }
+
+    #[test]
+    fn mode_band_head_edges_pin() {
+        // FUN_0056eca0 band gate (ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
+        // mode 1 keeps y <= 0xf0, mode 2 keeps y >= 0xf0, mode 3
+        // keeps 0xcc..=0x113. Mutation: 0xf0 -> 0xef fails the
+        // split-row pins on both sides.
+        assert!(head_visible_in_mode_band(1, true, 0xf0));
+        assert!(!head_visible_in_mode_band(1, true, 0xf1));
+        assert!(head_visible_in_mode_band(2, true, 0xf0));
+        assert!(!head_visible_in_mode_band(2, true, 0xef));
+        assert!(head_visible_in_mode_band(3, true, 0xcc));
+        assert!(head_visible_in_mode_band(3, true, 0x113));
+        assert!(!head_visible_in_mode_band(3, true, 0xcb));
+        assert!(!head_visible_in_mode_band(3, true, 0x114));
+        assert!(head_visible_in_mode_band(4, true, 0));
+        assert!(head_visible_in_mode_band(6, true, 480));
+        assert!(head_visible_in_mode_band(1, false, 480));
+        assert!(head_visible_in_mode_band(0, true, 480));
+    }
+
+    #[test]
+    fn mode_band_body_spans_pin() {
+        // FUN_0056eea0 span clamps (same evidence): mode 1
+        // clamps the bottom to 0xf0 and drops spans starting at
+        // 0xf1; mode 2 clamps the top to 0xf0 and drops spans
+        // ending at 0xef; mode 3 clamps to 0xcc..=0x113; modes
+        // 4/5/6 paint no body while gated (no fall-through arm).
+        assert_eq!(body_span_in_mode_band(1, true, 100, 300), Some((100, 0xf0)));
+        assert_eq!(body_span_in_mode_band(1, true, 0xf1, 300), None);
+        assert_eq!(body_span_in_mode_band(2, true, 100, 300), Some((0xf0, 300)));
+        assert_eq!(body_span_in_mode_band(2, true, 0, 0xef), None);
+        assert_eq!(body_span_in_mode_band(3, true, 0, 480), Some((0xcc, 0x113)));
+        assert_eq!(body_span_in_mode_band(4, true, 100, 300), None);
+        assert_eq!(body_span_in_mode_band(5, true, 100, 300), None);
+        assert_eq!(body_span_in_mode_band(4, false, 100, 300), Some((100, 300)));
+        assert_eq!(body_span_in_mode_band(0, true, 100, 300), Some((100, 300)));
     }
 
     #[test]
