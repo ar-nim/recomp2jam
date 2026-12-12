@@ -388,3 +388,200 @@ Scratch-only (not committed): `leg1_attach_read.py` (sha256
 `leg1_run.sh`, template/life analysis scripts and `diag-wpid/`
 logs under `~/scratch/rig-followup-b60b7f/`; recipes above
 reproduce each step from the kit scripts plus those logs.
+
+## Follow-up 2026-12-12 (rig-next) — late attach + scan; registration OPEN
+
+Same pins (exe `83a04541…72c823b`, Memoryer pid 808886 epoch
+1797036600, packs in `~/scratch/rig-next-2e12e9/`, this worktree
+claimed slot1). Max 2 substantive attempts per leg; driver-fault
+boots that delivered no stimulus and no reads are ledgered with
+attempts = 0 per the runbook taxonomy (fix driver, re-run leg).
+Oracle unchanged (the statics cited per leg); captures are the
+regression net only.
+
+### Leg 2 pan (raw `0x000e000e`): OPEN after 2 substantive attempts
+
+Two registration arms built this lane, both on the survival rotation
+`s,d,f,space,j,k,l`, 150 ms holds, 50 ms interval (200 ms period),
+300 taps from the first 4014 tick, music 147, wire tap on:
+
+- Attempt 1 (`leg2-pan147-sc1`, scancode SendInput): the helper's
+  new `keymashsc` arm (KEYEVENTF_SCANCODE, wScan set, DIK lane codes
+  S=0x1f D=0x20 F=0x21 SPACE=0x39 J=0x24 K=0x25 L=0x26 per claims B37
+  / `FUN_00544b50` poster statics) delivered every tap
+  (`opendesktop=0x54`, down=1 up=1, correct scans, drive.log:47).
+  Life over the 25 wire 4014 ticks is byte-identical to the
+  unattended/VK curve (1000×10, 880, 880, 820, …, 10, 0; death chart
+  ≈18.8, before the 20.70 triple). Slot-12/13/14 template search
+  (chart0 = wav 36.55 by the loading-silence gap): best in chart
+  18–27 is 0.142 (slot 13), nothing above 0.45 anywhere. Manifest
+  `b7fb584a…`, audio `1eb8d883…`, drive `323e33ac…`; manifest/
+  audio/cite PASS, status FAILED on the Loading badge label only.
+- Driver-fault boot (`leg2-pan147-xt1`, attempts = 0): the first
+  XTEST arm imported python-xlib, which is absent on this host
+  (`No module named 'Xlib'`); zero taps fired. Rewritten on ctypes
+  libX11/libXtst (no new dependency) and seam-proven against a
+  throwaway Xvfb before the re-run. Manifest `12587085…`.
+- Attempt 2 (`leg2-pan147-xt2`, XTEST fake keys): pointer warped to
+  (400,300), correct keycodes (s=39 d=40 f=41 space=65 j=44 k=45
+  l=46), 300 taps delivered (drive.log:46–63). Life curve again
+  byte-identical to unattended; templates ≤0.165 in chart windows
+  (slot 13 chart 18–27 best 0.142). Manifest `3a8c367f…`, audio
+  `bc2ee6c6…`, drive `c42580e9…`; status FAILED on the badge label
+  only, manifest/audio/cite PASS.
+
+Verdict: OPEN (2 substantive attempts spent). Pinned now: neither
+Win32 SendInput (virtual-key or scancode) nor XTEST fake keys reach
+the buffered-DirectInput lane judge on this Wine host — the life
+curve is identical across four arms/periods now (VK lane-5, VK
+rotation, scancode rotation, XTEST rotation) and no candidate
+sample ever sounds (empty-press arm included). Next step, exact:
+the #699 DirectInput interposer — hook the buffered keyboard's
+GetDeviceData in-process (relay-style `.so` or dinput override)
+returning queued make/break elements for DIK
+`1f/20/21/39/24/25/26`; witness = one held press sounding its
+candidate sample at a known chart time plus a life deviation from
+the unattended curve. Cheaper falsification first: XSetInputFocus
+to the exe window plus XTEST (xt2 used warp/PointerRoot routing
+only; explicit focus routing is the one untested variable). Then
+the survival rotation to chart 20.7 with per-channel gain fits
+(pan 14 predicts `gL/gR ≈ 0.075` vs ≈1 centered, OPEN-6 statics).
+
+### Leg 3 BP mirror `0x77ee6c`: OPEN after 1 attempt (2nd held)
+
+Attempt 1 (`leg3-bp-sc1`): pack boot (music 147, scancode survival
+rotation as in Leg 2 attempt 1) with `scripts/rig-stopped-cycles.py
+--mode bp` concurrent; cycles at first4014 +16/+20 s reading
+`x/8x 0x77ee50`, direct `x/4x 0x77ee6c`, `x/4x 0x791c7c`. Results:
+word at `0x77ee50` = 640 (+16 s) then 310 (+20 s) — exactly wire
+life ticks 16 and 21, so the wider cluster is live, correctly
+timed, and word 0 is the life-scale field; `0x77ee6c` direct ==
+cluster word 7 == 0 and `0x791c7c` == 0 at both cycles (BP-ZERO).
+Life fell 640 → 310 between cycles (misses judging throughout)
+and neither BP word moved: no transition without a rated strike.
+Manifest `bb3c807d…`, audio `eee41215…`, drive `fb84c41d…`,
+stopped-reads `1ae852fd…`; status FAILED on the badge label only.
+
+Verdict: OPEN (1 attempt spent; attempt 2 held — with registration
+still broken a re-run has no new variable). Next step, exact:
+after the Leg 2 registration fix, rerun the +16/+20 s wider-
+cluster cycles expecting the first nonzero BP transition pinned
+to the first rated strikes (left `0x77ee6c` vs right `0x791c7c` by
+strike side); map the word to the shell field only after that
+(evidence `ev_d89f2dd80748760f26b1ea69b58d2948a76960bf62872b87fcd7c2d03653685d`
+unchanged).
+
+### Leg 1 stopped-state (bank `+0x134`): OPEN after 2 substantive attempts
+
+Pack-shaped manual boots (mint → `rig-run run` on a rig-run-started
+`:164` display, no pre-started Xvfb → tutorial drive → controller
+→ `rig-run stop` held until the controller finished → manual
+packaging mirroring `phase_package`, manifest/audio/cite PASS in
+every boot below), with the committed controller
+`scripts/rig-stopped-cycles.py` (tasklist wpid, first-word `x/4x`
+parse, invalid-address guard):
+
+- Attempt 1 (`leg1-bank1`, `--mode tutorial`, offsets 0/+31/+62 from
+  the `screen=tutorial` capture; first attach only after it): the
+  guard passed this boot (`white=0.333`, drive.log:33 — the manual-
+  boot guard miss did not recur). All three cycles read
+  `P = 0x18fad20`, `[P+0xf6c] = 0x63c00f8`,
+  `[state+0x518] = [0, 0, 6, 0]`, `[state+0x230] = 0x63c0350`
+  (= state+0x258): bank/player zero and every value constant across
+  62 s of page turns. Manifest `d6411777…`, audio `ee5b6ab7…`,
+  drive `d3c62e0b…`, stopped-reads `8e68eccf…`; status FAILED on
+  the reads.
+- Driver-fault boot (`leg1-bank2`, attempts = 0): the new
+  `tutorial-scan` mode defaulted its marker to the BP wire-mash
+  cue, so the controller waited out its timeout and never attached
+  (fixed: `default_marker()` + seam guard); the same boot also hit
+  the tutorial guard flake (`guard=0.008`, no capture with no
+  attach running — attach freezes are not its only cause).
+  Manifest `5c2328b6…`.
+- Attempt 2 (`leg1-bank3`, `--mode tutorial-scan`): guard passed
+  (marker seen). The scan dumped `x/24x state+0x500` and
+  `x/24x P+0xf50` and probed 14 pointer-shaped candidates' `+0x518`
+  bank pairs in the same stop: SCAN-NONE every cycle, dumps
+  constant across +0/+31/+62 s (the `[P+0xf50]` word 2 increments
+  ~31000 per 31 s, a millisecond-style counter, excepted). The
+  followed object (`state = 0x378fa78` this boot) again showed
+  `[+0x518] = [0, 0, 6, 0]` and `[+0x230] = state+0x258`. Manifest
+  `edbf745d…`, audio `b96b5b6c…`, drive `73b9fd7b…`, stopped-reads
+  `8ae817e9…`; status FAILED on the reads.
+
+Statics pulled this lane (REA, Ghidra 12.2, exe `83a04541…`): the
+page tick `FUN_004f19e0` (file `0xf19e0`,
+evidence `ev_7fd45a577264ef1ed0ddb2fab60885ff44439ad536f4187f5efacddf8ffc5569`)
+carries its page word at this+0x8CC (word index 0x233), a latch
+flag/time at +0x8D0/+0x8D4, and the page-end times array at +0x898;
+it calls `FUN_0042f870(page, 0)` (file `0x2f870`,
+evidence `ev_c76c2e8901d0691a1a08b6bcb4a19e3b2a1f9c41a7c261b688cc887bfed698fd`),
+which on its ECX object stores the page at +0x164 (clamped by the
+count at +0x148) and calls `FUN_0041e0f0(page − 1)` (file `0x1e0f0`,
+evidence `ev_5b463a7e04ddf055b9733cd9daf4235e8ad12c610a2144740a85dc1651668d3f`),
+writing that word at ECX+0x134 when below the count. So sel/page/
+count live on the tick's own object; the inherited
+`[state+0x518]` bank/player indirection is the wrong level for
+Tutorial, and the direct `+0x134/+0x164/+0x8CC` fields of the
+followed object were never read.
+
+Verdict: OPEN (2 substantive attempts spent). Next step, exact:
+(1) statically find the tick-this path — `FUN_004f19e0`'s callers
+(vtable `+0x40` dispatcher) → which `[0x762b44]` P field holds
+tick-this when the mode byte `DAT_77cd33 == 5` (the `[P+0xf6c]`
+object read `[+0x518]=(0,0,6,0)` and `[+0x230]=this+0x258` in both
+boots and may yet be tick-this with direct fields); (2) one boot
+in this lane's shape reading tick-this `+0x134/+0x148/+0x164/+0x8CC`
+at capture +0/+31/+62 s, expecting sel = page − 1 advancing
+1, 2, 3 (prior chain evidence
+`ev_03e2cbf76118d7c4c28eebcf657b875623acd1b6828e7b33953cfd1e5a613b17`
+unchanged; the audio slot rule itself remains CONFIRMED from the
+first run — only this stopped-state read is open).
+
+## Boot-failure ledger (rig-next follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Loading gate pixel miss (147) | 4 | 0 substantive (label only) | leg2-pan147-sc1/xt1/xt2, leg3-bp-sc1 drive.log (`badge≈0.000`–`0.001`; wire arms bypass it) |
+| Tutorial guard flake | 1 | 1 boot, 0 reads | leg1-bank2 drive.log (`guard=0.008`; bank1/bank3 passed at 0.333) |
+| Controller marker bug | 1 | 0 reads | leg1-bank2 controller.log (scan defaulted to BP cue; `default_marker()` fix + guard) |
+| XTEST import fault (python-xlib absent) | 1 | 0 taps | leg2-pan147-xt1 drive.log (ctypes libX11/libXtst rewrite) |
+
+Top modes by count: the 147 Loading badge miss (carried, bypassed
+by the wire arms; still needs a measured 147 frame or wire-cue
+label) and the tutorial guard flake (1 of 3 manual boots; settle/
+repaint timing, next step in Leg 1 above).
+
+## Script changes in this lane (rig-next follow-up)
+
+- `scripts/sendinput-helper.c`: `keytapsc`/`keymashsc` scancode arms
+  (`KEYEVENTF_SCANCODE`, wScan set, wVk zero, DIK table, extended
+  arrows). Injector rebuilt: sha256 `03aef08a186a…` (relay-fastfail
+  unchanged `a640b214d09e…`).
+- `scripts/wine-scene.py`: `--playing-wire-mash-hold-ms` and
+  `--playing-wire-mash-scancode` (WireMashArm spawner parity,
+  hold-aware tap count); `Input.send_key_mash_xtest` ctypes XTEST
+  spawner (libX11 warp to canvas centre + libXtst fake keys, no
+  python-xlib) behind `--playing-wire-mash-xtest`.
+- `scripts/rig-wine-run.sh`: forward hold/scancode/xtest options;
+  pack params record `wire_mash_hold_ms/scancode/xtest`.
+- `scripts/rig-stopped-cycles.py` (new, committed controller):
+  tutorial/bp/tutorial-scan winedbg attach-read cycles (tasklist
+  wpid, raw PTY, first-word parse, invalid-address guard, multi-
+  line `x/8x` crossing, BP verdict counts only the BP words,
+  `default_marker()` per mode). Promotes the scratch controllers
+  of the previous lanes.
+- `scripts/tests/test_wine_scene_wire_mash.py`: 9 guards (parser
+  hold/scancode/xtest defaults, 150 ms tap count, fake-ctypes XTEST
+  rotation, helper source pin, runner forwarding).
+- `scripts/tests/test_rig_stopped_cycles.py` (new): 7 guards
+  (first-word parse, `x/8x` crossing, tutorial verdict + zero-bank,
+  scan candidate, BP life-vs-BP verdict, default markers).
+  Covering suites after all changes: wine-scene 28 PASS, rig 66
+  PASS; `bash -n` + py_compile clean. No Rust files changed.
+  Live helpers are proven by the packs above, not by seams alone.
+
+Scratch-only (not committed): `leg1_run.sh` (manual pack-shaped
+boot + packaging), `analysis/run_template.py`, and all packs under
+`~/scratch/rig-next-2e12e9/`; recipes above reproduce each step from
+the kit scripts plus those logs.

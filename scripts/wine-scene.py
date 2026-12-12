@@ -940,9 +940,11 @@ class WireMashArm(threading.Thread):
     def __init__(self, wire_path: Path, server_log_path: Path,
                  account: str, names: str, delay_seconds: float,
                  interval_ms: int, seconds: float, log: SceneLog,
-                 spawn: Callable[[str, int, int], bool],
+                 spawn: Callable[[str, int, int, int, bool], bool],
                  cue_timeout_seconds: float =
-                 WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS) -> None:
+                 WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS,
+                 hold_ms: int = WIRE_MASH_HOLD_MS,
+                 scancode: bool = False) -> None:
         super().__init__(daemon=True, name="wire-mash-arm")
         self.wire_path = wire_path
         self.server_log_path = server_log_path
@@ -954,6 +956,8 @@ class WireMashArm(threading.Thread):
         self.log = log
         self.spawn = spawn
         self.cue_timeout_seconds = cue_timeout_seconds
+        self.hold_ms = hold_ms
+        self.scancode = scancode
         self.stop_event = threading.Event()
         self.lock = threading.Lock()
         self.fired = False
@@ -964,7 +968,7 @@ class WireMashArm(threading.Thread):
     @property
     def tap_count(self) -> int:
         """Taps that fit the requested span at hold+interval period."""
-        period_ms = self.interval_ms + WIRE_MASH_HOLD_MS
+        period_ms = self.interval_ms + self.hold_ms
         return max(1, int(self.seconds * 1000 / period_ms))
 
     def _seek_to_end(self) -> None:
@@ -1022,12 +1026,14 @@ class WireMashArm(threading.Thread):
             f"wire mash first 4014 cue={cue} "
             f"mono_ns={time.monotonic_ns()} "
             f"names={self.names} delay_s={self.delay_seconds:.1f} "
-            f"interval_ms={self.interval_ms} taps={self.tap_count}")
+            f"interval_ms={self.interval_ms} hold_ms={self.hold_ms} "
+            f"scancode={1 if self.scancode else 0} taps={self.tap_count}")
         if self.delay_seconds > 0 and self.stop_event.wait(
                 self.delay_seconds):
             return
         self.result = self.spawn(self.names, self.interval_ms,
-                                 self.tap_count)
+                                 self.tap_count, self.hold_ms,
+                                 self.scancode)
 
     def finish(self) -> None:
         """Join with the drive still running; never leave taps behind.
@@ -1226,6 +1232,40 @@ class ServerLog:
             time.sleep(0.5)
         return False
 
+def _xtest_libs():
+    """libX11/libXtst handles with the signatures the spawner sets.
+
+    python-xlib is not installed on the rig host (the xt1 pack died on
+    its import before firing a tap), so the XTEST arm drives the same
+    six libX11/libXtst calls through ctypes instead.
+    """
+    import ctypes
+
+    x11 = ctypes.CDLL("libX11.so.6")
+    xtst = ctypes.CDLL("libXtst.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XKeysymToKeycode.restype = ctypes.c_ubyte
+    x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XStringToKeysym.restype = ctypes.c_ulong
+    x11.XStringToKeysym.argtypes = [ctypes.c_char_p]
+    x11.XDefaultRootWindow.restype = ctypes.c_ulong
+    x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+    x11.XWarpPointer.restype = ctypes.c_int
+    x11.XWarpPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                 ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                                 ctypes.c_uint, ctypes.c_uint,
+                                 ctypes.c_int, ctypes.c_int]
+    x11.XFlush.restype = ctypes.c_int
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.restype = ctypes.c_int
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeKeyEvent.restype = ctypes.c_int
+    xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint,
+                                       ctypes.c_int, ctypes.c_ulong]
+    return x11, xtst
+
+
 class Input:
     """One home per input path: SendInput for canvas, XTEST for the record."""
 
@@ -1345,18 +1385,77 @@ class Input:
             self.log.event(
                 f"inject send-keytap {name} FAILED rc={result.returncode}")
 
+    def send_key_mash_xtest(self, names: str, interval_ms: int,
+                            count: int, hold_ms: int = 40,
+                            scancode: bool = False) -> bool:
+        """Tap the rotation as XTEST fake keys on this run's display.
+
+        Wine SendInput (virtual-key and scancode alike) feeds the Win32
+        message queue, but the exe judges lanes from its buffered
+        DirectInput keyboard (docs/gameplay.md), whose Wine driver
+        reads X11 key events. An XTEST KeyPress is the X-level event
+        that driver sees. The pointer is warped to the canvas centre
+        (400,300) so PointerRoot-routed fake keys land on the exe
+        window even if X focus sits elsewhere. `scancode` is accepted
+        for spawner-signature parity and ignored (the X keycode
+        carries the scan position). Blocking: the wire-mash thread.
+        """
+        try:
+            x11, xtst = _xtest_libs()
+        except Exception as exc:  # pragma: no cover - live env only
+            self.log.event(f"inject send-keymash-xtest FAILED load={exc}")
+            return False
+        disp = x11.XOpenDisplay(self.display.encode())
+        if not disp:
+            self.log.event("inject send-keymash-xtest FAILED open_display")
+            return False
+        try:
+            root = x11.XDefaultRootWindow(disp)
+            x11.XWarpPointer(disp, 0, root, 0, 0, 0, 0, 400, 300)
+            x11.XFlush(disp)
+            keycodes: dict[str, int] = {}
+            for name in names.split(","):
+                keysym = x11.XStringToKeysym(name.encode())
+                keycodes[name] = x11.XKeysymToKeycode(disp, keysym)
+            rotation = names.split(",")
+            self.log.event(
+                f"inject send-keymash-xtest {names} "
+                f"interval_ms={interval_ms} count={count} "
+                f"hold_ms={hold_ms} warp=400,300")
+            for tap in range(count):
+                name = rotation[tap % len(rotation)]
+                code = keycodes[name]
+                xtst.XTestFakeKeyEvent(disp, code, 1, 0)
+                x11.XFlush(disp)
+                time.sleep(hold_ms / 1000.0)
+                xtst.XTestFakeKeyEvent(disp, code, 0, 0)
+                x11.XFlush(disp)
+                if tap % 20 == 0 or tap == count - 1:
+                    self.log.event(
+                        f"inject xtest tap {tap}/{count} {name} "
+                        f"keycode={code}")
+                if tap + 1 < count:
+                    time.sleep(interval_ms / 1000.0)
+            return True
+        finally:
+            x11.XCloseDisplay(disp)
+
     def send_key_mash(self, names: str, interval_ms: int, count: int,
-                      hold_ms: int = 40) -> bool:
+                      hold_ms: int = 40, scancode: bool = False) -> bool:
         """One helper process taps a comma-separated key rotation.
 
         Spawning the helper per tap costs ~1 s of Wine startup, far
         coarser than a chart window; the helper loops SendInput itself
         (see the `keymash` arm in scripts/sendinput-helper.c). The tap
         period is hold_ms + interval_ms. Blocking: the caller is the
-        wire-mash thread, so the drive's own polls keep running."""
+        wire-mash thread, so the drive's own polls keep running.
+        With scancode=True the helper's `keymashsc` arm sends
+        KEYEVENTF_SCANCODE taps, because the exe judges lanes from its
+        buffered DirectInput keyboard, not virtual keys."""
+        arm = "keymashsc" if scancode else "keymash"
         timeout = int(count * (interval_ms + hold_ms) / 1000) + 90
         result = subprocess.run(
-            [str(SCRIPT_DIR / "rig-wine.sh"), "send", "keymash", names,
+            [str(SCRIPT_DIR / "rig-wine.sh"), "send", arm, names,
              str(interval_ms), str(count), str(hold_ms)],
             env=self.env, capture_output=True, text=True, timeout=timeout,
         )
@@ -1366,12 +1465,12 @@ class Input:
                 ("opendesktop", "setthreaddesktop", "keymash"))
         )
         self.log.event(
-            f"inject send-keymash {names} interval_ms={interval_ms} "
+            f"inject send-{arm} {names} interval_ms={interval_ms} "
             f"count={count} hold_ms={hold_ms} rc={result.returncode} "
             f"{detail}")
         if result.returncode != 0:
             self.log.event(
-                f"inject send-keymash {names} FAILED "
+                f"inject send-{arm} {names} FAILED "
                 f"rc={result.returncode}")
             return False
         return True
@@ -2466,13 +2565,21 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
                 getattr(arguments, "playing_wire_mash_delay_seconds", 0.0),
                 getattr(arguments, "playing_wire_mash_interval_ms", 210),
                 getattr(arguments, "playing_wire_mash_seconds", 45.0),
-                log, injector.send_key_mash,
+                log,
+                (injector.send_key_mash_xtest
+                 if getattr(arguments, "playing_wire_mash_xtest", False)
+                 else injector.send_key_mash),
                 getattr(arguments,
                         "playing_wire_mash_cue_timeout_seconds",
-                        WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS))
+                        WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS),
+                hold_ms=getattr(arguments, "playing_wire_mash_hold_ms",
+                                WIRE_MASH_HOLD_MS),
+                scancode=getattr(arguments, "playing_wire_mash_scancode",
+                                 False))
             wire_mash.start()
             log.event(f"wire mash armed names={wire_mash_key} "
-                      f"cue=first-4014")
+                      f"cue=first-4014 hold_ms={wire_mash.hold_ms} "
+                      f"scancode={1 if wire_mash.scancode else 0}")
         timing.start_wire()
         # A tap arm must sample before the host's start command: ffmpeg needs
         # time to open the display, and the loader frame is short-lived.
@@ -2679,6 +2786,21 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--playing-wire-mash-seconds", type=float,
                         default=45.0,
                         help="tap-train span after the delay")
+    parser.add_argument("--playing-wire-mash-hold-ms", type=int,
+                        default=WIRE_MASH_HOLD_MS,
+                        help="key-down hold per tap in ms (default 40; "
+                             "the registration probe uses 150)")
+    parser.add_argument("--playing-wire-mash-scancode", action="store_true",
+                        help="send KEYEVENTF_SCANCODE taps (keymashsc): "
+                             "the exe judges lanes from its buffered "
+                             "DirectInput keyboard, so virtual-key taps "
+                             "may never register (Leg 2 follow-up)")
+    parser.add_argument("--playing-wire-mash-xtest", action="store_true",
+                        help="tap as XTEST fake keys on the run display "
+                             "instead of the SendInput helper: Wine's "
+                             "DirectInput keyboard driver reads X11 key "
+                             "events, which SendInput never generates "
+                             "(Leg 2 attempt-2 arm)")
     parser.add_argument("--playing-wire-mash-cue-timeout-seconds",
                         type=float,
                         default=WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS,

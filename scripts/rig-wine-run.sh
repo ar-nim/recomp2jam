@@ -39,6 +39,14 @@
 #                             helper sleep between taps (default 210)
 #   --playing-wire-mash-seconds S
 #                             tap-train span (default 45)
+#   --playing-wire-mash-hold-ms N
+#                             key-down hold per tap (default 40)
+#   --playing-wire-mash-scancode
+#                             KEYEVENTF_SCANCODE taps (DirectInput lane
+#                             judge; virtual-key taps may not register)
+#   --playing-wire-mash-xtest
+#                             XTEST fake-key taps on the run display
+#                             (Wine DI driver reads X11 events)
 #   --user-index-id N         guest account (default 1 = tester)
 #   --host-user-index-id N    host account (default 3 = t207probe; 0 = no host)
 #   --cross DIR               an A/B partner run dir; verify checks the two
@@ -106,6 +114,9 @@ PLAYING_WIRE_MASH_KEY=""
 PLAYING_WIRE_MASH_DELAY_SECONDS=0
 PLAYING_WIRE_MASH_INTERVAL_MS=210
 PLAYING_WIRE_MASH_SECONDS=45
+PLAYING_WIRE_MASH_HOLD_MS=40
+PLAYING_WIRE_MASH_SCANCODE=0
+PLAYING_WIRE_MASH_XTEST=0
 WIRE_TAP_PORT="${RIG_WIRE_TAP_PORT:-15012}"
 GATEWAY_UPSTREAM_PORT=15010
 GATEWAY_PORT="$GATEWAY_UPSTREAM_PORT"
@@ -136,6 +147,9 @@ while [ "$#" -gt 0 ]; do
     --playing-wire-mash-delay-seconds) PLAYING_WIRE_MASH_DELAY_SECONDS="$2"; shift 2 ;;
     --playing-wire-mash-interval-ms) PLAYING_WIRE_MASH_INTERVAL_MS="$2"; shift 2 ;;
     --playing-wire-mash-seconds) PLAYING_WIRE_MASH_SECONDS="$2"; shift 2 ;;
+    --playing-wire-mash-hold-ms) PLAYING_WIRE_MASH_HOLD_MS="$2"; shift 2 ;;
+    --playing-wire-mash-scancode) PLAYING_WIRE_MASH_SCANCODE=1; shift ;;
+    --playing-wire-mash-xtest) PLAYING_WIRE_MASH_XTEST=1; shift ;;
     --user-index-id) USER_INDEX_ID="$2"; shift 2 ;;
     --host-user-index-id) HOST_USER_INDEX_ID="$2"; shift 2 ;;
     --cross) CROSS_DIR="$2"; shift 2 ;;
@@ -331,7 +345,7 @@ phase_drive() {
     --playing-mash-key "${PLAYING_MASH_KEY:-}" --playing-mash-start "${PLAYING_MASH_START:-0}" \
     --playing-mash-end "${PLAYING_MASH_END:-0}" \
     --playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}" --playing-wire-mash-delay-seconds "${PLAYING_WIRE_MASH_DELAY_SECONDS:-0}" \
-    --playing-wire-mash-interval-ms "${PLAYING_WIRE_MASH_INTERVAL_MS:-210}" --playing-wire-mash-seconds "${PLAYING_WIRE_MASH_SECONDS:-45}" \
+    --playing-wire-mash-interval-ms "${PLAYING_WIRE_MASH_INTERVAL_MS:-210}" --playing-wire-mash-seconds "${PLAYING_WIRE_MASH_SECONDS:-45}" --playing-wire-mash-hold-ms "${PLAYING_WIRE_MASH_HOLD_MS:-40}" $( [ "$PLAYING_WIRE_MASH_SCANCODE" = 1 ] && echo --playing-wire-mash-scancode ) $( [ "$PLAYING_WIRE_MASH_XTEST" = 1 ] && echo --playing-wire-mash-xtest ) \
     --host-user-index-id "$HOST_USER_INDEX_ID" \
     --wineprefix "$WINEPREFIX" > "$OUT_DIR/phases-drive.log" 2>&1 || true
   local reached sequence
@@ -381,7 +395,7 @@ phase_package() {
     --pair "$PAIR" \
     --build "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
     --script "scripts/wine-scene.py (target $TARGET, music $MUSIC_ID, join $JOIN_MODE, repaint $ROW_REPAINT, dismiss $ROW_DISMISS)" \
-    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
+    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
     "${input_log_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "manifest write FAILED"; return 1; }
   local injector="$RIG_WINE_INJECTOR_DIR/sendinput-helper.exe.so"
