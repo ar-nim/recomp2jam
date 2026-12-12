@@ -36,6 +36,19 @@ this controller waits for the marker -> cycles at marker+offsets):
             flag separates a starter stamp (pre-latch) from the
             latched reading. A Waiting parse failure is recorded
             and does not abort the first-4014 cycle.
+  queue     one attach at `wire mash first 4014` (fast marker poll).
+            Per the virtual-send statics (docs/di-interposer.md
+            \u00a7 Final virtual send trace): session = [0x76835c],
+            manager = session+8 (vtable 0x64cf8c validator),
+            [manager+0xc] == session+0x4110 (JTCPSocket validator),
+            remaining at manager+0x8c, sent offset at manager+0x90,
+            queue pointer at manager+0x1c with count at queue+0x10.
+            A best-effort clock-anchor read (the clock chain) in
+            the same stop prices this boot's own starter gap; its
+            failure never overrides the queue verdict. Remainder
+            nonzero is the deferral case (the 4014 flush sent only
+            the old remainder); remainder zero with count zero is
+            QUEUE-EMPTY.
 
 Usage (env DISPLAY and WINEPREFIX must name the run's own):
   DISPLAY=:NNN WINEPREFIX=~/scratch/wine-prefix-ko \
@@ -140,12 +153,13 @@ def find_wpid(env: dict, timeout: float = 300.0) -> int | None:
     return None
 
 
-def wait_marker(path: Path, marker: str, timeout: float) -> float | None:
+def wait_marker(path: Path, marker: str, timeout: float,
+                poll_s: float = 0.25) -> float | None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if path.exists() and marker in path.read_text(errors="replace"):
             return time.monotonic()
-        time.sleep(0.25)
+        time.sleep(poll_s)
     return None
 
 
@@ -456,6 +470,91 @@ def _clock_attach(args: argparse.Namespace, env: dict, wpid: int,
     return bool(session.ok and done)
 
 
+def queue_cycle(session: AttachSession) -> bool:
+    """Send-queue words at the first 4014 (virtual-send statics).
+
+    Session global [0x76835c] (sole writer the CNetHandler ctor);
+    manager = session+8 is the embedded JNetTCPManager whose
+    vtable at +0 must be 0x64cf8c and whose socket-object word at
+    +0xc binds session+0x4110 (the embedded JTCPSocket; flush
+    FUN_00554fa0 sends through its slot +0xc, error 10035
+    (0x2733) keeps the remainder with no retry in the call).
+    Remaining bytes live at manager+0x8c, the sent offset at
+    +0x90 (zeroed when a message is dequeued, then accumulated
+    by each send in that flush; a fully sent message therefore
+    reads remaining 0 with sent == its length). The send queue
+    pointer is at manager+0x1c and its count at queue+0x10.
+    Verdicts: QUEUE-REMAINDER (remaining nonzero: a flush sent
+    only an old remainder and queued bytes wait for the next
+    flush / FD_WRITE wake), QUEUE-EMPTY (remaining and count
+    zero: no deferral at this stop), QUEUE-QUEUED (no remainder
+    in flight but messages still queued), QUEUE-INVALID (parse
+    or validator failure; the raw words are still reported).
+    A best-effort clock-anchor chain read follows in the same
+    stop; it prices this boot's starter gap offline and never
+    changes the queue verdict or the return value.
+    """
+    out = session.summary
+
+    def first(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#x} words={vals}"
+                   if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED vals={vals}")
+        return node
+
+    sess = first(0x76835C, "session [0x76835c]")
+    if not sess:
+        out.append("VERDICT QUEUE-INVALID reason=session zero")
+        return False
+    manager = sess + 8
+    vtable = first(manager, "manager vtable *(session+8)")
+    sock_obj = first(manager + 0xC, "[manager+0xc] socket object")
+    pair = session.read(manager + 0x8C)
+    remaining = pair[0] if pair and len(pair) >= 1 else None
+    sent = pair[1] if pair and len(pair) >= 2 else None
+    out.append(f"manager={manager:#x} remaining[manager+0x8c]="
+               f"{remaining} sent[manager+0x90]={sent} pair={pair}")
+    queue_ptr = first(manager + 0x1C, "[manager+0x1c] queue")
+    count_vals = session.read(queue_ptr + 0x10) if queue_ptr else None
+    count = count_vals[0] if count_vals else None
+    out.append(f"queue={queue_ptr:#x} " if queue_ptr is not None
+               else f"queue={queue_ptr} count_vals={count_vals}")
+    if queue_ptr:
+        out.append(f"count[queue+0x10]={count} words={count_vals}")
+    vtable_ok = vtable == 0x64CF8C
+    sock_ok = sock_obj == sess + 0x4110
+    out.append(f"validators vtable={vtable:#x} expect=0x64cf8c "
+               f"ok={vtable_ok} socket_obj={sock_obj:#x} "
+               f"expect={sess + 0x4110:#x} ok={sock_ok}"
+               if vtable is not None and sock_obj is not None
+               else f"validators vtable={vtable} socket_obj={sock_obj}")
+    # Best-effort starter anchor in the same stop (pure reads);
+    # reported only, never folded into the queue return value.
+    clock_cycle(session, "first4014-anchor")
+    parsed = remaining is not None and sent is not None \
+        and count is not None
+    if not parsed:
+        out.append(f"VERDICT QUEUE-INVALID reason=parse FAILED "
+                   f"remaining={remaining} sent={sent} count={count}")
+        return False
+    if not vtable_ok or not sock_ok:
+        out.append(f"VERDICT QUEUE-INVALID reason=validator "
+                   f"vtable_ok={vtable_ok} socket_ok={sock_ok} "
+                   f"remaining={remaining} sent={sent} count={count}")
+        return False
+    if remaining != 0:
+        verdict = "QUEUE-REMAINDER"
+    elif count == 0:
+        verdict = "QUEUE-EMPTY"
+    else:
+        verdict = "QUEUE-QUEUED"
+    out.append(f"VERDICT {verdict} remaining={remaining} "
+               f"sent={sent} count={count}")
+    return True
+
+
 CLOCK_SECOND_MARKER = "wire mash first 4014"
 
 
@@ -465,13 +564,16 @@ def default_marker(mode: str) -> str:
         return "screen=tutorial"
     if mode == "clock":
         return "screen=waiting"
+    if mode == "queue":
+        return "wire mash first 4014"
     return "wire mash first 4014"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--mode",
-                    choices=["tutorial", "tutorial-scan", "bp", "clock"],
+                    choices=["tutorial", "tutorial-scan", "bp", "clock",
+                             "queue"],
                     required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--drive-log", type=Path, required=True)
@@ -481,9 +583,14 @@ def main() -> int:
     args = ap.parse_args()
 
     marker = args.marker or default_marker(args.mode)
-    offsets = [float(v) for v in args.offsets.split(",") if v] \
-        or ([0.0, 31.0, 62.0] if args.mode in ("tutorial", "tutorial-scan")
-            else [16.0, 20.0])
+    if args.offsets:
+        offsets = [float(v) for v in args.offsets.split(",") if v]
+    elif args.mode in ("tutorial", "tutorial-scan"):
+        offsets = [0.0, 31.0, 62.0]
+    elif args.mode == "queue":
+        offsets = [0.0]
+    else:
+        offsets = [16.0, 20.0]
 
     env = os.environ.copy()
     wpid = find_wpid(env)
@@ -517,7 +624,11 @@ def main() -> int:
             return 5
         print("controller: all cycles done", flush=True)
         return 0
-    t_mark = wait_marker(args.drive_log, marker, args.marker_timeout)
+    # Queue reads are transient (a remainder flushes on the next
+    # FD_WRITE wake), so its marker poll is tight; the other modes
+    # keep the 250 ms precedent.
+    t_mark = wait_marker(args.drive_log, marker, args.marker_timeout,
+                         poll_s=0.02 if args.mode == "queue" else 0.25)
     if t_mark is None:
         print(f"controller: MARKER {marker!r} NOT SEEN", flush=True)
         return 4
@@ -531,16 +642,22 @@ def main() -> int:
             time.sleep(wait_s)
         if args.mode in ("tutorial", "tutorial-scan"):
             log_path = args.out_dir / f"stopped-reads-cycle{index}.log"
+        elif args.mode == "queue":
+            log_path = args.out_dir / f"stopped-reads-queue-cycle{index}.log"
         else:
             log_path = args.out_dir / f"stopped-reads-bp-cycle{index}.log"
         print(f"controller: cycle {index} at marker+{off:.0f}s "
               f"mono_ns={time.monotonic_ns()}", flush=True)
         with AttachSession(wpid, log_path, env) as session:
             if session.ok:
-                done = (tutorial_cycle(session) if args.mode == "tutorial"
-                        else tutorial_scan_cycle(session)
-                        if args.mode == "tutorial-scan"
-                        else bp_cycle(session))
+                if args.mode == "tutorial":
+                    done = tutorial_cycle(session)
+                elif args.mode == "tutorial-scan":
+                    done = tutorial_scan_cycle(session)
+                elif args.mode == "queue":
+                    done = queue_cycle(session)
+                else:
+                    done = bp_cycle(session)
             else:
                 done = False
             summary = "\n".join(session.summary)
@@ -552,9 +669,9 @@ def main() -> int:
         if not session.ok:
             print("controller: attach failed, stopping cycles", flush=True)
             return 5
-        if args.mode == "bp" and not done:
-            print("controller: bp parse failed, stopping cycles",
-                  flush=True)
+        if args.mode in ("bp", "queue") and not done:
+            print(f"controller: {args.mode} parse/validity failed, "
+                  f"stopping cycles", flush=True)
             return 5
     print("controller: all cycles done", flush=True)
     return 0
