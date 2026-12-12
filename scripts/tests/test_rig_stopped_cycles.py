@@ -446,6 +446,34 @@ class StoppedCyclesGuard(unittest.TestCase):
                             and "plausible=0" in line
                             for line in never.summary))
 
+    def test_judge_stop_reads_bonus_score_and_map(self) -> None:
+        # Same-stop sub-reads for a no-map-stop boot: the stats
+        # cluster at 0x77ee50 carries Bonus at word 2 (0x77ee58)
+        # and score at word 4 (0x77ee60) (4014 builder trailing
+        # u32s), and map_cycle in the same stop reports MAP-OK
+        # for the loader-default table. The ring verdict stays
+        # keyed on head/tail/plausible events.
+        events = [(0, 0, 7200), (2, 0, 7200), (0, 1, 7280),
+                  (2, 1, 7280), (0, 0, 8100), (2, 0, 8100),
+                  (0, 1, 8180), (2, 1, 8180)]
+        table = self.judge_table(head=8, tail=8, events=events)
+        table.update(self.map_table())
+        table[0x77EE50] = [1000, 0, 50, 0, 600, 0, 0, 0]
+        session = FakeSession(table)
+        self.assertTrue(self.cycles.judge_cycle(session))
+        self.assertTrue(any("bonus_word[0x77ee58]=50" in line
+                            and "score_word[0x77ee60]=600" in line
+                            for line in session.summary))
+        self.assertTrue(any("VERDICT JUDGE-RING-CONSUMED" in line
+                            and "bonus_word=50" in line
+                            and "score_word=600" in line
+                            for line in session.summary))
+        self.assertTrue(any("VERDICT MAP-OK" in line
+                            and "table_slots1_7=[31, 32, 33, 57, 36, 37, 38]"
+                            in line for line in session.summary))
+        self.assertTrue(any("key_mode_0x7789e4=2" in line
+                            for line in session.summary))
+
     def test_judge_invalid_on_bad_sink_and_epoch_parse(self) -> None:
         bad = FakeSession(self.judge_table(head=0, tail=0, events=[],
                                            sink=0x1234))

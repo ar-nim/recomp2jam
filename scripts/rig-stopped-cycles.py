@@ -65,6 +65,15 @@ this controller waits for the marker -> cycles at marker+offsets):
             Verdicts: MAP-DROP-THREAD (any lane DIK maps to 0),
             MAP-OK (every lane DIK maps nonzero), MAP-INVALID
             (parse/validator failure; raw words still reported).
+  judge     epoch-anchored attach(es) at chart offsets from the
+            di-feed wrote line (see judge_cycle). The same stop
+            also runs the map sub-read (map_cycle, reported only)
+            and reads the stats cluster at 0x77ee50, whose word 2
+            at 0x77ee58 is the long-note Bonus word and word 4 at
+            0x77ee60 the running score word (4014 builder
+            FUN_004dd460 trailing u32s, docs/di-interposer.md).
+            That lets a no-map-stop boot still price MAP-OK and
+            Bonus in the judge stop instead of at first 4014.
   arms      one attach at `wire mash first 4014` (fast marker poll).
             Per the consumer/forward/ring statics (docs/di-
             interposer.md \u00a7 Buffered-discard trace): the press
@@ -811,8 +820,14 @@ def judge_cycle(session: AttachSession) -> bool:
     ring head/tail/edge flags and all 128 slots decoded against
     +0x834, the consumer queue count at [[S+0x34]+0xc], the send
     queue count at manager+0x2c with remaining/sent at
-    manager+0x8c/+0x90 (manager = [0x76835c] + 8), and the input
-    device mode word. Verdicts: JUDGE-RING-NEVER (no plausible
+    manager+0x8c/+0x90 (manager = [0x76835c] + 8), the input
+    device mode word, the stats cluster at 0x77ee50 (word 2 is
+    the Bonus/long-note word at 0x77ee58, word 4 the score word
+    at 0x77ee60; 4014 builder FUN_004dd460 writes those globals
+    as its trailing u32s), and a same-stop map sub-read via
+    map_cycle (reported only, never folded into the ring
+    verdict, so a no-map-stop boot prices MAP-OK here instead
+    of at the first 4014). Verdicts: JUDGE-RING-NEVER (no plausible
     event ever written), JUDGE-RING-QUEUED (events written, head
     behind tail at the stop), JUDGE-RING-CONSUMED (events written,
     head == tail), JUDGE-INVALID (parse/validator failure).
@@ -919,6 +934,22 @@ def judge_cycle(session: AttachSession) -> bool:
         dev_flags = flags_vals[0] if flags_vals else None
         out.append(f"input D={D:#x} mode[D+0x30]={dev_mode} "
                    f"flags[D+0x7c]={dev_flags} words={flags_vals}")
+    # Stats cluster: the 4014 builder (FUN_004dd460) appends
+    # DAT_0077ee80, DAT_0077ee60 (score), DAT_0077ee58 (long-note
+    # Bonus) after kind/value/seq, so word 4 at 0x77ee60 is the
+    # running score and word 2 at 0x77ee58 the Bonus. Reported
+    # in the verdict line; a missing cluster reads as None.
+    stats = session.read(0x77EE50, count_words=8)
+    bonus = stats[2] if stats and len(stats) >= 3 else None
+    score_word = stats[4] if stats and len(stats) >= 5 else None
+    out.append(f"bonus_word[0x77ee58]={bonus} "
+               f"score_word[0x77ee60]={score_word} "
+               f"stats_cluster[0x77ee50]={stats}")
+    # Same-stop map sub-read (map_cycle lines carry their own
+    # MAP-OK/DROP/INVALID verdict). Best-effort only: a map
+    # parse failure must not override the ring verdict.
+    map_parsed = map_cycle(session)
+    out.append(f"judge_map_subread parsed={map_parsed}")
     parsed = None not in (mode_word, arm_word, ee_word, P, S, O, cluster,
                           sink, selector, ring, slot_words, head, tail) \
         and lanes is not None and start834 is not None
@@ -941,7 +972,7 @@ def judge_cycle(session: AttachSession) -> bool:
                f"arm_ee86={arm_ee86} play={play} lead={lead} start834={start834} "
                f"head={head} tail={tail} edges={lanes} "
                f"plausible={len(events)} events={events} queued_idx={queued} "
-               f"armed={armed}")
+               f"bonus_word={bonus} score_word={score_word} armed={armed}")
     return True
 
 
