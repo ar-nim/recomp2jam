@@ -51,6 +51,28 @@ this controller waits for the marker -> cycles at marker+offsets):
             nonzero is the deferral case (the 4014 flush sent only
             the old remainder); remainder zero with count zero is
             QUEUE-EMPTY.
+  arms      one attach at `wire mash first 4014` (fast marker poll).
+            Per the consumer/forward/ring statics (docs/di-
+            interposer.md \u00a7 Buffered-discard trace): the press
+            gate bytes (mode byte at 0x77cd33, arm bytes at
+            0x7789e6 and 0x77ee86, each read through its aligned
+            dword), the dispatcher chain [0x762b44] -> P ->
+            [P+0xf6c] -> S -> [S+0x620] -> O with G = O+0x134
+            (validators [G+0x824] == O, [G+0xa14] == 0x56e170,
+            play [G+0x828] == 2), ring head/tail at G+0x400/
+            +0x404 and edge flags u16[lane] at G+0x408 + lane*2
+            (forward FUN_005714b0 adds 0x134 to ECX = [S+0x620]
+            before the ring producer FUN_00579b80), the consumer
+            queue count at [[S+0x34]+0xc], and the input device
+            object D = [[0x768124]+0x58] (manager vtable
+            0x64cd40 validator) with mode word [D+0x30] (expect
+            6), flags [D+0x7c] and scancode table at D+0x344.
+            Verdict ARMS-ON when a press would forward (mode
+            byte 5/6 and arm byte 0x7789e6 == 0, or == 1 with
+            0x77ee86 != 3), the input mode word is 6, and every
+            ring edge flag is at its init value 1; else ARMS-OFF
+            with each sub-verdict named; ARMS-INVALID on a parse
+            or validator failure (raw words still reported).
 
 Usage (env DISPLAY and WINEPREFIX must name the run's own):
   DISPLAY=:NNN WINEPREFIX=~/scratch/wine-prefix-ko \
@@ -565,6 +587,178 @@ def queue_cycle(session: AttachSession) -> bool:
     return True
 
 
+def _byte_at(word: int, addr: int) -> int:
+    """Byte of a little-endian dword at an absolute byte address."""
+    return (word >> (8 * (addr & 3))) & 0xFF
+
+
+def arms_cycle(session: AttachSession) -> bool:
+    """Consumer forward arms at the first 4014 (discard-branch statics).
+
+    Gate bytes (consumer FUN_004e15f0, file 0xe15f0): a press
+    (kind 1) reaches the forward FUN_005714b0 only when the byte
+    at 0x77cd33 is 5 or 6 and (byte 0x7789e6 == 0, or byte
+    0x7789e6 == 1 with byte 0x77ee86 != 3); a release forwards
+    unconditionally. Each gate byte is read through the aligned
+    dword holding it (0x77cd30 / 0x7789e4 / 0x77ee84) and every
+    byte of those dwords is reported. The forward loads ECX =
+    [state+0x620] and adds 0x134 before the ring producer, so
+    the ring lives on G = O+0x134: slots at G+0 (8 bytes each),
+    head at G+0x400, tail at G+0x404, edge flags as u16 at
+    G+0x408 + lane*2 (init 1; a key-down consumes toward 0, a
+    key-up toward 1). The input device object D is
+    [manager+0x58] with manager = [0x768124] (the CInputManager
+    ctor stores its this there; vtable 0x64cd40 validator);
+    its mode word at D+0x30 is set to 6 by the manager init
+    (FUN_00545dd0 -> setter FUN_00542770), its runtime flags
+    at D+0x7c take 0x8300 in Playing, and its scancode table
+    sits at D+0x344. Verdicts: ARMS-ON (press forwardable,
+    input mode 6, every edge flag 1), ARMS-OFF (any sub-arm
+    off, named), ARMS-INVALID (parse/validator failure).
+    """
+    out = session.summary
+
+    def first(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#x} words={vals}"
+                   if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED vals={vals}")
+        return node
+
+    def word(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#010x} words={vals}"
+                   if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED vals={vals}")
+        return node
+
+    # Gate bytes through their aligned dwords.
+    mode_word = word(0x77CD30, "consumer mode dword (byte 0x77cd33)")
+    arm_word = word(0x7789E4, "arm dword (byte 0x7789e6)")
+    ee_word = word(0x77EE84, "mode-arm dword (byte 0x77ee86)")
+    mode_byte = _byte_at(mode_word, 0x77CD33) if mode_word is not None else None
+    arm_e6 = _byte_at(arm_word, 0x7789E6) if arm_word is not None else None
+    arm_ee86 = _byte_at(ee_word, 0x77EE86) if ee_word is not None else None
+    if arm_word is not None:
+        out.append("arm bytes 0x7789e4..e7="
+                   + ",".join(f"{_byte_at(arm_word, 0x7789E4 + i)}"
+                               for i in range(4)))
+    if ee_word is not None:
+        out.append("ee bytes 0x77ee84..87="
+                   + ",".join(f"{_byte_at(ee_word, 0x77EE84 + i)}"
+                              for i in range(4)))
+    out.append(f"gate_bytes mode33={mode_byte} arm_e6={arm_e6} "
+               f"arm_ee86={arm_ee86}")
+
+    # Dispatcher chain (clock validators) and the ring on G.
+    P = first(0x762B44, "[0x762b44] P")
+    S = first(P + 0xF6C, "[P+0xf6c] state S") if P else None
+    O = first(S + 0x620, "[S+0x620] song object O") if S else None
+    cluster = sink = None
+    G = O + 0x134 if O else None
+    if G:
+        cluster = session.read(G + 0x820, count_words=12)
+        sink_vals = session.read(G + 0xA14)
+        sink = sink_vals[0] if sink_vals else None
+    ring = session.read(G + 0x400, count_words=8) if G else None
+    slots = session.read(G, count_words=4) if G else None
+    head = tail = None
+    lanes: list[int] | None = None
+    if ring and len(ring) >= 8:
+        head, tail = ring[0], ring[1]
+        lanes = [((ring[2 + i // 2] >> (16 * (i % 2))) & 0xFFFF)
+                 for i in range(7)]
+    out.append(f"G={G:#x} cluster[G+0x820..]={cluster} sink[G+0xa14]="
+               f"{sink:#x}" if sink is not None else
+               f"G={G} cluster={cluster} sink={sink}")
+    out.append(f"ring[G+0x400] head={head} tail={tail} "
+               f"edge_u16_lanes={lanes} words={ring}")
+    out.append(f"ring slots[G+0] first2={slots}")
+    backptr = cluster[1] if cluster and len(cluster) >= 12 else None
+    play = cluster[2] if cluster and len(cluster) >= 12 else None
+    start834 = cluster[5] if cluster and len(cluster) >= 12 else None
+    lead = cluster[8] if cluster and len(cluster) >= 12 else None
+    out.append(f"clock chain backptr={backptr:#x} match={backptr == O} "
+               f"play={play} start834={start834} lead={lead}"
+               if backptr is not None else
+               f"clock chain cluster={cluster}")
+
+    # Consumer queue count (supplementary; loop head is [S+0x34]).
+    queue_count = None
+    if S:
+        Q = first(S + 0x34, "consumer queue [S+0x34]")
+        if Q:
+            queue_count = first(Q + 0xC, "queue count [Q+0xc]")
+    out.append(f"consumer_queue_count={queue_count}")
+
+    # Input manager / device object and its +0x30 mode word.
+    mgr_vtable = dev_mode = dev_flags = dev_map = None
+    dev_table: list[int] | None = None
+    M = first(0x768124, "input manager [0x768124]")
+    D = first(M + 0x58, "input device [manager+0x58]") if M else None
+    if M:
+        mgr_vtable = first(M, "manager vtable *(manager)")
+    if D:
+        dev_head = session.read(D + 0x2C)
+        dev_mode = dev_head[1] if dev_head and len(dev_head) >= 2 else None
+        out.append(f"D={D:#x} [D+0x2c]={dev_head} mode[D+0x30]="
+                   f"{dev_mode}")
+        dev_flags_vals = session.read(D + 0x7C)
+        dev_flags = dev_flags_vals[0] if dev_flags_vals else None
+        dev_map = dev_flags_vals[2] if dev_flags_vals \
+            and len(dev_flags_vals) >= 3 else None
+        out.append(f"flags[D+0x7c]={dev_flags:#x} "
+                   f"map[D+0x84]={dev_map:#x} words={dev_flags_vals}"
+                   if dev_flags is not None and dev_map is not None
+                   else f"flags/map reads={dev_flags_vals}")
+        table_vals = session.read(D + 0x344)
+        if table_vals:
+            dev_table = [_byte_at(w, D + 0x344 + 4 * wi + bi)
+                         for wi, w in enumerate(table_vals[:2])
+                         for bi in range(4)]
+        out.append(f"scancode table[D+0x344] bytes={dev_table} "
+                   f"words={table_vals}")
+
+    press_ok = mode_byte in (5, 6) and (
+        arm_e6 == 0 or (arm_e6 == 1 and arm_ee86 != 3)) \
+        if None not in (mode_byte, arm_e6, arm_ee86) else None
+    input_ok = dev_mode == 6 if dev_mode is not None else None
+    edges_ok = lanes is not None and all(v == 1 for v in lanes)
+    parsed = None not in (mode_word, arm_word, ee_word, P, S, O,
+                          cluster, sink, ring, slots, M, D, dev_mode,
+                          dev_flags, dev_map) and lanes is not None
+    chain_ok = backptr == O and sink == 0x56E170 and play == 2
+    mgr_ok = mgr_vtable == 0x64CD40
+    out.append(f"sub_arms press_forwardable={press_ok} "
+               f"mode_byte={mode_byte} arm_e6={arm_e6} "
+               f"arm_ee86={arm_ee86} input_mode6={input_ok} "
+               f"edges_init1={edges_ok} lanes={lanes} "
+               f"ring_empty={head == tail} head={head} tail={tail} "
+               f"chain_ok={chain_ok} manager_vtable_ok={mgr_ok}")
+    if not parsed:
+        out.append(f"VERDICT ARMS-INVALID reason=parse FAILED "
+                   f"mode_byte={mode_byte} arm_e6={arm_e6} "
+                   f"arm_ee86={arm_ee86} dev_mode={dev_mode} "
+                   f"lanes={lanes}")
+        return False
+    if not chain_ok or not mgr_ok:
+        out.append(f"VERDICT ARMS-INVALID reason=validator "
+                   f"chain_ok={chain_ok} manager_vtable_ok={mgr_ok} "
+                   f"backptr={backptr} sink={sink} play={play} "
+                   f"mgr_vtable={mgr_vtable}")
+        return False
+    verdict = "ARMS-ON" if (press_ok and input_ok and edges_ok) \
+        else "ARMS-OFF"
+    out.append(f"VERDICT {verdict} press_forwardable={press_ok} "
+               f"input_mode6={input_ok} edges_init1={edges_ok} "
+               f"mode_byte={mode_byte} arm_e6={arm_e6} "
+               f"arm_ee86={arm_ee86} dev_mode={dev_mode} "
+               f"lanes={lanes} head={head} tail={tail}")
+    return True
+
+
 CLOCK_SECOND_MARKER = "wire mash first 4014"
 
 
@@ -574,7 +768,7 @@ def default_marker(mode: str) -> str:
         return "screen=tutorial"
     if mode == "clock":
         return "screen=waiting"
-    if mode == "queue":
+    if mode in ("queue", "arms"):
         return "wire mash first 4014"
     return "wire mash first 4014"
 
@@ -583,7 +777,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--mode",
                     choices=["tutorial", "tutorial-scan", "bp", "clock",
-                             "queue"],
+                             "queue", "arms"],
                     required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--drive-log", type=Path, required=True)
@@ -597,7 +791,7 @@ def main() -> int:
         offsets = [float(v) for v in args.offsets.split(",") if v]
     elif args.mode in ("tutorial", "tutorial-scan"):
         offsets = [0.0, 31.0, 62.0]
-    elif args.mode == "queue":
+    elif args.mode in ("queue", "arms"):
         offsets = [0.0]
     else:
         offsets = [16.0, 20.0]
@@ -634,11 +828,12 @@ def main() -> int:
             return 5
         print("controller: all cycles done", flush=True)
         return 0
-    # Queue reads are transient (a remainder flushes on the next
-    # FD_WRITE wake), so its marker poll is tight; the other modes
-    # keep the 250 ms precedent.
+    # Queue/arms reads are taken at the first 4014, so their
+    # marker poll is tight; the other modes keep the 250 ms
+    # precedent.
     t_mark = wait_marker(args.drive_log, marker, args.marker_timeout,
-                         poll_s=0.02 if args.mode == "queue" else 0.25)
+                         poll_s=0.02 if args.mode in ("queue", "arms")
+                         else 0.25)
     if t_mark is None:
         print(f"controller: MARKER {marker!r} NOT SEEN", flush=True)
         return 4
@@ -654,6 +849,8 @@ def main() -> int:
             log_path = args.out_dir / f"stopped-reads-cycle{index}.log"
         elif args.mode == "queue":
             log_path = args.out_dir / f"stopped-reads-queue-cycle{index}.log"
+        elif args.mode == "arms":
+            log_path = args.out_dir / f"stopped-reads-arms-cycle{index}.log"
         else:
             log_path = args.out_dir / f"stopped-reads-bp-cycle{index}.log"
         print(f"controller: cycle {index} at marker+{off:.0f}s "
@@ -666,6 +863,8 @@ def main() -> int:
                     done = tutorial_scan_cycle(session)
                 elif args.mode == "queue":
                     done = queue_cycle(session)
+                elif args.mode == "arms":
+                    done = arms_cycle(session)
                 else:
                     done = bp_cycle(session)
             else:
@@ -679,7 +878,7 @@ def main() -> int:
         if not session.ok:
             print("controller: attach failed, stopping cycles", flush=True)
             return 5
-        if args.mode in ("bp", "queue") and not done:
+        if args.mode in ("bp", "queue", "arms") and not done:
             print(f"controller: {args.mode} parse/validity failed, "
                   f"stopping cycles", flush=True)
             return 5
