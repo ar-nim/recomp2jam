@@ -2193,3 +2193,94 @@ Scratch-only (not committed): the `queue1` pack and
 `controller.log` under `~/scratch/queue-read-76b203/`; the
 recipe above reproduces the run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (count boot) — boot failure at preflight, 0 attempts; no retry
+
+Base main `f8a57d88`; lane commit `d4c2e6c9` (tap first-bytes
+stamp, below) plus this record. One boot invocation spent
+(`count1`); it failed before the first 4014, so it counts as
+a boot failure with **0 substantive attempts** and the lane
+stopped there (max 1 substantive boot; no retry attempted).
+Pins: exe `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged; `rig-setup.sh
+probe` all PASS before the boot), Wine 11.23, staged DI DLL
+sha256 `0cbb8361b25a…` (built and staged by the runner before
+the preflight refusal, then unstaged). Packs in
+`~/scratch/count-boot-8eac86/` (git-ignored; no copyrighted
+bytes committed). No new REA evidence this lane: the queue
+statics are the prior lane's (flush `FUN_00554fa0` assembly
+evidence `ev_c50ae71eca72ef0fa4d8122cd225cb7b2d305a0f0b45d35e293640e5f4da271a`,
+ring push `FUN_005538a0` batch evidence
+`ev_4162a3a85f738814424247df7eb77624e11af91c8709f0f77b5e645a02255e41`).
+
+Failure (verbatim first observable):
+
+```
+rig-preflight: FAIL install-root: .../install-root/O2Jam unreadable — claim a pool slot first (scripts/worktree-setup.sh; symlinks into ~/scratch/install-data) (exit 14)
+```
+
+This fresh worktree had not run `scripts/worktree-setup.sh`,
+so `install-root/` was absent (lane setup omission). The exe
+never launched: no `drive.log`, no first 4014, no stopped
+read, and no manifest/provenance/audio pack (the runner kept
+the partial pack, status `FAILED`). Recipe attempted (the
+queue1 shape, fixed controller, new scratch dir):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode queue --out-dir ~/scratch/count-boot-8eac86/count1 --drive-log ~/scratch/count-boot-8eac86/count1/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/count-boot-8eac86/count1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 30 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `count1`: report.md sha256 `89905610…`, phases-boot.log
+`3ab0f43d…`, status `03cbb6c5…` (`FAILED`), argv.txt
+`1e25b9ea…`, wire/room-stage.log `e68046e7…` (listening line
+only), controller log `bc7455d3…` (scratch root; `WPID NOT
+FOUND`, exit 3 — no exe ever appeared for `wine tasklist`).
+
+Requested witnesses — all NOT measured this boot:
+
+| Witness | Value |
+|---|---|
+| remaining `[manager+0x8c]` | NOT READ (no stop) |
+| sent offset `[manager+0x90]` | NOT READ (no stop) |
+| queue count `[manager+0x2c]` (fixed controller) | NOT READ (no stop) |
+| first-bytes vs frame-complete delta at the tap | NOT MEASURED (no frames relayed) |
+
+Verdict: **boot failure (preflight, exit 14), 0 substantive
+attempts; stopped per instruction.** The fixed queue read
+(manager+0x2c direct, `7313a6a1`) and the first-bytes tap
+stamp (`d4c2e6c9`) remain live-proof pending. Exact next
+step: in a fresh worktree run `scripts/worktree-setup.sh`
+(claim a slot; verify `install-root/O2Jam` readable) before
+the boot, then rerun the recipe above under a new boot
+budget. No epoch adjustment.
+
+## Boot-failure ledger (count-boot follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Driver / setup fault (preflight install-root unreadable, exit 14; worktree slot never claimed) | 1 | 0 (no client boot) | count1 phases-boot.log + report.md (hashes above) |
+| Controller WPID not found (consequence; exit 3) | 1 | 0 | count1 controller.log (`WPID NOT FOUND`) |
+
+## Script changes in this lane (count-boot follow-up)
+
+- `scripts/wine-room-host.py`: `FirstBytesSplitter` keeps the
+  unix-ms of the recv that delivered each frame's first byte;
+  `relay_wire` stamps it through `WireLog.frame`, which adds
+  `first_bytes_unix_ms=` / `frame_complete_unix_ms=` /
+  `trickle_ms=` before the trailing `unix_ms=` (prefix,
+  parsing, and forwarding bytes unchanged).
+- `scripts/tests/test_wine_room_host_wirelog.py`: 2 new guards
+  (stamp fields on the line; whole/trickled/multi-frame splitter
+  accounting, deterministic). `test_join_stimulus.py`: relay
+  test double accepts the new stamp argument. Hermetic suites
+  run before the boot: wirelog stamp 3 PASS, join_stimulus 39
+  PASS, wire_frames 6 PASS, rig_stopped_cycles 12 PASS,
+  wine_scene_wire_mash 24 PASS. No Rust files changed.
+- No controller change this lane: `--mode queue` already reads
+  manager+0x2c directly after `7313a6a1`.
+
+Scratch-only (not committed): the `count1` pack and
+`controller.log` under `~/scratch/count-boot-8eac86/`; the
+recipe above reproduces the run from the kit scripts. No
+copyrighted bytes are committed.
