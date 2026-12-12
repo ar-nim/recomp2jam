@@ -1271,3 +1271,79 @@ Scratch-only (not committed): the `surv-clock1` pack and
 the BP controller log under `~/scratch/clock-verify-422f0e/`;
 the recipe in the surv-fix2 record above reproduces the
 run from the kit scripts. No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (latch timing) — epoch pinned to cue+2000; rerun OPEN
+
+No rig attempts spent in this lane (static pin only per
+brief; no Wine, no captures). Full own-words spec in
+`docs/di-interposer.md` § Song-start latch trace. Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2 via REA (batch ids there). Offline evidence
+only: the surv-clock1 pack record above plus local chart/
+BGM timing corroboration (no bytes committed).
+
+Pin: the song starter stamps `+0x834` with `timeGetTime()`
+and sets lead-in `+0x840 = 1` in the same Playing tick whose
+phase arm sends the first 4014 (mode-5 entry arm, file
+`0xeaf3b`); the dispatcher re-latches `+0x834` at the first
+frame at least 2000 ms later (unsigned `0x7d0` compare,
+file `0x175dad`) on the multimedia clock. Warp rows are
+(ms key, tick value) from a (0,0) loader origin, so a tap
+stamped at latch + chart offset judges at that offset.
+The only other same-object `+0x834` writer reachable from
+input is the code-`0x26` release pause bracket (file
+`0xe2081`–`0xe20e7`), which lane codes 1–7 never take.
+
+Why surv-clock1 stayed unattended: epoch cue + 5500 ms
+cleared the gate (stamp >= latch) but judged every tap
+about 3500 ms late — outside the 25 ms walk-arm window
+for every head — so feed loaded + drained>0 + Bonus zero
++ BP-ZERO all follow from the epoch alone. Corroboration
+(secondary, offline): o2ma147 level-2 first lane 7200 ms,
+first BGM record 2175 ms plus about 1.2 s BGM head silence,
+34th lane 21300 ms, against pack anchors onset
+cue+5.2..5.5 s, first life drop tick 11, death tick 25:
+cue+2000 fits all three, cue+5500 fits none.
+
+Port: `DI_FEED_LEAD_IN_MS` 5500 -> 2000 in
+`scripts/wine-scene.py` (one line; no C change). Guard
+`test_di_feed_lead_in_matches_song_start_latch`; mutation
+proof: 5500 turns it red (`2000 != 5500`), 2000 green.
+Suites: `cargo test -p di-interposer` 10 PASS; wire-mash
+Python guards targeted 2 PASS (new guard + stamp guard).
+
+Verdict: latch PINNED; judge registration OPEN until
+rerun (1 attempt held for the next lane). Next step,
+exact: rerun the unchanged surv-fix2 pack command from
+the interposer-fix record above (new pack dir only; it
+picks up cue+2000 from `scripts/wine-scene.py`). Witnesses
+in order: `feed loaded count=600`, `drained>0` during
+Playing, then a life deviation from the unattended curve
+with nonzero Bonus; only then slot-13 per-channel energy
+at 18–27 s (pan 14 predicts `gL/gR ≈ 0.075`) and the
++16/+20 s BP cycles expecting the first nonzero
+`0x77ee6c`/`0x791c7c` transition. Residual OPEN at
+note-head scale only: cue-detection lag (10 ms poll plus
+tap lag) versus dispatcher frame quantization against
+the 6/18/25 ms tiers — pin by a stopped-state read of the
+latched `+0x834` against the DLL first-stamp log before
+trusting a chart-timed schedule to ±25 ms.
+
+## Boot-failure ledger (latch timing follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Drained records judge 3500 ms late (epoch past latch) | 1 | 0 rig attempts in this lane (static pin; surv-clock1 record stands) | load.log/wire anchors above + latch trace batches in `docs/di-interposer.md` |
+
+## Script changes in this lane (latch timing follow-up)
+
+- `scripts/wine-scene.py`: `DI_FEED_LEAD_IN_MS` 5500 -> 2000
+  with the static pin cited in the comment (one line).
+- `scripts/tests/test_wine_scene_wire_mash.py`: new
+  lead-in guard (mutation-proved).
+- `docs/di-interposer.md`: latch trace + OPEN-item updates.
+
+Scratch-only (not committed): the carved o2ma147 BGM ogg
+and decoded head-silence measurements under `/tmp`
+(removed after measurement); no pack was produced in
+this lane. No copyrighted bytes are committed.

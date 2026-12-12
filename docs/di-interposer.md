@@ -96,10 +96,12 @@ OPEN for the next evidence window:
    783596 clock-verify record) still logs `feed loaded
    count=600` and 417 drains, yet the life curve is
    tick-identical to unattended with Bonus zero and BP zero:
-   judge registration stays OPEN. Next: pin when the
-   song-start word latches relative to the first-4014 cue and
-   the feed epoch before any rerun; witnesses remain a life
-   deviation with nonzero Bonus, then slot-13/BP.
+   judge registration stays OPEN. Next: pinned 2026-12-12
+   (latch-timing trace below): the latch fires 2000 ms after
+   the starter stamp, in the same tick that sends the first
+   4014, so the feed epoch is now cue + 2000 ms; rerun
+   witnesses remain a life deviation with nonzero Bonus,
+   then slot-13/BP.
    Consumer statics since pulled: the input thread `FUN_00544ca0`
    (file `0x144ca0`, batch `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
    blocks on the notification event, then drains `GetDeviceData`
@@ -110,7 +112,7 @@ OPEN for the next evidence window:
    The DLL worker therefore retries the feed load from boot — the
    exe never polls before its first event wait fires — and the
    drive writes the feed on the first 4014 cue (`--playing-wire-mash-di`,
-   epoch = cue + 5500 ms chart lead-in).
+   epoch = cue + 2000 ms song-start latch; see trace below).
 2. Does the Playing object use the polled branch (`+0x7c` bit `0x8000` clear)
    or the buffered branch (bit set)? SETTLED (trace below): buffered
    mapped. Default `both` feeds both paths; the mutually exclusive
@@ -273,3 +275,167 @@ nonzero Bonus (the rotation need not survive to chart
 20.7 for the registration witness); only then slot-13
 energy and the BP cycles. The note-head-timed feed is no
 longer required to explain the discard.
+
+## Song-start latch trace (2026-12-12, static, no rig)
+
+Exe `OTwo.exe` 7.55, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2 via REA. Own-words spec; functions by VA (`file =
+VA - 0x400000`). Key batches: dispatcher+judge+warp
+`ev_c7d7de6a305069e0aa3a3bbd80aa6249fa8cb40f1b38d529381b58bd4198c2c`,
+dispatcher assembly `ev_3bd8fe26c05d1511d5cce9e11d706621db9e0bb273f98a5e0c9ba8e43c4ae12c`,
+starter+adjuster+4014-entry `ev_83126e9c810052ac2b024a9726c964d0bc1985e1b80a33166a59ecaf5a2d8a79`,
+operand sweeps `ev_a037344dba12c5b295f018e7d00a2726dabff7ba59fa98eebdb9cdd9ed1234f9`
+(+0x834) and `ev_2151fde6edf849c8c565274b347ac8340fe9bae1a4a054503700849dce1481e1`
+(+0x840), callers `ev_3360f8ac1ed8f1386ea2e2ed25ff41b3962906348e176a1395d7982794bae376`
+(starter), `ev_d7634a245a143eefe3817aae12d6e41457cc2ad34107495a1bb030c5d25baf63`
+(song-start), `ev_629b2af226d31b3bae4a0bb67cb62c162391200aa54e3bb777d5ef658806c9ae`
+(4014 entry), chain batch
+`ev_aa3f03a77d68663673820e4deec0728745bb4e9924dbb75126a9c28ef6300651`
+(song-start, adjuster wrapper, Playing tick, play advance, phase
+getter), handoff batch
+`ev_c12d5791384b217d9fa676cbc4bef83c98c353a2a633cd9ef43fa0c6518ad5d1`
+(handoff, timed arm, mode-4 arm), setter helpers
+`ev_09b6ee64ad8477015181461f7cc11eb2185a7059350fd170a773ede81820b84d`,
+4014-entry assembly `ev_d87c1970b3ab707d3f9ed0db0f38bea99d1132334187ff3687fd9ab970ca2f7a`,
+judge instructions `ev_6875a5dfdf256405c10608bc4bed50df8d87a7b44c33f3aa453f0fc3bc07018b`,
+loader `ev_a47207d4a2aab698e2deb36c6929eb226ea2696c34091fb5851ed389ed6acce4`,
+warp-row inserters `ev_be53d920ea80948292cbea5252258a1523a4da4a11d20b4ac8a8c6c02afa4b43`,
+consumer assembly `ev_6482bfaf63ecb4c197e05089388c8f093bb5f03b15272011f63cb2be19cd5acf`,
+adjuster call site `ev_c1674a556fa36f755af00231b0d7b6df04a13010bb9f1da188c8f8b6480f2509`.
+Prior judge batch `ev_d89f2dd80748…` unchanged.
+
+Starter. Song-start `FUN_005702b0` (file `0x1702b0`) sets the
+phase word at song `+0x3c` to 2, installs the rating sink, then
+calls the starter `FUN_005759e0` (file `0x1759e0`) last. The
+starter reinitialises the lane cursors, stores a fresh
+`timeGetTime()` reading into the song-start word `+0x834`
+(store at file `0x175be0`), copies `+0x708` into `+0x844`, sets
+play state `+0x828 = 2` and the lead-in word `+0x840 = 1`
+(file `0x175c0e`). Callers pin the chain: starter sole caller
+is song-start; song-start sole caller is the handoff below.
+
+Handoff and cue, same tick. The timed arm `FUN_004ea800`
+(file `0xea800`) arms a target of `timeGetTime()` plus the
+relay averaged-latency word, and when the target is reached
+with the relay-ready word set it calls the handoff
+`FUN_004db6e0` (file `0xdb6e0`) synchronously. The handoff
+sets the cue-mode byte to 5 (setter `FUN_00540110` writes the
+byte at singleton `+0x33`) and, in NORMAL mode (word
+`0x77ee84 == 0`), calls song-start and then a mode-word
+setter (`+0xa20 = 0`). The Playing tick `FUN_004ea8b0`
+(file `0xea8b0`, vtable slot `+0x14`) runs its mode-4 arm
+first (which reaches the timed arm and thus the handoff),
+then reads the phase word through `FUN_00570a50` (song
+`+0x3c`): value 2 calls the entry `FUN_004eaec0` in the same
+tick invocation. Its assembly shows the entry arm: cue-mode
+byte 5 (just set by the handoff) copies the stats template,
+sends opcode `0xfae` (4014) through the state wire-send slot
+`+0x84` (file `0xeaf3b`), then sets both mode holders to 6
+and seeds the 1000 ms timer at state `+0x530`. The recurring
+life arm (life word nonzero, member count above 1, the same
+1000 ms timer helper on state `+0x534`) sends further 4014
+ticks on the 1 s cadence the packs show. So the first-4014
+cue and the starter stamp are in one tick invocation, starter
+first: cue wall = starter wall + sub-frame call-path time.
+
+Latch. Per frame the play advance `FUN_00571060`
+(file `0x171060`) passes a fresh `timeGetTime()` to the
+dispatcher `FUN_00575d70` (file `0x175d70`). With
+`+0x828 == 2` and `+0x840 != 0` it takes a fresh
+`timeGetTime()` (file `0x175d98`, IAT `0x63f4f8`), subtracts
+`+0x834` (file `0x175da7`) and compares unsigned against
+`0x7d0` = 2000 ms (file `0x175dad`); below 2000 it returns 1
+and does nothing else. At the first frame reaching 2000 ms
+it stores that same reading into `+0x834` (file `0x175dba`),
+clears `+0x840` (file `0x175dc3`), emits sink code 12 (the
+NOP epilogue arm), and returns without running the normal
+arm that frame. The latch value is therefore starter stamp
++ 2000 ms, plus frame quantization to the next dispatcher
+call, on the multimedia clock throughout. Pump arm after
+the latch: caller reading minus `+0x834` (file `0x175e0e`)
+feeds the warp subobject at song `+0x418` — beat lookup
+`FUN_0057a0f0` (sink 11 on change) and interpolation
+`FUN_0057a240` (sink 8 carries warped value and raw elapsed)
+— then the mode dispatch to the judges/scans.
+
+Judge gate and warp origin. The judge head (file `0x17656f`)
+compares the event time unsigned against `+0x834` and loops
+(pops and discards) below it; survivors subtract `+0x834`
+and warp through the same `+0x418` subobject before the
+6/18/25 ms tier compares (files `0x176646`/`0x176655`/
+`0x176664` fast arm, twins on the walk arm). The warp walks
+rows keyed by their first word, interpolates their second
+word, and returns the 1e9 sentinel past the table end
+(empty table returns 0). The loader `FUN_00571d60`
+(file `0x171d60`) builds those rows: cumulative milliseconds
+and cumulative ticks both start at 0, the per-measure insert
+(`FUN_00578af0`/`FUN_00579db0`) runs before the locals
+advance by 192 ticks and `240000/BPM` ms, and tempo changes
+insert through `FUN_00579f00` deduped on the tick-value
+field. Rows are therefore (ms key, tick value, beat float)
+with a (0, 0) origin, and the judge compares the warped
+tick against the record tick field the loader stored from
+the same cumulative counters. A tap stamped at latch +
+chart offset judges at that offset, up to the sub-frame
+slack below.
+
+Other writers. The +0x834/+0x840 operand sweeps find the
+same-object writers above plus one adjuster:
+`FUN_00578080` (file `0x178080`) subtracts its argument from
+`+0x834` and sets `+0x828 = 2`, reached only through
+`FUN_005703c0` from the input consumer at file `0xe20e7`.
+That site is the consumer UI arm for queue code `0x26`
+release (codes outside 1..7, files `0xe2081`–`0xe20e7`): two
+`timeGetTime()` reads bracket a song call and an audio call,
+and early-minus-late (negative elapsed) is passed so the
+song-start word shifts later by the bracketed duration —
+a pause bracket. Lane feed codes are 1..7 and never take
+the UI arm, and no other same-object writer is on the
+starter-to-dispatcher chain (remaining sweep hits are the
+same displacements on other objects).
+
+Stamp arithmetic and surv-clock1. The stand-in stamps an
+due entry at `timeGetTime() + (target - apply_now)`, so a
+tap enqueued at its target carries approximately the
+multimedia reading of that wall moment. Gate survival needs
+stamp >= latch value. With epoch = cue + 2000 ms: first tap
+stamp - latch is chart offset 0 plus (cue detection lag
+minus dispatcher frame quantization), about +/- one frame;
+a tap landing that far early is discarded harmlessly, and
+taps at >= 200 ms offsets clear the gate either way. With
+the old epoch cue + 5500 ms every tap cleared the gate but
+judged about 3500 ms late in chart time — outside the
+25 ms walk-arm tier window for every head, so no rated
+strike, Bonus zero, unattended life: surv-clock1 explained
+without any further gate. Offline corroboration only (the
+statics above are the oracle): o2ma147 level-2 chart first
+lane at 7200 ms, first BGM record at 2175 ms, 34th lane at
+21300 ms, and the carved BGM ogg first sound at about
+1.2 s, against pack anchors onset cue+5.2..5.5 s, first
+life drop at tick 11 and death at tick 25 — cue+2000 fits
+all three, cue+5500 fits none.
+
+Port (one line). `DI_FEED_LEAD_IN_MS = 2000` in
+`scripts/wine-scene.py` (was 5500, the measured cue-to-onset
+proxy). Guard `test_di_feed_lead_in_matches_song_start_latch`
+; mutation proof: restoring 5500 turns it red
+(`AssertionError: 2000 != 5500`), restoring 2000 returns it
+green. Suites: `cargo test -p di-interposer` 10 PASS; the
+one Python guard file run targeted (2 PASS incl. the stamp
+guard). No C change: the stamp form already anchors
+correctly once the epoch names the latch.
+
+Verdict: latch PINNED — starter stamp, same-tick first
+4014, re-latch at first frame >= 2000 ms, multimedia clock,
+epoch = cue + 2000 ms. Judge registration stays OPEN until
+rerun. Residual slack OPEN for the note-head schedule only:
+cue detection (10 ms poll plus tap lag) versus dispatcher
+frame quantization against the 6/18/25 ms tiers; next step
+for that scale is a stopped-state read of the latched
+`+0x834` against the DLL first-stamp log. Next step now,
+exact: rerun the unchanged surv-fix2 pack command from the
+783596 record (it picks up the new lead-in from
+`scripts/wine-scene.py`); witnesses in order `feed loaded`,
+`drained>0`, then life deviation with nonzero Bonus, only
+then slot-13 energy and BP-nonzero.

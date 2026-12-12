@@ -924,9 +924,14 @@ WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS = 120.0
 # poster FUN_00544b50 file 0x144b50, batch ev_3b04ec0e...).
 LANE_DIKS = {"s": 0x1F, "d": 0x20, "f": 0x21, "space": 0x39,
              "j": 0x24, "k": 0x25, "l": 0x26}
-# First 4014 tick -> chart zero lead-in measured on prior packs
-# (BGM onset ~5.2-5.5 s after the first tick; 783596 Leg 3 follow-up).
-DI_FEED_LEAD_IN_MS = 5500
+# First 4014 tick -> song-start latch lead-in. Pinned statically
+# 2026-12-12 (docs/di-interposer.md, latch-timing lane): the song
+# starter stamps the song-start word with timeGetTime() in the same
+# Playing tick whose phase arm sends the first 4014, and the
+# dispatcher re-latches that word at the first frame at least
+# 2000 ms later. Chart zero is the latch, so the feed epoch is the
+# cue plus this 2000 ms, plus sub-frame detection/frame slack.
+DI_FEED_LEAD_IN_MS = 2000
 
 
 def encode_di_feed(entries) -> bytes:
