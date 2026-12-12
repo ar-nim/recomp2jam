@@ -23,6 +23,19 @@ this controller waits for the marker -> cycles at marker+offsets):
             marker+offsets read x/8x 0x77ee50 (the wider cluster:
             words ..0x77ee6c are lines at ..50 and ..60), x/4x
             0x77ee6c cross-check, and x/4x 0x791c7c (right mirror).
+  clock     two attaches, no offsets: one at `screen=waiting` in
+            drive.log, one at `wire mash first 4014`. Per cycle read
+            [0x762b44] -> P, [P+0xf6c] -> state S, [S+0x620] -> song
+            object O (the NORMAL-mode arm of the handoff
+            FUN_004db6e0; [S+0x6d8] is dumped as the mode-1/2
+            candidate), G = O+0x134 (embedded dispatcher object),
+            the x/12x cluster at G+0x820 (back-pointer +0x824,
+            play state +0x828, song-start word +0x834, lead-in
+            flag +0x840) and the sink word at G+0xa14. Validators:
+            [G+0x824] == O and [G+0xa14] == 0x56e170. The +0x840
+            flag separates a starter stamp (pre-latch) from the
+            latched reading. A Waiting parse failure is recorded
+            and does not abort the first-4014 cycle.
 
 Usage (env DISPLAY and WINEPREFIX must name the run's own):
   DISPLAY=:NNN WINEPREFIX=~/scratch/wine-prefix-ko \
@@ -359,16 +372,106 @@ def bp_cycle(session: AttachSession) -> bool:
     return cluster is not None and direct is not None and right is not None
 
 
+def clock_cycle(session: AttachSession, label: str) -> bool:
+    """Song-start word chain for one stopped cycle.
+
+    Chain (statics, docs/di-interposer.md latch trace plus the
+    2026-12-12 clock-compare pulls): the handoff FUN_004db6e0 in
+    NORMAL mode calls the song starter with ECX = [state+0x620];
+    that object's embedded subobject at +0x134 is the dispatcher
+    object G, whose +0xa14 sink and +0x824 back-pointer the
+    starter installs and whose +0x834 word the starter stamps
+    with timeGetTime() (dispatcher FUN_00575d70 re-latches it
+    2000 ms later, clearing the +0x840 lead-in flag). Returns
+    True when every read parsed; the phase verdict is reported
+    either way (a Waiting cycle is expected PRESTART).
+    """
+    out = session.summary
+
+    def first(addr: int, name: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} {name} [{addr:#x}] = {node:#x}"
+                   if node is not None
+                   else f"{label} {name} [{addr:#x}] parse FAILED")
+        return node
+
+    P = first(0x762B44, "[0x762b44] P")
+    if not P:
+        out.append(f"{label} VERDICT CLOCK-INVALID reason=P zero")
+        return False
+    S = first(P + 0xF6C, "[P+0xf6c] state")
+    if not S:
+        out.append(f"{label} VERDICT CLOCK-INVALID reason=state zero")
+        return False
+    o_vals = session.read(S + 0x620)
+    O = o_vals[0] if o_vals else None
+    o2_vals = session.read(S + 0x6D8)
+    O2 = o2_vals[0] if o2_vals else None
+    out.append(f"{label} [S+0x620] O={O:#x} [S+0x6d8] cand2={O2:#x}"
+               if O is not None and O2 is not None
+               else f"{label} O reads O={o_vals} cand2={o2_vals}")
+    if not O:
+        out.append(f"{label} VERDICT CLOCK-INVALID reason=O zero")
+        return False
+    G = O + 0x134
+    cluster = session.read(G + 0x820, count_words=12)
+    sink_vals = session.read(G + 0xA14)
+    if not cluster or len(cluster) < 12 or not sink_vals:
+        out.append(f"{label} VERDICT CLOCK-INVALID reason=cluster "
+                   f"parse FAILED cluster={cluster} sink={sink_vals}")
+        return False
+    backptr, play, start, lead = (cluster[1], cluster[2],
+                                  cluster[5], cluster[8])
+    match = backptr == O
+    sink = sink_vals[0]
+    out.append(f"{label} G={G:#x} backptr[G+0x824]={backptr:#x} "
+               f"match={match} sink[G+0xa14]={sink:#x} "
+               f"play[G+0x828]={play} start[G+0x834]={start}({start:#x}) "
+               f"lead[G+0x840]={lead}")
+    if play == 2 and lead != 0:
+        phase = "STARTER"  # +0x834 is the starter stamp, not yet latched
+    elif play == 2:
+        phase = "LATCHED"  # +0x834 is the latched reading
+    else:
+        phase = "PRESTART"
+    out.append(f"{label} VERDICT CLOCK-{phase} "
+               f"chain={'MATCH' if match else 'MISMATCH'} start834={start}")
+    return True
+
+
+def _clock_attach(args: argparse.Namespace, env: dict, wpid: int,
+                  label: str) -> bool:
+    log_path = args.out_dir / f"stopped-reads-clock-{label}.log"
+    print(f"controller: clock cycle {label} mono_ns="
+          f"{time.monotonic_ns()}", flush=True)
+    with AttachSession(wpid, log_path, env) as session:
+        done = clock_cycle(session, label) if session.ok else False
+        summary = "\n".join(session.summary)
+    print(summary, flush=True)
+    reads_log = args.out_dir / "stopped-reads.log"
+    with open(reads_log, "a", encoding="utf-8") as handle:
+        handle.write(f"cycle label={label} mode=clock "
+                     f"mono_ns={time.monotonic_ns()}\n{summary}\n\n")
+    return bool(session.ok and done)
+
+
+CLOCK_SECOND_MARKER = "wire mash first 4014"
+
+
 def default_marker(mode: str) -> str:
     """Drive-log line that arms the first attach per mode."""
     if mode in ("tutorial", "tutorial-scan"):
         return "screen=tutorial"
+    if mode == "clock":
+        return "screen=waiting"
     return "wire mash first 4014"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--mode", choices=["tutorial", "tutorial-scan", "bp"],
+    ap.add_argument("--mode",
+                    choices=["tutorial", "tutorial-scan", "bp", "clock"],
                     required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--drive-log", type=Path, required=True)
@@ -389,6 +492,31 @@ def main() -> int:
     if not wpid:
         print("controller: WPID NOT FOUND", flush=True)
         return 3
+    if args.mode == "clock":
+        # Two attaches, no offsets: Waiting first (a parse/chain
+        # failure there is the expected PRESTART baseline and must
+        # not abort the decisive first-4014 cycle), then the first
+        # 4014 tick. --marker overrides the first marker only.
+        if wait_marker(args.drive_log, marker,
+                       args.marker_timeout) is None:
+            print(f"controller: MARKER {marker!r} NOT SEEN", flush=True)
+            return 4
+        print(f"controller: marker {marker!r} seen "
+              f"mono_ns={time.monotonic_ns()}", flush=True)
+        waiting_ok = _clock_attach(args, env, wpid, "waiting")
+        print(f"controller: waiting cycle parsed={waiting_ok}", flush=True)
+        if wait_marker(args.drive_log, CLOCK_SECOND_MARKER,
+                       args.marker_timeout) is None:
+            print(f"controller: MARKER {CLOCK_SECOND_MARKER!r} NOT SEEN",
+                  flush=True)
+            return 4
+        print(f"controller: marker {CLOCK_SECOND_MARKER!r} seen "
+              f"mono_ns={time.monotonic_ns()}", flush=True)
+        if not _clock_attach(args, env, wpid, "first4014"):
+            print("controller: clock first4014 cycle failed", flush=True)
+            return 5
+        print("controller: all cycles done", flush=True)
+        return 0
     t_mark = wait_marker(args.drive_log, marker, args.marker_timeout)
     if t_mark is None:
         print(f"controller: MARKER {marker!r} NOT SEEN", flush=True)

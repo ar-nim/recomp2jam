@@ -335,6 +335,18 @@ static void enqueue_event(ScriptedFeed *feed, const FeedEntry *entry,
     event->stamp_ms = (uint32_t)((int64_t)timeGetTime() +
                                  ((int64_t)entry->target_ms -
                                   (int64_t)now_ms));
+    /* First-stamp witness for the stopped-state clock compare: the
+     * log prefix (unix ms) and stamp_ms (multimedia ms) are read in
+     * the same enqueue, so one line carries both clocks at one
+     * instant. Logging only; the stamp form is unchanged. */
+    static int first_stamp_logged;
+    if (!first_stamp_logged) {
+        first_stamp_logged = 1;
+        di_log("feed first stamp_ms=%lu target_ms=%llu now_ms=%llu",
+               (unsigned long)event->stamp_ms,
+               (unsigned long long)entry->target_ms,
+               (unsigned long long)now_ms);
+    }
     event->sequence = feed->sequence++;
     feed->pending_count++;
     signal_notification(feed);

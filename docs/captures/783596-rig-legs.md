@@ -1584,3 +1584,160 @@ Scratch-only (not committed): the schedule file and the
 `notehead1` pack under `~/scratch/notehead-feed-44e2ed/`;
 the recipe above reproduces the run from the kit scripts.
 No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (clock compare) — delta 488 ms, not 3500; epoch held, OPEN
+
+Build `99fa2812` (main) plus this lane's clock controller mode
+and DLL first-stamp log. One rig boot spent (`clock1`); no
+survival run and no chart play were evaluated — the pack is
+the vehicle for the two stopped-state reads only. Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged), Wine
+11.23, DLL sha256 `d299681b29d59c0b18bced64cedc39212f79f5619d7ea01bb9850ca042a4e268`
+(the runner-built build with the first-stamp log line).
+
+Statics pulled fresh this lane (REA, Ghidra 12.2, exe
+`83a04541…`; own words, no pseudocode): the handoff
+`FUN_004db6e0` in NORMAL mode calls the song starter with
+ECX = `[state+0x620]`; that object's embedded subobject at
++0x134 is the dispatcher object G; the starter installs the
+sink `0x56e170` at G+0xa14 and the back-pointer G+0x824 = song
+object, then stamps G+0x834 with `timeGetTime()`, sets play
+state G+0x828 = 2 and lead-in G+0x840 = 1; the dispatcher
+`FUN_00575d70` re-latches G+0x834 at the first frame at least
+2000 ms later and clears +0x840. Evidence: batch
+`ev_58b8c3495b7838025da445228f1535bbfe5d28f7cc83c37a16373f1d139afdcd`
+(handoff/song-start/dispatcher),
+`ev_afc960e0661ce286cbbcfd00ba716eb30cbbce5b4da1d75d4672d809623b1a38`
+(song-start assembly: G = object+0x134, sink/back-pointer,
+starter called on G),
+`ev_897788b46b2e19a9e79c136d0b1fe085ecf3f1e5ab1e1618eb85d079cd0882c7`
+(handoff assembly: NORMAL arm ECX = `[state+0x620]`),
+`ev_4bacae57497f232e1e4dbdd93c861a2c6a571e3e94c112513ce333c91646c1e8`
+(starter assembly: `timeGetTime()` store at +0x834,
++0x828 = 2, +0x840 = 1). Prior latch batches in
+`docs/di-interposer.md` § Song-start latch trace unchanged.
+
+Boot (surv-fix2 pack command unchanged, new pack dir, the BP
+controller replaced by the clock controller concurrent; the
+attach path is the proven one — Wine pid 304 from
+`wine tasklist`, never the unix pid):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode clock --out-dir ~/scratch/clock-compare-2b71c2/clock1 --drive-log ~/scratch/clock-compare-2b71c2/clock1/drive.log &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/clock-compare-2b71c2/clock1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `~/scratch/clock-compare-2b71c2/clock1`: status FAILED
+on the 147 Loading badge label only; manifest/audio/cite
+PASS. Manifest file sha256 `f010ea01…`, internal manifest
+sha256 `490f1bfa…`, provenance file sha256 `6bca9f94…`,
+audio manifest sha256 `1a71d9d3…`, load log sha256
+`d2addff4…`, DLL sha256 `d299681b…`, drive sha256
+`9aeba68a…`, wire sha256 `71c77524…`, feed sha256
+`31abfde1…`, stopped-reads sha256 `933f6118…`; seed
+450026029. Drive reached waiting, wrote 600 rotation feed
+entries at the first-4014 cue (`lead_in_ms=2000`).
+
+The two stopped-state reads (one boot, wpid 304):
+
+- Waiting (`screen=waiting`): `P = 0x18fad28`,
+  `S = [P+0xf6c] = 0x63af7f8`, `[S+0x620] = 0x4e` — the
+  waiting state holds no song object at +0x620, so no
+  +0x834 reading exists at Waiting (verdict
+  CLOCK-INVALID/PRESTART baseline; the bogus cluster read
+  through `0x4e + 0x134` failed parsing). Pair value at
+  Waiting: none (no latched word yet).
+- First 4014 (`wire mash first 4014`): `S = 0x65d5608`
+  (Playing state), `O = [S+0x620] = 0x63e4b78`,
+  `G = O+0x134 = 0x63e4cac`; validators match —
+  `[G+0x824] = O`, `[G+0xa14] = 0x56e170`, play
+  `[G+0x828] = 2`, lead `[G+0x840] = 1` (pre-latch), so
+  `[G+0x834] = 87977309` (`0x53e6d5d`) is the starter
+  stamp in the multimedia-clock domain (verdict
+  CLOCK-STARTER, chain MATCH).
+
+DLL side (same boot): `[1797059126734] feed loaded
+count=600 origin_ms=1797059128733`, and the new first-stamp
+line `[1797059128733] feed first stamp_ms=87979797
+target_ms=1797059128733 now_ms=1797059128733` — the first
+entry enqueued exactly at its target, stamp in the same
+multimedia domain as +0x834, log prefix in unix ms at the
+same instant.
+
+Delta: planned latch = starter + 2000 = `87979309`;
+first-stamp − planned latch = `87979797 − 87979309 =
++488 ms`. Cross-check in the unix domain: the first-stamp
+line fixes unix−multimedia offset `1796971148936` for this
+boot, giving starter-implied unix `1797059126245` and
+origin − starter = 2488 = 2000 + 488. Frame quantization
+(the latch lands on the first dispatcher frame at ≥2000 ms)
+subtracts at most one frame (tens of ms) from 488; it does
+not move the scale. Freeze note: the first-4014 attach
+stopped the process pre-latch (`lead = 1`), so this boot's
+actual latch shifted on detach by the freeze duration; the
+planned latch above (starter read + 2000) is the quantity
+the feed epoch targets, and the DLL stamp form
+(`timeGetTime() + target − unix_now`) is freeze-invariant
+because both clocks advance together across the stop.
+
+Verdict: OPEN. The measured delta is +488 ms, not the
+3500 ms scale of the surv-clock1 lateness (that was the old
+cue + 5500 epoch against the 2000 latch, already corrected
+in `75a69f0f`), so per the lane rule the epoch/stamp is NOT
+adjusted: `DI_FEED_LEAD_IN_MS` stays 2000 and the stamp form
+is unchanged. What remains pinned is the residual itself:
+the first tap judges 488 ms after chart zero, i.e. the
+cue-detection chain (wire tap receipt → drive poll →
+spawner epoch) plus any starter-to-4014 send path inside
+the exe tick totals 488 ms against the starter stamp. The
+drive poll is 10 ms (`WIRE_CUE_POLL_SECONDS = 0.01`) and
+the tap is line-buffered, so the poll interval alone does
+not explain 488; the split between detection lag and an
+exe-side starter→send gap is inseparable in this boot.
+Corroboration only (the pack was not a chart-play leg):
+feed loaded + 467 drained lines, life over the 24 wire
+4014 ticks is the unattended family with Bonus zero at
+every tick — consistent with a 488 ms judging offset
+outside the 25 ms walk-arm tier, not a measurement of it.
+Next step, exact: timestamp the wire tap's receipt with a
+millisecond epoch in one boot and compare it against the
+starter-implied unix above (`1797059126245` class of
+anchor, from the first-stamp line's clock offset); if tap
+receipt sits at the starter and drive detection is the
++488, anchor the feed epoch to the tap receipt instead of
+the spawner wall time, pin the measured lag as the new
+lead-in correction, and rerun the notehead pack with the
+same witnesses (`feed loaded`, `drained>0`, life deviation
+with nonzero Bonus).
+
+## Boot-failure ledger (clock compare follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Cue-to-starter slack 488 ms (epoch judged late, not 3500) | 1 | 1 substantive (clock1; delta measured, epoch held per rule) | stopped-reads-clock-first4014.log (`start834=87977309`, lead=1) + load.log (`feed first stamp_ms=87979797`, `origin_ms=1797059128733`) |
+| Waiting state holds no song object at +0x620 | 1 | 1 (baseline read; no +0x834 exists pre-start) | stopped-reads-clock-waiting.log (`[S+0x620]=0x4e`, CLOCK-INVALID) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | clock1 drive.log (wire arms bypass it) |
+
+## Script changes in this lane (clock compare follow-up)
+
+- `scripts/rig-stopped-cycles.py`: new `clock` mode
+  (Waiting attach, then first-4014 attach; chain
+  `[0x762b44] → P → [P+0xf6c] → [S+0x620] → G = O+0x134`,
+  x/12x cluster at G+0x820, sink validator, phase verdict
+  PRESTART/STARTER/LATCHED; a Waiting parse failure does
+  not abort the first-4014 cycle).
+- `tools/di-interposer/dinput-interposer.c`: first enqueued
+  stamp logged once (`feed first stamp_ms=… target_ms=…
+  now_ms=…`); logging only, stamp form unchanged. Probe
+  build sha256 `7c957ffb…`; pack build `d299681b…`.
+- `scripts/tests/test_rig_stopped_cycles.py`: 2 new guards
+  (starter phase chain, waiting/latched phases + markers),
+  9 PASS. `scripts/tests/test_wine_scene_wire_mash.py`:
+  1 new guard (first-stamp log pin), 24 PASS.
+- No epoch/stamp adjustment (delta rule unmet, above).
+
+Scratch-only (not committed): the `clock1` pack and the
+controller log under `~/scratch/clock-compare-2b71c2/`; the
+recipe above reproduces the run from the kit scripts. No
+copyrighted bytes are committed.
