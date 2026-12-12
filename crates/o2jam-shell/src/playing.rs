@@ -3051,8 +3051,16 @@ pub fn exe_beam_segment_rects(
 /// ev_37be53818c5d4990a7a0951fbc06bcf382ae7b50d4301dadb07e0e3b0a1b9b80):
 /// a set trigger word starts a hold window showing state 2 for
 /// one period; otherwise the state toggles 0/1 every period.
-/// The trigger word's writer is still OPEN, so the hold arm is
-/// unreachable in the shell until it is traced.
+/// No writer ever sets the trigger word nonzero in 7.55: the
+/// subobject has exactly five methods (ctor `FUN_0056b0b0`,
+/// empty dtor `FUN_0056b100` at file `0x16b100`, reset, getter,
+/// tick; the gaps are `0xcc` padding), every `ADD ECX,0x3d8`
+/// site calls one of them, and whole-image operand/byte sweeps
+/// for the `0x3d8` displacement find no other access
+/// (ev_4252cda212b2ce8cd28012e6ab586ce34b72d7d1b28dad5508fd4cc08e1c0638,
+/// ev_a1ba2a0f69563bcb166f2d8ea4521212da9e28fdae0ee0b2fc8e2cf734cc4d11).
+/// The state-2 hold arm is dead code in the exe; the shell
+/// mirrors it and production never sets `trigger`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct KeybandBlink {
     trigger: u32,
@@ -8937,7 +8945,9 @@ mod live_play_tests {
         blink.reset(0.0, 500_000);
         assert_eq!(blink.period_ms, 15_360);
         // Hold window: trigger starts it, state 2 for one
-        // period, then back to idle state 0.
+        // period, then back to idle state 0. Dead in 7.55 (no
+        // writer sets the trigger word — see `KeybandBlink`);
+        // injected here only to pin the tick's arm.
         blink.trigger = 1;
         blink.tick(600_000);
         assert_eq!(blink.state(), 2);
