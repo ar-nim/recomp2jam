@@ -824,7 +824,11 @@ def judge_cycle(session: AttachSession) -> bool:
     device mode word, the stats cluster at 0x77ee50 (word 2 is
     the Bonus/long-note word at 0x77ee58, word 4 the score word
     at 0x77ee60; 4014 builder FUN_004dd460 writes those globals
-    as its trailing u32s), and a same-stop map sub-read via
+    as its trailing u32s), the combo-helper mode-byte candidate
+    at G+0x3673 (score sub-object at G+0x1820 plus 0x1853: the
+    +10 tick exemption gate of FUN_00541620, docs/gameplay.md
+    B46) with the hold accumulator candidate at G+0x3978
+    (sub-object +0x2158), and a same-stop map sub-read via
     map_cycle (reported only, never folded into the ring
     verdict, so a no-map-stop boot prices MAP-OK here instead
     of at the first 4014). Verdicts: JUDGE-RING-NEVER (no plausible
@@ -945,6 +949,25 @@ def judge_cycle(session: AttachSession) -> bool:
     out.append(f"bonus_word[0x77ee58]={bonus} "
                f"score_word[0x77ee60]={score_word} "
                f"stats_cluster[0x77ee50]={stats}")
+    # Combo-helper mode byte: FUN_00541620 runs on the score
+    # sub-object at game+0x1820, adds +10 to the hold accumulator
+    # (sub-object +0x2158) only when its mode byte at sub-object
+    # +0x1853 is not 6 (files 0x14162a-0x141659), and always adds
+    # +1 combo. Against this stop's game base G the byte sits at
+    # G+0x3673 and the accumulator at G+0x3978. Best-effort like
+    # the stats cluster: reported in the verdict line, never
+    # folded into the ring verdict, so a zero Bonus with a real
+    # hold separates a hold break from the mode-6 exemption.
+    hold_mode = hold_acc = None
+    if G:
+        mode_vals = session.read(G + 0x3670)
+        hold_mode = _byte_at(mode_vals[0], G + 0x3673) \
+            if mode_vals else None
+        acc_vals = session.read(G + 0x3978)
+        hold_acc = acc_vals[0] if acc_vals else None
+        out.append(f"hold_mode_byte[G+0x3673]={hold_mode} "
+                   f"hold_acc[G+0x3978]={hold_acc} "
+                   f"mode_word[G+0x3670]={mode_vals} acc={acc_vals}")
     # Same-stop map sub-read (map_cycle lines carry their own
     # MAP-OK/DROP/INVALID verdict). Best-effort only: a map
     # parse failure must not override the ring verdict.
@@ -972,7 +995,8 @@ def judge_cycle(session: AttachSession) -> bool:
                f"arm_ee86={arm_ee86} play={play} lead={lead} start834={start834} "
                f"head={head} tail={tail} edges={lanes} "
                f"plausible={len(events)} events={events} queued_idx={queued} "
-               f"bonus_word={bonus} score_word={score_word} armed={armed}")
+               f"bonus_word={bonus} score_word={score_word} armed={armed} "
+               f"hold_mode_byte_3673={hold_mode} hold_acc_3978={hold_acc}")
     return True
 
 

@@ -364,6 +364,25 @@ class WireMashArmGuard(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.scene.di_chart_entries("\n# no groups\n", 0, 80)
 
+    def test_di_chart_entries_hold_long_notes_to_their_tails(self) -> None:
+        # Duration-aware feed: the lane-6 head at 3462 releases at
+        # its tail onset 3462+5769=9231 (o2ma100 level 2's first
+        # span), not after the 80 ms tap fallback; the bare tap at
+        # 5538 keeps the fallback. Values mirror the Rust pin in
+        # schedule_to_dik_feed.rs.
+        entries = self.scene.di_chart_entries(
+            "3462:26@5769\n5538:39\n", 1_000_000, 80)
+        self.assertEqual(
+            [(1_003_462, 0x26, True),
+             (1_005_538, 0x39, True),
+             (1_005_618, 0x39, False),
+             (1_009_231, 0x26, False)],
+            entries)
+        with self.assertRaises(ValueError):
+            self.scene.di_chart_entries("3462:26@soon\n", 0, 80)
+        with self.assertRaises(ValueError):
+            self.scene.di_chart_entries("3462:26@-1\n", 0, 80)
+
     def test_di_chart_spawner_writes_the_schedule_feed(self) -> None:
         import struct as _struct
         with tempfile.TemporaryDirectory() as tmp:

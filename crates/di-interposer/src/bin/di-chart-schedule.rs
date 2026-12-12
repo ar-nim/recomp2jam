@@ -5,7 +5,10 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use di_interposer::chart_schedule::{groups_from_chart, schedule_text_from_chart};
+use di_interposer::chart_schedule::{
+    groups_from_chart, hold_spans_from_chart, schedule_text_from_chart,
+    schedule_text_with_holds_from_chart,
+};
 use o2jam_file::{parse_ojn, parse_ojn_level_events};
 use o2jam_game::build_level_chart;
 
@@ -34,6 +37,11 @@ struct Arguments {
     /// Destination schedule file; stdout when omitted.
     #[arg(long)]
     out: Option<PathBuf>,
+
+    /// Emit head-to-tail hold durations (`<dik>@<span_ms>`) for
+    /// paired long-note records instead of bare note-head taps.
+    #[arg(long)]
+    holds: bool,
 }
 
 fn main() -> Result<()> {
@@ -50,19 +58,38 @@ fn main() -> Result<()> {
         )
     })?;
     let chart = build_level_chart(header.bpm, &events);
-    let text = schedule_text_from_chart(&chart, arguments.start_ms, arguments.end_ms);
+    let text = if arguments.holds {
+        schedule_text_with_holds_from_chart(&chart, arguments.start_ms, arguments.end_ms)
+    } else {
+        schedule_text_from_chart(&chart, arguments.start_ms, arguments.end_ms)
+    };
     let groups = groups_from_chart(&chart, arguments.start_ms, arguments.end_ms);
+    let holds_suffix = if arguments.holds {
+        let spans = hold_spans_from_chart(&chart)
+            .into_iter()
+            .filter(|span| (arguments.start_ms..=arguments.end_ms).contains(&span.head_ms))
+            .collect::<Vec<_>>();
+        let detail = spans
+            .iter()
+            .map(|span| format!("lane{}:{}>{}", span.lane, span.head_ms, span.tail_ms))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(" holds={} spans={detail}", spans.len())
+    } else {
+        String::new()
+    };
     match &arguments.out {
         Some(out) => {
             std::fs::write(out, &text).with_context(|| format!("writing {}", out.display()))?;
             println!(
-                "song_id={} level={} window_ms={}..={} groups={} hits={} out={}",
+                "song_id={} level={} window_ms={}..={} groups={} hits={}{} out={}",
                 header.song_id,
                 arguments.level,
                 arguments.start_ms,
                 arguments.end_ms,
                 groups.len(),
                 chart.hit_count(),
+                holds_suffix,
                 out.display()
             );
         }
