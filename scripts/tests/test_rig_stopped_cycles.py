@@ -459,6 +459,101 @@ class StoppedCyclesGuard(unittest.TestCase):
         self.assertEqual("inject di-feed wrote",
                          self.cycles.default_marker("judge"))
 
+    def map_table(self, slots: list[int] | None = None,
+                  zero_diks: tuple[int, ...] = (),
+                  edges: list[int] | None = None,
+                  mgr_vtable: int = 0x64CD40) -> dict[int, list[int]]:
+        # Loader statics (FUN_00543290): table slots 1-7 default to
+        # DIK 1f 20 21 39 24 25 26; the global map at 0x67ebb0
+        # sends each slot DIK to its slot index, else 0. Words are
+        # packed little-endian exactly as the live reads return
+        # them (10 table words = 40 bytes >= 0x25; 16 map words =
+        # 64 bytes covers DIK 0x39; 8 edge words idx 0..7).
+        if slots is None:
+            slots = [0x1F, 0x20, 0x21, 0x39, 0x24, 0x25, 0x26]
+        if edges is None:
+            edges = [0] * 8
+        M, D = 0x21000, 0x22000
+        table = [0] * 0x25
+        for idx, dik in enumerate(slots, start=1):
+            table[idx] = dik
+        table[8] = 1
+        table[9] = 0x1C
+        mapb = [0] * 64
+        for idx, dik in enumerate(slots, start=1):
+            if dik < 64:
+                mapb[dik] = idx
+        for dik in zero_diks:
+            mapb[dik] = 0
+
+        def pack(bs: list[int]) -> list[int]:
+            words = []
+            for i in range(0, len(bs), 4):
+                chunk = bs[i:i + 4] + [0] * (4 - len(bs[i:i + 4]))
+                words.append(chunk[0] | chunk[1] << 8
+                             | chunk[2] << 16 | chunk[3] << 24)
+            return words
+
+        return {
+            0x768124: [M, 0, 0, 0],
+            M: [mgr_vtable, 0, 0, 0],
+            M + 0x58: [D, 0, 0, 0],
+            D + 0x2C: [0x1234, 6, 0, 77],
+            D + 0x7C: [0x8300, 0x9999, 0x67EBB0, 0],
+            D + 0x344: pack(table + [0, 0, 0]),
+            D + 0x188: edges,
+            0x67EBB0: pack(mapb),
+        }
+
+    def test_map_ok_with_loader_defaults(self) -> None:
+        # Slots 1-7 at the loader defaults and every lane DIK map
+        # byte nonzero (9 words at 0x67ebb0 pack DIK 0x1f at byte
+        # 31 lane 1, 0x39 at byte 57 lane 4): MAP-OK, edges zero.
+        session = FakeSession(self.map_table())
+        self.assertTrue(self.cycles.map_cycle(session))
+        self.assertTrue(any("VERDICT MAP-OK" in line
+                            and "dropped_diks=[]" in line
+                            for line in session.summary))
+        self.assertTrue(any("table_slots1_7=[31, 32, 33, 57, 36, 37, 38]"
+                            in line for line in session.summary))
+        self.assertEqual("wire mash first 4014",
+                         self.cycles.default_marker("map"))
+
+    def test_map_zero_lane_byte_is_thread_drop(self) -> None:
+        # A zero map byte for a lane DIK drops the record in the
+        # input thread's mapped branch: MAP-DROP-THREAD naming
+        # every dropped DIK (all seven here), table still parsed.
+        session = FakeSession(self.map_table(
+            zero_diks=(0x1F, 0x20, 0x21, 0x39, 0x24, 0x25, 0x26)))
+        self.assertTrue(self.cycles.map_cycle(session))
+        self.assertTrue(any("VERDICT MAP-DROP-THREAD" in line
+                            and "0x1f" in line and "0x26" in line
+                            for line in session.summary))
+
+    def test_map_table_override_drops_default_diks(self) -> None:
+        # Option.ini-style override: slots 1-7 hold other DIKs and
+        # the map is rebuilt from them, so the default lane DIKs
+        # map to 0 and drop even though map/table agree.
+        session = FakeSession(self.map_table(
+            slots=[0x2A, 0x36, 0x1C, 0x2B, 0x2C, 0x2D, 0x2E]))
+        self.assertTrue(self.cycles.map_cycle(session))
+        self.assertTrue(any("VERDICT MAP-DROP-THREAD" in line
+                            for line in session.summary))
+        self.assertTrue(any("table_defaults_match=False" in line
+                            and "map_mismatches=[]" in line
+                            for line in session.summary))
+
+    def test_map_invalid_on_zero_manager_or_bad_vtable(self) -> None:
+        zero = FakeSession(self.map_table())
+        zero.table[0x768124] = [0, 0, 0, 0]
+        self.assertFalse(self.cycles.map_cycle(zero))
+        self.assertTrue(any("MAP-INVALID" in line
+                            for line in zero.summary))
+        bad = FakeSession(self.map_table(mgr_vtable=0x1234))
+        self.assertFalse(self.cycles.map_cycle(bad))
+        self.assertTrue(any("MAP-INVALID reason=validator" in line
+                            for line in bad.summary))
+
     def test_tutorial_zero_bank_is_inconsistent_not_a_crash(self) -> None:
         table = tutorial_table(sel=1, page=2)
         table[0x2000 + 0x518] = [0, 0, 0, 0]

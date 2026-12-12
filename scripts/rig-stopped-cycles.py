@@ -51,6 +51,20 @@ this controller waits for the marker -> cycles at marker+offsets):
             nonzero is the deferral case (the 4014 flush sent only
             the old remainder); remainder zero with count zero is
             QUEUE-EMPTY.
+  map       one attach at `wire mash first 4014` (fast marker poll).
+            Per the key-loader statics (FUN_00543290, file 0x143290):
+            read the full 0x25-byte scancode table at D+0x344 (D =
+            [[0x768124]+0x58]; slots 1-7 are Option.ini KEY_1..KEY_7
+            with defaults DIK 1f 20 21 39 24 25 26), the global
+            128-byte map bytes at 0x67ebb0+DIK for those lane DIKs
+            (x/16x at the base covers DIK 0x39 too), and the thread
+            edge-state words at D+0x188 + idx*4 for idx 1-7. The
+            input thread's mapped branch (FUN_00544ca0, file
+            0x144ca0) drops any record whose map byte is 0, so a
+            zero lane map byte proves the thread-stage drop.
+            Verdicts: MAP-DROP-THREAD (any lane DIK maps to 0),
+            MAP-OK (every lane DIK maps nonzero), MAP-INVALID
+            (parse/validator failure; raw words still reported).
   arms      one attach at `wire mash first 4014` (fast marker poll).
             Per the consumer/forward/ring statics (docs/di-
             interposer.md \u00a7 Buffered-discard trace): the press
@@ -931,6 +945,123 @@ def judge_cycle(session: AttachSession) -> bool:
     return True
 
 
+LANE_DIKS = [0x1F, 0x20, 0x21, 0x39, 0x24, 0x25, 0x26]
+MAP_BASE = 0x67EBB0
+
+
+def _bytes_from(words: list[int], base: int, count: int) -> list[int]:
+    out: list[int] = []
+    for wi, w in enumerate(words):
+        for bi in range(4):
+            if len(out) < count:
+                out.append(_byte_at(w, base + 4 * wi + bi))
+    return out
+
+
+def map_cycle(session: AttachSession) -> bool:
+    """Map-table stopped read at the first 4014 (loader statics).
+
+    Key loader FUN_00543290 (file 0x143290) zeroes the 0x25-byte
+    table at device +0x344, fills slots 1-7 from Option.ini
+    KEY_1..KEY_7 (defaults DIK 1f 20 21 39 24 25 26), writes the
+    fixed tail slots and rebuilds the global 128-byte map at
+    0x67ebb0: a DIK in slots 1-7 maps to its slot index, every
+    other DIK maps to 0. The input thread FUN_00544ca0 (file
+    0x144ca0) mapped branch drops a record whose map byte at
+    [D+0x84]+dwOfs is 0 and edge-gates survivors on the dword at
+    D+0x188 + idx*4 (press posts only from stored 0, release
+    only from stored nonzero). Reads here: full table, the
+    seven lane map bytes (plus every nonzero map entry), and
+    the edge words for idx 1-7, with the manager vtable
+    (0x64cd40), device mode word (+0x30, expect 6), flags
+    (+0x7c, expect 0x8300 in Playing) and map pointer (+0x84,
+    expect 0x67ebb0) as validators. At the first-4014 stop the
+    feed epoch is still ahead, so the edge words are expected
+    at their cleared zero value; they are reported, not gated.
+    """
+    out = session.summary
+
+    def first(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#x} words={vals}"
+                   if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED vals={vals}")
+        return node
+
+    M = first(0x768124, "input manager [0x768124]")
+    D = first(M + 0x58, "input device [manager+0x58]") if M else None
+    mgr_vtable = first(M, "manager vtable *(manager)") if M else None
+    dev_mode = dev_flags = dev_map = None
+    table: list[int] | None = None
+    table_words: list[int] | None = None
+    map_bytes: list[int] | None = None
+    map_words: list[int] | None = None
+    edges: list[int] | None = None
+    if D:
+        dev_head = session.read(D + 0x2C)
+        dev_mode = dev_head[1] if dev_head and len(dev_head) >= 2 else None
+        out.append(f"D={D:#x} [D+0x2c]={dev_head} mode[D+0x30]={dev_mode}")
+        flags_vals = session.read(D + 0x7C)
+        dev_flags = flags_vals[0] if flags_vals else None
+        dev_map = flags_vals[2] if flags_vals and len(flags_vals) >= 3 else None
+        out.append(f"flags[D+0x7c]={dev_flags:#x} "
+                   f"map[D+0x84]={dev_map:#x} words={flags_vals}"
+                   if dev_flags is not None and dev_map is not None
+                   else f"flags/map reads={flags_vals}")
+        table_words = session.read(D + 0x344, count_words=10)
+        if table_words:
+            table = _bytes_from(table_words, D + 0x344, 0x25)
+        out.append(f"table[D+0x344] bytes0x25={table} words={table_words}")
+        edge_words = session.read(D + 0x188, count_words=8)
+        edges = edge_words[1:8] if edge_words and len(edge_words) >= 8 else None
+        out.append(f"edge_state[D+0x188+idx*4] idx0..7={edge_words} "
+                   f"idx1..7={edges}")
+    map_words = session.read(MAP_BASE, count_words=16)
+    if map_words:
+        map_bytes = _bytes_from(map_words, MAP_BASE, 64)
+    lane_map = [map_bytes[dik] if map_bytes and dik < len(map_bytes) else None
+                for dik in LANE_DIKS]
+    nonzero_map = [(i, b) for i, b in enumerate(map_bytes or []) if b]
+    out.append(f"map[{MAP_BASE:#x}] lane_bytes="
+               f"{list(zip([hex(d) for d in LANE_DIKS], lane_map))} "
+               f"nonzero_first64={nonzero_map} words={map_words}")
+    slots = table[1:8] if table and len(table) >= 8 else None
+    table_matches_defaults = slots == LANE_DIKS if slots is not None else None
+    map_mismatches = []
+    if slots is not None and map_bytes is not None:
+        for idx, dik in enumerate(slots, start=1):
+            got = map_bytes[dik] if dik < len(map_bytes) else None
+            if got != idx:
+                map_mismatches.append((idx, dik, got))
+    dropped = [dik for dik, b in zip(LANE_DIKS, lane_map) if b == 0]
+    out.append(f"table_slots1_7={slots} defaults_match={table_matches_defaults} "
+               f"map_vs_table_mismatches={map_mismatches} "
+               f"dropped_diks={[hex(d) for d in dropped]}")
+    parsed = None not in (M, D, mgr_vtable, dev_mode, dev_flags, dev_map) \
+        and table is not None and len(table) >= 0x25 \
+        and map_bytes is not None and edges is not None
+    mgr_ok = mgr_vtable == 0x64CD40
+    if not parsed:
+        out.append(f"VERDICT MAP-INVALID reason=parse FAILED M={M} D={D} "
+                   f"mode={dev_mode} flags={dev_flags} map_ptr={dev_map} "
+                   f"table={table} edges={edges} lane_map={lane_map}")
+        return False
+    if not mgr_ok or dev_map != MAP_BASE:
+        out.append(f"VERDICT MAP-INVALID reason=validator mgr_ok={mgr_ok} "
+                   f"mgr_vtable={mgr_vtable} map_ptr={dev_map:#x} "
+                   f"lane_map={lane_map}")
+        return False
+    verdict = "MAP-DROP-THREAD" if dropped else "MAP-OK"
+    out.append(f"VERDICT {verdict} lane_map={lane_map} "
+               f"dropped_diks={[hex(d) for d in dropped]} "
+               f"table_slots1_7={slots} table_defaults_match="
+               f"{table_matches_defaults} map_mismatches={map_mismatches} "
+               f"edges1_7={edges} dev_mode={dev_mode} "
+               f"dev_flags={dev_flags:#x}")
+    return True
+
+
 FEED_WROTE_RE = re.compile(
     r"inject di-feed wrote .*?epoch_ms=(\d+) epoch_source=(\S+)")
 
@@ -952,7 +1083,7 @@ def default_marker(mode: str) -> str:
         return "screen=tutorial"
     if mode == "clock":
         return "screen=waiting"
-    if mode in ("queue", "arms"):
+    if mode in ("queue", "arms", "map"):
         return "wire mash first 4014"
     if mode == "judge":
         return "inject di-feed wrote"
@@ -963,7 +1094,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--mode",
                     choices=["tutorial", "tutorial-scan", "bp", "clock",
-                             "queue", "arms", "judge"],
+                             "queue", "arms", "judge", "map"],
                     required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--drive-log", type=Path, required=True)
@@ -977,7 +1108,7 @@ def main() -> int:
         offsets = [float(v) for v in args.offsets.split(",") if v]
     elif args.mode in ("tutorial", "tutorial-scan"):
         offsets = [0.0, 31.0, 62.0]
-    elif args.mode in ("queue", "arms"):
+    elif args.mode in ("queue", "arms", "map"):
         offsets = [0.0]
     elif args.mode == "judge":
         # Chart milliseconds from the feed epoch (planned latch),
@@ -1078,7 +1209,7 @@ def main() -> int:
     # marker poll is tight; the other modes keep the 250 ms
     # precedent.
     t_mark = wait_marker(args.drive_log, marker, args.marker_timeout,
-                         poll_s=0.02 if args.mode in ("queue", "arms")
+                         poll_s=0.02 if args.mode in ("queue", "arms", "map")
                          else 0.25)
     if t_mark is None:
         print(f"controller: MARKER {marker!r} NOT SEEN", flush=True)
@@ -1099,6 +1230,8 @@ def main() -> int:
             log_path = args.out_dir / f"stopped-reads-arms-cycle{index}.log"
         elif args.mode == "judge":
             log_path = args.out_dir / f"stopped-reads-judge-cycle{index}.log"
+        elif args.mode == "map":
+            log_path = args.out_dir / f"stopped-reads-map-cycle{index}.log"
         else:
             log_path = args.out_dir / f"stopped-reads-bp-cycle{index}.log"
         print(f"controller: cycle {index} at marker+{off:.0f}s "
@@ -1115,6 +1248,8 @@ def main() -> int:
                     done = arms_cycle(session)
                 elif args.mode == "judge":
                     done = judge_cycle(session)
+                elif args.mode == "map":
+                    done = map_cycle(session)
                 else:
                     done = bp_cycle(session)
             else:
@@ -1128,7 +1263,7 @@ def main() -> int:
         if not session.ok:
             print("controller: attach failed, stopping cycles", flush=True)
             return 5
-        if args.mode in ("bp", "queue", "arms", "judge") and not done:
+        if args.mode in ("bp", "queue", "arms", "judge", "map") and not done:
             print(f"controller: {args.mode} parse/validity failed, "
                   f"stopping cycles", flush=True)
             return 5
