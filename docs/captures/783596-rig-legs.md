@@ -2403,3 +2403,155 @@ Scratch-only (not committed): the `count1` pack, `controller.log`
 and `rig-run.log` under `~/scratch/count-retry-5a1a5a/`; the
 recipe above reproduces the run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (consumer arms) — all arms on at first 4014; forward gate not the off arm
+
+Base main `5f3d2926` (count-retry merged on `f8a57d88`); lane
+commit `ca7f0dc1` (arms controller mode). One substantive
+boot spent (`arms2`); one pre-tick boot before it (`arms1`,
+join miss, 0 substantive attempts). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged;
+`rig-setup.sh probe` all PASS before the boots), Wine 11.23,
+staged DI DLL sha256 prefix `2b383bd72544` (manifest param
+`di_interposer=2b383bd72544`). Packs in
+`~/scratch/consumer-arms-64e528/` (git-ignored; no copyrighted
+bytes committed). Slot claimed first
+(`scripts/worktree-setup.sh --slot auto` -> slot1).
+
+Statics re-pinned this lane (REA, Ghidra 12.2, same exe hash;
+own words): consumer `FUN_004e15f0` (file `0xe15f0`,
+pseudocode evidence `ev_353ad3a2778c8a74f9fe9f1fca0ec3742e196a34cd2a9e2fe75ab1211f4ce8eb`)
+forwards a press (kind 1) at two call sites to
+`FUN_005714b0` (file `0x1714b0`): the first when byte
+`0x7789e6 == 0` and byte `0x77cd33` is 5 or 6, the second when
+byte `0x7789e6 == 1`, byte `0x77ee86 != 3`, and `0x77cd33` is
+5 or 6; a release (kind 2) forwards unconditionally (assembly
+evidence `ev_c535494395a2d4e76a7ec875fbbcbd0430780d0574933d6c94cb8fb20043ea49`
+for the three forward call sites, each loading ECX =
+`[state+0x620]`). The forward adds `0x134` to ECX before the
+relay (`ev_c529b3bbbcfd32ae9bdf3507457d703666bea8282ae1b85a76efbdaa43013f0e`),
+so the ring producer `FUN_00579b80` (file `0x179b80`,
+`ev_b43f131375b29c30db62de0925355e16922a35e3f2ea5b5814860bd2d12f5f1b`)
+works on G = `[state+0x620]+0x134`: slots at G+0 (8 bytes),
+head G+0x400, tail G+0x404, edge flags u16 at
+G+0x408 + lane*2 (init 1). The input manager ctor
+(`ev_a2accda93750a75a9440dae66c6deecc4eac174569172e388d1a87fdde964992`)
+stores its this at global `0x768124`; the device object is
+`[manager+0x58]` and the init (`FUN_00545dd0`,
+`ev_e89d29b084f68e88c9382c314c5d2d31eeb7431ffea2abde6dda276492f5034b`)
+sets its mode word at +0x30 to 6 through `FUN_00542770`
+(`ev_1b73131fe79203d5f243b15491ce4be5028ff62d027aa83e81db7b6306ee2b71`).
+Thread/starter/setup evidence as pinned in
+`docs/di-interposer.md`: `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`,
+`ev_27789ee8550b68c8993ffe1f697acb6935bc457b6f57021613e67845ccea7c2c`,
+`ev_107405edd97dc7e56417401645e447d7846ca2eb15aa25466cf8efc9dac0dfc7`.
+Live-proof items were the gate-byte reads through their
+aligned dwords and the ring/device words below.
+
+Boots (count-retry shape; `rig-stopped-cycles.py --mode arms`
+concurrent, fast 20 ms marker poll, tasklist wpid attach,
+never the unix pid; one attach at the first-4014 marker, all
+reads in that one stop):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode arms --out-dir ~/scratch/consumer-arms-64e528/arms2 --drive-log ~/scratch/consumer-arms-64e528/arms2/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/consumer-arms-64e528/arms2 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 30 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+`arms1` (pre-tick, 0 substantive): drive reached channel,
+three enter attempts got no `03EC`, stage room FAILED
+(`drive.log`). No 4014, no stop, no stopped-reads file.
+Manifest file sha256 `45086e6c…`, drive `fba704f0…`, report
+`5cadffb4…`, controller log `46f9108b…` (scratch root).
+
+`arms2` (substantive): status FAILED on the 147 Loading
+badge label only (`badge=0.001`); manifest/audio/cite PASS.
+Manifest file sha256 `d18f5353…`, provenance `6c27a173…`,
+citation `ef4e3eb9…`, audio manifest `4ed3d17a…` (pack
+`params` carry `wire_first4014_receipt_unix_ms=1797067793450`),
+drive `e3fda990…`, wire `473ca8ef…`, load log `e5852e27…`,
+stopped-reads arms `b25b9642…`, controller log `90befb58…`
+(scratch root); seed 1448326241. Drive reached waiting,
+wrote 300 rotation feed entries at the first-4014 cue
+(`lead_in_ms=2000`); wpid 304.
+
+Words read at the stop (one frozen stop; P = `[0x762b44]`
+`0x18fad20`, S = `[P+0xf6c]` `0x65d5068`, O = `[S+0x620]`
+`0x6303900`, G = O+0x134 = `0x6303a34`):
+
+| Word | Address | Value |
+|---|---|---|
+| consumer mode dword (byte `0x77cd33` = top byte) | `0x77cd30` | `0x05010200` -> **mode byte 5** |
+| arm dword (byte `0x7789e6` = byte 2) | `0x7789e4` | `0x02000300` -> **arm_e6 0** (bytes e4..e7 = 0,3,0,2) |
+| mode-arm dword (byte `0x77ee86` = byte 2) | `0x77ee84` | `0x00030000` -> **arm_ee86 3** (bytes 84..87 = 0,0,3,0) |
+| clock chain on G | G+0x820 cluster / G+0xa14 | backptr == O MATCH, sink `0x56e170`, play 2, `start834=96644030`, lead 1 (STARTER, pre-latch) |
+| ring head `[G+0x400]` | `0x6303a34+0x400` | **0** |
+| ring tail `[G+0x404]` | `0x6303a34+0x404` | **0** (empty: head == tail) |
+| ring edge flags u16[lane] at G+0x408+lane*2 | `0x6303a34+0x408` | **[1, 1, 1, 1, 1, 1, 1]** (all init 1) |
+| ring slots G+0 (first two, stale while empty) | `0x6303a34` | words `[699345327 x4]` = `0x29a7a7a7` filler pattern |
+| consumer queue count `[[S+0x34]+0xc]` | `0x65d509c` -> `0x61a5740` | **0** (next word 100 = capacity) |
+| input manager `[0x768124]` | `0x768124` | `0x18f1720`; vtable `0x64cd40` PASS |
+| input device D `[manager+0x58]` | `0x18f1778` | `0x18f8650` |
+| **input mode word [D+0x30]** | `0x18f8680` | **6** |
+| input flags [D+0x7c] / map [D+0x84] | `0x18f86cc` | `0x8300` / `0x67ebb0` (mapped-buffered branch values) |
+| scancode table [D+0x344] (raw, not gated) | `0x18f8994` | bytes [0, 42, 0, 54, 28, 0, 0, 0], words `[905980416, 28, ...]` |
+
+Controller verdict: `ARMS-ON press_forwardable=True
+input_mode6=True edges_init1=True mode_byte=5 arm_e6=0
+arm_ee86=3 dev_mode=6 lanes=[1,1,1,1,1,1,1] head=0 tail=0`,
+with both validator sets PASS (clock chain MATCH, manager
+vtable `0x64cd40`).
+
+Reading the gate: the press arm is open through the FIRST
+consumer arm (mode byte 5, which is inside the accepted
+{5,6} set, and arm_e6 == 0). The second arm would be closed
+in this boot (arm_e6 is not 1 and arm_ee86 == 3), but it is
+not needed: with arm_e6 == 0 the first arm forwards. The
+input device mode word is 6 as pinned, flags are the Playing
+`0x8300` set, and every ring edge flag sits at its init
+value 1 with the ring empty and the consumer queue drained
+at the stop (the feed epoch is still in the future at this
+pre-latch stop, so no tap has been enqueued yet).
+
+Verdict: **all arms on — the forward gate itself is not the
+off arm in this boot.** Per the lane rule the lane stops
+here: no timing change, no second substantive boot. The
+Bonus-zero cause therefore sits outside this gate (the
+judge/registration side, still OPEN from the prior records);
+the candidate next read for a future lane is a post-epoch
+stop (ring head/tail movement and queue count after the
+feed drains), which this lane did not run. Corroboration
+only (rotation pack, not a chart leg): feed loaded
+count=300, first-stamp line present, 274 drain lines in
+load.log, 24 wire 4014 ticks with Bonus zero at every tick
+(life family as in prior packs). Pack FAILED is the 147
+Loading badge label only (`badge=0.001`).
+
+## Boot-failure ledger (consumer-arms follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Join miss, no 03EC (pre-Waiting) | 1 | 0 substantive (`arms1`; `arms2` reached the tick) | arms1 drive.log (`enter attempt 3 got no 03EC`, stage room FAILED) + hashes above |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | arms2 drive.log (`badge=0.001`, stage loading FAILED) |
+
+## Script changes in this lane (consumer-arms follow-up)
+
+- `scripts/rig-stopped-cycles.py`: new `--mode arms` (one
+  attach at the first-4014 marker, 20 ms poll; gate bytes
+  through aligned dwords, clock-chain validators, ring
+  head/tail + u16 edge lanes on G, consumer queue count,
+  input manager/device chain with [D+0x30] mode word;
+  ARMS-ON/OFF/INVALID verdicts).
+- `scripts/tests/test_rig_stopped_cycles.py`: 4 new guards
+  (arms-on at init, off by mode byte / arm pair (1,3) vs
+  (1,0), off by input mode / edge lane, invalid on zero
+  manager / bad vtable). Suite: 16 PASS. No Rust files
+  changed. No timing change (`DI_FEED_LEAD_IN_MS` stays
+  2000, stamp form unchanged).
+
+Scratch-only (not committed): the `arms1`/`arms2` packs and
+controller logs under `~/scratch/consumer-arms-64e528/`; the
+recipe above reproduces the substantive run from the kit
+scripts. No copyrighted bytes are committed.
