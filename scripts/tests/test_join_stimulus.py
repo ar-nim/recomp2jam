@@ -537,7 +537,8 @@ class IdleRelayTest(unittest.TestCase):
                 self.frames: list[tuple[str, bytes]] = []
                 self.connections: list[str] = []
 
-            def frame(self, direction: str, data: bytes) -> None:
+            def frame(self, direction: str, data: bytes,
+                      first_bytes_unix_ms: int | None = None) -> None:
                 self.frames.append((direction, data))
 
             def connection(self, message: str) -> None:
