@@ -16,7 +16,7 @@ fn parse_schedule_reads_synthetic_chart_groups() {
 
     assert_eq!(schedule.groups.len(), 3);
     assert_eq!(schedule.groups[0].time_ms, 2400);
-    assert_eq!(schedule.groups[0].diks, vec![0x1f, 0x20]);
+    assert_eq!(schedule.groups[0].diks(), vec![0x1f, 0x20]);
     assert_eq!(schedule.groups[2].time_ms, 90240);
 }
 
@@ -58,6 +58,41 @@ fn build_feed_emits_press_before_release_for_each_dik() {
             pressed: false
         }
     );
+}
+
+#[test]
+fn build_feed_releases_a_held_stroke_after_its_explicit_span() {
+    let schedule = parse_schedule("3462:26@5769\n5538:39\n").expect("hold schedule must parse");
+
+    let feed = build_feed(&schedule, 1_000_000, 80);
+
+    // The lane-6 head releases at its tail onset (3462 + 5769),
+    // not after the 80 ms tap fallback; the tap keeps the fallback.
+    assert!(feed.contains(&FeedEntry {
+        time_ms: 1_000_000 + 3462 + 5769,
+        dik: 0x26,
+        pressed: false,
+    }));
+    assert!(feed.contains(&FeedEntry {
+        time_ms: 1_000_000 + 5538 + 80,
+        dik: 0x39,
+        pressed: false,
+    }));
+    assert!(!feed.contains(&FeedEntry {
+        time_ms: 1_000_000 + 3462 + 80,
+        dik: 0x26,
+        pressed: false,
+    }));
+}
+
+#[test]
+fn parse_schedule_rejects_an_invalid_hold_duration() {
+    let error = parse_schedule("0:26@soon\n").expect_err("bad hold must fail");
+
+    assert!(matches!(
+        error,
+        di_interposer::ScheduleError::InvalidHold { .. }
+    ));
 }
 
 #[test]
@@ -154,6 +189,6 @@ fn pinned_chart_feed_compiles_when_the_local_schedule_is_present() {
 
     assert_eq!(schedule.groups.len(), 403);
     assert_eq!(schedule.groups[0].time_ms, 2400);
-    assert_eq!(schedule.groups[0].diks, vec![0x26]);
+    assert_eq!(schedule.groups[0].diks(), vec![0x26]);
     assert_eq!(schedule.groups.last().expect("403 groups").time_ms, 90240);
 }

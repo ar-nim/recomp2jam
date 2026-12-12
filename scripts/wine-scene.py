@@ -1196,13 +1196,15 @@ def di_rotation_entries(names: str, interval_ms: int, count: int,
 
 
 def parse_di_chart_schedule(text: str):
-    """Parse `<song_ms>:<dik>[,<dik>...]` groups (the Rust
-    di-chart-schedule output) into (ms, [dik, ...]) rows.
+    """Parse `<song_ms>:<dik>[@<hold_ms>][,...]` groups (the Rust
+    di-chart-schedule output) into (ms, [(dik, hold_ms | None),
+    ...]) rows; a stroke without `@<hold_ms>` is a tap.
 
     Blank lines and `#` comments are skipped. A DIK repeated in one
-    group collapses to one press, mirroring the generator; invalid
-    lines raise ValueError naming the line, so a malformed schedule
-    fails the cue write instead of feeding silently wrong onsets.
+    group collapses to one press (first stroke wins), mirroring the
+    generator; invalid lines raise ValueError naming the line, so a
+    malformed schedule fails the cue write instead of feeding
+    silently wrong onsets.
     """
     groups = []
     for line_number, raw in enumerate(text.splitlines(), start=1):
@@ -1214,16 +1216,23 @@ def parse_di_chart_schedule(text: str):
             raise ValueError(f"schedule line {line_number}: expected '<ms>:<dik>'")
         try:
             ms = int(ms_text)
-            diks = [int(code, 16) for code in dik_text.split(",")]
+            strokes = []
+            for code in dik_text.split(","):
+                dik_text_part, at, hold_text = code.partition("@")
+                dik = int(dik_text_part, 16)
+                hold_ms = int(hold_text) if at else None
+                strokes.append((dik, hold_ms))
         except ValueError as error:
             raise ValueError(
                 f"schedule line {line_number}: invalid onset '{line}'") from error
-        if ms < 0 or not diks or any(dik == 0 or dik & 0x80 for dik in diks):
+        if ms < 0 or not strokes or any(
+                dik == 0 or dik & 0x80 or (hold is not None and hold < 0)
+                for dik, hold in strokes):
             raise ValueError(f"schedule line {line_number}: invalid onset '{line}'")
         deduped = []
-        for dik in diks:
-            if dik not in deduped:
-                deduped.append(dik)
+        for stroke in strokes:
+            if stroke[0] not in [dik for dik, _hold in deduped]:
+                deduped.append(stroke)
         groups.append((ms, deduped))
     if not groups:
         raise ValueError("schedule has no onset groups")
@@ -1235,17 +1244,24 @@ def di_chart_entries(schedule_text: str, epoch_ms: int, hold_ms: int):
 
     Chart time zero maps to epoch_ms (starter-implied latch unix
     or the first-4014 cue fallback, plus DI_FEED_LEAD_IN_MS, as
-    for the rotation feed). Entries sort by
+    for the rotation feed). A stroke with an explicit `@<hold_ms>`
+    span releases that many milliseconds after its press (a
+    long-note head held to its tail onset); a bare stroke releases
+    after the fallback hold_ms. Entries sort by
     target with a release before a press at the same millisecond:
     the exe's edge-triggered poster drops a press that arrives
     while the lane still reads pressed, so a same-lane head exactly
     one hold after the previous head must see the release first.
     """
     entries = []
-    for ms, diks in parse_di_chart_schedule(schedule_text):
-        for dik in diks:
+    for ms, strokes in parse_di_chart_schedule(schedule_text):
+        for dik, stroke_hold_ms in strokes:
+            # A long-note head releases at its tail onset (its
+            # explicit span); a bare tap uses the fallback hold.
+            release_ms = epoch_ms + ms + (
+                hold_ms if stroke_hold_ms is None else stroke_hold_ms)
             entries.append((epoch_ms + ms, dik, True))
-            entries.append((epoch_ms + ms + hold_ms, dik, False))
+            entries.append((release_ms, dik, False))
     entries.sort(key=lambda entry: (entry[0], entry[2]))
     return entries
 

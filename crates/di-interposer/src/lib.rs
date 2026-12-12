@@ -2,8 +2,9 @@
 //!
 //! The 7.55 exe reads gameplay keys from DirectInput device state and buffered
 //! records, so window-message input cannot reach it. This crate owns the
-//! schedule-to-DIK half: a line `<song_ms>:<dik>[,<dik>...]` becomes one press
-//! per DIK and one release after the hold time. The C DLL in
+//! schedule-to-DIK half: a line `<song_ms>:<dik>[@<hold_ms>][,...]` becomes
+//! one press per DIK and one release after its explicit hold time (a
+//! long-note head-to-tail span) or the feed fallback hold. The C DLL in
 //! `tools/di-interposer/` consumes the binary form at run time.
 //!
 //! Feed layout (all integers little-endian):
@@ -24,11 +25,47 @@ pub const HEADER_BYTES: usize = 16;
 pub const RECORD_BYTES: usize = 16;
 pub const PRESSED_BIT: u8 = 0x80;
 
-/// One chart moment: all listed DIKs are stroked together.
+/// One key press in a chart group: a tap, or a long-note head held
+/// for an explicit head-to-tail span.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyStroke {
+    /// DirectInput keyboard code.
+    pub dik: u8,
+    /// Explicit press duration in milliseconds; `None` falls back to
+    /// the hold time given to [`build_feed`].
+    pub hold_ms: Option<u64>,
+}
+
+impl KeyStroke {
+    /// A tap: no explicit duration.
+    #[must_use]
+    pub fn tap(dik: u8) -> Self {
+        Self { dik, hold_ms: None }
+    }
+
+    /// A long-note head held for `hold_ms` (head onset to tail onset).
+    #[must_use]
+    pub fn held(dik: u8, hold_ms: u64) -> Self {
+        Self {
+            dik,
+            hold_ms: Some(hold_ms),
+        }
+    }
+}
+
+/// One chart moment: all listed strokes are pressed together.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyGroup {
     pub time_ms: u64,
-    pub diks: Vec<u8>,
+    pub strokes: Vec<KeyStroke>,
+}
+
+impl KeyGroup {
+    /// The DIKs stroked at this moment, in schedule order.
+    #[must_use]
+    pub fn diks(&self) -> Vec<u8> {
+        self.strokes.iter().map(|stroke| stroke.dik).collect()
+    }
 }
 
 /// A monotonic list of chart moments.
@@ -59,6 +96,7 @@ pub enum ScheduleError {
     MissingSeparator { line: usize },
     InvalidTime { line: usize, text: String },
     InvalidDik { line: usize, text: String },
+    InvalidHold { line: usize, text: String },
     DuplicateDik { line: usize, dik: u8 },
     EmptyGroup { line: usize },
     NonMonotonic { line: usize },
@@ -68,13 +106,19 @@ impl fmt::Display for ScheduleError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingSeparator { line } => {
-                write!(formatter, "line {line}: expected '<ms>:<dik>[,<dik>...]'")
+                write!(
+                    formatter,
+                    "line {line}: expected '<ms>:<dik>[@<hold_ms>][,<dik>[@<hold_ms>]]'"
+                )
             }
             Self::InvalidTime { line, text } => {
                 write!(formatter, "line {line}: invalid time '{text}'")
             }
             Self::InvalidDik { line, text } => {
                 write!(formatter, "line {line}: invalid DIK '{text}'")
+            }
+            Self::InvalidHold { line, text } => {
+                write!(formatter, "line {line}: invalid hold '{text}'")
             }
             Self::DuplicateDik { line, dik } => {
                 write!(formatter, "line {line}: duplicate DIK {dik:#04x}")
@@ -121,6 +165,26 @@ fn parse_dik(text: &str, line: usize) -> Result<u8, ScheduleError> {
     Ok(dik)
 }
 
+fn parse_stroke(text: &str, line: usize) -> Result<KeyStroke, ScheduleError> {
+    let (dik_text, hold_text) = match text.split_once('@') {
+        Some((dik, hold)) => (dik, Some(hold)),
+        None => (text, None),
+    };
+    let dik = parse_dik(dik_text, line)?;
+    let hold_ms = match hold_text {
+        Some(hold) => Some(
+            hold.trim()
+                .parse::<u64>()
+                .map_err(|_| ScheduleError::InvalidHold {
+                    line,
+                    text: hold.into(),
+                })?,
+        ),
+        None => None,
+    };
+    Ok(KeyStroke { dik, hold_ms })
+}
+
 fn parse_group(text: &str, line: usize) -> Result<KeyGroup, ScheduleError> {
     let (time_text, dik_text) = text
         .trim()
@@ -133,21 +197,29 @@ fn parse_group(text: &str, line: usize) -> Result<KeyGroup, ScheduleError> {
             line,
             text: time_text.into(),
         })?;
-    let mut diks = Vec::new();
+    let mut strokes = Vec::new();
     for code in dik_text.split(',') {
-        let dik = parse_dik(code, line)?;
-        if diks.contains(&dik) {
-            return Err(ScheduleError::DuplicateDik { line, dik });
+        let stroke = parse_stroke(code, line)?;
+        if strokes
+            .iter()
+            .any(|stroked: &KeyStroke| stroked.dik == stroke.dik)
+        {
+            return Err(ScheduleError::DuplicateDik {
+                line,
+                dik: stroke.dik,
+            });
         }
-        diks.push(dik);
+        strokes.push(stroke);
     }
-    if diks.is_empty() {
+    if strokes.is_empty() {
         return Err(ScheduleError::EmptyGroup { line });
     }
-    Ok(KeyGroup { time_ms, diks })
+    Ok(KeyGroup { time_ms, strokes })
 }
 
-/// Parse the pinned `<song_ms>:<dik>[,<dik>...]` schedule format.
+/// Parse the pinned `<song_ms>:<dik>[@<hold_ms>][,...]` schedule format.
+/// A stroke without `@<hold_ms>` is a tap released after the feed's
+/// fallback hold; a long-note head carries its head-to-tail span.
 pub fn parse_schedule(text: &str) -> Result<Schedule, ScheduleError> {
     let mut groups = Vec::new();
     let mut previous_ms = None;
@@ -173,16 +245,17 @@ pub fn build_feed(schedule: &Schedule, epoch_ms: u64, hold_ms: u32) -> Vec<FeedE
     let mut entries = Vec::with_capacity(schedule.groups.len() * 2);
     for group in &schedule.groups {
         let stroke_ms = epoch_ms.saturating_add(group.time_ms);
-        let release_ms = stroke_ms.saturating_add(u64::from(hold_ms));
-        for &dik in &group.diks {
+        for stroke in &group.strokes {
+            let hold = stroke.hold_ms.unwrap_or_else(|| u64::from(hold_ms));
+            let release_ms = stroke_ms.saturating_add(hold);
             entries.push(FeedEntry {
                 time_ms: stroke_ms,
-                dik,
+                dik: stroke.dik,
                 pressed: true,
             });
             entries.push(FeedEntry {
                 time_ms: release_ms,
-                dik,
+                dik: stroke.dik,
                 pressed: false,
             });
         }

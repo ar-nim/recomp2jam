@@ -459,10 +459,23 @@ class StoppedCyclesGuard(unittest.TestCase):
         table = self.judge_table(head=8, tail=8, events=events)
         table.update(self.map_table())
         table[0x77EE50] = [1000, 0, 50, 0, 600, 0, 0, 0]
+        # Combo-helper witnesses: G = O + 0x134 with O = 0x13000 in
+        # judge_table. Mode byte at G+0x3673 reads 6 (the +10
+        # exemption value) while the accumulator at G+0x3978 holds
+        # 50, mirroring the Bonus word.
+        g_base = 0x13000 + 0x134
+        table[g_base + 0x3670] = [0x06000000, 0, 0, 0]
+        table[g_base + 0x3978] = [50, 0, 0, 0]
         session = FakeSession(table)
         self.assertTrue(self.cycles.judge_cycle(session))
         self.assertTrue(any("bonus_word[0x77ee58]=50" in line
                             and "score_word[0x77ee60]=600" in line
+                            for line in session.summary))
+        self.assertTrue(any("hold_mode_byte[G+0x3673]=6" in line
+                            and "hold_acc[G+0x3978]=50" in line
+                            for line in session.summary))
+        self.assertTrue(any("hold_mode_byte_3673=6" in line
+                            and "hold_acc_3978=50" in line
                             for line in session.summary))
         self.assertTrue(any("VERDICT JUDGE-RING-CONSUMED" in line
                             and "bonus_word=50" in line
