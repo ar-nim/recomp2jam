@@ -2284,3 +2284,122 @@ Scratch-only (not committed): the `count1` pack and
 `controller.log` under `~/scratch/count-boot-8eac86/`; the
 recipe above reproduces the run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (count retry) — count 8 at the stop; first 4014 trickle 0 ms
+
+Base main `11f44391` (the count-boot preflight failure above
+merged). Slot claimed first this time
+(`scripts/worktree-setup.sh --slot auto` → slot1;
+`install-root/O2Jam` verified readable), then the same
+`count1` recipe under a new boot budget. One boot spent
+(`count1` in this lane's scratch dir); it reached the first
+4014, so 1 substantive attempt, and the lane stopped there.
+Pins: exe `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged;
+`rig-setup.sh probe` all PASS before the boot), Wine 11.23,
+staged DI DLL sha256
+`3d8c87485669f4653510f03d869ff1db32c0e6285193af7f5fe1e79886ef9643`.
+Packs in `~/scratch/count-retry-5a1a5a/` (git-ignored; no
+copyrighted bytes committed). No new REA evidence this lane:
+the queue statics are the prior lanes' (flush `FUN_00554fa0`
+assembly evidence `ev_c50ae71eca72ef0fa4d8122cd225cb7b2d305a0f0b45d35e293640e5f4da271a`,
+ring push `FUN_005538a0` batch evidence
+`ev_4162a3a85f738814424247df7eb77624e11af91c8709f0f77b5e645a02255e41`);
+the live-proof items were the fixed manager+0x2c read
+(`7313a6a1`) and the first-bytes tap stamp (`d4c2e6c9`).
+
+Boot (count1 recipe, fixed controller, new scratch dir):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode queue --out-dir ~/scratch/count-retry-5a1a5a/count1 --drive-log ~/scratch/count-retry-5a1a5a/count1/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/count-retry-5a1a5a/count1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 30 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `count1`: status FAILED on the 147 Loading badge label
+only (`badge=0.000`; manifest/audio/cite PASS, as in
+`queue1`). Manifest file sha256 `be2b441f…`, provenance
+`d50f1b59…`, citation `2005b323…`, audio manifest
+`7f557123…`, drive `af21fc5f…`, wire `95ad8194…`,
+phases-boot `f8e16653…`, report `7c7e8634…`, status
+`03cbb6c5…` (FAILED), argv `1e25b9ea…`, stopped-reads queue
+`eb91b6c7…`, controller log `9fdcd5ba…` (scratch root).
+Drive reached waiting; the first-4014 receipt line is
+drive.log `wire mash first 4014` (`receipt_unix_ms=1797066818612`).
+
+Words read at the stop (manager = `[0x76835c] + 8
+= 0x383bf88 + 8 = 0x383bf90`, wpid 304):
+
+| Word | Address | Value |
+|---|---|---|
+| session `[0x76835c]` | `0x76835c` | `0x383bf88` |
+| manager vtable `*(session+8)` (validator) | `0x383bf90` | `0x64cf8c` PASS |
+| socket object `[manager+0xc]` (validator) | `0x383bf9c` | `0x3840098` == session+0x4110 PASS |
+| **remaining** `[manager+0x8c]` | `0x383c01c` | **0** |
+| **sent offset** `[manager+0x90]` | `0x383c020` | **20** (pair `[0, 20, 0, 356]`) |
+| queue word 0 `[manager+0x1c]` | `0x383bfac` | `0x64ceb0` (embedded; not a pointer) |
+| **queue count** `[manager+0x2c]` (fixed read) | `0x383bfbc` | **8** (words `[8, 0, 0, 6605588]`) |
+
+Controller verdict: `QUEUE-QUEUED remaining=0 sent=20
+count=8`. The embedded manager+0x2c read (`7313a6a1`) is
+live-proven this boot; `queue1`'s count OPEN is answered
+for this sample: the queue held **8** messages at the stop
+while no remainder was in flight (remaining 0, sent 20 —
+the last dequeued message had sent in full, as in `queue1`).
+
+Timing witnesses (same boot): first wire 4014
+`unix_ms=1797066818606` len 16 with
+`first_bytes_unix_ms=1797066818606`,
+`frame_complete_unix_ms=1797066818606`, **`trickle_ms=0`**
+(wire/room-stage.log:68); drive receipt
+`receipt_unix_ms=1797066818612` (receipt − relay = 6 ms);
+controller marker seen 2.2 ms after the drive receipt
+line's mono stamp. Boot-wide tap accounting: 114 frames
+`trickle_ms=0`, 3 frames `trickle_ms=1`, none larger.
+Clock anchor in the same stop: `CLOCK-STARTER` chain MATCH
+`start834=95669198` lead 1; DLL first-stamp line
+`stamp_ms=95671677 target_ms=1797066820612` gives offset
+`1796971148935`, starter-implied unix `1797066818133`.
+**Relay − starter = 473 ms** (receipt − starter 479 ms;
+`queue1` was 378 ms, `relay1` 474 ms) — the gap class
+reproduces.
+
+Verdict:
+
+- **Fixed queue read: live-proven.** Count 8 at
+  manager+0x2c with both validators PASS; the
+  `QUEUE-QUEUED` verdict here rests on the pinned embedded
+  word, not on the retracted `queue1` deref.
+- **No remainder in flight at the stop** (remaining 0,
+  sent 20), same sample shape as `queue1`; the queue was
+  not empty (count 8).
+- **First 4014 did not trickle at the tap:**
+  first-bytes == frame-complete (delta 0 ms), so at relay
+  recv granularity the frame arrived whole and late in
+  this boot rather than as a partial cleared by FD_WRITE.
+  A sub-millisecond or pre-relay transient is not excluded
+  by the 1 ms tap stamp; the priced legs stay as recorded
+  in the statics. Sample of one boot; no epoch adjustment
+  (no new constant; `DI_FEED_LEAD_IN_MS` stays 2000).
+- Pack FAILED is the 147 Loading badge label only
+  (`badge=0.000`), as in `queue1`; it does not touch the
+  stopped-state or tap witnesses.
+
+## Boot-failure ledger (count-retry follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Loading gate pixel miss (147) | 1 | 0 (label only) | count1 drive.log (`badge=0.000`, stage loading FAILED) |
+
+## Script changes in this lane (count-retry follow-up)
+
+- None. Boot only, against main `11f44391` scripts
+  (tap stamp `d4c2e6c9`, embedded-count fix `7313a6a1`).
+  Seam guards re-run before the boot: wirelog +
+  rig_stopped_cycles 15 PASS (unittest). No Rust files
+  changed.
+
+Scratch-only (not committed): the `count1` pack, `controller.log`
+and `rig-run.log` under `~/scratch/count-retry-5a1a5a/`; the
+recipe above reproduces the run from the kit scripts. No
+copyrighted bytes are committed.
