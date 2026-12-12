@@ -1122,6 +1122,10 @@ class WireMashArm(threading.Thread):
         self.lock = threading.Lock()
         self.fired = False
         self.cue: str | None = None
+        # Unix-ms stamp taken when the poll first sees the 4014 cue,
+        # beside the feed trigger: the pack compares it against the
+        # starter-implied unix and the feed origin_ms of the same boot.
+        self.cue_unix_ms: int | None = None
         self.result: bool | None = None
         self.offsets: dict[Path, int] = {}
 
@@ -1179,12 +1183,16 @@ class WireMashArm(threading.Thread):
         cue = self._poll_cue()
         if cue is None:
             return
+        mono_ns = time.monotonic_ns()
+        cue_unix_ms = int(time.time() * 1000)
         with self.lock:
             self.cue = cue
+            self.cue_unix_ms = cue_unix_ms
             self.fired = True
         self.log.event(
             f"wire mash first 4014 cue={cue} "
-            f"mono_ns={time.monotonic_ns()} "
+            f"receipt_unix_ms={cue_unix_ms} "
+            f"mono_ns={mono_ns} "
             f"names={self.names} delay_s={self.delay_seconds:.1f} "
             f"interval_ms={self.interval_ms} hold_ms={self.hold_ms} "
             f"scancode={1 if self.scancode else 0} "

@@ -360,6 +360,19 @@ join_outcome_fields() {
   printf 'join_0BBA=%s join_press_count=%s' "$opcode" "$press_count"
 }
 
+# The first-4014 receipt verdict belongs in the manifest, not only in
+# drive.log: the drive stamps the cue in unix ms (receipt_unix_ms=)
+# beside mono_ns, and the pack carries that stamp so receipt vs the
+# starter-implied unix and the feed origin_ms compare in one place.
+first4014_receipt_field() {
+  local receipt_ms=none
+  if [ -s "$OUT_DIR/drive.log" ]; then
+    receipt_ms="$(sed -n 's/.*wire mash first 4014 .*receipt_unix_ms=\([0-9][0-9]*\).*/\1/p' "$OUT_DIR/drive.log" | head -1)"
+    [ -n "$receipt_ms" ] || receipt_ms=none
+  fi
+  printf 'wire_first4014_receipt_unix_ms=%s' "$receipt_ms"
+}
+
 stop_wire_tap() {
   [ -f "$WIRE_PID_FILE" ] || return 0
   local tap_pid
@@ -467,7 +480,7 @@ phase_package() {
     --pair "$PAIR" \
     --build "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
     --script "scripts/wine-scene.py (target $TARGET, music $MUSIC_ID, join $JOIN_MODE, repaint $ROW_REPAINT, dismiss $ROW_DISMISS)" \
-    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} wire_mash_xtest_focus=${PLAYING_WIRE_MASH_XTEST_FOCUS:-0} wire_mash_di=${PLAYING_WIRE_MASH_DI:-0} wire_mash_di_chart=${PLAYING_WIRE_MASH_DI_CHART:-none} di_interposer=$DI_SHA di_interposer_log=$DI_INTERPOSER_LOG_BOOT gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
+    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} wire_mash_xtest_focus=${PLAYING_WIRE_MASH_XTEST_FOCUS:-0} wire_mash_di=${PLAYING_WIRE_MASH_DI:-0} wire_mash_di_chart=${PLAYING_WIRE_MASH_DI_CHART:-none} $(first4014_receipt_field) di_interposer=$DI_SHA di_interposer_log=$DI_INTERPOSER_LOG_BOOT gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
     "${input_log_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "manifest write FAILED"; return 1; }
   local injector="$RIG_WINE_INJECTOR_DIR/sendinput-helper.exe.so"
