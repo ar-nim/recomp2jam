@@ -295,7 +295,16 @@ pub fn display_capability_level(mode_3d: u32, flag_70_bit0: bool, caps: &Display
 /// carries every bit of `0x184f` and `word_00` carries `0x400`.
 /// The song-setup gate (`FUN_004189b0` -> `FUN_00415d40`, files
 /// `0x189b0`/`0x15d40`, ev_2ec8aacdbc07bf511bc8a3c43986df0ccd38e122ac53e897a48d6a3fbdfe5945)
-/// tests bit 1 of this word.
+/// tests bit 1 of this word: at instruction level the wrapper
+/// loads the Display object from the manager argument at
+/// `+0x80` into ECX and calls the bit-1 test, returning its
+/// boolean unchanged (file `0x189b0`,
+/// ev_2c419a60bcf5cc8e5e40d1882893b362a660c745108a4fb546ae1e16cb977cba;
+/// fresh batch ev_bd55290c8e870ccfe858fd981631f7373b60d114d25814b09bc30fbf1d19685c).
+/// Seam scope: this derivation covers the init success path
+/// only; the exe zeroes `+0x28` and abandons the level on its
+/// device-enumeration/mode-set failure arms (`FUN_00414bc0`,
+/// fresh batch ev_745f2e4d80e511184190ee257827cac7d6561110e08385a621a296663b356016).
 #[must_use]
 pub fn display_flag_word(mode_3d: u32, caps: &DisplayCaps) -> u32 {
     let mut flags = if mode_3d == 0 { 1 } else { mode_3d };
@@ -308,11 +317,18 @@ pub fn display_flag_word(mode_3d: u32, caps: &DisplayCaps) -> u32 {
 /// Item-effect word at song setup (play `+0x17d4`,
 /// `FUN_0056f900`, file `0x16f900`,
 /// ev_ab0a93d4e67fd5f6a2e290043aba93b4450230715d622c0da3c7e9435beba257):
-/// copied from the Display capability level, cleared when the
-/// bit-1 gate (`FUN_004189b0` over the flag word above) fails,
-/// and cleared again when nonzero while the type-3 band mode is
-/// 0. The shell stages 0: its modern backend has no DirectDraw
-/// caps or `3D_Mode` registry source for the two inputs.
+/// copied from the Display capability level at
+/// `*(manager_global + 0x80) + 0x1ec` (manager global at VA
+/// `0x76816c`; the Display object itself is allocated at
+/// manager `+0x80` by `FUN_004168e0`, file `0x168e0`, same fresh
+/// batch ev_745f2e4d80e511184190ee257827cac7d6561110e08385a621a296663b356016),
+/// cleared when the bit-1 gate (`FUN_004189b0` over the flag
+/// word above) fails, and cleared again when nonzero while the
+/// type-3 band mode (`+300`) is 0. The shell stages 0: its
+/// modern backend has no DirectDraw caps or `3D_Mode` registry
+/// source for the two inputs, so the staged word stays OPEN
+/// wiring (next step: a backend caps/registry source, or a
+/// live capture pinning the exe word at song setup).
 #[must_use]
 pub fn item_effect_word_at_song_setup(
     capability_level: u32,

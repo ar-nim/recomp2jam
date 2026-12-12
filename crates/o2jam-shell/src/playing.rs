@@ -2268,11 +2268,18 @@ const JUDGEMENT_WORD_SCALE: (u32, u32) = (1, 2);
 /// advances frames only in modes 3..9 at `+0x154`.
 ///
 /// Constructor defaults settled: the word control is the
-/// 0x60-byte `FUN_0050a820` class whose animated view sits at
-/// `+0x58`; the view is allocated (0x170 bytes) by
-/// `FUN_0050da40` (file `0x10da40`,
+/// 0x60-byte `FUN_0050a820` class (file `0x10a820`,
+/// ev_9fb954e9a8767f9f2a7a02a1e7696f594a28c7a37c9fcd36e1c734f0d94bd647)
+/// whose animated view sits at `+0x58`. Its ctor calls the base
+/// `FUN_0050d980` (file `0x10d980`,
+/// ev_3aa70d7259ab28f846291306f8b32dcceb1e2d4a56460a78ec19fe5c8381c7d5),
+/// which zeroes `+0x4c/+0x50/+0x54/+0x58/+0x5c` and the rect at
+/// `+0x3c`, then stamps its own vtable; `FUN_0050a820` adds no
+/// view-field writes of its own. The view is allocated (0x170
+/// bytes) by `FUN_0050da40` (file `0x10da40`,
 /// ev_f10be193b6c61e229a46b3f060c9364540b3fa2805f862855966c3aa4f9068cc)
-/// through the `CImageObject` ctor `FUN_0042ee00` (file `0x2ee00`,
+/// only while `+0x58` is null, through the `CImageObject` ctor
+/// `FUN_0042ee00` (file `0x2ee00`,
 /// ev_23b24e07e4c8d80d9dc8dfb6d2b43e120ebc78b38d4accb91fa6fe2dce27eaa2),
 /// whose init `FUN_0042ee70` (file `0x2ee70`,
 /// ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa)
@@ -2281,7 +2288,11 @@ const JUDGEMENT_WORD_SCALE: (u32, u32) = (1, 2);
 /// the type-3 arm (`FUN_0042fcd0`, file `0x2fcd0`,
 /// ev_e265673fbd180357cb2c2eede4bee3e9e64c40f5f8284149b940d63e3fe4a155)
 /// then sets the end frame from the body's frame-count word
-/// `+0x11c` through `FUN_0042f760`/`FUN_0041e140`. No mode
+/// `+0x11c` (`FUN_0041e140`) through `FUN_0042f760`, which
+/// writes `+0x148` only when that count is nonzero (a zero-frame
+/// body leaves the ctor end default 0 in place; fresh batch
+/// ev_b2c2a79a9ed81c9a5611ae327ff22419bc8a6fc8222e86b63c08bfc6a37874a7).
+/// No mode
 /// setter call lands on the word arrays (the Playing applier
 /// sets mode 8 only on the lane-beam arrays, file `0x4e8513`),
 /// so a rated word keeps mode 0: the tick never advances or
@@ -2980,7 +2991,11 @@ pub struct BeamSegmentRect {
 ///   rows `(0x78 - y) + distance .. 0x78`.
 ///
 /// `entries` are `(y, kind)` pairs in ascending-row order, the
-/// sort the bucket pass produces. Paint wiring stays OPEN: the
+/// sort the bucket pass produces; `y` is the enqueued row,
+/// which `FUN_0056c0a0` stores as `(row + 3) << 16 | kind`, so a
+/// wiring caller passes the head row already shifted by 3
+/// (fresh batch ev_7985c5c144b85b40636d1018582ab9d7e6698e03a438f08ddebe9d47a072ff5b).
+/// Paint wiring stays OPEN: the
 /// sprite these slices blit from is the per-lane pointer array
 /// at play `+0x134c + 0x74`, whose staged body is not yet
 /// identified against a matched capture, so no segment paint
