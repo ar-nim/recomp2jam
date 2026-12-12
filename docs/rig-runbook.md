@@ -424,6 +424,120 @@ closed by #302 with the shared layout contract above, and the launcher-vs-
 `OTwo.exe` route guard gap was closed by #311 with the exe stream alias
 (stub-verified; a live re-run belongs to the next exe leg).
 
+### Rig setup on a fresh host (2026-12-12)
+
+One idempotent command builds every prerequisite this runbook assumes:
+
+```sh
+bash scripts/worktree-setup.sh   # once per worktree: slot-backed install-root
+bash scripts/rig-setup.sh       # all phases; individual phases by name
+bash scripts/rig-setup.sh probe # read-only re-checks only
+```
+
+Found state in the 2026-12-12 setup run: no `~/memoryer-local`, no
+`~/.dotnet`, no `~/scratch/run-full`, and no Korean Wine prefix on this
+host (the Wave 3 note in `docs/audio-open-items-statics.md` named the
+same three absences). Built and verified in that run:
+
+- **Memoryer 7.2.0** from the pinned release asset
+  `Memoryer.Encore-linux-x64-7.2.0.zip` (SirusDoma/Mozart.Encore tag
+  `v7.2.0`, sha256
+  `500eb64e0a8826f01fe8352bd7dcc05d239677b5fc604b8b5523f1b56edec3ee`),
+  extracted to `~/memoryer-local`. It is a self-contained linux-x64
+  apphost (`Memoryer.Encore`), so no dotnet SDK install is needed;
+  `scripts/memoryer-start.sh` now supports this layout beside the legacy
+  `bin/Memoryer.Encore.dll` layout (legacy wins when both exist).
+  `metadata:import` ran from the slot `install-root/O2Jam` (imports
+  `Itemdata.dat`, `OJNList.dat`, `AlbumList.ojs` into the server dir),
+  then `db:migrate`. Accounts: uid 1 `tester` level 2, uid 2 `tester2`
+  level 1, uid 3 `t207probe` level 1, each with a login row after
+  `user:authorize` (tokens live only in the local DB; the probe prints
+  truncated token hashes, never tokens). Config written by setup:
+  relay endpoints `127.0.0.1` and `[Relay] Enabled=false`, so the
+  preflight relay ports (39311/39312) stay free, as the preflight
+  header requires. Server identity for the setup packs:
+  `memoryer_pid=808886 memoryer_boot_epoch=1797036600` (a restart
+  replaces both; packs carry the identity they used).
+- **Exe copy** `~/scratch/run-full` (full client tree, reflink copy from
+  the slot `install-root/O2Jam`, ~2.3G). `OTwo.exe` is 5,029,888 B,
+  sha256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
+  Setup never overwrites an existing copy whose exe hash matches:
+  record-swap experiments (e.g. `Tutorial.ojm` entries) live in this
+  copy and are operator edits, not setup output.
+- **Wine prefix** `~/scratch/wine-prefix-ko` (Wine 11.23): user-local
+  `ko_KR.UTF-8` locale under `~/.local/share/wine-locales`, `wineboot -i`
+  with `WINEDLLOVERRIDES="mscoree,mshtml="` on a borrowed private Xvfb,
+  Baekmuk fonts from the pinned Debian deb `fonts-baekmuk_2.2-16_all.deb`
+  (sha256 `3809d4739c575ef0c0769cd81fee27b36aaea9de59d186ab5dc2fb326d60c9f6`;
+  `gulim.ttf`/`batang.ttf`/`dotum.ttf`) plus the host
+  `NotoSansCJK-Regular.ttc` in the prefix Fonts dir, and
+  `FontLink\SystemLink` for Tahoma / Microsoft Sans Serif / MS Shell Dlg
+  in both registry views. Deviation from Attempt 5, measured on Wine
+  11.23: `regedit /s` reports it cannot open that key, so setup writes
+  the same multi-sz with `reg add` and re-queries it. Smoke passed and
+  `HKCU\Software\Wine\Fonts Codepages` reports 949.
+- **Injectors** built into `~/scratch/240-fix/injector`:
+  `sendinput-helper.exe.so` (`f49e6583b0a7…`) and `relay-fastfail.so`
+  (`a640b214d09e…`).
+
+Probe (all PASS, 2026-12-12): wine-11.23; Memoryer answers on
+`127.0.0.1:15010` with the identity above; three login rows
+(uid 1/2/3 token sha256 prefixes `ba3bf25583e7…`, `e6cc32d8323f…`,
+`0182b2245abb…`); exe sha256 as above; prefix smoke; both injectors.
+
+Minimal owned-sink capture, same day (the check that the configured rig
+can run a provenance-complete exe pack):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE \
+  WINEPREFIX=$HOME/scratch/wine-prefix-ko \
+  bash scripts/rig-wine-run.sh ~/scratch/rig-setup-probe/planet2 --target planet
+```
+
+Result `PASS` (pack `~/scratch/rig-setup-probe/planet2`, pair
+`wine-x11-sendinput`, display `:160`, manifest file sha256
+`3bbf36e429113dd1eaeee4c267df04a8c2add2358bd794016f4fbbac9bf7afaf`,
+provenance file sha256
+`d2b53f1a1fe2969c462ae23cbf0228d02ebd95ffad098cf5cd2813310a21432a`).
+Drive sequence labelled planet (board) then channel (server `03EA`,
+after the NORMAL-mode message box dismissal); three distinct
+screenshots (`planet.png` sha256 `fe210361…`, `channel.png`
+`4865f235…`, `message-box.png` `1a5ed232…`). Audio on the owned sink
+`rig_null_818470`: `route=sink`, `on_default_sink=0`,
+`preboot_breach=0`, 25.6 s tap, peak 0.0 dBFS, mean −18.4 dBFS.
+`run-manifest.sh verify`, `rig-audio.sh verify`, and
+`rig-provenance.sh cite --claim exe` all PASS. The first identical run
+(`planet1`, internal manifest sha `0d6e544e…`) recorded the same
+planet→channel sequence with manifest/audio/cite PASS but status
+FAILED: `rig-wine-run.sh` compared the last labelled scene to the
+target while the drive always overshoots planet into channel. The
+verdict now follows the labelled scene sequence (guards
+`test_planet_leg_overshooting_into_channel_still_passes` and
+`test_planet_leg_without_a_planet_label_still_fails` in
+`scripts/tests/test_rig_kit_wine_runner.py`); `planet2` is the PASS
+re-run of that corrected verdict. Setup guards live in
+`scripts/tests/test_rig_setup.py` (usage exit 2, probe-fails-loud,
+exe-copy refusal, release-layout start with dump env).
+
+OPEN after this setup (each needs its own qualified leg; none was run
+here):
+
+- Tutorial PCM identity: owned-sink A/B on a run-full copy whose
+  `Tutorial.ojm` mode-3 entries 2/3 are swapped, fingerprinting the
+  post-page-2 segment of `audio/audio.wav`, paired with stopped-state
+  reads of the bank selected-record word `+0x134` at successive page
+  deadlines (`docs/audio-open-items-statics.md` OPEN-3).
+- Pan-stepped strikes: owned-sink Playing capture of isolated
+  pan-stepped strikes (e.g. `o2ma147.ojn` payloads with raw word
+  `0x000e000e`, pan step 14), measuring per-strike left/right energy
+  against centered strikes (OPEN-6 remainder there).
+- BP mirror word `0x77ee6c`: stopped-state watchpoint across a
+  BP-changing strike (`docs/parity/coverage/playing.md` BP-gauge row;
+  the mirror words `0x77ee6c`/`0x791c7c` have readers only in statics).
+- Room/waiting/loading/playing targets were not re-qualified in this
+  setup run (planet+channel only); the room stage keeps its #240
+  qualification and belongs to the next exe leg.
+
 ### Wine component prompt (#1176)
 
 Wine 11.23 shows a modal wine-mono installer on a fresh prefix and covers

@@ -448,6 +448,13 @@ capture leg stays OPEN with its exact next step named.
 `docs/parity/coverage/playing.md` was not touched (another lane
 owns it).
 
+Rig addendum (2026-12-12): the three prerequisites named above were
+then configured on this host by `scripts/rig-setup.sh` (Memoryer 7.2.0
+in `~/memoryer-local`, Korean prefix in `~/scratch/wine-prefix-ko`,
+exe copy in `~/scratch/run-full`) and proven with one owned-sink
+planet+channel pack; see `docs/rig-runbook.md` § Rig setup on a fresh
+host. The capture legs below stay OPEN with the same next steps.
+
 ### Tutorial PCM identity — entry record pinned, page destinations OPEN
 
 - **Entry chain.** `FUN_004f0950` (VA `0x4f0950`, file `0xf0950`)
