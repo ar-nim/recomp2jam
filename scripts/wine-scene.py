@@ -940,11 +940,12 @@ class WireMashArm(threading.Thread):
     def __init__(self, wire_path: Path, server_log_path: Path,
                  account: str, names: str, delay_seconds: float,
                  interval_ms: int, seconds: float, log: SceneLog,
-                 spawn: Callable[[str, int, int, int, bool], bool],
+                 spawn: Callable[[str, int, int, int, bool, bool], bool],
                  cue_timeout_seconds: float =
                  WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS,
                  hold_ms: int = WIRE_MASH_HOLD_MS,
-                 scancode: bool = False) -> None:
+                 scancode: bool = False,
+                 focus: bool = False) -> None:
         super().__init__(daemon=True, name="wire-mash-arm")
         self.wire_path = wire_path
         self.server_log_path = server_log_path
@@ -958,6 +959,7 @@ class WireMashArm(threading.Thread):
         self.cue_timeout_seconds = cue_timeout_seconds
         self.hold_ms = hold_ms
         self.scancode = scancode
+        self.focus = focus
         self.stop_event = threading.Event()
         self.lock = threading.Lock()
         self.fired = False
@@ -1027,13 +1029,14 @@ class WireMashArm(threading.Thread):
             f"mono_ns={time.monotonic_ns()} "
             f"names={self.names} delay_s={self.delay_seconds:.1f} "
             f"interval_ms={self.interval_ms} hold_ms={self.hold_ms} "
-            f"scancode={1 if self.scancode else 0} taps={self.tap_count}")
+            f"scancode={1 if self.scancode else 0} "
+            f"focus={1 if self.focus else 0} taps={self.tap_count}")
         if self.delay_seconds > 0 and self.stop_event.wait(
                 self.delay_seconds):
             return
         self.result = self.spawn(self.names, self.interval_ms,
                                  self.tap_count, self.hold_ms,
-                                 self.scancode)
+                                 self.scancode, self.focus)
 
     def finish(self) -> None:
         """Join with the drive still running; never leave taps behind.
@@ -1263,7 +1266,145 @@ def _xtest_libs():
     xtst.XTestFakeKeyEvent.restype = ctypes.c_int
     xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint,
                                        ctypes.c_int, ctypes.c_ulong]
+    x11.XQueryTree.restype = ctypes.c_int
+    x11.XQueryTree.argtypes = [
+        ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+        ctypes.POINTER(ctypes.c_ulong),
+        ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)),
+        ctypes.POINTER(ctypes.c_uint)]
+    x11.XFetchName.restype = ctypes.c_int
+    x11.XFetchName.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                               ctypes.POINTER(ctypes.c_char_p)]
+    x11.XGetGeometry.restype = ctypes.c_int
+    x11.XGetGeometry.argtypes = [
+        ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+        ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+        ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_uint),
+        ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_uint)]
+    x11.XSetInputFocus.restype = ctypes.c_int
+    x11.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                   ctypes.c_int, ctypes.c_ulong]
+    x11.XGetInputFocus.restype = ctypes.c_int
+    x11.XGetInputFocus.argtypes = [ctypes.c_void_p,
+                                   ctypes.POINTER(ctypes.c_ulong),
+                                   ctypes.POINTER(ctypes.c_int)]
+    x11.XFree.restype = ctypes.c_int
+    x11.XFree.argtypes = [ctypes.c_void_p]
     return x11, xtst
+
+
+def _pick_focus_window(candidates) -> int | None:
+    """Choose the exe window from (window, name, width, height, depth).
+
+    The Wine desktop shell is an 800x600 top-level named
+    'o2jam - Wine Desktop'; the exe window is its child (also 800x600
+    in Playing). A probe boot (cmd.exe under explorer /desktop=o2jam,
+    2026-12-12) showed root -> desktop shell -> program window, so
+    depth and an .exe/OTwo name outrank the shell, which stays only
+    as the fallback when no child qualifies. 1x1 IME/helper windows
+    never qualify. Pure scoring: the live walk is proven by the pack
+    that carries it.
+    """
+    def score(candidate) -> int:
+        _window, name, width, height, depth = candidate
+        lower = name.lower()
+        points = 0
+        if "otwo" in lower:
+            points += 100
+        if lower.endswith(".exe"):
+            points += 40
+        if (width, height) == (800, 600):
+            points += 50
+        if width >= 400 and height >= 300:
+            points += 10
+        if depth >= 2:
+            points += 20
+        elif "wine desktop" in lower:
+            points -= 30
+        if width <= 1 or height <= 1:
+            points -= 100
+        return points
+
+    if not candidates:
+        return None
+    best = max(candidates, key=score)
+    if score(best) <= 0:
+        return None
+    return best[0]
+
+
+def _xtest_focus_window(x11, disp):
+    """XSetInputFocus the exe window; return (window|None, detail).
+
+    Falsification arm for the registration OPEN (783596 Leg 2): the
+    xt2 XTEST pack warped the pointer and relied on PointerRoot
+    routing; explicit focus to the exe child window is the one
+    untested variable. RevertToParent (2) and CurrentTime (0) match
+    scripts/rig-inject.py's native focus step. The detail line names
+    the initial focus, every candidate count, and the verified
+    XGetInputFocus readback, so a miss stays diagnosable.
+    """
+    import ctypes
+
+    root = x11.XDefaultRootWindow(disp)
+    pointed = ctypes.c_ulong(0)
+    revert = ctypes.c_int(0)
+    x11.XGetInputFocus(disp, ctypes.byref(pointed), ctypes.byref(revert))
+    initial = pointed.value
+    candidates = []
+    stack = [(root, 0)]
+    while stack:
+        window, depth = stack.pop()
+        name_ptr = ctypes.c_char_p(0)
+        name = ""
+        if x11.XFetchName(disp, window, ctypes.byref(name_ptr)) \
+                and name_ptr.value:
+            name = name_ptr.value.decode("utf-8", "replace")
+            x11.XFree(name_ptr)
+        root_ret = ctypes.c_ulong(0)
+        x_pos = ctypes.c_int(0)
+        y_pos = ctypes.c_int(0)
+        width = ctypes.c_uint(0)
+        height = ctypes.c_uint(0)
+        border = ctypes.c_uint(0)
+        geom_depth = ctypes.c_uint(0)
+        if x11.XGetGeometry(disp, window, ctypes.byref(root_ret),
+                            ctypes.byref(x_pos), ctypes.byref(y_pos),
+                            ctypes.byref(width), ctypes.byref(height),
+                            ctypes.byref(border),
+                            ctypes.byref(geom_depth)):
+            if window != root:
+                candidates.append((window, name, width.value,
+                                   height.value, depth))
+        tree_root = ctypes.c_ulong(0)
+        parent = ctypes.c_ulong(0)
+        children = ctypes.POINTER(ctypes.c_ulong)()
+        count = ctypes.c_uint(0)
+        if x11.XQueryTree(disp, window, ctypes.byref(tree_root),
+                          ctypes.byref(parent), ctypes.byref(children),
+                          ctypes.byref(count)) and count.value:
+            kids = [children[index] for index in range(count.value)]
+            x11.XFree(children)
+            for child in reversed(kids):
+                stack.append((child, depth + 1))
+    chosen = _pick_focus_window(candidates)
+    summary = ",".join(
+        f"{window:#x}:{name or '-'}:{width}x{height}@d{depth}"
+        for window, name, width, height, depth in candidates[:8])
+    if chosen is None:
+        return None, f"initial={initial:#x} no-window candidates=[{summary}]"
+    chosen_name = next(name for window, name, *_rest in candidates
+                       if window == chosen)
+    x11.XSetInputFocus(disp, chosen, 2, 0)
+    x11.XFlush(disp)
+    verified = ctypes.c_ulong(0)
+    verified_revert = ctypes.c_int(0)
+    x11.XGetInputFocus(disp, ctypes.byref(verified),
+                       ctypes.byref(verified_revert))
+    return chosen, (f"initial={initial:#x} window={chosen:#x} "
+                    f"name={chosen_name!r} verified={verified.value:#x} "
+                    f"revert={verified_revert.value} "
+                    f"candidates=[{summary}]")
 
 
 class Input:
@@ -1387,7 +1528,8 @@ class Input:
 
     def send_key_mash_xtest(self, names: str, interval_ms: int,
                             count: int, hold_ms: int = 40,
-                            scancode: bool = False) -> bool:
+                            scancode: bool = False,
+                            focus: bool = False) -> bool:
         """Tap the rotation as XTEST fake keys on this run's display.
 
         Wine SendInput (virtual-key and scancode alike) feeds the Win32
@@ -1398,7 +1540,11 @@ class Input:
         (400,300) so PointerRoot-routed fake keys land on the exe
         window even if X focus sits elsewhere. `scancode` is accepted
         for spawner-signature parity and ignored (the X keycode
-        carries the scan position). Blocking: the wire-mash thread.
+        carries the scan position). With `focus`, XSetInputFocus
+        first routes keyboard focus to the exe window itself (the
+        xt2 arm relied on PointerRoot routing only); a finder miss
+        fails loud instead of tapping into the void. Blocking: the
+        wire-mash thread.
         """
         try:
             x11, xtst = _xtest_libs()
@@ -1413,6 +1559,14 @@ class Input:
             root = x11.XDefaultRootWindow(disp)
             x11.XWarpPointer(disp, 0, root, 0, 0, 0, 0, 400, 300)
             x11.XFlush(disp)
+            if focus:
+                window, detail = _xtest_focus_window(x11, disp)
+                self.log.event(f"inject xtest focus {detail}")
+                if window is None:
+                    self.log.event(
+                        "inject send-keymash-xtest FAILED "
+                        "reason=no focus window")
+                    return False
             keycodes: dict[str, int] = {}
             for name in names.split(","):
                 keysym = x11.XStringToKeysym(name.encode())
@@ -1421,7 +1575,8 @@ class Input:
             self.log.event(
                 f"inject send-keymash-xtest {names} "
                 f"interval_ms={interval_ms} count={count} "
-                f"hold_ms={hold_ms} warp=400,300")
+                f"hold_ms={hold_ms} warp=400,300 "
+                f"focus={1 if focus else 0}")
             for tap in range(count):
                 name = rotation[tap % len(rotation)]
                 code = keycodes[name]
@@ -1441,7 +1596,8 @@ class Input:
             x11.XCloseDisplay(disp)
 
     def send_key_mash(self, names: str, interval_ms: int, count: int,
-                      hold_ms: int = 40, scancode: bool = False) -> bool:
+                      hold_ms: int = 40, scancode: bool = False,
+                      focus: bool = False) -> bool:
         """One helper process taps a comma-separated key rotation.
 
         Spawning the helper per tap costs ~1 s of Wine startup, far
@@ -1452,6 +1608,10 @@ class Input:
         With scancode=True the helper's `keymashsc` arm sends
         KEYEVENTF_SCANCODE taps, because the exe judges lanes from its
         buffered DirectInput keyboard, not virtual keys."""
+        if focus:
+            self.log.event(
+                "inject send-keymash focus=1 ignored on the "
+                "SendInput path (focus is an XTEST arm)")
         arm = "keymashsc" if scancode else "keymash"
         timeout = int(count * (interval_ms + hold_ms) / 1000) + 90
         result = subprocess.run(
@@ -2575,7 +2735,9 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
                 hold_ms=getattr(arguments, "playing_wire_mash_hold_ms",
                                 WIRE_MASH_HOLD_MS),
                 scancode=getattr(arguments, "playing_wire_mash_scancode",
-                                 False))
+                                 False),
+                focus=getattr(arguments,
+                              "playing_wire_mash_xtest_focus", False))
             wire_mash.start()
             log.event(f"wire mash armed names={wire_mash_key} "
                       f"cue=first-4014 hold_ms={wire_mash.hold_ms} "
@@ -2801,6 +2963,15 @@ def build_argument_parser() -> argparse.ArgumentParser:
                              "DirectInput keyboard driver reads X11 key "
                              "events, which SendInput never generates "
                              "(Leg 2 attempt-2 arm)")
+    parser.add_argument("--playing-wire-mash-xtest-focus",
+                        action="store_true",
+                        help="with --playing-wire-mash-xtest, first "
+                             "XSetInputFocus the exe window so fake "
+                             "keys route by keyboard focus, not only "
+                             "the PointerRoot warp (focus "
+                             "falsification vs the xt2 pack; the "
+                             "chosen window is verified by "
+                             "XGetInputFocus in drive.log)")
     parser.add_argument("--playing-wire-mash-cue-timeout-seconds",
                         type=float,
                         default=WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS,

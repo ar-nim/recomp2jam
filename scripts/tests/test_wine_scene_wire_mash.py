@@ -95,11 +95,12 @@ class WireMashArmGuard(unittest.TestCase):
             self.assertEqual(300, arm.tap_count)
 
     def test_arm_fires_once_on_the_first_wire_4014(self) -> None:
-        calls: list[tuple[str, int, int, int, bool]] = []
+        calls: list[tuple[str, int, int, int, bool, bool]] = []
 
         def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
-                  scancode: bool) -> bool:
-            calls.append((names, interval_ms, count, hold_ms, scancode))
+                  scancode: bool, focus: bool = False) -> bool:
+            calls.append((names, interval_ms, count, hold_ms, scancode,
+                          focus))
             return True
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -114,17 +115,18 @@ class WireMashArmGuard(unittest.TestCase):
             self.assertTrue(arm.fired)
             self.assertEqual("wire:C2S:4014", arm.cue)
             # 45 s at 210 + 150 ms period = 125 taps.
-            self.assertEqual([("k", 210, 125, 150, True)], calls)
+            self.assertEqual([("k", 210, 125, 150, True, False)], calls)
             self.assertTrue(any("wire mash first 4014" in line
                                 and "scancode=1" in line
                                 for line in log.lines))
 
     def test_arm_fires_on_the_server_log_cue_without_a_wire_tap(self) -> None:
-        calls: list[tuple[str, int, int, int, bool]] = []
+        calls: list[tuple[str, int, int, int, bool, bool]] = []
 
         def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
-                  scancode: bool) -> bool:
-            calls.append((names, interval_ms, count, hold_ms, scancode))
+                  scancode: bool, focus: bool = False) -> bool:
+            calls.append((names, interval_ms, count, hold_ms, scancode,
+                          focus))
             return True
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -138,11 +140,12 @@ class WireMashArmGuard(unittest.TestCase):
             self.assertEqual(1, len(calls))
 
     def test_arm_without_a_cue_never_spawns(self) -> None:
-        calls: list[tuple[str, int, int, int, bool]] = []
+        calls: list[tuple[str, int, int, int, bool, bool]] = []
 
         def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
-                  scancode: bool) -> bool:
-            calls.append((names, interval_ms, count, hold_ms, scancode))
+                  scancode: bool, focus: bool = False) -> bool:
+            calls.append((names, interval_ms, count, hold_ms, scancode,
+                          focus))
             return True
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,6 +166,30 @@ class WireMashArmGuard(unittest.TestCase):
             ["--attach", "/tmp/x", "--display", ":299"])
         self.assertFalse(defaults.playing_wire_mash_xtest)
 
+    def test_parser_carries_the_wire_mash_xtest_focus_flag(self) -> None:
+        args = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299",
+             "--playing-wire-mash-xtest", "--playing-wire-mash-xtest-focus"])
+        self.assertTrue(args.playing_wire_mash_xtest_focus)
+        defaults = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299"])
+        self.assertFalse(defaults.playing_wire_mash_xtest_focus)
+
+    def test_pick_focus_window_prefers_the_exe_child(self) -> None:
+        # Probe shape (cmd.exe under explorer /desktop=o2jam): root ->
+        # 'o2jam - Wine Desktop' 800x600 shell -> program window. The
+        # exe child must outrank the shell; the shell is only the
+        # fallback, and 1x1 IME helpers never qualify.
+        desktop = (0xA00007, "o2jam - Wine Desktop", 800, 600, 1)
+        exe = (0xE00001, "C:\\game\\OTwo.exe", 800, 600, 2)
+        ime = (0xE00002, "Default IME", 1, 1, 2)
+        self.assertEqual(exe[0],
+                         self.scene._pick_focus_window([desktop, exe, ime]))
+        self.assertEqual(desktop[0],
+                         self.scene._pick_focus_window([desktop, ime]))
+        self.assertIsNone(self.scene._pick_focus_window([ime]))
+        self.assertIsNone(self.scene._pick_focus_window([]))
+
     def test_xtest_spawner_presses_each_name_in_rotation(self) -> None:
         # Fake libX11/libXtst through a stubbed ctypes module: the
         # spawner must warp to the canvas centre, then fake-press and
@@ -179,6 +206,12 @@ class WireMashArmGuard(unittest.TestCase):
             XCloseDisplay=lambda _d: None,
             XStringToKeysym=lambda name: keysyms[name],
             XKeysymToKeycode=lambda _d, ks: ks + 1000,
+            XQueryTree=types.SimpleNamespace(),
+            XFetchName=types.SimpleNamespace(),
+            XGetGeometry=types.SimpleNamespace(),
+            XSetInputFocus=types.SimpleNamespace(),
+            XGetInputFocus=types.SimpleNamespace(),
+            XFree=types.SimpleNamespace(),
         )
         xtst = types.SimpleNamespace(
             XTestFakeKeyEvent=lambda _d, code, press, _delay: events.append(
@@ -203,6 +236,63 @@ class WireMashArmGuard(unittest.TestCase):
                           (0x6B + 1000, 1), (0x6B + 1000, 0),
                           (0x73 + 1000, 1), (0x73 + 1000, 0)], taps)
 
+    def test_xtest_spawner_focus_arm_runs_before_taps(self) -> None:
+        # focus=True must resolve the exe window (module seam) after
+        # the warp and before the first fake key; a finder miss must
+        # fail loud with zero taps, never tap into the void.
+        import ctypes as real_ctypes
+
+        def run_spawner(found):
+            events: list[tuple] = []
+            x11 = types.SimpleNamespace(
+                XOpenDisplay=lambda _name: 424242,
+                XDefaultRootWindow=lambda _d: 999,
+                XWarpPointer=lambda *a: events.append(
+                    ("warp", a[-2], a[-1])),
+                XFlush=lambda _d: None,
+                XCloseDisplay=lambda _d: None,
+                XStringToKeysym=lambda _name: 0x73,
+                XKeysymToKeycode=lambda _d, ks: ks + 1000,
+                XQueryTree=types.SimpleNamespace(),
+                XFetchName=types.SimpleNamespace(),
+                XGetGeometry=types.SimpleNamespace(),
+                XSetInputFocus=types.SimpleNamespace(),
+                XGetInputFocus=types.SimpleNamespace(),
+                XFree=types.SimpleNamespace(),
+            )
+            xtst = types.SimpleNamespace(
+                XTestFakeKeyEvent=lambda _d, code, press, _delay: events.append(
+                    (code, press)))
+            stub = types.ModuleType("ctypes")
+            stub.__dict__.update(real_ctypes.__dict__)
+            stub.CDLL = lambda name: x11 if "X11" in name else xtst
+            saved = sys.modules.get("ctypes")
+            saved_focus = self.scene._xtest_focus_window
+            sys.modules["ctypes"] = stub
+
+            def fake_focus(_x11, _disp):
+                events.append(("focus",))
+                return found
+
+            self.scene._xtest_focus_window = fake_focus
+            try:
+                injector = self.scene.Input(":299", {}, StubLog())
+                result = injector.send_key_mash_xtest(
+                    "s", 0, 1, hold_ms=1, focus=True)
+            finally:
+                sys.modules["ctypes"] = saved
+                self.scene._xtest_focus_window = saved_focus
+            return result, events
+
+        result, events = run_spawner((0x123, "window=0x123"))
+        self.assertTrue(result)
+        self.assertEqual(("warp", 400, 300), events[0])
+        self.assertEqual(("focus",), events[1])
+        self.assertEqual([(0x73 + 1000, 1), (0x73 + 1000, 0)], events[2:])
+        result, events = run_spawner((None, "no-window"))
+        self.assertFalse(result)
+        self.assertEqual([("warp", 400, 300), ("focus",)], events)
+
     def test_runner_forwards_the_wire_mash_options(self) -> None:
         text = (SCRIPTS_DIR / "rig-wine-run.sh").read_text(encoding="utf-8")
         self.assertIn('--playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}"',
@@ -213,6 +303,8 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertIn("wire_mash_scancode=", text)
         self.assertIn('--playing-wire-mash-xtest', text)
         self.assertIn("wire_mash_xtest=", text)
+        self.assertIn('--playing-wire-mash-xtest-focus', text)
+        self.assertIn("wire_mash_xtest_focus=", text)
 
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
