@@ -388,7 +388,12 @@ SIDE_PLANS = {
     )),
     "tutorial": SidePlan(True, (
         SideStep("musicshop", "room-musicshop", 12.0, close_aim="side-back"),
-        SideStep("tutorial", "room-firststep", 8.0),
+        # Hold past the page-2 deadline (13 beats at BPM 100 scaled by
+        # 192/(100*48/60)=2.4, plus 1.4 s lead: ~32.6 s, plus the tick's
+        # 1000 ms latch) so the owned-sink tap records the post-page-2
+        # segment; the entry-swap fingerprint reads that segment
+        # (docs/audio-open-items-statics.md OPEN-3).
+        SideStep("tutorial", "room-firststep", 48.0),
     )),
     "messenger": SidePlan(True, (
         SideStep("myroom", "room-myroom", 8.0),
@@ -1187,6 +1192,22 @@ class Input:
             self.log.event(
                 f"inject send-key {name} {direction} FAILED "
                 f"rc={result.returncode}")
+
+    def send_key_tap(self, name: str, hold_ms: int = 80) -> None:
+        """One helper process for down+up (see send_double_click)."""
+        result = subprocess.run(
+            [str(SCRIPT_DIR / "rig-wine.sh"), "send", "keytap", name,
+             str(hold_ms)],
+            env=self.env, capture_output=True, text=True, timeout=120,
+        )
+        detail = " ".join(
+            line for line in result.stdout.splitlines()
+            if line.startswith(("opendesktop", "setthreaddesktop", "keytap"))
+        )
+        self.log.event(f"inject send-keytap {name} {hold_ms} {detail}")
+        if result.returncode != 0:
+            self.log.event(
+                f"inject send-keytap {name} FAILED rc={result.returncode}")
 
     def xtest_click(self, aim: str) -> None:
         x, y = self.cite(aim)
@@ -2320,6 +2341,36 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
             frames.capture(shots / "probe-failure.png")
             return reached
         reached.append("playing")
+        hold_seconds = getattr(arguments, "playing_hold_seconds", 0.0)
+        mash_key = getattr(arguments, "playing_mash_key", "")
+        mash_start = getattr(arguments, "playing_mash_start", 0.0)
+        mash_end = getattr(arguments, "playing_mash_end", 0.0)
+        if hold_seconds > 0:
+            # A chart-time audio leg (e.g. pan-stepped strikes at a late
+            # chart position) needs the tap to keep recording after the
+            # scene capture; poll so the end of song (fail/clear) is timed
+            # in the drive log against the wire.
+            log.event(f"playing hold seconds={hold_seconds:.0f}")
+            started = time.monotonic()
+            deadline = started + hold_seconds
+            last_poll = 0.0
+            last_tap = -1.0
+            while time.monotonic() < deadline:
+                elapsed = time.monotonic() - started
+                if mash_key and mash_start <= elapsed <= mash_end \
+                        and elapsed - last_tap >= 0.8:
+                    injector.send_key_tap(mash_key)
+                    log.event(
+                        f"playing mash key={mash_key} t=+{elapsed:.1f}s")
+                    last_tap = elapsed
+                if elapsed - last_poll >= 2.0:
+                    frames.grab()
+                    opcodes = ",".join(wire.opcodes_since(3002))
+                    log.event(
+                        f"playing hold t=+{elapsed:.1f}s "
+                        f"label={frames.scene_label()} wire={opcodes}")
+                    last_poll = elapsed
+                time.sleep(0.25)
     finally:
         if host is not None:
             host.stop()
@@ -2397,6 +2448,23 @@ def build_argument_parser() -> argparse.ArgumentParser:
                              "controls and observe the first song start")
     parser.add_argument("--host-start-delay", type=float, default=20.0,
                         help="host's automatic start delay after JOINED")
+    parser.add_argument("--playing-mash-key", default="",
+                        help="lane key to tap repeatedly during the "
+                             "Playing hold (e.g. k for lane 5); empty "
+                             "disables. A press sounds the lane's "
+                             "candidate sample even when it does not rate "
+                             "(empty-press arm, docs/audio-playing-cues-statics.md)")
+    parser.add_argument("--playing-mash-start", type=float, default=0.0,
+                        help="seconds after the Playing capture when "
+                             "mashing starts")
+    parser.add_argument("--playing-mash-end", type=float, default=0.0,
+                        help="seconds after the Playing capture when "
+                             "mashing stops")
+    parser.add_argument("--playing-hold-seconds", type=float, default=0.0,
+                        help="after the Playing capture, keep the song "
+                             "running this long (polling frames and wire) "
+                             "so the owned-sink tap covers late-chart "
+                             "strikes; 0 stops at the capture")
     parser.add_argument("--row-dismiss", choices=["auto", "none"],
                         default="auto",
                         help="auto clears the no-response modal; none keeps "
