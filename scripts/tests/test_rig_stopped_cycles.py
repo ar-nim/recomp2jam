@@ -270,6 +270,109 @@ class StoppedCyclesGuard(unittest.TestCase):
         self.assertTrue(any("VERDICT QUEUE-INVALID reason=validator"
                             in line for line in bad_vtable.summary))
 
+    def arms_table(self, mode_byte: int = 6, arm_e6: int = 0,
+                   arm_ee86: int = 0, dev_mode: int = 6,
+                   lanes: list[int] | None = None,
+                   head: int = 0, tail: int = 0,
+                   mgr_vtable: int = 0x64CD40) -> dict[int, list[int]]:
+        # Consumer/forward/ring statics: gate bytes read through
+        # aligned dwords (mode at 0x77cd30 byte3, arm at 0x7789e4
+        # byte2, ee at 0x77ee84 byte2); ring on G = O+0x134 with
+        # head/tail at +0x400/+0x404 and u16 edge lanes at +0x408
+        # (two lanes per dword); input device D = [M+0x58] with
+        # M = [0x768124], mode word at D+0x30. The clock chain
+        # is merged in so the G validators parse.
+        if lanes is None:
+            lanes = [1] * 7
+        P, S, O = 0x11000, 0x12000, 0x13000
+        G = O + 0x134
+        M, D, Q = 0x21000, 0x22000, 0x23000
+        edge_words = []
+        for i in range(0, 7, 2):
+            hi = lanes[i + 1] if i + 1 < 7 else 0xBEEF
+            edge_words.append(lanes[i] | (hi << 16))
+        ring = [head, tail] + edge_words + [0, 0x41841841]
+        table = self.clock_table(play=2, start=123456, lead=1)
+        table.update({
+            0x77CD30: [mode_byte << 24, 0, 0, 0],
+            0x7789E4: [(0x11 | (0x22 << 8) | (arm_e6 << 16)
+                        | (0x44 << 24)), 0, 0, 0],
+            0x77EE84: [(arm_ee86 << 16), 0, 0, 0],
+            G + 0x400: ring,
+            G: [0, 0, 0, 0],
+            S + 0x34: [Q, 0, 0, 0],
+            Q + 0xC: [0, 0, 0, 0],
+            0x768124: [M, 0, 0, 0],
+            M: [mgr_vtable, 0, 0, 0],
+            M + 0x58: [D, 0, 0, 0],
+            D + 0x2C: [0x1234, dev_mode, 0, 77],
+            D + 0x7C: [0x8300, 0x9999, 0x67EBB0, 0],
+            D + 0x344: [0x21201F00, 0x26252439, 0, 0],
+        })
+        return table
+
+    def test_arms_on_at_init(self) -> None:
+        # Mode byte 6, arm byte 0 (press arm open), ee86 ignored,
+        # input mode word 6, every ring edge flag at init 1:
+        # a press would reach the forward. Same stop, ring empty.
+        session = FakeSession(self.arms_table())
+        self.assertTrue(self.cycles.arms_cycle(session))
+        self.assertTrue(any("VERDICT ARMS-ON" in line
+                            and "press_forwardable=True" in line
+                            for line in session.summary))
+        self.assertTrue(any("mode_byte=6" in line and "arm_e6=0"
+                            in line for line in session.summary))
+        self.assertEqual("wire mash first 4014",
+                         self.cycles.default_marker("arms"))
+
+    def test_arms_off_mode_byte_and_arm_pair(self) -> None:
+        # Mode byte outside {5,6} closes the press arm even with
+        # arm_e6 == 0. Arm pair (1, 3) closes it too; pair (1, 0)
+        # leaves it open (the second consumer arm).
+        bad_mode = FakeSession(self.arms_table(mode_byte=4))
+        self.assertTrue(self.cycles.arms_cycle(bad_mode))
+        self.assertTrue(any("VERDICT ARMS-OFF" in line
+                            and "press_forwardable=False" in line
+                            for line in bad_mode.summary))
+        closed = FakeSession(self.arms_table(arm_e6=1, arm_ee86=3))
+        self.assertTrue(self.cycles.arms_cycle(closed))
+        self.assertTrue(any("VERDICT ARMS-OFF" in line
+                            and "arm_e6=1" in line
+                            and "arm_ee86=3" in line
+                            for line in closed.summary))
+        open_pair = FakeSession(self.arms_table(arm_e6=1, arm_ee86=0))
+        self.assertTrue(self.cycles.arms_cycle(open_pair))
+        self.assertTrue(any("VERDICT ARMS-ON" in line
+                            for line in open_pair.summary))
+
+    def test_arms_off_input_mode_and_edge_lane(self) -> None:
+        # Input mode word != 6 and a single edge lane off its init
+        # value each turn the verdict off, naming the sub-arm.
+        bad_input = FakeSession(self.arms_table(dev_mode=2))
+        self.assertTrue(self.cycles.arms_cycle(bad_input))
+        self.assertTrue(any("VERDICT ARMS-OFF" in line
+                            and "input_mode6=False" in line
+                            and "dev_mode=2" in line
+                            for line in bad_input.summary))
+        lanes = [1, 1, 1, 0, 1, 1, 1]
+        bad_edge = FakeSession(self.arms_table(lanes=lanes))
+        self.assertTrue(self.cycles.arms_cycle(bad_edge))
+        self.assertTrue(any("VERDICT ARMS-OFF" in line
+                            and "edges_init1=False" in line
+                            for line in bad_edge.summary))
+
+    def test_arms_invalid_on_zero_manager_or_bad_vtable(self) -> None:
+        zero_mgr = FakeSession(self.arms_table())
+        zero_mgr.table[0x768124] = [0, 0, 0, 0]
+        self.assertFalse(self.cycles.arms_cycle(zero_mgr))
+        self.assertTrue(any("ARMS-INVALID" in line
+                            for line in zero_mgr.summary))
+        bad_vt = FakeSession(self.arms_table(mgr_vtable=0x1234))
+        self.assertFalse(self.cycles.arms_cycle(bad_vt))
+        self.assertTrue(any("ARMS-INVALID" in line
+                            and "manager_vtable_ok=False" in line
+                            for line in bad_vt.summary))
+
     def test_tutorial_zero_bank_is_inconsistent_not_a_crash(self) -> None:
         table = tutorial_table(sel=1, page=2)
         table[0x2000 + 0x518] = [0, 0, 0, 0]
