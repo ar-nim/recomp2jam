@@ -430,6 +430,24 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertEqual((0x11F, 0x1F), (press_code, release_code))
         self.assertEqual(0, release_code & 0x100)
 
+    def test_di_stamp_rides_multimedia_clock(self) -> None:
+        # Seam pin for the C stamp half: the exe's Playing keydown
+        # judge (FUN_00576540, file 0x176540) drops every ring event
+        # stamped below its song-start value, a timeGetTime()
+        # reading latched at chart start. Stamps counted from the
+        # feed origin (target - origin_ms, near zero) drain live in
+        # surv-fix2 yet never register a strike. The stamp must
+        # anchor the scripted target offset on timeGetTime().
+        text = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
+                / "dinput-interposer.c").read_text(encoding="utf-8")
+        enqueue = text[text.index("enqueue_event(ScriptedFeed"):
+                       text.index("apply_due_entries")]
+        self.assertIn("timeGetTime()", enqueue)
+        self.assertIn("entry->target_ms", enqueue)
+        self.assertIn("now_ms", enqueue)
+        self.assertNotIn("feed->origin_ms", enqueue)
+        self.assertNotIn("elapsed_ms", text)
+
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
         # set and wVk zero, the DIK lane codes, both arm names.

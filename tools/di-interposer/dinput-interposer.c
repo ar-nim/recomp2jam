@@ -24,6 +24,11 @@
 #include <string.h>
 #include <windows.h>
 
+/* Multimedia clock: the buffered stamps must ride this clock (see
+ * enqueue_event). Declared locally because WIN32_LEAN_AND_MEAN
+ * keeps mmsystem.h out of this build. */
+DWORD WINAPI timeGetTime(void);
+
 #define KEY_STATE_BYTES 0x100u
 #define BUFFERED_RECORD_BYTES 16u
 #define MAX_BUFFERED_EVENTS 16u
@@ -50,7 +55,7 @@ typedef struct FeedEntry {
 typedef struct BufferedEvent {
     uint32_t dik;
     uint32_t flags;
-    uint32_t elapsed_ms;
+    uint32_t stamp_ms;
     uint32_t sequence;
 } BufferedEvent;
 
@@ -310,7 +315,8 @@ static void signal_notification(ScriptedFeed *feed) {
     }
 }
 
-static void enqueue_event(ScriptedFeed *feed, const FeedEntry *entry) {
+static void enqueue_event(ScriptedFeed *feed, const FeedEntry *entry,
+                          uint64_t now_ms) {
     if (feed->pending_count == PENDING_CAPACITY) {
         return;
     }
@@ -318,7 +324,17 @@ static void enqueue_event(ScriptedFeed *feed, const FeedEntry *entry) {
     BufferedEvent *event = &feed->pending[slot];
     event->dik = entry->dik;
     event->flags = entry->pressed ? PRESSED_BIT : 0;
-    event->elapsed_ms = (uint32_t)(entry->target_ms - feed->origin_ms);
+    /* Buffered stamps must ride the multimedia clock: the exe's
+     * Playing keydown judge (FUN_00576540, file 0x176540) discards
+     * every ring event stamped before its song-start value (a
+     * timeGetTime() reading latched at chart start), so a stamp
+     * counted from the feed origin lands below that gate and all
+     * drained taps vanish. Anchor the scripted target offset on
+     * the current timeGetTime() reading: spacing between entries
+     * stays exactly as scripted, the clock matches the builtin. */
+    event->stamp_ms = (uint32_t)((int64_t)timeGetTime() +
+                                 ((int64_t)entry->target_ms -
+                                  (int64_t)now_ms));
     event->sequence = feed->sequence++;
     feed->pending_count++;
     signal_notification(feed);
@@ -334,7 +350,7 @@ static void apply_due_entries(ScriptedFeed *feed, uint64_t now) {
         FeedEntry *entry = &feed->entries[feed->cursor];
         feed->key_state[entry->dik] = entry->pressed ? PRESSED_BIT : 0;
         if (feed->mode != FEED_MODE_STATE) {
-            enqueue_event(feed, entry);
+            enqueue_event(feed, entry, now);
         }
         feed->cursor++;
     }
@@ -623,7 +639,7 @@ static DWORD drain_events(LPDIDEVICEOBJECTDATA destination, DWORD capacity) {
         scripted_feed.pending_count--;
         destination[written].dwOfs = event->dik;
         destination[written].dwData = event->flags;
-        destination[written].dwTimeStamp = event->elapsed_ms;
+        destination[written].dwTimeStamp = event->stamp_ms;
         destination[written].dwSequence = event->sequence;
         written++;
     }
