@@ -3255,9 +3255,12 @@ impl ScreenGame {
                 }
                 // Song setup snapshots the long-note switch (the exe
                 // caches `LongnoteMode` at play `+0x17d8`, file
-                // `0x16fb06`): later dialog edits never reach the
-                // running song.
-                self.play_longnote = Some(self.options_dialog.settings().longnote_mode());
+                // `0x16fb06`, re-read from the saved ini): the
+                // runtime word, refreshed only by SAVE, so neither
+                // an unsaved dialog edit nor a later edit reaches
+                // the running song (`FUN_0043ab00` file `0xab00`,
+                // evidence `ev_1a0656ec…bcfd23`).
+                self.play_longnote = Some(self.options_dialog.runtime_longnote_mode());
             }
             self.apply_scene_bgm();
         }
@@ -11058,6 +11061,30 @@ impl ScreenGame {
         self.options_dialog.settings_mut()
     }
 
+    /// Runtime `Mode` word (`DAT_00768128 + 0xa34`): refreshed
+    /// only by an options SAVE, never by a dialog edit.
+    #[must_use]
+    pub const fn options_runtime_mode(&self) -> i32 {
+        self.options_dialog.runtime_mode()
+    }
+
+    /// Runtime `LongnoteMode` word (`+0xa38`): refreshed only by
+    /// an options SAVE. The song-setup snapshot reads this word
+    /// (the exe re-reads the saved ini value at song setup,
+    /// `FUN_0056f900` file `0x16fb06`, evidence
+    /// `ev_0b7b13105e4bec59dcc3ef5bc39f68c879698368c9169a4c03e01e8c63796878`).
+    #[must_use]
+    pub const fn options_runtime_longnote_mode(&self) -> i32 {
+        self.options_dialog.runtime_longnote_mode()
+    }
+
+    /// Runtime `BlendHalf` word (`+0xa3c`): refreshed only by an
+    /// options SAVE, never by a dialog edit.
+    #[must_use]
+    pub const fn options_runtime_blend_half(&self) -> i32 {
+        self.options_dialog.runtime_blend_half()
+    }
+
     /// Four pinned volume words as the running song's mix.
     #[must_use]
     pub fn in_song_mix(&self) -> InSongMix {
@@ -11096,13 +11123,15 @@ impl ScreenGame {
     }
 
     /// Persist the settings beside the remembered install root (the
-    /// tab SAVE commit path). Without a root the settings stay in
-    /// memory with a warning — the scene never fails.
+    /// tab SAVE commit path) and copy the Game-tab triplet into
+    /// the runtime words. Without a root the settings stay in
+    /// memory with a warning — the scene never fails — and the
+    /// runtime copy still lands.
     ///
     /// # Errors
     ///
     /// `std::io::Error` when the profile write or rename fails.
-    pub fn save_options(&self) -> std::io::Result<()> {
+    pub fn save_options(&mut self) -> std::io::Result<()> {
         self.options_dialog.save()
     }
 
@@ -32401,6 +32430,12 @@ mod game_tests {
         let mut game = ScreenGame::new();
         assert_eq!(game.play_longnote_mode(), None);
         game.options_mut().set_longnote_mode(1);
+        // The snapshot reads the runtime word: only the SAVE
+        // commit (`OptionsDialog::save`, no-root seam) lands the
+        // working edit there, mirroring `FUN_0043ab00`.
+        game.options_dialog
+            .save()
+            .expect("the no-root SAVE commit lands the runtime triplet");
         walk_to_playing(&mut game);
         assert_eq!(game.play_longnote_mode(), Some(1));
         game.options_mut().set_longnote_mode(0);
@@ -32414,20 +32449,34 @@ mod game_tests {
     #[test]
     fn running_song_keeps_the_longnote_mode_from_the_options_tab() {
         // Live chain: boot -> gear disc -> Game tab -> Longnote Used click
-        // -> EXIT -> Planet walk -> Playing entry -> song-setup snapshot.
-        // The exe caches `LongnoteMode` at play `+0x17d8` (file `0x16fb06`)
-        // and its one consumer compares it with 1 (file `0x16e372`).
+        // -> SAVE (runtime commit) -> EXIT -> Planet walk -> Playing
+        // entry -> song-setup snapshot. The exe caches
+        // `LongnoteMode` at play `+0x17d8` (file `0x16fb06`, re-read
+        // from the saved ini) and its one consumer compares it
+        // with 1 (file `0x16e372`). Without the SAVE click the
+        // runtime word still holds the default and the song would
+        // snapshot that instead (see
+        // `options_game_triplet_takes_effect_only_on_save`).
         use super::super::side::OPTION_GAME_LONGNOTE_USED;
         let mut game = ScreenGame::new();
         stage_option_buttons(
             &mut game,
             PlanetOptionTab::Game,
-            &[(OPTION_GAME_LONGNOTE_USED, 100, 100)],
+            &[
+                (OPTION_GAME_LONGNOTE_USED, 100, 100),
+                (PlanetOptionTab::Game.save_code(), 140, 100),
+            ],
         );
         open_options(&mut game);
         game.switch_option_tab(PlanetOptionTab::Game);
         click_button(&mut game, 100, 100);
         assert!(game.options().longnote_used());
+        click_button(&mut game, 140, 100);
+        assert_eq!(
+            game.options_runtime_longnote_mode(),
+            1,
+            "the SAVE click lands the working word in the runtime word"
+        );
         game.menu_key(MenuKey::Back, true);
         assert_eq!(game.planet_modal(), None);
 
@@ -32446,6 +32495,76 @@ mod game_tests {
             "a later options edit must not change the running song"
         );
         assert_eq!(game.play_longnote_mode(), Some(1));
+    }
+
+    /// Apply timing: the Game-tab triplet (`Mode`, `LongnoteMode`,
+    /// `BlendHalf`) takes effect only when SAVE runs. Dialog edits
+    /// move the working words (`+0x194/+0x198/+0x19c`); the SAVE
+    /// arm (`FUN_0043ab00`, file `0xab00`) writes the ini and then
+    /// copies the three words into the runtime object at
+    /// `+0xa34/+0xa38/+0xa3c`. EXIT without SAVE leaves runtime at
+    /// the loaded values.
+    /// Live chain: boot -> gear disc -> Game tab -> value clicks
+    /// -> runtime reads -> SAVE click -> runtime reads.
+    /// Evidence `ev_1a0656ec…bcfd23` (fresh batch, exe SHA-256
+    /// `83a04541…72c823b`); prior specced read
+    /// `ev_2b8394c6…3f09`.
+    #[test]
+    fn options_game_triplet_takes_effect_only_on_save() {
+        use super::super::side::{
+            OPTION_GAME_BLEND_NO, OPTION_GAME_LONGNOTE_USED, OPTION_GAME_MODE_WIN,
+        };
+        use crate::options::DEFAULT_LONGNOTE_MODE;
+        let mut game = ScreenGame::new();
+        stage_option_buttons(
+            &mut game,
+            PlanetOptionTab::Game,
+            &[
+                (OPTION_GAME_LONGNOTE_USED, 100, 100),
+                (OPTION_GAME_BLEND_NO, 140, 100),
+                (OPTION_GAME_MODE_WIN, 180, 100),
+                (PlanetOptionTab::Game.save_code(), 220, 100),
+            ],
+        );
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Game);
+        click_button(&mut game, 100, 100);
+        click_button(&mut game, 140, 100);
+        click_button(&mut game, 180, 100);
+        assert_eq!(game.options().longnote_mode(), 1, "working LongnoteMode");
+        assert_eq!(game.options().blend_half(), 0, "working BlendHalf");
+        assert_eq!(game.options().mode(), 1, "working Mode");
+        assert_eq!(
+            game.options_runtime_longnote_mode(),
+            DEFAULT_LONGNOTE_MODE,
+            "runtime LongnoteMode still holds the loaded value before SAVE"
+        );
+        assert_eq!(
+            game.options_runtime_blend_half(),
+            crate::options::DEFAULT_BLEND_HALF,
+            "runtime BlendHalf still holds the loaded value before SAVE"
+        );
+        assert_eq!(
+            game.options_runtime_mode(),
+            crate::options::DEFAULT_MODE,
+            "runtime Mode still holds the loaded value before SAVE"
+        );
+        click_button(&mut game, 220, 100);
+        assert_eq!(
+            game.options_runtime_longnote_mode(),
+            1,
+            "SAVE copies working LongnoteMode into runtime +0xa38"
+        );
+        assert_eq!(
+            game.options_runtime_blend_half(),
+            0,
+            "SAVE copies working BlendHalf into runtime +0xa3c"
+        );
+        assert_eq!(
+            game.options_runtime_mode(),
+            1,
+            "SAVE copies working Mode into runtime +0xa34"
+        );
     }
 
     #[test]
