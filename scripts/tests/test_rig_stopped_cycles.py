@@ -502,6 +502,7 @@ class StoppedCyclesGuard(unittest.TestCase):
             D + 0x7C: [0x8300, 0x9999, 0x67EBB0, 0],
             D + 0x344: pack(table + [0, 0, 0]),
             D + 0x188: edges,
+            0x7789E4: [2, 0, 0, 0],
             0x67EBB0: pack(mapb),
         }
 
@@ -516,6 +517,11 @@ class StoppedCyclesGuard(unittest.TestCase):
                             for line in session.summary))
         self.assertTrue(any("table_slots1_7=[31, 32, 33, 57, 36, 37, 38]"
                             in line for line in session.summary))
+        self.assertTrue(any("key_mode_byte [0x7789e4]=2" in line
+                            for line in session.summary))
+        self.assertTrue(any("VERDICT MAP-OK" in line
+                            and "key_mode_0x7789e4=2" in line
+                            for line in session.summary))
         self.assertEqual("wire mash first 4014",
                          self.cycles.default_marker("map"))
 

@@ -299,7 +299,7 @@ def authorise_and_enter_channel(sock, frames, log, token: str, user_index_id: in
 def create_room(sock, frames, log, title: str, music_id: int) -> None:
     body = (
         encode_string(title, 22)
-        + bytes([0, 0, 0])
+        + bytes([2, 0, 0])
         + encode_string("", 12)
         + bytes([1, 99])
         + struct.pack("<h", 0)
