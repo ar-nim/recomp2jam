@@ -353,6 +353,40 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertIn("prepare_di_interposer", text)
         self.assertIn("di_interposer=", text)
 
+    def test_runner_forwards_the_di_interposer_log_flag(self) -> None:
+        text = (SCRIPTS_DIR / "rig-wine-run.sh").read_text(encoding="utf-8")
+        self.assertIn("--di-interposer-log", text)
+        self.assertIn("DI_INTERPOSER_LOG_BOOT=1", text)
+        self.assertIn('export DI_INTERPOSER_LOG=\"$log_win\"', text)
+        self.assertIn("unset DI_INTERPOSER_LOG", text)
+        self.assertIn("di_interposer_log=$DI_INTERPOSER_LOG_BOOT", text)
+        self.assertIn("di-interposer/load.log", text)
+        # The staged DLL never survives the pack: a later boot of the
+        # same copy exe without --di-interposer must not feed silently.
+        self.assertIn('rm -f "$(dirname "$RIG_WINE_EXE")/dinput.dll"', text)
+
+    def test_di_interposer_carries_opt_in_load_logging(self) -> None:
+        # Source pin for the live half: DI_INTERPOSER_LOG gates the
+        # file (off by default), and the setup slots the exe calls
+        # (FUN_00542ab0) plus the poll slots log their first calls.
+        text = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
+                / "dinput-interposer.c").read_text(encoding="utf-8")
+        self.assertIn('getenv("DI_INTERPOSER_LOG")', text)
+        self.assertIn("di_log_enabled = di_log_file != NULL", text)
+        self.assertIn('di_log("DllMain PROCESS_ATTACH', text)
+        self.assertIn('di_log("DirectInputCreateA entry', text)
+        self.assertIn("DirectInput.CreateDevice", text)
+        self.assertIn("Device.SetDataFormat", text)
+        self.assertIn("Device.SetCooperativeLevel", text)
+        self.assertIn("Device.SetProperty", text)
+        self.assertIn("Device.GetDeviceState poll=", text)
+        self.assertIn("Device.GetDeviceData poll=", text)
+        # DIPROP_* ids are MAKEDIPROP integers, not GUID structs: the
+        # exe's buffer-size SetProperty passes (REFGUID)1, and the
+        # formatter must print it without dereferencing (probe-proven).
+        self.assertIn('sprintf(buffer, "diprop(%lu)"', text)
+        self.assertIn("_NO_CRT_STDIO_INLINE", text)
+
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
         # set and wVk zero, the DIK lane codes, both arm names.

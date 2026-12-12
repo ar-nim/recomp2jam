@@ -56,6 +56,11 @@
 #                             it beside a COPY exe (RIG_WINE_EXE must not
 #                             be the shared ~/scratch/run-full default),
 #                             export DI_INTERPOSER_* env for the boot
+#   --di-interposer-log     also export DI_INTERPOSER_LOG (the staged
+#                             DLL's opt-in load log, off by default) at
+#                             <OUT>/di-interposer/load.log; the log is
+#                             packaged as an artifact when written. The
+#                             staged DLL is removed at stop either way
 #   --user-index-id N         guest account (default 1 = tester)
 #   --host-user-index-id N    host account (default 3 = t207probe; 0 = no host)
 #   --cross DIR               an A/B partner run dir; verify checks the two
@@ -129,6 +134,7 @@ PLAYING_WIRE_MASH_XTEST=0
 PLAYING_WIRE_MASH_XTEST_FOCUS=0
 PLAYING_WIRE_MASH_DI=0
 DI_INTERPOSER_BOOT=0
+DI_INTERPOSER_LOG_BOOT=0
 DI_SHA=off
 WIRE_TAP_PORT="${RIG_WIRE_TAP_PORT:-15012}"
 GATEWAY_UPSTREAM_PORT=15010
@@ -166,6 +172,7 @@ while [ "$#" -gt 0 ]; do
     --playing-wire-mash-xtest-focus) PLAYING_WIRE_MASH_XTEST_FOCUS=1; shift ;;
     --playing-wire-mash-di) PLAYING_WIRE_MASH_DI=1; shift ;;
     --di-interposer) DI_INTERPOSER_BOOT=1; shift ;;
+    --di-interposer-log) DI_INTERPOSER_LOG_BOOT=1; shift ;;
     --user-index-id) USER_INDEX_ID="$2"; shift 2 ;;
     --host-user-index-id) HOST_USER_INDEX_ID="$2"; shift 2 ;;
     --cross) CROSS_DIR="$2"; shift 2 ;;
@@ -263,14 +270,20 @@ prepare_di_interposer() {
     || die "di-interposer build failed (see report)"
   cp "$OUT_DIR/di-interposer/dinput.dll" "$exe_dir/dinput.dll" \
     || die "di-interposer staging into $exe_dir failed"
-  local feed_win build_win
+  local feed_win build_win log_win="off"
   feed_win="$(winepath -w "$OUT_DIR/di-feed/feed.bin" 2>/dev/null || printf '%s' "$OUT_DIR/di-feed/feed.bin")"
   build_win="$(winepath -w "$OUT_DIR/di-interposer" 2>/dev/null || printf '%s' "$OUT_DIR/di-interposer")"
   export DI_INTERPOSER_SCHEDULE="$feed_win"
   export DI_INTERPOSER_MODE="both"
   export WINEDLLPATH="$build_win${WINEDLLPATH:+;$WINEDLLPATH}"
+  if [ "$DI_INTERPOSER_LOG_BOOT" = 1 ]; then
+    log_win="$(winepath -w "$OUT_DIR/di-interposer/load.log" 2>/dev/null || printf '%s' "$OUT_DIR/di-interposer/load.log")"
+    export DI_INTERPOSER_LOG="$log_win"
+  else
+    unset DI_INTERPOSER_LOG
+  fi
   DI_SHA="$(sha256sum "$OUT_DIR/di-interposer/dinput.dll" | cut -c1-12)"
-  note "di-interposer: staged sha256 $DI_SHA beside $RIG_WINE_EXE schedule=$feed_win mode=both"
+  note "di-interposer: staged sha256 $DI_SHA beside $RIG_WINE_EXE schedule=$feed_win mode=both log=$log_win"
 }
 
 verify_pins() {
@@ -415,6 +428,12 @@ phase_drive() {
 }
 
 phase_stop() {
+  # Remove the staged interposer so the copy exe never feeds a later
+  # pack booted without --di-interposer (the load log stays in OUT_DIR).
+  if [ "$DI_INTERPOSER_BOOT" = 1 ]; then
+    rm -f "$(dirname "$RIG_WINE_EXE")/dinput.dll"
+    note "di-interposer: unstaged $(dirname "$RIG_WINE_EXE")/dinput.dll"
+  fi
   note "phase stop"
   # A clean stop removes the pidfile; keep the record of what ran.
   [ -f "$OUT_DIR/pids" ] && cp -f "$OUT_DIR/pids" "$OUT_DIR/pids.txt"
@@ -441,7 +460,7 @@ phase_package() {
     --pair "$PAIR" \
     --build "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
     --script "scripts/wine-scene.py (target $TARGET, music $MUSIC_ID, join $JOIN_MODE, repaint $ROW_REPAINT, dismiss $ROW_DISMISS)" \
-    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} wire_mash_xtest_focus=${PLAYING_WIRE_MASH_XTEST_FOCUS:-0} wire_mash_di=${PLAYING_WIRE_MASH_DI:-0} di_interposer=$DI_SHA gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
+    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} wire_mash_xtest_focus=${PLAYING_WIRE_MASH_XTEST_FOCUS:-0} wire_mash_di=${PLAYING_WIRE_MASH_DI:-0} di_interposer=$DI_SHA di_interposer_log=$DI_INTERPOSER_LOG_BOOT gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
     "${input_log_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "manifest write FAILED"; return 1; }
   local injector="$RIG_WINE_INJECTOR_DIR/sendinput-helper.exe.so"
@@ -454,6 +473,8 @@ phase_package() {
   fi
   local -a relay_args=()
   [ -s "$OUT_DIR/relay-fastfail.log" ] && relay_args=(--artifact relay-fastfail.log)
+  local -a di_log_args=()
+  [ -s "$OUT_DIR/di-interposer/load.log" ] && di_log_args=(--artifact di-interposer/load.log)
   local -a timing_args=()
   [ -s "$OUT_DIR/artifacts/loading-gate-timing.tsv" ] && \
     timing_args=(--artifact artifacts/loading-gate-timing.tsv)
@@ -467,6 +488,7 @@ phase_package() {
     --artifact audio/route-baseline.txt \
     "${wire_args[@]}" \
     "${relay_args[@]}" \
+    "${di_log_args[@]}" \
     "${timing_args[@]}" \
     "${injector_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "provenance emit FAILED"; return 1; }
