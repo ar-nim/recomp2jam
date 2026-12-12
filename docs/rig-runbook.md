@@ -526,28 +526,34 @@ here):
   capture (`docs/captures/783596-rig-legs.md` Leg 1) fingerprints the
   post-page-2 segment as the swapped-in slot-2 body (corr >0.99 vs
   ≤0.34). Still OPEN: the paired stopped-state `bank+0x134` reads.
-  Follow-up 2026-12-12: the attach error-87 root cause is the unix
-  pid passed where winedbg wants the Wine pid (`wine tasklist` gives
-  it); attach/read/detach cycles now work, but the tutorial never
-  became current state in manual attach boots (guard 0.008 both
-  attempts). Next step there: pack boot, first attach after the
-  `screen=tutorial` capture (783596 record, Leg 1 follow-up).
-- Pan-stepped strikes: **OPEN after 4 attempts 2026-12-12** —
-  unattended `o2ma147` captures contain no sounding slot-13 strike
-  (misses silent in NORMAL, as statics predict). Follow-up: the
-  wire-cue tap arm (`--playing-wire-mash-*`, one-process `keymash`)
-  fires from the first 4014 tick past the Loading gate, but the taps
-  never register a rated strike (life curve identical to
-  unattended; song dies chart ≈18.8, before the 20.7 triple). Next
-  step: scancode-key registration probe inside Playing, then the
-  survival rotation to chart 20.7 (783596 record, Leg 2 follow-up).
-- BP mirror word `0x77ee6c`: **OPEN after 4 attempts 2026-12-12** —
-  the stopped-state drive under the explorer desktop is restored
-  (tasklist-wpid attach cycles at Waiting/Playing, game surviving
-  every detach), but the cluster read 0 at waiting, just after the
-  first judgements, at death, and at game over. Next step: the
-  registration fix above, then in-window cycles reading the wider
-  `0x77ee50` cluster (783596 record, Leg 3 follow-up).
+  Rig-next follow-up 2026-12-12: pack-shaped boot (rig-run display,
+  first attach after `screen=tutorial`, guard 0.333) still read
+  bank/player `(0,0)` through `[P+0xf6c]+0x518`, and a 14-candidate
+  scan found no consistent base; REA shows sel/page/count live
+  directly on the tick object (`+0x134/+0x164`, page at `+0x8CC`), so
+  the `+0x518` indirection was the wrong level. Next step: find the
+  tick-this path from `[0x762b44]` statically, then read its direct
+  fields at capture +0/+31/+62 s (783596 record, Leg 1
+  rig-next follow-up).
+- Pan-stepped strikes: **OPEN after 6 substantive attempts
+  2026-12-12** — unattended `o2ma147` captures contain no sounding
+  slot-13 strike (misses silent in NORMAL, as statics predict).
+  Rig-next follow-up: scancode SendInput (`keymashsc`, 150 ms holds)
+  and XTEST fake keys (ctypes libX11/libXtst) both deliver the full
+  survival rotation from the first 4014 tick, yet the life curve
+  stays byte-identical to unattended and no candidate sample sounds
+  — neither path reaches the buffered-DirectInput judge. Next
+  step: the #699 DirectInput interposer (GetDeviceData make/break
+  queue), or an explicit XSetInputFocus falsification first
+  (783596 record, Leg 2 rig-next follow-up).
+- BP mirror word `0x77ee6c`: **OPEN after 5 attempts 2026-12-12** —
+  rig-next ran the wider cluster at first4014 +16/+20 s: word
+  `0x77ee50` tracked wire life exactly (640 → 310, alignment
+  proven) while `0x77ee6c`/`0x791c7c` stayed 0 with misses judging
+  and no rated strike to move them. Next step: the registration
+  fix above, then the same +16/+20 s cycles expecting the first
+  BP transition pinned to a rated strike (783596 record, Leg 3
+  rig-next follow-up).
 - Room/waiting/loading/playing targets were not re-qualified in this
   setup run (planet+channel only); the room stage keeps its #240
   qualification and belongs to the next exe leg.

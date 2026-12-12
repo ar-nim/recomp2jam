@@ -12,8 +12,10 @@ it, never by this seam alone.
 from __future__ import annotations
 
 import importlib.util
+import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -42,7 +44,8 @@ class WireMashArmGuard(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.scene = load_wine_scene()
 
-    def make_arm(self, tmp: Path, spawn, seconds: float = 45.0):
+    def make_arm(self, tmp: Path, spawn, seconds: float = 45.0,
+                 hold_ms: int = 40, scancode: bool = False):
         wire = tmp / "room-stage.log"
         server = tmp / "server.log"
         wire.write_bytes(b"")
@@ -50,7 +53,8 @@ class WireMashArmGuard(unittest.TestCase):
         log = StubLog()
         arm = self.scene.WireMashArm(
             wire, server, "tester", "k", 0.0, 210, seconds, log, spawn,
-            cue_timeout_seconds=30.0)
+            cue_timeout_seconds=30.0, hold_ms=hold_ms,
+            scancode=scancode)
         return arm, wire, server, log
 
     def test_parser_carries_the_wire_mash_options(self) -> None:
@@ -58,27 +62,49 @@ class WireMashArmGuard(unittest.TestCase):
             ["--attach", "/tmp/x", "--display", ":299",
              "--playing-wire-mash-key", "k",
              "--playing-wire-mash-interval-ms", "210",
-             "--playing-wire-mash-seconds", "45"])
+             "--playing-wire-mash-seconds", "45",
+             "--playing-wire-mash-hold-ms", "150",
+             "--playing-wire-mash-scancode"])
         self.assertEqual("k", args.playing_wire_mash_key)
         self.assertEqual(210, args.playing_wire_mash_interval_ms)
         self.assertEqual(45.0, args.playing_wire_mash_seconds)
         self.assertEqual(0.0, args.playing_wire_mash_delay_seconds)
+        self.assertEqual(150, args.playing_wire_mash_hold_ms)
+        self.assertTrue(args.playing_wire_mash_scancode)
+        defaults = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299"])
+        self.assertEqual(40, defaults.playing_wire_mash_hold_ms)
+        self.assertFalse(defaults.playing_wire_mash_scancode)
 
     def test_tap_count_matches_the_requested_span(self) -> None:
         # Period is interval + 40 ms hold: 45 s at 250 ms period = 180.
         with tempfile.TemporaryDirectory() as tmp:
             arm, _, _, _ = self.make_arm(Path(tmp), lambda *a: True)
             self.assertEqual(180, arm.tap_count)
+        # A 150 ms registration-probe hold lengthens the period too:
+        # 60 s at 50 + 150 ms period = 300 taps.
+        with tempfile.TemporaryDirectory() as tmp:
+            wire = Path(tmp) / "room-stage.log"
+            server = Path(tmp) / "server.log"
+            wire.write_bytes(b"")
+            server.write_bytes(b"")
+            arm = self.scene.WireMashArm(
+                wire, server, "tester", "s,d,f,space,j,k,l", 0.0, 50,
+                60.0, StubLog(), lambda *a: True, hold_ms=150,
+                scancode=True)
+            self.assertEqual(300, arm.tap_count)
 
     def test_arm_fires_once_on_the_first_wire_4014(self) -> None:
-        calls: list[tuple[str, int, int]] = []
+        calls: list[tuple[str, int, int, int, bool]] = []
 
-        def spawn(names: str, interval_ms: int, count: int) -> bool:
-            calls.append((names, interval_ms, count))
+        def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
+                  scancode: bool) -> bool:
+            calls.append((names, interval_ms, count, hold_ms, scancode))
             return True
 
         with tempfile.TemporaryDirectory() as tmp:
-            arm, wire, _, log = self.make_arm(Path(tmp), spawn)
+            arm, wire, _, log = self.make_arm(
+                Path(tmp), spawn, hold_ms=150, scancode=True)
             arm.start()
             time.sleep(0.3)
             with wire.open("ab") as handle:
@@ -87,15 +113,18 @@ class WireMashArmGuard(unittest.TestCase):
             self.assertFalse(arm.is_alive())
             self.assertTrue(arm.fired)
             self.assertEqual("wire:C2S:4014", arm.cue)
-            self.assertEqual([("k", 210, 180)], calls)
+            # 45 s at 210 + 150 ms period = 125 taps.
+            self.assertEqual([("k", 210, 125, 150, True)], calls)
             self.assertTrue(any("wire mash first 4014" in line
+                                and "scancode=1" in line
                                 for line in log.lines))
 
     def test_arm_fires_on_the_server_log_cue_without_a_wire_tap(self) -> None:
-        calls: list[tuple[str, int, int]] = []
+        calls: list[tuple[str, int, int, int, bool]] = []
 
-        def spawn(names: str, interval_ms: int, count: int) -> bool:
-            calls.append((names, interval_ms, count))
+        def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
+                  scancode: bool) -> bool:
+            calls.append((names, interval_ms, count, hold_ms, scancode))
             return True
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,10 +138,11 @@ class WireMashArmGuard(unittest.TestCase):
             self.assertEqual(1, len(calls))
 
     def test_arm_without_a_cue_never_spawns(self) -> None:
-        calls: list[tuple[str, int, int]] = []
+        calls: list[tuple[str, int, int, int, bool]] = []
 
-        def spawn(names: str, interval_ms: int, count: int) -> bool:
-            calls.append((names, interval_ms, count))
+        def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
+                  scancode: bool) -> bool:
+            calls.append((names, interval_ms, count, hold_ms, scancode))
             return True
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,11 +154,78 @@ class WireMashArmGuard(unittest.TestCase):
             self.assertTrue(any("wire mash FAILED" in line
                                 for line in log.lines))
 
+    def test_parser_carries_the_wire_mash_xtest_flag(self) -> None:
+        args = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299",
+             "--playing-wire-mash-xtest"])
+        self.assertTrue(args.playing_wire_mash_xtest)
+        defaults = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299"])
+        self.assertFalse(defaults.playing_wire_mash_xtest)
+
+    def test_xtest_spawner_presses_each_name_in_rotation(self) -> None:
+        # Fake libX11/libXtst through a stubbed ctypes module: the
+        # spawner must warp to the canvas centre, then fake-press and
+        # fake-release each rotation key on the X display.
+        import ctypes as real_ctypes
+
+        events: list[tuple] = []
+        keysyms = {b"s": 0x73, b"k": 0x6B}
+        x11 = types.SimpleNamespace(
+            XOpenDisplay=lambda _name: 424242,
+            XDefaultRootWindow=lambda _d: 999,
+            XWarpPointer=lambda *a: events.append(("warp", a[-2], a[-1])),
+            XFlush=lambda _d: None,
+            XCloseDisplay=lambda _d: None,
+            XStringToKeysym=lambda name: keysyms[name],
+            XKeysymToKeycode=lambda _d, ks: ks + 1000,
+        )
+        xtst = types.SimpleNamespace(
+            XTestFakeKeyEvent=lambda _d, code, press, _delay: events.append(
+                (code, press)))
+        stub = types.ModuleType("ctypes")
+        stub.__dict__.update(real_ctypes.__dict__)
+        stub.CDLL = lambda name: x11 if "X11" in name else xtst
+        saved = sys.modules.get("ctypes")
+        sys.modules["ctypes"] = stub
+        try:
+            injector = self.scene.Input(":299", {}, StubLog())
+            self.assertTrue(injector.send_key_mash_xtest(
+                "s,k", 0, 3, hold_ms=1))
+        finally:
+            if saved is None:
+                sys.modules.pop("ctypes", None)
+            else:
+                sys.modules["ctypes"] = saved
+        self.assertEqual(("warp", 400, 300), events[0])
+        taps = events[1:]
+        self.assertEqual([(0x73 + 1000, 1), (0x73 + 1000, 0),
+                          (0x6B + 1000, 1), (0x6B + 1000, 0),
+                          (0x73 + 1000, 1), (0x73 + 1000, 0)], taps)
+
     def test_runner_forwards_the_wire_mash_options(self) -> None:
         text = (SCRIPTS_DIR / "rig-wine-run.sh").read_text(encoding="utf-8")
         self.assertIn('--playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}"',
                       text)
         self.assertIn("wire_mash=${PLAYING_WIRE_MASH_KEY:-none}", text)
+        self.assertIn('--playing-wire-mash-hold-ms', text)
+        self.assertIn('--playing-wire-mash-scancode', text)
+        self.assertIn("wire_mash_scancode=", text)
+        self.assertIn('--playing-wire-mash-xtest', text)
+        self.assertIn("wire_mash_xtest=", text)
+
+    def test_helper_carries_the_scancode_arm(self) -> None:
+        # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
+        # set and wVk zero, the DIK lane codes, both arm names.
+        text = (SCRIPTS_DIR / "sendinput-helper.c").read_text(
+            encoding="utf-8")
+        self.assertIn("KEYEVENTF_SCANCODE", text)
+        self.assertIn("inp.ki.wScan = scan;", text)
+        self.assertIn("inp.ki.wVk = 0;", text)
+        self.assertIn('"keymashsc"', text)
+        self.assertIn('"keytapsc"', text)
+        for dik in ("0x1f", "0x20", "0x21", "0x39", "0x24", "0x25", "0x26"):
+            self.assertIn(dik, text)
 
 
 if __name__ == "__main__":

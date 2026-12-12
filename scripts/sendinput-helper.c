@@ -26,6 +26,13 @@
  *        rotate comma-separated key names, <count> taps in this one
  *        process, hold_ms (default 40) down per tap, then sleep
  *        interval_ms before the next tap (chart-time lane-tap arm)
+ *   sendinput_helper.exe.so keytapsc <name> <hold_ms>
+ *   sendinput_helper.exe.so keymashsc <names> <interval_ms> <count> [hold_ms]
+ *        scancode variants of keytap/keymash (KEYEVENTF_SCANCODE with
+ *        wScan set, wVk zero): the exe judges lanes from its buffered
+ *        DirectInput keyboard (docs/gameplay.md, DIK table at file
+ *        0x173290), so a virtual-key-only tap never reaches the judge
+ *        (docs/captures/783596-rig-legs.md Leg 2 follow-up)
  *   sendinput_helper.exe.so type <text>
  *
  * Key names: a-z, 0-9, space, return, escape, up, down, left, right.
@@ -85,6 +92,54 @@ static void press_at_pointer(void) {
            (unsigned long)GetLastError());
 }
 
+/* Set-1 scancode (DirectInput DIK code) for a key name, mirroring
+ * vk_for_name's name set. Lane defaults are the exe's KEY_1..7 DIK
+ * codes S=0x1f D=0x20 F=0x21 SPACE=0x39 J=0x24 K=0x25 L=0x26 (claims
+ * B37, file 0x173290). Arrow keys are extended keys: the caller adds
+ * KEYEVENTF_EXTENDEDKEY. Returns 0 for an unknown name. */
+static WORD scan_for_name(const char *name, int *extended) {
+    *extended = 0;
+    if (strlen(name) == 1) {
+        char c = name[0];
+        if (c >= 'a' && c <= 'z') {
+            static const WORD letter_scan[26] = {
+                0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17,
+                0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13,
+                0x1f, 0x14, 0x16, 0x2f, 0x11, 0x2d, 0x15, 0x2c};
+            return letter_scan[c - 'a'];
+        }
+        if (c >= '0' && c <= '9') {
+            static const WORD digit_scan[10] = {
+                0x0b, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a};
+            return digit_scan[c - '0'];
+        }
+    }
+    if (strcmp(name, "space") == 0) return 0x39;
+    if (strcmp(name, "return") == 0) return 0x1c;
+    if (strcmp(name, "escape") == 0) return 0x01;
+    if (strcmp(name, "up") == 0) { *extended = 1; return 0x48; }
+    if (strcmp(name, "down") == 0) { *extended = 1; return 0x50; }
+    if (strcmp(name, "left") == 0) { *extended = 1; return 0x4b; }
+    if (strcmp(name, "right") == 0) { *extended = 1; return 0x4d; }
+    return 0;
+}
+
+/* One scancode tap: down, hold, up. Prints nothing; callers log. */
+static void tap_scan(WORD scan, int extended, int hold_ms,
+                     UINT *down_out, UINT *up_out) {
+    INPUT inp;
+    DWORD base = KEYEVENTF_SCANCODE | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
+    ZeroMemory(&inp, sizeof(inp));
+    inp.type = INPUT_KEYBOARD;
+    inp.ki.wVk = 0;
+    inp.ki.wScan = scan;
+    inp.ki.dwFlags = base;
+    *down_out = SendInput(1, &inp, sizeof(inp));
+    Sleep(hold_ms);
+    inp.ki.dwFlags = base | KEYEVENTF_KEYUP;
+    *up_out = SendInput(1, &inp, sizeof(inp));
+}
+
 static WORD vk_for_name(const char *name) {
     if (strlen(name) == 1) {
         char c = name[0];
@@ -105,7 +160,7 @@ static WORD vk_for_name(const char *name) {
 int main(int argc, char **argv) {
     join_game_desktop();
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <move|click|dclick|press|down|up|key|keytap|keymash|type> ...\n", argv[0]);
+        fprintf(stderr, "usage: %s <move|click|dclick|press|down|up|key|keytap|keymash|keytapsc|keymashsc|type> ...\n", argv[0]);
         return 2;
     }
     if (strcmp(argv[1], "move") == 0 && argc >= 4) {
@@ -249,6 +304,69 @@ int main(int argc, char **argv) {
             if (tap + 1 < count) Sleep(interval_ms);
         }
         printf("keymash done taps=%d interval_ms=%d hold_ms=%d\n",
+               count, interval_ms, hold_ms);
+        return 0;
+    }
+    if (strcmp(argv[1], "keytapsc") == 0 && argc >= 4) {
+        /* Scancode twin of keytap: the exe's lane judge reads buffered
+         * DirectInput scancodes, not virtual keys (see scan_for_name). */
+        int extended = 0;
+        WORD scan = scan_for_name(argv[2], &extended);
+        if (!scan) {
+            fprintf(stderr, "unknown key %s\n", argv[2]);
+            return 2;
+        }
+        int hold_ms = atoi(argv[3]);
+        UINT down = 0, up = 0;
+        tap_scan(scan, extended, hold_ms, &down, &up);
+        printf("keytapsc %s %d down=%u up=%u scan=0x%02x err=%lu\n",
+               argv[2], hold_ms, down, up, scan,
+               (unsigned long)GetLastError());
+        return 0;
+    }
+    if (strcmp(argv[1], "keymashsc") == 0 && argc >= 5) {
+        /* Scancode twin of keymash: one process, tap rotation, each tap
+         * a KEYEVENTF_SCANCODE down/up pair (see scan_for_name). */
+        char names_buf[256];
+        int interval_ms = atoi(argv[3]);
+        int count = atoi(argv[4]);
+        int hold_ms = argc >= 6 ? atoi(argv[5]) : 40;
+        if (interval_ms < 0 || count <= 0 || hold_ms <= 0) {
+            fprintf(stderr, "keymashsc: bad interval/count/hold\n");
+            return 2;
+        }
+        strncpy(names_buf, argv[2], sizeof(names_buf) - 1);
+        names_buf[sizeof(names_buf) - 1] = '\0';
+        char *list[16];
+        int n_names = 0;
+        char *save = NULL;
+        for (char *tok = strtok_r(names_buf, ",", &save); tok && n_names < 16;
+             tok = strtok_r(NULL, ",", &save)) {
+            list[n_names++] = tok;
+        }
+        if (n_names == 0) {
+            fprintf(stderr, "keymashsc: no key names\n");
+            return 2;
+        }
+        for (int tap = 0; tap < count; tap++) {
+            const char *name = list[tap % n_names];
+            int extended = 0;
+            WORD scan = scan_for_name(name, &extended);
+            if (!scan) {
+                fprintf(stderr, "keymashsc: unknown key %s\n", name);
+                return 2;
+            }
+            UINT down = 0, up = 0;
+            tap_scan(scan, extended, hold_ms, &down, &up);
+            if (tap % 20 == 0 || tap == count - 1) {
+                printf("keymashsc tap %d/%d %s down=%u up=%u scan=0x%02x err=%lu\n",
+                       tap, count, name, down, up, scan,
+                       (unsigned long)GetLastError());
+                fflush(stdout);
+            }
+            if (tap + 1 < count) Sleep(interval_ms);
+        }
+        printf("keymashsc done taps=%d interval_ms=%d hold_ms=%d\n",
                count, interval_ms, hold_ms);
         return 0;
     }

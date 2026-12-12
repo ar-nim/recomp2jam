@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Stopped-state winedbg read cycles for the 783596 rig legs.
+
+Attaches winedbg to the running OTwo.exe (attach stops the process),
+queues memory reads, and quits (detach resumes; never `cont`). The
+Wine PID comes from `wine tasklist` in the caller's prefix/display
+env: winedbg wants the Wine PID, not the unix PID (the error-87 root
+cause, docs/captures/783596-rig-legs.md follow-up). The caller owns
+the client lifetime (rig-run stop by recorded PIDs after all cycles).
+
+Modes (caller chain: pack/manual boot -> drive writes drive.log ->
+this controller waits for the marker -> cycles at marker+offsets):
+
+  tutorial  marker `screen=tutorial` in drive.log (first attach only
+            after that capture, so no attach stop can freeze the
+            tutorial settle before its page-2 latch). Per cycle read
+            [0x762b44] -> P, [P+0xf6c] -> state, [state+0x518] ->
+            bank/player, [state+0x230], bank+0x134, [player+0x148],
+            [player+0x160] (page word +0x164 is the second word).
+            Verdict per cycle: bank+0x134 == page - 1 (statics
+            FUN_004f0950/FUN_004f19e0, evidence ev_03e2cbf76118...).
+  bp        marker `wire mash first 4014` in drive.log. Per cycle at
+            marker+offsets read x/8x 0x77ee50 (the wider cluster:
+            words ..0x77ee6c are lines at ..50 and ..60), x/4x
+            0x77ee6c cross-check, and x/4x 0x791c7c (right mirror).
+
+Usage (env DISPLAY and WINEPREFIX must name the run's own):
+  DISPLAY=:NNN WINEPREFIX=~/scratch/wine-prefix-ko \
+    python3 scripts/rig-stopped-cycles.py --mode tutorial \
+      --out-dir OUT --drive-log OUT/drive.log --offsets 0,31,62
+  DISPLAY=:NNN WINEPREFIX=~/scratch/wine-prefix-ko \
+    python3 scripts/rig-stopped-cycles.py --mode bp \
+      --out-dir OUT --drive-log OUT/drive.log --offsets 16,20
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import struct
+import subprocess
+import threading
+import time
+import tty
+from pathlib import Path
+
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
+DATA_LINE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16})\b[^:]*:\s+(.*)$")
+WORD_TOKEN = re.compile(r"(?<![0-9a-fA-F])([0-9a-fA-F]{8})(?![0-9a-fA-F])")
+
+
+def wait_for_text(log_path: Path, needle: bytes, base: int,
+                  timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            data = log_path.read_bytes()
+        except FileNotFoundError:
+            data = b""
+        if data.count(needle) > base:
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def send_cmd(fd: int, log_path: Path, cmd: str, timeout: float = 30.0) -> None:
+    base = log_path.read_bytes().count(b"Wine-dbg>")
+    os.write(fd, cmd.encode() + b"\r")
+    if not wait_for_text(log_path, b"Wine-dbg>", base, timeout):
+        print(f"warning: no prompt after {cmd!r}", flush=True)
+
+
+def line_words(log_path: Path, addr: int) -> list[int] | None:
+    """Words on the x-read line whose printed address equals addr.
+
+    winedbg prints `0x0000000077ee50 otwo+0x37ee50:  w0 w1 w2 w3`;
+    an x/8x read continues on the addr+0x10 line. The word AT the
+    address is the first token (an early parser took the last).
+    """
+    text = ANSI_ESCAPE.sub("", log_path.read_text(errors="replace"))
+    for line in text.splitlines():
+        if "Invalid address" in line:
+            continue
+        match = DATA_LINE.match(line)
+        if match is None:
+            continue
+        try:
+            printed = int(match.group(1), 16)
+        except ValueError:
+            continue
+        if printed != addr:
+            continue
+        vals = [int(tok, 16) for tok in WORD_TOKEN.findall(match.group(2))]
+        if vals:
+            return vals
+    return None
+
+
+def words_at(log_path: Path, addr: int, count: int) -> list[int] | None:
+    """`count` words starting at addr, crossing x/8x lines if needed."""
+    out: list[int] = []
+    cursor = addr
+    while len(out) < count:
+        vals = line_words(log_path, cursor)
+        if not vals:
+            return None
+        out.extend(vals)
+        cursor += 4 * len(vals)
+    return out[:count]
+
+
+def find_wpid(env: dict, timeout: float = 300.0) -> int | None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            out = subprocess.run(
+                ["wine", "tasklist"], env=env, capture_output=True,
+                text=True, timeout=30).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == "OTwo.exe" \
+                    and parts[1].isdigit():
+                return int(parts[1])
+        time.sleep(3.0)
+    return None
+
+
+def wait_marker(path: Path, marker: str, timeout: float) -> float | None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.exists() and marker in path.read_text(errors="replace"):
+            return time.monotonic()
+        time.sleep(0.25)
+    return None
+
+
+class AttachSession:
+    """One winedbg attach: stop, queued reads, quit-detach (no cont)."""
+
+    def __init__(self, wpid: int, log_path: Path, env: dict) -> None:
+        self.wpid = wpid
+        self.log_path = log_path
+        self.env = env
+        self.summary: list[str] = []
+        self.ok = False
+        self._proc: subprocess.Popen | None = None
+        self._master_fd: int | None = None
+        self._handle = None
+
+    def __enter__(self) -> "AttachSession":
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        master_fd, slave_fd = os.openpty()
+        tty.setraw(slave_fd)
+        self._master_fd = master_fd
+        self._proc = subprocess.Popen(
+            ["winedbg", str(self.wpid)], stdin=slave_fd,
+            stdout=slave_fd, stderr=subprocess.STDOUT, env=self.env)
+        os.close(slave_fd)
+        self._handle = self.log_path.open("wb", buffering=0)
+
+        def pump() -> None:
+            while True:
+                try:
+                    chunk = os.read(master_fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                self._handle.write(chunk)
+
+        threading.Thread(target=pump, daemon=True).start()
+        attached = wait_for_text(self.log_path, b"Wine-dbg>", 0, 30.0)
+        text = (self.log_path.read_text(errors="replace")
+                if self.log_path.exists() else "")
+        if "Can't attach" in text or not attached:
+            self.summary.append(
+                f"ATTACH FAILED wpid={self.wpid} tail={text[-160:]!r}")
+        else:
+            self.ok = True
+            self.summary.append(f"attached wpid={self.wpid}")
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self._master_fd is not None and self.ok:
+            try:
+                os.write(self._master_fd, b"quit\r")
+            except OSError:
+                pass
+        if self._proc is not None:
+            try:
+                self._proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self._proc.terminate()
+        if self._handle is not None:
+            self._handle.close()
+
+    def read(self, addr: int, count_words: int = 4) -> list[int] | None:
+        assert self._master_fd is not None
+        send_cmd(self._master_fd, self.log_path, f"x/{count_words}x 0x{addr:x}")
+        if count_words <= 4:
+            return line_words(self.log_path, addr)
+        return words_at(self.log_path, addr, count_words)
+
+
+def tutorial_cycle(session: AttachSession) -> bool:
+    """Bank+0x134 chain; returns True when sel == page - 1."""
+    out = session.summary
+
+    def first(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#x}" if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED")
+        return node
+
+    P = first(0x762B44, "[0x762b44] P")
+    if not P:
+        return False
+    S = first(P + 0xF6C, "[P+0xf6c] state")
+    if not S:
+        return False
+    pair = session.read(S + 0x518)
+    out.append(f"[state+0x518] bank/player={pair}")
+    pg = session.read(S + 0x230)
+    pg_word = pg[0] if pg else None
+    out.append(f"[state+0x230]={pg_word:#010x} page_byte(+0x233)="
+               f"{(pg_word >> 24) & 0xFF}" if pg_word is not None
+               else "[state+0x230] parse FAILED")
+    if not pair or len(pair) < 2:
+        return False
+    bank, player = pair[0], pair[1]
+    if bank == 0 or player == 0:
+        out.append("VERDICT INCONSISTENT reason=bank/player zero "
+                   "(current state is not a populated Tutorial state)")
+        return False
+    sel_vals = session.read(bank + 0x134)
+    sel = sel_vals[0] if sel_vals else None
+    cnt_vals = session.read(player + 0x148)
+    cnt = cnt_vals[0] if cnt_vals else None
+    page_vals = session.read(player + 0x160)
+    page = page_vals[1] if page_vals and len(page_vals) >= 2 else None
+    out.append(f"bank={bank:#x} bank+0x134 sel={sel} pair={sel_vals}")
+    out.append(f"player={player:#x} player+0x148 count={cnt:#x}"
+               if cnt is not None else f"player={player:#x} count FAILED")
+    out.append(f"player+0x160 pair(+0x164 page word 2nd)={page_vals} "
+               f"page={page}")
+    consistent = sel is not None and page is not None \
+        and page > 0 and sel == page - 1
+    out.append(f"VERDICT {'CONSISTENT' if consistent else 'INCONSISTENT'} "
+               f"bank+0x134={sel} page={page} expect_sel={page - 1 if page else '?'}")
+    return consistent
+
+
+def _ptr_like(word: int) -> bool:
+    """Heap-pointer shape for scan candidates (aligned, mapped range)."""
+    return 0x10000 <= word < 0x80000000 and word % 4 == 0
+
+
+def _probe_base(session: AttachSession, base: int, label: str) -> None:
+    out = session.summary
+    pair = session.read(base + 0x518)
+    if not pair or len(pair) < 2 or pair[0] == 0:
+        out.append(f"probe {label} base={base:#x} bank/player={pair} skip")
+        return
+    bank, player = pair[0], pair[1]
+    sel_vals = session.read(bank + 0x134)
+    sel = sel_vals[0] if sel_vals else None
+    page = None
+    if player:
+        page_vals = session.read(player + 0x160)
+        page = page_vals[1] if page_vals and len(page_vals) >= 2 else None
+    consistent = sel is not None and page is not None and page > 0 \
+        and sel == page - 1
+    out.append(f"probe {label} base={base:#x} bank={bank:#x} "
+               f"player={player:#x} sel={sel} page={page} "
+               f"{'CANDIDATE-CONSISTENT' if consistent else 'candidate'}")
+
+
+def tutorial_scan_cycle(session: AttachSession) -> bool:
+    """Exploratory chain hunt (attempt 2): the pinned tutorial chain
+    read bank/player (0,0) with the tutorial screen up and its guard
+    passed, so [P+0xf6c] is not the tutorial state object (or not
+    only it). Dump the state neighbourhood and the P+0xf50 slot
+    array, then probe every pointer-shaped word's +0x518 bank pair
+    in the same stop. Returns True when any candidate is consistent.
+    """
+    out = session.summary
+    p_vals = session.read(0x762B44)
+    P = p_vals[0] if p_vals else None
+    out.append(f"[0x762b44] P={P:#x}" if P else "[0x762b44] parse FAILED")
+    if not P:
+        return False
+    s_vals = session.read(P + 0xF6C)
+    S = s_vals[0] if s_vals else None
+    out.append(f"[P+0xf6c] state={S:#x}" if S else "[P+0xf6c] parse FAILED")
+    if not S:
+        return False
+    _probe_base(session, S, "state+0xf6c")
+    state_dump = session.read(S + 0x500, count_words=24)
+    out.append(f"x/24x state+0x500={state_dump}")
+    slot_dump = session.read(P + 0xF50, count_words=24)
+    out.append(f"x/24x P+0xf50={slot_dump}")
+    candidates: list[int] = []
+    for source in (state_dump or [], slot_dump or []):
+        for word in source:
+            if _ptr_like(word) and word not in candidates:
+                candidates.append(word)
+    q_vals = session.read(S + 0x230)
+    if q_vals and _ptr_like(q_vals[0]) and q_vals[0] not in candidates:
+        candidates.append(q_vals[0])
+        out.append(f"[state+0x230] follow={q_vals[0]:#x}")
+    found = False
+    for base in candidates[:24]:
+        before = len(out)
+        _probe_base(session, base, "cand")
+        if any("CANDIDATE-CONSISTENT" in line for line in out[before:]):
+            found = True
+    out.append(f"VERDICT {'SCAN-FOUND' if found else 'SCAN-NONE'} "
+               f"candidates={[hex(c) for c in candidates[:24]]}")
+    return found
+
+
+def _as_float(word: int) -> float:
+    return struct.unpack("<f", struct.pack("<I", word & 0xFFFFFFFF))[0]
+
+
+def bp_cycle(session: AttachSession) -> bool:
+    """Wider 0x77ee50 cluster plus the right mirror; True if parsed."""
+    out = session.summary
+    cluster = session.read(0x77EE50, count_words=8)
+    out.append(f"cluster x/8x 0x77ee50 words(50..6c)={cluster}")
+    bp_l = cluster[7] if cluster and len(cluster) >= 8 else None
+    direct = session.read(0x77EE6C)
+    direct_word = direct[0] if direct else None
+    out.append(f"BP_L 0x77ee6c direct={direct_word:#x} "
+               f"cluster_word7={bp_l:#x} match={direct_word == bp_l}"
+               if direct_word is not None and bp_l is not None
+               else f"BP_L direct={direct} cluster={cluster}")
+    if bp_l is not None:
+        out.append(f"BP_L u32={bp_l} f32={_as_float(bp_l):.6g}")
+    right = session.read(0x791C7C)
+    bp_r = right[0] if right else None
+    out.append(f"BP_R 0x791c7c={right} u32={bp_r} "
+               f"f32={_as_float(bp_r):.6g}" if bp_r is not None
+               else f"BP_R 0x791c7c={right}")
+    # The BP transition witness is a nonzero BP word itself (left
+    # 0x77ee6c or right 0x791c7c), cross-checked direct-vs-cluster.
+    # Other cluster words move for unrelated reasons (0x77ee50 tracks
+    # the life value during Playing), so they are reported, not
+    # counted as a BP transition.
+    cluster_nonzero = [(hex(0x77EE50 + 4 * i), w)
+                       for i, w in enumerate(cluster or []) if w != 0]
+    bp_nonzero = bool(bp_l) or bool(bp_r)
+    out.append(f"VERDICT {'BP-NONZERO' if bp_nonzero else 'BP-ZERO'} "
+               f"bp_l={bp_l} bp_r={bp_r} "
+               f"cluster_nonzero={cluster_nonzero}")
+    return cluster is not None and direct is not None and right is not None
+
+
+def default_marker(mode: str) -> str:
+    """Drive-log line that arms the first attach per mode."""
+    if mode in ("tutorial", "tutorial-scan"):
+        return "screen=tutorial"
+    return "wire mash first 4014"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--mode", choices=["tutorial", "tutorial-scan", "bp"],
+                    required=True)
+    ap.add_argument("--out-dir", type=Path, required=True)
+    ap.add_argument("--drive-log", type=Path, required=True)
+    ap.add_argument("--marker", default="")
+    ap.add_argument("--offsets", default="")
+    ap.add_argument("--marker-timeout", type=float, default=600.0)
+    args = ap.parse_args()
+
+    marker = args.marker or default_marker(args.mode)
+    offsets = [float(v) for v in args.offsets.split(",") if v] \
+        or ([0.0, 31.0, 62.0] if args.mode in ("tutorial", "tutorial-scan")
+            else [16.0, 20.0])
+
+    env = os.environ.copy()
+    wpid = find_wpid(env)
+    print(f"controller: OTwo.exe wpid={wpid} mono_ns={time.monotonic_ns()}",
+          flush=True)
+    if not wpid:
+        print("controller: WPID NOT FOUND", flush=True)
+        return 3
+    t_mark = wait_marker(args.drive_log, marker, args.marker_timeout)
+    if t_mark is None:
+        print(f"controller: MARKER {marker!r} NOT SEEN", flush=True)
+        return 4
+    print(f"controller: marker {marker!r} seen mono_ns={time.monotonic_ns()}",
+          flush=True)
+
+    reads_log = args.out_dir / "stopped-reads.log"
+    for index, off in enumerate(offsets, start=1):
+        wait_s = t_mark + off - time.monotonic()
+        if wait_s > 0:
+            time.sleep(wait_s)
+        if args.mode in ("tutorial", "tutorial-scan"):
+            log_path = args.out_dir / f"stopped-reads-cycle{index}.log"
+        else:
+            log_path = args.out_dir / f"stopped-reads-bp-cycle{index}.log"
+        print(f"controller: cycle {index} at marker+{off:.0f}s "
+              f"mono_ns={time.monotonic_ns()}", flush=True)
+        with AttachSession(wpid, log_path, env) as session:
+            if session.ok:
+                done = (tutorial_cycle(session) if args.mode == "tutorial"
+                        else tutorial_scan_cycle(session)
+                        if args.mode == "tutorial-scan"
+                        else bp_cycle(session))
+            else:
+                done = False
+            summary = "\n".join(session.summary)
+        print(summary, flush=True)
+        with open(reads_log, "a", encoding="utf-8") as handle:
+            handle.write(f"cycle {index} mode={args.mode} "
+                         f"offset_s={off:.0f} "
+                         f"mono_ns={time.monotonic_ns()}\n{summary}\n\n")
+        if not session.ok:
+            print("controller: attach failed, stopping cycles", flush=True)
+            return 5
+        if args.mode == "bp" and not done:
+            print("controller: bp parse failed, stopping cycles",
+                  flush=True)
+            return 5
+    print("controller: all cycles done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
