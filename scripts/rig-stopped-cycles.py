@@ -42,7 +42,9 @@ this controller waits for the marker -> cycles at marker+offsets):
             manager = session+8 (vtable 0x64cf8c validator),
             [manager+0xc] == session+0x4110 (JTCPSocket validator),
             remaining at manager+0x8c, sent offset at manager+0x90,
-            queue pointer at manager+0x1c with count at queue+0x10.
+            embedded queue at manager+0x1c (the flush computes
+            that address, it does not load a pointer there) with
+            count at queue+0x10 = manager+0x2c.
             A best-effort clock-anchor read (the clock chain) in
             the same stop prices this boot's own starter gap; its
             failure never overrides the queue verdict. Remainder
@@ -483,7 +485,14 @@ def queue_cycle(session: AttachSession) -> bool:
     +0x90 (zeroed when a message is dequeued, then accumulated
     by each send in that flush; a fully sent message therefore
     reads remaining 0 with sent == its length). The send queue
-    pointer is at manager+0x1c and its count at queue+0x10.
+    is embedded at manager+0x1c: the flush passes ECX =
+    manager+0x1c by address arithmetic to the queue helpers
+    (empty test FUN_00553070, dequeue FUN_00553180), and the
+    ring push increments the count word at queue+0x10, i.e. at
+    manager+0x2c. That word is read directly; the word stored
+    at manager+0x1c itself is queue word 0, never a pointer to
+    dereference (the queue1 boot read [word0+0x10] and got exe
+    bytes; see docs/captures/783596-rig-legs.md queue follow-up).
     Verdicts: QUEUE-REMAINDER (remaining nonzero: a flush sent
     only an old remainder and queued bytes wait for the next
     flush / FD_WRITE wake), QUEUE-EMPTY (remaining and count
@@ -516,13 +525,14 @@ def queue_cycle(session: AttachSession) -> bool:
     sent = pair[1] if pair and len(pair) >= 2 else None
     out.append(f"manager={manager:#x} remaining[manager+0x8c]="
                f"{remaining} sent[manager+0x90]={sent} pair={pair}")
-    queue_ptr = first(manager + 0x1C, "[manager+0x1c] queue")
-    count_vals = session.read(queue_ptr + 0x10) if queue_ptr else None
+    # Embedded queue: base = manager+0x1c by address, count at
+    # base+0x10 = manager+0x2c. Do not dereference [manager+0x1c].
+    queue_base = manager + 0x1C
+    first(queue_base, "queue word0 [manager+0x1c] (not a pointer)")
+    count_vals = session.read(queue_base + 0x10)
     count = count_vals[0] if count_vals else None
-    out.append(f"queue={queue_ptr:#x} " if queue_ptr is not None
-               else f"queue={queue_ptr} count_vals={count_vals}")
-    if queue_ptr:
-        out.append(f"count[queue+0x10]={count} words={count_vals}")
+    out.append(f"queue_base={queue_base:#x} embedded at manager+0x1c "
+               f"count[manager+0x2c]={count} words={count_vals}")
     vtable_ok = vtable == 0x64CF8C
     sock_ok = sock_obj == sess + 0x4110
     out.append(f"validators vtable={vtable:#x} expect=0x64cf8c "

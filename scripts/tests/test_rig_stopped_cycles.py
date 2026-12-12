@@ -203,12 +203,17 @@ class StoppedCyclesGuard(unittest.TestCase):
                     sock_ok: bool = True) -> dict[int, list[int]]:
         # Virtual-send statics: manager = session+8 (vtable
         # 0x64cf8c), socket object at manager+0xc bound to
-        # session+0x4110, remaining/sent at manager+0x8c/+0x90,
-        # queue pointer at manager+0x1c, count at queue+0x10.
+        # session+0x4110, remaining/sent at manager+0x8c/+0x90.
+        # The queue is embedded at manager+0x1c (address
+        # arithmetic in the flush, no load), so the count is at
+        # manager+0x2c. Word 0 of the queue is planted with a
+        # pointer-shaped decoy whose +0x10 word is 999: reading
+        # the count through it (the queue1 boot bug) would turn
+        # an empty queue into a queued one and fail these guards.
         # The clock chain is merged in so the best-effort anchor
         # read in the same stop also parses.
         manager = sess + 8
-        queue = 0x13000
+        decoy = 0x13000
         table = self.clock_table(play=2, start=123456, lead=1)
         table.update({
             0x76835C: [sess, 0, 0, 0],
@@ -216,8 +221,9 @@ class StoppedCyclesGuard(unittest.TestCase):
             manager + 0xC: [sess + 0x4110 if sock_ok else 0x99999,
                             0, 0, 0],
             manager + 0x8C: [remaining, sent, 0, 0],
-            manager + 0x1C: [queue, 0, 0, 0],
-            queue + 0x10: [count, 0, 0, 0],
+            manager + 0x1C: [decoy, 0, 0, 0],
+            decoy + 0x10: [999, 0, 0, 0],
+            manager + 0x2C: [count, 0, 0, 0],
         })
         return table
 
