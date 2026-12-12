@@ -448,6 +448,23 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertNotIn("feed->origin_ms", enqueue)
         self.assertNotIn("elapsed_ms", text)
 
+    def test_di_feed_lead_in_matches_song_start_latch(self) -> None:
+        # Seam pin for the epoch half: the exe's song starter
+        # (FUN_005759e0, file 0x1759e0) stamps the song-start word
+        # +0x834 with timeGetTime() in the same Playing tick whose
+        # phase arm sends the first 4014, and the dispatcher
+        # (FUN_00575d70, file 0x175d70) re-latches +0x834 at the
+        # first frame whose elapsed reading reaches 2000 ms
+        # (0x7d0 compare, file 0x175dad). The judge discards events
+        # stamped below the latched word and warps the surplus
+        # through the tempo map, so a feed epoch of cue + 2000 ms
+        # lands a drained tap at its scripted chart offset; the
+        # prior measured 5500 ms put every tap 3500 ms late in
+        # judged time (surv-clock1: feed loaded, drained, no strike).
+        # Live chain: WireMashArm cue -> this spawner's epoch_ms ->
+        # stamped feed records -> GetDeviceData drain -> judge.
+        self.assertEqual(2000, self.scene.DI_FEED_LEAD_IN_MS)
+
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
         # set and wVk zero, the DIK lane codes, both arm names.
