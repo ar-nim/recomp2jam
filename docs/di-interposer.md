@@ -447,7 +447,13 @@ exact: rerun the unchanged surv-fix2 pack command from the
 `drained>0`, then life deviation with nonzero Bonus, only
 then slot-13 energy and BP-nonzero.
 
-## Note-head chart feed (2026-12-12, built for one rig attempt)
+## Note-head chart feed (2026-12-12, one rig attempt: registration OPEN)
+
+One attempt ran on this build (783596 note-head record):
+feed loaded (94 entries) and drained, but Bonus stayed
+zero and the life curve was tick-identical to the lead2000
+rotation pack, so judge registration remains OPEN with the
+residual epoch/stamp slack as the next evidence step.
 
 The blind rotation drained (449 records in the lead2000 pack)
 but never registered, and the latch trace left the residual
