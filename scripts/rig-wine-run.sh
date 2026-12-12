@@ -298,10 +298,16 @@ phase_drive() {
     --host-start-delay "$HOST_START_DELAY" \
     --host-user-index-id "$HOST_USER_INDEX_ID" \
     --wineprefix "$WINEPREFIX" > "$OUT_DIR/phases-drive.log" 2>&1 || true
-  local reached
+  local reached sequence
   reached="$(bash "$SCRIPT_DIR/scene-probe.sh" "$OUT_DIR/drive.log" 2>/dev/null || echo none)"
+  sequence="$(bash "$SCRIPT_DIR/scene-probe.sh" "$OUT_DIR/drive.log" --sequence 2>/dev/null || echo none)"
   note "drive reached '$reached'"
-  if [ "$reached" = "$TARGET" ]; then
+  # Success is the target appearing in the labelled scene sequence, not
+  # the last scene equalling it: the planet leg drives on into channel
+  # (wine-scene.py captures channel before its room check), so a planet
+  # capture that reached channel would otherwise report FAILED despite
+  # planet being labelled (measured 2026-12-12, rig-setup probe pack).
+  if printf '%s\n' "$sequence" | grep -qxF "$TARGET"; then
     return 0
   fi
   if observation_only_waiting_reached; then

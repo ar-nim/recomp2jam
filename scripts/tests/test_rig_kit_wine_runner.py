@@ -102,21 +102,24 @@ class ObservationOnlyDriveVerdictGuard(unittest.TestCase):
             "note() { printf '%s\\n' \"$*\" >> \"$NOTE_LOG\"; }",
             "timeout() { shift; \"$@\"; }",
             "python3() { cp \"$FAKE_DRIVE_LOG\" \"$OUT_DIR/drive.log\"; }",
-            "bash() { cat \"$FAKE_SCENE_LABEL\"; }",
+            "bash() { case \"$*\" in *--sequence*) cat \"$FAKE_SCENE_SEQUENCE\";; *) cat \"$FAKE_SCENE_LABEL\";; esac; }",
         ))
 
     @staticmethod
     def run_drive(out_dir: Path, drive_text: str, observe_seconds: int,
-                  scene_label: str = "room"
+                  scene_label: str = "room", scene_sequence: str | None = None,
+                  target: str = "waiting"
                   ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         fixture = out_dir / "drive-fixture.log"
         fixture.write_text(drive_text, encoding="utf-8")
         label = out_dir / "scene-label"
         label.write_text(scene_label + "\n", encoding="utf-8")
+        sequence = out_dir / "scene-sequence"
+        sequence.write_text((scene_sequence or scene_label) + "\n", encoding="utf-8")
         notes = out_dir / "notes.log"
         result = run_runner_function(
             "phase_drive", ObservationOnlyDriveVerdictGuard.stubs(),
-            dict(os.environ, OUT_DIR=str(out_dir), TARGET="waiting",
+            dict(os.environ, OUT_DIR=str(out_dir), TARGET=target,
                  MUSIC_ID="757", JOIN_MODE="dclick", ROW_REPAINT="none",
                  REPAINT_DELAY="0", ROW_DISMISS="auto",
                  WIRE_LOG=str(out_dir / "wire.log"),
@@ -126,6 +129,7 @@ class ObservationOnlyDriveVerdictGuard(unittest.TestCase):
                  DISPLAY_NAME=":299", RIG_WINE_DRIVE_TIMEOUT="1",
                  SCRIPT_DIR=str(Path(__file__).resolve().parents[1]),
                  FAKE_DRIVE_LOG=str(fixture), FAKE_SCENE_LABEL=str(label),
+                 FAKE_SCENE_SEQUENCE=str(sequence),
                  NOTE_LOG=str(notes)),
         )
         return result, notes.read_text(encoding="utf-8").splitlines()
@@ -165,6 +169,31 @@ class ObservationOnlyDriveVerdictGuard(unittest.TestCase):
             result, notes = self.run_drive(Path(tmp), drive, 0, "waiting")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("drive reached 'waiting'", notes)
+
+    def test_planet_leg_overshooting_into_channel_still_passes(self) -> None:
+        # Live chain: wine-scene.py always drives planet -> channel
+        # before its room check, so the last labelled scene is channel
+        # on a planet leg. The verdict follows the scene sequence.
+        drive = (
+            "12:00:01 frame 1 screen=planet mean_luma=61 cue=probe:board\n"
+            "12:00:02 frame 2 screen=channel mean_luma=67 cue=server:03EA\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            result, notes = self.run_drive(
+                Path(tmp), drive, 0, "channel",
+                scene_sequence="planet\nchannel", target="planet")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("drive reached 'channel'", notes)
+        self.assertFalse(any("FAILED" in line for line in notes))
+
+    def test_planet_leg_without_a_planet_label_still_fails(self) -> None:
+        drive = (
+            "12:00:01 frame 2 screen=channel mean_luma=67 cue=server:03EA\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            result, notes = self.run_drive(
+                Path(tmp), drive, 0, "channel", target="planet")
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertTrue(any("drive FAILED to reach 'planet'" in line
+                            for line in notes))
 
 
 if __name__ == "__main__":
