@@ -1859,3 +1859,51 @@ packs and controller logs under
 `~/scratch/wire-stamp-fd2a5f/`; the recipe above reproduces
 the substantive run from the kit scripts. No copyrighted
 bytes are committed.
+
+## Follow-up 2026-12-12 (4014 handoff static) — exe path straight-line; 403 split OPEN
+
+Static read only (no rig boot, 0 attempts); oracle is the exe
+(`83a04541…72c823b`, Ghidra 12.2 via REA). Full hop list with
+VA/file offsets and evidence ids:
+`docs/di-interposer.md` § 4014 handoff hops. Summary of the
+chain from the starter stamp (`+0x834` store in `FUN_005759e0`,
+file `0x1759e0`) to the drive receipt:
+
+- Starter → song-start return → handoff tail (`FUN_004db6e0`,
+  file `0xdb6e0`) → timed arm (`FUN_004ea800`) → mode-4 arm
+  (`FUN_004eae40`, file `0xeae40`) → Playing tick
+  (`FUN_004ea8b0`, file `0xea8b0`): synchronous calls in ONE tick
+  invocation; phase read `FUN_00570a50` (song `+0x3c == 2`)
+  enters `FUN_004eaec0` (file `0xeaec0`) same invocation. Zero
+  frames, zero polls, zero queue hops in every body.
+- Entry copies the stats template (`FUN_005412e0`, 11×`u16` +
+  1×`u32`), then send slot vtable `+0x84` on the Playing vtable
+  at `0x64addc` → thunk `FUN_004e5230` → builder `FUN_004dd460`
+  `0xfae` case (append kind/value/seq/`u32`×3) → commit
+  `FUN_00556270` with `(0, 0)`: both the dedup-queue arm and the
+  timeout-wait arm are skipped for these arguments, straight to
+  the session virtual send call. No gateway queue drain exists
+  on the 4014 path.
+- Tap relay: blocking `recv`, line-buffered log write (no poll).
+  Drive poll: 10 ms (`WIRE_CUE_POLL_SECONDS = 0.01`), detection
+  lag 0..10 ms + scan. Spawner measured 0 ms in receipt4.
+- Phase-arm side: play advance `FUN_00571060` (sole direct
+  caller `FUN_004de7e0`, frame cadence, no ms constant) →
+  dispatcher lead-in (`FUN_00575d70`): re-latch `+0x834` at the
+  first invocation ≥2000 ms, then warp `FUN_0057a240` pump.
+  Frame quantization applies to the latch only, never to
+  starter→4014.
+
+Verdict: OPEN split, narrowed. The exe starter-to-send-
+invocation path holds no interval constant and no queue/poll
+hop; with drive poll ≤10 ms and spawner 0 ms, at least roughly
+393 ms of receipt4's 403 ms sits in hops static cannot price
+(final virtual send impl at `*(session+8)` slot `+0x24`,
+identity unresolved statically; socket/Wine flush; tap relay
+scheduling; host tick scheduling). Next step, exact: stamp the
+4014 frame inside the tap relay (`WireLog.frame` in
+`scripts/wine-room-host.py`, currently `HH:MM:SS` only) with a
+unix-ms epoch in one boot with the clock controller; relay
+stamp − starter-implied unix prices exe send + socket + relay,
+receipt − relay stamp prices file write + 10 ms poll. No epoch
+adjustment (no new constant; `DI_FEED_LEAD_IN_MS` stays 2000).
