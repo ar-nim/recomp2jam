@@ -3061,3 +3061,211 @@ controller logs and the moved stale dump under
 `~/scratch/map-table-read-cc3245/`; the recipe above
 reproduces the substantive run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (slot 1-7 writer) — the 3-key loader overwrites slots 1-7 at song load
+
+Base main `1cdb99cf`; static lane only (no rig boot, no
+Wine, no data slot claimed). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
+(5,029,888 B), Ghidra 12.2 via REA. Question from the
+map-table record above: which writer replaced slots 1-7
+`[31, 32, 33, 57, 36, 37, 38]` with `[42, 0, 54, 28, 0, 0, 0]`
+after the loader ran, and which `Option.ini` path does the
+process open.
+
+Method (completeness): program-wide instruction searches
+for the displacement operand of each table slot (`0x345`
+… `0x34b`, plus `0x344`), each covering 622,326 listed
+instructions with no truncation, plus string searches and
+xrefs for both ini filename literals (`Option.ini` VA
+`0x64527c`, file `0x24527c`; `option.ini` VA `0x645234`,
+file `0x245234`; strings `ev_79c3d34656192204c7d6969339c36b2be4fec98de41f2981f73fbb9655dfea1a`,
+xrefs `ev_7f0938e2cd84ded0594f03c1a93baa7892f84b100c77152729d51e8f74c72b28`
+and `ev_061920944b740cdc1e4738d5f68d98176f1e7fd852c2b1a3f66aae591653b5e0`).
+The only byte stores to `+0x345..+0x34b` in the whole
+listing are in six functions: the loader `FUN_00543290`
+(VA `0x543290`, file `0x143290`) and the five writers
+below. Other `+0x348` hits are dword accesses on
+unrelated objects, not byte stores. Slot-search evidence:
+`ev_8611c7065ffad3ba42994a2b4b727530c57a1be113f04543819a2a87dd8573e3`
+(0x345), `ev_55d500a286be8c5767406e86e331756c24043382231b5fc47bea67cf06dbd06d`
+(0x346), `ev_1d7360071327cfe9dbd87ac6f92c2c7c5b8c157f6e689d387698493c5e49f6ed`
+(0x347), `ev_5c1ca049b342c5e56f51b8fc2d1db5c2abf0e92c942547200e540ad2336aeeda`
+(0x348), `ev_981dabb405a30a3a02053a64e844c05cfa7a3925025be0cc20cfd7f0a2a54684`
+(0x349), `ev_50cdbcb890e4c3962ce6e259e190201ed4abba4f356bc257748a29ec92486447`
+(0x34a), `ev_8ad2920617d0bbb78b28fc89b304e683c5032afcdcb2d031887cd6a25cfe7f1c`
+(0x34b), `ev_fbc61178ea781fe52d316403c4d5e69a822742ce0098bcc9af78fc077fd1fa2e`
+(0x344).
+
+Writers (own words; `this` is the device object, table at
+`this+0x344`, slots 1-7 at `+0x345..+0x34b`; all but the
+constant preset rebuild the global map at `0x67ebb0` —
+clear map values 1..7 over DIK 0..127, then first-match
+slot index per DIK):
+
+- `FUN_005454c0` (VA `0x5454c0`, file `0x1454c0`) —
+  **3-key loader, no argument.** Probe-reads section
+  `3Key` keys `KEY_1`/`KEY_3`/`KEY_4` from `Option.ini`
+  with default 0; whenever a probe returns 0 it writes
+  the default (`42`/`54`/`28`) to `option.ini`. Then it
+  reads the same three keys with defaults `42`/`54`/`28`
+  into slots 1/3/4, stores 0 into slots 2/5/6/7, rebuilds
+  the map, and finally sets the map byte for DIK `0x1c`
+  (`0x67ebcc`) to 9 when none of slots 1/3/4 holds `0x1c`.
+  Reached only through forwarder `FUN_00547d50` (file
+  `0x147d50`). Batch evidence `ev_e7ae0ed207707d9ffe0898e45aa63323075751d3f97d005bffb19cfa0e2933fd`.
+- `FUN_00543510` (VA `0x543510`, file `0x143510`) —
+  3-key setter, one pointer argument (7 bind bytes or
+  null). First writes `KEY_1`/`KEY_3`/`KEY_4` under
+  section `3Key` to `option.ini`: argument bytes
+  `[0]`/`[2]`/`[3]` when present, else `42`/`54`/`28`.
+  Then reads them back from `Option.ini` (defaults
+  `42`/`54`/`28`) into slots 1/3/4, stores 0 into slots
+  2/5/6/7, rebuilds the map. Forwarder `FUN_00547d10`.
+  Batch evidence `ev_d86e965dc8be1f5e7d313b65014a5d1bc27e3949de7352d8a9cf7d505d241042`.
+- `FUN_00545770` (VA `0x545770`, file `0x145770`) —
+  7-key loader, no argument. Reads `KEY_1`..`KEY_7`
+  (section string at VA `0x64cd00`, file `0x24cd00`; its
+  bytes are `KEY`\0, `ev_fa904e47d026837aa8185b358eccd7c9a7f8984368d557bce7a3e238aa4b972d`)
+  from `Option.ini` with defaults `31, 32, 33, 57, 36,
+  37, 38` into slots 1-7, stores `0x1c` at `+0x34d`,
+  rebuilds the map, sets map[`0x1c`] = 9. Forwarder
+  `FUN_00547d70`. Batch `ev_e7ae0ed2…` (above).
+- `FUN_005437f0` (VA `0x5437f0`, file `0x1437f0`) —
+  7-key setter. Writes `KEY_1`..`KEY_7` (defaults above,
+  or argument bytes `[0]`..`[6]`) under the section at
+  VA `0x64cd00` to `Option.ini`, reads back into slots
+  1-7, rebuilds the map. Forwarder `FUN_00547cf0`.
+  Batch `ev_d86e965d…` (above).
+- `FUN_00543cd0` (VA `0x543cd0`, file `0x143cd0`) —
+  constant preset: slots 1-7 =
+  `[0x3b, 0x3c, 0x3d, 0x3e, 0x1c, 0, 0]`, no ini access
+  and no map rebuild. Its forwarder `FUN_00547d30` has
+  no resolved reference anywhere (`ev_72aadbd4bfecc841bd6baa23dd78311e1c02ec9b0d4f1307de8d815d38c20c28`
+  empty), so no static caller chain reaches it;
+  indirect or vtable use is not excluded.
+
+Getter: `FUN_00543d30` (VA `0x543d30`, file `0x143d30`)
+returns `this+0x345`; resolved callers (through forwarder
+`FUN_00547d90`) only read the table back.
+
+Call chains (who runs which writer):
+
+- Device creation: `FUN_00542490` (VA `0x542490`, file
+  `0x142490`) runs `DirectInputCreateA`, two setup
+  steps, then the loader `FUN_00543290` — so the
+  loader's 7-key defaults plus fixed tail are written
+  first, at device creation (batch
+  `ev_a33bc3fcd8ba9ae7bb42a7abfac63670d9c97d5d226de991f1264a774b56289c`;
+  loader instruction list
+  `ev_6d00505ef8b4327f9681dfd939573bd96bd9a59a7be235471ce0315e48fcf342`
+  shows the literal pushes: section string VA
+  `0x64cd00`, keys `KEY_1`..`KEY_7` at VA `0x64cd04` /
+  `0x64ccf8` / `0x64ccf0` / `0x64cce8` / `0x64cce0` /
+  `0x64ccd8` / `0x64ccd0`, file `Option.ini` VA
+  `0x64527c`).
+- Song-load dispatch: two loading-init functions,
+  `FUN_004e47a0` (file `0xe47a0`) and `FUN_004eb8a0`
+  (file `0xeb8a0`), end their setup with the same branch
+  on the global key-mode byte at VA `0x7789e4` (file
+  `0x3789e4`; dispatch sites VA `0x4e4e8a` / `0x4ebdfc`
+  inside the mode-byte xref set
+  `ev_28df58a6c873d75440d773d5ea3d0ecfd399b40a4dc96e804cb55c898179b339`):
+  byte 0 → `FUN_004e1550`, byte 2 → `FUN_004e15d0`
+  (batch `ev_9ccb71a97bfb71988c59e1785a5fa1288a99dd842432cd3256438bcd28fcf8f2`).
+  `FUN_004e1550` (file `0xe1550`) calls the 3-key loader
+  forwarder unconditionally, then scans the first four
+  table bytes (skipping index 1) for DIK `0x1c` and
+  stores the 1-based slot at `this+0x394`.
+  `FUN_004e15d0` (file `0xe15d0`) is a 22-byte forwarder
+  to the 7-key loader. This dispatch needs no UI input:
+  it runs on the song-load path the rig drive already
+  takes (map4: planet→channel→room→waiting→playing).
+- Options handler: `FUN_004383d0` (VA `0x4383d0`, file
+  `0x383d0`; no direct callers in the resolved graph,
+  `ev_96dc8c233a433d9130adf00493a1b339d4834dc89e005a982947215fd3f0fde3`
+  empty — indirect UI dispatch) branches on its own
+  mode field at `this+0x1cc` (0 = 3-key arms, 2 = 7-key
+  arms) and a lock field at `this+0x1c8`: command
+  `0x25200015` resets from a null argument (3-key setter
+  or 7-key setter), `0x25200016` applies the bind buffer
+  at `this+0x18b`, `0x25201003` switches to 3-key (sets
+  mode field 0, runs the 3-key loader), `0x25201004`
+  switches to 7-key (mode field 2, 7-key loader) (batch
+  `ev_f3e4c1f2867ee9ab2ba290f7525d31eda41805f4fd38c0485999d497c619aa29`).
+  The tutorial init `FUN_004f0950` (file `0xf0950`) is
+  the one other resolved caller of a setter forwarder:
+  it runs the 7-key setter with a null argument at
+  tutorial entry (batch `ev_9ccb71a9…` above). Thunk
+  call-site census: `ev_52d66cc790f5c529286c225f84b1e154ef7ca2b19ed2346f838092a044459cef`
+  (547d10), `ev_9c47750b6bba286442e398ec84685701aa6d0baf739fc589dc6a8a77630ae75f`
+  (547d50), `ev_ba0e77b0fb5389144c4a6250f878b911311050c4df97b4d4355a9f29fdf233ad`
+  (547cf0), `ev_82900f203941968b77e9ffe417577f8bcb2fa4ae4fa6a1c1ec8d839e0f876c3d`
+  (547d70), `ev_7a724918626bce23c0457dea94a7df58e2cc48ab69a0a9b0d888bda05404ae7f`
+  (547d90).
+
+Verdict: **the live table `[42, 0, 54, 28, 0, 0, 0]` is
+the 3-key loader's output, written after the
+device-creation loader.** With no ini file present, the
+3-key loader (`FUN_005454c0`) probe-reads return 0, it
+writes defaults `42`/`54`/`28` for
+`KEY_1`/`KEY_3`/`KEY_4`, then its slot reads fall back
+to the same defaults and it hard-stores 0 into slots
+2/5/6/7 — byte-for-byte the live slots 1-7, with the
+loader's slot 0 and fixed tail untouched and the map
+rebuilt to match (live map entries `42->1, 0->2, 54->3,
+28->4` plus untouched tail entries). The 3-key setter
+(`FUN_00543510`) produces the identical table and map
+but is reachable only through the options handler's UI
+commands, which the map4 drive path never issues; the
+song-load dispatch is the only no-click path, so it is
+the writer in the rig boot, gated by mode byte
+`0x7789e4 == 0` at dispatch. The constant preset is
+excluded (different values, no map rebuild). The loader
+defaults `[31, 32, 33, 57, 36, 37, 38]` in
+`crates/di-interposer/src/chart_schedule.rs` (`LANE_DIKS`)
+remain the feed DIKs the exe needs in 7-key mode; nothing
+in this finding changes the feed, so nothing is ported.
+
+`Option.ini` path answer: every key function passes a
+bare filename literal — reads `Option.ini` (VA
+`0x64527c`), the 3-key writers' creates `option.ini`
+(VA `0x645234`) — with no directory prefix and no
+module-path construction at the call sites (loader
+instruction list `ev_6d00505e…` above). The Windows
+profile APIs resolve a bare filename against the process
+current directory. The rig launch changes to the exe
+directory before exec (`scripts/rig-wine.sh`
+`cmd_launch`: change to `dirname "$RIG_WINE_EXE"`, then
+exec `wine explorer … "$RIG_WINE_EXE"`), so for the
+map4 recipe (`RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe`)
+the resolved path is `~/scratch/run-full-di/Option.ini`
+under the Wine Z: mapping — the exe directory, not the
+worktree and not the Wine prefix `drive_c`. Offline
+check for this record: no `*.ini` of any case exists
+under `~/scratch/run-full-di/` or `~/scratch/run-full/`
+(depth 2) at record time; that absence does not weaken
+the verdict, because the 3-key loader's table values
+are its read defaults when the file is missing, empty,
+or its create fails — the file's contents only matter
+if a `[3Key]` section pre-exists with other values.
+
+OPEN sub-question, exact next step: who writes mode byte
+`0x7789e4` (66 resolved references, `ev_28df58a6…`
+above; writers vs readers not yet separated), i.e. what
+sets 7-key mode (value 2) at boot or room entry.
+Statics: enumerate store sites to VA `0x7789e4`
+(instruction search on the absolute operand) and trace
+the boot-time one. Live cross-check (one stopped read):
+read the byte at `0x7789e4` in the map-mode stop; 0
+confirms the 3-key dispatch above. Fix direction for
+the judge boot is unchanged in kind — get the exe into
+7-key mode (mode byte 2 at song load, or stage whatever
+state its boot-time setter reads) so the 7-key loader
+writes `[31, 32, 33, 57, 36, 37, 38]`; staging an
+`Option.ini` alone cannot bind lanes 2/5/6/7 in 3-key
+mode, because slots 2/5/6/7 are hard-stored 0 there
+regardless of file contents.
+
+No Rust files changed; no Wine or rig boot run. Targeted
+check per brief: `cargo test -p di-interposer`.
