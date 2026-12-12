@@ -440,7 +440,14 @@ rerun. Residual slack OPEN for the note-head schedule only:
 cue detection (10 ms poll plus tap lag) versus dispatcher
 frame quantization against the 6/18/25 ms tiers; next step
 for that scale is a stopped-state read of the latched
-`+0x834` against the DLL first-stamp log. Next step now,
+`+0x834` against the DLL first-stamp log. That read ran
+2026-12-12 (783596 clock-compare follow-up): starter stamp
+87977309 against DLL first stamp 87979797 gives a planned-
+latch delta of +488 ms (frame quantization ≤ one frame),
+not the 3500 ms scale, so the epoch stayed cue + 2000 ms
+and the residual source (cue-detection chain versus
+exe-side starter-to-send path) is OPEN with the tap-
+receipt timestamp as the next step. Next step now,
 exact: rerun the unchanged surv-fix2 pack command from the
 783596 record (it picks up the new lead-in from
 `scripts/wine-scene.py`); witnesses in order `feed loaded`,

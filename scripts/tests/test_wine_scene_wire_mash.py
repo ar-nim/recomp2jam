@@ -518,6 +518,21 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertNotIn("feed->origin_ms", enqueue)
         self.assertNotIn("elapsed_ms", text)
 
+    def test_di_first_stamp_is_logged(self) -> None:
+        # Clock-compare witness: the first enqueued stamp is logged
+        # once with its scripted target and the unix now, so the
+        # load log carries both clocks (unix prefix, multimedia
+        # stamp) at one instant for the stopped-state +0x834 read.
+        # Logging only; the stamp form above is unchanged.
+        text = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
+                / "dinput-interposer.c").read_text(encoding="utf-8")
+        enqueue = text[text.index("enqueue_event(ScriptedFeed"):
+                       text.index("apply_due_entries")]
+        self.assertIn("feed first stamp_ms=", enqueue)
+        self.assertIn("first_stamp_logged", enqueue)
+        self.assertIn("entry->target_ms", enqueue)
+        self.assertIn("now_ms", enqueue)
+
     def test_di_feed_lead_in_matches_song_start_latch(self) -> None:
         # Seam pin for the epoch half: the exe's song starter
         # (FUN_005759e0, file 0x1759e0) stamps the song-start word

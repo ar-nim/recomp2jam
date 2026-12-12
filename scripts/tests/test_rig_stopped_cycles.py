@@ -147,6 +147,57 @@ class StoppedCyclesGuard(unittest.TestCase):
                             and "0x19000" in line
                             for line in session.summary))
 
+    def clock_table(self, play: int, start: int, lead: int,
+                    sink: int = 0x56E170) -> dict[int, list[int]]:
+        P, S, O = 0x11000, 0x12000, 0x13000
+        G = O + 0x134
+        cluster = [0] * 12
+        cluster[1] = O            # G+0x824 back-pointer
+        cluster[2] = play         # G+0x828 play state
+        cluster[5] = start        # G+0x834 song-start word
+        cluster[8] = lead         # G+0x840 lead-in flag
+        return {
+            0x762B44: [P, 0, 0, 0],
+            P + 0xF6C: [S, 0, 0, 0],
+            S + 0x620: [O, 0, 0, 0],
+            S + 0x6D8: [0, 0, 0, 0],
+            G + 0x820: cluster,
+            G + 0xA14: [sink, 0, 0, 0],
+        }
+
+    def test_clock_starter_phase_reads_the_latched_word_chain(self) -> None:
+        # First-4014 stop before the re-latch: play=2, lead=1, the
+        # +0x834 word is the starter stamp; the back-pointer and
+        # sink validators pin G = [S+0x620]+0x134.
+        session = FakeSession(self.clock_table(play=2, start=123456,
+                                               lead=1))
+        self.assertTrue(self.cycles.clock_cycle(session, "first4014"))
+        self.assertTrue(any("VERDICT CLOCK-STARTER" in line
+                            and "chain=MATCH" in line
+                            and "start834=123456" in line
+                            for line in session.summary))
+
+    def test_clock_waiting_prestart_and_latched_phases(self) -> None:
+        # Waiting stop: nothing installed yet (play 0, word 0) is a
+        # recorded PRESTART baseline, not a crash; a post-latch stop
+        # (play 2, lead 0) reads the latched value directly.
+        session = FakeSession(self.clock_table(play=0, start=0, lead=0,
+                                               sink=0))
+        self.assertTrue(self.cycles.clock_cycle(session, "waiting"))
+        self.assertTrue(any("VERDICT CLOCK-PRESTART" in line
+                            and "start834=0" in line
+                            for line in session.summary))
+        session = FakeSession(self.clock_table(play=2, start=125456,
+                                               lead=0))
+        self.assertTrue(self.cycles.clock_cycle(session, "first4014"))
+        self.assertTrue(any("VERDICT CLOCK-LATCHED" in line
+                            and "start834=125456" in line
+                            for line in session.summary))
+        self.assertEqual("screen=waiting",
+                         self.cycles.default_marker("clock"))
+        self.assertEqual("wire mash first 4014",
+                         self.cycles.CLOCK_SECOND_MARKER)
+
     def test_tutorial_zero_bank_is_inconsistent_not_a_crash(self) -> None:
         table = tutorial_table(sel=1, page=2)
         table[0x2000 + 0x518] = [0, 0, 0, 0]
