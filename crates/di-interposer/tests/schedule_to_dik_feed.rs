@@ -116,6 +116,32 @@ fn encode_feed_writes_the_little_endian_header_and_first_record() {
 }
 
 #[test]
+fn encode_feed_writes_release_with_pressed_bit_clear() {
+    // The C reader derives `pressed` from bit 8 of the code word, so a
+    // release for DIK 0x1f encodes as 0x0000001f (bit 8 = 0) after its
+    // press at 0x0000011f. The old reader rejected bit 8 = 0 outright,
+    // which dropped every release (surv-rerun record, 783596).
+    let entries = [
+        FeedEntry {
+            time_ms: 1_002_400,
+            dik: 0x1f,
+            pressed: true,
+        },
+        FeedEntry {
+            time_ms: 1_002_480,
+            dik: 0x1f,
+            pressed: false,
+        },
+    ];
+
+    let bytes = encode_feed(&entries).expect("press/release pair fits the header");
+
+    assert_eq!(&bytes[24..28], &0x11f_u32.to_le_bytes());
+    assert_eq!(&bytes[40..44], &0x1f_u32.to_le_bytes());
+    assert_eq!(bytes[40] & 0x80, 0);
+}
+
+#[test]
 fn pinned_chart_feed_compiles_when_the_local_schedule_is_present() {
     let Ok(path) = std::env::var("DI_INTERPOSER_PINNED_SCHEDULE") else {
         return;
