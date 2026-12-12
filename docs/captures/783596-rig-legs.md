@@ -2882,3 +2882,182 @@ and controller logs under
 `~/scratch/judge-side-read-59e8c8/`; the recipe above
 reproduces the substantive run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (map-table read) — MAP-DROP-THREAD proven; live slots 1-7 are not the loader defaults
+
+Base main `d2bc72b7`; lane commits below (map controller mode).
+One substantive boot spent (`map4`); three pre-tick boots
+before it (`map1`/`map2` stale crash box, `map3` join miss;
+0 substantive attempts each, see the ledger). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boots), Wine 11.23, staged DI DLL sha256
+prefix `54d85d5b9e8a` (manifest param
+`di_interposer=54d85d5b9e8a`), slot claimed first
+(`scripts/worktree-setup.sh --slot auto` -> slot1). Packs in
+`~/scratch/map-table-read-cc3245/` (git-ignored; no
+copyrighted bytes committed).
+
+Statics re-pinned this lane (REA, Ghidra 12.2, same exe hash;
+own words): key loader `FUN_00543290` (file `0x143290`,
+pseudocode evidence
+`ev_7126374e88f4d71f3b1f9565c045570e0c22d901526085607fcbee261d3ad7cf`,
+prior batch
+`ev_8382553b61162cdf308aaeb2097fae99fb87bc0e8169a964321b4513fa6d1630`)
+zeroes the 0x25-byte table at device `+0x344`, fills slots
+1-7 from `Option.ini` `KEY_1`..`KEY_7` through
+`GetPrivateProfileIntA` with defaults DIK
+`1f 20 21 39 24 25 26`, writes the fixed tail slots
+(`1, 0x1c, 0xcb, 0xcd, 200, 0xd0, 0x3b..0x44, 0x57, 0x58,
+0x2a, 0x1d, 0x38, 0x4b, 0x4c, 0x4d`), then rebuilds the
+global map at `0x67ebb0` from the table. Input thread
+`FUN_00544ca0` (file `0x144ca0`, pseudocode evidence
+`ev_52de0b3ef2ea05f0eaa8f9d7e59eeb89728f7941794998af508aca2826967a42`):
+the mapped branch drops any record whose map byte at
+`[D+0x84] + dwOfs` is 0, and edge-gates survivors on the
+dword at `D+0x188 + idx*4` (a press posts only from stored
+0, a release only from stored nonzero).
+
+Boot (`map4`; judge2 shape with the map controller
+concurrent; one attach at the first-4014 marker, all reads
+in that one stop, no timing pressure):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode map --out-dir ~/scratch/map-table-read-cc3245/map4 --drive-log ~/scratch/map-table-read-cc3245/map4/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/map-table-read-cc3245/map4 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pre-tick boots (0 substantive each):
+
+- `map1`: drive reached no scene (`stage planet FAILED
+  reason=scene did not paint`); the probe frame shows the
+  stale crash-report box (blue title, light body, OK/Cancel)
+  over the teal desktop. Root cause: the 18:05:25 crash
+  dump+log from the judge2 boot sat in
+  `~/scratch/run-full-di/` and covers the board at every
+  later boot; the playing drive path never calls the
+  crash-dismiss arm (side-scene path only,
+  `dismiss_stale_crash_report`). Both files were moved to
+  `~/scratch/map-table-read-cc3245/stale-dump-removed/`
+  (moved, not deleted) before `map4`. Manifest file sha256
+  `c93083e3…`, drive `eb60e0cb…`.
+- `map2`: identical planet paint miss (same stale box).
+  Manifest file sha256 `c7285b5a…`, drive `8eb78e2d…`.
+- `map3` (after the cleanup): planet and channel labelled,
+  then `enter attempt 3 got no 03EC`, stage room FAILED
+  (the known join-miss mode). Manifest file sha256
+  `b7ed6d7c…`, drive `ddc2aea5…`.
+
+`map4` (substantive): status FAILED on the 147 Loading
+badge label only; manifest/audio/cite PASS. Manifest file
+sha256 `d4471409…`, provenance `5b83bd04…`, drive
+`3ce4725d…`, wire `a792a6f7…`, load log `baa24b2f…`,
+stopped-reads map `ada8e14d…`, stopped-reads-map-cycle1
+`72c3b567…`, controller log `527c2d39…` (scratch root);
+seed in manifest. Drive reached waiting, wrote 94 chart
+feed entries at the first-4014 cue (`epoch_source=cue-fallback`
+this boot, `starter_stamp_ms=None`; the map stop precedes
+the feed epoch, so the epoch path does not affect the
+reads below). Pack `params` carry
+`wire_first4014_receipt_unix_ms=1797071831104`; wire shows
+the ticking 4014 frames from that receipt.
+
+Words read at the stop (one frozen stop at the first-4014
+marker; manager `[0x768124]` `0x18f1720`, vtable `0x64cd40`
+PASS; D = `[manager+0x58]` `0x18f8658`, mode `[D+0x30]` 6,
+flags `[D+0x7c]` `0x8300`, map pointer `[D+0x84]`
+`0x67ebb0`):
+
+| Read | Value |
+|---|---|
+| full table `[D+0x344]`, 0x25 bytes | `[0, 42, 0, 54, 28, 0, 0, 0, 1, 28, 0, 203, 205, 200, 208, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88, 42, 29, 56, 75, 76, 77, 0, 0, 0, 0]` |
+| loader expected (defaults + fixed tail) | slots 1-7 `[31, 32, 33, 57, 36, 37, 38]` (`1f 20 21 39 24 25 26`), tail from slot 8 as live |
+| map bytes at `0x67ebb0+DIK`, DIK `1f 20 21 39 24 25 26` | **`[0, 0, 0, 0, 0, 0, 0]`** |
+| nonzero map entries, first 64 bytes | `(0,2), (1,8), (28,4), (42,1), (54,3), (59,15), (60,16), (61,17), (62,18), (63,19)` |
+| edge-state words `[D+0x188+idx*4]`, idx 1-7 | `[0, 0, 0, 0, 0, 0, 0]` (cleared value; the stop precedes the feed epoch) |
+
+Controller verdict: `MAP-DROP-THREAD lane_map=[0, 0, 0, 0,
+0, 0, 0] dropped_diks=['0x1f', '0x20', '0x21', '0x39',
+'0x24', '0x25', '0x26'] table_slots1_7=[42, 0, 54, 28, 0,
+0, 0] table_defaults_match=False edges1_7=[0, 0, 0, 0, 0,
+0, 0] dev_mode=6 dev_flags=0x8300`.
+
+Reading the values: the live table differs from the loader
+statics in slots 1-7 only — `[42, 0, 54, 28, 0, 0, 0]`
+against the defaults `[31, 32, 33, 57, 36, 37, 38]` — while
+slot 0 and every fixed-tail slot from 8 onward match the
+loader writes byte for byte, so the loader ran on this
+host. The map agrees with the live table (its nonzero
+entries are the first-match slot indices of the live
+values: `42->1, 0->2, 54->3, 28->4`, plus tail entries
+`1->8, 59->15..63->19` in the first 64 bytes); the
+mismatches the controller lists for slots 5-7 are the
+duplicate-zero artifact (slots 2/5/6/7 all hold 0 and the
+first match, slot 2, owns DIK 0). The arms2 partial read
+`[0, 42, 0, 54, 28, 0, 0, 0]` is exactly the first eight
+bytes of this full table. No `Option.ini` exists in
+`~/scratch/run-full-di/` or `~/scratch/run-full/`
+(offline check, depth 2), so the slot 1-7 source on this
+host is not a staged ini beside the copy exe: either the
+process cwd resolves a different `Option.ini`, or a later
+writer overwrote slots 1-7 after the loader. That source
+is OPEN below; the drop itself is not.
+
+Verdict: **MAP-DROP-THREAD proven — every lane DIK the
+feed sends (`1f 20 21 39 24 25 26`) reads map byte 0 at
+the stop, so the input thread's mapped branch drops each
+record at the map index before the edge gate, the queue
+post, and the ring producer.** This settles the judge-side
+record's open branch: a zero lane map byte proves the
+thread-stage drop, and the drop sits in the key-table
+state on this host (slots 1-7), not in the consumer
+pop/forward. The edge words are all zero at this pre-epoch
+stop, as expected from the cleared state; they neither
+cause nor rescue the drop, since the map check precedes
+the edge gate in the thread. Corroboration is unchanged:
+the ring never written and Bonus zero from the judge-side
+record (`ev_8382553b…` loader batch cited there; fresh
+loader/thread evidence above).
+
+Next step, exact: find the slot 1-7 source on this host —
+(1) statics: other writers to `+0x345..+0x34b` after
+`FUN_00543290` (xref the table stores); (2) live: which
+`Option.ini` the process opens under the rig-wine launch
+(cwd + any ini in the prefix holding `KEY_1..7` values
+42/0/54/28/0/0/0). Then fix the table state (stage the
+loader-default `Option.ini` beside the copy exe, or the
+writer fix the statics name) — a feed-only remap cannot
+bind lanes 2, 5, 6, 7 while slots 2/5/6/7 hold 0. Only
+then rerun the judge-side stop expecting ring movement.
+
+## Boot-failure ledger (map-table follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Stale crash-report box covers board (pre-paint) | 2 | 0 substantive (`map1`, `map2`) | map1 drive.log (`stage planet FAILED reason=scene did not paint`) + manifest `c93083e3…`; map2 drive.log (same line) + manifest `c7285b5a…`; dump files moved to `stale-dump-removed/` |
+| Join miss, no 03EC (pre-Waiting) | 1 | 0 substantive (`map3`; `map4` reached the tick) | map3 drive.log (`enter attempt 3 got no 03EC`, stage room FAILED) + manifest `b7ed6d7c…` |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | map4 drive.log (stage playing FAILED on the badge label; stopped-reads witnesses unaffected) + manifest `d4471409…` |
+
+## Script changes in this lane (map-table follow-up)
+
+- `scripts/rig-stopped-cycles.py`: new `--mode map` (one
+  attach at the first-4014 marker, 20 ms poll; manager
+  vtable / device mode / flags / map-pointer validators,
+  full 0x25-byte table at `D+0x344`, lane map bytes at
+  `0x67ebb0+DIK` for DIK `1f 20 21 39 24 25 26` plus every
+  nonzero entry in the first 64 map bytes, edge-state
+  words at `D+0x188` idx 1-7; verdicts
+  MAP-DROP-THREAD/MAP-OK/MAP-INVALID).
+- `scripts/tests/test_rig_stopped_cycles.py`: 4 new guards
+  (loader defaults read MAP-OK, all-zero lane map reads
+  MAP-DROP-THREAD, table-override drops the default DIKs
+  with map/table agreement, invalid on zero manager / bad
+  vtable). Suite: 23 PASS. No Rust files changed. No feed,
+  epoch, or stamp change.
+
+Scratch-only (not committed): the `map1`-`map4` packs,
+controller logs and the moved stale dump under
+`~/scratch/map-table-read-cc3245/`; the recipe above
+reproduces the substantive run from the kit scripts. No
+copyrighted bytes are committed.
