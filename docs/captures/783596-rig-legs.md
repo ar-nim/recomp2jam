@@ -3269,3 +3269,213 @@ regardless of file contents.
 
 No Rust files changed; no Wine or rig boot run. Targeted
 check per brief: `cargo test -p di-interposer`.
+
+## Follow-up 2026-12-12 (mode-byte writers) — the 3003 join byte is the rig path's only writer
+
+Base main `a8e8b803`; static lane only (no rig boot, no Wine,
+no data slot claimed). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`
+(5,029,888 B), Ghidra 12.2 via REA. Question from the
+slot 1-7 record above: who writes the key-mode byte at
+VA `0x7789e4` (file `0x3789e4`), and what exact drive
+change puts the song in 7-key mode (byte 2 at song load)
+so the dispatch in `FUN_004e47a0` / `FUN_004eb8a0` calls
+the 7-key loader instead of `FUN_004e1550`.
+
+Method (completeness): the 66-reference xref set for VA
+`0x7789e4` (`ev_28df58a6c873d75440d773d5ea3d0ecfd399b40a4dc96e804cb55c898179b339`),
+then a program-wide instruction search on the absolute
+operand over 622,326 listed instructions, complete with
+no truncation (`ev_ebcd39bc91d0b9c4bc80c62b249e464b78c352b22593a71229f1b89008b6dd59`),
+a push-immediate sweep for the same operand
+(`ev_5cba01c2442dc6c3f56d3256be62ef4ff24d1a62c8d3d46395f98ef7a199e6b6`),
+and the loaded image bytes at VA `0x7789d8..0x7789f7`
+(`ev_ffa186ace3114eba81ee423bdf32e1bf5f9932385f66a7ae37fa92e876bcfeb8`):
+all zero, so the boot value of the byte is 0. Exactly
+four direct byte stores and two destination-pointer
+reads exist; every other reference is a read. The two
+dword stores at VA `0x7789e0` (VA `0x49514b` in
+`FUN_00495110`; `FUN_004b7c60`) cover bytes `e0..e3`
+only and cannot touch `e4`. Batch decompile of the five
+containing functions: `ev_1552312a8526c9c86518e43359bfa8a9cef6df47b12ea47997fa5357379270d1`.
+
+Writers (own words; file offset = VA - `0x400000`):
+
+- VA `0x495155` (file `0x95155`), `FUN_00495110`
+  (file `0x95110`): stores immediate 2. This helper is
+  the Room FIRSTSTEP / tutorial entry, not a boot
+  default: its only resolved callers are the Room board
+  dispatch `FUN_0048fd20` arm at VA `0x4902bb` (button
+  `0x13200032`) and `FUN_00490870` dialog branch `0x7d1`
+  at VA `0x4908f3` (`ev_d93180706e5be09fe98e526e1fb564a39b9f233f702da3d0e20539a4bcf922bb`;
+  assembly `ev_0cc747775de3fb0bc3eef6d239237bd3526bd5ca04b7d42e961c918bf7730a13`).
+  It writes the tutorial chart globals (song `0x22b8`,
+  this byte 2, difficulty byte `e7` 0, speed byte `e9` 1)
+  and posts state `0xb`.
+- VA `0x491302` (file `0x91302`), `FUN_00491190`
+  (file `0x91190`), case `0x7d4` (2004) of the Room
+  state's CMsg builder (vtable slot `+0x5c`, table VA
+  `0x647c20`): a local byte is set to immediate 2
+  (VA `0x4912f5`, file `0x912f5`; load VA `0x4912fc`,
+  file `0x912fc`), stored to the global, and the same
+  case builds a default-title 2004 body (title format
+  literal at VA `0x647ff4`, file `0x247ff4`, bytes
+  `ev_3a4cf9f8b2e3681124e60211c3aff3558824f9e5dff9de055ee3af185b389a34`).
+  No direct caller reaches it (empty caller set
+  `ev_63f1b15b1220ea13cb3fe039089b0c93a7c7692bb682c9635eb37a7700c59a12`;
+  sole xref is the vtable slot
+  `ev_3ec0728a6a662e90406487c3e9e39d7e958efa02ed3d2edd653f09e8e8586546`),
+  so it fires only when the exe itself sends a 2004
+  through that builder.
+- VA `0x4365e2` (file `0x365e2`), `FUN_00436360`
+  (file `0x36360`), sheet-word-7 CREATE arm: after
+  queueing the 2004 body (title, sheet key byte `+0x20d`,
+  mode byte `+0x20e`, password flag, password, level
+  pair, tail word), stores `+0x20d` to the global beside
+  `+0x20e` -> `0x7789e6`, then posts the close event.
+- VA `0x4368b2` (file `0x368b2`), same dispatch,
+  sheet-word-8 (change-room-info) arm: saves the old
+  global byte into `0x7789e5` (store VA `0x43688f`,
+  file `0x3688f`), queues the 3000 body, then stores
+  `+0x20d` to the global. This is the write the Waiting
+  `0xbb9` arm later compares against `0x7789e5`.
+- Destination read VA `0x55ca5e` (file `0x15ca5e`),
+  `FUN_0055ca00` (file `0x15ca00`), the 3001 answer
+  handler: reads one byte from the wire into the global
+  (the byte reader takes destination and length 1), in
+  the order title string, password string, bytes
+  `0x7789d4`/`d5`/`d6`, key byte, mode byte `0x7789e6`,
+  then a 2-byte word whose high nibble ORs into the
+  room-info word `0x7789d8`; posts scene record
+  `(0x12, 0xbb9, 0, 0)`. Sole resolved caller is the
+  receive dispatcher `FUN_00558080`
+  (`ev_3c171c07e2b68b70995cc64ef0b77e8e75915249e9298cc602724a5d6536b59e`),
+  compare `0xbb9` at VA `0x5582ca` (file `0x1582ca`,
+  `ev_d39b1c011227709f2c30cd89750e9610bea234f2dae482fa8bf545126e776f9c`).
+- Destination read VA `0x55cc63` (file `0x15cc63`),
+  `FUN_0055cad0` (file `0x15cad0`), the 3003 join
+  handler, result-zero arm: reads, in order, seat byte,
+  title string, 2-byte music word (low 12 bits into
+  `0x7789d8`, high nibble to bits 28-31), 4-byte arena
+  word into `0x7789dc`, **1-byte key into the global**,
+  1-byte mode into `0x7789e6`, 1-byte difficulty into
+  `0x7789e7`, 1 spare byte, 4-byte word `0x778a5c`, user
+  count, seven seat records, skill list, premium word.
+  Sole resolved caller is the same dispatcher
+  (`ev_177b396cb9665e335258d66b26ab554933576d42a366ecb24943e4e1105bf356`),
+  switch head `0xbbb` at VA `0x558318` (file `0x158318`,
+  `ev_be36d6a7df4ea734d97053085ae6936fc50e77c0653c1ce85eeda4ec5e3076c4`).
+  The wire order matches the port's codec
+  (`decode_joined_room` in `crates/o2jam-net/src/rooms/mod.rs`:
+  member, team, title, music, arena, key_mode, game_mode,
+  difficulty, speed, ...).
+
+How the byte is selected (and what does not select it):
+
+- Create sheet: the toggle dispatch `FUN_00435aa0`
+  writes only the sheet key byte `+0x20d` (3KEY press 0,
+  7KEY press 2, mode press resets the 3 sentinel);
+  the open `FUN_004351e0` seeds `+0x20d` from the global
+  on a word-8 mount and writes sentinel 3 on a word-7
+  mount. Neither writes the global; the CREATE arms
+  above copy it across. Wire values are 0 = 3 keys,
+  1 = 5 keys, 2 = 7 keys (`KeyMode` in
+  `crates/o2jam-net/src/message.rs`).
+- Option tab / `Option.ini`: the option handler
+  `FUN_004383d0` has no operand reference to
+  `0x7789e4` in the program-wide search above — it
+  never writes the global. It switches the DIK loader
+  table and its own mode field only (previous lane,
+  batch `ev_f3e4c1f2867ee9ab2ba290f7525d31eda41805f4fd38c0485999d497c619aa29`),
+  and the song-load dispatch re-runs the loader the
+  global names, so an options press alone cannot hold
+  7-key mode into a song load. The ini `Key`/`3Key`
+  sections feed loader DIK values, never this byte.
+- Song-load dispatch: byte 0 calls the 3-key loader
+  forwarder, byte 2 the 7-key loader (previous lane
+  batch `ev_9ccb71a97bfb71988c59e1785a5fa1288a99dd842432cd3256438bcd28fcf8f2`;
+  dispatch reads VA `0x4e4e8a` file `0xe4e8a`,
+  `ev_eaa27f724f1a6d7afc671638e1659a39c05e6f8c1732d7577e5939e41a4326c7`,
+  and VA `0x4ebdfc` file `0xebdfc`,
+  `ev_1c7206e07262232e5ade9df2984f81f1665d21ac1a541f1d1cd3c91d08a17c55`).
+  Any other byte takes neither arm.
+
+The rig path: the guest exe never creates a room (the
+Wine CREATE OK never fires; `scripts/wine-room-host.py`
+docstring), never presses FIRSTSTEP, and is not the
+master who could receive a 3001. The host bot creates
+the room server-side, and its 2004 body is title +
+`bytes([0, 0, 0])` + password + level pair `[1, 99]` +
+tail word (`create_room` in `scripts/wine-room-host.py`,
+line 302) — per the pinned 2004 layout (`CreateRoom` in
+`crates/o2jam-net/src/message.rs`: title, key_mode,
+game_mode, has_password, password, min/max level,
+premium) the first of those three bytes is key_mode 0
+= 3 keys. The guest's 3003 snapshot then writes that
+same 0 into the global. Offline decode of the map4 wire
+tap (`~/scratch/map-table-read-cc3245/map4/wire/room-stage.log`
+line 22, sha256 prefix `a792a6f7`): result 0, member 1,
+team 1, title `WINEJOIN`, music 147, arena 0,
+**key byte 0**, game mode 0, difficulty 2, speed 1.
+So in the map4 boot the byte at song load is 0 by two
+independent reads of the same fact (wire byte + handler
+statics), the dispatch takes the 3-key loader, and no
+stopped-state read is needed to settle it: **0 rig boots
+spent in this lane** (the previously proposed live read
+is demoted to a free witness in the verification run).
+
+Verdict: **the rig-path writer is the 3003 join read in
+`FUN_0055cad0`; the value it writes is whatever key
+byte the host bot put in its 2004 create body.**
+
+Drive change (exact, one byte): in
+`scripts/wine-room-host.py` `create_room`, change
+`bytes([0, 0, 0])` to `bytes([2, 0, 0])` — key_mode
+SevenKeys in the 2004 body. The server then carries 2
+in its room state (the same field its 2005 room list
+and 3003 snapshot already echo, per the codecs above),
+the guest snapshot writes 2 to the global, and the
+song-load dispatch runs the 7-key loader. Threading it
+as a host option (default unchanged) vs flipping the
+default is the implementing lane's call; the byte is
+the change either way. Rejected alternatives, with
+statements above: staging `Option.ini` (loader DIKs
+only, slots 2/5/6/7 hard-stored 0 in 3-key mode),
+pressing 7KEY in the option tab (no global write;
+dispatch overwrites at song load), FIRSTSTEP (writes 2
+but enters Tutorial with song 8888), and driving the
+exe's own create sheet (Wine CREATE OK is dead; the
+host bot exists precisely because of that).
+
+Next verification run (exact): the map4 recipe unchanged
+except the host key byte, still concurrent:
+
+```sh
+# host bot create_room with key byte 2 (the one-byte change above)
+python3 scripts/rig-stopped-cycles.py --mode map ... &
+bash scripts/rig-wine-run.sh <pack> --target playing --music-id 147 --wire-tap --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Witnesses, in order: (1) the pack wire tap's 3003 frame
+decodes key byte 2 at the same offset decoded above;
+(2) the map stop reads table slots 1-7
+`[31, 32, 33, 57, 36, 37, 38]`, lane map bytes at DIK
+`1f 20 21 39 24 25 26` all nonzero, verdict MAP-OK
+(expected final: the 7-key loader rebuilds the map
+from those slots, previous lane); (3) free witness,
+read the byte at `0x7789e4` in the same stop (expect
+2). Watch items that do not block the witnesses: the
+2005 room row now carries key_mode 2, and the 147
+Loading badge label may paint the 7-key form instead
+of the 3-key badge box the gate probes (label only;
+the wire-mash and map arms bypass it). Only then rerun
+the judge-side stop expecting ring movement.
+
+No Rust files changed (the byte-2 constant is already
+ported and pinned: `KeyMode::SevenKeys` and the
+create-sheet copy-back guards cited in
+`docs/parity/room-live-input-statics.md`); no host-bot
+change made in this lane (recorded above as the exact
+drive change for the implementing lane); no Wine or
+rig boot run. Targeted check per brief:
+`cargo test -p di-interposer`.
