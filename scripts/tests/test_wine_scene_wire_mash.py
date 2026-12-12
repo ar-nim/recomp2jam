@@ -293,6 +293,49 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual([("warp", 400, 300), ("focus",)], events)
 
+    def test_di_feed_encoding_matches_the_rust_layout(self) -> None:
+        # Byte-compatible with crates/di-interposer encode_feed: the
+        # Rust fixture test pins this same first record (time
+        # 1_002_400, code 0x11f) from the Rust side.
+        data = self.scene.encode_di_feed([(1_002_400, 0x1F, True)])
+        self.assertEqual(b"O2DI1701", data[0:8])
+        self.assertEqual(bytes([1, 0, 0, 0, 1, 0, 0, 0]), data[8:16])
+        self.assertEqual((1_002_400).to_bytes(8, "little"), data[16:24])
+        self.assertEqual((0x11F).to_bytes(4, "little"), data[24:28])
+        self.assertEqual(32, len(data))
+        entries = self.scene.di_rotation_entries(
+            "s,d", 50, 2, 150, 1_000_000)
+        self.assertEqual([(1_000_000, 0x1F, True),
+                          (1_000_150, 0x1F, False),
+                          (1_000_200, 0x20, True),
+                          (1_000_350, 0x20, False)], entries)
+
+    def test_di_feed_spawner_writes_the_feed_atomically(self) -> None:
+        import struct as _struct
+        with tempfile.TemporaryDirectory() as tmp:
+            log = StubLog()
+            injector = self.scene.Input(":299", {}, log)
+            spawn = self.scene._di_feed_spawner(injector, Path(tmp))
+            self.assertTrue(spawn("s,k", 50, 2, 150, False, False))
+            feed = Path(tmp) / "di-feed" / "feed.bin"
+            data = feed.read_bytes()
+            self.assertEqual(b"O2DI1701", data[0:8])
+            version, count = _struct.unpack_from("<II", data, 8)
+            self.assertEqual((1, 4), (version, count))
+            self.assertFalse(Path(tmp, "di-feed", "feed.tmp").exists())
+            self.assertTrue(any("di-feed wrote" in line
+                                and "entries=4" in line
+                                for line in log.lines))
+
+    def test_parser_carries_the_wire_mash_di_flag(self) -> None:
+        args = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299",
+             "--playing-wire-mash-di"])
+        self.assertTrue(args.playing_wire_mash_di)
+        defaults = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299"])
+        self.assertFalse(defaults.playing_wire_mash_di)
+
     def test_runner_forwards_the_wire_mash_options(self) -> None:
         text = (SCRIPTS_DIR / "rig-wine-run.sh").read_text(encoding="utf-8")
         self.assertIn('--playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}"',
@@ -305,6 +348,10 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertIn("wire_mash_xtest=", text)
         self.assertIn('--playing-wire-mash-xtest-focus', text)
         self.assertIn("wire_mash_xtest_focus=", text)
+        self.assertIn('--playing-wire-mash-di', text)
+        self.assertIn("wire_mash_di=", text)
+        self.assertIn("prepare_di_interposer", text)
+        self.assertIn("di_interposer=", text)
 
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan

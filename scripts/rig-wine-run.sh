@@ -50,6 +50,12 @@
 #   --playing-wire-mash-xtest-focus
 #                             XSetInputFocus the exe window before the
 #                             XTEST taps (focus falsification arm)
+#   --playing-wire-mash-di  write the rotation feed for the staged
+#                             DirectInput interposer on the 4014 cue
+#   --di-interposer         build tools/di-interposer dinput.dll, stage
+#                             it beside a COPY exe (RIG_WINE_EXE must not
+#                             be the shared ~/scratch/run-full default),
+#                             export DI_INTERPOSER_* env for the boot
 #   --user-index-id N         guest account (default 1 = tester)
 #   --host-user-index-id N    host account (default 3 = t207probe; 0 = no host)
 #   --cross DIR               an A/B partner run dir; verify checks the two
@@ -120,6 +126,10 @@ PLAYING_WIRE_MASH_SECONDS=45
 PLAYING_WIRE_MASH_HOLD_MS=40
 PLAYING_WIRE_MASH_SCANCODE=0
 PLAYING_WIRE_MASH_XTEST=0
+PLAYING_WIRE_MASH_XTEST_FOCUS=0
+PLAYING_WIRE_MASH_DI=0
+DI_INTERPOSER_BOOT=0
+DI_SHA=off
 WIRE_TAP_PORT="${RIG_WIRE_TAP_PORT:-15012}"
 GATEWAY_UPSTREAM_PORT=15010
 GATEWAY_PORT="$GATEWAY_UPSTREAM_PORT"
@@ -154,6 +164,8 @@ while [ "$#" -gt 0 ]; do
     --playing-wire-mash-scancode) PLAYING_WIRE_MASH_SCANCODE=1; shift ;;
     --playing-wire-mash-xtest) PLAYING_WIRE_MASH_XTEST=1; shift ;;
     --playing-wire-mash-xtest-focus) PLAYING_WIRE_MASH_XTEST_FOCUS=1; shift ;;
+    --playing-wire-mash-di) PLAYING_WIRE_MASH_DI=1; shift ;;
+    --di-interposer) DI_INTERPOSER_BOOT=1; shift ;;
     --user-index-id) USER_INDEX_ID="$2"; shift 2 ;;
     --host-user-index-id) HOST_USER_INDEX_ID="$2"; shift 2 ;;
     --cross) CROSS_DIR="$2"; shift 2 ;;
@@ -230,6 +242,36 @@ ensure_relay_fastfail() {
 }
 
 exe_sha256() { sha256sum "$RIG_WINE_EXE" | cut -d' ' -f1; }
+
+# Stage the #699 DirectInput interposer for this boot only. The DLL is
+# copied beside RIG_WINE_EXE, so the exe must be a writable copy, never
+# the shared baseline (a leftover dinput.dll there would silently feed
+# every later pack). The drive writes the feed on the first 4014 cue;
+# the DLL's worker retries the load and signals the exe input thread
+# (FUN_00544ca0) as entries come due.
+prepare_di_interposer() {
+  [ "$DI_INTERPOSER_BOOT" = 1 ] || return 0
+  local default_exe="$HOME/scratch/run-full/OTwo.exe"
+  if [ "$RIG_WINE_EXE" = "$default_exe" ]; then
+    die "--di-interposer needs RIG_WINE_EXE pointing at a writable copy, not the shared $default_exe"
+  fi
+  local exe_dir
+  exe_dir="$(dirname "$RIG_WINE_EXE")"
+  [ -w "$exe_dir" ] || die "--di-interposer exe dir $exe_dir is not writable"
+  mkdir -p "$OUT_DIR/di-feed"
+  bash "$REPO_ROOT/tools/di-interposer/build.sh" "$OUT_DIR/di-interposer" >> "$REPORT_FILE" 2>&1 \
+    || die "di-interposer build failed (see report)"
+  cp "$OUT_DIR/di-interposer/dinput.dll" "$exe_dir/dinput.dll" \
+    || die "di-interposer staging into $exe_dir failed"
+  local feed_win build_win
+  feed_win="$(winepath -w "$OUT_DIR/di-feed/feed.bin" 2>/dev/null || printf '%s' "$OUT_DIR/di-feed/feed.bin")"
+  build_win="$(winepath -w "$OUT_DIR/di-interposer" 2>/dev/null || printf '%s' "$OUT_DIR/di-interposer")"
+  export DI_INTERPOSER_SCHEDULE="$feed_win"
+  export DI_INTERPOSER_MODE="both"
+  export WINEDLLPATH="$build_win${WINEDLLPATH:+;$WINEDLLPATH}"
+  DI_SHA="$(sha256sum "$OUT_DIR/di-interposer/dinput.dll" | cut -c1-12)"
+  note "di-interposer: staged sha256 $DI_SHA beside $RIG_WINE_EXE schedule=$feed_win mode=both"
+}
 
 verify_pins() {
   [ -f "$RIG_WINE_EXE" ] || die "client exe not found: $RIG_WINE_EXE"
@@ -349,7 +391,7 @@ phase_drive() {
     --playing-mash-key "${PLAYING_MASH_KEY:-}" --playing-mash-start "${PLAYING_MASH_START:-0}" \
     --playing-mash-end "${PLAYING_MASH_END:-0}" \
     --playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}" --playing-wire-mash-delay-seconds "${PLAYING_WIRE_MASH_DELAY_SECONDS:-0}" \
-    --playing-wire-mash-interval-ms "${PLAYING_WIRE_MASH_INTERVAL_MS:-210}" --playing-wire-mash-seconds "${PLAYING_WIRE_MASH_SECONDS:-45}" --playing-wire-mash-hold-ms "${PLAYING_WIRE_MASH_HOLD_MS:-40}" $( [ "$PLAYING_WIRE_MASH_SCANCODE" = 1 ] && echo --playing-wire-mash-scancode ) $( [ "$PLAYING_WIRE_MASH_XTEST" = 1 ] && echo --playing-wire-mash-xtest ) $( [ "$PLAYING_WIRE_MASH_XTEST_FOCUS" = 1 ] && echo --playing-wire-mash-xtest-focus ) \
+    --playing-wire-mash-interval-ms "${PLAYING_WIRE_MASH_INTERVAL_MS:-210}" --playing-wire-mash-seconds "${PLAYING_WIRE_MASH_SECONDS:-45}" --playing-wire-mash-hold-ms "${PLAYING_WIRE_MASH_HOLD_MS:-40}" $( [ "$PLAYING_WIRE_MASH_SCANCODE" = 1 ] && echo --playing-wire-mash-scancode ) $( [ "$PLAYING_WIRE_MASH_XTEST" = 1 ] && echo --playing-wire-mash-xtest ) $( [ "$PLAYING_WIRE_MASH_XTEST_FOCUS" = 1 ] && echo --playing-wire-mash-xtest-focus ) $( [ "$PLAYING_WIRE_MASH_DI" = 1 ] && echo --playing-wire-mash-di ) \
     --host-user-index-id "$HOST_USER_INDEX_ID" \
     --wineprefix "$WINEPREFIX" > "$OUT_DIR/phases-drive.log" 2>&1 || true
   local reached sequence
@@ -399,7 +441,7 @@ phase_package() {
     --pair "$PAIR" \
     --build "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
     --script "scripts/wine-scene.py (target $TARGET, music $MUSIC_ID, join $JOIN_MODE, repaint $ROW_REPAINT, dismiss $ROW_DISMISS)" \
-    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} wire_mash_xtest_focus=${PLAYING_WIRE_MASH_XTEST_FOCUS:-0} gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
+    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} wire_mash_hold_ms=${PLAYING_WIRE_MASH_HOLD_MS:-40} wire_mash_scancode=${PLAYING_WIRE_MASH_SCANCODE:-0} wire_mash_xtest=${PLAYING_WIRE_MASH_XTEST:-0} wire_mash_xtest_focus=${PLAYING_WIRE_MASH_XTEST_FOCUS:-0} wire_mash_di=${PLAYING_WIRE_MASH_DI:-0} di_interposer=$DI_SHA gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
     "${input_log_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "manifest write FAILED"; return 1; }
   local injector="$RIG_WINE_INJECTOR_DIR/sendinput-helper.exe.so"
@@ -475,6 +517,7 @@ main() {
   rig_live_lock_install_release_trap
   verify_pins
   ensure_relay_fastfail
+  prepare_di_interposer
   if [ -z "$DISPLAY_NAME" ]; then
     DISPLAY_NAME="$(allocate_display)" || die "no free display in :160-:179"
   fi

@@ -73,6 +73,7 @@ import hashlib
 import os
 import re
 import select
+import struct
 import subprocess
 import sys
 import tempfile
@@ -917,6 +918,82 @@ class WireCueWatch:
 WIRE_MASH_HOLD_MS = 40
 WIRE_MASH_CUE_WIRE = b"C2S opcode=4014 "
 WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS = 120.0
+
+
+# Lane name -> DIK code, the pinned runtime key table (claims B37;
+# poster FUN_00544b50 file 0x144b50, batch ev_3b04ec0e...).
+LANE_DIKS = {"s": 0x1F, "d": 0x20, "f": 0x21, "space": 0x39,
+             "j": 0x24, "k": 0x25, "l": 0x26}
+# First 4014 tick -> chart zero lead-in measured on prior packs
+# (BGM onset ~5.2-5.5 s after the first tick; 783596 Leg 3 follow-up).
+DI_FEED_LEAD_IN_MS = 5500
+
+
+def encode_di_feed(entries) -> bytes:
+    """Binary feed for tools/di-interposer, byte-compatible with the
+    Rust encoder in crates/di-interposer (16-byte header `O2DI1701`,
+    version 1, count; 16-byte records: u64 Unix-ms target, u32
+    DIK|pressed<<8, u32 reserved). Seam-pinned against the Rust
+    fixture's first record in test_wine_scene_wire_mash.py."""
+    out = bytearray(b"O2DI1701")
+    out += struct.pack("<II", 1, len(entries))
+    for target_ms, dik, pressed in entries:
+        out += struct.pack("<QI", target_ms,
+                           dik | (int(pressed) << 8))
+        out += struct.pack("<I", 0)
+    return bytes(out)
+
+
+def di_rotation_entries(names: str, interval_ms: int, count: int,
+                        hold_ms: int, epoch_ms: int):
+    """Press/release pairs for the rotation on the chart clock.
+
+    Chart time zero maps to epoch_ms (the drive sets it to the first
+    4014 cue plus DI_FEED_LEAD_IN_MS); tap k presses rotation[k] at
+    k*(interval+hold) and releases hold_ms later, mirroring the
+    WireMashArm period the XTEST/SendInput arms use.
+    """
+    rotation = [LANE_DIKS[name.strip()] for name in names.split(",")]
+    period_ms = interval_ms + hold_ms
+    entries = []
+    for tap in range(count):
+        dik = rotation[tap % len(rotation)]
+        press_ms = epoch_ms + tap * period_ms
+        entries.append((press_ms, dik, True))
+        entries.append((press_ms + hold_ms, dik, False))
+    entries.sort(key=lambda entry: (entry[0], not entry[2]))
+    return entries
+
+
+def _di_feed_spawner(injector: Input, attach: Path):
+    """WireMashArm spawner writing the interposer feed on the cue.
+
+    The staged dinput.dll (rig-wine-run.sh --di-interposer) polls
+    DI_INTERPOSER_SCHEDULE for this file after boot; the atomic
+    replace keeps a half-written feed out of its retrying loader.
+    Epoch is cue time plus the measured lead-in, so dwTimeStamp
+    (target - first entry) tracks chart time for the buffered
+    branch in FUN_00544ca0 that forwards record timestamps.
+    """
+    feed_path = attach / "di-feed" / "feed.bin"
+
+    def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
+              scancode: bool = False, focus: bool = False) -> bool:
+        epoch_ms = int(time.time() * 1000) + DI_FEED_LEAD_IN_MS
+        entries = di_rotation_entries(names, interval_ms, count,
+                                      hold_ms, epoch_ms)
+        feed_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = feed_path.with_suffix(".tmp")
+        tmp_path.write_bytes(encode_di_feed(entries))
+        os.replace(tmp_path, feed_path)
+        injector.log.event(
+            f"inject di-feed wrote {feed_path} epoch_ms={epoch_ms} "
+            f"lead_in_ms={DI_FEED_LEAD_IN_MS} entries={len(entries)} "
+            f"names={names} hold_ms={hold_ms} scancode={int(scancode)} "
+            f"focus={int(focus)}")
+        return True
+
+    return spawn
 
 
 class WireMashArm(threading.Thread):
@@ -2726,7 +2803,9 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
                 getattr(arguments, "playing_wire_mash_interval_ms", 210),
                 getattr(arguments, "playing_wire_mash_seconds", 45.0),
                 log,
-                (injector.send_key_mash_xtest
+                (_di_feed_spawner(injector, Path(arguments.attach))
+                 if getattr(arguments, "playing_wire_mash_di", False)
+                 else injector.send_key_mash_xtest
                  if getattr(arguments, "playing_wire_mash_xtest", False)
                  else injector.send_key_mash),
                 getattr(arguments,
@@ -2963,6 +3042,14 @@ def build_argument_parser() -> argparse.ArgumentParser:
                              "DirectInput keyboard driver reads X11 key "
                              "events, which SendInput never generates "
                              "(Leg 2 attempt-2 arm)")
+    parser.add_argument("--playing-wire-mash-di", action="store_true",
+                        help="feed lane taps through the #699 "
+                             "DirectInput interposer instead of X11 or "
+                             "SendInput: on the first 4014 cue the "
+                             "drive atomically writes the rotation "
+                             "feed the staged dinput.dll polls, so "
+                             "taps enter via GetDeviceData, the path "
+                             "FUN_00544ca0 drains (ev_3b04ec0e...)")
     parser.add_argument("--playing-wire-mash-xtest-focus",
                         action="store_true",
                         help="with --playing-wire-mash-xtest, first "
