@@ -1197,3 +1197,77 @@ expecting the first nonzero `0x77ee6c`/`0x791c7c`
 transition. The pinned chart schedule at note heads is no
 longer the next step for the discard question; it remains
 the survival tool if the rotation dies before 20.7 s.
+
+## Follow-up 2026-12-12 (clock verify) — feed + drain PASS, registration still OPEN
+
+Build `9fd5b7b0` (clock fix `08090a86`). One rig attempt
+spent (`surv-clock1`), the surv-fix2 pack command unchanged
+(new pack dir only), BP cycles (`--offsets 16,20`) concurrent
+as before. No rerun. Pins: exe `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged), Wine
+11.23, DLL sha256 `b4a8b8aad8de83945f7eb8d88ef2b2ab032821214a5487847ae302c5c925c883`
+(the clock-fix build, staged by the runner).
+
+Pack `~/scratch/clock-verify-422f0e/surv-clock1`: status
+FAILED on the 147 Loading badge label only (`warm=0.039
+badge=0.000`); manifest/audio/cite PASS. Manifest file
+sha256 `1b4f0f69…`, internal manifest sha256 `1a98ae79…`,
+provenance file sha256 `ab349334…`, audio manifest sha256
+`2b58d237…`, load log sha256 `415818dc…`, drive sha256
+`bca09483…`, wire sha256 `4e0f0146…`, feed sha256
+`aa30dd71…`, stopped-reads sha256 `d4e77e2a…`; seed
+2399327551. Drive reached waiting, wrote 600 feed entries
+at the first-4014 cue (epoch = cue + 5500 ms), judged 25
+wire ticks.
+
+Witnesses, in order:
+
+- Feed loaded: PASS. `[1797050941966] feed loaded count=600
+  origin_ms=1797050947466` (the one pre-feed `feed load
+  failed … (retrying)` line is the pre-write state).
+- Drained>0: PASS. 417 `Device.GetDeviceData drained=1`
+  lines, polls 3–423, from 1797050947467.
+- Life deviation with nonzero Bonus: FAIL (first failure).
+  Life over the 25 wire 4014 ticks is `1000`×10, 880, 880,
+  820, 760, 700, 640, 640, 550, 460, 370, 310, 190, 130, 10,
+  0 — tick-identical to the unattended sc1/xt1/xt2 curves
+  — and every word past life/tick is zero at every tick
+  (Bonus zero). First-failure log line (tick 18):
+  `12:49:19 C2S opcode=4014 (0FAE) len=16 hex=00002602120000000000000000000000`.
+  The surv-fix2 ticks 18–19 (640, 430) also occur in
+  unattended packs, so that two-tick variant is sample
+  phase, not registration.
+- BP cluster (same run, marker+16/+20 s, concurrent): word
+  at `0x77ee50` = 640 then 310; `0x77ee6c` and `0x791c7c`
+  both 0 at both cycles (BP-ZERO), consistent with no
+  registration. This is corroboration only; the gate
+  already failed at witness 3.
+- Slot-13 energy at chart 18–27: not evaluated. The brief
+  gates it behind witness 3, and no strike registered.
+
+Verdict: judge registration OPEN (1 attempt spent). The
+`timeGetTime()` stamp alone does not register strikes in
+this pack. Next step, exact: pin statically when the
+song-start word `+0x834` latches (dispatcher lead-in arm,
+`FUN_00575d70`) relative to the first-4014 cue and the
+feed epoch (cue + 5500 ms), and what chart time the warp
+(`FUN_0057a240`) maps the new stamps to at the first note
+heads; only then adjust epoch/stamp or timing and rerun
+this pack with the same witnesses.
+
+## Boot-failure ledger (clock verify follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Drained records do not register strikes | 1 | 1 substantive (surv-clock1; feed loaded + drained, life unattended, Bonus zero) | load.log (`feed loaded count=600`, 417 drain lines) + wire room-stage.log (25 ticks, Bonus zero) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | surv-clock1 drive.log (`badge=0.000`; wire arms bypass it) |
+
+## Script changes in this lane (clock verify follow-up)
+
+None (docs only). Worktree setup claimed slot1 for this
+lane.
+
+Scratch-only (not committed): the `surv-clock1` pack and
+the BP controller log under `~/scratch/clock-verify-422f0e/`;
+the recipe in the surv-fix2 record above reproduces the
+run from the kit scripts. No copyrighted bytes are committed.
