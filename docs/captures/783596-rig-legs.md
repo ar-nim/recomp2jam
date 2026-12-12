@@ -902,3 +902,112 @@ Scratch-only (not committed): the importing probe
 the BP controller log under `~/scratch/interposer-settle/`;
 recipes above reproduce each step from the kit scripts plus
 those logs. No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (surv rerun, a4fd9b78) — poll drive does not load the feed; reader rejects releases
+
+Same pins (exe `83a04541…72c823b`, Memoryer pid 808886 epoch
+1797036600 unchanged, packs in `~/scratch/surv-rerun-296564/`,
+slot1). Build `0f7f302b` (includes the poll-driven feed load
+`a4fd9b78`). One substantive rig attempt spent; the second
+attempt was not run — the lane order was stop on no drain, and
+the offline parse below gives the next fix a new variable.
+Oracle unchanged (the statics cited in the sections above,
+including BP `ev_d89f2dd80748760f26b1ea69b58d2948a76960bf62872b87fcd7c2d03653685d`);
+captures are the regression net only.
+
+Attempt 1 (`surv-rerun1`, the surv1 pack command unchanged,
+BP cycles concurrent):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode bp --out-dir ~/scratch/surv-rerun-296564/surv-rerun1 --drive-log ~/scratch/surv-rerun-296564/surv-rerun1/drive.log --offsets 16,20 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/surv-rerun-296564/surv-rerun1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack: status FAILED on the 147 Loading badge label only
+(`warm=0.148 badge=0.000`); manifest/audio/cite PASS. Manifest
+file sha256 `ffc5e102…`, internal manifest sha256 `cb002fda…`,
+provenance file sha256 `5f448029…`, audio manifest sha256
+`fa5e25ef…`, load log sha256 `0bd05606…`, DLL sha256
+`20ba355a…` (the `a4fd9b78` build; surv1 was `2729b503…`),
+drive sha256 `05d76b0d…`, wire sha256 `a570da95…`, feed
+sha256 `820dddbf…`, stopped-reads sha256 `62ca5bfb…`; seed
+2855611033. The drive reached waiting, wrote 600 feed entries
+at the first-4014 cue (epoch = cue + 5500 ms), and judged
+25 wire ticks.
+
+Witnesses required, none met:
+
+- Feed loaded: absent (`feed loaded` count 0). The
+  first-failure line appears exactly once, at
+  `DirectInputCreateA`: `[1797048399765] feed load failed
+  path=Z:\home\arnim\scratch\surv-rerun-296564\surv-rerun1\di-feed\feed.bin (retrying)`
+  — about 51 s before the drive wrote the feed at the cue
+  (feed epoch target 1797048455630 ms), so it proves only the
+  pre-feed state; post-write retries stay silent by design
+  (the failure logs once).
+- Drained>0: absent (count 0). The only logged
+  `GetDeviceData` polls are poll 1 at 1797048439719 and
+  poll 2 at 1797048449148, both before the first 4014 tick
+  (04:07:30.123Z server log); no drain line follows.
+- Life/Bonus: 1000×10, 880, 880, 820, 760, 700, 640, 640,
+  550, 430, 370, 310, 190, 130, 10, 0 over 25 ticks, Bonus 0
+  at every tick (server `0FAE` Updates #1–25 and wire words
+  all zero). Against the unattended curve only ticks 19
+  (430 vs 460) and 22 (190 vs 250) differ — worse, inside the
+  BP freeze windows, not survival. Death at tick 25 is chart
+  ≈17.7 s (04:07:53.302Z − epoch 04:07:35.630Z), before the
+  20.70 slot-13 triple.
+- BP cluster (same run, marker+16/+20 s): word at
+  `0x77ee50` = 640 then 310 (the life-scale field, ticks
+  16/21); `0x77ee6c` and `0x791c7c` both 0 at both cycles —
+  BP-ZERO, identical to surv1 and sc1.
+- Slot-13 energy at chart 18–27: not read. The condition
+  (registration proves fixed) is false, so no template
+  analysis ran on this pack.
+
+Offline root cause (no rig attempt spent on this): the feed
+file is well-formed per both encoders — header `O2DI1701`,
+version 1, 600 records, 9616 B, alternating press records
+(code `dik | 0x100`) and release records (code `dik`). The C
+reader in `tools/di-interposer/dinput-interposer.c:287`
+rejects any record with `(code & 0x100u) == 0` — every
+release — breaks at record 1 (code `0x0000001f`), frees the
+entries, and returns failure. Any post-write retry (worker,
+or the `a4fd9b78` state-poll drive) therefore fails
+validation before `feed loaded` can log; the poll drive
+cannot rescue a feed the reader rejects. The condition is
+present since `f1edaeb6`, and the seam guards pin the log
+strings and encoder but never this validation term. The
+prior lane's scratch-probe loads consequently cannot have
+run a press/release-pair feed through this reader (inference;
+the probe feed was not re-examined in this lane).
+
+Verdict: OPEN (1 attempt spent, 1 held). Next step, exact:
+(1) drop the `(code & 0x100u) == 0` term from record
+validation in `read_feed_entries` (bit 8 is the pressed
+flag, so 0 is a valid release; keep the `dik != 0` and
+bit-7 checks, optionally reject `code & ~0x1ff`), and add a
+seam guard that a press/release pair passes the reader
+validation; (2) rerun the surv1 command above unchanged —
+witnesses in order: `feed loaded count=600`, `drained>0`
+lines during Playing, life deviation with nonzero Bonus;
+(3) only then read slot-13 per-channel energy at chart
+18–27 (pan 14 predicts `gL/gR ≈ 0.075`, OPEN-6 statics) and
+expect the first nonzero `0x77ee6c` / `0x791c7c` transition
+at the +16/+20 s BP cycles.
+
+## Boot-failure ledger (surv rerun follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Feed reader rejects release records | 1 | 1 substantive (surv-rerun1; fix named, unbuilt) | load.log (no `feed loaded`, one pre-feed failure line) + offline parse of feed.bin against `dinput-interposer.c:287` |
+| Loading gate pixel miss (147) | 1 | 1 (label only) | surv-rerun1 drive.log (`badge=0.000`; wire arms bypass it) |
+
+## Script changes in this lane (surv rerun follow-up)
+
+None (docs only). Worktree setup claimed slot1 for this lane.
+
+Scratch-only (not committed): the `surv-rerun1` pack and the
+controller log/pid under `~/scratch/surv-rerun-296564/`; the
+recipe above reproduces the run from the kit scripts. No
+copyrighted bytes are committed.
