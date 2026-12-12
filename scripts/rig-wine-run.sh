@@ -28,6 +28,17 @@
 #   --playing-mash-key KEY    tap KEY during the hold, between
 #   --playing-mash-start S    --playing-mash-start and --playing-mash-end
 #   --playing-mash-end S      seconds after the Playing capture
+#   --playing-wire-mash-key KEYS
+#                             comma-separated lane keys tapped in one
+#                             helper process starting on the first 4014
+#                             wire tick (NOT behind the Playing pixel
+#                             capture / Loading gate; Leg 2 pan arm)
+#   --playing-wire-mash-delay-seconds S
+#                             seconds after that tick before tapping
+#   --playing-wire-mash-interval-ms N
+#                             helper sleep between taps (default 210)
+#   --playing-wire-mash-seconds S
+#                             tap-train span (default 45)
 #   --user-index-id N         guest account (default 1 = tester)
 #   --host-user-index-id N    host account (default 3 = t207probe; 0 = no host)
 #   --cross DIR               an A/B partner run dir; verify checks the two
@@ -91,6 +102,10 @@ PLAYING_HOLD_SECONDS=0
 PLAYING_MASH_KEY=""
 PLAYING_MASH_START=0
 PLAYING_MASH_END=0
+PLAYING_WIRE_MASH_KEY=""
+PLAYING_WIRE_MASH_DELAY_SECONDS=0
+PLAYING_WIRE_MASH_INTERVAL_MS=210
+PLAYING_WIRE_MASH_SECONDS=45
 WIRE_TAP_PORT="${RIG_WIRE_TAP_PORT:-15012}"
 GATEWAY_UPSTREAM_PORT=15010
 GATEWAY_PORT="$GATEWAY_UPSTREAM_PORT"
@@ -117,6 +132,10 @@ while [ "$#" -gt 0 ]; do
     --playing-mash-key) PLAYING_MASH_KEY="$2"; shift 2 ;;
     --playing-mash-start) PLAYING_MASH_START="$2"; shift 2 ;;
     --playing-mash-end) PLAYING_MASH_END="$2"; shift 2 ;;
+    --playing-wire-mash-key) PLAYING_WIRE_MASH_KEY="$2"; shift 2 ;;
+    --playing-wire-mash-delay-seconds) PLAYING_WIRE_MASH_DELAY_SECONDS="$2"; shift 2 ;;
+    --playing-wire-mash-interval-ms) PLAYING_WIRE_MASH_INTERVAL_MS="$2"; shift 2 ;;
+    --playing-wire-mash-seconds) PLAYING_WIRE_MASH_SECONDS="$2"; shift 2 ;;
     --user-index-id) USER_INDEX_ID="$2"; shift 2 ;;
     --host-user-index-id) HOST_USER_INDEX_ID="$2"; shift 2 ;;
     --cross) CROSS_DIR="$2"; shift 2 ;;
@@ -311,6 +330,8 @@ phase_drive() {
     --host-start-delay "$HOST_START_DELAY" --playing-hold-seconds "${PLAYING_HOLD_SECONDS:-0}" \
     --playing-mash-key "${PLAYING_MASH_KEY:-}" --playing-mash-start "${PLAYING_MASH_START:-0}" \
     --playing-mash-end "${PLAYING_MASH_END:-0}" \
+    --playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}" --playing-wire-mash-delay-seconds "${PLAYING_WIRE_MASH_DELAY_SECONDS:-0}" \
+    --playing-wire-mash-interval-ms "${PLAYING_WIRE_MASH_INTERVAL_MS:-210}" --playing-wire-mash-seconds "${PLAYING_WIRE_MASH_SECONDS:-45}" \
     --host-user-index-id "$HOST_USER_INDEX_ID" \
     --wineprefix "$WINEPREFIX" > "$OUT_DIR/phases-drive.log" 2>&1 || true
   local reached sequence
@@ -360,7 +381,7 @@ phase_package() {
     --pair "$PAIR" \
     --build "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
     --script "scripts/wine-scene.py (target $TARGET, music $MUSIC_ID, join $JOIN_MODE, repaint $ROW_REPAINT, dismiss $ROW_DISMISS)" \
-    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
+    --params "display=$DISPLAY_NAME sink=$(sed -n "s/^export PULSE_SINK='\([^']*\)'$/\1/p" "$OUT_DIR/env.sh" | head -1) exe_sha256=$RIG_WINE_EXE_SHA256 wire_tap=$WIRE_TAP loading_tap=${LOADING_TAP:-none} wire_mash=${PLAYING_WIRE_MASH_KEY:-none} wire_mash_delay_s=${PLAYING_WIRE_MASH_DELAY_SECONDS:-0} wire_mash_interval_ms=${PLAYING_WIRE_MASH_INTERVAL_MS:-210} wire_mash_seconds=${PLAYING_WIRE_MASH_SECONDS:-45} gateway_port=$GATEWAY_PORT relay_fastfail=$relay_sha $(join_outcome_fields) $(rig_server_identity_params "$OUT_DIR")" \
     "${input_log_args[@]}" >> "$REPORT_FILE" 2>&1 \
     || { note "manifest write FAILED"; return 1; }
   local injector="$RIG_WINE_INJECTOR_DIR/sendinput-helper.exe.so"

@@ -202,3 +202,189 @@ Scratch-only (not committed): fingerprint/template analysis,
 `winedbg-read.py`, `winedbg-playing-read.py`, `gdb-bp-watch.py`
 under `~/scratch/rig-captures-783596/`; recipes above reproduce
 each step from the kit scripts plus those logs.
+
+## Follow-up 2026-12-12 — attach fixed; wire taps fire but do not register
+
+Same pins (exe `83a04541…72c823b`, Memoryer pid 808886 epoch
+1797036600, packs in `~/scratch/rig-followup-b60b7f/`, slot1).
+Max 2 attempts per leg, spent as marked. Oracle unchanged (the
+statics cited per leg above); captures are the regression net only.
+The durable win of this follow-up is the stopped-state lane: the
+error-87 attach failure is root-caused and fixed (below), and
+attach/read/detach cycles now run repeatedly under the explorer
+desktop at Waiting and in Playing with the game surviving.
+
+Diagnostic first (not a leg attempt; `wine cmd` only): a cmd.exe
+with unix pid 897848 lists in `wine tasklist` as PID 284, and
+`winedbg 284` attaches (`WineDbg attached to pid 011c`), lists
+threads, and `quit` detaches with the process completing normally
+(log sha256 `0f151f4c…1b18cf90`). Root cause of error 87: the
+first run passed the *unix* pid (851751 = `0xcff27`) where winedbg
+wants the *Wine* pid; `wine tasklist` in the run's prefix/display
+env gives the wpid (`OTwo.exe` row, PID column). No gdb/ptrace
+needed: winedbg attach stops the process, reads queue, `quit`
+detaches (no `cont` ever sent).
+
+### Leg 1 stopped-state (bank `+0x134`): OPEN after 2 attempts
+
+Both attempts: manual boot (tutswap exe, pre-started 800x600 Xvfb
+`:161` adoption, `rig-run.sh run` + `wine-scene.py --target
+tutorial`), controller finds wpid via tasklist (304 both times),
+waits for the `send-click room-firststep` drive line, then cycles
+attach → queued reads → quit. Read chain per the record above:
+`[0x762b44] → P`, `[P+0xf6c] → state`, `[state+0x518]` bank/player,
+`[state+0x230]`, `bank+0x134`, `[player+0x148]`, `[player+0x160]`
+(page word `+0x164`). Packs packaged by hand with the rig-wine-run
+manifest/provenance commands (verify + audio + cite PASS; status
+FAILED on the reads below):
+
+- Attempt 1 (`leg1-attach1`, offsets +6/+38/+70 s): all three
+  cycles attached, but the controller parser took the *last* word
+  of each `x/4x` line. Raw line `[0x762b44]: 018fade0 00000000
+  00000000 685c3a5a` shows the word at the address is the first
+  (`P = 0x18fade0`); reads through the garbage fourth word were
+  invalid addresses. Manifest `f1b8f878…dacb6`, provenance
+  `4368c58c…45e7d8ea`, audio `96760f28…865752a4`, stopped-reads
+  `8e9a38dc…0a98`, drive `d174d271…5642a`.
+- Attempt 2 (`leg1-attach2`, parser fixed to first word, offsets
+  +38/+70 s): chain parses — `P = 0x18fade0`,
+  `[P+0xf6c] = 0x37cd000` (state), but `[state+0x518] = (0, 0)`
+  and `[state+0x230] = 0` at both cycles: the current state is not
+  a populated Tutorial state. The drive's tutorial guard also
+  failed in both manual boots (`stage tutorial NOT captured:
+guard=0.008` at the +48 s capture; the audio pack measured
+  white=0.333), while planet→room→musicshop labelled normally.
+  Two candidate causes, inseparable in the spent attempts: the
+  manual 800x600 adoption vs the pack's rig-run-started display,
+  and attach stops landing during the tutorial settle. Manifest
+  `64c2e87e…494ce`, provenance `e742b293…060e`, audio
+  `911d0b51…440`, stopped-reads `0a1fc797…223ed26f`, drive
+  `0adbcad1…732bebbf`.
+
+Verdict: OPEN (2 attempts spent). The attach lane itself is
+proven (9 attach/read/detach cycles across Legs 1+3 with the
+game surviving every detach). Next step, exact: pack-proven boot
+(`rig-wine-run --target tutorial`, rig-run-started display, no
+pre-started Xvfb) with the tasklist-wpid controller whose FIRST
+attach lands only after drive.log shows the `screen=tutorial`
+capture, then cycles every ~31 s while the client idles on the
+tutorial screen after the drive returns (hold `rig-run stop`
+until the controller finishes); expect `bank+0x134 = page − 1`
+and `[player+0x164] = page` per cycle.
+
+### Leg 2 pan (raw `0x000e000e`): OPEN after 2 attempts
+
+New wire-triggered arm (this lane): `keymash` in
+`scripts/sendinput-helper.c` taps a comma-separated key rotation
+in one helper process (injector rebuilt, sha256
+`e29e28e1…4da`); `WireMashArm` in `scripts/wine-scene.py` fires it
+on the first C2S 4014 (server-log `0FAE` fallback), independent of
+the Loading/Playing pixel gates, and logs the cue's `mono_ns`;
+`scripts/rig-wine-run.sh` forwards the options
+(`--playing-wire-mash-*`) into the pack params. Seam guards:
+`scripts/tests/test_wine_scene_wire_mash.py` (6 tests; the
+neighbouring wine-scene/runner suites pass, 25 total). In both
+attempts the arm fired (drive.log `wire mash first 4014
+cue=wire:C2S:4014`, helper rc=0, `opendesktop=0x54`,
+`setthreaddesktop=1`, every tap `down=1 up=1`) while the Loading
+gate still failed the pack status as before (`badge=0.000`) —
+the pixel-gate starvation is fixed. Pack status FAILED is the
+gate label only; manifest/audio/cite PASS in both.
+
+- Attempt 1 (`leg2-pan147-w1`, lane 5 `k`, 180 taps at 250 ms
+  period from the first tick): life curve over wire 4014 ticks is
+  byte-identical to unattended attempt 2 of the first run
+  (880, 880, 820, …, 10, 0). Template search (slot-13 sample,
+  stereo 48 kHz, FFT normalized correlation): best in chart
+  18–27 s is 0.142; nothing above 0.45 anywhere. Chart alignment:
+  BGM onset (end of the loading silence gap) at wav 58.2 s, first
+  4014 at wav ~53 s, so death (tick 25) is chart ≈18.8 — before
+  the slot-13 triple at 20.70/20.85/21.00. Manifest `47c5648c…709`,
+  provenance `0f2bce84…bbb8`, audio `d29a8292…289`, drive
+  `e7c25888…969fe1e4`. Samples 12/14 also absent pre-death (≤0.09).
+- Attempt 2 (`leg2-pan147-w2`, survival rotation
+  `s,d,f,space,j,k,l`, 800 taps at 100 ms period): life curve
+  again the unattended curve (one tick differs, 190 vs 250 —
+  worse, not survival); death tick 25 at chart ≈18.4 (BGM onset
+  wav 41.65 s). Slot 12/13/14 templates: best in chart 18–27 s
+  0.074/0.142/0.165, nothing in the song window above the
+  spurious post-death 0.26. Manifest `ef672396…065c`, provenance
+  `48209be3…987d9`, audio `6b0b6dd5…4ec86`, drive `df726546…841`.
+
+Verdict: OPEN (2 attempts spent). Pinned now: taps are delivered
+(helper + desktop + drive log) from the first tick, yet no rated
+strike registers — life never extends past the unattended death
+and no candidate sample sounds, under lane-5-only or all-lane
+dense taps. Also pinned: even a registering lane-5-only arm
+cannot reach chart 20.7 (no lane-5 heads before death to save
+life; survival needs all-lane hits). Next step, exact: prove key
+registration inside Playing with a scancode SendInput variant
+(`KEYEVENTF_SCANCODE` + set `wScan`, longer 150 ms holds) on a
+survival-safe chart — one held press sounding its candidate
+sample at a known chart time is the registration witness — then
+rerun this leg's survival rotation (already built) to chart
+20.7 and fit per-channel gains (pan 14 predicts `gL/gR ≈ 0.075`
+vs ≈1 centered, per the OPEN-6 statics above).
+
+### Leg 3 BP mirror `0x77ee6c`: OPEN after 2 attempts
+
+Stopped-state drive under the explorer desktop is restored (the
+Leg 1 wpid fix): attempt 2 ran four attach/read/detach cycles
+inside a normal `rig-wine-run` Playing pack (wpid 304) with the
+game surviving every detach.
+
+- Attempt 1 (`leg3-bp-w1`): join flake — `stage waiting FAILED
+  reason=no 0BBA after two joins`, reached room only; the
+  controller never attached (waiting marker never appeared).
+  Manifest `2cb8b04b…911`, provenance `72bfa8df…561`, audio
+  `e3671681…ee`, drive `603eaa99…fc105`.
+- Attempt 2 (`leg3-bp-w2`): cycles at Waiting and first4014
+  +12/+24/+36 s read `x/4x 0x77ee6c`, `x/4x 0x791c7c`,
+  `x/8x 0x77ee58` — every word 0 at every cycle (raw lines in
+  `stopped-reads-bp-cycle*.log`). Alignment (first 4014 +
+  ~5.5 s ≈ chart 0; life first drops at tick 11 ≈ +10 s, death
+  tick 24 ≈ +23 s): the +12 s cycle lands just after the first
+  judgements (life 880) and still reads 0; +24 s is death;
+  +36 s is the game-over screen. Manifest `991bef55…e3f317d9`,
+  provenance `a8368e3d…a7da3971`, audio `36943cd4…a3ee20`, drive
+  `f81f6897…6b564649`, stopped-reads `a8f6104e…6ab`.
+
+Verdict: OPEN (2 attempts spent). The word shows no 0..5
+transition at any sampled time — consistent with the Leg 2
+registration failure (no rated strike ever lands to move it) 
+plus cycles missing the live judging window. No shell field is
+mapped from this. Next step, exact: after the Leg 2 registration
+fix, run cycles at first4014 +16/+20 s (mid-judging, alive under
+survival taps) reading a wider cluster (`x/8x 0x77ee50` covers
+the wire-written `0x77ee52` through `0x77ee6c`, plus `0x791c7c`),
+expecting the first nonzero transition pinned to the first
+rated strikes.
+
+## Boot-failure ledger (follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Loading gate pixel miss (147) | 3 | 3 | leg2-pan147-w1/w2, leg3-bp-w2 drive.log (`badge=0.000`; wire-mash arm bypasses it) |
+| Room join flake (no 0BBA) | 1 | 1 | leg3-bp-w1 drive.log |
+| Tutorial guard miss (manual attach boot) | 2 | 2 | leg1-attach1/2 drive.log (`guard=0.008`) |
+| Controller parse bug (`x/4x` last word) | 1 | 1 | leg1-attach1 stopped-reads-cycle*.log (fixed: first word) |
+
+## Script changes in this lane (follow-up)
+
+- `scripts/sendinput-helper.c`: `keymash <names> <interval_ms>
+  <count> [hold_ms]` arm (one-process tap rotation).
+- `scripts/wine-scene.py`: `Input.send_key_mash`, `WireMashArm`
+  (first-4014 trigger, monotonic cue stamp), `--playing-wire-mash-*`
+  options.
+- `scripts/rig-wine-run.sh`: forward the wire-mash options; pack
+  params record `wire_mash=…` fields.
+- `scripts/tests/test_wine_scene_wire_mash.py`: 6 seam guards
+  (parser, tap count, wire/server cues, no-cue no-spawn, runner
+  forwarding). Live helpers are proven by the packs above, not by
+  the seam alone.
+
+Scratch-only (not committed): `leg1_attach_read.py` (sha256
+`851b7a59…af1b`), `leg3_bp_read.py` (sha256 `5ae7b0f3…7b3d`),
+`leg1_run.sh`, template/life analysis scripts and `diag-wpid/`
+logs under `~/scratch/rig-followup-b60b7f/`; recipes above
+reproduce each step from the kit scripts plus those logs.

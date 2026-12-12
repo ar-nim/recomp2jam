@@ -525,18 +525,29 @@ here):
 - Tutorial PCM identity: **audio CONFIRMED 2026-12-12** — swapped-copy
   capture (`docs/captures/783596-rig-legs.md` Leg 1) fingerprints the
   post-page-2 segment as the swapped-in slot-2 body (corr >0.99 vs
-  ≤0.34). Still OPEN: the paired stopped-state `bank+0x134` reads
-  (winedbg attach error 87 on this host; next step there).
-- Pan-stepped strikes: **OPEN after 2 attempts 2026-12-12** —
+  ≤0.34). Still OPEN: the paired stopped-state `bank+0x134` reads.
+  Follow-up 2026-12-12: the attach error-87 root cause is the unix
+  pid passed where winedbg wants the Wine pid (`wine tasklist` gives
+  it); attach/read/detach cycles now work, but the tutorial never
+  became current state in manual attach boots (guard 0.008 both
+  attempts). Next step there: pack boot, first attach after the
+  `screen=tutorial` capture (783596 record, Leg 1 follow-up).
+- Pan-stepped strikes: **OPEN after 4 attempts 2026-12-12** —
   unattended `o2ma147` captures contain no sounding slot-13 strike
-  (misses silent in NORMAL, as statics predict); the timed-press
-  (`keytap`) arm sits behind the 147 Loading pixel gate. Next step:
-  wire-cue-triggered lane taps, chart 18–27 s (Leg 2 there).
-- BP mirror word `0x77ee6c`: **OPEN after 2 attempts 2026-12-12** —
-  no stopped-state lane works on this host yet (attach error 87;
-  direct-launch READY death; join flake before gdb attach). Next
-  step: restore the stopped-state drive under the explorer desktop
-  (Leg 3 there).
+  (misses silent in NORMAL, as statics predict). Follow-up: the
+  wire-cue tap arm (`--playing-wire-mash-*`, one-process `keymash`)
+  fires from the first 4014 tick past the Loading gate, but the taps
+  never register a rated strike (life curve identical to
+  unattended; song dies chart ≈18.8, before the 20.7 triple). Next
+  step: scancode-key registration probe inside Playing, then the
+  survival rotation to chart 20.7 (783596 record, Leg 2 follow-up).
+- BP mirror word `0x77ee6c`: **OPEN after 4 attempts 2026-12-12** —
+  the stopped-state drive under the explorer desktop is restored
+  (tasklist-wpid attach cycles at Waiting/Playing, game surviving
+  every detach), but the cluster read 0 at waiting, just after the
+  first judgements, at death, and at game over. Next step: the
+  registration fix above, then in-window cycles reading the wider
+  `0x77ee50` cluster (783596 record, Leg 3 follow-up).
 - Room/waiting/loading/playing targets were not re-qualified in this
   setup run (planet+channel only); the room stage keeps its #240
   qualification and belongs to the next exe leg.
@@ -559,6 +570,11 @@ when that panel is there and `scene did not paint` when it is not.
 Four boot facts a winedbg memory-read lane must have (all measured on the
 rig; method and transcripts in `~/scratch/rig-stopped-state/findings.md`):
 
+- **Attach takes the Wine pid, not the unix pid.** `winedbg <unix-pid>`
+  fails `Can't attach process …: error 87`; `wine tasklist` in the
+  run's prefix/display env lists the wpid (PID column) winedbg wants.
+  Attach stops the process; queue reads, `quit` detaches and resumes
+  (verified 2026-12-12, `docs/captures/783596-rig-legs.md` follow-up).
 - **Start the display at 800x600.** `rig-run.sh` starts Xvfb at 1024x768;
   the exe sets an 800x600 display mode, `NtUserChangeDisplaySettings`
   returns -2, and the client exits before any window paints. Start an
