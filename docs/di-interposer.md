@@ -91,9 +91,15 @@ OPEN for the next evidence window:
    as rated strikes. The discard is now pinned (static trace
    below): the Playing judge drops every event stamped before
    its song-start clock value, and the stand-in stamped from
-   the feed origin. The C stamp now anchors on `timeGetTime()`;
-   witnesses remain a life deviation with nonzero Bonus, then
-   slot-13/BP.
+   the feed origin. The C stamp now anchors on `timeGetTime()`.
+   The unchanged surv-fix2 pack on that fix (pack `surv-clock1`,
+   783596 clock-verify record) still logs `feed loaded
+   count=600` and 417 drains, yet the life curve is
+   tick-identical to unattended with Bonus zero and BP zero:
+   judge registration stays OPEN. Next: pin when the
+   song-start word latches relative to the first-4014 cue and
+   the feed epoch before any rerun; witnesses remain a life
+   deviation with nonzero Bonus, then slot-13/BP.
    Consumer statics since pulled: the input thread `FUN_00544ca0`
    (file `0x144ca0`, batch `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
    blocks on the notification event, then drains `GetDeviceData`
