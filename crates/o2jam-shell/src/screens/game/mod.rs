@@ -48571,9 +48571,14 @@ mod game_tests {
         let base = room_lobby_with_controls(&[]);
         let eligible = base.listed_rooms()[0].clone();
         let cases: &[RefusalCase] = &[
+            // In-gate arms sit on a 3Key row: the exe gate body runs
+            // only while the key-mode byte reads 0 or 2, and the
+            // staged player level is 2, so a 7Key row would refuse
+            // at the level floor before every later arm.
             (
                 "password",
                 |mut room| {
+                    room.key_mode = 0;
                     room.has_password = true;
                     room
                 },
@@ -48582,6 +48587,7 @@ mod game_tests {
             (
                 "level",
                 |mut room| {
+                    room.key_mode = 0;
                     room.min_level = 5;
                     room.max_level = 9;
                     room
@@ -48591,15 +48597,18 @@ mod game_tests {
             (
                 "full",
                 |mut room| {
+                    room.key_mode = 0;
                     room.user_count = room.capacity;
                     room
                 },
                 RoomJoinRefusal::Full,
             ),
             (
+                // Exe loading arm: row state byte +0x04 reads 3.
                 "loading",
                 |mut room| {
-                    room.state_code = 0;
+                    room.key_mode = 0;
+                    room.state_code = 3;
                     room
                 },
                 RoomJoinRefusal::Loading,
@@ -48607,6 +48616,7 @@ mod game_tests {
             (
                 "premium",
                 |mut room| {
+                    room.key_mode = 0;
                     room.premium = true;
                     room
                 },
@@ -48645,6 +48655,96 @@ mod game_tests {
                 "{label} stages its pinned refusal"
             );
         }
+    }
+
+    /// Exe arm order inside `FUN_00493a50` (VA `0x493a50` / file
+    /// `0x93a50`, REA
+    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
+    /// unregistered song first, then inside the key-mode 0/2 gate the
+    /// 7Key floor, full, loading, PT, level window, password last;
+    /// a 5Key row skips the in-gate arms entirely. Live chain: the
+    /// same row press as `room_row_press_refuses_each_pinned_gate_`
+    /// `without_entering_waiting` (`click_room_row` -> refusal sheet
+    /// or `Screen::Waiting`).
+    #[test]
+    fn room_row_press_gate_order_is_unregistered_then_sevenkey_full_level_password() {
+        use o2jam_net::rooms::RoomListEntry;
+        use o2jam_net::KeyMode;
+
+        let eligible = room_lobby_with_controls(&[]).listed_rooms()[0].clone();
+        let press = |alter: &dyn Fn(&mut RoomListEntry)| {
+            let mut game = room_lobby_with_controls(&[]);
+            game.set_myroom_character(CharacterInfo {
+                level: 2,
+                ..CharacterInfo::default()
+            });
+            let mut room = eligible.clone();
+            alter(&mut room);
+            game.set_rooms(vec![room]);
+            game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
+            (game.screen(), game.room_join_refusal())
+        };
+        // Unregistered song beats 7Key, full and password together.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.music_id = 9999;
+                room.key_mode = KeyMode::SevenKeys as u8;
+                room.user_count = room.capacity;
+                room.has_password = true;
+            }),
+            (Screen::Room, Some(RoomJoinRefusal::UnregisteredSong))
+        );
+        // 7Key floor beats full.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = KeyMode::SevenKeys as u8;
+                room.user_count = room.capacity;
+            }),
+            (Screen::Room, Some(RoomJoinRefusal::SevenKeys))
+        );
+        // Full beats password.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = 0;
+                room.user_count = room.capacity;
+                room.has_password = true;
+            }),
+            (Screen::Room, Some(RoomJoinRefusal::Full))
+        );
+        // Level window beats password.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = 0;
+                room.min_level = 5;
+                room.max_level = 9;
+                room.has_password = true;
+            }),
+            (
+                Screen::Room,
+                Some(RoomJoinRefusal::Level { min: 5, max: 9 })
+            )
+        );
+        // One zero bound disables the level window in the exe
+        // (both bytes must be nonzero), so the press joins.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = 0;
+                room.min_level = 5;
+                room.max_level = 0;
+            }),
+            (Screen::Waiting, None)
+        );
+        // A 5Key row skips every in-gate arm, password included.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = KeyMode::FiveKeys as u8;
+                room.user_count = room.capacity;
+                room.has_password = true;
+                room.min_level = 5;
+                room.max_level = 9;
+            }),
+            (Screen::Waiting, None)
+        );
     }
 
     /// #947 started-room row. The senior REA pass found no started-room
