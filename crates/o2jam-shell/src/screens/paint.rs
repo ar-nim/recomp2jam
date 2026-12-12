@@ -702,20 +702,25 @@ fn channel_fill_width(channel: &ChannelState) -> usize {
     usize::try_from(filled).unwrap_or(0)
 }
 
-/// Channel number the digit slots show: the wire `channel_id` **plus
-/// one**, pinned by the 2026-11-10 rig capture (`docs/channel-fill.md`,
-/// "Channel row digits — EXE-PINNED to `channel_id + 1`"): a proxy
-/// rewrote the 1003 ids under the exe, and the wells followed the id
-/// (runs `+5`, `+10` read `Ch.06 07 08 09` / `Ch.11 12 13 14`), which
-/// refutes the list-ordinal reading. Slot order stays the wire list
-/// order. The tens slot shows `(id+1)/10 % 10`, the ones slot
-/// `(id+1) % 10`; ids past 98 wrap to their low two digits.
+/// Channel number the digit slots show: `gateway_id * 30 +
+/// channel_id + 1`, computed by the row applier `FUN_00524750`
+/// (VA `0x524750` / file `0x124750`, evidence
+/// `ev_fb05969a6008941644297c0317939b18e213d9f556d58bbc89b0176670ad18ab`,
+/// exe SHA-256 `83a04541…72c823b`): the applier stores
+/// `gateway * 0x1e + 1 + channel_id` at row `+0x64`, then writes
+/// frame arg `shown / 10 + 1` to the tens child and `shown % 10 + 1`
+/// to the ones child (the setter arg is one past the layer index
+/// this painter selects). The 2026-11-10 rig capture
+/// (`docs/channel-fill.md`) pinned the `channel_id + 1` form under
+/// gateway 0 only; the static read adds the gateway term the rig
+/// never varied. Slot order stays the wire list order. Shown
+/// numbers past 99 wrap to their low two digits in the wells.
 ///
 /// The value is presentation only: the entry face still sends the raw
 /// `channel_id` (capture run 1: the row painted `Ch.10` entered
 /// channel `09`).
 fn channel_digit(channel: &ChannelState, tens: bool) -> usize {
-    let shown = u32::from(channel.channel_id).saturating_add(1);
+    let shown = u32::from(channel.gateway_id) * 30 + u32::from(channel.channel_id) + 1;
     let digit = if tens { shown / 10 % 10 } else { shown % 10 };
     usize::try_from(digit).unwrap_or(0)
 }
@@ -16298,6 +16303,46 @@ mod paint_tests {
         assert_eq!(channel_digit(&ten, false), 0, "id 9 ones → 0");
         assert_eq!(channel_digit(&eleven, true), 1, "id 10 tens → 1");
         assert_eq!(channel_digit(&eleven, false), 1, "id 10 ones → 1");
+        // Static leg (`FUN_00524750`, file `0x124750`, ev
+        // `ev_fb05969a…`): the shown number is `gateway * 30 + id + 1`,
+        // so gateway 1 channel 0 reads `Ch.31` and gateway 2
+        // channel 29 reads `Ch.90`. The rig runs all sat on
+        // gateway 0, where the term vanishes.
+        // Seam suffices: the digit wells are pure paint selection
+        // over the staged row; the live paint chain
+        // (`paint_channel_scene` -> `paint_channel_bar_art` ->
+        // `channel_digit`) is covered by
+        // `channel_digits_select_tens_and_ones_frames` above.
+        let gateway_one = ChannelState {
+            gateway_id: 1,
+            channel_id: 0,
+            ..ten
+        };
+        assert_eq!(
+            channel_digit(&gateway_one, true),
+            3,
+            "gateway 1 id 0 tens → 3"
+        );
+        assert_eq!(
+            channel_digit(&gateway_one, false),
+            1,
+            "gateway 1 id 0 ones → 1"
+        );
+        let gateway_two = ChannelState {
+            gateway_id: 2,
+            channel_id: 29,
+            ..ten
+        };
+        assert_eq!(
+            channel_digit(&gateway_two, true),
+            9,
+            "gateway 2 id 29 tens → 9"
+        );
+        assert_eq!(
+            channel_digit(&gateway_two, false),
+            0,
+            "gateway 2 id 29 ones → 0"
+        );
     }
 
     #[test]

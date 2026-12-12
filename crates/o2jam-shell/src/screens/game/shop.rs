@@ -2167,19 +2167,39 @@ mod tests {
     }
 
     /// Exe `FUN_00498bc0` (file `0x498bc0`) writes the pressed tab into
-    /// state `+0x58`, resets `+0x59` and both face flags, then rebuilds
-    /// the eight goods from `DAT_00648530[tab][0]`. It sends no wire
-    /// frame; the filter is local (no request to answer).
-    /// Seam suffices: the category filter is pure staged-catalog logic.
+    /// state `+0x58`, resets `+0x59` to zero and both face flags, then
+    /// rebuilds the goods vector through `FUN_0049ead0` (file
+    /// `0x9ead0`) from `DAT_00648530[tab][0]` (the first column, that
+    /// submenu reset selects). It sends no wire frame; the filter is
+    /// local (no request to answer). Fresh batch evidence
+    /// `ev_1a0656ec…bcfd23` (exe SHA-256 `83a04541…72c823b`): the
+    /// tab arm stores `code - 0x1420100a` at `+0x58` clamped to 4,
+    /// zeroes `+0x59`, `+0x168` and `+0x144`, and calls
+    /// `FUN_0049ead0`; the rebuild reads the `[submenu][category]`
+    /// word and zeroes the row offset `+0x78` before repainting.
+    /// Seam suffices: the category filter is pure staged-catalog
+    /// logic; the live press chain is the tier-3 shop legs over the
+    /// same `SelectCategory` action.
     #[test]
     fn category_tab_filters_the_catalog_and_resets_the_offset() {
+        assert_eq!(
+            SHOP_TAB_CATEGORY_BYTES,
+            [0x1d, 0x13, 0x0b, 0x06, 0x10],
+            "the first column of DAT_00648530, one category byte per tab"
+        );
         let mut board = ShopState::default();
         board.set_catalog(&mixed_catalog());
         board.stage_scroll_spans(shipped_scroll_spans());
+        board.selected_submenu = Some(SHOP_SUBMENU_FIRST_CODE + 1);
         board.apply_action(ShopAction::ItemNext, &[]);
         assert_eq!(board.scroll_snapshot().row_offset, 2);
 
         assert!(!board.apply_action(ShopAction::SelectCategory(1), &[]));
+        assert_eq!(
+            board.selected_submenu(),
+            None,
+            "a tab press resets the submenu word +0x59 to zero"
+        );
         assert_eq!(board.category(), Some(1));
         assert_eq!(
             board.scroll_snapshot().row_offset,
@@ -2196,6 +2216,14 @@ mod tests {
         board.apply_action(ShopAction::SelectCategory(0), &[]);
         assert_eq!(board.category(), Some(0));
         assert_eq!(visible_ids(&board), vec![1, 2, 3, 4]);
+
+        board.apply_action(ShopAction::SelectCategory(2), &[]);
+        assert_eq!(board.category(), Some(2));
+        assert_eq!(visible_ids(&board), vec![9, 10, 11, 12]);
+
+        board.apply_action(ShopAction::SelectCategory(4), &[]);
+        assert_eq!(board.category(), Some(4));
+        assert_eq!(visible_ids(&board), vec![17, 18, 19, 20]);
     }
 
     /// Exe `FUN_0049ee90` clears every row cell when the rebuilt vector

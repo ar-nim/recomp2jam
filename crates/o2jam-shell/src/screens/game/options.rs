@@ -56,18 +56,55 @@ pub(super) struct OptionsDialog {
     art: [Option<SceneArt>; 3],
     tab: PlanetOptionTab,
     settings: OptionsSettings,
+    /// Runtime copies of the Game-tab triplet (`Mode`,
+    /// `LongnoteMode`, `BlendHalf`): the exe object words at
+    /// `DAT_00768128 + 0xa34/+0xa38/+0xa3c`. Dialog edits change
+    /// only [`Self::settings`] (the working words at dialog
+    /// `+0x194/+0x198/+0x19c`); the runtime words take the
+    /// working values solely in the SAVE arm (`FUN_0043ab00`,
+    /// file `0xab00`): after the ini writes, the save copies the
+    /// three working words into the runtime object. Seeded from
+    /// the loaded profile at boot, so working and runtime agree
+    /// until the first unsaved edit. Evidence
+    /// `ev_1a0656ec224a913a24db79a0bac18c18325e0575fa3801faa2d183a748bcfd23`
+    /// (exe SHA-256 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`).
+    runtime: RuntimeTriplet,
     root: Option<std::path::PathBuf>,
     rebind: Option<usize>,
+}
+
+/// The three Game-tab words the exe's SAVE copies from the dialog
+/// working words into the runtime object (`+0xa34/+0xa38/+0xa3c`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RuntimeTriplet {
+    /// Runtime `Mode` word (`+0xa34`).
+    pub(super) mode: i32,
+    /// Runtime `LongnoteMode` word (`+0xa38`).
+    pub(super) longnote_mode: i32,
+    /// Runtime `BlendHalf` word (`+0xa3c`).
+    pub(super) blend_half: i32,
+}
+
+/// Read the runtime triplet out of one settings value.
+const fn runtime_triplet_of(settings: &OptionsSettings) -> RuntimeTriplet {
+    RuntimeTriplet {
+        mode: settings.mode(),
+        longnote_mode: settings.longnote_mode(),
+        blend_half: settings.blend_half(),
+    }
 }
 
 impl OptionsDialog {
     /// Fresh dialog on the exe-pinned opening tab, with default settings
     /// and no staged sheets or armed lane.
     pub(super) fn new() -> Self {
+        let settings = OptionsSettings::default();
+        let runtime = runtime_triplet_of(&settings);
         Self {
             art: [None, None, None],
             tab: PLANET_OPTION_FIRST_TAB,
-            settings: OptionsSettings::default(),
+            settings,
+            runtime,
             root: None,
             rebind: None,
         }
@@ -136,9 +173,30 @@ impl OptionsDialog {
     }
 
     /// Mutable settings, for the session's boot-time profile edits and
-    /// tests that stage a value before driving the dialog.
+    /// tests that stage a value before driving the dialog. Edits
+    /// staged here are working words only: the runtime triplet
+    /// still holds the loaded values until [`Self::save`] runs.
     pub(super) fn settings_mut(&mut self) -> &mut OptionsSettings {
         &mut self.settings
+    }
+
+    /// Runtime `Mode` word (`+0xa34`). The runtime triplet
+    /// (`Mode`/`LongnoteMode`/`BlendHalf` at
+    /// `DAT_00768128 + 0xa34/+0xa38/+0xa3c`) holds the values every
+    /// non-dialog consumer reads; only [`Self::save`] refreshes
+    /// them from the working words.
+    pub(super) const fn runtime_mode(&self) -> i32 {
+        self.runtime.mode
+    }
+
+    /// Runtime `LongnoteMode` word (`+0xa38`).
+    pub(super) const fn runtime_longnote_mode(&self) -> i32 {
+        self.runtime.longnote_mode
+    }
+
+    /// Runtime `BlendHalf` word (`+0xa3c`).
+    pub(super) const fn runtime_blend_half(&self) -> i32 {
+        self.runtime.blend_half
     }
 
     /// Lane armed for rebind by a Key-tab click (`None` idle).
@@ -188,31 +246,47 @@ impl OptionsDialog {
     /// keeps the exe defaults (misses warn, never fail the scene).
     pub(super) fn load(&mut self, install_root: &Path) {
         self.settings = OptionsSettings::load_from_dir(install_root);
+        self.runtime = runtime_triplet_of(&self.settings);
         self.root = Some(install_root.to_owned());
     }
 
     /// Persist the settings beside the remembered install root (the
-    /// tab SAVE commit path). Without a root the settings stay in
-    /// memory with a warning — the scene never fails. Exe validators
-    /// `0x439170` / `0x4394c0` reject zero or duplicate active binds
-    /// before any write; their message text stays OPEN.
+    /// tab SAVE commit path) and copy the Game-tab triplet into
+    /// the runtime words. Without a root the settings stay in
+    /// memory with a warning — the scene never fails — and the
+    /// runtime copy still lands. Exe validators `0x439170` /
+    /// `0x4394c0` reject zero or duplicate active binds before any
+    /// write; their message text stays OPEN.
     ///
     /// # Errors
     ///
     /// `io::Error` when the binds are invalid or the profile write
     /// or rename fails.
-    pub(super) fn save(&self) -> io::Result<()> {
-        let Some(root) = self.root.as_ref() else {
-            tracing::warn!("options SAVE without an install root; settings stay in memory");
-            return Ok(());
+    pub(super) fn save(&mut self) -> io::Result<()> {
+        let write = match self.root.as_ref() {
+            None => {
+                tracing::warn!("options SAVE without an install root; settings stay in memory");
+                Ok(())
+            }
+            Some(root) => {
+                if self.active_binds_are_valid() {
+                    self.settings.save_to_dir(root)
+                } else {
+                    Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "key binds must be nonzero and distinct",
+                    ))
+                }
+            }
         };
-        if !self.active_binds_are_valid() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "key binds must be nonzero and distinct",
-            ));
-        }
-        self.settings.save_to_dir(root)
+        write?;
+        // Exe SAVE tail (`FUN_0043ab00`, file `0xab00`): only after
+        // the ini writes succeed do the three working words land
+        // in the runtime object at `+0xa34/+0xa38/+0xa3c`. A failed
+        // write (invalid binds, io error) leaves runtime untouched,
+        // exactly like the exe's gated copy.
+        self.runtime = runtime_triplet_of(&self.settings);
+        Ok(())
     }
 
     /// Exe SAVE rule: each active bind is nonzero and no two active
