@@ -198,6 +198,78 @@ class StoppedCyclesGuard(unittest.TestCase):
         self.assertEqual("wire mash first 4014",
                          self.cycles.CLOCK_SECOND_MARKER)
 
+    def queue_table(self, remaining: int, sent: int, count: int,
+                    sess: int = 0x12000, vtable: int = 0x64CF8C,
+                    sock_ok: bool = True) -> dict[int, list[int]]:
+        # Virtual-send statics: manager = session+8 (vtable
+        # 0x64cf8c), socket object at manager+0xc bound to
+        # session+0x4110, remaining/sent at manager+0x8c/+0x90.
+        # The queue is embedded at manager+0x1c (address
+        # arithmetic in the flush, no load), so the count is at
+        # manager+0x2c. Word 0 of the queue is planted with a
+        # pointer-shaped decoy whose +0x10 word is 999: reading
+        # the count through it (the queue1 boot bug) would turn
+        # an empty queue into a queued one and fail these guards.
+        # The clock chain is merged in so the best-effort anchor
+        # read in the same stop also parses.
+        manager = sess + 8
+        decoy = 0x13000
+        table = self.clock_table(play=2, start=123456, lead=1)
+        table.update({
+            0x76835C: [sess, 0, 0, 0],
+            manager: [vtable, 0, 0, 0],
+            manager + 0xC: [sess + 0x4110 if sock_ok else 0x99999,
+                            0, 0, 0],
+            manager + 0x8C: [remaining, sent, 0, 0],
+            manager + 0x1C: [decoy, 0, 0, 0],
+            decoy + 0x10: [999, 0, 0, 0],
+            manager + 0x2C: [count, 0, 0, 0],
+        })
+        return table
+
+    def test_queue_empty_at_first4014(self) -> None:
+        # Fully sent last message: remaining 0, sent == its length
+        # (16 here), queue empty. That is QUEUE-EMPTY, and the
+        # same-stop clock anchor still reads CLOCK-STARTER.
+        session = FakeSession(self.queue_table(remaining=0, sent=16,
+                                               count=0))
+        self.assertTrue(self.cycles.queue_cycle(session))
+        self.assertTrue(any("VERDICT QUEUE-EMPTY remaining=0 sent=16 "
+                            "count=0" in line for line in session.summary))
+        self.assertTrue(any("VERDICT CLOCK-STARTER" in line
+                            for line in session.summary))
+        self.assertEqual("wire mash first 4014",
+                         self.cycles.default_marker("queue"))
+
+    def test_queue_remainder_is_the_deferral_case(self) -> None:
+        # Partial/10035 send keeps the remainder across flushes:
+        # remaining nonzero at the stop proves queued bytes wait
+        # for the next flush or FD_WRITE wake.
+        session = FakeSession(self.queue_table(remaining=5, sent=11,
+                                               count=1))
+        self.assertTrue(self.cycles.queue_cycle(session))
+        self.assertTrue(any("VERDICT QUEUE-REMAINDER remaining=5 "
+                            "sent=11 count=1" in line
+                            for line in session.summary))
+
+    def test_queue_queued_without_remainder_and_invalid_zero(self) -> None:
+        session = FakeSession(self.queue_table(remaining=0, sent=16,
+                                               count=2))
+        self.assertTrue(self.cycles.queue_cycle(session))
+        self.assertTrue(any("VERDICT QUEUE-QUEUED" in line
+                            for line in session.summary))
+        zero = FakeSession(self.queue_table(remaining=0, sent=0,
+                                            count=0, sess=0))
+        self.assertFalse(self.cycles.queue_cycle(zero))
+        self.assertTrue(any("VERDICT QUEUE-INVALID reason=session zero"
+                            in line for line in zero.summary))
+        bad_vtable = FakeSession(
+            self.queue_table(remaining=0, sent=16, count=0,
+                             vtable=0x1234))
+        self.assertFalse(self.cycles.queue_cycle(bad_vtable))
+        self.assertTrue(any("VERDICT QUEUE-INVALID reason=validator"
+                            in line for line in bad_vtable.summary))
+
     def test_tutorial_zero_bank_is_inconsistent_not_a_crash(self) -> None:
         table = tutorial_table(sel=1, page=2)
         table[0x2000 + 0x518] = [0, 0, 0, 0]
