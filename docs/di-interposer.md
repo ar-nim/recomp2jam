@@ -99,7 +99,14 @@ OPEN for the next evidence window:
    judge registration stays OPEN. Next: pinned 2026-12-12
    (latch-timing trace below): the latch fires 2000 ms after
    the starter stamp, in the same tick that sends the first
-   4014, so the feed epoch is now cue + 2000 ms. The
+   4014, so chart zero is starter stamp + 2000 ms. The spawner
+   now anchors there directly (starter-implied unix from the
+   CLOCK-validated `+0x834` read at the cue plus the same-boot
+   DLL clock offset; cue + 2000 ms is the fallback only) —
+   pack `starter1` (783596 starter-epoch record) proves
+   witnesses 1-2 on that epoch with the first stamp at exactly
+   chart 7200 ms, yet Bonus stays zero: judge registration
+   stays OPEN. The
    unchanged surv-fix2 pack on that epoch (pack
    `surv-lead2000-1`, 783596 lead2000-verify record) still
    logs `feed loaded count=600` and 449 `drained=1` lines,
@@ -119,7 +126,8 @@ OPEN for the next evidence window:
    The DLL worker therefore retries the feed load from boot — the
    exe never polls before its first event wait fires — and the
    drive writes the feed on the first 4014 cue (`--playing-wire-mash-di`,
-   epoch = cue + 2000 ms song-start latch; see trace below).
+   epoch = starter-implied latch unix + 2000 ms, cue fallback;
+   see trace below).
 2. Does the Playing object use the polled branch (`+0x7c` bit `0x8000` clear)
    or the buffered branch (bit set)? SETTLED (trace below): buffered
    mapped. Default `both` feeds both paths; the mutually exclusive
@@ -485,8 +493,9 @@ cargo run -p di-interposer --bin di-chart-schedule -- \
 Drive: `--playing-wire-mash-di-chart <schedule>`
 (`wine-scene.py`, forwarded by `rig-wine-run.sh`, recorded in
 pack params as `wire_mash_di_chart=`). On the first-4014 cue
-the spawner stamps the schedule at cue + 2000 ms (the latch
-pin above) with the usual `encode_di_feed` layout; a release
+the spawner stamps the schedule at the starter-anchored epoch
+(starter-implied latch unix + 2000 ms, cue fallback; see the
+next section) with the usual `encode_di_feed` layout; a release
 sorts before a press at the same millisecond so a same-lane
 head one hold after the previous head is not edge-dropped.
 The C DLL is unchanged: the poll-driven feed load
@@ -496,6 +505,51 @@ lane DIKs, inclusive window, round-trip; mutation of the
 lane table goes red) and Python `di_chart_entries` / spawner
 / parser / runner tests (mutation of the release-first sort
 goes red).
+
+## Starter-anchored epoch (2026-12-12, one rig attempt: mechanism PINNED, registration OPEN)
+
+The cue receipt lags the in-tick starter stamp by 403-488 ms
+across the clock/receipt/relay boots, outside the judge
+tiers, so cue-anchored epochs judge every head late by that
+gap. The spawner (`_di_feed_spawner` in `scripts/wine-scene.py`)
+now, at the cue: parses the same-boot DLL clock offset from
+the load log, attaches with winedbg (Wine pid from
+`wine tasklist`, injector env), reads the CLOCK chain
+(`[0x762b44] -> P -> [P+0xf6c] -> S -> [S+0x620] -> O`,
+G = O+0x134, cluster at G+0x820, sink at G+0xa14; validators
+back-pointer == O, sink `0x56e170`, play 2, lead != 0
+pre-latch), and writes the feed at
+`starter_stamp + offset + 2000` unix ms. Cue + 2000 survives
+only when that read fails; the wrote line logs
+`epoch_source=starter|cue-fallback` with the stamp/offset.
+The attach poll is 5 ms (inside the starter-to-latch window;
+`starter1` finished attach+write+load 454 ms after receipt,
+483 ms after the starter, before the planned latch).
+
+One deviation from the first-stamp plan: the DLL first-stamp
+line exists only after the first entry enqueues, by when the
+epoch must already be written, so the DLL also logs a
+boot-time anchor pair at `DirectInputCreateA` (`feed clock
+anchor stamp_ms=... now_ms=...`, read back to back). The
+parser prefers the exact first-stamp form
+(`offset = target_ms - stamp_ms`) and falls back to the
+anchor (`now_ms - stamp_ms`); in `starter1` both forms gave
+1796971148936 exactly. Guards: pure-arithmetic and spawner
+seam tests on the clock1 numbers (start834 87977309 +
+offset 1796971148936 + 2000, 488 ms ahead of the cue epoch);
+mutation of the lead-in term fails both (run-red, restored
+green, 26 PASS in the file).
+
+Live result (`starter1`, 783596 starter-epoch record):
+`epoch_source=starter`, feed loaded, 50 drain lines, first
+stamp exactly planned-latch + 7200 ms — and Bonus still zero
+at every tick with BP zero. The epoch is therefore no longer
+the (sole) explanation for non-registration; what remains
+open is the judge/registration side (a post-epoch
+stopped-state read around the first heads is the candidate
+next step already named by the consumer-arms lane), plus
+frame quantization of the actual latch against the planned
+starter + 2000 (at most one frame).
 
 ## 4014 handoff hops (2026-12-12, static, no rig)
 

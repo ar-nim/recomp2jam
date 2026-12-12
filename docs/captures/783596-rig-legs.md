@@ -2555,3 +2555,163 @@ Scratch-only (not committed): the `arms1`/`arms2` packs and
 controller logs under `~/scratch/consumer-arms-64e528/`; the
 recipe above reproduces the substantive run from the kit
 scripts. No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (starter epoch) — starter path live and exact; Bonus still zero, registration OPEN
+
+Base main `98656dce`; lane commit `02d8912b` (manifest
+`build` field carries the full hash). One substantive boot
+spent (`starter1`); max 1 rig attempt held and spent, no
+retry. Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boot), Wine 11.23, staged DI DLL sha256
+prefix `8ac476c15388` (manifest param `di_interposer=8ac476c15388`),
+chart schedule sha256 `e04a366b…` (the notehead1 schedule
+file, reused unchanged; chart `.ojn` sha256 `9b8887c5…` per
+the note-head record). Slot claimed first
+(`scripts/worktree-setup.sh --slot auto` -> slot1). No new
+REA pull this lane: the CLOCK chain, starter stamp and latch
+are the pinned batches in `docs/di-interposer.md` (starter
+`ev_83126e9c810052ac2b024a9726c964d0bc1985e1b80a33166a59ecaf5a2d8a79`,
+dispatcher re-latch `ev_3bd8fe26c05d1511d5cce9e11d706621db9e0bb273f98a5e0c9ba8e43c4ae12c`,
+handoff/starter clock-compare batches
+`ev_58b8c3495b7838025da445228f1535bbfe5d28f7cc83c37a16373f1d139afdcd`,
+`ev_afc960e0661ce286cbbcfd00ba716eb30cbbce5b4da1d75d4672d809623b1a38`,
+`ev_4bacae57497f232e1e4dbdd93c861a2c6a571e3e94c112513ce333c91646c1e8`);
+the live validators this boot are below.
+
+Change (commit `02d8912b`): at the first-4014 cue the DI
+spawner parses the same-boot DLL clock offset from the load
+log, attaches via winedbg (Wine pid from `wine tasklist` in
+the injector env, 5 ms prompt poll), reads the CLOCK chain
+(validators back-pointer == O, sink `0x56e170`, play 2,
+lead != 0 pre-latch), and writes the feed at
+`starter_stamp + offset + 2000`; cue + 2000 is the fallback
+only when that read fails, and the wrote line logs
+`epoch_source=`. One deviation from the literal first-stamp
+plan, forced by causality: the first-stamp line exists only
+after the first entry enqueues, by when the epoch must
+already be written, so the DLL also logs a boot-time anchor
+pair at `DirectInputCreateA` (`feed clock anchor stamp_ms=
+… now_ms=…`, back-to-back reads). The parser prefers the
+exact first-stamp form (`target_ms - stamp_ms`); this boot
+both forms agree exactly (below). Seam guards:
+`test_di_feed_epoch_makes_the_starter_arithmetic` +
+`test_di_feed_spawner_takes_the_starter_epoch` (clock1
+numbers); mutation of the lead-in term (`+ DI_FEED_LEAD_IN_MS`
+-> `- …` in the starter branch) fails both guards
+(`1797059128245 != 1797059124245`), restored green, file
+suite 26 PASS. No rig was needed for the guard.
+
+Boot (notehead1 shape — surv pack, note-head schedule,
+BP controller concurrent at marker+16/+20 s):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode bp --out-dir ~/scratch/starter-epoch-65a8a7/starter1 --drive-log ~/scratch/starter-epoch-65a8a7/starter1/drive.log --offsets 16,20 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/starter-epoch-65a8a7/starter1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pack `~/scratch/starter-epoch-65a8a7/starter1`: status
+FAILED on the 147 Loading badge label only (`warm=0.164
+badge=0.001`); manifest/audio/cite PASS. Manifest file
+sha256 `e3fa98df…`, provenance `41b7d943…`, citation
+`34429277…`, drive `e4515f7d…`, wire `5ede017d…`, load log
+`22455bbc…`, feed `9aa96a79…`, stopped-reads bp cycles
+`9ef441ef…`/`4a631dd2…`, controller log `4b838627…`, pack
+log `728395ed…` (scratch root); seed 902528077. Drive
+reached waiting, wrote 94 chart feed entries at the
+first-4014 cue on the starter path.
+
+Mechanism witnesses (same boot): anchor line
+`[1797068649032] feed clock anchor stamp_ms=97500096
+now_ms=1797068649032` (offset 1796971148936); drive
+`wire mash first 4014 … receipt_unix_ms=1797068697387` then
+`inject di-feed wrote … epoch_ms=1797068698904
+epoch_source=starter starter_stamp_ms=97547968
+clock_offset_ms=1796971148936
+starter_implied_unix_ms=1797068696904 lead_in_ms=2000
+entries=94` — receipt − starter = 483 ms (the known
+403-488 ms class), so the epoch sits 483 ms ahead of where
+the cue fallback would put it. Feed loaded at unix
+1797068697841 (454 ms after receipt: attach + write + DLL
+poll all inside the starter-to-latch window, planned latch
+at receipt + 1517 ms, so the freeze did not shift the
+latch). First-stamp cross-check: `[1797068706105] feed first
+stamp_ms=97557168 target_ms=1797068706104
+now_ms=1797068706104` — target − stamp = 1796971148936,
+exactly the anchor offset; first stamp − planned latch
+(97547968 + 2000) = 7200 ms exactly, the first chart onset.
+Offline feed decode: targets are epoch + chart onsets
+exactly (7200, 7200, 7280, …).
+
+Witnesses, in order:
+
+- Feed loaded: PASS. `[1797068697841] feed loaded count=94
+  origin_ms=1797068706104` (= epoch + 7200, the first onset).
+- Drained>0: PASS. 50 `Device.GetDeviceData drained=`
+  lines, first `drained=2 poll=3` at origin + 1 ms.
+- Life deviation with nonzero Bonus: FAIL (first failure).
+  Life over the 25 wire 4014 ticks is `1000`×10, 880, 880,
+  820, 760, 700, 640, 640, 520, 430, 370, 310, 190, 130, 10,
+  0 — the unattended family (tick-11 value varies by sample
+  phase across packs) — and every word past life/tick is
+  zero at every tick (Bonus zero); no 4016 on the wire.
+  First-failure log line (tick 11, first life drop):
+  `17:45:07 C2S opcode=4014 (0FAE) len=16
+  hex=000070030b0000000000000000000000`.
+- Slot-13 energy: not evaluated. The brief gates it behind
+  witness 3, and no strike registered.
+- BP reads (same run, concurrent; corroboration only, the
+  gate already failed at witness 3): cycles at marker+16 s
+  and +20 s both `BP-ZERO` (`0x77ee6c`/`0x791c7c` = 0);
+  cluster word `0x77ee50` = 640 then 310 (the life-tracking
+  word, as in prior packs).
+
+Verdict: the starter-anchored epoch mechanism is PINNED
+live — exact same-boot offset by both clock-pair forms,
+attach inside the latch window, first tap stamped at
+exactly its chart onset against the planned latch — yet
+judge registration stays OPEN: with the epoch exact, Bonus
+still zero at every tick and BP zero, so the epoch is no
+longer the (sole) explanation; the cause sits on the
+judge/registration side (consistent with the consumer-arms
+record: the forward gate is on). Remaining epoch-scale
+unknown: the actual latch lands on the first frame at or
+after starter + 2000 (frame quantization, at most one
+frame against the planned latch). Next step, exact: a
+post-epoch stopped-state read around the first heads
+(chart 7200/8100 ms: ring head/tail movement, consumer
+queue count, judge-side words) in one boot with this epoch,
+per the candidate next read named in the consumer-arms
+record. The 1 rig attempt is spent; no retry in this lane.
+
+## Boot-failure ledger (starter-epoch follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Drained records do not register strikes (epoch now starter-exact) | 1 | 1 substantive (`starter1`; feed loaded + drained on the starter epoch, Bonus zero, BP zero) | drive.log (`epoch_source=starter`, `starter_stamp_ms=97547968`) + load.log (anchor/first-stamp offset 1796971148936 both forms, 50 drain lines) + wire room-stage.log (25 ticks, Bonus zero) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | starter1 drive.log (`badge=0.001`, stage loading FAILED) |
+
+## Script changes in this lane (starter-epoch follow-up)
+
+- `scripts/wine-scene.py`: starter-anchored feed epoch
+  (`parse_di_clock_offset_ms`, `di_feed_epoch_ms`, fast
+  `_StarterAttach` winedbg read with CLOCK validators,
+  `epoch_source=` logging; cue + 2000 fallback only on
+  read failure).
+- `tools/di-interposer/dinput-interposer.c`: boot-time
+  `feed clock anchor` pair at `DirectInputCreateA` (the
+  pre-feed form of the first-stamp clock witness; stamp
+  form and feed load unchanged). Runner rebuilds the DLL
+  (sha `8ac476c15388` this boot).
+- `scripts/tests/test_wine_scene_wire_mash.py`: 2 new
+  guards (pure arithmetic on clock1 numbers + spawner
+  starter/fallback paths). Suite: 26 PASS. Mutation of
+  the starter-branch lead-in term goes red on both new
+  guards, restored green. No Rust files changed.
+
+Scratch-only (not committed): the `starter1` pack, BP
+controller log and pack log under
+`~/scratch/starter-epoch-65a8a7/`; the recipe above
+reproduces the run from the kit scripts. No copyrighted
+bytes are committed.

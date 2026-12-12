@@ -79,6 +79,7 @@ import sys
 import tempfile
 import threading
 import time
+import tty
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -929,9 +930,232 @@ LANE_DIKS = {"s": 0x1F, "d": 0x20, "f": 0x21, "space": 0x39,
 # starter stamps the song-start word with timeGetTime() in the same
 # Playing tick whose phase arm sends the first 4014, and the
 # dispatcher re-latches that word at the first frame at least
-# 2000 ms later. Chart zero is the latch, so the feed epoch is the
-# cue plus this 2000 ms, plus sub-frame detection/frame slack.
+# 2000 ms later. Chart zero is the latch, so the feed epoch is
+# that latch time plus this 2000 ms.
 DI_FEED_LEAD_IN_MS = 2000
+# Starter-anchored epoch (2026-12-12): the cue receipt lags the
+# in-tick starter stamp by a boot-varying relay/detection gap
+# (403-488 ms across the clock/relay/receipt boots), which puts
+# cue-anchored taps outside the 6/18/25 ms judge tiers. The
+# spawner therefore reads the starter stamp (+0x834, CLOCK chain)
+# at the cue and converts it to unix ms with the same-boot DLL
+# clock offset, so the epoch is starter_implied + lead-in. The
+# cue + lead-in form survives only as the fallback when that
+# read is unavailable.
+DI_FIRST_STAMP_RE = re.compile(
+    r"feed first stamp_ms=(\d+) target_ms=(\d+) now_ms=(\d+)")
+DI_CLOCK_ANCHOR_RE = re.compile(
+    r"feed clock anchor stamp_ms=(\d+) now_ms=(\d+)")
+DI_CLOCK_SINK = 0x56E170  # dispatcher sink word at G+0xa14
+
+
+def parse_di_clock_offset_ms(load_log_text: str) -> int | None:
+    """Unix-ms minus multimedia-ms offset from one DLL clock pair.
+
+    The first-stamp line stamps an enqueued entry at target_ms
+    (unix) with timeGetTime() + target - now, so the offset is
+    target_ms - stamp_ms in integer ms. That line exists only
+    after the first entry enqueues, by when the feed epoch must
+    already be written, so the DLL also logs a boot-time anchor
+    pair read back to back at DirectInputCreateA (offset =
+    now_ms - stamp_ms). The exact first-stamp form is preferred
+    when present. None when the log carries neither pair.
+    """
+    match = DI_FIRST_STAMP_RE.search(load_log_text)
+    if match is not None:
+        return int(match.group(2)) - int(match.group(1))
+    match = DI_CLOCK_ANCHOR_RE.search(load_log_text)
+    if match is not None:
+        return int(match.group(2)) - int(match.group(1))
+    return None
+
+
+def di_feed_epoch_ms(cue_unix_ms: int, starter_stamp_ms: int | None,
+                     clock_offset_ms: int | None) -> tuple[int, str]:
+    """Feed epoch (chart zero in unix ms) and the path taken.
+
+    Starter path: starter_implied_unix = starter_stamp_ms +
+    clock_offset_ms, epoch = starter_implied + lead-in (the
+    dispatcher re-latches the song-start word 2000 ms after the
+    starter stamp). Fallback: cue receipt + lead-in, used only
+    when the starter stamp or its clock offset is unavailable.
+    """
+    if starter_stamp_ms is not None and clock_offset_ms is not None:
+        return starter_stamp_ms + clock_offset_ms + DI_FEED_LEAD_IN_MS, "starter"
+    return cue_unix_ms + DI_FEED_LEAD_IN_MS, "cue-fallback"
+
+
+_WDB_DATA_LINE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16})\b[^:]*:\s+(.*)$")
+_WDB_WORD = re.compile(r"(?<![0-9a-fA-F])([0-9a-fA-F]{8})(?![0-9a-fA-F])")
+_WDB_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
+
+
+def _wdb_words_at(text: str, addr: int, count: int) -> list[int] | None:
+    """x-read words at addr from winedbg output (last line wins,
+    so a cumulative attach buffer is safe to re-parse)."""
+    found: dict[int, list[int]] = {}
+    for line in _WDB_ANSI.sub("", text).splitlines():
+        if "Invalid address" in line:
+            continue
+        match = _WDB_DATA_LINE.match(line)
+        if match is None:
+            continue
+        try:
+            printed = int(match.group(1), 16)
+        except ValueError:
+            continue
+        vals = [int(tok, 16) for tok in _WDB_WORD.findall(match.group(2))]
+        if vals:
+            found[printed] = vals
+    out: list[int] = []
+    cursor = addr
+    while len(out) < count:
+        vals = found.get(cursor)
+        if not vals:
+            return None
+        out.extend(vals)
+        cursor += 4 * len(vals)
+    return out[:count]
+
+
+class _StarterAttach:
+    """Fast winedbg attach for the starter stamp (5 ms prompt poll).
+
+    One stop holding only the CLOCK chain reads (see
+    _read_starter_stamp_ms), then quit-detach (never cont). The
+    stop must finish inside the starter-to-latch window or the
+    latch shifts to the detach frame, so prompts are polled at
+    5 ms instead of rig-stopped-cycles' 250 ms wait.
+    """
+
+    def __init__(self, wpid: int, env: dict) -> None:
+        self.wpid = wpid
+        self.env = env
+        self._chunks: list[bytes] = []
+        self._proc = None
+        self._fd: int | None = None
+        self.ok = False
+
+    def text(self) -> str:
+        return b"".join(self._chunks).decode("utf-8", "replace")
+
+    def _wait_prompt(self, base: int, timeout: float = 5.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.text().count("Wine-dbg>") > base:
+                return True
+            time.sleep(0.005)
+        return False
+
+    def __enter__(self) -> "_StarterAttach":
+        master_fd, slave_fd = os.openpty()
+        tty.setraw(slave_fd)
+        self._fd = master_fd
+        self._proc = subprocess.Popen(
+            ["winedbg", str(self.wpid)], stdin=slave_fd,
+            stdout=slave_fd, stderr=subprocess.STDOUT, env=self.env)
+        os.close(slave_fd)
+
+        def pump() -> None:
+            while True:
+                try:
+                    chunk = os.read(master_fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                self._chunks.append(chunk)
+
+        threading.Thread(target=pump, daemon=True).start()
+        self.ok = self._wait_prompt(0, timeout=10.0) \
+            and "Can't attach" not in self.text()
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        if self._fd is not None and self.ok:
+            try:
+                os.write(self._fd, b"quit\r")
+            except OSError:
+                pass
+        if self._proc is not None:
+            try:
+                self._proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self._proc.terminate()
+                try:
+                    self._proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+        return False
+
+    def read(self, addr: int, count_words: int = 4) -> list[int] | None:
+        assert self._fd is not None
+        base = self.text().count("Wine-dbg>")
+        os.write(self._fd, f"x/{count_words}x 0x{addr:x}\r".encode())
+        if not self._wait_prompt(base):
+            return None
+        return _wdb_words_at(self.text(), addr, count_words)
+
+
+def _find_wine_pid(env: dict, attempts: int = 15) -> int | None:
+    """Wine PID (never the unix pid) from `wine tasklist`, as in
+    rig-stopped-cycles.find_wpid."""
+    for _ in range(attempts):
+        try:
+            out = subprocess.run(["wine", "tasklist"], env=env,
+                                 capture_output=True, text=True,
+                                 timeout=10).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == "OTwo.exe" \
+                    and parts[1].isdigit():
+                return int(parts[1])
+        time.sleep(0.2)
+    return None
+
+
+def _read_starter_stamp_ms(env: dict) -> int | None:
+    """Starter stamp [G+0x834] at the first-4014 stop, CLOCK-validated.
+
+    Chain and validators are the arms2/clock1 pattern: P =
+    [0x762b44], S = [P+0xf6c], O = [S+0x620], G = O+0x134;
+    back-pointer [G+0x824] == O, sink [G+0xa14] == 0x56e170,
+    play [G+0x828] == 2 and lead [G+0x840] != 0 (pre-latch, so
+    [G+0x834] still holds the starter stamp, not the latched
+    reading). Any failure returns None so the spawner falls
+    back to cue + lead-in.
+    """
+    wpid = _find_wine_pid(env)
+    if not wpid:
+        return None
+    with _StarterAttach(wpid, env) as session:
+        if not session.ok:
+            return None
+        p_vals = session.read(0x762B44)
+        P = p_vals[0] if p_vals else None
+        if not P:
+            return None
+        s_vals = session.read(P + 0xF6C)
+        S = s_vals[0] if s_vals else None
+        if not S:
+            return None
+        o_vals = session.read(S + 0x620)
+        O = o_vals[0] if o_vals else None
+        if not O:
+            return None
+        G = O + 0x134
+        cluster = session.read(G + 0x820, count_words=12)
+        sink_vals = session.read(G + 0xA14)
+    if not cluster or len(cluster) < 12 or not sink_vals:
+        return None
+    backptr, play, start, lead = (cluster[1], cluster[2],
+                                  cluster[5], cluster[8])
+    if backptr != O or sink_vals[0] != DI_CLOCK_SINK or play != 2 \
+            or lead == 0 or not start:
+        return None
+    return start
 
 
 def encode_di_feed(entries) -> bytes:
@@ -953,8 +1177,9 @@ def di_rotation_entries(names: str, interval_ms: int, count: int,
                         hold_ms: int, epoch_ms: int):
     """Press/release pairs for the rotation on the chart clock.
 
-    Chart time zero maps to epoch_ms (the drive sets it to the first
-    4014 cue plus DI_FEED_LEAD_IN_MS); tap k presses rotation[k] at
+    Chart time zero maps to epoch_ms (the starter-implied latch
+    unix, or the first-4014 cue fallback, plus DI_FEED_LEAD_IN_MS);
+    tap k presses rotation[k] at
     k*(interval+hold) and releases hold_ms later, mirroring the
     WireMashArm period the XTEST/SendInput arms use.
     """
@@ -1008,8 +1233,9 @@ def parse_di_chart_schedule(text: str):
 def di_chart_entries(schedule_text: str, epoch_ms: int, hold_ms: int):
     """Press/release pairs at exact chart onsets on the chart clock.
 
-    Chart time zero maps to epoch_ms (the first 4014 cue plus
-    DI_FEED_LEAD_IN_MS, as for the rotation feed). Entries sort by
+    Chart time zero maps to epoch_ms (starter-implied latch unix
+    or the first-4014 cue fallback, plus DI_FEED_LEAD_IN_MS, as
+    for the rotation feed). Entries sort by
     target with a release before a press at the same millisecond:
     the exe's edge-triggered poster drops a press that arrives
     while the lane still reads pressed, so a same-lane head exactly
@@ -1025,15 +1251,23 @@ def di_chart_entries(schedule_text: str, epoch_ms: int, hold_ms: int):
 
 
 def _di_feed_spawner(injector: Input, attach: Path,
-                     chart_schedule: Path | None = None):
+                     chart_schedule: Path | None = None,
+                     starter_reader=None):
     """WireMashArm spawner writing the interposer feed on the cue.
 
     The staged dinput.dll (rig-wine-run.sh --di-interposer) polls
     DI_INTERPOSER_SCHEDULE for this file after boot; the atomic
     replace keeps a half-written feed out of its retrying loader.
-    Epoch is cue time plus the measured lead-in, so dwTimeStamp
+    Epoch is the starter-implied latch time (starter stamp from a
+    CLOCK-validated winedbg read at the cue, converted with the
+    same-boot DLL clock offset, plus the lead-in); the cue +
+    lead-in form is used only when that read is unavailable, and
+    the wrote line logs which path was taken. So dwTimeStamp
     (target - first entry) tracks chart time for the buffered
     branch in FUN_00544ca0 that forwards record timestamps.
+    starter_reader is injectable for the seam tests; the default
+    reads the live exe and is reached only when the load log
+    carries a clock pair.
 
     With chart_schedule set, the feed is built from that pinned
     note-head schedule (di-chart-schedule output) and the rotation
@@ -1046,16 +1280,58 @@ def _di_feed_spawner(injector: Input, attach: Path,
 
     def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
               scancode: bool = False, focus: bool = False) -> bool:
-        epoch_ms = int(time.time() * 1000) + DI_FEED_LEAD_IN_MS
+        cue_unix_ms = int(time.time() * 1000)
         source = "rotation"
         groups = 0
+        schedule_text = None
         try:
             if chart_schedule is not None:
                 schedule_text = chart_schedule.read_text(encoding="utf-8")
                 groups = len(parse_di_chart_schedule(schedule_text))
+                source = f"chart:{chart_schedule}"
+        except (OSError, ValueError) as error:
+            injector.log.event(f"inject di-feed FAILED source={source} "
+                               f"chart={chart_schedule} error={error}")
+            return False
+        # Starter epoch: parse the same-boot clock offset first
+        # (fail fast to the fallback without freezing the exe),
+        # then the CLOCK-validated [+0x834] read at the cue.
+        clock_offset_ms = None
+        try:
+            clock_offset_ms = parse_di_clock_offset_ms(
+                (attach / "di-interposer" / "load.log").read_text(
+                    encoding="utf-8", errors="replace"))
+        except OSError:
+            clock_offset_ms = None
+        starter_stamp_ms = None
+        if clock_offset_ms is not None:
+            reader = starter_reader
+            if reader is None:
+                attach_env = dict(injector.env)
+                attach_env.setdefault("DISPLAY", injector.display)
+                reader = lambda: _read_starter_stamp_ms(attach_env)
+            try:
+                starter_stamp_ms = reader()
+            except Exception as error:
+                # The feed write must not die with the read.
+                injector.log.event(
+                    f"inject di-feed starter read FAILED "
+                    f"error={error!r} epoch_source=cue-fallback")
+                starter_stamp_ms = None
+            if starter_stamp_ms is None:
+                injector.log.event(
+                    "inject di-feed starter read FAILED "
+                    "reason=attach/chain read unavailable "
+                    "epoch_source=cue-fallback")
+        epoch_ms, epoch_source = di_feed_epoch_ms(
+            cue_unix_ms, starter_stamp_ms, clock_offset_ms)
+        starter_implied = None
+        if starter_stamp_ms is not None and clock_offset_ms is not None:
+            starter_implied = starter_stamp_ms + clock_offset_ms
+        try:
+            if chart_schedule is not None:
                 entries = di_chart_entries(schedule_text, epoch_ms,
                                            hold_ms)
-                source = f"chart:{chart_schedule}"
             else:
                 entries = di_rotation_entries(names, interval_ms, count,
                                               hold_ms, epoch_ms)
@@ -1069,6 +1345,10 @@ def _di_feed_spawner(injector: Input, attach: Path,
         os.replace(tmp_path, feed_path)
         injector.log.event(
             f"inject di-feed wrote {feed_path} epoch_ms={epoch_ms} "
+            f"epoch_source={epoch_source} "
+            f"starter_stamp_ms={starter_stamp_ms} "
+            f"clock_offset_ms={clock_offset_ms} "
+            f"starter_implied_unix_ms={starter_implied} "
             f"lead_in_ms={DI_FEED_LEAD_IN_MS} entries={len(entries)} "
             f"names={names} hold_ms={hold_ms} scancode={int(scancode)} "
             f"focus={int(focus)} source={source} groups={groups}")

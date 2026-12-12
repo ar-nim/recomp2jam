@@ -868,6 +868,27 @@ HRESULT WINAPI DirectInputCreateA(
                schedule != NULL ? schedule : di_unset_message,
                mode != NULL ? mode : di_unset_message);
     }
+    /* Clock anchor for the starter-anchored feed epoch: the unix
+     * and multimedia readings back to back at boot, so the drive
+     * can derive unix_ms - timeGetTime() in this boot BEFORE any
+     * feed entry is enqueued. The feed-first-stamp line below
+     * carries the same pair only after the first entry enqueues,
+     * which is after the feed epoch must already be written; the
+     * anchor pair (offset = now_ms - stamp_ms) is the early form
+     * of that witness. Logging only. */
+    {
+        static int clock_anchor_logged;
+        if (!clock_anchor_logged) {
+            DWORD stamp_ms;
+            uint64_t now_ms;
+            clock_anchor_logged = 1;
+            stamp_ms = timeGetTime();
+            now_ms = unix_milliseconds();
+            di_log("feed clock anchor stamp_ms=%lu now_ms=%llu",
+                   (unsigned long)stamp_ms,
+                   (unsigned long long)now_ms);
+        }
+    }
     if (out == NULL) {
         return DIERR_INVALIDPARAM;
     }
