@@ -1037,6 +1037,7 @@ pub fn paint_room_scene_with_hover(
         RoomTabSelection::default(),
         None,
         false,
+        &|_| false,
     );
 }
 
@@ -1249,6 +1250,73 @@ fn paint_room_messenger_lamps(frame: &mut Frame<'_>, art: &SceneArt) {
     }
 }
 
+/// Mask the row binder applies to the record song word `+0x88`
+/// before it scans the catalog vector (`FUN_004925a0`, VA `0x4925a0` /
+/// file `0x925a0`, REA `ev_da620e3b75744c06f377a96ad9a9894cd80f8844421f746881d112330592351e`
+/// and assembly `ev_c5e10c900a3cbe79b03af619ffcbcb5420652141c152530a697a7210fe22a4f6`;
+/// exe sha256 `83a04541…72c823b`).
+pub(crate) const ROOM_SONG_WORD_MASK: u32 = 0x0fff_ffff;
+
+/// Painted panel-body layer for one admitted row, per the row binder
+/// `FUN_004925a0` (VA `0x4925a0` / file `0x925a0`): the record byte
+/// at record `+0xb0` (records at `0x76fc9c + index*0xb4`; the byte
+/// reads at `0x76fd4c + index*0xb4`) nonzero mounts frame byte+1
+/// through `FUN_00495a80` (VA `0x495a80` / file `0x95a80`); zero
+/// mounts frame 1 only when the record song word at `+0x88`
+/// (`0x76fd24 + index*0xb4`, masked by [`ROOM_SONG_WORD_MASK`])
+/// appears in the catalog vector (`0x77952c`..`0x779530`, stride
+/// `0x1b4`), and otherwise makes no frame call. The mount call
+/// passes `param + 1` to the frame setter `FUN_0042f870` (VA
+/// `0x42f870` / file `0x2f870`, REA
+/// `ev_0a3ca53cf23df10cc9a2c6c1dadde5525246e364cf217788ff9920223fbe3ef1`),
+/// which stores that frame and selects image frame-1, so the
+/// painted layer is the room type itself on the nonzero arm and
+/// layer 0 on the catalog-hit arm. `None` is the no-call arm: the
+/// panel keeps its rest paint, exactly as the exe leaves a panel
+/// whose binder made no mount call. The repaint
+/// `FUN_00492300` (VA `0x492300` / file `0x92300`) clears all six
+/// panels first (`FUN_005251b0(0)`) and calls the binder
+/// `(1, 1, start, …)` per admitted row; our `rooms` slice is the
+/// page window `refresh_visible_rooms` already cut from the same
+/// start, so panel index and row index coincide here.
+#[must_use]
+pub(crate) fn room_row_body_layer(room: &RoomListEntry, song_in_catalog: bool) -> Option<usize> {
+    if room.room_type != 0 {
+        return Some(usize::from(room.room_type));
+    }
+    song_in_catalog.then_some(0)
+}
+
+/// Paint each admitted row's mounted panel body at its binder
+/// layer (see [`room_row_body_layer`]). Panels the binder left
+/// unmounted keep the backdrop rest paint; panels past the staged
+/// list are never reached.
+fn paint_room_panel_bodies(
+    frame: &mut Frame<'_>,
+    art: &SceneArt,
+    panels: &[&str],
+    rooms: &[RoomListEntry],
+    song_in_catalog: &dyn Fn(&RoomListEntry) -> bool,
+) {
+    let shared = shared_sprite_names(&art.placements);
+    for (index, room) in rooms.iter().enumerate() {
+        let Some(layer) = room_row_body_layer(room, song_in_catalog(room)) else {
+            continue;
+        };
+        let Some(panel_id) = panels.get(index).copied() else {
+            break;
+        };
+        let Some(placed) = art.placements.iter().find(|placed| placed.id == panel_id) else {
+            continue;
+        };
+        let shares_body = placed
+            .sprite
+            .as_deref()
+            .is_some_and(|sprite| shared.contains(sprite));
+        paint_placement_layer(frame, placed, &art.figures, layer, shares_body, None);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn paint_room_scene_with_selection(
     frame: &mut Frame<'_>,
@@ -1259,8 +1327,16 @@ pub fn paint_room_scene_with_selection(
     tabs: RoomTabSelection,
     chat_thumb: Option<Rect>,
     messenger_lamp_lit: bool,
+    song_in_catalog: &dyn Fn(&RoomListEntry) -> bool,
 ) {
     let panels = room_panel_instances(&art.placements);
+    let mounted_body = |placed: &ScenePlacement| {
+        panels
+            .iter()
+            .position(|panel| *panel == placed.id)
+            .and_then(|index| rooms.get(index))
+            .is_some_and(|room| room_row_body_layer(room, song_in_catalog(room)).is_some())
+    };
     art.paint_backdrop_live_selected(
         frame,
         Screen::Room,
@@ -1271,9 +1347,11 @@ pub fn paint_room_scene_with_selection(
                 && password_clone_is_locked(placed, &panels, rooms)
                 && !thumb_is_control_positioned(placed.code, chat_thumb)
                 && !room_is_messenger_lamp(placed.code)
+                && !mounted_body(placed)
         },
         |placed| room_rest_frame_index(tabs, placed),
     );
+    paint_room_panel_bodies(frame, art, &panels, rooms, song_in_catalog);
     if messenger_lamp_lit {
         paint_room_messenger_lamps(frame, art);
     }
@@ -2114,6 +2192,7 @@ mod room_control_row_statics {
                 RoomTabSelection::default(),
                 None,
                 lit,
+                &|_| false,
             );
             buf
         };
@@ -2130,6 +2209,142 @@ mod room_control_row_statics {
         assert!(
             lit.contains(&pack_xrgb(0, 0, 255)),
             "alert lamp B inks while lit"
+        );
+    }
+
+    fn binder_room(room_type: u8, music_id: u16) -> RoomListEntry {
+        RoomListEntry {
+            number: 0,
+            state_code: 0,
+            title: String::new(),
+            has_password: false,
+            music_id,
+            difficulty: 0,
+            key_mode: 0,
+            game_mode: 0,
+            speed: 0,
+            capacity: 0,
+            user_count: 0,
+            min_level: 0,
+            max_level: 0,
+            skills: Vec::new(),
+            premium: false,
+            room_type,
+        }
+    }
+
+    /// Binder arms (tier 0 seam for the pure layer choice; the
+    /// painter guard below names the live chain). Exe:
+    /// `FUN_004925a0` VA `0x4925a0` / file `0x925a0` with the mount
+    /// `FUN_00495a80` VA `0x495a80` / file `0x95a80` and the setter
+    /// `FUN_0042f870` VA `0x42f870` / file `0x2f870` (REA
+    /// `ev_da620e3b75744c06f377a96ad9a9894cd80f8844421f746881d112330592351e`,
+    /// `ev_0a3ca53cf23df10cc9a2c6c1dadde5525246e364cf217788ff9920223fbe3ef1`).
+    #[test]
+    fn room_row_body_layer_pins_the_binder_frame_arms() {
+        assert_eq!(
+            room_row_body_layer(&binder_room(2, 0), false),
+            Some(2),
+            "nonzero room type mounts stored frame type+1 = layer type"
+        );
+        assert_eq!(
+            room_row_body_layer(&binder_room(2, 757), true),
+            Some(2),
+            "the nonzero-byte arm never consults the catalog"
+        );
+        assert_eq!(
+            room_row_body_layer(&binder_room(0, 757), true),
+            Some(0),
+            "zero type with a catalog song mounts stored frame 1 = layer 0"
+        );
+        assert_eq!(
+            room_row_body_layer(&binder_room(0, 757), false),
+            None,
+            "zero type with no catalog song makes no frame call"
+        );
+        assert_eq!(ROOM_SONG_WORD_MASK, 0x0fff_ffff);
+    }
+
+    /// Live chain: `ScreenGame::paint_room` ->
+    /// `paint_room_scene_with_selection` -> `paint_room_panel_bodies`
+    /// (the page slice `refresh_visible_rooms` cut). Synthetic
+    /// three-layer panel bodies: row 0 (type 1) must ink layer 1
+    /// alone, row 1 (type 0, catalog song) layer 0 alone, and row 2
+    /// (type 0, unknown song) keeps the rest stack whose top layer
+    /// is layer 2 — the no-call arm stays untouched.
+    #[test]
+    fn room_panel_bodies_paint_the_binder_layers_on_the_live_painter() {
+        fn layer_figure(word: [u8; 2]) -> AvatarFigure {
+            let mut pixels = vec![0u8; 20 * 10 * 2];
+            for px in pixels.as_chunks_mut::<2>().0 {
+                px.copy_from_slice(&word);
+            }
+            let mut figure = AvatarFigure::default();
+            figure.push_layer(FigureLayer {
+                image: Rgb555Image::decode(&pixels, 20, 10).unwrap(),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+                covered: Vec::new(),
+            });
+            figure
+        }
+        let mut body = AvatarFigure::default();
+        for word in [[0x00, 0x7C], [0xE0, 0x03], [0x1F, 0x00]] {
+            let layer = layer_figure(word);
+            body.push_layer(layer.layer(0).unwrap().clone());
+        }
+        let panel = |index: usize, x: i32| ScenePlacement {
+            id: ROOM_PANEL_IDS[index].to_owned(),
+            code: 0x1301_201b + u32::try_from(index).unwrap_or(0),
+            sprite: Some("PanelBody.ojs".to_owned()),
+            rect: Rect {
+                x,
+                y: 10,
+                w: 20,
+                h: 10,
+            },
+            role: PlacementRole::Single,
+        };
+        let art = SceneArt {
+            placements: vec![panel(0, 10), panel(1, 40), panel(2, 70)],
+            figures: HashMap::from([("PanelBody.ojs".to_owned(), body)]),
+        };
+        let rooms = [binder_room(1, 0), binder_room(0, 757), binder_room(0, 999)];
+        let mut buf = vec![0u32; 800 * 600];
+        let mut frame = Frame {
+            buf: &mut buf,
+            w: 800,
+            h: 600,
+        };
+        paint_room_scene_with_selection(
+            &mut frame,
+            &rooms,
+            0,
+            &art,
+            RoomHover::default(),
+            RoomTabSelection::default(),
+            None,
+            false,
+            &|room: &RoomListEntry| room.music_id == 757,
+        );
+        let region_has = |x0: usize, color: u32| {
+            (10..20).any(|y| (x0..x0 + 20).any(|x| buf[y * 800 + x] == color))
+        };
+        let red = pack_xrgb(255, 0, 0);
+        let green = pack_xrgb(0, 255, 0);
+        let blue = pack_xrgb(0, 0, 255);
+        assert!(
+            region_has(10, green) && !region_has(10, red) && !region_has(10, blue),
+            "row 0 (room type 1) inks layer 1 alone"
+        );
+        assert!(
+            region_has(40, red) && !region_has(40, green) && !region_has(40, blue),
+            "row 1 (type 0, catalog song) inks layer 0 alone"
+        );
+        assert!(
+            region_has(70, blue),
+            "row 2 (type 0, unknown song) keeps the untouched rest stack"
         );
     }
 }

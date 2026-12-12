@@ -98,10 +98,10 @@ use super::paint::playing_chrome::{
     AVATAR_SHADOW_SPRITE, MAP_AVATAR_BIND, SHADOW_TEMPLATE,
 };
 use super::paint::{
-    battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, has_room_panels,
-    information_cancel_fallback_rect, information_ok_fallback_rect, is_dialog_backdrop,
-    list_row_hit, myroom_button_hover_frame, myroom_notice_board_frame, myroom_page_number_frame,
-    myroom_pc_room_mark_frame, myroom_pc_room_mark_kept, paint_avi_scene,
+    battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, edit_caret_blink_visible,
+    has_room_panels, information_cancel_fallback_rect, information_ok_fallback_rect,
+    is_dialog_backdrop, list_row_hit, myroom_button_hover_frame, myroom_notice_board_frame,
+    myroom_page_number_frame, myroom_pc_room_mark_frame, myroom_pc_room_mark_kept, paint_avi_scene,
     paint_billing_failure_notice, paint_cash_charge_frame, paint_channel_button_pair,
     paint_channel_chat, paint_cp949_into_rect, paint_dialog_frame_record,
     paint_dialog_frame_record_at_anchor_of, paint_dialog_scene, paint_dialog_scene_filtered,
@@ -130,7 +130,7 @@ use super::paint::{
     ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
     WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
     WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
-    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
+    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT, ROOM_SONG_WORD_MASK,
     WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
@@ -3474,6 +3474,17 @@ impl ScreenGame {
     pub fn set_room_no_response_relay_down(&mut self, relay_down: bool) -> &mut Self {
         self.room_no_response.set_relay_down_observed(relay_down);
         self
+    }
+
+    /// Whether the boot relay probe observed the relay down: the
+    /// shell source for the exe word at `[0x768358] + 0x10410`
+    /// (the `CRelayServerConnect` tick `FUN_0058ccf0`, VA
+    /// `0x58ccf0` / file `0x18ccf0`, sets it to 1; the ctor
+    /// `FUN_0058c3d0` and the reset `FUN_0058c640` clear it; REA
+    /// `ev_da123e0885662b381d092f1faaf34b19678738022028c1c718eec2de2faea585`).
+    #[must_use]
+    pub fn room_relay_down_observed(&self) -> bool {
+        self.room_no_response.relay_down_observed()
     }
 
     /// `true` when a down relay was observed and the game is in Room.
@@ -7424,7 +7435,12 @@ impl ScreenGame {
     /// the staged catalog cannot name is unregistered.
     fn room_join_refusal_for(&self, room: &RoomListEntry) -> Option<RoomJoinRefusal> {
         let song_known = self.catalog_song_title(room.music_id).is_some();
-        room_join_refusal_for(room, self.staged_player_level(), song_known)
+        room_join_refusal_for(
+            room,
+            self.staged_player_level(),
+            song_known,
+            self.room_relay_down_observed(),
+        )
     }
 
     /// Whether the row under a pointer can enter Waiting. The session
@@ -12319,12 +12335,20 @@ impl ScreenGame {
     }
 
     /// Fold the 5026 snapshot into the staged FREEINFO lines. Result
-    /// zero keeps the externally staged pass word and refreshes its
-    /// date; every other result clears the lines. The pass word's wire
-    /// writer at `0x768b34` stays OPEN.
+    /// zero also stages the pass word itself: the exe's 5026 handler
+    /// reads the wire word straight into `0x768b34` (after the five
+    /// wallet words, before the cash-point word) in `FUN_005631b0`
+    /// (VA `0x5631b0` / file `0x1631b0`, REA
+    /// `ev_788f326efd31510e2222e9afb1f989423266b0d25d86bcdad8e87b838e731178`),
+    /// the same word the login-answer arm `FUN_00559020` (VA
+    /// `0x559020` / file `0x159020`) fills on result 0. Every other
+    /// result clears the lines and touches no word, as here.
     pub fn apply_free_pass_answer(&mut self, snapshot: Option<&UserFreePassInfo>) -> &mut Self {
         match snapshot {
-            Some(info) => self.myroom_pass.until.clone_from(&info.duration),
+            Some(info) => {
+                self.myroom_pass.word = Some(info.free_pass_type.as_u32());
+                self.myroom_pass.until.clone_from(&info.duration);
+            }
             None => self.myroom_pass = MyRoomPassInfo::default(),
         }
         self
@@ -14501,6 +14525,14 @@ impl ScreenGame {
                 },
                 self.chat_thumb_rect(Screen::Room),
                 self.messenger_lamp_lit_at(now_ms),
+                &|room: &RoomListEntry| {
+                    // The binder's catalog scan (`FUN_004925a0`, file
+                    // `0x925a0`): the record song word `+0x88` masked
+                    // by `0xfffffff` against the catalog vector's
+                    // first dword (stride `0x1b4`).
+                    let word = self.staged_detail_member_word(room) & ROOM_SONG_WORD_MASK;
+                    self.catalog_songs.iter().any(|song| song.song_id == word)
+                },
             );
             if let Some(readout) = self.room_detail_readout.as_ref() {
                 paint_room_detail_readout(frame, readout, self.room_highlight, &art.placements);
@@ -14538,7 +14570,10 @@ impl ScreenGame {
                 self.chat.panel(LobbyChat::Room).draft(),
                 &art.placements,
                 self.room_chat_top,
-                self.room_chat_caret_visible,
+                // The exe paint blinks on its own 500 ms clock
+                // (`FUN_00514ce0`, file `0x114ce0`); the staged word
+                // keeps a captured instant's off phase readable.
+                self.room_chat_caret_visible && edit_caret_blink_visible(now_ms),
             );
             paint_room_notice_text(frame, &art.placements, self.room_notice_caption.as_deref());
             // The user panel rides its staged wells: the worn figure in
@@ -27371,6 +27406,43 @@ mod game_tests {
                 "word {word:?} stages no mark"
             );
         }
+    }
+
+    /// The restated FREEINFO pass word now has its wire writer:
+    /// the 5026 handler `FUN_005631b0` (VA `0x5631b0` / file
+    /// `0x1631b0`, REA
+    /// `ev_788f326efd31510e2222e9afb1f989423266b0d25d86bcdad8e87b838e731178`)
+    /// reads the pass word from the answer body on result 0, as does
+    /// the login-answer arm `FUN_00559020` (file `0x159020`). Live
+    /// chain: session 5026 decode -> `apply_free_pass_answer` ->
+    /// this mirror -> the PC-room mark and FREEINFO paint above.
+    #[test]
+    fn free_pass_answer_stages_the_wire_pass_word() {
+        use o2jam_net::wallet::{FreePassType, UserFreePassInfo};
+
+        let mut game = ScreenGame::new();
+        game.apply_free_pass_answer(Some(&UserFreePassInfo {
+            gem: 0,
+            point: 0,
+            o2_cash: 0,
+            music_cash: 0,
+            item_cash: 0,
+            free_pass_type: FreePassType::PremiumTime,
+            cash_point: 0,
+            duration: "2030-01-01".to_owned(),
+            expiry_secs: 0,
+        }));
+        assert_eq!(
+            game.myroom_pass.word,
+            Some(FreePassType::PremiumTime.as_u32()),
+            "result 0 stages the wire pass word at `0x768b34`"
+        );
+        assert_eq!(game.myroom_pass.until, "2030-01-01");
+        game.apply_free_pass_answer(None);
+        assert_eq!(
+            game.myroom_pass.word, None,
+            "a non-zero result clears the staged lines and word"
+        );
     }
 
     #[test]
@@ -48900,6 +48972,66 @@ mod game_tests {
                 room.max_level = 9;
             }),
             (Screen::Waiting, None)
+        );
+    }
+
+    /// Relay-down arm first in `FUN_00493a50` (VA `0x493a50` / file
+    /// `0x93a50`, REA
+    /// `ev_da620e3b75744c06f377a96ad9a9894cd80f8844421f746881d112330592351e`):
+    /// the relay word at `[0x768358] + 0x10410` reading 1 with the
+    /// record game-mode byte `+0x8e` reading 1 (Live) posts the
+    /// NORMAL-only notice before the song search; a Normal row
+    /// passes the arm. Live chain: boot relay probe ->
+    /// `set_room_no_response_relay_down` -> `click_room_row` ->
+    /// refusal sheet. The 89-byte caption is the literal at file
+    /// `0x244d98`.
+    #[test]
+    fn room_row_press_relay_down_refuses_live_rows_before_the_song_search() {
+        use o2jam_net::message::GameMode;
+        use o2jam_net::rooms::RoomListEntry;
+
+        let eligible = room_lobby_with_controls(&[]).listed_rooms()[0].clone();
+        let press_live = |relay_down: bool, alter: &dyn Fn(&mut RoomListEntry)| {
+            let mut game = room_lobby_with_controls(&[]);
+            game.set_room_no_response_relay_down(relay_down);
+            let mut room = eligible.clone();
+            room.game_mode = GameMode::Live as u8;
+            room.key_mode = 0;
+            alter(&mut room);
+            game.set_rooms(vec![room]);
+            game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
+            (game.screen(), game.room_join_refusal())
+        };
+        assert_eq!(
+            press_live(true, &|_| {}),
+            (Screen::Room, Some(RoomJoinRefusal::RelayDown)),
+            "relay down refuses a Live row with the NORMAL-only notice"
+        );
+        assert_eq!(
+            press_live(true, &|room: &mut RoomListEntry| room.music_id = 9999),
+            (Screen::Room, Some(RoomJoinRefusal::RelayDown)),
+            "the relay arm precedes the unregistered-song search"
+        );
+        assert_eq!(
+            press_live(false, &|_| {}),
+            (Screen::Waiting, None),
+            "relay up lets the same Live row join"
+        );
+        let message = RoomJoinRefusal::RelayDown.message();
+        assert_eq!(message.len(), 89, "the pinned literal at file `0x244d98`");
+        assert!(message.windows(6).any(|window| window == b"LIVE B"));
+        // A Normal row passes the relay arm even while the relay is down.
+        let mut game = room_lobby_with_controls(&[]);
+        game.set_room_no_response_relay_down(true);
+        let mut room = eligible.clone();
+        room.game_mode = GameMode::Normal as u8;
+        room.key_mode = 0;
+        game.set_rooms(vec![room]);
+        game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
+        assert_eq!(
+            (game.screen(), game.room_join_refusal()),
+            (Screen::Waiting, None),
+            "NORMAL rows stay joinable while the relay is down"
         );
     }
 

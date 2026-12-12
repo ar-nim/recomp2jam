@@ -5459,11 +5459,11 @@ mod waiting;
 mod itemshop_entry_parity_tests;
 
 pub use self::chat::{
-    channel_chat_row_text, channel_chat_visible_messages, paint_channel_chat, paint_room_chat,
-    paint_room_chat_from_top, paint_room_chat_from_top_with_caret, paint_waiting_chat,
-    paint_waiting_chat_from_top, rank_notice_board_text, waiting_chat_row_text,
-    waiting_chat_visible_messages, waiting_chat_visible_messages_from_top, ChannelChatMessage,
-    WaitingChatMessage,
+    channel_chat_row_text, channel_chat_visible_messages, edit_caret_blink_visible,
+    paint_channel_chat, paint_room_chat, paint_room_chat_from_top,
+    paint_room_chat_from_top_with_caret, paint_waiting_chat, paint_waiting_chat_from_top,
+    rank_notice_board_text, waiting_chat_row_text, waiting_chat_visible_messages,
+    waiting_chat_visible_messages_from_top, ChannelChatMessage, WaitingChatMessage,
 };
 // The existing paint guards exercise the chat block's private metrics;
 // keep that seam test-only so the library build has no unused re-export.

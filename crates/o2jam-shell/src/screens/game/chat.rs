@@ -7,7 +7,7 @@ use super::super::paint::{ChannelChatMessage, WaitingChatMessage};
 use super::{MAX_CHAT_INPUT_CHARS, MAX_MAIN_ROOM_CHAT_ROWS, MAX_WAITING_CHAT_ROWS};
 use crate::screen::Screen;
 use crate::screens::messenger::NativeRoomFriendHost;
-use o2jam_net::message::{KeyMode, RoomUserListEntry};
+use o2jam_net::message::{GameMode, KeyMode, RoomUserListEntry};
 use o2jam_net::rooms::{
     Announcement, MainRoomAdminMessage, MainRoomUserMessage, RankNotification, ReceiveWhisper,
     RoomListEntry, SendMainRoomMessage, SendWaitingMessage, SendWhisper, SendWhisperResponse,
@@ -527,6 +527,9 @@ pub enum RoomJoinRefusal {
     SevenKeys,
     /// Song the catalog does not name (file `0x248330`).
     UnregisteredSong,
+    /// Live-mode row while the relay word stands (caption file
+    /// `0x244d98`, the NORMAL-only notice).
+    RelayDown,
 }
 
 /// The held room-list message bytes, read from the pinned 7.55 image
@@ -542,6 +545,7 @@ impl RoomJoinRefusal {
             Self::Premium => NEED_PT,
             Self::SevenKeys => SEVEN_KEY_LEVEL,
             Self::UnregisteredSong => UNREGISTERED_SONG,
+            Self::RelayDown => RELAY_DOWN_NOTICE,
         }
     }
 
@@ -588,27 +592,36 @@ const ROOM_LOADING_STATE_BYTE: u8 = 3;
 
 /// Which pinned gate refuses one wire row, if any, in the exe's
 /// `FUN_00493a50` (VA `0x493a50` / file `0x93a50`, REA
-/// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`;
-/// exe sha256 `83a04541…72c823b`) arm order: unregistered song first,
+/// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`
+/// and `ev_da620e3b75744c06f377a96ad9a9894cd80f8844421f746881d112330592351e`;
+/// exe sha256 `83a04541…72c823b`) arm order: the relay-down arm
+/// first (relay word `[0x768358] + 0x10410` reads 1 AND the record
+/// game-mode byte `+0x8e` reads 1 = Live posts the NORMAL-only
+/// notice at file `0x244d98`), then the unregistered-song search,
 /// then — only while the key-mode byte `+0x8d` reads 0 (3Key) or 2
 /// (7Key) — the 7Key level floor, full room (users byte `+0x91`
 /// equals capacity byte `+0x90`), game-info loading (state byte
 /// `+0x04` reads 3), the PT arm, the level window (both bound bytes
 /// nonzero), and the password dialog last. A 5Key row skips every
-/// in-gate arm. Two exe arms have no shell source yet and stay OPEN
-/// in the ledger: the relay-down NORMAL notice ahead of the song
-/// search (channel word `[0x768358] + 0x10410`) and the PT arm's own
-/// conditions (song flags, level word `0x77ee28`, PT word
-/// `0x768b34`); `room.premium` stands in for that arm here because
-/// the shell has no local PT word. A boot without the 2001 identity
-/// has no local level (`None`): level arms then cannot refuse,
-/// matching the previous shell source rule.
+/// in-gate arm (the relay arm sits outside it). The relay source
+/// is the boot probe the fuse carries (`relay_down`); the PT arm
+/// keeps its `room.premium` stand-in because its full conjunction
+/// (member scan miss, song flags `& 7` clear, level word
+/// `0x77ee28 < 10`, PT word `0x768b34 == 0`) has no complete shell
+/// source yet — the two words' writers are pinned in the room
+/// ledger (`docs/parity/coverage/room.md`). A boot without the
+/// 2001 identity has no local level (`None`): level arms then
+/// cannot refuse, matching the previous shell source rule.
 #[must_use]
 pub(super) fn room_join_refusal_for(
     room: &RoomListEntry,
     player_level: Option<i32>,
     song_known: bool,
+    relay_down: bool,
 ) -> Option<RoomJoinRefusal> {
+    if relay_down && room.game_mode == GameMode::Live as u8 {
+        return Some(RoomJoinRefusal::RelayDown);
+    }
     if room.music_id != 0 && !song_known {
         return Some(RoomJoinRefusal::UnregisteredSong);
     }
@@ -647,6 +660,18 @@ pub(super) fn room_join_refusal_for(
     None
 }
 
+/// Relay-down NORMAL-only notice (file `0x244d98`, 89 bytes; the
+/// same literal the relay tick posts on scene 5/10 and the
+/// LIVEBATTLE toggle refusal posts, REA
+/// `ev_da123e0885662b381d092f1faaf34b19678738022028c1c718eec2de2faea585`).
+const RELAY_DOWN_NOTICE: &[u8] = &[
+    0xB3, 0xD7, 0xC6, 0xAE, 0xBF, 0xF6, 0xC5, 0xA9, 0x20, 0xB0, 0xFC, 0xB7, 0xC3, 0x20, 0xB9, 0xAE,
+    0xC1, 0xA6, 0xB0, 0xA1, 0x20, 0xB9, 0xDF, 0xBB, 0xFD, 0xC7, 0xCF, 0xBF, 0xA9, 0x20, 0x0A, 0x20,
+    0x4E, 0x4F, 0x52, 0x4D, 0x41, 0x4C, 0x20, 0xB8, 0xF0, 0xB5, 0xE5, 0xB8, 0xB8, 0x20, 0xC8, 0xB0,
+    0xBC, 0xBA, 0xC8, 0xAD, 0x20, 0xB5, 0xCB, 0xB4, 0xCF, 0xB4, 0xD9, 0x2E, 0x20, 0x0A, 0x20, 0x20,
+    0x28, 0x20, 0x4C, 0x49, 0x56, 0x45, 0x20, 0x42, 0x41, 0x54, 0x54, 0x4C, 0x45, 0x20, 0xC0, 0xCC,
+    0xBF, 0xEB, 0x20, 0xBA, 0xD2, 0xB0, 0xA1, 0x20, 0x29,
+];
 const PASSWORD_REQUIRED: &[u8] = &[
     0xC6, 0xD0, 0xBD, 0xBA, 0xBF, 0xF6, 0xB5, 0xE5, 0xB8, 0xA6, 0x20, 0xC0, 0xD4, 0xB7, 0xC2, 0xC7,
     0xCF, 0xBC, 0xBC, 0xBF, 0xE4,
