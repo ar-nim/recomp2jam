@@ -1741,3 +1741,121 @@ Scratch-only (not committed): the `clock1` pack and the
 controller log under `~/scratch/clock-compare-2b71c2/`; the
 recipe above reproduces the run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (wire receipt stamp) — receipt lags starter by 403 ms; epoch held, OPEN
+
+Build `c3ac407d` (this lane, on main `79fdc6d3`). One
+substantive rig boot (`receipt4`, the first boot to reach the
+first 4014 tick), preceded by three pre-Waiting join boot
+failures (`receipt1`–`receipt3`: dclick sent, `joined=False`,
+no `0BBA`, zero `4014` frames; 0 substantive attempts; each
+pack kept whole with manifest/audio/cite PASS and
+`wire_first4014_receipt_unix_ms=none`). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 (unchanged), Wine 11.23, tunneled DLL
+sha256 `9fb59608…`.
+
+Boot (surv shape, tap train cut to 30 s, clock controller
+concurrent as in clock1; the attach path unchanged — Wine pid
+304 from `wine tasklist`, never the unix pid):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode clock --out-dir ~/scratch/wire-stamp-fd2a5f/receipt4 --drive-log ~/scratch/wire-stamp-fd2a5f/receipt4/drive.log &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/wire-stamp-fd2a5f/receipt4 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 30 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `~/scratch/wire-stamp-fd2a5f/receipt4`: status FAILED
+on the 147 Loading badge label only (`warm=0.164
+badge=0.001`); manifest/audio/cite PASS. Manifest file
+sha256 `91d45fe7…`, provenance file sha256 `be62547f…`,
+audio manifest sha256 `9adb52e1…`, load log sha256
+`9d8c02ec…`, DLL sha256 `9fb59608…`, drive sha256
+`862507d9…`, wire sha256 `e3d0d2a9…`, feed sha256
+`4dcc65b0…`, stopped-reads sha256 `6abbc10f…`; seed
+959611046. Drive reached waiting, wrote 300 rotation feed
+entries at the first-4014 cue (`lead_in_ms=2000`).
+
+Witnesses (same boot):
+
+- Receipt timestamp present: PASS. Drive log `wire mash
+  first 4014 cue=wire:C2S:4014 receipt_unix_ms=1797061486098
+  mono_ns=90264281551663`, and the pack params carry
+  `wire_first4014_receipt_unix_ms=1797061486098`.
+- Starter anchor (clock read, same boot):
+  `stopped-reads-clock-first4014.log` verdict
+  CLOCK-STARTER, chain MATCH (`[G+0x824]` back-pointer,
+  sink `0x56e170`, play 2, lead 1 pre-latch),
+  `start834=90336758`. DLL first-stamp line
+  `[1797061488099] feed first stamp_ms=90339161
+  target_ms=1797061488098 now_ms=1797061488099` fixes the
+  unix−multimedia offset `1797061488098 − 90339161 =
+  1796971148937`, so starter-implied unix =
+  `90336758 + 1796971148937 = 1797061485695` (this boot's
+  anchor, not clock1's `1797059126245`), and first-stamp −
+  planned latch = `90339161 − (90336758 + 2000) = +403 ms`,
+  reproducing the clock1 method at 403 ms.
+- Receipt vs starter: `1797061486098 − 1797061485695 =
+  +403 ms`. The receipt stamp therefore reproduces the
+  first-stamp delta exactly, with no spawner in between:
+  the drive log and the DLL both read `epoch_ms =
+  origin_ms = 1797061488098 = receipt + 2000` exactly
+  (`origin − receipt = 2000`, `origin − starter = 2403`),
+  so the spawner contributes 0 ms here and the 403 ms sits
+  at or before drive detection (starter stamp → first 4014
+  send inside the exe tick → tap file write → 10 ms drive
+  poll). The DLL feed-loaded prefix reads
+  `1797061486097`, 1 ms before the drive receipt (FILETIME
+  vs `time.time()` rounding on the same host clock); the
+  split inside the 403 ms stays inseparable in this boot,
+  as in clock1 (488 ms there; the residual varies by boot).
+- Verdict: receipt lag explains the miss in magnitude and
+  is itself the open residual. The feed epoch lands
+  403 ms past the planned latch (starter + 2000), outside
+  the 25 ms walk-arm tier, so the first tap judges
+  403 ms after chart zero regardless of the spawner.
+  Corroboration only (not a chart-play leg): feed loaded
+  count=300, 300 `GetDeviceData drained>0` lines, life over
+  the 24 wire 4014 ticks is the unattended family
+  (`1000`×9, 940, 880, 820, 760, 760, 700, 640, 610, 490,
+  430, 310, 310, 190, 100, 0) with every word past
+  life/tick zero (Bonus zero). Per the lane rule (delta is
+  the 403 ms class of clock1's 488 ms, not the 3500 ms
+  scale) the epoch/stamp is NOT adjusted:
+  `DI_FEED_LEAD_IN_MS` stays 2000 and the stamp form is
+  unchanged. Next step, exact: split the 403 ms inside
+  the exe tick — timestamp the 4014 frame inside the tap
+  relay (`WireLog.frame` in `wine-room-host.py`, currently
+  `HH:MM:SS` only) in one boot, or read the handoff →
+  phase-arm frame path statically for the starter-to-send
+  gap; only then anchor the feed epoch to the starter
+  instead of the spawner wall time and rerun the notehead
+  pack with the same witnesses.
+
+## Boot-failure ledger (wire receipt follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Join miss, no 0BBA (pre-Waiting) | 3 | 0 substantive (`receipt1`–`receipt3`; `receipt4` reached the tick) | drive.log `join attempt 1 joined=False` + wire zero `3002`/`4014` + manifests `.../receipt{1,2,3}/manifest.json` (`wire_first4014_receipt_unix_ms=none`) |
+| Receipt lags starter 403 ms (epoch judged late) | 1 | 1 substantive (receipt4; delta measured, epoch held per rule) | drive.log (`receipt_unix_ms=1797061486098`) + manifest params (same value) + stopped-reads-clock-first4014.log (`start834=90336758`, lead=1) + load.log (`feed first stamp_ms=90339161`, `origin_ms=1797061488098`) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | receipt4 drive.log (wire arms bypass it) |
+
+## Script changes in this lane (wire receipt follow-up)
+
+- `scripts/wine-scene.py`: `WireMashArm` stamps
+  `receipt_unix_ms` (unix ms) at first-4014 detection
+  beside `mono_ns` and stores `cue_unix_ms`; logging only,
+  cue path and spawner epoch unchanged.
+- `scripts/rig-wine-run.sh`: `first4014_receipt_field`
+  extracts the stamp from drive.log into pack params as
+  `wire_first4014_receipt_unix_ms=…` (`none` when no cue).
+- `scripts/tests/test_wine_scene_wire_mash.py`: receipt
+  guards extended (arm stamp in the cue window + log
+  line; runner param pin). 33 PASS with
+  `test_rig_stopped_cycles`.
+- No epoch/stamp adjustment (delta rule unmet, above).
+
+Scratch-only (not committed): the `receipt1`–`receipt4`
+packs and controller logs under
+`~/scratch/wire-stamp-fd2a5f/`; the recipe above reproduces
+the substantive run from the kit scripts. No copyrighted
+bytes are committed.

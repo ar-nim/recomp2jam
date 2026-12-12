@@ -108,12 +108,24 @@ class WireMashArmGuard(unittest.TestCase):
                 Path(tmp), spawn, hold_ms=150, scancode=True)
             arm.start()
             time.sleep(0.3)
+            before_ms = int(time.time() * 1000)
             with wire.open("ab") as handle:
                 handle.write(b"09:00:00 C2S opcode=4014 (0FAE) len=16\n")
             arm.join(timeout=10.0)
+            after_ms = int(time.time() * 1000)
             self.assertFalse(arm.is_alive())
             self.assertTrue(arm.fired)
             self.assertEqual("wire:C2S:4014", arm.cue)
+            # Receipt witness: the drive stamps the first-4014 cue in
+            # unix ms at detection (alongside the feed trigger), so a
+            # pack can compare receipt vs the starter-implied unix
+            # and vs the feed origin_ms from the same boot.
+            self.assertIsNotNone(arm.cue_unix_ms)
+            self.assertGreaterEqual(arm.cue_unix_ms, before_ms)
+            self.assertLessEqual(arm.cue_unix_ms, after_ms)
+            self.assertTrue(any(
+                f"receipt_unix_ms={arm.cue_unix_ms}" in line
+                for line in log.lines))
             # 45 s at 210 + 150 ms period = 125 taps.
             self.assertEqual([("k", 210, 125, 150, True, False)], calls)
             self.assertTrue(any("wire mash first 4014" in line
@@ -420,6 +432,10 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertIn("wire_mash_xtest_focus=", text)
         self.assertIn('--playing-wire-mash-di', text)
         self.assertIn("wire_mash_di=", text)
+        # The first-4014 receipt stamp rides the pack params so the
+        # manifest carries it beside wire_mash_di/feed origin.
+        self.assertIn("wire_first4014_receipt_unix_ms=", text)
+        self.assertIn("receipt_unix_ms=", text)
         self.assertIn("prepare_di_interposer", text)
         self.assertIn("di_interposer=", text)
 
