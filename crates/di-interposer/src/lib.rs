@@ -13,6 +13,8 @@
 //! The pressed flag becomes bit 7 of the 0x100-byte device state and bit 7 of
 //! the buffered record flags, matching the exe's press tests.
 
+pub mod chart_schedule;
+
 use std::error::Error;
 use std::fmt;
 

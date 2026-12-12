@@ -327,6 +327,76 @@ class WireMashArmGuard(unittest.TestCase):
                                 and "entries=4" in line
                                 for line in log.lines))
 
+    def test_di_chart_entries_land_on_exact_onsets_release_first(self) -> None:
+        # Note-head feed: presses sit at epoch + chart ms, releases
+        # one hold later, and a release precedes a press at the same
+        # millisecond (the exe edge poster drops a press arriving
+        # while the lane still reads pressed). The 150 ms spacing
+        # mirrors the o2ma147 lane-5 run at 20700/20850/21000 ms.
+        entries = self.scene.di_chart_entries(
+            "20700:25\n20850:25,26\n21000:25\n", 1_000_000, 150)
+        self.assertEqual(
+            [(1_020_700, 0x25, True),
+             (1_020_850, 0x25, False), (1_020_850, 0x25, True),
+             (1_020_850, 0x26, True),
+             (1_021_000, 0x25, False), (1_021_000, 0x26, False),
+             (1_021_000, 0x25, True),
+             (1_021_150, 0x25, False)],
+            entries)
+        # A repeated DIK in one group collapses to one press.
+        self.assertEqual(
+            [(1_000_000, 0x25, True), (1_000_080, 0x25, False)],
+            self.scene.di_chart_entries("0:25,25\n", 1_000_000, 80))
+        with self.assertRaises(ValueError):
+            self.scene.di_chart_entries("soon:25\n", 0, 80)
+        with self.assertRaises(ValueError):
+            self.scene.di_chart_entries("\n# no groups\n", 0, 80)
+
+    def test_di_chart_spawner_writes_the_schedule_feed(self) -> None:
+        import struct as _struct
+        with tempfile.TemporaryDirectory() as tmp:
+            schedule = Path(tmp) / "chart.txt"
+            schedule.write_text("7200:1f,21\n8100:1f,21\n",
+                                encoding="utf-8")
+            log = StubLog()
+            injector = self.scene.Input(":299", {}, log)
+            spawn = self.scene._di_feed_spawner(injector, Path(tmp),
+                                                schedule)
+            # Rotation names/interval/count are ignored in chart
+            # mode except for the hold; entries keep chart spacing.
+            self.assertTrue(spawn("s,d,f,space,j,k,l", 50, 600, 80,
+                                  False, False))
+            data = (Path(tmp) / "di-feed" / "feed.bin").read_bytes()
+            version, count = _struct.unpack_from("<II", data, 8)
+            self.assertEqual((1, 8), (version, count))
+            targets = [_struct.unpack_from("<Q", data, 16 + 16 * index)[0]
+                       for index in range(count)]
+            self.assertEqual(900, targets[4] - targets[0])
+            self.assertTrue(any("source=chart:" in line
+                                and "groups=2" in line
+                                for line in log.lines))
+            # A missing schedule fails the cue write, never feeds.
+            missing = self.scene._di_feed_spawner(
+                injector, Path(tmp), Path(tmp) / "absent.txt")
+            self.assertFalse(missing("s", 50, 1, 80, False, False))
+            self.assertTrue(any("di-feed FAILED" in line
+                                for line in log.lines))
+
+    def test_parser_carries_the_wire_mash_di_chart_flag(self) -> None:
+        args = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299",
+             "--playing-wire-mash-di-chart", "/tmp/chart.txt"])
+        self.assertEqual("/tmp/chart.txt",
+                         args.playing_wire_mash_di_chart)
+        defaults = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299"])
+        self.assertEqual("", defaults.playing_wire_mash_di_chart)
+        # The runner forwards the flag and records it in params.
+        text = (SCRIPTS_DIR / "rig-wine-run.sh").read_text(encoding="utf-8")
+        self.assertIn("--playing-wire-mash-di-chart", text)
+        self.assertIn('PLAYING_WIRE_MASH_DI_CHART="$2"', text)
+        self.assertIn("wire_mash_di_chart=", text)
+
     def test_parser_carries_the_wire_mash_di_flag(self) -> None:
         args = self.scene.build_argument_parser().parse_args(
             ["--attach", "/tmp/x", "--display", ":299",

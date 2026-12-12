@@ -513,6 +513,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "o2jam-file",
+ "o2jam-game",
 ]
 
 [[package]]

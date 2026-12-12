@@ -446,3 +446,40 @@ exact: rerun the unchanged surv-fix2 pack command from the
 `scripts/wine-scene.py`); witnesses in order `feed loaded`,
 `drained>0`, then life deviation with nonzero Bonus, only
 then slot-13 energy and BP-nonzero.
+
+## Note-head chart feed (2026-12-12, built for one rig attempt)
+
+The blind rotation drained (449 records in the lead2000 pack)
+but never registered, and the latch trace left the residual
+note-head-scale slack open. This feed removes the blind
+variable: presses sit at exact chart note-head times.
+
+Generator: `di-chart-schedule` (new bin in
+`crates/di-interposer`) reads an `.ojn` through `o2jam-file`
+(`parse_ojn`, `parse_ojn_level_events`), builds the level with
+`o2jam-game::build_level_chart`, and emits the existing
+`<song_ms>:<dik>` schedule text with onsets from
+`TempoMap::ms_at_tick` (the `tick_at_ms` inverse round-trips
+per hit in the unit guards; lane DIKs are the pinned runtime
+table `1f 20 21 39 24 25 26`, claims B37). Example:
+
+```sh
+cargo run -p di-interposer --bin di-chart-schedule -- \
+  --ojn install-root/O2Jam/Music/o2ma147.ojn --level 2 \
+  --start-ms 0 --end-ms 27000 --out <schedule.txt>
+```
+
+Drive: `--playing-wire-mash-di-chart <schedule>`
+(`wine-scene.py`, forwarded by `rig-wine-run.sh`, recorded in
+pack params as `wire_mash_di_chart=`). On the first-4014 cue
+the spawner stamps the schedule at cue + 2000 ms (the latch
+pin above) with the usual `encode_di_feed` layout; a release
+sorts before a press at the same millisecond so a same-lane
+head one hold after the previous head is not edge-dropped.
+The C DLL is unchanged: the poll-driven feed load
+(`a4fd9b78`) and the `timeGetTime()` stamp form stay exactly
+as pinned. Guards: Rust `chart_schedule` tests (exact ms,
+lane DIKs, inclusive window, round-trip; mutation of the
+lane table goes red) and Python `di_chart_entries` / spawner
+/ parser / runner tests (mutation of the release-first sort
+goes red).
