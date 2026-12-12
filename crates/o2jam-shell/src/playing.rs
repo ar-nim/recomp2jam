@@ -481,6 +481,10 @@ pub const KEYBAND_ARC_FRAMES: usize = 3;
 pub const KEYBAND_ARC_LEFT_X: i32 = 23;
 /// Arc anchor y (`0x1d6`, same painter).
 pub const KEYBAND_ARC_Y: i32 = 470;
+/// Right-strip arc anchor x (`0x23a`, `FUN_0056af00` side-0 arm,
+/// ev_32fcd8b4eb60d956f8f3c7a3b274f934fe7c0a85f06adebf28c962b461aff7c8):
+/// the team painter blits it beside the left disc.
+pub const KEYBAND_ARC_RIGHT_X: i32 = 0x23a;
 /// Exe resource id of the solo-playing `BINARY` payload
 /// (`FUN_004e3340`: `0xaa` on the nonzero-flag arm, ev_09008c94;
 /// the solo capture's disc matches it pixel-exact).
@@ -2249,48 +2253,97 @@ const DEFAULT_JUDGEMENT_STAGE: u16 = 1;
 /// `ev_b5a7a364…` (`docs/parity/playing-judgement-zorder-1288.md`).
 const JUDGEMENT_WORD_SCALE: (u32, u32) = (1, 2);
 
-/// Judgement-word sprite-player parameters (VERIFIED 7.55, in
-/// part): the word arm `FUN_004deec0` (file `0xdeec0`,
-/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89)
+/// Judgement-word sprite-player parameters (VERIFIED 7.55): the
+/// word arm `FUN_004deec0` (file `0xdeec0`,
+/// ev_ba935050553160e3ea5c531b258e2405874cb262eb61c4146961b34ce51f8a00)
 /// hides all four tier controls, halves the rated word's scale
 /// on its type-3 arm, and restarts it through
 /// `FUN_0042f400(0x32, 0x1e, 0, 0)`; the player
 /// (`FUN_0042f400`, file `0x2f400`,
-/// ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be)
+/// ev_0ba52343e832dc059143851f80367c1206425094132968168474413058679a80)
 /// stores `0x32` as the loop step count (`+0x150`) and `0x1e`
 /// (30) as the frame interval in ms (`+0x140`), and its tick
 /// `FUN_0042f040` (file `0x2f040`,
-/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89)
-/// advances one frame per interval. OPEN: the word controls'
-/// animation mode (`+0x154`) and end frame (`+0x148`) are not
-/// settled statically — mode 4 would stop after
-/// 50 loops x frames x 30 ms, mode 3 would loop until the next
-/// rating hides it — so the shell keeps its provisional
-/// 600 ms window ([`JUDGEMENT_WORD_WINDOW_MS`]) until a
-/// stopped-state read of those two fields lands. Next step:
-/// read the rated word control's `+0x148/+0x154` after a Cool
-/// strike in a live frame, or trace the control ctor's mode
-/// source (`FUN_0048a620`).
+/// ev_262dcc37412ff862819f9eed309232c4f15765699cf9640000f6809532054ccb)
+/// advances frames only in modes 3..9 at `+0x154`.
+///
+/// Constructor defaults settled: the word control is the
+/// 0x60-byte `FUN_0050a820` class whose animated view sits at
+/// `+0x58`; the view is allocated (0x170 bytes) by
+/// `FUN_0050da40` (file `0x10da40`,
+/// ev_f10be193b6c61e229a46b3f060c9364540b3fa2805f862855966c3aa4f9068cc)
+/// through the `CImageObject` ctor `FUN_0042ee00` (file `0x2ee00`,
+/// ev_23b24e07e4c8d80d9dc8dfb6d2b43e120ebc78b38d4accb91fa6fe2dce27eaa2),
+/// whose init `FUN_0042ee70` (file `0x2ee70`,
+/// ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa)
+/// writes mode `+0x154 = 0`, end frame `+0x148 = 0`, start
+/// `+0x168 = 0`, interval `+0x140 = 0x1e`. Staging the body on
+/// the type-3 arm (`FUN_0042fcd0`, file `0x2fcd0`,
+/// ev_e265673fbd180357cb2c2eede4bee3e9e64c40f5f8284149b940d63e3fe4a155)
+/// then sets the end frame from the body's frame-count word
+/// `+0x11c` through `FUN_0042f760`/`FUN_0041e140`. No mode
+/// setter call lands on the word arrays (the Playing applier
+/// sets mode 8 only on the lane-beam arrays, file `0x4e8513`),
+/// so a rated word keeps mode 0: the tick never advances or
+/// stops it, and it paints until the next rating's arm hides
+/// all four and restarts the rated one (`FUN_004deec0`).
 pub const JUDGEMENT_WORD_FRAME_MS: u64 = 0x1e;
 /// Loop step count the word arm passes as the player's first
-/// argument (`0x32`, file `0xdeec0`,
-/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89).
+/// argument (`0x32`, file `0xdeec0`).
 pub const JUDGEMENT_WORD_STEP_COUNT: u64 = 0x32;
-/// Provisional word-visible window in ms. NOT exe-derived: it
-/// stands in for the sprite-player lifetime above (issue
-/// #1304) until the word mode/end-frame read lands.
-pub const JUDGEMENT_WORD_WINDOW_MS: u64 = 600;
+/// Word view animation-mode ctor default (`+0x154`,
+/// `FUN_0042ee70`): 0, which the tick switch does not advance.
+pub const JUDGEMENT_WORD_MODE_DEFAULT: u32 = 0;
+/// Word view end-frame ctor default (`+0x148`, `FUN_0042ee70`),
+/// before the type-3 staging arm writes the body frame count.
+pub const JUDGEMENT_WORD_END_FRAME_DEFAULT: u32 = 0;
+/// End frame the type-3 staging arm writes for a staged word
+/// body: the four `Note_<tier><stage>.ojt` bodies carry one
+/// frame each, so the frame-count word `+0x11c` reads 1.
+const JUDGEMENT_WORD_STAGED_END_FRAME: u32 = 1;
 
 /// Mode-4 candidate word lifetime in ms: the player's tick
-/// (`FUN_0042f040`, file `0x2f040`,
-/// ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89)
-/// stops after [`JUDGEMENT_WORD_STEP_COUNT`] loops of
-/// `frames` frames at [`JUDGEMENT_WORD_FRAME_MS`] per frame.
-/// Not yet the paint window: it applies only if the word
-/// controls' mode reads back as 4 (see the OPEN note above).
+/// stops after [`JUDGEMENT_WORD_STEP_COUNT`] loops of `frames`
+/// frames at [`JUDGEMENT_WORD_FRAME_MS`] per frame. Retained as
+/// the pinned parameters of the arm; the word mode is the
+/// ctor default 0 (above), so this is not the paint window.
 #[must_use]
 pub fn judgement_word_lifetime_ms(frames: u64) -> u64 {
     JUDGEMENT_WORD_STEP_COUNT * frames.max(1) * JUDGEMENT_WORD_FRAME_MS
+}
+
+/// Painted word frame `elapsed_ms` after the arm
+/// (`FUN_0042f400` with third argument 0, then the
+/// `FUN_0042f040` tick), or `None` when the player paints
+/// nothing. The arm sets the current frame to start + 1,
+/// clamped back to start when the end frame is below it (so
+/// the ctor end default 0 paints nothing before staging).
+/// Mode 0 — the word controls' settled mode — never advances,
+/// so the same frame paints until the next rating re-arms.
+/// Mode 4 stops after [`judgement_word_lifetime_ms`]. Other
+/// modes keep the arm frame here: no word-control path sets
+/// them (see the ctor note above).
+#[must_use]
+pub fn exe_judgement_word_paint_frame(
+    mode: u32,
+    end_frame: u32,
+    start_frame: u32,
+    elapsed_ms: u64,
+) -> Option<u32> {
+    let mut current = start_frame + 1;
+    if end_frame < current {
+        current = start_frame;
+    }
+    if current == 0 {
+        return None;
+    }
+    if mode == 4 {
+        let frames = u64::from(end_frame.saturating_sub(start_frame).max(1));
+        if elapsed_ms / JUDGEMENT_WORD_FRAME_MS >= JUDGEMENT_WORD_STEP_COUNT * frames {
+            return None;
+        }
+    }
+    Some(current - 1)
 }
 
 /// Word body the exe applier resolves for one tier and arena stage.
@@ -2859,6 +2912,214 @@ pub const fn exe_scan_admits(onset_tick: i64, now_tick: i64, window_ticks: i32) 
     onset_tick < now_tick + window_ticks as i64 && onset_tick >= now_tick
 }
 
+/// Split-scalar ceiling of the sorted beam segment pass
+/// (`0x78`, `FUN_0056c2f0`, file `0x16c2f0`,
+/// ev_e500930bbf468e8d613bc3a845e02173b7f7266198197f00f7d44740f68ab8d1):
+/// the note-tail scalar the segment rects are built around
+/// (`FUN_0056be30` clamps it to `0..=0x78`).
+pub const EXE_BEAM_SPLIT_MAX: i32 = 0x78;
+
+/// Segment kinds a painted note enqueues (`FUN_0056c0a0`, file
+/// `0x16c0a0`, ev_45e2f9cc026224311164165f0fe50b86860bf63efdfe58aa0a4a5f90dd5be7a6):
+/// bits 24..26 of the note flags select one kind-1 edge (bit 25
+/// only), one kind-0 edge (both bits), or the kind-0 then kind-1
+/// pair at the same row (every other flag word).
+#[must_use]
+pub fn exe_beam_segment_kinds(note_flags: u32) -> &'static [u8] {
+    match note_flags & 0x300_0000 {
+        0x200_0000 => &[1],
+        0x300_0000 => &[0],
+        _ => &[0, 1],
+    }
+}
+
+/// Second segment-pass x offset per lane (`FUN_0056c670`
+/// second call `param_3 + param_5`; table at `0x67feb0`,
+/// stride `0x1c` per mode, ev_f7b55e95a108fbd2efc60f0a37c1328285401eb6d12d341b8537c84c7c48f626):
+/// mode 0 and 2 read `[59, 0, 59, 83, 0, 0, 0]`, mode 1 reads
+/// `[30, 24, 30, 36, 30, 24, 30]`. Unknown modes read 0.
+#[must_use]
+pub fn exe_beam_second_offset(mode: u8, lane: u8) -> i32 {
+    const TABLE: [[i32; 7]; 3] = [
+        [59, 0, 59, 83, 0, 0, 0],
+        [30, 24, 30, 36, 30, 24, 30],
+        [59, 0, 59, 83, 0, 0, 0],
+    ];
+    TABLE
+        .get(mode as usize)
+        .and_then(|row| row.get(lane as usize))
+        .copied()
+        .unwrap_or(0)
+}
+
+/// One sorted-beam segment blit (`FUN_0056c2f0` via
+/// `FUN_005844a0`): destination point plus the 1 px-wide source
+/// rect slice of the lane sprite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BeamSegmentRect {
+    pub dst_x: i32,
+    pub dst_y: i32,
+    pub src_left: i32,
+    pub src_top: i32,
+    pub src_right: i32,
+    pub src_bottom: i32,
+}
+
+/// Segment rects for one lane's sorted edge list
+/// (`FUN_0056c810` bucket sort, then `FUN_0056c2f0` twice per
+/// lane from `FUN_0056c670`: at the lane x and at lane x plus
+/// its table offset, with y offset 0 in the live caller):
+///
+/// - kind 1 paints downward from its row `y` for up to `split`
+///   rows (end `(y - 1) + split`), capped at the midpoint to
+///   the next edge when that edge is kind 0; source slice is
+///   the column at `split - 1`, rows `0..height`.
+/// - kind 0 paints up to its row: distance `(y - split) + 1`,
+///   raised to the midpoint to the next edge when that edge is
+///   kind 1; source slice is the column at `0x78 - split`,
+///   rows `(0x78 - y) + distance .. 0x78`.
+///
+/// `entries` are `(y, kind)` pairs in ascending-row order, the
+/// sort the bucket pass produces. Paint wiring stays OPEN: the
+/// sprite these slices blit from is the per-lane pointer array
+/// at play `+0x134c + 0x74`, whose staged body is not yet
+/// identified against a matched capture, so no segment paint
+/// is emitted yet.
+pub fn exe_beam_segment_rects(
+    entries: &[(i32, u8)],
+    split: i32,
+    dst_x: i32,
+    dst_y_offset: i32,
+    out: &mut Vec<BeamSegmentRect>,
+) {
+    for (index, &(y, kind)) in entries.iter().enumerate() {
+        let next = entries.get(index + 1);
+        match kind {
+            1 => {
+                let mut end = (y - 1) + split;
+                if let Some(&(next_y, 0)) = next {
+                    let mid = (y + next_y) / 2;
+                    if mid < end {
+                        end = mid;
+                    }
+                }
+                out.push(BeamSegmentRect {
+                    dst_x,
+                    dst_y: y + dst_y_offset,
+                    src_left: split - 1,
+                    src_top: 0,
+                    src_right: split,
+                    src_bottom: (end - y) + 1,
+                });
+            }
+            0 => {
+                let mut dist = (y - split) + 1;
+                if let Some(&(next_y, 1)) = next {
+                    let mid = (y + next_y) / 2;
+                    if dist < mid {
+                        dist = mid;
+                    }
+                }
+                out.push(BeamSegmentRect {
+                    dst_x,
+                    dst_y: dist + dst_y_offset,
+                    src_left: EXE_BEAM_SPLIT_MAX - split,
+                    src_top: (EXE_BEAM_SPLIT_MAX - y) + dist,
+                    src_right: (EXE_BEAM_SPLIT_MAX - split) + 1,
+                    src_bottom: EXE_BEAM_SPLIT_MAX,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Keyband variant blink subobject (state `+0x3d8`, its word
+/// `+5` read by `FUN_0056b1c0` as the disc variant): the ctor
+/// `FUN_0056b0b0` (file `0x16b0b0`,
+/// ev_6039c8e7b6686c70ba632e804bdd38b85d187d64d6480427f812338b93c14302)
+/// zeroes all six words; the reset `FUN_0056b110` (file
+/// `0x16b110`, ev_a65fdf97d38d3d9a6bd72a7afcfbbcbca2734ebfbe7fad69cce68d8215952788)
+/// clears the trigger/hold words, stamps the last-toggle time,
+/// and writes both period words to
+/// `round((245760 / speed) / 8)` ms — song setup passes the
+/// play speed float at play `+0x83c` (`FUN_004db6e0` file
+/// `0x4db6e0`: load at `0x4db879`, reset call at `0x4db898`
+/// on state `+0x3d8`). The tick `FUN_0056b1e0` (file
+/// `0x16b1e0`, same batch) runs per frame from
+/// `FUN_004de7e0` (file `0x4de7e0`,
+/// ev_37be53818c5d4990a7a0951fbc06bcf382ae7b50d4301dadb07e0e3b0a1b9b80):
+/// a set trigger word starts a hold window showing state 2 for
+/// one period; otherwise the state toggles 0/1 every period.
+/// The trigger word's writer is still OPEN, so the hold arm is
+/// unreachable in the shell until it is traced.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeybandBlink {
+    trigger: u32,
+    hold_start_ms: u64,
+    period_ms: u64,
+    last_toggle_ms: u64,
+    state: u32,
+}
+
+impl KeybandBlink {
+    /// Song-setup reset (`FUN_0056b110`): a zero speed leaves
+    /// the subobject untouched, as in the exe.
+    pub fn reset(&mut self, speed: f32, now_ms: u64) {
+        if speed != 0.0 {
+            self.trigger = 0;
+            self.hold_start_ms = 0;
+            self.last_toggle_ms = now_ms;
+            self.state = 0;
+            self.period_ms = ((245_760.0 / speed) / 8.0).round() as u64;
+        }
+    }
+
+    /// Per-frame tick (`FUN_0056b1e0`).
+    pub fn tick(&mut self, now_ms: u64) {
+        // Unreset ctor state (both period words 0,
+        // `FUN_0056b0b0`): the exe tick's toggle test is
+        // `period <= elapsed` (`FUN_0056b1e0`, file
+        // `0x16b1e0`,
+        // ev_6c9abb0d022898ecf155620df161a6f3e4d8b13aa4bed305e366e0bf2ca99600),
+        // which with period 0 toggles on every tick. That state
+        // is unreachable in the exe live chain: song setup
+        // resets with the play speed float before the per-frame
+        // tick runs (`FUN_004db6e0` -> `FUN_0056b110`, then
+        // `FUN_004de7e0` -> `FUN_0056b1e0`), and every setter
+        // speed float is nonzero (codes 0..=11,
+        // [`exe_speed_float`]). The shell stages that reset in
+        // `set_scroll`, which legs without a tempo map never
+        // call, so an unreset blink stays at the ctor variant
+        // 0 here instead of flipping the disc on every tick.
+        if self.period_ms == 0 {
+            return;
+        }
+        if self.trigger != 0 {
+            self.hold_start_ms = now_ms;
+            self.trigger = 0;
+        }
+        if self.hold_start_ms == 0 {
+            if now_ms.saturating_sub(self.last_toggle_ms) >= self.period_ms {
+                self.last_toggle_ms = now_ms;
+                self.state = if self.state == 0 { 1 } else { 0 };
+            }
+        } else if now_ms.saturating_sub(self.hold_start_ms) < self.period_ms {
+            self.state = 2;
+        } else {
+            self.hold_start_ms = 0;
+            self.state = 0;
+            self.last_toggle_ms = now_ms;
+        }
+    }
+
+    /// Current disc variant word (`FUN_0056b1c0` getter).
+    #[must_use]
+    pub const fn state(&self) -> u32 {
+        self.state
+    }
+}
+
 /// Scrolling notes for one chart.
 #[derive(Debug, Clone, Default)]
 pub struct PlayingView {
@@ -2889,6 +3150,13 @@ pub struct PlayingView {
     /// (`FUN_0056eca0`/`FUN_0056eea0`). The shell stages the
     /// word as 0 until its writer is traced (OPEN).
     band_gate_open: bool,
+    /// Keyband disc variant blink (state `+0x3d8` subobject;
+    /// see [`KeybandBlink`]).
+    keyband_blink: KeybandBlink,
+    /// Team/versus room: the keyband disc also paints at the
+    /// right strip (`FUN_004e9ab0` side-0 arm at x=570 in
+    /// `FUN_0056af00`).
+    team_play: bool,
 }
 
 impl PlayingView {
@@ -2905,6 +3173,8 @@ impl PlayingView {
             lane_effect_states: [0; o2jam_game::effect_state::LANE_COUNT],
             band_mode: 0,
             band_gate_open: false,
+            keyband_blink: KeybandBlink::default(),
+            team_play: false,
         }
     }
 
@@ -2921,6 +3191,16 @@ impl PlayingView {
                 rates: [rate; HIGHWAY_LANES as usize],
             }
         });
+        // Song setup resets the keyband blink with the play
+        // speed float (`FUN_004db6e0` -> `FUN_0056b110`).
+        if let Some(speed) = exe_speed_float(speed_code) {
+            self.keyband_blink.reset(speed, self.now_ms);
+        }
+    }
+
+    /// Stage team/versus play for the right keyband disc.
+    pub fn set_team_play(&mut self, team_play: bool) {
+        self.team_play = team_play;
     }
 
     /// Stage the chart-load mode-word band gate (#1311): the
@@ -2987,6 +3267,9 @@ impl PlayingView {
     /// Move the song clock (tests and the frame pump call this).
     pub fn advance_to(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
+        // Per-frame blink tick (`FUN_004de7e0` ->
+        // `FUN_0056b1e0` on state `+0x3d8`).
+        self.keyband_blink.tick(now_ms);
     }
 
     /// Remove a struck note so it stops falling; false when absent.
@@ -3100,12 +3383,18 @@ impl PlayingView {
         // order on the shipped path.
         // Keycap-band arc over the backdrop's glow rows: the exe
         // blits the resource-converted disc after the strip
-        // (`FUN_0056af00` -> `FUN_00585500` at (23, 470), left
-        // strip; record pick = variant field, 0 at rest). The
-        // right-strip twin arm (570) is OPEN for solo play (the
-        // solo capture shows venue art there, no disc).
-        if let Some(arc) = self.skin.keyband_arc_frame(0) {
+        // (`FUN_0056af00` -> `FUN_00585500`): variant = the blink
+        // word at state `+0x3ec` read fresh per paint
+        // (`FUN_0056b1c0`), left strip at (23, 470) always, and
+        // the right strip at (570, 470) on the team painter
+        // (`FUN_004e9ab0` blits both sides; solo painters only
+        // the left).
+        let variant = self.keyband_blink.state() as usize;
+        if let Some(arc) = self.skin.keyband_arc_frame(variant) {
             arc.paint_at(frame, KEYBAND_ARC_LEFT_X, KEYBAND_ARC_Y);
+            if self.team_play {
+                arc.paint_at(frame, KEYBAND_ARC_RIGHT_X, KEYBAND_ARC_Y);
+            }
         }
         // Exe G6: receptors/key beams paint AFTER the note layer
         // (FUN_00571060: G6 follows G2-G4). Lane tints, separators and
@@ -3794,6 +4083,11 @@ impl LivePlay {
     /// (#1311 wiring; see [`PlayingView::set_note_band`]).
     pub fn set_note_band(&mut self, mode: u8, gate_open: bool) {
         self.view.set_note_band(mode, gate_open);
+    }
+
+    /// Stage team/versus play on the view (right keyband disc).
+    pub fn set_team_play(&mut self, team_play: bool) {
+        self.view.set_team_play(team_play);
     }
 
     /// The staged band gate `(mode word, gate open)`.
@@ -4888,16 +5182,27 @@ impl LivePlay {
         let Some((judgement, at)) = self.last_word else {
             return;
         };
-        // Visibility = the Cool/Good-armed sprite-player window
-        // (provisional 600 ms; the exe arm is `FUN_004deec0` ->
-        // `FUN_0042f400(0x32, 0x1e, 0, 0)`, see
-        // [`JUDGEMENT_WORD_FRAME_MS`]); content = the latest tier word.
-        // The G5 stepper (`FUN_00578110`) is the long-note tick
-        // bonus, not this word's timer (see `ln_tick_cursor_start`).
+        // Visibility = the Cool/Good-armed sprite player: the
+        // word view's ctor mode is 0, so its tick never advances
+        // or stops the frame and the rated word paints until the
+        // next rating re-arms (`FUN_004deec0` hides all four;
+        // see [`exe_judgement_word_paint_frame`]). Staged word
+        // bodies carry one frame, so the end frame is 1.
+        // Content = the latest tier word. The G5 stepper
+        // (`FUN_00578110`) is the long-note tick bonus, not this
+        // word's timer (see `ln_tick_cursor_start`).
         let Some(armed_at) = self.word_armed_at else {
             return;
         };
-        if now_ms.saturating_sub(armed_at) >= JUDGEMENT_WORD_WINDOW_MS {
+        let elapsed_ms = now_ms.saturating_sub(armed_at);
+        if exe_judgement_word_paint_frame(
+            JUDGEMENT_WORD_MODE_DEFAULT,
+            JUDGEMENT_WORD_STAGED_END_FRAME,
+            0,
+            elapsed_ms,
+        )
+        .is_none()
+        {
             return;
         }
         // #843: the paired MISS frame pins the word centre at
@@ -8493,8 +8798,10 @@ mod live_play_tests {
     }
 
     // `FUN_004deec0` file `0xdeec0`,
-    // ev_33036a6ed45677c030b82d67ab06341f31208920389875eef8f5734b5950fb89:
+    // ev_ba935050553160e3ea5c531b258e2405874cb262eb61c4146961b34ce51f8a00:
     // restarts the rated word through `FUN_0042f400(0x32, 0x1e, 0, 0)`.
+    // Live chain: `LivePlay::strike_lane` -> `finish_rating` (arms
+    // the word) -> `paint_judgement_word` reads the mode-0 player.
     #[test]
     fn judgement_word_player_parameters_pin_the_exe_arm() {
         // 30 ms frame interval, 50 loop steps. Mutation:
@@ -8503,10 +8810,189 @@ mod live_play_tests {
         assert_eq!(judgement_word_lifetime_ms(1), 1500);
         assert_eq!(judgement_word_lifetime_ms(4), 6000);
         assert_eq!(judgement_word_lifetime_ms(0), 1500);
-        // The provisional window stays named as provisional: it
-        // is not the derived mode-4 lifetime, whose mode/end-
-        // frame inputs stay OPEN (see the constants).
-        assert_eq!(JUDGEMENT_WORD_WINDOW_MS, 600);
+        // Ctor defaults (`FUN_0042ee70`): mode 0, end frame 0.
+        // Mutation: mode 0 -> 4 fails the persistence pin below
+        // through the production paint consumer.
+        assert_eq!(JUDGEMENT_WORD_MODE_DEFAULT, 0);
+        assert_eq!(JUDGEMENT_WORD_END_FRAME_DEFAULT, 0);
+        // Unstaged (end 0) paints nothing; staged mode 0 keeps
+        // frame 0 indefinitely; mode 4 stops at the lifetime.
+        assert_eq!(exe_judgement_word_paint_frame(0, 0, 0, 0), None);
+        assert_eq!(exe_judgement_word_paint_frame(0, 1, 0, 0), Some(0));
+        assert_eq!(exe_judgement_word_paint_frame(0, 1, 0, 100_000), Some(0));
+        assert_eq!(exe_judgement_word_paint_frame(4, 1, 0, 1499), Some(0));
+        assert_eq!(exe_judgement_word_paint_frame(4, 1, 0, 1500), None);
+        // Live persistence: a Cool strike still paints its word
+        // 100 s later (the retired provisional window was 600 ms).
+        let mut live = LivePlay::new(&[(0, 1000, 7)]);
+        live.strike_lane(0, 1000);
+        let mut buf = vec![0u32; 70 * 60];
+        live.paint(
+            &mut Frame {
+                buf: &mut buf,
+                w: 70,
+                h: 60,
+            },
+            &geom(),
+            101_000,
+        );
+        assert!(
+            ink_near(&buf, 70, 60, (0, 6), (18, 9), pack_xrgb(0xFF, 0xFF, 0xFF)),
+            "the mode-0 rated word persists until the next rating"
+        );
+    }
+
+    // Live chain: `FUN_0056eca0` head paint -> `FUN_0056c0a0`
+    // enqueue kinds (ev_45e2f9cc026224311164165f0fe50b86860bf63efdfe58aa0a4a5f90dd5be7a6)
+    // -> `FUN_0056c810` sort (ev_d995d9fbbc3665cc9842eaf5805df4f9ecd7da4c6c8756a506a314c9e9b98db9)
+    // -> `FUN_0056c670` two segment passes (`FUN_0056c2f0`,
+    // ev_e500930bbf468e8d613bc3a845e02173b7f7266198197f00f7d44740f68ab8d1).
+    // Seam: the rect math is pinned here; segment paint wiring
+    // stays OPEN (sprite at play `+0x134c + 0x74` not yet
+    // matched to a capture).
+    #[test]
+    fn exe_beam_segment_kinds_and_rects_pin_the_sorted_pass() {
+        assert_eq!(exe_beam_segment_kinds(0), &[0, 1]);
+        assert_eq!(exe_beam_segment_kinds(0x200_0000), &[1]);
+        assert_eq!(exe_beam_segment_kinds(0x300_0000), &[0]);
+        assert_eq!(exe_beam_segment_kinds(0x100_0000), &[0, 1]);
+        assert_eq!(exe_beam_segment_kinds(0x400_0000), &[0, 1]);
+        assert_eq!(EXE_BEAM_SPLIT_MAX, 0x78);
+        // Second-pass lane offsets (table `0x67feb0`, mode stride
+        // `0x1c`): mutation lane-3 mode-1 36 -> 0 fails these.
+        assert_eq!(exe_beam_second_offset(1, 3), 36);
+        assert_eq!(exe_beam_second_offset(1, 0), 30);
+        assert_eq!(exe_beam_second_offset(0, 1), 0);
+        assert_eq!(exe_beam_second_offset(2, 3), 83);
+        assert_eq!(exe_beam_second_offset(9, 3), 0);
+        let mut rects = Vec::new();
+        exe_beam_segment_rects(&[(200, 0), (200, 1), (260, 0)], 0x78, 23, 0, &mut rects);
+        assert_eq!(
+            rects,
+            vec![
+                // Kind 0 at a plain head: raised to the same-row
+                // midpoint, degenerate (zero height) as computed.
+                BeamSegmentRect {
+                    dst_x: 23,
+                    dst_y: 200,
+                    src_left: 0,
+                    src_top: 120,
+                    src_right: 1,
+                    src_bottom: 120,
+                },
+                // Kind 1 capped at the midpoint to the next
+                // kind-0 edge: (200 + 260) / 2 = 230 -> 31 rows.
+                BeamSegmentRect {
+                    dst_x: 23,
+                    dst_y: 200,
+                    src_left: 119,
+                    src_top: 0,
+                    src_right: 120,
+                    src_bottom: 31,
+                },
+                // Kind 0 uncapped: dist (260 - 120) + 1 = 141.
+                BeamSegmentRect {
+                    dst_x: 23,
+                    dst_y: 141,
+                    src_left: 0,
+                    src_top: 1,
+                    src_right: 1,
+                    src_bottom: 120,
+                },
+            ]
+        );
+        // Uncapped kind 1 runs the full split below its row.
+        let mut single = Vec::new();
+        exe_beam_segment_rects(&[(200, 1)], 0x78, 23, 0, &mut single);
+        assert_eq!(single[0].src_bottom, 120);
+        assert_eq!(single[0].dst_y, 200);
+    }
+
+    #[test]
+    // Live chain: song setup `FUN_004db6e0` resets the blink on
+    // state `+0x3d8` with the play speed float; the per-frame
+    // wrapper `FUN_004de7e0` ticks it; painters read the state
+    // word through `FUN_0056b1c0` as the disc variant.
+    fn keyband_blink_reset_tick_and_hold_pin_the_exe_machine() {
+        // Unreset ctor state (both period words 0,
+        // `FUN_0056b0b0`): ticks before any song-setup reset
+        // stay at variant 0. Mutation: dropping the period-0
+        // guard in `tick` toggles on every tick here because
+        // `period <= elapsed` holds at period 0.
+        let mut unreset = KeybandBlink::default();
+        unreset.tick(0);
+        unreset.tick(1000);
+        unreset.tick(2000);
+        assert_eq!(unreset.state(), 0);
+        let mut blink = KeybandBlink::default();
+        blink.reset(2.0, 1000);
+        assert_eq!(blink.period_ms, 15_360);
+        blink.tick(1000 + 15_359);
+        assert_eq!(blink.state(), 0);
+        blink.tick(1000 + 15_360);
+        assert_eq!(blink.state(), 1);
+        blink.tick(1000 + 15_360 + 15_360);
+        assert_eq!(blink.state(), 0);
+        // Zero speed leaves the subobject untouched.
+        blink.reset(0.0, 500_000);
+        assert_eq!(blink.period_ms, 15_360);
+        // Hold window: trigger starts it, state 2 for one
+        // period, then back to idle state 0.
+        blink.trigger = 1;
+        blink.tick(600_000);
+        assert_eq!(blink.state(), 2);
+        blink.tick(600_000 + 15_359);
+        assert_eq!(blink.state(), 2);
+        blink.tick(600_000 + 15_360);
+        assert_eq!(blink.state(), 0);
+    }
+
+    #[test]
+    // Live chain: team painter `FUN_004e9ab0` blits both discs
+    // (`FUN_0056af00` sides 1 and 0) with the blink variant;
+    // the solo painters blit only the left disc.
+    fn keyband_team_disc_paints_at_right_with_the_blink_variant() {
+        let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
+        let mut view = PlayingView::new(vec![]);
+        view.set_skin(PlaySkin::default().with_keyband_arc_frames(frames));
+        view.keyband_blink.state = 1;
+        let geom = HighwayGeometry::centered(800, 600);
+        let paint_once = |view: &PlayingView| {
+            let mut buf = vec![0u32; 800 * 600];
+            view.paint_curtained_over_staged(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                &geom,
+                LaneCurtain::Full,
+            );
+            buf
+        };
+        let solo = paint_once(&view);
+        assert_eq!(
+            solo[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_RIGHT_X as usize + 1)],
+            0,
+            "solo play paints no right disc"
+        );
+        view.set_team_play(true);
+        let team = paint_once(&view);
+        assert_eq!(
+            team[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_RIGHT_X as usize + 1)],
+            pack_xrgb(140, 0, 0),
+            "team play paints the right disc at x=570"
+        );
+        // Variant 1 frame: the variant-0 capture pixel at
+        // (100, 4) is absent on both discs.
+        assert_eq!(
+            team[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_LEFT_X as usize + 100)],
+            pack_xrgb(140, 0, 0)
+        );
+        assert_ne!(
+            team[(KEYBAND_ARC_Y as usize + 4) * 800 + (KEYBAND_ARC_LEFT_X as usize + 100)],
+            pack_xrgb(140, 8, 255)
+        );
     }
 
     #[test]
