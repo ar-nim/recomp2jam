@@ -71,23 +71,28 @@ OPEN for the next evidence window:
    emblem click by ~2 s), fixed by mirroring host pointer deltas
    and async buttons into mouse `GetDeviceState` — the first
    DI-staged boot then authenticated and reached Waiting.
-   Keyboard-feed registration is still OPEN: in that boot the
-   feed never loaded in the exe context (worker loads correctly
-   in every scratch-probe pattern) and no drain occurred during
-   Playing. Feed load/apply now also drive from every
-   `GetDeviceState` poll, with a one-time first-failure log line.
-   The unchanged survival rerun on that build (`a4fd9b78`, pack
-   `surv-rerun1` in the 783596 record) still produced no
-   `feed loaded` line and no drain: the one-time failure line
-   logs at `DirectInputCreateA`, before the drive writes the
-   feed. Offline parse of that feed then isolated the blocker
-   in the reader itself: `read_feed_entries` rejects every
-   release record (`(code & 0x100u) == 0`), contradicting both
-   encoders (`DIK | pressed<<8`). Next step: drop that
-   validation term, guard a press/release pair at the seam,
-   then rerun the survival pack unchanged; witnesses are the
-   `feed loaded` line, `drained>0` lines in Playing, and a
-   life deviation with nonzero Bonus.
+   Keyboard-feed registration is still OPEN at the judge (see
+   below), but the reader now loads live. The rollout: the
+   feed never loaded in the exe context in surv1; feed
+   load/apply then also drove from every `GetDeviceState`
+   poll (build `a4fd9b78`), and the unchanged survival rerun
+   on that build (pack `surv-rerun1`) still produced no
+   `feed loaded` line and no drain. Offline parse isolated
+   the blocker in the reader itself: `read_feed_entries`
+   rejected every release record (`(code & 0x100u) == 0`),
+   contradicting both encoders (`DIK | pressed<<8`). That
+   term is now dropped (press/release-pair guards pin both
+   the encoder codes and the C validation; mutation-proved),
+   and the unchanged survival pack on the fixed build
+   (pack `surv-fix2`, 783596 record) logs `feed loaded
+   count=600` and 415 `drained=1` polls — yet the life
+   curve stays the unattended curve with zero Bonus and
+   BP stays zero, so drained records still do not register
+   as rated strikes. Next step: inspect the buffered-branch
+   statics (`FUN_00544ca0` flag branches) for what the judge
+   discards, or feed the pinned chart schedule at the note
+   heads instead of the blind rotation; witnesses remain a
+   life deviation with nonzero Bonus, then slot-13/BP.
    Consumer statics since pulled: the input thread `FUN_00544ca0`
    (file `0x144ca0`, batch `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
    blocks on the notification event, then drains `GetDeviceData`

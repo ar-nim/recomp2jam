@@ -1011,3 +1011,126 @@ Scratch-only (not committed): the `surv-rerun1` pack and the
 controller log/pid under `~/scratch/surv-rerun-296564/`; the
 recipe above reproduces the run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (interposer fix) — reader accepts releases live; judge registration still OPEN
+
+Same pins (exe `83a04541…72c823b`, Memoryer pid 808886 epoch
+1797036600 unchanged, packs in
+`~/scratch/interposer-fix-d43eaa/`). Build `fe7e58bf` plus the
+reader fix below. One substantive rig attempt spent
+(`surv-fix2`); a first start (`surv-fix1`) stopped at the
+preflight (`install-root` unreadable, exit 14 — this worktree
+had no claimed data slot) and is ledgered attempts = 0 per
+the runbook taxonomy (no-boot preflight refusal, no stimulus
+delivered); `scripts/worktree-setup.sh` then claimed slot1
+and the substantive run used the surv1 pack command unchanged
+with BP cycles concurrent, exactly as in surv-rerun1.
+
+Fix: dropped the `(code & 0x100u) == 0` term from record
+validation in `read_feed_entries`
+(`tools/di-interposer/dinput-interposer.c`, was line 287);
+the `dik != 0` and bit-7 checks stay, and `pressed` still
+derives from bit 8. Seam guards: Rust
+`encode_feed_writes_release_with_pressed_bit_clear` pins the
+encoder pair (press `0x11f`, release `0x1f` for DIK `0x1f`);
+Python `test_di_reader_validation_accepts_press_release_pair`
+pins the C reader validation (bad term absent, kept checks
+present, both encoders' pair codes). Mutation proof:
+reintroducing the term turns the Python guard red
+(`AssertionError: '(code & 0x100u) == 0' unexpectedly found`),
+restoring the fix returns it green. Suites: `cargo test -p
+di-interposer` 10 PASS (the prior 9 plus the new guard;
+`cargo fmt --check -p di-interposer` clean), Python wire-mash
+suite 18 PASS.
+
+Attempt (`surv-fix2`, the surv1 command unchanged, BP cycles
+concurrent):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode bp --out-dir ~/scratch/interposer-fix-d43eaa/surv-fix2 --drive-log ~/scratch/interposer-fix-d43eaa/surv-fix2/drive.log --offsets 16,20 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/interposer-fix-d43eaa/surv-fix2 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack: status FAILED on the 147 Loading badge label only
+(`warm=0.148 badge=0.000`); manifest/audio/cite PASS.
+Manifest file sha256 `a258664f…`, internal manifest sha256
+`f2378d07…`, provenance file sha256 `288369da…`, audio
+manifest sha256 `b10fc390…`, load log sha256 `f24c8845…`,
+DLL sha256 `9dab8529…` (the fixed build), drive sha256
+`71b12b45…`, wire sha256 `f72fd44c…`, feed sha256
+`df492655…`, stopped-reads sha256 `54788837…`; seed
+2617923788. The drive reached waiting, wrote 600 feed
+entries at the first-4014 cue (epoch = cue + 5500 ms), and
+judged 25 wire ticks.
+
+Witnesses, in order:
+
+- Feed loaded: PASS. `feed loaded count=600
+  origin_ms=1797049519322` at 1797049513823 (the one
+  pre-feed `feed load failed … (retrying)` line is the
+  pre-write state, as before). The reader now accepts the
+  press/release pair feed live.
+- Drained>0: PASS. 415 `Device.GetDeviceData drained=1`
+  lines, polls 3–419+, from 1797049519323 (epoch +1 ms).
+- Life deviation: FAIL (first failure). Life over the 25
+  wire 4014 ticks is the unattended curve
+  (1000×10, 880, 880, 820, 760, 700, 640, 640, 640, 430,
+  370, 310, 190, 130, 10, 0); Bonus words are zero at every
+  tick. Death at tick 25 is chart ≈18.5 s (BGM onset wav
+  39.0 s after the 33.0–39.0 s loading-silence gap; first
+  4014 at chart ≈−5.5 s), before the 20.70 slot-13 triple.
+  Drained buffered records therefore still do not register
+  as rated strikes in the Playing judge: the reader fix is
+  proven live, judge registration is not.
+- BP cluster (same run, marker+16/+20 s): word at
+  `0x77ee50` = 640 then 310 (ticks 16/21); `0x77ee6c` and
+  `0x791c7c` both 0 at both cycles — BP-ZERO, identical to
+  surv1, sc1 and surv-rerun1.
+- Slot-13 energy at chart 18–27 (same pack audio, offline
+  template search, chart0 = wav 39.0): best correlation
+  0.142 at chart 26.6 (post-death; the same spurious value
+  as the unattended packs), slots 12/14 best 0.074/0.165,
+  nothing above 0.45 anywhere in the pack. No slot-13
+  strike sounded; no per-channel gain fit is possible from
+  silence. The window is mostly post-death (death chart
+  ≈18.5 s), so it cannot witness the 20.70 triple either
+  way.
+
+Verdict: reader fix CONFIRMED live (feed loaded + drain);
+judge registration OPEN (1 substantive attempt spent,
+1 attempts=0 preflight start ledgered). Next step, exact:
+the drained records reach `GetDeviceData` but no rated
+strike lands, so inspect the buffered-branch statics
+(`FUN_00544ca0` flag branches / poster `FUN_00544b50`,
+evidence `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
+for what the judge discards (dwData/dwTimeStamp form), or
+feed the pinned chart schedule at the note heads instead
+of the blind rotation — one of the two, then rerun this
+pack; witnesses unchanged (`feed loaded`, `drained>0`,
+life deviation with nonzero Bonus), then slot-13 +
+BP-nonzero.
+
+## Boot-failure ledger (interposer fix follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Preflight install-root unreadable (no slot claimed) | 1 | 0 (no-boot refusal, surv-fix1) | surv-fix1 phases-boot.log (`exit 14`) |
+| Drained records do not register strikes | 1 | 1 substantive (surv-fix2; feed loaded + drained, life unattended) | load.log (`feed loaded count=600`, 415 drain lines) + wire room-stage.log (25 ticks, Bonus zero) |
+| Loading gate pixel miss (147) | 1 | 1 (label only) | surv-fix2 drive.log (`badge=0.000`; wire arms bypass it) |
+
+## Script changes in this lane (interposer fix follow-up)
+
+- `tools/di-interposer/dinput-interposer.c`: drop the
+  `(code & 0x100u) == 0` validation term (one line).
+- `crates/di-interposer/tests/schedule_to_dik_feed.rs`: new
+  encoder-pair guard.
+- `scripts/tests/test_wine_scene_wire_mash.py`: new C-reader
+  validation guard (mutation-proved).
+Worktree setup claimed slot1 for this lane (released by the
+lead at landing).
+
+Scratch-only (not committed): the `surv-fix1`/`surv-fix2`
+packs, controller logs/pids and the template script under
+`~/scratch/interposer-fix-d43eaa/`; the recipe above
+reproduces the run from the kit scripts. No copyrighted
+bytes are committed.
