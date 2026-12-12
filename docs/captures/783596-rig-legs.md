@@ -3683,3 +3683,205 @@ packs and controller logs under
 `~/scratch/seven-key-byte-14fbfc/`; the local Memoryer
 DB tester level staging (2 -> 4, recorded above). No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (starter survival) — starter epoch live, ring consumed, Bonus still zero
+
+Base main `a91f516a`; lane commit `c4c78156` (judge-stop
+map+Bonus sub-reads, below). One substantive boot spent
+(`sev7surv1`, first-4014 reached); no pre-first-4014 boots.
+Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boot; guest 2001 level reads 4, the
+seven-key lane's DB staging still in place), Wine 11.23,
+DI DLL sha256 prefix `967d207ef310` (manifest param
+`di_interposer=967d207ef310`), chart schedule sha256
+`e04a366b...` (unchanged), slot claimed first
+(`scripts/worktree-setup.sh --slot auto` -> slot1). Packs
+in `~/scratch/starter-survival-084320/` (git-ignored; no
+copyrighted bytes committed). Static chain re-cited, not
+re-pulled: mode-byte writers batch
+`ev_1552312a8526c9c86518e43359bfa8a9cef6df47b12ea47997fa5357379270d1`;
+3003 handler caller
+`ev_177b396cb9665e335258d66b26ab554933576d42a366ecb24943e4e1105bf356`;
+7-key loader batch
+`ev_e7ae0ed207707d9ffe0898e45aa63323075751d3f97d005bffb19cfa0e2933fd`;
+starter `ev_83126e9c810052ac2b024a9726c964d0bc1985e1b80a33166a59ecaf5a2d8a79`,
+dispatcher re-latch
+`ev_3bd8fe26c05d1511d5cce9e11d706621db9e0bb273f98a5e0c9ba8e43c4ae12c`;
+judge `FUN_00576540` + mode-0 entry batch
+`ev_4e6e822b011c6ca8520182129f4c539cec749c387bd96f4c5f5ab70af73a1b61`;
+ring producer/pop batch
+`ev_2165bc2843c09675fca1abec6af9c3e89e62bb8a38ce799676f41fc381238a70`;
+input thread
+`ev_52de0b3ef2ea05f0eaa8f9d7e59eeb89728f7941794998af508aca2826967a42`;
+hold scan `FUN_00578110` dossier
+`ev_737dfe7b...` (`docs/gameplay.md` long-note section).
+
+Boot (`sev7surv1`; the seven4 recipe with the map
+controller absent and the judge controller concurrent
+instead — the only first-4014 attach is the spawner's
+own starter-stamp read, which releases before the feed
+write; the judge stop lands at chart 21800 ms, after the
+21600 group and its releases, so every wire witness
+through tick 24 precedes it):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode judge --offsets 21800 --out-dir ~/scratch/starter-survival-084320/sev7surv1 --drive-log ~/scratch/starter-survival-084320/sev7surv1/drive.log --marker-timeout 360 > ~/scratch/starter-survival-084320/sev7surv1-controller.log 2>&1 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/starter-survival-084320/sev7surv1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pack: status FAILED on the 147 Loading badge signature
+only (`warm=0.000 badge=0.000`, label only);
+manifest/audio/cite PASS on re-verify. Manifest file
+sha256 `8592a4dd...`, provenance `d1afc425...`, drive
+`9554b002...`, wire `a5d10fcb...`, load log `90996696...`,
+DLL `967d207e...`, feed `bd21cd00...`, stopped-reads
+judge cycle `0584dd2a...`, stopped-reads.log `3f6f097c...`,
+citation `e0f2a014...`, controller log `be8d1e74...`
+(scratch root); seed 392222054; manifest `build`
+`c4c78156e7e8a13a3b98ca12b7c7919cf05aa453`. Join attempt 1
+joined, waiting reached, controller exit 0.
+
+Starter mechanism (same boot): receipt
+`1797076114752`, then `inject di-feed wrote ...
+epoch_ms=1797076116299 epoch_source=starter
+starter_stamp_ms=104965363 clock_offset_ms=1796971148936
+starter_implied_unix_ms=1797076114299 lead_in_ms=2000
+entries=94` — receipt minus starter-implied is 453 ms
+(the known 403-488 ms class), so the epoch is the starter
+path, not the seven4 cue fallback. First-stamp
+cross-check: `feed first stamp_ms=104974563
+target_ms=1797076123499` (target minus stamp equals the
+anchor offset exactly); the judge stop reads the latched
+word `[G+0x834] = 104967363` = starter + 2000 exactly, so
+the first stamp sits at latched + 7200 ms exactly.
+
+Witnesses, in order:
+
+1. Guest 3003 (wire tap, 19:48:28, len 128): result 0,
+   seat 1, title `WINEJOIN`, music 147, arena 0, **key
+   byte 2**, difficulty 2, speed 1 (the 2003 row earlier
+   in the boot decoded the same way). The judge stop's
+   map sub-read also finds the byte at `0x7789e4` = 2.
+2. MAP slots: **MAP-OK in the judge stop** (this boot has
+   no first-4014 map stop by design; the map sub-read in
+   the judge stop is the only map read): manager
+   `[0x768124]` `0x18f1720` vtable `0x64cd40` PASS,
+   D=`0x18f86a0`, mode 6, flags `0x8300`, map pointer
+   `0x67ebb0`; table slots 1-7 are the loader defaults
+   `[31, 32, 33, 57, 36, 37, 38]`, lane map bytes at DIK
+   `1f 20 21 39 24 25 26` are `[1, 2, 3, 4, 5, 6, 7]`,
+   `table_defaults_match=True`, `dropped_diks=[]`, edge
+   words all zero after the 21680 release.
+3. Feed loaded: PASS. `feed loaded count=94
+   origin_ms=1797076123499` (= epoch + 7200), loaded at
+   receipt + 492 ms, inside the starter-to-latch window.
+4. Drained>0: PASS. 51 `drained=` lines; first
+   `drained=2 poll=3` at origin + 1 ms (both lanes of the
+   7200 chord left the DLL), pre-judge drains through
+   poll 75 at epoch + 21682. One post-resume backlog line
+   (`drained=16 poll=77`) flushes the entries that came
+   due during the judge freeze.
+5. Life deviation with nonzero score: PASS. 25 life-kind
+   4014 ticks, no 4016: life `1000`x10, 941, 941, 912,
+   883, 854, 825, 825, 830, 832, 803, 774, 746, 687, 693,
+   then 184 at tick 25 (lands on resume after the ~8.1 s
+   judge freeze jump). The running-score word is 200 at
+   tick 10 and rises through tick 24 (pre-judge max
+   4690; memory score word at the stop 4880); tick 25
+   reads 4720 after freeze-jump misses cost 10 apiece.
+   Against seven4 (score first nonzero at tick 17, max
+   1280, life to 0) the starter epoch registers hits from
+   the first chart heads.
+6. Long-note Bonus word: **FAIL**. The trailing i32
+   (long-note) word is 0 at every wire tick, and the
+   judge stop reads `bonus_word[0x77ee58]=0` with
+   `score_word[0x77ee60]=4880` in the same cluster read
+   (`stats_cluster[0x77ee50]=[664, 0, 0, 7, 4880, 0, 0, 0]`;
+   the 664 life word and 4880 score word move, so the
+   cluster is live and the zero is the Bonus). The 80 ms
+   chart holds still do not hold long-note spans, starter
+   epoch notwithstanding.
+
+Judge stop (chart 21800 ms, one attach, quit-detach;
+P=`0x18fad70`, S=`0x65d5c58`, O=`0x63e4c68`,
+G=`0x63e4d9c`, validators PASS):
+
+| Word | Value |
+|---|---|
+| latched `[G+0x834]` / play / lead | 104967363 (= starter+2000) / 2 / 0 |
+| judge selector `[G+0xa18]` | 0 (mode-0 judge selected) |
+| gate bytes mode33 / arm_e6 / arm_ee86 | 5 / 0 / 3 (press arm open) |
+| ring head `[G+0x400]` / tail `[G+0x404]` | **50 / 50** (init 0/0 in judge2) |
+| ring edge flags u16[lane] | [1,1,1,1,1,1,1] |
+| plausible ring events | **50** (25 press/release pairs, dt = chart onsets +/-1 ms, queued []) |
+| consumer queue count | 0 |
+| send queue count / remaining / sent | 8 / 0 / 20 |
+| Bonus `[0x77ee58]` / score `[0x77ee60]` | **0 / 4880** |
+| input mode / flags / map ptr | 6 / 0x8300 / 0x67ebb0 |
+
+Verdict: **JUDGE-RING-CONSUMED — the stamped events
+reach the ring and are consumed: head and tail both moved
+0 -> 50, every slot decodes to a chart onset within 1 ms
+of the schedule (7200/7280 ... 21599/21679), and the
+consumer queue stands empty at the stop.** Judgement
+registration for plain heads is therefore closed live on
+the starter epoch: exact stamps, nonzero score from
+tick 10, life deviating in small miss-sized steps. The
+long-note Bonus witness is NOT met (wire trailing word 0
+x25, memory word 0 at the stop), so registration is not
+claimed closed on Bonus. One new observation inside the
+same read: the ring holds exactly one press/release pair
+per chart group through 21600 (25 pairs), while the
+schedule carries 37 presses there — the 12 second-lane
+chord presses (the second DIK of each two-lane group)
+left the DLL (`drained=2` at each chord) but never
+entered the ring, matching the one-miss-sized life steps
+and the +190-per-chord-tick score rhythm (one Cool
+credited, one Miss charged). That drop sits between the
+DLL drain and the ring producer, on the consumer side;
+its cause is OPEN and not priced by this boot.
+
+Next step, exact: a duration-aware chart feed for the
+Bonus half — head+tail pairs from the exe's long-note
+records for `o2ma147` level 2 (hold each lane from head
+onset to tail onset instead of the fixed 80 ms), same
+starter-epoch recipe with no first-4014 stop, judge stop
+read after the first long span plus its tail, expecting
+the trailing 4014 word and `[0x77ee58]` to move from 0;
+read the combo-helper mode byte on the score sub-object
+(`+0x1853`, the `+10` exemption gate in the hold-bonus
+statics) in that stop to separate a hold break from the
+exemption. The chord second-lane drop prices in the
+same boot if the judge stop is aimed at a chord onset
+plus its release: consumer queue count and thread edge
+words at that instant name which stage drops it.
+
+## Boot-failure ledger (starter-survival follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Loading gate pixel miss (147, 7-key badge form) | 1 | 0 (label only) | sev7surv1 drive.log (stage loading FAILED, `badge=0.000`; wire/judge witnesses unaffected) + manifest `8592a4dd...` |
+| Long-note Bonus zero with ring consumed (80 ms holds) | 1 | 1 substantive (`sev7surv1`; starter epoch exact, score 4880 in memory, Bonus 0 wire x25 and `[0x77ee58]` 0 at the stop) | drive.log (`epoch_source=starter`) + wire room-stage.log (25 ticks, trailing word 0) + stopped-reads-judge-cycle1.log (`JUDGE-RING-CONSUMED head=50 tail=50 bonus_word=0`) |
+| Judge freeze jump miss batch (tick 25 life 693 -> 184) | 1 | 0 (post-witness artifact of the stop itself; all witnesses through tick 24 precede it) | wire room-stage.log tick 25 at 19:49:06 + stopped-reads.log header unix_ms (freeze ~8.1 s from attach initiation) |
+
+## Script changes in this lane (starter-survival follow-up)
+
+- `scripts/rig-stopped-cycles.py`: `judge_cycle` also
+  reads the stats cluster at `0x77ee50` (Bonus word
+  `[0x77ee58]`, score word `[0x77ee60]`, reported in the
+  verdict line) and runs the `map_cycle` sub-read in the
+  same stop (reported only; the ring verdict is
+  unchanged). This prices MAP-OK and Bonus in the judge
+  stop of a no-map-stop boot.
+- `scripts/tests/test_rig_stopped_cycles.py`: guard
+  `test_judge_stop_reads_bonus_score_and_map` (consumed
+  ring + Bonus 50 / score 600 cluster + MAP-OK same stop).
+  Suite: 24 PASS; wire-mash suite 26 PASS. No Rust files
+  changed.
+
+Scratch-only (not committed): the `sev7surv1` pack and
+controller log under `~/scratch/starter-survival-084320/`.
+No copyrighted bytes are committed.
