@@ -608,7 +608,9 @@ Receipt hops (drive side, source-pinned). The tap relay
 `relay_wire` in `scripts/wine-room-host.py` blocks on
 `recv(65536)` (no poll interval), splits whole frames, and
 `WireLog.frame` appends one line through a line-buffered handle
-(`buffering=1`), stamped `HH:MM:SS` only. The drive's
+(`buffering=1`); each frame line now also carries a trailing
+`unix_ms=` epoch stamp taken in `WireLog.frame` at relay time
+(the `HH:MM:SS C2S opcode=` prefix is unchanged). The drive's
 `WireMashArm._poll_cue` in `scripts/wine-scene.py` re-reads the
 tap file each iteration and waits `WIRE_CUE_POLL_SECONDS = 0.01`
 (10 ms) between iterations, so detection lag is uniform 0..10 ms
@@ -637,21 +639,20 @@ play-advance invocation past 2000 ms), never to starter-to-4014.
 Verdict: the exe starter-to-send-invocation path costs no named
 interval — every decompiled hop is straight-line work in one tick
 invocation, and the gateway commit skips both its queue arm and
-its timeout arm for 4014's `(0, 0)` arguments. The drive poll
-bounds detection at 0..10 ms and the spawner measured 0 ms. At
-least roughly 393 ms of the 403 ms therefore sits in hops static
-reads cannot price: the final virtual send impl
-(`*(session+8)` slot `+0x24`), socket/Wine flush, tap relay
-recv-to-write scheduling, or host scheduling of the tick itself.
-The split stays OPEN. Exact next evidence step: stamp the 4014
-frame inside the tap relay (`WireLog.frame` in
-`scripts/wine-room-host.py`, currently `HH:MM:SS` only) with a
-unix-ms epoch in one boot run with the clock controller; then
-relay-stamp minus starter-implied unix prices exe send + socket
-+ relay, and receipt minus relay-stamp prices file write + poll
-(expected at the 10 ms class). If the first delta carries the
-403 ms, the next step narrows to identifying the final virtual
-send impl (stopped-state vtable read of `*(session+8)`, or its
-ctor xref). No constant is ported by this trace: the chain holds
-no new ms constant (2000 ms latch already pinned above; the
-1000 ms timer is the recurring tick cadence, not a lead-in).
+its timeout arm for 4014's `(0, 0)` arguments. The relay stamp
+split is now measured (one boot, `relay1`, 2026-12-12; record in
+`docs/captures/783596-rig-legs.md`): relay stamp −
+starter-implied unix = **474 ms** (exe send + socket + relay
+recv-to-log), receipt − relay stamp = **3 ms** (file write +
+10 ms poll, in class), total receipt − starter = 477 ms, with
+the spawner at 0 ms (`origin − receipt = 2000` exactly). So the
+receipt side of the split is priced and the 474 ms sits before
+the relay log write, in hops static reads cannot price: the
+final virtual send impl (`*(session+8)` slot `+0x24`),
+socket/Wine flush, tap relay recv scheduling, or host
+scheduling of the tick itself. Exact next evidence step:
+identify the final virtual send impl (stopped-state vtable read
+of `*(session+8)`, or its ctor xref). No constant is ported by
+this trace: the chain holds no new ms constant (2000 ms latch
+already pinned above; the 1000 ms timer is the recurring tick
+cadence, not a lead-in) and `DI_FEED_LEAD_IN_MS` stays 2000.

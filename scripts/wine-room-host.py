@@ -143,14 +143,16 @@ class WireLog:
         self.handle = open(path, "w", buffering=1, encoding="utf-8")
 
     def frame(self, direction: str, data: bytes) -> None:
+        now = time.time()
+        unix_ms = int(now * 1000)
         opcode, body = struct.unpack_from("<H", data, 2)[0], data[4:]
         detail = ""
         if direction == "S2C" and opcode == ROOM_CREATED:
             detail = f" ROOM_CREATED room={body[:4].hex()}"
         self.handle.write(
-            f"{time.strftime('%H:%M:%S')} {direction} opcode={opcode} "
+            f"{time.strftime('%H:%M:%S', time.localtime(now))} {direction} opcode={opcode} "
             f"({opcode:04X}) len={len(body)} hex={body[:WIRE_BODY_PREVIEW].hex()}"
-            f"{detail}\n"
+            f"{detail} unix_ms={unix_ms}\n"
         )
 
     def connection(self, message: str) -> None:

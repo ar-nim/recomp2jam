@@ -1907,3 +1907,101 @@ unix-ms epoch in one boot with the clock controller; relay
 stamp − starter-implied unix prices exe send + socket + relay,
 receipt − relay stamp prices file write + 10 ms poll. No epoch
 adjustment (no new constant; `DI_FEED_LEAD_IN_MS` stays 2000).
+
+## Follow-up 2026-12-12 (relay stamp) — receipt side priced at 3 ms; 474 ms pre-relay OPEN
+
+Build `9e9d52f7` (main) plus this lane's `unix_ms=` stamp in
+`WireLog.frame` (`scripts/wine-room-host.py`; logging only, the
+`HH:MM:SS C2S opcode=` prefix the drive polls is unchanged).
+One rig boot spent (`relay1`, the single allowed run; it
+reached the first 4014, so 1 substantive attempt). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged), Wine 11.23,
+tunneled DLL sha256 `dbf9b36e…`. Static hops and evidence ids
+unchanged from the 4014 handoff trace above (chain
+`ev_2e283393…`, send slot `ev_771d83f3…`, builder
+`ev_ce96883c…`, commit `ev_502016cc…`).
+
+Boot (surv shape, tap train 30 s, clock controller concurrent
+as in receipt4; attach path unchanged — Wine pid 304 from
+`wine tasklist`, never the unix pid):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode clock --out-dir ~/scratch/relay-stamp-e83c71/relay1 --drive-log ~/scratch/relay-stamp-e83c71/relay1/drive.log &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/relay-stamp-e83c71/relay1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 30 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `~/scratch/relay-stamp-e83c71/relay1`: status FAILED on
+the 147 Loading badge label only (`warm=0.148 badge=0.000`);
+manifest/audio/cite PASS. Manifest file sha256 `963d100c…`,
+provenance file sha256 `0b452f31…`, citation sha256
+`601cb529…`, audio manifest sha256 `c67202df…`, load log
+sha256 `39d38167…`, DLL sha256 `dbf9b36e…`, drive sha256
+`736fc77b…`, wire sha256 `3b7c8973…`, stopped-reads
+first4014 sha256 `0e9cf4de…`, waiting sha256 `b01d113a…`;
+seed 854812348. Drive reached waiting, wrote 300 rotation
+feed entries at the first-4014 cue (`lead_in_ms=2000`); the
+load log shows 300 `drained=1` lines (corroboration only, not
+a chart-play leg).
+
+Witnesses (same boot):
+
+- Relay stamp present: first wire line reads
+  `16:06:31 C2S opcode=4014 (0FAE) len=16 hex=… unix_ms=1797062791592`.
+- Starter anchor (clock read, same boot):
+  `stopped-reads-clock-first4014.log` verdict CLOCK-STARTER,
+  chain MATCH (back-pointer, sink `0x56e170`, play 2, lead 1
+  pre-latch), `start834=91642183`. DLL first-stamp line
+  `[1797062793595] feed first stamp_ms=91644660
+  target_ms=1797062793595 now_ms=1797062793595` fixes the
+  unix−multimedia offset
+  `1797062793595 − 91644660 = 1796971148935`, so
+  starter-implied unix =
+  `91642183 + 1796971148935 = 1797062791118`.
+- **Relay − starter = 1797062791592 − 1797062791118 =
+  474 ms** — exe send + socket + tap relay recv-to-log.
+- **Receipt − relay = 1797062791595 − 1797062791592 =
+  3 ms** — file write + 10 ms drive poll, in class.
+  Total receipt − starter = 477 ms, and first-stamp −
+  planned latch = `91644660 − (91642183 + 2000) = +477 ms`,
+  reproducing the clock1 (488 ms) / receipt4 (403 ms)
+  method; `origin − receipt = 2000` exactly, so the
+  spawner again contributes 0 ms.
+
+Verdict: the split is priced on the receipt side — file
+write plus poll cost 3 ms in this boot, well under the
+10 ms poll bound — so the hundreds-of-ms residual (474 ms
+here) sits before the relay log write: final virtual send
+impl at `*(session+8)` slot `+0x24`, socket/Wine flush, tap
+relay recv scheduling, or host tick scheduling. No epoch
+adjustment (no new constant; `DI_FEED_LEAD_IN_MS` stays
+2000). Next step, exact: identify the final virtual send
+impl (stopped-state vtable read of `*(session+8)`, or its
+ctor xref).
+
+## Boot-failure ledger (relay stamp follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Relay-to-starter lag 474 ms (pre-relay, epoch judged late) | 1 | 1 substantive (relay1; delta measured, epoch held per rule) | wire/room-stage.log:68 (`unix_ms=1797062791592`) + drive.log (`receipt_unix_ms=1797062791595`) + stopped-reads-clock-first4014.log (`start834=91642183`, lead=1) + load.log (`feed first stamp_ms=91644660`, `origin_ms=1797062793595`) |
+| Waiting state holds no song object at +0x620 | 1 | 1 (baseline read; no +0x834 exists pre-start) | stopped-reads-clock-waiting.log (CLOCK-PRESTART) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | relay1 drive.log (wire arms bypass it) |
+
+## Script changes in this lane (relay stamp follow-up)
+
+- `scripts/wine-room-host.py`: `WireLog.frame` stamps
+  `unix_ms=` (epoch ms from the same `time.time()` reading
+  as the `HH:MM:SS` prefix) on every relayed frame line;
+  prefix shape, frame bytes, and forwarding unchanged.
+- `scripts/tests/test_wine_room_host_wirelog.py`: new guard
+  (stamp present and in-window, prefix preserved, shared
+  tap parser accepts the line with the body byte-identical).
+  Hermetic suites run: new guard 1 PASS, `test_wire_frames`
+  6 PASS, `test_wine_scene_wire_mash` 24 PASS,
+  `test_join_stimulus` 39 PASS.
+- No epoch/stamp adjustment (delta rule unmet, above).
+
+Scratch-only (not committed): the `relay1` pack and the
+controller log under `~/scratch/relay-stamp-e83c71/`; the
+recipe above reproduces the run from the kit scripts. No
+copyrighted bytes are committed.
