@@ -3885,3 +3885,181 @@ words at that instant name which stage drops it.
 Scratch-only (not committed): the `sev7surv1` pack and
 controller log under `~/scratch/starter-survival-084320/`.
 No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (duration-aware hold feed) — chart correction, build landed, two boots spent at the planet gate, Bonus OPEN
+
+Base main `f79e0b3b`; lane commit `246cebec` (duration-aware
+feed + mode-byte read, below). Two boots spent
+(`hold100-1`, then `hold100-2` under a rerun authorization
+that counts the first as 0 substantive); both died at the
+planet gate before login, so no live Bonus witness exists.
+Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before each boot), Wine 11.23, DI DLL sha256
+prefixes `2d81315694e0` / `d35c93d22051` (manifest params
+per pack),
+slot1 claimed (`scripts/worktree-setup.sh --slot auto`).
+Packs in `~/scratch/hold-bonus-8ee3e9/` (git-ignored; no
+copyrighted bytes committed). Static chain re-cited, not
+re-pulled: payload hold bits (claim B14, `docs/gameplay.md`
+payload-bit rules; head equality test file `0x176105`,
+dossier `ev_3d707204…`); hold-bonus scan `FUN_00578110`
+dossier `ev_737dfe7b…`; combo helper `FUN_00541620` mode
+byte `+0x1853` on the score sub-object (`this + 0x1820`),
+`+10` exemption when it reads 6 (files `0x14162a`–`0x141659`,
+`docs/gameplay.md` B46).
+
+Chart correction (build-time, offline): the ordered chart
+was `o2ma147` level 2, but the repo readers find **zero**
+hold heads and zero hold tails there (316 hits; flag-word
+histogram `0x0000` x310, `0x000e` x6), so a duration-aware
+feed on that chart has no long note to hold and the
+`sev7surv1` Bonus zero is explained without the 80 ms
+holds. By lead decision (this lane) the run chart changed
+to `o2ma100` level 2, which carries 16 heads (`0x0200`)
+and 16 tails (`0x0300`) per level; its first span is the
+lane-6 head at 3462 ms with the paired tail at 9231 ms
+(duration 5769 ms; the only span inside the fed window).
+
+Build (`246cebec`): `di-chart-schedule --holds` pairs each
+hold head with the next same-lane tail-marked record and
+emits `<dik>@<span_ms>`; the tail record gets no stroke of
+its own. `build_feed` and the python `di_chart_entries`
+release a held stroke at its tail onset and bare taps after
+the fallback hold. The judge stop additionally reads the
+mode-byte candidate at `G+0x3673` (score sub-object
+`G+0x1820` + `0x1853`) and the hold-accumulator candidate
+at `G+0x3978` (sub-object `+0x2158`), best-effort beside the
+stats cluster. Seam pins use the real first span
+(3462 + 5769 = 9231) on both sides. Suites: Rust
+`di-interposer` tests PASS (12 integration incl. the new
+hold-span and invalid-hold guards); python stopped-cycles
+24 PASS, wire-mash 27 PASS.
+
+Boot (`hold100-1`; the `sev7surv1` recipe with music 100,
+the duration-aware schedule below, and the judge stop
+re-aimed at chart 10500 ms, after the 9231 ms tail):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode judge --offsets 10500 --out-dir ~/scratch/hold-bonus-8ee3e9/hold100-1 --drive-log ~/scratch/hold-bonus-8ee3e9/hold100-1/drive.log --marker-timeout 360 > ~/scratch/hold-bonus-8ee3e9/hold100-1-controller.log 2>&1 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/hold-bonus-8ee3e9/hold100-1 --display :160 --target playing --music-id 100 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/hold-bonus-8ee3e9/o2ma100-l2-holds-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pack `hold100-1`: status FAILED (`drive reached 'none'`,
+manifest / audio verify FAIL, citation PASS). Manifest
+file sha256 `cb53200e...`, provenance `cf386395...`, drive
+`919b80c4...`, wire `d093e0ab...` (listening line only),
+probe-failure frame `22906761...`, DLL `2d81315694e0...`;
+manifest `build`
+`246cebec6927564f1f67f06300b33c39b89b3945`; schedule
+sha256 `9903fa40...` (90 groups, 603 hits, holds=1:
+lane6 3462>9231; python side compiles 186 entries). The
+drive log is three lines: start 20:05:40, then at 20:08:13
+`stage planet FAILED reason=scene did not paint` with the
+probe-failure shot. That frame shows a modal OK/Cancel
+dialog (CP949 text as glyphs) over a teal desktop before
+any login: the wire tap recorded zero frames, `di-feed/`
+is empty at pack stop (no feed was ever written), and the
+judge controller never saw its first-4014 marker (stopped
+after the pack stop). No pre-first-4014 witness fired.
+
+Pack `hold100-2` (the authorized rerun, same recipe, fresh
+pack, plus an X11 window watcher on `:160` for the modal
+identity): identical outcome. Drive 20:10:32 start,
+20:13:04 `stage planet FAILED`; manifest sha256
+`c4f127b4...`, provenance `24b1f0c1...`, drive
+`ff3a7ed6...`, wire `eb11920b...` (listening line only),
+DLL `d35c93d22051...`. The probe-failure frame is
+byte-identical to `hold100-1` (sha256 `22906761...`): the
+same OK/Cancel modal over the teal desktop. The watcher
+(`hold100-2-windows.log` `9652a518...`) saw only unnamed
+game windows plus `Default IME` and `o2jam - Wine
+Desktop` — the modal carries no `WM_NAME` title, and its
+Korean body text renders as tofu glyphs in the Xvfb
+frame, so the modal identity is: launch OK/Cancel dialog,
+focused OK, empty window title, unrendered CP949 text,
+zero wire frames before it. That is the launch modal
+family the room-stage row-dismiss arm clears later in a
+boot (`--row-dismiss`, `rig-wine-run.sh`); at planet-probe
+time no arm clears it. `di-feed/` is empty again and the
+controller was stopped after the pack stop.
+
+Witnesses, in order:
+
+1. Feed loaded: FAIL (not reached — `di-feed/` empty; the
+   first-4014 cue never came). The prepared schedule
+   carried exactly one hold: lane 6, 3462 -> 9231 ms
+   (5769 ms), plus 92 tap strokes in 0..27000 ms.
+2. Drained>0: not reached.
+3. Life deviation + nonzero score: not reached.
+4. Bonus word nonzero + tick Bonus in wire/BP words: not
+   reached. The `+0x1853` mode-byte candidate read was
+   built and seam-pinned but never exercised live.
+
+Verdict: **OPEN — the duration-aware feed is built and
+seam-pinned, but the live Bonus question is unanswered:**
+both authorized boots died at the planet gate on the same
+launch modal, before login, so neither the hold-duration
+arm nor the mode-6 exemption arm was priced. Recorded
+OPEN per the lane order (exact hold durations prepared:
+`26@5769` at 3462 ms, taps at the 80 ms fallback; mode
+byte unread live). The chart-side fact is closed offline:
+`o2ma147` level 2 has no long-note records, so no feed of
+any shape can move the Bonus word on that chart. A
+same-recipe rerun now needs a launch-modal fix first (the
+modal identity above), not another blind boot.
+
+Next step, exact: name the launch modal in the exe statics
+(the OK/Cancel dialog shown before any wire frame on
+`:160`; empty `WM_NAME`, CP949 body) and either clear it
+at probe time or fix why the connect never reaches the
+gateway, then rerun this recipe once — the judge stop at
+10500 ms reads Bonus/score, the mode-byte candidate at
+`G+0x3673`, and the accumulator candidate at `G+0x3978` in
+the same stop as the first tail at 9231 ms. If Bonus still
+reads 0 with the real hold registered in the ring, the
+mode byte separates hold-break from exemption in that one
+read.
+
+## Boot-failure ledger (duration-aware follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Planet gate launch modal, scene never painted (pre-login) | 2 | 0 substantive (`hold100-1` + authorized rerun `hold100-2`; zero wire frames, `di-feed/` empty, drive reached none, byte-identical modal frame both attempts) | drive.log (`stage planet FAILED` 20:08:13 / 20:13:04) + probe-failure.png (`22906761...` both packs) + wire room-stage.log (`d093e0ab...` / `eb11920b...`, listening line only) + manifests `cb53200e...` / `c4f127b4...` build `246cebec...` + window watcher `9652a518...` (modal `WM_NAME` empty) |
+
+## Script changes in this lane (duration-aware follow-up)
+
+- `crates/di-interposer/src/lib.rs`: `KeyGroup` strokes are
+  typed `KeyStroke { dik, hold_ms }`; the schedule format
+  gains `<dik>@<hold_ms>` (invalid holds are a parse error);
+  `build_feed` releases held strokes after their explicit
+  span. Conversion from the bare `diks` field.
+- `crates/di-interposer/src/chart_schedule.rs`: positional
+  head/tail pairing (`hold_spans_from_chart`,
+  `groups_with_holds_from_chart`,
+  `schedule_text_with_holds_from_chart`); tails consumed,
+  unpaired heads stay taps. Legacy all-taps generators
+  unchanged.
+- `crates/di-interposer/src/bin/di-chart-schedule.rs`:
+  `--holds` flag; stdout line gains `holds=N spans=...`.
+- `scripts/wine-scene.py`: `parse_di_chart_schedule` parses
+  `@<hold_ms>` per stroke; `di_chart_entries` releases held
+  strokes at press + span, taps at the fallback hold.
+- `scripts/rig-stopped-cycles.py`: `judge_cycle` also reads
+  the mode-byte candidate at `G+0x3673` and the hold
+  accumulator candidate at `G+0x3978` (reported in the
+  verdict line; ring verdict unchanged).
+- Tests: Rust synthetic pairing/text round-trip guards +
+  span pin (3462@5769) + invalid-hold parse guard; python
+  `test_di_chart_entries_hold_long_notes_to_their_tails`
+  and the extended judge-stop guard (mode byte 6 +
+  accumulator 50 beside Bonus 50 / score 600). Suites:
+  di-interposer PASS, stopped-cycles 24 PASS, wire-mash
+  27 PASS.
+
+Scratch-only (not committed): the `hold100-1` and
+`hold100-2` packs, controller logs, window watcher, and
+prepared schedule under `~/scratch/hold-bonus-8ee3e9/`.
+No copyrighted bytes are committed.
