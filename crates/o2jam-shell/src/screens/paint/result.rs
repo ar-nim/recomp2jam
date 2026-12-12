@@ -180,9 +180,12 @@ pub enum ResultVerdict {
     /// banner image.
     Solo,
     /// Team battle with the resolved rank-1 verdict, if any (`None`
-    /// while the winner or the local team is unknown — no banner,
-    /// the exe's observer frame-0 arm being OPEN, dossier note 10).
+    /// while the winner or the local team is unknown — no banner).
     Battle(Option<BattleVerdict>),
+    /// Live-mode spectator (role word `0x77ee86` reads 3): the exe
+    /// verdict fill sets frame 0 and draws it (`FUN_004c3120`, Live
+    /// arm; REA `ev_7cc11cab…`).
+    Observer,
 }
 
 /// Battle frame for one server win-flag byte (verdict fill
@@ -202,13 +205,39 @@ pub(crate) fn battle_frame_for_winflag(flag: u8) -> u8 {
     }
 }
 
+/// The exe verdict-fill frame table (`FUN_004c3120`, VA `0x4c3120` /
+/// file `0xc3120`, REA
+/// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`;
+/// exe sha256 `83a04541…72c823b`): mode byte `0x7789e6` zero takes
+/// the solo frame 4 while the player count `0x778a50` reads below 2,
+/// else the win-flag frames; mode byte 1 with role word `0x77ee86`
+/// 1 or 2 takes the win-flag frames, role 3 takes frame 0, and any
+/// other mode or role sets no frame. The win-flag byte at member
+/// `+0x21d2` maps 1 → 1, 2 → 2, anything else → 3
+/// ([`battle_frame_for_winflag`]); its writer stays OPEN (only four
+/// reads of that displacement exist image-wide, all in this fill —
+/// REA `ev_0282e0cdc6f8666e7e1097486f085fb8e2768b4c9995a35d3fd2ecfadb86bfa8`).
+#[must_use]
+pub(crate) fn winlose_frame_for(mode: u8, role: u8, players: u32, winflag: u8) -> Option<u8> {
+    match mode {
+        0 if players < 2 => Some(4),
+        0 => Some(battle_frame_for_winflag(winflag)),
+        1 => match role {
+            1 | 2 => Some(battle_frame_for_winflag(winflag)),
+            3 => Some(0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// WinLose frame for one verdict (`FUN_004c3120`, dossier
 /// `ev_38f32576…`): solo draws frame 4; a battle win-flag byte of 1
-/// draws frame 1, 2 draws frame 2, anything else frame 3. The shell
-/// resolves the same standing from team totals (rank 1 → `Win`,
-/// rank 2 → `Lose`, rank 3+ → `Other`), so every dossier frame is
-/// reachable. Frame 4 clamps to the fourth image at draw time like
-/// the exe setter.
+/// draws frame 1, 2 draws frame 2, anything else frame 3; the
+/// observer arm draws frame 0. The shell resolves the same standing
+/// from team totals (rank 1 → `Win`, rank 2 → `Lose`, rank 3+ →
+/// `Other`), so every dossier frame is reachable. Frame 4 clamps
+/// to the fourth image at draw time like the exe setter.
 #[must_use]
 pub fn winlose_frame(verdict: ResultVerdict) -> Option<u8> {
     match verdict {
@@ -219,6 +248,7 @@ pub fn winlose_frame(verdict: ResultVerdict) -> Option<u8> {
             BattleVerdict::Other => 3,
         })),
         ResultVerdict::Battle(None) => None,
+        ResultVerdict::Observer => Some(0),
     }
 }
 

@@ -125,12 +125,13 @@ use super::paint::{
     playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
     seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
-    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, ChannelPointerState,
-    LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover,
-    RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
-    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
-    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
-    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
+    waiting_map_cycle, winlose_frame_for, BattleVerdict, CashChargeArt, ChannelChatMessage,
+    ChannelPointerState, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
+    ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
+    WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
+    WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
+    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
+    WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -9634,15 +9635,50 @@ impl ScreenGame {
         battle_verdict(&self.battle_teams, self.battle_self_team)
     }
 
-    /// Result verdict for the banner: solo rooms (and no room at
-    /// all) take the solo banner; team battles carry the rank-1
-    /// verdict when it resolves (`FUN_004c3120` branches).
+    /// Result verdict for the banner, through the exe verdict-fill
+    /// table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`, REA
+    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
+    /// mode byte `0x7789e6` is the joined room's game mode (Live = 1,
+    /// see [`Self::room_team_play`]); the player count reads the
+    /// occupied waiting seats (the exe word `0x778a50` has no pinned
+    /// writer yet — its runtime value stays OPEN, and zero seats
+    /// without a joined room takes the solo arm); the role word
+    /// `0x77ee86` is `waiting_member_role`, which no relay packet
+    /// feeds on the shell boot path yet (it rests at Spectator), so
+    /// a Spectator with a resolved battle standing takes the battle
+    /// arm as the documented stand-in until that feed lands. The
+    /// win-flag byte `+0x21d2` has no pinned writer either; the
+    /// derived rank standing stands in for it (rank 1 → 1, rank 2 →
+    /// 2, unresolved or worse → the else arm 3).
     #[must_use]
     pub fn result_verdict(&self) -> ResultVerdict {
-        if self.room_team_play() {
-            ResultVerdict::Battle(self.battle_verdict())
+        let standing = self.battle_verdict();
+        let winflag = match standing {
+            Some(BattleVerdict::Win) => 1,
+            Some(BattleVerdict::Lose) => 2,
+            _ => 3,
+        };
+        let role = self.waiting_member_role as u8;
+        let role = if role == MemberRole::Spectator as u8 && standing.is_some() {
+            MemberRole::Challenger as u8
         } else {
-            ResultVerdict::Solo
+            role
+        };
+        let players = self.waiting.as_ref().map_or(0, |room| {
+            room.slots
+                .iter()
+                .filter(|slot| slot.member.is_some())
+                .count()
+        });
+        let mode = u8::from(self.room_team_play());
+        let players = u32::try_from(players).unwrap_or(u32::MAX);
+        match winlose_frame_for(mode, role, players, winflag) {
+            Some(4) => ResultVerdict::Solo,
+            Some(0) => ResultVerdict::Observer,
+            Some(1) => ResultVerdict::Battle(Some(BattleVerdict::Win)),
+            Some(2) => ResultVerdict::Battle(Some(BattleVerdict::Lose)),
+            Some(_) => ResultVerdict::Battle(Some(BattleVerdict::Other)),
+            None => ResultVerdict::Battle(standing),
         }
     }
 
@@ -43203,7 +43239,9 @@ mod game_tests {
         let mut live = waiting_room();
         live.game_mode = o2jam_net::GameMode::Live as u8;
         game.set_joined_room(live);
-        assert_eq!(game.result_verdict(), ResultVerdict::Battle(None));
+        // No standing yet and the shell role word rests at Spectator
+        // (unfed): the exe Live role-3 arm sets frame 0.
+        assert_eq!(game.result_verdict(), ResultVerdict::Observer);
         game.set_battle_teams(battle_teams_self_wins());
         game.set_battle_self_team(Some(1));
         assert_eq!(
@@ -43214,6 +43252,34 @@ mod game_tests {
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Battle(Some(BattleVerdict::Lose))
+        );
+    }
+
+    /// Exe verdict-fill mode-0 arm (`FUN_004c3120`): with the mode
+    /// byte zero and at least two seated players the banner takes
+    /// the win-flag frames, not the solo frame; one seated player
+    /// keeps frame 4. Live chain: `set_joined_room` ->
+    /// `result_verdict` -> `paint_result` banner frame.
+    #[test]
+    fn result_verdict_normal_mode_takes_battle_frames_from_two_seats() {
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room();
+        game.set_joined_room(room.clone());
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Solo,
+            "one seated player takes the solo frame"
+        );
+        let mut second = room.slots[0].clone();
+        second.index = 1;
+        room.slots.push(second);
+        game.set_joined_room(room);
+        game.set_battle_teams(battle_teams_self_wins());
+        game.set_battle_self_team(Some(1));
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Battle(Some(BattleVerdict::Win)),
+            "two seats in Normal mode take the win-flag frame"
         );
     }
 
