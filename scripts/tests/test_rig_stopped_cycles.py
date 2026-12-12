@@ -373,6 +373,92 @@ class StoppedCyclesGuard(unittest.TestCase):
                             and "manager_vtable_ok=False" in line
                             for line in bad_vt.summary))
 
+    def judge_table(self, head: int, tail: int,
+                    events: list[tuple[int, int, int]],
+                    a18: int = 0, consumer_count: int = 0,
+                    send_count: int = 0, start834: int = 100000,
+                    sink: int = 0x56E170) -> dict[int, list[int]]:
+        # Judge statics (this lane): mode-0 judge FUN_00576540 is
+        # called only when G+0xa18 == 0 (FUN_00575c20); the ring
+        # producer writes {lane, pressed, time} at G+idx*8, head at
+        # +0x400, tail at +0x404; slots keep written words after a
+        # pop. Events are (lane, pressed, dt from +0x834). The
+        # arms/queue tables supply the chain and queue words.
+        table = self.arms_table(head=head, tail=tail)
+        # Distinct session base: with sess == S the send-queue
+        # count at manager+0x2c would alias [S+0x34].
+        table.update(self.queue_table(remaining=0, sent=16,
+                                      count=send_count, sess=0x51000))
+        # queue_table re-seeds the clock chain with start 123456;
+        # keep one chain: overwrite its start word below.
+        P, S, O = 0x11000, 0x12000, 0x13000
+        G = O + 0x134
+        cluster = [0] * 12
+        cluster[1] = O
+        cluster[2] = 2
+        cluster[5] = start834
+        cluster[8] = 0
+        slots = [0x29A7A7A7] * 256
+        for idx, (lane, pressed, dt) in enumerate(events):
+            slots[2 * idx] = lane | (pressed << 16)
+            slots[2 * idx + 1] = start834 + dt
+        table.update({
+            G + 0x820: cluster,
+            G + 0xA14: [sink, 0, 0, 0],
+            G + 0xA18: [a18, 0, 0, 0],
+            G + 0x864: [0x31000, 0, 0x32000, 0, 0, 0, 0],
+            G: slots,
+            S + 0x34: [0x23000, 0, 0, 0],
+            0x23000 + 0xC: [consumer_count, 100, 0, 0],
+        })
+        return table
+
+    def test_judge_ring_consumed_after_heads(self) -> None:
+        # 7200/8100 heads on lanes 0 and 2, 80 ms holds: eight
+        # plausible events written and popped (head == tail == 8),
+        # selector a18 == 0, both queues drained at the stop.
+        events = [(0, 0, 7200), (2, 0, 7200), (0, 1, 7280),
+                  (2, 1, 7280), (0, 0, 8100), (2, 0, 8100),
+                  (0, 1, 8180), (2, 1, 8180)]
+        session = FakeSession(self.judge_table(head=8, tail=8,
+                                               events=events))
+        self.assertTrue(self.cycles.judge_cycle(session))
+        self.assertTrue(any("VERDICT JUDGE-RING-CONSUMED" in line
+                            and "plausible=8" in line
+                            and "judge_selector_a18=0" in line
+                            for line in session.summary))
+        self.assertTrue(any("dt" not in line or "7200" in line
+                            for line in session.summary))
+
+    def test_judge_ring_queued_and_never_written(self) -> None:
+        events = [(0, 0, 7200), (2, 0, 7200)]
+        queued = FakeSession(self.judge_table(head=0, tail=2,
+                                              events=events,
+                                              consumer_count=3))
+        self.assertTrue(self.cycles.judge_cycle(queued))
+        self.assertTrue(any("VERDICT JUDGE-RING-QUEUED" in line
+                            and "queued_idx=[0, 1]" in line
+                            and "consumer_count=3" in line
+                            for line in queued.summary))
+        never = FakeSession(self.judge_table(head=0, tail=0, events=[]))
+        self.assertTrue(self.cycles.judge_cycle(never))
+        self.assertTrue(any("VERDICT JUDGE-RING-NEVER" in line
+                            and "plausible=0" in line
+                            for line in never.summary))
+
+    def test_judge_invalid_on_bad_sink_and_epoch_parse(self) -> None:
+        bad = FakeSession(self.judge_table(head=0, tail=0, events=[],
+                                           sink=0x1234))
+        self.assertFalse(self.cycles.judge_cycle(bad))
+        self.assertTrue(any("JUDGE-INVALID" in line
+                            for line in bad.summary))
+        line = ("inject di-feed wrote C:/feed.bin epoch_ms=1797068698904 "
+                "epoch_source=starter starter_stamp_ms=97547968")
+        self.assertEqual((1797068698904, "starter"),
+                         self.cycles.parse_feed_epoch(line))
+        self.assertEqual("inject di-feed wrote",
+                         self.cycles.default_marker("judge"))
+
     def test_tutorial_zero_bank_is_inconsistent_not_a_crash(self) -> None:
         table = tutorial_table(sel=1, page=2)
         table[0x2000 + 0x518] = [0, 0, 0, 0]

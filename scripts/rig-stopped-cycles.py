@@ -759,6 +759,190 @@ def arms_cycle(session: AttachSession) -> bool:
     return True
 
 
+def decode_ring_slots(words: list[int], start834: int) -> list[tuple[int, int, int, int]]:
+    """Plausible ring events (index, lane, pressed, dt_ms) from slots.
+
+    Ring producer FUN_00579b80 (file 0x179b80) writes 8-byte events
+    {u16 lane, s16 pressed, u32 time} at G+slot*8 and advances tail
+    at G+0x404; pop FUN_00579c90 reads at head G+0x400 and advances
+    it. Slots keep their last written words after a pop, so decoded
+    stamps (time - start834, unsigned) survive consumption. A slot
+    counts as an event only with lane < 7, pressed in {0, 1} and a
+    dt inside the song window; the pre-write filler pattern
+    (0x29a7a7a7 words, arms2 boot) fails the lane test.
+    """
+    events: list[tuple[int, int, int, int]] = []
+    for idx in range(min(128, len(words) // 2)):
+        w0, w1 = words[2 * idx], words[2 * idx + 1]
+        lane = w0 & 0xFFFF
+        pressed = (w0 >> 16) & 0xFFFF
+        if pressed >= 0x8000:
+            pressed -= 0x10000
+        dt = (w1 - start834) & 0xFFFFFFFF
+        if lane < 7 and pressed in (0, 1) and dt < 120000:
+            events.append((idx, lane, pressed, dt))
+    return events
+
+
+def judge_cycle(session: AttachSession) -> bool:
+    """Judge-side words around the first chart heads (one stop).
+
+    Chain as in arms_cycle (P -> S -> O, G = O+0x134, validators
+    back-pointer == O, sink at G+0xa14 == 0x56e170). Reads the
+    latched song-start word at G+0x834 with play at G+0x828 and
+    lead-in at G+0x840 (cluster at G+0x820), the mode-0 judge
+    selector at G+0xa18 (FUN_00575c20 calls the keydown judge
+    FUN_00576540 only when it is 0), the armed-record pointers at
+    G+0x864 + lane*4 (the judge fast arm for releases), gate bytes,
+    ring head/tail/edge flags and all 128 slots decoded against
+    +0x834, the consumer queue count at [[S+0x34]+0xc], the send
+    queue count at manager+0x2c with remaining/sent at
+    manager+0x8c/+0x90 (manager = [0x76835c] + 8), and the input
+    device mode word. Verdicts: JUDGE-RING-NEVER (no plausible
+    event ever written), JUDGE-RING-QUEUED (events written, head
+    behind tail at the stop), JUDGE-RING-CONSUMED (events written,
+    head == tail), JUDGE-INVALID (parse/validator failure).
+    """
+    out = session.summary
+
+    def first(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#x} words={vals}"
+                   if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED vals={vals}")
+        return node
+
+    def word(addr: int, label: str) -> int | None:
+        vals = session.read(addr)
+        node = vals[0] if vals else None
+        out.append(f"{label} [{addr:#x}] = {node:#010x} words={vals}"
+                   if node is not None
+                   else f"{label} [{addr:#x}] parse FAILED vals={vals}")
+        return node
+
+    mode_word = word(0x77CD30, "consumer mode dword (byte 0x77cd33)")
+    arm_word = word(0x7789E4, "arm dword (byte 0x7789e6)")
+    ee_word = word(0x77EE84, "mode-arm dword (byte 0x77ee86)")
+    mode_byte = _byte_at(mode_word, 0x77CD33) if mode_word is not None else None
+    arm_e6 = _byte_at(arm_word, 0x7789E6) if arm_word is not None else None
+    arm_ee86 = _byte_at(ee_word, 0x77EE86) if ee_word is not None else None
+    out.append(f"gate_bytes mode33={mode_byte} arm_e6={arm_e6} "
+               f"arm_ee86={arm_ee86}")
+
+    P = first(0x762B44, "[0x762b44] P")
+    S = first(P + 0xF6C, "[P+0xf6c] state S") if P else None
+    O = first(S + 0x620, "[S+0x620] song object O") if S else None
+    cluster = sink = selector = armed = None
+    G = O + 0x134 if O else None
+    if G:
+        cluster = session.read(G + 0x820, count_words=12)
+        sink_vals = session.read(G + 0xA14)
+        sink = sink_vals[0] if sink_vals else None
+        sel_vals = session.read(G + 0xA18)
+        selector = sel_vals[0] if sel_vals else None
+        armed = session.read(G + 0x864, count_words=7)
+    ring = session.read(G + 0x400, count_words=8) if G else None
+    slot_words = session.read(G, count_words=256) if G else None
+    head = tail = None
+    lanes: list[int] | None = None
+    if ring and len(ring) >= 8:
+        head, tail = ring[0], ring[1]
+        lanes = [((ring[2 + i // 2] >> (16 * (i % 2))) & 0xFFFF)
+                 for i in range(7)]
+    backptr = cluster[1] if cluster and len(cluster) >= 12 else None
+    play = cluster[2] if cluster and len(cluster) >= 12 else None
+    start834 = cluster[5] if cluster and len(cluster) >= 12 else None
+    lead = cluster[8] if cluster and len(cluster) >= 12 else None
+    out.append(f"G={G:#x} cluster[G+0x820..]={cluster} sink[G+0xa14]={sink} "
+               f"judge_selector[G+0xa18]={selector} armed[G+0x864]={armed}"
+               if sink is not None else
+               f"G={G} cluster={cluster} sink={sink} selector={selector}")
+    out.append(f"judge_side play[G+0x828]={play} start834[G+0x834]={start834} "
+               f"({start834:#x})" if start834 is not None else
+               f"judge_side play={play} start834={start834}")
+    out.append(f"judge_side lead[G+0x840]={lead} "
+               f"backptr[G+0x824]={backptr:#x} match={backptr == O}"
+               if backptr is not None else
+               f"judge_side lead={lead} backptr={backptr}")
+    out.append(f"ring[G+0x400] head={head} tail={tail} "
+               f"edge_u16_lanes={lanes} words={ring}")
+    events = decode_ring_slots(slot_words, start834) \
+        if slot_words and start834 is not None else []
+    queued = []
+    if head is not None and tail is not None and head != tail:
+        queued = [(head + i) % 128 for i in range((tail - head) % 128)]
+    out.append(f"ring_events plausible={len(events)} "
+               f"events(idx,lane,pressed,dt)={events} queued_idx={queued}")
+
+    queue_count = None
+    if S:
+        Q = first(S + 0x34, "consumer queue [S+0x34]")
+        if Q:
+            qc = session.read(Q + 0xC)
+            queue_count = qc[0] if qc else None
+            out.append(f"consumer_queue_count={queue_count} words={qc}")
+    send_count = remaining = sent = None
+    sess = first(0x76835C, "session [0x76835c]")
+    if sess:
+        manager = sess + 8
+        pair = session.read(manager + 0x8C)
+        remaining = pair[0] if pair and len(pair) >= 1 else None
+        sent = pair[1] if pair and len(pair) >= 2 else None
+        count_vals = session.read(manager + 0x2C)
+        send_count = count_vals[0] if count_vals else None
+        out.append(f"send_queue manager={manager:#x} "
+                   f"remaining[manager+0x8c]={remaining} "
+                   f"sent[manager+0x90]={sent} "
+                   f"count[manager+0x2c]={send_count} pair={pair}")
+    dev_mode = dev_flags = None
+    M = first(0x768124, "input manager [0x768124]")
+    D = first(M + 0x58, "input device [manager+0x58]") if M else None
+    if D:
+        dev_head = session.read(D + 0x2C)
+        dev_mode = dev_head[1] if dev_head and len(dev_head) >= 2 else None
+        flags_vals = session.read(D + 0x7C)
+        dev_flags = flags_vals[0] if flags_vals else None
+        out.append(f"input D={D:#x} mode[D+0x30]={dev_mode} "
+                   f"flags[D+0x7c]={dev_flags} words={flags_vals}")
+    parsed = None not in (mode_word, arm_word, ee_word, P, S, O, cluster,
+                          sink, selector, ring, slot_words, head, tail) \
+        and lanes is not None and start834 is not None
+    chain_ok = backptr == O and sink == 0x56E170 and play == 2
+    if not parsed or not chain_ok:
+        out.append(f"VERDICT JUDGE-INVALID parsed={parsed} "
+                   f"chain_ok={chain_ok} backptr={backptr} sink={sink} "
+                   f"play={play} start834={start834} head={head} tail={tail}")
+        return False
+    if not events:
+        verdict = "JUDGE-RING-NEVER"
+    elif head != tail:
+        verdict = "JUDGE-RING-QUEUED"
+    else:
+        verdict = "JUDGE-RING-CONSUMED"
+    out.append(f"VERDICT {verdict} judge_selector_a18={selector} "
+               f"consumer_count={queue_count} send_count_manager2c={send_count} "
+               f"remaining={remaining} sent={sent} dev_mode={dev_mode} "
+               f"dev_flags={dev_flags} mode33={mode_byte} arm_e6={arm_e6} "
+               f"arm_ee86={arm_ee86} play={play} lead={lead} start834={start834} "
+               f"head={head} tail={tail} edges={lanes} "
+               f"plausible={len(events)} events={events} queued_idx={queued} "
+               f"armed={armed}")
+    return True
+
+
+FEED_WROTE_RE = re.compile(
+    r"inject di-feed wrote .*?epoch_ms=(\d+) epoch_source=(\S+)")
+
+
+def parse_feed_epoch(text: str) -> tuple[int, str] | None:
+    """(epoch_ms, source) from the drive's di-feed wrote line."""
+    match = FEED_WROTE_RE.search(text)
+    if match is None:
+        return None
+    return int(match.group(1)), match.group(2)
+
+
 CLOCK_SECOND_MARKER = "wire mash first 4014"
 
 
@@ -770,6 +954,8 @@ def default_marker(mode: str) -> str:
         return "screen=waiting"
     if mode in ("queue", "arms"):
         return "wire mash first 4014"
+    if mode == "judge":
+        return "inject di-feed wrote"
     return "wire mash first 4014"
 
 
@@ -777,7 +963,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--mode",
                     choices=["tutorial", "tutorial-scan", "bp", "clock",
-                             "queue", "arms"],
+                             "queue", "arms", "judge"],
                     required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--drive-log", type=Path, required=True)
@@ -793,6 +979,12 @@ def main() -> int:
         offsets = [0.0, 31.0, 62.0]
     elif args.mode in ("queue", "arms"):
         offsets = [0.0]
+    elif args.mode == "judge":
+        # Chart milliseconds from the feed epoch (planned latch),
+        # not seconds from the marker: the wrote line carries
+        # epoch_ms, so a deadline at chart 8300 lands just after
+        # the 7200 and 8100 heads and their 80 ms releases.
+        offsets = [8300.0]
     else:
         offsets = [16.0, 20.0]
 
@@ -828,6 +1020,60 @@ def main() -> int:
             return 5
         print("controller: all cycles done", flush=True)
         return 0
+    if args.mode == "judge":
+        # Epoch-anchored deadlines: poll the drive log for the
+        # di-feed wrote line, then attach at epoch+offset on the
+        # unix clock (converted to a monotonic deadline at the
+        # detection instant). One attach per offset; each freeze
+        # is a stopped-state read only (quit detaches).
+        epoch = None
+        deadline = time.monotonic() + args.marker_timeout
+        while time.monotonic() < deadline:
+            if args.drive_log.exists():
+                epoch = parse_feed_epoch(
+                    args.drive_log.read_text(errors="replace"))
+            if epoch is not None:
+                break
+            time.sleep(0.02)
+        if epoch is None:
+            print(f"controller: FEED WROTE LINE NOT SEEN", flush=True)
+            return 4
+        epoch_ms, epoch_source = epoch
+        mono0 = time.monotonic()
+        unix0_ms = int(time.time() * 1000)
+        print(f"controller: feed epoch_ms={epoch_ms} "
+              f"epoch_source={epoch_source} mono_ns={time.monotonic_ns()}",
+              flush=True)
+        reads_log = args.out_dir / "stopped-reads.log"
+        for index, chart_ms in enumerate(offsets, start=1):
+            target_mono = mono0 + (epoch_ms + chart_ms - unix0_ms) / 1000.0
+            wait_s = target_mono - time.monotonic()
+            if wait_s > 0:
+                time.sleep(wait_s)
+            log_path = args.out_dir / f"stopped-reads-judge-cycle{index}.log"
+            print(f"controller: judge cycle {index} at chart "
+                  f"{chart_ms:.0f}ms mono_ns={time.monotonic_ns()} "
+                  f"unix_ms={int(time.time() * 1000)}", flush=True)
+            with AttachSession(wpid, log_path, env) as session:
+                done = judge_cycle(session) if session.ok else False
+                summary = "\n".join(session.summary)
+            print(summary, flush=True)
+            with open(reads_log, "a", encoding="utf-8") as handle:
+                handle.write(f"cycle {index} mode=judge "
+                             f"chart_ms={chart_ms:.0f} "
+                             f"epoch_ms={epoch_ms} "
+                             f"epoch_source={epoch_source} "
+                             f"mono_ns={time.monotonic_ns()} "
+                             f"unix_ms={int(time.time() * 1000)}\n{summary}\n\n")
+            if not session.ok:
+                print("controller: attach failed, stopping cycles", flush=True)
+                return 5
+            if not done:
+                print("controller: judge parse/validity failed, "
+                      "stopping cycles", flush=True)
+                return 5
+        print("controller: all cycles done", flush=True)
+        return 0
     # Queue/arms reads are taken at the first 4014, so their
     # marker poll is tight; the other modes keep the 250 ms
     # precedent.
@@ -851,6 +1097,8 @@ def main() -> int:
             log_path = args.out_dir / f"stopped-reads-queue-cycle{index}.log"
         elif args.mode == "arms":
             log_path = args.out_dir / f"stopped-reads-arms-cycle{index}.log"
+        elif args.mode == "judge":
+            log_path = args.out_dir / f"stopped-reads-judge-cycle{index}.log"
         else:
             log_path = args.out_dir / f"stopped-reads-bp-cycle{index}.log"
         print(f"controller: cycle {index} at marker+{off:.0f}s "
@@ -865,6 +1113,8 @@ def main() -> int:
                     done = queue_cycle(session)
                 elif args.mode == "arms":
                     done = arms_cycle(session)
+                elif args.mode == "judge":
+                    done = judge_cycle(session)
                 else:
                     done = bp_cycle(session)
             else:
@@ -878,7 +1128,7 @@ def main() -> int:
         if not session.ok:
             print("controller: attach failed, stopping cycles", flush=True)
             return 5
-        if args.mode in ("bp", "queue", "arms") and not done:
+        if args.mode in ("bp", "queue", "arms", "judge") and not done:
             print(f"controller: {args.mode} parse/validity failed, "
                   f"stopping cycles", flush=True)
             return 5
