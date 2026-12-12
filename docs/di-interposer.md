@@ -551,6 +551,27 @@ next step already named by the consumer-arms lane), plus
 frame quantization of the actual latch against the planned
 starter + 2000 (at most one frame).
 
+Judge-side read (2026-12-12, one boot): a stopped read at
+chart 8300 ms (epoch + 8300, after the 7200/7280 and
+8100/8180 drains) shows the latched `+0x834` equal to the
+planned latch exactly (starter + 2000), play 2, lead 0, the
+mode-0 judge selector at `+0xa18` = 0 — and the ring never
+written: head/tail still 0, edge flags all init 1, all 128
+slots still filler, consumer queue count 0 (record:
+`docs/captures/783596-rig-legs.md` judge-side follow-up).
+The drained records therefore drop between `GetDeviceData`
+and the ring producer (input-thread map/edge stage, the
+queue post, or the consumer pop/forward); the judge at
+file `0x176540` never pops an event, so its `+0x834`
+discard gate and 7/0x13/0x1a tiers are not the cause.
+Exact next step: at a first-4014 stop read the full
+0x25-byte device table at `[D+0x344]`, the map bytes at
+`0x67ebb0 + DIK` for DIKs `1f 20 21 39 24 25 26`, and the
+thread edge-state words at `D+0x188 + idx*4` — a zero map
+byte proves the thread-stage drop (the arms2 partial table
+read `[0, 42, 0, 54, 28, …]` does not match the loader
+defaults, so the map state on this host is unchecked).
+
 ## 4014 handoff hops (2026-12-12, static, no rig)
 
 Exe `OTwo.exe` 7.55, sha256
