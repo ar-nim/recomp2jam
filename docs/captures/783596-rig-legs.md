@@ -2056,3 +2056,140 @@ same stop (no `setsockopt` appears in the socket-create
 helpers read). No epoch adjustment (no new constant;
 `DI_FEED_LEAD_IN_MS` stays 2000); no port and no script
 changes in this lane.
+
+## Follow-up 2026-12-12 (queue read) — remaining 0 at the stop; count missed by a controller bug (fixed); transient partial OPEN
+
+Base main `7270d24d`; lane commits `53c571a7` (queue mode) +
+`7313a6a1` (embedded-count fix). One rig boot spent (`queue1`;
+it reached the first 4014, so 1 substantive attempt). Pins:
+exe `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged), Wine 11.23,
+staged DI DLL sha256 `d02681f35138…`. Packs in
+`~/scratch/queue-read-76b203/` (git-ignored; no copyrighted
+bytes committed). Oracle unchanged (virtual-send statics
+above); this capture is the regression net only.
+
+Boot (relay1 shape; `rig-stopped-cycles.py --mode queue`
+concurrent, fast 20 ms marker poll, tasklist wpid 304, never
+the unix pid; one attach at the first-4014 marker, all reads
+in that one stop, plus a best-effort clock anchor):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode queue --out-dir ~/scratch/queue-read-76b203/queue1 --drive-log ~/scratch/queue-read-76b203/queue1/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/queue-read-76b203/queue1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 30 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `queue1`: status FAILED on the 147 Loading badge label
+only (`badge=0.000`); manifest/audio/cite PASS. Manifest file
+sha256 `d67f15c8…`, provenance `061a10ac…`, citation
+`3f4282b3…`, audio manifest `cee2ede7…`, drive `56f24e4a…`,
+wire `44601d98…`, load log `f06c1ea1…`, stopped-reads queue
+`ee2d6e16…`, controller log `b0db76c0…` (scratch root). Drive
+reached waiting; the first-4014 receipt line is drive.log:49.
+
+Words read at the stop (manager = `[0x76835c] + 8
+= 0x383bf98 + 8 = 0x383bfa0`):
+
+| Word | Address | Value |
+|---|---|---|
+| session `[0x76835c]` | `0x76835c` | `0x383bf98` |
+| manager vtable `*(session+8)` (validator) | `0x383bfa0` | `0x64cf8c` PASS |
+| socket object `[manager+0xc]` (validator) | `0x383bfac` | `0x38400a8` == session+0x4110 PASS |
+| **remaining** `[manager+0x8c]` | `0x383c02c` | **0** |
+| **sent offset** `[manager+0x90]` | `0x383c030` | **20** (pair `[0, 20, 0, 356]`; +0x98 word 356 is the thread handle slot) |
+| queue word 0 `[manager+0x1c]` | `0x383bfbc` | `0x64ceb0` (informational; see bug below) |
+| **queue count** | manager+0x2c | **NOT READ** (controller bug) |
+
+Controller bug (this boot): the queue1 controller treated
+queue word 0 as a queue pointer and read `[0x64ceb0+0x10]
+= [0x64cec0]` (`otwo+0x24cec0` exe bytes `cec020eb…`), then
+emitted `VERDICT QUEUE-QUEUED count=3468697835`. That verdict
+is invalid and is retracted here; `3468697835` is not a count.
+Statics correction, pulled this lane (REA, Ghidra 12.2, same
+exe hash): the flush (`FUN_00554fa0`, file `0x154fa0`,
+assembly evidence `ev_c50ae71eca72ef0fa4d8122cd225cb7b2d305a0f0b45d35e293640e5f4da271a`)
+computes ECX = manager+0x1c by address arithmetic before the
+queue-empty/dequeue helpers — the queue is embedded at
+manager+0x1c, never loaded through a pointer — and the ring
+push (`FUN_005538a0`, file `0x1538a0`, batch evidence
+`ev_4162a3a85f738814424247df7eb77624e11af91c8709f0f77b5e645a02255e41`)
+increments the count word at queue+0x10. The count therefore
+lives at manager+0x1c+0x10 = manager+0x2c (`0x383bfcc` this
+boot), one word past the 4-word read at `0x383bfbc` (words
++0x1c..+0x28), so it was not captured. Fix landed after the
+boot (`7313a6a1`): the controller reads manager+0x2c directly
+and a decoy-pointer seam guard pins the embedded read; live
+proof of the fixed read is pending a future boot.
+
+Timing witnesses (same boot): first wire 4014
+`unix_ms=1797064192336` len 16; drive receipt
+`receipt_unix_ms=1797064192345` (receipt − relay = 9 ms);
+clock anchor in the same stop `CLOCK-STARTER` chain MATCH
+`start834=93043022` lead 1; DLL first-stamp line
+`stamp_ms=93045409 target_ms=1797064194345` gives offset
+`1796971148936`, starter-implied unix `1797064191958`.
+**Relay − starter = 378 ms** (receipt − starter 387 ms;
+relay1 was 474/477 ms) — the gap class reproduces. Controller
+marker seen 8.2 ms after the drive receipt line's mono stamp
+(fast poll); the freeze itself is after that (winedbg
+handshake, unmeasured), and every read is in the one stop.
+
+Verdict:
+
+- **Partial/10035 remainder rule: answered by the statics.**
+  A partial send subtracts/adds and keeps a nonzero
+  remainder; error `0x2733` (10035) on a −1 result returns 0
+  silently with both words untouched and no retry in the
+  call; the next flush sends only the old remainder. A kept
+  remainder waits for the next enqueue-flush or the net
+  thread's FD_WRITE wake (INFINITE wait, no timer). One send
+  attempt per flush. (Flush assembly `ev_c50ae71e…` above,
+  batch `ev_4162a3a8…` above, plus the prior trace batches in
+  `docs/di-interposer.md`.)
+- **Sample: no remainder in flight at the stop.** Remaining
+  0 with sent 20 means the last dequeued message had sent in
+  full (dequeue zeroes sent, a partial would leave
+  remaining > 0). Validators pass live (vtable, socket
+  binding), so the manager identity is the pinned one.
+- **Count: OPEN.** Not read (bug above); `QUEUE-EMPTY` is
+  therefore not proven — only `remaining == 0` is.
+- **Transient partial during the 378 ms window: OPEN.**
+  The cue is receipt-side: the host logs a frame only when
+  complete, and the attach follows the drive receipt line,
+  so a partial that FD_WRITE cleared before the host logged
+  the frame would read remaining 0 here by construction.
+  What the sample excludes is a remainder still held at the
+  stop. Next step, exact: (1) rerun this boot shape with
+  the fixed controller to capture the count at manager+0x2c
+  at the same cue; (2) price a transient at the tap instead
+  of by stop timing — stamp first-bytes vs frame-complete
+  in the wire relay so a trickled (partial + FD_WRITE)
+  frame separates from a whole frame arriving late. A
+  `TCP_NODELAY` getsockopt read was not taken in this boot
+  (lead scope was the three queue words); it stays open
+  from the virtual-send follow-up. No epoch adjustment.
+
+## Boot-failure ledger (queue-read follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Queue-count deref bug (controller read [queue word0+0x10]) | 1 | 1 substantive (remaining/sent read; count missed) | queue1 stopped-reads-queue-cycle1.log (`x/4x 0x64cec0` exe bytes) + fix `7313a6a1` |
+| Invalid pack verdict QUEUE-QUEUED from the garbage count | 1 | 0 (retracted above) | queue1 controller.log / stopped-reads.log |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | queue1 drive.log (`badge=0.000`) |
+
+## Script changes in this lane (queue-read follow-up)
+
+- `scripts/rig-stopped-cycles.py`: `--mode queue` (one attach
+  at the first-4014 marker, 20 ms marker poll, session/manager
+  validators, remaining/sent, embedded queue count at
+  manager+0x2c after `7313a6a1`, best-effort clock anchor in
+  the same stop).
+- `scripts/tests/test_rig_stopped_cycles.py`: 12 guards
+  (3 new queue guards: empty with anchor, remainder,
+  queued/invalid, plus the decoy-pointer embedded-count pin
+  folded into the queue table). No Rust files changed.
+
+Scratch-only (not committed): the `queue1` pack and
+`controller.log` under `~/scratch/queue-read-76b203/`; the
+recipe above reproduces the run from the kit scripts. No
+copyrighted bytes are committed.
