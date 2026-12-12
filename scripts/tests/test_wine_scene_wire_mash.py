@@ -566,6 +566,91 @@ class WireMashArmGuard(unittest.TestCase):
         # stamped feed records -> GetDeviceData drain -> judge.
         self.assertEqual(2000, self.scene.DI_FEED_LEAD_IN_MS)
 
+    def test_di_feed_epoch_makes_the_starter_arithmetic(self) -> None:
+        # Starter-anchored epoch, clock1 numbers: starter stamp
+        # 87977309, first-stamp line fixes offset 1796971148936,
+        # so starter-implied unix is 1797059126245 and the epoch
+        # (chart zero) is that plus the 2000 ms lead-in. The cue
+        # receipt that boot sat 488 ms past the starter, so the
+        # cue + 2000 fallback lands 488 ms later. Live chain:
+        # WireMashArm cue -> spawner starter read -> epoch_ms ->
+        # feed targets (the spawner guard below).
+        clock1_log = (
+            "[1797059126734] feed loaded count=600 "
+            "origin_ms=1797059128733\n"
+            "[1797059128733] feed first stamp_ms=87979797 "
+            "target_ms=1797059128733 now_ms=1797059128733\n")
+        offset = self.scene.parse_di_clock_offset_ms(clock1_log)
+        self.assertEqual(1796971148936, offset)
+        epoch, source = self.scene.di_feed_epoch_ms(
+            1797059126733, 87977309, offset)
+        self.assertEqual("starter", source)
+        self.assertEqual(1797059128245, epoch)
+        self.assertEqual(488, 1797059128733 - epoch)
+        # Anchor pair (the boot-time form, same algebra on its
+        # now/stamp): offset = now_ms - stamp_ms.
+        anchor_log = ("[1797067745092] feed clock anchor "
+                      "stamp_ms=96644030 now_ms=1797067793450\n")
+        self.assertEqual(1796971149420,
+                         self.scene.parse_di_clock_offset_ms(anchor_log))
+        # The exact first-stamp form wins when both pairs exist:
+        # anchor offset here is 9000, first-stamp offset is 8000.
+        both = (anchor_log.replace("stamp_ms=96644030",
+                                   "stamp_ms=1000").replace(
+                                       "now_ms=1797067793450",
+                                       "now_ms=10000")
+                + "[10000] feed first stamp_ms=2000 "
+                  "target_ms=10000 now_ms=10000\n")
+        self.assertEqual(8000,
+                         self.scene.parse_di_clock_offset_ms(both))
+        # Fallback only when the starter read or offset is absent.
+        epoch, source = self.scene.di_feed_epoch_ms(10000, None, 8000)
+        self.assertEqual((12000, "cue-fallback"), (epoch, source))
+        epoch, source = self.scene.di_feed_epoch_ms(10000, 2000, None)
+        self.assertEqual((12000, "cue-fallback"), (epoch, source))
+        self.assertIsNone(self.scene.parse_di_clock_offset_ms(""))
+        # DLL side carries the anchor pair at CreateA entry.
+        text = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
+                / "dinput-interposer.c").read_text(encoding="utf-8")
+        create_a = text[text.index("DirectInputCreateA("):]
+        self.assertIn("feed clock anchor stamp_ms=", create_a)
+        self.assertIn("timeGetTime()", create_a)
+
+    def test_di_feed_spawner_takes_the_starter_epoch(self) -> None:
+        import struct as _struct
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "di-interposer").mkdir(parents=True)
+            (Path(tmp) / "di-interposer" / "load.log").write_text(
+                "[5] feed clock anchor stamp_ms=87970000 "
+                "now_ms=1797059118936\n", encoding="utf-8")
+            log = StubLog()
+            injector = self.scene.Input(":299", {}, log)
+            spawn = self.scene._di_feed_spawner(
+                injector, Path(tmp), None,
+                starter_reader=lambda: 87977309)
+            self.assertTrue(spawn("s,k", 50, 2, 150, False, False))
+            data = (Path(tmp) / "di-feed" / "feed.bin").read_bytes()
+            first_target = _struct.unpack_from("<Q", data, 16)[0]
+            # 87977309 + 1796971148936 + 2000.
+            self.assertEqual(1797059128245, first_target)
+            self.assertTrue(any("epoch_source=starter" in line
+                                and "starter_stamp_ms=87977309" in line
+                                and "clock_offset_ms=1796971148936" in line
+                                for line in log.lines))
+            # Attach-read failure keeps the cue fallback and logs it.
+            spawn = self.scene._di_feed_spawner(
+                injector, Path(tmp), None,
+                starter_reader=lambda: None)
+            before = int(time.time() * 1000)
+            self.assertTrue(spawn("s,k", 50, 2, 150, False, False))
+            after = int(time.time() * 1000)
+            data = (Path(tmp) / "di-feed" / "feed.bin").read_bytes()
+            first_target = _struct.unpack_from("<Q", data, 16)[0]
+            self.assertGreaterEqual(first_target, before + 2000)
+            self.assertLessEqual(first_target, after + 2000)
+            self.assertTrue(any("epoch_source=cue-fallback" in line
+                                for line in log.lines))
+
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
         # set and wVk zero, the DIK lane codes, both arm names.
