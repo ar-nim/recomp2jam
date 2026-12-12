@@ -26,7 +26,11 @@ chart864-l1-groups.txt
 - `scripts/di-interposer-run.sh` builds both halves and prints the launch
   environment. It never boots the exe. The boot leg exports
   `DI_INTERPOSER_SCHEDULE`, `DI_INTERPOSER_MODE` and `WINEDLLPATH` and starts
-  the client normally. The script converts the feed path to a Windows path
+  the client normally. `DI_INTERPOSER_LOG` (off by default) additionally
+  enables the DLL's flushed load log; the runner's `--di-interposer-log`
+  sets it per pack. Mouse `GetDeviceState` mirrors host cursor
+  deltas/buttons (`GetCursorPos`/`GetAsyncKeyState`) so UI clicks keep
+  working under the interposer. The script converts the feed path to a Windows path
   with `winepath -w` when available; the DLL reads no feed (all keys zero) if
   the path cannot be opened.
 
@@ -57,13 +61,24 @@ is the oracle: OTwo.exe 7.55, SHA-256
 
 OPEN for the next evidence window:
 
-1. Does Wine load the app-local `dinput.dll` or the `WINEDLLPATH` copy before
-   its builtin? First boot attempt (2026-12-12, `rig-wine-run.sh
-   --di-interposer`, DLL staged beside a copy exe plus `WINEDLLPATH`):
-   the client painted planet but never authenticated (no `03E8` in
-   105 s), so loaded-vs-builtin and the stall point are both open.
-   Next step is opt-in DLL load logging plus one planet-target
-   diagnostic boot (783596 record, focus-falsify follow-up).
+1. Load settlement (2026-12-12, interposer-settle follow-up in
+   `docs/captures/783596-rig-legs.md`): settled. The opt-in
+   `DI_INTERPOSER_LOG` (off by default) proves the app-dir staged
+   DLL loads and runs the full `FUN_00542ab0` setup for both
+   devices; `WINEDLLPATH` alone loses to the builtin in a scratch
+   probe. The earlier auth stall was the zero mouse state (the
+   planet emblem keys off DI mouse polls; `03E8` follows the
+   emblem click by ~2 s), fixed by mirroring host pointer deltas
+   and async buttons into mouse `GetDeviceState` — the first
+   DI-staged boot then authenticated and reached Waiting.
+   Keyboard-feed registration is still OPEN: in that boot the
+   feed never loaded in the exe context (worker loads correctly
+   in every scratch-probe pattern) and no drain occurred during
+   Playing. Feed load/apply now also drive from every
+   `GetDeviceState` poll, with a one-time first-failure log line.
+   Next step: one unchanged survival rerun on that build;
+   witnesses are the `feed loaded` line, `drained>0` lines in
+   Playing, and a life deviation with nonzero Bonus.
    Consumer statics since pulled: the input thread `FUN_00544ca0`
    (file `0x144ca0`, batch `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
    blocks on the notification event, then drains `GetDeviceData`

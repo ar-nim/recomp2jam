@@ -12,8 +12,12 @@
  * All integers are little-endian. A pressed flag emits 0x80 in the state
  * byte and in the buffered record's second DWORD, matching the exe's tests.
  */
+/* Wine's msvcrt headers inline printf-family calls to __stdio_common_*
+ * symbols its import library does not carry; the plain imports link. */
+#define _NO_CRT_STDIO_INLINE 1
 #define WIN32_LEAN_AND_MEAN
 #include <dinput.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -184,6 +188,68 @@ static uint64_t unix_milliseconds(void) {
     return divide_by_10000(ticks) - 11644473600000ULL;
 }
 
+/* Opt-in load logging (off by default): DI_INTERPOSER_LOG names the
+ * file (a Windows path such as the runner's winepath conversion).
+ * Unset or empty means no file is opened and di_log returns at once.
+ * Lines are flushed per call so a stall mid-setup still leaves the
+ * last completed call on disk. Logging only: no return values change. */
+/* Mutable copies: a few pooled string literals in this PE build
+ * ("(unset)", the detach line) read back shifted by four bytes
+ * through vfprintf on this host; char arrays in .data print exact. */
+static char di_unset_message[] = "(unset)";
+static char di_detach_message[] = "DllMain PROCESS_DETACH";
+static FILE *di_log_file;
+static CRITICAL_SECTION di_log_lock;
+static int di_log_lock_ready;
+static int di_log_tried;
+static int di_log_enabled;
+
+static void di_log(const char *format, ...) {
+    if (!di_log_lock_ready) {
+        return;
+    }
+    EnterCriticalSection(&di_log_lock);
+    if (!di_log_tried) {
+        const char *path = getenv("DI_INTERPOSER_LOG");
+        di_log_tried = 1;
+        if (path != NULL && *path != '\0') {
+            di_log_file = fopen(path, "a");
+            di_log_enabled = di_log_file != NULL;
+        }
+    }
+    if (di_log_enabled && di_log_file != NULL) {
+        va_list args;
+        va_start(args, format);
+        fprintf(di_log_file, "[%llu] ",
+                (unsigned long long)unix_milliseconds());
+        vfprintf(di_log_file, format, args);
+        fputc('\n', di_log_file);
+        fflush(di_log_file);
+        va_end(args);
+    }
+    LeaveCriticalSection(&di_log_lock);
+}
+
+static void format_guid(REFGUID guid, char *buffer, size_t size) {
+    (void)size;
+    if (guid == NULL) {
+        sprintf(buffer, "(null)");
+        return;
+    }
+    /* DIPROP_* property ids arrive as MAKEDIPROP(n): a small integer
+     * cast to REFGUID, not a GUID struct (the exe's buffer-size
+     * SetProperty passes DIPROP_BUFFERSIZE == (REFGUID)1). Printing
+     * those without dereferencing keeps the log from faulting. */
+    if ((uintptr_t)guid < 0x1000) {
+        sprintf(buffer, "diprop(%lu)", (unsigned long)guid);
+        return;
+    }
+    sprintf(buffer, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+            (unsigned long)guid->Data1, guid->Data2, guid->Data3,
+            guid->Data4[0], guid->Data4[1], guid->Data4[2], guid->Data4[3],
+            guid->Data4[4], guid->Data4[5], guid->Data4[6], guid->Data4[7]);
+}
+
 static FeedMode configured_mode(void) {
     const char *name = getenv("DI_INTERPOSER_MODE");
     if (name != NULL && strcmp(name, "state") == 0) {
@@ -276,6 +342,7 @@ static void apply_due_entries(ScriptedFeed *feed, uint64_t now) {
     LeaveCriticalSection(&feed->lock);
 }
 
+static int feed_failure_logged;
 static void load_scripted_feed(void) {
     scripted_feed.mode = configured_mode();
     const char *path = getenv("DI_INTERPOSER_SCHEDULE");
@@ -285,12 +352,19 @@ static void load_scripted_feed(void) {
     FeedEntry *entries = NULL;
     size_t count = 0;
     if (!read_feed_entries(path, &entries, &count)) {
+        if (!feed_failure_logged) {
+            feed_failure_logged = 1;
+            di_log("feed load failed path=%s (retrying)", path);
+        }
         return;
     }
     scripted_feed.entries = entries;
     scripted_feed.count = count;
     scripted_feed.origin_ms = entries[0].target_ms;
     scripted_feed.loaded = 1;
+    di_log("feed loaded count=%lu origin_ms=%llu schedule=%s",
+           (unsigned long)count,
+           (unsigned long long)scripted_feed.origin_ms, path);
 }
 
 /* The exe's input thread (FUN_00544ca0, file 0x144ca0) blocks in
@@ -335,9 +409,11 @@ static void load_feed_when_available(void) {
 }
 
 static HRESULT WINAPI device_query_interface(ScriptedDevice *device,
-                                             REFIID unused, void **out) {
-    (void)device;
-    (void)unused;
+                                             REFIID iid, void **out) {
+    char guid[64];
+    format_guid(iid, guid, sizeof guid);
+    di_log("Device.QueryInterface device=%s iid=%s",
+           device == &keyboard_device ? "keyboard" : "other", guid);
     if (out == NULL) {
         return DIERR_INVALIDPARAM;
     }
@@ -357,20 +433,64 @@ static ULONG WINAPI device_release(ScriptedDevice *device) {
 
 /* Each unused vtable slot keeps the exact DirectInput signature: stdcall
  * callees must pop the same argument bytes the exe pushes. */
-static HRESULT WINAPI accept_device(ScriptedDevice *) { return DI_OK; }
 static HRESULT WINAPI accept_flags(ScriptedDevice *, DWORD) { return DI_OK; }
+static int device_caps_polls;
 static HRESULT WINAPI accept_device_caps(ScriptedDevice *, LPDIDEVCAPS) {
+    if (++device_caps_polls <= 5) {
+        di_log("Device.GetDeviceCapabilities poll=%d", device_caps_polls);
+    }
     return DI_OK;
 }
 static HRESULT WINAPI accept_object_enum(ScriptedDevice *,
     LPDIENUMDEVICEOBJECTSCALLBACKA, LPVOID, DWORD) { return DI_OK; }
-static HRESULT WINAPI accept_property(ScriptedDevice *, REFGUID, LPDIPROPHEADER) {
+static int device_property_polls;
+static HRESULT WINAPI accept_property(ScriptedDevice *, REFGUID property,
+                                      LPDIPROPHEADER value) {
+    if (++device_property_polls <= 5) {
+        char guid[64];
+        format_guid(property, guid, sizeof guid);
+        di_log("Device.GetProperty poll=%d guid=%s size=%lu",
+               device_property_polls, guid,
+               value == NULL ? 0UL : (unsigned long)value->dwSize);
+    }
     return DI_OK;
 }
-static HRESULT WINAPI accept_data_format(ScriptedDevice *, LPCDIDATAFORMAT) {
+static HRESULT WINAPI accept_data_format(ScriptedDevice *, LPCDIDATAFORMAT format) {
+    di_log("Device.SetDataFormat size=%lu obj_size=%lu objects=%lu data_size=%lu flags=0x%lx",
+           format == NULL ? 0UL : (unsigned long)format->dwSize,
+           format == NULL ? 0UL : (unsigned long)format->dwObjSize,
+           format == NULL ? 0UL : (unsigned long)format->dwNumObjs,
+           format == NULL ? 0UL : (unsigned long)format->dwDataSize,
+           format == NULL ? 0UL : (unsigned long)format->dwFlags);
     return DI_OK;
 }
 static HRESULT WINAPI accept_window_flags(ScriptedDevice *, HWND, DWORD) {
+    return DI_OK;
+}
+static HRESULT WINAPI set_cooperative_level(ScriptedDevice *, HWND window,
+                                            DWORD flags) {
+    di_log("Device.SetCooperativeLevel hwnd=%p flags=0x%lx",
+           (void *)window, (unsigned long)flags);
+    return DI_OK;
+}
+static int device_acquire_polls;
+static HRESULT WINAPI device_acquire(ScriptedDevice *device) {
+    if (++device_acquire_polls <= 5) {
+        di_log("Device.Acquire poll=%d device=%s", device_acquire_polls,
+               device == &keyboard_device ? "keyboard" : "other");
+    }
+    return DI_OK;
+}
+static HRESULT WINAPI device_unacquire(ScriptedDevice *device) {
+    (void)device;
+    return DI_OK;
+}
+static int device_poll_polls;
+static HRESULT WINAPI device_poll(ScriptedDevice *device) {
+    if (++device_poll_polls <= 5) {
+        di_log("Device.Poll poll=%d device=%s", device_poll_polls,
+               device == &keyboard_device ? "keyboard" : "other");
+    }
     return DI_OK;
 }
 static HRESULT WINAPI accept_object_info(ScriptedDevice *,
@@ -401,17 +521,83 @@ static HRESULT WINAPI accept_effects_in_file(ScriptedDevice *, LPCSTR,
 static HRESULT WINAPI accept_write_effect(ScriptedDevice *, LPCSTR, DWORD,
     LPDIFILEEFFECT, DWORD) { return DI_OK; }
 
+/* The mouse device is state-polled by the exe main loop (16-byte
+ * DIMOUSESTATE). The drive's clicks arrive as host pointer motion
+ * plus button transitions; with the builtin DI those reach the exe
+ * as relative deltas and button bits, and UI activation (the planet
+ * emblem that triggers the 03E8 auth) keys off them. Mirror that
+ * from the host pointer: GetCursorPos deltas (first poll only
+ * initializes the origin) and GetAsyncKeyState button bits. */
+static LONG mouse_last_x;
+static LONG mouse_last_y;
+static int mouse_origin_ready;
+static int mouse_state_polls;
+
+static void fill_mouse_state(unsigned char *destination, DWORD copied) {
+    LONG dx = 0;
+    LONG dy = 0;
+    unsigned char buttons = 0;
+    POINT cursor;
+    if (GetCursorPos(&cursor)) {
+        if (!mouse_origin_ready) {
+            mouse_last_x = cursor.x;
+            mouse_last_y = cursor.y;
+            mouse_origin_ready = 1;
+        } else {
+            dx = cursor.x - mouse_last_x;
+            dy = cursor.y - mouse_last_y;
+            mouse_last_x = cursor.x;
+            mouse_last_y = cursor.y;
+        }
+    }
+    if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) {
+        buttons |= 0x80;
+    }
+    if (GetAsyncKeyState(VK_RBUTTON) & 0x8000) {
+        buttons |= 0x40;
+    }
+    if (GetAsyncKeyState(VK_MBUTTON) & 0x8000) {
+        buttons |= 0x20;
+    }
+    if (++mouse_state_polls <= 5) {
+        di_log("Device.MouseState poll=%d dx=%ld dy=%ld buttons=0x%02x",
+               mouse_state_polls, (long)dx, (long)dy, buttons);
+    }
+    unsigned char state[16];
+    memset(state, 0, sizeof state);
+    memcpy(state, &dx, sizeof dx);
+    memcpy(state + 4, &dy, sizeof dy);
+    state[12] = buttons;
+    DWORD count = copied < (DWORD)sizeof state ? copied : (DWORD)sizeof state;
+    memcpy(destination, state, count);
+    if (copied > count) {
+        memset(destination + count, 0, copied - count);
+    }
+}
+
+static int device_state_polls;
 static HRESULT WINAPI get_device_state(ScriptedDevice *device, DWORD size,
                                        LPVOID destination) {
+    if (++device_state_polls <= 5) {
+        di_log("Device.GetDeviceState poll=%d device=%s size=%lu", device_state_polls,
+               device == &keyboard_device ? "keyboard" : "other",
+               (unsigned long)size);
+    }
     if (destination == NULL || size == 0) {
         return DIERR_INVALIDPARAM;
     }
+    /* Drive feed progress from every state poll, mouse included: the
+     * main loop polls mouse state continuously, including during
+     * Playing, while the keyboard thread parks on the notification
+     * event. If the worker thread ever stalls in the exe context
+     * (surv1: feed never loaded, no drain during Playing), the next
+     * mouse poll loads, applies due entries, and signals the event. */
+    load_feed_when_available();
+    apply_due_entries(&scripted_feed, unix_milliseconds());
     DWORD copied = size < KEY_STATE_BYTES ? size : KEY_STATE_BYTES;
     unsigned char *bytes = destination;
     if (device != &keyboard_device) {
-        for (DWORD index = 0; index < copied; index++) {
-            bytes[index] = 0;
-        }
+        fill_mouse_state(bytes, copied);
         return DI_OK;
     }
     load_feed_when_available();
@@ -447,14 +633,27 @@ static DWORD drain_events(LPDIDEVICEOBJECTDATA destination, DWORD capacity) {
     return written;
 }
 
+static int device_data_polls;
 static HRESULT WINAPI get_device_data(ScriptedDevice *device, DWORD record_size,
                                       LPDIDEVICEOBJECTDATA destination,
                                       LPDWORD in_out, DWORD flags) {
     (void)device;
-    (void)flags;
+    if (++device_data_polls <= 5) {
+        di_log("Device.GetDeviceData poll=%d record_size=%lu capacity=%lu flags=0x%lx",
+               device_data_polls, (unsigned long)record_size,
+               in_out == NULL ? 0UL : (unsigned long)*in_out,
+               (unsigned long)flags);
+    }
     if (in_out == NULL || record_size < BUFFERED_RECORD_BYTES ||
         (destination == NULL && *in_out > 0)) {
         return DIERR_INVALIDPARAM;
+    }
+    if (device != &keyboard_device) {
+        /* Buffered records are the keyboard feed; draining them into
+         * a mouse read would steal lane events from the keyboard
+         * thread. The exe polls mouse state instead. */
+        *in_out = 0;
+        return DI_OK;
     }
     load_feed_when_available();
     apply_due_entries(&scripted_feed, unix_milliseconds());
@@ -463,12 +662,17 @@ static HRESULT WINAPI get_device_data(ScriptedDevice *device, DWORD record_size,
         capacity = MAX_BUFFERED_EVENTS;
     }
     *in_out = drain_events(destination, capacity);
+    if (*in_out > 0) {
+        di_log("Device.GetDeviceData drained=%lu poll=%d",
+               (unsigned long)*in_out, device_data_polls);
+    }
     return DI_OK;
 }
 
 static HRESULT WINAPI set_event_notification(ScriptedDevice *device,
                                              HANDLE event) {
     (void)device;
+    di_log("Device.SetEventNotification event=%p", (void *)event);
     EnterCriticalSection(&scripted_feed.lock);
     scripted_feed.notify_event = event;
     LeaveCriticalSection(&scripted_feed.lock);
@@ -478,8 +682,13 @@ static HRESULT WINAPI set_event_notification(ScriptedDevice *device,
 static HRESULT WINAPI set_property(ScriptedDevice *device, REFGUID property,
                                    LPCDIPROPHEADER value) {
     (void)device;
-    (void)property;
-    (void)value;
+    {
+        char guid[64];
+        format_guid(property, guid, sizeof guid);
+        di_log("Device.SetProperty guid=%s size=%lu how=%lu", guid,
+               value == NULL ? 0UL : (unsigned long)value->dwSize,
+               value == NULL ? 0UL : (unsigned long)value->dwHow);
+    }
     return DI_OK;
 }
 
@@ -491,13 +700,13 @@ static const DeviceVtable device_vtable = {
     accept_object_enum,
     accept_property,
     set_property,
-    accept_device,
-    accept_device,
+    device_acquire,
+    device_unacquire,
     get_device_state,
     get_device_data,
     accept_data_format,
     set_event_notification,
-    accept_window_flags,
+    set_cooperative_level,
     accept_object_info,
     accept_device_info,
     accept_window_flags,
@@ -509,16 +718,20 @@ static const DeviceVtable device_vtable = {
     accept_flags,
     accept_created_effects,
     accept_escape,
-    accept_device,
+    device_poll,
     accept_send_device_data,
     accept_effects_in_file,
     accept_write_effect
 };
 
 static HRESULT WINAPI direct_input_query_interface(LPDIRECTINPUTA object,
-                                                   REFIID unused, void **out) {
+                                                   REFIID iid, void **out) {
     (void)object;
-    (void)unused;
+    {
+        char guid[64];
+        format_guid(iid, guid, sizeof guid);
+        di_log("DirectInput.QueryInterface iid=%s", guid);
+    }
     if (out == NULL) {
         return DIERR_INVALIDPARAM;
     }
@@ -562,6 +775,12 @@ static HRESULT WINAPI create_device(LPDIRECTINPUTA object, REFGUID guid,
                                     LPDIRECTINPUTDEVICEA *out, LPUNKNOWN outer) {
     (void)object;
     (void)outer;
+    {
+        char guid_text[64];
+        format_guid(guid, guid_text, sizeof guid_text);
+        di_log("DirectInput.CreateDevice guid=%s device=%s", guid_text,
+               device_for_guid(guid) == &keyboard_device ? "keyboard" : "other");
+    }
     if (out == NULL) {
         return DIERR_INVALIDPARAM;
     }
@@ -592,8 +811,18 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID unused) {
     (void)unused;
     if (reason == DLL_PROCESS_ATTACH) {
         InitializeCriticalSection(&scripted_feed.lock);
+        InitializeCriticalSection(&di_log_lock);
+        di_log_lock_ready = 1;
         initialize_objects();
+        di_log("DllMain PROCESS_ATTACH (this DLL was loaded)");
     } else if (reason == DLL_PROCESS_DETACH) {
+        di_log(di_detach_message);
+        if (di_log_file != NULL) {
+            fclose(di_log_file);
+            di_log_file = NULL;
+        }
+        DeleteCriticalSection(&di_log_lock);
+        di_log_lock_ready = 0;
         DeleteCriticalSection(&scripted_feed.lock);
         free(scripted_feed.entries);
         scripted_feed.entries = NULL;
@@ -603,9 +832,15 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID unused) {
 
 HRESULT WINAPI DirectInputCreateA(
     HINSTANCE instance, DWORD version, LPDIRECTINPUTA *out, LPUNKNOWN outer) {
-    (void)instance;
-    (void)version;
     (void)outer;
+    {
+        const char *schedule = getenv("DI_INTERPOSER_SCHEDULE");
+        const char *mode = getenv("DI_INTERPOSER_MODE");
+        di_log("DirectInputCreateA entry instance=%p version=0x%lx schedule=%s mode=%s",
+               (void *)instance, (unsigned long)version,
+               schedule != NULL ? schedule : di_unset_message,
+               mode != NULL ? mode : di_unset_message);
+    }
     if (out == NULL) {
         return DIERR_INVALIDPARAM;
     }

@@ -725,3 +725,180 @@ strikes (pan 14 predicts `gL/gR ≈ 0.075`, OPEN-6 statics).
   (focus flag/scoring/spawner-order, DI encoder byte layout vs
   the Rust fixture, atomic cue write, parser + runner
   forwarding). `cargo test -p di-interposer`: 9 PASS.
+
+## Follow-up 2026-12-12 (interposer settle) — DLL loads; mouse feed unblocks auth; keyboard feed OPEN
+
+Same pins (exe `83a04541…72c823b`, Memoryer pid 808886 epoch
+1797036600, packs in `~/scratch/interposer-settle/`, slot1). Max 2
+rig attempts spent in this lane, as marked; scratch probe boots
+(`wine` + a tiny importing PE under `~/scratch/di-probe/`) are
+diagnostics, not rig attempts, per the wpid-diagnostic precedent.
+Oracle unchanged (the statics cited); captures are the regression
+net only.
+
+### Step 1 — loaded-vs-builtin settlement: DLL LOADS (attempt 1)
+
+Opt-in logging landed first (commit `c083e95f`): `DI_INTERPOSER_LOG`
+(off by default) writes flushed lines for DLL attach,
+`DirectInputCreateA` entry, `CreateDevice` GUIDs, the setup slots,
+and the first state/data polls. Logging only; no return values
+change. Runner: `--di-interposer-log` exports the log path;
+the staged DLL is now unstaged at stop.
+
+Scratch probe (tiny PE importing `DirectInputCreateA`, same build
+recipe): app-directory staging loads our DLL and logs every setup
+call; with `DI_INTERPOSER_LOG` unset no file is created; with
+only `WINEDLLPATH` pointing at the build dir the Wine builtin
+wins (CreateA `0x80070057`, no log) — app-directory staging is the
+load path, and the runner already does it.
+
+Attempt 1 (`leg-diag1`, `--target planet --wire-tap
+--di-interposer --di-interposer-log`, run-full-di copy; manifest
+`d502ef30…`, provenance `3e65bee4…`, prompt PASS): the load log
+settles it. Lines in order: DllMain attach;
+`DirectInputCreateA` entry (instance `0x400000`, version `0x700`,
+schedule/mode both shown); keyboard `CreateDevice`
+(`6f1d2b61-…` SysKeyboard), QueryInterface, `SetDataFormat`
+(256 objects, 256 data bytes), `SetCooperativeLevel` flags 6,
+`SetProperty diprop(1)`; mouse `CreateDevice` (`6f1d2b60-…`),
+`SetDataFormat` (7 objects, 16 data), `SetProperty diprop(2)`,
+`GetProperty diprop(3)`; one `SetEventNotification`; Acquire
+polls for both devices; mouse `GetDeviceState` polls (16 bytes).
+Zero keyboard data/state polls. Wire log holds only the tap
+listening line — still no `03E8` with the DLL live (the leg2-di1
+stall reproduced, now with the cause visible in the log). Load
+log sha256 `d0aeb02e…`, drive `4811148e…`, DLL `6234d4a6…`.
+
+Why no auth: a passing builtin pack sends `03E8` about 2 s after
+the emblem click (leg2-pan147-sc1: click 10:44:55, `03E8`
+10:44:57), and emblem activation keys off the DI mouse device
+the main loop polls — which our interposer answered with zeros
+forever. The planet therefore never activates and auth never
+fires. The zero keyboard polls are correct empty-feed behavior,
+not a second bug: pulled this lane, the input thread
+`FUN_00544ca0` (file `0x144ca0`, evidence
+`ev_52de0b3ef2ea05f0eaa8f9d7e59eeb89728f7941794998af508aca2826967a42`)
+waits 500 ms per loop on [notification event, stop event] and
+drains only when the notification index returns — timeouts loop
+without draining. Its starter `FUN_00544bb0` (file `0x144bb0`,
+evidence `ev_27789ee8550b68c8993ffe1f697acb6935bc457b6f57021613e67845ccea7c2c`)
+creates the thread and does not join it, and the setup
+`FUN_00542ab0` (evidence
+`ev_107405edd97dc7e56417401645e447d7846ca2eb15aa25466cf8efc9dac0dfc7`)
+starts that thread before `SetDataFormat` — matching the log
+order exactly (thread registration interleaved in the setup
+millisecond).
+
+Mouse fix (commit `c30eb8ef`, between attempts): mouse
+`GetDeviceState` now mirrors the host pointer — `GetCursorPos`
+deltas (first poll sets the origin) and `GetAsyncKeyState`
+button bits — and mouse `GetDeviceData` returns no records
+instead of draining the keyboard feed. Probe-validated in
+scratch: XWarpPointer deltas exact (60/30 for a 500,400→560,430
+warp); a held SendInput LEFTDOWN reads back `btn=0x80` on every
+poll (the rig drive's path). Caveat recorded: XTEST fake
+buttons did not reach async state in the windowless probe; the
+drive uses SendInput, so the rig path is the proven one.
+
+### Step 2 — survival rerun: auth fixed, keyboard feed OPEN (attempt 2)
+
+Attempt 2 (`leg2-surv1`, music 147, survival rotation via DI
+feed, 300 taps, 150 ms holds, BP cycles concurrent at
+marker+16/+20 s; manifest `f1b7bae6…`, provenance `67897987…`,
+audio `a833a9c1…`, load log `2cc05abe…`, wire `723e989a…`,
+drive `e83dd80b…`, feed `1fbebd7a…`, stopped-reads `7a147f91…`;
+status FAILED on the 147 Loading badge label only):
+
+- Mouse/auth: works. Planet frame, emblem click 11:52:27,
+  `03E8` 11:52:29 (emblem+2 s, the builtin timing), channel,
+  room, `0BBA` join, READY `4008`, first `4014` 11:52:48. The
+  drive reached waiting — the first DI-staged boot to
+  authenticate.
+- Feed: the drive wrote 600 entries at the cue (epoch =
+  cue + 5500 ms). But the load log holds no `feed loaded` line
+  and no drain after the two pre-song polls (11:52:37.864 and
+  11:52:47.412, both returning zero records, both before the
+  feed file existed). The worker loads correctly in every
+  scratch pattern tried (feed present at start; written at
+  +3 s; written after 30 s of failed opens — loaded within
+  milliseconds in all three), so the exe-context worker stall
+  is unexplained by the probe. No keyboard state polls are
+  logged either (the first-five log budget was spent on boot
+  mouse polls).
+- Life (wire/server `4014` ticks): 1000×10, 880, 880, 820, 760,
+  700, 640, 640, 640, 430, 370, 190, 130, 0 (23 ticks, Bonus 0
+  at every tick), against the unattended curve 1000×10, 880,
+  880, 820, 760, 700, 640, 640, 550, 460, 370, 310, 250, 130, 10,
+  0 (25). Deviations sit exactly at the two BP freeze windows
+  (tick 18 +90, tick 19 −30, ticks 21–23 lower): consistent
+  with freeze artifacts over an unregistered feed, and Bonus
+  never moves. Registration is not proven.
+- BP cluster (step 3, taken on this run): cycle +16 s word0 =
+  640, cycle +20 s word0 = 310 — the life-scale field at ticks
+  16/21, identical to the sc1 reads; `0x77ee6c` and `0x791c7c`
+  both 0 at both cycles (BP-ZERO). No transition without a
+  rated strike, as before.
+- Slot-13 energy: no sample 12/13/14 template peak above 0.45
+  anywhere in the pack audio (slot 13 best 0.338 overall);
+  death at tick 23 precedes the chart 20.70 triple regardless.
+  The pan ratio is still unmeasurable from silence.
+
+Fix landed after the attempt (commit `a4fd9b78`, probe-validated,
+not yet rig-run): feed load and due-entry application now also
+drive from every `GetDeviceState` poll (mouse polls are
+continuous in Playing, so progress no longer depends on the
+worker thread alone), and the first load failure logs once
+(`feed load failed … (retrying)`) instead of failing silently.
+Probe after the fix: failure line at CreateA, loaded line at
+write time.
+
+Verdict: OPEN (2 attempts spent). Settlement itself is closed:
+the DLL loads from app-directory staging, and with the mouse
+feed the client authenticates. Next step, exact: rerun this
+attempt's pack command unchanged against the `a4fd9b78` DLL
+(scratch build sha256 `ad685776…`; the runner rebuilds from
+source). Witnesses in order: `feed load failed` then
+`feed loaded` lines bracketing the cue in the load log;
+`GetDeviceData drained>0` lines during Playing; life deviation
+from the curve above with nonzero Bonus. Only then read
+slot-13 per-channel energy at chart 20.70/20.85/21.00 (pan 14
+predicts `gL/gR ≈ 0.075`, OPEN-6 statics) and repeat the
++16/+20 s BP cycles expecting the first nonzero `0x77ee6c` /
+`0x791c7c` transition pinned to a strike side. If the feed
+still never loads, the failure line plus the state-poll drive
+separate worker-stall from getenv/fopen failure in that log.
+
+## Boot-failure ledger (interposer-settle follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Auth stall under DI staging (zero mouse state) | 1 | 1 (diag1; root-caused, fixed, proven in attempt 2) | leg-diag1 load.log (mouse polls, no keyboard polls), wire log (no 03E8) |
+| Feed never loads in exe context (worker) | 1 | 1 substantive (surv1; fix landed, unrerun) | leg2-surv1 load.log (no feed-loaded line, last drain pre-feed) vs probe loads |
+| Loading gate pixel miss (147) | 1 | 1 (label only) | leg2-surv1 drive.log (`badge=0.000`; wire arms bypass it) |
+
+## Script changes in this lane (interposer settle)
+
+- `tools/di-interposer/dinput-interposer.c`: opt-in
+  `DI_INTERPOSER_LOG` load logging (attach/CreateA/CreateDevice
+  GUIDs/setup slots/first polls/drains; `diprop(n)` printed
+  without dereferencing MAKEDIPROP ids — the exe's buffer-size
+  `SetProperty` passes `(REFGUID)1` and the first probe faulted
+  exactly there); mouse state from host pointer deltas +
+  async buttons; mouse `GetDeviceData` returns no records;
+  feed load/apply driven from state polls; first-failure log.
+- `tools/di-interposer/build.sh`: link `user32`, decorate
+  `GetCursorPos`/`GetAsyncKeyState` imports. Final probe build
+  sha256 `ad685776…`.
+- `scripts/rig-wine-run.sh`: `--di-interposer-log` flag (params
+  record `di_interposer_log=`), load log packaged as an
+  artifact, staged DLL unstaged at stop.
+- `scripts/tests/test_wine_scene_wire_mash.py`: 17 guards
+  (logging flag + unstaging, C logging/mouse/feed-drive source
+  pins). `cargo test -p di-interposer`: 9 PASS. Live helpers
+  are proven by the packs and probes above, not by seams alone.
+
+Scratch-only (not committed): the importing probe
+(`probe.c` + logs under `~/scratch/di-probe/`), both packs and
+the BP controller log under `~/scratch/interposer-settle/`;
+recipes above reproduce each step from the kit scripts plus
+those logs. No copyrighted bytes are committed.
