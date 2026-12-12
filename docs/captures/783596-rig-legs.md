@@ -1347,3 +1347,96 @@ Scratch-only (not committed): the carved o2ma147 BGM ogg
 and decoded head-silence measurements under `/tmp`
 (removed after measurement); no pack was produced in
 this lane. No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (lead2000 verify) — feed + drain PASS, registration still OPEN
+
+Build `26a023a8` (main; lead-in fix `75a69f0f`). One rig
+attempt spent (`surv-lead2000-1`), the surv-fix2 pack
+command unchanged (new pack dir only), BP cycles
+(`--offsets 16,20`) concurrent as before. No rerun. Pins:
+exe `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged), Wine
+11.23, DLL sha256 `16eed78e4aeedd07442d1a649f30e8dc3139513af2b72efa6947d761b1df4abb`
+(the runner-built build, staged by the runner). Latch
+statics are the batches pinned in `docs/di-interposer.md`
+§ Song-start latch trace (dispatcher assembly
+`ev_3bd8fe26c05d1511d5cce9e11d706621db9e0bb273f98a5e0c9ba8e43c4ae12c`,
+starter `ev_83126e9c810052ac2b024a9726c964d0bc1985e1b80a33166a59ecaf5a2d8a79`).
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode bp --out-dir ~/scratch/lead2000-verify-4622e4/surv-lead2000-1 --drive-log ~/scratch/lead2000-verify-4622e4/surv-lead2000-1/drive.log --offsets 16,20 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/lead2000-verify-4622e4/surv-lead2000-1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 150 --playing-wire-mash-di --di-interposer --di-interposer-log
+```
+
+Pack `~/scratch/lead2000-verify-4622e4/surv-lead2000-1`:
+status FAILED on the 147 Loading badge label only
+(`warm=0.148 badge=0.000`); manifest/audio/cite PASS.
+Manifest file sha256 `967ee862…`, internal manifest
+sha256 `7b2e60e5…`, provenance file sha256 `3a9e5ced…`,
+audio manifest sha256 `31947521…`, load log sha256
+`390bd6c4…`, DLL sha256 `16eed78e…`, drive sha256
+`7deb43e7…`, wire sha256 `c36ede87…`, feed sha256
+`e05707cf…`, stopped-reads sha256 `8a00da15…`; seed
+4611544. Drive reached waiting, wrote 600 feed entries
+at the first-4014 cue (`lead_in_ms=2000`, epoch =
+cue + 2000 ms), judged 24 wire ticks.
+
+Witnesses, in order:
+
+- Feed loaded: PASS. `[1797053882090] feed loaded
+  count=600 origin_ms=1797053884089` (the one pre-feed
+  `feed load failed … (retrying)` line is the pre-write
+  state).
+- Drained>0: PASS. 449 `Device.GetDeviceData drained=1`
+  lines, polls 3–455, from 1797053884089 (the epoch),
+  plus two `drained=9` lines (polls 147, 180).
+- Life deviation with nonzero Bonus: FAIL (first
+  failure). Life over the 24 wire 4014 ticks is
+  `1000`×10, 940, 880, 820, 760, 700, 640, 640, 520, 430,
+  370, 310, 190, 130, 0 — the unattended family (940 at
+  tick 11 occurs in unattended `leg2-pan147-1`; the
+  intermediate/end variants occur in unattended
+  `leg3-bp-w2`, so these are sample phase, not
+  registration) — and every word past life/tick is zero
+  at every tick (Bonus zero). First-failure log line
+  (tick 11, first life drop):
+  `13:38:12 C2S opcode=4014 (0FAE) len=16 hex=0000ac030b0000000000000000000000`.
+- BP cluster (same run, marker+16/+20 s, concurrent):
+  word at `0x77ee50` = 640 then 310; `0x77ee6c` and
+  `0x791c7c` both 0 at both cycles (BP-ZERO). This is
+  corroboration only; the gate already failed at
+  witness 3.
+- Slot-13 energy at chart 18–27: not evaluated. The
+  brief gates it behind witness 3, and no strike
+  registered.
+
+Verdict: judge registration OPEN (1 attempt spent;
+max 1 held and spent). The cue + 2000 ms epoch alone
+does not register strikes in this pack. Next step,
+exact: pin the residual note-head-scale slack by a
+stopped-state read of the latched `+0x834` against the
+DLL first-stamp log (cue-detection lag versus
+dispatcher frame quantization against the 6/18/25 ms
+tiers, per the latch-trace record above); only then
+adjust epoch/stamp or timing and rerun this pack with
+the same witnesses.
+
+## Boot-failure ledger (lead2000 verify follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Drained records do not register strikes | 1 | 1 substantive (surv-lead2000-1; feed loaded + drained, Bonus zero, BP zero) | load.log (`feed loaded count=600`, 449 drained=1 lines) + wire room-stage.log (24 ticks, Bonus zero) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | surv-lead2000-1 drive.log (`badge=0.000`; wire arms bypass it) |
+
+## Script changes in this lane (lead2000 verify follow-up)
+
+None (docs only). Offline guards rerun before the run:
+`test_di_feed_lead_in_matches_song_start_latch` +
+`test_di_stamp_rides_multimedia_clock` 2 PASS. Worktree
+setup claimed slot1 for this lane.
+
+Scratch-only (not committed): the `surv-lead2000-1` pack
+and the BP controller log under
+`~/scratch/lead2000-verify-4622e4/`; the recipe above
+reproduces the run from the kit scripts. No copyrighted
+bytes are committed.

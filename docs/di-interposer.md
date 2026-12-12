@@ -99,9 +99,16 @@ OPEN for the next evidence window:
    judge registration stays OPEN. Next: pinned 2026-12-12
    (latch-timing trace below): the latch fires 2000 ms after
    the starter stamp, in the same tick that sends the first
-   4014, so the feed epoch is now cue + 2000 ms; rerun
-   witnesses remain a life deviation with nonzero Bonus,
-   then slot-13/BP.
+   4014, so the feed epoch is now cue + 2000 ms. The
+   unchanged surv-fix2 pack on that epoch (pack
+   `surv-lead2000-1`, 783596 lead2000-verify record) still
+   logs `feed loaded count=600` and 449 `drained=1` lines,
+   yet Bonus is zero at every tick and BP stays zero:
+   judge registration stays OPEN. Next: pin the residual
+   note-head-scale slack (stopped-state latched `+0x834`
+   read against the DLL first-stamp log) before trusting
+   the epoch to +/-25 ms; witnesses remain a life
+   deviation with nonzero Bonus, then slot-13/BP.
    Consumer statics since pulled: the input thread `FUN_00544ca0`
    (file `0x144ca0`, batch `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
    blocks on the notification event, then drains `GetDeviceData`
