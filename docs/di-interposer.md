@@ -55,10 +55,26 @@ static leg's `/home/arnim/scratch/evidence-static-findings.md` (#627). The exe
 is the oracle: OTwo.exe 7.55, SHA-256
 `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`.
 
-OPEN for the next evidence window (no boot in this leg):
+OPEN for the next evidence window:
 
 1. Does Wine load the app-local `dinput.dll` or the `WINEDLLPATH` copy before
-   its builtin? The script supports both; a boot run must confirm.
+   its builtin? First boot attempt (2026-12-12, `rig-wine-run.sh
+   --di-interposer`, DLL staged beside a copy exe plus `WINEDLLPATH`):
+   the client painted planet but never authenticated (no `03E8` in
+   105 s), so loaded-vs-builtin and the stall point are both open.
+   Next step is opt-in DLL load logging plus one planet-target
+   diagnostic boot (783596 record, focus-falsify follow-up).
+   Consumer statics since pulled: the input thread `FUN_00544ca0`
+   (file `0x144ca0`, batch `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
+   blocks on the notification event, then drains `GetDeviceData`
+   (+0x28, 16-byte records, count 0x20) across four flag branches
+   into edge-triggered posters (`FUN_00544b50` raw-DIK table scan,
+   file `0x144b50`); device setup is `FUN_00542ab0` (file `0x142ab0`,
+   `ev_107405edd97dc7e56417401645e447d7846ca2eb15aa25466cf8efc9dac0dfc7`).
+   The DLL worker therefore retries the feed load from boot — the
+   exe never polls before its first event wait fires — and the
+   drive writes the feed on the first 4014 cue (`--playing-wire-mash-di`,
+   epoch = cue + 5500 ms chart lead-in).
 2. Does the Playing object use the polled branch (`+0x7c` bit `0x8000` clear)
    or the buffered branch (bit set)? Default `both` feeds both paths; the
    mutually exclusive branches in `FUN_00544ca0` should prevent double-fire.

@@ -585,3 +585,143 @@ Scratch-only (not committed): `leg1_run.sh` (manual pack-shaped
 boot + packaging), `analysis/run_template.py`, and all packs under
 `~/scratch/rig-next-2e12e9/`; recipes above reproduce each step from
 the kit scripts plus those logs.
+
+## Follow-up 2026-12-12 (focus falsify) — focus falsified; DI attempt auth-blocked
+
+Same pins (exe `83a04541…72c823b`, Memoryer pid 808886 epoch
+1797036600, packs in `~/scratch/focus-falsify/`, slot1). Max 2 rig
+attempts spent in this lane, as marked. Oracle unchanged (the
+statics cited per leg); captures are the regression net only.
+
+### Step 1 — XSetInputFocus falsification: FALSIFIED (1 attempt)
+
+New gated arm `--playing-wire-mash-xtest-focus` (commit `e36a8998`):
+the XTEST spawner walks the X window tree, picks the exe child
+window (800x600, depth >= 2, `.exe`/`OTwo` name outranks the
+`o2jam - Wine Desktop` shell; 1x1 IME helpers never qualify),
+`XSetInputFocus`es it (RevertToParent, CurrentTime — the
+`scripts/rig-inject.py` native step) and verifies with
+`XGetInputFocus`. A finder probe boot (cmd.exe under
+`explorer /desktop=o2jam`) confirmed the hierarchy
+root -> desktop shell -> program window and the finder on a live
+window before the rig run.
+
+Attempt 1 (`leg2-focus1`, music 147, survival rotation
+`s,d,f,space,j,k,l`, 150 ms holds, 50 ms interval, 300 taps,
+xtest+focus; manifest sha256 `7ccc94fc…`, drive `0e80d02a…`,
+audio `7738e71d…`):
+
+- Focus line (drive.log:51): `initial=0xe00001 window=0xe00001
+  verified=0xe00001 revert=2` — X focus already sat on the exe
+  window before the explicit set; Wine had placed it there.
+- All 300 taps delivered rc=0 (drive.log:53-78).
+- Life over the 25 `4014` ticks (server-log `0FAE` lines, this
+  pack ran without `--wire-tap`): `1000`x10, 880, 880, 820, 760,
+  700, 640, 640, 550, 460, 370, 310, 250, 130, 10, 0, Bonus 0 at
+  every tick — tick-identical to the xt2 wire curve
+  (manifest `3a8c367f…`).
+
+Verdict: the focus hypothesis is falsified — verified focus on
+the exe window does not change delivery. Focus was never the
+missing variable (it was already correct). The focus arm stays
+gated off by default; it is kept as the falsification instrument,
+not as a delivery path.
+
+### Step 2 — #699 DirectInput interposer minimal port: OPEN (1 attempt)
+
+Statics pulled this lane (REA, Ghidra 12.2, exe `83a04541…`):
+
+- Input thread `FUN_00544ca0` (file `0x144ca0`, batch evidence
+  `ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`):
+  the device lives at this+0x38; the thread registers a
+  notification event (vtable +0x30), waits 500 ms on it in a loop,
+  and only then drains the device. Four flag branches
+  (this+0x7c bits 0x10/0x100/0x8000, this+0x30 bit 0x10) converge
+  on vtable +0x28 `GetDeviceData` (record size 0x10, in/out count
+  0x20) or the polled state path. The buffered branch maps each
+  record's offset through the byte table at [this+0x84] (zero =
+  dropped), edge-triggers on record-data bit 0x80 against stored
+  state at +0x188+idx*4, and forwards the record timestamp; the
+  raw branch posters via `FUN_00544b50` (file `0x144b50`: linear
+  scan of the byte table at ECX+0x344 over 0x25 entries, first
+  DIK match forwards its index) or forwards the raw DIK with
+  timestamp 0. A `DIERR_NOTACQUIRED`-class result (-0x7ff8ffe2)
+  Acquires (+0x1c) and retries once.
+- Device setup `FUN_00542ab0` (file `0x142ab0`, evidence
+  `ev_107405edd97dc7e56417401645e447d7846ca2eb15aa25466cf8efc9dac0dfc7`):
+  `CreateDevice` (+0x0c) for the keyboard GUID, `QueryInterface`
+  (+0x00) into this+0x38, `SetDataFormat` (+0x2c), cooperative
+  level (+0x34, flags arg 6 from the ctor), and a buffer-size
+  property (+0x18, 0x20 records) when this+0x30 bit 2 is set. The
+  ctor `FUN_00542490` (file `0x142490`, same batch) calls
+  `DirectInputCreateA(handle, 0x700, &this+0x34, 0)` first.
+
+What the existing interposer feeds (unchanged): a binary feed
+(listed in `docs/di-interposer.md`) written by
+`crates/di-interposer`, consumed by `tools/di-interposer`
+`dinput.dll` at vtable +0x24 `GetDeviceState` (0x100-byte state,
+bit 7 per DIK) and +0x28 `GetDeviceData` (16-byte records,
+dwData bit 7 = press, dwTimeStamp = target − first entry).
+
+Minimal port built this lane (commit `4c9d7fdc`):
+
+- C DLL: the feed worker now runs from `DirectInputCreateA` and
+  retries the feed file until the drive writes it — required
+  because `FUN_00544ca0` never polls before its first event wait
+  fires, so a cue-written feed would otherwise never load.
+- Drive: `--playing-wire-mash-di` writes the rotation feed
+  atomically on the first 4014 cue (epoch = cue + 5500 ms
+  lead-in, so dwTimeStamp tracks chart time), byte-compatible
+  with the Rust encoder (seam-pinned both sides).
+- Runner: `--di-interposer` builds the DLL, stages it beside a
+  copy exe (refuses the shared `~/scratch/run-full` default),
+  exports `DI_INTERPOSER_SCHEDULE` (Z: path) / `MODE=both` /
+  `WINEDLLPATH`.
+
+Attempt 1 (`leg2-di1`, reflink copy `~/scratch/run-full-di`,
+DLL sha256 prefix `c76c19042527` staged beside the copy exe,
+`--wire-tap`, rotation as above; manifest `931a9280…`, drive
+`b84293e3…`): the boot reached planet (labelled, mean luma
+61.2 as baseline) but never authenticated — no server `03E8`
+line in 105 s of drive, no channel entry after three emblem
+clicks, zero `4014` on the wire tap. The focus pack (same
+script, no DI staging) authed 12 s after its instant-stop
+session; wire-tap packs authed throughout the prior lanes, so
+the DI staging is the prime suspect variable, but loaded-vs-
+builtin and the exact stall point are inseparable in the spent
+attempt. No `4014`-tick tap was ever fed. The staged DLL was
+removed from the copy after the run (copy is clean again; the
+pack keeps its built DLL under `di-interposer/`).
+
+Verdict: OPEN (2 attempts spent in this lane). Next step, exact:
+(1) add opt-in file logging to the DLL (`DI_INTERPOSER_LOG`:
+DirectInputCreateA entry, CreateDevice GUIDs, SetDataFormat /
+SetCooperativeLevel / SetProperty calls, first GetDeviceData /
+GetDeviceState polls — logging only, no behavior change);
+(2) one diagnostic planet-target boot with `--di-interposer`
+against the `run-full-di` copy recipe (`cp -a --reflink=auto
+~/scratch/run-full ~/scratch/run-full-di`, then the pack command
+with `--target planet`), settling loaded-vs-builtin and whether
+`03E8` fires with the DLL live; if the builtin wins, fix staging
+(WINEDLLPATH native-override search, verified by the log);
+(3) only then rerun the survival rotation to chart 20.7 expecting
+a life deviation / nonzero `4014` Bonus and candidate-sample
+strikes (pan 14 predicts `gL/gR ≈ 0.075`, OPEN-6 statics).
+
+## Script changes in this lane (focus falsify)
+
+- `scripts/wine-scene.py`: `--playing-wire-mash-xtest-focus`
+  (`_pick_focus_window` scoring + `_xtest_focus_window` walk /
+  set / verify); `--playing-wire-mash-di` cue-written feed
+  spawner (`encode_di_feed`, `di_rotation_entries`, lane DIK
+  table, 5500 ms chart lead-in).
+- `scripts/rig-wine-run.sh`: forward both flags; params record
+  `wire_mash_xtest_focus` / `wire_mash_di` / `di_interposer`;
+  `--di-interposer` staging (copy-exe guard, DLL build, env).
+- `tools/di-interposer/dinput-interposer.c`: worker retries the
+  feed load from boot and signals as entries come due;
+  single-start guard.
+- `scripts/tests/test_wine_scene_wire_mash.py`: 15 guards
+  (focus flag/scoring/spawner-order, DI encoder byte layout vs
+  the Rust fixture, atomic cue write, parser + runner
+  forwarding). `cargo test -p di-interposer`: 9 PASS.
