@@ -393,6 +393,14 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertIn("GetCursorPos(&cursor)", text)
         self.assertIn("GetAsyncKeyState(VK_LBUTTON)", text)
         self.assertIn("fill_mouse_state", text)
+        # Feed progress also drives from every GetDeviceState poll
+        # (mouse polls run continuously in Playing; surv1's worker
+        # never loaded the feed in the exe context), and the first
+        # load failure logs once instead of failing silently.
+        self.assertIn("feed load failed path=%s (retrying)", text)
+        state_fn = text[text.index("get_device_state(ScriptedDevice"):
+                        text.index("get_device_state(ScriptedDevice") + 1200]
+        self.assertIn("load_feed_when_available()", state_fn)
         build = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
                  / "build.sh").read_text(encoding="utf-8")
         self.assertIn("-luser32", build)

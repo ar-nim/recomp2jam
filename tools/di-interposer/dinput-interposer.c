@@ -342,6 +342,7 @@ static void apply_due_entries(ScriptedFeed *feed, uint64_t now) {
     LeaveCriticalSection(&feed->lock);
 }
 
+static int feed_failure_logged;
 static void load_scripted_feed(void) {
     scripted_feed.mode = configured_mode();
     const char *path = getenv("DI_INTERPOSER_SCHEDULE");
@@ -351,6 +352,10 @@ static void load_scripted_feed(void) {
     FeedEntry *entries = NULL;
     size_t count = 0;
     if (!read_feed_entries(path, &entries, &count)) {
+        if (!feed_failure_logged) {
+            feed_failure_logged = 1;
+            di_log("feed load failed path=%s (retrying)", path);
+        }
         return;
     }
     scripted_feed.entries = entries;
@@ -581,6 +586,14 @@ static HRESULT WINAPI get_device_state(ScriptedDevice *device, DWORD size,
     if (destination == NULL || size == 0) {
         return DIERR_INVALIDPARAM;
     }
+    /* Drive feed progress from every state poll, mouse included: the
+     * main loop polls mouse state continuously, including during
+     * Playing, while the keyboard thread parks on the notification
+     * event. If the worker thread ever stalls in the exe context
+     * (surv1: feed never loaded, no drain during Playing), the next
+     * mouse poll loads, applies due entries, and signals the event. */
+    load_feed_when_available();
+    apply_due_entries(&scripted_feed, unix_milliseconds());
     DWORD copied = size < KEY_STATE_BYTES ? size : KEY_STATE_BYTES;
     unsigned char *bytes = destination;
     if (device != &keyboard_device) {
