@@ -1134,3 +1134,66 @@ packs, controller logs/pids and the template script under
 `~/scratch/interposer-fix-d43eaa/`; the recipe above
 reproduces the run from the kit scripts. No copyrighted
 bytes are committed.
+
+## Follow-up 2026-12-12 (discard trace) — stamp gate pinned statically; fix built, rerun OPEN
+
+No rig attempts spent in this lane (static-first per brief).
+Full own-words spec in `docs/di-interposer.md` § Buffered-discard
+trace. Pins: exe `83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2 via REA (batch ids there). Offline evidence only:
+the surv-fix2 pack load log (`~/scratch/interposer-fix-d43eaa/surv-fix2/di-interposer/load.log`,
+415 `drained=1` lines polls 3–419, two pre-feed flush drains)
+plus the statics.
+
+Chain, abbreviated: Playing enter `FUN_004dbdd0` (file `0xdbdd0`)
+sets input flags `0x8300` via `FUN_005426d0` (file `0x1426d0`) →
+thread `FUN_00544ca0` (file `0x144ca0`,
+`ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5`)
+runs the mapped buffered branch (mode `+0x30 = 6` pinned by
+`FUN_00542770`; map `+0x84 = &DAT_0067ebb0` from `FUN_00542260`;
+codes 1–7 via `FUN_00543290` table `+0x344`, defaults
+`0x1f 0x20 0x21 0x39 0x24 0x25 0x26`) → queue sink
+`FUN_00545910` (file `0x145910`, capacity 100) → consumer
+`FUN_004e15f0` (file `0xe15f0`: press gate mode byte
+`DAT_0077cd33 ∈ {5,6}` plus `DAT_007789e6`/`DAT_0077ee86` arms;
+release ungated; codes >7 die in the UI arm) → forward
+`FUN_005714b0` (file `0x1714b0`, pressed-word inversion, stamp
+double → i32) → ring `FUN_00579b80` (file `0x179b80`, edge
+flags `+0x408[lane]` init 1, 128 slots) → judge
+`FUN_00576540` (file `0x176540`) under dispatcher
+`FUN_00575d70` (file `0x175d70`, gates `+0x828 == 2`,
+`+0x840 == 0`).
+
+Discard condition (pinned): the keydown judge pops ring
+events and discards every event with
+`event_time < song_start(+0x834)` before the warp
+`FUN_0057a240` or any tier test. Song start is a
+`timeGetTime()` latch (dispatcher lead-in arm). The stand-in
+stamped `target − origin` (≈0–43000 ms): below the gate for
+all 600 surv-fix2 entries, presses and releases alike. The
+buffered branch, cooperative level (flags 6 passthrough),
+sequence numbers, and result-code handling are not gates —
+the stamp clock alone explains feed-loaded + drained>0 +
+unattended curve + Bonus 0 + BP-ZERO.
+
+Fix (this lane, unrun): `tools/di-interposer/dinput-interposer.c`
+`enqueue_event` stamps `timeGetTime() + (target − apply_now)`
+(scripted spacing preserved); `build.sh` links `winmm`.
+Guard `test_di_stamp_rides_multimedia_clock` (origin-stamp
+mutation goes red, restored green). Suites: `cargo test -p
+di-interposer` 10 PASS; wire-mash Python 19 PASS; DLL rebuild
+clean (sha256 `ee0030bd…0703`).
+
+Verdict: judge registration OPEN until rerun. Next step,
+exact: rerun the unchanged surv-fix2 pack command from the
+record above (783596, interposer-fix follow-up). Witnesses
+in order: `feed loaded count=600`, `drained>0` lines during
+Playing, then a life deviation from the unattended curve
+with nonzero Bonus — the blind rotation need not survive to
+chart 20.7 for registration. Only then read slot-13
+per-channel energy at 18–27 s (pan 14 predicts
+`gL/gR ≈ 0.075`) and repeat the +16/+20 s BP cycles
+expecting the first nonzero `0x77ee6c`/`0x791c7c`
+transition. The pinned chart schedule at note heads is no
+longer the next step for the discard question; it remains
+the survival tool if the rotation dies before 20.7 s.
