@@ -646,8 +646,8 @@ pub const COMBO_DIGIT_HIDE_OFFSET: (i32, i32) = (-0x5A, -0x3C);
 /// rewrites. Positive combo/hold digits, own-vs-peer fill mapping,
 /// and VOL/ghost-label scenario variants stay OPEN.
 pub const HUD_LIFE_BAND_SPRITE: &str = "Life_gauge_left_bar.ojs";
-/// The solo far-left BP buffer gauge art (its fill arm is OPEN — the
-/// clip rides the jam progress until the exe read lands).
+/// The solo far-left BP buffer gauge art (its fill word is the pill
+/// stock; see [`LivePlay::exe_bp_fill_top`]).
 pub const HUD_BP_BAND_SPRITE: &str = "BpPoint_Left_bar.ojs";
 /// `Life_gauge_left_bar.ojs` frame-0 record anchor and extent
 /// (`Playing1.opi` slot 236). The exe's orange band starts 7 px
@@ -4716,12 +4716,34 @@ impl LivePlay {
         &self.score
     }
 
-    /// Jam progress in permille of the current level span (the BP
-    /// edge gauge's provisional fill source; the exe's BP fill arm
-    /// is OPEN).
+    /// Pill stock (`0..=5`): the BP edge gauge's fill word. The exe
+    /// painters read it as the signed dword at `DAT_77ee6c` (left;
+    /// team right arm `DAT_791c7c`), which is stat-record word
+    /// `sub +0x216c` = game `+0x398c` — the pill stock (claims B6,
+    /// setter `0x540870`); minted by the 15-Cool streak and spent
+    /// on a Bad (B5), both already wired through [`Self::rate`].
     #[must_use]
-    pub fn jam_progress_permille(&self) -> u16 {
-        self.score.jam.progress_permille()
+    pub fn pill_count(&self) -> u32 {
+        self.pills.count()
+    }
+
+    /// Exe BP fill write: `rect.top = trunc(bottom - word*(bottom/5.0))`.
+    ///
+    /// Pinned instruction-level at the solo arm `FUN_004ef920` (file
+    /// `0xef920`): `FILD bottom`, `FDIV` the double at `0x64b310`
+    /// (5.0, bytes `0000000000001440`), `FSTP` double unit;
+    /// `MOV EDX, [0x77ee6c]`, `FILD bottom`, `FILD word`, `FMUL` unit,
+    /// `FSUBP`, `CALL FUN_005f7260` (trunc-toward-zero of ST0);
+    /// the result is stored to rect `+0x4` (top), installed by
+    /// `FUN_0042ffa0` and positioned by `FUN_0042ff10(view, 0, top)`.
+    /// Twins: team `FUN_004e9b70` (left `0x77ee6c`, right peer word
+    /// `0x791c7c`) and solo `FUN_004f20c0`. The unit is the double
+    /// the exe rounds through `FSTP` before the multiply, which the
+    /// `f64` local reproduces exactly.
+    #[must_use]
+    pub fn exe_bp_fill_top(bottom: i32, pill_word: i32) -> i32 {
+        let unit = f64::from(bottom) / 5.0;
+        (f64::from(bottom) - f64::from(pill_word) * unit).trunc() as i32
     }
 
     /// Raw progress inside the current jam level (`0..JAM_PROGRESS_PER_LEVEL`):
@@ -7857,6 +7879,62 @@ mod live_play_tests {
         assert_eq!(live.score().counts, [1, 0, 1, 1]);
         // Cool 200 + pill-saved Bad-at-Cool 200 − tail-kill Miss 10.
         assert_eq!(live.score().points, 390);
+    }
+
+    #[test]
+    // BP fill pin (solo arm `FUN_004ef920`, file `0xef9ec`-`0xefa0f`):
+    // `rect.top = trunc(bottom - word*(bottom/5.0))`, word = pill
+    // stock dword `DAT_77ee6c`. Mutations run red: divisor 5.0 -> 4.0
+    // moves every fractional row; trunc -> round moves (242, 1).
+    fn exe_bp_fill_top_pins_the_exe_rect_top_formula() {
+        let cases: &[(i32, i32, i32)] = &[
+            (242, 0, 242),
+            (242, 1, 193),
+            (242, 2, 145),
+            (242, 3, 96),
+            (242, 4, 48),
+            (242, 5, 0),
+            (100, 0, 100),
+            (100, 1, 80),
+            (100, 3, 40),
+            (100, 5, 0),
+            (100, 6, -20),
+            (239, 1, 191),
+            (239, 2, 143),
+            (239, 3, 95),
+            (239, 4, 47),
+            (5, 1, 4),
+            (5, 5, 0),
+            (1, 0, 1),
+            (1, 1, 0),
+            (1, 5, 0),
+            (0, 0, 0),
+            (0, 5, 0),
+        ];
+        for &(bottom, word, want) in cases {
+            assert_eq!(
+                LivePlay::exe_bp_fill_top(bottom, word),
+                want,
+                "bottom {bottom} word {word}"
+            );
+        }
+    }
+
+    #[test]
+    // Live-chain guard: boot rating path mints the pill at the 15th
+    // consecutive Cool (B5), `pill_count` reads it back as the BP
+    // fill word, and a Bad spends it (fill empties again).
+    fn fifteen_cools_mint_the_pill_that_fills_the_bp_gauge() {
+        let mut live = LivePlay::new_holds(&[]);
+        assert_eq!(live.pill_count(), 0);
+        for _ in 0..15 {
+            live.rate(Judgement::Cool);
+        }
+        assert_eq!(live.pill_count(), 1, "15th consecutive Cool mints one pill");
+        let word = i32::try_from(live.pill_count()).unwrap_or(i32::MAX);
+        assert_eq!(LivePlay::exe_bp_fill_top(242, word), 193);
+        live.rate(Judgement::Bad);
+        assert_eq!(live.pill_count(), 0, "Bad spends the pill");
     }
 
     #[test]

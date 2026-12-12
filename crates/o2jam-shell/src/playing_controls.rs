@@ -39,10 +39,13 @@ pub enum BlitPath {
 /// progress word instead of blitting whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FillArm {
-    /// BP edge gauge (`IDC_IMAGE_SPLAY_BUFFER1`): fill = jam progress
-    /// in permille. PROVISIONAL source — the exe's own fill word is
-    /// OPEN (#1303); the clip geometry is exe-measured.
-    JamPermille,
+    /// BP edge gauge (`IDC_IMAGE_SPLAY_BUFFER1`): fill word = pill
+    /// stock (`sub +0x216c`, cap 5; left `DAT_77ee6c`, right peer
+    /// `DAT_791c7c`), painted through the exe rect-top write
+    /// `trunc(bottom - word*(bottom/5.0))` (`FUN_004ef920` file
+    /// `0xef9ec`-`0xefa0f`). Pinned (#1303 follow-up); the retired
+    /// provisional jam-progress clip is gone.
+    PillStock,
     /// JAM bar (`IDC_IMAGE_SPLAY_JAMGAUGE`): fill = raw progress
     /// inside the current jam level (`0..JAM_PROGRESS_PER_LEVEL`).
     JamLevelProgress,
@@ -102,7 +105,7 @@ pub const PLAYING_CONTROL_STATES: &[PlayingControlState] = &[
         code: 0x1B50_0004,
         name: "IDC_IMAGE_SPLAY_BUFFER1",
         visible_at_rest: true,
-        fill: Some(FillArm::JamPermille),
+        fill: Some(FillArm::PillStock),
         ..SPRITE_PLAYER
     },
     PlayingControlState {
@@ -150,7 +153,7 @@ mod tests {
     fn gauge_rows_carry_their_fill_arms() {
         assert_eq!(
             playing_control_state(0x1B50_0004).fill,
-            Some(FillArm::JamPermille)
+            Some(FillArm::PillStock)
         );
         assert_eq!(
             playing_control_state(0x1B50_007F).fill,
