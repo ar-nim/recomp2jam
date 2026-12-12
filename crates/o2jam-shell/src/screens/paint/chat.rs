@@ -57,11 +57,34 @@ pub(crate) const WAITING_CHAT_CARET_SIZE: (u32, u32) = (2, 9);
 /// Padding the exe adds to the text rectangle before it checks the
 /// screen edges (`FUN_00517dd0`, file `0x117dd0`).
 const EDIT_TEXT_PADDING: i32 = 4;
-/// Flag word that primes the caret at `0x2a` on edit open
-/// (`FUN_00514990`, file `0x114990`).
-const EDIT_CARET_INIT_FLAG: u32 = 0x100;
-/// Primed caret word (`FUN_00514990`, file `0x114990`).
-const EDIT_CARET_INIT_WORD: usize = 0x2a;
+/// Flag bit that primes the edit's mask fill byte at `0x2a` (`*`)
+/// on open (`FUN_00514990`, VA `0x514990` / file `0x114990`: the
+/// opener stores the flag word at edit `+0x9c` and, when bit
+/// `0x100` stands, writes `0x2a` to edit `+0x84`). The paint reads
+/// that byte only to choose between the real text segment and a
+/// segment filled with the byte (`FUN_00514ce0`, VA `0x514ce0` /
+/// file `0x114ce0`, REA `ev_903b085508f0d3e85db72a4c260939ff473e0068f932888a3c4f237d05744008`):
+/// it is a password-style mask byte, not a caret word. Room entry
+/// opens with flag word 0 (`FUN_0048ef00`, VA `0x48ef00` / file
+/// `0x8ef00`, REA `ev_1a0a21291c9ff7c3651ac94441a40404c3a50d5d00e123d485950c3595fb637a`),
+/// so the room chat edit's mask byte stays 0.
+const EDIT_MASK_FLAG: u32 = 0x100;
+/// Primed mask fill byte (`*`, `FUN_00514990`, file `0x114990`).
+const EDIT_MASK_FILL_BYTE: u8 = 0x2a;
+/// Half-period of the edit caret blink in the exe paint: the
+/// single-line paint `FUN_00514ce0` (file `0x114ce0`) draws the
+/// caret bar only while `(timeGetTime() / 500) % 2 == 0`; there is
+/// no timer arm (the window proc `FUN_00518230`, VA `0x518230` /
+/// file `0x118230`, handles key/char/click messages and excludes
+/// the IME messages, never `WM_TIMER`).
+pub(crate) const EDIT_CARET_BLINK_HALF_PERIOD_MS: u64 = 500;
+
+/// Whether the exe edit paint inks the focus caret at `now_ms`:
+/// the `(ms / 500) % 2 == 0` phase of `FUN_00514ce0` (above).
+#[must_use]
+pub fn edit_caret_blink_visible(now_ms: u64) -> bool {
+    (now_ms / EDIT_CARET_BLINK_HALF_PERIOD_MS).is_multiple_of(2)
+}
 /// Conversion flag the opener hands the IME setter: it asks for
 /// conversion on, so the next typed character starts in the input
 /// language's composed state (`FUN_00514990` file `0x114990` calls
@@ -185,8 +208,9 @@ pub(crate) struct EditOpenState {
     pub rect: Rect,
     /// Derived or fallback line count.
     pub lines: i32,
-    /// Initial caret word.
-    pub caret_word: usize,
+    /// Mask fill byte the opener primed at edit `+0x84` (0 unless
+    /// the flag word carried `0x100`; see [`EDIT_MASK_FLAG`]).
+    pub mask_fill_byte: u8,
     /// Whether any origin is negative or an edge is off screen.
     pub enabled: bool,
     /// Input-method conversion switch the opener runs before the first
@@ -196,9 +220,13 @@ pub(crate) struct EditOpenState {
 
 impl EditOpenState {
     /// Whether the painter may ink a focus caret for this open state.
+    /// The blink phase comes from [`edit_caret_blink_visible`] (the
+    /// caller folds it into `visible`); the mask fill byte never
+    /// gates the caret — the exe paint draws the bar on the same
+    /// time phase whether the text segments are masked or real.
     #[must_use]
     pub(crate) fn caret_ready(self, visible: bool) -> bool {
-        visible && self.enabled && self.lines >= 0 && self.caret_word == 0
+        visible && self.enabled && self.lines >= 0
     }
 }
 
@@ -224,8 +252,8 @@ pub(crate) fn open_edit_control(
     Some(EditOpenState {
         rect,
         lines: edit_line_count(rect, char_size.0, 0, 0),
-        caret_word: if flag_word & EDIT_CARET_INIT_FLAG != 0 {
-            EDIT_CARET_INIT_WORD
+        mask_fill_byte: if flag_word & EDIT_MASK_FLAG != 0 {
+            EDIT_MASK_FILL_BYTE
         } else {
             0
         },
@@ -834,9 +862,13 @@ mod edit_open_statics {
     /// the window's real font and IME context are outside this pin.
     /// Exe: FUN_00514990 at VA `0x514990` / file `0x114990`,
     /// ev_32d2.cddf.6e07.196a.e546.8444.e48e.8420.1921.5b68.9361.
-    /// 5572.a163.2fa1.1fee.0015.
+    /// 5572.a163.2fa1.1fee.0015. The `+0x84` prime is the mask fill
+    /// byte (paint `FUN_00514ce0` file `0x114ce0`, REA
+    /// `ev_903b085508f0d3e85db72a4c260939ff473e0068f932888a3c4f237d05744008`):
+    /// flag `0x100` fills masked segments with `*` and never gates
+    /// the caret, whose blink is the paint's own time phase.
     #[test]
-    fn tier0_edit_open_pins_bounds_metrics_and_caret_word() {
+    fn tier0_edit_open_pins_bounds_metrics_and_mask_byte() {
         let opened = open_edit_control([20, 563, 460, 583], (6, 12), (800, 600), 0x100)
             .expect("a font with metrics opens");
         assert_eq!((opened.rect.x, opened.rect.y), (20, 563));
@@ -845,19 +877,45 @@ mod edit_open_statics {
             opened.lines, 0,
             "open passes a zero fallback and current count"
         );
-        assert_eq!(opened.caret_word, 0x2a);
+        assert_eq!(opened.mask_fill_byte, 0x2a);
         assert!(opened.enabled);
-        assert!(!opened.caret_ready(true), "a primed caret is not at zero");
+        assert!(
+            opened.caret_ready(true),
+            "a masked edit still blinks its caret on the time phase"
+        );
 
         let plain = open_edit_control([20, 563, 460, 583], (6, 12), (800, 600), 0)
             .expect("plain flags still open");
-        assert_eq!(plain.caret_word, 0);
+        assert_eq!(plain.mask_fill_byte, 0);
         assert!(plain.caret_ready(true));
         assert_eq!(
             open_edit_control([20, 563, 460, 583], (0, 12), (800, 600), 0),
             None,
             "no font metrics means no open"
         );
+    }
+
+    /// Tier 0 seam: the blink phase is the exe paint's own clock
+    /// read, pinned at both edges of the 500 ms half-period. Exe:
+    /// `FUN_00514ce0` VA `0x514ce0` / file `0x114ce0` draws the
+    /// caret bar only while `(timeGetTime() / 500) % 2 == 0` (REA
+    /// `ev_903b085508f0d3e85db72a4c260939ff473e0068f932888a3c4f237d05744008`);
+    /// no timer message arms it (window proc `FUN_00518230` file
+    /// `0x118230`, REA `ev_1a0a21291c9ff7c3651ac94441a40404c3a50d5d00e123d485950c3595fb637a`).
+    /// The live caller folds this phase into the room chat caret
+    /// at `ScreenGame::paint_room`.
+    #[test]
+    fn edit_caret_blink_phase_is_the_500ms_paint_clock() {
+        assert_eq!(EDIT_CARET_BLINK_HALF_PERIOD_MS, 500);
+        for now_ms in [0, 1, 499, 1000, 1499] {
+            assert!(edit_caret_blink_visible(now_ms), "{now_ms} ms is on-phase");
+        }
+        for now_ms in [500, 999, 1500] {
+            assert!(
+                !edit_caret_blink_visible(now_ms),
+                "{now_ms} ms is off-phase"
+            );
+        }
     }
 
     /// Tier 0 seam: rectangle expansion and the disable arm are pure

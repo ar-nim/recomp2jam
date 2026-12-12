@@ -120,6 +120,14 @@ impl RoomNoResponseFuse {
         self.relay_down_observed = relay_down;
     }
 
+    /// The boot relay observation itself: the shell source for the
+    /// exe word at `[0x768358] + 0x10410` that the Room row-press
+    /// gate reads (`FUN_00493a50`, file `0x93a50`).
+    #[must_use]
+    pub(super) fn relay_down_observed(&self) -> bool {
+        self.relay_down_observed
+    }
+
     /// `true` only in Room after a down relay was observed at boot.
     #[must_use]
     pub(super) fn enabled(&self, in_room: bool) -> bool {
