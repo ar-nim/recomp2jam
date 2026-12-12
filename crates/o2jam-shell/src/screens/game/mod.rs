@@ -7220,6 +7220,56 @@ impl ScreenGame {
         );
     }
 
+    /// Blit the BP edge-gauge art masked to the exe pill fill: the
+    /// visible rows are the bottom `bottom - exe_bp_fill_top(bottom,
+    /// pills)` of the art (`FUN_004ef920` rect-top write; the exe
+    /// bottom is the BP control's view-rect bottom, i.e. the staged
+    /// art height here). Word 0 inks nothing, word 5 the whole art.
+    fn paint_bp_gauge_fill(
+        frame: &mut Frame<'_>,
+        pinned: &[ScenePlacement],
+        figures: &std::collections::HashMap<String, crate::avatar::AvatarFigure>,
+        sprite: &str,
+        pills: i32,
+    ) {
+        let Some(placed) = pinned
+            .iter()
+            .find(|placed| placed.sprite.as_deref() == Some(sprite))
+        else {
+            return;
+        };
+        let Some(figure) = figures.get(sprite) else {
+            return;
+        };
+        let scaled = o2jam_render::scale_rect_to_frame(&placed.rect, frame.w, frame.h);
+        let Some(layer) = figure.layer(0) else {
+            return;
+        };
+        let (dx, dy) = crate::avatar::anchor_in_frame(layer.dx, layer.dy, frame.w, frame.h);
+        let (ox, oy) = (scaled.x + dx, scaled.y + dy);
+        let art_w = i32::try_from(layer.image.w).unwrap_or(0);
+        let art_h = i32::try_from(layer.image.h).unwrap_or(0);
+        let top = crate::playing::LivePlay::exe_bp_fill_top(art_h, pills).clamp(0, art_h);
+        let filled = art_h - top;
+        if filled <= 0 {
+            return;
+        }
+        let clip = o2jam_render::Rect {
+            x: ox,
+            y: oy + top,
+            w: u32::try_from(art_w).unwrap_or(0),
+            h: u32::try_from(filled).unwrap_or(0),
+        };
+        o2jam_render::blit_rgb555_clipped(
+            frame,
+            &layer.image.view(),
+            ox,
+            oy,
+            Some(layer.colorkey),
+            Some(&clip),
+        );
+    }
+
     fn paint_dialog_frame_states(&self, frame: &mut Frame<'_>) {
         let Some((host, art)) = self.open_dialog_art() else {
             return;
@@ -15242,11 +15292,13 @@ impl ScreenGame {
         if let Some(art) = playing_art {
             let pinned = hud.pinned_placements(&art.placements);
             // The BP edge gauge is a FILL, not a whole blit: the exe
-            // masks the gradient column to its level (the all-miss
-            // matched capture shows the empty gray housing; the
-            // owner's mid-play frame shows the gradient). Its exe
-            // fill arm is OPEN — the clip rides the jam progress
-            // until the read lands. The life band is NOT a fill: the
+            // masks the gradient column to its pill stock (the
+            // all-miss matched capture shows the empty gray housing;
+            // the owner's mid-play frame shows the gradient). The
+            // fill word is pill stock `sub +0x216c` through the exe
+            // rect-top write (`exe_bp_fill_top`); the retired
+            // provisional jam-progress clip rode the wrong counter.
+            // The life band is NOT a fill: the
             // exe paints its orange band whole even at life 0
             // (measured: 1141 orange px in the drained capture).
             // The JAM bar art is a FILL too (exe IDC_IMAGE_SPLAY_JAMGAUGE
@@ -15276,18 +15328,22 @@ impl ScreenGame {
                 .filter(|placed| state_of(placed).fill.is_some())
             {
                 let state = state_of(placed);
-                let (fill, max) = match state.fill {
-                    Some(crate::playing_controls::FillArm::JamPermille) => {
-                        (self.playing.jam_progress_permille(), 1_000)
-                    }
-                    Some(crate::playing_controls::FillArm::JamLevelProgress) => (
-                        u16::try_from(self.playing.jam_level_progress()).unwrap_or(u16::MAX),
-                        u16::try_from(o2jam_game::JAM_PROGRESS_PER_LEVEL).unwrap_or(u16::MAX),
-                    ),
-                    None => continue,
+                let Some(sprite) = placed.sprite.as_deref() else {
+                    continue;
                 };
-                if let Some(sprite) = placed.sprite.as_deref() {
-                    Self::paint_gauge_fill(frame, &pinned, &art.figures, sprite, fill, max);
+                match state.fill {
+                    Some(crate::playing_controls::FillArm::PillStock) => {
+                        let pills = i32::try_from(self.playing.pill_count()).unwrap_or(i32::MAX);
+                        Self::paint_bp_gauge_fill(frame, &pinned, &art.figures, sprite, pills);
+                    }
+                    Some(crate::playing_controls::FillArm::JamLevelProgress) => {
+                        let fill =
+                            u16::try_from(self.playing.jam_level_progress()).unwrap_or(u16::MAX);
+                        let max =
+                            u16::try_from(o2jam_game::JAM_PROGRESS_PER_LEVEL).unwrap_or(u16::MAX);
+                        Self::paint_gauge_fill(frame, &pinned, &art.figures, sprite, fill, max);
+                    }
+                    None => {}
                 }
             }
             paint_staged_jam_label(frame, &pinned, &art.figures);
@@ -19471,14 +19527,15 @@ mod game_tests {
     }
 
     #[test]
-    fn bp_edge_gauge_masks_to_the_jam_fill() {
-        // The BP edge gauge is a FILL: at jam 0 (the all-miss matched
-        // capture) no gradient inks; at 500 only the BOTTOM half of
-        // the art inks (the clip); at 1000 the whole art inks.
-        // Mutation: drop the clip -> the half-fill case inks the top
+    fn bp_edge_gauge_masks_to_the_pill_fill() {
+        // The BP edge gauge is a FILL by pill stock: at 0 pills (the
+        // all-miss matched capture) no gradient inks; at 1 pill only
+        // the bottom `art_h - trunc(art_h - art_h/5)` rows ink (the
+        // exe rect-top write); at 5 pills the whole art inks.
+        // Mutation: drop the clip -> the 1-pill case inks the top
         // rows -> red.
         let Some(archive) = installed_file_bytes(
-            stringify!(bp_edge_gauge_masks_to_the_jam_fill),
+            stringify!(bp_edge_gauge_masks_to_the_pill_fill),
             "Image/Playing1.opi",
         ) else {
             return;
@@ -19513,9 +19570,9 @@ mod game_tests {
             crate::playing::HUD_BP_BAND_SPRITE.to_owned(),
             figure,
         )]);
-        let paint = |fill: u16| -> Vec<u32> {
+        let paint = |pills: i32| -> Vec<u32> {
             let mut buf = vec![0u32; 800 * 600];
-            ScreenGame::paint_gauge_fill(
+            ScreenGame::paint_bp_gauge_fill(
                 &mut Frame {
                     buf: &mut buf,
                     w: 800,
@@ -19524,8 +19581,7 @@ mod game_tests {
                 std::slice::from_ref(&placed),
                 &figures,
                 crate::playing::HUD_BP_BAND_SPRITE,
-                fill,
-                1_000,
+                pills,
             );
             buf
         };
@@ -19533,25 +19589,25 @@ mod game_tests {
         assert_eq!(
             zero.iter().filter(|px| **px != 0).count(),
             0,
-            "jam 0 paints no BP gradient"
+            "0 pills paints no BP gradient"
         );
-        let half = paint(500);
-        let top_rows = i32::try_from(art_h / 2).unwrap_or(0);
-        let half_top = (0..top_rows)
+        let one = paint(1);
+        let top1 = crate::playing::LivePlay::exe_bp_fill_top(i32::try_from(art_h).unwrap_or(0), 1);
+        let one_top = (0..top1)
             .flat_map(|row| (0..8i32).map(move |col| (col, row)))
             .filter(|&(col, row)| {
                 let x = 4 + col;
                 let y = 266 + row;
-                half[(y as usize) * 800 + x as usize] != 0
+                one[(y as usize) * 800 + x as usize] != 0
             })
             .count();
-        let half_any = half.iter().filter(|px| **px != 0).count();
-        assert!(half_any > 0, "jam 500 paints the bottom half");
-        assert_eq!(half_top, 0, "jam 500 must NOT ink the art's top half");
-        let full = paint(1_000);
+        let one_any = one.iter().filter(|px| **px != 0).count();
+        assert!(one_any > 0, "1 pill paints the bottom fifth");
+        assert_eq!(one_top, 0, "1 pill must NOT ink rows above the exe top");
+        let full = paint(5);
         assert!(
-            full.iter().filter(|px| **px != 0).count() > half_any,
-            "jam 1000 inks more than jam 500"
+            full.iter().filter(|px| **px != 0).count() > one_any,
+            "5 pills inks more than 1 pill"
         );
     }
 
