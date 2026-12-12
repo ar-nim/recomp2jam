@@ -496,3 +496,162 @@ lane DIKs, inclusive window, round-trip; mutation of the
 lane table goes red) and Python `di_chart_entries` / spawner
 / parser / runner tests (mutation of the release-first sort
 goes red).
+
+## 4014 handoff hops (2026-12-12, static, no rig)
+
+Exe `OTwo.exe` 7.55, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2 via REA. Own-words spec; functions by VA (`file =
+VA - 0x400000`). Batches: chain
+`ev_2e283393190e3069cb883c0325e92150aca28b60ac64fac260921a27264025ae`
+(timed arm, handoff, song-start, starter, Playing tick, entry,
+dispatcher, play advance, warp, phase getter), helpers
+`ev_990b42384de8e60d912957642688aa1850ddfc00c1bcd8319ed24e889e027bfa`
+(mode-4 arm, mode-word setter, zeroing tail, tick-word getter,
+template copy, cue setter), tick vtable slot xref
+`ev_3482015643e225a57685d726313f34ec1e10fa1c4a553f22be6a15aeb8d3776d`,
+vtable bytes `ev_0a186a548748698e7fe64dbf6852313892c7f85a10e5520cf5ebffd7e9f40f2d`,
+send slot + untimed arm
+`ev_771d83f3b7bf17b3e0723a75acd475eb0a0cbd392bed2609953caf4e521b4a50`,
+builder `ev_ce96883cdde38d409bf1efa20abae9cd5ce5c9b1f2602893b1ad8818b4d0675d`,
+commit/append/seq helpers
+`ev_502016cc72069246032e43a95b16284590de41878aa9ade13e2d7a3db6a4e347`,
+builder commit call sites `ev_b99f310e74b21498c61fdb69922e08b864bfd537c94ac8487268efe918f5d8cb`
+and commit-site bytes `ev_a8e205d9b9703617a2ab2fbb0115df04a9a0914496cc817f947bb967be6ff279`,
+play-advance caller `ev_372bd59181b43673591ac8dcd98efa60b76077f193dd18f418306fd1c93c31f9`,
+phase-2 wrapper `ev_704fd2d5738eb59b21ccc49027946e915529ee1ffac983718f927948338aa8c3`.
+Question: the 403 ms between the starter stamp and the drive's
+4014 receipt (783596 wire-receipt record) — which hops carry a
+poll, a queue drain, a parse, or a post, and what does each cost?
+
+Pre-stamp hops (before the 403 ms window opens). Gateway parsing
+of the start rounds is pinned in `docs/latency-rounds-statics.md`:
+the 4047 echo handler sets relay-ready `+0x103b4 = 1`, the 4050
+handler sets `+0x103ac`, and each 4049 answer folds one sample
+into the averaged latency at `+0x101c8`. The Playing mode-4 arm
+`FUN_004eae40` (file `0xeae40`) runs while cue byte `< 5`: once
+(latch `+0x228`) and only when relay-ready is 1, it posts one
+4048 (`0xfd0`) through the send slot; then `+0x103ac == 0` takes
+the untimed arm `FUN_004ea770` (file `0xea770`, per-member page
+posts only), else the timed arm `FUN_004ea800` (file `0xea800`).
+The timed arm arms its target once (`+0x8a4` flag): target at
+`+0x8a8` = fresh `timeGetTime()` plus the averaged latency word;
+each tick invocation stores a fresh reading at `+0x8ac` and, when
+target `<=` now and relay-ready is 1, calls the handoff
+synchronously. Its designed wait is the target itself (pre-stamp);
+its detection granularity is one tick invocation, and no interval
+constant sits in the body. The handoff `FUN_004db6e0`
+(file `0xdb6e0`) sets the cue byte to 5 through `FUN_00540110`
+(file `0x1540110`, one byte store at singleton `+0x33`, only when
+not already 5), runs its prep calls, and in NORMAL mode (word
+`0x77ee84 == 0`) calls song-start then the mode-word setter
+`FUN_005780f0` (file `0x1780f0`, one store `+0xa20 = arg`).
+Song-start `FUN_005702b0` (file `0x1702b0`) sets phase `+0x3c = 2`
+first, installs the rating sink, runs its tempo calls, and calls
+the starter last.
+
+The stamp. Starter `FUN_005759e0` (file `0x1759e0`) reinitialises
+the lane cursors (count at `+0x82c`, stride `0xc` rows copied to
+`+0x480`/`+0x4b8` at stride 8, zero words at `+0x848`/`+0x864`;
+`0x19` rows at `+0x504` stride `0xc` copied to `+0x630`; one row
+`+0x4f0` to `+0x4fc`), then stores `timeGetTime()` into `+0x834`
+(file `0x175be0` class of site), copies `+0x708` to `+0x844`,
+sets `+0x828 = 2`, `+0x840 = 1`. No sleep, wait, poll, or queue
+call exists in the body. The 403 ms window opens at this store.
+
+Starter to send invocation: one tick, straight-line. The return
+chain is synchronous: song-start returns into the handoff tail
+(read tick word through `FUN_00411e60`, file `0x11e60` — a stored
+word, not a clock read — stores at `+0x86c`/`+0x7d0`, clears
+`+0x7d4`, zeroing helper `FUN_00586390` file `0x186390`: bounded
+store loops only), then the timed arm and mode-4 arm return into
+the Playing tick `FUN_004ea8b0` (file `0xea8b0`, vtable slot
+`+0x14`). The tick runs its mode arms first, then reads the phase
+word through `FUN_00570a50` (file `0x170a50`, `+0x3c`); value 2
+calls the entry `FUN_004eaec0` (file `0xeaec0`) in the same
+invocation. So starter-to-entry costs zero frames: no tick
+boundary intervenes. The entry NORMAL arm (life word
+`DAT_0077ee50 == 0`, cue byte 5) copies the stats template
+through `FUN_005412e0` (file `0x15412e0`: eleven `u16` words and
+one `u32` from the member template at `+0x2140`..`+0x2160`), then
+calls the send slot `(state vtable +0x84)(0xfae, 0)` (file
+`0xeaf3b`), then sets cue 6 twice and seeds the 1000 ms timer at
+`+0x530`. The slot resolves statically: the Playing vtable sits
+at VA `0x64addc` (tick slot `+0x14` at `0x64adf0`; slot `+0x84`
+holds `0x4e5230`), and `FUN_004e5230` (file `0xe5230`) is a thunk
+passing ECX and both arguments unchanged into the builder
+`FUN_004dd460` (file `0xdd460`).
+
+Builder and gateway commit: no queue for 4014. The builder's
+`0xfae` case seeds a stack message (length 4, opcode `0xfae`) and
+appends through `FUN_00555d70` (file `0x155d70`, memcpy plus
+cursor/length advance): kind `u16` (the send argument, 0 here),
+value `u16` (`DAT_0077ee50` for kind 0), one seq-word increment
+through `FUN_00540bb0` (file `0x1540bb0`, `[this+0x2180]++`),
+then `u32` words `DAT_0077ee80`, `DAT_0077ee60`, `DAT_0077ee58`.
+It commits through `FUN_00556270` (file `0x156270`) with arguments
+`(msg, 0, 0)`. With the third argument 0 the timeout-recall arm
+(whose wait uses that argument; sibling cases pass 1000/5000) is
+skipped, and with the second argument 0 the dedup arm — scan of
+the pending-record vector at session `+0x4348/+0x434c/+0x4350`
+and enqueue of a `{code, tick}` record — is skipped too. The
+commit falls straight to a virtual call through slot `+0x24` of
+the object at session `+8` (session ECX is the object held at
+`0x76835c`; builder commit-site bytes load `ecx, [0x76835c]`
+before the call). No poll, drain, or wait exists in any hop from
+the stamp store to that virtual call. The final slot's target
+identity stays OPEN statically (the vtable of `*(session+8)` is
+not resolved by these reads); no interval constant is reachable
+above it.
+
+Receipt hops (drive side, source-pinned). The tap relay
+`relay_wire` in `scripts/wine-room-host.py` blocks on
+`recv(65536)` (no poll interval), splits whole frames, and
+`WireLog.frame` appends one line through a line-buffered handle
+(`buffering=1`), stamped `HH:MM:SS` only. The drive's
+`WireMashArm._poll_cue` in `scripts/wine-scene.py` re-reads the
+tap file each iteration and waits `WIRE_CUE_POLL_SECONDS = 0.01`
+(10 ms) between iterations, so detection lag is uniform 0..10 ms
+plus scan time; the receipt stamp is taken when the poll returns.
+The spawner re-reads `time.time()` for its epoch; receipt4
+measured `origin - receipt = 2000` exactly, so the spawner hop
+cost 0 ms there.
+
+Phase-arm side (parallel, after the stamp). Play advance
+`FUN_00571060` (file `0x171060`) has one direct caller,
+`FUN_004de7e0` (file `0xde7e0`): phase 2 runs a helper then the
+play advance, inside a paint-adjacent wrapper whose own caller is
+indirect (vtable slot xref read returned none; cadence = frame,
+no ms constant in either body). Play advance passes a fresh
+`timeGetTime()` to the dispatcher `FUN_00575d70` (file
+`0x175d70`). Lead-in arm (`+0x828 == 2`, `+0x840 != 0`): below
+2000 ms elapsed it returns 1 and does nothing; at the first
+invocation reaching 2000 it re-stores its reading into `+0x834`,
+clears `+0x840`, emits sink 12, and returns without pumping that
+frame. Pump arm after the latch: beat lookup `FUN_0057a0f0` and
+warp `FUN_0057a240` (file `0x17a240`) over caller-reading minus
+`+0x834`, sentinel `1e9` past the table, empty table returns 0.
+Frame quantization therefore applies to the latch (at most one
+play-advance invocation past 2000 ms), never to starter-to-4014.
+
+Verdict: the exe starter-to-send-invocation path costs no named
+interval — every decompiled hop is straight-line work in one tick
+invocation, and the gateway commit skips both its queue arm and
+its timeout arm for 4014's `(0, 0)` arguments. The drive poll
+bounds detection at 0..10 ms and the spawner measured 0 ms. At
+least roughly 393 ms of the 403 ms therefore sits in hops static
+reads cannot price: the final virtual send impl
+(`*(session+8)` slot `+0x24`), socket/Wine flush, tap relay
+recv-to-write scheduling, or host scheduling of the tick itself.
+The split stays OPEN. Exact next evidence step: stamp the 4014
+frame inside the tap relay (`WireLog.frame` in
+`scripts/wine-room-host.py`, currently `HH:MM:SS` only) with a
+unix-ms epoch in one boot run with the clock controller; then
+relay-stamp minus starter-implied unix prices exe send + socket
++ relay, and receipt minus relay-stamp prices file write + poll
+(expected at the 10 ms class). If the first delta carries the
+403 ms, the next step narrows to identifying the final virtual
+send impl (stopped-state vtable read of `*(session+8)`, or its
+ctor xref). No constant is ported by this trace: the chain holds
+no new ms constant (2000 ms latch already pinned above; the
+1000 ms timer is the recurring tick cadence, not a lead-in).
