@@ -10691,6 +10691,34 @@ mod paint_tests {
             Some(3)
         );
         assert_eq!(winlose_frame(ResultVerdict::Battle(None)), None);
+        assert_eq!(winlose_frame(ResultVerdict::Observer), Some(0));
+    }
+
+    /// Tier 0 seam: the exe frame table itself (`FUN_004c3120`, VA
+    /// `0x4c3120` / file `0xc3120`, REA `ev_7cc11cab…`); the live
+    /// caller is `ScreenGame::result_verdict`, which feeds it the
+    /// joined room's game-mode byte, role word, occupied-seat count
+    /// and derived win-flag stand-in.
+    #[test]
+    fn winlose_frame_for_follows_the_exe_mode_role_player_table() {
+        // Mode 0: below two players the solo frame wins over any
+        // win-flag byte; from two players the byte decides.
+        assert_eq!(winlose_frame_for(0, 1, 1, 1), Some(4));
+        assert_eq!(winlose_frame_for(0, 3, 0, 2), Some(4));
+        assert_eq!(winlose_frame_for(0, 1, 2, 1), Some(1));
+        assert_eq!(winlose_frame_for(0, 1, 8, 2), Some(2));
+        assert_eq!(winlose_frame_for(0, 1, 2, 0), Some(3));
+        assert_eq!(winlose_frame_for(0, 1, 2, 7), Some(3));
+        // Mode 1: roles 1/2 take the win-flag frames regardless of
+        // the player count; role 3 sets frame 0; role 0 sets none.
+        assert_eq!(winlose_frame_for(1, 1, 1, 1), Some(1));
+        assert_eq!(winlose_frame_for(1, 2, 5, 2), Some(2));
+        assert_eq!(winlose_frame_for(1, 2, 5, 9), Some(3));
+        assert_eq!(winlose_frame_for(1, 3, 5, 1), Some(0));
+        assert_eq!(winlose_frame_for(1, 0, 5, 1), None);
+        assert_eq!(winlose_frame_for(1, 4, 5, 1), None);
+        // Any other mode byte sets no frame.
+        assert_eq!(winlose_frame_for(2, 1, 5, 1), None);
     }
 
     #[test]

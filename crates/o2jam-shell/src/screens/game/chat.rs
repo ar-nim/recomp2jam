@@ -10,8 +10,8 @@ use crate::screens::messenger::NativeRoomFriendHost;
 use o2jam_net::message::{KeyMode, RoomUserListEntry};
 use o2jam_net::rooms::{
     Announcement, MainRoomAdminMessage, MainRoomUserMessage, RankNotification, ReceiveWhisper,
-    RoomListEntry, RoomState, SendMainRoomMessage, SendWaitingMessage, SendWhisper,
-    SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
+    RoomListEntry, SendMainRoomMessage, SendWaitingMessage, SendWhisper, SendWhisperResponse,
+    WaitingAdminMessage, WaitingUserMessage,
 };
 
 /// Hint lines the exe posts into the room chat list on room
@@ -518,7 +518,8 @@ pub enum RoomJoinRefusal {
     Level { min: i32, max: i32 },
     /// No free seat (file `0x248250`).
     Full,
-    /// Game-info still loading (file `0x248208`).
+    /// Game-info still loading: row state byte `+0x04` reads 3
+    /// (caption file `0x248208`).
     Loading,
     /// Premium-only room without PT (file `0x2481e8`).
     Premium,
@@ -580,29 +581,56 @@ impl RoomJoinRefusal {
     }
 }
 
-/// Which pinned gate refuses one wire row, if any. The level window
-/// uses the same player source as QUICKJOIN; the 7Key level floor is
-/// the number in its caption. PT is a row flag here because the shell
-/// has no local PT word, and an unknown catalog song is unregistered.
+/// Row-state byte whose press arm posts the game-info-loading
+/// caption (`FUN_00493a50`, record byte `+0x04` compared against 3;
+/// `docs/room-enums.md` row layout, REA `ev_7cc11cab…`).
+const ROOM_LOADING_STATE_BYTE: u8 = 3;
+
+/// Which pinned gate refuses one wire row, if any, in the exe's
+/// `FUN_00493a50` (VA `0x493a50` / file `0x93a50`, REA
+/// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`;
+/// exe sha256 `83a04541…72c823b`) arm order: unregistered song first,
+/// then — only while the key-mode byte `+0x8d` reads 0 (3Key) or 2
+/// (7Key) — the 7Key level floor, full room (users byte `+0x91`
+/// equals capacity byte `+0x90`), game-info loading (state byte
+/// `+0x04` reads 3), the PT arm, the level window (both bound bytes
+/// nonzero), and the password dialog last. A 5Key row skips every
+/// in-gate arm. Two exe arms have no shell source yet and stay OPEN
+/// in the ledger: the relay-down NORMAL notice ahead of the song
+/// search (channel word `[0x768358] + 0x10410`) and the PT arm's own
+/// conditions (song flags, level word `0x77ee28`, PT word
+/// `0x768b34`); `room.premium` stands in for that arm here because
+/// the shell has no local PT word. A boot without the 2001 identity
+/// has no local level (`None`): level arms then cannot refuse,
+/// matching the previous shell source rule.
 #[must_use]
 pub(super) fn room_join_refusal_for(
     room: &RoomListEntry,
     player_level: Option<i32>,
     song_known: bool,
 ) -> Option<RoomJoinRefusal> {
-    if room.state_code == RoomState::Unavailable as u8 {
-        return Some(RoomJoinRefusal::Loading);
+    if room.music_id != 0 && !song_known {
+        return Some(RoomJoinRefusal::UnregisteredSong);
     }
-    if room.has_password {
-        return Some(RoomJoinRefusal::Password);
+    if room.key_mode != KeyMode::ThreeKeys as u8 && room.key_mode != KeyMode::SevenKeys as u8 {
+        return None;
     }
-    if room.user_count >= room.capacity {
+    const SEVEN_KEY_MIN_LEVEL: i32 = 4;
+    if room.key_mode == KeyMode::SevenKeys as u8
+        && player_level.is_some_and(|level| level < SEVEN_KEY_MIN_LEVEL)
+    {
+        return Some(RoomJoinRefusal::SevenKeys);
+    }
+    if room.user_count == room.capacity {
         return Some(RoomJoinRefusal::Full);
     }
-    if room.min_level != 0 || room.max_level != 0 {
-        // A boot without the 2001 identity has no local level to
-        // compare; the exe's byte source is then unset, so the
-        // window cannot refuse.
+    if room.state_code == ROOM_LOADING_STATE_BYTE {
+        return Some(RoomJoinRefusal::Loading);
+    }
+    if room.premium {
+        return Some(RoomJoinRefusal::Premium);
+    }
+    if room.min_level != 0 && room.max_level != 0 {
         let inside = player_level.is_none_or(|level| {
             i32::from(room.min_level) <= level && level <= i32::from(room.max_level)
         });
@@ -613,17 +641,8 @@ pub(super) fn room_join_refusal_for(
             });
         }
     }
-    if room.premium {
-        return Some(RoomJoinRefusal::Premium);
-    }
-    const SEVEN_KEY_MIN_LEVEL: i32 = 4;
-    if room.key_mode == KeyMode::SevenKeys as u8
-        && player_level.is_some_and(|level| level < SEVEN_KEY_MIN_LEVEL)
-    {
-        return Some(RoomJoinRefusal::SevenKeys);
-    }
-    if room.music_id != 0 && !song_known {
-        return Some(RoomJoinRefusal::UnregisteredSong);
+    if room.has_password {
+        return Some(RoomJoinRefusal::Password);
     }
     None
 }

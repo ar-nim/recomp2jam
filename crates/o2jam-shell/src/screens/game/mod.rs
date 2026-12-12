@@ -125,12 +125,13 @@ use super::paint::{
     playing_backdrop_staged, quit_fallback_rects, rect_hit, room_chrome_visible,
     room_detail_enable_is_set, room_detail_readout_art, room_panel_hit, scene_index,
     seat_figure_is_male, staged_rect_hit, waiting_confirm_control_id, waiting_local_is_master,
-    waiting_map_cycle, BattleVerdict, CashChargeArt, ChannelChatMessage, ChannelPointerState,
-    LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow, ResultVerdict, RoomHover,
-    RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard, WaitingCaptions, WaitingChatMessage,
-    WaitingConfirmState, WaitingEffect, WaitingLevel, WaitingMapStep, WaitingSkillItem,
-    WaitingSkillSlots, WaitingSkillStep, WaitingSong, RESULT_BACK_ID, RESULT_BACK_RECT,
-    RESULT_RETRY_ID, RESULT_RETRY_RECT, WAITING_MAP_DEFAULT_FRAMES,
+    waiting_map_cycle, winlose_frame_for, BattleVerdict, CashChargeArt, ChannelChatMessage,
+    ChannelPointerState, LoadingStatus, PlanetPromoPaint, ResultPaint, ResultRankRow,
+    ResultVerdict, RoomHover, RoomTabSelection, SceneArt, ShopBoard, StagedPlanetBoard,
+    WaitingCaptions, WaitingChatMessage, WaitingConfirmState, WaitingEffect, WaitingLevel,
+    WaitingMapStep, WaitingSkillItem, WaitingSkillSlots, WaitingSkillStep, WaitingSong,
+    RESULT_BACK_ID, RESULT_BACK_RECT, RESULT_RETRY_ID, RESULT_RETRY_RECT,
+    WAITING_MAP_DEFAULT_FRAMES,
 };
 use super::select_paint::{paint_select_text, SelectTextLive, SelectTextSlots, ROW_BAND_ID_PREFIX};
 use super::side::{
@@ -9634,15 +9635,50 @@ impl ScreenGame {
         battle_verdict(&self.battle_teams, self.battle_self_team)
     }
 
-    /// Result verdict for the banner: solo rooms (and no room at
-    /// all) take the solo banner; team battles carry the rank-1
-    /// verdict when it resolves (`FUN_004c3120` branches).
+    /// Result verdict for the banner, through the exe verdict-fill
+    /// table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`, REA
+    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
+    /// mode byte `0x7789e6` is the joined room's game mode (Live = 1,
+    /// see [`Self::room_team_play`]); the player count reads the
+    /// occupied waiting seats (the exe word `0x778a50` has no pinned
+    /// writer yet — its runtime value stays OPEN, and zero seats
+    /// without a joined room takes the solo arm); the role word
+    /// `0x77ee86` is `waiting_member_role`, which no relay packet
+    /// feeds on the shell boot path yet (it rests at Spectator), so
+    /// a Spectator with a resolved battle standing takes the battle
+    /// arm as the documented stand-in until that feed lands. The
+    /// win-flag byte `+0x21d2` has no pinned writer either; the
+    /// derived rank standing stands in for it (rank 1 → 1, rank 2 →
+    /// 2, unresolved or worse → the else arm 3).
     #[must_use]
     pub fn result_verdict(&self) -> ResultVerdict {
-        if self.room_team_play() {
-            ResultVerdict::Battle(self.battle_verdict())
+        let standing = self.battle_verdict();
+        let winflag = match standing {
+            Some(BattleVerdict::Win) => 1,
+            Some(BattleVerdict::Lose) => 2,
+            _ => 3,
+        };
+        let role = self.waiting_member_role as u8;
+        let role = if role == MemberRole::Spectator as u8 && standing.is_some() {
+            MemberRole::Challenger as u8
         } else {
-            ResultVerdict::Solo
+            role
+        };
+        let players = self.waiting.as_ref().map_or(0, |room| {
+            room.slots
+                .iter()
+                .filter(|slot| slot.member.is_some())
+                .count()
+        });
+        let mode = u8::from(self.room_team_play());
+        let players = u32::try_from(players).unwrap_or(u32::MAX);
+        match winlose_frame_for(mode, role, players, winflag) {
+            Some(4) => ResultVerdict::Solo,
+            Some(0) => ResultVerdict::Observer,
+            Some(1) => ResultVerdict::Battle(Some(BattleVerdict::Win)),
+            Some(2) => ResultVerdict::Battle(Some(BattleVerdict::Lose)),
+            Some(_) => ResultVerdict::Battle(Some(BattleVerdict::Other)),
+            None => ResultVerdict::Battle(standing),
         }
     }
 
@@ -21676,6 +21712,40 @@ mod game_tests {
         assert_eq!(frame[163 * 800 + 208], 0, "4039 paints no bar");
         assert_eq!(frame[127 * 800 + 48], 0, "local badge stays dark");
         assert_eq!(frame[163 * 800 + 66], 0, "local bar stays dark");
+    }
+
+    /// Tier 0 seam: the 4039 store itself. Exe arm `FUN_004b6620`
+    /// (VA `0x4b6620` / file `0xb6620`, REA
+    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`)
+    /// resolves control `0x16015022 + member` and stores the
+    /// percentage at its `+0xa4` word, touching no other seat and
+    /// sending no wire. Live chain: `OnlineSession::poll_wire` ->
+    /// `apply_download_progress` -> `set_member_download_progress`
+    /// (the session half is pinned by
+    /// `ready_state_clears_the_seats_download_progress_and_opens_start`
+    /// in the recomp2jam crate, which reads this same slot).
+    #[test]
+    fn download_progress_4039_stores_per_seat_and_ignores_unknown_members() {
+        let mut game = ScreenGame::new();
+        game.set_member_download_progress(1, 42);
+        assert_eq!(game.member_download_progress(1), Some(42));
+        assert_eq!(game.member_download_progress(0), None);
+        assert_eq!(game.member_download_progress(2), None);
+        game.set_member_download_progress(1, 100);
+        assert_eq!(
+            game.member_download_progress(1),
+            Some(100),
+            "a later 4039 overwrites the seat word"
+        );
+        game.set_member_download_progress(7, 7);
+        assert_eq!(game.member_download_progress(7), Some(7));
+        game.set_member_download_progress(8, 55);
+        assert_eq!(
+            game.member_download_progress(8),
+            None,
+            "member 8 names no seat control and stores nothing"
+        );
+        assert_eq!(game.member_download_progress(1), Some(100));
     }
 
     #[test]
@@ -43203,7 +43273,9 @@ mod game_tests {
         let mut live = waiting_room();
         live.game_mode = o2jam_net::GameMode::Live as u8;
         game.set_joined_room(live);
-        assert_eq!(game.result_verdict(), ResultVerdict::Battle(None));
+        // No standing yet and the shell role word rests at Spectator
+        // (unfed): the exe Live role-3 arm sets frame 0.
+        assert_eq!(game.result_verdict(), ResultVerdict::Observer);
         game.set_battle_teams(battle_teams_self_wins());
         game.set_battle_self_team(Some(1));
         assert_eq!(
@@ -43214,6 +43286,34 @@ mod game_tests {
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Battle(Some(BattleVerdict::Lose))
+        );
+    }
+
+    /// Exe verdict-fill mode-0 arm (`FUN_004c3120`): with the mode
+    /// byte zero and at least two seated players the banner takes
+    /// the win-flag frames, not the solo frame; one seated player
+    /// keeps frame 4. Live chain: `set_joined_room` ->
+    /// `result_verdict` -> `paint_result` banner frame.
+    #[test]
+    fn result_verdict_normal_mode_takes_battle_frames_from_two_seats() {
+        let mut game = ScreenGame::new();
+        let mut room = waiting_room();
+        game.set_joined_room(room.clone());
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Solo,
+            "one seated player takes the solo frame"
+        );
+        let mut second = room.slots[0].clone();
+        second.index = 1;
+        room.slots.push(second);
+        game.set_joined_room(room);
+        game.set_battle_teams(battle_teams_self_wins());
+        game.set_battle_self_team(Some(1));
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Battle(Some(BattleVerdict::Win)),
+            "two seats in Normal mode take the win-flag frame"
         );
     }
 
@@ -48571,9 +48671,14 @@ mod game_tests {
         let base = room_lobby_with_controls(&[]);
         let eligible = base.listed_rooms()[0].clone();
         let cases: &[RefusalCase] = &[
+            // In-gate arms sit on a 3Key row: the exe gate body runs
+            // only while the key-mode byte reads 0 or 2, and the
+            // staged player level is 2, so a 7Key row would refuse
+            // at the level floor before every later arm.
             (
                 "password",
                 |mut room| {
+                    room.key_mode = 0;
                     room.has_password = true;
                     room
                 },
@@ -48582,6 +48687,7 @@ mod game_tests {
             (
                 "level",
                 |mut room| {
+                    room.key_mode = 0;
                     room.min_level = 5;
                     room.max_level = 9;
                     room
@@ -48591,15 +48697,18 @@ mod game_tests {
             (
                 "full",
                 |mut room| {
+                    room.key_mode = 0;
                     room.user_count = room.capacity;
                     room
                 },
                 RoomJoinRefusal::Full,
             ),
             (
+                // Exe loading arm: row state byte +0x04 reads 3.
                 "loading",
                 |mut room| {
-                    room.state_code = 0;
+                    room.key_mode = 0;
+                    room.state_code = 3;
                     room
                 },
                 RoomJoinRefusal::Loading,
@@ -48607,6 +48716,7 @@ mod game_tests {
             (
                 "premium",
                 |mut room| {
+                    room.key_mode = 0;
                     room.premium = true;
                     room
                 },
@@ -48645,6 +48755,96 @@ mod game_tests {
                 "{label} stages its pinned refusal"
             );
         }
+    }
+
+    /// Exe arm order inside `FUN_00493a50` (VA `0x493a50` / file
+    /// `0x93a50`, REA
+    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
+    /// unregistered song first, then inside the key-mode 0/2 gate the
+    /// 7Key floor, full, loading, PT, level window, password last;
+    /// a 5Key row skips the in-gate arms entirely. Live chain: the
+    /// same row press as `room_row_press_refuses_each_pinned_gate_`
+    /// `without_entering_waiting` (`click_room_row` -> refusal sheet
+    /// or `Screen::Waiting`).
+    #[test]
+    fn room_row_press_gate_order_is_unregistered_then_sevenkey_full_level_password() {
+        use o2jam_net::rooms::RoomListEntry;
+        use o2jam_net::KeyMode;
+
+        let eligible = room_lobby_with_controls(&[]).listed_rooms()[0].clone();
+        let press = |alter: &dyn Fn(&mut RoomListEntry)| {
+            let mut game = room_lobby_with_controls(&[]);
+            game.set_myroom_character(CharacterInfo {
+                level: 2,
+                ..CharacterInfo::default()
+            });
+            let mut room = eligible.clone();
+            alter(&mut room);
+            game.set_rooms(vec![room]);
+            game.ingest_snapshot(&InputSnapshot::click_at(300, 154));
+            (game.screen(), game.room_join_refusal())
+        };
+        // Unregistered song beats 7Key, full and password together.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.music_id = 9999;
+                room.key_mode = KeyMode::SevenKeys as u8;
+                room.user_count = room.capacity;
+                room.has_password = true;
+            }),
+            (Screen::Room, Some(RoomJoinRefusal::UnregisteredSong))
+        );
+        // 7Key floor beats full.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = KeyMode::SevenKeys as u8;
+                room.user_count = room.capacity;
+            }),
+            (Screen::Room, Some(RoomJoinRefusal::SevenKeys))
+        );
+        // Full beats password.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = 0;
+                room.user_count = room.capacity;
+                room.has_password = true;
+            }),
+            (Screen::Room, Some(RoomJoinRefusal::Full))
+        );
+        // Level window beats password.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = 0;
+                room.min_level = 5;
+                room.max_level = 9;
+                room.has_password = true;
+            }),
+            (
+                Screen::Room,
+                Some(RoomJoinRefusal::Level { min: 5, max: 9 })
+            )
+        );
+        // One zero bound disables the level window in the exe
+        // (both bytes must be nonzero), so the press joins.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = 0;
+                room.min_level = 5;
+                room.max_level = 0;
+            }),
+            (Screen::Waiting, None)
+        );
+        // A 5Key row skips every in-gate arm, password included.
+        assert_eq!(
+            press(&|room: &mut RoomListEntry| {
+                room.key_mode = KeyMode::FiveKeys as u8;
+                room.user_count = room.capacity;
+                room.has_password = true;
+                room.min_level = 5;
+                room.max_level = 9;
+            }),
+            (Screen::Waiting, None)
+        );
     }
 
     /// #947 started-room row. The senior REA pass found no started-room
