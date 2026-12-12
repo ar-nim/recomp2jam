@@ -4063,3 +4063,234 @@ Scratch-only (not committed): the `hold100-1` and
 `hold100-2` packs, controller logs, window watcher, and
 prepared schedule under `~/scratch/hold-bonus-8ee3e9/`.
 No copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (verify-bonus) — Bonus word CONFIRMED live with a real hold; slot-13 audio energy OPEN
+
+Base main `9ac15c68`. One substantive boot spent (`verify1`;
+no pre-tick boots needed after the cleanup below, and no
+rerun). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boot; guest tester char Level reads 4,
+the seven-key lane's DB staging still in place), Wine 11.23,
+DI DLL sha256 prefix `3ee15cb898fa` (manifest param
+`di_interposer=3ee15cb898fa`), slot1 claimed
+(`scripts/worktree-setup.sh --slot auto`). Packs in
+`~/scratch/verify-bonus-c272a9/` (git-ignored; no
+copyrighted bytes committed). Static chain re-cited, not
+re-pulled: mode-byte writers batch
+`ev_1552312a8526c9c86518e43359bfa8a9cef6df47b12ea47997fa5357379270d1`;
+3003 handler caller
+`ev_177b396cb9665e335258d66b26ab554933576d42a366ecb24943e4e1105bf356`;
+7-key loader batch
+`ev_e7ae0ed207707d9ffe0898e45aa63323075751d3f97d005bffb19cfa0e2933fd`;
+starter `ev_83126e9c810052ac2b024a9726c964d0bc1985e1b80a33166a59ecaf5a2d8a79`;
+judge `FUN_00576540` + mode-0 entry batch
+`ev_4e6e822b011c6ca8520182129f4c539cec749c387bd96f4c5f5ab70af73a1b61`;
+ring producer/pop batch
+`ev_2165bc2843c09675fca1abec6af9c3e89e62bb8a38ce799676f41fc381238a70`;
+hold scan `FUN_00578110` dossier `ev_737dfe7b...`
+(`docs/gameplay.md` long-note section); combo-helper mode
+byte `FUN_00541620` files `0x14162a`-`0x141659` (claim B46);
+BP paint readers batch
+`ev_d89f2dd80748760f26b1ea69b58d2948a76960bf62872b87fcd7c2d03653685d`.
+
+Pre-boot fix (0 attempts): the `hold100-1`/`hold100-2`
+planet modal is the stale crash-report box of the map-table
+lane, not a new launch modal. The `sev7surv1` crash dump+log
+(`OTwo 2026-12-12 19-49-06.dmp` sha256 `cd085f9a...`, `.log`
+`a9a08abb...`) still sat in `~/scratch/run-full-di/` and
+covers the board at every later boot (`docs/wine-boot.md`
+stale-`.dmp` box); both files were moved (not deleted) to
+`~/scratch/verify-bonus-c272a9/stale-dump-removed/` before
+this boot, as in `map1`/`map2`. No new dump appeared after
+this pack.
+
+Schedule (offline, committed path): `di-chart-schedule
+--holds` on slot1 `o2ma100.ojn` level 2, window 0..27000,
+regenerated identical to the hold lane's file (sha256
+`9903fa40...`; 90 groups, 603 hits, `holds=1 spans=lane6:3462>9231`).
+Chart-side slot-13 fact (offline probe, temporary bin
+deleted after use): `o2ma100` level 2 has exactly one
+sample-13 lane hit (lane 5 at 14538 ms, `[WAV013]organ1 #006`,
+4955 B mono) and zero sample-13 lane or backing hits in
+18..27 s, so the 18-27 slot-13 window of the `o2ma147` leg
+has no strike to find on this chart (see witness 7).
+
+Boot (`verify1`; the `sev7surv1` recipe with music 100, the
+duration-aware schedule, no map stop, and two concurrent
+controllers: BP cycles at first-4014 +16/+20 s and one judge
+stop at chart 21800 ms — after both BP cycles and after the
+14538 sample-13 hit, so the ~8 s judge freeze measured in
+`sev7surv1` lands after every pre-judge witness instead of
+jumping the chart past 14538 as a 10500 stop would):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+bash scripts/rig-setup.sh probe
+mv ~/scratch/run-full-di/*.dmp ~/scratch/run-full-di/*.log ~/scratch/verify-bonus-c272a9/stale-dump-removed/
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode bp --offsets 16,20 --out-dir ~/scratch/verify-bonus-c272a9/verify1 --drive-log ~/scratch/verify-bonus-c272a9/verify1/drive.log --marker-timeout 360 > ~/scratch/verify-bonus-c272a9/verify1-bp-controller.log 2>&1 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode judge --offsets 21800 --out-dir ~/scratch/verify-bonus-c272a9/verify1 --drive-log ~/scratch/verify-bonus-c272a9/verify1/drive.log --marker-timeout 360 > ~/scratch/verify-bonus-c272a9/verify1-judge-controller.log 2>&1 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/verify-bonus-c272a9/verify1 --display :160 --target playing --music-id 100 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/verify-bonus-c272a9/o2ma100-l2-holds-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pack: status FAILED on the Loading badge signature only
+(`warm=0.157 badge=0.001`, label only); manifest/audio/cite
+PASS on re-verify (`run-manifest.sh verify` exit 0 after the
+boot). Manifest file sha256 `6abb5832...`, provenance
+`5d9b03b9...`, drive `c685eb54...`, wire `c4473f39...`, load
+log `8d9257b1...`, feed `ad9714c5...`, DLL `3ee15cb8...`,
+audio `8b8755b3...`, stopped-reads.log `866ea1f6...`, judge
+cycle `f27a877d...`, BP cycles `13ba1dc1...` / `98dee387...`,
+citation `c9d5d4e6...`, controller logs `8a63ca40...` (BP) /
+`23d183df...` (judge) (scratch root); seed 2921731073;
+manifest `build` `9ac15c687098153d376d930be2722ef4d629f8ad`.
+Drive reached waiting; both controllers exit 0.
+
+Starter mechanism (same boot): receipt `1797078361982`, then
+`inject di-feed wrote ... epoch_ms=1797078363666
+epoch_source=starter starter_stamp_ms=107212729
+clock_offset_ms=1796971148937
+starter_implied_unix_ms=1797078361666 lead_in_ms=2000
+entries=186` — receipt minus starter-implied is 316 ms, so
+the epoch is the starter path, not a cue fallback. First
+stamp cross-check: `feed first stamp_ms=107218191
+target_ms=1797078367128` (target minus stamp equals the
+anchor offset exactly); the judge stop reads the latched
+word `[G+0x834] = 107214729 = starter(107212729) + 2000`
+exactly, so the first stamp sits at latched + 3462 ms
+exactly (this chart's first event is the hold head).
+
+Witnesses, in order:
+
+1. Key byte 2: guest 3003 (wire tap, len 128): result 0,
+   seat 1, title `WINEJOIN`, music 100, arena 0, **key byte
+   2** (offset 21), game_mode 0, difficulty 2, speed 1. The
+   judge stop's map sub-read also finds the byte at
+   `0x7789e4` = 2. PASS.
+2. MAP-OK slots (judge-stop sub-read; no first-4014 map stop
+   this boot): manager `[0x768124]` `0x18f1720` vtable
+   `0x64cd40` PASS, D=`0x18f8650`, mode 6, flags `0x8300`,
+   map pointer `0x67ebb0`; table slots 1-7 are the loader
+   defaults `[31, 32, 33, 57, 36, 37, 38]`, lane map bytes at
+   DIK `1f 20 21 39 24 25 26` are `[1, 2, 3, 4, 5, 6, 7]`,
+   `table_defaults_match=True`, `dropped_diks=[]`,
+   `map_mismatches=[]`. PASS.
+3. Feed loaded (starter epoch above): PASS. `feed loaded
+   count=186 origin_ms=1797078367128` (= epoch + 3462),
+   loaded at unix `1797078362449`, inside the
+   starter-to-latch window.
+4. Drained>0: PASS. 88 `drained=` lines, 186 records total
+   (every entry); first `drained=1 poll=3` at the origin
+   (the 3462 hold head). A drained=16/poll=89-94 backlog
+   flush follows the judge freeze.
+5. Life deviation + nonzero score: PASS. 26 life-kind 4014
+   ticks, no 4016: life `1000`x12, then 941, 942, 945, 951,
+   954, 926, 867, 871, 874, 846, 788, 792 (tick 25 reads
+   795 on resume after the judge freeze; tick 26 life 0 is
+   the pack-stop frame). Score is 0 through tick 6 and
+   first nonzero at tick 7 (200, the hold head), rising to
+   1200 at tick 12 and 8120 at the judge stop. Against the
+   unattended curve (life drains to 0 with score and Bonus
+   stuck at 0, every prior 147 boot) the feed registers
+   judged hits from the first head.
+6. Long-note Bonus word nonzero: **PASS**. Wire trailing
+   Bonus word (4014 builder `DAT_0077ee58`): 0 at ticks
+   1-6 (chart ~-1694..3318), then **160 / 340 / 510 / 680 /
+   860 / 1020** at ticks 7-12 (chart ~4319..9331), then
+   plateau **1020** at every remaining tick. The rise sits
+   exactly inside the one held span (head 3462, tail 9231)
+   and stops at the tail. Memory agrees: `bonus_word
+   [0x77ee58]=1020` at BP+16 s, BP+20 s, and the judge stop
+   (score word 8120 there, so the cluster is live). Ring:
+   slot 0 is lane 6 press at dt **3462**, slot 9 is lane 6
+   release at dt **9231** — the head-to-tail hold reached
+   the ring producer/judge at its chart times, head/tail
+   79/79 (`JUDGE-RING-CONSUMED`, 79 plausible events,
+   consumer queue 0, judge selector 0, gate bytes
+   mode33/arm_e6/arm_ee86 = 5/0/3). The mode-byte candidate
+   at `G+0x3673` reads 0 at the judge stop (the mode-6 `+10`
+   exemption gate of `FUN_00541620` is off there); the
+   accumulator candidate at `G+0x3978` reads 1523996341,
+   not a plausible small counter at this stop, so that
+   candidate address is not priced by this boot.
+7. Slot-13 energy: **OPEN** (audio-energy sub-witness
+   only). Offline fact above: this chart has no sample-13
+   hit in 18..27 s to energize. Its one hit (lane 5,
+   14538 ms) is judged: ring slot 38 is lane 5 press at dt
+   14540 (+2 ms) and the tick-17->18 score step spans it.
+   Template search (normalized sliding correlation, mono
+   48 kHz, sample `[WAV013]organ1 #006` 0.363 s): whole-file
+   best **0.3364** at wav 51.803 s; best inside the
+   started_at-aligned chart 18-27 window **0.0920**. Controls
+   for strikes that did sound on this chart are no higher
+   (sample 1 section at 5538: whole best 0.3267; sample 12
+   organ at 14077: 0.2423, peaking at the same wav 51.803;
+   sample 6 kick: 0.5770), so the prior lanes' 0.45 sounding
+   threshold does not separate this hit from its controls
+   in this mix. The audio-energy reading therefore neither
+   confirms nor refutes the strike; the ring press is the
+   registration witness, and the 18-27 form of this
+   witness is inapplicable to `o2ma100` level 2.
+8. BP words at +16/+20 s (0x77ee50 cluster, BP controller):
+   +16 s cluster `[6685626, 101, 1020, 13, 3980, 0, 0, 0]`,
+   `BP_L 0x77ee6c = 0`, `BP_R 0x791c7c = 0` (BP-ZERO);
+   +20 s cluster `[6685546, 101, 1020, 15, 5950, 0, 0, 1]`,
+   `BP_L = 1` (u32 bits; f32 1.4e-45, i.e. ~0 as a gauge
+   value), `BP_R = 0` (BP-NONZERO by the controller's
+   u32-nonzero rule). Word 0's low u16 tracks wire life
+   at the same ticks (954 at tick 17, 874 at tick 21) and
+   word 2/word 4 are the Bonus/score words above, so the
+   cluster was live at both cycles; the only transition
+   is word 7 `0 -> 1` between +16 s and +20 s, with no
+   gauge-scale value at either cycle. Reported raw; no
+   shell BP field is claimed from the `0 -> 1` step.
+
+Verdict: **the long-note Bonus word is confirmed live —
+a duration-aware head-to-tail hold on the starter epoch
+moves `DAT_0077ee58` 0 -> 1020 during the span, plateaus at
+the tail, and the ring carries the lane-6 press/release at
+exactly 3462/9231 ms.** This closes the Bonus half that
+`sev7surv1` (80 ms holds, Bonus 0) and the two planet-gated
+`hold100` boots left open, on the same 7-key/starter recipe.
+Slot-13 audio energy stays OPEN as a measurement (no
+sample-13 strike exists in the instructed 18-27 window on
+this chart, and the one real strike's template peak does
+not clear the prior threshold against its own controls;
+its ring press at +2 ms is recorded above). Pack status
+FAILED is the Loading badge label only.
+
+Next step, exact: none for the Bonus word on this recipe.
+For slot-13 audio energy, rerun the template fit on a chart
+that carries a sample-13 strike in the window being tested
+(the `o2ma147` 20.70/20.85/21.00 triple) under the same
+7-key/starter/duration-aware recipe — `o2ma147` level 2 has
+no hold heads, so that boot prices the pan/strike arm only
+and cannot move the Bonus word there.
+
+## Boot-failure ledger (verify-bonus follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Loading gate pixel miss (100, 7-key badge form) | 1 | 0 (label only) | verify1 drive.log (stage loading FAILED, `warm=0.157 badge=0.001`; wire/judge/BP witnesses unaffected) + manifest `6abb5832...` |
+| Slot-13 audio template below prior threshold (controls alike) | 1 | 1 substantive analysis (`verify1` audio; ring press at 14540 recorded, template best 0.3364 whole / 0.0920 in aligned 18-27, controls 0.24-0.58) | analysis/nc via FFT normalized correlation over pack-mono48 (scratch) + chart probe (scratch-only bin, deleted) |
+| Stale crash-report box covers board (pre-paint) | 0 this boot (root-caused for hold100-1/2, files moved pre-boot) | 0 | `~/scratch/verify-bonus-c272a9/stale-dump-removed/` (dump sha256 `cd085f9a...`) + hold100-1/2 drive logs above |
+
+## Script changes in this lane (verify-bonus follow-up)
+
+None committed. No repo code, script, or curve file changed:
+the pack uses the committed `di-chart-schedule --holds`,
+the committed controllers (BP + judge modes as landed), and
+the committed `create_room` key byte 2. A temporary offline
+chart/sample probe bin and the FFT template analysis stayed
+in scratch and were deleted/not committed. Suites unchanged
+(consumed as-is): the stopped-cycles and wire-mash guards
+were not re-run for a docs-only lane; pack manifest/audio/
+cite re-verify PASS after the boot (above).
+
+Scratch-only (not committed): the `verify1` pack, both
+controller logs, the regenerated schedule, the extracted
+sample-13 ogg and analysis wavs/correlation array, and the
+moved stale dump pair under
+`~/scratch/verify-bonus-c272a9/`. No copyrighted bytes are
+committed.
