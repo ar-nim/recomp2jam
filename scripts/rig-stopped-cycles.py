@@ -13,12 +13,19 @@ this controller waits for the marker -> cycles at marker+offsets):
 
   tutorial  marker `screen=tutorial` in drive.log (first attach only
             after that capture, so no attach stop can freeze the
-            tutorial settle before its page-2 latch). Per cycle read
+            tutorial settle before its page-2 latch), or a
+            --marker override (e.g. the room-firststep click line,
+            with offsets from tutorial entry). Per cycle read
             [0x762b44] -> P, [P+0xf6c] -> state, [state+0x518] ->
             bank/player, [state+0x230], bank+0x134, [player+0x148],
-            [player+0x160] (page word +0x164 is the second word).
-            Verdict per cycle: bank+0x134 == page - 1 (statics
-            FUN_004f0950/FUN_004f19e0, evidence ev_03e2cbf76118...).
+            [player+0x160] (page word +0x164 is the second word),
+            and the direct tick chain (statics below): tick page
+            at state+0x8CC, player = [[state+0x914]+0x58], bank =
+            [player+4]; bank+0x134 vs player+0x164. Verdicts per
+            cycle: bank+0x134 == page - 1 on either chain (statics
+            FUN_004f0950/FUN_004f19e0, evidence ev_03e2cbf76118...;
+            direct-chain pull ev_449a33600ad114a3 / ev_4c79b17b /
+            ev_a74c9fe8 / ev_4418cdf2, this lane).
   bp        marker `wire mash first 4014` in drive.log. Per cycle at
             marker+offsets read x/8x 0x77ee50 (the wider cluster:
             words ..0x77ee6c are lines at ..50 and ..60), x/4x
@@ -278,8 +285,120 @@ class AttachSession:
         return words_at(self.log_path, addr, count_words)
 
 
+def _fmt_word(word: int | None) -> str:
+    return f"{word:#x}" if word is not None else "None"
+
+
+def _probe_tick_object(session: AttachSession, base: int, label: str,
+                       screen: bool) -> bool:
+    """Direct tick-object chain for one candidate base.
+
+    Statics (this lane, exe 83a04541...): the page tick
+    FUN_004f19e0 (file 0xf19e0) runs on the current-state object
+    ([0x762b44] -> P, [P+0xf6c] -> state; the allocator
+    FUN_00477990 case at file 0x7862d allocates 0x91c bytes and
+    constructs CStateTutorial, vtable 0x64b488). Its page word
+    is at this+0x8CC, the 1000 ms latch flag at +0x8D0, page
+    deadline floats at +0x898. It obtains the player as
+    [[this+0x914]+0x58] (getter FUN_0050dd90 returns [ecx+0x58])
+    and calls FUN_0042f870(page, 0) on it: that setter stores
+    the page at player+0x164 clamped by player+0x148, takes the
+    kind-1 bank at player+4 (FUN_0042fe40) and calls
+    FUN_0041e0f0(page-1) on the bank, which writes bank+0x134
+    when page-1 < bank count (u16 at bank+0x11C, FUN_0041e140).
+    During the 1000 ms hold after a deadline the tick has
+    already incremented +0x8CC, the setter ran with page 0
+    (player+0x164 == 0, bank+0x134 unchanged), so
+    latch==1 with sel == page-2 is the hold-window shape.
+    With screen=True a candidate is fully probed only when its
+    vtable is a tutorial vtable candidate (0x64b488 label /
+    0x64b49c stored value, read live in the tut-bank boot) or
+    its +0x8CC page is plausible (1..13); the state base is
+    always fully probed.
+    """
+    out = session.summary
+
+    def first(addr: int) -> int | None:
+        vals = session.read(addr)
+        return vals[0] if vals else None
+
+    vtable = first(base)
+    page = first(base + 0x8CC)
+    if screen and vtable not in (0x64B488, 0x64B49C, 0x64B4A0) \
+            and not (page is not None and 1 <= page <= 13):
+        out.append(f"tickprobe {label} base={base:#x} "
+                   f"vtable={_fmt_word(vtable)} page8cc={page} skip")
+        return False
+    latch = first(base + 0x8D0)
+    ctrl = first(base + 0x914)
+    player = first(ctrl + 0x58) if ctrl else None
+    bank = first(player + 4) if player else None
+    sel = first(bank + 0x134) if bank else None
+    bank_count = None
+    if bank:
+        bcw = first(bank + 0x11C)
+        bank_count = bcw & 0xFFFF if bcw is not None else None
+    v_count = first(player + 0x148) if player else None
+    page_vals = session.read(player + 0x160) if player else None
+    v_page = page_vals[1] if page_vals and len(page_vals) >= 2 else None
+    kind_vals = session.read(player + 0x14) if player else None
+    deadlines = session.read(base + 0x898, count_words=13) or []
+    deadline_s = [round(_as_float(w), 3) for w in deadlines]
+    normal = page is not None and 1 <= page <= 13 \
+        and v_page == page and sel is not None and sel == page - 1 \
+        and (bank_count is None or sel < bank_count)
+    hold = latch == 1 and page is not None and page >= 2 \
+        and v_page == 0 and sel is not None and sel == page - 2
+    verdict = "TICK-CONSISTENT" if normal else \
+        "TICK-HOLD-CONSISTENT" if hold else "tickprobe"
+    out.append(f"{verdict} {label} base={base:#x} "
+               f"vtable={_fmt_word(vtable)} page8cc={page} "
+               f"latch={latch} ctrl={_fmt_word(ctrl)} "
+               f"player={_fmt_word(player)} kind_word={kind_vals} "
+               f"bank={_fmt_word(bank)} bank+0x134 sel={sel} "
+               f"bankcount16={bank_count} player+0x148={v_count} "
+               f"player+0x164={v_page} deadlines_s={deadline_s}")
+    return bool(normal or hold)
+
+
+def _scan_tick_candidates(session: AttachSession, P: int, S: int,
+                          pg_word: int | None) -> bool:
+    """Screen P's vector/slot pointer candidates for the tick base."""
+    out = session.summary
+    candidates: list[int] = []
+
+    def add(word: int | None) -> None:
+        if word is not None and _ptr_like(word) \
+                and word not in candidates and word != S:
+            candidates.append(word)
+
+    vec = session.read(P + 0xF74)
+    if vec and len(vec) >= 2 and _ptr_like(vec[0]):
+        begin, end = vec[0], vec[1]
+        count = (end - begin) // 4 if end > begin else 0
+        elems = session.read(begin, count_words=min(count, 16)) \
+            if count else []
+        out.append(f"tickscan P+0xf70 vector begin={begin:#x} "
+                   f"end={end:#x} count={count} elems={elems}")
+        for word in elems or []:
+            add(word)
+    slots = session.read(P + 0xF50, count_words=24)
+    out.append(f"tickscan P+0xf50 slots={slots}")
+    for word in slots or []:
+        add(word)
+    add(pg_word)
+    found = False
+    for base in candidates[:28]:
+        if _probe_tick_object(session, base, "cand", screen=True):
+            found = True
+    out.append(f"tickscan candidates={[hex(c) for c in candidates[:28]]} "
+               f"found={found}")
+    return found
+
+
 def tutorial_cycle(session: AttachSession) -> bool:
-    """Bank+0x134 chain; returns True when sel == page - 1."""
+    """Bank+0x134 chains; returns True when sel == page - 1 on
+    the [state+0x518] chain or on the direct tick chain."""
     out = session.summary
 
     def first(addr: int, label: str) -> int | None:
@@ -302,29 +421,44 @@ def tutorial_cycle(session: AttachSession) -> bool:
     out.append(f"[state+0x230]={pg_word:#010x} page_byte(+0x233)="
                f"{(pg_word >> 24) & 0xFF}" if pg_word is not None
                else "[state+0x230] parse FAILED")
+    consistent = False
     if not pair or len(pair) < 2:
-        return False
-    bank, player = pair[0], pair[1]
-    if bank == 0 or player == 0:
+        out.append("VERDICT INCONSISTENT reason=bank/player parse FAILED")
+    elif pair[0] == 0 or pair[1] == 0:
         out.append("VERDICT INCONSISTENT reason=bank/player zero "
                    "(current state is not a populated Tutorial state)")
-        return False
-    sel_vals = session.read(bank + 0x134)
-    sel = sel_vals[0] if sel_vals else None
-    cnt_vals = session.read(player + 0x148)
-    cnt = cnt_vals[0] if cnt_vals else None
-    page_vals = session.read(player + 0x160)
-    page = page_vals[1] if page_vals and len(page_vals) >= 2 else None
-    out.append(f"bank={bank:#x} bank+0x134 sel={sel} pair={sel_vals}")
-    out.append(f"player={player:#x} player+0x148 count={cnt:#x}"
-               if cnt is not None else f"player={player:#x} count FAILED")
-    out.append(f"player+0x160 pair(+0x164 page word 2nd)={page_vals} "
-               f"page={page}")
-    consistent = sel is not None and page is not None \
-        and page > 0 and sel == page - 1
-    out.append(f"VERDICT {'CONSISTENT' if consistent else 'INCONSISTENT'} "
-               f"bank+0x134={sel} page={page} expect_sel={page - 1 if page else '?'}")
-    return consistent
+    else:
+        bank, player = pair[0], pair[1]
+        sel_vals = session.read(bank + 0x134)
+        sel = sel_vals[0] if sel_vals else None
+        cnt_vals = session.read(player + 0x148)
+        cnt = cnt_vals[0] if cnt_vals else None
+        page_vals = session.read(player + 0x160)
+        page = page_vals[1] if page_vals and len(page_vals) >= 2 else None
+        out.append(f"bank={bank:#x} bank+0x134 sel={sel} pair={sel_vals}")
+        out.append(f"player={player:#x} player+0x148 count={cnt:#x}"
+                   if cnt is not None else f"player={player:#x} count FAILED")
+        out.append(f"player+0x160 pair(+0x164 page word 2nd)={page_vals} "
+                   f"page={page}")
+        consistent = sel is not None and page is not None \
+            and page > 0 and sel == page - 1
+        out.append(f"VERDICT {'CONSISTENT' if consistent else 'INCONSISTENT'} "
+                   f"bank+0x134={sel} page={page} expect_sel={page - 1 if page else '?'}")
+    # Direct tick chain (this lane): the [state+0x518] pair read
+    # (0,0) in every prior tutorial boot while the screen was up,
+    # so price the tick's own fields on the state object, with a
+    # screened candidate scan as the fallback in the same stop.
+    mode_vals = session.read(0x77CD30)
+    mode_word = mode_vals[0] if mode_vals else None
+    out.append(f"mode dword [0x77cd30]={mode_word:#010x} "
+               f"mode_byte_33={(mode_word >> 24) & 0xFF}" if mode_word is not None
+               else "mode dword [0x77cd30] parse FAILED")
+    bank_ok = _probe_tick_object(session, S, "state+0xf6c", screen=False)
+    if not bank_ok:
+        bank_ok = _scan_tick_candidates(session, P, S, pg_word)
+    out.append(f"VERDICT-BANK {'CONSISTENT' if bank_ok else 'INCONSISTENT'} "
+               f"chain=direct-tick")
+    return consistent or bank_ok
 
 
 def _ptr_like(word: int) -> bool:

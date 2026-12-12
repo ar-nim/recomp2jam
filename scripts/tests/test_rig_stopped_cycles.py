@@ -609,6 +609,56 @@ class StoppedCyclesGuard(unittest.TestCase):
         self.assertTrue(any("bank/player zero" in line
                             for line in session.summary))
 
+    def tick_table(self, page: int, v_page: int, sel: int,
+                   latch: int = 0) -> dict[int, list[int]]:
+        # Direct tick chain: state+0x8CC tick page, player =
+        # [[state+0x914]+0x58], bank = [player+4]; the old
+        # [state+0x518] pair reads (0,0) as in the live boots.
+        P, S, ctrl, player, bank = 0x1000, 0x2000, 0x5000, 0x4100, 0x3100
+        return {
+            0x762B44: [P, 0, 0, 0],
+            P + 0xF6C: [S, 0, 0, 0],
+            S + 0x518: [0, 0, 6, 0],
+            S + 0x230: [S + 0x258, 0, 0, 0],
+            0x77CD30: [5 << 24, 0, 0, 0],
+            S: [0x64B488, 0, 0, 0],
+            S + 0x8CC: [page, 0, 0, 0],
+            S + 0x8D0: [latch, 0, 0, 0],
+            S + 0x914: [ctrl, 0, 0, 0],
+            S + 0x898: [0] * 13,
+            ctrl + 0x58: [player, 0, 0, 0],
+            player + 4: [bank, 0, 0, 0],
+            player + 0x14: [1, 0, 0, 0],
+            player + 0x148: [12, 0, 0, 0],
+            player + 0x160: [0, v_page, 0, 0],
+            bank + 0x134: [sel, 0, 0, 0],
+            bank + 0x11C: [12, 0, 0, 0],
+        }
+
+    def test_tutorial_direct_tick_chain_matches_the_slot_rule(self) -> None:
+        session = FakeSession(self.tick_table(page=2, v_page=2, sel=1))
+        self.assertTrue(self.cycles.tutorial_cycle(session))
+        self.assertTrue(any("bank/player zero" in line
+                            for line in session.summary))
+        self.assertTrue(any("VERDICT-BANK CONSISTENT" in line
+                            for line in session.summary))
+        self.assertTrue(any("TICK-CONSISTENT" in line
+                            and "sel=1" in line
+                            for line in session.summary))
+        bad = FakeSession(self.tick_table(page=2, v_page=2, sel=0))
+        self.assertFalse(self.cycles.tutorial_cycle(bad))
+        self.assertTrue(any("VERDICT-BANK INCONSISTENT" in line
+                            for line in bad.summary))
+
+    def test_tutorial_hold_window_keeps_the_previous_sel(self) -> None:
+        # Deadline passed: tick page already incremented, latch
+        # armed, player page 0, bank sel still page-2.
+        session = FakeSession(
+            self.tick_table(page=3, v_page=0, sel=1, latch=1))
+        self.assertTrue(self.cycles.tutorial_cycle(session))
+        self.assertTrue(any("TICK-HOLD-CONSISTENT" in line
+                            for line in session.summary))
+
 
 if __name__ == "__main__":
     unittest.main()
