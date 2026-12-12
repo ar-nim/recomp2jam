@@ -1,0 +1,135 @@
+"""Seam guards for the wire-triggered lane-tap arm (Leg 2 pan).
+
+The live drive fires taps on the first 4014 wire tick, not behind the
+Playing pixel capture, whose Loading gate a badge-miss song never
+passes (docs/captures/783596-rig-legs.md Leg 2). These guards feed a
+fake wire tap / server log through the same WireMashArm the drive
+uses, with the SendInput spawner replaced by a recorder; no Wine, X
+server, Memoryer or game data is involved. The live-helper half of the
+arm (the `keymash` SendInput loop) is proven by the pack that carries
+it, never by this seam alone.
+"""
+from __future__ import annotations
+
+import importlib.util
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+
+
+def load_wine_scene():
+    spec = importlib.util.spec_from_file_location(
+        "wine_scene_wire_mash", SCRIPTS_DIR / "wine-scene.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class StubLog:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def event(self, message: str) -> None:
+        self.lines.append(message)
+
+
+class WireMashArmGuard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.scene = load_wine_scene()
+
+    def make_arm(self, tmp: Path, spawn, seconds: float = 45.0):
+        wire = tmp / "room-stage.log"
+        server = tmp / "server.log"
+        wire.write_bytes(b"")
+        server.write_bytes(b"")
+        log = StubLog()
+        arm = self.scene.WireMashArm(
+            wire, server, "tester", "k", 0.0, 210, seconds, log, spawn,
+            cue_timeout_seconds=30.0)
+        return arm, wire, server, log
+
+    def test_parser_carries_the_wire_mash_options(self) -> None:
+        args = self.scene.build_argument_parser().parse_args(
+            ["--attach", "/tmp/x", "--display", ":299",
+             "--playing-wire-mash-key", "k",
+             "--playing-wire-mash-interval-ms", "210",
+             "--playing-wire-mash-seconds", "45"])
+        self.assertEqual("k", args.playing_wire_mash_key)
+        self.assertEqual(210, args.playing_wire_mash_interval_ms)
+        self.assertEqual(45.0, args.playing_wire_mash_seconds)
+        self.assertEqual(0.0, args.playing_wire_mash_delay_seconds)
+
+    def test_tap_count_matches_the_requested_span(self) -> None:
+        # Period is interval + 40 ms hold: 45 s at 250 ms period = 180.
+        with tempfile.TemporaryDirectory() as tmp:
+            arm, _, _, _ = self.make_arm(Path(tmp), lambda *a: True)
+            self.assertEqual(180, arm.tap_count)
+
+    def test_arm_fires_once_on_the_first_wire_4014(self) -> None:
+        calls: list[tuple[str, int, int]] = []
+
+        def spawn(names: str, interval_ms: int, count: int) -> bool:
+            calls.append((names, interval_ms, count))
+            return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            arm, wire, _, log = self.make_arm(Path(tmp), spawn)
+            arm.start()
+            time.sleep(0.3)
+            with wire.open("ab") as handle:
+                handle.write(b"09:00:00 C2S opcode=4014 (0FAE) len=16\n")
+            arm.join(timeout=10.0)
+            self.assertFalse(arm.is_alive())
+            self.assertTrue(arm.fired)
+            self.assertEqual("wire:C2S:4014", arm.cue)
+            self.assertEqual([("k", 210, 180)], calls)
+            self.assertTrue(any("wire mash first 4014" in line
+                                for line in log.lines))
+
+    def test_arm_fires_on_the_server_log_cue_without_a_wire_tap(self) -> None:
+        calls: list[tuple[str, int, int]] = []
+
+        def spawn(names: str, interval_ms: int, count: int) -> bool:
+            calls.append((names, interval_ms, count))
+            return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            arm, _, server, _ = self.make_arm(Path(tmp), spawn)
+            arm.start()
+            time.sleep(0.3)
+            with server.open("ab") as handle:
+                handle.write(b"0FAE --- [ x ] [ tester ]: tick\n")
+            arm.join(timeout=10.0)
+            self.assertEqual("server:0FAE", arm.cue)
+            self.assertEqual(1, len(calls))
+
+    def test_arm_without_a_cue_never_spawns(self) -> None:
+        calls: list[tuple[str, int, int]] = []
+
+        def spawn(names: str, interval_ms: int, count: int) -> bool:
+            calls.append((names, interval_ms, count))
+            return True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            arm, _, _, log = self.make_arm(Path(tmp), spawn)
+            arm.start()
+            time.sleep(0.2)
+            arm.finish()
+            self.assertEqual([], calls)
+            self.assertTrue(any("wire mash FAILED" in line
+                                for line in log.lines))
+
+    def test_runner_forwards_the_wire_mash_options(self) -> None:
+        text = (SCRIPTS_DIR / "rig-wine-run.sh").read_text(encoding="utf-8")
+        self.assertIn('--playing-wire-mash-key "${PLAYING_WIRE_MASH_KEY:-}"',
+                      text)
+        self.assertIn("wire_mash=${PLAYING_WIRE_MASH_KEY:-none}", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

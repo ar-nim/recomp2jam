@@ -914,6 +914,142 @@ class WireCueWatch:
                           time.monotonic_ns())
 
 
+WIRE_MASH_HOLD_MS = 40
+WIRE_MASH_CUE_WIRE = b"C2S opcode=4014 "
+WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS = 120.0
+
+
+class WireMashArm(threading.Thread):
+    """Tap lane keys from the first 4014 wire tick, not a pixel label.
+
+    The pixel-labelled Playing capture sits behind the Loading pixel
+    gate, which a song whose Loading badge box misses never passes
+    (docs/captures/783596-rig-legs.md Leg 2): the old mash arm behind
+    that capture therefore never ran for o2ma147. This arm owns its
+    own offsets on the wire tap (and, as a fallback cue, the server
+    log's 0FAE line for this account), fires ONE helper process that
+    taps the rotation itself, and logs the cue's monotonic stamp so
+    the pack's audio can be aligned to chart time afterwards.
+
+    Live caller chain: drive (after the Waiting capture, before
+    arm_start_gate) -> WireMashArm.start -> _poll_cue -> spawn;
+    drive's finally -> finish (join while the client is still up).
+    The spawner is injected so the seam test can fire it without Wine.
+    """
+
+    def __init__(self, wire_path: Path, server_log_path: Path,
+                 account: str, names: str, delay_seconds: float,
+                 interval_ms: int, seconds: float, log: SceneLog,
+                 spawn: Callable[[str, int, int], bool],
+                 cue_timeout_seconds: float =
+                 WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS) -> None:
+        super().__init__(daemon=True, name="wire-mash-arm")
+        self.wire_path = wire_path
+        self.server_log_path = server_log_path
+        self.account = account.encode()
+        self.names = names
+        self.delay_seconds = delay_seconds
+        self.interval_ms = interval_ms
+        self.seconds = seconds
+        self.log = log
+        self.spawn = spawn
+        self.cue_timeout_seconds = cue_timeout_seconds
+        self.stop_event = threading.Event()
+        self.lock = threading.Lock()
+        self.fired = False
+        self.cue: str | None = None
+        self.result: bool | None = None
+        self.offsets: dict[Path, int] = {}
+
+    @property
+    def tap_count(self) -> int:
+        """Taps that fit the requested span at hold+interval period."""
+        period_ms = self.interval_ms + WIRE_MASH_HOLD_MS
+        return max(1, int(self.seconds * 1000 / period_ms))
+
+    def _seek_to_end(self) -> None:
+        for path in (self.wire_path, self.server_log_path):
+            try:
+                self.offsets[path] = path.stat().st_size
+            except OSError:
+                self.offsets[path] = 0
+
+    def _scan_new(self, path: Path, needle: bytes) -> bool:
+        try:
+            with path.open("rb") as handle:
+                handle.seek(self.offsets.get(path, 0))
+                chunk = handle.read()
+                self.offsets[path] = handle.tell()
+        except OSError:
+            return False
+        return needle in chunk
+
+    def _scan_server_log(self) -> bool:
+        """0FAE (4014) on a line naming this account, ANSI-safe."""
+        try:
+            with self.server_log_path.open("rb") as handle:
+                handle.seek(self.offsets.get(self.server_log_path, 0))
+                chunk = handle.read()
+                self.offsets[self.server_log_path] = handle.tell()
+        except OSError:
+            return False
+        for line in chunk.splitlines():
+            if b"0FAE" in line and self.account in line:
+                return True
+        return False
+
+    def _poll_cue(self) -> str | None:
+        deadline = time.monotonic() + self.cue_timeout_seconds
+        while time.monotonic() < deadline:
+            if self.stop_event.is_set():
+                return None
+            if self._scan_new(self.wire_path, WIRE_MASH_CUE_WIRE):
+                return "wire:C2S:4014"
+            if self._scan_server_log():
+                return "server:0FAE"
+            self.stop_event.wait(WIRE_CUE_POLL_SECONDS)
+        return None
+
+    def run(self) -> None:
+        self._seek_to_end()
+        cue = self._poll_cue()
+        if cue is None:
+            return
+        with self.lock:
+            self.cue = cue
+            self.fired = True
+        self.log.event(
+            f"wire mash first 4014 cue={cue} "
+            f"mono_ns={time.monotonic_ns()} "
+            f"names={self.names} delay_s={self.delay_seconds:.1f} "
+            f"interval_ms={self.interval_ms} taps={self.tap_count}")
+        if self.delay_seconds > 0 and self.stop_event.wait(
+                self.delay_seconds):
+            return
+        self.result = self.spawn(self.names, self.interval_ms,
+                                 self.tap_count)
+
+    def finish(self) -> None:
+        """Join with the drive still running; never leave taps behind.
+
+        Unfired (no cue before the drive ended): stop the poll and say
+        so. Fired: wait out the tap train plus helper startup slack so
+        every tap lands while the client is still booted."""
+        with self.lock:
+            fired = self.fired
+        if not fired:
+            self.stop_event.set()
+            self.join(timeout=5.0)
+            self.log.event(
+                "wire mash FAILED reason=no first 4014 cue before "
+                "drive end")
+            return
+        budget = self.delay_seconds + self.seconds + 120.0
+        self.join(timeout=budget)
+        state = "done" if self.result else "failed"
+        self.log.event(f"wire mash {state} cue={self.cue}")
+
+
 class LoadingGateTiming:
     """Record monotonic wall brackets for the four static gate legs (#620).
 
@@ -1208,6 +1344,37 @@ class Input:
         if result.returncode != 0:
             self.log.event(
                 f"inject send-keytap {name} FAILED rc={result.returncode}")
+
+    def send_key_mash(self, names: str, interval_ms: int, count: int,
+                      hold_ms: int = 40) -> bool:
+        """One helper process taps a comma-separated key rotation.
+
+        Spawning the helper per tap costs ~1 s of Wine startup, far
+        coarser than a chart window; the helper loops SendInput itself
+        (see the `keymash` arm in scripts/sendinput-helper.c). The tap
+        period is hold_ms + interval_ms. Blocking: the caller is the
+        wire-mash thread, so the drive's own polls keep running."""
+        timeout = int(count * (interval_ms + hold_ms) / 1000) + 90
+        result = subprocess.run(
+            [str(SCRIPT_DIR / "rig-wine.sh"), "send", "keymash", names,
+             str(interval_ms), str(count), str(hold_ms)],
+            env=self.env, capture_output=True, text=True, timeout=timeout,
+        )
+        detail = " ".join(
+            line for line in result.stdout.splitlines()
+            if line.startswith(
+                ("opendesktop", "setthreaddesktop", "keymash"))
+        )
+        self.log.event(
+            f"inject send-keymash {names} interval_ms={interval_ms} "
+            f"count={count} hold_ms={hold_ms} rc={result.returncode} "
+            f"{detail}")
+        if result.returncode != 0:
+            self.log.event(
+                f"inject send-keymash {names} FAILED "
+                f"rc={result.returncode}")
+            return False
+        return True
 
     def xtest_click(self, aim: str) -> None:
         x, y = self.cite(aim)
@@ -2142,6 +2309,7 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
         return reached
 
     host = None
+    wire_mash: WireMashArm | None = None
     if arguments.host_user_index_id:
         host = Host(Path(arguments.attach), arguments.music_id,
                     arguments.host_user_index_id, log,
@@ -2281,6 +2449,30 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
         if "loading" not in wanted:
             return reached
 
+        # Wire-triggered tap arm (Leg 2 pan): taps start on the first
+        # 4014 tick, NOT behind the Playing pixel capture, whose
+        # Loading gate a 147-class badge miss never passes. Armed
+        # before the host start command so no tick can slip past the
+        # poll offsets; finished in the finally below while the
+        # client is still booted.
+        wire_mash_key = getattr(arguments, "playing_wire_mash_key", "")
+        if wire_mash_key:
+            wire_path = (Path(arguments.wire_log) if arguments.wire_log
+                         else Path(arguments.attach) / "wire"
+                         / "room-stage.log")
+            wire_mash = WireMashArm(
+                wire_path, Path(arguments.server_log), arguments.account,
+                wire_mash_key,
+                getattr(arguments, "playing_wire_mash_delay_seconds", 0.0),
+                getattr(arguments, "playing_wire_mash_interval_ms", 210),
+                getattr(arguments, "playing_wire_mash_seconds", 45.0),
+                log, injector.send_key_mash,
+                getattr(arguments,
+                        "playing_wire_mash_cue_timeout_seconds",
+                        WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS))
+            wire_mash.start()
+            log.event(f"wire mash armed names={wire_mash_key} "
+                      f"cue=first-4014")
         timing.start_wire()
         # A tap arm must sample before the host's start command: ffmpeg needs
         # time to open the display, and the loader frame is short-lived.
@@ -2372,6 +2564,8 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
                     last_poll = elapsed
                 time.sleep(0.25)
     finally:
+        if wire_mash is not None:
+            wire_mash.finish()
         if host is not None:
             host.stop()
     return reached
@@ -2465,6 +2659,31 @@ def build_argument_parser() -> argparse.ArgumentParser:
                              "running this long (polling frames and wire) "
                              "so the owned-sink tap covers late-chart "
                              "strikes; 0 stops at the capture")
+    parser.add_argument("--playing-wire-mash-key", default="",
+                        help="comma-separated lane keys to tap in one "
+                             "helper process (e.g. k for lane 5, or a "
+                             "rotation k,s,d,...); empty disables. The "
+                             "train starts on the first 4014 wire tick "
+                             "(or the server log's 0FAE line), not on a "
+                             "pixel label, so a Loading-gate miss cannot "
+                             "starve it (Leg 2 pan; the cue's monotonic "
+                             "stamp lands in drive.log)")
+    parser.add_argument("--playing-wire-mash-delay-seconds", type=float,
+                        default=0.0,
+                        help="seconds after the first 4014 tick before "
+                             "tapping starts")
+    parser.add_argument("--playing-wire-mash-interval-ms", type=int,
+                        default=210,
+                        help="helper sleep between taps (tap period is "
+                             "this plus the 40 ms hold)")
+    parser.add_argument("--playing-wire-mash-seconds", type=float,
+                        default=45.0,
+                        help="tap-train span after the delay")
+    parser.add_argument("--playing-wire-mash-cue-timeout-seconds",
+                        type=float,
+                        default=WIRE_MASH_CUE_DEFAULT_TIMEOUT_SECONDS,
+                        help="how long to wait for the first 4014 tick "
+                             "before the arm reports FAILED")
     parser.add_argument("--row-dismiss", choices=["auto", "none"],
                         default="auto",
                         help="auto clears the no-response modal; none keeps "

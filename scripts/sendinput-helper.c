@@ -22,6 +22,10 @@
  *   sendinput_helper.exe.so down X Y         # move then left-down
  *   sendinput_helper.exe.so up X Y           # move then left-up
  *   sendinput_helper.exe.so key <name> down|up
+ *   sendinput_helper.exe.so keymash <names> <interval_ms> <count> [hold_ms]
+ *        rotate comma-separated key names, <count> taps in this one
+ *        process, hold_ms (default 40) down per tap, then sleep
+ *        interval_ms before the next tap (chart-time lane-tap arm)
  *   sendinput_helper.exe.so type <text>
  *
  * Key names: a-z, 0-9, space, return, escape, up, down, left, right.
@@ -101,7 +105,7 @@ static WORD vk_for_name(const char *name) {
 int main(int argc, char **argv) {
     join_game_desktop();
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <move|click|dclick|press|down|up|key|keytap|type> ...\n", argv[0]);
+        fprintf(stderr, "usage: %s <move|click|dclick|press|down|up|key|keytap|keymash|type> ...\n", argv[0]);
         return 2;
     }
     if (strcmp(argv[1], "move") == 0 && argc >= 4) {
@@ -194,6 +198,58 @@ int main(int argc, char **argv) {
         UINT up = SendInput(1, &inp, sizeof(inp));
         printf("keytap %s %d down=%u up=%u err=%lu\n", argv[2], hold_ms,
                down, up, (unsigned long)GetLastError());
+        return 0;
+    }
+    if (strcmp(argv[1], "keymash") == 0 && argc >= 5) {
+        /* One process for a whole tap train: spawning the helper per tap
+         * costs ~1 s of Wine startup, far coarser than a chart window.
+         * <names> is a comma-separated rotation ("k" or "k,k,s,d");
+         * the tap period is hold_ms + interval_ms. */
+        char names_buf[256];
+        int interval_ms = atoi(argv[3]);
+        int count = atoi(argv[4]);
+        int hold_ms = argc >= 6 ? atoi(argv[5]) : 40;
+        if (interval_ms < 0 || count <= 0 || hold_ms <= 0) {
+            fprintf(stderr, "keymash: bad interval/count/hold\n");
+            return 2;
+        }
+        strncpy(names_buf, argv[2], sizeof(names_buf) - 1);
+        names_buf[sizeof(names_buf) - 1] = '\0';
+        char *list[16];
+        int n_names = 0;
+        char *save = NULL;
+        for (char *tok = strtok_r(names_buf, ",", &save); tok && n_names < 16;
+             tok = strtok_r(NULL, ",", &save)) {
+            list[n_names++] = tok;
+        }
+        if (n_names == 0) {
+            fprintf(stderr, "keymash: no key names\n");
+            return 2;
+        }
+        for (int tap = 0; tap < count; tap++) {
+            const char *name = list[tap % n_names];
+            WORD vk = vk_for_name(name);
+            if (!vk) {
+                fprintf(stderr, "keymash: unknown key %s\n", name);
+                return 2;
+            }
+            INPUT inp;
+            ZeroMemory(&inp, sizeof(inp));
+            inp.type = INPUT_KEYBOARD;
+            inp.ki.wVk = vk;
+            UINT down = SendInput(1, &inp, sizeof(inp));
+            Sleep(hold_ms);
+            inp.ki.dwFlags = KEYEVENTF_KEYUP;
+            UINT up = SendInput(1, &inp, sizeof(inp));
+            if (tap % 20 == 0 || tap == count - 1) {
+                printf("keymash tap %d/%d %s down=%u up=%u err=%lu\n",
+                       tap, count, name, down, up, (unsigned long)GetLastError());
+                fflush(stdout);
+            }
+            if (tap + 1 < count) Sleep(interval_ms);
+        }
+        printf("keymash done taps=%d interval_ms=%d hold_ms=%d\n",
+               count, interval_ms, hold_ms);
         return 0;
     }
     if (strcmp(argv[1], "type") == 0 && argc >= 3) {
