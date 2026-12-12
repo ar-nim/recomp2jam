@@ -23,6 +23,11 @@
 #   --cue-discover-seconds S   after a proven Waiting capture, inventory controls,
 #                             probe READY, then queue the host start command
 #   --host-start-delay S      host's automatic start delay (default 20)
+#   --playing-hold-seconds S  keep Playing running S after the capture
+#                             (default 0; chart-time audio legs)
+#   --playing-mash-key KEY    tap KEY during the hold, between
+#   --playing-mash-start S    --playing-mash-start and --playing-mash-end
+#   --playing-mash-end S      seconds after the Playing capture
 #   --user-index-id N         guest account (default 1 = tester)
 #   --host-user-index-id N    host account (default 3 = t207probe; 0 = no host)
 #   --cross DIR               an A/B partner run dir; verify checks the two
@@ -82,6 +87,10 @@ WIRE_TAP=0
 OBSERVE_WAITING_SECONDS=0
 CUE_DISCOVER_SECONDS=0
 HOST_START_DELAY=20
+PLAYING_HOLD_SECONDS=0
+PLAYING_MASH_KEY=""
+PLAYING_MASH_START=0
+PLAYING_MASH_END=0
 WIRE_TAP_PORT="${RIG_WIRE_TAP_PORT:-15012}"
 GATEWAY_UPSTREAM_PORT=15010
 GATEWAY_PORT="$GATEWAY_UPSTREAM_PORT"
@@ -104,6 +113,10 @@ while [ "$#" -gt 0 ]; do
     --observe-waiting-seconds) OBSERVE_WAITING_SECONDS="$2"; shift 2 ;;
     --cue-discover-seconds) CUE_DISCOVER_SECONDS="$2"; shift 2 ;;
     --host-start-delay) HOST_START_DELAY="$2"; shift 2 ;;
+    --playing-hold-seconds) PLAYING_HOLD_SECONDS="$2"; shift 2 ;;
+    --playing-mash-key) PLAYING_MASH_KEY="$2"; shift 2 ;;
+    --playing-mash-start) PLAYING_MASH_START="$2"; shift 2 ;;
+    --playing-mash-end) PLAYING_MASH_END="$2"; shift 2 ;;
     --user-index-id) USER_INDEX_ID="$2"; shift 2 ;;
     --host-user-index-id) HOST_USER_INDEX_ID="$2"; shift 2 ;;
     --cross) CROSS_DIR="$2"; shift 2 ;;
@@ -295,7 +308,9 @@ phase_drive() {
     --row-dismiss "$ROW_DISMISS" --wire-log "$WIRE_LOG" \
     --observe-waiting-seconds "$OBSERVE_WAITING_SECONDS" \
     --cue-discover-seconds "$CUE_DISCOVER_SECONDS" \
-    --host-start-delay "$HOST_START_DELAY" \
+    --host-start-delay "$HOST_START_DELAY" --playing-hold-seconds "${PLAYING_HOLD_SECONDS:-0}" \
+    --playing-mash-key "${PLAYING_MASH_KEY:-}" --playing-mash-start "${PLAYING_MASH_START:-0}" \
+    --playing-mash-end "${PLAYING_MASH_END:-0}" \
     --host-user-index-id "$HOST_USER_INDEX_ID" \
     --wineprefix "$WINEPREFIX" > "$OUT_DIR/phases-drive.log" 2>&1 || true
   local reached sequence

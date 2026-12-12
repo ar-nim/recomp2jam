@@ -101,7 +101,7 @@ static WORD vk_for_name(const char *name) {
 int main(int argc, char **argv) {
     join_game_desktop();
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <move|click|dclick|press|down|up|key|type> ...\n", argv[0]);
+        fprintf(stderr, "usage: %s <move|click|dclick|press|down|up|key|keytap|type> ...\n", argv[0]);
         return 2;
     }
     if (strcmp(argv[1], "move") == 0 && argc >= 4) {
@@ -173,6 +173,27 @@ int main(int argc, char **argv) {
             SendInput(1, &inp, sizeof(inp));
         }
         printf("key %s %s\n", argv[2], argv[3]);
+        return 0;
+    }
+    if (strcmp(argv[1], "keytap") == 0 && argc >= 4) {
+        /* One process for down+up: two `key` invocations are ~1 s apart
+         * (Wine startup each), too coarse for a timed lane press. */
+        WORD vk = vk_for_name(argv[2]);
+        if (!vk) {
+            fprintf(stderr, "unknown key %s\n", argv[2]);
+            return 2;
+        }
+        int hold_ms = atoi(argv[3]);
+        INPUT inp;
+        ZeroMemory(&inp, sizeof(inp));
+        inp.type = INPUT_KEYBOARD;
+        inp.ki.wVk = vk;
+        UINT down = SendInput(1, &inp, sizeof(inp));
+        Sleep(hold_ms);
+        inp.ki.dwFlags = KEYEVENTF_KEYUP;
+        UINT up = SendInput(1, &inp, sizeof(inp));
+        printf("keytap %s %d down=%u up=%u err=%lu\n", argv[2], hold_ms,
+               down, up, (unsigned long)GetLastError());
         return 0;
     }
     if (strcmp(argv[1], "type") == 0 && argc >= 3) {

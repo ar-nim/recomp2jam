@@ -625,3 +625,20 @@ clean, 8 new `#[test]` functions). Run-red mutations
 - Pan law denominator `2000 -> 1000` in `pan_channel_gains`:
   the law pin fails with `left: (1.0, 0.00237) / right: (1.0, 0.04869)`
   and the mixer pan guard fails with it.
+
+## Rig captures 2026-12-12 (783596) — regression net only
+
+One careful capture run per leg on this host (Wine 11.23, Memoryer
+pid 808886); full record in `docs/captures/783596-rig-legs.md`.
+The statics above stay the oracle; no spec claim moves on a capture.
+
+- **OPEN-3 Tutorial:** swapped-copy capture confirms the slot rule
+  at the page-2 boundary (post-page-2 audio matches the swapped-in
+  slot-2 body at corr >0.99). The paired stopped-state
+  `bank+0x134` reads stay OPEN (attach error 87 here; next step
+  named in the capture note).
+- **OPEN-6 pan:** two unattended `o2ma147` Playing captures contain
+  no sounding pan strike (best slot-13 template corr 0.27/0.34,
+  pre-song), consistent with NORMAL-mode miss silence. The pan law
+  itself is unchanged (ported from statics); the wire-cue-timed
+  press capture stays the next step (capture note Leg 2).

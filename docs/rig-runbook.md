@@ -522,18 +522,21 @@ exe-copy refusal, release-layout start with dump env).
 OPEN after this setup (each needs its own qualified leg; none was run
 here):
 
-- Tutorial PCM identity: owned-sink A/B on a run-full copy whose
-  `Tutorial.ojm` mode-3 entries 2/3 are swapped, fingerprinting the
-  post-page-2 segment of `audio/audio.wav`, paired with stopped-state
-  reads of the bank selected-record word `+0x134` at successive page
-  deadlines (`docs/audio-open-items-statics.md` OPEN-3).
-- Pan-stepped strikes: owned-sink Playing capture of isolated
-  pan-stepped strikes (e.g. `o2ma147.ojn` payloads with raw word
-  `0x000e000e`, pan step 14), measuring per-strike left/right energy
-  against centered strikes (OPEN-6 remainder there).
-- BP mirror word `0x77ee6c`: stopped-state watchpoint across a
-  BP-changing strike (`docs/parity/coverage/playing.md` BP-gauge row;
-  the mirror words `0x77ee6c`/`0x791c7c` have readers only in statics).
+- Tutorial PCM identity: **audio CONFIRMED 2026-12-12** — swapped-copy
+  capture (`docs/captures/783596-rig-legs.md` Leg 1) fingerprints the
+  post-page-2 segment as the swapped-in slot-2 body (corr >0.99 vs
+  ≤0.34). Still OPEN: the paired stopped-state `bank+0x134` reads
+  (winedbg attach error 87 on this host; next step there).
+- Pan-stepped strikes: **OPEN after 2 attempts 2026-12-12** —
+  unattended `o2ma147` captures contain no sounding slot-13 strike
+  (misses silent in NORMAL, as statics predict); the timed-press
+  (`keytap`) arm sits behind the 147 Loading pixel gate. Next step:
+  wire-cue-triggered lane taps, chart 18–27 s (Leg 2 there).
+- BP mirror word `0x77ee6c`: **OPEN after 2 attempts 2026-12-12** —
+  no stopped-state lane works on this host yet (attach error 87;
+  direct-launch READY death; join flake before gdb attach). Next
+  step: restore the stopped-state drive under the explorer desktop
+  (Leg 3 there).
 - Room/waiting/loading/playing targets were not re-qualified in this
   setup run (planet+channel only); the room stage keeps its #240
   qualification and belongs to the next exe leg.
