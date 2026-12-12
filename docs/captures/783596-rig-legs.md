@@ -4294,3 +4294,160 @@ sample-13 ogg and analysis wavs/correlation array, and the
 moved stale dump pair under
 `~/scratch/verify-bonus-c272a9/`. No copyrighted bytes are
 committed.
+
+## Follow-up 2026-12-12 (tut-bank lane) — bank+0x134 CONFIRMED per page (entry/page2/page3)
+
+Base `4fdc5cc0` (descends from `4d6afb38`); lane commit
+`22d96caf` (direct tick chain in the stopped-cycles
+controller, below) plus a one-line scan-screen correction
+after the boot. One substantive boot spent (`leg1-bankid1`;
+Tutorial reached, reads taken); no pre-Tutorial failures.
+Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boot), Wine 11.23, slot1 claimed
+(`scripts/worktree-setup.sh --slot auto`). The exe is the
+tutswap copy `~/scratch/run-full-tutswap/OTwo.exe`; its
+`Music/Tutorial.ojm` sha256
+`9aacee89b17be4238a813efd087d83af9e8fdcdbad94f87b95f318cb3f1902bc`
+is the recorded swapped copy from Leg 1 above (mode-3
+entries 2/3 swapped whole; slot 2 holds the `bgsplit-03`
+body, slot 3 holds `bgsplit-02`). Pack in
+`~/scratch/tut-bank-4be8c1/leg1-bankid1/` (git-ignored; no
+copyrighted bytes committed, no pack bytes changed). Attach
+used the Wine pid from `wine tasklist` (wpid 304), never the
+unix pid (error-87 rule, follow-up above).
+
+Statics pulled this lane (REA, Ghidra 12.2, exe `83a04541…`;
+own words, no code reproduced): the tick `FUN_004f19e0`
+(file `0xf19e0`, batch `ev_449a33600ad114a36ecb2954ae049c79cdf245baae2da5633e81a50ca01035fe`,
+assembly `ev_4c79b17b2b5eb94f8e2587ac3d9e3765bc89b76992985c10d55f8121aa5a2f9a`)
+carries its page word at this+0x8CC, the 1000 ms latch flag
+at +0x8D0 and its stamp at +0x8D4, and float page deadlines
+at +0x898; at a deadline it arms the latch, calls the page
+setter with 0, increments +0x8CC, and after the latch calls
+it with the new page. The player comes from
+[[this+0x914]+0x58] (getter `FUN_0050dd90` returns
+[ecx+0x58]). The setter `FUN_0042f870` (file `0x2f870`,
+assembly `ev_a74c9fe8dde85e18d1bc503dd0eebef4860972578d4bc49a6f088c53fe1249ef`)
+stores the page at player+0x164 clamped by player+0x148,
+takes the kind-1 bank at player+4 (`FUN_0042fe40`), and
+calls `FUN_0041e0f0(page−1)` on that bank (assembly
+ev_4418cdf249f0b5c24da5f51d6134827ccdb24ee0fdea8752c63e2cf9d2edf05e),
+which writes bank+0x134 only when the zero-based index is
+below the bank count (u16 at bank+0x11C). The current-state
+pointer is [P+0xf6c] in the dispatcher `FUN_00477990`, whose
+tutorial case allocates 0x91c bytes and constructs
+`CStateTutorial` (ctor `FUN_004f07f0`, vftable label
+0x64b488; callers `ev_84c945ac3f97f30625c19f65e89b32e643b562aa945b14c730d3eb7c894a8738`,
+ctor `ev_215798042d451b94282c3eba294c20ba058af56866b2e66e2490b21475abf000`);
+entry is `FUN_004f0950` (file `0xf0950`, assembly
+ev_ee34a7a8bc1a55e54a3d6a8e2ee3b1fa8ad956b12d8d832317008264d745a9f9).
+So the read chain is: [0x762b44] → P, [P+0xf6c] → state,
+player = [[state+0x914]+0x58], bank = [player+4], sel =
+bank+0x134. The inherited [state+0x518] pair is not this
+chain (it read (0,0) again in every cycle below and is
+reported only for continuity).
+
+Boot (`leg1-bankid1`; manual pack-shaped shape after the
+rig-next `leg1_run.sh`, tutswap exe, rig-run-started
+`:165`, drive held by `rig-run stop` until the controller
+finished; offsets from the room-firststep click line, the
+tutorial-entry stimulus, not the +48 s capture):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+DISPLAY=:165 WINEPREFIX=$HOME/scratch/wine-prefix-ko \
+  python3 scripts/rig-stopped-cycles.py --mode tutorial \
+  --marker "inject send-click room-firststep" \
+  --out-dir ~/scratch/tut-bank-4be8c1/leg1-bankid1 \
+  --drive-log ~/scratch/tut-bank-4be8c1/leg1-bankid1/drive.log \
+  --offsets 4,38,72
+# drive + boot + packaging: ~/scratch/tut-bank-4be8c1/leg1_run_bankid.sh
+```
+
+Drive: FIRSTSTEP clicks 20:58:50 / 20:58:52, tutorial guard
+pass `white=0.333` at the +48 s capture (20:59:40), drive
+done reached planet,channel,room,musicshop,tutorial.
+Pack: status FAILED on the controller verdict count only
+(cycle 1 rule below); manifest/audio/cite PASS
+(`run-manifest.sh verify` re-run exit 0 after the boot).
+Manifest file sha256 `8c57c8f9…`, provenance `6b2ceaef…`,
+drive `fa64539b…`, stopped-reads `b51f8a55…`, cycle logs
+`e69df448…` / `29a790e9…` / `4ad178c6…`, controller log
+`f5be17b4…`, citation `e9446e6a…`, tutorial.png `3f3534e3…`,
+audio wav `2979d6a5…`, audio manifest `40575ead…`; build
+`22d96caf…`. Common to all cycles: P `0x18fad20`, state
+`0x63c00f8` (stored vptr read live `0x64b49c`), mode byte
+`0x77cd33` = 5, player `0x631ac28` (kind word low u16 1),
+bank `0x64da3e0`, bank+0x11C count16 13, player+0x148 13,
+deadlines (s) at state+0x898
+`[5.0, 32.6, 59.0, 71.0, 92.6, 109.4, 126.2, 150.2, 162.2, 181.4, 193.4, 210.2, 227.0]`.
+
+| Cycle (offset) | tick page +0x8CC | latch | player page +0x164 | bank+0x134 sel | controller verdict |
+|---|---|---|---|---|---|
+| 1 (+4 s, entry) | 0 | 0 | 0 | **0** | VERDICT-BANK INCONSISTENT (rule requires page ≥ 1) |
+| 2 (+38 s) | 2 | 0 | 2 | **1** | TICK-CONSISTENT / VERDICT-BANK CONSISTENT |
+| 3 (+72 s) | 3 | 0 | 3 | **2** | TICK-CONSISTENT / VERDICT-BANK CONSISTENT |
+
+Cycle 1 raw shape: the tick page word still reads 0 at
+entry+4 s (deadline[0] = 5.0 s not yet crossed at the read),
+player page 0, and the bank word already 0. By the tick
+assembly that is the entry shape: the deadline arm selects
+page 0 (bank word untouched by the −1 arm), increments the
+tick page to 1, and the latch arm then selects page 1 with
+sel 0. So sel = 0 is the entry record at both the pre-ad-
+vance and page-1 reads; the controller rule (page ≥ 1)
+flags cycle 1 inconsistent on shape only. Cycles 2/3 land
+inside their deadline windows (deadline[1] 32.6 + 1 s latch
+< 38 s; deadline[2] 59.0 + 1 s < 72 s < deadline[3] 71.0
+chart-s at the read) with sel = page − 1 exactly.
+
+Verdict: **CONFIRMED — the stopped-state bank word reads
+0 at entry, 1 at page 2, and 2 at page 3 (sel = page − 1,
+with the entry read in its pre-first-advance shape), on
+the tutswap copy.** Paired with the Leg 1 audio identity
+(entry segment = record 1, corr 0.9914; post-page-2 segment
+= the swapped-in slot-2 body `bgsplit-03`, corr
+0.9935/0.9918/0.9947), slot identity is closed for entry
+and page 2: the exe plays bank slot index sel, and in this
+copy slot 1 (zero-based) carries `bgsplit-03`. Page 3's
+slot (index 2, swapped-in `bgsplit-02`) is confirmed as
+the bank word only; its PCM was not separately
+fingerprinted. This closes the stopped-state half left
+OPEN in Leg 1 and in the rig-next follow-up above; the
+[+0x518] indirection stays refuted as the read path (read
+(0,0,6,0) at every cycle with the tutorial screen up).
+Next step: none for the bank word. Pages 4–12 follow the
+same pinned slot rule (deadlines read above); a page-3
+audio fingerprint is the only residual, and only if a
+capture contradiction reopens it.
+
+## Boot-failure ledger (tut-bank follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Tutorial guard flake | 0 | 0 | guard passed first capture (`white=0.333`, drive.log) |
+| Controller verdict shape miss at entry page 0 | 1 | 1 substantive (`leg1-bankid1` cycle 1; raw sel=0 values are the entry shape, cycles 2/3 consistent) | stopped-reads.log cycle 1 (`page8cc=0 … sel=0`) vs cycles 2/3 (`TICK-CONSISTENT`) |
+
+## Script changes in this lane (tut-bank follow-up)
+
+- `scripts/rig-stopped-cycles.py`: `tutorial_cycle` also
+  probes the direct tick chain on [P+0xf6c] (tick page
+  +0x8CC, latch +0x8D0, deadlines +0x898, mode byte
+  0x77cd33, player [[+0x914]+0x58], bank [player+4],
+  bank+0x134/+0x11C, player+0x148/+0x164) with a screened
+  P-vector/slot candidate scan as fallback in the same
+  stop; VERDICT-BANK reported beside the inherited
+  VERDICT. Post-boot one-line correction: scan screen
+  accepts the live-stored vptr 0x64b49c. Seam guards:
+  `test_tutorial_direct_tick_chain_matches_the_slot_rule`
+  and `test_tutorial_hold_window_keeps_the_previous_sel`
+  (26 PASS total). No Rust files changed.
+- No drive/boot script changed in the repo: the boot used
+  the committed `wine-scene.py` tutorial target and the
+  scratch runner below.
+
+Scratch-only (not committed): the `leg1-bankid1` pack and
+`leg1_run_bankid.sh` under `~/scratch/tut-bank-4be8c1/`.
+No copyrighted bytes are committed.

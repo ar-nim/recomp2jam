@@ -311,9 +311,10 @@ def _probe_tick_object(session: AttachSession, base: int, label: str,
     (player+0x164 == 0, bank+0x134 unchanged), so
     latch==1 with sel == page-2 is the hold-window shape.
     With screen=True a candidate is fully probed only when its
-    vtable is a tutorial vtable candidate (0x64b488 / the
-    +0x18-shifted 0x64b4a0 reading) or its +0x8CC page is
-    plausible (1..13); the state base is always fully probed.
+    vtable is a tutorial vtable candidate (0x64b488 label /
+    0x64b49c stored value, read live in the tut-bank boot) or
+    its +0x8CC page is plausible (1..13); the state base is
+    always fully probed.
     """
     out = session.summary
 
@@ -323,7 +324,7 @@ def _probe_tick_object(session: AttachSession, base: int, label: str,
 
     vtable = first(base)
     page = first(base + 0x8CC)
-    if screen and vtable not in (0x64B488, 0x64B4A0) \
+    if screen and vtable not in (0x64B488, 0x64B49C, 0x64B4A0) \
             and not (page is not None and 1 <= page <= 13):
         out.append(f"tickprobe {label} base={base:#x} "
                    f"vtable={_fmt_word(vtable)} page8cc={page} skip")
