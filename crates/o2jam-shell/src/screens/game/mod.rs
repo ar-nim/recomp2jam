@@ -21714,6 +21714,40 @@ mod game_tests {
         assert_eq!(frame[163 * 800 + 66], 0, "local bar stays dark");
     }
 
+    /// Tier 0 seam: the 4039 store itself. Exe arm `FUN_004b6620`
+    /// (VA `0x4b6620` / file `0xb6620`, REA
+    /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`)
+    /// resolves control `0x16015022 + member` and stores the
+    /// percentage at its `+0xa4` word, touching no other seat and
+    /// sending no wire. Live chain: `OnlineSession::poll_wire` ->
+    /// `apply_download_progress` -> `set_member_download_progress`
+    /// (the session half is pinned by
+    /// `ready_state_clears_the_seats_download_progress_and_opens_start`
+    /// in the recomp2jam crate, which reads this same slot).
+    #[test]
+    fn download_progress_4039_stores_per_seat_and_ignores_unknown_members() {
+        let mut game = ScreenGame::new();
+        game.set_member_download_progress(1, 42);
+        assert_eq!(game.member_download_progress(1), Some(42));
+        assert_eq!(game.member_download_progress(0), None);
+        assert_eq!(game.member_download_progress(2), None);
+        game.set_member_download_progress(1, 100);
+        assert_eq!(
+            game.member_download_progress(1),
+            Some(100),
+            "a later 4039 overwrites the seat word"
+        );
+        game.set_member_download_progress(7, 7);
+        assert_eq!(game.member_download_progress(7), Some(7));
+        game.set_member_download_progress(8, 55);
+        assert_eq!(
+            game.member_download_progress(8),
+            None,
+            "member 8 names no seat control and stores nothing"
+        );
+        assert_eq!(game.member_download_progress(1), Some(100));
+    }
+
     #[test]
     fn acquire_music_4035_paints_the_local_seat_badge_and_bar() {
         // Live chain: session frame ingest -> `OnlineSession::apply_acquire_music`
