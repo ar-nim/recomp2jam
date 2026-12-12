@@ -970,7 +970,62 @@ def di_rotation_entries(names: str, interval_ms: int, count: int,
     return entries
 
 
-def _di_feed_spawner(injector: Input, attach: Path):
+def parse_di_chart_schedule(text: str):
+    """Parse `<song_ms>:<dik>[,<dik>...]` groups (the Rust
+    di-chart-schedule output) into (ms, [dik, ...]) rows.
+
+    Blank lines and `#` comments are skipped. A DIK repeated in one
+    group collapses to one press, mirroring the generator; invalid
+    lines raise ValueError naming the line, so a malformed schedule
+    fails the cue write instead of feeding silently wrong onsets.
+    """
+    groups = []
+    for line_number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        ms_text, separator, dik_text = line.partition(":")
+        if not separator:
+            raise ValueError(f"schedule line {line_number}: expected '<ms>:<dik>'")
+        try:
+            ms = int(ms_text)
+            diks = [int(code, 16) for code in dik_text.split(",")]
+        except ValueError as error:
+            raise ValueError(
+                f"schedule line {line_number}: invalid onset '{line}'") from error
+        if ms < 0 or not diks or any(dik == 0 or dik & 0x80 for dik in diks):
+            raise ValueError(f"schedule line {line_number}: invalid onset '{line}'")
+        deduped = []
+        for dik in diks:
+            if dik not in deduped:
+                deduped.append(dik)
+        groups.append((ms, deduped))
+    if not groups:
+        raise ValueError("schedule has no onset groups")
+    return groups
+
+
+def di_chart_entries(schedule_text: str, epoch_ms: int, hold_ms: int):
+    """Press/release pairs at exact chart onsets on the chart clock.
+
+    Chart time zero maps to epoch_ms (the first 4014 cue plus
+    DI_FEED_LEAD_IN_MS, as for the rotation feed). Entries sort by
+    target with a release before a press at the same millisecond:
+    the exe's edge-triggered poster drops a press that arrives
+    while the lane still reads pressed, so a same-lane head exactly
+    one hold after the previous head must see the release first.
+    """
+    entries = []
+    for ms, diks in parse_di_chart_schedule(schedule_text):
+        for dik in diks:
+            entries.append((epoch_ms + ms, dik, True))
+            entries.append((epoch_ms + ms + hold_ms, dik, False))
+    entries.sort(key=lambda entry: (entry[0], entry[2]))
+    return entries
+
+
+def _di_feed_spawner(injector: Input, attach: Path,
+                     chart_schedule: Path | None = None):
     """WireMashArm spawner writing the interposer feed on the cue.
 
     The staged dinput.dll (rig-wine-run.sh --di-interposer) polls
@@ -979,14 +1034,35 @@ def _di_feed_spawner(injector: Input, attach: Path):
     Epoch is cue time plus the measured lead-in, so dwTimeStamp
     (target - first entry) tracks chart time for the buffered
     branch in FUN_00544ca0 that forwards record timestamps.
+
+    With chart_schedule set, the feed is built from that pinned
+    note-head schedule (di-chart-schedule output) and the rotation
+    arguments are ignored except hold_ms; the lane-key argument
+    then only arms the cue wait. The DLL side is unchanged: the
+    poll-driven load and the timeGetTime() stamp form stay as
+    pinned in docs/di-interposer.md.
     """
     feed_path = attach / "di-feed" / "feed.bin"
 
     def spawn(names: str, interval_ms: int, count: int, hold_ms: int,
               scancode: bool = False, focus: bool = False) -> bool:
         epoch_ms = int(time.time() * 1000) + DI_FEED_LEAD_IN_MS
-        entries = di_rotation_entries(names, interval_ms, count,
-                                      hold_ms, epoch_ms)
+        source = "rotation"
+        groups = 0
+        try:
+            if chart_schedule is not None:
+                schedule_text = chart_schedule.read_text(encoding="utf-8")
+                groups = len(parse_di_chart_schedule(schedule_text))
+                entries = di_chart_entries(schedule_text, epoch_ms,
+                                           hold_ms)
+                source = f"chart:{chart_schedule}"
+            else:
+                entries = di_rotation_entries(names, interval_ms, count,
+                                              hold_ms, epoch_ms)
+        except (OSError, ValueError) as error:
+            injector.log.event(f"inject di-feed FAILED source={source} "
+                               f"chart={chart_schedule} error={error}")
+            return False
         feed_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = feed_path.with_suffix(".tmp")
         tmp_path.write_bytes(encode_di_feed(entries))
@@ -995,7 +1071,7 @@ def _di_feed_spawner(injector: Input, attach: Path):
             f"inject di-feed wrote {feed_path} epoch_ms={epoch_ms} "
             f"lead_in_ms={DI_FEED_LEAD_IN_MS} entries={len(entries)} "
             f"names={names} hold_ms={hold_ms} scancode={int(scancode)} "
-            f"focus={int(focus)}")
+            f"focus={int(focus)} source={source} groups={groups}")
         return True
 
     return spawn
@@ -2797,7 +2873,9 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
         # poll offsets; finished in the finally below while the
         # client is still booted.
         wire_mash_key = getattr(arguments, "playing_wire_mash_key", "")
-        if wire_mash_key:
+        wire_mash_di_chart = getattr(
+            arguments, "playing_wire_mash_di_chart", "")
+        if wire_mash_key or wire_mash_di_chart:
             wire_path = (Path(arguments.wire_log) if arguments.wire_log
                          else Path(arguments.attach) / "wire"
                          / "room-stage.log")
@@ -2808,8 +2886,11 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
                 getattr(arguments, "playing_wire_mash_interval_ms", 210),
                 getattr(arguments, "playing_wire_mash_seconds", 45.0),
                 log,
-                (_di_feed_spawner(injector, Path(arguments.attach))
+                (_di_feed_spawner(
+                    injector, Path(arguments.attach),
+                    Path(wire_mash_di_chart) if wire_mash_di_chart else None)
                  if getattr(arguments, "playing_wire_mash_di", False)
+                    or wire_mash_di_chart
                  else injector.send_key_mash_xtest
                  if getattr(arguments, "playing_wire_mash_xtest", False)
                  else injector.send_key_mash),
@@ -2825,6 +2906,7 @@ def drive(arguments, frames: Frames, server: ServerLog, injector: Input,
             wire_mash.start()
             log.event(f"wire mash armed names={wire_mash_key} "
                       f"cue=first-4014 hold_ms={wire_mash.hold_ms} "
+                      f"chart={wire_mash_di_chart or '-'} "
                       f"scancode={1 if wire_mash.scancode else 0}")
         timing.start_wire()
         # A tap arm must sample before the host's start command: ffmpeg needs
@@ -3055,6 +3137,15 @@ def build_argument_parser() -> argparse.ArgumentParser:
                              "feed the staged dinput.dll polls, so "
                              "taps enter via GetDeviceData, the path "
                              "FUN_00544ca0 drains (ev_3b04ec0e...)")
+    parser.add_argument("--playing-wire-mash-di-chart", default="",
+                        help="pinned note-head schedule ('<ms>:<dik>' "
+                             "groups, from the Rust di-chart-schedule "
+                             "over crates/o2jam-file + o2jam-game) "
+                             "fed through the #699 interposer at exact "
+                             "chart onsets instead of the blind "
+                             "rotation; implies --playing-wire-mash-di, "
+                             "and the lane-key argument then only "
+                             "arms the first-4014 cue wait")
     parser.add_argument("--playing-wire-mash-xtest-focus",
                         action="store_true",
                         help="with --playing-wire-mash-xtest, first "

@@ -1440,3 +1440,147 @@ and the BP controller log under
 `~/scratch/lead2000-verify-4622e4/`; the recipe above
 reproduces the run from the kit scripts. No copyrighted
 bytes are committed.
+
+## Follow-up 2026-12-12 (note-head feed) — exact onsets drain, registration still OPEN
+
+Build `a3b0fd89` (main `08d8814c` plus the chart-feed lane).
+One rig attempt spent (`notehead1`), the surv pack command
+with the feed swapped for the note-head version and BP
+cycles concurrent. No rerun. Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (unchanged), Wine
+11.23, DLL sha256
+`e79a21735285e409f1a2539195edfb49aea77248668549d255622686fabac7fd`
+(the runner-built build, staged by the runner). Latch and
+judge statics are the batches pinned in
+`docs/di-interposer.md` (song-start latch trace and
+buffered-discard trace).
+
+Feed build (this lane, committed before the attempt):
+`di-chart-schedule` (new Rust bin in `crates/di-interposer`)
+reads `o2ma147.ojn` through `o2jam-file` (`parse_ojn`,
+`parse_ojn_level_events`), builds level 2 with
+`o2jam-game::build_level_chart`, and emits `<ms>:<dik>`
+groups at `TempoMap::ms_at_tick` onsets (`tick_at_ms`
+round-trip pinned per hit). Level 2 is the pack chart: the
+34th lane lands at 21300 ms and the first lane at 7200 ms,
+both as pinned offline in the latch-timing record. The
+schedule covers chart 0..=27000 ms — the slot-13 window
+18–27 s is inside it, and the earlier heads are the
+survival precondition every prior pack died without (death
+before the 20.70 triple on the unattended curve). Exact
+onset list used (30 groups, 47 presses; DIK hex; the
+20.70/20.85/21.00 slot-13 triple is lane 5 = DIK `25`):
+
+```text
+7200:1f,21   8100:1f,21   9600:24,26   10500:24,26
+12000:1f,21  12900:1f,21  14550:21     14850:24
+15000:21     15300:24     15450:21     15750:39
+16200:39     16800:1f,21  17700:21,24  18900:21,39
+19200:24,25  20100:25,26  20700:25     20850:25
+21000:25     21150:25     21300:25     21450:25
+21600:1f,21  22500:21,24  23700:21,39  24000:24,25
+24900:25,26  26400:1f,21
+```
+
+Schedule file sha256 `e04a366b…` (scratch:
+`~/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt`;
+chart `.ojn` sha256 `9b8887c5…`). Hold 80 ms (the level-2
+minimum same-lane gap is the 150 ms slot-13 run; the
+rotation's 150 ms hold is recorded in the pack params as
+inert for chart mode). Offline check after the run:
+`feed.bin` presses decode to exactly this list offset by
+the spawn epoch (47/47, order and DIKs).
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode bp --out-dir ~/scratch/notehead-feed-44e2ed/notehead1 --drive-log ~/scratch/notehead-feed-44e2ed/notehead1/drive.log --offsets 16,20 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/notehead-feed-44e2ed/notehead1 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pack `~/scratch/notehead-feed-44e2ed/notehead1`: status
+FAILED on the 147 Loading badge label only (`warm=0.164
+badge=0.001`); manifest/audio/cite PASS. Manifest file
+sha256 `b9244615…`, internal manifest sha256 `16871e4d…`,
+provenance file sha256 `2ff28df8…`, audio manifest sha256
+`e2d843fe…`, load log sha256 `0e670052…`, DLL sha256
+`e79a2173…`, drive sha256 `863af261…`, wire sha256
+`1bf671c2…`, feed sha256 `b9555d85…`, stopped-reads sha256
+`0fe8065e…`; seed 2692028827. Drive reached waiting, wrote
+94 feed entries at the first-4014 cue (`lead_in_ms=2000`,
+`source=chart:… groups=30`), judged 24 wire ticks.
+
+Witnesses, in order:
+
+- Feed loaded: PASS. `[1797058381817] feed loaded count=94
+  origin_ms=1797058391017` (the one pre-feed `feed load
+  failed … (retrying)` line is the pre-write state).
+- Drained>0: PASS. 53 `Device.GetDeviceData drained=N`
+  lines with N>0 (20× `drained=1`, the rest `drained=2`
+  choruses at chord onsets), first at origin+1 ms.
+- Life deviation with nonzero Bonus: FAIL (first
+  failure). Life over the 24 wire 4014 ticks is `1000`×10,
+  940, 880, 820, 760, 700, 640, 640, 520, 430, 370, 310,
+  190, 130, 0 — tick-identical to the lead2000 rotation
+  pack — and every word past life/tick is zero at every
+  tick (Bonus zero). First-failure log line (tick 11,
+  first life drop):
+  `14:53:11 C2S opcode=4014 (0FAE) len=16 hex=0000ac030b0000000000000000000000`.
+  The first two chart heads (7200 ms lanes 0+2, 8100 ms)
+  precede that drop, so exact note-head timing at the
+  cue+2000 epoch still does not register a rated strike.
+- BP cluster (same run, marker+16/+20 s, concurrent):
+  word at `0x77ee50` = 640 then 310; `0x77ee6c` and
+  `0x791c7c` both 0 at both cycles (BP-ZERO). This is
+  corroboration only; the gate already failed at
+  witness 3.
+- Slot-13 energy at chart 18–27: not evaluated. The
+  brief gates it behind witness 3, and no strike
+  registered.
+
+Verdict: judge registration OPEN (1 attempt spent; max 1
+held and spent). Onsets are now exact and verified
+offline against `feed.bin`, so the blind-timing variable
+is eliminated: what remains is epoch/stamp alignment at
+note-head scale (cue-detection lag versus dispatcher
+frame quantization against the 7/19/26 ms judge tiers,
+per the latch trace). Next step, exact: pin that residual
+by a stopped-state read of the latched song-start word
+`+0x834` against the DLL's first-stamp reading in the
+same boot (log the first `timeGetTime()` stamp the DLL
+enqueues); only then adjust epoch or stamp and rerun
+this pack with the same witnesses. The poll-driven load
+fix and the multimedia-clock stamp form are unchanged
+and proven live again by witnesses 1–2.
+
+## Boot-failure ledger (note-head feed follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Drained records do not register strikes | 1 | 1 substantive (notehead1; feed loaded + drained, Bonus zero, BP zero, life tick-identical to lead2000) | load.log (`feed loaded count=94`, 53 drain lines) + wire room-stage.log (24 ticks, Bonus zero) |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | notehead1 drive.log (`badge=0.001`; wire arms bypass it) |
+
+## Script changes in this lane (note-head feed follow-up)
+
+- `crates/di-interposer`: `chart_schedule` module +
+  `di-chart-schedule` bin (`o2jam-file`/`o2jam-game`
+  deps). Guards: 4 unit tests (exact ms, lane DIKs,
+  inclusive window, `tick_at_ms` round-trip); lane-table
+  mutation goes red (2 failures), restored green.
+- `scripts/wine-scene.py`: `parse_di_chart_schedule` /
+  `di_chart_entries` (release-before-press at equal ms)
+  and `--playing-wire-mash-di-chart`; the chart spawner
+  path fails the cue write on a missing/invalid schedule.
+  Guards: 3 new Python tests (23 PASS); sort-order
+  mutation goes red (1 failure), restored green.
+- `scripts/rig-wine-run.sh`: forward
+  `--playing-wire-mash-di-chart`, record
+  `wire_mash_di_chart=` in pack params.
+- `docs/di-interposer.md`: note-head feed section.
+  `cargo test -p di-interposer` 14 PASS (4 unit + 10
+  integration); fmt/clippy clean on the crate. The C
+  interposer is unchanged.
+
+Scratch-only (not committed): the schedule file and the
+`notehead1` pack under `~/scratch/notehead-feed-44e2ed/`;
+the recipe above reproduces the run from the kit scripts.
+No copyrighted bytes are committed.
