@@ -600,8 +600,8 @@ the object at session `+8` (session ECX is the object held at
 `0x76835c`; builder commit-site bytes load `ecx, [0x76835c]`
 before the call). No poll, drain, or wait exists in any hop from
 the stamp store to that virtual call. The final slot's target
-identity stays OPEN statically (the vtable of `*(session+8)` is
-not resolved by these reads); no interval constant is reachable
+identity was OPEN at this writing and is settled by the
+final-virtual-send trace below; no interval constant is reachable
 above it.
 
 Receipt hops (drive side, source-pinned). The tap relay
@@ -648,11 +648,179 @@ recv-to-log), receipt − relay stamp = **3 ms** (file write +
 the spawner at 0 ms (`origin − receipt = 2000` exactly). So the
 receipt side of the split is priced and the 474 ms sits before
 the relay log write, in hops static reads cannot price: the
-final virtual send impl (`*(session+8)` slot `+0x24`),
-socket/Wine flush, tap relay recv scheduling, or host
-scheduling of the tick itself. Exact next evidence step:
-identify the final virtual send impl (stopped-state vtable read
-of `*(session+8)`, or its ctor xref). No constant is ported by
-this trace: the chain holds no new ms constant (2000 ms latch
+final virtual send impl (`*(session+8)` slot `+0x24` — identity
+settled below, still no interval), socket/Wine flush, tap relay
+recv scheduling, or host scheduling of the tick itself. Exact
+next evidence step is recorded at the end of the
+final-virtual-send trace below. No constant is ported by this
+trace: the chain holds no new ms constant (2000 ms latch
 already pinned above; the 1000 ms timer is the recurring tick
 cadence, not a lead-in) and `DI_FEED_LEAD_IN_MS` stays 2000.
+
+## Final virtual send trace (2026-12-12, static, no rig)
+
+Exe `OTwo.exe` 7.55, sha256
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2 via REA. Own-words spec; functions by VA (`file =
+VA - 0x400000`). Question: the identity of the impl behind the
+commit's slot `+0x24` call, from the 474 ms relay split above.
+Key batches: commit+builder
+`ev_baf73ff479a0db194611af9feaac61870accce52037c506c115831fb349f416b`,
+commit assembly `ev_a8311ce0477fcf1f21868b1ef954e434c713e20a3c2247df5001ce0c3af3ba25`,
+session-global sweep `ev_08e309920172269ad6c420da6956fde9749c9d32eb3c55c0cc12835e8979d4ec`,
+`CNetHandler` ctor `ev_144fc92ed3d374e872f48a56414a63c5a9f1870bf79ece2b458cae2bf337a30d`
++ assembly `ev_31bc35c04b2c4a84e90a056dcb38bdc01b181ab8caa05c4515296e7ccfb2fd24`,
+`CNetBase` ctor `ev_93520a8fa7bad81791f2fd57db7befd9fea7086be5db3a720740d444240d2521`
++ assembly `ev_0c4b3fdbac9b83c39eef66ece3ea6899d6301f66610fc3f0b805dbf683cc4dca`,
+`JNetTCPManager` ctor `ev_4dceb6fe6ef33f7e44c267b122ba46c20a285cf47e021d5b35b1d36a65cd5a43`
++ assembly `ev_ab26645b73aed2bb9fc8f066af48d94458fe98c57535a114a9636969eba3a038`,
+vtables `ev_7e764ebaef9d856695f060eab34a79fba4e23edb6260b63a57ca4f599861f698`
+(manager) and `ev_01c25ebe6513e97705141710c45056d5018754ca73ed23ff317238ccbd40b500`
+(socket), slot-`+0x24` impl `ev_8609b22d2f5ba20978934c310e1d00bc62132f97ff3d8b0bfee674c37160497e`,
+enqueue+flush `ev_d350c572dee2b7ce16ec69519affcb5cf9fc6bc96b4ac7cc341187368a44de7f`
++ assemblies `ev_596db3e17603e9ae67951fd8de7c4bdc2ab268d43f22648e83e65273905b83e1` /
+`ev_ea208d9333605ba3a2f32dc8bf4120be9d73e11a66904e56cd2ead548dbfcfc9`,
+queue helpers `ev_9bbf334cb49efe3919dd7ea4c0da8ff7f5a78652ea4ca9f322a11a0f04f83b5a`,
+base layout `ev_135d8b5b8d85fdac386a83eb727e6a1b90610cd03181fc8a4ecdb58f8e77baa1`,
+manager slots + thread `ev_0a81b7351f41cde154530fce0bdf7d3521aea39c42c0b57e4b0669bdbf662f68`,
+`ev_522f62893df3e23ea2a2a601b5a27583e0559625d46d422c700411b671c65be3`,
+event setup `ev_ee4d47d75aa5abc42944fa3b4cbb32c94101f41816184643385762f897`,
+socket slots `ev_62baab7ebef887608025dcd4ba9ffdd25b015a109458129cfa7d2f41920c4212`,
+connect binding `ev_6082f72f610e552745cbf53b01f06da798500803c9d5885ce420a1c6112950d0`
++ assembly `ev_4eb684a71d7603c39d00839d2b87512c6192e3892a49ba57cb8253c3ade2672d`,
+`WSASend` exclusion `ev_68b27f2786d8fb7b99d973cc2fe2ae284da012c2445066981d9c072ee6cc9b39` /
+`ev_13ad8d9eb1a8c872597915bfe90fc95b8f1159fe15ba3c7ec86c3d2b7b4dce97`.
+
+Resolution of `*(session+8)`. The commit ECX is the pointer at
+`0x76835c`; its sole writer is the `CNetHandler` ctor
+`FUN_00557cb0` (file `0x157cb0`, store at `0x557cfa`), cleared by
+the dtor-side `FUN_00557d40`. That global is distinct from the
+adjacent `[0x768358]` (`CRelayServerConnect`, ctor `FUN_0058c3d0`,
+`0x10430`-byte allocation at app init): the builder `0xfd0` case
+reads fields through `0x768358`, the commit call loads
+`[0x76835c]`. The `CNetHandler` ctor first runs the `CNetBase`
+ctor `FUN_00555ee0` (file `0x155ee0`), which stores vtable
+`0x64d008` at `+0` and constructs two embedded members in place:
+ECX = this+8 into `FUN_00554c30` (file `0x154c30` at `0x555f23`),
+ECX = this+0x4110 into `FUN_00555980` (file `0x155980`). So
+`session+8` is an embedded subobject, not a separately allocated
+pointer target, and `*(session+8)` in the commit code is that
+subobject's vtable pointer. `FUN_00554c30` runs the `JNetManager`
+base ctor `FUN_00554280` (file `0x154280`), then stores
+`JNetTCPManager::vftable` `0x64cf8c` (file `0x24cf8c`) at
+`0x554c42` and zeroes the word at subobject `+0x4104`. Xrefs to
+`0x64cf8c` are only that ctor store and one further store
+(`0x554cb9`). Reading the vtable bytes at `0x64cf8c`, slot
+`+0x24` (index 9) holds `0x00554f70`. The commit tail
+(`0x5565ca`–`0x5565e3`) matches: ECX = session+8, target =
+`[*(session+8) + 0x24]`, one argument (the message pointer).
+
+Final impl, enqueue half. `FUN_00554f70` (file `0x154f70`) calls
+`FUN_00554800` (file `0x154800`) with ECX = the subobject and the
+message, then calls the subobject's own vtable slot `+4` with
+the same ECX and no arguments; the slot `+0x24` return is
+whatever the second call leaves (the commit ignores it).
+`FUN_00554800` enters the critical section at subobject
+`+0x40e8`, reads the message length word through `*(msg+4)` and
+skips the enqueue when it exceeds `0x2000`, copies a stack
+`CMsg` (vtable `0x644e68`, header words at `+4`..`+0x10` copied
+from the source, then a fixed `0x2000`-byte memcpy from
+`msg+0x14`), and pushes that copy into the send queue at
+subobject `+0x1c` through `FUN_005530b0` (file `0x1530b0`: inner
+critical section at queue `+0x20`, a second fixed `0x2000`-byte
+stack copy, ring push `FUN_005535d0` → `FUN_005538a0`, which
+allocates a slot only when the target slot is empty and grows
+the ring only when full). It leaves both sections and returns.
+No sleep, poll, socket call, or interval constant is in either
+body; the only blocking primitives are the two critical
+sections.
+
+Final impl, flush half. Slot `+4` is `FUN_00554fa0` (file
+`0x154fa0`). Under the same outer critical section (`+0x40e8`)
+it checks the in-flight remainder word at `+0x8c`: when zero it
+asks the queue-empty helper `FUN_00553070` (file `0x153070`;
+count test `< 1` under the inner section) and, if not empty,
+dequeues one message into the in-flight `CMsg` buffer at
+`+0x20b4` through `FUN_00553180` (file `0x153180`), then takes
+the length word through `*(+0x20b8)` into `+0x8c` and zeroes the
+sent offset at `+0x90`. It leaves the outer section **before**
+the send. One send attempt follows: slot `+0xc` of the object
+at `+0xc`, arguments (`+0x20c8 + sent`, remaining). A `-1`
+result reads the last-error code: `0x2733` (10035) returns 0
+silently with the remainder kept and no retry inside the call;
+any other code invokes the callback function pointer at `+4`
+(`FUN_005547a0`, file `0x1547a0`, arguments `(4, this)`) and
+returns `-1`. A length above `0x2000` takes the same callback
+and returns 1. A non-negative result subtracts from `+0x8c` and
+adds to `+0x90` and returns 0. So each flush invocation makes
+at most one send attempt, for the old remainder when one is
+in flight, otherwise for the oldest queued message.
+
+Socket object and send call. The pointer at subobject `+0xc` is
+bound in the connect setup `FUN_00557d90` (file `0x157d90`):
+at `0x557ebd` it pushes session+0x4110 (the embedded
+`JTCPSocket`, ctor `FUN_00555980` → base `FUN_00555510`, vtable
+`0x64cfd8` file `0x24cfd8`) as the first init argument with
+ECX = session+8 and calls `FUN_005545f0` (file `0x1545f0`) at
+`0x557ecc`, which stores that argument at `+0xc` and the
+callback argument (`0x558000`) at `+4`. `JTCPSocket` slot
+`+0xc` reads `FUN_00555b70` (file `0x155b70`): one call,
+`Ordinal_19` (WS2_32 ordinal import, unresolved name in REA)
+with the handle at socket `+4`, the buffer, the length, and 0.
+The neighbouring slots confirm the family by signature: slot
+`+0x10` `FUN_00555ba0` is the same shape through `Ordinal_16`
+(the recv side the manager's recv handler consumes as a byte
+count or `-1`), slot `+0x8` `FUN_005556b0` closes through
+`Ordinal_22`, slot `+4` `FUN_00555a60` creates through
+`Ordinal_23(2, 1, 0)`. Excluded: the exe's sole named `WSASend`
+call site is `FUN_005c98c0` (`NetLib::CSocket`, three stack
+arguments, bool return, `Sleep(10)` retry when its error
+classifier returns 2 for code `0x2747`) — a different signature
+and return from the flush's two-argument byte-count slot, so
+it is not on the 4014 path.
+
+Re-drive. The manager's thread entry `FUN_00554190` (file
+`0x154190`) calls slot `0`; the starter `FUN_00554710` (file
+`0x154710`, `_beginthreadex` with that entry, handle at `+0x98`)
+is slot `+0x18`, invoked from the connect setup at `0x557ee3`.
+Slot `0` (`FUN_00554d90`, file `0x154d90`) creates the event at
+`+0x4104` and selects mask `0x33` (read/write/connect/close)
+on the socket handle (`FUN_00554d00`), then loops on
+`WSAWaitForMultipleEvents(1, &event, FALSE, INFINITE, 0)`:
+FD_WRITE (event bits `0x02`) calls slot `+4` (the flush above),
+FD_READ (`0x01`) calls slot `+8` (the recv handler
+`FUN_00555100`), FD_CLOSE calls slot `+0x2c` and returns. A
+remainder deferred by a partial or 10035 send therefore waits
+for the next flush invocation — a later enqueue on any thread
+(the `+0x24` path itself) or the net thread's FD_WRITE wake —
+with no timer anywhere in the loop.
+
+Verdict: final impl PINNED — `FUN_00554f70` (file `0x154f70`),
+enqueue `FUN_00554800` (file `0x154800`), flush `FUN_00554fa0`
+(file `0x154fa0`), socket send `FUN_00555b70` (file `0x155b70`)
+through the `JTCPSocket` at session+0x4110. No wait, sleep,
+select timeout, or poll interval exists in the send chain; the
+only blocking primitives are the outer (`+0x40e8`) and inner
+queue (`+0x20`) critical sections, and the net thread's
+INFINITE event wait outside the sending thread. Static cost
+items are the fixed `0x2000`-byte copies (twice on enqueue,
+once on dequeue) and the ring push. Consequence for the
+474 ms split: when no remainder is in flight, the first 4014's
+send syscall issues synchronously inside its own commit call,
+so the 474 ms has no exe-side interval left to live in above
+the socket; when a remainder **is** in flight, the 4014 flush
+sends only the old remainder and the 4014 waits for FD_WRITE.
+Which case held at the first 4014 is OPEN. Exact next evidence
+step: one boot with stopped-state reads at the first 4014
+(tasklist-wpid attach as in the clock reads) of the manager
+words `+0x8c` (remaining), `+0x90` (sent offset), the send-queue
+count (queue at manager `+0x1c`, count at queue `+0x10` per
+`FUN_005538a0`), with manager = `[0x76835c] + 8`; remainder
+nonzero proves the deferral case and points the next step at
+FD_WRITE wake timing, remainder zero with an empty queue
+excludes it and leaves socket/Wine/relay scheduling (including
+a `TCP_NODELAY` getsockopt read at the same stop — no
+`setsockopt` appears in the socket-create helpers read here).
+No port: no ms constant is pinned for our side (the `0x2000`
+buffer, error `0x2733`, and INFINITE wait are exe-internal),
+and `DI_FEED_LEAD_IN_MS` stays 2000.

@@ -2005,3 +2005,54 @@ Scratch-only (not committed): the `relay1` pack and the
 controller log under `~/scratch/relay-stamp-e83c71/`; the
 recipe above reproduces the run from the kit scripts. No
 copyrighted bytes are committed.
+
+## Follow-up 2026-12-12 (virtual send static) — final impl pinned; 474 ms case OPEN
+
+Static only (no rig boot, 0 attempts); oracle is the exe
+(`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Ghidra 12.2 via REA). Full trace with VA/file offsets and
+evidence ids: `docs/di-interposer.md` § Final virtual send
+trace. Summary:
+
+- Identity settled by ctor chain, not a stopped read: session
+  global `[0x76835c]` sole writer is the `CNetHandler` ctor
+  `FUN_00557cb0` (file `0x157cb0`); its `CNetBase` base ctor
+  `FUN_00555ee0` builds an embedded `JNetTCPManager` at
+  session+8 (`FUN_00554c30`, vtable `0x64cf8c`) and an embedded
+  `JTCPSocket` at session+0x4110 (`FUN_00555980`, vtable
+  `0x64cfd8`). So `*(session+8)` is the manager subobject's
+  vtable pointer, and slot `+0x24` there is `FUN_00554f70`
+  (file `0x154f70`).
+- `FUN_00554f70` = enqueue (`FUN_00554800`, file `0x154800`:
+  outer critical section at manager `+0x40e8`, fixed `0x2000`
+  copies, ring push into the queue at `+0x1c`), then flush
+  slot `+4` (`FUN_00554fa0`, file `0x154fa0`): dequeue at most
+  one message when no remainder is in flight (`+0x8c`/`+0x90`),
+  leave the section, one send attempt through the socket
+  object's slot `+0xc` = `JTCPSocket` `FUN_00555b70` (file
+  `0x155b70`, handle at socket `+4`, flags 0). Error `0x2733`
+  (10035) returns silently with the remainder kept; partial
+  sends keep the remainder. The net thread (`FUN_00554d90`)
+  re-drives the same flush on FD_WRITE after an INFINITE
+  event wait (mask `0x33`).
+- No interval in the chain: no sleep, select timeout, or poll
+  anywhere in enqueue/flush/send; only the two critical
+  sections block. The exe's sole `WSASend` loop with
+  `Sleep(10)` (`NetLib::CSocket`, `FUN_005c98c0`) is a
+  different 3-argument bool wrapper, excluded by signature.
+
+Verdict: the 474 ms pre-relay leg has no exe-side interval
+above the socket when no remainder was in flight (the 4014
+send then issues inside its own commit call); when a remainder
+was in flight, that flush sends only the old remainder and
+the 4014 waits for the next flush / FD_WRITE wake. Which case
+held at the first 4014 in `relay1` is OPEN. Next step, exact:
+one boot with stopped-state reads at the first 4014
+(tasklist-wpid attach as in the clock reads) of manager
+`+0x8c` remaining, `+0x90` sent offset, and send-queue count
+(queue at manager `+0x1c`, count at queue `+0x10`), manager =
+`[0x76835c] + 8`, plus a `TCP_NODELAY` getsockopt read at the
+same stop (no `setsockopt` appears in the socket-create
+helpers read). No epoch adjustment (no new constant;
+`DI_FEED_LEAD_IN_MS` stays 2000); no port and no script
+changes in this lane.
