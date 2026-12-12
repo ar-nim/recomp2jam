@@ -130,29 +130,73 @@ def split_wire_frames(buffer: bytes) -> tuple[list[bytes], bytes]:
     return frames, buffer[offset:]
 
 
+class FirstBytesSplitter:
+    """Split relay chunks into frames, keeping each frame's first recv.
+
+    ``feed`` returns ``(frame_bytes, first_bytes_unix_ms)`` pairs in wire
+    order. A frame completed by a later chunk keeps the unix-ms of the
+    recv that delivered its first byte, so a trickled (partial, then
+    completed) frame separates from a whole frame arriving late in one
+    recv. Bytes are forwarded unchanged; only timing is recorded.
+    """
+
+    def __init__(self) -> None:
+        self._pending = b""
+        self._pending_first_ms: int | None = None
+
+    def feed(self, chunk: bytes, now_ms: int) -> list[tuple[bytes, int]]:
+        if self._pending_first_ms is None:
+            self._pending_first_ms = now_ms
+        self._pending += chunk
+        frames, self._pending = split_wire_frames(self._pending)
+        stamped = [
+            (data, self._pending_first_ms if index == 0 else now_ms)
+            for index, data in enumerate(frames)
+        ]
+        if not self._pending:
+            self._pending_first_ms = None
+        elif frames:
+            # The remainder starts inside this chunk: any earlier
+            # pending bytes were consumed by the first frame above.
+            self._pending_first_ms = now_ms
+        return stamped
+
+
 class WireLog:
     """Appends one line per relayed game frame, without changing a byte.
 
     The exe reaches Memoryer through this tap in a wired run. S2C 2005
     is the room-created event that repaints the client's room list, so
     each such line carries an evidence ID for the row-paint window.
+    When the relay supplies a frame's first-bytes recv time, the line
+    also carries it with ``trickle_ms`` (frame-complete minus
+    first-bytes); ``unix_ms`` stays last as the frame-complete stamp.
     """
 
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.handle = open(path, "w", buffering=1, encoding="utf-8")
 
-    def frame(self, direction: str, data: bytes) -> None:
+    def frame(self, direction: str, data: bytes,
+              first_bytes_unix_ms: int | None = None) -> None:
         now = time.time()
         unix_ms = int(now * 1000)
         opcode, body = struct.unpack_from("<H", data, 2)[0], data[4:]
         detail = ""
         if direction == "S2C" and opcode == ROOM_CREATED:
             detail = f" ROOM_CREATED room={body[:4].hex()}"
+        first_bytes = ""
+        if first_bytes_unix_ms is not None:
+            trickle_ms = max(0, unix_ms - first_bytes_unix_ms)
+            first_bytes = (
+                f" first_bytes_unix_ms={first_bytes_unix_ms}"
+                f" frame_complete_unix_ms={unix_ms}"
+                f" trickle_ms={trickle_ms}"
+            )
         self.handle.write(
             f"{time.strftime('%H:%M:%S', time.localtime(now))} {direction} opcode={opcode} "
             f"({opcode:04X}) len={len(body)} hex={body[:WIRE_BODY_PREVIEW].hex()}"
-            f"{detail} unix_ms={unix_ms}\n"
+            f"{detail}{first_bytes} unix_ms={unix_ms}\n"
         )
 
     def connection(self, message: str) -> None:
@@ -458,7 +502,7 @@ def hold_session(session: HostSession, log: Log, start_delay: float, hold: float
 def relay_wire(source: socket.socket, target: socket.socket, direction: str,
                wire_log: WireLog) -> None:
     """Forward frames unchanged while recording them; never rewrite."""
-    pending = b""
+    splitter = FirstBytesSplitter()
     try:
         while True:
             try:
@@ -470,11 +514,10 @@ def relay_wire(source: socket.socket, target: socket.socket, direction: str,
                 continue
             if not chunk:
                 return
-            pending += chunk
-            frames, pending = split_wire_frames(pending)
-            for data in frames:
-                wire_log.frame(direction, data)
-            target.sendall(b"".join(frames))
+            stamped = splitter.feed(chunk, int(time.time() * 1000))
+            for data, first_bytes_ms in stamped:
+                wire_log.frame(direction, data, first_bytes_ms)
+            target.sendall(b"".join(data for data, _ in stamped))
     except OSError as error:
         wire_log.connection(f"relay {direction} end: {error}")
     finally:
