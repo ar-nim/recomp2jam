@@ -3077,6 +3077,24 @@ impl KeybandBlink {
 
     /// Per-frame tick (`FUN_0056b1e0`).
     pub fn tick(&mut self, now_ms: u64) {
+        // Unreset ctor state (both period words 0,
+        // `FUN_0056b0b0`): the exe tick's toggle test is
+        // `period <= elapsed` (`FUN_0056b1e0`, file
+        // `0x16b1e0`,
+        // ev_6c9abb0d022898ecf155620df161a6f3e4d8b13aa4bed305e366e0bf2ca99600),
+        // which with period 0 toggles on every tick. That state
+        // is unreachable in the exe live chain: song setup
+        // resets with the play speed float before the per-frame
+        // tick runs (`FUN_004db6e0` -> `FUN_0056b110`, then
+        // `FUN_004de7e0` -> `FUN_0056b1e0`), and every setter
+        // speed float is nonzero (codes 0..=11,
+        // [`exe_speed_float`]). The shell stages that reset in
+        // `set_scroll`, which legs without a tempo map never
+        // call, so an unreset blink stays at the ctor variant
+        // 0 here instead of flipping the disc on every tick.
+        if self.period_ms == 0 {
+            return;
+        }
         if self.trigger != 0 {
             self.hold_start_ms = now_ms;
             self.trigger = 0;
@@ -8896,6 +8914,16 @@ mod live_play_tests {
     // wrapper `FUN_004de7e0` ticks it; painters read the state
     // word through `FUN_0056b1c0` as the disc variant.
     fn keyband_blink_reset_tick_and_hold_pin_the_exe_machine() {
+        // Unreset ctor state (both period words 0,
+        // `FUN_0056b0b0`): ticks before any song-setup reset
+        // stay at variant 0. Mutation: dropping the period-0
+        // guard in `tick` toggles on every tick here because
+        // `period <= elapsed` holds at period 0.
+        let mut unreset = KeybandBlink::default();
+        unreset.tick(0);
+        unreset.tick(1000);
+        unreset.tick(2000);
+        assert_eq!(unreset.state(), 0);
         let mut blink = KeybandBlink::default();
         blink.reset(2.0, 1000);
         assert_eq!(blink.period_ms, 15_360);
