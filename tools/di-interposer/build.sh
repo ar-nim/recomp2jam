@@ -48,6 +48,8 @@ decorate_names() {
         --redefine-sym _DeleteCriticalSection=_DeleteCriticalSection@4 \
         --redefine-sym _GetSystemTimeAsFileTime=_GetSystemTimeAsFileTime@4 \
         --redefine-sym _SetEvent=_SetEvent@4 \
+        --redefine-sym _GetCursorPos=_GetCursorPos@4 \
+        --redefine-sym _GetAsyncKeyState=_GetAsyncKeyState@4 \
         --redefine-sym _Sleep=_Sleep@4 \
         --redefine-sym _CloseHandle=_CloseHandle@4 \
         --redefine-sym _CreateThread=_CreateThread@24 \
@@ -60,7 +62,7 @@ link_dll() {
     ld -m i386pe --dll --kill-at -e _DllMain@12 \
         -o "$OUT_DIR/dinput.dll" \
         "$OUT_DIR/dinput-interposer.o" "$DEFINITION" \
-        -L"$WINE_IMPORTS" -lkernel32 -lmsvcrt
+        -L"$WINE_IMPORTS" -lkernel32 -luser32 -lmsvcrt
 }
 
 verify_dll() {

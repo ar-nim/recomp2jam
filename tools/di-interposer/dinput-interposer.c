@@ -516,6 +516,60 @@ static HRESULT WINAPI accept_effects_in_file(ScriptedDevice *, LPCSTR,
 static HRESULT WINAPI accept_write_effect(ScriptedDevice *, LPCSTR, DWORD,
     LPDIFILEEFFECT, DWORD) { return DI_OK; }
 
+/* The mouse device is state-polled by the exe main loop (16-byte
+ * DIMOUSESTATE). The drive's clicks arrive as host pointer motion
+ * plus button transitions; with the builtin DI those reach the exe
+ * as relative deltas and button bits, and UI activation (the planet
+ * emblem that triggers the 03E8 auth) keys off them. Mirror that
+ * from the host pointer: GetCursorPos deltas (first poll only
+ * initializes the origin) and GetAsyncKeyState button bits. */
+static LONG mouse_last_x;
+static LONG mouse_last_y;
+static int mouse_origin_ready;
+static int mouse_state_polls;
+
+static void fill_mouse_state(unsigned char *destination, DWORD copied) {
+    LONG dx = 0;
+    LONG dy = 0;
+    unsigned char buttons = 0;
+    POINT cursor;
+    if (GetCursorPos(&cursor)) {
+        if (!mouse_origin_ready) {
+            mouse_last_x = cursor.x;
+            mouse_last_y = cursor.y;
+            mouse_origin_ready = 1;
+        } else {
+            dx = cursor.x - mouse_last_x;
+            dy = cursor.y - mouse_last_y;
+            mouse_last_x = cursor.x;
+            mouse_last_y = cursor.y;
+        }
+    }
+    if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) {
+        buttons |= 0x80;
+    }
+    if (GetAsyncKeyState(VK_RBUTTON) & 0x8000) {
+        buttons |= 0x40;
+    }
+    if (GetAsyncKeyState(VK_MBUTTON) & 0x8000) {
+        buttons |= 0x20;
+    }
+    if (++mouse_state_polls <= 5) {
+        di_log("Device.MouseState poll=%d dx=%ld dy=%ld buttons=0x%02x",
+               mouse_state_polls, (long)dx, (long)dy, buttons);
+    }
+    unsigned char state[16];
+    memset(state, 0, sizeof state);
+    memcpy(state, &dx, sizeof dx);
+    memcpy(state + 4, &dy, sizeof dy);
+    state[12] = buttons;
+    DWORD count = copied < (DWORD)sizeof state ? copied : (DWORD)sizeof state;
+    memcpy(destination, state, count);
+    if (copied > count) {
+        memset(destination + count, 0, copied - count);
+    }
+}
+
 static int device_state_polls;
 static HRESULT WINAPI get_device_state(ScriptedDevice *device, DWORD size,
                                        LPVOID destination) {
@@ -530,9 +584,7 @@ static HRESULT WINAPI get_device_state(ScriptedDevice *device, DWORD size,
     DWORD copied = size < KEY_STATE_BYTES ? size : KEY_STATE_BYTES;
     unsigned char *bytes = destination;
     if (device != &keyboard_device) {
-        for (DWORD index = 0; index < copied; index++) {
-            bytes[index] = 0;
-        }
+        fill_mouse_state(bytes, copied);
         return DI_OK;
     }
     load_feed_when_available();
@@ -582,6 +634,13 @@ static HRESULT WINAPI get_device_data(ScriptedDevice *device, DWORD record_size,
     if (in_out == NULL || record_size < BUFFERED_RECORD_BYTES ||
         (destination == NULL && *in_out > 0)) {
         return DIERR_INVALIDPARAM;
+    }
+    if (device != &keyboard_device) {
+        /* Buffered records are the keyboard feed; draining them into
+         * a mouse read would steal lane events from the keyboard
+         * thread. The exe polls mouse state instead. */
+        *in_out = 0;
+        return DI_OK;
     }
     load_feed_when_available();
     apply_due_entries(&scripted_feed, unix_milliseconds());

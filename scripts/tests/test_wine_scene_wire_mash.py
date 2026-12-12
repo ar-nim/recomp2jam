@@ -386,6 +386,17 @@ class WireMashArmGuard(unittest.TestCase):
         # formatter must print it without dereferencing (probe-proven).
         self.assertIn('sprintf(buffer, "diprop(%lu)"', text)
         self.assertIn("_NO_CRT_STDIO_INLINE", text)
+        # Mouse state mirrors the host pointer (the drive's SendInput
+        # clicks reach the exe only as DI mouse deltas/buttons; the
+        # planet emblem activation keys off them), and buffered
+        # keyboard records never drain into a mouse read.
+        self.assertIn("GetCursorPos(&cursor)", text)
+        self.assertIn("GetAsyncKeyState(VK_LBUTTON)", text)
+        self.assertIn("fill_mouse_state", text)
+        build = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
+                 / "build.sh").read_text(encoding="utf-8")
+        self.assertIn("-luser32", build)
+        self.assertIn("_GetCursorPos=_GetCursorPos@4", build)
 
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
