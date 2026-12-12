@@ -542,10 +542,16 @@ here):
   and XTEST fake keys (ctypes libX11/libXtst) both deliver the full
   survival rotation from the first 4014 tick, yet the life curve
   stays byte-identical to unattended and no candidate sample sounds
-  — neither path reaches the buffered-DirectInput judge. Next
-  step: the #699 DirectInput interposer (GetDeviceData make/break
-  queue), or an explicit XSetInputFocus falsification first
-  (783596 record, Leg 2 rig-next follow-up).
+  — neither path reaches the buffered-DirectInput judge. The
+  XSetInputFocus falsification (2026-12-12) is settled: focus
+  already sat on the exe window (`initial=verified=0xe00001`)
+  and 300 verified-focus taps still produced the tick-identical
+  life curve. The #699 interposer minimal port (cue-written
+  feed, runner staging) then failed to authenticate at planet
+  in its one attempt. Next step: DLL load logging + one
+  planet-target diagnostic boot to settle loaded-vs-builtin and
+  the auth stall, then the rotation feed (783596 record,
+  focus-falsify follow-up).
 - BP mirror word `0x77ee6c`: **OPEN after 5 attempts 2026-12-12** —
   rig-next ran the wider cluster at first4014 +16/+20 s: word
   `0x77ee50` tracked wire life exactly (640 → 310, alignment

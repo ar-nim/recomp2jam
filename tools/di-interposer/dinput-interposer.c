@@ -64,6 +64,7 @@ typedef struct ScriptedFeed {
     CRITICAL_SECTION lock;
     FeedMode mode;
     int loaded;
+    int worker_started;
 } ScriptedFeed;
 
 typedef struct DeviceVtable DeviceVtable;
@@ -292,9 +293,19 @@ static void load_scripted_feed(void) {
     scripted_feed.loaded = 1;
 }
 
+/* The exe's input thread (FUN_00544ca0, file 0x144ca0) blocks in
+ * WaitForMultipleObjects on the notification event and only then calls
+ * GetDeviceData/GetDeviceState, so a feed written after boot (the drive
+ * writes it on the first 4014 tick) would never be picked up if loading
+ * waited for a poll. The worker therefore runs from process start,
+ * retries the file until it appears, and signals the event as entries
+ * come due. Evidence ev_3b04ec0e3562b73def34a6b9f0cb66287a7875d4018b68dfe213e7a9ff2b75f5. */
 static DWORD WINAPI feed_worker(LPVOID unused) {
     (void)unused;
-    while (scripted_feed.loaded) {
+    for (;;) {
+        if (!scripted_feed.loaded) {
+            load_scripted_feed();
+        }
         apply_due_entries(&scripted_feed, unix_milliseconds());
         Sleep(WORKER_INTERVAL_MS);
     }
@@ -302,9 +313,11 @@ static DWORD WINAPI feed_worker(LPVOID unused) {
 }
 
 static void start_feed_worker(void) {
-    if (!scripted_feed.loaded || scripted_feed.mode == FEED_MODE_STATE) {
+    if (scripted_feed.worker_started ||
+        scripted_feed.mode == FEED_MODE_STATE) {
         return;
     }
+    scripted_feed.worker_started = 1;
     HANDLE thread = CreateThread(NULL, 0, feed_worker, NULL, 0, NULL);
     if (thread != NULL) {
         CloseHandle(thread);
@@ -312,12 +325,13 @@ static void start_feed_worker(void) {
 }
 
 /* The feed epoch is known only after the song clock starts, so the file may
- * not exist when DirectInputCreateA runs. Retry until the boot leg writes it. */
+ * not exist when DirectInputCreateA runs. The worker retries the load;
+ * polls also nudge it once via load_scripted_feed above. */
 static void load_feed_when_available(void) {
     if (!scripted_feed.loaded) {
         load_scripted_feed();
-        start_feed_worker();
     }
+    start_feed_worker();
 }
 
 static HRESULT WINAPI device_query_interface(ScriptedDevice *device,
@@ -598,7 +612,7 @@ HRESULT WINAPI DirectInputCreateA(
     *out = (LPDIRECTINPUTA)&direct_input_object;
     if (!scripted_feed.loaded) {
         load_scripted_feed();
-        start_feed_worker();
     }
+    start_feed_worker();
     return DI_OK;
 }
