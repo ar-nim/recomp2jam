@@ -1017,6 +1017,16 @@ def map_cycle(session: AttachSession) -> bool:
         edges = edge_words[1:8] if edge_words and len(edge_words) >= 8 else None
         out.append(f"edge_state[D+0x188+idx*4] idx0..7={edge_words} "
                    f"idx1..7={edges}")
+    # Free witness in the same stop: the global key-mode byte at
+    # 0x7789e4 (the guest 3003 handler FUN_0055cad0 writes the wire
+    # key byte there; song-load dispatch branches on it, 0 = 3-key
+    # loader, 2 = 7-key loader). Reported only; the MAP verdict
+    # stays keyed on the lane map bytes.
+    key_mode_words = session.read(0x7789E4)
+    key_mode_byte = (_byte_at(key_mode_words[0], 0x7789E4)
+                     if key_mode_words else None)
+    out.append(f"key_mode_byte [0x7789e4]={key_mode_byte} "
+               f"words={key_mode_words}")
     map_words = session.read(MAP_BASE, count_words=16)
     if map_words:
         map_bytes = _bytes_from(map_words, MAP_BASE, 64)
@@ -1058,7 +1068,7 @@ def map_cycle(session: AttachSession) -> bool:
                f"table_slots1_7={slots} table_defaults_match="
                f"{table_matches_defaults} map_mismatches={map_mismatches} "
                f"edges1_7={edges} dev_mode={dev_mode} "
-               f"dev_flags={dev_flags:#x}")
+               f"dev_flags={dev_flags:#x} key_mode_0x7789e4={key_mode_byte}")
     return True
 
 

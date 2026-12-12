@@ -3479,3 +3479,207 @@ change made in this lane (recorded above as the exact
 drive change for the implementing lane); no Wine or
 rig boot run. Targeted check per brief:
 `cargo test -p di-interposer`.
+
+## Follow-up 2026-12-12 (seven-key room byte) — MAP-OK in one stop; hits register, long-note Bonus still zero
+
+Base main `f4ddf48b`; lane commits below. One substantive
+boot spent (`seven4`, first-4014 reached); three
+pre-first-4014 boots before it (`seven1` level-gate
+refusal, `seven2` join miss, `seven3` channel-enter miss;
+0 substantive attempts each, see the ledger). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boots), Wine 11.23, seven4 DI DLL
+sha256 prefix `27575b4942e3` (manifest param
+`di_interposer=27575b4942e3`), slot claimed first
+(`scripts/worktree-setup.sh --slot auto` -> slot1). Packs
+in `~/scratch/seven-key-byte-14fbfc/` (git-ignored; no
+copyrighted bytes committed). Static chain re-cited, not
+re-pulled except the row gate below: mode-byte writers
+batch `ev_1552312a8526c9c86518e43359bfa8a9cef6df47b12ea47997fa5357379270d1`;
+3003 handler `FUN_0055cad0` caller
+`ev_177b396cb9665e335258d66b26ab554933576d42a366ecb24943e4e1105bf356`;
+song-load dispatch batch
+`ev_9ccb71a97bfb71988c59e1785a5fa1288a99dd842432cd3256438bcd28fcf8f2`
+(dispatch reads `ev_eaa27f724f1a6d7afc671638e1659a39c05e6f8c1732d7577e5939e41a4326c7`,
+`ev_1c7206e07262232e5ade9df2984f81f1665d21ac1a541f1d1cd3c91d08a17c55`);
+3-key/7-key loaders batch
+`ev_e7ae0ed207707d9ffe0898e45aa63323075751d3f97d005bffb19cfa0e2933fd`;
+device loader `ev_7126374e88f4d71f3b1f9565c045570e0c22d901526085607fcbee261d3ad7cf`;
+input thread `ev_52de0b3ef2ea05f0eaa8f9d7e59eeb89728f7941794998af508aca2826967a42`.
+
+Change (this lane): `create_room` in
+`scripts/wine-room-host.py` sends `bytes([2, 0, 0])`
+(key_mode SevenKeys, game_mode 0, no password) instead
+of `bytes([0, 0, 0])`. Seam guard
+`test_create_room_carries_seven_key_mode_byte_2`
+(`scripts/tests/test_master_play_chain.py`): the fake
+2006 answer captures the 2004 body and pins byte 2 at
+the title-string offset. The map controller gained the
+third witness read (below). No Rust files changed. No
+`Option.ini` exists beside the copy exe before or after
+the boots (offline check), so the loader defaults stand.
+
+Staging change (local Memoryer DB only, lead-approved,
+left in place and recorded here): tester (`uid=1`)
+`Level` 2 -> 4 in `t_o2jam_charinfo`, so the exe row
+gate admits the level-2 guest to a 7KEY room (below).
+No password or other account changed; the Memoryer
+process was not restarted (still pid 808886, epoch
+1797036600 in every pack). Wire-verified: the guest
+2001 level stat reads 2 in `seven1` and 4 in `seven2`
+and `seven4`.
+
+Row-gate statics re-pulled this lane (own words): the
+row-press gate `FUN_00493a50` (file `0x93a50`,
+pseudocode `ev_501659d329c3cc63fe3517b453eadbe5cbd45482b0c3fe875b7f75f7f1268082`;
+prior batch `ev_92af29edd8615724d9797629142e7e4d7219fdf74459ae3b7cd4b52c6c3bf924`)
+refuses a press when the row-record mode byte at entry
+`+0x8d` is 2 and the player level word `0x77cd20` is
+below 4, posting the caption at VA `0x648280` (bytes
+`ev_919b69a8e7bce2407a6d4eac6e9b06464d4c0eb11556d44700b1709b47b63d13`;
+in meaning: this room is playing in 7Key mode, and
+reaching level 4 is required to enjoy 7Key mode).
+The same gate then checks room-full, loading-state,
+the PT arm, the level window (row min/max bytes
+`+0x92`/`+0x93`), and the password byte `+0x85`,
+identical to the map4 boot that joined at key 0.
+
+Boot (`seven4`; map4 recipe, controller concurrent —
+this is the exact shape of the prior lane's boot block
+with `seven4` paths):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode map --out-dir ~/scratch/seven-key-byte-14fbfc/seven4 --drive-log ~/scratch/seven-key-byte-14fbfc/seven4/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/seven-key-byte-14fbfc/seven4 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt --di-interposer --di-interposer-log
+```
+
+Pre-first-4014 boots (0 substantive each):
+
+- `seven1` (tester level 2): host created the room and
+  the 2003 row already carried difficulty 2, key_mode
+  2, game_mode 0 (decoded offline, below), but the
+  guest double-click posted no 0BBA and the final frame
+  shows the blue refusal popup over the 7KEY row — the
+  level gate above. Manifest `4b2c45b6…`, drive
+  `ba53ef54…`, wire `8297d3c6…`.
+- `seven2` (level staged to 4): guest 2001 level 4,
+  row key_mode 2, double-click still posted no 0BBA
+  (join miss; no popup in the final frame). Manifest
+  `dadc8161…`, drive `7a3ee665…`, wire `dbb712d8…`.
+- `seven3`: channel-enter clicks got no 03EC on all
+  three attempts (the known map3/judge1 miss mode).
+  Manifest `58c80bf5…`, drive `6fb15a6e…`, wire
+  `7394b5c0…`.
+
+`seven4` (substantive): status FAILED on the 147
+Loading badge signature only (`badge=0.000`, the 7-key
+form the gate probes does not match — label only);
+manifest/audio/cite PASS. Manifest file sha256
+`c43c3c96…`, provenance `49fea181…`, drive
+`f064edee…`, wire `da23bc7f…`, load log `33a0fb2d…`,
+stopped-reads map `9307318b…`, stopped-reads.log
+`c4566424…`, controller log `5333c696…` (scratch root);
+seed 2900024630. Join attempt 1 joined, waiting
+reached, and the wire-mash first-4014 cue armed the
+map stop (controller exit 0).
+
+Witnesses, in order:
+
+1. Guest 3003 (wire tap, 19:32:39, len 128): result 0,
+   seat 1, title `WINEJOIN`, music 147, arena 0,
+   **key byte 2**, game_mode 0, difficulty 2, speed 1.
+   The 2003 row decoded the same way earlier in the
+   boot: difficulty 2, key_mode 2, game_mode 0, speed
+   1, capacity 8, users 1, min/max level 1/99.
+2. Map stop (one frozen stop at the first-4014 marker;
+   manager `[0x768124]` `0x18f1720`, vtable `0x64cd40`
+   PASS; D = `[manager+0x58]` `0x18f8650`, mode
+   `[D+0x30]` 6, flags `[D+0x7c]` `0x8300`, map pointer
+   `[D+0x84]` `0x67ebb0`): full table
+   `[0, 31, 32, 33, 57, 36, 37, 38, 1, 28, 0, 203, 205,
+   200, 208, 59, ...]` — slots 1-7 are the loader
+   defaults `[31, 32, 33, 57, 36, 37, 38]`, tail from
+   slot 8 as in map4; lane map bytes at DIK
+   `1f 20 21 39 24 25 26` are `[1, 2, 3, 4, 5, 6, 7]`;
+   verdict **MAP-OK** (`table_defaults_match=True`,
+   `map_mismatches=[]`, `dropped_diks=[]`). Edge words
+   idx 1-7 are 0 at this pre-feed stop, as expected.
+3. Same stop, free witness added this lane: dword at
+   `0x7789e4` words `[33555202, 260, 2, 2]`, so the
+   byte at `0x7789e4` is **2** (next bytes: gate byte
+   at `e6` = 0, difficulty byte at `e7` = 2). The
+   3003 handler wrote the wire key byte there and the
+   song-load dispatch therefore ran the 7-key loader —
+   witness 2 is its table output.
+
+Survival tail (same boot, after the stop detached):
+27 life-channel 4014 ticks. Life: `1000`x9, 940, 880,
+820, 760, 760, 700, 640, **643**, 584, 554, 434, 434,
+314, 285, 165, 105, 45, 0. The running-score word is
+0 through tick 16, then 600, 780, 770, 730, 730, 690,
+1280, 1240, 1220, 1200, 1180 (max 1280); the long-note
+score word (the Bonus word of the prior records) is
+0 at every tick; all 27 ticks are life-kind, no 4016.
+Feed witnesses: `feed loaded count=94` (57 drain
+lines); epoch source is `cue-fallback` this boot
+(`starter read FAILED` — the concurrent map stop held
+the process through the starter-attach window), so
+the chart feed epoch is receipt + 2000 ms rather than
+starter + 2000 ms and chart-feed stamps land late
+against the latched song start by the known
+receipt-minus-starter class; the stamps are still
+exact against the DLL clock anchor
+(first stamp − target = the anchor offset).
+
+Verdict: **all three map witnesses PASS in one boot
+(3003 key byte 2; slots 1-7 defaults with MAP-OK;
+`0x7789e4` == 2). Registration now occurs: the score
+word rises from tick 17 and the life curve deviates
+from the unattended family (tick-10 drop to 940, the
+tick-17 rise 640 -> 643, irregular decrements after)
+— hits land through the newly mapped lanes where
+every prior boot scored 0. The long-note Bonus word
+stays 0 at every tick (80 ms mash holds do not hold
+long notes, and the chart feed ran on the late
+cue-fallback epoch), so the Bonus half of the
+registration witness is NOT met and registration is
+not claimed closed on Bonus alone.** Next step, exact:
+one boot of the same recipe with the map stop absent
+(starter epoch live) so the chart feed lands on the
+latched start, expecting feed hits in the judge
+windows and a nonzero long-note word on held notes;
+the judge-side stop can then price ring movement.
+
+## Boot-failure ledger (seven-key follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| 7KEY row-gate refusal at guest level 2 (pre-join) | 1 | 0 substantive (`seven1`) | seven1 drive.log (`join attempt 1 joined=False`, `stage waiting FAILED`) + probe-failure frame (blue popup over the 7KEY row, Level 2 panel) + wire 2003 row key_mode 2; gate `FUN_00493a50` above |
+| Join miss, no 0BBA (pre-Waiting press) | 1 | 0 substantive (`seven2`) | seven2 drive.log (`joined=False`) + manifest `dadc8161…` |
+| Channel-enter miss, no 03EC (pre-Room) | 1 | 0 substantive (`seven3`) | seven3 drive.log (`enter attempt 3 got no 03EC`, stage room FAILED) + manifest `58c80bf5…` |
+| Loading gate pixel miss (147, 7-key badge form) | 1 | 0 (label only) | seven4 drive.log (stage loading FAILED, `badge=0.000`; wire/stopped witnesses unaffected) + manifest `c43c3c96…` |
+
+## Script changes in this lane (seven-key follow-up)
+
+- `scripts/wine-room-host.py`: `create_room` key byte
+  0 -> 2 (`bytes([2, 0, 0])`).
+- `scripts/tests/test_master_play_chain.py`: seam guard
+  `test_create_room_carries_seven_key_mode_byte_2`
+  (fake 2006 answer; pins the 2004 body key byte).
+- `scripts/rig-stopped-cycles.py`: map mode also reads
+  the dword at `0x7789e4` in the same stop and reports
+  `key_mode_byte` / `key_mode_0x7789e4=` (report-only;
+  the MAP verdict stays keyed on lane map bytes).
+- `scripts/tests/test_rig_stopped_cycles.py`: map
+  fixture carries `0x7789E4=[2,...]`; the MAP-OK guard
+  asserts the new witness lines. Suites: master chain
+  5 PASS, stopped cycles 23 PASS, host wirelog 3 PASS,
+  wire frames 6 PASS. No Rust files changed.
+
+Scratch-only (not committed): the `seven1`-`seven4`
+packs and controller logs under
+`~/scratch/seven-key-byte-14fbfc/`; the local Memoryer
+DB tester level staging (2 -> 4, recorded above). No
+copyrighted bytes are committed.
