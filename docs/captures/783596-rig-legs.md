@@ -2715,3 +2715,170 @@ controller log and pack log under
 `~/scratch/starter-epoch-65a8a7/`; the recipe above
 reproduces the run from the kit scripts. No copyrighted
 bytes are committed.
+
+## Follow-up 2026-12-12 (judge-side read) — events never reach the ring; judge never sees them
+
+Base main `4d6afb38`; lane commits below (judge controller
+mode). One substantive boot spent (`judge2`); one pre-tick
+boot before it (`judge1`, join miss, 0 substantive
+attempts, same mode as arms1). Pins: exe
+`83a045418b6219ba340681766b33de2bfbb5ff51b813ef4e2e9dd1def72c823b`,
+Memoryer pid 808886 epoch 1797036600 (`rig-setup.sh probe`
+all PASS before the boots), Wine 11.23, staged DI DLL sha256
+prefix `43522f35ef26` (manifest param
+`di_interposer=43522f35ef26`), chart schedule sha256
+`e04a366b…` (reused unchanged), slot claimed first
+(`scripts/worktree-setup.sh --slot auto` -> slot1). Packs in
+`~/scratch/judge-side-read-59e8c8/` (git-ignored; no
+copyrighted bytes committed).
+
+Statics re-pinned this lane (REA, Ghidra 12.2, same exe hash;
+own words): the judge at file `0x176540` (`FUN_00576540`,
+batch evidence
+`ev_4e6e822b011c6ca8520182129f4c539cec749c387bd96f4c5f5ab70af73a1b61`)
+pops ring events and discards (pops, loops) any whose time
+word is below `+0x834`; survivors warp `(time - +0x834)` and
+tier against the candidate record with bounds 7/0x13/0x1a
+ms. Releases (pressed word 1) take a fast arm keyed on the
+armed-record pointer array at `+0x864 + lane*4` (a null armed
+pointer drops the release silently); presses take the walk
+arm over the per-lane record lists. The mode-0 entry
+`FUN_00575c20` (file `0x175c20`, same batch) calls this judge
+only when the word at `+0xa18` is 0, else a sibling judge
+(`FUN_00577090`). Ring producer `FUN_00579b80` (file
+`0x179b80`) writes {lane, pressed, time} at the tail index
+`+0x404` and refuses lane >= 7, a pressed word outside
+{0,1}, an edge-flag mismatch (down from flag 0, up from
+flag 1), or a full ring; pop `FUN_00579c90` (file `0x179c90`)
+reads at head `+0x400`. Batch evidence for those two:
+`ev_2165bc2843c09675fca1abec6af9c3e89e62bb8a38ce799676f41fc381238a70`.
+Key loader `FUN_00543290` (file `0x143290`, batch evidence
+`ev_8382553b61162cdf308aaeb2097fae99fb87bc0e8169a964321b4513fa6d1630`)
+zeroes the 0x25-byte table at device `+0x344`, fills slots
+1-7 from `Option.ini` KEY_1..KEY_7 (defaults DIK
+`1f 20 21 39 24 25 26`), then rebuilds the global 128-byte
+map at `0x67ebb0`: a DIK in slots 1-7 maps to its slot
+index, everything else maps to 0. The input thread's
+mapped branch drops a record whose mapped index is 0 (prior
+trace, `docs/di-interposer.md`).
+
+Boot (`judge2`; starter1 shape with the judge controller
+concurrent in place of the BP cycles; one attach, aimed at
+chart 8300 ms from the wrote-line epoch):
+
+```sh
+bash scripts/worktree-setup.sh --slot auto
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE DISPLAY=:160 WINEPREFIX=$HOME/scratch/wine-prefix-ko python3 scripts/rig-stopped-cycles.py --mode judge --out-dir ~/scratch/judge-side-read-59e8c8/judge2 --drive-log ~/scratch/judge-side-read-59e8c8/judge2/drive.log --marker-timeout 360 &
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XDG_SESSION_TYPE WINEPREFIX=$HOME/scratch/wine-prefix-ko RIG_WINE_EXE=$HOME/scratch/run-full-di/OTwo.exe bash scripts/rig-wine-run.sh ~/scratch/judge-side-read-59e8c8/judge2 --display :160 --target playing --music-id 147 --wire-tap --playing-wire-mash-key s,d,f,space,j,k,l --playing-wire-mash-interval-ms 50 --playing-wire-mash-seconds 60 --playing-wire-mash-hold-ms 80 --playing-wire-mash-di --playing-wire-mash-di-chart $HOME/scratch/notehead-feed-44e2ed/o2ma147-l2-0-27000.txt --di-interposer --di-interposer-log
+```
+
+`judge1` (pre-tick, 0 substantive): drive reached channel,
+three enter attempts got no `03EC`, stage room FAILED. No
+4014, no stop. Manifest file sha256 `e0e2af35…`, drive
+`4ababe1f…`, report `f08e8372…`.
+
+`judge2` (substantive): status FAILED on the 147 Loading
+badge label only; manifest/audio/cite PASS. Manifest file
+sha256 `55373583…`, provenance `81e09a64…`, drive
+`8eb5b9a7…`, wire `2d1b4d7b…`, load log `ee107f1b…`,
+stopped-reads judge `a287b2ae…`, stopped-reads.log
+`8fa1bcc0…`, controller log `c4eda71f…` (scratch root),
+feed `74f59f2c…`; seed 410617063. Drive reached waiting,
+wrote 94 chart feed entries at the first-4014 cue on the
+starter path (`epoch_ms=1797069912052`,
+`starter_stamp_ms=98761116`,
+`clock_offset_ms=1796971148936`).
+
+Words read at the stop (one frozen stop initiated at unix
+1797069920352 = epoch + 8300 ms, after the 7200/7280 and
+8100/8180 drains below; P = `[0x762b44]` `0x18fad40`,
+S = `[P+0xf6c]` `0x65d56d0`, O = `[S+0x620]` `0x63e4c68`,
+G = O+0x134 = `0x63e4d9c`):
+
+| Word | Value |
+|---|---|
+| latched song-start `[G+0x834]` | **98763116** (= starter 98761116 + 2000 exactly; planned latch, frame quantization 0 this boot) |
+| play `[G+0x828]` / lead `[G+0x840]` | 2 / **0** (latched) |
+| judge selector `[G+0xa18]` | **0** (mode-0 judge `FUN_00576540` is the selected arm) |
+| gate bytes mode33 / arm_e6 / arm_ee86 | 5 / 0 / 3 (press arm open, as at first 4014) |
+| ring head `[G+0x400]` / tail `[G+0x404]` | **0 / 0** |
+| ring edge flags u16[lane] at G+0x408 | **[1,1,1,1,1,1,1]** (all init) |
+| ring slots G+0 (all 128 read) | filler `0x29af29af` words; **0 plausible events** |
+| armed pointers `[G+0x864..]` | all 0 |
+| consumer queue count `[[S+0x34]+0xc]` | **0** (next word 100 = capacity) |
+| send queue count `[manager+0x2c]` / remaining / sent | 8 / 0 / 20 (manager = `[0x76835c]`+8, validators as queue lanes) |
+| input device mode `[D+0x30]` / flags `[D+0x7c]` / map `[D+0x84]` | 6 / `0x8300` / `0x67ebb0` |
+
+Delivery witnesses before the stop (same boot, load log):
+first stamp `stamp_ms=98770316` = latched `+0x834` + 7200
+exactly; drains at epoch+7201 (`drained=2`), +7282
+(`drained=2`), +8101 (`drained=2`), +8182 (`drained=2`) —
+all 8 records (7200/8100 lane 0+2 presses, 7280/8180
+releases) left the DLL through `GetDeviceData` before the
+freeze initiation. Wire ticks through the stop: life
+1000 with Bonus zero (tick 11, life 880, lands after the
+freeze resume jump).
+
+Verdict: **JUDGE-RING-NEVER — the stamped events do not
+reach the ring at all, so the judge at file `0x176540`
+neither discards them below `+0x834` nor tiers them; it
+never pops a single event.** Slot 0 still holds filler,
+head/tail never moved from init, every edge flag is at
+init, and the consumer queue is empty ~118 ms after the
+epoch+8182 drain: the drop sits between the DLL drain and
+the ring producer, in the input thread's mapped branch
+(map index 0 or edge-state), the thread-to-consumer queue
+post, or the consumer's pop/forward — all three leave the
+same stopped words after the fact. One candidate is
+statically named and unchecked live: the arms2 boot read
+only the first 8 bytes of the device table at `+0x344` as
+`[0, 42, 0, 54, 28, 0, 0, 0]`, which does not match the
+loader defaults `[0, 0x1f, 0x20, 0x21, 0x39, 0x24, 0x25,
+0x26…]`; if this host's map at `0x67ebb0` holds 0 for the
+lane DIKs, the thread drops every record at the mapped
+index. That is a hypothesis, not a reading: the map and
+table words were not read in this boot.
+
+Next step, exact (one boot, first-4014 stop, no timing
+pressure): read the full 0x25-byte device table at
+`[D+0x344]` (D = `[[0x768124]+0x58]`), the map bytes at
+`0x67ebb0 + DIK` for DIK `1f 20 21 39 24 25 26`, and the
+thread edge-state words at `D+0x188 + idx*4` for idx 1-7.
+Map byte 0 for a lane DIK proves the thread-stage drop and
+points at the key loader / `Option.ini` resolution on this
+host (the loader statics above); nonzero map bytes with
+the ring still never written move the suspect to the
+consumer pop/forward, whose queue-node words then become
+the read. No epoch or stamp change is indicated: this
+boot's stamp landed on the latched song start + 7200
+exactly, and the latch word equalled the planned latch.
+
+## Boot-failure ledger (judge-side follow-up)
+
+| Mode | Count | Attempts | Evidence |
+|---|---|---|---|
+| Join miss, no 03EC (pre-Waiting) | 1 | 0 substantive (`judge1`; `judge2` reached the tick) | judge1 drive.log (`enter attempt 3 got no 03EC`, stage room FAILED) + hashes above |
+| Loading gate pixel miss (147) | 1 | 0 (label only) | judge2 drive.log (stage playing FAILED on the badge label; wire/stopped witnesses unaffected) |
+
+## Script changes in this lane (judge-side follow-up)
+
+- `scripts/rig-stopped-cycles.py`: new `--mode judge`
+  (epoch-anchored attach at chart offsets from the
+  di-feed wrote line; gate bytes, clock validators,
+  `+0x834`/play/lead cluster, judge selector at `+0xa18`,
+  armed pointers at `+0x864`, ring head/tail/edges, all
+  128 slots decoded against `+0x834`, consumer queue
+  count, send-queue count at manager+0x2c with
+  remaining/sent, input device mode/flags; verdicts
+  JUDGE-RING-NEVER/QUEUED/CONSUMED/INVALID).
+- `scripts/tests/test_rig_stopped_cycles.py`: 3 new guards
+  (consumed with the eight 7200/8100 events, queued +
+  never-written, invalid sink + wrote-line epoch parse).
+  Suite: 19 PASS. No Rust files changed. No feed, epoch,
+  or stamp change (`DI_FEED_LEAD_IN_MS` stays 2000).
+
+Scratch-only (not committed): the `judge1`/`judge2` packs
+and controller logs under
+`~/scratch/judge-side-read-59e8c8/`; the recipe above
+reproduces the substantive run from the kit scripts. No
+copyrighted bytes are committed.
