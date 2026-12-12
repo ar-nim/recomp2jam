@@ -284,8 +284,7 @@ static int read_feed_entries(const char *path, FeedEntry **out_entries,
            fread(record, 1, sizeof record, file) == sizeof record) {
         uint32_t code = read_le32(record + 8);
         uint8_t dik = (uint8_t)(code & 0xffu);
-        if (dik == 0 || (code & 0x100u) == 0 ||
-            (dik & PRESSED_BIT) != 0) {
+        if (dik == 0 || (dik & PRESSED_BIT) != 0) {
             ok = 0;
             break;
         }

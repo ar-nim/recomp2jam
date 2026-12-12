@@ -406,6 +406,30 @@ class WireMashArmGuard(unittest.TestCase):
         self.assertIn("-luser32", build)
         self.assertIn("_GetCursorPos=_GetCursorPos@4", build)
 
+    def test_di_reader_validation_accepts_press_release_pair(self) -> None:
+        # Seam pin for the C reader half: both encoders write a release
+        # as DIK with bit 8 clear (pressed<<8), so read_feed_entries
+        # must not reject (code & 0x100) == 0. That term dropped every
+        # release in surv-rerun1 (no feed loaded, no drain).
+        text = (SCRIPTS_DIR.parent / "tools" / "di-interposer"
+                / "dinput-interposer.c").read_text(encoding="utf-8")
+        reader = text[text.index("read_feed_entries"):
+                      text.index("signal_notification")]
+        self.assertNotIn("(code & 0x100u) == 0", reader)
+        self.assertIn("dik == 0", reader)
+        self.assertIn("(dik & PRESSED_BIT) != 0", reader)
+        self.assertIn("((code >> 8) & 1u)", reader)
+        # The pair the reader must accept, from the Python encoder
+        # (the Rust encoder pins the same codes in
+        # encode_feed_writes_release_with_pressed_bit_clear).
+        import struct as _struct
+        data = self.scene.encode_di_feed(
+            [(1_002_400, 0x1F, True), (1_002_480, 0x1F, False)])
+        press_code = _struct.unpack_from("<I", data, 24)[0]
+        release_code = _struct.unpack_from("<I", data, 40)[0]
+        self.assertEqual((0x11F, 0x1F), (press_code, release_code))
+        self.assertEqual(0, release_code & 0x100)
+
     def test_helper_carries_the_scancode_arm(self) -> None:
         # Source pin for the live half: KEYEVENTF_SCANCODE with wScan
         # set and wVk zero, the DIK lane codes, both arm names.
