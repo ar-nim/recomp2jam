@@ -449,4 +449,116 @@ mod live_result_input_leg_tests {
         );
         finish(session, gateway.server);
     }
+
+    /// Paint one synthetic-clock frame on the native buffer.
+    fn paint_at_clock(session: &mut OnlineSession, now_ms: u64) {
+        let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
+        let height = usize::try_from(NATIVE_HEIGHT).expect("native height fits usize");
+        session.game_mut().paint_at(
+            &mut PaintFrame {
+                buf: &mut vec![0u32; width * height],
+                w: width,
+                h: height,
+            },
+            now_ms,
+        );
+    }
+
+    /// #1316 Tier-3 boot leg for the room -> play -> finish ->
+    /// Waiting -> Tutorial owner flow. Live chain:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `assemble_online_session` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::enter_screen(Loading -> Playing -> Result ->
+    /// Waiting)` -> `ScreenGame::visit_side(Tutorial)` ->
+    /// `ScreenGame::paint_side`. Both terminal arms (chart played out,
+    /// life bar empty) must let Waiting mount Tutorial without a
+    /// panic: the exe's state manager `FUN_00477990` releases and
+    /// destroys the Loading state (and its 25 s timer at `+0x530`)
+    /// on the Playing edge, so `enter_screen`'s shared teardown
+    /// retires the loading gate before the later tutorial mount.
+    /// Archives absent -> skip cleanly (CI has no game data).
+    #[test]
+    fn live_finished_song_then_waiting_then_tutorial_mount_does_not_panic() {
+        if !archives_present() {
+            println!("SKIP live_finished_song_then_waiting_then_tutorial_mount_does_not_panic: missing install-root interface archive");
+            return;
+        }
+        use o2jam_shell::screens::side::SideScreen;
+
+        // A short chart for the played-out arm keeps the life bar
+        // alive; the same 20-note chart drains it for the fail arm.
+        let complete_chart: Vec<(u8, u64, u32)> =
+            (0..3).map(|index| (0, 1_000 + index * 1_000, 7)).collect();
+        let fail_chart: Vec<(u8, u64, u32)> =
+            (0..20).map(|index| (0, 1_000 + index * 1_000, 7)).collect();
+        for fail_by_life in [false, true] {
+            let gateway = spawn_result_back_gateway(joined_room(0, true));
+            let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
+            dismiss_splash(&mut session);
+            enter_room_by_clicks(&mut session);
+            join_waiting_by_click(&mut session, &gateway.join_answer_written);
+            session
+                .game_mut()
+                .with_audio(Box::new(NullBackend::new()), HashMap::new());
+            session
+                .game_mut()
+                .set_selected_music(o2jam_net::play::SetRoomMusic {
+                    music_id: 757,
+                    difficulty: 1,
+                    speed: 1,
+                });
+            session
+                .game_mut()
+                .set_loading_status(o2jam_shell::screens::paint::LoadingStatus {
+                    progress: 1.0,
+                    title: "First".to_owned(),
+                    artist: "Band".to_owned(),
+                });
+            session.menu_key(o2jam_shell::MenuKey::Confirm, true);
+            paint_until_screen(&mut session, Screen::Loading);
+            session.menu_key(o2jam_shell::MenuKey::Confirm, true);
+            assert_eq!(session.screen(), Screen::Playing, "the loaded gate opened");
+            session.game_mut().load_chart(if fail_by_life {
+                fail_chart.clone()
+            } else {
+                complete_chart.clone()
+            });
+
+            if fail_by_life {
+                session.game_mut().strike_at(6, 1_000_000);
+                paint_at_clock(&mut session, 1_000_000);
+            } else {
+                // Judge every note on one paint, then cross the
+                // chart's last note plus the exe's 1500 ms tail.
+                paint_at_clock(&mut session, 4_000);
+                assert!(session.game_mut().life() > 0, "the life bar stays alive");
+                paint_at_clock(&mut session, 4_600);
+            }
+            assert_eq!(
+                session.screen(),
+                Screen::Result,
+                "the finished song reached Result (fail_by_life={fail_by_life})"
+            );
+            paint(&mut session);
+
+            session.ingest_snapshot(&o2jam_shell::InputSnapshot::click_at(752, 581));
+            paint_until_screen(&mut session, Screen::Waiting);
+            assert_eq!(session.screen(), Screen::Waiting, "BACK settled in Waiting");
+
+            assert!(
+                session.game_mut().visit_side(SideScreen::Tutorial),
+                "Waiting must mount Tutorial after the finished song"
+            );
+            for _ in 0..3 {
+                paint(&mut session);
+            }
+            paint_at_clock(&mut session, 33_000);
+            assert_eq!(
+                session.game_mut().side(),
+                Some(SideScreen::Tutorial),
+                "the Tutorial visit survives its frame paints"
+            );
+            finish(session, gateway.server);
+        }
+    }
 }
