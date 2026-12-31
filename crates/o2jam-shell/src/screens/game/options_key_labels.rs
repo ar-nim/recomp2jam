@@ -25,8 +25,7 @@
 //! art on each other — the owner's overlap (#1283).
 
 use super::super::paint::{
-    dialog_origin, paint_dialog_frame_record, paint_dialog_scene_frames, paint_planet_options,
-    FrameChoice, SceneArt,
+    dialog_origin, paint_dialog_scene_frames, paint_planet_options, FrameChoice, SceneArt,
 };
 use super::super::side::PlanetOptionTab;
 use super::options_key_mode::{caption_lane, is_visible, select_code};
@@ -49,14 +48,6 @@ const KEY_TEST_PANEL_SPRITES: [&str; 2] = ["OptionKey_3Keydown.ojs", "OptionKey_
 /// The checked key-test body. The sheet authors no unchecked face:
 /// the empty box is baked into the backdrop.
 const KEY_TEST_CHECK_SPRITE: &str = "OptionKey_Checkbox.ojs";
-
-/// The `+0x198` DIK-order array (VAs `0x438080` fill, `0x439230` search):
-/// letters `Q..P`, `A..'`, `Z..RShift`, then LShift, Space and Enter.
-const DIK_ORDER: [u8; 37] = [
-    0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1E, 0x1F, 0x20, 0x21,
-    0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34,
-    0x35, 0x36, 0x2A, 0x39, 0x1C,
-];
 
 /// Bound lane DIKs and armed lane for one Key-tab repaint.
 #[derive(Debug, Clone, Copy)]
@@ -88,38 +79,23 @@ pub(super) fn paint_option_key_tab(
     paint_key_area(frame, art, captions);
 }
 
-/// Reapply the Key sheet and its bound glyphs after the dialog's
-/// rest/hover/active pass. The exe has no hover face on a rebind cell,
-/// a mode selector or a selection frame (#314 static pin P3), so a
-/// generic record-0 repaint must not draw a second selection box or
-/// replace the bound DIK glyph. The bind table is read only; hover
-/// never writes it.
-pub(super) fn paint_key_area_after_hover(
-    frame: &mut Frame<'_>,
-    art: &SceneArt,
+/// May the generic dialog frame-state stand-in repaint this Key-sheet
+/// control on hover (record 0) or press (record 1)? Only a control the
+/// sheet paints as a plain body (`FrameChoice::All`) is a button; every
+/// state control (sheet face, back band, selection frames, bound
+/// captions, key-test panels, check body) keeps the frame the sheet
+/// rule chose. The exe's key-sheet painters read no hover state
+/// (#314 pin P3); repainting a state control with record 0/1 showed
+/// the other family's frame and a stray glyph (#1326).
+pub(super) fn key_sheet_control_is_button_body(
+    placed: &ScenePlacement,
     captions: KeyCaptions,
     key_test: bool,
-) {
-    if !art.has_figures() {
-        return;
-    }
-    paint_selection_frame(frame, art, captions, key_test);
-    paint_key_area(frame, art, captions);
-}
-
-/// Repaint the selection frame on the selected slot, the exe's image
-/// control face. A generic record-0 hover repaint of the select control
-/// would otherwise leave a box on the first slot as well.
-fn paint_selection_frame(
-    frame: &mut Frame<'_>,
-    art: &SceneArt,
-    captions: KeyCaptions,
-    key_test: bool,
-) {
-    let Some(lane) = captions.armed_lane.filter(|_| !key_test) else {
-        return;
-    };
-    paint_dialog_frame_record(frame, art, select_code(captions.three_key), lane);
+) -> bool {
+    matches!(
+        key_sheet_frame(placed, captions, key_test),
+        FrameChoice::All
+    )
 }
 
 fn paint_key_area(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCaptions) {
@@ -210,7 +186,9 @@ fn paint_bound_captions(frame: &mut Frame<'_>, art: &SceneArt, captions: KeyCapt
 /// Array index for a bound DIK (`0x439230`; `None` is the exe's
 /// not-found sentinel, which never repaints a caption).
 fn glyph_index(dik: u8) -> Option<usize> {
-    DIK_ORDER.iter().position(|entry| *entry == dik)
+    crate::options::EXE_KEY_TABLE
+        .iter()
+        .position(|entry| *entry == dik)
 }
 
 /// Whether the exe accepts a pressed DIK for a rebind in this mode.
@@ -965,6 +943,223 @@ mod tests {
             glyph_mismatches(&painted, body, (origin.0 + body.dx, origin.1 + body.dy)),
             0,
             "checked key test must paint the staged check body"
+        );
+    }
+
+    /// Paint one live frame (`paint_at`, the path the window runs)
+    /// with the pointer where the snapshot last put it.
+    fn paint_here(game: &mut ScreenGame) -> Vec<u32> {
+        let mut buf = vec![0u32; 800 * 600];
+        game.paint_at(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            1_000,
+        );
+        buf
+    }
+
+    /// Paint one live frame with the pointer parked at `at`.
+    fn paint_pointer_at(game: &mut ScreenGame, at: (i32, i32)) -> Vec<u32> {
+        game.ingest_snapshot(&crate::InputSnapshot::motion_to(at.0, at.1));
+        paint_here(game)
+    }
+
+    fn frame_changes(before: &[u32], after: &[u32]) -> usize {
+        before.iter().zip(after).filter(|(a, b)| a != b).count()
+    }
+
+    /// Gear-click into Options with one tab's art staged and open.
+    fn open_options_tab(art: &SceneArt, tab: PlanetOptionTab) -> ScreenGame {
+        let mut game = ScreenGame::new();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(729, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::Options));
+        game.load_planet_option_tab(tab, art.placements.clone(), art.figures.clone());
+        game.switch_option_tab(tab);
+        game
+    }
+
+    #[test]
+    fn every_exe_key_table_dik_paints_its_lane_glyph() {
+        // #1327: the 37 DIKs of the exe table (+0x198) each own one
+        // OptionKey_Keytext.ojs record; binding any of them (the
+        // shifts, Enter, the punctuation keys included) paints that
+        // record on the lane at its exe offset class.
+        let Some(art) = key_art() else {
+            println!("SKIP every_exe_key_table_dik_paints_its_lane_glyph: install-root absent");
+            return;
+        };
+        let figure = art
+            .figures
+            .get(KEY_CAPTION_SPRITE)
+            .expect("key glyph atlas stages");
+        let origin = dialog_origin(&art.placements);
+        let rect = art
+            .placements
+            .iter()
+            .find(|placed| placed.code == OPTION_KEY_3KEY_FIRST)
+            .expect("the 3K lane-0 cell stages")
+            .rect;
+        for (index, dik) in crate::options::EXE_KEY_TABLE.iter().enumerate() {
+            let buf = paint_key_tab(
+                &art,
+                KeyCaptions {
+                    lane_dik: bound_lanes(*dik),
+                    three_key: true,
+                    armed_lane: None,
+                },
+            );
+            let layer = figure.layer(index).expect("glyph record decodes");
+            let (x, y) = glyph_origin(&rect, index, true);
+            assert_eq!(
+                glyph_mismatches(&buf, layer, (origin.0 + x, origin.1 + y)),
+                0,
+                "DIK 0x{dik:02X} must paint atlas record {index} on the lane"
+            );
+        }
+    }
+
+    /// #1326: hover must not repaint the Key sheet's state controls.
+    /// 7.55 `OTwo.exe` paints the 3K sheet frames by state (`0x439000` /
+    /// `0x439780` / `0x439230`, table `+0x198`) and no key-sheet painter
+    /// reads hover state (pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb);
+    /// the labelled hover stand-in belongs to push-button bodies.
+    #[test]
+    fn hovering_key_sheet_state_controls_leaves_the_three_key_frame_unchanged() {
+        // Points: the 3K panel, the hidden 7K panel, a hidden 7K
+        // caption lane, the skipped 3K slot and the back band.
+        let Some(art) = key_art() else {
+            println!("SKIP hovering_key_sheet_state_controls_leaves_the_three_key_frame_unchanged: install-root absent");
+            return;
+        };
+        let mut game = open_key_sheet(&art);
+        assert!(game.options().three_key(), "the sheet opens in 3K");
+        let rest = paint_pointer_at(&mut game, (10, 10));
+        for at in [(430, 220), (310, 220), (480, 355), (380, 350), (360, 225)] {
+            let hovered = paint_pointer_at(&mut game, at);
+            assert_eq!(
+                frame_changes(&rest, &hovered),
+                0,
+                "hovering the 3K sheet at {at:?} must keep the rest frame"
+            );
+        }
+        // A held press on a state control paints nothing either: the
+        // active record belongs to push buttons only.
+        game.ingest_snapshot(&crate::InputSnapshot::press_at(430, 220));
+        let pressed = paint_here(&mut game);
+        assert_eq!(
+            frame_changes(&rest, &pressed),
+            0,
+            "pressing a state control must keep the rest frame"
+        );
+        game.ingest_snapshot(&crate::InputSnapshot::release_at(430, 220));
+        // The push-button stand-in stays: DEFAULT repaints its body.
+        let button = staged_point(&art, 0x2520_0015, false);
+        let hovered = paint_pointer_at(&mut game, button);
+        assert!(
+            frame_changes(&rest, &hovered) > 0,
+            "the DEFAULT button keeps its hover body"
+        );
+    }
+
+    /// #1326: 7K mode. 7.55 `OTwo.exe` reads no hover state on the Key
+    /// sheet (`0x439000` / `0x439780`, pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb).
+    #[test]
+    fn hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged() {
+        // Points: the back band (3-key band on hover), the hidden 3K
+        // panel, the 7K panel, a hidden 3K caption cell, the hidden 3K
+        // selector.
+        let Some(art) = key_art() else {
+            println!("SKIP hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged: install-root absent");
+            return;
+        };
+        let mut game = open_key_sheet(&art);
+        click_staged(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
+        assert!(!game.options().three_key(), "7KEY switches the mode");
+        let rest = paint_pointer_at(&mut game, (10, 10));
+        for at in [(360, 225), (430, 220), (310, 220), (455, 350), (330, 350)] {
+            let hovered = paint_pointer_at(&mut game, at);
+            assert_eq!(
+                frame_changes(&rest, &hovered),
+                0,
+                "hovering the 7K sheet at {at:?} must keep the rest frame"
+            );
+        }
+        // The 7KEY button keeps its hover body (the labelled stand-in).
+        let hovered = paint_pointer_at(&mut game, staged_point(&art, OPTION_KEY_7KEY_MODE, false));
+        assert!(
+            frame_changes(&rest, &hovered) > 0,
+            "the 7KEY button keeps its hover body"
+        );
+    }
+
+    #[test]
+    fn hovering_an_unselected_game_check_keeps_the_rest_frame() {
+        // #1326, same class on the Game tab: the rest pass hides the
+        // unselected check body; hover must not un-hide it.
+        use crate::screens::side::OPTION_GAME_NOTETYPE2;
+        let Some(archive) = interface_archive() else {
+            println!(
+                "SKIP hovering_an_unselected_game_check_keeps_the_rest_frame: install-root absent"
+            );
+            return;
+        };
+        let Some(staged) =
+            stage_dialog(&archive, Dialog::PlanetOptionGame, StageContext::default()).art
+        else {
+            println!("SKIP hovering_an_unselected_game_check_keeps_the_rest_frame: Game sheet stages no art");
+            return;
+        };
+        let art = SceneArt {
+            placements: staged.placements,
+            figures: staged.figures,
+        };
+        let mut game = open_options_tab(&art, PlanetOptionTab::Game);
+        game.options_mut().set_note_type(0);
+        let rest = paint_pointer_at(&mut game, (10, 10));
+        let at = staged_point(&art, OPTION_GAME_NOTETYPE2, false);
+        let hovered = paint_pointer_at(&mut game, at);
+        assert_eq!(
+            frame_changes(&rest, &hovered),
+            0,
+            "an unselected Game check must stay hidden on hover"
+        );
+    }
+
+    #[test]
+    fn hovering_a_clipped_sound_bar_keeps_the_clipped_width() {
+        // #1326, same class on the Sound tab: the rest pass clips the
+        // bar to the volume word; hover must not repaint the full bar.
+        let Some(archive) = interface_archive() else {
+            println!(
+                "SKIP hovering_a_clipped_sound_bar_keeps_the_clipped_width: install-root absent"
+            );
+            return;
+        };
+        let Some(staged) =
+            stage_dialog(&archive, Dialog::PlanetOptionSound, StageContext::default()).art
+        else {
+            println!("SKIP hovering_a_clipped_sound_bar_keeps_the_clipped_width: Sound sheet stages no art");
+            return;
+        };
+        let art = SceneArt {
+            placements: staged.placements,
+            figures: staged.figures,
+        };
+        let mut game = open_options_tab(&art, PlanetOptionTab::Sound);
+        for _ in 0..8 {
+            game.options_mut().step_bgm_music(false);
+        }
+        let rest = paint_pointer_at(&mut game, (10, 10));
+        let at = staged_point(&art, 0x2650_0013, false);
+        let hovered = paint_pointer_at(&mut game, at);
+        assert_eq!(
+            frame_changes(&rest, &hovered),
+            0,
+            "a volume bar must keep its clipped width on hover"
         );
     }
 }

@@ -28,7 +28,9 @@ mod live_options_key_leg_tests {
     use o2jam_file::data_root::install_root;
     use o2jam_render::NATIVE_WIDTH;
     use o2jam_shell::screens::paint::dialog_origin;
-    use o2jam_shell::screens::side::{PlanetOptionTab, OPTION_KEY_7KEY_MODE};
+    use o2jam_shell::screens::side::{
+        PlanetOptionTab, OPTION_KEY_3KEY_FIRST, OPTION_KEY_7KEY_MODE, OPTION_KEY_LANE_FIRST,
+    };
     use o2jam_shell::staging::{read_install_archives, stage_dialog, Dialog, StageContext};
     use o2jam_shell::{route_key_event, GameLoop, InputSnapshot, Keymap};
     use winit::keyboard::KeyCode;
@@ -36,6 +38,10 @@ mod live_options_key_leg_tests {
     /// The Key sheet's SAVE control (`Option_Save.ojs`, exe arm
     /// `0x25200016`), whose click commits `option.ini`.
     const OPTION_KEY_SAVE_CODE: u32 = 0x2520_0016;
+
+    /// The note-panel back body (`OptionKey_Back.ojs`, `0x25500002`),
+    /// whose two records repeat the sheet's 3-key / 7-key note band.
+    const KEY_BACK_CODE: u32 = 0x2550_0002;
 
     /// The Key sheet's mode-variant backdrop (records 0/1 = 3-key /
     /// 7-key, exe frames 1/2 via `FUN_004383d0`).
@@ -331,6 +337,89 @@ mod live_options_key_leg_tests {
         finish(session, server);
     }
 
+    /// #1327 Tier 3: L Shift, R Shift, Enter and the punctuation keys
+    /// bind through the session object. The shipped `dyn GameLoop`
+    /// routes every key down to the armed lane; Enter is a menu key
+    /// (`Confirm`) and must still land in the 3K table — the exe key
+    /// queue `0x438cb0` sends every key to the 3K reader `0x4395e0`,
+    /// whose 37-byte DIK table (`0x439230`) holds Enter, both Shifts
+    /// and the punctuation keys.
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
+    ///   -> WindowHandler::route_key_with_text -> o2jam_shell::route_key_event
+    ///   -> GameLoop::capture_raw_key (OnlineSession) -> ScreenGame::capture_raw_key
+    ///   -> OptionsDialog::rebind_armed_lane -> OptionsSettings::rebind_lane.
+    #[test]
+    fn live_options_key_binds_shift_enter_and_symbol_through_the_session() {
+        let Some((mut session, server)) = open_key_sheet() else {
+            println!(
+                "SKIP live_options_key_binds_shift_enter_and_symbol_through_the_session: \
+                 install-root absent"
+            );
+            return;
+        };
+        let save_root = scratch_save_root("options-key-symbols");
+        session.game_mut().load_options(&save_root);
+        // The sheet opens in 3-key mode with slot 1 armed
+        // (`FUN_00438080` -> 3KEY -> `FUN_00439780`).
+        assert!(session.game_mut().options().three_key());
+        assert_eq!(session.game_mut().option_rebind_armed(), Some(0));
+        let mut keymap = Keymap::new();
+        let mut press = |session: &mut OnlineSession, code: KeyCode| {
+            // The session IS the shipped `dyn GameLoop`.
+            let route = route_key_event(session, &mut keymap, code, true, None);
+            assert!(
+                route.captured && route.edges.is_empty(),
+                "{code:?} must be captured by the open sheet: {route:?}"
+            );
+        };
+        press(&mut session, KeyCode::ShiftLeft);
+        assert_eq!(
+            session.game_mut().options().three_key_dik()[0],
+            0x2A,
+            "L Shift lands in 3K slot 1"
+        );
+        assert_eq!(session.game_mut().option_rebind_armed(), Some(2));
+        press(&mut session, KeyCode::Semicolon);
+        assert_eq!(
+            session.game_mut().options().three_key_dik()[2],
+            0x27,
+            "`;` lands in 3K slot 3"
+        );
+        assert_eq!(session.game_mut().option_rebind_armed(), Some(3));
+        press(&mut session, KeyCode::Enter);
+        assert_eq!(
+            session.game_mut().options().three_key_dik()[3],
+            0x1C,
+            "Enter lands in 3K slot 4 (a menu key is still a bind key here)"
+        );
+        assert_eq!(
+            session.game_mut().option_rebind_armed(),
+            Some(0),
+            "the 3K arm wraps over lanes 0, 2, 3"
+        );
+        assert_eq!(
+            session
+                .game_mut()
+                .lane_bindings()
+                .map(|binds| (binds[0], binds[2], binds[3])),
+            Some((KeyCode::ShiftLeft, KeyCode::Semicolon, KeyCode::Enter)),
+            "the live lane map must name the bound keys"
+        );
+        let (x, y) = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_SAVE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        let ini = std::fs::read_to_string(save_root.join("option.ini"))
+            .expect("SAVE writes option.ini beside the remembered root");
+        for line in ["KEY_1=42", "KEY_3=39", "KEY_4=28"] {
+            assert!(
+                ini.contains(&format!("{line}\n")),
+                "the saved profile must carry {line}: {ini}"
+            );
+        }
+        finish(session, server);
+    }
+
     /// A scratch install root for one SAVE leg: removed first so a
     /// stale profile cannot answer.
     fn scratch_save_root(name: &str) -> std::path::PathBuf {
@@ -480,6 +569,66 @@ mod live_options_key_leg_tests {
             "an unselected 7-key slot must not carry a selection frame \
              ({unselected_ink} frame words against the selected slot's {selected_ink})"
         );
+        finish(session, server);
+    }
+
+    /// #1326 Tier 3: hovering the Key sheet's state controls must not
+    /// change a pixel — neither in 3K nor in 7K. The 7.55 `OTwo.exe`
+    /// key-sheet painters (`0x439000` / `0x439780`, table `+0x198`)
+    /// read no hover state (pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb);
+    /// the shell's labelled hover stand-in belongs to push buttons
+    /// only. The probes are derived from the staged rects: a 7K lane
+    /// cell (hidden in 3K), a 3K lane cell (hidden in 7K) and the back
+    /// band (mode variant).
+    ///
+    /// Live caller chain:
+    ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
+    ///   -> OnlineSession::ingest_snapshot -> ScreenGame::paint_at
+    ///   -> paint_dialog_frame_states -> dialog_button_has_hover_face.
+    #[test]
+    fn live_options_key_hover_leaves_the_state_controls_unchanged() {
+        let Some((mut session, server)) = open_key_sheet() else {
+            println!(
+                "SKIP live_options_key_hover_leaves_the_state_controls_unchanged: install-root absent"
+            );
+            return;
+        };
+        let seven_lane = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_LANE_FIRST);
+        let three_lane = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_3KEY_FIRST + 2);
+        let back_band = staged_dialog_centre(Dialog::PlanetOption, KEY_BACK_CODE);
+        let changed = |a: &[u32], b: &[u32]| -> usize {
+            a.iter()
+                .zip(b)
+                .filter(|(left, right)| left != right)
+                .count()
+        };
+        assert!(session.game_mut().options().three_key(), "opens in 3K");
+        session.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        let rest_three = paint_frame(&mut session);
+        for at in [seven_lane, three_lane, back_band] {
+            session.ingest_snapshot(&InputSnapshot::motion_to(at.0, at.1));
+            let hovered = paint_frame(&mut session);
+            assert_eq!(
+                changed(&rest_three, &hovered),
+                0,
+                "3K: hovering the state control at {at:?} must not repaint the sheet"
+            );
+        }
+        // Click the staged 7KEY button to switch family.
+        let (x, y) = staged_dialog_centre(Dialog::PlanetOption, OPTION_KEY_7KEY_MODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert!(!session.game_mut().options().three_key(), "7K selected");
+        session.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        let rest_seven = paint_frame(&mut session);
+        for at in [seven_lane, three_lane, back_band] {
+            session.ingest_snapshot(&InputSnapshot::motion_to(at.0, at.1));
+            let hovered = paint_frame(&mut session);
+            assert_eq!(
+                changed(&rest_seven, &hovered),
+                0,
+                "7K: hovering the state control at {at:?} must not repaint the sheet"
+            );
+        }
         finish(session, server);
     }
 }

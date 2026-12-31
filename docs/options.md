@@ -378,12 +378,90 @@ lane retries them:
    7KEY selected, every face-differing pixel matches the 7-key face
    word (probe (303,187): 0x4a8c21 = 7-key; 3-key would be 0x4a9421).
 3. Skipping the inactive family's selection image on repaint —
-   CONFLICTS with the pinned hover contract
-   (`options_key_hover_preserves_rest_ink_with_distinct_off_on_off_frames`:
-   the exe's hover legitimately repaints the selector frames).
+   first thought to conflict with
+   `options_key_hover_preserves_rest_ink_with_distinct_off_on_off_frames`.
+   SUPERSEDED by the 2026-12-31 root cause below: that guard's "distinct
+   on frame" came from the hidden 3K selector being painted over a 7K
+   cell on hover (the bug itself), not from an exe hover face. Static
+   pin P3 (#314) says no key-sheet painter reads hover state.
 
-Remaining suspect: the MOUNT/staging path — both selection images
-staged visible at rest or on tab switch, not the repaint.
-`FUN_004383d0` shows ONE selection image at the selected slot at
-init; the next step is a rest-frame ink scan for both selection
-images across the tab-switch sequence, then the exe's mount arm.
+The hypothesis-1 check was a no-op because the probe ran the wrong
+path: it called `paint_planet_modal` (no frame-state pass) instead of
+`paint_at`. On the live path the backdrop was only one of many state
+controls the hover pass repainted.
+
+## 2026-12-31 — #1326 the hover overlap root cause
+
+Owner report: hover-dependent key frames, 7-key keys showing in 3K and
+3-key keys in 7K. `ScreenGame::paint_dialog_frame_states`
+(`crates/o2jam-shell/src/screens/game/mod.rs`) repainted record 0
+(hover) / record 1 (press) for EVERY non-backdrop placement of the open
+dialog art. The Options sheets carry state image controls whose records
+are not a rest/hover body pair: `OptionKey_Back.ojs` (mode band),
+`OptionKey_Select*.ojs` (slot frames), `OptionKey_Keytext.ojs` (glyph
+atlas: record 0 = the Q glyph), `OptionKey_3Keydown.ojs` /
+`OptionKey_Keydown.ojs` (lit test columns), `OptionKey_Checkbox.ojs`,
+`Option_Game_*` check bodies, `Option_Sound_*Bar.ojs` (volume-clipped),
+`Option_Sound_BarEdge.ojs`. Measured on the live path (real
+`Interface1.opi` art):
+
+- 3K mode: hover on the 3K panel -> 5,710 px; hidden 7K panel -> 2,966;
+  a 7K caption lane -> a Q glyph at the lane (196-526 px); hidden 7K
+  selector -> 497 px (7K slot frame); skipped 3K cell -> 88 px.
+- 7K mode: hover on the back body -> 27,379 px (the 3-key band over the
+  7-key sheet); hidden 3K panel -> 7,809; 7K panel -> 3,697; hidden 3K
+  captions / selector -> glyph and slot frame.
+- Same class on the other tabs: an unselected Game check un-hides on
+  hover (112 px); a Sound bar repaints at full width (240 px at volume
+  223) over the clipped level.
+
+Fix: `dialog_button_has_hover_face` (`screens/paint.rs`) — the labelled
+`docs/dialog-frame-states.md` stand-in applies only to push-button
+bodies: a staged figure of exactly two records at one anchor (the rest
+body and the pressed body), and not the Key sheet's own state controls
+(`key_sheet_control_is_button_body`: only `FrameChoice::All` under the
+sheet's frame rule). The `paint_key_area_after_hover` patch is deleted.
+The frame-state pass still repaints the five Key-sheet buttons
+(DEFAULT/SAVE/EXIT/3KEY/7KEY), the Sound step arrows and every other
+dialog's buttons.
+
+Guards (seam + tier 3 live): `hovering_key_sheet_state_controls_leaves_the_three_key_frame_unchanged`,
+`hovering_key_sheet_state_controls_leaves_the_seven_key_frame_unchanged`,
+`hovering_an_unselected_game_check_keeps_the_rest_frame`,
+`hovering_a_clipped_sound_bar_keeps_the_clipped_width`,
+`live_options_key_hover_leaves_the_state_controls_unchanged`;
+`options_key_hover_preserves_rest_ink_with_distinct_off_on_off_frames`
+re-pinned to `changed == 0` on the cell hover. Mutations: restoring the
+backdrop-only skip fails the four seam guards; the live guard fails the
+same way.
+
+## 2026-12-31 — #1327 the key table and the capture gate
+
+Owner report: 3K cannot bind L Shift / R Shift / Enter (only letters);
+symbols like `;` cannot be bound; the exe accepts them (3K defaults are
+L Shift, R Shift, Enter).
+
+1. `dik_of_keycode` / `keycode_of_dik` (`options.rs`) covered only
+   letters, digits, Space (+Escape). The exe's readers `0x439230` accept
+   exactly the 37-byte DIK table at `+0x198` (`Q..P [ ] A..L ; ' Z..M
+   , . / RShift LShift Space Enter`). The map now covers that table both
+   ways (`EXE_KEY_TABLE`, the one source the glyph index also reads);
+   digits and Escape are refused as `0x439230` refuses them. With the
+   inverse map complete, the 3K defaults resolve to ShiftLeft /
+   ShiftRight / Enter on lanes 0, 2, 3 (they had fallen back to the 7K
+   keys S/F/Space, so 3K ignored its own displayed default keys).
+2. `ScreenGame::capture_raw_key` ran the armed-lane rebind only when
+   `menu_of(code).is_none()`. Enter maps to `MenuKey::Confirm`, so Enter
+   never reached the armed lane. The exe key queue `0x438cb0` sends
+   every key down to the 7K/3K reader and a refused DIK is still eaten;
+   the gate is removed.
+
+Guards: `dik_map_covers_the_exe_37_key_table_both_ways`,
+`three_key_defaults_bind_lshift_rshift_and_enter`,
+`key_tab_rebind_takes_lshift_rshift_enter_and_the_symbol_keys`,
+`key_tab_rebind_takes_symbols_in_seven_key_mode_and_refuses_enter`,
+`live_options_key_binds_shift_enter_and_symbol_through_the_session`.
+Mutations: reinstating the `menu_of` gate fails Enter (`left: 57` =
+Space, `right: 28` = Enter); dropping Semicolon/Enter from the map
+fails the DIK round-trip and the `;` bind. `options_dialog_clicks_preserve_tab_rebind_and_settings_outputs`
+golden hash re-based for the resolved 3K `lane_keys`.

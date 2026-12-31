@@ -85,6 +85,20 @@ use crate::playing::ImageFaceBranch;
 /// without depending on it).
 pub const OPTION_LANES: usize = 7;
 
+/// The exe's 37-byte DIK-order table (dialog `+0x198`; filled by
+/// `FUN_00438080` at VA `0x438080`; searched by `FUN_00439230` at VA
+/// `0x439230`). Both rebind readers (`FUN_00438e80` 7-key, `FUN_004395e0`
+/// 3-key) refuse a DIK outside this table, and `0x439000` / `0x439780`
+/// paint the bound key as caption frame `index + 1`. Order: Q..P,
+/// `[`, `]`, A..L, `;`, `'`, Z..M, `,`, `.`, `/`, R Shift, L Shift,
+/// Space, Enter. This array is the one source for the key-caption
+/// glyph index and for the two-way KeyCode map below.
+pub const EXE_KEY_TABLE: [u8; 37] = [
+    0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1E, 0x1F, 0x20, 0x21,
+    0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34,
+    0x35, 0x36, 0x2A, 0x39, 0x1C,
+];
+
 /// Exe DirectInput defaults for `KEY_1..KEY_7` (claims B37):
 /// S D F Space J K L.
 pub const DEFAULT_LANE_DIK: [u8; OPTION_LANES] = [0x1F, 0x20, 0x21, 0x39, 0x24, 0x25, 0x26];
@@ -589,25 +603,15 @@ pub const fn note_tail_of_guide(guide: NoteGuide) -> u8 {
     }
 }
 
-/// DirectInput code for a lane key, if the key has one on the
-/// 7.55-era map (letters, digits, Space). Returns `None` for keys
-/// the exe could never have bound (media keys, arrows, function
-/// keys): rebinds only accept mapped keys, so every persisted
-/// `KEY_n` stays a value the exe itself could read.
+/// DirectInput code for a lane key, if the exe's 37-key table
+/// ([`EXE_KEY_TABLE`], `+0x198`) holds it: letters, the punctuation
+/// keys `[ ] ; ' , . /`, L Shift, R Shift, Space and Enter. Returns
+/// `None` for keys the exe's rebind readers could never bind (digits,
+/// Escape, function keys, arrows): every persisted `KEY_n` stays a
+/// value the exe itself reads. The inverse is [`keycode_of_dik`].
 #[must_use]
 pub const fn dik_of_keycode(code: KeyCode) -> Option<u8> {
     match code {
-        KeyCode::Escape => Some(0x01),
-        KeyCode::Digit1 => Some(0x02),
-        KeyCode::Digit2 => Some(0x03),
-        KeyCode::Digit3 => Some(0x04),
-        KeyCode::Digit4 => Some(0x05),
-        KeyCode::Digit5 => Some(0x06),
-        KeyCode::Digit6 => Some(0x07),
-        KeyCode::Digit7 => Some(0x08),
-        KeyCode::Digit8 => Some(0x09),
-        KeyCode::Digit9 => Some(0x0A),
-        KeyCode::Digit0 => Some(0x0B),
         KeyCode::KeyQ => Some(0x10),
         KeyCode::KeyW => Some(0x11),
         KeyCode::KeyE => Some(0x12),
@@ -618,6 +622,8 @@ pub const fn dik_of_keycode(code: KeyCode) -> Option<u8> {
         KeyCode::KeyI => Some(0x17),
         KeyCode::KeyO => Some(0x18),
         KeyCode::KeyP => Some(0x19),
+        KeyCode::BracketLeft => Some(0x1A),
+        KeyCode::BracketRight => Some(0x1B),
         KeyCode::KeyA => Some(0x1E),
         KeyCode::KeyS => Some(0x1F),
         KeyCode::KeyD => Some(0x20),
@@ -627,6 +633,8 @@ pub const fn dik_of_keycode(code: KeyCode) -> Option<u8> {
         KeyCode::KeyJ => Some(0x24),
         KeyCode::KeyK => Some(0x25),
         KeyCode::KeyL => Some(0x26),
+        KeyCode::Semicolon => Some(0x27),
+        KeyCode::Quote => Some(0x28),
         KeyCode::KeyZ => Some(0x2C),
         KeyCode::KeyX => Some(0x2D),
         KeyCode::KeyC => Some(0x2E),
@@ -634,27 +642,22 @@ pub const fn dik_of_keycode(code: KeyCode) -> Option<u8> {
         KeyCode::KeyB => Some(0x30),
         KeyCode::KeyN => Some(0x31),
         KeyCode::KeyM => Some(0x32),
+        KeyCode::Comma => Some(0x33),
+        KeyCode::Period => Some(0x34),
+        KeyCode::Slash => Some(0x35),
+        KeyCode::ShiftRight => Some(0x36),
+        KeyCode::ShiftLeft => Some(0x2A),
         KeyCode::Space => Some(0x39),
+        KeyCode::Enter => Some(0x1C),
         _ => None,
     }
 }
 
-/// Lane key for a DirectInput code, if it names a bindable key
-/// (inverse of [`dik_of_keycode`]).
+/// Lane key for a DirectInput code, if the exe's 37-key table
+/// ([`EXE_KEY_TABLE`]) holds it (inverse of [`dik_of_keycode`]).
 #[must_use]
 pub const fn keycode_of_dik(dik: u8) -> Option<KeyCode> {
     match dik {
-        0x01 => Some(KeyCode::Escape),
-        0x02 => Some(KeyCode::Digit1),
-        0x03 => Some(KeyCode::Digit2),
-        0x04 => Some(KeyCode::Digit3),
-        0x05 => Some(KeyCode::Digit4),
-        0x06 => Some(KeyCode::Digit5),
-        0x07 => Some(KeyCode::Digit6),
-        0x08 => Some(KeyCode::Digit7),
-        0x09 => Some(KeyCode::Digit8),
-        0x0A => Some(KeyCode::Digit9),
-        0x0B => Some(KeyCode::Digit0),
         0x10 => Some(KeyCode::KeyQ),
         0x11 => Some(KeyCode::KeyW),
         0x12 => Some(KeyCode::KeyE),
@@ -665,6 +668,8 @@ pub const fn keycode_of_dik(dik: u8) -> Option<KeyCode> {
         0x17 => Some(KeyCode::KeyI),
         0x18 => Some(KeyCode::KeyO),
         0x19 => Some(KeyCode::KeyP),
+        0x1A => Some(KeyCode::BracketLeft),
+        0x1B => Some(KeyCode::BracketRight),
         0x1E => Some(KeyCode::KeyA),
         0x1F => Some(KeyCode::KeyS),
         0x20 => Some(KeyCode::KeyD),
@@ -674,6 +679,8 @@ pub const fn keycode_of_dik(dik: u8) -> Option<KeyCode> {
         0x24 => Some(KeyCode::KeyJ),
         0x25 => Some(KeyCode::KeyK),
         0x26 => Some(KeyCode::KeyL),
+        0x27 => Some(KeyCode::Semicolon),
+        0x28 => Some(KeyCode::Quote),
         0x2C => Some(KeyCode::KeyZ),
         0x2D => Some(KeyCode::KeyX),
         0x2E => Some(KeyCode::KeyC),
@@ -681,7 +688,13 @@ pub const fn keycode_of_dik(dik: u8) -> Option<KeyCode> {
         0x30 => Some(KeyCode::KeyB),
         0x31 => Some(KeyCode::KeyN),
         0x32 => Some(KeyCode::KeyM),
+        0x33 => Some(KeyCode::Comma),
+        0x34 => Some(KeyCode::Period),
+        0x35 => Some(KeyCode::Slash),
+        0x36 => Some(KeyCode::ShiftRight),
+        0x2A => Some(KeyCode::ShiftLeft),
         0x39 => Some(KeyCode::Space),
+        0x1C => Some(KeyCode::Enter),
         _ => None,
     }
 }
@@ -1961,5 +1974,45 @@ mod tests {
     #[test]
     fn window_cursor_surface_rejects_dimensions_wider_than_a_word() {
         assert!(WindowCursorSurface::from_dimensions(usize::from(u16::MAX) + 1, 1).is_none());
+    }
+    #[test]
+    fn dik_map_covers_the_exe_37_key_table_both_ways() {
+        // The exe's 37-byte DIK-order table at +0x198 (filled by
+        // 0x438080, searched by 0x439230): Q..P, [ ], A..L, ; ', Z..M,
+        // , . /, R Shift, L Shift, Space, Enter.
+        let table: [u8; 37] = [
+            0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1E, 0x1F,
+            0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x2F, 0x30,
+            0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x2A, 0x39, 0x1C,
+        ];
+        for dik in table {
+            let code = keycode_of_dik(dik)
+                .unwrap_or_else(|| panic!("DIK 0x{dik:02X} must map to a KeyCode"));
+            assert_eq!(
+                dik_of_keycode(code),
+                Some(dik),
+                "round trip for DIK 0x{dik:02X}"
+            );
+        }
+        // Keys outside the table are refused, as 0x439230's not-found
+        // sentinel refuses them (digits and Escape included).
+        assert_eq!(dik_of_keycode(KeyCode::Digit1), None);
+        assert_eq!(dik_of_keycode(KeyCode::Escape), None);
+        assert_eq!(keycode_of_dik(0x02), None);
+        assert_eq!(keycode_of_dik(0x01), None);
+    }
+
+    #[test]
+    fn three_key_defaults_bind_lshift_rshift_and_enter() {
+        // The 3K defaults are L Shift / R Shift / Enter on the active
+        // 3K lanes 0, 2, 3, and the lane map the game reads must name
+        // those keys (the painted captions and the live keys agree).
+        let mut settings = OptionsSettings::default();
+        settings.set_three_key(true);
+        assert_eq!(settings.lane_dik_for_mode(true), DEFAULT_THREE_KEY_DIK);
+        let keys = settings.lane_keys();
+        assert_eq!(keys[0], KeyCode::ShiftLeft);
+        assert_eq!(keys[2], KeyCode::ShiftRight);
+        assert_eq!(keys[3], KeyCode::Enter);
     }
 }

@@ -41,6 +41,22 @@ no hover or press frame is claimed as exe-verified.
 
 ## Composition rules
 
+- **The stand-in applies to push-button bodies only** (#1326). A
+  placement is hover/press-repaintable when its staged figure is a
+  button body: exactly two records at one anchor (the rest body and the
+  pressed body) — `dialog_button_has_hover_face` in
+  `crates/o2jam-shell/src/screens/paint.rs`. A backdrop is scenery; a
+  state image control (mode face, slot frame, glyph atlas, lit key-test
+  panel, check body, clipped volume bar, slider edge) carries records
+  or a rest treatment chosen by the sheet's own painter, and repainting
+  record 0/1 over that choice shows a wrong record and un-hides what
+  the rest pass withheld. The Options Key sheet additionally routes
+  through `key_sheet_control_is_button_body` (only `FrameChoice::All`
+  under the Key sheet's own frame rule is a button). Before this rule
+  the pass repainted record 0 of every non-backdrop placement: 7K
+  captions and the 7K selector on a 3K sheet, the 3-key back band on a
+  7K sheet, an unselected Game check and an unclipped Sound bar
+  (`docs/options.md`, 2026-12-31).
 - The shared pointer snapshot is the hover source. It resolves through
   staged `dialog_origin + .bnd rect` boxes, smallest rect first, so a
   button wins over its sheet backdrop. No pointer means rest.

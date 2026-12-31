@@ -98,16 +98,17 @@ use super::paint::playing_chrome::{
     AVATAR_SHADOW_SPRITE, MAP_AVATAR_BIND, SHADOW_TEMPLATE,
 };
 use super::paint::{
-    battle_verdict, dialog_control_code, dialog_origin, dialog_rect_hit, edit_caret_blink_visible,
-    has_room_panels, information_cancel_fallback_rect, information_ok_fallback_rect,
-    is_dialog_backdrop, list_row_hit, myroom_button_hover_frame, myroom_notice_board_frame,
-    myroom_page_number_frame, myroom_pc_room_mark_frame, myroom_pc_room_mark_kept, paint_avi_scene,
-    paint_billing_failure_notice, paint_cash_charge_frame, paint_channel_button_pair,
-    paint_channel_chat, paint_cp949_into_rect, paint_dialog_frame_record,
-    paint_dialog_frame_record_at_anchor_of, paint_dialog_scene, paint_dialog_scene_filtered,
-    paint_information_message, paint_lanking_board, paint_lanking_scene, paint_loading_scene,
-    paint_loading_scene_with_status, paint_lobby_backdrop, paint_music_shop_board,
-    paint_music_shop_cart, paint_music_shop_cashfillup_notice, paint_music_shop_genre_frames,
+    battle_verdict, dialog_button_has_hover_face, dialog_control_code, dialog_origin,
+    dialog_rect_hit, edit_caret_blink_visible, has_room_panels, information_cancel_fallback_rect,
+    information_ok_fallback_rect, is_dialog_backdrop, list_row_hit, myroom_button_hover_frame,
+    myroom_notice_board_frame, myroom_page_number_frame, myroom_pc_room_mark_frame,
+    myroom_pc_room_mark_kept, paint_avi_scene, paint_billing_failure_notice,
+    paint_cash_charge_frame, paint_channel_button_pair, paint_channel_chat, paint_cp949_into_rect,
+    paint_dialog_frame_record, paint_dialog_frame_record_at_anchor_of, paint_dialog_scene,
+    paint_dialog_scene_filtered, paint_information_message, paint_lanking_board,
+    paint_lanking_scene, paint_loading_scene, paint_loading_scene_with_status,
+    paint_lobby_backdrop, paint_music_shop_board, paint_music_shop_cart,
+    paint_music_shop_cashfillup_notice, paint_music_shop_genre_frames,
     paint_music_shop_lightboard_rest_notice, paint_music_shop_notice, paint_music_shop_owned_rows,
     paint_music_shop_progress, paint_music_shop_row_selection, paint_music_shop_search,
     paint_music_shop_tooltip, paint_music_shop_top100_chrome, paint_music_shop_wallet,
@@ -189,7 +190,7 @@ use crate::screens::sheet_controls::gift_view::GiftViewSheet;
 use crate::screens::sheet_controls::payment2::{action_for as payment2_action, Payment2Action};
 use crate::screens::sheet_controls::shopping_bag_add::{add_sheet_button_at, ShopAddSheet};
 use crate::staging::{MessengerSheet, SHOP_MASTER_MASCOT_CODE};
-use crate::{menu_of, InputEdge, InputSnapshot, MenuKey};
+use crate::{InputEdge, InputSnapshot, MenuKey};
 use o2jam_audio::{
     song_position_ms, AudioBackend, BgmSelection, CueOutcome, PcmSamples, SceneBgm, SceneCue,
 };
@@ -7296,12 +7297,25 @@ impl ScreenGame {
             if placed.code == 0 {
                 continue;
             }
-            // Backdrops are scenery, not controls: their record 0 is a
-            // mode/variant face, not a hover body. Repainting it on hover
-            // stacks the unselected mode's plate over the chosen one
-            // (#1295 B1). The base sheet pass already paints the chosen
-            // face.
-            if is_dialog_backdrop(placed) {
+            // The rest/hover/active stand-in belongs to push-button
+            // bodies only (a two-record body pair at one anchor). A
+            // backdrop is scenery, and a state image control (mode
+            // face, slot frame, glyph atlas, lit key-test panel, check
+            // body, clipped volume bar, slider edge) carries records
+            // chosen by the sheet's own painter: repainting record 0/1
+            // over that choice shows a wrong record and un-hides what
+            // the rest pass withheld (#1295 B1, #1326).
+            if !dialog_button_has_hover_face(art, placed) {
+                continue;
+            }
+            if host == DialogHost::Options
+                && self.options_dialog.tab() == PlanetOptionTab::Key
+                && !options_key_labels::key_sheet_control_is_button_body(
+                    placed,
+                    self.options_key_captions(),
+                    self.options_dialog.settings().key_test(),
+                )
+            {
                 continue;
             }
             if key_modes_inert && Self::is_create_room_key_mode_code(placed.code) {
@@ -13712,7 +13726,6 @@ impl ScreenGame {
         if let Some(hint) = self.create_sheet_hint() {
             paint_information_message(frame, self.relay_down_art.as_ref(), hint.message());
         }
-        self.paint_options_key_area_over_hover(frame);
         self.paint_gift_view(frame);
     }
 
@@ -13726,31 +13739,6 @@ impl ScreenGame {
             three_key: dialog.settings().three_key(),
             armed_lane: dialog.rebind_armed(),
         }
-    }
-
-    /// The generic dialog hover pass repaints a staged control's first
-    /// record. On the Key sheet there is no exe hover face for a rebind
-    /// cell (#314 pin P3), so the bound glyph is the final layer: hover
-    /// may change the surrounding plate, never the key's ink or bind.
-    fn paint_options_key_area_over_hover(&self, frame: &mut Frame<'_>) {
-        if self.planet_modal() != Some(PlanetModal::Options)
-            || self.options_dialog.tab() != PlanetOptionTab::Key
-        {
-            return;
-        }
-        let Some(art) = self
-            .options_dialog
-            .staged_art()
-            .filter(|art| art.has_figures())
-        else {
-            return;
-        };
-        options_key_labels::paint_key_area_after_hover(
-            frame,
-            art,
-            self.options_key_captions(),
-            self.options_dialog.settings().key_test(),
-        );
     }
 
     /// The active side screen: staged art plus its board overlay
@@ -15756,11 +15744,12 @@ impl GameLoop for ScreenGame {
             && !self.options_dialog.settings().key_test()
         {
             if let Some(lane) = self.options_dialog.rebind_armed() {
-                if menu_of(code).is_none() {
-                    // A refused key is still consumed: invalid DIKs
-                    // are eaten by the dialog, never passed to chat.
-                    let _ = self.options_dialog.rebind_armed_lane(lane, code);
-                }
+                // Every key down goes to the armed lane first: the exe
+                // key queue `0x438cb0` sends every key to the 7-key /
+                // 3-key reader, so Enter (a menu key) binds in 3K too.
+                // A refused DIK is still eaten by the dialog, never a
+                // menu edge or chat text (#1327).
+                let _ = self.options_dialog.rebind_armed_lane(lane, code);
             }
         }
         true
@@ -31683,12 +31672,14 @@ mod game_tests {
         // Re-based across both options lanes: #716 (Game DEFAULT
         // restores the exe's effective values after the pinned load
         // rewrites), the Sound slider step moving 8 -> the exe's 4,
-        // #590's first-knob GameBGVolume/BGVolume coupling, and
-        // #1314 (Game DEFAULT restores LongnoteMode 3, the exe
-        // profile default; the observed string differs from the old
-        // pin only in `longnote_mode`).
+        // #590's first-knob GameBGVolume/BGVolume coupling, #1314
+        // (Game DEFAULT restores LongnoteMode 3, the exe profile
+        // default), and #1327 (the 3K default lane keys resolve to
+        // ShiftLeft / ShiftRight / Enter instead of the 7K fallbacks;
+        // the observed string differs from the old pin only in
+        // `lane_keys[0/2/3]`).
         assert_eq!(
-            hash, 0x0758_8C33_E9FA_4894,
+            hash, 0x6102_3E75_F074_5BF6,
             "options outputs drifted: {observed}"
         );
     }
@@ -31826,6 +31817,164 @@ mod game_tests {
             "the 3K bind also lands in the shared table (+0x18b), which is what \
              the lanes, the window key map and option.ini read"
         );
+    }
+
+    #[test]
+    fn key_tab_rebind_takes_lshift_rshift_enter_and_the_symbol_keys() {
+        // #1327 owner report: the 3K defaults are L Shift, R Shift and
+        // Enter, and the exe readers `0x439230` accept the 37-byte DIK
+        // table (punctuation included). Pressing those keys on an armed
+        // 3K lane must bind and advance.
+        use super::super::side::OPTION_KEY_3KEY_FIRST;
+        use winit::keyboard::KeyCode;
+        let lanes = [0u32, 2, 3];
+        let keys = [KeyCode::ShiftLeft, KeyCode::Semicolon, KeyCode::Enter];
+        let expected_dik = [0x2Au8, 0x27, 0x1C];
+        let buttons: Vec<(u32, i32, i32)> = lanes
+            .iter()
+            .map(|lane| {
+                (
+                    OPTION_KEY_3KEY_FIRST + lane,
+                    100 + 40 * i32::try_from(*lane).unwrap_or(0),
+                    100,
+                )
+            })
+            .collect();
+        let mut game = ScreenGame::new();
+        stage_option_buttons(&mut game, PlanetOptionTab::Key, &buttons);
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Key);
+        for ((lane, key), dik) in lanes.iter().zip(keys).zip(expected_dik) {
+            let x = 100 + 40 * i32::try_from(*lane).unwrap_or(0);
+            click_button(&mut game, x, 100);
+            assert_eq!(
+                game.option_rebind_armed(),
+                usize::try_from(*lane).ok(),
+                "3K lane {lane} arms from its staged button"
+            );
+            assert!(game.capture_raw_key(key, true), "the dialog eats the key");
+            assert_eq!(
+                game.options().three_key_dik()[*lane as usize],
+                dik,
+                "{key:?} must land in 3K lane {lane}"
+            );
+            assert_eq!(
+                game.options().lane_keys()[*lane as usize],
+                key,
+                "{key:?} must answer the game's lane map"
+            );
+        }
+    }
+
+    #[test]
+    fn key_tab_rebind_takes_symbols_in_seven_key_mode_and_refuses_enter() {
+        // The 7-key reader `0x438e80` accepts the 37-byte table below
+        // index 36 only, so Enter stays refused there while `;` binds.
+        use winit::keyboard::KeyCode;
+        let mut game = ScreenGame::new();
+        stage_option_buttons(
+            &mut game,
+            PlanetOptionTab::Key,
+            &[
+                (OPTION_KEY_LANE_FIRST + 1, 140, 100),
+                (OPTION_KEY_LANE_FIRST + 2, 180, 100),
+            ],
+        );
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Key);
+        game.options_mut().set_three_key(false);
+        click_button(&mut game, 140, 100);
+        assert_eq!(game.option_rebind_armed(), Some(1));
+        assert!(
+            game.capture_raw_key(KeyCode::Enter, true),
+            "a refused DIK is still eaten by the dialog"
+        );
+        assert_eq!(
+            game.option_rebind_armed(),
+            Some(1),
+            "Enter is refused in 7K (index 36 is not below 0x24)"
+        );
+        assert_eq!(
+            game.options().lane_dik()[1],
+            0x20,
+            "7K lane 1 keeps its D default"
+        );
+        assert!(game.capture_raw_key(KeyCode::Semicolon, true));
+        assert_eq!(game.options().lane_dik()[1], 0x27, "`;` binds in 7K");
+        assert_eq!(
+            game.option_rebind_armed(),
+            Some(2),
+            "the arm advances after a valid bind"
+        );
+    }
+
+    #[test]
+    fn key_tab_binds_every_exe_table_key_in_three_key_and_seven_key_modes() {
+        // #1327: every DIK of the exe's 37-key table binds through the
+        // armed lane (3K: lanes 0/2/3 rotating; 7K: lane 1). The 7-key
+        // reader refuses Enter (index 36); keys outside the table are
+        // refused and eaten.
+        use super::super::side::OPTION_KEY_3KEY_FIRST;
+        use crate::options::EXE_KEY_TABLE;
+        use winit::keyboard::KeyCode;
+        let mut game = ScreenGame::new();
+        stage_option_buttons(
+            &mut game,
+            PlanetOptionTab::Key,
+            &[
+                (OPTION_KEY_3KEY_FIRST, 100, 100),
+                (OPTION_KEY_3KEY_FIRST + 2, 180, 100),
+                (OPTION_KEY_3KEY_FIRST + 3, 220, 100),
+                (OPTION_KEY_LANE_FIRST + 1, 300, 100),
+            ],
+        );
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Key);
+        assert!(game.options().three_key(), "the sheet opens in 3K");
+        let lanes = [(0u32, 100), (2, 180), (3, 220)];
+        for (step, dik) in EXE_KEY_TABLE.iter().enumerate() {
+            let (lane, x) = lanes[step % lanes.len()];
+            let code = crate::options::keycode_of_dik(*dik).expect("table DIK maps");
+            click_button(&mut game, x, 100);
+            assert_eq!(
+                game.option_rebind_armed(),
+                usize::try_from(lane).ok(),
+                "3K lane {lane} arms"
+            );
+            assert!(game.capture_raw_key(code, true));
+            assert_eq!(
+                game.options().three_key_dik()[lane as usize],
+                *dik,
+                "{code:?} (DIK 0x{dik:02X}) must land in 3K lane {lane}"
+            );
+            assert_eq!(game.options().lane_keys()[lane as usize], code);
+        }
+        // 7K: every table key except Enter binds into lane 1.
+        game.options_mut().set_three_key(false);
+        for dik in EXE_KEY_TABLE.iter().filter(|dik| **dik != 0x1C) {
+            let code = crate::options::keycode_of_dik(*dik).expect("table DIK maps");
+            click_button(&mut game, 300, 100);
+            assert_eq!(game.option_rebind_armed(), Some(1), "7K lane 1 arms");
+            assert!(game.capture_raw_key(code, true));
+            assert_eq!(
+                game.options().lane_dik()[1],
+                *dik,
+                "7K lane 1 must take {code:?} (DIK 0x{dik:02X})"
+            );
+        }
+        // Enter is refused in 7K; the arm and the bind stay put.
+        click_button(&mut game, 300, 100);
+        let before = game.options().lane_dik()[1];
+        assert!(game.capture_raw_key(KeyCode::Enter, true));
+        assert_eq!(game.option_rebind_armed(), Some(1));
+        assert_eq!(
+            game.options().lane_dik()[1],
+            before,
+            "Enter is refused in 7K (index 36)"
+        );
+        // A key outside the table is refused and eaten too.
+        assert!(game.capture_raw_key(KeyCode::Digit1, true));
+        assert_eq!(game.options().lane_dik()[1], before, "Digit1 is refused");
     }
 
     #[test]

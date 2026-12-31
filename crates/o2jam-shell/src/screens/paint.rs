@@ -3954,6 +3954,38 @@ pub fn dialog_origin(placements: &[ScenePlacement]) -> (i32, i32) {
         .map_or((0, 0), |placement| (placement.rect.x, placement.rect.y))
 }
 
+/// Whether the dialog frame-state stand-in (`docs/dialog-frame-states.md`)
+/// may repaint this placement on hover (record 0) or press (record 1).
+///
+/// The stand-in is the exe's push-button language (`docs/hover.md`): a
+/// button body is a staged figure of exactly two records at one anchor —
+/// the rest body and the pressed body. A backdrop is scenery; a state
+/// image control is NOT a button: its records (mode face, slot frame,
+/// glyph atlas, lit key-test panel, check body, slider edge) or its
+/// rest treatment (a volume-clipped bar) are chosen by the sheet's own
+/// painter. Repainting record 0/1 over that choice paints a wrong record
+/// and un-hides controls the rest pass withheld (#1295 B1, #1326).
+#[must_use]
+pub(crate) fn dialog_button_has_hover_face(art: &SceneArt, placement: &ScenePlacement) -> bool {
+    if is_dialog_backdrop(placement) {
+        return false;
+    }
+    let Some(figure) = placement
+        .sprite
+        .as_deref()
+        .and_then(|name| art.figures.get(name))
+    else {
+        return false;
+    };
+    if figure.len() != 2 {
+        return false;
+    }
+    match (figure.layer(0), figure.layer(1)) {
+        (Some(first), Some(second)) => first.dx == second.dx && first.dy == second.dy,
+        _ => false,
+    }
+}
+
 /// True for a dialog's sheet-frame placement. The frame is scenery:
 /// its body already paints at its parsed anchor, so control hit tests
 /// and frame-state repaints must skip it. Treating it as a control

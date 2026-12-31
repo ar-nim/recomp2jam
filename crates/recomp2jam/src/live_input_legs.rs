@@ -2102,11 +2102,14 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #314 Tier 3: pointer off/on/off over a rebind cell and a tab
-    /// from both entries. The exe has no hover face on these cells
-    /// (static pin P3), so hover must repaint the existing ink: the on
-    /// frame differs from rest, keeps its glyph ink, and the third
-    /// frame restores the first. No blank frame may appear.
+    /// #314 Tier 3 + #1326: pointer off/on/off over a rebind cell and
+    /// the 7KEY mode button from both entries. The exe has no hover
+    /// face on the Key sheet's state controls (static pin P3: no
+    /// key-sheet painter reads hover state), so hovering a rebind cell
+    /// must leave the whole frame identical to rest — no wrong-family
+    /// selector or glyph (#1326: this guard's old "distinct on frame"
+    /// assertion was satisfied by the 3K selector painted over a 7K
+    /// cell). The 7KEY push button keeps its labelled hover body.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> setup_online
@@ -2165,10 +2168,15 @@ mod live_input_leg_tests {
                 cell_off_ink > 0 && cell_on_ink > 0,
                 "both frames keep key-area ink"
             );
-            assert_ne!(cell_off, cell_on, "the off/on/off frames must be distinct");
+            let hover_changed = changed_pixels(&cell_off, &cell_on);
+            assert_eq!(
+                hover_changed, 0,
+                "hovering a rebind cell must not repaint it (#1326; pin P3: no hover face on the Key sheet's state controls)"
+            );
 
-            // Tab: the generic hover face may change the body, but it
-            // must never reduce the staged selector to a blank plate.
+            // The 7KEY mode button: the labelled push-button stand-in
+            // paints its hover body, and must never reduce the button
+            // to a blank plate.
             let tab = staged_dialog_rect(Dialog::PlanetOption, OPTION_KEY_7KEY_MODE);
             let centre = rect_centre(tab);
             session.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
@@ -2179,13 +2187,13 @@ mod live_input_leg_tests {
             let tab_off_again = staged_rect_pixels(&mut session, tab);
             assert!(
                 changed_pixels(&tab_off, &tab_on) > 0,
-                "tab hover has a face"
+                "the 7KEY button keeps its hover body"
             );
-            assert!(ink_pixels(&tab_on) > 0, "tab hover keeps its ink");
+            assert!(ink_pixels(&tab_on) > 0, "the 7KEY hover keeps its ink");
             assert_eq!(
                 changed_pixels(&tab_off, &tab_off_again),
                 0,
-                "unhover restores the tab rest face"
+                "unhover restores the button rest face"
             );
             finish(session, gateway.server);
         }
