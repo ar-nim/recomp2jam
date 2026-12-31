@@ -264,20 +264,22 @@ mod tests {
     /// Remove one staged placement from the live Playing scene and
     /// repaint: the frame must stay byte-identical when the control
     /// paints nothing at rest. Stronger than a colour match because
-    /// venue pixels can coincide with dark button tones.
+    /// venue pixels can coincide with dark button tones. Both paints
+    /// use one fixed song instant so the comparison cannot flake on
+    /// the wall clock under load.
     fn assert_placement_paints_nothing_live(
         session: &mut OnlineSession,
         art: &StagedArt,
         id: &str,
         label: &str,
     ) {
-        let painted = paint_frame(session);
+        let painted = paint_playing_at(session, 0);
         let mut placements = art.placements.clone();
         placements.retain(|placed| placed.id != id);
         session
             .game_mut()
             .load_scene(Screen::Playing, placements, art.figures.clone());
-        let bare = paint_frame(session);
+        let bare = paint_playing_at(session, 0);
         assert_eq!(painted, bare, "{label}: control must paint nothing at rest");
     }
 
