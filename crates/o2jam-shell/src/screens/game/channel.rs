@@ -51,6 +51,10 @@ pub(crate) struct ChannelScene {
     /// pointer parks (#876 v3 oracle). The keyboard highlight is a
     /// separate Confirm target; this only holds the bar's view state.
     pub(crate) last_hovered_row: Option<usize>,
+    /// Channel owner control whose release-inside arm is held: the X
+    /// close or the EXIT power button (`CDChannelInfo` primary vtable
+    /// `+0x28 = FUN_00474800`, event 2/code 10).
+    held_release: Option<ChannelPress>,
 }
 
 impl ChannelScene {
@@ -62,11 +66,13 @@ impl ChannelScene {
         self.top = 0;
         self.dragging = false;
         self.last_hovered_row = None;
+        self.held_release = None;
     }
 
     /// Hold fetched rows behind the relay-unavailable notice (#244).
     pub(crate) fn clear_rows(&mut self) {
         self.rows.clear();
+        self.held_release = None;
     }
 
     /// Rows currently listed (empty while the relay notice holds them).
@@ -167,6 +173,35 @@ impl ChannelScene {
         } else {
             ChannelPress::Noop
         }
+    }
+
+    /// The owner release-inside control under (`x`, `y`): the X close
+    /// or the EXIT power button (`CDChannelInfo` vtable `+0x28`,
+    /// `FUN_00474800`). Other channel controls keep their down arm.
+    pub(crate) fn release_target_at(&self, x: i32, y: i32) -> Option<ChannelPress> {
+        if channel_dialog_x_hit(x, y) {
+            Some(ChannelPress::Close)
+        } else if channel_dialog_exit_hit(x, y) {
+            Some(ChannelPress::Exit)
+        } else {
+            None
+        }
+    }
+
+    /// Arm one release-inside channel control on pointer-down.
+    pub(crate) fn arm_release(&mut self, press: ChannelPress) {
+        self.held_release =
+            matches!(press, ChannelPress::Close | ChannelPress::Exit).then_some(press);
+    }
+
+    /// Drop any held release control (new down, release edge, transition).
+    pub(crate) fn clear_release(&mut self) {
+        self.held_release = None;
+    }
+
+    /// Take the held release control for the release edge.
+    pub(crate) fn take_release(&mut self) -> Option<ChannelPress> {
+        self.held_release.take()
     }
 
     /// Arm drag capture when the press lands on the scrollbar body

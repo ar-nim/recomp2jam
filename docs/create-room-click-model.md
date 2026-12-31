@@ -49,11 +49,18 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
    so NORMAL/LIVE/3KEY/7KEY act on DOWN while the held face (`FUN_0042f7c0`
    record `3`) still paints; its `+0x28 = FUN_00436360` keeps CREATE/CANCEL on
    release-inside and release-off cancels. `CDChannelInfo` (`0x647164`) has
-   `+0x24 = FUN_00474630` (entry) and `+0x28 = FUN_00474800` (exit/back).
+   `+0x24 = FUN_00474630` (entry) and `+0x28 = FUN_00474800` (X close / exit).
    `CDQuestion1` (`0x644a34`) has `+0x24 = FUN_00434570` (empty) and
    `+0x28 = FUN_00434580` (OK/CANCEL); `CDInformation` (`0x64499c`) has
    `+0x24 = FUN_00433f40` (empty) and `+0x28 = FUN_00433f50` (OK code
    `0x21200002` closes). Quit-confirm and one-OK Information therefore stay
+   release-inside. The same empty-`+0x24`/command-`+0x28` pair also holds for
+   `CDConference` (`0x6468e4`: `+0x24 = FUN_0045f4d0` empty, `+0x28 =
+   FUN_0045f4e0` close `0x85200003`), `CDInputPassword` (`0x645cf4`: `+0x24 =
+   FUN_00456ed0` empty, `+0x28 = FUN_00456ee0` OK/CANCEL), `CDWhisper`
+   (`0x645d8c`: `+0x24 = FUN_00457960` empty, `+0x28 = FUN_00457970`
+   send/cancel), and `CDChangeNickName` (`0x64609c`: `+0x24 = FUN_0045bd40`
+   empty, `+0x28 = FUN_0045bd50` OK/CANCEL); those four sheets therefore stay
    release-inside. The held face is painted from the control's down arm
    independent of the owner timing (§6).
 
@@ -80,6 +87,10 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
 | `CDChannelInfo` primary vtable `0x647164` and owner arms (`0x647164`, `0x474630`, `0x474800`) | `ev_202ff8a41eaddcfe0d0f1e43d7534c0c22eedbd048438b571a199a720711fb46`, `ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f`, `ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9` |
 | `CDQuestion1` primary vtable `0x644a34` and owner arms (`0x434270`, `0x644a24`/`0x644a34`, `0x434570` empty, `0x434580` OK/CANCEL) | `ev_e81733792be544dee08e7ce2413965c3d8dc7f165a9caa44389238841f2c3488`, `ev_97d94f6873aac68bd5bcfa0871498c1fd651a133861fd2fd93185c329e917128`, `ev_13306c58133c4ffca892afbe9b99a8c28eaceaad7df81ba610990c1afad44ad0`, `ev_6fb3d31a581b13de07659f6608b1d4e646b38905b5bdd4356e6d023b31682a0f`, `ev_8495b56ffbad0b20529dab415559e35b09f73ba423be84d8dd4e29da80295d4e`, `ev_b25e9f8cf889bcec8bbd8fafa02561f65bc728f6f0982f583b92023088d3ff59` |
 | `CDInformation` primary vtable `0x64499c` and owner arms (`0x433ba0`, `0x644988`/`0x64499c`, `0x433f40` empty, `0x433f50` OK close) | `ev_41e558f725d08f0a14fa72813cca87a888bd9112f0975a9688bf20de14163469`, `ev_28ddb3fac4c610ef04fc9a305a29df9299856df14b356e72816c7294b17f306c`, `ev_4c8814e1b0467b6d94a01c25c5db1ac6fec1855ead02a7869bc04fca16c752ba`, `ev_3d80eb305173b9e0b61f3cdfec4de76638bbf69ac683ab9502d7a63124da2549`, `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`, `ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`, `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3` |
+| `CDConference` primary vtable `0x6468e4` and owner arms (`0x6468e4`, `0x45f4d0` empty, `0x45f4e0` close) | `ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`, `ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
+| `CDInputPassword` primary vtable `0x645cf4` and owner arms (`0x645cf4`, `0x456ed0` empty, `0x456ee0` OK/CANCEL) | `ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`, `ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
+| `CDWhisper` primary vtable `0x645d8c` and owner arms (`0x645d8c`, `0x457960` empty, `0x457970` send/cancel) | `ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`, `ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
+| `CDChangeNickName` primary vtable `0x64609c` and owner arms (`0x64609c`, `0x45bd40` empty, `0x45bd50` OK/CANCEL) | `ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`, `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
 
 ## 1. Which record shows while the pointer is held
 
@@ -318,9 +329,13 @@ The owner vtable is the primary vtable at object offset `+0` (the router's
 | Owner | Primary vtable | `+0x24` (event 1, down) | `+0x28` (event 2, release inside) |
 |---|---|---|---|
 | `CDCreateRoom` (`0x434f10`, `ev_e8d44eb9da79f557db480a2f7c91b2188e5d13f416b00282bc1dee01ac1c4795`) | `0x644c3c` (`ev_766c0eb32758cae131fa00f0cac73c4d1cda4b4b0cfb1381e67f075eff96fb76`, `ev_34fd2ff2c2b79275b5d647945471f3dc10dfb68ed26dffc6b63c02d7e535dff0`) | `0x435aa0` = `FUN_00435aa0` (NORMAL/LIVE/3KEY/7KEY, file `0x35aa0`) | `0x436360` = `FUN_00436360` (CREATE `0x24200002` / CANCEL `0x24200003`, file `0x36360`) |
-| `CDChannelInfo` (`0x647164`) | `0x647164` (`ev_202ff8a41eaddcfe0d0f1e43d7534c0c22eedbd048438b571a199a720711fb46`, `ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f`) | `0x474630` = `FUN_00474630` (channel entry, file `0x74630`) | `0x474800` = `FUN_00474800` (exit/back, file `0x74800`) |
+| `CDChannelInfo` (`0x647164`) | `0x647164` (`ev_202ff8a41eaddcfe0d0f1e43d7534c0c22eedbd048438b571a199a720711fb46`, `ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f`) | `0x474630` = `FUN_00474630` (channel entry/mode, file `0x74630`) | `0x474800` = `FUN_00474800` (X close `0x8c200002` / EXIT `0x8c20001b`, file `0x74800`) |
 | `CDQuestion1` (`0x434270`, `ev_e81733792be544dee08e7ce2413965c3d8dc7f165a9caa44389238841f2c3488`) | `0x644a34` (`ev_13306c58133c4ffca892afbe9b99a8c28eaceaad7df81ba610990c1afad44ad0`, `ev_6fb3d31a581b13de07659f6608b1d4e646b38905b5bdd4356e6d023b31682a0f`, `ev_8495b56ffbad0b20529dab415559e35b09f73ba423be84d8dd4e29da80295d4e`) | `0x434570` = `FUN_00434570` (empty) | `0x434580` = `FUN_00434580` (OK `0x22200002` / CANCEL `0x22200003`) |
 | `CDInformation` (`0x433ba0`, `ev_41e558f725d08f0a14fa72813cca87a888bd9112f0975a9688bf20de14163469`) | `0x64499c` (`ev_4c8814e1b0467b6d94a01c25c5db1ac6fec1855ead02a7869bc04fca16c752ba`, `ev_3d80eb305173b9e0b61f3cdfec4de76638bbf69ac683ab9502d7a63124da2549`, `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`) | `0x433f40` = `FUN_00433f40` (empty) | `0x433f50` = `FUN_00433f50` (OK `0x21200002` posts close `100`) |
+| `CDConference` | `0x6468e4` (`ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`, `ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`) | `0x45f4d0` = `FUN_0045f4d0` (empty) | `0x45f4e0` = `FUN_0045f4e0` (close `0x85200003` posts close `100`) |
+| `CDInputPassword` | `0x645cf4` (`ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`, `ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`) | `0x456ed0` = `FUN_00456ed0` (empty) | `0x456ee0` = `FUN_00456ee0` (OK `0x28200004` / CANCEL `0x28200005`) |
+| `CDWhisper` | `0x645d8c` (`ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`, `ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`) | `0x457960` = `FUN_00457960` (empty) | `0x457970` = `FUN_00457970` (send `0x29200004` / cancel `0x29200005`) |
+| `CDChangeNickName` | `0x64609c` (`ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`, `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`) | `0x45bd40` = `FUN_0045bd40` (empty) | `0x45bd50` = `FUN_0045bd50` (OK `0x2e200004` / CANCEL `0x2e200006`) |
 
 The owner arms are decompiled reads (`ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9`
 for `0x435aa0`, `0x436360`, `0x474630`, `0x474800`;
@@ -328,7 +343,9 @@ for `0x435aa0`, `0x436360`, `0x474630`, `0x474800`;
 for `0x434570`, `0x434580`;
 `ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`
 and `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`
-for `0x433f40`, `0x433f50`). The completed REA lane also supplied
+for `0x433f40`, `0x433f50`; `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94`
+for `0x45f4d0`, `0x45f4e0`, `0x456ed0`, `0x456ee0`, `0x457960`, `0x457970`,
+`0x45bd40`, `0x45bd50`). The completed REA lane also supplied
 `ev_8e3790e202ae4dc04d0497b2c00e0e842c1fb66f979d02977c5ce7339eaee1ed`,
 `ev_5a11d8c84e787ccfa08c5ada61b16960f548f128946efbbb696477aafe3f176e`,
 `ev_9fccbaaf0c480f6935f3d61337fc511f0f9a65441f93a5c2803c42fb1730cfce`,
@@ -346,32 +363,40 @@ for the same event split.
   owner action. `+0x28 = FUN_00436360` handles CREATE/CANCEL on release
   inside; release-off never calls it.
 - `CDChannelInfo`: `+0x24 = FUN_00474630` handles channel entry (and the
-  five mode buttons plus extend rows) on DOWN; `+0x28 = FUN_00474800` closes
-  or backs out on release inside.
+  five mode buttons plus extend rows) on DOWN; `+0x28 = FUN_00474800`
+  handles the X close (`0x8c200002`) and EXIT power button (`0x8c20001b`)
+  on release inside.
 - `CDQuestion1`: `+0x24` is empty; `+0x28 = FUN_00434580` sends the OK/CANCEL
   cue, dialog result and close on release inside.
 - `CDInformation`: `+0x24` is empty; `+0x28 = FUN_00433f50` closes the one-OK
   sheet on release inside.
+- `CDConference`: `+0x24` is empty; `+0x28 = FUN_0045f4e0` posts close `100`
+  on close `0x85200003` at release inside.
+- `CDInputPassword`: `+0x24` is empty; `+0x28 = FUN_00456ee0` commits OK
+  (`0x28200004`) or cancels (`0x28200005`) at release inside.
+- `CDWhisper`: `+0x24` is empty; `+0x28 = FUN_00457970` sends or cancels at
+  release inside.
+- `CDChangeNickName`: `+0x24` is empty; `+0x28 = FUN_0045bd50` accepts or
+  cancels at release inside.
 
 **Rust mapping (`ScreenGame::dialog_control_acts_on_down`).**
-`RoomCreate` dispatches NORMAL/LIVE/3KEY/7KEY (and its edit controls) on
-DOWN, and CREATE/CANCEL on release-inside. `QuitConfirm`, `ShopChargeConfirm`
-(same `Dialog_Question1` art) and the one-OK Information hosts (`RelayDown`,
-`ChannelRefused`, `RoomFuse`, `MessengerLiveness`) stay release-inside.
-`Options` keeps its existing release-inside press. Hosts with no pinned owner
-arm in this read (`RoomPassword`, `WhisperSheet`, `ConferenceSheet`,
-`ChangeNickname`) restore the pre-release-rule down dispatch; pinning their
-owner `+0x24`/`+0x28` arms is the named next statics step (OPEN). Channel
-entry remains on the scene down route (`click_channel_row`), not a dialog
-frame.
+`RoomCreate` dispatches NORMAL/LIVE/3KEY/7KEY on DOWN, and CREATE/CANCEL on
+release-inside. `QuitConfirm`, `ShopChargeConfirm` (same `Dialog_Question1`
+art), the one-OK Information hosts (`RelayDown`, `ChannelRefused`, `RoomFuse`,
+`MessengerLiveness`) and the four dialog hosts (`ConferenceSheet`,
+`RoomPassword`, `WhisperSheet`, `ChangeNickname`) stay release-inside.
+`Options` keeps its existing release-inside press. Create-room edit-focus
+controls keep the old down arm; this read did not pin their owner edge, so
+that timing is OPEN. Channel X/Exit uses a held release-inside arm in
+`ChannelScene` (`CDChannelInfo +0x28 = FUN_00474800`), while channel entry,
+mode buttons and rows stay on the scene down route (`+0x24 = FUN_00474630`).
 
 ## OPEN items and next statics step
 
-- Unclassified dialog hosts keep the pre-release-rule down dispatch because
-  this read found no pinned owner arm for them: `RoomPassword`
-  (`Dialog_Password`), `WhisperSheet`, `ConferenceSheet` and `ChangeNickname`.
-  Next statics step: read each host's primary vtable `+0x24`/`+0x28` and move
-  it to the pinned timing when the arm is known (OPEN).
+- Create-room edit-focus controls (title `0x24300008` and password
+  `0x24300009`) keep the old down dispatch because this read did not pin a
+  `CDCreateRoom` owner edge for them. Next statics step: read the edit
+  control's down/up entry and move it when pinned (OPEN).
 - `+0x58` on a kind-`0xb000` control gates all record writes in `FUN_004f6a30`
   and its sibling handlers. Next statics step: sweep writers of `+0x58` in the
   control factory and sheet setup to pin whether it is the enabled/visible

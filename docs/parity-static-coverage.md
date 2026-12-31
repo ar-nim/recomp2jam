@@ -120,6 +120,15 @@ Cross-scene notes (one sheet, not a state):
   `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`,
   `ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`,
   `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`,
+  `ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`,
+  `ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`,
+  `ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`,
+  `ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`,
+  `ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`,
+  `ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`,
+  `ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`,
+  `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`,
+  `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94`,
   `ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5`,
   `ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3`,
   `ev_9ff611c68b8344914d97677e70b4bf1466f8f16408f298f7a339c612b44e64c2`,
@@ -132,9 +141,12 @@ Cross-scene notes (one sheet, not a state):
   `create_room_cancel_release_off_every_control_cancels_the_arm`,
   `quit_confirm_ok_holds_the_action_until_release_inside`,
   `information_ok_holds_until_release_inside_and_release_off_cancels`,
+  `password_dialog_holds_ok_until_release_inside_and_cancel_releases_off`,
+  `conference_close_holds_until_release_inside_and_release_off_cancels`,
   `two_record_dialog_button_holds_its_active_face_until_release_off`,
   `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more`,
-  `password_dialog_ok_commits_on_down_for_an_unclassified_sheet`,
+  `channel_x_holds_until_release_inside_and_release_off_cancels`,
+  `channel_exit_holds_until_release_inside_and_release_off_cancels`,
   `fresh_open_key_click_selects_nothing_and_paints_no_held_face`,
   `normal_mode_press_arms_both_key_rest_faces`,
   `selecting_seven_key_then_normal_clears_the_key_selection`,
@@ -143,9 +155,10 @@ Cross-scene notes (one sheet, not a state):
   Static tier only: no rendered comparison, Wine run, or rig oracle; the
   two-record push-button frame choice and dialog hover/press A/B packs
   stay labeled stand-ins (`docs/dialog-frame-states.md`). OPEN there:
-  `+0x58` record gating, the refusal globals `[0x768358]+0x10410`,
-  `DAT_0076fc38`, `DAT_0077cd20`, and whether the gate-layout object in
-  `FUN_00546bc0`/`FUN_005468d0` is the create-room dialog host.
+  create-room edit-focus down/up edge, `+0x58` record gating, the refusal
+  globals `[0x768358]+0x10410`, `DAT_0076fc38`, `DAT_0077cd20`, and whether
+  the gate-layout object in `FUN_00546bc0`/`FUN_005468d0` is the create-room
+  dialog host.
 
 ## How to add a row
 

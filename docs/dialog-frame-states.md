@@ -20,11 +20,17 @@ owner dispatch timing is instead pinned per control from exe code in
 event 2/code 10 to `+0x28` on release-inside. `CDCreateRoom` has
 `+0x24 = FUN_00435aa0` (NORMAL/LIVE/3KEY/7KEY act on DOWN) and
 `+0x28 = FUN_00436360` (CREATE/CANCEL release-inside); `CDChannelInfo`
-has `+0x24 = FUN_00474630` (entry) and `+0x28 = FUN_00474800`
-(exit/back); `CDQuestion1` has `+0x24 = FUN_00434570` (empty) and
+has `+0x24 = FUN_00474630` (entry/mode down) and `+0x28 = FUN_00474800`
+(X/exit release-inside); `CDQuestion1` has `+0x24 = FUN_00434570` (empty) and
 `+0x28 = FUN_00434580` (OK/CANCEL); `CDInformation` has
-`+0x24 = FUN_00433f40` (empty) and `+0x28 = FUN_00433f50` (OK). The
-create-room three-record toggle faces are pinned in the same note.
+`+0x24 = FUN_00433f40` (empty) and `+0x28 = FUN_00433f50` (OK).
+`CDConference` (`0x6468e4`: `+0x24 = FUN_0045f4d0` empty, `+0x28 =
+FUN_0045f4e0` close), `CDInputPassword` (`0x645cf4`: `+0x24 = FUN_00456ed0`
+empty, `+0x28 = FUN_00456ee0` OK/CANCEL), `CDWhisper` (`0x645d8c`:
+`+0x24 = FUN_00457960` empty, `+0x28 = FUN_00457970` send/cancel) and
+`CDChangeNickName` (`0x64609c`: `+0x24 = FUN_0045bd40` empty, `+0x28 =
+FUN_0045bd50` OK/CANCEL) also stay release-inside. The create-room
+three-record toggle faces are pinned in the same note.
 Evidence IDs:
 `ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410`,
 `ev_8e3790e202ae4dc04d0497b2c00e0e842c1fb66f979d02977c5ce7339eaee1ed`,
@@ -41,6 +47,15 @@ Evidence IDs:
 `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`,
 `ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`,
 `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`,
+`ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`,
+`ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`,
+`ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`,
+`ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`,
+`ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`,
+`ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`,
+`ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`,
+`ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`,
+`ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94`,
 `ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5`,
 `ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3`,
 `ev_9ff611c68b8344914d97677e70b4bf1466f8f16408f298f7a339c612b44e64c2`,
@@ -53,9 +68,9 @@ oracle.
 | `DIALOG_QUESTION1` (quit confirm; OK / CANCEL) | No — rest only | One qualified quit-confirm pack with off/on/pressed OK and CANCEL crops; confirm the held record indices. Owner timing is pinned release-inside (`CDQuestion1` `+0x24 = FUN_00434570` empty, `+0x28 = FUN_00434580` OK/CANCEL, `docs/create-room-click-model.md` §6) |
 | `DIALOG_INFORMATION` (relay notice, refused enter, Room fuse, Messenger liveness; OK) | No — rest only | One qualified one-OK pack with pointer and held-press crops; name the OK record pair. Owner timing is pinned release-inside (`CDInformation` `+0x24 = FUN_00433f40` empty, `+0x28 = FUN_00433f50` OK) |
 | `DIALOG_OPTION_KEY` / `DIALOG_OPTION_SOUND` / `DIALOG_OPTION_GAME` | No — `B3`/`B4` are rest frames (`docs/captures/journey-audit/314-options.md:63`) | Hover/press each tab, SAVE, EXIT and selection button in one boot; record which settings draw frame 1 |
-| `DIALOG_CREATEROOM` / `DIALOG_INPUTPASSWORD` | No rendered pair — create-room toggle faces and per-control timing are statically pinned in `docs/create-room-click-model.md` (`NORMAL`/`LIVE`/`3KEY`/`7KEY` act on DOWN; CREATE/CANCEL release-inside; password host unclassified, down dispatch restored) | Qualified hover/press pack on the OK and edit controls in Room |
+| `DIALOG_CREATEROOM` / `DIALOG_INPUTPASSWORD` | No rendered pair — create-room toggle faces and per-control timing are statically pinned in `docs/create-room-click-model.md` (`NORMAL`/`LIVE`/`3KEY`/`7KEY` act on DOWN; CREATE/CANCEL release-inside; password OK/CANCEL release-inside; create-room edit-focus edge stays OPEN) | Qualified hover/press pack on the OK and edit controls in Room |
 | `DIALOG_CHARGECASH` (X close over the Item Shop board) | No — b8 pins geometry only (`docs/parity/payment.md`) | Boot-3 X hover plus held-down crop with the b8 frame behind it |
-| `DIALOG_CHANNEL_INFO` | No — rest and hover **row bar** are pinned, not dialog button frames (`docs/parity/channel.md`) | Hover/press X, scroll arrows and enter faces in one qualified capture. Entry is pinned on DOWN (`CDChannelInfo +0x24 = FUN_00474630`), exit/back on `+0x28 = FUN_00474800` |
+| `DIALOG_CHANNEL_INFO` | No — rest and hover **row bar** are pinned, not dialog button frames (`docs/parity/channel.md`) | Hover/press X, scroll arrows and enter faces in one qualified capture. Entry is pinned on DOWN (`CDChannelInfo +0x24 = FUN_00474630`); X/Exit are release-inside on `+0x28 = FUN_00474800` with release-off cancellation |
 | `DIALOG_QUESTION2`, `DIALOG_WHISPER`, `DIALOG_EMOTION`, `DIALOG_CHANGETITLE`, `DIALOG_CHANGENICKNAME`, `DIALOG_MUSICINFO`, `DIALOG_SKILLIINFO`, `DIALOG_GIFTVIEW`, `DIALOG_SHOPPINGBAG_ADD` | No — these parks have no qualified mount frame (ADR-0012 census) | First pin a live exe mount per sheet, then capture rest/hover/press in that host |
 | `DIALOG_EVENT`, `DIALOG_CONFERENCE` | No rest/hover/press frame; static pump mounts are pinned (`docs/parked-dialog-mounts.md`, files `0x5e710`/`0x5ee30`, emitter file `0x8fd20`) | Pin one qualified frame in the Room host that posts types `0x13`/`0x14`, then capture rest/hover/press of the close chrome |
 | Six `DIALOG_MESSENGER_*` sheets | No — geometry-only parks (#622); census in `docs/messenger-frame-states.md` | Qualified mount capture, then the per-control A/B pair |
@@ -112,9 +127,13 @@ no hover or press frame is claimed as exe-verified.
   (`CDCreateRoom +0x24 = FUN_00435aa0`) while the third-record held
   face still paints; their release only clears the held face.
   CREATE/CANCEL stay release-inside (`+0x28 = FUN_00436360`) and
-  release-off cancels. Unclassified dialog hosts (password, whisper,
-  conference, change-nickname) restore the old down dispatch; pinning
-  their owner `+0x24`/`+0x28` arms stays OPEN.
+  release-off cancels. `ConferenceSheet`, `RoomPassword`, `WhisperSheet`
+  and `ChangeNickname` are pinned release-inside too (all four have an
+  empty `+0x24` and their command at `+0x28`; evidence IDs in the intro
+  and `docs/create-room-click-model.md` §6). Create-room edit-focus
+  controls keep their old down arm and stay OPEN until pinned. Channel
+  X and Exit hold on press and run on release-inside through
+  `ChannelScene`; release off cancels, and channel entry stays down.
 - An open options sheet keeps its held record until release-inside;
   the click then dispatches on the same staged control. This release
   behavior is preserved as a labeled stand-in, not re-pinned by the
@@ -149,23 +168,27 @@ no hover or press frame is claimed as exe-verified.
   `ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410`,
   `ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9`,
   `ev_b25e9f8cf889bcec8bbd8fafa02561f65bc728f6f0982f583b92023088d3ff59`,
-  `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`):
+  `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`,
+  `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94`):
   `create_room_cancel_fires_on_release_inside_not_on_press`,
   `create_room_cancel_release_off_every_control_cancels_the_arm`,
   `quit_confirm_ok_holds_the_action_until_release_inside`,
-  `information_ok_holds_until_release_inside_and_release_off_cancels` and
+  `information_ok_holds_until_release_inside_and_release_off_cancels`,
+  `password_dialog_holds_ok_until_release_inside_and_cancel_releases_off`,
+  `conference_close_holds_until_release_inside_and_release_off_cancels` and
   `two_record_dialog_button_holds_its_active_face_until_release_off`
   pin down/up dispatch on the live input snapshot (the last on synthetic
   two-record art), with no rendered oracle.
-- Down-timed owners and unclassified sheets
+- Down-timed owners and channel release arm
   (`docs/create-room-click-model.md` §6):
   `create_room_mode_toggles_fire_on_down_and_up_only_clears_the_held_face`,
   `held_three_record_toggle_paints_the_third_record_while_mode_and_key_act_on_down`,
-  `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more`
-  and `password_dialog_ok_commits_on_down_for_an_unclassified_sheet`
+  `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more`,
+  `channel_x_holds_until_release_inside_and_release_off_cancels` and
+  `channel_exit_holds_until_release_inside_and_release_off_cancels`
   (plus `recomp2jam::session`
   `channel_face_press_logs_in_and_stages_character`) pin per-control
-  down timing and the restored unclassified down arm.
+  down timing and release-off cancellation.
 - Create-room three-record toggles and key arming
   (`docs/create-room-click-model.md` §1–3,
   `ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3`,
