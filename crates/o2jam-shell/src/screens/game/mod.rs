@@ -8255,11 +8255,7 @@ impl ScreenGame {
         if !self.select_sort_applied {
             return rows;
         }
-        select_rows_sorted(
-            rows,
-            self.select_sort_key,
-            self.select_sort_descending[self.select_sort_key.index()],
-        )
+        select_rows_sorted(rows, self.select_sort_key, self.select_sort_descending)
     }
 
     /// Playlist rows in staged insertion order. A pick names a catalog
@@ -8351,11 +8347,16 @@ impl ScreenGame {
                 self.select_page = 0;
             }
             SelectChromeAction::Sort(key) => {
-                // `FUN_0044e4d0` (file `0x4e4d0`) toggles only the
-                // pressed column's direction flag at `DAT_007683b0`;
-                // the press passes 1 (file `0x43ff06`).
+                // `FUN_0044e4d0` (file `0x4e4d0`, ev_32e9eca1…) toggles
+                // only the pressed column's direction flag at
+                // `DAT_007683b0` after the active vector's count check:
+                // an empty list returns before the toggle, while the
+                // dispatch still stores the column word at `dialog+0x1ac`.
+                let active_rows = !self.select_rows().is_empty();
                 let index = key.index();
-                self.select_sort_descending[index] = !self.select_sort_descending[index];
+                if active_rows {
+                    self.select_sort_descending[index] = !self.select_sort_descending[index];
+                }
                 self.select_sort_key = key;
                 self.select_sort_applied = true;
                 self.select_newest_applied = false;
@@ -24494,9 +24495,12 @@ mod game_tests {
     /// One catalog row for the auto-pick seam tests: all charts,
     /// installed, one lane count and one level per difficulty.
     fn auto_pick_song(id: u32, lanes: u8, level: u16) -> SelectMusicSong {
+        let title = format!("Song {id}");
         SelectMusicSong {
             song_id: id,
-            title: format!("Song {id}"),
+            title_prefix: super::super::side::select_text_prefix(&title),
+            title,
+            artist_prefix: super::super::side::select_text_prefix("Artist"),
             artist: "Artist".to_owned(),
             levels: [level, level, level],
             genre: 0,
@@ -50848,9 +50852,22 @@ mod game_tests {
 
     #[test]
     fn repeated_sort_press_reverses_only_the_pressed_column() {
-        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da;
+        // Evidence: ev_4600c066d5dd6829b56da811b814b5977a2abe5db64bcaa99e9bd2a1b08963da,
+        // ev_e8663db260fd7d73fff38951ac9cd96f4085a2c4c6ae2fdabf565f3f4f24e78e;
         // file 0x43ff06 pushes 1 into FUN_0044e4d0, toggling DAT_007683b0[key].
+        // Live chain: main.rs::run_play -> stage_session_catalog ->
+        // ScreenGame::set_song_catalog -> ingest_snapshot -> click_waiting ->
+        // click_select_music -> click_select_chrome -> select_rows ->
+        // select_rows_sorted.
+        // The exe's title comparator compares only the first three signed
+        // bytes of +8 before difficulty, so the fixture needs distinct
+        // three-byte prefixes for a title press to change the first row.
         let mut game = select_control_game("IDC_BUTTON_DSMUSIC_TITLE", 0x2720_0000 + 0x3d);
+        for (index, song) in game.catalog_songs.iter_mut().enumerate() {
+            let title = format!("S{index:02}Title");
+            song.title_prefix = super::super::side::select_text_prefix(&title);
+            song.title = title;
+        }
         let first = game.select_rows()[0].song.title.clone();
         click_select_control(&mut game);
         let descending = game.select_rows()[0].song.title.clone();
@@ -50973,13 +50990,91 @@ mod game_tests {
         assert_eq!(ids, want);
     }
 
+    // Evidence: ev_e8663db260fd7d73fff38951ac9cd96f4085a2c4c6ae2fdabf565f3f4f24e78e
+    // (batch decompile of FUN_0043c720/FUN_0043c930) and
+    // ev_1c5c9b6ed85c93977db4e091709f6ca3ea0f538eec28547010ef9b58fc33d046
+    // (FUN_0043c720 assembly: three MOVSX byte compares at row+8..+0xa,
+    // then the u16 difficulty at row+0x210). Dispatch file 0x3e9b0 case
+    // 0x2720003d -> FUN_0044e4d0 file 0x4e4d0 case 2.
+    // Live chain: main.rs::run_play -> stage_session_catalog ->
+    // ScreenGame::set_song_catalog -> ingest_snapshot -> click_waiting ->
+    // click_select_music -> click_select_chrome -> select_rows ->
+    // select_rows_sorted.
+    #[test]
+    fn sort_title_compares_three_bytes_then_difficulty() {
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_TITLE", 0x2720_0000 + 0x3d);
+        game.catalog_songs.truncate(2);
+        game.catalog_songs[0].title_prefix = super::super::side::select_text_prefix("AaaZZZ");
+        game.catalog_songs[0].title = "AaaZZZ".to_owned();
+        game.catalog_songs[1].title_prefix = super::super::side::select_text_prefix("AaaAAA");
+        game.catalog_songs[1].title = "AaaAAA".to_owned();
+        click_select_control(&mut game);
+        let slots: Vec<_> = game.select_rows().iter().map(|row| row.slot).collect();
+        assert_eq!(
+            slots,
+            vec![2, 2, 1, 1, 0, 0],
+            "equal three-byte prefixes fall to the difficulty word"
+        );
+    }
+
+    // Evidence: ev_32e9eca1b8cc5a9b9cac3b41c9521cccf79cba0037bdbb84588afc8dbb75a105
+    // (FUN_0044e4d0 file 0x4e4d0 case 5 calls FUN_0043cd00) and
+    // ev_e8663db260fd7d73fff38951ac9cd96f4085a2c4c6ae2fdabf565f3f4f24e78e
+    // (FUN_0043cd00: equal +0x218 flags call FUN_0043c720, which reads the
+    // title column's own direction byte DAT_007683b8).
+    // Live chain: main.rs::run_play -> stage_session_catalog ->
+    // ScreenGame::set_song_catalog -> ingest_snapshot -> click_waiting ->
+    // click_select_music -> click_select_chrome -> select_rows ->
+    // select_rows_sorted.
+    // Evidence: ev_32e9eca1b8cc5a9b9cac3b41c9521cccf79cba0037bdbb84588afc8dbb75a105
+    // (FUN_0044e4d0 returns before the DAT_007683b0 toggle when the
+    // active vector count is zero). Dispatch file 0x3e9b0 case
+    // 0x2720003d still stores the sort column first.
+    // Live chain: main.rs::run_play -> ingest_snapshot -> click_waiting ->
+    // click_select_music -> click_select_chrome -> select_rows_sorted.
+    #[test]
+    fn sort_press_on_an_empty_result_list_keeps_the_direction_flag() {
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_TITLE", 0x2720_0000 + 0x3d);
+        game.catalog_songs.clear();
+        assert!(game.select_rows().is_empty());
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Title);
+        assert!(
+            !game.select_sort_descending[SelectSortKey::Title.index()],
+            "an empty active list returns before the exe toggles the column direction"
+        );
+    }
+
+    #[test]
+    fn sort_isdown_ties_break_by_the_title_columns_direction() {
+        let mut game = select_control_game("IDC_BUTTON_DSMUSIC_ISDOWN", 0x2720_0000 + 0x40);
+        game.catalog_songs.truncate(3);
+        for song in &mut game.catalog_songs {
+            song.set_installed(true);
+        }
+        let titles = ["Zeta", "Alpha", "Mid"];
+        for (song, title) in game.catalog_songs.iter_mut().zip(titles) {
+            song.title_prefix = super::super::side::select_text_prefix(title);
+            song.title = title.to_owned();
+        }
+        click_select_control(&mut game);
+        assert_eq!(game.select_sort_key(), SelectSortKey::Downloaded);
+        assert_eq!(
+            game.select_rows()[0].song.title,
+            "Alpha",
+            "the title column's default ascending direction orders the tie"
+        );
+    }
+
     #[test]
     fn sort_new_button_orders_rows_by_the_exe_date_bytes() {
         // Evidence: ev_7080f79e6a9358be33188dc69138faccce3c501fb0ede413d7f7df02a19bf833;
+        // ev_a643fe9b28d6b0eeab9746543cddd5709ded60ce6922f7f466b333e1e14e3214
+        // (FUN_0043ce30 assembly reads row+0x230, +0x232, +0x234 through
+        // FUN_0043ce00, then the u32 id at row+0, all descending).
         // FUN_004441f0 file 0x441f0 copies catalog +0x164 to row +0x230;
-        // FUN_0043ce30 file 0x3ce30 reads +0x230, +0x232, +0x231, then id
-        // descending; FUN_00454d40 file 0x454d40 applies it on the
-        // 0x27200035 arm of dispatch file 0x3e9b0 (no direction toggle).
+        // FUN_00454d40 file 0x454d40 applies FUN_0043ce30 on the 0x27200035
+        // arm of dispatch file 0x3e9b0 (no direction toggle).
         // Live chain: main.rs::run_play -> stage_session_catalog ->
         // ScreenGame::set_song_catalog -> ingest_snapshot -> click_waiting ->
         // click_select_music -> click_select_chrome -> select_rows ->
@@ -50994,17 +51089,17 @@ mod game_tests {
         assert!(stage_select_song_date(
             &mut game.catalog_songs,
             200,
-            [0x09, 0x02, 0x05, 0, 0, 0]
+            [0x09, 0x09, 0x05, 0, 0x01, 0]
         ));
         assert!(stage_select_song_date(
             &mut game.catalog_songs,
             201,
-            [0x09, 0x01, 0x07, 0, 0, 0]
+            [0x09, 0x01, 0x05, 0, 0x07, 0]
         ));
         assert!(stage_select_song_date(
             &mut game.catalog_songs,
             202,
-            [0x0a, 0x00, 0x01, 0, 0, 0]
+            [0x0a, 0x00, 0x01, 0, 0x00, 0]
         ));
         click_select_control(&mut game);
         let ids: Vec<_> = game
