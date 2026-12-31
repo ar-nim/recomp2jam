@@ -100,6 +100,35 @@ Cross-scene notes (one sheet, not a state):
 - [Two-member scenario sort](docs/parity/two-member-statics.md) — #672/#673
   read-side and #686 RETRY cover handoff are static-closable and pinned;
   #623/#655/#657/#659 need their named two-client captures.
+- [Create-room click model](docs/create-room-click-model.md) — static-first
+  read of the 7.55 oracle covering the generic staged-dialog
+  release-inside click model (`FUN_005474a0`, `FUN_005468d0`,
+  `FUN_00409c30`), kind-`0xb000` three-record toggle faces (rest 1 / hover
+  2 / held 3), mode and key sentinel writes with two-wide radio pairs,
+  one-shot `+0x20`/`+0x24` key-group arming and reset on a mode press, and
+  CANCEL's unconditional close plus chat-edit focus. Evidence IDs
+  `ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5`,
+  `ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3`,
+  `ev_9ff611c68b8344914d97677e70b4bf1466f8f16408f298f7a339c612b44e64c2`,
+  `ev_914c96e6ba504efb6721df45cd13af0168035a108d869be7978396a15214f043`,
+  `ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2`,
+  `ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0`,
+  `ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7`.
+  Ported with guards `create_room_cancel_fires_on_release_inside_not_on_press`,
+  `create_room_cancel_release_off_every_control_cancels_the_arm`,
+  `quit_confirm_ok_holds_the_action_until_release_inside`,
+  `two_record_dialog_button_holds_its_active_face_until_release_off`,
+  `fresh_open_key_click_selects_nothing_and_paints_no_held_face`,
+  `normal_mode_press_arms_both_key_rest_faces`,
+  `selecting_seven_key_then_normal_clears_the_key_selection`,
+  `held_three_record_toggle_paints_the_third_record_and_release_off_leaves_no_selection`
+  and `change_title_mode_refusal_keeps_restored_key_selection_and_key_clicks_work`.
+  Static tier only: no rendered comparison, Wine run, or rig oracle; the
+  two-record push-button frame choice and dialog hover/press A/B packs
+  stay labeled stand-ins (`docs/dialog-frame-states.md`). OPEN there:
+  `+0x58` record gating, the refusal globals `[0x768358]+0x10410`,
+  `DAT_0076fc38`, `DAT_0077cd20`, and whether the gate-layout object in
+  `FUN_00546bc0`/`FUN_005468d0` is the create-room dialog host.
 
 ## How to add a row
 
