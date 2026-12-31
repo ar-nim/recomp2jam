@@ -10847,16 +10847,20 @@ impl ScreenGame {
         if self.flow.current() == Screen::Channel {
             self.channel_scene.remember_hover(self.pointer);
         }
-        // Dialog buttons keep the held face while the modal stays open;
-        // sheets that close on the click simply vanish with the press.
+        // Dialog buttons arm on the press and fire on the release
+        // (`FUN_005474a0`): the press sets the control state and the
+        // pressed face while the owner is only notified with flag 1,
+        // and the owner dispatch runs from the release-inside branch
+        // of `FUN_004f6e20` (flag 0). A release off the control sends
+        // the leave event `0xc` and no dispatch.
         self.dialog_frames.release();
         if let Some((host, code)) = self.dialog_control_at(x, y) {
             self.dialog_frames.arm_press(host, code);
+            return;
         }
         if self.planet_modal() == Some(PlanetModal::Options) {
-            // The options sheets stay open while held, so their pressed
-            // record must survive until release. A tab switch on down
-            // would swap the staged art under the held face.
+            // Unstaged options sheets keep no control code; the press
+            // stops here and the archive-less fallback fires on up.
             return;
         }
         if self.bare_planet_board() {
@@ -10887,20 +10891,12 @@ impl ScreenGame {
         self.click_dispatch(x, y);
     }
 
-    /// An options-sheet release commits the press only when it lands
-    /// back on the same staged control. An unstaged sheet holds no
-    /// control code, so its fallback button keeps the old down-anywhere
-    /// gesture and simply fires on release.
-    fn options_release_commits(
-        held: Option<(DialogHost, u32)>,
-        released_on: Option<(DialogHost, u32)>,
-    ) -> bool {
-        held.is_none_or(|control| Some(control) == released_on)
-    }
-
     /// Apply one release edge at native frame pixels: the shared
     /// helper behind the snapshot release edge (release-inside
-    /// fires, pinned #111 arm 3).
+    /// fires, pinned #111 arm 3). Dialog controls follow the same
+    /// rule: a press armed on down fires when the release lands back
+    /// on the same control, and a release elsewhere cancels with no
+    /// dispatch (`FUN_005474a0`; `FUN_004f6e20` release branch).
     fn apply_pointer_up(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
         if self.flow.current() == Screen::Channel {
@@ -10908,8 +10904,8 @@ impl ScreenGame {
         }
         let held = self.dialog_frames.held();
         self.dialog_frames.release();
-        if self.planet_modal() == Some(PlanetModal::Options) {
-            if Self::options_release_commits(held, self.dialog_control_at(x, y)) {
+        if let Some(pressed) = held {
+            if self.dialog_control_at(x, y) == Some(pressed) {
                 self.click_dispatch(x, y);
             }
             return;
@@ -34594,6 +34590,71 @@ mod game_tests {
         game.click_room_dialog(20, 20);
         assert_eq!(game.room_dialog(), Some(RoomDialog::CreateRoom));
         assert!(game.take_create_room().is_none());
+    }
+
+    #[test]
+    fn zz_diag_create_room_layout() {
+        use crate::screens::side::*;
+        use crate::staging::{stage_dialog, Dialog, StageContext};
+        let mut game = ScreenGame::new();
+        let Some(bytes) =
+            installed_file_bytes("zz_diag_create_room_layout", "Image/Interface1.opi")
+        else {
+            return;
+        };
+        let art = stage_dialog(&bytes, Dialog::CreateRoom, StageContext::default())
+            .art
+            .expect("stages");
+        let placements = art.placements.clone();
+        let origin = super::super::paint::dialog_origin(&placements);
+        println!("origin={origin:?}");
+        for p in &placements {
+            println!(
+                "  code=0x{:08X} sprite={:?} rect=({},{} {}x{}) abs=({},{}..{},{}) action={:?}",
+                p.code,
+                p.sprite,
+                p.rect.x,
+                p.rect.y,
+                p.rect.w,
+                p.rect.h,
+                p.rect.x + origin.0,
+                p.rect.y + origin.1,
+                p.rect.x + origin.0 + p.rect.w as i32,
+                p.rect.y + origin.1 + p.rect.h as i32,
+                create_room_action_for_code(p.code)
+            );
+        }
+        game.load_create_room_scene(art.placements.clone(), art.figures.clone());
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Room);
+        game.open_create_room_dialog();
+        // probe grid: which action is hit over the dialog area
+        let mut row = String::new();
+        for gy in (70..510).step_by(20) {
+            row.clear();
+            for gx in (180..620).step_by(20) {
+                let c = create_room_action_at(&placements, gx, gy)
+                    .map(|a| format!("{a:?}").chars().next().unwrap_or('?'))
+                    .unwrap_or('.');
+                row.push(c);
+            }
+            println!("y={gy:3} {row}");
+        }
+        // click at the CANCEL centre
+        let cancel = placements
+            .iter()
+            .find(|p| p.code == CREATE_ROOM_CANCEL_CODE)
+            .unwrap();
+        let cx = origin.0 + cancel.rect.x + cancel.rect.w as i32 / 2;
+        let cy = origin.1 + cancel.rect.y + cancel.rect.h as i32 / 2;
+        println!(
+            "cancel centre=({cx},{cy}) action_at={:?}",
+            create_room_action_at(&placements, cx, cy)
+        );
+        game.click_room_dialog(cx, cy);
+        println!("after cancel click: room_dialog={:?}", game.room_dialog());
     }
 
     #[test]
