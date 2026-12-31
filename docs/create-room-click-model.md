@@ -42,6 +42,20 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
    unconditionally posts the close event `FUN_00478c90(100,0,0,0)` and calls
    `FUN_0048ef00()` to focus the room chat edit `0x13300015`. No sheet-mode
    word, sentinel, radio state, or draft is read.
+5. **The dialog owner's event arm is split by pointer edge.** `FUN_00433840`
+   routes event `1`/code `10` to the owner's primary vtable `+0x24` on the
+   pointer-down edge and event `2`/code `10` to `+0x28` on the release-inside
+   edge. `CDCreateRoom` (`vftable` VA `0x644c3c`) has `+0x24 = FUN_00435aa0`,
+   so NORMAL/LIVE/3KEY/7KEY act on DOWN while the held face (`FUN_0042f7c0`
+   record `3`) still paints; its `+0x28 = FUN_00436360` keeps CREATE/CANCEL on
+   release-inside and release-off cancels. `CDChannelInfo` (`0x647164`) has
+   `+0x24 = FUN_00474630` (entry) and `+0x28 = FUN_00474800` (exit/back).
+   `CDQuestion1` (`0x644a34`) has `+0x24 = FUN_00434570` (empty) and
+   `+0x28 = FUN_00434580` (OK/CANCEL); `CDInformation` (`0x64499c`) has
+   `+0x24 = FUN_00433f40` (empty) and `+0x28 = FUN_00433f50` (OK code
+   `0x21200002` closes). Quit-confirm and one-OK Information therefore stay
+   release-inside. The held face is painted from the control's down arm
+   independent of the owner timing (§6).
 
 ## Evidence index
 
@@ -61,6 +75,11 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
 | Immediate sweeps for `0x24200003` and kind `0xb000`; instruction read of `FUN_004351e0` | `ev_38bcf6c204998821f9bf9180833ae831ffe5f41a073f25890fe79bdbd88f4da1`, `ev_5c29d6f2ef3e9e33e9b51e7f8802e0054900796200a8acd5ec4985e328fe6f8e`, `ev_4bdfbb19a9cf7428c68937a472d6bb0b48c5e97844a8aa1b2ba4c2ea95c3f287` |
 | Control-object gate binding (`0x43558b`/`0x435595`, `0x435bd1`/`0x435e58`, `0x5470e5`-`0x547111`, `0x546b41`-`0x546b5d`, `FUN_004f60c0`, `FUN_0050ddf0`, `FUN_0042f7c0`) | `ev_e5ea612eabb15c14a682687faff65d2039cf616994a79b2fcb6f9a69bb64df5d`, `ev_5c1bacb1bfa4d6eecc460ecde2d945e0258d83c74d41210a4ca0897238ac67d5`, `ev_eea183e0998d4f7ca8498ebd88a57873726aeadfc74268fd238d5362d0e70a95`, `ev_b18928c58034f77e6bf5e78318805ea708374a6a349c0a64aae452ac1c675ab2`, `ev_8c1252bd8f705dc868aecc09ed928fa8cbe24b8e439139173ff958d1444fc774`, `ev_a27a85aa2c278bc2909398404cfc18320550d4a1f6fd2b463a9ac56f60f17657`, `ev_9eda475a46985639fd3e42a6929f03d687a80bbd498149ce034c18d5d5f26735` |
 | Refusal-word writers (`+0x10410`, `DAT_0076fc38`, `DAT_0077cd20`) and sweeps | `ev_a104f78c6c5c1e5dec99af67c563589f577ac9a8a1edbdaeb2bca7578b7adcc8`, `ev_da123e0885662b381d092f1faaf34b19678738022028c1c718eec2de2faea585`, `ev_5f41bd4098f1566b0a952333ec82665940e8bbca03b113df8a80ccbbd5465bc3`, `ev_0ea35b7106c9a322e87916ae5ebf76ce96791ea9f28b856911d255880f75db06`, `ev_16d2d381f307a1f1875efc86944503a565daa3792ba1644871067ee86c4ae359`, `ev_9ebff835188f8687156ce464e440365dba35e94b962fbc27972b000b1c1a4d84`, `ev_f64a772ecc1d438be3d36e1948347aa3bd34fbbb22c34050464ea2fd28ef8949`, `ev_616621c7f9b5cb319827283706671d1a70d4c4d85c7f7a9be75178b66d7243b2`, `ev_36c2ecd2a34022f8fd7137ac5fc69bd3adb633389637df7a305e0333d45bc5ca`, `ev_8f8c6531b5df7cf21174d3d19362f8bf280b14da3666318bfec4c5c19f459e8c` |
+| Event router (`0x433840`, event 1/code 10 → vtable `+0x24`, event 2/code 10 → `+0x28`) | `ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410` |
+| `CDCreateRoom` primary vtable `0x644c3c` and owner arms (`0x434f10`, `0x644c3c`, `0x435aa0`, `0x436360`) | `ev_e8d44eb9da79f557db480a2f7c91b2188e5d13f416b00282bc1dee01ac1c4795`, `ev_766c0eb32758cae131fa00f0cac73c4d1cda4b4b0cfb1381e67f075eff96fb76`, `ev_4ed81091525e42981ee545c4f1284155bb8ce1b278a5a744d678f2b0584a1688`, `ev_80d932de321f09748af0d5baabe61392afae1721828ca5a23ad2c24cdd99cd48`, `ev_34fd2ff2c2b79275b5d647945471f3dc10dfb68ed26dffc6b63c02d7e535dff0`, `ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9` |
+| `CDChannelInfo` primary vtable `0x647164` and owner arms (`0x647164`, `0x474630`, `0x474800`) | `ev_202ff8a41eaddcfe0d0f1e43d7534c0c22eedbd048438b571a199a720711fb46`, `ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f`, `ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9` |
+| `CDQuestion1` primary vtable `0x644a34` and owner arms (`0x434270`, `0x644a24`/`0x644a34`, `0x434570` empty, `0x434580` OK/CANCEL) | `ev_e81733792be544dee08e7ce2413965c3d8dc7f165a9caa44389238841f2c3488`, `ev_97d94f6873aac68bd5bcfa0871498c1fd651a133861fd2fd93185c329e917128`, `ev_13306c58133c4ffca892afbe9b99a8c28eaceaad7df81ba610990c1afad44ad0`, `ev_6fb3d31a581b13de07659f6608b1d4e646b38905b5bdd4356e6d023b31682a0f`, `ev_8495b56ffbad0b20529dab415559e35b09f73ba423be84d8dd4e29da80295d4e`, `ev_b25e9f8cf889bcec8bbd8fafa02561f65bc728f6f0982f583b92023088d3ff59` |
+| `CDInformation` primary vtable `0x64499c` and owner arms (`0x433ba0`, `0x644988`/`0x64499c`, `0x433f40` empty, `0x433f50` OK close) | `ev_41e558f725d08f0a14fa72813cca87a888bd9112f0975a9688bf20de14163469`, `ev_28ddb3fac4c610ef04fc9a305a29df9299856df14b356e72816c7294b17f306c`, `ev_4c8814e1b0467b6d94a01c25c5db1ac6fec1855ead02a7869bc04fca16c752ba`, `ev_3d80eb305173b9e0b61f3cdfec4de76638bbf69ac683ab9502d7a63124da2549`, `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`, `ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`, `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3` |
 
 ## 1. Which record shows while the pointer is held
 
@@ -84,7 +103,8 @@ style `2` it resolves the face id at `+0x8` (`FUN_0042feb0`) and calls
 0-based record `+0x134`"; a nonzero `+0x164` is decremented by one and used to
 index the face-id array at `+0x124` through `FUN_00422660`. So `+0x164 = 1`
 paints figure record 0, `+0x164 = 2` paints record 1, and `+0x164 = 3` paints
-record 2.
+record 2. This held face paints from the control's down arm independent of
+the owner's `+0x24`/`+0x28` dispatch timing (§6).
 
 | State | `+0x164` (1-based) | 0-based figure record | Setter and call order |
 |---|---:|---:|---|
@@ -106,7 +126,9 @@ written.
 
 ## 2. What NORMAL, LIVE, 3KEY and 7KEY presses do
 
-`FUN_00435aa0` (file `0x35aa0`) switches on the pressed control code. Every
+`FUN_00435aa0` (file `0x35aa0`) switches on the pressed control code. It is
+`CDCreateRoom` primary vtable `+0x24`, so these four presses act on the
+pointer-down edge (§6). Every
 arm first resolves its own control object through `FUN_004337c0`, which walks
 the dialog's control vector at `+0x4c` with count at `+0x50 + 8` and compares
 each object's virtual code getter at `+0xc`. The sheet mode word is `+0x238`:
@@ -244,7 +266,9 @@ preceding read of `+0x238`, `+0x20d`, `+0x20e`, radio state, or edit draft:
 
 `FUN_0048ef00` has one internal check: if `0x13300015` is not found it returns
 zero without focusing. That is a resource lookup, not a sheet-state
-precondition.
+precondition. The CANCEL arm is `CDCreateRoom` primary vtable `+0x28`
+(`FUN_00436360`, event 2/code 10 release inside, §6); a release off the control
+dispatches nothing.
 
 ## 5. Refusal gates: writers, meaning, and Rust status
 
@@ -277,8 +301,77 @@ is from the pinned 7.55 exe; the Rust verdict is from the current main checkout
    `CREATE_ROOM_7KEY_MODE_CODE`. Assert `seven_key == None` and the file `0x244cc0`
    caption; today `seven_key` becomes `Some(true)`.
 
+## 6. Down/up owner dispatch (`+0x24` vs `+0x28`)
+
+`FUN_00433840` (`VA 0x433840`,
+`ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410`)
+switches on the event word and reads code `10` (`param_4 == 10`):
+
+- event `1` calls `(**(vtable + 0x24))(param_2)`;
+- event `2` calls `(**(vtable + 0x28))(param_2)`.
+
+The owner vtable is the primary vtable at object offset `+0` (the router's
+`in_ECX` is the secondary base at object `+0x3c`, so `in_ECX - 0x3c` reads
+`[object + 0]`). Every dialog constructor stores the primary pointer at
+`[this]` and the secondary pointer at `[this + 0x3c]`:
+
+| Owner | Primary vtable | `+0x24` (event 1, down) | `+0x28` (event 2, release inside) |
+|---|---|---|---|
+| `CDCreateRoom` (`0x434f10`, `ev_e8d44eb9da79f557db480a2f7c91b2188e5d13f416b00282bc1dee01ac1c4795`) | `0x644c3c` (`ev_766c0eb32758cae131fa00f0cac73c4d1cda4b4b0cfb1381e67f075eff96fb76`, `ev_34fd2ff2c2b79275b5d647945471f3dc10dfb68ed26dffc6b63c02d7e535dff0`) | `0x435aa0` = `FUN_00435aa0` (NORMAL/LIVE/3KEY/7KEY, file `0x35aa0`) | `0x436360` = `FUN_00436360` (CREATE `0x24200002` / CANCEL `0x24200003`, file `0x36360`) |
+| `CDChannelInfo` (`0x647164`) | `0x647164` (`ev_202ff8a41eaddcfe0d0f1e43d7534c0c22eedbd048438b571a199a720711fb46`, `ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f`) | `0x474630` = `FUN_00474630` (channel entry, file `0x74630`) | `0x474800` = `FUN_00474800` (exit/back, file `0x74800`) |
+| `CDQuestion1` (`0x434270`, `ev_e81733792be544dee08e7ce2413965c3d8dc7f165a9caa44389238841f2c3488`) | `0x644a34` (`ev_13306c58133c4ffca892afbe9b99a8c28eaceaad7df81ba610990c1afad44ad0`, `ev_6fb3d31a581b13de07659f6608b1d4e646b38905b5bdd4356e6d023b31682a0f`, `ev_8495b56ffbad0b20529dab415559e35b09f73ba423be84d8dd4e29da80295d4e`) | `0x434570` = `FUN_00434570` (empty) | `0x434580` = `FUN_00434580` (OK `0x22200002` / CANCEL `0x22200003`) |
+| `CDInformation` (`0x433ba0`, `ev_41e558f725d08f0a14fa72813cca87a888bd9112f0975a9688bf20de14163469`) | `0x64499c` (`ev_4c8814e1b0467b6d94a01c25c5db1ac6fec1855ead02a7869bc04fca16c752ba`, `ev_3d80eb305173b9e0b61f3cdfec4de76638bbf69ac683ab9502d7a63124da2549`, `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`) | `0x433f40` = `FUN_00433f40` (empty) | `0x433f50` = `FUN_00433f50` (OK `0x21200002` posts close `100`) |
+
+The owner arms are decompiled reads (`ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9`
+for `0x435aa0`, `0x436360`, `0x474630`, `0x474800`;
+`ev_b25e9f8cf889bcec8bbd8fafa02561f65bc728f6f0982f583b92023088d3ff59`
+for `0x434570`, `0x434580`;
+`ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`
+and `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`
+for `0x433f40`, `0x433f50`). The completed REA lane also supplied
+`ev_8e3790e202ae4dc04d0497b2c00e0e842c1fb66f979d02977c5ce7339eaee1ed`,
+`ev_5a11d8c84e787ccfa08c5ada61b16960f548f128946efbbb696477aafe3f176e`,
+`ev_9fccbaaf0c480f6935f3d61337fc511f0f9a65441f93a5c2803c42fb1730cfce`,
+`ev_f9556b17f5b3ed08211dd8dbe9739f829aaa62a395be02c18f46e584e9c9297c`,
+`ev_56fed588b053bfe8962d8d00262bfd6f4cb9e59044805314377a453f53efbc2f`,
+`ev_4434a9e6008373baf83a07ad2dc0aac9742732175cb93574972b4258603d2ce9`
+and `ev_1f71b7ab35cea7701237e451e38eda1ab1387a1ee35728a29831d88247687a2b`
+for the same event split.
+
+**What each owner does with the pair.**
+
+- `CDCreateRoom`: `+0x24 = FUN_00435aa0` switches on NORMAL/LIVE/3KEY/7KEY
+  codes and acts on DOWN; the control's own held face (record `3`,
+  `FUN_0042f7c0`) is painted from the same down arm, independent of the
+  owner action. `+0x28 = FUN_00436360` handles CREATE/CANCEL on release
+  inside; release-off never calls it.
+- `CDChannelInfo`: `+0x24 = FUN_00474630` handles channel entry (and the
+  five mode buttons plus extend rows) on DOWN; `+0x28 = FUN_00474800` closes
+  or backs out on release inside.
+- `CDQuestion1`: `+0x24` is empty; `+0x28 = FUN_00434580` sends the OK/CANCEL
+  cue, dialog result and close on release inside.
+- `CDInformation`: `+0x24` is empty; `+0x28 = FUN_00433f50` closes the one-OK
+  sheet on release inside.
+
+**Rust mapping (`ScreenGame::dialog_control_acts_on_down`).**
+`RoomCreate` dispatches NORMAL/LIVE/3KEY/7KEY (and its edit controls) on
+DOWN, and CREATE/CANCEL on release-inside. `QuitConfirm`, `ShopChargeConfirm`
+(same `Dialog_Question1` art) and the one-OK Information hosts (`RelayDown`,
+`ChannelRefused`, `RoomFuse`, `MessengerLiveness`) stay release-inside.
+`Options` keeps its existing release-inside press. Hosts with no pinned owner
+arm in this read (`RoomPassword`, `WhisperSheet`, `ConferenceSheet`,
+`ChangeNickname`) restore the pre-release-rule down dispatch; pinning their
+owner `+0x24`/`+0x28` arms is the named next statics step (OPEN). Channel
+entry remains on the scene down route (`click_channel_row`), not a dialog
+frame.
+
 ## OPEN items and next statics step
 
+- Unclassified dialog hosts keep the pre-release-rule down dispatch because
+  this read found no pinned owner arm for them: `RoomPassword`
+  (`Dialog_Password`), `WhisperSheet`, `ConferenceSheet` and `ChangeNickname`.
+  Next statics step: read each host's primary vtable `+0x24`/`+0x28` and move
+  it to the pinned timing when the arm is known (OPEN).
 - `+0x58` on a kind-`0xb000` control gates all record writes in `FUN_004f6a30`
   and its sibling handlers. Next statics step: sweep writers of `+0x58` in the
   control factory and sheet setup to pin whether it is the enabled/visible

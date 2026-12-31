@@ -79,7 +79,7 @@ impl DialogFrameState {
         self.pressed = Some((host, code));
     }
 
-    /// Held press, for the release-inside options dispatch.
+    /// Held press while the pointer is down on the control.
     #[must_use]
     pub(super) const fn held(&self) -> Option<(DialogHost, u32)> {
         self.pressed
