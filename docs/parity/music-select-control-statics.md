@@ -25,6 +25,26 @@ CHECKALL
   the column comparator. The comparators are at files `0x43c6d0`,
   `0x43cb40`, `0x43c720`, `0x43c930`, `0x43cc20`, `0x43cd00`, `0x43cda0`.
   A second press of the same column reverses that column only.
+- Re-read 2027-01-01 (REA batch `ev_e8663db260fd7d73fff38951ac9cd96f4085a2c4c6ae2fdabf565f3f4f24e78e`;
+  `FUN_0043c720` assembly `ev_1c5c9b6ed85c93977db4e091709f6ca3ea0f538eec28547010ef9b58fc33d046`;
+  `FUN_0043ce30` assembly `ev_a643fe9b28d6b0eeab9746543cddd5709ded60ce6922f7f466b333e1e14e3214`;
+  `FUN_0044e4d0` `ev_32e9eca1b8cc5a9b9cac3b41c9521cccf79cba0037bdbb84588afc8dbb75a105`):
+  the TITLE/ARTIST comparators (`FUN_0043c720`/`FUN_0043c930`) compare only the
+  first three signed CP949 bytes of row `+8`/`+0x10c`, then the `u16`
+  difficulty at `+0x210`. ISDOWN's equal-flag arm calls the title
+  comparator, which reads the title column's direction byte
+  (`DAT_007683b8`), not its own. SORT_NEW's `FUN_0043ce30` reads bytes
+  `+0x230`, `+0x232`, `+0x234`, then the row id. `FUN_0044e4d0` also
+  returns before toggling `DAT_007683b0[column]` when the active
+  vector's count is zero. The port and guards were corrected; the
+  earlier "full string / +0x231" text was wrong. New guards:
+  `sort_title_compares_three_bytes_then_difficulty`,
+  `sort_isdown_ties_break_by_the_title_columns_direction`,
+  `sort_press_on_an_empty_result_list_keeps_the_direction_flag`; the
+  date guard `sort_new_button_orders_rows_by_the_exe_date_bytes` was
+  re-pinned on bytes 0/2/4. Each fixed guard failed before its port
+  change (title order `[2,1,0,2,1,0]` vs `[2,2,1,1,0,0]`; ISDOWN first
+  title `Zeta` vs `Alpha`; date ids `202,200,201` vs `202,201,200`).
 
 Native check: `SelectSortKey::index`, its seven per-column compares, and
 `select_rows_sorted` in `crates/o2jam-shell/src/screens/side.rs` implement
@@ -184,3 +204,27 @@ Mutation runs (`scripts/mutate.sh`, all restored to a clean tree):
   ported, with the `+0x1b4`/`+0x1b8` words, the "any on clears" rule, the
   stored inverse and the missing-control skip. The random-list rebuild
   (`FUN_004500d0`) still has no local list source and stays OPEN.
+
+## Story 4 — row child frames follow the shared row painter (2027-01-01)
+
+Fresh REA: `FUN_0044f8a0` VA `0x44f8a0` (file `0x4f8a0`,
+`ev_8c91185b6ea6ab2e6377c4e0340089a81f13b63529ecd22a7e19c155d529bb07`)
+calls the result/playlist row sync `FUN_00447e70` VA `0x447e70`
+(`ev_e65a5af77981453a520c4770c606e66e2857612ebed8e7f6dca2f6ea67a5f53f`);
+its per-row helper `FUN_00527610` VA `0x527610` and the empty-row
+clear `FUN_00527420` VA `0x527420` (`ev_8749670d…`) select one
+1-based frame through `FUN_0042f870` VA `0x42f870`
+(`ev_003b3df8…`). Mapping and gates are in
+`docs/parity/coverage/music-select.md` § Row child sprite frames.
+`FUN_0042f040` skips drawing frame 0 (`ev_ff22d71d…`).
+
+The Rust port previously painted record 0 of every row child on every
+band, never hid the playlist-only `RemoveBox`, hid the colour tag
+unconditionally, and painted record 0 for `DownLoad`/`Hear`/`Info`/
+`Rank`. Two new guards failed before the fix (red: checked box painted
+red record 0 instead of green record 1; GOLD tag was hidden instead of
+record 0; empty bands painted all record-0 icons). The fix lives in
+`ScreenGame::select_row_child_hidden` and `select_sprite_frame`, shared
+by both tabs; `SELECT_MUSIC_RESULT_TAB_BAKED_SPRITES` no longer hides
+the row `RemoveBox`/colour tag faces. `test result_tab_leaves…` was
+wrong on those two faces and was re-pinned to the exe gates.

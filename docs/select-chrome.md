@@ -344,7 +344,7 @@ places; no decompiled code is reproduced here.
 - **Newest order** — `FUN_0043ce00` (file `0x3ce00`) maps a date byte
   of zero to `0x1ff`, keeping any nonzero byte as-is.
   `FUN_0043ce30` (file `0x3ce30`) compares row `+0x230`, then `+0x232`,
-  then `+0x231`, then the row id, all descending; `FUN_00454d40`
+  then `+0x234`, then the row id, all descending; `FUN_00454d40`
   (file `0x454d40`) applies that comparator to the result vector on
   `SORT_NEW 0x27200035` (dispatch file `0x3e9b0`) with no direction
   toggle.

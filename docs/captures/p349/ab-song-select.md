@@ -41,11 +41,26 @@ via `stage_dialog`; only frame choice and paint gating changed.
 
 - `unselected_level_buttons_leave_the_baked_faces_visible` — red: 2277
   mismatched pixels on `SelectMusic_Btn_Step1_Easy.ojs`.
-- `result_tab_leaves_baked_header_and_row_tags_visible` — red: 212
-  mismatched pixels on `SelectMusic_Btn_Diff.ojs`, then 219 on
-  `SelectMusic_Btn_Label.ojs` when the remaining sort bodies were added.
+- `result_tab_leaves_baked_header_and_row_tags_visible` (renamed
+  `result_tab_hides_baked_header_sort_and_removeall_faces` after the
+  2027-01-01 static row-frame read) — red: 212 mismatched pixels on
+  `SelectMusic_Btn_Diff.ojs`, then 219 on `SelectMusic_Btn_Label.ojs`
+  when the remaining sort bodies were added.
 - `three_chart_rows_paint_their_own_difficulty_letter_frame` — red:
   row 1 expected the N frame, got E.
 
 All three were run red before the fix and green after it; the after
 shot was regenerated from the fixed tree.
+
+## Contradiction after the 2027-01-01 row-frame read
+
+The p349 reference-cropped note that `SelectMusic_RemoveBox.ojs` and
+`MShop_MMY_Color.ojs` stay hidden on the result tab is kept above as
+the capture observation, but the exe oracle contradicts the blanket
+hide: `FUN_00527610` (VA `0x527610`, file `0x527610`, REA
+`ev_8749670dc7ce46433cf735b11b2dff959a99d34da0bb58bc567627c0aa4ec9c8`)
+paints `SelectMusic_CheckBox.ojs` frame 2/3 by row check state,
+hides `RemoveBox` on the result tab, and paints `MShop_MMY_Color.ojs`
+frame = the row's label bucket for tagged rows. The blanket hides were
+removed; row child faces now follow that shared routine for both tabs
+(see `docs/parity/coverage/music-select.md` § Row child sprite frames).

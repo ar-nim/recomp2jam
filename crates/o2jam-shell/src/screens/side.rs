@@ -5,6 +5,7 @@
 //! main-flow scenes, these never use flat-color stand-ins: every
 //! view paints real archive art through [`load_scene_figures`].
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use super::super::avatar::{
@@ -4580,8 +4581,15 @@ pub struct SelectMusicSong {
     pub song_id: u32,
     /// Song title.
     pub title: String,
+    /// First three CP949 title bytes, signed as the exe's row reads them
+    /// (`row+8..+0xa`; `FUN_0043c720` compares three `MOVSX` bytes before
+    /// the difficulty word).
+    pub title_prefix: [i8; 3],
     /// Song artist.
     pub artist: String,
+    /// First three CP949 artist bytes, signed as `row+0x10c..+0x10e`
+    /// (`FUN_0043c930` uses the same three-byte compare).
+    pub artist_prefix: [i8; 3],
     /// Per-difficulty chart levels (`entry+0x212` input): the record's
     /// `level_flags` low half (Easy), high half (Normal), then
     /// `stable_minor` low half (Hard). The exe indexes exactly these
@@ -4743,6 +4751,31 @@ pub fn song_installed(song_id: u32, installed: Option<&InstalledMusic>) -> bool 
     }
 }
 
+/// First-three-byte sort key for a test title or artist. The exe compares
+/// signed CP949 bytes (`FUN_0043c720`, `FUN_0043c930`,
+/// ev_e8663db260fd7d73fff38951ac9cd96f4085a2c4c6ae2fdabf565f3f4f24e78e);
+/// parsed catalog rows take the original record bytes instead.
+#[must_use]
+pub fn select_text_prefix(text: &str) -> [i8; 3] {
+    let bytes = text.as_bytes();
+    std::array::from_fn(|index| bytes.get(index).copied().unwrap_or(0) as i8)
+}
+
+/// First three bytes of one CP949 text field in a raw `OJNList.dat`
+/// record, cut at the NUL like the row builder's C-string copy
+/// (`FUN_004441f0`, ev_6466fb601611587ba8b115df68fa1343f365bc71255ce89615a2e8a312f73fbb).
+fn cp949_prefix(raw: &[u8], offset: usize) -> [i8; 3] {
+    let mut key = [0i8; 3];
+    for (index, seat) in key.iter_mut().enumerate() {
+        let byte = raw.get(offset + index).copied().unwrap_or(0);
+        if byte == 0 {
+            break;
+        }
+        *seat = byte as i8;
+    }
+    key
+}
+
 /// Catalog songs in file order, dead slots filtered out exactly like
 /// [`music_shop_songs`]; empty without catalog data. Label buckets
 /// stay unstaged: use [`select_music_songs_with_labels`] when the
@@ -4773,7 +4806,9 @@ pub fn select_music_songs_with_labels(
             let mut song = SelectMusicSong {
                 song_id: entry.song_id,
                 title: entry.title.clone(),
+                title_prefix: cp949_prefix(entry.raw, 112),
                 artist: entry.artist.clone(),
+                artist_prefix: cp949_prefix(entry.raw, 176),
                 levels: [
                     low_word(entry.level_flags),
                     high_word(entry.level_flags),
@@ -4820,7 +4855,9 @@ pub(crate) fn staged_song(song_id: u32) -> SelectMusicSong {
     SelectMusicSong {
         song_id,
         title: "First".to_owned(),
+        title_prefix: select_text_prefix("First"),
         artist: "Band".to_owned(),
+        artist_prefix: select_text_prefix("Band"),
         levels: [1, 2, 3],
         genre: 0,
         label: None,
@@ -5253,13 +5290,16 @@ pub enum SelectSortKey {
     Label,
     /// `DIFF 0x2720003c` — chosen difficulty `+0x210`, then level.
     Difficulty,
-    /// `TITLE 0x2720003d` — title at `+8`, then difficulty.
+    /// `TITLE 0x2720003d` — first three signed title bytes at `+8`,
+    /// then difficulty `+0x210`.
     Title,
-    /// `ARTIST 0x2720003e` — artist at `+0x10c`, then difficulty.
+    /// `ARTIST 0x2720003e` — first three signed artist bytes at
+    /// `+0x10c`, then difficulty `+0x210`.
     Artist,
     /// `DIFF_LEVEL 0x2720003f` — level `+0x212`, then difficulty.
     ChartLevel,
-    /// `ISDOWN 0x27200040` — download flag `+0x218`, then title.
+    /// `ISDOWN 0x27200040` — download flag `+0x218`, then the title
+    /// comparator under the title column's direction byte `+2`.
     Downloaded,
     /// `RANK 0x27200041` — rank word `+0x21c`. No rank source is
     /// staged in this client, so this column stays OPEN.
@@ -5284,11 +5324,11 @@ impl SelectSortKey {
         }
     }
 
-    fn compare<'a>(
-        self,
-        left: SelectMusicRow<'a>,
-        right: SelectMusicRow<'a>,
-    ) -> std::cmp::Ordering {
+    /// Ascending comparison of one column exactly as its comparator
+    /// orders rows: title/artist use the three signed CP949 bytes then
+    /// the difficulty word (`FUN_0043c720`/`FUN_0043c930`); the other
+    /// columns follow their pinned words (`ev_e8663db2…`).
+    fn ascending<'a>(self, left: SelectMusicRow<'a>, right: SelectMusicRow<'a>) -> Ordering {
         match self {
             Self::Label => left.song.label.cmp(&right.song.label),
             Self::Difficulty => left.slot.cmp(&right.slot).then(
@@ -5298,28 +5338,46 @@ impl SelectSortKey {
             ),
             Self::Title => left
                 .song
-                .title
-                .cmp(&right.song.title)
+                .title_prefix
+                .cmp(&right.song.title_prefix)
                 .then(left.slot.cmp(&right.slot)),
             Self::Artist => left
                 .song
-                .artist
-                .cmp(&right.song.artist)
+                .artist_prefix
+                .cmp(&right.song.artist_prefix)
                 .then(left.slot.cmp(&right.slot)),
             Self::ChartLevel => left
                 .song
                 .chart_level(left.slot)
                 .cmp(&right.song.chart_level(right.slot))
                 .then(left.slot.cmp(&right.slot)),
-            Self::Downloaded => left
-                .song
-                .installed
-                .cmp(&right.song.installed)
-                .then(left.song.title.cmp(&right.song.title))
-                .then(left.slot.cmp(&right.slot)),
+            Self::Downloaded => left.song.installed.cmp(&right.song.installed),
             Self::Rank => select_row_fields(left.song, left.slot)
                 .rank
                 .cmp(&select_row_fields(right.song, right.slot).rank),
+        }
+    }
+
+    /// Directed comparison using the exe's per-column direction array
+    /// `DAT_007683b0[column]` (`FUN_0044e4d0`, file `0x4e4d0`). The
+    /// downloaded column's equal-flag arm calls the title comparator
+    /// (`FUN_0043c720`), which reads the *title* column's direction byte
+    /// `DAT_007683b8`, not the downloaded byte (`ev_32e9eca1…`,
+    /// `ev_e8663db2…`).
+    fn compare<'a>(
+        self,
+        left: SelectMusicRow<'a>,
+        right: SelectMusicRow<'a>,
+        directions: [bool; SELECT_SORT_KEY_COUNT],
+    ) -> Ordering {
+        let order = self.ascending(left, right);
+        if self == Self::Downloaded && order == Ordering::Equal {
+            return Self::Title.compare(left, right, directions);
+        }
+        if directions[self.index()] {
+            order.reverse()
+        } else {
+            order
         }
     }
 }
@@ -5336,9 +5394,10 @@ fn select_date_order(byte: u8) -> u16 {
 
 /// Sort result rows by newest date, the `SORT_NEW 0x27200035` arm.
 /// The exe's `FUN_0043ce30` comparator (file `0x3ce30`) reads row bytes
-/// `+0x230`, `+0x232`, `+0x231`, then the row id, all descending.
-/// `FUN_00454d40` (file `0x454d40`) calls it once, with no direction
-/// toggle; equal rows keep their incoming order.
+/// `+0x230`, `+0x232`, `+0x234` (date byte 0, 2, 4), then the row id,
+/// all descending (`ev_a643fe9b…`). `FUN_00454d40` (file `0x454d40`)
+/// calls it once, with no direction toggle; equal rows keep their
+/// incoming order.
 #[must_use]
 pub fn select_rows_newest<'a>(mut rows: Vec<SelectMusicRow<'a>>) -> Vec<SelectMusicRow<'a>> {
     rows.sort_by(|left, right| {
@@ -5347,7 +5406,7 @@ pub fn select_rows_newest<'a>(mut rows: Vec<SelectMusicRow<'a>>) -> Vec<SelectMu
         select_date_order(right_date[0])
             .cmp(&select_date_order(left_date[0]))
             .then_with(|| select_date_order(right_date[2]).cmp(&select_date_order(left_date[2])))
-            .then_with(|| select_date_order(right_date[1]).cmp(&select_date_order(left_date[1])))
+            .then_with(|| select_date_order(right_date[4]).cmp(&select_date_order(left_date[4])))
             .then_with(|| right.song.song_id.cmp(&left.song.song_id))
     });
     rows
@@ -5361,17 +5420,10 @@ pub fn select_rows_newest<'a>(mut rows: Vec<SelectMusicRow<'a>>) -> Vec<SelectMu
 pub fn select_rows_sorted<'a>(
     rows: Vec<SelectMusicRow<'a>>,
     key: SelectSortKey,
-    descending: bool,
+    directions: [bool; SELECT_SORT_KEY_COUNT],
 ) -> Vec<SelectMusicRow<'a>> {
     let mut rows = rows;
-    rows.sort_by(|left, right| {
-        let order = key.compare(*left, *right);
-        if descending {
-            order.reverse()
-        } else {
-            order
-        }
-    });
+    rows.sort_by(|left, right| key.compare(*left, *right, directions));
     rows
 }
 
