@@ -783,8 +783,12 @@ pub(super) fn paint_sound_tab_with_knobs(
             if placed.sprite.as_deref() == Some(SOUND_EDGE_SPRITE) {
                 FrameChoice::Hidden
             } else if SOUND_KNOB_CODES.contains(&placed.code) {
-                // `FUN_0043b690` sets frame 1 on each bar before the
-                // knob crop; the sound-bar body paints record 0.
+                // Fresh REA: `FUN_0043b690` calls `FUN_0042f870` only
+                // on edge controls `0x2650000a..d`; it stores a clip
+                // rect on each bar through `FUN_0042ffa0`
+                // (`ev_b612b458055284d109dfd64e530dcecc5b12f8bdba796e60c58f723379478482`).
+                // No bar frame setter is pinned. The record-0 choice
+                // is capture-pinned OPEN (coverage/options.md).
                 FrameChoice::At(0)
             } else {
                 FrameChoice::All
