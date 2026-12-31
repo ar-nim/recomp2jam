@@ -5318,7 +5318,8 @@ impl ScreenGame {
     /// the arm writes the family byte `+0x20e`, arms the key group once
     /// when `+0x20 == 0` (`+0x20 = +0x24 = 1`), and resets both key
     /// buttons to rest with key byte `+0x20d = 3`, so a picked key face
-    /// goes dark. On the change-title sheet (word `8`) the arm writes
+    /// returns to its enabled, unselected rest face. On the change-title
+    /// sheet (word `8`) the arm writes
     /// neither byte: it toggles the pressed face back off and paints
     /// the hint caption (files `0x35b72`/`0x35d8f`), which is why the
     /// player cannot switch NORMAL/LIVE BATTLE in change mode. The LIVE
