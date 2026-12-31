@@ -16884,7 +16884,9 @@ pub(super) mod session_tests {
         use o2jam_net::{KeyMode, RoomList, RoomListEntry};
         use o2jam_render::Rect;
         use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
-        use o2jam_shell::screens::side::{CREATE_ROOM_7KEY_MODE_CODE, CREATE_ROOM_CREATE_CODE};
+        use o2jam_shell::screens::side::{
+            CREATE_ROOM_7KEY_MODE_CODE, CREATE_ROOM_CREATE_CODE, CREATE_ROOM_NORMAL_MODE_CODE,
+        };
         use std::collections::HashMap;
 
         let (mut session, server) = room_session(|mut stream| {
@@ -16944,28 +16946,33 @@ pub(super) mod session_tests {
             assert_quiet(&mut stream);
         });
 
-        let staged = [CREATE_ROOM_CREATE_CODE, CREATE_ROOM_7KEY_MODE_CODE]
-            .into_iter()
-            .enumerate()
-            .map(|(index, code)| ScenePlacement {
-                role: PlacementRole::Single,
-                id: format!("CREATE_{index}"),
-                code,
-                sprite: None,
-                rect: Rect {
-                    x: 10 + index as i32 * 40,
-                    y: 10,
-                    w: 30,
-                    h: 30,
-                },
-            })
-            .collect();
+        let staged = [
+            CREATE_ROOM_CREATE_CODE,
+            CREATE_ROOM_7KEY_MODE_CODE,
+            CREATE_ROOM_NORMAL_MODE_CODE,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, code)| ScenePlacement {
+            role: PlacementRole::Single,
+            id: format!("CREATE_{index}"),
+            code,
+            sprite: None,
+            rect: Rect {
+                x: 10 + index as i32 * 40,
+                y: 10,
+                w: 30,
+                h: 30,
+            },
+        })
+        .collect();
         session
             .game_mut()
             .load_create_room_scene(staged, HashMap::new());
         session.game_mut().open_create_room_dialog();
-        session.game_mut().create_room_form_mut().live_battle = Some(false);
-        session.game_mut().create_room_form_mut().seven_key = Some(false);
+        // Fresh create open leaves the key group gates zero, so the
+        // NORMAL mode press must arm them before 7KEY can take effect.
+        session.game_mut().click_room_dialog(90, 20);
         session.game_mut().click_room_dialog(50, 20);
         for letter in "EMPTYPS".chars() {
             session.game_mut().push_room_dialog_char(letter);
