@@ -34377,21 +34377,21 @@ mod game_tests {
         );
     }
 
+    // Live caller chain: main.rs::run_play -> winit CREATE click ->
+    // open_create_room_dialog -> InputSnapshot::press_at / release_at /
+    // click_at -> ingest_snapshot -> apply_pointer_down / apply_pointer_up
+    // -> click_room_dialog -> paint_at -> paint_room ->
+    // paint_dialog_scene_filtered / paint_dialog_frame_states /
+    // paint_create_room_toggle_selection. The exe zeroes the key
+    // control gates +0x20/+0x24 on create open (`FUN_004351e0`, file
+    // `0x351e0`), so a key button cannot take a press or a click
+    // until a mode press arms the group (`FUN_00435aa0`, file
+    // `0x35aa0`; `FUN_00546bc0`, file `0x546bc0`;
+    // docs/create-room-click-model.md §2-3,
+    // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+    // ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7).
     #[test]
     fn fresh_open_key_click_selects_nothing_and_paints_no_held_face() {
-        // Live caller chain: main.rs::run_play -> winit CREATE click ->
-        // open_create_room_dialog -> InputSnapshot::press_at / release_at /
-        // click_at -> ingest_snapshot -> apply_pointer_down / apply_pointer_up
-        // -> click_room_dialog -> paint_at -> paint_room ->
-        // paint_dialog_scene_filtered / paint_dialog_frame_states /
-        // paint_create_room_toggle_selection. The exe zeroes the key
-        // control gates +0x20/+0x24 on create open (`FUN_004351e0`, file
-        // `0x351e0`), so a key button cannot take a press or a click
-        // until a mode press arms the group (`FUN_00435aa0`, file
-        // `0x35aa0`; `FUN_00546bc0`, file `0x546bc0`;
-        // docs/create-room-click-model.md §2-3,
-        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
-        // ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7).
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
@@ -34505,20 +34505,20 @@ mod game_tests {
         assert!(near_xrgb(seven_face, base), "7KEY returns to record 0");
     }
 
+    // Live caller chain: main.rs::run_play -> winit CREATE click ->
+    // InputSnapshot::press_at / release_at / click_at ->
+    // ingest_snapshot -> apply_pointer_down / apply_pointer_up ->
+    // click_room_dialog -> paint_at -> paint_room ->
+    // paint_dialog_frame_states / paint_create_room_toggle_selection.
+    // Style-7 three-record kind-0xb000 toggles paint 1-based rest 1,
+    // hover 2, held 3 (Rust indices 0, 1, 2): `FUN_0042f5a0`,
+    // `FUN_0042f850`, `FUN_0042f7c0` and `FUN_00416250` (record - 1)
+    // in docs/create-room-click-model.md §1,
+    // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3,
+    // ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2,
+    // ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0.
     #[test]
     fn held_three_record_toggle_paints_the_third_record_and_release_off_leaves_no_selection() {
-        // Live caller chain: main.rs::run_play -> winit CREATE click ->
-        // InputSnapshot::press_at / release_at / click_at ->
-        // ingest_snapshot -> apply_pointer_down / apply_pointer_up ->
-        // click_room_dialog -> paint_at -> paint_room ->
-        // paint_dialog_frame_states / paint_create_room_toggle_selection.
-        // Style-7 three-record kind-0xb000 toggles paint 1-based rest 1,
-        // hover 2, held 3 (Rust indices 0, 1, 2): `FUN_0042f5a0`,
-        // `FUN_0042f850`, `FUN_0042f7c0` and `FUN_00416250` (record - 1)
-        // in docs/create-room-click-model.md §1,
-        // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3,
-        // ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2,
-        // ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0.
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
