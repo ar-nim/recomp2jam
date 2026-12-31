@@ -29,7 +29,8 @@ FUN_0045f4e0` close), `CDInputPassword` (`0x645cf4`: `+0x24 = FUN_00456ed0`
 empty, `+0x28 = FUN_00456ee0` OK/CANCEL), `CDWhisper` (`0x645d8c`:
 `+0x24 = FUN_00457960` empty, `+0x28 = FUN_00457970` send/cancel) and
 `CDChangeNickName` (`0x64609c`: `+0x24 = FUN_0045bd40` empty, `+0x28 =
-FUN_0045bd50` OK/CANCEL) also stay release-inside. The create-room
+FUN_0045bd50` SEARCH `0x2e200004` / OK `0x2e200005` re-enters SEARCH /
+CANCEL `0x2e200006`) also stay release-inside. The create-room
 three-record toggle faces are pinned in the same note.
 Evidence IDs:
 `ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410`,

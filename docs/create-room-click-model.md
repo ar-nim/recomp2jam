@@ -60,7 +60,8 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
    FUN_00456ed0` empty, `+0x28 = FUN_00456ee0` OK/CANCEL), `CDWhisper`
    (`0x645d8c`: `+0x24 = FUN_00457960` empty, `+0x28 = FUN_00457970`
    send/cancel), and `CDChangeNickName` (`0x64609c`: `+0x24 = FUN_0045bd40`
-   empty, `+0x28 = FUN_0045bd50` OK/CANCEL); those four sheets therefore stay
+   empty, `+0x28 = FUN_0045bd50` SEARCH `0x2e200004`, OK `0x2e200005`
+   re-enters SEARCH, CANCEL `0x2e200006`); those four sheets therefore stay
    release-inside. The held face is painted from the control's down arm
    independent of the owner timing (§6).
 
@@ -90,7 +91,7 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
 | `CDConference` primary vtable `0x6468e4` and owner arms (`0x6468e4`, `0x45f4d0` empty, `0x45f4e0` close) | `ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`, `ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
 | `CDInputPassword` primary vtable `0x645cf4` and owner arms (`0x645cf4`, `0x456ed0` empty, `0x456ee0` OK/CANCEL) | `ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`, `ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
 | `CDWhisper` primary vtable `0x645d8c` and owner arms (`0x645d8c`, `0x457960` empty, `0x457970` send/cancel) | `ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`, `ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
-| `CDChangeNickName` primary vtable `0x64609c` and owner arms (`0x64609c`, `0x45bd40` empty, `0x45bd50` OK/CANCEL) | `ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`, `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
+| `CDChangeNickName` primary vtable `0x64609c` and owner arms (`0x64609c`, `0x45bd40` empty, `0x45bd50` SEARCH/OK/CANCEL) | `ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`, `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`, `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94` |
 
 ## 1. Which record shows while the pointer is held
 
@@ -335,7 +336,7 @@ The owner vtable is the primary vtable at object offset `+0` (the router's
 | `CDConference` | `0x6468e4` (`ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`, `ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`) | `0x45f4d0` = `FUN_0045f4d0` (empty) | `0x45f4e0` = `FUN_0045f4e0` (close `0x85200003` posts close `100`) |
 | `CDInputPassword` | `0x645cf4` (`ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`, `ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`) | `0x456ed0` = `FUN_00456ed0` (empty) | `0x456ee0` = `FUN_00456ee0` (OK `0x28200004` / CANCEL `0x28200005`) |
 | `CDWhisper` | `0x645d8c` (`ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`, `ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`) | `0x457960` = `FUN_00457960` (empty) | `0x457970` = `FUN_00457970` (send `0x29200004` / cancel `0x29200005`) |
-| `CDChangeNickName` | `0x64609c` (`ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`, `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`) | `0x45bd40` = `FUN_0045bd40` (empty) | `0x45bd50` = `FUN_0045bd50` (OK `0x2e200004` / CANCEL `0x2e200006`) |
+| `CDChangeNickName` | `0x64609c` (`ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`, `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`) | `0x45bd40` = `FUN_0045bd40` (empty) | `0x45bd50` = `FUN_0045bd50` (SEARCH `0x2e200004`; OK `0x2e200005` re-enters SEARCH; CANCEL `0x2e200006`) |
 
 The owner arms are decompiled reads (`ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9`
 for `0x435aa0`, `0x436360`, `0x474630`, `0x474800`;
@@ -376,8 +377,9 @@ for the same event split.
   (`0x28200004`) or cancels (`0x28200005`) at release inside.
 - `CDWhisper`: `+0x24` is empty; `+0x28 = FUN_00457970` sends or cancels at
   release inside.
-- `CDChangeNickName`: `+0x24` is empty; `+0x28 = FUN_0045bd50` accepts or
-  cancels at release inside.
+- `CDChangeNickName`: `+0x24` is empty; `+0x28 = FUN_0045bd50` runs the
+  SEARCH arm (`0x2e200004`), has OK (`0x2e200005`) re-enter SEARCH, and
+  closes on CANCEL (`0x2e200006`), all at release inside.
 
 **Rust mapping (`ScreenGame::dialog_control_acts_on_down`).**
 `RoomCreate` dispatches NORMAL/LIVE/3KEY/7KEY on DOWN, and CREATE/CANCEL on

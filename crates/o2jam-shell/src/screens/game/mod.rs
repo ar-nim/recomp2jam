@@ -10979,7 +10979,12 @@ impl ScreenGame {
             return;
         }
         if let Some(pressed) = channel_release {
+            // A modal that mounted during the hold owns input: cancel the
+            // channel release instead of closing the board behind it. The
+            // check runs before the action, so EXIT can still open its own
+            // QuitConfirm after this branch runs.
             if self.flow.current() == Screen::Channel
+                && !self.dialog_owns_input()
                 && self.channel_scene.release_target_at(x, y) == Some(pressed)
             {
                 self.run_channel_release_press(pressed);
@@ -11029,7 +11034,8 @@ impl ScreenGame {
     ///   (send `0x29200004` / cancel `0x29200005`). Release-inside stays.
     /// - `CDChangeNickName` (`CDChangeNickName::vftable`, VA `0x64609c`):
     ///   `+0x24 = FUN_0045bd40` (empty) and `+0x28 = FUN_0045bd50`
-    ///   (OK `0x2e200004` / CANCEL `0x2e200006`). Release-inside stays.
+    ///   (SEARCH `0x2e200004`, OK `0x2e200005` re-enters SEARCH, CANCEL
+    ///   `0x2e200006`). Release-inside stays.
     ///
     /// The options sheets keep their existing release-inside press. The
     /// create-room edit-focus controls keep the old down arm; their down/up
@@ -18407,6 +18413,37 @@ mod game_tests {
             Screen::Planet,
             "release inside X closes the dialog"
         );
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_channel_row. A modal that mounts between the X press and the
+    // release owns input, so the held channel release cancels instead of
+    // closing the board behind the modal.
+    fn channel_x_hold_cancels_when_a_modal_mounts_before_release() {
+        let mut game = six_channel_game();
+        game.ingest_snapshot(&InputSnapshot::press_at(577, 171));
+        assert_eq!(game.screen(), Screen::Channel);
+        game.open_relay_down_dialog();
+        assert_eq!(game.planet_modal(), Some(PlanetModal::RelayDown));
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "release on X must not close behind the modal"
+        );
+        assert_eq!(game.planet_modal(), Some(PlanetModal::RelayDown));
+        assert!(game.dismiss_relay_down_dialog());
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "a bare release after the cancelled arm does nothing"
+        );
+        game.ingest_snapshot(&InputSnapshot::press_at(577, 171));
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(game.screen(), Screen::Planet, "a fresh X press closes");
     }
 
     #[test]
