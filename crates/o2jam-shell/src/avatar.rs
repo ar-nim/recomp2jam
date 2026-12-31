@@ -481,25 +481,26 @@ impl AvatarFigure {
         self.layers.get(index)
     }
 
-    /// First frame index of each stacked body run: one record per
-    /// image-control body. A plain sprite body is one run, so a
-    /// multi-record body yields only record 0; a worn kit built with
-    /// [`Self::push_body`] keeps one default frame per part. The exe
-    /// image control paints one current frame (`FUN_0042f040`),
-    /// record `frame - 1` (`FUN_0042fff0` → `FUN_0041df80`, REA batch
-    /// `ev_3006426f6d677debba6410989ea02ae8389aadfa634b3a260d54022e0ae43682`),
-    /// so record frames never stack; stacked bodies stay separate
-    /// runs.
+    /// Layer indices for one record of each stacked body run. A
+    /// single-body sprite yields one index (`record`, clamped inside
+    /// the run); a multi-body kit keeps one frame per body run. The
+    /// exe image control paints one current frame
+    /// (`FUN_0042f040`, record `frame - 1` through `FUN_0042fff0` →
+    /// `FUN_0041df80`, REA `ev_3006426f6d677debba6410989ea02ae8389aadfa634b3a260d54022e0ae43682`),
+    /// and a frame of 0 skips the draw entirely.
     #[must_use]
-    pub fn default_frame_indices(&self) -> Vec<usize> {
+    pub fn body_frame_layers(&self, record: usize) -> Vec<usize> {
         if self.part_lens.is_empty() {
-            return (!self.layers.is_empty()).then_some(0).into_iter().collect();
+            if self.layers.is_empty() {
+                return Vec::new();
+            }
+            return vec![record.min(self.layers.len() - 1)];
         }
         let mut indices = Vec::with_capacity(self.part_lens.len());
         let mut offset = 0usize;
         for &len in &self.part_lens {
             if len > 0 {
-                indices.push(offset);
+                indices.push(offset + record.min(len - 1));
             }
             offset += len;
         }
@@ -876,19 +877,12 @@ impl AvatarFigure {
         }
     }
 
-    /// Paint the default frame of each stacked body with its top-left
-    /// at the view origin `(x, y)` plus its record anchor scaled into
-    /// the frame, each under its own source colorkey. The verified draw
-    /// path for every placement: the exe blit adds the per-frame anchor
-    /// to the view position (`docs/ui-draw.md` via `docs/stage-bga.md`),
-    /// and one image control draws ONE current record (`FUN_0042f040`;
-    /// record `frame - 1` in `FUN_0042fff0` → `FUN_0041df80`, REA batch
-    /// `ev_3006426f6d677debba6410989ea02ae8389aadfa634b3a260d54022e0ae43682`).
-    /// Record frames never stack; a multi-body kit
-    /// ([`Self::push_body`]) keeps one frame per body run. The exe
-    /// canvas is native 800x600, so native anchors scale with the frame,
-    /// keeping the art's exe proportions at any frame size. The view
-    /// origin itself comes from [`placement_view_origin`].
+    /// Paint every stored layer with its top-left at the view origin
+    /// `(x, y)` plus its record anchor scaled into the frame, each
+    /// under its own source colorkey. This raw helper paints all
+    /// layers; scene/dialog image controls must select their exe
+    /// current frame first through [`exe_setup_frame`] or a pinned
+    /// caller frame.
     pub fn paint_scaled_anchors(
         &self,
         frame: &mut Frame<'_>,
@@ -897,7 +891,7 @@ impl AvatarFigure {
         frame_w: usize,
         frame_h: usize,
     ) {
-        for index in self.default_frame_indices() {
+        for index in 0..self.layers.len() {
             self.paint_scaled_anchor(frame, index, x, y, frame_w, frame_h);
         }
     }
@@ -1498,6 +1492,46 @@ pub struct ScenePlacement {
     pub rect: Rect,
     /// Whether this placement paints once or as a `SET` clone.
     pub role: PlacementRole,
+}
+
+/// Frame record a control setup leaves visible before any owner
+/// `FUN_0042f870` call, derived from the exe class setup:
+/// - CCBackground (`code & 0xff0000 == 0x100000`) setup `0x4f5d70`
+///   ends with `FUN_0042f5a0(2)` (rest/current 1) -> record 0
+///   (`ev_0ee9684989d86aaf9db81f0fee339c5b519cb4e55281439edca7c94b2f988449`);
+/// - CCButton (`0x200000`) setup `0x4f60c0` calls `FUN_0042f5a0`
+///   with the `code & 0xf000` style: styles `0x4`/`0xc` select mode 2
+///   and style `0xb` selects mode 7, which leave rest/current 1 ->
+///   record 0
+///   (`ev_d309f32577e5bfe355b807c79a55abf85b004926b8451a091c13a2f88b4ec5c5`,
+///   mode setter `ev_fa90e5e80fc8f892495ac7e31792b31cefbd63b8f67972a85b97da33c962a4c3`);
+/// - CCImageBox (`0x500000`) setup `0x50a890` calls
+///   `FUN_0042f5a0(1)` (rest/current 0, the draw gate skips frame 0;
+///   `FUN_0042ee70` ctor default 0 as well,
+///   `ev_11dcf79dce57275b43029bca7b0f1eb58c658d9cd234dd821eff85a1d7ff61dc`);
+/// - toggle classes (`0x01`, CCBtnRoom ctor `0x524dd0` -> base
+///   `0x4f6040`) install no mode setter and leave current 0
+///   (`ev_fbde9e8269758ecb5ddd8870d95b247fd4b64cb2292bb91e6b4d7e2a5359ca77`,
+///   `ev_6649fc2d313126b9d8140cae92cab064e278c67ce7ba14e85f2f0ea8b5c6537d`);
+/// - every other style/class leaves current 0 -> no draw until an
+///   owner calls `FUN_0042f870`.
+#[must_use]
+pub const fn exe_setup_frame(code: u32) -> Option<usize> {
+    match (code >> 16) & 0xff {
+        0x10 => Some(0),
+        0x20 if matches!((code >> 12) & 0xf, 0x4 | 0xb | 0xc) => Some(0),
+        _ => None,
+    }
+}
+
+impl ScenePlacement {
+    /// Exe initial visible record for this control, `None` when the
+    /// setup leaves current frame 0 (nothing paints until an owner
+    /// frame setter).
+    #[must_use]
+    pub const fn setup_frame(&self) -> Option<usize> {
+        exe_setup_frame(self.code)
+    }
 }
 
 /// Find a `STATE_`/`DIALOG_` block by name.
@@ -2370,16 +2404,56 @@ fn paint_placed_figure(
     figures: &HashMap<String, AvatarFigure>,
     shares_body: bool,
 ) {
+    paint_placed_figure_with_record(frame, placement, figures, shares_body, None);
+}
+
+/// Paint one placement with an optional owner-selected record. When no
+/// owner record is supplied, `ScenePlacement::setup_frame` decides:
+/// one placement is one exe image control, so it paints its setup
+/// frame per body run, or nothing while setup leaves current frame 0
+/// (`FUN_0042f040` skips frame 0).
+fn paint_placed_figure_with_record(
+    frame: &mut Frame<'_>,
+    placement: &ScenePlacement,
+    figures: &HashMap<String, AvatarFigure>,
+    shares_body: bool,
+    owner_record: Option<usize>,
+) {
     let Some(figure) = resolve_figure(placement, figures) else {
         return;
     };
-    // One placement is one exe image control: it paints one current
-    // frame per body run (default record 0; a clone of a template
-    // control is the same body), never every record of a multi-frame
-    // sheet. The scene's live-frame pass selects any other frame on top
-    // through `paint_placement_layer`.
+    let Some(record) = owner_record.or_else(|| placement.setup_frame()) else {
+        return;
+    };
     let (view_x, view_y) = placement_view_origin(figure, placement, frame, shares_body);
-    figure.paint_scaled_anchors(frame, view_x, view_y, frame.w, frame.h);
+    for index in figure.body_frame_layers(record) {
+        figure.paint_scaled_anchor(frame, index, view_x, view_y, frame.w, frame.h);
+    }
+}
+
+/// Playing foreground owner records, pinned by setup/capture evidence:
+/// - `Normal_TimeBar.ojs`: `FUN_004ed650` sets the time bar frame to
+///   its frame-count word via `FUN_0042f780` (count 1) +
+///   `FUN_0042f870` (`ev_33d90edf979d864af4ef36bf1485953129b9e73dd11211a883fe813801bfdc00`),
+///   so the one-record body paints record 0;
+/// - `Life_gauge_left_bar.ojs`, `Jamgauge_left_bar.ojs`,
+///   `Jam_gauge_text.ojs`: the 7.55 matched capture (`playing/exe.png`)
+///   and paired HUD anchors pin these visible at rest
+///   (`docs/playing-runtime-paint.md`). Their frame setter path stays
+///   OPEN; the owner selects record 0 for these three sprites only.
+///
+/// Every other control, including `Playing_Exit.ojs` (created without a
+/// `FUN_0042f870` call in `FUN_004ed650`), keeps the strict setup rule
+/// and paints nothing while current frame 0 stands.
+fn playing_hud_owner_record(sprite: &str) -> Option<usize> {
+    matches!(
+        sprite,
+        "Normal_TimeBar.ojs"
+            | "Life_gauge_left_bar.ojs"
+            | "Jamgauge_left_bar.ojs"
+            | "Jam_gauge_text.ojs"
+    )
+    .then_some(0)
 }
 
 /// True for a behind-highway placement: its sprite names the venue
@@ -2435,7 +2509,11 @@ pub fn paint_foreground_placements(
             .sprite
             .as_deref()
             .is_some_and(|sprite| shared.contains(sprite));
-        paint_placed_figure(frame, placement, figures, shares_body);
+        let owner = placement
+            .sprite
+            .as_deref()
+            .and_then(playing_hud_owner_record);
+        paint_placed_figure_with_record(frame, placement, figures, shares_body, owner);
     }
 }
 
@@ -2453,22 +2531,37 @@ fn paint_behind_placement(
     let Some(figure) = resolve_figure(placement, figures) else {
         return;
     };
+    let frame_record = if placement.sprite.as_deref().is_some_and(|sprite| {
+        is_playing_backdrop_sprite(sprite) || matches!(sprite, "Playing_BG.ojs" | "_Playing_BG.ojs")
+    }) {
+        // `FUN_004dc750` sets the runtime BACK1 body to frame 2
+        // (record 1) on the mode-0 arm; the room loader cuts the
+        // figure to that frame, and `body_frame_layers(1)` selects it
+        // whether or not the cut ran.
+        1
+    } else {
+        match placement.setup_frame() {
+            Some(record) => record,
+            None => return,
+        }
+    };
     let shares_body = shared.contains(placement.sprite.as_deref().expect("sprite resolved"));
     let (view_x, view_y) = placement_view_origin(figure, placement, frame, shares_body);
-    paint_behind_layers(frame, figure, view_x, view_y, exclusions);
+    paint_behind_layers(frame, figure, view_x, view_y, exclusions, frame_record);
 }
 
-/// Paint every layer of one figure through its visible fragments:
-/// the layer box (view origin plus frame-scaled anchor) minus the
-/// exclusion zones.
+/// Paint one selected record of each body run through its visible
+/// fragments: the layer box (view origin plus frame-scaled anchor)
+/// minus the exclusion zones.
 fn paint_behind_layers(
     frame: &mut Frame<'_>,
     figure: &AvatarFigure,
     origin_x: i32,
     origin_y: i32,
     exclusions: &[Rect],
+    frame_record: usize,
 ) {
-    for index in figure.default_frame_indices() {
+    for index in figure.body_frame_layers(frame_record) {
         if let Some(layer) = figure.layer(index) {
             let (dx, dy) = anchor_in_frame(layer.dx, layer.dy, frame.w, frame.h);
             let layer_box = Rect {
@@ -2791,6 +2884,30 @@ mod avatar_figure_tests {
     use super::*;
     use o2jam_file::parse_sprite55;
     use std::path::Path;
+
+    #[test]
+    fn setup_frame_follows_the_exe_class_style_rules() {
+        // CCBackground (`0x10` class): setup mode 2 leaves rest/current
+        // 1 -> record 0 (`ev_0ee96849…`).
+        assert_eq!(exe_setup_frame(0x1310_0001), Some(0));
+        // CCButton (`0x20`) styles `4`, `b`, and `c` leave rest/current 1
+        // (`ev_d309f325…`, `ev_fa90e5e8…`).
+        assert_eq!(exe_setup_frame(0x1320_4001), Some(0));
+        assert_eq!(exe_setup_frame(0x1320_B001), Some(0));
+        assert_eq!(exe_setup_frame(0x1320_C001), Some(0));
+        assert_eq!(exe_setup_frame(0x2520_0002), None); // style 0
+        assert_eq!(exe_setup_frame(0x2520_A005), None); // style a
+        assert_eq!(exe_setup_frame(0x2520_900C), None); // style 9
+                                                        // CCImageBox (`0x50`): setup mode 1 leaves current 0, and the
+                                                        // draw gate skips frame 0 (`ev_36b64015…`, `ev_59ae8dd8…`).
+        assert_eq!(exe_setup_frame(0x1B50_0001), None);
+        assert_eq!(exe_setup_frame(0x1B20_0001), None);
+        // Toggle (`0x01`), text (`0x40`), and tab (`0x60`) families
+        // leave no image frame at setup.
+        assert_eq!(exe_setup_frame(0x1301_201B), None);
+        assert_eq!(exe_setup_frame(0x1A40_001B), None);
+        assert_eq!(exe_setup_frame(0x2550_0002), None);
+    }
 
     #[test]
     fn featured_card_figure_uses_the_full_body_sprite_at_the_exe_pose() {
@@ -3862,7 +3979,7 @@ mod avatar_figure_tests {
         ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SPLAY_TIMEBAR".to_owned(),
-            code: 0x1B50_0003,
+            code: 0x1310_0003,
             sprite: Some("Normal_TimeBar.ojs".to_owned()),
             rect,
         }
@@ -3883,7 +4000,7 @@ mod avatar_figure_tests {
         let placement = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SPLAY_BUFFER1".to_owned(),
-            code: 0x1B5_0004,
+            code: 0x1310_0004,
             sprite: Some("BpPoint_Left_bar.ojs".to_owned()),
             rect: Rect {
                 x: 200,
@@ -4008,7 +4125,7 @@ mod avatar_figure_tests {
         let placement = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SWAIT_COVERAVATAR1".to_owned(),
-            code: 0x165_003D,
+            code: 0x1610_003D,
             sprite: Some("Wait_Cover_Avatar.ojs".to_owned()),
             rect: Rect {
                 x: 300,
@@ -4065,7 +4182,7 @@ mod avatar_figure_tests {
         let placement = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SROOM_MODE".to_owned(),
-            code: 0x1350_0028,
+            code: 0x1310_0028,
             sprite: Some("Room_Mode.ojs".to_owned()),
             rect: Rect {
                 x: 500,
@@ -4129,7 +4246,7 @@ mod avatar_figure_tests {
         let placement = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_KIT".to_owned(),
-            code: 0x1350_0100,
+            code: 0x1310_0100,
             sprite: Some("Kit.ojs".to_owned()),
             rect: Rect {
                 x: 10,
@@ -4169,7 +4286,7 @@ mod avatar_figure_tests {
         let placement = ScenePlacement {
             role: PlacementRole::Clone,
             id: "IDC_CLONE".to_owned(),
-            code: 0x1500_0001,
+            code: 0x1510_0001,
             sprite: Some("Clone.ojs".to_owned()),
             rect: Rect {
                 x: 50,
@@ -4229,7 +4346,7 @@ mod avatar_figure_tests {
         let placement = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SROOM_MODE".to_owned(),
-            code: 0x1350_0028,
+            code: 0x1310_0028,
             sprite: Some("Room_Mode.ojs".to_owned()),
             rect: Rect {
                 x: 500,
@@ -4413,9 +4530,11 @@ mod avatar_figure_tests {
                 false,
             );
         }
-        let red_ink = o2jam_render::pack_xrgb(255, 0, 0);
-        assert_eq!(buf[20], red_ink, "the left strip paints at (20,0)");
-        assert_eq!(buf[567], 0, "the right strip never paints at (567,0)");
+        // `FUN_0042f040` skips frame 0, and the tiny view setup has
+        // no frame setter for 0x1B500072 (or any sibling), so the
+        // control paints nothing until an owner selects a record.
+        assert_eq!(buf[20], 0, "unset image control paints nothing");
+        assert_eq!(buf[567], 0, "record 1 never paints either");
         assert_eq!(buf[458 * 800 + 570], 0, "the checked band stays venue");
         assert_eq!(buf[477 * 800 + 773], 0, "band bottom-right corner too");
     }
@@ -4427,8 +4546,8 @@ mod avatar_figure_tests {
             "{",
             "BOUND \"State_Room.bnd\"",
             "IDC_ROOM 0X13000000",
-            "IDC_LIST 0X13500001 \"Room_List.ojs\"",
-            "IDC_BUTTON 0X13200002 \"Room_Button.ojs\"",
+            "IDC_LIST 0X13100001 \"Room_List.ojs\"",
+            "IDC_BUTTON 0X1320C002 \"Room_Button.ojs\"",
             "}",
             "",
         ]
@@ -4977,13 +5096,13 @@ mod avatar_figure_tests {
             1,
             &[0x00, 0x7C, 0x00, 0x7C, 0x00, 0x7C, 0x00, 0x7C],
         );
-        let archive = opa_blob(&[("Playing_BG.ojs", &red)]);
-        let figures = load_scene_figures(&archive, &["_Playing_BG.ojs".to_owned()]);
+        let archive = opa_blob(&[("Playing_NormalBG2.ojs", &red)]);
+        let figures = load_scene_figures(&archive, &["Playing_NormalBG2.ojs".to_owned()]);
         let placed = vec![ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SPLAY_BACK1".to_owned(),
             code: 0x1B50_0071,
-            sprite: Some("_Playing_BG.ojs".to_owned()),
+            sprite: Some("Playing_NormalBG2.ojs".to_owned()),
             rect: Rect {
                 x: 0,
                 y: 0,
@@ -5036,8 +5155,8 @@ mod avatar_figure_tests {
             ScenePlacement {
                 role: PlacementRole::Single,
                 id: "IDC_IMAGE_SPLAY_BACK1".to_owned(),
-                code: 0,
-                sprite: Some("Playing_BG.ojs".to_owned()),
+                code: 0x1B50_0071,
+                sprite: Some("_Playing_BG.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
                     y: 0,
@@ -5048,7 +5167,7 @@ mod avatar_figure_tests {
             ScenePlacement {
                 role: PlacementRole::Single,
                 id: "IDC_IMAGE_SPLAY_BACK3".to_owned(),
-                code: 0,
+                code: 0x1310_0005,
                 sprite: Some("Vol_Mark.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
@@ -5059,7 +5178,7 @@ mod avatar_figure_tests {
             },
         ];
         let figures = HashMap::from([
-            ("Playing_BG.ojs".to_owned(), behind),
+            ("_Playing_BG.ojs".to_owned(), behind),
             ("Vol_Mark.ojs".to_owned(), overlay),
         ]);
         let mut foreground = vec![0u32; 1];
@@ -5298,7 +5417,7 @@ mod avatar_figure_tests {
                     "BOUND",
                     "IDC_STATE_CHANNEL 0X12000000",
                     "IDC_BAR 0X12000000",
-                    "IDC_SELECT 0X12500001 \"Dialog_ChannelSelectBar.ojs\"",
+                    "IDC_SELECT 0X12100001 \"Dialog_ChannelSelectBar.ojs\"",
                     "}",
                     "",
                 ]
@@ -5311,7 +5430,7 @@ mod avatar_figure_tests {
         );
         assert_eq!(placed.len(), 1);
         assert_eq!(placed[0].id, "IDC_SELECT");
-        assert_eq!(placed[0].code, 0x1250_0001);
+        assert_eq!(placed[0].code, 0x1210_0001);
         let mut buf = vec![0u32; 800 * 600];
         paint_scene_figures(
             &mut Frame {
@@ -5523,15 +5642,18 @@ mod avatar_figure_tests {
                     },
                 };
                 let mut buf = vec![0u32; 800 * 600];
-                paint_placed_figure(
+                let figures = HashMap::from([(sprite.to_owned(), figure)]);
+                paint_placement_layer(
                     &mut Frame {
                         buf: &mut buf,
                         w: 800,
                         h: 600,
                     },
                     &placement,
-                    &HashMap::from([(sprite.to_owned(), figure)]),
+                    &figures,
+                    0,
                     false,
+                    None,
                 );
                 let (ax, ay) = if anchored {
                     anchor_in_frame(anchor.0, anchor.1, 800, 600)

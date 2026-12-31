@@ -14036,6 +14036,12 @@ impl ScreenGame {
                         .or_else(|| {
                             myroom_pc_room_mark_frame(placed, pass_word, &self.side_figures)
                         })
+                        // Kept panel faces show their owner-visible
+                        // record 0 (SLOTCOVER/STATUS/INFO). OPEN: the
+                        // per-control frame setter is not statically
+                        // pinned for every kept control; matched MyRoom
+                        // captures pin the visible rest art.
+                        .or(Some(0))
                 },
             );
             // Hover mount: the hovered button body repaints frame 0
@@ -14241,6 +14247,12 @@ impl ScreenGame {
                                 None
                             }
                         })
+                        // Kept shop controls (cart backdrop, panels,
+                        // tabs) show their owner-visible record 0.
+                        // OPEN: per-control setter paths are not all
+                        // statically pinned; matched shop captures pin
+                        // the visible rest art.
+                        .or(Some(0))
                 },
             );
             if shelf_hovered {
@@ -15408,6 +15420,13 @@ impl ScreenGame {
             },
             |placement| {
                 self.select_sprite_frame(placement, &art.figures, &pressed_ids, visible_rows)
+                    // The keep filter already names the dialog's
+                    // owner-visible controls; their rest body is
+                    // record 0 until a pressed/level frame selects
+                    // another record. OPEN: per-control setter paths
+                    // are not all statically pinned; matched select
+                    // captures pin the visible rest art.
+                    .or(Some(0))
             },
         );
     }
@@ -16460,7 +16479,6 @@ mod game_tests {
     };
     use super::waiting::{RESULT_RETRY_BACKDROP_FRAME_SHA256S, RESULT_RETRY_MANIFEST_SHA256};
     use super::*;
-    use crate::avatar::paint_scene_figures;
     use crate::avatar::PlacementRole;
     use crate::avatar::{AvatarFigure, FigureLayer};
     use crate::screen::Screen;
@@ -20150,7 +20168,7 @@ mod game_tests {
                 ScenePlacement {
                     role: PlacementRole::Single,
                     id: "IDC_BUTTON_SROOM_EXBUTTON1".to_owned(),
-                    code: 0x1301_201B,
+                    code: 0x1310_0001,
                     sprite: Some("Room_Panel.ojs".to_owned()),
                     rect: Rect {
                         x: 26,
@@ -20162,7 +20180,7 @@ mod game_tests {
                 ScenePlacement {
                     role: PlacementRole::Clone,
                     id: "IDC_BUTTON_SROOM_EXBUTTON1".to_owned(),
-                    code: 0x1350_002E,
+                    code: 0x1310_002E,
                     sprite: Some("Room_Template.ojs".to_owned()),
                     rect: Rect {
                         x: 100,
@@ -23767,14 +23785,17 @@ mod game_tests {
         let sprite = placed.sprite.as_deref().expect("result pane sprite");
         let figure = art.figures.get(sprite).expect("result pane body staged");
         let mut buf = vec![0u32; 800 * 600];
-        paint_scene_figures(
+        crate::avatar::paint_placement_layer(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
                 h: 600,
             },
-            std::slice::from_ref(placed),
+            placed,
             &HashMap::from([(sprite.to_owned(), figure.clone())]),
+            0,
+            false,
+            None,
         );
         native_word(&buf, x, y)
     }
@@ -25848,11 +25869,20 @@ mod game_tests {
             page_rect.x,
             Some("PageNum.ojs"),
         );
+        // Hover-mounted button bodies carry two records (rest + hover);
+        // the hover pass mounts record 0, as in the live `Myroom_*.ojs`
+        // shapes.
+        let two_layer = |first: u16, second: u16| {
+            let mut body = solid_figure(20, 20, first);
+            let other = solid_figure(20, 20, second);
+            body.push_layer(other.layer(0).expect("second layer").clone());
+            body
+        };
         let figures = HashMap::from([
             ("BagCell.ojs".to_owned(), solid_figure(20, 20, 0x001F)),
-            ("BagSort.ojs".to_owned(), solid_figure(20, 20, 0x001F)),
+            ("BagSort.ojs".to_owned(), two_layer(0x001F, 0x03E0)),
             ("GiftCell.ojs".to_owned(), solid_figure(20, 20, 0x03E0)),
-            ("GiftPager.ojs".to_owned(), solid_figure(20, 20, 0x03E0)),
+            ("GiftPager.ojs".to_owned(), two_layer(0x03E0, 0x001F)),
             ("GiftBack.ojs".to_owned(), solid_figure(20, 20, 0x03E0)),
             ("PageNum.ojs".to_owned(), myroom_three_layer_page_figure()),
         ]);
@@ -29194,7 +29224,7 @@ mod game_tests {
             vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: "IDC_SHOP".to_owned(),
-                code: 0,
+                code: 0x1410_0001,
                 sprite: Some("Shop_Item.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
@@ -29237,7 +29267,7 @@ mod game_tests {
             vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: "IDC_SHOP".to_owned(),
-                code: 0,
+                code: 0x1410_0001,
                 sprite: Some("Shop_Item.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
@@ -29266,7 +29296,7 @@ mod game_tests {
             vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: "IDC_TUTORIAL".to_owned(),
-                code: 0,
+                code: 0x1310_0001,
                 sprite: Some("Playing1_back.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
@@ -31338,10 +31368,10 @@ mod game_tests {
                         w: 320,
                         h: 220,
                     },
-                    ..placement("dialog-back", 0, "Dialog_Question1.ojs")
+                    ..placement("dialog-back", 0x2410_0001, "Dialog_Question1.ojs")
                 },
                 placement("dialog-ok", QUIT_OK_CODE, "quit-ok.ojs"),
-                placement("dialog-cover", 0, "quit-cover.ojs"),
+                placement("dialog-cover", 0x2410_0002, "quit-cover.ojs"),
             ],
             HashMap::from([
                 ("quit-ok.ojs".to_owned(), chrome_two_layer_figure(40, 20)),
@@ -31903,9 +31933,9 @@ mod game_tests {
         game.load_planet_option_tab(
             tab,
             vec![
-                coded_dialog_backdrop(0xAAAA_0001, 217, 42),
+                coded_dialog_backdrop(0x2410_0001, 217, 42),
                 placement("button", code, Some("option-button.ojs")),
-                placement("cover", 0, Some("option-cover.ojs")),
+                placement("cover", 0x2410_0002, Some("option-cover.ojs")),
             ],
             HashMap::from([
                 (
@@ -33712,7 +33742,7 @@ mod game_tests {
             .map(|(index, id)| ScenePlacement {
                 role: PlacementRole::Single,
                 id: (*id).to_owned(),
-                code: 0,
+                code: 0x2710_0001,
                 sprite: None,
                 rect: Rect {
                     x: 20,
@@ -33755,7 +33785,7 @@ mod game_tests {
             placements.push(ScenePlacement {
                 role: PlacementRole::Single,
                 id: (*id).to_owned(),
-                code: 0,
+                code: 0x2710_0001,
                 sprite: Some((*sprite).to_owned()),
                 rect: Rect {
                     x: 20 + i32::try_from(index * 30).unwrap_or(0),
@@ -42645,9 +42675,9 @@ mod game_tests {
             },
         };
         let placements = vec![
-            placement(MSHOP_DOWN_TEXT_CODE, "PanelGroove.ojs", 400),
+            placement(0x1A10_001B, "PanelGroove.ojs", 400),
             placement(MSHOP_CURRENT_PROGRESS_CODE, "ProgressFill.ojs", 400),
-            placement(MSHOP_DOWN_TEXT_CODE, "PanelGroove.ojs", 450),
+            placement(0x1A10_001B, "PanelGroove.ojs", 450),
             placement(MSHOP_TOTAL_PROGRESS_CODE, "ProgressFill.ojs", 450),
         ];
         let figures = HashMap::from([
@@ -49785,14 +49815,14 @@ mod game_tests {
                 figures,
             };
             let mut buf = vec![0u32; 800 * 600];
-            super::super::paint::paint_planet_options(
+            super::options_key_labels::paint_option_key_tab(
                 &mut Frame {
                     buf: &mut buf,
                     w: 800,
                     h: 600,
                 },
                 Some(&scene_art),
-                PlanetOptionTab::Key,
+                game.options_key_captions(),
                 &crate::options::OptionsSettings::default(),
             );
             let rect_ink = (0..kh)
@@ -52177,7 +52207,7 @@ mod game_tests {
                 coded_dialog_backdrop(0x2410_0001, origin.0, origin.1),
                 cancel.clone(),
                 ScenePlacement {
-                    code: 0,
+                    code: 0x2410_0002,
                     id: "cancel-cover".to_owned(),
                     sprite: Some("cancel-cover.ojs".to_owned()),
                     ..cancel

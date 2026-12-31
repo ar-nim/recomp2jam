@@ -782,6 +782,10 @@ pub(super) fn paint_sound_tab_with_knobs(
         |placed| {
             if placed.sprite.as_deref() == Some(SOUND_EDGE_SPRITE) {
                 FrameChoice::Hidden
+            } else if SOUND_KNOB_CODES.contains(&placed.code) {
+                // `FUN_0043b690` sets frame 1 on each bar before the
+                // knob crop; the sound-bar body paints record 0.
+                FrameChoice::At(0)
             } else {
                 FrameChoice::All
             }

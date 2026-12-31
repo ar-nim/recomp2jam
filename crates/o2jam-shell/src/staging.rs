@@ -2043,7 +2043,10 @@ fn full_canvas_placements(names: &[String]) -> Vec<ScenePlacement> {
         .map(|name| ScenePlacement {
             role: PlacementRole::Single,
             id: String::new(),
-            code: 0,
+            // Full-canvas rows are mounted surfaces without a
+            // ControlList entry: they carry the CCBackground
+            // setup-visible frame (record 0) explicitly.
+            code: 0x0010_0000,
             sprite: Some(name.clone()),
             rect: Rect {
                 x: 0,

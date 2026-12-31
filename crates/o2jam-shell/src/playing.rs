@@ -10,7 +10,8 @@
 //! the shared [`scale_rect_to_frame`] scaler.
 
 use crate::avatar::{
-    paint_scene_figures, strided_sprite55, AvatarFigure, FigureLayer, PlacementRole, ScenePlacement,
+    paint_scene_figures_selected, strided_sprite55, AvatarFigure, FigureLayer, PlacementRole,
+    ScenePlacement,
 };
 use crate::options::selected_note_tail;
 use o2jam_game::{
@@ -966,7 +967,9 @@ pub(crate) fn paint_staged_jam_label(
         .filter(|placement| placement.sprite.as_deref() == Some(HUD_JAM_LABEL_SPRITE))
         .cloned()
         .collect::<Vec<_>>();
-    paint_scene_figures(frame, &labels, figures);
+    // The capture-pinned JAM label owner selects record 0 (see
+    // `avatar::playing_hud_owner_record`; frame setter path OPEN).
+    paint_scene_figures_selected(frame, &labels, figures, |_| true, |_| Some(0));
 }
 
 /// Native tally origins: the capture-pinned set when staged fields

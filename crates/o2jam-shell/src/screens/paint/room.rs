@@ -1146,6 +1146,13 @@ fn room_rest_frame_index(tabs: RoomTabSelection, placed: &ScenePlacement) -> Opt
     if placed.code == ROOM_WATINGVIEW_CODE && placed.role == PlacementRole::Single {
         return Some(0);
     }
+    // A locked row's password padlock clone is mounted at record 0
+    // by the row fill (`docs/room-enums.md`); unlocked clones are
+    // withheld by `password_clone_is_locked`.
+    if placed.role == PlacementRole::Clone && placed.sprite.as_deref() == Some(ROOM_PASSWORD_SPRITE)
+    {
+        return Some(0);
+    }
     selected_mode_tab_frame(tabs.mode, placed)
 }
 
@@ -2343,8 +2350,8 @@ mod room_control_row_statics {
             "row 1 (type 0, catalog song) inks layer 0 alone"
         );
         assert!(
-            region_has(70, red) && !region_has(70, green) && !region_has(70, blue),
-            "row 2 (type 0, unknown song) keeps the untouched rest frame (record 0)"
+            !region_has(70, red) && !region_has(70, green) && !region_has(70, blue),
+            "row 2 (type 0, unknown song) makes no frame call and stays hidden"
         );
     }
 }

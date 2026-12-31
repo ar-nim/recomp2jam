@@ -677,8 +677,19 @@ pub fn paint_waiting_scene_with_confirm(
     );
     let is_room_master = waiting_local_is_master(room, confirm.announced_master_id);
     paint_waiting_backdrop(frame, art, member_role);
-    art.paint_backdrop_live(frame, Screen::Waiting, |placed| {
-        placed.sprite.as_deref() != Some(WAITING_BACKDROP_SPRITE)
+    // The Waiting role arms make kept controls visible with one
+    // record (frame arg 1 -> record 0; `FUN_004ae350` /
+    // `FUN_004b4a00` / `FUN_004b4d30`). OPEN: the per-control frame
+    // setter for every remaining kept body (for example the seat cover
+    // placeholder and `Wait_Map.ojs`) is not all statically pinned;
+    // the matched Waiting captures pin their visible rest art, so the
+    // scene owner keeps the pre-change record 0 for admitted controls.
+    // Every withheld control stays out.
+    art.paint_backdrop_live_selected(
+        frame,
+        Screen::Waiting,
+        |placed| {
+            placed.sprite.as_deref() != Some(WAITING_BACKDROP_SPRITE)
             && waiting_seat_clone_live(placed, &seats)
             // The team plate's frame owner is the marks pass below:
             // the exe image control paints one team frame, never the
@@ -707,7 +718,9 @@ pub fn paint_waiting_scene_with_confirm(
                         .is_none_or(|seat| !seat.present)))
             && !(member_role != MemberRole::Challenger
                 && WAITING_SELECT_OVERLAY_CODES.contains(&placed.code))
-    });
+        },
+        |_| Some(0),
+    );
     // The confirm face keeps the backdrop's stacking slot: it painted in
     // the backdrop pass before it selected its own record.
     paint_waiting_confirm_face(frame, art, is_room_master, confirm.armed);

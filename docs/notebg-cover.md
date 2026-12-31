@@ -97,3 +97,20 @@ add the negative sweep as an EXE negative. `docs/stage-bga.md` OPEN 3
 gains the Normal/P2P/Tutorial attribution sites; its
 "`Playing_BG<stage>.ojs` renders once, static" answer stays the
 `_`-applier arm's behavior, now scoped to one of two BACK1 writers.
+
+
+## 2026-12-31 static frame-gate correction (QA re-pin)
+
+The shared-painter frame gate changes the paint conclusion above.
+`FUN_0042f040` draws only when the 1-based current frame `+0x164` is
+nonzero; `CCImageBox` setup `FUN_0050a890` ends with
+`FUN_0042f5a0(1)` (file `0x10ae25`, `ev_11dcf79d…`), which stores
+rest/current 0 (`ev_fa90e5e8…`), and no writer for
+`0x1B500072` was found. Static-first exe behaviour therefore paints
+NEITHER `Note_BG.ojs` record at rest: the old claim that image 0 (the
+left strip) paints rests on the reference photo and stays OPEN as a
+contradiction (the photo may show the venue body only). The shell
+load still cuts the body to image 0 for the room family, but the
+shared painter leaves the unset control hidden; guard
+`note_bg_room_load_keeps_only_the_left_strip` now pins that hidden
+result.

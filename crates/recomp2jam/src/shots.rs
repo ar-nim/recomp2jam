@@ -2367,8 +2367,8 @@ mod tests {
 
     use o2jam_shell::avatar::PlacementRole;
     use o2jam_shell::avatar::{
-        anchor_in_frame, load_archive_sprite, paint_foreground_placements, paint_placement_layer,
-        paint_scene_figures, paint_scene_figures_selected, playing_member_selected, PlayingArtMode,
+        anchor_in_frame, load_archive_sprite, paint_placement_layer, paint_scene_figures,
+        paint_scene_figures_selected, playing_member_selected, PlayingArtMode,
     };
     use o2jam_shell::avatar::{scene_block, scene_sprite_names};
     use o2jam_shell::screens::paint::RESULT_WINLOSE_SPRITE;
@@ -3281,15 +3281,15 @@ mod tests {
         }
     }
 
-    /// Topmost inked default frame of a figure, its first opaque pixel,
-    /// and the probed color, via a 1x1 probe blit (only that pixel
-    /// survives the clip). `None` when no painted body frame has an
-    /// opaque pixel. The shared painter paints ONE current frame per
-    /// image-control body (`FUN_0042f040`; multi-body kits keep one per
-    /// body run), so only `default_frame_indices` can paint.
+    /// Topmost inked record-0 frame of a figure, its first opaque
+    /// pixel, and the probed color, via a 1x1 probe blit (only that
+    /// pixel survives the clip). `None` when no painted body frame has
+    /// an opaque pixel. These placement-origin probes name record 0
+    /// explicitly; the shared painter leaves a control hidden while
+    /// setup frame 0 stands (`FUN_0042f040`).
     fn first_opaque_probe(figure: &AvatarFigure) -> Option<(usize, i32, i32, u32)> {
         figure
-            .default_frame_indices()
+            .body_frame_layers(0)
             .into_iter()
             .rev()
             .find_map(|index| {
@@ -3360,14 +3360,17 @@ mod tests {
                 (PlacementRole::Single, false) => (scaled.x, scaled.y),
             };
             let mut buf = vec![0u32; frame_w * frame_h];
-            paint_scene_figures(
+            o2jam_shell::avatar::paint_placement_layer(
                 &mut Frame {
                     buf: &mut buf,
                     w: frame_w,
                     h: frame_h,
                 },
-                std::slice::from_ref(placed),
+                placed,
                 figures,
+                0,
+                false,
+                None,
             );
             let (probe_x, probe_y) = (expected.0 + px, expected.1 + py);
             if probe_x < 0
@@ -3466,14 +3469,20 @@ mod tests {
         let figure = figures.get("Normal_TimeBar.ojs").expect("body decodes");
         let (_, px, py, ink) = first_opaque_probe(figure).expect("body has opaque pixels");
         let mut buf = vec![0u32; 800 * 600];
-        paint_foreground_placements(
+        // Placement-origin seam: the TIME bar control's setup leaves
+        // frame 0 hidden, so this probe names record 0 explicitly to
+        // check the bound-rect draw rule.
+        o2jam_shell::avatar::paint_placement_layer(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
                 h: 600,
             },
-            placements,
+            placed,
             figures,
+            0,
+            false,
+            None,
         );
         assert_eq!(
             buf[(556 + py as usize) * 800 + (489 + px as usize)],
@@ -3536,14 +3545,19 @@ mod tests {
             "the gauge body stays inside its staged 46x8 extent"
         );
         let mut buf = vec![0u32; 800 * 600];
-        paint_foreground_placements(
+        // Placement-origin seam with explicit owner record 0; setup
+        // alone leaves this image control hidden.
+        o2jam_shell::avatar::paint_placement_layer(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
                 h: 600,
             },
-            placements,
+            placed,
             figures,
+            0,
+            false,
+            None,
         );
         let at = usize::try_from(py).unwrap_or(0) * 800 + usize::try_from(px).unwrap_or(0);
         assert_eq!(

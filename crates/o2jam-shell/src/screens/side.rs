@@ -9,8 +9,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::avatar::{
     avatar_item_by_id, bind_scene_rects, load_archive_sprite, load_scene_figures,
-    paint_scene_figures, paint_scene_figures_live, paint_scene_figures_selected, scene_block,
-    scene_sprite_names, AvatarFigure, ScenePlacement,
+    paint_scene_figures, paint_scene_figures_selected, scene_block, scene_sprite_names,
+    AvatarFigure, ScenePlacement,
 };
 use super::super::playing::{RECEPTOR_FRAME_MS, TUTORIAL_FRAMES_PER_LANE};
 use super::super::screen::Screen;
@@ -8692,7 +8692,12 @@ pub fn paint_side_scene_live(
     figures: &HashMap<String, AvatarFigure>,
     keep: impl Fn(&ScenePlacement) -> bool,
 ) {
-    paint_scene_figures_live(frame, placements, figures, keep);
+    // The keep filter is the side owner's visible set (for example
+    // the staged shelf tooltip); its controls paint record 0 until a
+    // live frame overrides them. OPEN: the tooltip frame setter path is
+    // not statically pinned; the matched shop hover capture pins the
+    // visible body.
+    paint_scene_figures_selected(frame, placements, figures, keep, |_| Some(0));
 }
 
 /// [`paint_side_scene_live`] with one image-control frame selected per
@@ -9016,20 +9021,20 @@ mod side_tests {
             "{",
             "BOUND \"State_ItemShop.bnd\"",
             "IDC_SHOP 0X00100000",
-            "IDC_ITEM 0X10500001 \"Shop_Item.ojs\"",
-            "IDC_GEM 0X10500002 \"Shop_ItemGem.ojs\"",
+            "IDC_ITEM 0X10100001 \"Shop_Item.ojs\"",
+            "IDC_GEM 0X10100002 \"Shop_ItemGem.ojs\"",
             "}",
             "STATE_PAYMENT 0x01",
             "{",
             "BOUND \"State_Payment.bnd\"",
             "IDC_PAY 0X00100000",
-            "IDC_BILL 0X10500001 \"Pay_Bill.ojs\"",
+            "IDC_BILL 0X10100001 \"Pay_Bill.ojs\"",
             "}",
             "STATE_PAYMENT2 0x01",
             "{",
             "BOUND \"State_Payment2.bnd\"",
             "IDC_PAY2 0X00100000",
-            "IDC_GIFT 0X10500001 \"Pay_Gift.ojs\"",
+            "IDC_GIFT 0X10100001 \"Pay_Gift.ojs\"",
             "}",
             "",
         ]
