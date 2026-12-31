@@ -6960,16 +6960,20 @@ mod tests {
         }
     }
 
-    /// The result tab's header labels, check boxes and row tags are
-    /// baked into `Dialog_SelectMusic.ojs`. Repainting their playlist
-    /// state faces here doubles the labels and underlines (owner's
-    /// symptom 2). Only the level sort's live frame stays on top.
+    /// The result tab's header labels, check-all/remove-all boxes and
+    /// sort faces are baked into `Dialog_SelectMusic.ojs`; only the
+    /// level sort's live frame stays on top. Row child faces are NOT
+    /// blanket-baked: exe `FUN_00527610` (VA `0x527610`, file
+    /// `0x527610`, ev_8749670d…) paints `SelectMusic_CheckBox.ojs`
+    /// frames 2/3 on installed result rows, hides `RemoveBox` on this
+    /// tab, and paints `MShop_MMY_Color.ojs` frame = label bucket for
+    /// tagged rows. Their live frames are pinned by the shell guards
+    /// `select_row_checkbox_frames_follow_checked_tab_and_empty_band`
+    /// and `select_row_icon_frames_follow_label_difficulty_download_and_rank`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn result_tab_leaves_baked_header_and_row_tags_visible() {
+    fn result_tab_hides_baked_header_sort_and_removeall_faces() {
         let Some(archive) = read_install_archives(&install_root()).interface else {
-            println!("SKIP result_tab_leaves_baked_header_and_row_tags_visible: missing {INTERFACE_ARCHIVE}");
+            println!("SKIP result_tab_hides_baked_header_sort_and_removeall_faces: missing {INTERFACE_ARCHIVE}");
             return;
         };
         let (art, actual) = painted_select_music_frame(&archive);
@@ -6987,8 +6991,7 @@ mod tests {
                 .filter(|placed| {
                     matches!(
                         placed.sprite.as_deref(),
-                        Some("SelectMusic_CheckBox.ojs")
-                            | Some("SelectMusic_CheckBoxAll_BG.ojs")
+                        Some("SelectMusic_CheckBoxAll_BG.ojs")
                             | Some("SelectMusic_RemoveAll_BG.ojs")
                     )
                 })
@@ -7004,8 +7007,6 @@ mod tests {
             "SelectMusic_Btn_Down.ojs",
             "SelectMusic_Btn_Rank.ojs",
             "SelectMusic_RemoveAll.ojs",
-            "SelectMusic_RemoveBox.ojs",
-            "MShop_MMY_Color.ojs",
         ];
         for sprite in hidden {
             let placed = art

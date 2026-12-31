@@ -204,3 +204,27 @@ Mutation runs (`scripts/mutate.sh`, all restored to a clean tree):
   ported, with the `+0x1b4`/`+0x1b8` words, the "any on clears" rule, the
   stored inverse and the missing-control skip. The random-list rebuild
   (`FUN_004500d0`) still has no local list source and stays OPEN.
+
+## Story 4 — row child frames follow the shared row painter (2027-01-01)
+
+Fresh REA: `FUN_0044f8a0` VA `0x44f8a0` (file `0x4f8a0`,
+`ev_8c91185b6ea6ab2e6377c4e0340089a81f13b63529ecd22a7e19c155d529bb07`)
+calls the result/playlist row sync `FUN_00447e70` VA `0x447e70`
+(`ev_e65a5af77981453a520c4770c606e66e2857612ebed8e7f6dca2f6ea67a5f53f`);
+its per-row helper `FUN_00527610` VA `0x527610` and the empty-row
+clear `FUN_00527420` VA `0x527420` (`ev_8749670d…`) select one
+1-based frame through `FUN_0042f870` VA `0x42f870`
+(`ev_003b3df8…`). Mapping and gates are in
+`docs/parity/coverage/music-select.md` § Row child sprite frames.
+`FUN_0042f040` skips drawing frame 0 (`ev_ff22d71d…`).
+
+The Rust port previously painted record 0 of every row child on every
+band, never hid the playlist-only `RemoveBox`, hid the colour tag
+unconditionally, and painted record 0 for `DownLoad`/`Hear`/`Info`/
+`Rank`. Two new guards failed before the fix (red: checked box painted
+red record 0 instead of green record 1; GOLD tag was hidden instead of
+record 0; empty bands painted all record-0 icons). The fix lives in
+`ScreenGame::select_row_child_hidden` and `select_sprite_frame`, shared
+by both tabs; `SELECT_MUSIC_RESULT_TAB_BAKED_SPRITES` no longer hides
+the row `RemoveBox`/colour tag faces. `test result_tab_leaves…` was
+wrong on those two faces and was re-pinned to the exe gates.

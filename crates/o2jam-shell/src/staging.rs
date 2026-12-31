@@ -598,14 +598,14 @@ pub const SELECT_MUSIC_BACKDROP_BAKED_SPRITES: &[&str] = &[];
 
 /// Result-tab control faces the sheet backdrop already paints (#349).
 /// `Dialog_SelectMusic.ojs` bakes the header labels, the check-all /
-/// remove-all boxes and the row check boxes; the sort bodies
-/// (`SelectMusic_Btn_{Diff,Label,Title,Artist,Down,Rank}.ojs`),
-/// `SelectMusic_RemoveAll.ojs`, `SelectMusic_RemoveBox.ojs` and
-/// `MShop_MMY_Color.ojs` repeat those
-/// faces (and add bright underlines / tags) when painted over it. The
-/// result tab shows the baked faces: the pinned exe capture has one
-/// orange underline under the level sort and no row remove/tag marks.
-/// Their `.bnd` rects still stage for clicks.
+/// remove-all boxes and the sort/remove-all faces
+/// (`SelectMusic_Btn_{Diff,Label,Title,Artist,Down,Rank}.ojs`,
+/// `SelectMusic_RemoveAll.ojs`). Row child faces are not blanket
+/// hidden here: `FUN_00527610` (file `0x527610`) selects their frame
+/// and tab visibility per row (`SelectMusic_CheckBox.ojs`,
+/// `SelectMusic_RemoveBox.ojs`, `MShop_MMY_Color.ojs` and the icon
+/// columns), so `ScreenGame::select_sprite_frame` /
+/// `select_row_child_hidden` own them.
 pub const SELECT_MUSIC_RESULT_TAB_BAKED_SPRITES: &[&str] = &[
     "SelectMusic_Btn_Diff.ojs",
     "SelectMusic_Btn_Label.ojs",
@@ -614,14 +614,36 @@ pub const SELECT_MUSIC_RESULT_TAB_BAKED_SPRITES: &[&str] = &[
     "SelectMusic_Btn_Down.ojs",
     "SelectMusic_Btn_Rank.ojs",
     "SelectMusic_RemoveAll.ojs",
-    "SelectMusic_RemoveBox.ojs",
-    "MShop_MMY_Color.ojs",
 ];
 
 /// Row bodies whose frame follows the chart, not a filter state (#349).
 /// `SelectMusic_Diff.ojs` stores E/N/H in frames 0..2; one frame per
 /// row replaces the earlier single state painted on every row.
 pub const SELECT_ROW_DIFFICULTY_SPRITE: &str = "SelectMusic_Diff.ojs";
+
+/// The remaining row-child image bodies the exe's shared row painter
+/// `FUN_00527610` (file `0x527610`) sets one frame on. `CheckBox`
+/// (result tab; frame 2 checked / frame 3 unchecked, hidden when
+/// uninstalled), `RemoveBox` (playlist tab only, frame 3),
+/// `MShop_MMY_Color` (colour tag; frame = row `+4` label bucket 1..5),
+/// `DownLoad` (frame 3 only while the `+0x218` download flag is zero),
+/// `Hear`/`Info` (frame 3), and `Rank` (frame = rank word; frame 9 when
+/// zero). Frame numbers are 1-based: `FUN_0042f870` selects record
+/// frame-1 (`ev_8749670d…`, `ev_003b3df8…`).
+pub const SELECT_MUSIC_CHECKBOX_SPRITE: &str = "SelectMusic_CheckBox.ojs";
+/// Playlist-tab row remove box (`FUN_00527610` child 1).
+pub const SELECT_MUSIC_REMOVE_BOX_SPRITE: &str = "SelectMusic_RemoveBox.ojs";
+/// Row label-bucket colour tag (`FUN_00527610` child 2).
+pub const SELECT_MUSIC_COLOR_TAG_SPRITE: &str = "MShop_MMY_Color.ojs";
+/// Row download icon shown while the song file is absent
+/// (`FUN_00527610` child 7).
+pub const SELECT_MUSIC_DOWNLOAD_SPRITE: &str = "SelectMusic_DownLoad.ojs";
+/// Row preview icon (`FUN_00527610` child 8).
+pub const SELECT_MUSIC_HEAR_SPRITE: &str = "SelectMusic_Hear.ojs";
+/// Row information icon (`FUN_00527610` child 9).
+pub const SELECT_MUSIC_INFO_SPRITE: &str = "SelectMusic_Info.ojs";
+/// Row rank face (`FUN_00527610` child 10).
+pub const SELECT_MUSIC_RANK_SPRITE: &str = "SelectMusic_Rank.ojs";
 
 /// Bodies the song-select sheet stages but does not paint at open
 /// (ticket #272 staged them hidden; #285 makes them paint-gated).

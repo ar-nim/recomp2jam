@@ -145,17 +145,17 @@ use super::side::{
     password_action_at, planet_action_at, select_chrome_action_at, select_filter_button_id,
     select_filter_choice_at, select_index_matches, select_music_rows_owned_by,
     select_music_songs_with_labels, select_new_row_matches, select_random_difficulties_staged,
-    select_random_press_after, select_random_pressed_ids, select_row_column_text, select_row_hit,
-    select_rows_newest, select_rows_sorted, select_special_artist_matches, shop_action_at_on_board,
-    shop_bag_page_digit_frame, shop_baked_rest_kept, shop_button_frame_for,
-    shop_cart_face_controls_kept, shop_cart_page_digit_frame, shop_cart_page_digit_kept,
-    shop_cart_slots, shop_cart_type_frame, shop_cart_type_row_kept, shop_category_index,
-    shop_extmenu_kept, shop_featured_pill_kept, shop_gender_kept, shop_panel_kept,
-    shop_shop_frame_for, shop_submenu_caption_kept, shop_submenu_cue_kept, side_scene_slot,
-    song_installed, stage_select_song_groups, waiting_team_for_code, wallet_row_caption,
-    whisper_control_at, CartRecord, CreateRoomAction, CreateRoomForm, CreateSheetHint,
-    CreateSheetMode, LankingSong, LankingSort, MusicShopAction, MusicShopFace,
-    MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
+    select_random_press_after, select_random_pressed_ids, select_row_column_text,
+    select_row_fields, select_row_hit, select_rows_newest, select_rows_sorted,
+    select_special_artist_matches, shop_action_at_on_board, shop_bag_page_digit_frame,
+    shop_baked_rest_kept, shop_button_frame_for, shop_cart_face_controls_kept,
+    shop_cart_page_digit_frame, shop_cart_page_digit_kept, shop_cart_slots, shop_cart_type_frame,
+    shop_cart_type_row_kept, shop_category_index, shop_extmenu_kept, shop_featured_pill_kept,
+    shop_gender_kept, shop_panel_kept, shop_shop_frame_for, shop_submenu_caption_kept,
+    shop_submenu_cue_kept, side_scene_slot, song_installed, stage_select_song_groups,
+    waiting_team_for_code, wallet_row_caption, whisper_control_at, CartRecord, CreateRoomAction,
+    CreateRoomForm, CreateSheetHint, CreateSheetMode, LankingSong, LankingSort, MusicShopAction,
+    MusicShopFace, MusicShopGenreFilter, MusicShopMessengerState, MusicShopNotice, MusicShopRow,
     MyRoomMessengerState, MyRoomNotice, MyRoomPassInfo, MyRoomState, OwnedSort, PasswordAction,
     PasswordForm, PlanetAction, PlanetBand, PlanetOptionTab, PlanetPromo, RoomDialog,
     RoomInfoWords, SelectBulkAction, SelectChromeAction, SelectDialogTab, SelectFilterChoice,
@@ -15346,12 +15346,52 @@ impl ScreenGame {
             .checked_sub(1)
     }
 
+    /// Whether a row-child image body is suppressed on the active tab
+    /// or row state. The exe row painter `FUN_00527610` (file
+    /// `0x527610`, ev_8749670dc7ce46433cf735b11b2dff959a99d34da0bb58bc567627c0aa4ec9c8)
+    /// hides `CheckBox` off the result tab or for an uninstalled row,
+    /// hides `RemoveBox` off the playlist tab, hides the colour tag
+    /// when the row label bucket is zero, and shows `DownLoad` only
+    /// while the download flag is zero. Empty bands clear every child
+    /// frame (`FUN_00527420`, file `0x527420`).
+    fn select_row_child_hidden(
+        &self,
+        placement: &ScenePlacement,
+        visible_rows: &[SelectMusicRow<'_>],
+    ) -> bool {
+        let Some(band) = Self::select_row_index(placement) else {
+            return false;
+        };
+        let Some(sprite) = placement.sprite.as_deref() else {
+            return false;
+        };
+        let Some(row) = visible_rows.get(band) else {
+            return true;
+        };
+        match sprite {
+            crate::staging::SELECT_MUSIC_CHECKBOX_SPRITE => {
+                self.select_tab != SelectDialogTab::Result || !row.song.installed
+            }
+            crate::staging::SELECT_MUSIC_REMOVE_BOX_SPRITE => {
+                self.select_tab != SelectDialogTab::Playlist
+            }
+            crate::staging::SELECT_MUSIC_COLOR_TAG_SPRITE => {
+                row.song.label.filter(|label| *label > 0).is_none()
+            }
+            crate::staging::SELECT_MUSIC_DOWNLOAD_SPRITE => row.song.installed,
+            _ => false,
+        }
+    }
+
     /// One state frame of a staged song-dialog body, if it stores its
     /// button faces as sprite-55 frames. The exe's image control swaps
     /// frames; stacking them lets the dark state cover the lit art.
-    /// A row's difficulty letter follows its chart slot (E/N/H);
-    /// inactive button bodies paint frame 0 and each column's chosen
-    /// filter body paints its last (selected) frame. Bodies that
+    /// Row clones follow the shared exe row painter `FUN_00527610`
+    /// (case 0/frame 2-3 CheckBox, case 1/frame 3 RemoveBox, case
+    /// 2/frame label Color, case 3/frame slot+1 Diff, case 7/frame 3
+    /// DownLoad, cases 8-9/frame 3 Hear/Info, case 10/frame rank or 9
+    /// Rank); inactive button bodies paint frame 0 and each column's
+    /// chosen filter body paints its last (selected) frame. Bodies that
     /// genuinely stack layers keep the all-layers arm (`None`).
     fn select_sprite_frame(
         &self,
@@ -15369,6 +15409,37 @@ impl ScreenGame {
             return None;
         }
         let last = figure.len() - 1;
+        if let Some(band) = Self::select_row_index(placement) {
+            if let Some(row) = visible_rows.get(band) {
+                let frame = match sprite {
+                    crate::staging::SELECT_MUSIC_CHECKBOX_SPRITE => {
+                        Some(if self.select_row_is_checked(row.pick()) {
+                            1
+                        } else {
+                            2
+                        })
+                    }
+                    crate::staging::SELECT_MUSIC_REMOVE_BOX_SPRITE
+                    | crate::staging::SELECT_MUSIC_DOWNLOAD_SPRITE
+                    | crate::staging::SELECT_MUSIC_HEAR_SPRITE
+                    | crate::staging::SELECT_MUSIC_INFO_SPRITE => Some(2),
+                    crate::staging::SELECT_MUSIC_COLOR_TAG_SPRITE => row
+                        .song
+                        .label
+                        .filter(|label| *label > 0)
+                        .map(|label| usize::from(label) - 1),
+                    crate::staging::SELECT_ROW_DIFFICULTY_SPRITE => Some(row.slot),
+                    crate::staging::SELECT_MUSIC_RANK_SPRITE => {
+                        let rank = select_row_fields(row.song, row.slot).rank;
+                        Some(if rank == 0 { 8 } else { usize::from(rank) - 1 })
+                    }
+                    _ => None,
+                };
+                if let Some(frame) = frame {
+                    return Some(frame.min(last));
+                }
+            }
+        }
         if sprite == crate::staging::SELECT_ROW_DIFFICULTY_SPRITE {
             let band = Self::select_row_index(placement)?;
             return visible_rows.get(band).map(|row| row.slot.min(last));
@@ -15406,6 +15477,7 @@ impl ScreenGame {
             |placement| {
                 self.select_sprite_visible(placement)
                     && !Self::is_unselected_level_face(placement, &pressed_ids)
+                    && !self.select_row_child_hidden(placement, visible_rows)
             },
             |placement| {
                 self.select_sprite_frame(placement, &art.figures, &pressed_ids, visible_rows)
@@ -25250,6 +25322,265 @@ mod game_tests {
             buf[160 * 800 + 400],
             super::super::paint::background_of(Screen::Waiting)
         );
+    }
+
+    /// Frame colours for synthetic multi-record sprite bodies: record
+    /// order is the exe frame order (frame number - 1). Every word is
+    /// nonzero so the blit's colour key never hides it.
+    const ROW_FRAME_WORDS: [u16; 9] = [
+        0x001F, 0x03E0, 0x7C00, 0x03FF, 0x7FE0, 0x7C1F, 0x3FE0, 0x0010, 0x4000,
+    ];
+
+    /// Synthetic image-control body whose records are 1x1 coloured
+    /// pixels at anchor `(0, 0)`, one layer per frame.
+    fn row_frame_figure(words: &[u16]) -> AvatarFigure {
+        let mut figure = AvatarFigure::default();
+        for &word in words {
+            figure.push_layer(FigureLayer {
+                image: o2jam_render::Rgb555Image::decode(&word.to_le_bytes(), 1, 1).expect("pixel"),
+                dx: 0,
+                dy: 0,
+                colorkey: 0,
+                covered: Vec::new(),
+            });
+        }
+        figure
+    }
+
+    /// One `SET` row child clone (same id/role shape as the staged
+    /// `Dialog_SelectMusic.bnd` `EXTEND1..10` children).
+    fn row_clone_placement(band: usize, sprite: &str, rect: Rect) -> ScenePlacement {
+        ScenePlacement {
+            role: PlacementRole::Clone,
+            id: format!("IDC_BUTTON_DSMUSIC_EXTEND{band}"),
+            code: 0x2750_000e,
+            sprite: Some(sprite.to_owned()),
+            rect,
+        }
+    }
+
+    /// Waiting game with the three-song labelled filter catalog (9
+    /// rows: 101 GOLD, 102 BLACK, 103 no bucket) and staged dialog art.
+    fn row_paint_game(
+        placements: Vec<ScenePlacement>,
+        figures: HashMap<String, AvatarFigure>,
+    ) -> ScreenGame {
+        let mut game = ScreenGame::new();
+        game.set_joined_room(waiting_room());
+        walk_to_waiting(&mut game);
+        let blob = super::super::side::filter_catalog_blob();
+        let entries = o2jam_file::parse_ojn_list(&blob).expect("fixture parses");
+        let labels = super::super::side::filter_catalog_labels();
+        game.set_song_catalog_with_labels(&entries, &labels);
+        game.load_select_music_scene(placements, figures);
+        game
+    }
+
+    fn row_cell_rect(column: i32, band: usize) -> Rect {
+        Rect {
+            x: 30 + column * 80,
+            y: 120 + i32::try_from(band - 1).unwrap_or(0) * 20,
+            w: 4,
+            h: 4,
+        }
+    }
+
+    fn row_frame_ink(word: u16) -> u32 {
+        let (r, g, b) = o2jam_render::expand_rgb555(word);
+        pack_xrgb(r, g, b)
+    }
+
+    fn row_cell_pixel(buf: &[u32], rect: Rect) -> u32 {
+        buf[rect.y as usize * 800 + rect.x as usize]
+    }
+
+    fn assert_row_frame(buf: &[u32], rect: Rect, frame: Option<usize>, what: &str) {
+        let pixel = row_cell_pixel(buf, rect);
+        if let Some(index) = frame {
+            assert_eq!(
+                pixel,
+                row_frame_ink(ROW_FRAME_WORDS[index]),
+                "{what} must paint record {index}"
+            );
+        } else {
+            assert!(
+                !ROW_FRAME_WORDS
+                    .iter()
+                    .any(|word| pixel == row_frame_ink(*word)),
+                "{what} must paint no record frame"
+            );
+        }
+    }
+
+    // REA: ev_8749670dc7ce46433cf735b11b2dff959a99d34da0bb58bc567627c0aa4ec9c8
+    // (FUN_00527610 file 0x527610: child 0 CheckBox frame 2 checked / 3
+    // unchecked on the result tab, hidden on playlist or uninstalled;
+    // child 1 RemoveBox frame 3 only on playlist; FUN_00527420 file
+    // 0x527420 clears every child frame on empty rows). Frame numbers
+    // are 1-based: FUN_0042f870 file 0x42f870 selects record frame-1
+    // (ev_003b3df8ecacd2938c4b16c4ba6c11c6684bdd21359ebf8f765d33e55127d924).
+    // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    // paint_waiting -> paint_select_music_art -> SceneArt::
+    // paint_backdrop_live_selected -> select_sprite_frame.
+    #[test]
+    fn select_row_checkbox_frames_follow_checked_tab_and_empty_band() {
+        let words = &ROW_FRAME_WORDS[..3];
+        let figure = row_frame_figure(words);
+        let mut placements = Vec::new();
+        for band in 1..=10 {
+            placements.push(row_clone_placement(
+                band,
+                "SelectMusic_CheckBox.ojs",
+                row_cell_rect(0, band),
+            ));
+            placements.push(row_clone_placement(
+                band,
+                "SelectMusic_RemoveBox.ojs",
+                row_cell_rect(1, band),
+            ));
+        }
+        let figures = HashMap::from([
+            ("SelectMusic_CheckBox.ojs".to_owned(), figure.clone()),
+            ("SelectMusic_RemoveBox.ojs".to_owned(), figure),
+        ]);
+        let mut game = row_paint_game(placements, figures);
+        game.catalog_songs
+            .iter_mut()
+            .find(|song| song.song_id == 102)
+            .expect("song 102")
+            .set_installed(false);
+        let picks: Vec<_> = game.select_rows().iter().map(|row| row.pick()).collect();
+        game.select_checked.insert(picks[0]);
+
+        let result = paint_waiting_frame(&mut game, 800, 600);
+        assert_row_frame(
+            &result,
+            row_cell_rect(0, 1),
+            Some(1),
+            "checked result row box",
+        );
+        assert_row_frame(
+            &result,
+            row_cell_rect(0, 2),
+            Some(2),
+            "unchecked result row box",
+        );
+        assert_row_frame(&result, row_cell_rect(0, 4), None, "uninstalled row box");
+        assert_row_frame(&result, row_cell_rect(0, 10), None, "empty band box");
+        for band in 1..=10 {
+            assert_row_frame(
+                &result,
+                row_cell_rect(1, band),
+                None,
+                "result-tab remove box",
+            );
+        }
+
+        game.select_playlist.push(picks[0]);
+        game.select_tab = SelectDialogTab::Playlist;
+        let playlist = paint_waiting_frame(&mut game, 800, 600);
+        assert_row_frame(
+            &playlist,
+            row_cell_rect(0, 1),
+            None,
+            "playlist-tab check box",
+        );
+        assert_row_frame(
+            &playlist,
+            row_cell_rect(1, 1),
+            Some(2),
+            "playlist-tab remove box",
+        );
+        assert_row_frame(
+            &playlist,
+            row_cell_rect(1, 10),
+            None,
+            "playlist empty band remove box",
+        );
+    }
+
+    // REA: ev_8749670dc7ce46433cf735b11b2dff959a99d34da0bb58bc567627c0aa4ec9c8
+    // (FUN_00527610 cases 2/3/7/8/9/10 and FUN_00527420; frame numbers
+    // 1-based through FUN_0042f870: Color frame row+4 label bucket,
+    // Diff frame difficulty+1, DownLoad frame 3 only when the +0x218
+    // download flag is zero, Hear/Info frame 3, Rank frame rank or 9
+    // when zero; empty rows clear every child frame).
+    // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    // paint_waiting -> paint_select_music_art -> SceneArt::
+    // paint_backdrop_live_selected -> select_sprite_frame.
+    #[test]
+    fn select_row_icon_frames_follow_label_difficulty_download_and_rank() {
+        let columns = [
+            ("MShop_MMY_Color.ojs", 5usize),
+            ("SelectMusic_Diff.ojs", 3),
+            ("SelectMusic_DownLoad.ojs", 3),
+            ("SelectMusic_Hear.ojs", 3),
+            ("SelectMusic_Info.ojs", 3),
+            ("SelectMusic_Rank.ojs", 9),
+        ];
+        let figures: HashMap<String, AvatarFigure> = columns
+            .iter()
+            .map(|(name, count)| {
+                (
+                    (*name).to_owned(),
+                    row_frame_figure(&ROW_FRAME_WORDS[..*count]),
+                )
+            })
+            .collect();
+        let mut placements = Vec::new();
+        for band in 1..=10 {
+            for (column, (name, _)) in columns.iter().enumerate() {
+                placements.push(row_clone_placement(
+                    band,
+                    name,
+                    row_cell_rect(i32::try_from(column).unwrap_or(0), band),
+                ));
+            }
+        }
+        let mut game = row_paint_game(placements, figures);
+        game.catalog_songs
+            .iter_mut()
+            .find(|song| song.song_id == 102)
+            .expect("song 102")
+            .set_installed(false);
+        {
+            let song = game
+                .catalog_songs
+                .iter_mut()
+                .find(|song| song.song_id == 101)
+                .expect("song 101");
+            assert!(song.set_rank(1, 3));
+        }
+        {
+            let song = game
+                .catalog_songs
+                .iter_mut()
+                .find(|song| song.song_id == 102)
+                .expect("song 102");
+            assert!(song.set_rank(2, 7));
+        }
+        let buf = paint_waiting_frame(&mut game, 800, 600);
+        let check = |column: usize, band: usize, frame: Option<usize>, name: &str| {
+            assert_row_frame(&buf, row_cell_rect(column as i32, band), frame, name);
+        };
+        // Bands 1-3: song 101 (GOLD bucket 1), installed, ranks [0, 3, 0].
+        check(0, 1, Some(0), "GOLD color tag");
+        check(0, 4, Some(1), "BLACK color tag");
+        check(0, 7, None, "unbucketed color tag");
+        check(1, 1, Some(0), "Easy difficulty letter");
+        check(1, 2, Some(1), "Normal difficulty letter");
+        check(1, 3, Some(2), "Hard difficulty letter");
+        check(2, 1, None, "installed row hides download icon");
+        check(2, 4, Some(2), "missing row shows download icon");
+        check(3, 1, Some(2), "hear icon");
+        check(4, 1, Some(2), "info icon");
+        check(5, 1, Some(8), "zero rank face");
+        check(5, 2, Some(2), "rank 3 face");
+        check(5, 6, Some(6), "rank 7 face");
+        // Band 10 is past the nine rows: every child frame clears.
+        for column in 0..columns.len() {
+            check(column, 10, None, "empty band child icon");
+        }
     }
 
     #[test]

@@ -59,6 +59,42 @@ next evidence step is named in that cell.
 | `0x2720B082` SERACH_NEW copies group-1 rows into the playlist | file `0x441560` switches to `0x2760002f`, then `FUN_004515a0` file `0x4515a0` walks `dialog+0x644` and copies rows whose catalog word `+0x148` is 1 | `DAT_0077952c` catalog vector, stride `0x1b4`; table-1 group from `FUN_00479f90` file `0x79f90` | `pinned` | `ev_7080f79e…`; guard `new_special_button_copies_group_one_rows_into_the_playlist` (run: `SELECT_NEW_GROUP` changed to 2 → 21 picks instead of 24, mutate exit 101). |
 | `0x2720B083` SERACH_SPECIAL1 copies rows with the pinned artist | file `0x4415ea` passes code minus `0x2720b083`, then `FUN_00451c80` file `0x451c80` compares `row+0x10c` with the CP949 string at VA `0x645a3c` | `row+0x10c`, VA `0x645a3c` | `pinned` | `ev_5ca0e876…`; guard `special1_button_copies_only_rows_with_the_exe_artist_name` |
 
+## Row child sprite frames
+
+The 10 `EXTEND` rows carry cloned child image controls. The shared
+exe row painter `FUN_00527610` (VA `0x527610`, file `0x527610`,
+`ev_8749670dc7ce46433cf735b11b2dff959a99d34da0bb58bc567627c0aa4ec9c8`)
+sets one 1-based frame through `FUN_0042f870` (`ev_003b3df8…`) per
+child; `FUN_00527420` (file `0x527420`) clears every child on an empty
+band:
+
+| child | body | frame / gate |
+|---|---|---|
+| 0 | `SelectMusic_CheckBox.ojs` | result tab only; hidden when `+0x218` is zero; frame 2 checked (`+0x228`), 3 unchecked |
+| 1 | `SelectMusic_RemoveBox.ojs` | playlist tab only; frame 3 |
+| 2 | `MShop_MMY_Color.ojs` | frame = row `+4` label bucket (1..5); 0 hides |
+| 3 | `SelectMusic_Diff.ojs` | frame = difficulty `+0x210` + 1 |
+| 7 | `SelectMusic_DownLoad.ojs` | frame 3 while `+0x218` is zero, else hidden |
+| 8/9 | `SelectMusic_Hear/Info.ojs` | frame 3 on every live row |
+| 10 | `SelectMusic_Rank.ojs` | frame = rank `+0x21c`, or 9 when zero |
+
+Frame numbers are 1-based (`FUN_0042f870` stores them; the draw takes
+`frame - 1`), and frame 0 skips the draw (`FUN_0042f040` guard,
+`ev_ff22d71d…`). Result and playlist rows share the routine through
+`FUN_0044f8a0` (`ev_8c91185b…`) -> `FUN_00447e70` (`ev_e65a5af7…`).
+Guards `select_row_checkbox_frames_follow_checked_tab_and_empty_band`
+and `select_row_icon_frames_follow_label_difficulty_download_and_rank`.
+The earlier OPEN `result_tab_leaves_baked_header_and_row_tags_visible`
+asserted the blank row CheckBox frame and a hidden colour tag; it is
+re-pinned as `result_tab_hides_baked_header_sort_and_removeall_faces`
+and keeps only the top-level baked header/sort/remove faces hidden.
+
+Shared follow-up (not a one-off): the exe image control paints one
+view frame (`FUN_0042f040` -> `FUN_0042fff0` -> `FUN_0041df80`), never
+every record of one sprite; Rust callers still passing `|_| None` to
+`paint_scene_figures_selected` and hitting `paint_placed_figure`'s
+single-placement stack path deserve the same per-caller audit.
+
 ## Shared notes
 
 The four difficulty buttons and the `STEP1_*` filter buttons share
