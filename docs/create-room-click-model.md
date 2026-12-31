@@ -28,8 +28,9 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
    key gates. 3KEY (`0x2420b006`) writes only `+0x20d = 0` and disarms 7KEY;
    7KEY (`0x2420b007`) writes only `+0x20d = 2` and disarms 3KEY, unless
    `DAT_0076fc38 == 4` or `DAT_0077cd20 < 4`, in which case it posts a notice
-   and disarms itself. A mode press arms the key group once via `+0x20`/`+0x24`
-   when `+0x20 == 0`; a key press leaves `+0x20e` untouched.
+   and disarms itself (writers and Rust status in §5). A mode press arms the
+   key group once via `+0x20`/`+0x24` when `+0x20 == 0`; a key press leaves
+   `+0x20e` untouched.
 3. **`+0x20`, `+0x24`, `+0x30` are the control gate words of the gate/input
    layout.** `+0x20` gates paint forwarding to child controls
    (`FUN_0050ddf0`, `FUN_0050dea0`); `+0x24` gates hit-test delivery
@@ -58,6 +59,8 @@ words. No pixels, Wine, Xvfb, or rig state is evidence here.
 | Animation and face-index helpers (`0x422660`, `0x42f580`, `0x42f040`, `0x50dd90`, `0x50dd50`) | `ev_d65e20be9146d65463686df1d8ff916f88aa192beeaef1c7456a73df2f464b56` |
 | Input-event pump, control lookup, OK validator, cue sender (`0x4f6760`, `0x48bcf0`, `0x478c90`, `0x409af0`, `0x551870`, `0x4f69f0`) | `ev_d11552f29b55aa47ba8dcd8c672f7646262ddd3eccd3f541494ff932aba7834c`, `ev_28cb72c7dcb5745f0a0cba947bd2873bfc7966fe787ce35531e9837cbdbd34c6`, `ev_b950aefd7b1175e1c8e33e42e439dc4cdb3058cf83ef58a3d38476f6707960e5` |
 | Immediate sweeps for `0x24200003` and kind `0xb000`; instruction read of `FUN_004351e0` | `ev_38bcf6c204998821f9bf9180833ae831ffe5f41a073f25890fe79bdbd88f4da1`, `ev_5c29d6f2ef3e9e33e9b51e7f8802e0054900796200a8acd5ec4985e328fe6f8e`, `ev_4bdfbb19a9cf7428c68937a472d6bb0b48c5e97844a8aa1b2ba4c2ea95c3f287` |
+| Control-object gate binding (`0x43558b`/`0x435595`, `0x435bd1`/`0x435e58`, `0x5470e5`-`0x547111`, `0x546b41`-`0x546b5d`, `FUN_004f60c0`, `FUN_0050ddf0`, `FUN_0042f7c0`) | `ev_e5ea612eabb15c14a682687faff65d2039cf616994a79b2fcb6f9a69bb64df5d`, `ev_5c1bacb1bfa4d6eecc460ecde2d945e0258d83c74d41210a4ca0897238ac67d5`, `ev_eea183e0998d4f7ca8498ebd88a57873726aeadfc74268fd238d5362d0e70a95`, `ev_b18928c58034f77e6bf5e78318805ea708374a6a349c0a64aae452ac1c675ab2`, `ev_8c1252bd8f705dc868aecc09ed928fa8cbe24b8e439139173ff958d1444fc774`, `ev_a27a85aa2c278bc2909398404cfc18320550d4a1f6fd2b463a9ac56f60f17657`, `ev_9eda475a46985639fd3e42a6929f03d687a80bbd498149ce034c18d5d5f26735` |
+| Refusal-word writers (`+0x10410`, `DAT_0076fc38`, `DAT_0077cd20`) and sweeps | `ev_a104f78c6c5c1e5dec99af67c563589f577ac9a8a1edbdaeb2bca7578b7adcc8`, `ev_da123e0885662b381d092f1faaf34b19678738022028c1c718eec2de2faea585`, `ev_5f41bd4098f1566b0a952333ec82665940e8bbca03b113df8a80ccbbd5465bc3`, `ev_0ea35b7106c9a322e87916ae5ebf76ce96791ea9f28b856911d255880f75db06`, `ev_16d2d381f307a1f1875efc86944503a565daa3792ba1644871067ee86c4ae359`, `ev_9ebff835188f8687156ce464e440365dba35e94b962fbc27972b000b1c1a4d84`, `ev_f64a772ecc1d438be3d36e1948347aa3bd34fbbb22c34050464ea2fd28ef8949`, `ev_616621c7f9b5cb319827283706671d1a70d4c4d85c7f7a9be75178b66d7243b2`, `ev_36c2ecd2a34022f8fd7137ac5fc69bd3adb633389637df7a305e0333d45bc5ca`, `ev_8f8c6531b5df7cf21174d3d19362f8bf280b14da3666318bfec4c5c19f459e8c` |
 
 ## 1. Which record shows while the pointer is held
 
@@ -173,7 +176,7 @@ calls `FUN_00433af0(code, 0x2420b006, 2)` to disarm 7KEY if lit, and leaves
 `+0x20e` alone. When `+0x238 == 7`, it also calls `FUN_00517db0(1)`,
 `FUN_00518000(0)`, and `FUN_00517f00(0xc)`.
 
-**7KEY (`0x2420b007`).** Guards first: if `DAT_0076fc38 == 4`, posts notice
+**7KEY (`0x2420b007`).** Guards first (writers in §5): if `DAT_0076fc38 == 4`, posts notice
 `FUN_00478c90(1, 0, &DAT_00644d50, 0)`; else if `DAT_0077cd20 < 4`, posts
 notice `FUN_00478c90(1, 0, &DAT_00644cc0, 0)`. In either refusal it looks up
 the pressed control and calls `FUN_004f72b0(0)` only when `FUN_004f72e0() != 0`
@@ -184,14 +187,34 @@ calls `FUN_00433af0(code, 0x2420b006, 2)` to disarm 3KEY if lit, leaves
 ## 3. The `+0x20`, `+0x24`, `+0x30` gates
 
 These are fields of the control gate/input layout reached by the one-store
-getters and setters in the `0x409b10..0x409c30` family. The getters in
-`FUN_00546bc0` and `FUN_005468d0` read that layout on their own `in_ECX`
-(input/press-walk host); the statement below describes the effect established
-at each site, without claiming all callers pass the same object instance.
-Instruction read `ev_4bdfbb19a9cf7428c68937a472d6bb0b48c5e97844a8aa1b2ba4c2ea95c3f287`
-shows `FUN_004351e0` reloads the dialog `this` at `VA 0x435278` immediately
-before `CALL 0x00409c30` at `VA 0x43527e`, so on open the queue/face gate at
-`+0x2c`/`+0x30` is set on that dialog object itself. Statics establish:
+getters and setters in the `0x409b10..0x409c30` family. **The gate-layout
+object is the control object itself, not the dialog or the press-walk host.**
+Assembly settles the ECX binding at every site:
+
+- `FUN_004351e0` reloads `ECX = [EBP-0x2c]` (the key control returned by
+  `FUN_004337c0(0x2420b006 + loop)`) before `CALL 0x00409bd0` at VA `0x43558b`
+  and `CALL 0x00409bf0` at VA `0x435595`, zeroing that control's `+0x20` and
+  `+0x24` (`ev_e5ea612eabb15c14a682687faff65d2039cf616994a79b2fcb6f9a69bb64df5d`).
+- `FUN_00435aa0` reloads `ECX = [EBP-0x38]` (the key control) before
+  `FUN_00409b30` / `FUN_00409bd0(1)` / `FUN_00409bf0(1)` at VAs
+  `0x435bd1`–`0x435bec` and `0x435dee`–`0x435e58`
+  (`ev_5c1bacb1bfa4d6eecc460ecde2d945e0258d83c74d41210a4ca0897238ac67d5`).
+- `FUN_00546bc0` loads `ECX = [node+0x10]` (the hit control object) into
+  `[EBP-0x3c]` at VA `0x5470e5`, then calls `FUN_00409b50` at `0x5470fb` and
+  `FUN_00409bb0` at `0x547107` on that control (`ev_eea183e0998d4f7ca8498ebd88a57873726aeadfc74268fd238d5362d0e70a95`).
+- `FUN_005468d0` loads the same `ECX = [node+0x10]` into `[EBP-0x2c]` at VA
+  `0x546b41`, then calls `FUN_00409b50`, `FUN_00409b90` and `FUN_00409af0`
+  (`0x546b47`–`0x546b8a`) on that control
+  (`ev_b18928c58034f77e6bf5e78318805ea708374a6a349c0a64aae452ac1c675ab2`).
+- `FUN_004f60c0` (kind-`0xb000` control setup) calls `FUN_00409c30(0,1)` with
+  `ECX` = the control object, establishing `+0x30 = 1` on every toggle
+  (`ev_8c1252bd8f705dc868aecc09ed928fa8cbe24b8e439139173ff958d1444fc774`).
+  `FUN_0050ddf0` likewise reads `+0x20` on its control `in_ECX`
+  (`ev_a27a85aa2c278bc2909398404cfc18320550d4a1f6fd2b463a9ac56f60f17657`).
+
+So `+0x30` is already 1 on the key controls at create open; the fresh-open
+block comes from `+0x24 = 0`, which `FUN_00546bc0` needs together with
+`+0x30 != 0`. Statics establish:
 
 | Word | Getter / setter | Static meaning |
 |---|---|---|
@@ -223,18 +246,49 @@ preceding read of `+0x238`, `+0x20d`, `+0x20e`, radio state, or edit draft:
 zero without focusing. That is a resource lookup, not a sheet-state
 precondition.
 
+## 5. Refusal gates: writers, meaning, and Rust status
+
+All three refusal words are now mapped to their writers. Every writer below
+is from the pinned 7.55 exe; the Rust verdict is from the current main checkout
+(`crates/o2jam-shell/src/screens/game/mod.rs`, `change_title_gate.rs`, `side.rs`).
+
+| Exe word | Writer chain and meaning | Fresh create press | Rust status |
+|---|---|---|---|
+| `*(DAT_00768358 + 0x10410)` | `DAT_00768358` is the `CRelayServerConnect` singleton stored by ctor `FUN_0058c3d0` (VA `0x58c4e0` zeroes `+0x10410`). Reset `FUN_0058c640` (`0x58c6a5`) also zeroes it. Tick `FUN_0058ccf0` sets `1` at `0x58cd5a` when `+0x10408 != 0` and `FUN_00411ea0(+0x103c0,5000,1) != 0` (stream behind by >5000 bytes), and at `0x58ce58` when `FUN_00588030()` returns 0 (dead relay connect word `+0x1003c`). Meaning: relay-server channel mode unavailable; LIVE BATTLE is refused with notice `DAT_00644d98` (89 bytes, file `0x244d98`) before the sheet-word test (`0x435cbf`). Evidence: `ev_a104f78c6c5c1e5dec99af67c563589f577ac9a8a1edbdaeb2bca7578b7adcc8`, `ev_da123e0885662b381d092f1faaf34b19678738022028c1c718eec2de2faea585`, `ev_5f41bd4098f1566b0a952333ec82665940e8bbca03b113df8a80ccbbd5465bc3`, `ev_5c1bacb1bfa4d6eecc460ecde2d945e0258d83c74d41210a4ca0897238ac67d5`. | LIVE (`0x435cb9`-`0x435d52`): posts `FUN_00478c90(1,0,&DAT_00644d98,0)`, disarms NORMAL via `FUN_00433af0`, zeroes `+0x20`/`+0x24` on both key controls, and writes neither `+0x20e` nor `+0x20d`. | **Missing.** `ScreenGame::press_create_sheet_mode_face` checks only `CreateSheetMode::refuses_mode_faces()` and then arms the key group; `room_relay_down_observed()` / `set_room_no_response_relay_down` exist for the Room row gate but are not read here. |
+| `DAT_0076fc38` | Five-emblem / channel-family index `0..4`, stored by `FUN_00474630` at `0x47474d` (`code - 0x8c201011` for ChannelInfo `0x8c201011..15`) and `FUN_0048e280` at `0x48e2fb` (`code - 0x19201002` for Planet `0x19201002..06`); boot reset to `0` in `FUN_005a5710` at `0x5a5fba`. Value `4` is the fifth family (ChannelInfo `DRUM` `0x8c201015`; fifth planet emblem). Evidence: `ev_0ea35b7106c9a322e87916ae5ebf76ce96791ea9f28b856911d255880f75db06`, `ev_16d2d381f307a1f1875efc86944503a565daa3792ba1644871067ee86c4ae359`, `ev_5c1bacb1bfa4d6eecc460ecde2d945e0258d83c74d41210a4ca0897238ac67d5`, `docs/parity/channel-live-input-statics.md`. | 7KEY (`0x436170`): when `== 4`, posts `FUN_00478c90(1,0,&DAT_00644d50,0)` and calls `FUN_004f72b0(0)` on the 7KEY control only if already lit. | **Missing.** `PlanetBand` (`side.rs:6152`) has only `Easy`/`Normal`/`Hard`; there is no family-index-4 state, and `click_room_dialog` sets `seven_key = Some(true)` unconditionally once armed. |
+| `DAT_0077cd20` | Local player level (4-byte dword), written by the 2001 (`0x7d1`) identity answer: dispatcher `FUN_00558080` (`0x558279`) → `FUN_0055a350` (`0x55a3aa`–`0x55a408`, `ECX = 0x77cd00`) → `FUN_00540c50` (`0x540c50`, `FUN_00555d20(in_ECX + 0x20, 4)`). No direct write to `0x77cd20` exists in `.text`; the only direct references are reads. Evidence: `ev_9ebff835188f8687156ce464e440365dba35e94b962fbc27972b000b1c1a4d84`, `ev_f64a772ecc1d438be3d36e1948347aa3bd34fbbb22c34050464ea2fd28ef8949`, `ev_616621c7f9b5cb319827283706671d1a70d4c4d85c7f7a9be75178b66d7243b2`, `ev_36c2ecd2a34022f8fd7137ac5fc69bd3adb633389637df7a305e0333d45bc5ca`, `ev_6dc1a3bc31484aa80d4cbf3d702a998f0a065a3bd6292bb75c3db7480f5e056f`, `ev_8f8c6531b5df7cf21174d3d19362f8bf280b14da3666318bfec4c5c19f459e8c`. | 7KEY (`0x436205`, after the `DAT_0076fc38 == 4` check): when `< 4`, posts `FUN_00478c90(1,0,&DAT_00644cc0,0)` and disarms a lit 7KEY face the same way. | **Missing on the fresh create arm.** `staged_player_level()` (`myroom_character().level`) and `seven_key_refusal` / `seven_key_gate_applies` exist (`change_title_gate.rs`) but run only on the change-title commit (`commit_create_sheet`, mode `8`, `change_title_seven_key_refusal`). The fresh 7KEY arm never reads them. |
+
+**Smallest red-capable test scenarios** (each uses the live caller chain from
+`main.rs::run_play` through `InputSnapshot::click_at` → `ingest_snapshot` →
+`apply_pointer_down` / `apply_pointer_up` → `click_room_dialog`):
+
+1. LIVE relay-down: from a live boot create sheet, call
+   `set_room_no_response_relay_down(true)` (drives `room_no_response.relay_down_observed()`),
+   then click `CREATE_ROOM_LIVE_MODE_CODE`. Assert `create_room_form().live_battle == None`,
+   `key_group_armed == false`, `seven_key == None`, and the file `0x244d98`
+   refusal caption; today `live_battle` becomes `Some(true)` and the key group arms.
+2. 7KEY family 4: arm via `CREATE_ROOM_NORMAL_MODE_CODE`, put the planet board
+   on family index `4` (a fifth `PlanetBand` value or explicit family word behind
+   `planet_selection()`), then click `CREATE_ROOM_7KEY_MODE_CODE`. Assert
+   `create_room_form().seven_key == None` and the file `0x244d50` caption; today
+   `seven_key` becomes `Some(true)`.
+3. 7KEY level floor: stage a 2001 character with `myroom_character().level < 4`
+   (the source for `staged_player_level()`), arm via NORMAL, then click
+   `CREATE_ROOM_7KEY_MODE_CODE`. Assert `seven_key == None` and the file `0x244cc0`
+   caption; today `seven_key` becomes `Some(true)`.
+
 ## OPEN items and next statics step
 
 - `+0x58` on a kind-`0xb000` control gates all record writes in `FUN_004f6a30`
   and its sibling handlers. Next statics step: sweep writers of `+0x58` in the
   control factory and sheet setup to pin whether it is the enabled/visible
   word.
-- The refusal globals `[0x768358]+0x10410`, `DAT_0076fc38`, and
-  `DAT_0077cd20` are read by NORMAL/LIVE/7KEY but their writers are outside
-  this read. Next statics step: xref sweep on those globals to pin when the
-  channel-mode and 7KEY refusals fire.
-- Whether the gate-layout object in `FUN_00546bc0`/`FUN_005468d0` is the
-  same instance as the create-room dialog host is not settled by statics
-  alone (the getters are one-store reads on their caller's `ECX`). Next
-  statics step: trace how the press-walk host at `+0x6c`/`+0x70` is bound to
-  the dialog object when the create sheet is mounted.
+- The three refusal notices (`0x644d98`, `0x644d50`, `0x644cc0`) are posted
+  through `FUN_00478c90(1, 0, ...)`; the notice box's own rects and hide timer
+  stay OPEN (shared with the change-title hint). Next statics step: read the
+  `FUN_00478c90` type-1 notice host at `0x762b44`.
+- Rust mid-session relay state: `room_relay_down_observed()` is fed by a
+  boot-only probe in `main.rs`, whereas the exe tick `FUN_0058ccf0` can set or
+  clear `+0x10410` mid-session. Mirroring that tick on the live session relay
+  state is a separate follow-up; the create-sheet refusal must read the same
+  source as the Room row gate.
