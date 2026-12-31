@@ -51330,6 +51330,241 @@ mod game_tests {
         );
         assert!(game.take_check_name().is_none(), "CANCEL queues no frame");
     }
+
+    /// Archive-free CreateRoom sheet with a two-record CANCEL body and
+    /// a later-painted rest cover: rest red, hover blue, active green.
+    /// Returns the native CANCEL centre for a press/release split.
+    fn create_room_cancel_game() -> (ScreenGame, (i32, i32)) {
+        let mut game = hover_room_lobby();
+        let origin = (188, 71);
+        let cancel_rect = Rect {
+            x: 10,
+            y: 10,
+            w: 40,
+            h: 20,
+        };
+        let solid_figure = |word: u16| {
+            let mut figure = AvatarFigure::default();
+            figure.push_layer(FigureLayer {
+                image: o2jam_render::Rgb555Image::decode(
+                    &word.to_le_bytes().repeat(40 * 20),
+                    40,
+                    20,
+                )
+                .expect("synthetic cancel cover"),
+                dx: 0,
+                dy: 0,
+                colorkey: 0xFFFF,
+                covered: Vec::new(),
+            });
+            figure
+        };
+        let cancel = ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_BUTTON_DCROOM_CANCEL".to_owned(),
+            code: crate::screens::side::CREATE_ROOM_CANCEL_CODE,
+            sprite: Some("cancel.ojs".to_owned()),
+            rect: cancel_rect,
+        };
+        game.load_create_room_scene(
+            vec![
+                coded_dialog_backdrop(0x2410_0001, origin.0, origin.1),
+                cancel.clone(),
+                ScenePlacement {
+                    code: 0,
+                    id: "cancel-cover".to_owned(),
+                    sprite: Some("cancel-cover.ojs".to_owned()),
+                    ..cancel
+                },
+            ],
+            HashMap::from([
+                ("cancel.ojs".to_owned(), chrome_two_layer_figure(40, 20)),
+                ("cancel-cover.ojs".to_owned(), solid_figure(0x7C00)),
+            ]),
+        );
+        game.open_create_room_dialog();
+        let centre = (
+            origin.0 + cancel_rect.x + cancel_rect.w as i32 / 2,
+            origin.1 + cancel_rect.y + cancel_rect.h as i32 / 2,
+        );
+        (game, centre)
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_room_dialog. Exe evidence: FUN_005474a0
+    // click model and FUN_004f6e20 release branch. No rendered oracle.
+    fn create_room_cancel_fires_on_release_inside_not_on_press() {
+        let (mut game, (cx, cy)) = create_room_cancel_game();
+        assert_eq!(game.room_dialog(), Some(RoomDialog::CreateRoom));
+        game.ingest_snapshot(&InputSnapshot::press_at(cx, cy));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "press keeps the sheet open"
+        );
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((
+                DialogHost::RoomCreate,
+                crate::screens::side::CREATE_ROOM_CANCEL_CODE
+            )),
+            "press arms the staged create-room CANCEL control"
+        );
+        assert!(game.take_create_room().is_none());
+        game.ingest_snapshot(&InputSnapshot::release_at(cx, cy));
+        assert_eq!(game.room_dialog(), None, "release inside closes the sheet");
+        assert_eq!(game.dialog_frames.held(), None);
+        assert!(game.take_create_room().is_none());
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_room_dialog. Exe evidence: FUN_005474a0
+    // click model and FUN_004f6e20 release branch. No rendered oracle.
+    fn create_room_cancel_release_off_every_control_cancels_the_arm() {
+        let (mut game, (cx, cy)) = create_room_cancel_game();
+        for (ox, oy) in [(10, 10), (400, 400), (203, 130)] {
+            game.ingest_snapshot(&InputSnapshot::press_at(cx, cy));
+            assert_eq!(
+                game.dialog_frames.held(),
+                Some((
+                    DialogHost::RoomCreate,
+                    crate::screens::side::CREATE_ROOM_CANCEL_CODE
+                ))
+            );
+            game.ingest_snapshot(&InputSnapshot::release_at(ox, oy));
+            assert_eq!(
+                game.room_dialog(),
+                Some(RoomDialog::CreateRoom),
+                "release off every control keeps the sheet open"
+            );
+            assert_eq!(game.dialog_frames.held(), None, "the arm is cancelled");
+            assert!(game.take_create_room().is_none());
+            assert!(game.room_control_noop().is_none());
+        }
+        game.ingest_snapshot(&InputSnapshot::release_at(cx, cy));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::CreateRoom),
+            "a later release on CANCEL does not commit a stale press"
+        );
+        assert!(game.take_create_room().is_none());
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_planet_modal. Exe evidence: FUN_005474a0
+    // click model and FUN_004f6e20 release branch. No rendered oracle.
+    fn quit_confirm_ok_holds_the_action_until_release_inside() {
+        let mut game = ScreenGame::new();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(769, 580);
+        assert_eq!(game.planet_modal(), Some(PlanetModal::QuitConfirm));
+        game.load_planet_quit_scene(
+            vec![
+                ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: "dialog-back".to_owned(),
+                    code: 0,
+                    sprite: Some("Dialog_Question1.ojs".to_owned()),
+                    rect: Rect {
+                        x: 240,
+                        y: 189,
+                        w: 320,
+                        h: 220,
+                    },
+                },
+                ScenePlacement {
+                    role: PlacementRole::Single,
+                    id: "dialog-ok".to_owned(),
+                    code: QUIT_OK_CODE,
+                    sprite: Some("quit-ok.ojs".to_owned()),
+                    rect: Rect {
+                        x: 60,
+                        y: 181,
+                        w: 40,
+                        h: 20,
+                    },
+                },
+            ],
+            HashMap::from([("quit-ok.ojs".to_owned(), chrome_two_layer_figure(40, 20))]),
+        );
+        let (cx, cy) = (310, 380);
+        game.ingest_snapshot(&InputSnapshot::press_at(cx, cy));
+        assert_eq!(game.planet_modal(), Some(PlanetModal::QuitConfirm));
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::QuitConfirm, QUIT_OK_CODE))
+        );
+        assert_eq!(game.last_quit_confirm_outcome(), None);
+        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(game.planet_modal(), Some(PlanetModal::QuitConfirm));
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.last_quit_confirm_outcome(), None);
+        game.ingest_snapshot(&InputSnapshot::press_at(cx, cy));
+        game.ingest_snapshot(&InputSnapshot::release_at(cx, cy));
+        assert_eq!(game.planet_modal(), None, "release inside confirms quit");
+        assert_eq!(
+            game.last_quit_confirm_outcome(),
+            Some(QuitConfirmOutcome::Confirmed)
+        );
+        assert!(game.quit_requested());
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_room_dialog -> paint_at ->
+    // paint_dialog_frame_states. Exe evidence: FUN_005474a0 click model
+    // and FUN_004f6e20 release branch. No rendered oracle.
+    fn two_record_dialog_button_holds_its_active_face_until_release_off() {
+        let (mut game, (cx, cy)) = create_room_cancel_game();
+        let cancel_pixel = |game: &mut ScreenGame| {
+            let mut buf = vec![0u32; 800 * 600];
+            game.paint_at(
+                &mut Frame {
+                    buf: &mut buf,
+                    w: 800,
+                    h: 600,
+                },
+                0,
+            );
+            buf[cy as usize * 800 + cx as usize]
+        };
+        let rest = pack_xrgb(0xFF, 0, 0);
+        let hover = pack_xrgb(0, 0, 0xFF);
+        let active = pack_xrgb(0, 0xFF, 0);
+        game.ingest_snapshot(&InputSnapshot::motion_to(10, 10));
+        assert!(
+            near_xrgb(cancel_pixel(&mut game), rest),
+            "rest paints cover"
+        );
+        game.ingest_snapshot(&InputSnapshot::motion_to(cx, cy));
+        assert!(
+            near_xrgb(cancel_pixel(&mut game), hover),
+            "hover paints record 0"
+        );
+        game.ingest_snapshot(&InputSnapshot::press_at(cx, cy));
+        assert!(
+            near_xrgb(cancel_pixel(&mut game), active),
+            "held press paints record 1"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(game.room_dialog(), Some(RoomDialog::CreateRoom));
+        assert!(
+            near_xrgb(cancel_pixel(&mut game), rest),
+            "release off returns to rest"
+        );
+        game.ingest_snapshot(&InputSnapshot::motion_to(cx, cy));
+        assert!(
+            near_xrgb(cancel_pixel(&mut game), hover),
+            "later hover returns to record 0"
+        );
+    }
 }
 
 #[cfg(test)]
