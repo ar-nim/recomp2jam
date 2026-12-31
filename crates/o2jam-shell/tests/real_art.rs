@@ -16,7 +16,7 @@ use o2jam_file::{
 };
 use o2jam_net::{ChannelState, JoinedRoom, MemberRole, RoomListEntry, RoomMember, RoomSlot};
 use o2jam_render::{pack_xrgb, rect_from_corners, Frame};
-use o2jam_shell::avatar::{paint_scene_figures, AvatarFigure, PlacementRole, ScenePlacement};
+use o2jam_shell::avatar::{paint_placement_layer, AvatarFigure, PlacementRole, ScenePlacement};
 use o2jam_shell::screens::paint::RESULT_WINLOSE_SPRITE;
 use o2jam_shell::screens::side::{
     PlanetOptionTab, ROOM_BACK_BUTTON_CODE, ROOM_BACK_BUTTON_ID, ROOM_OPTION_BUTTON_CODE,
@@ -86,15 +86,23 @@ fn staged_palette(
     figures: &HashMap<String, AvatarFigure>,
 ) -> HashSet<u32> {
     let mut buf = vec![0u32; PROBE_W * PROBE_H];
-    paint_scene_figures(
-        &mut Frame {
-            buf: &mut buf,
-            w: PROBE_W,
-            h: PROBE_H,
-        },
-        placements,
-        figures,
-    );
+    let mut frame = Frame {
+        buf: &mut buf,
+        w: PROBE_W,
+        h: PROBE_H,
+    };
+    // Palette seam: collect every staged record (all layers) through
+    // the explicit-layer painter. The live scene then paints its own
+    // owner-selected records; checking that some staged ink survives
+    // the live UI does not depend on the setup frame gate.
+    for placed in placements {
+        let Some(figure) = placed.sprite.as_deref().and_then(|name| figures.get(name)) else {
+            continue;
+        };
+        for index in 0..figure.len() {
+            paint_placement_layer(&mut frame, placed, figures, index, false, None);
+        }
+    }
     buf.into_iter().filter(|pixel| *pixel != 0).collect()
 }
 

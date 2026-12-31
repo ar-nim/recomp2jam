@@ -637,6 +637,13 @@ impl ScreenGame {
                                 )
                             })
                             .or_else(|| myroom_pc_room_mark_frame(placed, pass_word, &art.figures))
+                            // Kept panel faces (SLOTCOVER/STATUS/INFO)
+                            // are owner-visible bodies: the panel
+                            // selector shows their record 0. OPEN: the
+                            // per-control frame setter is not statically
+                            // pinned for every kept control; matched
+                            // MyRoom captures pin the visible rest art.
+                            .or(Some(0))
                     },
                 );
                 // Hover mount over the baked rest plate, frame 0

@@ -128,6 +128,9 @@ fn key_sheet_frame(placed: &ScenePlacement, captions: KeyCaptions, key_test: boo
         _ if !key_test && (is_key_test_panel(sprite) || sprite == KEY_TEST_CHECK_SPRITE) => {
             FrameChoice::Hidden
         }
+        // Checked key test mounts the one-record check body (owner
+        // frame arg 1 -> record 0); its setup leaves frame 0 hidden.
+        KEY_TEST_CHECK_SPRITE => FrameChoice::At(0),
         KEY_SHEET_SPRITE => FrameChoice::At(mode_frame_index(captions.three_key)),
         _ if placed.code == select_code(captions.three_key) => captions
             .armed_lane

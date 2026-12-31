@@ -261,6 +261,26 @@ mod tests {
         );
     }
 
+    /// Remove one staged placement from the live Playing scene and
+    /// repaint: the frame must stay byte-identical when the control
+    /// paints nothing at rest. Stronger than a colour match because
+    /// venue pixels can coincide with dark button tones.
+    fn assert_placement_paints_nothing_live(
+        session: &mut OnlineSession,
+        art: &StagedArt,
+        id: &str,
+        label: &str,
+    ) {
+        let painted = paint_frame(session);
+        let mut placements = art.placements.clone();
+        placements.retain(|placed| placed.id != id);
+        session
+            .game_mut()
+            .load_scene(Screen::Playing, placements, art.figures.clone());
+        let bare = paint_frame(session);
+        assert_eq!(painted, bare, "{label}: control must paint nothing at rest");
+    }
+
     fn assert_ink_matches(actual: &[u32], expected: &[u32], label: &str, percent: usize) {
         let total = ink(expected);
         assert!(total > 0, "{label}: staged body has no ink");
@@ -476,13 +496,19 @@ mod tests {
         let count = u16::try_from(frames.len()).expect("staged frame count fits a word");
         let selected = frame_image_for_words(&frames, 1, count).expect("frame 1 is staged");
         assert_eq!(selected.words, frames[1].words);
-        let painted = paint_frame(&mut session);
-        let frame_one = expected_layer_pixels(&art, placed, 1);
         let frame_zero = expected_layer_pixels(&art, placed, 0);
-        assert_ink_matches(&painted, &frame_one, "selected EXIT frame", 80);
-        assert!(
-            matched_ink(&painted, &frame_one) > matched_ink(&painted, &frame_zero),
-            "the selected frame must win over the other staged frame"
+        let frame_one = expected_layer_pixels(&art, placed, 1);
+        assert!(!frame_zero.iter().all(|pixel| *pixel == 0));
+        assert!(!frame_one.iter().all(|pixel| *pixel == 0));
+        // `FUN_004ed650` creates the EXIT control through the factory
+        // with no `FUN_0042f870` call (ev_33d90edf…). Setup leaves
+        // current frame 0, and `FUN_0042f040` skips frame 0, so the live
+        // scene paints neither staged EXIT record.
+        assert_placement_paints_nothing_live(
+            &mut session,
+            &art,
+            placed.id.as_str(),
+            "default EXIT control",
         );
         finish(session, gateway.server);
     }
@@ -501,13 +527,18 @@ mod tests {
         let frames = layer_frames(&art, placed);
         assert!(frame_image_for_words(&frames, 1, 2).is_some());
         assert!(frame_image_for_words(&frames, 1, 1).is_none());
-        let painted = paint_frame(&mut session);
-        let shown = expected_layer_pixels(&art, placed, 1);
-        let other = expected_layer_pixels(&art, placed, 0);
-        assert_ink_matches(&painted, &shown, "count-bounded frame", 80);
-        assert!(
-            matched_ink(&painted, &shown) > matched_ink(&painted, &other),
-            "only the selected frame may paint, not the whole stack"
+        let shown = expected_layer_pixels(&art, placed, 0);
+        let other = expected_layer_pixels(&art, placed, 1);
+        assert!(!shown.iter().all(|pixel| *pixel == 0));
+        assert!(!other.iter().all(|pixel| *pixel == 0));
+        // EXIT has no frame setter in `FUN_004ed650`: its setup frame 0
+        // stays hidden, so neither record paints even though both are
+        // staged in the frame table.
+        assert_placement_paints_nothing_live(
+            &mut session,
+            &art,
+            placed.id.as_str(),
+            "count-bounded EXIT control",
         );
         finish(session, gateway.server);
     }
@@ -653,9 +684,19 @@ mod tests {
             frames.len()
         );
         assert_eq!(staged_frame_table_for_count(&frames, 1).len(), 1);
-        let painted = paint_frame(&mut session);
-        let shown = expected_layer_pixels(&art, placed, 1);
-        assert_ink_matches(&painted, &shown, "count-bounded EXIT control", 80);
+        let shown = expected_layer_pixels(&art, placed, 0);
+        let other = expected_layer_pixels(&art, placed, 1);
+        assert!(!shown.iter().all(|pixel| *pixel == 0));
+        assert!(!other.iter().all(|pixel| *pixel == 0));
+        // The EXIT control is staged with two frame records, but its
+        // setup leaves current frame 0 and `FUN_004ed650` never calls
+        // `FUN_0042f870`; `FUN_0042f040` therefore paints nothing.
+        assert_placement_paints_nothing_live(
+            &mut session,
+            &art,
+            placed.id.as_str(),
+            "count-bounded EXIT control",
+        );
         finish(session, gateway.server);
     }
 

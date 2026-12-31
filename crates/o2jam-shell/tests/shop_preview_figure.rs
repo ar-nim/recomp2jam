@@ -237,7 +237,10 @@ fn paint_stage(art: &StagedArt) -> Vec<u32> {
         &art.placements,
         &art.figures,
         |_| true,
-        |_| None,
+        // Shop owner keeps the staged mascot visible at record 0
+        // (`paint_side` shop keep pass); this seam names that record
+        // directly instead of relying on setup frame state.
+        |placed| (placed.code == SHOP_MASTER_CODE).then_some(0),
     );
     buf
 }

@@ -2367,8 +2367,8 @@ mod tests {
 
     use o2jam_shell::avatar::PlacementRole;
     use o2jam_shell::avatar::{
-        anchor_in_frame, load_archive_sprite, paint_foreground_placements, paint_placement_layer,
-        paint_scene_figures, paint_scene_figures_selected, playing_member_selected, PlayingArtMode,
+        anchor_in_frame, load_archive_sprite, paint_placement_layer, paint_scene_figures,
+        paint_scene_figures_selected, playing_member_selected, PlayingArtMode,
     };
     use o2jam_shell::avatar::{scene_block, scene_sprite_names};
     use o2jam_shell::screens::paint::RESULT_WINLOSE_SPRITE;
@@ -2828,8 +2828,10 @@ mod tests {
             .unwrap_or_else(|| panic!("the runtime backdrop body {expected_name} stages"));
         assert_eq!(
             venue,
-            &load_archive_sprite(&archive, &expected_name).expect("runtime body decodes"),
-            "venue must load the runtime-resolved body"
+            &load_archive_sprite(&archive, &expected_name)
+                .expect("runtime body decodes")
+                .only_frame(1),
+            "venue must load the runtime-resolved body's selected frame (image 1)"
         );
     }
 
@@ -3279,33 +3281,36 @@ mod tests {
         }
     }
 
-    /// First opaque pixel of a figure's first layer plus its decoded
-    /// Topmost inked layer, its first opaque pixel, and the probed
-    /// color, via a 1x1 probe blit (only that pixel survives the
-    /// clip). `None` when the body has no decodable layer or no
-    /// opaque pixel. Topmost first: the shared painter stacks every
-    /// layer back to front, so an early layer's ink may hide under a
-    /// later one — only the topmost ink must survive on the frame.
+    /// Topmost inked record-0 frame of a figure, its first opaque
+    /// pixel, and the probed color, via a 1x1 probe blit (only that
+    /// pixel survives the clip). `None` when no painted body frame has
+    /// an opaque pixel. These placement-origin probes name record 0
+    /// explicitly; the shared painter leaves a control hidden while
+    /// setup frame 0 stands (`FUN_0042f040`).
     fn first_opaque_probe(figure: &AvatarFigure) -> Option<(usize, i32, i32, u32)> {
-        (0..figure.len()).rev().find_map(|index| {
-            let layer = figure.layer(index)?;
-            let at = (0..layer.image.w * layer.image.h)
-                .find(|at| layer.image.words[*at] != layer.colorkey)?;
-            let (px, py) = ((at % layer.image.w) as i32, (at / layer.image.w) as i32);
-            let mut probe = vec![0u32; 1];
-            o2jam_render::blit_rgb555(
-                &mut Frame {
-                    buf: &mut probe,
-                    w: 1,
-                    h: 1,
-                },
-                &layer.image.view(),
-                -px,
-                -py,
-                Some(layer.colorkey),
-            );
-            (probe[0] != 0).then_some((index, px, py, probe[0]))
-        })
+        figure
+            .body_frame_layers(0)
+            .into_iter()
+            .rev()
+            .find_map(|index| {
+                let layer = figure.layer(index)?;
+                let at = (0..layer.image.w * layer.image.h)
+                    .find(|at| layer.image.words[*at] != layer.colorkey)?;
+                let (px, py) = ((at % layer.image.w) as i32, (at / layer.image.w) as i32);
+                let mut probe = vec![0u32; 1];
+                o2jam_render::blit_rgb555(
+                    &mut Frame {
+                        buf: &mut probe,
+                        w: 1,
+                        h: 1,
+                    },
+                    &layer.image.view(),
+                    -px,
+                    -py,
+                    Some(layer.colorkey),
+                );
+                (probe[0] != 0).then_some((index, px, py, probe[0]))
+            })
     }
 
     /// Drive every claimed placement with a decodable body of one
@@ -3330,15 +3335,10 @@ mod tests {
             if !claimed {
                 continue;
             }
-            // A `SET` clone paints its frame-0 layer only (one image
-            // control, one frame); single placements stack every layer
-            // and the topmost one owns the ink.
-            let probe_figure = if placed.role == PlacementRole::Clone {
-                figure.layers_through(0)
-            } else {
-                figure.clone()
-            };
-            let Some((top, px, py, ink)) = first_opaque_probe(&probe_figure) else {
+            // One placement is one image control: every placement
+            // paints one current frame per body run (record 0 for a
+            // plain sprite body), so the probe reads that same frame.
+            let Some((top, px, py, ink)) = first_opaque_probe(figure) else {
                 continue;
             };
             // Verified draw chain (avatar.rs `placement_view_origin`):
@@ -3347,10 +3347,9 @@ mod tests {
             // Most bound bodies duplicate their rect origins byte-exact;
             // `BpPoint_Left_bar.ojs` (2,266) is the photo-pinned
             // disagreeing pair whose anchor wins. The probed layer
-            // names its own anchor: layers stack at their own record
-            // anchors, so the topmost ink lands at the topmost anchor.
+            // names its own anchor.
             let scaled = o2jam_render::scale_rect_to_frame(&placed.rect, frame_w, frame_h);
-            let layer = probe_figure.layer(top).expect("probed figure has a layer");
+            let layer = figure.layer(top).expect("probed figure has a layer");
             let (ax, ay) = anchor_in_frame(layer.dx, layer.dy, frame_w, frame_h);
             let expected = match (placed.role, figure.has_anchor_offset()) {
                 // A clone's rect positions the body; its record anchors
@@ -3361,14 +3360,17 @@ mod tests {
                 (PlacementRole::Single, false) => (scaled.x, scaled.y),
             };
             let mut buf = vec![0u32; frame_w * frame_h];
-            paint_scene_figures(
+            o2jam_shell::avatar::paint_placement_layer(
                 &mut Frame {
                     buf: &mut buf,
                     w: frame_w,
                     h: frame_h,
                 },
-                std::slice::from_ref(placed),
+                placed,
                 figures,
+                0,
+                false,
+                None,
             );
             let (probe_x, probe_y) = (expected.0 + px, expected.1 + py);
             if probe_x < 0
@@ -3467,14 +3469,20 @@ mod tests {
         let figure = figures.get("Normal_TimeBar.ojs").expect("body decodes");
         let (_, px, py, ink) = first_opaque_probe(figure).expect("body has opaque pixels");
         let mut buf = vec![0u32; 800 * 600];
-        paint_foreground_placements(
+        // Placement-origin seam: the TIME bar control's setup leaves
+        // frame 0 hidden, so this probe names record 0 explicitly to
+        // check the bound-rect draw rule.
+        o2jam_shell::avatar::paint_placement_layer(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
                 h: 600,
             },
-            placements,
+            placed,
             figures,
+            0,
+            false,
+            None,
         );
         assert_eq!(
             buf[(556 + py as usize) * 800 + (489 + px as usize)],
@@ -3537,14 +3545,19 @@ mod tests {
             "the gauge body stays inside its staged 46x8 extent"
         );
         let mut buf = vec![0u32; 800 * 600];
-        paint_foreground_placements(
+        // Placement-origin seam with explicit owner record 0; setup
+        // alone leaves this image control hidden.
+        o2jam_shell::avatar::paint_placement_layer(
             &mut Frame {
                 buf: &mut buf,
                 w: 800,
                 h: 600,
             },
-            placements,
+            placed,
             figures,
+            0,
+            false,
+            None,
         );
         let at = usize::try_from(py).unwrap_or(0) * 800 + usize::try_from(px).unwrap_or(0);
         assert_eq!(

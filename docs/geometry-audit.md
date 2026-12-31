@@ -177,10 +177,20 @@ carry a `(x,y)` placement anchor (`docs/file-formats/opi.md` §
 Sprite-55). Per record, dialog-relative: anchor non-zero → paint at
 `dialog_origin + anchor`; anchor `(0,0)` → the `.bnd` rect is the
 record's only placement data → paint at `dialog_origin + rect` (the
-exact rect `dialog_rect_hit` answers). One frame per distinct anchor
-(first layer at each), the exe image control's one-frame-per-view with
-loader default frame 0. The backdrop (`Dialog_*.ojs`) keeps its
-absolute anchor (its anchor *is* the dialog origin).
+exact rect `dialog_rect_hit` answers). One frame per control: the
+exe image control draws only when its 1-based current frame `+0x164`
+is nonzero (`FUN_0042f040`), and paints record `frame - 1`
+(`FUN_0042fff0` → `FUN_0041df80`). Setup leaves a visible record 0
+only for CCBackground (`code & 0xff0000 == 0x100000`) and CCButton
+styles `4`/`b`/`c`; CCImageBox (`0x500000`) and the other classes leave
+current frame 0, so they paint nothing until an owner `FUN_0042f870`
+call (`ev_59ae8dd854e91dd25c4b3d8e971e87801afa8c516bf0d64e1264c338657bf9ac`).
+The backdrop (`Dialog_*.ojs`, class `0x10`) keeps its absolute anchor
+(its anchor *is* the dialog origin). Option-sheet children are exposed
+by their owner tab painters: key glyphs/check/mode frames by
+`options_key_labels`, sound bars/edges by `paint_sound_tab_with_knobs`,
+and game check bodies by the game tab writer; a raw dialog pass paints
+the backdrop only.
 
 Evidence from the 7.55 bytes (Interface1.opi, pinned above):
 
@@ -240,8 +250,10 @@ button bodies' grey faces were an extra layer. They now stage hidden
 while their rects keep taking clicks. Button bodies also store their
 states as sprite-55 records: painting all records stacked a dark state
 over the lit face, so the dialog paints one frame per control (frame 0
-inactive, last frame for the chosen filter column). No painted
-constant was reintroduced.
+inactive, last frame for the chosen filter column). The select-music
+keep filter names the owner-visible controls and selects record 0 when
+no state frame applies; setup-only controls left at current frame 0
+stay hidden. No painted constant was reintroduced.
 
 | Constant | Status |
 |---|---|

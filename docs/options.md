@@ -119,6 +119,22 @@ rest are the selection frame and glyph ink), and the first pad carries
 `OptionKey_Select_3Key.ojs` record 0 while the fourth carries the
 sheet's own face.
 
+**Setup frame gate (2026-12-31 QA re-pin).** `DIALOG_OPTION_KEY`,
+`DIALOG_OPTION_SOUND`, and `DIALOG_OPTION_GAME` stage one class-`0x10`
+backdrop plus class-`0x20`/`0x50`/`0x60` children. The exe setup leaves
+a visible record 0 only for CCBackground (`0x10`) and CCButton styles
+`4`/`b`/`c`; the image (`0x50`), style-0/A/9 button (`0x20`), and tab
+(`0x60`) controls keep current frame 0, and `FUN_0042f040` skips frame
+0 (`ev_59ae8dd854e91dd25c4b3d8e971e87801afa8c516bf0d64e1264c338657bf9ac`).
+The shared dialog painter therefore paints no unset option child; the
+Key tab owner paints the mode sheet, selection frame, checked key-test
+body, and bound glyphs, the Sound owner paints the four bars (record 0)
+and one edge record, and the Game owner paints its check/state bodies
+by explicit frame. Guard `option_sheets_paint_on_their_hit_rects` now
+verifies every non-backdrop option child stays blank under the raw
+default pass (60+ controlled hidden checks), while the key/sound/game
+guards pin their owner-selected frames.
+
 **Shared bind table.** Both exe readers write ONE 7-byte array
 (`+0x18b`), and the SAVE arms fold it into the `Key`/`KEY_1..7`
 section through `FUN_00547cf0` / `FUN_00547d10` (VA `0x547cf0` /

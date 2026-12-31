@@ -486,7 +486,9 @@ fn stage_screen_art(game: &mut ScreenGame, screen: Screen, name: &str) {
     let placements = vec![ScenePlacement {
         role: PlacementRole::Single,
         id: "IDC_HARNESS".to_owned(),
-        code: 0,
+        // Synthetic art harness is a non-control mounted layer: its
+        // explicit setup-visible frame is record 0.
+        code: 0x0010_0000,
         sprite: Some(name.to_owned()),
         rect: Rect {
             x: 0,

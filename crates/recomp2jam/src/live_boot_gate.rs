@@ -2058,7 +2058,9 @@ mod live_boot_gate_tests {
             vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: "information".to_owned(),
-                code: 0,
+                // Dialog backdrop control class 0x10: CCBackground setup
+                // leaves record 0 visible.
+                code: 0x2410_0001,
                 sprite: Some("Dialog_Information.ojs".to_owned()),
                 rect: o2jam_render::Rect {
                     x: 241,

@@ -21,7 +21,7 @@ use crate::screens::side::{
     OPTION_GAME_NOTETYPE2,
 };
 
-use super::{dialog_origin, paint_dialog_figure, Frame, SceneArt};
+use super::{dialog_origin, paint_dialog_figure_frame, Frame, FrameChoice, SceneArt};
 
 /// Effect-row unchecked faces (`Option_Game_EffectUnCheck1.ojs` and
 /// `Option_Game_EffectUnCheck2.ojs`, `0x2f500012`/`0x2f500013`).
@@ -66,7 +66,13 @@ fn paint_placement(
         return;
     };
     if !figure.is_empty() {
-        paint_dialog_figure(frame, placement, figure, origin);
+        // The Game writer mounts the selected check body and the
+        // effect-row uncheck faces with frame arg 1 -> record 0; the
+        // sheet backdrop is CCBackground (setup record 0 as well).
+        // OPEN: the exact per-control setter calls are not all
+        // statically traced; the Game-tab guards pin the selected arm
+        // cells repainting and the rest sheet staying intact.
+        paint_dialog_figure_frame(frame, placement, figure, origin, FrameChoice::At(0));
     }
 }
 

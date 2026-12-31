@@ -761,7 +761,19 @@ pub(crate) fn paint_result_backdrop(frame: &mut Frame<'_>, art: &SceneArt) {
         })
         .cloned()
         .collect();
-    paint_scene_figures(frame, &stacked, &art.figures);
+    // The Result per-frame fill keeps its staged controls on one
+    // record (frame arg 1 -> record 0; exe select `0x17500004`
+    // evidence `ev_30a0db95…`). The stacked list already removes the
+    // frame bodies and dead rects; the kept controls show record 0.
+    // OPEN: the per-control setter for every kept body is not all
+    // statically traced; matched Result captures pin the visible art.
+    crate::avatar::paint_scene_figures_selected(
+        frame,
+        &stacked,
+        &art.figures,
+        |_| true,
+        |_| Some(0),
+    );
 }
 
 /// Paint the pinned result numbers, the rank rows, and the per-row

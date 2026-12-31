@@ -378,7 +378,10 @@ pub fn unbound_scene_placements(names: &[String]) -> Vec<ScenePlacement> {
         .map(|name| ScenePlacement {
             role: PlacementRole::Single,
             id: String::new(),
-            code: 0,
+            // Unbound scene layers are mounted surfaces, not
+            // ControlList controls: they carry the CCBackground
+            // setup-visible frame (record 0) explicitly.
+            code: 0x0010_0000,
             sprite: Some(name.clone()),
             rect: Rect {
                 x: 0,
@@ -1235,6 +1238,13 @@ pub fn paint_music_shop_scene(frame: &mut Frame<'_>, art: &SceneArt) {
 /// Rankings: staged art behind an empty list-view, flat card
 /// fallback. Rank rows need the fetch opcode (OPEN) — no data, no
 /// sorts, no selection state.
+///
+/// OPEN (narrow): `Lanking_Btn_Black.ojs` stores four records where
+/// 0/1 duplicate the Gold body at the Gold anchor `(80,58)` and 2/3
+/// sit at the Black rect anchor `(138,58)`; no code reference to
+/// `0x5220000b` exists (scalar sweep). The shared default paints
+/// record 0; next step is to pin the Lanking side's mount/default
+/// frame from its state owner before changing that button's face.
 pub fn paint_lanking_scene(frame: &mut Frame<'_>, art: &SceneArt) {
     art.paint_backdrop(frame, Screen::Lanking);
 }
@@ -4002,16 +4012,16 @@ pub(crate) fn is_dialog_backdrop(placement: &ScenePlacement) -> bool {
 /// Paint one dialog placement at its dialog-relative origin: the
 /// backdrop (`Dialog_*.ojs`) at its absolute anchor (its anchor
 /// *is* the dialog origin, painted at view `(0,0)`); every child
-/// one frame per distinct record anchor — the first layer at each
-/// anchor — at `origin + local`, where `local` is the record anchor
-/// when the record carries one and the placement's `.bnd` rect
-/// origin when the record anchors at `(0,0)` (the pinned bound-body
-/// rule applied dialog-relative, `docs/geometry-audit.md` § Options
-/// dialog). One frame per anchor is the exe image control's
-/// one-frame-per-view with the loader default frame 0; multi-anchor
-/// sheets (`OptionKey_Select`'s seven key indicators,
-/// `Option_Sound_BarEdge`'s slider edges) keep every authored
-/// position until per-control frame selection lands (OPEN).
+/// paints one current record per body run at `origin + local`, where
+/// `local` is the record anchor when the record carries one and the
+/// placement's `.bnd` rect origin when the record anchors at `(0,0)`
+/// (the pinned bound-body rule applied dialog-relative,
+/// `docs/geometry-audit.md` § Options dialog). The exe's image control
+/// draws one current frame (`FUN_0042f040`, record `frame - 1` in
+/// `FUN_0042fff0` → `FUN_0041df80`), never one record per distinct
+/// anchor; shared multi-anchor sheets (`OptionKey_Select`,
+/// `Option_Sound_BarEdge`) are separate controls/choices whose own
+/// painters select one record.
 fn paint_dialog_figure(
     frame: &mut Frame<'_>,
     placement: &ScenePlacement,
@@ -4022,31 +4032,22 @@ fn paint_dialog_figure(
 }
 
 /// How many records of one staged control the caller wants painted.
-/// The exe's image controls show exactly ONE frame
-/// (`FUN_00438080`, VA `0x438080`: the key-test panels are hidden at
-/// rest and the sheet frame is set per key-count mode), so a `.ojs`
-/// whose records are mode variants or selection frames must not stack
-/// them.
+/// The exe's image controls show at most ONE frame
+/// (`FUN_0042f040` draws only when the 1-based current frame `+0x164`
+/// is nonzero, and paints record `frame - 1`; `FUN_0042ee70` default
+/// 0 and setup mode 1/3/4/5/6/9 leave frame 0, so those controls draw
+/// nothing until `FUN_0042f870` sets a frame;
+/// `ev_59ae8dd854e91dd25c4b3d8e971e87801afa8c516bf0d64e1264c338657bf9ac`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrameChoice {
-    /// Every authored record, one per distinct anchor (bars, column
-    /// sets: sheets whose records are separate bodies).
+    /// The control setup frame: record 0 only for classes whose setup
+    /// leaves a nonzero frame (CCBackground, CCButton styles `b`/`c`);
+    /// every other control paints nothing until an owner frame setter.
     All,
-    /// Only the record at this index (an image control's frame).
+    /// Only the record at this index (an owner-selected image frame).
     At(usize),
     /// No record at all (a hidden control, or art the sheet bakes).
     Hidden,
-}
-
-impl FrameChoice {
-    /// Whether this choice paints the record at `index`.
-    fn shows(self, index: usize) -> bool {
-        match self {
-            Self::All => true,
-            Self::At(frame) => frame == index,
-            Self::Hidden => false,
-        }
-    }
 }
 
 /// Paint one placement under a frame choice.
@@ -4057,31 +4058,24 @@ fn paint_dialog_figure_frame(
     origin: (i32, i32),
     choice: FrameChoice,
 ) {
+    let indices: Vec<usize> = match choice {
+        FrameChoice::All => placement
+            .setup_frame()
+            .map(|record| figure.body_frame_layers(record))
+            .unwrap_or_default(),
+        FrameChoice::At(index) => vec![index],
+        FrameChoice::Hidden => Vec::new(),
+    };
     if is_dialog_backdrop(placement) {
-        match choice {
-            FrameChoice::All => figure.paint_scaled_anchors(frame, 0, 0, frame.w, frame.h),
-            FrameChoice::At(index) => {
-                figure.paint_scaled_anchor(frame, index, 0, 0, frame.w, frame.h);
-            }
-            FrameChoice::Hidden => {}
+        for index in indices {
+            figure.paint_scaled_anchor(frame, index, 0, 0, frame.w, frame.h);
         }
         return;
     }
-    let mut painted_anchors: Vec<(i32, i32)> = Vec::new();
-    for index in 0..figure.len() {
-        if !choice.shows(index) {
+    for index in indices {
+        if figure.layer(index).is_none() {
             continue;
         }
-        let Some(layer) = figure.layer(index) else {
-            continue;
-        };
-        // A `(0,0)` record carries no position: the `.bnd` rect is
-        // its only placement data (verified bound-body rule).
-        let at = dialog_layer_origin(placement, layer.dx, layer.dy);
-        if painted_anchors.contains(&at) {
-            continue;
-        }
-        painted_anchors.push(at);
         paint_dialog_layer(frame, placement, figure, origin, index);
     }
 }
@@ -8436,7 +8430,7 @@ mod paint_tests {
         let place = |id: &str, sprite: &str| ScenePlacement {
             role: PlacementRole::Single,
             id: id.to_owned(),
-            code: 0,
+            code: 0x1610_0001,
             sprite: Some(sprite.to_owned()),
             rect: Rect {
                 x: 10,
@@ -8540,7 +8534,7 @@ mod paint_tests {
             placements: vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: id.to_owned(),
-                code: 0,
+                code: 0x1610_0001,
                 sprite: Some("Wait_Start.ojs".to_owned()),
                 rect: Rect {
                     x: 10,
@@ -8777,7 +8771,7 @@ mod paint_tests {
                 ScenePlacement {
                     role: PlacementRole::Single,
                     id: "IDC_IMAGE_SPLAY_BACK3".to_owned(),
-                    code: 0,
+                    code: 0x1310_0001,
                     sprite: Some("Vol_Mark.ojs".to_owned()),
                     rect: Rect {
                         x: 0,
@@ -8788,8 +8782,8 @@ mod paint_tests {
                 },
                 ScenePlacement {
                     role: PlacementRole::Single,
-                    id: "IDC_BUTTON_SPLAY_EXIT".to_owned(),
-                    code: 0,
+                    id: "IDC_BUTTON_SPLAY_STANDIN".to_owned(),
+                    code: 0x1320_C001,
                     sprite: Some("Playing_Exit.ojs".to_owned()),
                     rect: Rect {
                         x: 751,
@@ -8852,19 +8846,21 @@ mod paint_tests {
     fn venue_backdrop_art() -> SceneArt {
         let mut venue = AvatarFigure::default();
         for (dx, dy) in [(10, 100), (210, 100), (400, 447), (760, 4), (600, 540)] {
-            venue.push_layer(FigureLayer {
+            let mut body = AvatarFigure::default();
+            body.push_layer(FigureLayer {
                 image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
                 dx,
                 dy,
                 colorkey: 0xFFFF,
                 covered: Vec::new(),
             });
+            venue.push_body(body);
         }
         SceneArt {
             placements: vec![ScenePlacement {
                 role: PlacementRole::Single,
                 id: "IDC_IMAGE_SPLAY_BACK1".to_owned(),
-                code: 0,
+                code: 0x1310_0001,
                 sprite: Some("Playing_BG.ojs".to_owned()),
                 rect: Rect {
                     x: 0,
@@ -8950,10 +8946,8 @@ mod paint_tests {
         }
         let mut art = venue_backdrop_art();
         art.placements[0].sprite = Some(PLAYING_VENUE_THEME_SPRITE.to_owned());
-        art.figures.insert(
-            PLAYING_VENUE_THEME_SPRITE.to_owned(),
-            theme.layers_through(2),
-        );
+        art.figures
+            .insert(PLAYING_VENUE_THEME_SPRITE.to_owned(), theme.only_frame(2));
         let mut buf = vec![0u32; 800 * 600];
         paint_playing_backdrop(
             &mut Frame {
@@ -8977,8 +8971,8 @@ mod paint_tests {
         let mut art = venue_backdrop_art();
         art.placements.push(ScenePlacement {
             role: PlacementRole::Single,
-            id: "IDC_BUTTON_SPLAY_EXIT".to_owned(),
-            code: 0,
+            id: "IDC_BUTTON_SPLAY_STANDIN".to_owned(),
+            code: 0x1320_C001,
             sprite: Some("Playing_Exit.ojs".to_owned()),
             rect: Rect {
                 x: 400,
@@ -10654,7 +10648,7 @@ mod paint_tests {
                 ScenePlacement {
                     role: PlacementRole::Single,
                     id: "IDC_TOP".to_owned(),
-                    code: 0,
+                    code: 0x1810_0001,
                     sprite: Some(RESULT_TOP_SPRITE.to_owned()),
                     rect: Rect {
                         x: 0,
@@ -10666,7 +10660,7 @@ mod paint_tests {
                 ScenePlacement {
                     role: PlacementRole::Single,
                     id: "IDC_BOTTOM".to_owned(),
-                    code: 0,
+                    code: 0x1810_0001,
                     sprite: Some(RESULT_BOTTOM_SPRITE.to_owned()),
                     rect: Rect {
                         x: 0,
@@ -10678,7 +10672,7 @@ mod paint_tests {
                 ScenePlacement {
                     role: PlacementRole::Single,
                     id: "IDC_VERDICT".to_owned(),
-                    code: 0,
+                    code: 0x1810_0001,
                     sprite: Some(RESULT_WINLOSE_SPRITE.to_owned()),
                     rect: Rect {
                         x: 400,
@@ -11535,29 +11529,18 @@ mod paint_tests {
         };
         art.paint_overlay(&mut frame);
         paint_room_row_icons(&mut frame, &art, &rooms);
-        // The clone base pass paints each icon's frame-0 layer.
+        // The icon image controls leave setup at frame 0 (hidden):
+        // an untouched icon paints no base layer until the row fill
+        // selects its frame through `paint_room_row_icons`.
         assert_eq!(
             buf[362 * 800 + 426],
-            pack_xrgb(0, 255, 0),
-            "backdrop mode layer"
+            0,
+            "mode icon paints nothing without a live frame"
         );
         assert_eq!(
             buf[362 * 800 + 476],
-            pack_xrgb(0, 255, 0),
-            "backdrop om layer"
-        );
-        // An untouched icon keeps its clone's frame-0 layer in the base
-        // pass (no live frame selects another one); a body that never
-        // decoded paints nothing at all.
-        assert_eq!(
-            buf[362 * 800 + 426],
-            pack_xrgb(0, 255, 0),
-            "mode icon keeps frame 0 without a live frame"
-        );
-        assert_eq!(
-            buf[362 * 800 + 476],
-            pack_xrgb(0, 255, 0),
-            "om icon keeps frame 0 without a level"
+            0,
+            "om icon paints nothing without a level"
         );
         assert_eq!(buf[382 * 800 + 526], 0, "missing state body paints nothing");
     }
@@ -11939,7 +11922,7 @@ mod paint_tests {
                 ScenePlacement {
                     role: PlacementRole::Single,
                     id: "sheet".to_owned(),
-                    code: 0,
+                    code: 0x1110_0001,
                     sprite: Some("State_Planet_Fixture.ojs".to_owned()),
                     rect: Rect {
                         x: 87,
@@ -18959,7 +18942,7 @@ mod dialog_paint_tests {
         let placements = vec![
             placement(
                 "IDC_BACK",
-                1,
+                0x1310_0001,
                 "Dialog_Synthetic.ojs",
                 Rect {
                     x: 240,
@@ -18970,7 +18953,7 @@ mod dialog_paint_tests {
             ),
             placement(
                 "IDC_GLYPH",
-                2,
+                0x1310_0002,
                 "Glyph.ojs",
                 Rect {
                     x: 52,
@@ -18990,7 +18973,7 @@ mod dialog_paint_tests {
         let origin = dialog_origin(&art.placements);
         assert_eq!(origin, (240, 189), "the backdrop rect authors the origin");
         assert!(
-            dialog_rect_hit(&art.placements, 2, 292, 370),
+            dialog_rect_hit(&art.placements, 0x1310_0002, 292, 370),
             "hit and paint must agree on the dialog-relative rect"
         );
         let mut buf = vec![0u32; 800 * 600];
@@ -19010,6 +18993,100 @@ mod dialog_paint_tests {
             "one backdrop pixel plus one glyph frame pixel"
         );
         assert_eq!(ink_bbox(&buf, 800), Some((240, 189, 292, 370)));
+    }
+
+    #[test]
+    fn dialog_default_choice_paints_one_record_per_control_body() {
+        // Exe image control rule: one current frame per control. A
+        // multi-anchor record sheet (the `Option_Sound_BarEdge.ojs`
+        // shape: distinct anchors per record) must paint record 0
+        // alone at its own anchor for `FrameChoice::All`, never one
+        // record per distinct anchor. An `At` choice paints only that
+        // record at that record's anchor (the key indicator shape).
+        let mut backdrop = AvatarFigure::default();
+        backdrop.push_layer(red_layer(240, 189));
+        let mut edge = AvatarFigure::default();
+        edge.push_layer(red_layer(300, 137));
+        edge.push_layer(FigureLayer {
+            image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
+            dx: 66,
+            dy: 137,
+            colorkey: 0xFFFF,
+            covered: Vec::new(),
+        });
+        let placements = vec![
+            placement(
+                "IDC_BACK",
+                0x1310_0001,
+                "Dialog_Synthetic.ojs",
+                Rect {
+                    x: 240,
+                    y: 189,
+                    w: 320,
+                    h: 221,
+                },
+            ),
+            placement(
+                "IDC_EDGE",
+                0x1310_0002,
+                "Edge.ojs",
+                Rect {
+                    x: 53,
+                    y: 137,
+                    w: 5,
+                    h: 10,
+                },
+            ),
+        ];
+        let art = SceneArt {
+            placements,
+            figures: HashMap::from([
+                ("Dialog_Synthetic.ojs".to_owned(), backdrop),
+                ("Edge.ojs".to_owned(), edge),
+            ]),
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        paint_dialog_scene(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &art,
+        );
+        assert_eq!(
+            buf[(189 + 137) * 800 + 240 + 300],
+            o2jam_render::pack_xrgb(255, 0, 0),
+            "record 0 paints at its own anchor"
+        );
+        assert_eq!(
+            buf[(189 + 137) * 800 + 240 + 66],
+            0,
+            "record 1 must not paint through FrameChoice::All"
+        );
+        let mut at_frame = vec![0u32; 800 * 600];
+        paint_dialog_scene_frames(
+            &mut Frame {
+                buf: &mut at_frame,
+                w: 800,
+                h: 600,
+            },
+            &art,
+            |placed| match placed.code {
+                0x1310_0002 => FrameChoice::At(1),
+                _ => FrameChoice::All,
+            },
+        );
+        assert_eq!(
+            at_frame[(189 + 137) * 800 + 240 + 66],
+            o2jam_render::pack_xrgb(0, 0, 255),
+            "At(1) paints the chosen record at its own anchor"
+        );
+        assert_eq!(
+            at_frame[(189 + 137) * 800 + 240 + 300],
+            0,
+            "At(1) does not paint record 0"
+        );
     }
 
     /// Read the pinned Interface archive, `None` without install-root.
@@ -19035,6 +19112,7 @@ mod dialog_paint_tests {
         };
         let ctx = StageContext::default();
         let mut checked = 0usize;
+        let mut hidden = 0usize;
         for dialog in [
             Dialog::PlanetOption,
             Dialog::PlanetOptionSound,
@@ -19074,41 +19152,49 @@ mod dialog_paint_tests {
                     figure,
                     origin,
                 );
+                let setup_visible = match (placement.code >> 16) & 0xff {
+                    0x10 => true,
+                    0x20 => matches!((placement.code >> 12) & 0xf, 0x4 | 0xb | 0xc),
+                    _ => false,
+                };
+                if !setup_visible {
+                    assert!(
+                        ink_bbox(&buf, 800).is_none(),
+                        "{} ({}) leaves an unset setup control hidden",
+                        placement.id,
+                        name
+                    );
+                    hidden += 1;
+                    continue;
+                }
                 let Some((x1, y1, _, _)) = ink_bbox(&buf, 800) else {
                     panic!("{} paints no ink", placement.id);
                 };
                 if figure.has_anchor_offset() {
-                    // Anchored records author their own position: the
-                    // painted buffer must equal every distinct anchor's
-                    // first frame blitted at `origin + anchor`.
+                    // One image control paints ONE record: the default
+                    // control view shows record 0 at its own anchor
+                    // (`FUN_0042f040` → `FUN_0042fff0` → `FUN_0041df80`;
+                    // record index frame - 1), never every anchored
+                    // record of the sheet.
+                    let layer = figure.layer(0).expect("figure has a first record");
+                    let at = (layer.dx, layer.dy);
                     let mut expected = vec![0u32; 800 * 600];
-                    let mut anchors: Vec<(i32, i32)> = Vec::new();
-                    for index in 0..figure.len() {
-                        let Some(layer) = figure.layer(index) else {
-                            continue;
-                        };
-                        let at = (layer.dx, layer.dy);
-                        if anchors.contains(&at) {
-                            continue;
-                        }
-                        anchors.push(at);
-                        let (view_x, view_y) =
-                            anchor_in_frame(origin.0 + at.0, origin.1 + at.1, 800, 600);
-                        blit_rgb555(
-                            &mut Frame {
-                                buf: &mut expected,
-                                w: 800,
-                                h: 600,
-                            },
-                            &layer.image.view(),
-                            view_x,
-                            view_y,
-                            Some(layer.colorkey),
-                        );
-                    }
+                    let (view_x, view_y) =
+                        anchor_in_frame(origin.0 + at.0, origin.1 + at.1, 800, 600);
+                    blit_rgb555(
+                        &mut Frame {
+                            buf: &mut expected,
+                            w: 800,
+                            h: 600,
+                        },
+                        &layer.image.view(),
+                        view_x,
+                        view_y,
+                        Some(layer.colorkey),
+                    );
                     assert_eq!(
                         buf, expected,
-                        "{} ({}) paints its anchored frames dialog-relative",
+                        "{} ({}) paints its default record dialog-relative",
                         placement.id, name
                     );
                 } else {
@@ -19127,7 +19213,10 @@ mod dialog_paint_tests {
                 checked += 1;
             }
         }
-        assert!(checked >= 60, "all three sheets guard, got {checked}");
+        assert!(
+            hidden >= 60,
+            "the unset option controls guard, got {hidden} hidden / {checked} visible"
+        );
     }
 
     #[test]
@@ -19169,6 +19258,22 @@ mod dialog_paint_tests {
             placement,
             figure,
             origin,
+        );
+        assert!(
+            ink_bbox(&painted, 800).is_none(),
+            "the lane button image control leaves setup at frame 0 (hidden)"
+        );
+        let mut painted = vec![0u32; 800 * 600];
+        paint_dialog_figure_frame(
+            &mut Frame {
+                buf: &mut painted,
+                w: 800,
+                h: 600,
+            },
+            placement,
+            figure,
+            origin,
+            FrameChoice::At(0),
         );
         let mut frame0 = vec![0u32; 800 * 600];
         let layer = figure.layer(0).expect("glyph frame 0 decodes");
@@ -19272,7 +19377,7 @@ mod dialog_paint_tests {
     fn dialog_rest_stages_controls_without_a_baked_plate() {
         // The suppression is per staged body, not a blanket hide of
         // every dialog control: another body still paints at rest.
-        let art = baked_plate_scene("Other_Button.ojs", 0x2120_0099);
+        let art = baked_plate_scene("Other_Button.ojs", 0x2120_C099);
         let mut buf = vec![0u32; 800 * 600];
         paint_dialog_scene(
             &mut Frame {
