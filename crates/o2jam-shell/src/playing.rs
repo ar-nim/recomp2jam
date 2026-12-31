@@ -7938,6 +7938,42 @@ mod live_play_tests {
     }
 
     #[test]
+    // Exe: the dispatcher miss arms `0x80`/`0x180` skip the pill word
+    // (`+0x398c` scan `ev_98cf769802f23fd843184fbe42966867c7d4abdb69e8d3579852938b00187e8d`,
+    // `+0x3990` scan `ev_65fe7eb1ad3f9468202db28c352b2f35f1da121842f61f20b452e05f5c1cf105`),
+    // but both call scorer `FUN_00570510`, whose Miss block pushes 0
+    // (`0x57084e`, `ev_aad83d88ccb0ab3bfea9faaf99502f0a57390678b2630ee6bcf3a20bd18e282b`),
+    // sets ECX to sub-object `+0x1820` (`0x570853`, `ev_c0be1d265996041b1961e6cc2ac747f855d169067ed106553476a53984a8672c`),
+    // and calls the streak setter `0x540890` (`0x570859`,
+    // `ev_b7d7ff0bd49e9d81590d14aa1afb4b14cf6afd9a804fab5ffc060caae0e45574`).
+    // Live chain: `ScreenGame::strike_at` -> `LivePlay::strike_lane`/
+    // `advance_to` -> `LivePlay::rate` -> `CoolStreak::note`.
+    fn miss_resets_the_cool_streak_before_the_pill_mint() {
+        let mut notes: Vec<(u8, u64, u32)> = (0..14u64).map(|i| (0, 1000 + i * 100, 7)).collect();
+        notes.push((0, 3000, 7));
+        for i in 0..15u64 {
+            notes.push((0, 4000 + i * 100, 7));
+        }
+        let mut live = LivePlay::new(&notes);
+        for i in 0..14u64 {
+            assert_eq!(live.strike_lane(0, 1000 + i * 100), Some(Judgement::Cool));
+        }
+        assert_eq!(live.pill_count(), 0);
+        live.advance_to(3000 + 26);
+        assert_eq!(live.score().counts[3], 1, "the 3000 note pass-misses");
+        for i in 0..14u64 {
+            assert_eq!(live.strike_lane(0, 4000 + i * 100), Some(Judgement::Cool));
+            assert_eq!(live.pill_count(), 0, "no mint before 15 fresh Cools");
+        }
+        assert_eq!(live.strike_lane(0, 4000 + 14 * 100), Some(Judgement::Cool));
+        assert_eq!(
+            live.pill_count(),
+            1,
+            "Miss reset the streak, so the 15th Cool after it mints"
+        );
+    }
+
+    #[test]
     // Judge-audit guard: a Cool tail's combo `+1` comes from the
     // combo helper (`FUN_00541620`), which also feeds one `+10`
     // bonus tick — at an exact-tail release the span tick does not
@@ -8546,7 +8582,13 @@ mod live_play_tests {
     }
 
     #[test]
-    fn word_fades_after_timeout() {
+    // Exe: the rated word arms through `FUN_004deec0` (file `0xdeec0`,
+    // `ev_ba935050553160e3ea5c531b258e2405874cb262eb61c4146961b34ce51f8a00`)
+    // and its view keeps the ctor defaults mode 0 / end 0
+    // (`FUN_0042ee70`, `ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa`),
+    // so the word paints until the next rating re-arms it. Live chain:
+    // `LivePlay::strike_lane` -> `finish_rating` -> `paint_judgement_word`.
+    fn judgement_word_persists_past_the_retired_600ms_window() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.strike_lane(0, 1000);
         let mut buf = vec![0u32; 70 * 60];
@@ -8557,12 +8599,12 @@ mod live_play_tests {
                 h: 60,
             },
             &geom(),
-            1700,
+            2600,
         );
-        // The faded word leaves the flat backdrop: the word centers on
-        // the highway (draw x 1 at 70 wide), whose gap column keeps
-        // the backdrop after the 600 ms fade.
-        assert_eq!(buf[8 * 70 + 3], pack_xrgb(0x0A, 0x0A, 0x0A));
+        assert!(
+            ink_near(&buf, 70, 60, (0, 6), (18, 9), pack_xrgb(0xFF, 0xFF, 0xFF)),
+            "mode-0 word persists past the retired 600 ms window"
+        );
     }
 
     #[test]
@@ -8621,14 +8663,16 @@ mod live_play_tests {
     }
 
     #[test]
+    // ORDER-PROOF guard for G6-after-G2-G4 (`FUN_00571060`,
+    // `ev_7ffc76bc6268906c87b101583f57e9c0b4cd8fb3e1f1b4b3e30c41282ce7107f`):
+    // a staged receptor pad whose box covers the note head row must
+    // win the overlap pixel, because the pad pass paints after the
+    // notes. Live chain: `ScreenGame::paint_playing` ->
+    // `PlayingView::paint_curtained_over_staged` -> `paint_curtained_highway`.
     fn receptor_paints_over_note_at_overlap() {
-        // ORDER-PROOF guard for G6-after-G2-G4 (FUN_00571060):
-        // a note whose box covers the receptor pad row must lose the
-        // overlap pixel to the receptor, because receptors paint after
-        // notes. With the old order (receptors in the shell, before
-        // notes) the note head's ink would win instead.
         let geom = HighwayGeometry::centered(70, 60);
-        let view = PlayingView::new(vec![(0, 83)]);
+        let mut view = PlayingView::new(vec![(0, 83)]);
+        view.set_skin(PlaySkin::default().with_receptors(0, vec![solid_sprite(2, 3, 0x03E0)]));
         let mut buf = vec![0u32; 70 * 60];
         view.paint(
             &mut Frame {
@@ -8638,15 +8682,17 @@ mod live_play_tests {
             },
             &geom,
         );
-        // Receptor pad row for lane 0 (line_y ~ 47 on a 60-tall frame).
-        let line_y = geom.line_y;
-        let pad_h = geom.receptor_pad(0).h as i32;
-        let receptor_row = (line_y - pad_h / 2).max(0) as usize;
-        let col = geom.lane_rect(0).x as usize;
-        let px = buf[receptor_row * 70 + col];
-        // Print for ORDER-PROOF evidence (must be RECEPTOR_DIM, not lane note ink).
-        eprintln!("ORDER-PROOF receptor-over-note pixel = 0x{:08X}", px);
-        assert_ne!(px, RECEPTOR_DIM);
+        // Pad bottom row sits on the note's lower row (line_y - 1).
+        let pad = geom.receptor_pad(0);
+        let row = (pad.y + i32::try_from(pad.h).unwrap_or(0) - 1) as usize;
+        let col = pad.x as usize;
+        let px = buf[row * 70 + col];
+        assert_eq!(
+            px,
+            solid_ink(0x03E0),
+            "the receptor pad paints over the note head at the overlap"
+        );
+        assert_ne!(px, lane_note_ink(0).core);
     }
 
     #[test]

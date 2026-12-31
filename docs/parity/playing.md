@@ -57,12 +57,22 @@ Findings that supersede earlier rows:
    inside `[+0x9c0, +0x9dc)` and decrements the tier counter when the
    sweep completes (decompile ev_55939a11…); `FUN_0057a240` is the
    tempo interpolator (ms at tick), not the window. Pass-misses DO
-   arm the word (the boot leg pins Miss replacing Cool). The word art
-   is single-frame (`Note_<tier><stage>.ojt`, probed: 1 frame each —
-   the "garbled sprite" was the correct Korean MISS art). OPEN: the
-   animation-to-ms conversion (the `FUN_0042f400(0x32, 0x1e)`
-   sprite-player semantics + `+0x988`'s armed start); our 600 ms
-   approximation stands until then.
+   arm the word: scorer `FUN_00570510` writes the tier word for every
+   tier (`0x570533`, `ev_017bfc5bdb6999a2d0011a2b8cf3fd7614753d53a8df7e471beb324fd6655521`);
+   the word arm `FUN_004deec0` maps tier 1 to ordinal `0x11` (`0x4df438`,
+   `ev_3bde090846e990cd52892a8fa96e2a8afff37f183740c6838669563f57d9b7ff`),
+   selects that control (`0x4df49f`,
+   `ev_6335d8e136c8ab80eeba302f75fd71dcbab8fd1a2ee4022c6c5c52dc8ee256fe`)
+   and arms it through `FUN_0042f400` (`0x4df4f6`,
+   `ev_3ffe16f85d1d8bed85aa7c67ad14f69dcddc442433d012b446e2ea01d989cc54`).
+   The Cool/Good-only `+0x9f8` state is the long-note tick arm, not the
+   word control. The word art is single-frame (`Note_<tier><stage>.ojt`,
+   probed: 1 frame each — the "garbled sprite" was the correct Korean
+   MISS art). Later ctor reads resolve the lifetime: mode 0/end 0
+   leave the rated word painted until the next rating re-arms it
+   (coverage row; ctor evidence
+   `ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa`);
+   the earlier 600 ms approximation is retired.
 6. **G6 is a lane note-body/span painter**, not a receptor pair
    (decompile ev_38b4401d…/ev_ad097507…: gate word `lane*3+6`, a
    note-record sort `FUN_0056c810`, two span walks `FUN_0056c2f0`
