@@ -35,12 +35,16 @@ if [ "$OPEN_COUNT" -ne 0 ]; then
     BLOCKED=1
 fi
 
-# (b) unchecked story rows in the body.
+# (b) unchecked story rows in the body. Spec bodies write story rows
+# either as bullets (`- [ ]`) or as numbered lines (`12. [ ]`); the
+# 2026-12-30 audit found the numbered form unchecked (#178, #179 read as
+# closable with open rows). One pattern covers both.
+readonly UNCHECKED_ROW_REGEX='^(-|[0-9]+\.) \[ \]'
 BODY=$(gh issue view "$SPEC" --repo ar-nim/recomp2jam --json body --jq '.body')
-UNCHECKED=$(printf '%s\n' "$BODY" | grep -c '^- \[ \]' || true)
+UNCHECKED=$(printf '%s\n' "$BODY" | grep -c -E "$UNCHECKED_ROW_REGEX" || true)
 if [ "$UNCHECKED" -ne 0 ]; then
     echo "BLOCKED: ${UNCHECKED} unchecked story row(s) in the #${SPEC} body:"
-    printf '%s\n' "$BODY" | grep '^- \[ \]' | cut -c1-100 | sed 's/^/  /'
+    printf '%s\n' "$BODY" | grep -E "$UNCHECKED_ROW_REGEX" | cut -c1-100 | sed 's/^/  /'
     BLOCKED=1
 fi
 
