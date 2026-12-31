@@ -56,13 +56,15 @@ Findings that supersede earlier rows:
    timer: `FUN_00578110` steps `+0x988+lane*4` by 6 per tempo tick
    inside `[+0x9c0, +0x9dc)` and decrements the tier counter when the
    sweep completes (decompile ev_55939a11…); `FUN_0057a240` is the
-   tempo interpolator (ms at tick), not the window. Pass-misses DO
-   arm the word (the boot leg pins Miss replacing Cool). The word art
-   is single-frame (`Note_<tier><stage>.ojt`, probed: 1 frame each —
-   the "garbled sprite" was the correct Korean MISS art). OPEN: the
-   animation-to-ms conversion (the `FUN_0042f400(0x32, 0x1e)`
-   sprite-player semantics + `+0x988`'s armed start); our 600 ms
-   approximation stands until then.
+   tempo interpolator (ms at tick), not the window. Pass-misses swap
+   the shown tier to MISS but do not arm the word (only Cool/Good
+   strikes arm; the boot leg shows the swap over a running Cool). The
+   word art is single-frame (`Note_<tier><stage>.ojt`, probed: 1 frame
+   each — the "garbled sprite" was the correct Korean MISS art).
+   Later ctor reads resolve the lifetime: mode 0/end 0 leave the rated
+   word painted until the next rating re-arms it (coverage row; ctor
+   evidence `ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa`);
+   the earlier 600 ms approximation is retired.
 6. **G6 is a lane note-body/span painter**, not a receptor pair
    (decompile ev_38b4401d…/ev_ad097507…: gate word `lane*3+6`, a
    note-record sort `FUN_0056c810`, two span walks `FUN_0056c2f0`
