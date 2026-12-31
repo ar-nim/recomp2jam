@@ -39,7 +39,7 @@ mod tests {
     const CONFERENCE_FRAME_CODE: u32 = 0x8510_0001;
     use o2jam_shell::screens::side::{
         MyRoomNotice, RoomDialog, CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_CANCEL_CODE,
-        CREATE_ROOM_CREATE_CODE, CREATE_ROOM_NORMAL_MODE_CODE,
+        CREATE_ROOM_CREATE_CODE, CREATE_ROOM_LIVE_MODE_CODE, CREATE_ROOM_NORMAL_MODE_CODE,
     };
     use o2jam_shell::staging::{
         read_install_archives, stage_conference_sheet, stage_whisper_sheet, Dialog, StageContext,
@@ -1582,14 +1582,24 @@ mod tests {
             None,
             "a fresh open leaves both faces on the exe's untouched sentinel"
         );
-        // Pick a key face first, so the mode press has a sentinel to
-        // reset: the exe writes `+0x20d = 3` beside `+0x20e = 0`.
+        // Fresh create open leaves the key group gates zero, so a mode
+        // press must arm them first (`docs/create-room-click-model.md`
+        // §2-3). Press LIVE, then pick a key face so the NORMAL press
+        // has a sentinel to reset: the exe writes `+0x20d = 3` beside
+        // `+0x20e = 0`.
+        let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_LIVE_MODE_CODE);
+        session.ingest_snapshot(&InputSnapshot::click_at(x, y));
+        assert_eq!(
+            session.game_mut().create_room_form().live_battle,
+            Some(true),
+            "the LIVE press arms the key group first"
+        );
         let (x, y) = staged_dialog_centre(Dialog::CreateRoom, CREATE_ROOM_3KEY_MODE_CODE);
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
         assert_eq!(
             session.game_mut().create_room_form().seven_key,
             Some(false),
-            "the 3KEY press writes the key word first"
+            "the armed 3KEY press writes the key word first"
         );
         let normal_rect = staged_dialog_rect(Dialog::CreateRoom, CREATE_ROOM_NORMAL_MODE_CODE);
         let three_key_rect = staged_dialog_rect(Dialog::CreateRoom, CREATE_ROOM_3KEY_MODE_CODE);
@@ -1614,7 +1624,7 @@ mod tests {
         );
         assert!(
             changed_pixels(&before, &after, three_key_rect) > 0,
-            "the cleared key face goes dark on the same press"
+            "the cleared key face returns to its enabled rest face, not a disabled dark plate"
         );
         assert!(
             observed(&gateway.reports).is_empty(),
