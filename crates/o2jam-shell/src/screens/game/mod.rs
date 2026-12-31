@@ -3197,6 +3197,7 @@ impl ScreenGame {
             self.dialog_frames = DialogFrameState::default();
             self.planet_board.arm_press(None);
             self.channel_scene.dragging = false;
+            self.channel_scene.clear_release();
             self.room_dialog = None;
             self.gift_view = None;
             if previous == Screen::Playing && next != Screen::Playing {
@@ -7437,24 +7438,17 @@ impl ScreenGame {
         }
         let draft_busy = self.channel_slash_command() != SlashCommand::Empty;
         match self.channel_scene.press(x, y, draft_busy) {
-            // X/BACK and the row enter face are producer branches: the
-            // exe cues id 0x23 before the close and id 9 before the
-            // join post (VA `0x48ff45` / `0x47530d`).
-            ChannelPress::Close => {
-                self.cue_ui_effect(UiEffectId::ChannelExit);
-                self.enter(Screen::Planet);
+            // X (`0x8c200002`) and the EXIT power button
+            // (`0x8c20001b`) are `CDChannelInfo` primary vtable
+            // `+0x28 = FUN_00474800` (event 2/code 10 release
+            // inside), so the press only arms the held release; the
+            // release inside runs the action and release-off cancels.
+            press @ (ChannelPress::Close | ChannelPress::Exit) => {
+                self.channel_scene.arm_release(press);
             }
-            // The dialog's EXIT power button is the quit question, not a
-            // plain close: the exe arm plays effect slot 5, forwards the
-            // CLOSE code to the sheet, then raises the two-caption quit
-            // notice (`FUN_00474800` VA `0x474800` / file `0x74800`, REA
-            // `ev_f8e1b07890033adc4f4d4f66036e08f518b7c2f2e6861010446d257f09906bda`).
-            ChannelPress::Exit => {
-                self.cue_ui_effect(UiEffectId::PlanetExit);
-                self.quit_confirm_outcome = None;
-                self.enter(Screen::Planet);
-                self.planet_board.open_modal(PlanetModal::QuitConfirm);
-            }
+            // The enter face and row actions stay on the scene down
+            // route (`+0x24 = FUN_00474630`); the exe cues id 9 before
+            // the join post (VA `0x47530d`).
             ChannelPress::Enter => {
                 self.cue_ui_effect(UiEffectId::ChannelRowJoin);
                 self.enter(Screen::Room);
@@ -7463,6 +7457,27 @@ impl ScreenGame {
                 let _ = self.take_channel_slash();
             }
             ChannelPress::Noop => {}
+        }
+    }
+
+    /// Run the release-inside channel controls at the release edge: X
+    /// closes the dialog to the bare board, and the EXIT power button
+    /// closes the dialog and asks the quit question. The exe arm is
+    /// `FUN_00474800` (VA `0x474800`, file `0x74800`, `+0x28` on
+    /// `CDChannelInfo`).
+    fn run_channel_release_press(&mut self, press: ChannelPress) {
+        match press {
+            ChannelPress::Close => {
+                self.cue_ui_effect(UiEffectId::ChannelExit);
+                self.enter(Screen::Planet);
+            }
+            ChannelPress::Exit => {
+                self.cue_ui_effect(UiEffectId::PlanetExit);
+                self.quit_confirm_outcome = None;
+                self.enter(Screen::Planet);
+                self.planet_board.open_modal(PlanetModal::QuitConfirm);
+            }
+            ChannelPress::Enter | ChannelPress::ConsumeDraft | ChannelPress::Noop => {}
         }
     }
 
@@ -10878,6 +10893,7 @@ impl ScreenGame {
     /// and press agree even when no motion preceded the press.
     fn apply_pointer_down(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
+        self.channel_scene.clear_release();
         // A mounted control sheet owns the press before the board's
         // own press-split arm; the staged code chooses the family.
         if self.press_messenger_control_at(x, y) {
@@ -10886,20 +10902,28 @@ impl ScreenGame {
         if self.flow.current() == Screen::Channel {
             self.channel_scene.remember_hover(self.pointer);
         }
-        // Dialog buttons arm on the press and fire on the release
-        // (`FUN_005474a0`): the press sets the control state and the
-        // pressed face while the owner is only notified with flag 1,
-        // and the owner dispatch runs from the release-inside branch
-        // of `FUN_004f6e20` (flag 0). A release off the control sends
-        // the leave event `0xc` and no dispatch.
+        // A staged dialog control arms its held face on the press
+        // (`FUN_005474a0`). The owner dispatch follows the control's
+        // own timing: `FUN_00433840` routes event 1/code 10 to the
+        // owner's primary vtable `+0x24` on DOWN and event 2/code 10
+        // to `+0x28` on UP (release inside). Create-room toggles act
+        // on DOWN, so they dispatch here and their release only
+        // clears the held face; CREATE/CANCEL, the pinned Question1,
+        // Information and dialog hosts, and the options sheets wait
+        // for release-inside. Create-room edit focus keeps its old
+        // down arm (OPEN, not pinned). See
+        // `dialog_control_acts_on_down`.
         self.dialog_frames.release();
         if let Some((host, code)) = self.dialog_control_at(x, y) {
             self.dialog_frames.arm_press(host, code);
+            if Self::dialog_control_acts_on_down(host, code) {
+                self.click_dispatch(x, y);
+            }
             return;
         }
         if self.planet_modal() == Some(PlanetModal::Options) {
             // Unstaged options sheets keep no control code; the press
-            // stops here and the archive-less fallback fires on up.
+            // stops here and release clears the held face.
             return;
         }
         if self.bare_planet_board() {
@@ -10932,10 +10956,12 @@ impl ScreenGame {
 
     /// Apply one release edge at native frame pixels: the shared
     /// helper behind the snapshot release edge (release-inside
-    /// fires, pinned #111 arm 3). Dialog controls follow the same
-    /// rule: a press armed on down fires when the release lands back
-    /// on the same control, and a release elsewhere cancels with no
-    /// dispatch (`FUN_005474a0`; `FUN_004f6e20` release branch).
+    /// fires, pinned #111 arm 3). A staged dialog control whose owner
+    /// arm is the release event (`+0x28`) fires only when the release
+    /// lands back on the same control, and a release elsewhere
+    /// cancels with no dispatch. A control whose owner arm is the
+    /// press event (`+0x24`) already acted on down, so its release
+    /// only clears the held face (`dialog_control_acts_on_down`).
     fn apply_pointer_up(&mut self, x: i32, y: i32) {
         self.pointer = Some((x, y));
         if self.flow.current() == Screen::Channel {
@@ -10943,10 +10969,28 @@ impl ScreenGame {
         }
         let held = self.dialog_frames.held();
         self.dialog_frames.release();
-        if let Some(pressed) = held {
-            if self.dialog_control_at(x, y) == Some(pressed) {
+        let channel_release = self.channel_scene.take_release();
+        if let Some((host, code)) = held {
+            if !Self::dialog_control_acts_on_down(host, code)
+                && self.dialog_control_at(x, y) == Some((host, code))
+            {
                 self.click_dispatch(x, y);
             }
+            return;
+        }
+        if let Some(pressed) = channel_release {
+            // A modal that mounted during the hold owns input: cancel the
+            // channel release instead of closing the board behind it. The
+            // check runs before the action, so EXIT can still open its own
+            // QuitConfirm after this branch runs.
+            if self.flow.current() == Screen::Channel
+                && !self.dialog_owns_input()
+                && self.channel_scene.release_target_at(x, y) == Some(pressed)
+            {
+                self.run_channel_release_press(pressed);
+            }
+            self.channel_scene.end_drag();
+            self.end_shop_scroll_drag();
             return;
         }
         if self.bare_planet_board() {
@@ -10956,6 +11000,79 @@ impl ScreenGame {
             self.channel_scene.end_drag();
         }
         self.end_shop_scroll_drag();
+    }
+
+    /// Whether one staged dialog control dispatches its owner arm on
+    /// the pointer-down edge.
+    ///
+    /// `FUN_00433840` sends event `1`/code `10` to the owner's primary
+    /// vtable `+0x24` and event `2`/code `10` to `+0x28` (down then
+    /// release inside). The pinned owner arms:
+    ///
+    /// - `CDCreateRoom` (`CDCreateRoom::vftable`, VA `0x644c3c`):
+    ///   `+0x24 = FUN_00435aa0` (NORMAL/LIVE/3KEY/7KEY) and
+    ///   `+0x28 = FUN_00436360` (CREATE/CANCEL). The toggles act on
+    ///   DOWN; CREATE/CANCEL stay release-inside. The sheet's other
+    ///   controls are edit focuses and keep the old down arm.
+    /// - `CDChannelInfo` (`CDChannelInfo::vftable`, VA `0x647164`):
+    ///   `+0x24 = FUN_00474630` (entry) and `+0x28 = FUN_00474800`
+    ///   (exit/back). Channel entry stays on the scene down route.
+    /// - `CDQuestion1` (`CDQuestion1::vftable`, VA `0x644a34`):
+    ///   `+0x24 = FUN_00434570` (empty) and `+0x28 = FUN_00434580`
+    ///   (OK/CANCEL). Release-inside stays.
+    /// - `CDInformation` (`CDInformation::vftable`, VA `0x64499c`):
+    ///   `+0x24 = FUN_00433f40` (empty) and `+0x28 = FUN_00433f50`
+    ///   (OK close). Release-inside stays.
+    /// - `CDConference` (`CDConference::vftable`, VA `0x6468e4`):
+    ///   `+0x24 = FUN_0045f4d0` (empty) and `+0x28 = FUN_0045f4e0`
+    ///   (close `0x85200003`). Release-inside stays.
+    /// - `CDInputPassword` (`CDInputPassword::vftable`, VA `0x645cf4`):
+    ///   `+0x24 = FUN_00456ed0` (empty) and `+0x28 = FUN_00456ee0`
+    ///   (OK `0x28200004` / CANCEL `0x28200005`). Release-inside stays.
+    /// - `CDWhisper` (`CDWhisper::vftable`, VA `0x645d8c`):
+    ///   `+0x24 = FUN_00457960` (empty) and `+0x28 = FUN_00457970`
+    ///   (send `0x29200004` / cancel `0x29200005`). Release-inside stays.
+    /// - `CDChangeNickName` (`CDChangeNickName::vftable`, VA `0x64609c`):
+    ///   `+0x24 = FUN_0045bd40` (empty) and `+0x28 = FUN_0045bd50`
+    ///   (SEARCH `0x2e200004`, OK `0x2e200005` re-enters SEARCH, CANCEL
+    ///   `0x2e200006`). Release-inside stays.
+    ///
+    /// The options sheets keep their existing release-inside press. The
+    /// create-room edit-focus controls keep the old down arm; their down/up
+    /// edge is OPEN (not pinned by this read).
+    ///
+    /// Evidence: ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410,
+    /// ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9,
+    /// ev_34fd2ff2c2b79275b5d647945471f3dc10dfb68ed26dffc6b63c02d7e535dff0,
+    /// ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f,
+    /// ev_6fb3d31a581b13de07659f6608b1d4e646b38905b5bdd4356e6d023b31682a0f,
+    /// ev_3d80eb305173b9e0b61f3cdfec4de76638bbf69ac683ab9502d7a63124da2549,
+    /// ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83,
+    /// ev_b25e9f8cf889bcec8bbd8fafa02561f65bc728f6f0982f583b92023088d3ff59,
+    /// ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3,
+    /// ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61,
+    /// ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75,
+    /// ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538,
+    /// ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326,
+    /// ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94.
+    fn dialog_control_acts_on_down(host: DialogHost, code: u32) -> bool {
+        use super::side::{CREATE_ROOM_CANCEL_CODE, CREATE_ROOM_CREATE_CODE};
+        match host {
+            DialogHost::RoomCreate => {
+                !matches!(code, CREATE_ROOM_CREATE_CODE | CREATE_ROOM_CANCEL_CODE)
+            }
+            DialogHost::Options
+            | DialogHost::QuitConfirm
+            | DialogHost::ShopChargeConfirm
+            | DialogHost::RelayDown
+            | DialogHost::ChannelRefused
+            | DialogHost::RoomFuse
+            | DialogHost::MessengerLiveness
+            | DialogHost::RoomPassword
+            | DialogHost::WhisperSheet
+            | DialogHost::ConferenceSheet
+            | DialogHost::ChangeNickname => false,
+        }
     }
 
     /// Arm the board press on left-down over the bare board (pinned
@@ -17399,6 +17516,40 @@ mod game_tests {
     }
 
     #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_channel_row -> ChannelScene::press ->
+    // enter(Screen::Room). Exe split: CDChannelInfo::vftable (VA
+    // `0x647164`) `+0x24 = FUN_00474630` (entry, event 1/code 10 down)
+    // and `+0x28 = FUN_00474800` (exit/back, event 2/code 10 up);
+    // `FUN_00433840` routes the pair. Evidence:
+    // ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410,
+    // ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f,
+    // ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9.
+    fn channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more() {
+        let mut game = ScreenGame::new();
+        game.set_channels(two_channels());
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        assert_eq!(game.screen(), Screen::Channel);
+        game.ingest_snapshot(&InputSnapshot::press_at(524, 246));
+        assert_eq!(game.channel_scene.highlight, 0);
+        assert_eq!(
+            game.screen(),
+            Screen::Room,
+            "channel entry acts on pointer-down"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(524, 246));
+        assert_eq!(
+            game.screen(),
+            Screen::Room,
+            "release does not dispatch a second channel entry"
+        );
+        assert_eq!(game.room_dialog(), None);
+        assert!(game.take_join().is_none());
+    }
+
+    #[test]
     fn tt230_face_click_reaches_room_entry() {
         // Ticket #230 seam guard: the enter face on an open channel
         // dialog must reach the same Room transition as keyboard
@@ -18222,6 +18373,120 @@ mod game_tests {
         let mut game = six_channel_game();
         game.ingest_snapshot(&InputSnapshot::click_at(577, 171));
         assert_eq!(game.screen(), Screen::Planet);
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_channel_row -> ChannelScene::press /
+    // release_target_at -> enter(Screen::Planet). Exe evidence:
+    // CDChannelInfo primary vtable (VA `0x647164`) `+0x24 = FUN_00474630`
+    // (entry/mode down) and `+0x28 = FUN_00474800` (X close `0x8c200002`,
+    // release inside); `FUN_00433840` event 2/code 10 up. Evidence:
+    // ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410,
+    // ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9.
+    fn channel_x_holds_until_release_inside_and_release_off_cancels() {
+        let mut game = six_channel_game();
+        game.ingest_snapshot(&InputSnapshot::press_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "press on X keeps the channel dialog open"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "release off X cancels the close arm"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "a later release inside does not commit a cancelled X arm"
+        );
+        game.ingest_snapshot(&InputSnapshot::press_at(577, 171));
+        assert_eq!(game.screen(), Screen::Channel);
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Planet,
+            "release inside X closes the dialog"
+        );
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_channel_row. A modal that mounts between the X press and the
+    // release owns input, so the held channel release cancels instead of
+    // closing the board behind the modal.
+    fn channel_x_hold_cancels_when_a_modal_mounts_before_release() {
+        let mut game = six_channel_game();
+        game.ingest_snapshot(&InputSnapshot::press_at(577, 171));
+        assert_eq!(game.screen(), Screen::Channel);
+        game.open_relay_down_dialog();
+        assert_eq!(game.planet_modal(), Some(PlanetModal::RelayDown));
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "release on X must not close behind the modal"
+        );
+        assert_eq!(game.planet_modal(), Some(PlanetModal::RelayDown));
+        assert!(game.dismiss_relay_down_dialog());
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "a bare release after the cancelled arm does nothing"
+        );
+        game.ingest_snapshot(&InputSnapshot::press_at(577, 171));
+        game.ingest_snapshot(&InputSnapshot::release_at(577, 171));
+        assert_eq!(game.screen(), Screen::Planet, "a fresh X press closes");
+    }
+
+    #[test]
+    // Live caller chain: same snapshot path as the X guard; EXIT at the
+    // bnd rect (750,561)-(788,599) opens Planet plus QuitConfirm. Exe
+    // evidence: CDChannelInfo `+0x28 = FUN_00474800` (EXIT
+    // `0x8c20001b`, release inside) routed by `FUN_00433840` event
+    // 2/code 10; ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9.
+    fn channel_exit_holds_until_release_inside_and_release_off_cancels() {
+        let mut game = six_channel_game();
+        game.ingest_snapshot(&InputSnapshot::press_at(769, 580));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "press on EXIT stays in Channel"
+        );
+        assert_eq!(
+            game.planet_modal(),
+            None,
+            "press on EXIT does not open the quit question yet"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(game.screen(), Screen::Channel);
+        assert_eq!(
+            game.planet_modal(),
+            None,
+            "release off EXIT cancels the arm"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(769, 580));
+        assert_eq!(
+            game.screen(),
+            Screen::Channel,
+            "a later release inside does not commit a cancelled EXIT arm"
+        );
+        assert_eq!(game.planet_modal(), None);
+        game.ingest_snapshot(&InputSnapshot::press_at(769, 580));
+        game.ingest_snapshot(&InputSnapshot::release_at(769, 580));
+        assert_eq!(game.screen(), Screen::Planet);
+        assert_eq!(
+            game.planet_modal(),
+            Some(PlanetModal::QuitConfirm),
+            "release inside EXIT opens the quit question"
+        );
     }
 
     #[test]
@@ -34518,7 +34783,7 @@ mod game_tests {
     // ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2,
     // ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0.
     #[test]
-    fn held_three_record_toggle_paints_the_third_record_and_release_off_leaves_no_selection() {
+    fn held_three_record_toggle_paints_the_third_record_while_mode_and_key_act_on_down() {
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
@@ -34528,29 +34793,32 @@ mod game_tests {
         let base = pack_xrgb(0xFF, 0, 0);
         let hover = pack_xrgb(0, 0, 0xFF);
         let held = pack_xrgb(0, 0xFF, 0);
-        let baked = pack_xrgb(0xFF, 0, 0xFF);
 
-        // Held NORMAL paints record 3 (index 2) while key gates stay zero.
+        // Held NORMAL paints record 3 (index 2) and dispatches on down:
+        // the mode press arms the key group, so both key faces leave
+        // the baked disabled plates for record 0.
         game.ingest_snapshot(&InputSnapshot::press_at(normal.0, normal.1));
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomCreate, CREATE_ROOM_NORMAL_MODE_CODE))
+        );
         let [normal_held, live_face, three_key, seven_face] = create_toggle_face_pixels(&mut game);
         assert!(
             near_xrgb(normal_held, held),
             "held NORMAL must paint index 2, got {normal_held:#010x}"
         );
         assert!(near_xrgb(live_face, base));
-        assert!(near_xrgb(three_key, baked));
-        assert!(near_xrgb(seven_face, baked));
-        // Release off cancels the press and leaves no selection.
+        assert!(near_xrgb(three_key, base));
+        assert!(near_xrgb(seven_face, base));
+        // Release off clears the held face; the down action stands.
         game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
-        assert_eq!(game.create_room_form().live_battle, None);
-        let [normal_rest, ..] = create_toggle_face_pixels(&mut game);
-        assert!(
-            near_xrgb(normal_rest, base),
-            "release-off returns to record 0"
-        );
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+        let [normal_selected, ..] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(normal_selected, held));
 
-        // Arm the key group through NORMAL, then hover and hold 7KEY.
-        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        // Hover and hold 7KEY after the mode press armed the group.
         game.ingest_snapshot(&InputSnapshot::motion_to(seven_key.0, seven_key.1));
         let [_n, _l, three_hover, seven_hover] = create_toggle_face_pixels(&mut game);
         assert!(near_xrgb(three_hover, base));
@@ -34559,6 +34827,7 @@ mod game_tests {
             "hover/second is index 1, got {seven_hover:#010x}"
         );
         game.ingest_snapshot(&InputSnapshot::press_at(seven_key.0, seven_key.1));
+        assert_eq!(game.create_room_form().seven_key, Some(true));
         let [_n, _l, three_pressed, seven_pressed] = create_toggle_face_pixels(&mut game);
         assert!(near_xrgb(three_pressed, base));
         assert!(
@@ -34566,14 +34835,115 @@ mod game_tests {
             "held 7KEY must paint index 2, got {seven_pressed:#010x}"
         );
         game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
+        assert_eq!(game.dialog_frames.held(), None);
         assert_eq!(
             game.create_room_form().seven_key,
-            None,
-            "release-off leaves no key selection"
+            Some(true),
+            "the 7KEY down action stands after the release"
         );
-        let [_n, _l, three_rest, seven_rest] = create_toggle_face_pixels(&mut game);
+        let [_n, _l, three_rest, seven_selected] = create_toggle_face_pixels(&mut game);
         assert!(near_xrgb(three_rest, base));
-        assert!(near_xrgb(seven_rest, base));
+        assert!(near_xrgb(seven_selected, held));
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_room_dialog -> press_create_sheet_mode_face /
+    // CreateRoomForm::seven_key -> paint_at -> paint_room ->
+    // paint_create_room_toggle_selection. Exe event split:
+    // FUN_00433840 event 1/code 10 -> CDCreateRoom::vftable +0x24 =
+    // FUN_00435aa0 (NORMAL/LIVE/3KEY/7KEY on DOWN), event 2/code 10 ->
+    // +0x28 = FUN_00436360 (CREATE/CANCEL on UP); held record 3 from
+    // FUN_0042f7c0. Evidence:
+    // ev_8e3790e202ae4dc04d0497b2c00e0e842c1fb66f979d02977c5ce7339eaee1ed,
+    // ev_5a11d8c84e787ccfa08c5ada61b16960f548f128946efbbb696477aafe3f176e,
+    // ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410,
+    // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3.
+    fn create_room_mode_toggles_fire_on_down_and_up_only_clears_the_held_face() {
+        use super::super::side::{
+            CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, CREATE_ROOM_LIVE_MODE_CODE,
+            CREATE_ROOM_NORMAL_MODE_CODE,
+        };
+        let mut game = hover_room_lobby();
+        stage_three_record_toggles(&mut game);
+        game.open_create_room_dialog();
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        let at = |x: i32, y: i32| (188 + x + 20, 71 + y + 15);
+        let held = pack_xrgb(0, 0xFF, 0);
+
+        // NORMAL (0x2420b004) acts on DOWN while its third record stays lit.
+        let normal = at(10, 10);
+        game.ingest_snapshot(&InputSnapshot::press_at(normal.0, normal.1));
+        assert_eq!(
+            game.create_room_form().live_battle,
+            Some(false),
+            "NORMAL dispatches on pointer-down"
+        );
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomCreate, CREATE_ROOM_NORMAL_MODE_CODE))
+        );
+        let [normal_face, ..] = create_toggle_face_pixels(&mut game);
+        assert!(
+            near_xrgb(normal_face, held),
+            "held NORMAL still paints record 3"
+        );
+        // A probe between the edges: a second dispatch from UP would
+        // rewrite live_battle back to Some(false).
+        game.create_room_form_mut().live_battle = Some(true);
+        game.ingest_snapshot(&InputSnapshot::release_at(normal.0, normal.1));
+        assert_eq!(game.dialog_frames.held(), None, "UP clears the held face");
+        assert_eq!(
+            game.create_room_form().live_battle,
+            Some(true),
+            "UP must not dispatch a second NORMAL action"
+        );
+
+        // LIVE (0x2420b005) likewise acts on DOWN.
+        game.create_room_form_mut().live_battle = None;
+        let live = at(60, 10);
+        game.ingest_snapshot(&InputSnapshot::press_at(live.0, live.1));
+        assert_eq!(game.create_room_form().live_battle, Some(true));
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomCreate, CREATE_ROOM_LIVE_MODE_CODE))
+        );
+        let [_n, live_face, ..] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(live_face, held));
+        game.create_room_form_mut().live_battle = Some(false);
+        game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+
+        // 3KEY (0x2420b006) and 7KEY (0x2420b007) act on DOWN too.
+        let three_key = at(10, 50);
+        game.ingest_snapshot(&InputSnapshot::press_at(three_key.0, three_key.1));
+        assert_eq!(game.create_room_form().seven_key, Some(false));
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomCreate, CREATE_ROOM_3KEY_MODE_CODE))
+        );
+        let [_n, _l, three_face, _s] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(three_face, held));
+        game.create_room_form_mut().seven_key = Some(true);
+        game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.create_room_form().seven_key, Some(true));
+
+        let seven_key = at(60, 50);
+        game.ingest_snapshot(&InputSnapshot::press_at(seven_key.0, seven_key.1));
+        assert_eq!(game.create_room_form().seven_key, Some(true));
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomCreate, CREATE_ROOM_7KEY_MODE_CODE))
+        );
+        let [_n, _l, _t, seven_face] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(seven_face, held));
+        game.create_room_form_mut().seven_key = None;
+        game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.create_room_form().seven_key, None);
     }
 
     #[test]
@@ -35152,6 +35522,171 @@ mod game_tests {
         let joined = game.take_join().expect("committed 3002");
         assert_eq!(joined.number, 7);
         assert_eq!(joined.password, "pw");
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_room_dialog. Exe evidence: CDInputPassword
+    // primary vtable (VA `0x645cf4`) `+0x24 = FUN_00456ed0` (empty) and
+    // `+0x28 = FUN_00456ee0` (OK `0x28200004` / CANCEL `0x28200005`),
+    // routed by `FUN_00433840` event 1/code 10 down and event 2/code 10
+    // up. Release-inside stays; release off cancels the arm.
+    fn password_dialog_holds_ok_until_release_inside_and_cancel_releases_off() {
+        use crate::screens::side::{PASSWORD_CANCEL_CODE, PASSWORD_OK_CODE};
+        let mut game = ScreenGame::new();
+        game.menu_key(MenuKey::Back, true);
+        game.click_planet(136, 88);
+        game.menu_key(MenuKey::Confirm, true);
+        assert_eq!(game.screen(), Screen::Room);
+        game.open_password_dialog(7);
+        let button = |id: &str, code: u32, x: i32, sprite: &str| ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: Some(sprite.to_owned()),
+            rect: Rect {
+                x,
+                y: 10,
+                w: 50,
+                h: 30,
+            },
+        };
+        game.load_password_scene(
+            vec![
+                button(
+                    "IDC_BUTTON_DPASSWORD_OK",
+                    PASSWORD_OK_CODE,
+                    10,
+                    "password-ok.ojs",
+                ),
+                button(
+                    "IDC_BUTTON_DPASSWORD_CANCEL",
+                    PASSWORD_CANCEL_CODE,
+                    70,
+                    "password-cancel.ojs",
+                ),
+            ],
+            HashMap::from([
+                ("password-ok.ojs".to_owned(), solid_figure(50, 30, 0x03E0)),
+                (
+                    "password-cancel.ojs".to_owned(),
+                    solid_figure(50, 30, 0x001F),
+                ),
+            ]),
+        );
+        game.push_room_dialog_char('p');
+        game.push_room_dialog_char('w');
+
+        // Press holds the sheet; release off cancels with no join.
+        game.ingest_snapshot(&InputSnapshot::press_at(35, 25));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::Password { number: 7 }),
+            "press holds the password sheet open"
+        );
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomPassword, PASSWORD_OK_CODE))
+        );
+        assert!(game.take_join().is_none());
+        game.ingest_snapshot(&InputSnapshot::release_at(5, 5));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::Password { number: 7 }),
+            "release off cancels the OK arm"
+        );
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.screen(), Screen::Room);
+        assert!(game.take_join().is_none());
+
+        // CANCEL also holds until a release inside its own rect.
+        game.ingest_snapshot(&InputSnapshot::press_at(95, 25));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::Password { number: 7 }),
+            "press holds the password sheet open on CANCEL"
+        );
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RoomPassword, PASSWORD_CANCEL_CODE))
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(95, 25));
+        assert_eq!(game.room_dialog(), None, "release inside cancels the sheet");
+        assert_eq!(game.dialog_frames.held(), None);
+        assert_eq!(game.screen(), Screen::Room);
+        assert!(game.take_join().is_none());
+
+        // OK commits only on release inside its rect.
+        game.open_password_dialog(7);
+        game.push_room_dialog_char('p');
+        game.push_room_dialog_char('w');
+        game.ingest_snapshot(&InputSnapshot::press_at(35, 25));
+        assert_eq!(game.room_dialog(), Some(RoomDialog::Password { number: 7 }));
+        game.ingest_snapshot(&InputSnapshot::release_at(35, 25));
+        assert_eq!(game.room_dialog(), None);
+        assert_eq!(game.screen(), Screen::Waiting);
+        let joined = game.take_join().expect("committed 3002 on release inside");
+        assert_eq!(joined.number, 7);
+        assert_eq!(joined.password, "pw");
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_room_dialog. Exe evidence: CDConference
+    // primary vtable (VA `0x6468e4`) `+0x24 = FUN_0045f4d0` (empty) and
+    // `+0x28 = FUN_0045f4e0` (close `0x85200003`), routed by
+    // `FUN_00433840` event 2/code 10 up. Release-inside stays.
+    fn conference_close_holds_until_release_inside_and_release_off_cancels() {
+        use crate::screens::sheet_controls::conference;
+        let mut game = hover_room_lobby();
+        let art = SceneArt {
+            placements: vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_CONFERENCE_CLOSE".to_owned(),
+                code: conference::CLOSE_CODE,
+                sprite: Some("conference-close.ojs".to_owned()),
+                rect: Rect {
+                    x: 500,
+                    y: 150,
+                    w: 40,
+                    h: 20,
+                },
+            }],
+            figures: HashMap::from([(
+                "conference-close.ojs".to_owned(),
+                chrome_two_layer_figure(40, 20),
+            )]),
+        };
+        game.load_conference_sheet(art);
+        game.open_conference_dialog();
+        assert_eq!(game.room_dialog(), Some(RoomDialog::Conference));
+        // The show writer shifts the CLOSE control +0x32 px in x.
+        let (x, y) = (500 + 0x32 + 20, 150 + 10);
+        game.ingest_snapshot(&InputSnapshot::press_at(x, y));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::Conference),
+            "press holds the conference sheet open"
+        );
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::ConferenceSheet, conference::CLOSE_CODE))
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(
+            game.room_dialog(),
+            Some(RoomDialog::Conference),
+            "release off cancels the close arm"
+        );
+        assert_eq!(game.dialog_frames.held(), None);
+        game.ingest_snapshot(&InputSnapshot::press_at(x, y));
+        assert_eq!(game.room_dialog(), Some(RoomDialog::Conference));
+        game.ingest_snapshot(&InputSnapshot::release_at(x, y));
+        assert_eq!(game.room_dialog(), None, "release inside closes the sheet");
+        assert_eq!(game.dialog_frames.held(), None);
+        assert!(game.mounted_conference_sheet_placements().is_empty());
     }
 
     /// Ten-slot scene-BGM bank whose records carry their own number
@@ -51728,8 +52263,74 @@ mod game_tests {
     #[test]
     // Live caller chain: main.rs::run_play -> winit window snapshot ->
     // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
-    // click_dispatch -> click_planet_modal. Exe evidence: FUN_005474a0
-    // click model and FUN_004f6e20 release branch. No rendered oracle.
+    // click_dispatch -> click_planet_modal -> dismiss_relay_down_dialog.
+    // Exe evidence: CDInformation primary vtable (VA `0x64499c`)
+    // `+0x24 = FUN_00433f40` (empty) and `+0x28 = FUN_00433f50` (OK
+    // code `0x21200002` closes), routed by `FUN_00433840` event
+    // 1/code 10 down and event 2/code 10 up. Release-inside stays.
+    // No rendered oracle.
+    fn information_ok_holds_until_release_inside_and_release_off_cancels() {
+        let mut game = ScreenGame::new();
+        let placements = vec![
+            coded_dialog_backdrop(0x2410_0001, 188, 71),
+            ScenePlacement {
+                role: PlacementRole::Single,
+                id: "information-ok".to_owned(),
+                code: INFORMATION_OK_CODE,
+                sprite: Some("info-ok.ojs".to_owned()),
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 40,
+                    h: 20,
+                },
+            },
+        ];
+        let figures = HashMap::from([
+            ("Dialog_test.ojs".to_owned(), solid_figure(40, 40, 0x7C00)),
+            ("info-ok.ojs".to_owned(), chrome_two_layer_figure(40, 20)),
+        ]);
+        game.load_relay_down_scene(placements, figures);
+        let channels = vec![ChannelState {
+            gateway_id: 1,
+            channel_id: 2,
+            capacity: 10,
+            population: 3,
+            active: true,
+        }];
+        game.hold_channel_rows_for_relay_notice(channels.clone());
+        assert!(game.enter_screen(Screen::Planet));
+        assert!(game.enter_screen(Screen::Channel));
+        assert_eq!(game.planet_modal(), Some(PlanetModal::RelayDown));
+        let (x, y) = (188 + 10 + 20, 71 + 10 + 10);
+        game.ingest_snapshot(&InputSnapshot::press_at(x, y));
+        assert_eq!(
+            game.planet_modal(),
+            Some(PlanetModal::RelayDown),
+            "press keeps the one-OK Information sheet open"
+        );
+        assert_eq!(
+            game.dialog_frames.held(),
+            Some((DialogHost::RelayDown, INFORMATION_OK_CODE))
+        );
+        assert!(game.channel_rows().is_empty());
+        game.ingest_snapshot(&InputSnapshot::release_at(10, 10));
+        assert_eq!(game.planet_modal(), Some(PlanetModal::RelayDown));
+        assert_eq!(game.dialog_frames.held(), None);
+        assert!(game.channel_rows().is_empty());
+        game.ingest_snapshot(&InputSnapshot::press_at(x, y));
+        game.ingest_snapshot(&InputSnapshot::release_at(x, y));
+        assert_eq!(game.planet_modal(), None, "release inside dismisses");
+        assert_eq!(game.channel_rows(), channels);
+    }
+
+    #[test]
+    // Live caller chain: main.rs::run_play -> winit window snapshot ->
+    // OnlineSession/ScreenGame::ingest_snapshot -> apply_pointer_down/up ->
+    // click_dispatch -> click_planet_modal. Exe evidence: CDQuestion1
+    // primary vtable (VA `0x644a34`) `+0x24 = FUN_00434570` (empty)
+    // and `+0x28 = FUN_00434580` (OK/CANCEL), routed by `FUN_00433840`
+    // event 1/code 10 down and event 2/code 10 up. No rendered oracle.
     fn quit_confirm_ok_holds_the_action_until_release_inside() {
         let mut game = ScreenGame::new();
         game.menu_key(MenuKey::Back, true);

@@ -101,12 +101,34 @@ Cross-scene notes (one sheet, not a state):
   read-side and #686 RETRY cover handoff are static-closable and pinned;
   #623/#655/#657/#659 need their named two-client captures.
 - [Create-room click model](docs/create-room-click-model.md) — static-first
-  read of the 7.55 oracle covering the generic staged-dialog
-  release-inside click model (`FUN_005474a0`, `FUN_005468d0`,
-  `FUN_00409c30`), kind-`0xb000` three-record toggle faces (rest 1 / hover
-  2 / held 3), mode and key sentinel writes with two-wide radio pairs,
-  one-shot `+0x20`/`+0x24` key-group arming and reset on a mode press, and
-  CANCEL's unconditional close plus chat-edit focus. Evidence IDs
+  read of the 7.55 oracle covering the per-control owner down/up
+  timing (`FUN_00433840`: event 1/code 10 → primary vtable `+0x24` on
+  down; event 2/code 10 → `+0x28` on release-inside), kind-`0xb000`
+  three-record toggle faces (rest 1 / hover 2 / held 3), mode and key
+  sentinel writes with two-wide radio pairs, one-shot `+0x20`/`+0x24`
+  key-group arming and reset on a mode press, and CANCEL's unconditional
+  close plus chat-edit focus. Evidence IDs
+  `ev_25e1766ad83b95d887667b84c3a8e404650d13c2c1021a4a386d5f7ea6400410`,
+  `ev_8e3790e202ae4dc04d0497b2c00e0e842c1fb66f979d02977c5ce7339eaee1ed`,
+  `ev_e8d44eb9da79f557db480a2f7c91b2188e5d13f416b00282bc1dee01ac1c4795`,
+  `ev_34fd2ff2c2b79275b5d647945471f3dc10dfb68ed26dffc6b63c02d7e535dff0`,
+  `ev_0fc23cf2a59b383047b37371478d8040ca98a95150d3e35b58c36ca7fc5a1d0f`,
+  `ev_b43a557c57ae84fda90c6e4b199192c6adfe563d44432b41b50173f65516b7c9`,
+  `ev_6fb3d31a581b13de07659f6608b1d4e646b38905b5bdd4356e6d023b31682a0f`,
+  `ev_b25e9f8cf889bcec8bbd8fafa02561f65bc728f6f0982f583b92023088d3ff59`,
+  `ev_3d80eb305173b9e0b61f3cdfec4de76638bbf69ac683ab9502d7a63124da2549`,
+  `ev_a17f810ffdbf1bfeb77891b724638a667b77b8c9650d43f7fe072b27ead84418`,
+  `ev_428dabc4e96951fc0c25824f133cce4735abfbca4ccf00e7ca529cf7d986ac83`,
+  `ev_2e204d58904a6d3d369e08af1493793bbe2c5283d0fc24e0e6c90fc3e6a804a3`,
+  `ev_baf8e98d97394c9a4a3e0804da1a00cab2815ba3ba4ae390c113c31709f3e0b8`,
+  `ev_f0173a9a1bb183a2710bfa1dd0d15950aedae1747667952c973fe801ffcb9f61`,
+  `ev_b8e0a2c235a53f324c033d6b3eb0632acdab53fc066ab6abd04cfbd9300410dc`,
+  `ev_34fc07f0c23f3c373c050c0727ec87a0e0c113727dfe5e4db0e48c273d04fc75`,
+  `ev_408f4949bbe9191e0878dfca196903e300339a3cc2622f427eff52863e420213`,
+  `ev_bd47f7d3b83266bb4161d655b3c3d7fc2a858c26899df017143be09c8cd07538`,
+  `ev_8718b1032a325d05cbc1029d6fcf7338927e2693ecb1be7f94b9e255ff4db8b3`,
+  `ev_29a1ea8b6ec2fe95a0925efecd3c99cd0592320d29de96b4f69cfa26d1ab2326`,
+  `ev_1d167c3bdd3d9aafd8f5f2e713616a88f493769c680dccae7182988bf6a91e94`,
   `ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5`,
   `ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3`,
   `ev_9ff611c68b8344914d97677e70b4bf1466f8f16408f298f7a339c612b44e64c2`,
@@ -114,21 +136,29 @@ Cross-scene notes (one sheet, not a state):
   `ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2`,
   `ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0`,
   `ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7`.
-  Ported with guards `create_room_cancel_fires_on_release_inside_not_on_press`,
+  Ported with guards `create_room_mode_toggles_fire_on_down_and_up_only_clears_the_held_face`,
+  `create_room_cancel_fires_on_release_inside_not_on_press`,
   `create_room_cancel_release_off_every_control_cancels_the_arm`,
   `quit_confirm_ok_holds_the_action_until_release_inside`,
+  `information_ok_holds_until_release_inside_and_release_off_cancels`,
+  `password_dialog_holds_ok_until_release_inside_and_cancel_releases_off`,
+  `conference_close_holds_until_release_inside_and_release_off_cancels`,
   `two_record_dialog_button_holds_its_active_face_until_release_off`,
+  `channel_enter_face_enters_room_on_down_and_release_dispatches_nothing_more`,
+  `channel_x_holds_until_release_inside_and_release_off_cancels`,
+  `channel_exit_holds_until_release_inside_and_release_off_cancels`,
   `fresh_open_key_click_selects_nothing_and_paints_no_held_face`,
   `normal_mode_press_arms_both_key_rest_faces`,
   `selecting_seven_key_then_normal_clears_the_key_selection`,
-  `held_three_record_toggle_paints_the_third_record_and_release_off_leaves_no_selection`
+  `held_three_record_toggle_paints_the_third_record_while_mode_and_key_act_on_down`
   and `change_title_mode_refusal_keeps_restored_key_selection_and_key_clicks_work`.
   Static tier only: no rendered comparison, Wine run, or rig oracle; the
   two-record push-button frame choice and dialog hover/press A/B packs
   stay labeled stand-ins (`docs/dialog-frame-states.md`). OPEN there:
-  `+0x58` record gating, the refusal globals `[0x768358]+0x10410`,
-  `DAT_0076fc38`, `DAT_0077cd20`, and whether the gate-layout object in
-  `FUN_00546bc0`/`FUN_005468d0` is the create-room dialog host.
+  create-room edit-focus down/up edge, `+0x58` record gating, the refusal
+  globals `[0x768358]+0x10410`, `DAT_0076fc38`, `DAT_0077cd20`, and whether
+  the gate-layout object in `FUN_00546bc0`/`FUN_005468d0` is the create-room
+  dialog host.
 
 ## How to add a row
 
