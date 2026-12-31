@@ -7502,6 +7502,15 @@ pub struct CreateRoomForm {
     /// 7-key arena versus 3-key. `None` is the fresh open sentinel;
     /// `Some(false)` is 3KEY, `Some(true)` is 7KEY.
     pub seven_key: Option<bool>,
+    /// Control gate pair `+0x20`/`+0x24` of the key group. Fresh create
+    /// open (`FUN_004351e0`, VA `0x4351e0`, file `0x351e0`) zeroes both
+    /// gates, so key clicks cannot take a press until the first NORMAL or
+    /// LIVE press arms them (`FUN_00435aa0`, VA `0x435aa0`, file
+    /// `0x35aa0`). The change-title open restores the room's key
+    /// selection and leaves the group usable
+    /// (docs/create-room-click-model.md §2-3,
+    /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
+    pub key_group_armed: bool,
 }
 /// The sheet's key byte `+0x20d` for three keys (the 3KEY face).
 pub const KEY_BYTE_THREE_KEYS: u8 = 0;
@@ -7725,6 +7734,7 @@ impl CreateRoomForm {
                 2 => Some(true),
                 _ => None,
             },
+            key_group_armed: true,
         }
     }
 }
