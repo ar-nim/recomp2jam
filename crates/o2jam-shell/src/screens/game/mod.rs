@@ -2283,6 +2283,21 @@ impl ShopScrollFaces {
     }
 }
 
+/// One face of a create-room kind-`0xb000` style-`7` toggle figure:
+/// rest is 1-based record 1 (Rust index 0), hover/second is record 2
+/// (index 1), and held/selected is record 3 (index 2)
+/// (`FUN_0042f5a0`, `FUN_0042f810`, `FUN_0042f850`, `FUN_0042f7c0`,
+/// `FUN_00416250`; docs/create-room-click-model.md §1,
+/// ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3,
+/// ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2,
+/// ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CreateRoomToggleFace {
+    Rest,
+    Hover,
+    Lit,
+}
+
 impl ScreenGame {
     /// Start at the splash screen. Playing song time is the wall
     /// stamp taken on entry (B38, ADR-0011); menus keep their own
@@ -5300,22 +5315,25 @@ impl ScreenGame {
     /// One mode-face press on the mounted create sheet
     /// (`FUN_00435aa0`, VA `0x435aa0`, file `0x35aa0`, cases
     /// `0x2420b004`/`0x2420b005`). On the fresh create sheet (word `7`)
-    /// the arm writes the family byte `+0x20e` and resets the key byte
-    /// `+0x20d` to its untouched sentinel, so a picked key face goes
-    /// dark. On the change-title sheet (word `8`) the arm writes
+    /// the arm writes the family byte `+0x20e`, arms the key group once
+    /// when `+0x20 == 0` (`+0x20 = +0x24 = 1`), and resets both key
+    /// buttons to rest with key byte `+0x20d = 3`, so a picked key face
+    /// goes dark. On the change-title sheet (word `8`) the arm writes
     /// neither byte: it toggles the pressed face back off and paints
     /// the hint caption (files `0x35b72`/`0x35d8f`), which is why the
     /// player cannot switch NORMAL/LIVE BATTLE in change mode. The LIVE
     /// arm's availability word `[0x768358] + 0x10410` is read before
     /// this sheet-word test and stays OPEN (its caption is file
     /// `0x244d98`), so a change sheet takes the refusal here every
-    /// time.
+    /// time (docs/create-room-click-model.md §2-3,
+    /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
     fn press_create_sheet_mode_face(&mut self, live: bool) {
         if self.create_sheet_mode.refuses_mode_faces() {
             self.create_sheet_hint = Some(CreateSheetHint::ChangeTitleModeFixed);
             return;
         }
         self.create_room_form.live_battle = Some(live);
+        self.create_room_form.key_group_armed = true;
         self.create_room_form.seven_key = None;
     }
 
@@ -5366,19 +5384,27 @@ impl ScreenGame {
                 match create_room_action_at(placements, x, y) {
                     // The mode face refuses on the change-title sheet:
                     // the exe writes no mode or key byte there. The key
-                    // arms keep working on both sheets (`+0x20d` only).
+                    // arms keep working on both sheets (`+0x20d` only),
+                    // but fresh create open zeroes their gates
+                    // `+0x20`/`+0x24`, so they take no action until a
+                    // mode press arms the group
+                    // (docs/create-room-click-model.md §2-3,
+                    // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
                     Some(CreateRoomAction::NormalMode) => {
                         self.press_create_sheet_mode_face(false);
                     }
                     Some(CreateRoomAction::LiveMode) => {
                         self.press_create_sheet_mode_face(true);
                     }
-                    Some(CreateRoomAction::ThreeKey) => {
+                    Some(CreateRoomAction::ThreeKey) if self.create_room_form.key_group_armed => {
                         self.create_room_form.seven_key = Some(false);
                     }
-                    Some(CreateRoomAction::SevenKey) => {
+                    Some(CreateRoomAction::SevenKey) if self.create_room_form.key_group_armed => {
                         self.create_room_form.seven_key = Some(true);
                     }
+                    // Fresh create open leaves both key group gates
+                    // zero, so these two arms cannot take an action.
+                    Some(CreateRoomAction::ThreeKey | CreateRoomAction::SevenKey) => {}
                     Some(CreateRoomAction::FocusTitle) => {
                         self.create_focus_password = false;
                     }
@@ -7174,10 +7200,19 @@ impl ScreenGame {
     }
 
     /// Dialog control under one native point, through the same staged
-    /// rects the modal click path uses.
+    /// rects the modal click path uses. Fresh create open zeroes the key
+    /// group gates `+0x20`/`+0x24` (`FUN_004351e0`, file `0x351e0`), so
+    /// those rects take no press arm until a mode press arms them
+    /// (`FUN_00546bc0`, file `0x546bc0`; docs/create-room-click-model.md
+    /// §3,
+    /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+    /// ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7).
     fn dialog_control_at(&self, x: i32, y: i32) -> Option<(DialogHost, u32)> {
         let (host, art) = self.open_dialog_art()?;
-        dialog_control_code(&art.placements, x, y).map(|code| (host, code))
+        let key_modes_inert = self.create_room_key_modes_inert();
+        dialog_control_code(&art.placements, x, y)
+            .filter(|code| !(key_modes_inert && Self::is_create_room_key_mode_code(*code)))
+            .map(|code| (host, code))
     }
 
     /// Rest/hover/active repaint over one open dialog's staged face.
@@ -7340,13 +7375,16 @@ impl ScreenGame {
     }
 
     /// Fresh-open create-room key plates stay inert chrome: the exe
-    /// sentinel (`+0x20d = 3`, `FUN_004351e0`) leaves no key mode,
-    /// and the sheet's own baked plates are the disabled face. A
-    /// key-body hover or press would paint an enabled plate there.
+    /// zeroes their group gates `+0x20`/`+0x24` (`FUN_004351e0`, file
+    /// `0x351e0`), and the sheet's own baked plates are the disabled
+    /// face. Once a mode press arms the group, both key faces paint
+    /// from their staged bodies even while `+0x20d = 3` leaves no key
+    /// selected (`FUN_00435aa0`, file `0x35aa0`;
+    /// docs/create-room-click-model.md §2-3,
+    /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
     #[must_use]
     fn create_room_key_modes_inert(&self) -> bool {
-        self.room_dialog == Some(RoomDialog::CreateRoom)
-            && self.create_room_form.seven_key.is_none()
+        self.room_dialog == Some(RoomDialog::CreateRoom) && !self.create_room_form.key_group_armed
     }
 
     /// Shelf cell under the pointer on the open Item Shop side.
@@ -14748,17 +14786,21 @@ impl ScreenGame {
         }
     }
 
-    /// Selected face for the create-room mode pair the form chose.
-    /// The exe's 0x6000 toggle style selects the toggle's last art frame
-    /// and restores the base face on its sibling (`FUN_004f6a30`,
-    /// file `0x4f6a30`, ev_9911bf18…; `FUN_004f72b0`, file `0x4f72b0`,
-    /// ev_196cde65…; dialog open `FUN_00433b60`, file `0x433b60`).
-    /// Geometry and sprite ids come only from the staged placements.
-    /// Fresh open carries the exe sentinel (`+0x20d = 3`, `+0x20e = 2`):
-    /// the mode pair rests on its base faces, while the key pair keeps
-    /// the disabled plates baked into `Dialog_CreateRoom.ojs` until a
-    /// key press gives it a mode context (cw-02, #844). The OK notice
-    /// for an untouched sentinel stays OPEN.
+    /// Selected or held face for the create-room toggle pairs.
+    /// The exe's 0x6000 toggle style lights the toggle's third record
+    /// and restores the rest record on its sibling (`FUN_004f6a30`,
+    /// file `0x4f6a30`; `FUN_004f72b0`, file `0x4f72b0`;
+    /// `FUN_00433b60`, file `0x433b60`). Geometry and sprite ids come
+    /// only from the staged placements. Fresh open carries the exe
+    /// sentinel (`+0x20d = 3`, `+0x20e = 2`) and zeroes the key gates
+    /// `+0x20`/`+0x24`, so the mode pair rests on its base faces while
+    /// the key pair keeps the disabled plates baked into
+    /// `Dialog_CreateRoom.ojs` (cw-02, #844). A mode press arms the
+    /// key group once and resets both key buttons to rest record 0
+    /// even while no key is selected (docs/create-room-click-model.md
+    /// §1-3,
+    /// ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
+    /// The OK notice for an untouched sentinel stays OPEN.
     fn paint_create_room_toggle_selection(&self, frame: &mut Frame<'_>) {
         if self.room_dialog != Some(RoomDialog::CreateRoom) {
             return;
@@ -14770,83 +14812,104 @@ impl ScreenGame {
             CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, CREATE_ROOM_LIVE_MODE_CODE,
             CREATE_ROOM_NORMAL_MODE_CODE,
         };
-        match self.create_room_form.live_battle {
-            Some(true) => Self::paint_toggle_pair(
-                frame,
-                art,
-                CREATE_ROOM_LIVE_MODE_CODE,
-                CREATE_ROOM_NORMAL_MODE_CODE,
-            ),
-            Some(false) => Self::paint_toggle_pair(
-                frame,
-                art,
-                CREATE_ROOM_NORMAL_MODE_CODE,
-                CREATE_ROOM_LIVE_MODE_CODE,
-            ),
-            None => {
-                Self::repaint_toggle_base(frame, art, CREATE_ROOM_NORMAL_MODE_CODE);
-                Self::repaint_toggle_base(frame, art, CREATE_ROOM_LIVE_MODE_CODE);
+        // A held press lights its control even before the release
+        // dispatch changes the radio pair (`FUN_004f6a30`, file
+        // `0x4f6a30`; `FUN_00433af0`, file `0x433af0`;
+        // docs/create-room-click-model.md §1-2,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+        // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3).
+        let held = self
+            .dialog_frames
+            .held()
+            .filter(|(host, code)| {
+                *host == DialogHost::RoomCreate && Self::is_create_room_toggle_code(*code)
+            })
+            .map(|(_, code)| code);
+        let hovered = self
+            .pointer
+            .and_then(|(x, y)| dialog_control_code(&art.placements, x, y))
+            .filter(|&code| Self::is_create_room_toggle_code(code));
+        let face_for = |code: u32, selected: bool| {
+            if held == Some(code) || selected {
+                CreateRoomToggleFace::Lit
+            } else if hovered == Some(code) {
+                CreateRoomToggleFace::Hover
+            } else {
+                CreateRoomToggleFace::Rest
             }
+        };
+        let normal_selected = self.create_room_form.live_battle == Some(false);
+        let live_selected = self.create_room_form.live_battle == Some(true);
+        for (code, selected) in [
+            (CREATE_ROOM_NORMAL_MODE_CODE, normal_selected),
+            (CREATE_ROOM_LIVE_MODE_CODE, live_selected),
+        ] {
+            Self::paint_create_room_toggle(frame, art, code, face_for(code, selected));
         }
-        match self.create_room_form.seven_key {
-            Some(true) => Self::paint_toggle_pair(
-                frame,
-                art,
-                CREATE_ROOM_7KEY_MODE_CODE,
-                CREATE_ROOM_3KEY_MODE_CODE,
-            ),
-            Some(false) => Self::paint_toggle_pair(
-                frame,
-                art,
-                CREATE_ROOM_3KEY_MODE_CODE,
-                CREATE_ROOM_7KEY_MODE_CODE,
-            ),
-            // The scene and frame-state layers withhold both key
-            // bodies at the sentinel; keep their baked plates visible.
-            None => {}
+        // With the key group gates zero, the scene and frame-state
+        // layers withhold both key bodies; keep their baked plates.
+        if self.create_room_key_modes_inert() {
+            return;
+        }
+        let three_selected = self.create_room_form.seven_key == Some(false);
+        let seven_selected = self.create_room_form.seven_key == Some(true);
+        for (code, selected) in [
+            (CREATE_ROOM_3KEY_MODE_CODE, three_selected),
+            (CREATE_ROOM_7KEY_MODE_CODE, seven_selected),
+        ] {
+            Self::paint_create_room_toggle(frame, art, code, face_for(code, selected));
         }
     }
 
-    /// Selected last record for one toggle pair, with its sibling
-    /// restored to the staged base face in the same last-layer pass
-    /// (#841): hover has already cleared by the time this runs.
-    fn paint_toggle_pair(
+    /// Both create-room toggle pairs share the style-7 face language.
+    fn is_create_room_toggle_code(code: u32) -> bool {
+        use super::side::{CREATE_ROOM_LIVE_MODE_CODE, CREATE_ROOM_NORMAL_MODE_CODE};
+        matches!(
+            code,
+            CREATE_ROOM_NORMAL_MODE_CODE | CREATE_ROOM_LIVE_MODE_CODE
+        ) || Self::is_create_room_key_mode_code(code)
+    }
+
+    /// Paint one toggle face, covering the footprint of its last record
+    /// first. Archive mode plates differ by one pixel between records
+    /// (#841), so the first blit uses the last record's anchor and the
+    /// second restores the chosen record's authored position.
+    fn paint_create_room_toggle(
         frame: &mut Frame<'_>,
         art: &SceneArt,
-        selected_code: u32,
-        sibling_code: u32,
+        code: u32,
+        face: CreateRoomToggleFace,
     ) {
-        let Some(selected_record) = Self::last_toggle_record(art, selected_code) else {
+        let Some(len) = Self::create_room_toggle_record_count(art, code) else {
             return;
         };
-        paint_dialog_frame_record(frame, art, selected_code, selected_record);
-        Self::repaint_toggle_base(frame, art, sibling_code);
-    }
-
-    /// Restore one toggle's staged base face, covering the footprint
-    /// of its selected record first. The two records can carry
-    /// different anchors in the archive (mode plates differ by one
-    /// pixel), so the first blit uses the selected record's anchor
-    /// and the second restores the base's authored position.
-    fn repaint_toggle_base(frame: &mut Frame<'_>, art: &SceneArt, code: u32) {
-        let Some(last_record) = Self::last_toggle_record(art, code) else {
+        let Some(last_record) = len.checked_sub(1) else {
             return;
         };
-        paint_dialog_frame_record_at_anchor_of(frame, art, code, 0, last_record);
-        paint_dialog_frame_record(frame, art, code, 0);
+        let record = match face {
+            CreateRoomToggleFace::Rest => 0,
+            CreateRoomToggleFace::Hover => {
+                if len >= 3 {
+                    1
+                } else {
+                    0
+                }
+            }
+            CreateRoomToggleFace::Lit => last_record,
+        };
+        paint_dialog_frame_record_at_anchor_of(frame, art, code, record, last_record);
+        paint_dialog_frame_record(frame, art, code, record);
     }
 
-    /// Last staged record of one create-room toggle body (`None` when
-    /// the control or its figure is absent). The selected face is the
-    /// last frame of the toggle art; `paint_dialog_frame_record` finds
-    /// the placement and paints at its dialog-relative origin.
-    fn last_toggle_record(art: &SceneArt, code: u32) -> Option<usize> {
+    /// Staged record count of one create-room toggle body (`None` when
+    /// the control or its figure is absent).
+    fn create_room_toggle_record_count(art: &SceneArt, code: u32) -> Option<usize> {
         art.placements
             .iter()
             .find(|placed| placed.code == code)
             .and_then(|placed| placed.sprite.as_deref())
             .and_then(|sprite| art.figures.get(sprite))
-            .and_then(|figure| figure.len().checked_sub(1))
+            .map(|figure| figure.len())
     }
 
     /// Password text at the parsed password edit rect, dialog-relative
@@ -34105,7 +34168,7 @@ mod game_tests {
     fn create_room_sheet_with_baked_key_plates() -> AvatarFigure {
         let mut figure = AvatarFigure::default();
         figure.push_layer(FigureLayer {
-            image: Rgb555Image::decode(&0x001F_u16.to_le_bytes().repeat(320 * 160), 320, 160)
+            image: Rgb555Image::decode(&0x7C1F_u16.to_le_bytes().repeat(320 * 160), 320, 160)
                 .expect("synthetic create-room sheet"),
             dx: 188,
             dy: 71,
@@ -34219,15 +34282,18 @@ mod game_tests {
         // CREATE click -> ScreenGame::click_room_control ->
         // open_create_room_dialog -> paint_at -> paint_room ->
         // paint_create_room_toggle_selection. Exe fresh open writes
-        // +0x20d=3 / +0x20e=2 (FUN_004351e0); cw-02 shows the mode
-        // plates at rest and both key plates baked dark in the sheet.
+        // +0x20d=3 / +0x20e=2 and zeroes the key gates +0x20/+0x24
+        // (FUN_004351e0, VA `0x4351e0`, file `0x351e0`); cw-02 shows
+        // the mode plates at rest and both key plates baked dark in the
+        // sheet (docs/create-room-click-model.md §2-3,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
         game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
         let [normal, live, three_key, seven_key] = create_toggle_face_pixels(&mut game);
         let base = pack_xrgb(0xFF, 0, 0);
-        let baked = pack_xrgb(0, 0, 0xFF);
+        let baked = pack_xrgb(0xFF, 0, 0xFF);
         assert!(
             near_xrgb(normal, base),
             "NORMAL must start on its staged base face, got {normal:#010x}"
@@ -34251,14 +34317,18 @@ mod game_tests {
         // Ticket #844. Live caller chain: main.rs::run_play -> winit
         // CREATE click -> open_create_room_dialog -> pointer snapshot ->
         // paint_at -> paint_dialog_frame_states -> key pair stays inert
-        // while +0x20d=3 (FUN_004351e0). Hover must not light a plate
-        // the exe leaves as baked chrome.
+        // while the gates +0x20/+0x24 are zero (FUN_004351e0, VA
+        // `0x4351e0`, file `0x351e0`; FUN_00546bc0, file `0x546bc0`).
+        // Hover must not light a plate the exe leaves as baked chrome
+        // (docs/create-room-click-model.md §3,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+        // ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7).
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
         game.ingest_snapshot(&InputSnapshot::motion_to(188 + 60 + 20, 71 + 50 + 15));
         let [_normal, _live, three_key, seven_key] = create_toggle_face_pixels(&mut game);
-        let baked = pack_xrgb(0, 0, 0xFF);
+        let baked = pack_xrgb(0xFF, 0, 0xFF);
         assert!(
             near_xrgb(three_key, baked),
             "hovering 3KEY at the sentinel must keep the baked face, got {three_key:#010x}"
@@ -34273,17 +34343,25 @@ mod game_tests {
     fn first_key_press_lifts_the_baked_disabled_faces() {
         // Ticket #844. Live caller chain: main.rs::run_play -> winit
         // CREATE click -> InputSnapshot::click_at -> ingest_snapshot ->
-        // apply_pointer_down -> click_room_dialog -> CreateRoomForm::seven_key
-        // -> paint_at -> paint_room -> paint_create_room_toggle_selection.
-        // The first press gives the pair a mode context; both faces
-        // then paint from the staged bodies, never the baked chrome.
+        // apply_pointer_down / apply_pointer_up -> click_room_dialog ->
+        // CreateRoomForm toggle state -> paint_at -> paint_room ->
+        // paint_create_room_toggle_selection. Fresh create open zeroes
+        // the key group gates +0x20/+0x24 (`FUN_004351e0`, VA `0x4351e0`,
+        // file `0x351e0`), so a mode press must arm them first before a
+        // key press can lift the baked plates (`FUN_00435aa0`, VA
+        // `0x435aa0`, file `0x35aa0`; docs/create-room-click-model.md
+        // §2-3, ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
         game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        let click_normal = |game: &mut ScreenGame| {
+            game.ingest_snapshot(&InputSnapshot::click_at(188 + 10 + 20, 71 + 10 + 15));
+        };
         let click_seven_key = |game: &mut ScreenGame| {
             game.ingest_snapshot(&InputSnapshot::click_at(188 + 60 + 20, 71 + 50 + 15));
         };
+        click_normal(&mut game);
         click_seven_key(&mut game);
         let [_normal, _live, three_key, seven_key] = create_toggle_face_pixels(&mut game);
         let base = pack_xrgb(0xFF, 0, 0);
@@ -34299,13 +34377,266 @@ mod game_tests {
     }
 
     #[test]
+    fn fresh_open_key_click_selects_nothing_and_paints_no_held_face() {
+        // Live caller chain: main.rs::run_play -> winit CREATE click ->
+        // open_create_room_dialog -> InputSnapshot::press_at / release_at /
+        // click_at -> ingest_snapshot -> apply_pointer_down / apply_pointer_up
+        // -> click_room_dialog -> paint_at -> paint_room ->
+        // paint_dialog_scene_filtered / paint_dialog_frame_states /
+        // paint_create_room_toggle_selection. The exe zeroes the key
+        // control gates +0x20/+0x24 on create open (`FUN_004351e0`, file
+        // `0x351e0`), so a key button cannot take a press or a click
+        // until a mode press arms the group (`FUN_00435aa0`, file
+        // `0x35aa0`; `FUN_00546bc0`, file `0x546bc0`;
+        // docs/create-room-click-model.md §2-3,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+        // ev_736550db548962f38bd4dc2af6fdc0929c7316bcc8eeb4eca2c5a1345acc1ce7).
+        let mut game = hover_room_lobby();
+        stage_three_record_toggles(&mut game);
+        game.open_create_room_dialog();
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        let seven_key = (188 + 60 + 20, 71 + 50 + 15);
+        let baked = pack_xrgb(0xFF, 0, 0xFF);
+        game.ingest_snapshot(&InputSnapshot::press_at(seven_key.0, seven_key.1));
+        assert_eq!(
+            game.create_room_form().seven_key,
+            None,
+            "a held key press cannot arm"
+        );
+        let [_normal, _live, three_key, seven_face] = create_toggle_face_pixels(&mut game);
+        assert!(
+            near_xrgb(three_key, baked),
+            "3KEY stays baked, got {three_key:#010x}"
+        );
+        assert!(
+            near_xrgb(seven_face, baked),
+            "held 7KEY paints no held face, got {seven_face:#010x}"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(seven_key.0, seven_key.1));
+        game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
+        assert_eq!(
+            game.create_room_form().seven_key,
+            None,
+            "a key click selects nothing"
+        );
+        let [_normal, _live, three_key, seven_face] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(three_key, baked));
+        assert!(near_xrgb(seven_face, baked));
+    }
+
+    #[test]
+    fn normal_mode_press_arms_both_key_rest_faces() {
+        // Live caller chain: main.rs::run_play -> winit CREATE click ->
+        // InputSnapshot::click_at -> ingest_snapshot -> apply_pointer_down /
+        // apply_pointer_up -> click_room_dialog ->
+        // press_create_sheet_mode_face -> paint_at -> paint_room ->
+        // paint_create_room_toggle_selection. NORMAL/LIVE on the create
+        // sheet writes +0x20e, arms the key gates +0x20/+0x24 once when
+        // +0x20 == 0, and resets both key buttons to rest record 1 and
+        // key byte +0x20d = 3 (`FUN_00435aa0`, VA `0x435aa0`, file
+        // `0x35aa0`; `FUN_004f72b0`, file `0x4f72b0`;
+        // docs/create-room-click-model.md §2-3,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+        // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3).
+        let mut game = hover_room_lobby();
+        stage_three_record_toggles(&mut game);
+        game.open_create_room_dialog();
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        let normal = (188 + 10 + 20, 71 + 10 + 15);
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+        assert_eq!(game.create_room_form().seven_key, None, "+0x20d = 3");
+        let [normal_face, live_face, three_key, seven_key] = create_toggle_face_pixels(&mut game);
+        let base = pack_xrgb(0xFF, 0, 0);
+        let selected = pack_xrgb(0, 0xFF, 0);
+        assert!(near_xrgb(normal_face, selected), "NORMAL is lit");
+        assert!(near_xrgb(live_face, base), "LIVE is at rest");
+        assert!(
+            near_xrgb(three_key, base),
+            "3KEY paints record 0, not the baked plate, got {three_key:#010x}"
+        );
+        assert!(
+            near_xrgb(seven_key, base),
+            "7KEY paints record 0, not the baked plate, got {seven_key:#010x}"
+        );
+    }
+
+    #[test]
+    fn selecting_seven_key_then_normal_clears_the_key_selection() {
+        // Live caller chain: main.rs::run_play -> winit CREATE click ->
+        // InputSnapshot::click_at -> ingest_snapshot -> apply_pointer_down /
+        // apply_pointer_up -> click_room_dialog -> CreateRoomForm state ->
+        // paint_at -> paint_room -> paint_create_room_toggle_selection.
+        // A key press writes only +0x20d (`FUN_00435aa0` cases
+        // `0x2420b006`/`0x2420b007`, file `0x35aa0`), and the later
+        // NORMAL press resets both key buttons via `FUN_004f72b0(0)` and
+        // +0x20d = 3 (docs/create-room-click-model.md §2,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+        // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3).
+        let mut game = hover_room_lobby();
+        stage_three_record_toggles(&mut game);
+        game.open_create_room_dialog();
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        let normal = (188 + 10 + 20, 71 + 10 + 15);
+        let seven_key = (188 + 60 + 20, 71 + 50 + 15);
+        let base = pack_xrgb(0xFF, 0, 0);
+        let selected = pack_xrgb(0, 0xFF, 0);
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        game.ingest_snapshot(&InputSnapshot::click_at(seven_key.0, seven_key.1));
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        assert_eq!(game.create_room_form().seven_key, Some(true));
+        let [_n, _l, three_key, seven_face] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(three_key, base), "3KEY stays at rest");
+        assert!(near_xrgb(seven_face, selected), "7KEY is lit");
+
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        assert_eq!(
+            game.create_room_form().seven_key,
+            None,
+            "NORMAL clears the key selection"
+        );
+        let [normal_face, live_face, three_key, seven_face] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(normal_face, selected));
+        assert!(near_xrgb(live_face, base));
+        assert!(near_xrgb(three_key, base), "3KEY returns to record 0");
+        assert!(near_xrgb(seven_face, base), "7KEY returns to record 0");
+    }
+
+    #[test]
+    fn held_three_record_toggle_paints_the_third_record_and_release_off_leaves_no_selection() {
+        // Live caller chain: main.rs::run_play -> winit CREATE click ->
+        // InputSnapshot::press_at / release_at / click_at ->
+        // ingest_snapshot -> apply_pointer_down / apply_pointer_up ->
+        // click_room_dialog -> paint_at -> paint_room ->
+        // paint_dialog_frame_states / paint_create_room_toggle_selection.
+        // Style-7 three-record kind-0xb000 toggles paint 1-based rest 1,
+        // hover 2, held 3 (Rust indices 0, 1, 2): `FUN_0042f5a0`,
+        // `FUN_0042f850`, `FUN_0042f7c0` and `FUN_00416250` (record - 1)
+        // in docs/create-room-click-model.md §1,
+        // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3,
+        // ev_c4b46a353bbd40b679ab2532cbd1bdbae0adde8199b1912ed84cf9a5ab4bbac2,
+        // ev_4d60a17a1707e5feda077b8a7fe86eb727c9aec0a4c0f6bdc7883ea0d72c2df0.
+        let mut game = hover_room_lobby();
+        stage_three_record_toggles(&mut game);
+        game.open_create_room_dialog();
+        game.ingest_snapshot(&InputSnapshot::motion_to(0, 0));
+        let normal = (188 + 10 + 20, 71 + 10 + 15);
+        let seven_key = (188 + 60 + 20, 71 + 50 + 15);
+        let base = pack_xrgb(0xFF, 0, 0);
+        let hover = pack_xrgb(0, 0, 0xFF);
+        let held = pack_xrgb(0, 0xFF, 0);
+        let baked = pack_xrgb(0xFF, 0, 0xFF);
+
+        // Held NORMAL paints record 3 (index 2) while key gates stay zero.
+        game.ingest_snapshot(&InputSnapshot::press_at(normal.0, normal.1));
+        let [normal_held, live_face, three_key, seven_face] = create_toggle_face_pixels(&mut game);
+        assert!(
+            near_xrgb(normal_held, held),
+            "held NORMAL must paint index 2, got {normal_held:#010x}"
+        );
+        assert!(near_xrgb(live_face, base));
+        assert!(near_xrgb(three_key, baked));
+        assert!(near_xrgb(seven_face, baked));
+        // Release off cancels the press and leaves no selection.
+        game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
+        assert_eq!(game.create_room_form().live_battle, None);
+        let [normal_rest, ..] = create_toggle_face_pixels(&mut game);
+        assert!(
+            near_xrgb(normal_rest, base),
+            "release-off returns to record 0"
+        );
+
+        // Arm the key group through NORMAL, then hover and hold 7KEY.
+        game.ingest_snapshot(&InputSnapshot::click_at(normal.0, normal.1));
+        game.ingest_snapshot(&InputSnapshot::motion_to(seven_key.0, seven_key.1));
+        let [_n, _l, three_hover, seven_hover] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(three_hover, base));
+        assert!(
+            near_xrgb(seven_hover, hover),
+            "hover/second is index 1, got {seven_hover:#010x}"
+        );
+        game.ingest_snapshot(&InputSnapshot::press_at(seven_key.0, seven_key.1));
+        let [_n, _l, three_pressed, seven_pressed] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(three_pressed, base));
+        assert!(
+            near_xrgb(seven_pressed, held),
+            "held 7KEY must paint index 2, got {seven_pressed:#010x}"
+        );
+        game.ingest_snapshot(&InputSnapshot::release_at(0, 0));
+        assert_eq!(
+            game.create_room_form().seven_key,
+            None,
+            "release-off leaves no key selection"
+        );
+        let [_n, _l, three_rest, seven_rest] = create_toggle_face_pixels(&mut game);
+        assert!(near_xrgb(three_rest, base));
+        assert!(near_xrgb(seven_rest, base));
+    }
+
+    #[test]
+    fn change_title_mode_refusal_keeps_restored_key_selection_and_key_clicks_work() {
+        // Live caller chain: Waiting master change-title row ->
+        // `FUN_004b2540` posts `(4<<16)|8` -> `open_change_title_sheet` ->
+        // `CreateRoomForm::for_change_title` -> `click_room_dialog` ->
+        // `press_create_sheet_mode_face` / `CreateRoomForm::seven_key`.
+        // Change-title keeps its fixed-mode refusal and its restored key
+        // selection (`FUN_00435aa0` sheet 8, file `0x35b40`;
+        // `FUN_004351e0` sheet 8, file `0x351e0`;
+        // docs/create-room-click-model.md §2,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
+        let mut game = waiting_ambient_game_with_create_sheet(0);
+        game.ingest_snapshot(&InputSnapshot::click_at(482, 17));
+        assert_eq!(game.create_sheet_mode(), CreateSheetMode::ChangeTitle);
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+        assert_eq!(game.create_room_form().seven_key, Some(true));
+        let toggle = |id: &str, code: u32, x: i32, y: i32| ScenePlacement {
+            role: PlacementRole::Single,
+            id: id.to_owned(),
+            code,
+            sprite: Some(format!("CreateRoom_{id}.ojs")),
+            rect: Rect { x, y, w: 40, h: 30 },
+        };
+        game.load_create_room_scene(
+            vec![
+                coded_dialog_backdrop(0x2410_0001, 188, 71),
+                toggle("Normal", CREATE_ROOM_NORMAL_MODE_CODE, 10, 10),
+                toggle("Live", CREATE_ROOM_LIVE_MODE_CODE, 60, 10),
+                toggle("ThreeKey", CREATE_ROOM_3KEY_MODE_CODE, 10, 50),
+                toggle("SevenKey", CREATE_ROOM_7KEY_MODE_CODE, 60, 50),
+            ],
+            HashMap::new(),
+        );
+        game.click_room_dialog(188 + 10 + 20, 71 + 10 + 15);
+        assert_eq!(
+            game.create_sheet_hint(),
+            Some(CreateSheetHint::ChangeTitleModeFixed),
+            "change-title mode press still refuses"
+        );
+        assert_eq!(game.create_room_form().live_battle, Some(false));
+        assert_eq!(game.create_room_form().seven_key, Some(true));
+        game.click_room_dialog(188 + 10 + 20, 71 + 50 + 15);
+        assert_eq!(
+            game.create_room_form().seven_key,
+            Some(false),
+            "key face still works"
+        );
+    }
+
+    #[test]
     fn choosing_normal_repaints_live_sibling_base_after_hover_clears() {
         // Ticket #841. Live caller chain: main.rs::run_play -> winit
         // LIVE then NORMAL clicks -> ScreenGame::ingest_snapshot ->
         // click_room_dialog -> CreateRoomForm toggle state ->
         // paint_at -> paint_room -> paint_create_room_toggle_selection
         // -> sibling base repaint. The archive's selected frame sits
-        // one pixel above the base frame; cw-03 shows grey LIVE.
+        // one pixel above the base frame; cw-03 shows grey LIVE. The
+        // mode press also arms the key group once and resets both key
+        // buttons to rest (`FUN_00435aa0`, file `0x35aa0`;
+        // `FUN_004f72b0`, file `0x4f72b0`; docs/create-room-click-model.md
+        // §2-3, ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5,
+        // ev_7979d537fac93f02030cee85883958544b3b8f74ed2779598f6846d1798319f3).
         let mut game = hover_room_lobby();
         stage_three_record_toggles(&mut game);
         game.open_create_room_dialog();
@@ -34318,19 +34649,18 @@ mod game_tests {
         let [normal, live, three_key, seven_key] = create_toggle_face_pixels(&mut game);
         let base = pack_xrgb(0xFF, 0, 0);
         let selected = pack_xrgb(0, 0xFF, 0);
-        let baked = pack_xrgb(0, 0, 0xFF);
         assert!(near_xrgb(normal, selected), "NORMAL must be selected");
         assert!(
             near_xrgb(live, base),
             "LIVE must return to its staged base face after NORMAL is chosen, got {live:#010x}"
         );
         assert!(
-            near_xrgb(three_key, baked),
-            "3KEY keeps the baked plate until a key mode is picked, got {three_key:#010x}"
+            near_xrgb(three_key, base),
+            "a mode press arms the key gates and resets 3KEY to rest record 0, got {three_key:#010x}"
         );
         assert!(
-            near_xrgb(seven_key, baked),
-            "7KEY keeps the baked plate until a key mode is picked, got {seven_key:#010x}"
+            near_xrgb(seven_key, base),
+            "a mode press arms the key gates and resets 7KEY to rest record 0, got {seven_key:#010x}"
         );
         let anchor_row = live_toggle_selected_anchor_row(&mut game);
         assert!(
@@ -34348,6 +34678,11 @@ mod game_tests {
         // Synthetic two-record bodies keep the guard independent of
         // install-root; both records share an anchor, so only the base
         // record is in the rest stack and the selected repaint is visible.
+        // Fresh create open leaves +0x20/+0x24 zero on the key group;
+        // the first mode press arms it and resets +0x20d = 3
+        // (`FUN_004351e0`, file `0x351e0`; `FUN_00435aa0`, file `0x35aa0`;
+        // docs/create-room-click-model.md §2-3,
+        // ev_5b4a063dccf1583caaac964ab77bd6d70b62c3d8f11527c799c83d7c2c6da9a5).
         use super::super::side::{
             CREATE_ROOM_3KEY_MODE_CODE, CREATE_ROOM_7KEY_MODE_CODE, CREATE_ROOM_LIVE_MODE_CODE,
             CREATE_ROOM_NORMAL_MODE_CODE,
@@ -34475,10 +34810,10 @@ mod game_tests {
             "NORMAL returns to the base face when LIVE is picked"
         );
         assert!(
-            !near_xrgb(three_key, key_body),
-            "the key bodies stay withheld until a key toggle is pressed"
+            near_xrgb(three_key, key_body),
+            "LIVE arms the key gates and leaves 3KEY on its rest face"
         );
-        assert!(!near_xrgb(seven_key, key_body));
+        assert!(near_xrgb(seven_key, key_body), "7KEY rests enabled");
 
         click_toggle(&mut game, 60, 50);
         let [normal, live, three_key, seven_key] = faces(&mut game);
