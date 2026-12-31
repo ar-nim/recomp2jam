@@ -481,6 +481,51 @@ impl AvatarFigure {
         self.layers.get(index)
     }
 
+    /// First frame index of each stacked body run: one record per
+    /// image-control body. A plain sprite body is one run, so a
+    /// multi-record body yields only record 0; a worn kit built with
+    /// [`Self::push_body`] keeps one default frame per part. The exe
+    /// image control paints one current frame (`FUN_0042f040`),
+    /// record `frame - 1` (`FUN_0042fff0` → `FUN_0041df80`, REA batch
+    /// `ev_3006426f6d677debba6410989ea02ae8389aadfa634b3a260d54022e0ae43682`),
+    /// so record frames never stack; stacked bodies stay separate
+    /// runs.
+    #[must_use]
+    pub fn default_frame_indices(&self) -> Vec<usize> {
+        if self.part_lens.is_empty() {
+            return (!self.layers.is_empty()).then_some(0).into_iter().collect();
+        }
+        let mut indices = Vec::with_capacity(self.part_lens.len());
+        let mut offset = 0usize;
+        for &len in &self.part_lens {
+            if len > 0 {
+                indices.push(offset);
+            }
+            offset += len;
+        }
+        indices
+    }
+
+    /// One selected record cut as a one-layer figure: the caller has
+    /// already resolved the exe frame `record + 1`, so the shared
+    /// default-frame painter blits only that record. An out-of-range
+    /// index returns an empty figure (never invented art).
+    #[must_use]
+    pub fn only_frame(&self, index: usize) -> Self {
+        let Some(layer) = self.layers.get(index) else {
+            return Self {
+                layers: Vec::new(),
+                part_lens: Vec::new(),
+                born_ms: self.born_ms,
+            };
+        };
+        Self {
+            layers: vec![layer.clone()],
+            part_lens: vec![1],
+            born_ms: self.born_ms,
+        }
+    }
+
     /// The single-frame view of a multi-frame body: layers `0..=last`
     /// only. The exe image control paints one frame per view (the view
     /// draws the current frame's surface, `docs/ui-draw.md` steps 3–6;
@@ -831,14 +876,19 @@ impl AvatarFigure {
         }
     }
 
-    /// Paint every layer with its top-left at the view origin `(x,
-    /// y)` plus its record anchor scaled into the frame, each under
-    /// its own source colorkey. The verified draw path for every
-    /// placement: the exe blit adds the per-frame anchor to the view
-    /// position (`docs/ui-draw.md` via `docs/stage-bga.md`); the exe
-    /// canvas is native 800x600, so native anchors scale with the
-    /// frame, keeping the art's exe proportions at any frame size. The
-    /// view origin itself comes from [`placement_view_origin`].
+    /// Paint the default frame of each stacked body with its top-left
+    /// at the view origin `(x, y)` plus its record anchor scaled into
+    /// the frame, each under its own source colorkey. The verified draw
+    /// path for every placement: the exe blit adds the per-frame anchor
+    /// to the view position (`docs/ui-draw.md` via `docs/stage-bga.md`),
+    /// and one image control draws ONE current record (`FUN_0042f040`;
+    /// record `frame - 1` in `FUN_0042fff0` → `FUN_0041df80`, REA batch
+    /// `ev_3006426f6d677debba6410989ea02ae8389aadfa634b3a260d54022e0ae43682`).
+    /// Record frames never stack; a multi-body kit
+    /// ([`Self::push_body`]) keeps one frame per body run. The exe
+    /// canvas is native 800x600, so native anchors scale with the frame,
+    /// keeping the art's exe proportions at any frame size. The view
+    /// origin itself comes from [`placement_view_origin`].
     pub fn paint_scaled_anchors(
         &self,
         frame: &mut Frame<'_>,
@@ -847,7 +897,7 @@ impl AvatarFigure {
         frame_w: usize,
         frame_h: usize,
     ) {
-        for index in 0..self.layers.len() {
+        for index in self.default_frame_indices() {
             self.paint_scaled_anchor(frame, index, x, y, frame_w, frame_h);
         }
     }
@@ -1733,8 +1783,8 @@ pub fn load_scene_figures_for_room(
         .collect();
     let mut figures = load_scene_figures_for_stage(archive, &selected, arena_stage);
     for (name, figure) in figures.iter_mut() {
-        if let Some(last) = playing_member_frame(name) {
-            *figure = figure.layers_through(last);
+        if let Some(frame) = playing_member_frame(name) {
+            *figure = figure.only_frame(frame);
         }
         // The strip family paints through the exe's sprite-player
         // chain (control vtable -> FUN_0042f040 -> FUN_0041df80 draw
@@ -2323,24 +2373,11 @@ fn paint_placed_figure(
     let Some(figure) = resolve_figure(placement, figures) else {
         return;
     };
-    // A clone is one instance of a template control: an image control
-    // paints one frame, so a clone contributes its frame-0 layer and the
-    // scene's live-frame pass selects any other frame on top. Single
-    // placements keep the verified all-layers stack.
-    if placement.role == PlacementRole::Clone {
-        let (view_x, view_y) = placement_view_origin(figure, placement, frame, shares_body);
-        if let Some(layer) = figure.layer(0) {
-            let (dx, dy) = anchor_in_frame(layer.dx, layer.dy, frame.w, frame.h);
-            blit_rgb555(
-                frame,
-                &layer.image.view(),
-                view_x + dx,
-                view_y + dy,
-                Some(layer.colorkey),
-            );
-        }
-        return;
-    }
+    // One placement is one exe image control: it paints one current
+    // frame per body run (default record 0; a clone of a template
+    // control is the same body), never every record of a multi-frame
+    // sheet. The scene's live-frame pass selects any other frame on top
+    // through `paint_placement_layer`.
     let (view_x, view_y) = placement_view_origin(figure, placement, frame, shares_body);
     figure.paint_scaled_anchors(frame, view_x, view_y, frame.w, frame.h);
 }
@@ -2431,7 +2468,7 @@ fn paint_behind_layers(
     origin_y: i32,
     exclusions: &[Rect],
 ) {
-    for index in 0..figure.len() {
+    for index in figure.default_frame_indices() {
         if let Some(layer) = figure.layer(index) {
             let (dx, dy) = anchor_in_frame(layer.dx, layer.dy, frame.w, frame.h);
             let layer_box = Rect {
@@ -4003,31 +4040,196 @@ mod avatar_figure_tests {
         );
     }
 
+    /// One 1x1 record layer in a test colour at an anchor: the
+    /// synthetic image-control frames below.
+    fn record_layer(word: u16, dx: i32, dy: i32) -> FigureLayer {
+        FigureLayer {
+            image: Rgb555Image::decode(&word.to_le_bytes(), 1, 1).unwrap(),
+            dx,
+            dy,
+            colorkey: 0xFFFF,
+            covered: Vec::new(),
+        }
+    }
+
     #[test]
-    fn one_anchored_layer_keeps_the_whole_figure_on_its_anchors() {
-        // Any anchor offset makes the whole body self-positioned: both
-        // layers draw at their anchors from the frame origin, and the
-        // bound rect never moves them (the verified anchor chain).
+    fn scene_placement_paints_one_frame_of_a_single_body() {
+        // Exe painter rule: one CCImageBox body has one current frame
+        // (draw tick gate nonzero frame, record index frame - 1). A
+        // two-record body at distinct anchors (`Option_Sound_BarEdge`
+        // shape) must paint record 0 alone, never both anchors.
         let mut figure = AvatarFigure::default();
-        figure.push_layer(FigureLayer {
-            image: Rgb555Image::decode(&[0x00, 0x7C], 1, 1).unwrap(),
-            dx: 0,
-            dy: 0,
-            colorkey: 0xFFFF,
-            covered: Vec::new(),
-        });
-        figure.push_layer(FigureLayer {
-            image: Rgb555Image::decode(&[0x1F, 0x00], 1, 1).unwrap(),
-            dx: 2,
-            dy: 0,
-            colorkey: 0xFFFF,
-            covered: Vec::new(),
-        });
+        figure.push_layer(record_layer(0x7C00, 2, 0));
+        figure.push_layer(record_layer(0x001F, 6, 0));
         let figures = HashMap::from([("Room_Mode.ojs".to_owned(), figure)]);
         let placement = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_IMAGE_SROOM_MODE".to_owned(),
-            code: 0x135_0028,
+            code: 0x1350_0028,
+            sprite: Some("Room_Mode.ojs".to_owned()),
+            rect: Rect {
+                x: 500,
+                y: 400,
+                w: 44,
+                h: 18,
+            },
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        paint_scene_figures(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            std::slice::from_ref(&placement),
+            &figures,
+        );
+        assert_eq!(
+            buf[2],
+            o2jam_render::pack_xrgb(255, 0, 0),
+            "record 0 paints at its own anchor"
+        );
+        assert_ne!(
+            buf[6],
+            o2jam_render::pack_xrgb(0, 0, 255),
+            "record 1 must not stack over record 0"
+        );
+        // An explicit frame selector paints only the chosen record, at
+        // that record's own anchor.
+        let mut selected = vec![0u32; 800 * 600];
+        paint_scene_figures_selected(
+            &mut Frame {
+                buf: &mut selected,
+                w: 800,
+                h: 600,
+            },
+            &[placement],
+            &figures,
+            |_| true,
+            |_| Some(1),
+        );
+        assert_eq!(selected[6], o2jam_render::pack_xrgb(0, 0, 255));
+        assert_ne!(selected[2], o2jam_render::pack_xrgb(255, 0, 0));
+    }
+
+    #[test]
+    fn scene_placement_keeps_one_frame_per_stacked_body() {
+        // Genuinely multi-body kits (worn avatar parts, each built as a
+        // separate body through `push_body`) keep painting one frame
+        // per body at that body's anchor; the one-frame rule is per
+        // image control body, not per scene placement.
+        let mut kit = AvatarFigure::default();
+        let mut first = AvatarFigure::default();
+        first.push_layer(record_layer(0x7C00, 0, 0));
+        let mut second = AvatarFigure::default();
+        second.push_layer(record_layer(0x001F, 3, 0));
+        kit.push_body(first);
+        kit.push_body(second);
+        let figures = HashMap::from([("Kit.ojs".to_owned(), kit)]);
+        let placement = ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_KIT".to_owned(),
+            code: 0x1350_0100,
+            sprite: Some("Kit.ojs".to_owned()),
+            rect: Rect {
+                x: 10,
+                y: 0,
+                w: 10,
+                h: 1,
+            },
+        };
+        let mut buf = vec![0u32; 800];
+        paint_scene_figures(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 1,
+            },
+            &[placement],
+            &figures,
+        );
+        assert_eq!(buf[0], o2jam_render::pack_xrgb(255, 0, 0));
+        assert_eq!(
+            buf[3],
+            o2jam_render::pack_xrgb(0, 0, 255),
+            "both stacked bodies paint"
+        );
+    }
+
+    #[test]
+    fn clone_placement_paints_one_frame_at_its_rect_plus_anchor() {
+        // A `SET` clone is one instance of a template image control:
+        // the shared painter keeps its rect-plus-anchor position and
+        // paints one default record, and an explicit frame selector
+        // overrides that record alone.
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(record_layer(0x7C00, 0, 0));
+        figure.push_layer(record_layer(0x001F, 3, 0));
+        let figures = HashMap::from([("Clone.ojs".to_owned(), figure)]);
+        let placement = ScenePlacement {
+            role: PlacementRole::Clone,
+            id: "IDC_CLONE".to_owned(),
+            code: 0x1500_0001,
+            sprite: Some("Clone.ojs".to_owned()),
+            rect: Rect {
+                x: 50,
+                y: 10,
+                w: 10,
+                h: 1,
+            },
+        };
+        let mut buf = vec![0u32; 800 * 600];
+        paint_scene_figures(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            std::slice::from_ref(&placement),
+            &figures,
+        );
+        assert_eq!(
+            buf[10 * 800 + 50],
+            o2jam_render::pack_xrgb(255, 0, 0),
+            "clone record 0 lands at its rect origin"
+        );
+        assert_eq!(
+            buf[10 * 800 + 53],
+            0,
+            "clone record 1 must not stack at its template anchor"
+        );
+        let mut selected = vec![0u32; 800 * 600];
+        paint_scene_figures_selected(
+            &mut Frame {
+                buf: &mut selected,
+                w: 800,
+                h: 600,
+            },
+            std::slice::from_ref(&placement),
+            &figures,
+            |_| true,
+            |_| Some(1),
+        );
+        assert_eq!(
+            selected[10 * 800 + 53],
+            o2jam_render::pack_xrgb(0, 0, 255),
+            "an explicit frame selector paints the clone's chosen record"
+        );
+    }
+
+    #[test]
+    fn anchored_record_ignores_bound_rect_and_paints_one_frame() {
+        // Any anchor offset makes the body self-positioned: the record
+        // draws at its anchor from the frame origin, the bound rect
+        // never moves it, and only the current frame (record 0) paints.
+        let mut figure = AvatarFigure::default();
+        figure.push_layer(record_layer(0x7C00, 2, 0));
+        figure.push_layer(record_layer(0x001F, 5, 0));
+        let figures = HashMap::from([("Room_Mode.ojs".to_owned(), figure)]);
+        let placement = ScenePlacement {
+            role: PlacementRole::Single,
+            id: "IDC_IMAGE_SROOM_MODE".to_owned(),
+            code: 0x1350_0028,
             sprite: Some("Room_Mode.ojs".to_owned()),
             rect: Rect {
                 x: 500,
@@ -4047,8 +4249,8 @@ mod avatar_figure_tests {
             &figures,
             false,
         );
-        assert_eq!(buf[0], o2jam_render::pack_xrgb(255, 0, 0));
-        assert_eq!(buf[2], o2jam_render::pack_xrgb(0, 0, 255));
+        assert_eq!(buf[2], o2jam_render::pack_xrgb(255, 0, 0));
+        assert_ne!(buf[5], o2jam_render::pack_xrgb(0, 0, 255));
         assert_ne!(buf[400 * 800 + 500], o2jam_render::pack_xrgb(255, 0, 0));
     }
 

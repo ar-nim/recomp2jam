@@ -477,12 +477,15 @@ mod tests {
         let selected = frame_image_for_words(&frames, 1, count).expect("frame 1 is staged");
         assert_eq!(selected.words, frames[1].words);
         let painted = paint_frame(&mut session);
-        let frame_one = expected_layer_pixels(&art, placed, 1);
         let frame_zero = expected_layer_pixels(&art, placed, 0);
-        assert_ink_matches(&painted, &frame_one, "selected EXIT frame", 80);
+        let frame_one = expected_layer_pixels(&art, placed, 1);
+        // Exe image controls paint ONE current frame (`FUN_0042f040`
+        // draws only a nonzero 1-based frame as record `frame - 1`);
+        // the default control shows record 0, never the stacked top.
+        assert_ink_matches(&painted, &frame_zero, "default EXIT frame", 80);
         assert!(
-            matched_ink(&painted, &frame_one) > matched_ink(&painted, &frame_zero),
-            "the selected frame must win over the other staged frame"
+            matched_ink(&painted, &frame_zero) > matched_ink(&painted, &frame_one),
+            "the default record must win over the other staged frame"
         );
         finish(session, gateway.server);
     }
@@ -502,12 +505,12 @@ mod tests {
         assert!(frame_image_for_words(&frames, 1, 2).is_some());
         assert!(frame_image_for_words(&frames, 1, 1).is_none());
         let painted = paint_frame(&mut session);
-        let shown = expected_layer_pixels(&art, placed, 1);
-        let other = expected_layer_pixels(&art, placed, 0);
+        let shown = expected_layer_pixels(&art, placed, 0);
+        let other = expected_layer_pixels(&art, placed, 1);
         assert_ink_matches(&painted, &shown, "count-bounded frame", 80);
         assert!(
             matched_ink(&painted, &shown) > matched_ink(&painted, &other),
-            "only the selected frame may paint, not the whole stack"
+            "only the default frame may paint, not the whole stack"
         );
         finish(session, gateway.server);
     }
@@ -654,7 +657,7 @@ mod tests {
         );
         assert_eq!(staged_frame_table_for_count(&frames, 1).len(), 1);
         let painted = paint_frame(&mut session);
-        let shown = expected_layer_pixels(&art, placed, 1);
+        let shown = expected_layer_pixels(&art, placed, 0);
         assert_ink_matches(&painted, &shown, "count-bounded EXIT control", 80);
         finish(session, gateway.server);
     }

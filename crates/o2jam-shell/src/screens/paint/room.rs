@@ -2270,8 +2270,8 @@ mod room_control_row_statics {
     /// (the page slice `refresh_visible_rooms` cut). Synthetic
     /// three-layer panel bodies: row 0 (type 1) must ink layer 1
     /// alone, row 1 (type 0, catalog song) layer 0 alone, and row 2
-    /// (type 0, unknown song) keeps the rest stack whose top layer
-    /// is layer 2 — the no-call arm stays untouched.
+    /// (type 0, unknown song) keeps its rest frame (record 0) — the
+    /// no-call arm stays untouched.
     #[test]
     fn room_panel_bodies_paint_the_binder_layers_on_the_live_painter() {
         fn layer_figure(word: [u8; 2]) -> AvatarFigure {
@@ -2343,8 +2343,8 @@ mod room_control_row_statics {
             "row 1 (type 0, catalog song) inks layer 0 alone"
         );
         assert!(
-            region_has(70, blue),
-            "row 2 (type 0, unknown song) keeps the untouched rest stack"
+            region_has(70, red) && !region_has(70, green) && !region_has(70, blue),
+            "row 2 (type 0, unknown song) keeps the untouched rest frame (record 0)"
         );
     }
 }

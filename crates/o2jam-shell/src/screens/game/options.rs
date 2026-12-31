@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-use super::super::paint::{dialog_rect_hit, paint_dialog_scene, SceneArt};
+use super::super::paint::{
+    dialog_origin, dialog_rect_hit, paint_dialog_scene_frames, FrameChoice, SceneArt,
+};
 use super::super::side::{
     PlanetOptionTab, OPTION_GAME_BLEND_NO, OPTION_GAME_BLEND_YES, OPTION_GAME_EFFECT_HIGH,
     OPTION_GAME_EFFECT_LOW, OPTION_GAME_EFFECT_NORMAL, OPTION_GAME_GUIDE_LONG,
@@ -25,9 +27,9 @@ use super::super::side::{
 };
 use super::ui_effect::UiEffectId;
 use super::{options_key_labels::is_rebindable_dik, options_key_mode};
-use crate::avatar::{AvatarFigure, FigureLayer, ScenePlacement};
+use crate::avatar::{anchor_in_frame, AvatarFigure, FigureLayer, ScenePlacement};
 use crate::options::{dik_of_keycode, OptionsSettings};
-use o2jam_render::{Frame, Rgb555Image};
+use o2jam_render::{blit_rgb555, Frame, Rgb555Image};
 
 /// What one options click asks the game to do: close the modal, play one
 /// pinned effect, and mount a new tab. Keeping all three in one result
@@ -629,21 +631,163 @@ fn sound_bar_figures(art: &SceneArt, settings: &OptionsSettings) -> HashMap<Stri
     figures
 }
 
+/// Shared edge-sheet body of the four Sound sliders
+/// (`Option_Sound_BarEdge.ojs`, 8 records at 8 anchors: right caps
+/// records 0..4 at x300, left caps records 4..8 at x66).
+const SOUND_EDGE_SPRITE: &str = "Option_Sound_BarEdge.ojs";
+/// Edge control codes in knob order (`0x2650000a..0x2650000d`).
+const SOUND_EDGE_CODES: [u32; 4] = [0x2650_000a, 0x2650_000b, 0x2650_000c, 0x2650_000d];
+
+/// One Sound slider edge choice: record index plus the native x shift
+/// the exe writes through `FUN_0042ff10` before `FUN_0042f870`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SoundEdgeFace {
+    record: usize,
+    shift_x: i32,
+}
+
+/// Edge frame the exe's knob repaint `FUN_0043b690` (VA `0x43b690`,
+/// REA `ev_5e043553f4860ccbced2b79b918b11fdb44eed9020e693f60ef06c8668196882`)
+/// selects for one slider row: each EDGE control paints ONE record.
+/// Rows 0/1/3 hide at volume 0, take the left-cap record (`row + 4`)
+/// at 1..=4, and the right-cap record (`row`) otherwise; the NoteKey
+/// row 2 hides at <= `0x33`, takes the left cap at `0x34..=0x37`, and
+/// the right cap otherwise. Full volume 0xff uses the anchor without
+/// the +2 cap nudge; the normal right-cap arm moves the view left by
+/// the unfilled width minus 2.
+fn sound_edge_face(row: usize, volume: u8, remaining: i32) -> Option<SoundEdgeFace> {
+    let value = i32::from(volume);
+    match row {
+        0 | 1 | 3 => {
+            if value == 0 {
+                None
+            } else if value == 0xff {
+                Some(SoundEdgeFace {
+                    record: row,
+                    shift_x: -remaining,
+                })
+            } else if value <= 4 {
+                Some(SoundEdgeFace {
+                    record: row + 4,
+                    shift_x: 0,
+                })
+            } else {
+                Some(SoundEdgeFace {
+                    record: row,
+                    shift_x: -remaining + 2,
+                })
+            }
+        }
+        2 => {
+            if value <= 0x33 {
+                None
+            } else if value == 0xff {
+                Some(SoundEdgeFace {
+                    record: 2,
+                    shift_x: -remaining,
+                })
+            } else if value <= 0x37 {
+                Some(SoundEdgeFace {
+                    record: 6,
+                    shift_x: 0,
+                })
+            } else {
+                Some(SoundEdgeFace {
+                    record: 2,
+                    shift_x: -remaining + 2,
+                })
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Unfilled width of one slider's bar art under the shell's knob fill
+/// (same word the bar crop uses). OPEN: the shell's volume-to-pixel
+/// curve (`knob_fill`, 229 px track) stays the provisional mapping;
+/// the exe reads the 239 px record width — next step is a qualified
+/// step sweep pinning the curve.
+fn sound_bar_remaining(art: &SceneArt, row: usize, volume: u8) -> i32 {
+    let Some(placement) = art
+        .placements
+        .iter()
+        .find(|placed| placed.code == SOUND_KNOB_CODES[row])
+    else {
+        return 0;
+    };
+    let Some(layer) = placement
+        .sprite
+        .as_deref()
+        .and_then(|sprite| art.figures.get(sprite))
+        .and_then(|figure| figure.layer(0))
+    else {
+        return 0;
+    };
+    let track_width = usize::try_from(placement.rect.w).unwrap_or_default();
+    let fill = knob_fill(volume, SOUND_KNOB_DIVISORS[row], track_width, layer.image.w);
+    i32::try_from(fill.remaining).unwrap_or(0)
+}
+
+/// Paint the four Sound slider edge controls at their exe-selected
+/// record and view offset (see [`sound_edge_face`]). The generic
+/// dialog pass withholds them because each EDGE control chooses one
+/// record from the shared eight-record body.
+fn paint_sound_edges(frame: &mut Frame<'_>, art: &SceneArt, settings: &OptionsSettings) {
+    let origin = dialog_origin(&art.placements);
+    let volumes = sound_knob_volumes(settings);
+    for (row, code) in SOUND_EDGE_CODES.into_iter().enumerate() {
+        let Some(placed) = art.placements.iter().find(|placed| placed.code == code) else {
+            continue;
+        };
+        let Some(figure) = art.figures.get(SOUND_EDGE_SPRITE) else {
+            continue;
+        };
+        let remaining = sound_bar_remaining(art, row, volumes[row]);
+        let Some(face) = sound_edge_face(row, volumes[row], remaining) else {
+            continue;
+        };
+        let Some(layer) = figure.layer(face.record) else {
+            continue;
+        };
+        let at = if layer.dx == 0 && layer.dy == 0 {
+            (placed.rect.x + layer.dx, placed.rect.y + layer.dy)
+        } else {
+            (layer.dx, layer.dy)
+        };
+        let (x, y) = anchor_in_frame(
+            origin.0 + at.0 + face.shift_x,
+            origin.1 + at.1,
+            frame.w,
+            frame.h,
+        );
+        blit_rgb555(frame, &layer.image.view(), x, y, Some(layer.colorkey));
+    }
+}
+
 /// Paint the staged Sound sheet with each bar's right cap clipped to
-/// its volume word, in the same back-to-front pass as any other dialog.
-/// Both directions come from the words, never from click state.
+/// its volume word and each slider edge showing the one record its
+/// knob repaint selects (`FUN_0043b690`). Both directions come from
+/// the words, never from click state.
 pub(super) fn paint_sound_tab_with_knobs(
     frame: &mut Frame<'_>,
     art: &SceneArt,
     settings: &OptionsSettings,
 ) {
-    paint_dialog_scene(
+    paint_dialog_scene_frames(
         frame,
         &SceneArt {
             placements: art.placements.clone(),
             figures: sound_bar_figures(art, settings),
         },
+        |placed| {
+            if placed.sprite.as_deref() == Some(SOUND_EDGE_SPRITE) {
+                FrameChoice::Hidden
+            } else {
+                FrameChoice::All
+            }
+        },
     );
+    paint_sound_edges(frame, art, settings);
 }
 
 #[cfg(test)]
@@ -674,6 +818,203 @@ mod tests {
         );
         let empty = knob_fill(0, 255, 229, 239);
         assert_eq!(empty.visible_art_width, 0, "volume 0 hides the bar");
+    }
+
+    /// Synthetic Sound sheet: the backdrop origin plus the four
+    /// `Option_Sound_BarEdge.ojs` controls sharing one eight-record
+    /// body at the real anchors (right caps x300 rows 137/227/318/408;
+    /// left caps x66 same rows). Each record is a 1x1 red or green
+    /// pixel so one painted record is visible as one cell.
+    fn edge_scene() -> SceneArt {
+        use crate::avatar::{FigureLayer, PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        let layer = |word: u16, dx: i32, dy: i32| FigureLayer {
+            image: Rgb555Image::decode(&word.to_le_bytes(), 1, 1).unwrap(),
+            dx,
+            dy,
+            colorkey: 0xFFFF,
+            covered: Vec::new(),
+        };
+        let mut backdrop = AvatarFigure::default();
+        backdrop.push_layer(layer(0x0000, 217, 42));
+        let mut edge = AvatarFigure::default();
+        let rows = [137, 227, 318, 408];
+        // Right caps: records 0..4 red at x=300.
+        for y in rows {
+            edge.push_layer(layer(0x7C00, 300, y));
+        }
+        // Left caps: records 4..8 green at x=66.
+        for y in rows {
+            edge.push_layer(layer(0x03E0, 66, y));
+        }
+        let mut placements = vec![ScenePlacement {
+            id: "IDC_BACK_DOPTIONSOUND".to_owned(),
+            code: 0x2610_0001,
+            sprite: Some("Dialog_Option_Sound.ojs".to_owned()),
+            rect: Rect {
+                x: 217,
+                y: 42,
+                w: 365,
+                h: 515,
+            },
+            role: PlacementRole::Single,
+        }];
+        for (row, code) in [0x2650_000au32, 0x2650_000b, 0x2650_000c, 0x2650_000d]
+            .into_iter()
+            .enumerate()
+        {
+            placements.push(ScenePlacement {
+                id: format!("IDC_EDGE_{row}"),
+                code,
+                sprite: Some("Option_Sound_BarEdge.ojs".to_owned()),
+                rect: Rect {
+                    x: 53,
+                    y: rows[row],
+                    w: 5,
+                    h: 10,
+                },
+                role: PlacementRole::Single,
+            });
+        }
+        SceneArt {
+            placements,
+            figures: HashMap::from([
+                ("Dialog_Option_Sound.ojs".to_owned(), backdrop),
+                ("Option_Sound_BarEdge.ojs".to_owned(), edge),
+            ]),
+        }
+    }
+
+    fn paint_sound(settings: &OptionsSettings) -> Vec<u32> {
+        let art = edge_scene();
+        let mut buf = vec![0u32; 800 * 600];
+        paint_sound_tab_with_knobs(
+            &mut Frame {
+                buf: &mut buf,
+                w: 800,
+                h: 600,
+            },
+            &art,
+            settings,
+        );
+        buf
+    }
+
+    #[test]
+    fn sound_edges_select_one_cap_record_per_volume() {
+        // Exe knob repaint `FUN_0043b690` (VA `0x43b690`): each EDGE
+        // control picks ONE record through `FUN_0042f870`; full volume
+        // shows the right cap (records 0..4 red at x300), volume 1..4
+        // the left cap (records 4..8 green at x66), zero hides, and
+        // the NoteKey row hides below 0x34. All eight records never
+        // paint together.
+        let full = paint_sound(&OptionsSettings::default());
+        let rows = [179usize, 269, 360, 450];
+        for y in rows {
+            assert_eq!(
+                full[y * 800 + 517],
+                o2jam_render::pack_xrgb(255, 0, 0),
+                "full volume paints the right cap at row y={y}"
+            );
+            assert_eq!(
+                full[y * 800 + 283],
+                0,
+                "the left cap must stay hidden at full volume, row y={y}"
+            );
+        }
+        let mut low = OptionsSettings::default();
+        for _ in 0..63 {
+            low.step_bgm_music(false);
+            low.step_game_music(false);
+            low.step_game_effect(false);
+        }
+        let low_buf = paint_sound(&low);
+        for y in [179usize, 269, 450] {
+            assert_eq!(
+                low_buf[y * 800 + 283],
+                o2jam_render::pack_xrgb(0, 255, 0),
+                "low volume paints the left cap at row y={y}"
+            );
+            assert_eq!(
+                low_buf[y * 800 + 517],
+                0,
+                "the right cap must stay hidden at low volume, row y={y}"
+            );
+        }
+        assert_eq!(
+            low_buf[360 * 800 + 283],
+            0,
+            "the NoteKey row hides its cap below the exe threshold"
+        );
+        let mut zero = OptionsSettings::default();
+        for _ in 0..64 {
+            zero.step_bgm_music(false);
+            zero.step_game_music(false);
+            zero.step_game_effect(false);
+        }
+        let zero_buf = paint_sound(&zero);
+        assert_eq!(
+            zero_buf[179 * 800 + 517],
+            0,
+            "volume zero hides the BG edge"
+        );
+    }
+
+    #[test]
+    fn sound_edge_face_matches_the_exe_knob_repaint_arms() {
+        // `FUN_0043b690` record/offset mapping (1-based frame -> record
+        // frame - 1) for every branch.
+        assert_eq!(sound_edge_face(0, 0, 0), None);
+        assert_eq!(
+            sound_edge_face(0, 0xff, 0),
+            Some(SoundEdgeFace {
+                record: 0,
+                shift_x: 0
+            })
+        );
+        assert_eq!(
+            sound_edge_face(0, 3, 4),
+            Some(SoundEdgeFace {
+                record: 4,
+                shift_x: 0
+            })
+        );
+        assert_eq!(
+            sound_edge_face(0, 100, 4),
+            Some(SoundEdgeFace {
+                record: 0,
+                shift_x: -2
+            })
+        );
+        assert_eq!(sound_edge_face(2, 0x33, 0), None);
+        assert_eq!(
+            sound_edge_face(2, 0x34, 0),
+            Some(SoundEdgeFace {
+                record: 6,
+                shift_x: 0
+            })
+        );
+        assert_eq!(
+            sound_edge_face(2, 0x37, 0),
+            Some(SoundEdgeFace {
+                record: 6,
+                shift_x: 0
+            })
+        );
+        assert_eq!(
+            sound_edge_face(2, 0x38, 4),
+            Some(SoundEdgeFace {
+                record: 2,
+                shift_x: -2
+            })
+        );
+        assert_eq!(
+            sound_edge_face(2, 0xff, 0),
+            Some(SoundEdgeFace {
+                record: 2,
+                shift_x: 0
+            })
+        );
     }
 
     #[test]

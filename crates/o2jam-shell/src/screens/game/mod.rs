@@ -10511,7 +10511,7 @@ impl ScreenGame {
             .find(|placed| placed.sprite.as_deref() == Some(PLAYING_VENUE_THEME_SPRITE))?
             .clone();
         let figure = art.figures.get(PLAYING_VENUE_THEME_SPRITE)?;
-        (figure.len() > frame).then(|| (placement, figure.layers_through(frame)))
+        (figure.len() > frame).then(|| (placement, figure.only_frame(frame)))
     }
 
     /// Staged art for one screen, if any.
@@ -19395,7 +19395,7 @@ mod game_tests {
                 ),
                 (
                     "IDC_IMAGE_SWAIT_COVERMUSIC.ojs".to_owned(),
-                    waiting_record_pair(0x03E0, 0x7C1F),
+                    waiting_record_pair(0x7C1F, 0x03E0),
                 ),
             ]),
         );
