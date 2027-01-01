@@ -186,7 +186,7 @@ use o2jam_shell::screens::game::{
     AutoPickOutcome, ChatSendMode, JoinAnswerRefusal, LobbyChat, ResultMemberRecord, SlashCommand,
     StartGateVerdict, StartRequest, WaitingRoomDescriptor, WaitingWireCaption,
 };
-use o2jam_shell::screens::paint::{paint_music_shop_top100_board, WaitingSkillItem};
+use o2jam_shell::screens::paint::paint_music_shop_top100_board;
 use o2jam_shell::screens::sheet_controls::change_nickname::ChangeNicknamePrelude;
 use o2jam_shell::screens::side::MyRoomNotice;
 use o2jam_shell::screens::SideScreen;
@@ -2302,6 +2302,27 @@ impl OnlineSession {
                 .send_frame(Request::Ready.id(), &ready.encode_body())
             {
                 tracing::warn!(%source, "team-ready send failed; Confirm retries readiness");
+            }
+        }
+    }
+
+    /// Send one queued MUSELECT wire frame: 4051 on the master's open
+    /// (empty body; exe control `0x16200003` posts `0xfd3` in
+    /// `FUN_004ac280`/`FUN_004b2540`, `FUN_004b6be0` sends it), and
+    /// 4053 on the CANCEL close (empty body; `FUN_004ab090`/
+    /// `FUN_004b07e0` post `0xfd5` for `param_3 == 0`).
+    pub fn flush_select_music_send(&mut self) {
+        if self.game.take_select_music_start() {
+            if let Err(source) = self.gateway.send_frame(Request::StartSelectMusic.id(), &[]) {
+                tracing::warn!(%source, "start-select music send failed");
+            }
+        }
+        if self.game.take_select_music_cancel() {
+            if let Err(source) = self
+                .gateway
+                .send_frame(Request::CancelSelectMusic.id(), &[])
+            {
+                tracing::warn!(%source, "cancel-select music send failed");
             }
         }
     }
@@ -4768,46 +4789,21 @@ impl OnlineSession {
         }
     }
 
-    /// Stage the raw item ids from one skill-list event as ring rows.
-    ///
-    /// The exe does NOT fill the three owned vectors from these codes:
-    /// the owned lists come from the 2001 attributive item list resolved
-    /// through the local catalog (`FUN_0055a350`, file `0x15a350`), and
-    /// the 4024 handler `FUN_005602a0` fills the equipped list at
-    /// `0x778a30` plus the `0x778a5c` word. Staging these ids as owned
-    /// rows is therefore a model divergence kept for the existing
-    /// tier-2 ring guards (documented in
-    /// `docs/parity/waiting-interaction-statics.md`); the rows carry the
-    /// catalog's "ordinary item" kind `0`, so they can never reach the
-    /// super-manager branch the selector arm tests. The wide seat value
-    /// is left OPEN.
-    fn stage_skill_item_ids(&mut self, slot: usize, item_ids: &[u32], value: u32, member_id: u8) {
-        let items = item_ids
-            .iter()
-            .map(|id| WaitingSkillItem::owned(i32::try_from(id & 0x7FFF_FFFF).unwrap_or(0), 0, 0))
-            .collect();
-        let staged = self.game.set_skill_slot_items(slot, items);
-        if slot == 0 {
-            self.game.set_waiting_skill_word(value);
-        }
-        tracing::debug!(
-            slot,
-            staged,
-            value,
-            member_id,
-            "skill ids staged from the wire"
-        );
-    }
-
-    /// 4024 owns the first skill vector (VA `0x5602a0`).
+    /// 4024 owns the equipped vector (VA `0x5602a0`). The exe handler
+    /// merges each low-28-bit id through the catalog into the equipped
+    /// vector bounded by `0x778a30`/`0x778a34`, stores the wide value at
+    /// `0x778a5c`, and writes the seat value; it never fills the owned
+    /// ring vectors (those come only from 2001, `FUN_0055a350`).
     fn apply_waiting_skill_list(&mut self, frame: &Frame) {
         match WaitingSkillChanged::decode_frame(frame) {
             Ok(event) => {
-                // The 4024 handler is the equipped-vector writer
-                // (`FUN_005602a0` over `0x778a30`): merge the raw
-                // words first, then keep the ring-row staging.
                 self.game.apply_equipped_wire_words(&event.item_ids);
-                self.stage_skill_item_ids(0, &event.item_ids, event.value, event.member_id)
+                self.game.set_waiting_skill_word(event.value);
+                tracing::debug!(
+                    member_id = event.member_id,
+                    value = event.value,
+                    "4024 equipped vector and shared skill word staged"
+                );
             }
             Err(_) => tracing::debug!(id = frame.id, "skill list kept its announce-only arm"),
         }
@@ -4822,10 +4818,16 @@ impl OnlineSession {
     fn apply_waiting_skill_ex_list(&mut self, frame: &Frame) {
         match WaitingSkillExChanged::decode_frame(frame) {
             Ok(event) => {
-                // The 4058 handler is the same equipped-vector
-                // writer body (`FUN_00560600`).
+                // The 4058 handler is the same equipped-vector writer
+                // body (`FUN_00560600`): merge the vector and store the
+                // shared `0x778a5c` word; never fill the owned rings.
                 self.game.apply_equipped_wire_words(&event.item_ids);
-                self.stage_skill_item_ids(1, &event.item_ids, event.value, event.member_id)
+                self.game.set_waiting_skill_word(event.value);
+                tracing::debug!(
+                    member_id = event.member_id,
+                    value = event.value,
+                    "4058 equipped vector and shared skill word staged"
+                );
             }
             Err(_) => tracing::debug!(id = frame.id, "skill extension kept its announce-only arm"),
         }
@@ -15396,7 +15398,7 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat()[0].admin);
     }
 
-    /// OPEN DEVIATION: exe 2029 FUN_0055b4d0 reads fields (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34), caption format VA not re-read this pass; next evidence step: pin caption format (#916).
+    /// WRONG TEST fixed to the exe literal: FUN_004b6620 case 0x7ed formats with 0x647f98 (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7), including the trailing space; 2029 fields from FUN_0055b4d0 (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34).
     #[test]
     fn rank_notice_drains_into_channel_history() {
         use o2jam_net::rooms::RankNotification;
@@ -15416,7 +15418,7 @@ pub(super) mod session_tests {
         assert_eq!(session.game.channel_chat()[0].sender, "");
         assert_eq!(
             session.game.channel_chat()[0].text,
-            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~"
+            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~ "
         );
     }
 
@@ -15439,9 +15441,9 @@ pub(super) mod session_tests {
         assert!(session.game.channel_chat().is_empty());
     }
 
-    /// OPEN DEVIATION: exe 2016 FUN_0055c0a0 has no empty-string branch (ev_811250503815a12fda59fbdbb0f552039498d98008d7100a474e8b7664e88f34); next evidence step: UI append/capture for empty notice (#916).
+    /// WRONG CODE fixed: exe 2016 FUN_0055c0a0 reads the string and calls FUN_00479010 unconditionally (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7); FUN_00479010 has no empty-string branch, so an empty notice stages an admin row.
     #[test]
-    fn empty_announcement_stages_no_row_over_the_wire() {
+    fn empty_announcement_stages_an_admin_row_over_the_wire() {
         use o2jam_net::rooms::Announcement;
         let notice = Announcement {
             content: String::new(),
@@ -15450,9 +15452,11 @@ pub(super) mod session_tests {
             stream.write_all(&notice.encode()).unwrap();
             assert_quiet(&mut stream);
         });
-        paint_frame(&mut session);
+        paint_until(&mut session, |s| s.game.channel_chat().len() == 1);
         server.join().unwrap();
-        assert!(session.game.channel_chat().is_empty());
+        assert_eq!(session.game.channel_chat().len(), 1);
+        assert!(session.game.channel_chat()[0].admin);
+        assert_eq!(session.game.channel_chat()[0].text, "");
     }
 
     /// seam: channel notice drain skips keepalive and 4015 frames; exe 4015 handler is separate (ev_0e7c3e206a85ae4e2d17102fa8c887dcf9e563ad1294819627cecc89bd85a881).
@@ -16811,21 +16815,21 @@ pub(super) mod session_tests {
         }
     }
 
-    /// OPEN DEVIATION: negative 4051/4053 absence not freshly swept; next evidence step: immediate sweep for 0xfd3/0xfd5 send sites (#916).
+    /// WRONG TEST fixed: exe control 0x16200003 posts 0xfd3 in FUN_004ac280/FUN_004b2540, and FUN_004b6be0 case 0xfd3 sends empty 4051 (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7). No 4053 on OPEN.
     #[test]
-    fn mu_select_open_sends_no_4051_or_4053_over_scripted_gateway() {
-        // Ticket #407: no exe send pin names StartSelectMusic 4051 or
-        // CancelSelectMusic 4053, so a master's MUSELECT open must put
-        // no frame on the gateway. Live chain: `main.rs::run_play` ->
-        // `OnlineSession::paint` -> `ScreenGame::ingest_snapshot` ->
-        // `apply_pointer_down` -> `click_waiting_button` -> `select_music`
-        // staging; the session drains its outbox on the next paint.
+    fn mu_select_open_sends_4051_and_no_4053_over_scripted_gateway() {
+        // Live chain: `main.rs::run_play` -> `OnlineSession::paint` ->
+        // `ScreenGame::ingest_snapshot` -> `click_waiting_button` ->
+        // `queue_select_music_start` -> `flush_select_music_send` -> 4051.
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
             let answer = o2jam_net::MusicScoreListAnswer {
                 result: 0,
                 rows: Vec::new(),
             };
             stream.write_all(&answer.encode()).unwrap();
+            let start = read_frame(&mut stream);
+            assert_eq!(start.id, Request::StartSelectMusic.id());
+            assert!(start.payload.is_empty());
             assert_quiet(&mut stream);
         });
         paint_frame(&mut session);
@@ -16849,27 +16853,25 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
-    /// OPEN DEVIATION: negative 4051/4053 absence not freshly swept; next evidence step: immediate sweep for 0xfd3/0xfd5 send sites (#916).
+    /// WRONG TEST fixed: exe OPEN sends 4051 (0xfd3) and OK sends 4000 + 4002; CANCEL sends 4053 (0xfd5, FUN_004ab090/FUN_004b07e0 case 3 param_3 == 0) (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7).
     #[test]
-    fn music_select_ok_close_sends_no_4051_or_4053_over_scripted_gateway() {
-        // Ticket #407 close leg: the OK confirm closes the dialog and
-        // flushes the staged 4000, but never invents a 4051/4053 pair.
+    fn music_select_ok_close_sends_4051_4000_and_4002_over_scripted_gateway() {
         // Live chain: `main.rs::run_play` -> `OnlineSession::paint` ->
         // `ScreenGame::ingest_snapshot` -> `click_select_music` ->
-        // `take_music_send` -> `OnlineSession::flush_music_send`.
+        // `flush_select_music_send` (4051) -> `flush_music_send` (4000)
+        // -> `poll_song_select` (4002).
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
             let answer = o2jam_net::MusicScoreListAnswer {
                 result: 0,
                 rows: Vec::new(),
             };
             stream.write_all(&answer.encode()).unwrap();
+            let start = read_frame(&mut stream);
+            assert_eq!(start.id, Request::StartSelectMusic.id());
+            assert!(start.payload.is_empty());
             let first = read_frame(&mut stream);
-            assert_ne!(first.id, 4051, "no StartSelectMusic send is pinned");
-            assert_ne!(first.id, 4053, "no CancelSelectMusic send is pinned");
             assert_eq!(first.id, Request::SetRoomMusic.id(), "4000 still flushes");
             let second = read_frame(&mut stream);
-            assert_ne!(second.id, 4051, "no StartSelectMusic send is pinned");
-            assert_ne!(second.id, 4053, "no CancelSelectMusic send is pinned");
             assert_eq!(second.id, Request::SetRoomArena.id(), "4002 still flushes");
             assert_quiet(&mut stream);
         });
@@ -16920,6 +16922,49 @@ pub(super) mod session_tests {
             session.game.has_pending_music_send(),
             session.selected_song()
         );
+        server.join().unwrap();
+    }
+
+    /// WRONG CODE fixed: exe CANCEL close posts 0xfd5 -> empty 4053 (FUN_004ab090/FUN_004b07e0 case 3 param_3 == 0; FUN_004b6be0 case 0xfd5, ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7); OPEN sent 4051 first.
+    #[test]
+    fn music_select_cancel_close_sends_4053_over_scripted_gateway() {
+        let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            let answer = o2jam_net::MusicScoreListAnswer {
+                result: 0,
+                rows: Vec::new(),
+            };
+            stream.write_all(&answer.encode()).unwrap();
+            let start = read_frame(&mut stream);
+            assert_eq!(start.id, Request::StartSelectMusic.id());
+            assert!(start.payload.is_empty());
+            let cancel = read_frame(&mut stream);
+            assert_eq!(cancel.id, Request::CancelSelectMusic.id());
+            assert!(cancel.payload.is_empty());
+            assert_quiet(&mut stream);
+        });
+        paint_frame(&mut session);
+        assert!(session.game.waiting_music_score_latch());
+        let figures = std::collections::HashMap::new();
+        session.game_mut().load_scene(
+            Screen::Waiting,
+            vec![staged_waiting_button("IDC_BUTTON_SWAIT_MUSELECT", 100, 100)],
+            figures.clone(),
+        );
+        session
+            .game_mut()
+            .ingest_snapshot(&InputSnapshot::click_at(140, 115));
+        assert!(session.game.select_music_dialog_open());
+        session.game_mut().load_select_music_scene(
+            vec![staged_waiting_button("IDC_BUTTON_DSMUSIC_CANCEL", 450, 512)],
+            figures,
+        );
+        session
+            .game_mut()
+            .ingest_snapshot(&InputSnapshot::click_at(480, 520));
+        assert!(!session.game.select_music_dialog_open());
+        for _ in 0..3 {
+            paint_frame(&mut session);
+        }
         server.join().unwrap();
     }
 
@@ -17932,14 +17977,7 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
-    /// #367 dismissal pin: the shared one-OK sheet's OK posts queue
-    /// type 100; the pump closes the top dialog; no FFF0 (or any other
-    /// frame) goes on the wire. Live chain: boot staging -> Room entry
-    /// -> fuse arm -> `paint_room_no_response_dialog` ->
-    /// `information_ok_hit` -> `post_room_no_response_dismissal` ->
-    /// `pump_dialog_queue`. Enter/Escape/Space share the OK path
-    /// through [`ScreenGame::menu_key`] / lane key 3.
-    /// OPEN DEVIATION: OK dismissal posts queue type 100 and no FFF0 per #367 dossier, not freshly read; next evidence step: read OK arm and FFF0 sweep (#916).
+    /// CONFIRMED: exe FUN_00433f50 on OK 0x21200002 calls FUN_00478c90(100,0,0,0) (ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7); the 0xfff0 sweep finds no wire send (ev_19088377). Live chain: boot staging -> Room entry -> fuse arm -> `paint_room_no_response_dialog` -> `information_ok_hit` -> `post_room_no_response_dismissal` -> `pump_dialog_queue`.
     #[test]
     fn room_fuse_ok_posts_queue_type_100_and_sends_no_fff0() {
         let (port, server) = fake_gateway(|mut stream| {

@@ -15721,7 +15721,7 @@ mod paint_tests {
         assert_eq!(row.text, rank_notice_board_text("host", "M757", 1));
         assert_eq!(
             channel_chat_row_text(&row),
-            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~"
+            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~ "
         );
     }
 
@@ -15729,7 +15729,7 @@ mod paint_tests {
     fn rank_notice_board_names_nickname_song_and_rank_in_exe_order() {
         assert_eq!(
             rank_notice_board_text("host", "M757", 1),
-            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~"
+            "host 음악전사님께서 [M757] 곡에 새로운 랭킹 [1]위가 되셨습니다~ "
         );
     }
 
@@ -18621,7 +18621,11 @@ mod paint_tests {
         // 3012/3013/2013/2014/2016/2019/2029 packet stream and staged
         // `State_Waiting`/`State_Room` rects. Staged fixtures drive
         // these same painters below, so the seam test covers their
-        // generated ink and pixels without the wire.
+        // generated ink and pixels without the wire. The rank notice row
+        // now carries the exe trailing space (FUN_004b6620 / 0x647f98,
+        // ev_b000be4a9f74913da3783e7e38be308733e98e8ced01b7153ece1c876240b3d7,
+        // ev_eff94a106930a76f772a7e8b24be80095c561b6107863255a512a4f4efeb25ca),
+        // so the pixel hash was recut.
         let mut hash = 0u64;
 
         let waiting_rows = vec![
@@ -18809,7 +18813,7 @@ mod paint_tests {
         // layout; zero-ink rows paint no glyphs) instead of the Box
         // cell painter. Waiting/channel segments are unchanged.
         assert_eq!(
-            hash, 0x455F_6B54_AAA7_5F8D,
+            hash, 0x250B_0E10_C377_C10B,
             "chat box generation changed; re-check the exe pins before updating"
         );
     }

@@ -635,7 +635,9 @@ impl ChannelChatMessage {
 /// stages no song table, so callers pass `M{id}` while it names no song.
 #[must_use]
 pub fn rank_notice_board_text(nickname: &str, song_title: &str, ranking: i32) -> String {
-    format!("{nickname} 음악전사님께서 [{song_title}] 곡에 새로운 랭킹 [{ranking}]위가 되셨습니다~")
+    format!(
+        "{nickname} 음악전사님께서 [{song_title}] 곡에 새로운 랭킹 [{ranking}]위가 되셨습니다~ "
+    )
 }
 
 /// Display text of one channel row: the waiting `[%12s] %s` bracket

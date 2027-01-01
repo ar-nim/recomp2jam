@@ -116,6 +116,12 @@ pub(crate) struct PendingOutbox {
     pub(crate) pending_team_ready: bool,
     /// Queued song pick awaiting the session (4000; the dialog row owns it).
     pub(crate) pending_music_send: Option<SetRoomMusic>,
+    /// Queued MUSELECT open (4051, empty body; exe control `0x16200003`
+    /// posts `0xfd3` in `FUN_004ac280`/`FUN_004b2540`).
+    pub(crate) pending_select_music_start: bool,
+    /// Queued MUSELECT cancel close (4053, empty body; exe
+    /// `FUN_004ab090`/`FUN_004b07e0` post `0xfd5` on `param_3 == 0`).
+    pub(crate) pending_select_music_cancel: bool,
     /// Queued map-arrow stage word awaiting the session (4002; the
     /// master's MAPLEFT/RIGHT rects own it).
     pub(crate) pending_arena_send: Option<SetRoomArena>,
@@ -207,6 +213,14 @@ impl PendingOutbox {
     #[must_use]
     pub(crate) fn has_pending_music_send(&self) -> bool {
         self.pending_music_send.is_some()
+    }
+    /// Take the queued MUSELECT open frame (4051, empty body).
+    pub(crate) fn take_select_music_start(&mut self) -> bool {
+        std::mem::take(&mut self.pending_select_music_start)
+    }
+    /// Take the queued MUSELECT cancel frame (4053, empty body).
+    pub(crate) fn take_select_music_cancel(&mut self) -> bool {
+        std::mem::take(&mut self.pending_select_music_cancel)
     }
     /// Queued map stage word for the session bridge, if any (4002).
     /// One take sends once; a later arrow press replaces the unsent word.

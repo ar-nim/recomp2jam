@@ -1003,9 +1003,8 @@ impl ChatState {
         chat: LobbyChat,
         message: &Announcement,
     ) -> bool {
-        if message.content.is_empty() {
-            return false;
-        }
+        // Exe FUN_0055c0a0 reads the string and calls FUN_00479010
+        // unconditionally; FUN_00479010 has no empty-string branch.
         let row = ChannelChatMessage::announcement(&message.content);
         self.panel_mut(chat).push_row(row);
         true

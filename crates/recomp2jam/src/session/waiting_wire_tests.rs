@@ -640,13 +640,12 @@ mod descriptor_and_skill_family {
         server.join().unwrap();
     }
 
-    /// OPEN DEVIATION: exe 4024 FUN_005602a0 writes the equipped vector 0x778a30 (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); owned ring staging is our model divergence; next evidence step: wire the equipped-list model (#916).
+    /// WRONG CODE/TEST fixed: exe 4024 FUN_005602a0 merges the catalog-resolved ids into the equipped vector 0x778a30/0x778a34 and stores the wide value at 0x778a5c; it does not fill the owned ring vectors (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn skill_list_stages_the_wire_item_ids_in_the_first_slot() {
-        // Live chain: main.rs::run_play -> assemble_online_session ->
-        // OnlineSession::paint -> poll_waiting_chat -> drain_waiting_chat
-        // -> apply_waiting_frame -> apply_waiting_skill_list ->
-        // ScreenGame::set_skill_slot_items.
+        // Live chain: main.rs::run_play -> OnlineSession::paint ->
+        // apply_waiting_skill_list -> ScreenGame::apply_equipped_wire_words
+        // + set_waiting_skill_word.
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
             let event = WaitingSkillChanged {
@@ -657,21 +656,42 @@ mod descriptor_and_skill_family {
             stream.write_all(&event.encode()).unwrap();
             written_tx.send(()).unwrap();
         });
+        session.game.set_avatar_source(
+            Vec::new(),
+            o2jam_file::AvatarItemTable {
+                rows: vec![o2jam_file::AvatarItemRow {
+                    item_id: 11,
+                    item_type: 0,
+                    price: 0,
+                    params: [(1 << 24) | (5 << 16), 0, 0, 0],
+                    flags: (0, 0),
+                    name: String::new(),
+                    description: String::new(),
+                    sprites: Vec::new(),
+                }],
+            },
+        );
         written.recv().unwrap();
         paint_until(&mut session, |session| {
-            session.game.skill_slots().selected(0).is_some()
+            session.game.waiting_skill_word() == 7
         });
         server.join().unwrap();
-        assert_eq!(session.game.skill_slots().selected(0).unwrap().id, 11);
+        assert_eq!(session.game.waiting_skill_word(), 7, "0x778a5c word");
+        let items = session.game.equipped_items();
+        assert_eq!(items.len(), 1, "id 22 has no catalog row and is skipped");
+        assert_eq!(items[0].item_id, 11);
+        assert_eq!(items[0].code_byte, 5);
+        assert_eq!(items[0].catalog_type, 1);
+        assert!(session.game.skill_slots().selected(0).is_none());
+        assert!(session.game.skill_slots().selected(1).is_none());
     }
 
-    /// OPEN DEVIATION: exe 4058 FUN_00560600 writes the equipped vector (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0); owned ring staging is our model divergence; next evidence step: wire the equipped-list model (#916).
+    /// WRONG CODE/TEST fixed: exe 4058 FUN_00560600 is the same equipped-vector merge + 0x778a5c writer; it does not fill the owned ring vectors (ev_f5b49547a98d90ab108c8eb931a9c19f0388ae9d201421450c4031425d4551f0).
     #[test]
     fn extended_skill_list_stages_the_wire_item_ids_in_the_second_slot() {
-        // Live chain: main.rs::run_play -> assemble_online_session ->
-        // OnlineSession::paint -> poll_waiting_chat -> drain_waiting_chat
-        // -> apply_waiting_frame -> apply_waiting_skill_ex_list ->
-        // ScreenGame::set_skill_slot_items.
+        // Live chain: main.rs::run_play -> OnlineSession::paint ->
+        // apply_waiting_skill_ex_list -> ScreenGame::apply_equipped_wire_words
+        // + set_waiting_skill_word.
         let (written_tx, written) = mpsc::channel();
         let (mut session, server) = joined_waiting_session(joined_snapshot(), move |mut stream| {
             let event = WaitingSkillExChanged {
@@ -682,12 +702,34 @@ mod descriptor_and_skill_family {
             stream.write_all(&event.encode()).unwrap();
             written_tx.send(()).unwrap();
         });
+        session.game.set_avatar_source(
+            Vec::new(),
+            o2jam_file::AvatarItemTable {
+                rows: vec![o2jam_file::AvatarItemRow {
+                    item_id: 33,
+                    item_type: 0,
+                    price: 0,
+                    params: [(2 << 24) | (9 << 16), 0, 0, 0],
+                    flags: (0, 0),
+                    name: String::new(),
+                    description: String::new(),
+                    sprites: Vec::new(),
+                }],
+            },
+        );
         written.recv().unwrap();
         paint_until(&mut session, |session| {
-            session.game.skill_slots().selected(1).is_some()
+            session.game.waiting_skill_word() == 9
         });
         server.join().unwrap();
-        assert_eq!(session.game.skill_slots().selected(1).unwrap().id, 33);
+        assert_eq!(session.game.waiting_skill_word(), 9, "0x778a5c word");
+        let items = session.game.equipped_items();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].item_id, 33);
+        assert_eq!(items[0].code_byte, 9);
+        assert_eq!(items[0].catalog_type, 2);
+        assert!(session.game.skill_slots().selected(0).is_none());
+        assert!(session.game.skill_slots().selected(1).is_none());
     }
 }
 
