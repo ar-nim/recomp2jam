@@ -96,8 +96,10 @@ buttons, starts result BGM (event `0x13`), computes team ranks
 score fields `+0x21c4`+`+0x21cc`, rank bytes into `this+0x10d2c`),
 shows the grade plate at frame 0, then runs the fill `FUN_004c3120`
 (only caller, file `0xc1cd4`). When the mode word `0x77ee84` is not
-2, the web arm reads selector `0x77ee50`: zero opens `hot_time.php`
-and nonzero builds `ticket_add.php?USER_INDEX_ID=`. Fresh decompile
+2, the web arm reads signed selector `0x77ee50`: `<= 0` opens
+`hot_time.php` (exe `JLE` at `0x4c1f9d`,
+ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5)
+and a positive selector builds `ticket_add.php?USER_INDEX_ID=`. Fresh decompile
 `ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780`
 (VA `0x4c1b90`); string pins `ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46`
 (`0x64a284`) and `ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be`
@@ -112,7 +114,7 @@ sets the verdict frame on the WinLose row object `this+0x60[2]`
 `FUN_0042f870` and the draw `FUN_0042f040` receive that row object;
 the background body rides as the composite argument):
 
-- Solo (player-count global `0x778a50` ≤ 1): frame 4.
+- Solo (active/finish member count global `0x778a50` < 2): frame 4.
 - Battle (`0x7789e6` == 1, role `0x77ee86` ∈ {1, 2}): my member's
   win-flag byte at `this + myIndex·0x2190 + 0x21d2` → frame 1 (value 1),
   frame 2 (value 2), else frame 3.
@@ -452,17 +454,25 @@ Residuals carried: OPEN 3/4/7 (value/row semantics), gem model, button-state fra
 Nothing invented; unpainted stays unpainted until a value source is
 pinned.
 
-## OPEN: the player-count branch of the verdict banner
+## Player-count branch and OPEN verdict sources
 
 `FUN_004c3120` (file `0xc3120`) selects the solo banner (frame 4) when the
-mode byte `0x7789e6` is zero and the player-count global `0x778a50` reads
-below 2 (fresh decompile
+mode byte `0x7789e6` is zero and the active/finish member count
+`0x778a50` reads below 2 (fresh decompile
 `ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780`).
-Our `ScreenGame::result_verdict` now feeds `winlose_frame_for` the
-joined-room game mode, the unfed role word, the occupied waiting-seat
-count and a derived standing. The mode byte mapping (Live -> 1), the
-player-count writer `0x778a50`, the role feed and the win-flag byte
-`+0x21d2` writer remain OPEN; the win-flag is still the team-total
+The count writer is pinned: `FUN_0055f630` increments it once for the
+local member and once for each present non-local seat whose
+`playing_state` byte is zero (`0x55f813`–`0x55f81b`, `0x55f85e`–`0x55f866`),
+`FUN_0055d820` decrements it when a seat leaves outside state 5
+(`0x55d98b`–`0x55d994`), and it is zeroed at `0x4b60ae`, `0x4c48c6`,
+`0x4c492d` (ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
+ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
+ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42).
+Our `ScreenGame::result_verdict` feeds `winlose_frame_for` the joined-room
+game mode, one local member plus present non-local seats with
+`playing_state == 0`, the unfed role word and a derived standing. Still
+OPEN: the mode byte mapping (Live -> 1), the role feed `0x77ee86` and
+the win-flag byte `+0x21d2` writer; the win-flag is still the team-total
 stand-in. Next evidence step: paired #378 Result frames plus a
-stopped-state read of `0x778a50`, `0x7789e6`, `0x77ee86` and each
-seat's member byte `+0x21d2` at Result.
+stopped-state read of `0x7789e6`, `0x77ee86` and each seat's member
+byte `+0x21d2` at Result.

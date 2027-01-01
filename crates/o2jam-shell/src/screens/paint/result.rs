@@ -88,9 +88,12 @@ pub(crate) const RESULT_DIGIT_CELLS: usize = 8;
 /// own pane into this inner box (body-local interior (70,54)–
 /// (733,268) plus the (0,250) anchor; the baked frame borders at
 /// x 68–69/734–735 and y 52–53/269–270 stay art). The exe's Result
-/// fill selects staged body `0x17100001` and its left tab selects
-/// `0x17500004`; no chart cover enters this path (#294 T4, files
-/// `0xc3172`/`0xc2c8b`). The rect names baked art geometry only.
+/// fill selects staged body `0x17100001` at `0x4c3171` (`FUN_004c3120`,
+/// ev_d77d080ca7714b76c8cc2dc09847e86f628048e5e81e3fcfbe3d25f74d637488);
+/// `0x17500004` is referenced only by `FUN_004c2bc0` at `0x4c2c8a`
+/// (ev_ef6fa29731fc16fdbef1a62bcfea66ca4a6489518550c687c585bda2de14c21e),
+/// not by the fill. No chart cover enters this path (#294 T4). The rect
+/// names baked art geometry only.
 pub const RESULT_MUSIC_BOX: Rect = Rect {
     x: 70,
     y: 304,
@@ -798,9 +801,11 @@ pub(crate) fn paint_result_backdrop(frame: &mut Frame<'_>, art: &SceneArt) {
         .cloned()
         .collect();
     // The Result per-frame fill keeps its staged controls on one
-    // record (frame arg 1 -> record 0; exe select `0x17500004`
-    // evidence `ev_30a0db95…`). The stacked list already removes the
-    // frame bodies and dead rects; the kept controls show record 0.
+    // record (frame arg 1 -> record 0); `FUN_004c3120` selects
+    // `0x17100001`, and `0x17500004` appears only in
+    // `FUN_004c2bc0` at `0x4c2c8a` (ev_ef6fa297…). The stacked list
+    // already removes the frame bodies and dead rects; the kept
+    // controls show record 0.
     // OPEN: the per-control setter for every kept body is not all
     // statically traced; matched Result captures pin the visible art.
     crate::avatar::paint_scene_figures_selected(
@@ -1321,50 +1326,38 @@ mod result_page_and_band_tests {
 
     /// Exe grade-table record storage (`FUN_004c4dd0` VA `0x4c4dd0`, assembly
     /// ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c;
-    /// insert helper `FUN_004c5940` ev_7f1b8518f334a79d9d0b8e508bcbf101f2845eb7b151db30e8c136b67ebab1e5):
+    /// insert helper `FUN_004c5940`,
+    /// ev_7f1b8518f334a79d9d0b8e508bcbf101f2845eb7b151db30e8c136b67ebab1e5):
     /// each 6-byte vector record is a u16 song key at bytes 0..2 plus
-    /// one grade byte per difficulty at offset `2 + difficulty` (0..=3);
-    /// an existing record updates only when its stored grade is less than
-    /// the new frame. Live chain: main.rs::run_play -> ScreenGame::paint_at ->
-    /// paint_result -> paint_result_numbers -> result_grade_frame -> grade_frame.
-    /// Seam: the record-layout helper is a pure model of the exe store;
-    /// the live grade ladder is asserted on production `result_grade_frame`.
+    /// one grade byte per difficulty at offset `2 + difficulty`; an
+    /// existing record updates only when its stored grade is lower
+    /// (`CMP`/`JNC` before the byte store). The chooser runs only from
+    /// the top painter `FUN_004c38a0`. Live chain: main.rs::run_play ->
+    /// ScreenGame::paint_at -> paint_result -> paint_result_numbers ->
+    /// result_grade_frame -> grade_frame. The test calls the production
+    /// `SelectMusicSong::rank_record`/`set_rank` writer and
+    /// `result_grade_frame` ladder.
     #[test]
     fn grade_table_stages_six_byte_band_records() {
-        fn record(key: u16, difficulty: u8, grade: u8) -> [u8; 6] {
-            let mut stored = [0u8; 6];
-            stored[..2].copy_from_slice(&key.to_le_bytes());
-            let slot = 2 + usize::from(difficulty);
-            assert!(slot < stored.len(), "difficulty fits the 6-byte record");
-            stored[slot] = grade;
-            stored
-        }
-        fn fold(existing: Option<[u8; 6]>, key: u16, difficulty: u8, grade: u8) -> [u8; 6] {
-            let mut record = record(key, difficulty, grade);
-            if let Some(mut prior) = existing {
-                let slot = 2 + usize::from(difficulty);
-                if prior[slot] >= record[slot] {
-                    record = prior;
-                } else {
-                    prior[slot] = record[slot];
-                    record = prior;
-                }
-            }
-            record
-        }
-        let stored = record(0x09d8, 2, 5);
-        assert_eq!(stored.len(), 6, "exe vector stride is six bytes");
-        assert_eq!(u16::from_le_bytes([stored[0], stored[1]]), 0x09d8);
+        use crate::screens::side::{staged_song, RANK_TABLE_RECORD_BYTES};
+
+        let mut song = staged_song(0x09d8);
+        assert_eq!(RANK_TABLE_RECORD_BYTES, 6, "exe record stride is six bytes");
+        let empty = song.rank_record();
+        assert_eq!(empty.len(), 6);
+        assert_eq!(u16::from_le_bytes([empty[0], empty[1]]), 0x09d8);
+        assert_eq!([empty[2], empty[3], empty[4], empty[5]], [0, 0, 0, 0]);
+        assert!(song.set_rank(2, 5), "an empty slot takes the grade");
+        let stored = song.rank_record();
         assert_eq!(stored[4], 5, "difficulty 2 writes byte offset 2 + 2");
         assert_eq!([stored[2], stored[3], stored[5]], [0, 0, 0]);
-        for difficulty in 0..=3u8 {
-            let slot = 2 + usize::from(difficulty);
-            assert_eq!(record(1, difficulty, 8)[slot], 8, "slot {slot}");
-        }
-        let kept = fold(Some(record(1, 1, 7)), 1, 1, 5);
-        assert_eq!(kept[3], 7, "a lower frame never overwrites a higher one");
-        let raised = fold(Some(record(1, 1, 4)), 1, 1, 7);
-        assert_eq!(raised[3], 7, "a higher frame overwrites the slot");
+        let before_lower = song.rank_record();
+        assert!(!song.set_rank(2, 5), "an equal frame never rewrites");
+        assert!(!song.set_rank(2, 3), "a lower frame never overwrites");
+        assert_eq!(song.rank_record(), before_lower);
+        assert!(song.set_rank(2, 7), "a higher frame overwrites the slot");
+        assert_eq!(song.rank_record()[4], 7);
+        assert!(!song.set_rank(3, 1), "the shell stages three chart slots");
         // The chooser still climbs the pinned ladder independently:
         // 3135 clears the truncated 0.30 edge (3134 at reference
         // 10_450) into frame 3; 9928 sits in the top band at frame 6.

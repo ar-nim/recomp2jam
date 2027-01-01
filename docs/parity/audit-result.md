@@ -29,6 +29,9 @@ Fresh evidence batches used in this audit (all on the pinned exe):
 | `ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286` | `FUN_0055fa20` 4015 handler (place loop) |
 | `ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46` | string `hot_time.php` at `0x64a284` |
 | `ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be` | string `ticket_add.php?USER_INDEX_ID=` at `0x64a2d0` |
+| `ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994`, `ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688`, `ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42` | `0x778a50` active/finish member count writers (`0x55f630` inc, `0x55d820` dec, zero at `0x4b60ae`/`0x4c48c6`/`0x4c492d`); fresh decompile ev_a8cb2bf5… |
+| `ev_ef6fa29731fc16fdbef1a62bcfea66ca4a6489518550c687c585bda2de14c21e`, `ev_57d669703067ef9f322a98cd4840abcb2457ea153b700d57dd1c5b379678f245`, `ev_d77d080ca7714b76c8cc2dc09847e86f628048e5e81e3fcfbe3d25f74d637488`, `ev_77a9603f04b1f9702279bab63ee323b8da97071f03d372eab4cd57a349af3f789` | `FUN_004c3120` fill `0x17100001` at `0x4c3171`; `0x17500004` only in `FUN_004c2bc0` at `0x4c2c8a` |
+| `ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5` | `JLE` at `0x4c1f9d` in `FUN_004c1b90` (signed selector `<= 0` takes hot-time) |
 
 Assigned scope: every Result-state test in the files named by the brief:
 `crates/o2jam-shell/src/screens/game/mod.rs`, `result_records.rs`,
@@ -59,7 +62,7 @@ Verdict counts (assigned tests only):
 | `click_retries_result_into_waiting` | `FUN_004c2cf0` RETRY `0x17202006`; `ev_82c48cce…` | CONFIRMED | Doc comment above #[test] added with ev + live chain. |
 | `click_result_back_waits_for_the_4022_answer` | `FUN_004c2cf0` BACK `0x17200005`; `FUN_004c36e0` `0x1bbd`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Comment added; shell no-answer settle noted as OPEN shell rule. |
 | `click_outside_result_buttons_keeps_result` | `FUN_004c2cf0` only two control codes; `ev_82c48cce…` | CONFIRMED | Comment with ev + live chain added. |
-| `result_music_pane_uses_staged_opi_not_the_walked_ojn_cover` | `FUN_004c3120` fill `0x17100001`/tab `0x17500004`; `ev_82c48cce…` | CONFIRMED | Doc comment moved above #[test] with fresh ev + live chain. |
+| `result_music_pane_uses_staged_opi_not_the_walked_ojn_cover` | `FUN_004c3120` fill `0x17100001` at `0x4c3171`, no `0x17500004`; `0x17500004` only in `FUN_004c2bc0` at `0x4c2c8a`; `ev_82c48cce…`, `ev_ef6fa297…`, `ev_57d66970…`, `ev_d77d080c…`, `ev_77a9603f…` | CONFIRMED | Fixed test/comment exe site: fill selects `0x17100001`; tab id only in `FUN_004c2bc0`; pane claim unchanged.
 | `lifebar_zero_fail_stops_the_song_voice_from_the_playing_seam` | Playing exit into Result; `FUN_004c1b90` entry; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN life-zero trigger; Playing teardown owned by Playing audit; entry confirmed. |
 | `give_up_from_playing_stops_the_song_voice` | Playing exit -> Result entry `FUN_004c1b90`; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN give-up host/body; next evidence step host/wire pin. |
 | `retry_restages_the_song_music_with_the_notes` | RETRY reset `FUN_004c2cf0`/`0x53fd30`/`0x540110`; `ev_82c48cce…`, `ev_a687d4d0…` | CONFIRMED | Comment above #[test] expanded with fresh ev + live chain. |
@@ -69,7 +72,7 @@ Verdict counts (assigned tests only):
 | `scene_art_backs_result_without_small_frame_digits` | `FUN_004c3120` staged background; small-frame GDI guard ADR-0003; `ev_82c48cce…` | CONFIRMED | Existing ev/chain; presentational small-frame guard noted. |
 | `result_without_battle_claim_paints_no_verdict` | `FUN_004c3120` solo frame 4; retired caption negative is shell-side; `ev_82c48cce…` | OPEN DEVIATION | Existing OPEN negative assertion; next step #916 unchanged. |
 | `result_verdict_is_battle_only_in_team_play` | `FUN_004c3120` mode/role/player table; win-flag `+0x21d2` writer OPEN; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Doc comment added above #[test]; notes role/winflag stand-ins and next capture. |
-| `result_verdict_normal_mode_takes_battle_frames_from_two_seats` | `FUN_004c3120` mode0 players<2 frame4, else `+0x21d2`; `ev_82c48cce…`, `ev_fb9d4fda…` | OPEN DEVIATION | Comment updated with fresh ev; team-total stand-in labelled OPEN. |
+| `result_verdict_normal_mode_takes_battle_frames_from_two_seats` | `FUN_004c3120` mode0 `0x778a50 < 2` frame4, else `+0x21d2`; count writers `0x55f630`/`0x55d820`; `ev_82c48cce…`, `ev_fb9d4fda…`, `ev_90a42dce…`, `ev_f7d299d7…`, `ev_7bcb43bb…` | OPEN DEVIATION | Code/test now use pinned count (local + present peers with `playing_state == 0`); added `playing_state = 1` exclusion; win-flag/role stand-in still OPEN. |
 | `result_rows_carry_local_score_solo_without_rank_with_local_speed` | `FUN_004c3b40` rank gate/modifiers/speed label; `FUN_00570510` combo-1; `ev_56852ee4…`, `ev_8ec14800…`, `ev_c96b45fc…` | CONFIRMED | Existing doc has ev + chain; local row is shell fallback (noted). |
 | `result_score_cells_add_the_local_long_note_to_every_seat` | `FUN_004c3b40` add record `+0x2160` + `0x77ee58`, reward `+0x2164`; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment above #[test] added with fresh ev + chain. |
 | `result_rows_name_peers_and_share_the_room_speed` | `FUN_004c3b40` reads name record `+5`, speed `+0x2168`; `ev_56852ee4…` | OPEN DEVIATION | Comment added; shell room-name/shared-speed sourcing labelled OPEN with next step. |
@@ -103,7 +106,7 @@ Verdict counts (assigned tests only):
 | `result_rank_rows_are_not_chrome` | `FUN_004c2cf0` only BACK/RETRY codes; tap-field arm untraced; `ev_82c48cce…` | OPEN DEVIATION | Comment added; tap-field message arm OPEN, live click sweep next. |
 | `result_solo_and_battle_chrome_agree` | `FUN_004c2cf0` mode-independent control codes; `ev_82c48cce…` | CONFIRMED | Doc comment added with ev + chain. |
 | `fixed_clock_runs_a_loaded_song_to_result` | queue-empty code 10 prior pin; `FUN_004c1b90` entry; `ev_82c48cce…` | CONFIRMED | Existing doc has ev + chain; fixed clock is shell affordance, noted. |
-| `result_entry_arms_only_the_selector_pinned_event_page` | `FUN_004c1b90` mode `0x77ee84 != 2`, selector `0x77ee50`; `ev_82c48cce…` | OPEN DEVIATION | Doc comment added with ev; mode/selector writer mapping OPEN, stopped-state read next. |
+| `result_entry_arms_only_the_selector_pinned_event_page` | `FUN_004c1b90` mode `0x77ee84 != 2`, signed selector `0x77ee50 <= 0` hot-time (`JLE` `0x4c1f9d`), positive ticket; `ev_82c48cce…`, `ev_dd45c76b…` | OPEN DEVIATION | Fixed zero/nonzero wording; added negative-selector HotTime assertion; mode/selector writer mapping OPEN.
 | `result_entry_mounts_a_hidden_host_and_the_sheet_arm_shows_its_own` | `FUN_004c1b90` host creation; `FUN_004c36e0`; `ev_82c48cce…`, `ev_c96b45fc…` | CONFIRMED | Doc comment above #[test] extended with fresh ev + live chain. |
 
 ## crates/o2jam-shell/src/screens/game/result_records.rs (6)
@@ -122,7 +125,7 @@ Verdict counts (assigned tests only):
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `decoded_4040_places_never_change_the_result_banner_frame` | 4040 store `+0x217d` `ev_763692f4…`; verdict reads `+0x21d2` `ev_fb9d4fda…`; rank reads `+0x10d2c` `ev_fa1e525b…` | OPEN DEVIATION | Header moved above #[test], fresh evs added; win-flag source stand-in remains OPEN. |
-| `grade_table_stages_six_byte_band_records` | grade vector `0x4c5810`/`0x4c5940`, chooser store `0x4c4dd0`; `ev_7f1b8518…`, `ev_48eb56fb…` | WRONG TEST | Rewrote invented threshold records to exe 6-byte layout u16 key + four difficulty grade bytes with higher-frame-wins update; kept production band assertions. |
+| `grade_table_stages_six_byte_band_records` | grade vector `0x4c5810`/`0x4c5940`, chooser store `0x4c4dd0`; `ev_7f1b8518…`, `ev_48eb56fb…` | WRONG TEST | Rewrote to exercise production `SelectMusicSong::rank_record`/`set_rank` for the 6-byte key + `2 + difficulty` layout and write-if-higher rule; removed test-local closures; kept production band assertions. |
 | `winflag_byte_selects_the_pinned_verdict_frame` | `FUN_004c3120` byte table 1/2/else3; `ev_82c48cce…` | CONFIRMED | Doc comment added with ev; writer open noted. |
 | `result_body_frame_clips_to_the_active_native_page` | `FUN_0042afd0` page rect clamp; `ev_534eb4bc…` | CONFIRMED | Doc comment swept above #[test] with fresh ev. |
 | `result_backdrop_drops_art_authored_outside_the_page` | `FUN_0042afd0` clamp; `ev_534eb4bc…` | CONFIRMED | Doc comment swept above #[test] with fresh ev. |
@@ -164,7 +167,7 @@ Verdict counts (assigned tests only):
 | `result_shot_paints_the_battle_lose_frame` | banner byte table 2→frame2→image1; win-flag source OPEN; `ev_82c48cce…` | OPEN DEVIATION | Doc comment added; team-total stand-in OPEN, next #378 + `+0x21d2` read. |
 | `result_shot_paints_the_perfect_grade_plate` | `FUN_004c22c0` wrap + `FUN_004c4dd0` frame2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with fresh evs. |
 | `solo_walk_builds_one_rank_free_row` | row painter rank gate/columns/add; `ev_56852ee4…`, `ev_8ec14800…` | CONFIRMED | Doc comment added with fresh evs. |
-| `solo_shot_paints_the_solo_banner_frame` | solo frame4→image3; `ev_82c48cce…` | CONFIRMED | Doc comment added; `0x778a50` writer open noted, next stopped-state read. |
+| `solo_shot_paints_the_solo_banner_frame` | solo frame4→image3; count writer `0x55f630`/`0x55d820`; `ev_82c48cce…`, `ev_90a42dce…`, `ev_f7d299d7…`, `ev_7bcb43bb…` | CONFIRMED | Doc comment updated: `0x778a50` is pinned active/finish member count, no longer OPEN; shell feeds that count. |
 | `solo_shot_paints_the_single_row_without_rank` | rank print gated `0x778a50 > 1`; `ev_8ec14800…` | CONFIRMED | Doc comment added with fresh ev. |
 | `solo_shot_paints_the_walked_grade_plate` | wrap below26 + chooser frame2; `ev_c96b45fc…`, `ev_48eb56fb…` | CONFIRMED | Doc comment added with fresh evs. |
 | `walk_covers_all_scenes_plus_solo_result` | shot list contract; Result shots from `capture_all`; shell presentational | OPEN DEVIATION | Doc comment added above #[test] as OPEN presentational; next rendered oracle. |
@@ -208,17 +211,28 @@ Verdict counts (assigned tests only):
   wrapping low-32 value (old assertion expected saturation).
 - `crates/o2jam-shell/src/screens/game/result_records.rs`: unsigned team
   total comparison; added `result_member_ranks_order_totals_as_unsigned_words`.
+- `crates/o2jam-shell/src/screens/game/mod.rs`: `result_verdict` now counts
+  the pinned active/finish member count (local + present non-local seats with
+  `playing_state == 0`); test extended for the `playing_state` exclusion.
+- `crates/o2jam-shell/src/screens/side.rs`: `SelectMusicSong::set_rank` now
+  writes only a higher grade; added `rank_record`/`RANK_TABLE_RECORD_BYTES`
+  production model used by the grade-table test.
+- `crates/o2jam-shell/src/screens/messenger.rs`: `result_event_page` uses signed
+  selector `<= 0` for hot-time (exe `JLE` at `0x4c1f9d`); test adds a negative selector.
 
 ## OPEN section and next evidence steps
 
 1. **Verdict source (win-flag byte `+0x21d2`, role word `0x77ee86`,
-   player-count `0x778a50`, mode `0x7789e6`).** Fresh REA confirms
-   `FUN_004c3120` reads `+0x21d2` four times (all reads; no direct store,
-   `ev_fb9d4fda…`), takes frame 4 for mode 0 with `0x778a50 < 2`, mode 1
-   role 1/2 win-flag frames, role 3 frame 0. Shell tests that drive battle
-   verdicts from team totals remain OPEN deviations. Next step: paired #378
-   Result frames plus one stopped-state read of each seat's `+0x21d2`,
-   `0x778a50`, `0x7789e6`, `0x77ee86` at Result.
+   mode `0x7789e6`).** Fresh REA confirms `FUN_004c3120` reads `+0x21d2`
+   four times (all reads; no direct store, `ev_fb9d4fda…`), takes frame 4
+   for mode 0 with the active/finish member count `0x778a50 < 2`, mode 1
+   role 1/2 win-flag frames, role 3 frame 0. The count writer is pinned:
+   `FUN_0055f630` increments local + present non-local seats with
+   `playing_state == 0`, `FUN_0055d820` decrements on leave, zeroed at
+   `0x4b60ae`/`0x4c48c6`/`0x4c492d` (`ev_90a42dce…`, `ev_f7d299d7…`,
+   `ev_7bcb43bb…`). Shell tests that drive battle verdicts from team totals
+   remain OPEN deviations. Next step: paired #378 Result frames plus one
+   stopped-state read of each seat's `+0x21d2`, `0x7789e6`, `0x77ee86` at Result.
 2. **Battle rank zero visibility and row gate.** `FUN_004c49a0` writes
    1/2/0 for battle buckets; `FUN_004c3b40` prints the rank byte with `%d`
    at 2+ players with no zero test (`ev_8ec14800…`). Whether a zero row is

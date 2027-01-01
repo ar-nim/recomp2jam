@@ -5773,9 +5773,14 @@ mod tests {
 
     /// Exe solo verdict selects frame 4, which clamps to banner image 3
     /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
-    /// mode 0 with player count below 2 takes frame 4. OPEN: `0x778a50`
-    /// writer unpinned, shell uses occupied-seat count. Next evidence
-    /// step: stopped-state read of `0x778a50` at solo Result. Live chain:
+    /// mode 0 with active/finish member count `0x778a50 < 2` takes frame
+    /// 4. The count writer is pinned: `FUN_0055f630` increments local +
+    /// present non-local seats with `playing_state == 0`, `FUN_0055d820`
+    /// decrements on leave, zeroed at `0x4b60ae`/`0x4c48c6`/`0x4c492d`
+    /// (ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
+    /// ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
+    /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42); the
+    /// shell feeds the same active-member count. Live chain:
     /// main.rs::run_play -> shots solo walk -> paint_result -> paint_result_scene.
     #[test]
     fn solo_shot_paints_the_solo_banner_frame() {

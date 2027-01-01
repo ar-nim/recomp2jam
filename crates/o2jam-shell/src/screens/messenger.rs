@@ -432,9 +432,10 @@ pub const fn qa_rect_delta_for_scene(scene_id: u32) -> QaRectDelta {
 }
 
 /// Mode word `0x77ee84 == 2` skips both Result-time web arms.
-/// The selector word `0x77ee50` chooses hot-time at zero and the
-/// ticket arm when nonzero (`ev_64c08939…` and the three qualified
-/// solo Result stub logs recorded in `docs/web-url-archive-audit.md`).
+/// The signed selector word `0x77ee50` chooses hot-time when `<= 0`
+/// (exe `JLE` at `0x4c1f9d`, ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5)
+/// and the ticket arm when positive (`ev_64c08939…` and the three
+/// qualified solo Result stub logs in `docs/web-url-archive-audit.md`).
 pub const RESULT_EVENT_MODE_BATTLE: u32 = 2;
 
 /// One page-backed flow with a native replacement. The caption is
@@ -650,16 +651,18 @@ impl NativeEventPage {
 }
 
 /// Result entry's two web arms from `FUN_004c1b90`. Battle mode
-/// (`0x77ee84 == 2`) skips both; a zero selector takes hot-time and a
-/// nonzero selector takes the ticket page. Only the zero arm was seen
-/// in the three qualified solo boots, so the armed arm keeps its
+/// (`0x77ee84 == 2`) skips both; a signed selector `<= 0` takes
+/// hot-time (exe `JLE` at `0x4c1f9d`,
+/// ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5)
+/// and a positive selector takes the ticket page. Only the zero arm was
+/// seen in the three qualified solo boots, so the armed arm keeps its
 /// OPEN title source.
 #[must_use]
 pub const fn result_event_page(mode_word: u32, selector_word: u32) -> Option<NativeEventPage> {
     if mode_word == RESULT_EVENT_MODE_BATTLE {
         return None;
     }
-    if selector_word == 0 {
+    if i32::from_ne_bytes(selector_word.to_ne_bytes()) <= 0 {
         Some(NativeEventPage::HotTime)
     } else {
         Some(NativeEventPage::TicketAdd)
@@ -2247,6 +2250,11 @@ mod tests {
         // selector branch is called at Result entry, so this guard
         // pins the arm's name and its explicit OPEN fields.
         assert_eq!(result_event_page(0, 0), Some(NativeEventPage::HotTime));
+        assert_eq!(
+            result_event_page(0, 0x8000_0000),
+            Some(NativeEventPage::HotTime),
+            "a negative signed selector takes hot-time"
+        );
         assert_eq!(result_event_page(0, 1), Some(NativeEventPage::TicketAdd));
         assert_eq!(result_event_page(2, 1), None, "battle skips both arms");
         let bingo = NativeEventPage::Bingo.pinned_request();
