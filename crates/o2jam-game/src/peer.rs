@@ -190,6 +190,10 @@ fn position_of(index: usize) -> Option<u8> {
 mod tests {
     use super::*;
 
+    /// `FUN_0055fa20` handles S->C 4015: slot u8, discriminator u16;
+    /// discriminator 0 writes member word `+0x2150` and queues
+    /// `(0x12, 0, slot, 0)` (file `0x15fa20`, batch
+    /// ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195).
     #[test]
     fn life_write_stores_value_and_forwards_queue_event() {
         let mut peers = PeerBars::new();
@@ -206,6 +210,8 @@ mod tests {
         assert_eq!(peers.life(3), Some(500));
     }
 
+    /// `FUN_0055fa20` discriminator 1 writes member word `+0x214e` and
+    /// queues `(0x12, 1, slot, 0)` (ev_dd250fed…).
     #[test]
     fn jam_write_stores_value_and_forwards_queue_event() {
         let mut peers = PeerBars::new();
@@ -215,18 +221,19 @@ mod tests {
         assert_eq!(peers.life(1), Some(0));
     }
 
+    /// `FUN_0055fa20` slot guard `< 8` returns early: no write, no queue,
+    /// and the rank loop is skipped (file `0x15fa20`, ev_dd250fed…).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn out_of_range_slot_writes_nothing_and_forwards_nothing() {
         let mut peers = PeerBars::new();
         assert_eq!(peers.apply_stats_update(8, STAT_LIFE, 500), None);
         assert_eq!(peers.life_levels(), [0; PEER_SLOT_COUNT]);
     }
 
+    /// `FUN_0055fa20` has only discriminator 0/1 stats arms (ev_dd250fed…);
+    /// other discriminators write no stat and queue nothing. The separate
+    /// rank loop still runs for slot < 8 in the same packet.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unknown_discriminator_writes_nothing_and_forwards_nothing() {
         let mut peers = PeerBars::new();
         assert_eq!(peers.apply_stats_update(2, 2, 500), None);
@@ -234,6 +241,12 @@ mod tests {
         assert_eq!(peers.jam(2), Some(0));
     }
 
+    /// `FUN_0055fa20` outer 8 rank bytes x inner 8 holders (ev_dd250fed…;
+    /// assembly ev_de33012dddaeacbdb445880fd2e79e0744b839a26e5d88e4486faecf9b8ec599):
+    /// a matched byte notifies that holder's `+0x217d` with the outer
+    /// position and breaks the inner scan. OPEN: `rank_rows` indexing by
+    /// outer position is a model display snapshot, not a traced exe field;
+    /// next step is the rank-row widget consumer.
     #[test]
     fn rank_broadcast_delivers_each_byte_to_its_rank_holder() {
         let mut peers = PeerBars::new();
@@ -284,6 +297,8 @@ mod tests {
         assert_eq!(peers.rank_row(2), Some(0));
     }
 
+    /// `FUN_0055fa20` checks the local slot byte (`0x77cd04`) before the
+    /// member rank bytes on every inner iteration (ev_de33012d…).
     #[test]
     fn rank_broadcast_prefers_the_global_byte_without_consulting_members() {
         let mut peers = PeerBars::new();
@@ -300,6 +315,8 @@ mod tests {
         );
     }
 
+    /// `FUN_0055fa20` member scan runs slot 0..7 and breaks on the first
+    /// equal rank byte (ev_de33012d…).
     #[test]
     fn rank_broadcast_first_member_match_wins() {
         let mut peers = PeerBars::new();
@@ -311,6 +328,9 @@ mod tests {
         assert_eq!(deliveries.len(), PEER_SLOT_COUNT);
     }
 
+    /// Model snapshot over the 8-slot member table; index guard `< 8`
+    /// matches `FUN_0055fa20` and the stride-0x2190 member table
+    /// (ev_dd250fed…).
     #[test]
     fn life_levels_snapshot_reports_every_slot() {
         let mut peers = PeerBars::new();

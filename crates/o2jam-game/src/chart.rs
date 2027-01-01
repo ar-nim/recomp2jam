@@ -414,6 +414,10 @@ mod tests {
         assert_eq!(ms, chart.tempo.ms_at_tick(chart.backing[0].tick));
     }
 
+    /// `FUN_00571d60` loader (file `0x171d60`, batch
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5):
+    /// kinds below the lane+2 cutoff (2..=8) enter the lane lists;
+    /// kinds 9+ enter the backing array `+0x504`; payload id is low12-1.
     #[test]
     fn build_level_chart_splits_lanes_from_backing() {
         let chart = build_level_chart(100.0, &synthetic_events());
@@ -441,6 +445,12 @@ mod tests {
         );
     }
 
+    /// `FUN_00571d60` kind-1 BPM slots and kind-0 meter values store the
+    /// float in measure order (file `0x171d60`, ev_d032553f0…).
+    /// OPEN: the exe kind-0 consumer sets `round(value*192+0.5)` as the
+    /// measure's tick length (`local_d68`), not a beats-per-minute time
+    /// factor; the ms effect of a meter change is not pinned by these
+    /// synthetic assertions.
     #[test]
     fn tempo_map_applies_bpm_and_meter_overrides_in_order() {
         let chart = build_level_chart(100.0, &synthetic_events());
@@ -450,6 +460,9 @@ mod tests {
         assert_eq!(chart.tempo.beats_at(192), 0.75);
     }
 
+    /// `FUN_00571d60` per-measure accumulator `240000 / BPM` and per-tick
+    /// step `240000 / (BPM * 192)` with default 192-tick measures
+    /// (file `0x171d60`, ev_d032553f…).
     #[test]
     fn ms_at_tick_accumulates_whole_measures_first() {
         let tempo = TempoMap {
@@ -463,6 +476,8 @@ mod tests {
         assert_eq!(tempo.ms_at_tick(96), 1000);
     }
 
+    /// seam: pure inverse model over `ms_at_tick` (same `FUN_00571d60`
+    /// constants, ev_d032553f…).
     #[test]
     fn tick_at_ms_inverts_ms_at_tick_at_measure_and_half_measure() {
         let tempo = TempoMap {
@@ -477,6 +492,10 @@ mod tests {
         assert_eq!(tempo.tick_at_ms(8000), 768);
     }
 
+    /// `FUN_0056e170` case 8 refresh arm (file `0x16e170`,
+    /// ev_d032553f…): height term is `trunc(frac(now_tick)*rate+0.5)-6`;
+    /// the fraction here is the model's whole-ms remainder between the
+    /// rounded tick boundaries.
     #[test]
     fn tick_fraction_at_ms_is_zero_on_a_tick_boundary_and_half_mid_tick() {
         // 120 BPM: one tick spans 2000/192 ms in exact terms, and
@@ -499,6 +518,9 @@ mod tests {
         assert_eq!(tempo.tick_fraction_at_ms(1010), 0.0);
     }
 
+    /// `FUN_00571d60` kind-1 BPM change at measure 1: measure 0 stays
+    /// 2000 ms, measure 1 halves at 240 BPM (file `0x171d60`,
+    /// ev_d032553f…).
     #[test]
     fn tick_at_ms_follows_a_bpm_change() {
         // 120 BPM for one measure (2000 ms), then 240 BPM: the second
@@ -517,6 +539,8 @@ mod tests {
         assert_eq!(tempo.tick_at_ms(2000), 192);
     }
 
+    /// Onsets use the loader's slot tick positions and ms array
+    /// (`FUN_00571d60`, ev_d032553f…).
     #[test]
     fn hit_onsets_convert_ticks_through_tempo_map() {
         let chart = build_level_chart(120.0, &synthetic_events());
@@ -526,6 +550,10 @@ mod tests {
         assert!(onsets[1].1 > 0);
     }
 
+    /// seam: pure parser tolerance; the exe loader skips zero payload
+    /// slots and reads kind-1 BPM floats in measure order (`FUN_00571d60`,
+    /// ev_d032553f…); malformed negative-measure events are rejected at
+    /// this seam.
     #[test]
     fn build_level_chart_ignores_empty_and_unaligned_slots() {
         let events = vec![

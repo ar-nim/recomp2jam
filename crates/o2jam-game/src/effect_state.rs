@@ -438,6 +438,9 @@ mod tests {
         }
     }
 
+    /// `FUN_005602a0` 4024/4058 handler (file `0x1602a0`, batch
+    /// ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195):
+    /// id low 28 bits, gate 1 when high nibble zero, catalog bytes +10/+11.
     #[test]
     fn wire_word_splits_id_gate_and_catalog_bytes() {
         // FUN_005602a0 (ev_3d1fcc37…): high nibble set -> gate 0,
@@ -456,6 +459,8 @@ mod tests {
         assert_eq!(plain.catalog_type, 2);
     }
 
+    /// `FUN_005602a0` find-or-append arm (ev_dd250fed…): standing id
+    /// updates gate only; nonzero new id appends; id zero never appends.
     #[test]
     fn merge_updates_gate_only_and_appends_new_ids() {
         // Find-or-append (same evidence): a standing id keeps its
@@ -484,6 +489,8 @@ mod tests {
         assert_eq!(standing[1].item_id, 8);
     }
 
+    /// `FUN_0056f900` switch (file `0x16f900`, ev_dd250fed…):
+    /// 5/6/7/9/10/0xb -> 1/2/3/4/6/5.
     #[test]
     fn type3_switch_pins_the_swapped_last_pair() {
         // ev_d9197fff…: case 10 -> 6, case 0xb -> 5 (NOT sequential).
@@ -497,6 +504,8 @@ mod tests {
         assert_eq!(type3_mode(2), None);
     }
 
+    /// `FUN_0056ffa0` switch (file `0x16ffa0`, ev_dd250fed…):
+    /// 2/3/4 -> 1/2/3.
     #[test]
     fn type2_switch_pins() {
         assert_eq!(type2_mode(2), Some(1));
@@ -505,6 +514,8 @@ mod tests {
         assert_eq!(type2_mode(5), None);
     }
 
+    /// Both scans stop at their first catalog-type match
+    /// (`FUN_0056f900` / `FUN_0056ffa0`, ev_dd250fed…).
     #[test]
     fn type3_scan_stops_at_first_type3_entry() {
         let items = [item(2, 1, 2), item(3, 1, 0xb), item(3, 1, 5)];
@@ -516,6 +527,8 @@ mod tests {
         );
     }
 
+    /// Gate word entry `+4` zero latches mode 0 and still ends the scan
+    /// (`FUN_0056f900` / `FUN_0056ffa0`, ev_dd250fed…).
     #[test]
     fn scans_respect_the_gate_word() {
         // Gate zero latches no mode even on a listed code byte, and
@@ -528,6 +541,8 @@ mod tests {
         assert_eq!(scan_type2_mode(&[item(7, 1, 3)]), 0);
     }
 
+    /// `FUN_0052b9b0` pose-row switch (file `0x12b9b0`, batch
+    /// ev_35b5ddd9df413af484645fbb9ae252a0bac98c3069f1df86b75772b8b366b8ac).
     #[test]
     fn pose_row_switch_pins() {
         assert_eq!(pose_row_for_catalog_byte(0x0f), 4);
@@ -538,6 +553,8 @@ mod tests {
         assert_eq!(pose_row_for_catalog_byte(0x13), 0);
     }
 
+    /// 5x36 pose table at VA `0x64c770` read fresh (bytes
+    /// ev_48652ffecac590e53f1e31f0d339856bd01b909195f1b449d16d2180c5bfea3d).
     #[test]
     fn pose_table_rows_match_the_exe_bytes() {
         // ev_2608bebe… spot pins per row, incl. row-distinguishing
@@ -557,6 +574,8 @@ mod tests {
         }
     }
 
+    /// `FUN_0056eca0` head gate (file `0x16eca0`, batch
+    /// ev_035f0d5c07104dddbd791f8f1ea99b08afec562588f628f91d442a4a6e33ffdb).
     #[test]
     fn mode_band_head_edges_pin() {
         // FUN_0056eca0 band gate (ev_5c32b60485039c86f5b22c8af760619c38882772382bed526a1d4601aa859c40):
@@ -577,6 +596,7 @@ mod tests {
         assert!(head_visible_in_mode_band(0, true, 480));
     }
 
+    /// `FUN_0056eea0` body clamps (file `0x16eea0`, ev_035f0d5c…).
     #[test]
     fn mode_band_body_spans_pin() {
         // FUN_0056eea0 span clamps (same evidence): mode 1
@@ -595,6 +615,10 @@ mod tests {
         assert_eq!(body_span_in_mode_band(0, true, 100, 300), Some((100, 300)));
     }
 
+    /// seam: pure derivation of `FUN_00414bc0` caps / `FUN_00415e20`
+    /// registry / `FUN_004189b0` gate and `FUN_0056f900` song-setup
+    /// word (file `0x14bc0`.. / `0x16f900`, batches ev_035f0d5c… and
+    /// ev_dd250fed…); the shell has no caps/registry source and stages 0.
     #[test]
     fn display_level_and_item_effect_word_pin_the_song_setup_chain() {
         // Live chain (seam): song setup `FUN_0056f900` copies the
@@ -644,6 +668,10 @@ mod tests {
         assert_eq!(loads, [3, 99]);
     }
 
+    /// Negative static pin: `FUN_00571d60` bit-26 table is indexed by
+    /// sample slot (`ev_d032553f…`) and the item scans read the equipped
+    /// vector (`FUN_0056f900` / `FUN_0056ffa0`, `ev_dd250fed…`); no
+    /// chart-note-to-lane state writer was found.
     #[test]
     fn chart_sample_ids_never_produce_lane_states() {
         // Regression pin for the removed fabrication: onsets whose

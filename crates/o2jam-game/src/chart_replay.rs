@@ -122,6 +122,10 @@ mod tests {
         }
     }
 
+    /// seam: replay-plan helper over chart onsets; chart times come from
+    /// `FUN_00571d60` (file `0x171d60`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5)
+    /// and backing kinds 9+ are not lane hits.
     #[test]
     fn replay_uses_chart_onsets_and_ignores_backing_notes() {
         let replay = ChartReplay::new(864, 1, &synthetic_chart());
@@ -145,6 +149,8 @@ mod tests {
         );
     }
 
+    /// seam: replay evidence metadata helper; chart mapping follows
+    /// `FUN_00571d60` (ev_d032553f…).
     #[test]
     fn replay_keeps_the_chart_identity_for_evidence() {
         let replay = ChartReplay::new(864, 1, &synthetic_chart());

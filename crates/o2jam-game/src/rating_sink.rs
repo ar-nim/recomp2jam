@@ -258,15 +258,22 @@ pub struct SoundTrigger {
     pub payload: u32,
     /// Lane that struck (0..7).
     pub lane: u8,
-    /// Sample id the helper derives (`(payload & 0xfff) - 1`).
+    /// Sample id the helper derives: `(payload & 0xfff) - 1`, or
+    /// `(payload & 0xfff) + 999` with bit 26 set (`FUN_005703f0`,
+    /// file `0x1703f0`, batch
+    /// ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195).
     pub sample_id: u32,
+    /// Second argument the helper receives as its sound track: the
+    /// dispatcher passes `lane + 2` for the lane-armed arms and the
+    /// caller's raw track word for code 2 (`FUN_0056e170` cases 2/9/16).
+    pub track: i32,
 }
 
 impl SoundTrigger {
-    /// The helper's second argument (`lane + 2`).
+    /// The helper's second argument (sound track id).
     #[must_use]
     pub fn sound_track(self) -> i32 {
-        i32::from(self.lane) + 2
+        self.track
     }
 }
 
@@ -303,6 +310,11 @@ pub struct RatingSink {
     pills: PillStock,
     long_note: LongNoteBonus,
     relay_state: RelayComboState,
+    /// Long-note combo word (`+0x3972`): incremented by the combo
+    /// helper `FUN_00541620` on Cool/Good tails and hold ticks, cleared
+    /// by the code-14 Bad/Miss arm (`FUN_0056e170` case 0xe, file
+    /// `0x16ebcf`).
+    long_combo: u32,
     /// Shared `4014` counter (`+0x2180`, incremented per send).
     sequence: i32,
     local_id: u8,
@@ -342,6 +354,12 @@ impl RatingSink {
         &self.long_note
     }
 
+    /// Long-note combo count (`+0x3972`).
+    #[must_use]
+    pub fn long_combo(&self) -> u32 {
+        self.long_combo
+    }
+
     /// Whether the relay dispatcher is armed (Live mode).
     #[must_use]
     pub fn is_relay_live(&self) -> bool {
@@ -365,17 +383,41 @@ impl RatingSink {
         self.miss_sounds
     }
 
-    /// Dispatch one event code (`1` / `9` / `14`; others are silent).
+    /// Dispatch one event code (`1`, `2`, `9`, `14`, `16`; the other
+    /// paint/scroll arms report no score, sound, or server work).
+    /// Case 2 and case 16 call the note-sound helper when bit 24
+    /// (tail) is clear (`FUN_0056e170` file `0x16e170`, ev_dd250fed…),
+    /// with the caller's track word for case 2 and `lane + 2` for
+    /// case 16; case 2's second argument is carried in `class_word`.
     pub fn dispatch(&mut self, code: u8, payload: u32, class_word: u32, lane: u8) -> RatingOutcome {
         match code {
             JUDGEMENT_EVENT => RatingClass::from_word(class_word)
                 .map_or_else(RatingOutcome::default, |class| {
                     self.handle_judgement(payload, class, lane)
                 }),
+            2 => self.handle_trigger(payload, class_word as i32),
             SOUND_EVENT => self.handle_sound(payload, lane),
             HOLD_EVENT => RatingClass::from_word(class_word)
                 .map_or_else(RatingOutcome::default, |class| self.handle_hold(class)),
+            0x10 => self.handle_trigger(payload, i32::from(lane) + 2),
             _ => RatingOutcome::default(),
+        }
+    }
+
+    /// Note-sound trigger for the autoplay/scroll-line arms (codes 2
+    /// and 16): silent when the payload carries the tail bit.
+    fn handle_trigger(&self, payload: u32, track: i32) -> RatingOutcome {
+        if HoldSpan::marks_hold_tail(payload) {
+            return RatingOutcome::default();
+        }
+        RatingOutcome {
+            sound: Some(SoundTrigger {
+                payload,
+                lane: 0,
+                sample_id: sample_id_of(payload),
+                track,
+            }),
+            ..RatingOutcome::default()
         }
     }
 
@@ -422,16 +464,20 @@ impl RatingSink {
                 payload,
                 lane,
                 sample_id: sample_id_of(payload),
+                track: i32::from(lane) + 2,
             }),
             ..RatingOutcome::default()
         }
     }
 
-    /// Apply one hold bookkeeping event (code 14): combo reset on
-    /// Bad/Miss words, otherwise a no-op. No server report.
+    /// Apply one hold bookkeeping event (code 14): the Bad/Miss words
+    /// clear the long-note combo word `+0x3972` (`FUN_0056e170` case
+    /// 0xe, file `0x16ebcf`); the plain combo word is not touched here
+    /// (the scorer already reset it on the Bad/Miss rating). No server
+    /// report.
     pub fn handle_hold(&mut self, class: RatingClass) -> RatingOutcome {
         if matches!(class, RatingClass::Bad | RatingClass::Miss) {
-            self.score.combo = 0;
+            self.long_combo = 0;
         }
         RatingOutcome {
             hold_bookkeeping: true,
@@ -467,20 +513,23 @@ impl RatingSink {
     /// lands exclusively in [`Self::apply_hold_tick`] (B46) and a
     /// Bad/Miss tail's break lands exclusively in the code-14
     /// bookkeeping arm (file `0x16ebcf`).
-    fn apply_score_path(&mut self, payload: u32, class: RatingClass) -> (bool, bool) {
+    fn apply_score_path(&mut self, _payload: u32, class: RatingClass) -> (bool, bool) {
         if class == RatingClass::TailKill {
+            // Case 0x180 calls only scorer tier 1 (Miss); the scorer's
+            // Miss arm clears the streak when the bar is still alive.
+            let alive = !self.score.life.is_dead();
+            if alive {
+                let _ = self.streak.note(Judgement::Miss, &mut self.pills);
+            }
             self.score.apply_rated(Judgement::Miss, &mut self.pills);
             return (false, false);
         }
-        let is_tail = HoldSpan::marks_hold_tail(payload);
         let pills_before = self.pills.count();
         let granted = self.streak.note(class.judgement(), &mut self.pills);
-        if is_tail {
-            self.score
-                .apply_rated_without_combo(class.judgement(), &mut self.pills);
-        } else {
-            self.score.apply_rated(class.judgement(), &mut self.pills);
-        }
+        // The scorer runs the same combo writes on tails as on heads
+        // (`FUN_00570510`, file `0x170510`); the tail arm additionally
+        // runs the combo helper for long-note bookkeeping below.
+        self.score.apply_rated(class.judgement(), &mut self.pills);
         let spent = self.pills.count() < pills_before && !granted;
         (spent, granted)
     }
@@ -496,16 +545,15 @@ impl RatingSink {
         is_tail
     }
 
-    /// Run the combo helper `FUN_00541620` (file `0x141620`) — the
-    /// shared adder behind the Cool/Good tail arms (files `0x16e5c1`/
-    /// `0x16e73e`) and the per-frame hold-bonus scan (file `0x178200`,
-    /// B11): one long-note bonus tick (`+10`) plus `+1` combo with no
-    /// cap — the exe ticks the counter once per held frame over the
-    /// open span and never saturates it (B46).
+    /// Run the combo helper `FUN_00541620` (file `0x141620`, batch
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5):
+    /// one long-note bonus tick (`+10` into `+0x2158` unless mode byte
+    /// `+0x33 == 6`, not modelled) and `+1` on the long-note combo word
+    /// `+0x2152`. Called from the Cool/Good tail arms and the per-frame
+    /// hold-bonus scan (`FUN_00578110`, file `0x178110`).
     pub fn run_combo_helper(&mut self) {
         self.long_note.hold_tick();
-        self.score.combo = self.score.combo.saturating_add(1);
-        self.score.max_combo = self.score.max_combo.max(self.score.combo);
+        self.long_combo = self.long_combo.saturating_add(1);
     }
 
     /// Build the jam report when the level rose on Cool/Good.
@@ -556,6 +604,7 @@ impl RatingSink {
             payload,
             lane,
             sample_id: sample_id_of(payload),
+            track: i32::from(lane) + 2,
         })
     }
 
@@ -576,9 +625,15 @@ impl RatingSink {
     }
 }
 
-/// Sample id the helper derives from a payload word.
+/// Sample id the helper derives from a payload word: low 12 bits minus
+/// one, or plus 999 when bit 26 selects the duplicated bank
+/// (`FUN_005703f0`, file `0x1703f0`, ev_dd250fed…).
 fn sample_id_of(payload: u32) -> u32 {
-    (payload & 0x0fff).saturating_sub(1)
+    if payload & 0x0400_0000 != 0 {
+        (payload & 0x0fff).saturating_add(999)
+    } else {
+        (payload & 0x0fff).wrapping_sub(1)
+    }
 }
 
 /// Saturate a jam level onto its channel word.
@@ -623,6 +678,10 @@ mod tests {
         sink
     }
 
+    /// Routing `FUN_0056e170` (ev_dd250fed…) over `FUN_00570510`
+    /// (ev_d032553f…); OPEN arm: the 4014 snapshot fields
+    /// (`0x77ee4e`/`0x77ee60`/`0x77ee80`) have no traced writer in this
+    /// slice — next step is a stopped-state read at the grant send.
     #[test]
     fn cool_level_up_reports_gateway_jam() {
         let mut sink = live_sink();
@@ -641,9 +700,9 @@ mod tests {
         assert_eq!(outcome.relay_edge, None);
     }
 
+    /// Strict-greater grant inside `FUN_00570510` (ev_d032553f…): 24
+    /// Cools park progress 48 below threshold 50, so no jam send.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn cool_below_threshold_reports_no_jam() {
         let mut sink = live_sink();
         for _ in 0..24 {
@@ -653,6 +712,9 @@ mod tests {
         }
     }
 
+    /// Good +1 feed (50 Goods park at 50, the 51st crosses) over
+    /// `FUN_00570510` / `FUN_0056e170` (ev_d032553f…, ev_dd250fed…);
+    /// OPEN arm: snapshot value word writer timing as in the Cool case.
     #[test]
     fn good_level_up_reports_gateway_jam() {
         let mut sink = live_sink();
@@ -664,6 +726,9 @@ mod tests {
         assert_eq!(outcome.jam_gateway.map(|report| report.value), Some(1));
     }
 
+    /// `FUN_0056e170` Cool grant arm: `DAT_00778a50 == 1` queues
+    /// `(0x12, 1, self id, 0)` instead of the 4014 wire send
+    /// (ev_dd250fed…).
     #[test]
     fn solo_cool_level_up_queues_locally_and_never_on_the_wire() {
         let mut sink = RatingSink::new(7, SOLO_PLAYER_COUNT);
@@ -675,21 +740,29 @@ mod tests {
         assert_eq!(outcome.jam_gateway, None);
     }
 
+    /// `FUN_0056e170` Bad arm ignores the scorer return even when the
+    /// pill-saved Bad runs tier 4 (Cool) and crosses the threshold
+    /// (ev_dd250fed…): 25 Cools park at 50, the saved Bad feeds to 52
+    /// and grants level 1, but no jam report is sent.
     #[test]
     fn bad_never_reports_jam_even_when_pill_saved_levels_up() {
         let mut sink = live_sink();
-        // 24 Cools feed 48 progress. A pill-saved Bad feeds +2
-        // without a return check, so it reaches exactly 50.
-        for _ in 0..24 {
+        for _ in 0..25 {
             sink.handle_judgement(tap_payload(), RatingClass::Cool, 0);
         }
+        assert_eq!(sink.score().jam.progress(), 50);
         sink.pills.add(1);
         let saved = sink.handle_judgement(tap_payload(), RatingClass::Bad, 0);
         assert!(saved.pill_spent);
+        assert_eq!(sink.score().jam.level(), 1, "scorer Cool arm granted");
         assert_eq!(saved.jam_gateway, None);
         assert_eq!(saved.jam_local, None);
     }
 
+    /// `FUN_0056e170` Miss arm (file `0x16e170`, ev_dd250fed…): sound
+    /// only when mode word `0x77ee84 == 2` and the tail bit is clear;
+    /// OPEN arm: the `+0xb54 == 1` suppression and the mode-word writer
+    /// are not modelled here (next step trace their writers).
     #[test]
     fn miss_sounds_only_under_the_battle_arm() {
         // Sink code-1 `0x80` arm (file `0x16e437` region): the payload
@@ -709,6 +782,9 @@ mod tests {
         assert_eq!(tail.sound, None, "tail-bit Miss stays silent");
     }
 
+    /// Miss scorer arm resets progress, level and max-level snapshot
+    /// and returns 0 (`FUN_00570510`, ev_d032553f…); dispatcher sends
+    /// no jam report (`FUN_0056e170`, ev_dd250fed…).
     #[test]
     fn miss_never_reports_jam_and_resets_progress() {
         let mut sink = live_sink();
@@ -721,9 +797,9 @@ mod tests {
         assert_eq!(sink.score().jam.level(), 0);
     }
 
+    /// `FUN_0056e170` case 9 calls only `FUN_005703f0(payload, lane+2)`
+    /// (ev_dd250fed…): sample `(0x107 & 0xfff) - 1 = 262`, track 4.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn sound_event_plays_its_payload_sample_and_reports_nothing() {
         let sink = RatingSink::new(0, 2);
         let outcome = sink.handle_sound(0x0107, 2);
@@ -736,9 +812,8 @@ mod tests {
         assert_eq!(trigger.sound_track(), 4);
     }
 
+    /// `FUN_0056e170` case 9 is sound-only (ev_dd250fed…).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn dispatch_sound_code_reports_no_server_payload() {
         let mut sink = live_sink();
         let outcome = sink.dispatch(SOUND_EVENT, 0x0107, 0, 2);
@@ -747,31 +822,46 @@ mod tests {
         assert_eq!(outcome.relay_edge, None);
     }
 
+    /// `FUN_0056e170` case 0xe (file `0x16ebcf`, ev_dd250fed…) clears
+    /// the long-note combo `+0x3972` on Bad/Miss words; the plain combo
+    /// is not touched by code 14.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn hold_event_on_bad_or_miss_resets_combo_and_reports_nothing() {
         let mut sink = live_sink();
         sink.handle_judgement(tap_payload(), RatingClass::Cool, 0);
         sink.handle_judgement(tap_payload(), RatingClass::Cool, 0);
         assert_eq!(sink.score().combo, 2);
+        sink.run_combo_helper();
+        assert_eq!(sink.long_combo(), 1);
         let outcome = sink.handle_hold(RatingClass::Bad);
         assert!(outcome.hold_bookkeeping);
-        assert_eq!(sink.score().combo, 0);
+        assert_eq!(sink.long_combo(), 0);
+        assert_eq!(sink.score().combo, 2, "code 14 leaves the plain combo");
         assert_eq!(outcome.jam_gateway, None);
         assert_eq!(outcome.relay_edge, None);
         assert_eq!(outcome.sound, None);
+        sink.run_combo_helper();
+        let miss = sink.handle_hold(RatingClass::Miss);
+        assert!(miss.hold_bookkeeping);
+        assert_eq!(sink.long_combo(), 0);
     }
 
+    /// `FUN_0056e170` case 0xe keeps the long-note combo for non
+    /// Bad/Miss words (file `0x16ebcf`, ev_dd250fed…).
     #[test]
     fn hold_event_on_cool_keeps_combo() {
         let mut sink = live_sink();
         sink.handle_judgement(tap_payload(), RatingClass::Cool, 0);
+        sink.run_combo_helper();
         let outcome = sink.handle_hold(RatingClass::Cool);
         assert!(outcome.hold_bookkeeping);
         assert_eq!(sink.score().combo, 1);
+        assert_eq!(sink.long_combo(), 1);
     }
 
+    /// `FUN_0056e170` Cool head branch (`payload & 0x3000000 ==
+    /// 0x2000000`, tail bit clear): arms hold, sounds, no code 14
+    /// (ev_dd250fed…).
     #[test]
     fn cool_head_arms_hold_and_sounds_without_bookkeeping() {
         let mut sink = live_sink();
@@ -782,12 +872,12 @@ mod tests {
         assert!(!outcome.hold_bookkeeping);
     }
 
+    /// The plain combo moves +1 through the Cool scorer arm
+    /// (`FUN_00570510`, file `0x170510`, ev_d032553f…); the judge's own
+    /// head helper call (long combo +1, +10 bonus, `FUN_00576540` ->
+    /// `FUN_00541620`) sits outside this sink seam.
     #[test]
     fn hold_head_continues_combo_once_at_the_judge_arm() {
-        // B46: a Cool/Good hold head feeds the combo counter exactly
-        // once, at the judge's hold-arming call of the combo helper
-        // (exe files 0x17613d/0x176d86) — the sink's own bookkeeping
-        // arm is not involved for heads.
         let mut sink = live_sink();
         let before = sink.score().combo;
         let outcome = sink.handle_judgement(head_payload(), RatingClass::Cool, 1);
@@ -797,12 +887,12 @@ mod tests {
         assert_eq!(sink.score().combo, before + 1);
     }
 
+    /// Cool tail arm (`FUN_0056e170` case 1, ev_dd250fed…): scorer
+    /// moves the plain combo +1 (`FUN_00570510`, ev_d032553f…), then
+    /// the tail branch runs `FUN_00541620` for long-note combo +1 and
+    /// +10 bonus; no sound on a tail-bit payload.
     #[test]
     fn cool_tail_adds_exactly_one_combo_through_the_sink_helper() {
-        // B46: the rated tail's single +1 comes solely from the combo
-        // helper on the sink's Cool tail arm (exe file 0x16e5c1); the
-        // scorer carries no combo write on the tail arm (file
-        // 0x170510), so the tail feeds one combo, not two.
         let mut sink = live_sink();
         let before = sink.score().combo;
         let outcome = sink.handle_judgement(shipped_tail_payload(), RatingClass::Cool, 1);
@@ -812,51 +902,59 @@ mod tests {
         assert_eq!(outcome.sound, None);
         assert_eq!(sink.long_note().points(), HOLD_TICK_BONUS_POINTS);
         assert_eq!(sink.score().combo, before + 1);
+        assert_eq!(sink.long_combo(), 1);
     }
 
+    /// Good tail arm mirrors Cool (`FUN_0056e170` case 1, file
+    /// `0x16e73e` region, ev_dd250fed…): scorer +1 plain, helper +1
+    /// long combo.
     #[test]
     fn good_tail_continues_combo_through_the_good_arm() {
-        // B46: the Good tail arm mirrors Cool (exe file 0x16e73e).
         let mut sink = live_sink();
         let before = sink.score().combo;
         let outcome = sink.handle_judgement(shipped_tail_payload(), RatingClass::Good, 1);
         assert!(outcome.hold_tick);
         assert_eq!(sink.score().combo, before + 1);
+        assert_eq!(sink.long_combo(), 1);
     }
 
+    /// Bad tail: scorer tier 2 resets the plain combo immediately
+    /// (`FUN_00570510` file `0x1708aa`, ev_d032553f…); code 14 clears
+    /// only the long-note combo `+0x3972` (`FUN_0056e170` file
+    /// `0x16ebcf`, ev_dd250fed…).
     #[test]
     fn bad_tail_breaks_combo_only_through_the_bookkeeping_event() {
-        // B46: a Bad tail's combo break is the code-14 arm's reset
-        // (exe file 0x16ebcf), not a scorer write; the judgement
-        // itself only flags the bookkeeping redispatch.
         let mut sink = live_sink();
         sink.handle_judgement(tap_payload(), RatingClass::Cool, 0);
+        sink.run_combo_helper();
         assert_eq!(sink.score().combo, 1);
+        assert_eq!(sink.long_combo(), 1);
         let outcome = sink.handle_judgement(shipped_tail_payload(), RatingClass::Bad, 0);
         assert!(outcome.hold_bookkeeping);
         assert!(!outcome.hold_tick);
-        assert_eq!(
-            sink.score().combo,
-            1,
-            "the judgement leaves the counter alone"
-        );
+        assert_eq!(sink.score().combo, 0, "scorer Bad resets plain combo");
+        assert_eq!(sink.long_combo(), 1, "code 14 not yet redispatched");
         sink.handle_hold(RatingClass::Bad);
-        assert_eq!(sink.score().combo, 0, "the code-14 arm breaks it");
+        assert_eq!(sink.long_combo(), 0, "the code-14 arm clears long combo");
     }
 
+    /// `FUN_00541620` (file `0x141620`, ev_d032553f…): +1 long-note
+    /// combo and +10 bonus per call, no cap; the plain combo is not
+    /// touched by this helper.
     #[test]
     fn hold_tick_bumps_combo_once_per_event_without_a_cap() {
-        // B46: the verified per-tick +1 (B11) rides the same helper
-        // with no cap — one dispatch, one combo, however long the
-        // hold runs.
         let mut sink = live_sink();
-        let before = sink.score().combo;
         for _ in 0..500 {
             sink.run_combo_helper();
         }
-        assert_eq!(sink.score().combo, before + 500);
+        assert_eq!(sink.long_combo(), 500);
+        assert_eq!(sink.long_note().points(), 500 * HOLD_TICK_BONUS_POINTS);
+        assert_eq!(sink.score().combo, 0);
     }
 
+    /// Bad head: tail bit clear -> sound; head bit set -> code 14
+    /// bookkeeping; no hold tick or arm (`FUN_0056e170` Bad arm,
+    /// ev_dd250fed…).
     #[test]
     fn bad_head_sounds_with_bookkeeping_but_never_ticks() {
         let mut sink = live_sink();
@@ -867,6 +965,8 @@ mod tests {
         assert!(!outcome.hold_head_armed);
     }
 
+    /// Bad tail: tail bit set -> silent; any hold bit -> code 14
+    /// (`FUN_0056e170` Bad arm, ev_dd250fed…).
     #[test]
     fn bad_tail_is_silent_with_bookkeeping() {
         let mut sink = live_sink();
@@ -876,6 +976,10 @@ mod tests {
         assert!(!outcome.hold_tick);
     }
 
+    /// `FUN_0056ddf0` (file `0x16ddf0`, batch
+    /// ev_13645089b679e02a5f6d6e14140f5941683eb73ad4045ae3ab14a7847d12d686):
+    /// selectors 2..4 settle state 1 (Cool side), selector 1 state 2
+    /// (Miss side), edges only on state change.
     #[test]
     fn relay_miss_breaks_once_and_cool_starts_once() {
         let mut sink = live_sink();
@@ -891,6 +995,8 @@ mod tests {
         assert_eq!(restarted.relay_edge, Some(RelayEdge::Started));
     }
 
+    /// Bad selector 2 takes the `1 < selector < 5` Cool-side branch
+    /// (`FUN_0056ddf0`, ev_13645089…).
     #[test]
     fn relay_bad_from_cool_side_is_silent() {
         // Bad's selector takes the cool branch, so from cool it
@@ -901,6 +1007,8 @@ mod tests {
         assert_eq!(bad.relay_edge, None);
     }
 
+    /// Bad selector 2 from Miss-side state 2 stages a Cool pack
+    /// (`FUN_0056ddf0`, ev_13645089…).
     #[test]
     fn relay_bad_from_miss_side_stages_a_start() {
         let mut sink = live_sink();
@@ -909,9 +1017,10 @@ mod tests {
         assert_eq!(bad.relay_edge, Some(RelayEdge::Started));
     }
 
+    /// The relay gate in `FUN_0056ddf0` returns without sending when
+    /// `0x77cd33 == 6`, `0x77ee84 == 0/2`, or mode 1 with `+0xb54 == 1`
+    /// (file `0x16ddf0`, ev_13645089…); `relay_live` models the gate.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn relay_stays_silent_when_live_is_off() {
         let mut sink = RatingSink::new(0, 2);
         let outcome = sink.handle_judgement(tap_payload(), RatingClass::Cool, 0);
@@ -920,6 +1029,8 @@ mod tests {
         assert_eq!(miss.relay_edge, None);
     }
 
+    /// `FUN_0056e170` case 0x180 calls only scorer tier 1 (Miss)
+    /// (ev_dd250fed…): no relay, sound, jam, or code 14.
     #[test]
     fn tail_kill_scores_miss_without_relay_sound_or_jam() {
         let mut sink = live_sink();
@@ -934,6 +1045,8 @@ mod tests {
         assert_eq!(sink.score().counts[3], 1);
     }
 
+    /// `FUN_0056e170` dispatcher arms match only 0x10/0x20/0x40/0x80/
+    /// 0x180 for code 1; code 5 has no outcome fields (ev_dd250fed…).
     #[test]
     fn unknown_rating_word_and_code_are_silent() {
         let mut sink = live_sink();
@@ -943,6 +1056,8 @@ mod tests {
         assert_eq!(other_code, RatingOutcome::default());
     }
 
+    /// Cool streak grant `> 14` with pills < 5 (`FUN_0056e170` Cool
+    /// arm, ev_dd250fed…).
     #[test]
     fn fifteen_cools_mint_one_pill_through_the_sink() {
         let mut sink = live_sink();
@@ -957,22 +1072,36 @@ mod tests {
         assert_eq!(sink.pills().count(), 1);
     }
 
+    /// Fresh `FUN_0056e170` arms (ev_dd250fed…): codes 2 and 16 call the
+    /// note-sound helper when bit 24 is clear (track = caller word for
+    /// 2, lane + 2 for 16); 3/4/5/6/7/8/10/11/12/13/15 carry no sink
+    /// outcome fields.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn paint_timing_and_nop_codes_report_nothing() {
-        // B47: the 16-way dispatcher's remaining arms (2, 5-8, 10,
-        // 11, 16, and the NOP arms 3/4/12/13/15) drive only local
-        // paint, scroll, and bookkeeping state — no scorer, no jam
-        // report, no relay edge, no sound, no hold effect reaches the
-        // sink's outcome for them.
         let mut sink = live_sink();
-        for code in [2_u8, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16] {
+        for code in [3_u8, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15] {
             let outcome = sink.dispatch(code, tap_payload(), RATING_COOL, 0);
             assert_eq!(outcome, RatingOutcome::default(), "code {code}");
         }
+        for code in [2_u8, 16] {
+            let quiet = sink.dispatch(code, tail_payload(), RATING_COOL, 0);
+            assert_eq!(quiet, RatingOutcome::default(), "tail-bit code {code}");
+            let loud = sink.dispatch(code, tap_payload(), RATING_COOL, 0);
+            let sound = loud.sound.expect("tail-clear code sounds");
+            assert_eq!(sound.sample_id, sample_id_of(tap_payload()));
+            assert_eq!(loud.jam_gateway, None);
+            assert_eq!(loud.relay_edge, None);
+            assert!(!loud.hold_tick);
+            assert!(!loud.hold_bookkeeping);
+        }
+        let two = sink.dispatch(2, tap_payload(), 7, 0);
+        assert_eq!(two.sound.expect("code 2 sound").sound_track(), 7);
+        let sixteen = sink.dispatch(16, tap_payload(), 0, 2);
+        assert_eq!(sixteen.sound.expect("code 16 sound").sound_track(), 4);
     }
 
+    /// `FUN_0056e170` case 1 reaches the judgement handler
+    /// (ev_dd250fed…).
     #[test]
     fn dispatch_judgement_matches_direct_use() {
         let mut sink = live_sink();
@@ -981,6 +1110,13 @@ mod tests {
         assert_eq!(outcome.relay_edge, Some(RelayEdge::Started));
     }
 
+    /// Packet layout pinned: 4014 builder (`FUN_004dd460`, file
+    /// `0x4dd460`) writes kind u16, value u16 (`0x77ee4e` jam / `0x77ee50`
+    /// life), sequence dword (`0x77ee80` after `FUN_00540bb0` increments
+    /// `+0x2180`), score dword (`0x77ee60`), long-note dword (`0x77ee58`).
+    /// OPEN arm: the snapshot globals' writer timing and the shared
+    /// life/jam sequence cadence are not statically traced; next step is
+    /// a stopped-state read at the grant send plus the life-tick site.
     #[test]
     fn jam_report_carries_post_grant_score_and_sequence() {
         let mut sink = live_sink();
