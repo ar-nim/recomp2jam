@@ -35,14 +35,19 @@ fn valid_archive_lists_chosen_entries_with_bodies() {
 }
 
 /// OPEN DEVIATION (`TooShort` error variant is our Rust bounds check, not exe's).
-/// Exe open routine `FUN_0040a5e0` (VA `0x40a5e0`, file `0xa5e0`) reads `0x10` header bytes with
-/// `FUN_004069b0` and reports file-open failure via `FUN_005a35c0`; it has no `TooShort(8)`
-/// return variant. Both `parse_opi` and `parse_opi_slots` return our `TooShort` when `< 16`.
+/// Exe open routine `FUN_0040a5e0` (VA `0x40a5e0`, file `0xa5e0`) ignores the byte count from
+/// `FUN_004069b0` (`ReadFile` wrapper returning bytes read, `0` on failure, never throwing)
+/// for its `0x10` header read and returns `void` — an 8-byte file is NOT rejected at open.
+/// Its `0x32` `FUN_005a35c0` popup fires ONLY on an empty filename string (first byte NUL);
+/// open failure of a non-empty filename goes via `FUN_005a8840`/`FUN_00478c50(0x10)` with
+/// no `FUN_005a35c0` popup. Both `parse_opi` and `parse_opi_slots` return our `TooShort` `<16`.
 /// Live chain: `main.rs::run_play` -> `load_archive_sprite_for_stage` (`avatar.rs:1050`, uses
 /// `parse_opi` and discards error detail via `.ok()?`) -> `parse_opi_slots`.
-/// Evidence: ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3.
-/// next evidence step: read `FUN_004069b0` (`CFile::Read` wrapper) for its behavior when fewer
-/// than 16 bytes are available and test an 8-byte `Interface1.opi` in a scratch Wine root (#905, #916).
+/// Evidence: ev_e2aa34563aeede92f55813dd3b7b4b1dc82164957b53b417d3c0b6383ce602ba,
+/// ev_184f6c2203acd3eb4cb26a574ffaf53539e5fe65d9d7b4ca0f94273b7c572477.
+/// next evidence step: trace how the post-`0x10` directory reader consumes a short/unfilled
+/// header buffer and run an 8-byte `Interface1.opi` in a scratch Wine root to record the
+/// downstream `FUN_00478c50(0x10)`/crash outcome (#905, #916).
 #[test]
 fn truncated_header_fails_as_too_short() {
     let archive = test_archive::build_archive(&[("a.ojs", b"hello".as_slice())]);
@@ -78,8 +83,8 @@ fn slot_count_past_end_fails_as_truncated() {
 
 /// OPEN DEVIATION (`Truncated` on `size = u32::MAX` body extent is our Rust bounds guard).
 /// Exe entry read path is not shown to check `data_offset + size <= file_len` or to surface a
-/// `FileError::Truncated`; archive open failure handling in `FUN_0040a5e0` (VA `0x40a5e0`, file
-/// `0xa5e0`) uses `FUN_005a35c0` popups, not `FileError`
+/// `FileError::Truncated`; `FUN_0040a5e0` (VA `0x40a5e0`, file `0xa5e0`) returns `void` and
+/// signals non-empty open failure via `FUN_005a8840`/`FUN_00478c50(0x10)` (no `FUN_005a35c0`)
 /// (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3). Note our
 /// `read_opi_slot` also checks `reserved_size` bounds — a rule of our parser not pinned here.
 /// Live chain: `main.rs::run_play` -> `load_archive_sprite_for_stage` (`avatar.rs:1050`) -> `parse_opi`.
@@ -98,8 +103,8 @@ fn body_size_past_end_fails_as_truncated() {
 /// OPEN DEVIATION (`build_corrupt_archive` is our own test helper; `.is_err()` is weak).
 /// Asserts only `parse_opi(...).is_err()` on whatever `test_archive::build_corrupt_archive()`
 /// mutates — no named field or error variant is pinned, and no exe function is called.
-/// Exe archive open path (`FUN_0040a5e0` at VA `0x40a5e0`, file `0xa5e0`, error popup
-/// `FUN_005a35c0`) is the relevant exe context
+/// Exe archive open path (`FUN_0040a5e0` at VA `0x40a5e0`, file `0xa5e0`, non-empty open
+/// failure via `FUN_005a8840`/`FUN_00478c50(0x10)`) is the relevant exe context
 /// (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
 /// Live chain: `main.rs::run_play` -> `load_archive_sprite_for_stage` (`avatar.rs:1050`) -> `parse_opi`.
 /// next evidence step: make `build_corrupt_archive` corruption explicit in this test (name the

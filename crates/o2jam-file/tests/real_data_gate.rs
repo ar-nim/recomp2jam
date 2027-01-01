@@ -64,8 +64,10 @@ fn write_pack(root: &Path, archive_names: &[&str]) {
 /// OPEN DEVIATION (our test-gate SKIP policy, not exe install behavior; #906/#916).
 /// `pack_dir_for_test` is a test-harness seam (only called by tests); exe `FUN_00479f90`
 /// (`OJNList.dat` reader, VA `0x479f90`, file `0x79f90`) posts `FUN_00478c90(1, 0xffe, …)`
-/// when a data file fails to open, and `FUN_0040a5e0` pops `FUN_005a35c0` on archive open
-/// failure — the client never prints a Rust `SKIP ...: install-root absent` line.
+/// when a data file fails to open, and `FUN_0040a5e0` on non-empty archive open failure
+/// calls `FUN_005a8840(2/3/4, 0)` on basename match then `FUN_00478c50(0x10)` — never a
+/// Rust `SKIP ...: install-root absent` line (and no `FUN_005a35c0` popup except for an
+/// empty filename string) (ev_e2aa34563aeede92f55813dd3b7b4b1dc82164957b53b417d3c0b6383ce602ba).
 /// seam: `data_root::pack_skip_report` / `pack_dir_for_test` contract (`docs/file-formats/corpus.md`).
 /// next evidence step: statics pin + live-input guard on exe missing-data directory
 /// behavior (`FUN_00478c90(1, 0xffe, …)` notice target) and re-pin per #916.
@@ -90,11 +92,13 @@ fn absent_pack_reports_skip_and_returns_no_directory() {
 /// Asserts `pack_dir_for_test` panics when `avatar.opa` is missing from an otherwise
 /// present synthetic `O2Jam` tree. Exe `FUN_00475990` (VA `0x475990`, file `0x75990`)
 /// registers `Avatar.opa`/`Interface1.opi`/`Playing1.opi` without a `pack_dir_for_test`
-/// pre-flight check; its open path `FUN_0040a5e0` (`PackingFile.cpp`) reports failure via
-/// `FUN_005a35c0` popup, not a test panic (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// pre-flight check; its open path `FUN_0040a5e0` (`PackingFile.cpp`) on non-empty open
+/// failure runs basename `stricmp` -> `FUN_005a8840(2, 0)` for `Avatar.opa` then
+/// `FUN_00478c50(0x10)` (no `FUN_005a35c0` popup), not a test panic
+/// (ev_e2aa34563aeede92f55813dd3b7b4b1dc82164957b53b417d3c0b6383ce602ba).
 /// seam: #906 test-data gate contract (`docs/file-formats/corpus.md` "Real-data pack gate").
-/// next evidence step: trace exe behavior when `avatar.opa` is absent at boot (which
-/// open site fails first and which popup opcode/text shows) under Wine (#906, #916).
+/// next evidence step: decompile `FUN_005a8840` and `FUN_00478c50` to pin what `2` and
+/// `(0x10)` do downstream when `avatar.opa` is missing at boot (#906, #916).
 #[test]
 fn present_pack_with_missing_archive_fails_instead_of_skipping() {
     let root = fixture_root("missing-archive");
@@ -139,12 +143,13 @@ fn present_pack_with_all_artifacts_returns_the_data_directory() {
 /// Asserts that when `game_data_dir` finds `O2Jam/`, `pack_dir_for_test` returns `Some`
 /// (passing all #906 artifact floors) and `Image/Interface1.opi` exists inside it. Exe
 /// never calls `pack_dir_for_test`; `Interface1.opi` is opened by `FUN_00475990` (VA
-/// `0x475990`, file `0x75990`) via `FUN_00408940`/`FUN_0040a5e0` with a `FUN_005a35c0`
-/// popup on failure (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3).
+/// `0x475990`, file `0x75990`) via `FUN_00408940`/`FUN_0040a5e0`, where non-empty open
+/// failure calls `FUN_005a8840(3, 0)` then `FUN_00478c50(0x10)` — no `FUN_005a35c0` popup
+/// (ev_2af4aae0f97624b40d9cf194450d100e7979395c543a9002b297f6f689cd22f3,
+/// ev_e2aa34563aeede92f55813dd3b7b4b1dc82164957b53b417d3c0b6383ce602ba).
 /// Live chain: `cargo test` harness -> `pack_dir_for_test` (test-only gate seam).
-/// next evidence step: gate-check already exercises this seam under `scripts/gate-check.sh`
-/// (`data_root_has_archives` in `scripts/lib/data-root.sh`); next static step is confirming
-/// `PackingFile` open failure surfaces `FUN_005a35c0` on a scratch install missing `Interface1.opi` (#916).
+/// next evidence step: trace `FUN_00478c50(0x10)` and `FUN_005a8840(3, 0)` downstream to
+/// pin what the client displays on a scratch install missing `Interface1.opi` (#916).
 #[test]
 fn real_install_root_gate_does_not_skip_when_archives_are_present() {
     let root = o2jam_file::data_root::install_root();
