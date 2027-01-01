@@ -161,9 +161,9 @@ use o2jam_net::relay::{
 };
 use o2jam_net::rooms::{
     Announcement, MainRoomAdminMessage, MainRoomUserMessage, MusicPlayRankingAnswer,
-    RankNotification, ReceiveWhisper, RoomList, RoomListEntry, RoomSlot, RoomSlotAction,
-    RoomSlotState, RoomSlotUpdate, RoomState, SendMainRoomMessage, SendWaitingMessage, SendWhisper,
-    SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
+    MusicScoreListAnswer, RankNotification, ReceiveWhisper, RoomList, RoomListEntry, RoomSlot,
+    RoomSlotAction, RoomSlotState, RoomSlotUpdate, RoomState, SendMainRoomMessage,
+    SendWaitingMessage, SendWhisper, SendWhisperResponse, WaitingAdminMessage, WaitingUserMessage,
 };
 use o2jam_net::shop::{
     EnterShop, EquipItem, EquipItemResponse, ExitShop, MusicPurchaseReply, RefreshBag,
@@ -4012,6 +4012,11 @@ impl OnlineSession {
                 self.apply_member_music_state(&frame);
             }
             id if id == AcquireMusic::COMMAND => self.apply_acquire_music(&frame),
+            id if id == MusicScoreListAnswer::COMMAND => {
+                if MusicScoreListAnswer::decode_frame(&frame).is_ok() {
+                    self.game.apply_music_score_list_answer();
+                }
+            }
             id if id == SyncCashPointResponse::COMMAND => self.apply_wallet_answer(&frame),
             // A 5011 that arrives without a pending 5010 still rebuilds
             // the owned-music rows (VA `0x560d70`, file `0x160d70`).

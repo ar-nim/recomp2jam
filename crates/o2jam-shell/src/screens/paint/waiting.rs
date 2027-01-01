@@ -2870,7 +2870,12 @@ fn paint_waiting_seat(frame: &mut Frame<'_>, index: usize, seat: &WaitingSeat) {
 #[cfg(test)]
 mod static_waiting_seat_pin {
     use super::WAITING_SEATS;
-    // Waiting seat grid has 8 seats (WAITING_SEATS, used by waiting_seats()).
+    /// Seam: pure seat-count constant used by `waiting_seats()`.
+    /// Exe: `FUN_004b5560` loops eight seats (`local_8 < 8`, fresh batch
+    /// `ev_8e649ef49747f481b9a3f58b195efa87659fdccb0fc4d5ab683de9e8867dbf8c`)
+    /// and `FUN_004b7c60` owns seat range `0x16015022..0x16015029`.
+    /// Live chain: `main.rs::run_play` -> Waiting -> `paint_waiting` ->
+    /// `waiting_seats`.
     #[test]
     fn waiting_seat_count_is_eight() {
         assert_eq!(WAITING_SEATS, 8);

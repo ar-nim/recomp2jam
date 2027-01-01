@@ -1404,12 +1404,13 @@ mod edit_cursor_statics {
         assert_eq!((cursor.selection_start, cursor.selection_end), (12, 0));
     }
 
-    /// Tier 0 seam: the cross-platform shell holds no IMM context, so
-    /// the null-context arm is the live arm; the cancel notification
-    /// arm is pinned here for an IME-backed host.
-    /// Exe: FUN_00519fe0 at VA `0x519fe0` / file `0x119fe0`,
-    /// ev_7e1b.49cc.7448.7def.7e21.1af8.0b05.ba26.6e61.82c0.724e.
-    /// 57e5.bdbf.e705.2034.713d.
+    /// OPEN DEVIATION: the cross-platform shell holds no IMM context, so
+    /// the null-context arm is the live arm; the cancel notification arm
+    /// is a shell seam. Exe `FUN_00519fe0` (fresh batch
+    /// `ev_ff6d8b8b2e2db3f755cef6841b2b02f76cb00469718389bf4baff47124a43bc2`)
+    /// calls `ImmNotifyIME(himc, 0x15, 4, 0)` whenever a context exists and
+    /// has no pending-composition flag; the shell's outcome enum is its
+    /// own. Next evidence step: an IME-backed host check.
     #[test]
     fn tier0_ime_composition_cancel_needs_a_context() {
         let mut cursor = EditCursor {

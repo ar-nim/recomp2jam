@@ -114,9 +114,12 @@ impl DialogFrameState {
 mod tests {
     use super::*;
 
+    /// OPEN DEVIATION: dialog button frames are a labeled stand-in
+    /// (`docs/dialog-frame-states.md:1`); the qualified packs pin rest frames
+    /// only. Live chain: `GameLoop::ingest_snapshot` -> `ScreenGame::paint_at`
+    /// -> `paint_dialog_frame`. Next evidence step: qualified 7.55 dialog
+    /// control frames (vtable VA 0x644a34) per host, tracked as #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn rest_control_repaints_no_record() {
         let state = DialogFrameState::default();
         assert_eq!(
@@ -126,6 +129,8 @@ mod tests {
         assert_eq!(DialogControlFrame::Rest.record(), None);
     }
 
+    /// OPEN DEVIATION: labeled dialog hover stand-in (docs/dialog-frame-states.md).
+    /// Next evidence step: qualified hover frame for a dialog button.
     #[test]
     fn hovered_control_repaints_the_first_record() {
         let state = DialogFrameState::default();
@@ -136,6 +141,8 @@ mod tests {
         assert_eq!(DialogControlFrame::Hover.record(), Some(0));
     }
 
+    /// OPEN DEVIATION: labeled dialog active stand-in (docs/dialog-frame-states.md).
+    /// Next evidence step: qualified held-press frame.
     #[test]
     fn held_press_arms_the_active_record_over_hover() {
         let mut state = DialogFrameState::default();
@@ -147,6 +154,8 @@ mod tests {
         assert_eq!(DialogControlFrame::Active.record(), Some(1));
     }
 
+    /// OPEN DEVIATION: labeled dialog release stand-in (docs/dialog-frame-states.md).
+    /// Next evidence step: qualified release-off frame.
     #[test]
     fn release_returns_the_control_to_hover() {
         let mut state = DialogFrameState::default();
@@ -158,6 +167,9 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: host-pairing rule of the labeled dialog frame stand-in
+    /// (docs/dialog-frame-states.md). Next evidence step: exe dialog host
+    /// press-state read.
     #[test]
     fn press_on_another_host_does_not_light_the_open_sheet() {
         let mut state = DialogFrameState::default();

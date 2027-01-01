@@ -7512,9 +7512,19 @@ impl RoomInfoWords {
     }
 
     /// Copy the sheet's committed title and mode and key bytes back
-    /// into the words, as both arms do before they post the close event.
+    /// into the words, as the mode-7 (2004) arm does before it posts the
+    /// close event.
     pub fn adopt_commit(&mut self, title: &str, key_mode: u8, game_mode: u8) {
         self.title = title.to_owned();
+        self.key_mode = key_mode;
+        self.game_mode = game_mode;
+    }
+
+    /// Copy the mode-8 (3000) arm's committed key and mode bytes back
+    /// into the words (`FUN_00436360` arm 8 stores the previous key
+    /// byte, then `0x7789e6`/`0x7789e4`; it leaves the title word
+    /// `0x778954` to the 3001 answer).
+    pub fn adopt_change_title_commit(&mut self, key_mode: u8, game_mode: u8) {
         self.key_mode = key_mode;
         self.game_mode = game_mode;
     }
