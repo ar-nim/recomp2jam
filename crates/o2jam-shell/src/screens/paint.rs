@@ -18112,10 +18112,12 @@ mod paint_tests {
 
         // #294 T4 removed the walked-OJN cover layer; the new pin
         // certifies the OPI-only painter at the same staged inputs.
-        // The note-count 0 fold now reads frame 2 (the exe `FUN_004c22c0`
-        // reference wraps unsigned below 26; not `None`).
+        // The note-count 0 fold reads frame 2 (the exe `FUN_004c22c0`
+        // reference wraps unsigned below 26; not `None`). The row speed
+        // label now follows `FUN_004c3b40`'s space-after-X strings, so
+        // speed code 1 paints `X 1` instead of `X1`.
         assert_eq!(
-            hash, 0x3E16_6A1C_3A7E_4556,
+            hash, 0x5402_617A_7D96_06D9,
             "result paint generation changed; re-check the exe pins before updating"
         );
     }
