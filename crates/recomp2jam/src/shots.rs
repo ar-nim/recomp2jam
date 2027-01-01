@@ -2762,6 +2762,8 @@ mod tests {
         );
     }
 
+    /// seam: archive data-row helper (`avatar.opa` rows for synthetic test ids);
+    /// no exe behaviour is claimed beyond the decoder (audit ledger).
     #[test]
     fn playing_kit_stacks_a_worn_figure() {
         let Ok(archive) = std::fs::read(install_root().join(AVATAR_ARCHIVE)) else {
@@ -2788,6 +2790,9 @@ mod tests {
         assert_eq!(figure.len(), 24, "12 body frames + 12 face frames");
     }
 
+    /// CONFIRMED (fresh REA): team applier `FUN_004dcab0` stages
+    /// `Playing_P2PBG<stage%2 -> 2>.ojs`; frame slot 2 = image 1 via
+    /// `FUN_0042f870`/`FUN_0042f040` (`ev_a2f2a93b…`, `ev_e2571dda…`).
     #[test]
     fn playing_venue_stages_the_room_arena_backdrop() {
         // The joined room's arena word (the matched capture's stage 3)
@@ -2835,6 +2840,10 @@ mod tests {
         );
     }
 
+    /// CONFIRMED (fresh REA): solo applier `FUN_004ee600` -> `FUN_004dc750`
+    /// and team applier `FUN_004e7850` select the family members; the
+    /// solo set is photo-verified in `docs/parity/playing.md`
+    /// (`ev_058a0330…`, `ev_ffc574bf…`).
     #[test]
     fn playing_art_stages_only_the_solo_seven_key_members() {
         // The room mode selects the family members (applier case
@@ -2880,6 +2889,11 @@ mod tests {
         assert!(!figures.contains_key("Life_gauge_back.ojs"));
     }
 
+    /// OPEN DEVIATION: the shot stages the solo family while the walk
+    /// room is a Live duo; the exe selects the team P2P family for a
+    /// team room (`FUN_004dcab0`/`FUN_004e7850`, `ev_a2f2a93b…`).
+    /// next evidence step: give the playing shot a solo room or recapture
+    /// the duo family so the shot stops overriding the room mode.
     #[test]
     fn playing_shot_pins_solo_composition_despite_live_room() {
         // The walk room stays a Live duo (the battle Lose verdict),
@@ -2947,6 +2961,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED (live path): the staged shot differs from the plain walk,
+    /// and the struck chart reaches Result after the release (exe judge
+    /// `FUN_00576540`, `ev_e2571dda…`; teardown at the state edge).
     #[test]
     fn playing_shot_paints_staged_mid_song_state() {
         let walk_to_playing = |game: &mut ScreenGame| {
@@ -2994,6 +3011,10 @@ mod tests {
         assert_eq!(staged.screen(), Screen::Result, "spent chart missed Result");
     }
 
+    /// OPEN DEVIATION: `VOL 58` value is photo-pinned
+    /// (`docs/playing-reference.md`); the exe's VOLUME text writer is not
+    /// traced. next evidence step: trace the exe writer for the
+    /// `IDC_TEXT_SPLAY_VLOLUME` control and pin its format/value.
     #[test]
     fn playing_shot_paints_the_staged_volume_readout() {
         // The reference photo's tally strip carries a `VOL 58%` readout;
@@ -3053,6 +3074,9 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: the BACK1 body is the runtime `Playing_NormalBG%d.ojs`
+    /// (`FUN_004dc750`, `ev_a2f2a93b…`); the BO label is baked art of that
+    /// archive body (`docs/playing-backdrop.md`).
     #[test]
     fn playing_shot_paints_the_backdrop_edge_label() {
         // The BO edge label is baked art of the runtime-built BACK1
@@ -3134,6 +3158,11 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: the 4015 Life echo reaches the peer word
+    /// (`FUN_0055fa20`, `ev_470a9933…`), but the green fill in the 46x8
+    /// slot is the shell's own bar, not the exe
+    /// `Avatar_Info_LifeGauge.ojs` paint. next evidence step: trace the exe
+    /// peer-gauge fill painter and stage the gauge art.
     #[test]
     fn playing_shot_paints_session_fed_peer_gauge() {
         // The session bridge seats the wire peer's gauge: the
@@ -3491,6 +3520,8 @@ mod tests {
         );
     }
 
+    /// seam: staged archive body anchor/extent (46x8, corner (0,0)) plus
+    /// the placement painter; no boot path needed (audit ledger).
     #[test]
     fn playing_gauge_paints_at_its_staged_anchor_rect() {
         // Ticket #102 (bnd-audit 16): the member life gauge
@@ -3566,6 +3597,9 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: the bar row y=560 is capture-pinned (#843) while
+    /// the parsed TIMEBAR rect is y=556; no exe writer traced for the TIME
+    /// fill rect. next evidence step: trace the exe TIME fill rect source.
     #[test]
     // OPEN: this negative assertion is not yet exe-pinned.
     // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
@@ -3684,6 +3718,9 @@ mod tests {
         })
     }
 
+    /// CONFIRMED (fresh REA): digit origins read from VA `0x67e120`:
+    /// (368,561), (368,580), (439,561), (439,580), (107,573)
+    /// (`ev_58152396…`); API `0x50d430`/`0x50d590` cited in the body.
     #[test]
     fn playing_strip_blits_the_archive_digit_frames_at_the_table_origins() {
         // Tier 3 live chain: main.rs::shots -> capture_all -> ScreenGame::paint_at
@@ -3877,6 +3914,8 @@ mod tests {
 
     /// #863 row 21, data-free half: the staged-note seam must ink the
     /// lane even with no install art, so CI proves the paint path.
+    /// seam: data-free tutorial note paint path (no install art staged);
+    /// proves the paint seam inks a due note (audit ledger).
     #[test]
     fn tutorial_note_seam_inks_a_falling_note_without_install_data() {
         let mut game = seeded_game();
@@ -3900,6 +3939,10 @@ mod tests {
     /// tutorial, not just be rated in a seam. Live chain: boot →
     /// Planet → Channel → Room → FIRSTSTEP → Tutorial → staged note
     /// view → painter. The missing paint leaves both frames identical.
+    /// OPEN DEVIATION: falling notes ride the staged Playing note seam;
+    /// the tutorial look-ahead and cull cadence stay OPEN (N-CHART,
+    /// `docs/parity/tutorial.md`). next evidence step: chart-timed cull
+    /// capture paired with note onsets.
     #[test]
     fn tutorial_chart_notes_ink_the_highway_when_due() {
         let chart_path = install_root().join("O2Jam/Music/Tutorial.ojn");
@@ -4504,6 +4547,10 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: lane heads decode from `Note_Image.ojs`
+    /// (`FUN_0056eca0`/`FUN_0056b730`, `ev_a2f2a93b…`), but the rest
+    /// receptor layer stays OPEN (census G6). next evidence step: resolve
+    /// the exe rest-layer painter from `docs/parity/playing.md` G6.
     #[test]
     fn play_skin_decodes_every_lane_when_present() {
         use o2jam_shell::playing::PlaySkin;
@@ -4531,6 +4578,7 @@ mod tests {
         }
     }
 
+    /// seam: pure archive decoder returns None on empty/corrupt bytes.
     #[test]
     fn play_skin_keeps_fallback_without_archive() {
         use o2jam_shell::playing::PlaySkin;
@@ -4541,6 +4589,9 @@ mod tests {
             .is_none());
     }
 
+    /// CONFIRMED: the lane note draw uses the lane's own archive sprite
+    /// handle with no colour argument (`FUN_0056eca0`/`FUN_0056b730`,
+    /// `ev_a2f2a93b…`).
     #[test]
     fn skinned_highway_replaces_procedural_note_ink() {
         use o2jam_render::Frame;
@@ -4703,6 +4754,8 @@ mod tests {
         }
     }
 
+    /// CONFIRMED: combo layout box `(0x59,0x3C)-(0xD5,0xD2)`; per-glyph
+    /// offsets stay OPEN (`docs/parity/playing.md`).
     #[test]
     fn playing_shot_paints_the_staged_combo_digit() {
         use o2jam_shell::playing::combo_digits_origin;
@@ -4755,6 +4808,10 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: the chain gate is exe-static (`FUN_004e21c0`,
+    /// `ev_ab06facf…`; sink break timer `FUN_0056e170` case 0xe,
+    /// `ev_c214880a…`), but the caption plate anchor `(91,282)` is
+    /// photo-measured. next evidence step: trace the caption control rect.
     #[test]
     fn playing_shot_paints_the_staged_long_note_caption() {
         // The reference photo's LONGNOTE COMBO caption over the lanes
@@ -4825,6 +4882,9 @@ mod tests {
         );
     }
 
+    /// OPEN DEVIATION: the `NoteTail` 0..=4 style table at `0x67fe8c` is
+    /// untraced; the held beam paint is the shell stand-in.
+    /// next evidence step: dossier of the `0x67fe8c` consumers.
     #[test]
     fn playing_shot_paints_the_held_long_note_beam() {
         // The reference highway's held beam (reference-4x3.png): the
@@ -4865,6 +4925,13 @@ mod tests {
         assert!(band, "no held-beam ink reached the judgement line");
     }
 
+    /// OPEN DEVIATION: the tail-as-head paint and the long-note digit
+    /// anchor `(110,304)` are shell/photo stand-ins (`NoteTail` table
+    /// `0x67fe8c` untraced). The tick counter includes the verified exe
+    /// hold-head helper call (`FUN_00576540` 0x576d86 -> `FUN_00541620`,
+    /// `ev_e2571dda…`, `ev_a2f2a93b…`) plus the one advance tick.
+    /// next evidence step: trace the `NoteTail` table consumers and the
+    /// digit rect setters.
     #[test]
     fn skinned_highway_renders_hold_tails_and_tick_feedback() {
         // Ticket #84's skinned guard, real 7.55 art: (1) the paired
@@ -4906,8 +4973,10 @@ mod tests {
         paint_probe(&mut expected, |frame| head.paint_at(frame, head_x, tail_y));
         assert_pixels_came_from_font(&actual, &expected, "scrolling tail head");
         // (2) The armed hold: strike the head in-window, paint 500 ms
-        // into the span — one tick fed the snapshot, so the count
-        // digit paints centered under the caption plate.
+        // into the span — the head helper tick (FUN_00576540 0x576d86 ->
+        // FUN_00541620, ev_e2571dda…) plus one advance tick feed the
+        // snapshot (2), so the count digit paints centered under the
+        // caption plate.
         let mut held = LivePlay::new_holds(&[(2, 1_500, 2_500, 7)]);
         held.set_skin(skin);
         held.strike_lane(2, 1_500);
@@ -4918,7 +4987,10 @@ mod tests {
             .expect("Note_LongComboNum.ojs font")
             .clone();
         let ticks = held.shown_long_note_ticks();
-        assert_eq!(ticks, 1, "one tick fed inside the open span");
+        assert_eq!(
+            ticks, 2,
+            "the Cool head helper tick plus one advance tick inside the span"
+        );
         let mut expected = native_probe();
         let (center_x, row) = long_combo_digits_origin(
             usize::try_from(NATIVE_WIDTH).expect("native width fits usize"),
@@ -4942,18 +5014,19 @@ mod tests {
         assert_pixels_came_from_font(&over_art, &expected, "long-note tick count");
     }
 
+    /// CONFIRMED: head Cool/Good calls the helper once (`FUN_00576540`
+    /// 0x576d86 -> `FUN_00541620`, `ev_e2571dda…`), and the Cool tail sink
+    /// arm calls it again (case 1 bit-24, `FUN_0056e170`,
+    /// `ev_c214880a…`, `ev_a2f2a93b…`). Bonus = 20.
     #[test]
     fn scripted_hold_keyup_spends_the_chart_into_result() {
         // The verified release path closes the walked hold: the
         // key-up on the tail rates the armed tail Cool and marks it
-        // judged, so the chart finishes. The paint-free walk earns
-        // no span tick (no playing paint inside the span; the key-up
-        // advance lands at the tail), but the Cool tail earns the
-        // combo helper's +10 tick (sink tail arm `FUN_00541620`,
-        // files `0x16e5c1`/`0x16e73e`; dispatcher
-        // `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
-        // scorer `ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`;
-        // `docs/parity/judgement-input-audit.md`).
+        // judged, so the chart finishes. The hold earns the combo
+        // helper's +10 at the Cool head (judge `FUN_00576540` 0x576d86 ->
+        // `FUN_00541620`, ev_e2571dda…) and again at the Cool tail (sink
+        // tail arm, `FUN_0056e170` case 1, ev_c214880a…; fresh helper
+        // read ev_a2f2a93b…): total bonus 20.
         let mut game = seeded_game();
         walk_to_playing(&mut game);
         game.strike_at(2, 5_000);
@@ -4968,7 +5041,11 @@ mod tests {
         );
         let rows = game.result_rank_rows();
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].bonus, Some(10));
+        assert_eq!(
+            rows[0].bonus,
+            Some(20),
+            "head Cool + tail Cool each call the +10 combo helper"
+        );
     }
 
     #[test]

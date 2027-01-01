@@ -9321,9 +9321,11 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// OPEN DEVIATION: the negative (no bank attached -> silent play, no
+    /// panic) is not exe-pinned; `docs/parity/audio-open-items-statics.md`
+    /// records the Playing bank arm OPEN.
+    /// next evidence step: statics pin of the playing bank-load failure arm plus a live-input guard; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn attach_with_no_bank_keeps_silent_play() {
         let (mut session, server) = channel_session(|mut stream| {
             assert_quiet(&mut stream);
@@ -15388,9 +15390,11 @@ pub(super) mod session_tests {
         server.join().unwrap();
     }
 
+    /// OPEN DEVIATION: the negative (no 4014 tick outside Playing) is not
+    /// exe-swept; the 4014 sends run only from the Playing judge sink
+    /// (`FUN_0056e170`, `ev_c214880a…`).
+    /// next evidence step: whole-image 0xfae send sweep plus a live-input guard outside Playing; re-pin against the exe per #916.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn tick_stays_quiet_outside_playing() {
         let (mut session, server) = waiting_session(|mut stream| {
             assert_quiet(&mut stream);

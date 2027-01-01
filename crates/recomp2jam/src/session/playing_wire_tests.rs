@@ -253,6 +253,12 @@ mod wire_guards {
         assert_eq!(game.result_rank_rows()[0].speed, Some(9));
     }
 
+    /// OPEN DEVIATION: this test only asserts a test-local struct, so
+    /// production can drift and stay green. Exe ctor `FUN_004d8940` fresh
+    /// read: +0x668/+0x884 = 315, +0x890/+0x894 = 375/400, mode word from
+    /// `DAT_007789e6`, +0x7d4 = 1 (`ev_56b57ab1…`).
+    /// next evidence step: model these defaults in `LivePlay` and assert
+    /// the production fields instead of the local transcription.
     #[test]
     fn playing_fresh_round_starts_from_pinned_defaults() {
         // seam: the constructor's cleared fields and pinned defaults are
@@ -407,7 +413,9 @@ mod wire_guards {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4052/4054/4056 body-ignored arms ->
-        // (0x12, opcode, 0, 0) UI forward. Shell event sink: OPEN.
+        // (0x12, opcode, 0, 0) UI forward. Fresh REA: `FUN_00563d10`,
+        // `0x563d30`, `0x563d50` each post (0x12, 0xfd4/0xfd6/0xfd8, 0, 0)
+        // and read no bytes (`ev_4ee782c6…`). Shell sink: OPEN.
         let (mut session, server, written) = playing_gateway_session(joined_snapshot(), |stream| {
             for (id, body) in [
                 (4052, Vec::new()),
@@ -550,7 +558,10 @@ mod wire_guards {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4049 arm -> `LatencyAnswer` five-word
-        // stage. The exe's per-member timing slot consumer stays OPEN.
+        // stage. Fresh REA: `FUN_00563db0` reads five words via
+        // `FUN_00586470` and stages/post at +0x101ec/+0x101f0
+        // (`ev_c214880a…`). The exe's per-member timing slot consumer
+        // stays OPEN; this guard is the decode seam.
         let answer = LatencyAnswer {
             words: [0x11, 0x2233, 0x4455_6677, 0x8899_aabb, 0xccdd_eeff],
         };
@@ -581,7 +592,9 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> apply_rank_exchange ->
         // ScreenGame::apply_rank_exchange -> PeerBars::apply_rank_broadcast.
-        // The exe reads no value word for selector 2 (`ev_f5391cd3…`).
+        // The exe reads no value word for selector 2 (`ev_f5391cd3…`;
+        // fresh `FUN_0055fa20`, `ev_470a9933…`: only selectors 0/1 read a
+        // u16 value and post a helper event).
         let body = [1u8, 2, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
         let (mut session, server, written) =
             playing_gateway_session(joined_snapshot(), move |stream| {
@@ -604,8 +617,10 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> apply_stats_exchange ->
         // ScreenGame::apply_stats_exchange -> LivePlay::apply_peer_stats.
-        // FUN_0055fa20 reads the value through the Jam setter before
-        // the eight place bytes (VA `0x55fa20`, `ev_f5391cd3…`).
+        // FUN_0055fa20 reads the value through the Jam setter
+        // `FUN_005410c0` -> `+0x214e` before the eight place bytes
+        // (VA `0x55fa20`, `ev_f5391cd3…`; fresh `ev_470a9933…`,
+        // `ev_fdbc5c48…`), then posts `(0x12, 1, member, 0)`.
         let body = [2u8, 1, 0, 42, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
         let (mut session, server, written) =
             playing_gateway_session(joined_snapshot(), move |stream| {
@@ -647,6 +662,9 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4050 arm -> `stage_self_speed_writes`
         // (both `+0x2168` writes) -> `ResultRankRow::speed` paint seam.
+        // Fresh REA: `FUN_00563fe0` calls `FUN_00541580` twice (same byte
+        // setter `+0x2168`), sets `+0x103ac`, drains a u32
+        // (`ev_c214880a…`, `ev_ee911166…`).
         let event = PlayingSpeedEvent {
             first_speed: 3,
             final_speed: 9,
@@ -684,7 +702,8 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4050 arm ->
         // `LoadingGatePacing::arm_playing_handoff_at` (VA `0x4eae40`
-        // tick -> `0x4ea800` deadline latch).
+        // tick -> `0x4ea800` deadline latch). Fresh REA: `FUN_00563fe0`
+        // sets `+0x103ac` (`ev_c214880a…`).
         let event = PlayingSpeedEvent {
             first_speed: 3,
             final_speed: 9,

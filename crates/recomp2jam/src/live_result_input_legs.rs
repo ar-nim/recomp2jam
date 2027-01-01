@@ -351,6 +351,12 @@ mod live_result_input_leg_tests {
     /// → `paint_lane_flash` → `paint_staged_burst`. Expected ink comes
     /// from the installed `Note_Click.oja` frame the boot staged; no
     /// pixel or anchor is invented. Archives absent → skip cleanly.
+    /// OPEN DEVIATION: event 100 + 30 ms interval are exe-static
+    /// (`FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`,
+    /// `FUN_0056e170` case 1 Cool/Good head, `ev_470a9933…`,
+    /// `ev_c214880a…`), but the centred-on-pad anchor and frame-index
+    /// timing are shell-side. next evidence step: trace the Note_Click
+    /// control rect and animation mode.
     #[test]
     fn live_staged_hit_burst_lands_as_one_body_from_boot() {
         if !archives_present() {

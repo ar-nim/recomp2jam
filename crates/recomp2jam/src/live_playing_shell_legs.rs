@@ -98,6 +98,9 @@ mod tests {
         buffer
     }
 
+    /// CONFIRMED: Result entry cues 0x13 once (`FUN_004c1b90`,
+    /// `ev_c214880a…`); Planet 9 / Playing silence from the pinned audio
+    /// table (`docs/audio-cue-entry-stop-statics.md`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` ->
     // `connect::connect_and_login_with_transport` ->
@@ -135,6 +138,11 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// OPEN DEVIATION: the burst frame step at 50 ms is shell-side; the
+    /// exe event-100 arm sets interval `0x1e` (`FUN_0042f400(0,0x1e,0,0)`,
+    /// `FUN_004ec700` case 100, `ev_470a9933…`) but the note-click
+    /// control's animation mode/tick advance is not traced.
+    /// next evidence step: trace the `Note_Click` control animation mode.
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::set_play_skin`
@@ -170,6 +178,13 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// OPEN DEVIATION: code 9 (empty press) sink case 9 only calls
+    /// `FUN_005703f0` (record/sound bookkeeping, `ev_c214880a…`); the
+    /// exe posts the Note_Click event 100 only on a rated Cool/Good head
+    /// (`FUN_0056e170` case 1, `FUN_004ec700` case 100, `ev_c214880a…`,
+    /// `ev_470a9933…`). The burst is a shell-local effect.
+    /// next evidence step: sweep key-down paths for any exe event-100 arm
+    /// on code 9; gate the burst or record the deviation.
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
@@ -208,6 +223,9 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: key-up reads only `+0x864[lane]`, rates `flags&0xf0==0`
+    /// with the 7/19/26 ms windows and clears the cursor (`FUN_00576540`,
+    /// `ev_e2571dda…`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
@@ -271,6 +289,7 @@ mod tests {
     /// -> `SceneBgm::cue(0x13, once)` ->
     /// `AudioBackend::set_scene_bgm`. The recording backend is a null
     /// sink: no output device opens. Archives absent -> skip cleanly.
+    /// CONFIRMED: Result cue 0x13 once (`FUN_004c1b90`, `ev_c214880a…`).
     #[test]
     fn live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot() {
         if !archives_present() {
@@ -328,6 +347,10 @@ mod tests {
             .count()
     }
 
+    /// CONFIRMED: combo clears on Miss/Bad; Normal Miss drains 40
+    /// (scorer `FUN_00570510` Miss arm, `ev_230ecfb0…`, life switch
+    /// `FUN_00570f90`). The colour probes are the shell's no-archive
+    /// fallback painter, not exe art (exe life band is painted whole).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` ->
     // `connect::connect_and_login_with_transport` -> `boot_live_leg_with_art`
@@ -388,6 +411,10 @@ mod tests {
     /// `PlaySkin::judgement_word`. The marker bodies make the tier
     /// choice observable at the exe-pinned word centre; they replace
     /// the real staged art only in this test. Archives absent -> skip.
+    /// OPEN DEVIATION: the probe centre (126,368) is capture-pinned
+    /// (#843); the tier selection and mode-0 persistence are exe-static
+    /// (`FUN_004deec0`, `FUN_0042f400`, `FUN_0042f040`, `ev_e2571dda…`).
+    /// next evidence step: trace the judgement word control rect setter.
     #[test]
     fn live_judgement_word_inks_the_pinned_centre_with_the_rated_tier_from_boot() {
         if !archives_present() {
@@ -437,6 +464,9 @@ mod tests {
     /// the two bodies only:
     /// a solid 128x128 word and a solid lane-3 note head. Archives absent
     /// -> skip cleanly.
+    /// OPEN DEVIATION: half-scale 0.5 is exe-static (`FUN_004deec0`
+    /// type-3 arm, `ev_e2571dda…`), but the word centre (126,368) is
+    /// capture-pinned. next evidence step: trace the word control rect.
     #[test]
     fn live_judgement_word_leaves_note_ink_outside_the_half_size_word() {
         if !archives_present() {
@@ -488,6 +518,8 @@ mod tests {
     /// -> `SceneBgm::cue(3, loop)` -> a second
     /// `AudioBackend::set_scene_bgm` with different PCM.
     /// Archives absent -> skip cleanly.
+    /// CONFIRMED: Result cue 0x13 once (`FUN_004c1b90`, `ev_c214880a…`)
+    /// then Room cue 3 loop (`docs/audio-cue-entry-stop-statics.md`).
     #[test]
     fn live_next_scene_cue_replaces_the_recorded_result_track_from_boot() {
         if !archives_present() {

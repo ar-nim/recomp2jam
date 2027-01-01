@@ -363,6 +363,11 @@ mod tests {
         assert!(checked > 0, "the staged body has no key pixels to check");
     }
 
+    /// CONFIRMED (fresh REA): BACK1 backdrop created at `FUN_004dc750`
+    /// (`+0x53c`, `ev_a2f2a93b…`); paint order is the state control vector
+    /// iterated in insertion order by `FUN_0048c570` (`ev_ffc574bf…`), so
+    /// the state-entry strip control paints before the chart-load applier
+    /// `FUN_004ee600` creates BACK1 (`ev_058a0330…`).
     #[test]
     fn live_colorkeyed_playing_figure_uploads_from_boot() {
         // Live chain: main.rs::run_play -> connect -> boot_live_leg_with_art
@@ -431,6 +436,10 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: chat window created at `FUN_004ed650` index 0 with no
+    /// frame setter (`ev_a2f2a93b…`), so frame 0 stays hidden by
+    /// `FUN_0042f040`/`FUN_0042fff0` (`ev_e2571dda…`); colorkey row decode
+    /// is the archive decoder seam.
     #[test]
     fn live_playing_row_copy_skips_the_authored_key_from_boot() {
         // Same chain as above through `paint_placement_layer` on the
@@ -459,6 +468,8 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: same hidden chat-window control (`FUN_004ed650` index 0,
+    /// `ev_a2f2a93b…`; `FUN_0042f040` frame-0 skip, `ev_e2571dda…`).
     #[test]
     fn live_packed_run_body_lands_each_run_at_its_staged_offset_from_boot() {
         // Live chain ends at the staged `Playing_ChatWindow.oji` body:
@@ -482,6 +493,9 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: EXIT created at `FUN_004ed650` (code 0x1b200001,
+    /// `ev_a2f2a93b…`) with no `FUN_0042f870`; frame 0 paints nothing
+    /// (`FUN_0042f040`, `ev_e2571dda…`). Frame selector is pure math (seam).
     #[test]
     fn live_frame_index_word_selects_the_painted_stage_frame_from_boot() {
         // The EXIT control stages two frames. The Tier 0 selector is
@@ -515,6 +529,8 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: same EXIT frame-0 hidden rule (`FUN_004ed650`,
+    /// `ev_a2f2a93b…`; `FUN_0042f040`, `ev_e2571dda…`).
     #[test]
     fn live_frame_count_bounds_the_staged_playing_animation_from_boot() {
         // The count word bounds selection to the staged EXIT frames;
@@ -546,6 +562,9 @@ mod tests {
     }
 
     // next evidence step: read the exe's BP fill arm (the gauge mask source) in the playing statics sweep, ticket #916.
+    /// CONFIRMED (fresh REA): BP fill word is the pill stock `DAT_0077ee6c`
+    /// (`FUN_004e9b70`/`FUN_004ef920`/`FUN_004f20c0`, `ev_470a9933…`),
+    /// zero at boot, not the jam gauge; legacy test slug keeps `jam_zero`.
     #[test]
     fn live_bp_buffer_bar_stays_empty_at_jam_zero_from_boot() {
         // `BpPoint_Left_bar.ojs` anchors at (2,266), not at its bound
@@ -564,11 +583,11 @@ mod tests {
             layer.dx != 0 || layer.dy != 0,
             "body carries a signed anchor"
         );
-        // Exe-measured fill semantics (the all-miss matched capture
-        // shows the empty housing): at boot the jam gauge is 0, so the
-        // BP bar's gradient must NOT paint — the anchor-cancelled pin
-        // keeps the housing at the record anchor and the fill clip
-        // (paint_gauge_fill's guard) owns the masked rows.
+        // Exe statics: the BP fill word is the pill stock DAT_0077ee6c
+        // (FUN_004e9b70/FUN_004ef920/FUN_004f20c0, ev_470a9933…), zero at
+        // boot, so the BP bar's gradient must NOT paint — the
+        // anchor-cancelled pin keeps the housing at the record anchor
+        // and the fill clip owns the masked rows.
         let expected = expected_layer_pixels(&art, placed, 0);
         let painted = paint_frame(&mut session);
         // The art bakes the gray housing AND the gradient in one body;
@@ -591,6 +610,8 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: staged rect travels unchanged; BP fill is pill stock
+    /// (zero at boot, `ev_470a9933…`).
     #[test]
     fn live_staged_playing_geometry_travels_with_the_figure_from_boot() {
         // The painter consumes the same staged rect and figure the boot
@@ -612,9 +633,10 @@ mod tests {
         assert_eq!(live.rect, placed.rect, "the staged rect travels unchanged");
         let painted = paint_frame(&mut session);
         let expected = expected_layer_pixels(&art, placed, 0);
-        // The BP bar is a masked FILL (exe-measured): at boot jam 0
-        // only the housing pixels may match; the geometry claim rides
-        // the placement equality above and the fill clip's guard.
+        // The BP bar is a masked FILL from the pill stock (exe read:
+        // FUN_004e9b70, ev_470a9933…): at boot the pill word is 0 so only
+        // the housing pixels may match; the geometry claim rides the
+        // placement equality above and the fill clip's guard.
         let gradient_leak = expected
             .iter()
             .zip(&painted)
@@ -631,6 +653,9 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED (seam over bound data): the TIMEBAR placement rect comes
+    /// from `State_Playing.bnd`; the exe per-image transform floats remain
+    /// an OPEN hand-off (noted in body).
     #[test]
     fn live_transformed_playing_image_keeps_the_staged_position_and_size_from_boot() {
         // The time bar's recorded geometry stays its measured rect and
@@ -666,6 +691,8 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: EXIT frame-0 hidden rule (`FUN_004ed650` -> no
+    /// `FUN_0042f870`, `ev_a2f2a93b…`; `FUN_0042f040`, `ev_e2571dda…`).
     #[test]
     fn live_control_frame_count_stages_one_frame_from_boot() {
         // The control's count word bounds the staged frame table; the
@@ -702,6 +729,9 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED (fresh REA): hold width consumer `FUN_0056bed0` computes
+    /// `trunc(((scale-1)*pair_y + pair_x) * speed / 160)` clamped 0..120
+    /// (`ev_c214880a…`); the tail sprite style table stays OPEN elsewhere.
     #[test]
     fn live_staged_hold_art_width_follows_the_selected_note_tail_pair() {
         // Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
@@ -905,6 +935,10 @@ mod tests {
             .count()
     }
 
+    /// CONFIRMED (fresh REA): `FUN_004e21c0` gate + 1000 ms one-shot
+    /// (`ev_ab06facf…`); hold-break sink case 0xe arms the `+0x1818`
+    /// timer (`FUN_0056e170`, `ev_c214880a…`). The digit anchor itself is
+    /// photo-pinned and noted OPEN in the ledger.
     #[test]
     fn live_long_note_combo_hides_after_the_hold_chain_breaks() {
         // Live chain: main.rs::run_online -> assemble_online_session ->
@@ -980,6 +1014,9 @@ mod tests {
         finish(control, control_gateway.server);
     }
 
+    /// CONFIRMED (fresh REA): `FUN_0056eca0`->`FUN_0056b730` blits the
+    /// lane's own note-bank sprite with no colour argument
+    /// (`ev_a2f2a93b…`); the inks are the `Note_Image.ojs` lane records.
     #[test]
     fn live_song_start_keeps_the_exe_lane_note_inks() {
         // Live chain: main.rs::run_online -> assemble_online_session ->

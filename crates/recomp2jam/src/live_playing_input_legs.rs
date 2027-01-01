@@ -76,6 +76,8 @@ fn focus_cue_bank() -> Vec<Option<PcmSamples>> {
     bank
 }
 
+/// CONFIRMED: deactivation stops via `FUN_00551850(0)`, activation
+/// restores via `FUN_00551820(-1,1)` (`FUN_005a4b90`, `ev_b63546d2…`).
 #[test]
 fn live_focus_off_and_on_reach_the_booted_scene_bgm_stop_hook() {
     // Live caller chain: `main.rs::run_play` ->
@@ -211,6 +213,8 @@ fn spawn_acquire_gateway(room: o2jam_net::JoinedRoom) -> AcquireGateway {
     }
 }
 
+/// CONFIRMED: 4035 handler `FUN_005598b0` forwards
+/// `(0x12,0xfc3,member,count)` and writes `+0x217c` (`ev_e68edcb9…`).
 #[test]
 fn live_4035_acquire_arms_the_local_badge_from_boot() {
     // Live caller chain: `main.rs::run_play` ->
@@ -265,6 +269,8 @@ fn live_4035_acquire_arms_the_local_badge_from_boot() {
 /// Tier 3 focus-off/on leg for the Playing exit (#1046). The off edge
 /// must not change the scene; the on edge installs Room with the
 /// pinned caption. Audio stays on the null backend.
+/// CONFIRMED: `FUN_005a4b90` Playing bit2 -> state 2 + caption
+/// `0x650d68` (`ev_b63546d2…`; bytes `ev_79862921…`).
 #[test]
 fn live_focus_return_from_playing_installs_room_from_boot() {
     // Live caller chain: `main.rs::run_play` ->
@@ -300,6 +306,8 @@ fn live_focus_return_from_playing_installs_room_from_boot() {
 }
 
 /// Tier 3 focus-off/on leg for Loading with an empty room title (#1046).
+/// CONFIRMED: empty-title arm clears seats and posts `0x650d38`
+/// ("로비로", `ev_79862921…`; `FUN_005a4b90`, `ev_b63546d2…`).
 #[test]
 fn live_focus_return_from_loading_empty_title_clears_seats_and_installs_room_from_boot() {
     // Live caller chain: `main.rs::run_play` ->
@@ -340,6 +348,8 @@ fn live_focus_return_from_loading_empty_title_clears_seats_and_installs_room_fro
 }
 
 /// Tier 3 focus-off/on leg for Loading with a named room (#1046).
+/// CONFIRMED: named-title arm posts `0x650d08` ("대기실로",
+/// `ev_79862921…`; `FUN_005a4b90`, `ev_b63546d2…`).
 #[test]
 fn live_focus_return_from_loading_named_room_installs_waiting_from_boot() {
     // Live caller chain: `main.rs::run_play` ->

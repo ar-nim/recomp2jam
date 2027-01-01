@@ -187,6 +187,9 @@ fn finish(session: OnlineSession, gateway: PlayingWireGateway) {
     gateway.server.join().unwrap();
 }
 
+/// CONFIRMED: `FUN_0055fa20` reads member + selector word + value word
+/// on handled selectors and 8 place bytes via `FUN_005414a0`
+/// (`ev_470a9933…`, `ev_c214880a…`).
 #[test]
 fn live_4015_rank_exchange_seats_both_member_places_from_boot() {
     // Live chain: main.rs::run_play ->
@@ -229,6 +232,7 @@ fn live_4015_rank_exchange_seats_both_member_places_from_boot() {
     finish(session, gateway);
 }
 
+/// CONFIRMED: `FUN_005598b0` 4035 handler (`ev_e68edcb9…`).
 #[test]
 fn live_4035_answer_arms_the_local_download_badge_from_boot() {
     // Live caller chain: main.rs::run_play ->
@@ -279,6 +283,8 @@ fn paint_fixed_caption_frame(session: &mut OnlineSession) -> Vec<u32> {
     buf
 }
 
+/// CONFIRMED: `FUN_0058d580` success caption + `Sleep(300)` poll + one
+/// empty 0xfce message (`ev_4ee782c6…`).
 #[test]
 fn live_uhp_start_after_4045_inks_the_caption_and_sends_one_empty_4046_from_boot() {
     // Live chain: main.rs::run_play ->
@@ -365,6 +371,9 @@ fn latency_answers(member_id: u8) -> Vec<u8> {
     bytes
 }
 
+/// CONFIRMED (P3 + statics): 4049 `FUN_00563db0` copies five words and
+/// posts 0xfd0 with index and last flag (`ev_c214880a…`); extra 0xfd0
+/// suppression OPEN (`docs/latency-rounds-statics.md`).
 #[test]
 fn live_tier3_eleven_4048_rounds_follow_the_boot_4013_handoff() {
     // tier 3 live chain: main.rs::run_play ->
