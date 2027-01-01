@@ -7840,7 +7840,8 @@ mod paint_tests {
     /// (file `0x248b38`) through `FUN_00499760`; `FUN_00476330` mounts
     /// `Dialog_Question1`. Evidence: `ev_8e533c73…`, `ev_b7e8be0297c3…`,
     /// fresh decompile batch `ev_d31e2d531511dbeea2b53fc73bed841f01ab291028fbb4cd8cc679c6f5d7a44c`;
-    /// fresh 74-byte read `ev_8a0fb169d3f9afc659537aea0b728fd0b4bcd89fad3e9fb447ec672e2e3dc140`.
+    /// fresh 96-byte read `ev_8a0fb169d3f9afc659537aea0b728fd0b4bcd89fad3e9fb447ec672e2e3dc140`
+    /// (its first 74 bytes match the literal).
     /// The expected side is a test-local copy of that literal, not a value
     /// production can read; the live covering guard is
     /// `live_boot_cart_row_buy_paints_the_native_message_sheet`.

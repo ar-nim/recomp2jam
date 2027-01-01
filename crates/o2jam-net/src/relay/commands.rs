@@ -967,13 +967,13 @@ pub const MEMBER_OFF_READY: u32 = 0x32;
 /// `0x141460` with 27 callers, incl. the UI-forward paths for codes
 /// `0x0FC3`/`0x0FC5` at files `0x159943`/`0x15995e`/`0x1599d2`/`0x1599ed`,
 /// the slot-ctor default `+0x217c = 0` beside `+0x217d = 0xFF` at files
-/// `0x13fcc1`/`0x13fcc8`, and the bulk copy at files `0xe961d`/`0xe9623`;
+/// `0x13fcc1`/`0x13fccb`, and the bulk copy at files `0xe961d`/`0xe9623`;
 /// `ev_f11710744bbbb8279df245ae2e46aeac`, observed). The Memoryer
 /// `MusicState` position matches; its value set does not transfer.
 pub const MEMBER_OFF_MUSIC_STATE: u32 = 0x217c;
 /// Store offset of the wire-order match index (1 B, direct setter file
 /// `0x1414a0`). Storage role is pinned: the slot ctor defaults `+0x217d`
-/// to `0xFF` beside `+0x217c = 0` (files `0x13fcc1`/`0x13fcc8`), the reset
+/// to `0xFF` beside `+0x217c = 0` (files `0x13fcc1`/`0x13fccb`), the reset
 /// routine entered at file `0xdb6e0` restores `0xFF` to all eight slots
 /// (call site file `0xdb8c6`) plus the local object, and two 8-by-8
 /// id-match routines record the wire position `0..7` there — the S→C
@@ -3055,9 +3055,11 @@ mod member_slot_tests {
 
     /// Exe member-slot offsets: `music_state` at `+0x217c` and the wire-order
     /// match index at `+0x217d`, one byte apart, with `0xFF` as the unset
-    /// sentinel. The slot ctor `FUN_0053fad0` stores `+0x217c = 0` and
-    /// `+0x217d = 0xFF` at files `0x13fcc1`/`0x13fcc8` (fresh REA
-    /// `ev_bf5c29da312cd52e9f1bcbaa7f4187e7038264b710d67c055c379458908af315`);
+    /// sentinel. The slot ctor `FUN_0053fad0` stores `+0x217c = 0` at file
+    /// `0x13fcc1` and `+0x217d = 0xFF` at file `0x13fccb` (fresh REA
+    /// `ev_bf5c29da312cd52e9f1bcbaa7f4187e7038264b710d67c055c379458908af315`;
+    /// store/offset `ev_39b881817f2af656d04d5712442f5c549c80aac9edbaef678fd0eba158e27159` /
+    /// `ev_97fc73d9342f4993768743ab60192253bf88cc31a727a68304e0b7d08108fb0a`);
     /// the direct match-index setter is file `0x1414a0`
     /// (`ev_ef517890c33d30e9f73e4d968f15c740`). Seam: pure offset table;
     /// the 4043/4040 wire handlers read it. Both absolutes are pinned beside
