@@ -4887,6 +4887,10 @@ mod tests {
     /// `(0,0),(16,14),(30,25),(54,50)` read by `FUN_0056bf40`/set by
     /// `FUN_0056bfb0` into `FUN_0056bed0`, `ev_8e6dce29…`,
     /// `ev_200d3528…`, `ev_1e28538d…`; it is not a style table.)
+    /// The Note_Click event 100 is hold-head only: payload bit 25 set,
+    /// bit 24 clear (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf
+    /// gate `0x3000000 == 0x2000000`; `ev_5bc4842d…`, `ev_72ad92f7…`);
+    /// plain taps paint no burst.
     /// next evidence step: trace the exe hold-span beam painter.
     #[test]
     fn playing_shot_paints_the_held_long_note_beam() {
@@ -4932,7 +4936,10 @@ mod tests {
     /// anchor `(110,304)` are shell/photo stand-ins; the exe tail/beam
     /// sprite consumer is untraced (`0x67fe8c` is the ported option
     /// width-pair table via `FUN_0056bf40`/`FUN_0056bfb0`,
-    /// `ev_8e6dce29…`, `ev_200d3528…`, not a style table). The tick
+    /// `ev_8e6dce29…`, `ev_200d3528…`, not a style table). The Note_Click
+    /// event 100 is hold-head only: payload bit 25 set, bit 24 clear
+    /// (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate
+    /// `0x3000000 == 0x2000000`; `ev_5bc4842d…`, `ev_72ad92f7…`). The tick
     /// word is `+0x2152` (head helper + one advance tick = 2,
     /// `FUN_00576540` 0x576d86 / `FUN_00541620`, `ev_e2571dda…`,
     /// `ev_a2f2a93b…`), and `FUN_004e21c0` paints `word - 1` = 1

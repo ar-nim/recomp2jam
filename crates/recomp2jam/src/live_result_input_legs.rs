@@ -344,11 +344,16 @@ mod live_result_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// CONFIRMED: a rated Cool head posts Note_Click event 100
-    /// (`FUN_0056e170` case 1, `ev_c214880a…`); `FUN_004ec700` case 100
-    /// arms `FUN_0042f400(0,0x1e,0,0)` (`ev_470a9933…`, `ev_db1f3d1a…`).
-    /// The staged `Note_Click.oja` body lands at 50 ms (frame 1 of 30 ms
-    /// steps) at the shell's pad-centred anchor (`HighwayGeometry`).
+    /// OPEN DEVIATION (anchor): the Note_Click event 100 is posted only
+    /// for a Cool/Good hold head — payload bit 25 set, bit 24 clear
+    /// (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate
+    /// `0x3000000 == 0x2000000`, `ev_5bc4842d…`, `ev_72ad92f7…`,
+    /// `ev_14ac3e61…`); `FUN_004ec700` case 100 calls
+    /// `FUN_0042f400(0,0x1e,0,0)` = 30 ms (`ev_470a9933…`,
+    /// `ev_db1f3d1a…`). Plain taps paint no burst; this leg uses a hold
+    /// head. The pad-centred anchor `HighwayGeometry` is shell-side with
+    /// no exe control-rect evidence. next evidence step: trace the
+    /// Note_Click control rect setter.
     #[test]
     fn live_staged_hit_burst_lands_as_one_body_from_boot() {
         if !archives_present() {
@@ -363,7 +368,9 @@ mod live_result_input_leg_tests {
         let layer = figure.layer(1).expect("the second packed burst frame");
         let gateway = spawn_result_back_gateway(joined_room(0, true));
         let mut session = walk_to_live_playing(&gateway, None, 3);
-        session.game_mut().load_chart(vec![(3, 1_000, 7)]);
+        session
+            .game_mut()
+            .load_chart_holds(vec![(3, 1_000, 1_010, 7)]);
         let skin =
             PlaySkin::from_archive_for_stage(&archive, Some(session.game_mut().arena_stage()))
                 .expect("installed Playing skin stages");

@@ -440,9 +440,11 @@ pub const HIT_BURST: u32 = pack_xrgb(0xFF, 0xFF, 0xFF);
 /// Hit-burst lifetime in song ms (visual only; timing untouched).
 pub const BURST_MS: u64 = 150;
 /// High bit of a [`LivePlay`] lane-flash stamp: the press painted key
-/// art but did not rate a Cool/Good note, so it arms no `Note_Click`
-/// burst (event 100 is posted only on a rated Cool/Good head,
-/// `FUN_0056e170` case 1, `ev_c214880a…`).
+/// art but did not rate a Cool/Good hold head, so it arms no
+/// `Note_Click` burst. Event 100 is posted only when payload bit 25 is
+/// set and bit 24 is clear (`FUN_0056e170` case 1 Cool at 0x56e550,
+/// Good at 0x56e6cf, gate `0x3000000 == 0x2000000`; `ev_5bc4842d…`,
+/// `ev_72ad92f7…`); plain taps paint no burst.
 const LANE_FLASH_NO_CLICK: u64 = 1 << 63;
 /// Staged `Playing1.opi` note-head body: 7 lanes × 3 frames
 /// (widths 28/22/28/32/28/22/28; heads run before the tails).
@@ -3946,9 +3948,9 @@ pub struct LivePlay {
     backing_sounds: Vec<QueuedSound>,
     /// Last strike per lane in song ms (visual hit-burst only; scoring
     /// and timing never read this). Bit [`LANE_FLASH_NO_CLICK`] marks a
-    /// press that did not rate a Cool/Good note, so it paints the key
-    /// art but no `Note_Click` burst (`FUN_0056e170` case 9 / Bad / Miss
-    /// never post event 100, `ev_c214880a…`, `ev_14ac3e61…`).
+    /// press that did not rate a Cool/Good hold head, so it paints the
+    /// key art but no `Note_Click` burst (event 100 requires payload bit
+    /// 25 set, bit 24 clear; `FUN_0056e170` case 1, `ev_5bc4842d…`).
     lane_flash: [Option<u64>; HIGHWAY_LANES as usize],
     /// Jam level grant stamp in song ms (visual flash only; scoring
     /// and timing never read this).
@@ -4627,10 +4629,11 @@ impl LivePlay {
     /// (`FUN_00576540` file `0x176eec`/`0x176f73`/`0x176ffa`/
     /// `0x177081`, dispatch file `0x16e9e5`) sounds the lane's nearest
     /// unjudged note and rates nothing. It arms no `Note_Click` burst:
-    /// event 100 is posted only on a rated Cool/Good head (`FUN_0056e170`
-    /// case 1, `ev_c214880a…`; case 9 calls only `FUN_005703f0`,
-    /// `ev_14ac3e61…`). Returns the judgement, or `None` for that empty
-    /// press.
+    /// event 100 is posted only on a Cool/Good hold head (payload bit 25
+    /// set, bit 24 clear; `FUN_0056e170` case 1 Cool 0x56e550 / Good
+    /// 0x56e6cf, `ev_5bc4842d…`, `ev_72ad92f7…`; plain taps paint no
+    /// burst; case 9 calls only `FUN_005703f0`, `ev_14ac3e61…`).
+    /// Returns the judgement, or `None` for that empty press.
     pub fn strike_lane(&mut self, lane: u8, now_ms: u64) -> Option<Judgement> {
         self.advance_to(now_ms);
         let Some(i) = self.nearest_strike_in_lane(lane, now_ms) else {
@@ -4765,7 +4768,7 @@ impl LivePlay {
         self.flash_lane(
             lane,
             now_ms,
-            matches!(judgement, Judgement::Cool | Judgement::Good),
+            matches!(judgement, Judgement::Cool | Judgement::Good) && is_hold,
         );
         self.rate(judgement);
         if matches!(judgement, Judgement::Cool | Judgement::Good) && is_hold {
@@ -4996,10 +4999,11 @@ impl LivePlay {
     }
 
     /// Stamp a visual-only press flash on one lane (never read by
-    /// timing or scoring). `click` marks the rated Cool/Good press that
-    /// posts the exe's Note_Click event 100 (`FUN_0056e170` case 1,
-    /// `ev_c214880a…`); other presses keep the key art and paint no
-    /// burst.
+    /// timing or scoring). `click` marks the rated Cool/Good hold-head
+    /// press that posts the exe's Note_Click event 100 (payload bit 25
+    /// set, bit 24 clear; `FUN_0056e170` case 1 Cool 0x56e550 / Good
+    /// 0x56e6cf, `ev_5bc4842d…`, `ev_72ad92f7…`); plain taps, code 9
+    /// and Bad/Miss keep the key art and paint no burst.
     fn flash_lane(&mut self, lane: u8, now_ms: u64, click: bool) {
         if let Some(slot) = self.lane_flash.get_mut(lane as usize) {
             *slot = Some(if click {
@@ -5238,8 +5242,8 @@ impl LivePlay {
     /// One flashed lane: staged beam column, animated receptor, press
     /// art, and the staged hit burst over them (each stage falls back
     /// to its procedural ink when unstaged). The column and burst paint
-    /// only for a rated Cool/Good press (`click`), matching the exe
-    /// Note_Click event 100.
+    /// only for a rated Cool/Good hold head (`click`), matching the exe
+    /// Note_Click event 100 (payload bit 25 set, bit 24 clear).
     fn paint_lane_flash(
         &self,
         frame: &mut Frame<'_>,
@@ -5248,9 +5252,7 @@ impl LivePlay {
         age_ms: u64,
         click: bool,
     ) {
-        if click {
-            self.paint_burst_column(frame, geom, lane, age_ms);
-        }
+        self.paint_burst_column(frame, geom, lane, age_ms, click);
         self.view
             .paint_receptor(frame, geom, lane, RECEPTOR_LIT, Some(age_ms), false);
         if let Some(press) = self.view.skin.press_key(lane) {
@@ -5265,20 +5267,24 @@ impl LivePlay {
     /// ([`LANE_BEAM_STEM`], the exe's bright press beam, drawn as the
     /// full fading column it authors), else the staged `Keyeffect`
     /// slice, else the procedural [`HIT_BURST`] column (skipped when
-    /// the staged burst art already covers the lane).
+    /// the staged burst art already covers the lane). The procedural
+    /// white column stands in for `Note_Click`, so it paints only on a
+    /// rated Cool/Good hold head (`click`); key-effect beams paint on
+    /// any press.
     fn paint_burst_column(
         &self,
         frame: &mut Frame<'_>,
         geom: &HighwayGeometry,
         lane: u8,
         age_ms: u64,
+        click: bool,
     ) {
         if let Some(beam) = self.view.skin.lane_beam_frame(lane, Some(age_ms)) {
             beam.paint_bottom_anchored(frame, geom, lane, geom.line_y);
         } else if let Some(beam) = self.view.skin.release_beam(lane) {
             let burst = geom.burst_rect(lane);
             beam.paint_clipped_to(frame, geom, lane, geom.line_y, &burst);
-        } else if self.view.skin.hit_burst_frame(age_ms).is_none() {
+        } else if click && self.view.skin.hit_burst_frame(age_ms).is_none() {
             fill_rect(frame, &geom.burst_rect(lane), HIT_BURST);
         }
     }
@@ -7642,7 +7648,7 @@ mod live_play_tests {
         // the white column out, and the animation steps across the
         // flash frames.
         let archive = opi_blob(&[("Note_Click.oja", &burst_oja_body())]);
-        let mut live = LivePlay::new(&[(3, 1000, 7)]);
+        let mut live = LivePlay::new_holds(&[(3, 1_000, 1_010, 7)]);
         live.set_skin(PlaySkin::from_archive(&archive).unwrap());
         assert!(live.has_skin());
         live.strike_lane(3, 1000);
@@ -7699,7 +7705,7 @@ mod live_play_tests {
         let alpha = vec![0xFFu8; 3];
         let body = oja55_body(&[((-3, -2, 6, 2), &plane, &alpha)]);
         let archive = opi_blob(&[("Note_Click.oja", &body)]);
-        let mut live = LivePlay::new(&[(3, 1_000, 7)]);
+        let mut live = LivePlay::new_holds(&[(3, 1_000, 1_010, 7)]);
         live.set_skin(PlaySkin::from_archive(&archive).expect("packed `.oja` stages"));
         live.strike_lane(3, 1_000);
         let mut buf = vec![0u32; 70 * 60];
@@ -9166,7 +9172,7 @@ mod live_play_tests {
     #[test]
     fn strike_lights_receptor_and_burst_then_fades() {
         // Lane 3 sits clear of the edge jam bars and peer strip.
-        let mut live = LivePlay::new(&[(3, 1000, 7)]);
+        let mut live = LivePlay::new_holds(&[(3, 1_000, 1_010, 7)]);
         live.strike_lane(3, 1000);
         let mut lit = vec![0u32; 70 * 60];
         live.paint(
@@ -9201,7 +9207,7 @@ mod live_play_tests {
     // fallback column; LivePlay::paint -> paint_lane_flash -> paint_staged_burst.
     #[test]
     fn staged_burst_replaces_the_white_column() {
-        let mut live = LivePlay::new(&[(3, 1000, 7)]);
+        let mut live = LivePlay::new_holds(&[(3, 1_000, 1_010, 7)]);
         live.set_skin(PlaySkin::default().with_hit_bursts(vec![solid_sprite(10, 10, 0x7FE0)]));
         assert!(live.has_skin());
         live.strike_lane(3, 1000);
@@ -9231,7 +9237,7 @@ mod live_play_tests {
     // Live seam: LivePlay::paint_lane_flash -> PlaySkin::hit_burst_frame.
     #[test]
     fn staged_burst_animates_across_flash_frames() {
-        let mut live = LivePlay::new(&[(3, 1000, 7)]);
+        let mut live = LivePlay::new_holds(&[(3, 1_000, 1_010, 7)]);
         live.set_skin(PlaySkin::default().with_hit_bursts(vec![
             solid_sprite(10, 10, 0x7FE0),
             solid_sprite(10, 10, 0x03E0),

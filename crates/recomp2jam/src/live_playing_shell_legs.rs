@@ -98,9 +98,10 @@ mod tests {
         buffer
     }
 
-    /// CONFIRMED: Result entry cues 0x13 once (`FUN_004c1b90`,
-    /// `ev_c214880a…`); Planet 9 / Playing silence from the pinned audio
-    /// table (`docs/audio-cue-entry-stop-statics.md`).
+    /// CONFIRMED: Planet cue 9 loop and Loading/Playing silence come
+    /// from the scene-cue table (`docs/audio-cue-entry-stop-statics.md`,
+    /// `Screen::bgm_cue`); this test never enters Result and does not
+    /// read `FUN_004c1b90` (that Result cue belongs to row 17).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` ->
     // `connect::connect_and_login_with_transport` ->
@@ -138,11 +139,14 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// CONFIRMED: the rated Cool head posts the Note_Click event 100
-    /// (`FUN_0056e170` case 1; `FUN_004ec700` case 100 calls
-    /// `FUN_0042f400(0,0x1e,0,0)` = 30 ms interval, fresh REA
-    /// `ev_c214880a…`, `ev_470a9933…`, `ev_db1f3d1a…`); the shell steps
-    /// the staged burst at `HIT_BURST_FRAME_MS` (`0x1e`).
+    /// CONFIRMED: the Note_Click event 100 is posted only for a Cool/Good
+    /// hold head: payload bit 25 set and bit 24 clear (`FUN_0056e170`
+    /// case 1 Cool branch 0x56e550 and Good branch 0x56e6cf gate
+    /// `0x3000000 == 0x2000000`, fresh `ev_5bc4842d…`, `ev_72ad92f7…`,
+    /// `ev_14ac3e61…`); `FUN_004ec700` case 100 calls
+    /// `FUN_0042f400(0,0x1e,0,0)` = 30 ms interval (`ev_c214880a…`,
+    /// `ev_470a9933…`, `ev_db1f3d1a…`). Plain taps paint no burst; the
+    /// shell steps the staged burst at `HIT_BURST_FRAME_MS` (`0x1e`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::set_play_skin`
@@ -162,8 +166,12 @@ mod tests {
         walk_to_playing(&mut session);
         // One chart note and a two-frame synthetic burst: a strike at
         // 1000 ms arms the flash, then the explicit clock selects the
-        // second staged frame at 1050 ms.
-        session.game_mut().load_chart(vec![(3, 1000, 0)]);
+        // second staged frame at 1050 ms. A plain tap paints no burst
+        // (payload bit 25 clear); a hold head does (bit 25 set, bit 24
+        // clear; ev_5bc4842d…).
+        session
+            .game_mut()
+            .load_chart_holds(vec![(3, 1_000, 1_010, 0)]);
         session.game_mut().set_play_skin(
             PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7C00), marker_sprite(0x001F)]),
         );
@@ -180,9 +188,11 @@ mod tests {
 
     /// CONFIRMED: code 9 sink case 9 calls only `FUN_005703f0`
     /// (`ev_14ac3e61…`); no Note_Click event 100. Event 100 is posted
-    /// only in the case 1 Cool/Good branch (`FUN_0056e170`,
-    /// `ev_c214880a…`; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`,
-    /// `ev_db1f3d1a…`), which arms `FUN_0042f400(0,0x1e,0,0)`.
+    /// only for a Cool/Good hold head: payload bit 25 set, bit 24 clear
+    /// (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate
+    /// `0x3000000 == 0x2000000`; `ev_5bc4842d…`, `ev_72ad92f7…`), and
+    /// `FUN_004ec700` case 100 calls `FUN_0042f400(0,0x1e,0,0)`
+    /// (`ev_c214880a…`, `ev_db1f3d1a…`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`

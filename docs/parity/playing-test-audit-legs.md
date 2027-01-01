@@ -76,8 +76,8 @@ Fresh evidence legend:
 | 11 | `live_long_note_combo_hides_after_the_hold_chain_breaks` | `FUN_004e21c0` 1000 ms one-shot +0x1818; sink case 0xe arms timer; `E_APP1`, `E_SINK2` | CONFIRMED | doc comment; photo digit anchor noted OPEN in ledger. |
 | 12 | `live_song_start_keeps_the_exe_lane_note_inks` | `FUN_0056eca0`->`FUN_0056b730` lane sprite, no colour arg; `E_APP1` | CONFIRMED | doc comment with fresh evidence. |
 | 13 | `live_playing_shell_legs::live_playing_shell_scene_cues_replace_the_active_record_from_boot` | Planet cue 9 loop / Loading+Playing silence (`docs/audio-cue-entry-stop-statics.md`, `Screen::bgm_cue`); Result cue 0x13 belongs to row 17 (`E_SINK2`) | CONFIRMED | doc comment corrected to the scene-cue table (no Result claim). |
-| 14 | `live_playing_shell_legs::live_playing_shell_flash_frames_change_across_paint_at_from_boot` | rated Cool head posts event 100; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)` (30 ms); `E_HANDLERS`, `ev_db1f3d1a…`; shell `HIT_BURST_FRAME_MS` = 0x1e | CONFIRMED | changed from OPEN: added static 30 ms burst step and doc evidence. |
-| 15 | `live_playing_shell_legs::live_empty_lane_press_paints_no_code_nine_burst_from_boot` | code 9 sink case 9 -> `FUN_005703f0` only, no event 100 (`ev_14ac3e61…`, `ev_47936b6e…`); event 100 only case 1 Cool/Good (`E_SINK2`) | FIXED TEST | reversed the wrong burst assertion to no burst; shell now gates burst to rated Cool/Good. |
+| 14 | `live_playing_shell_legs::live_playing_shell_flash_frames_change_across_paint_at_from_boot` | Note_Click event 100 requires a Cool/Good hold head: payload bit 25 set, bit 24 clear (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate `0x3000000 == 0x2000000`, `ev_5bc4842d…`, `ev_72ad92f7…`, `ev_14ac3e61…`); `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)` (30 ms, `E_HANDLERS`, `ev_db1f3d1a…`); shell `HIT_BURST_FRAME_MS` = 0x1e | CONFIRMED | test now loads a hold head (plain taps paint no burst); doc has bit-25 rule. |
+| 15 | `live_playing_shell_legs::live_empty_lane_press_paints_no_code_nine_burst_from_boot` | code 9 sink case 9 -> `FUN_005703f0` only, no event 100 (`ev_14ac3e61…`, `ev_47936b6e…`); event 100 only on Cool/Good hold head (payload bit 25 set, bit 24 clear; `FUN_0056e170` case 1, `ev_5bc4842d…`, `ev_72ad92f7…`) | FIXED TEST | reversed the wrong burst assertion to no burst; shell now gates burst to Cool/Good hold heads. |
 | 16 | `live_playing_shell_legs::live_keyup_rates_only_the_armed_tail_and_keeps_the_next_head_from_boot` | `FUN_00576540` key-up `+0x864[lane]`, windows 7/19/26; `E_TICK` | CONFIRMED | doc comment with fresh evidence. |
 | 17 | `live_playing_shell_legs::live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot` | `FUN_004c1b90` cues 0x13 once; `E_SINK2` | CONFIRMED | doc comment with evidence. |
 | 18 | `live_playing_shell_legs::live_judge_outcomes_repaint_life_gauge_and_break_combo_from_boot` | scorer Miss arm `0x570510`, life switch `0x570f90`, combo clear; `E_PLAYER`; fallback colours shell-side | CONFIRMED | doc comment notes colour probes are the shell fallback, not exe art. |
@@ -112,7 +112,7 @@ Fresh evidence legend:
 | 47 | `live_result_legs::live_result_fill_body_ink_is_sampled_in_a_settled_result_frame` | 0x17100001 fill control `FUN_004c1b90`; archive body; `E_SINK2` | CONFIRMED | verified whole-page fill body. |
 | 48 | `live_result_input_legs::live_result_keyboard_back_sends_4021_and_installs_waiting_from_boot` | Result BACK sends 0xfb5 (`FUN_004c2cf0`, `E_HANDLERS`); key routing claim not freshly re-read | CONFIRMED | 4021/BACK verified; class-2 key codes noted unverified fresh. |
 | 49 | `live_result_input_legs::live_result_speed_from_4050_is_painted_from_boot` | 4050 `FUN_00563fe0`/`FUN_00541580` + row +0x2168; `E_SINK2`, `E_SETSTR` | CONFIRMED | second speed byte wins; painted caption verified. |
-| 50 | `live_result_input_legs::live_staged_hit_burst_lands_as_one_body_from_boot` | rated Cool head posts event 100 (`FUN_0056e170` case 1; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`), Note_Click.oja staged; `E_SINK2`, `E_HANDLERS` | CONFIRMED | reloaded chart and staged skin before the strike so it rates Cool (was code 9); removed OPEN. |
+| 50 | `live_result_input_legs::live_staged_hit_burst_lands_as_one_body_from_boot` | hold-head event 100: payload bit 25 set, bit 24 clear (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate `0x3000000 == 0x2000000`, `ev_5bc4842d…`, `ev_72ad92f7…`; `FUN_004ec700` case 100 -> `FUN_0042f400(0,0x1e,0,0)`); Note_Click.oja staged (`E_SINK2`, `E_HANDLERS`). Pad-centred anchor shell-side (`HighwayGeometry`) with no exe control-rect evidence. | OPEN DEVIATION | reloads chart as a hold head so event 100 fires; restored OPEN anchor deviation and bit-25 comment. |
 | 51 | `live_result_input_legs::live_finished_song_then_waiting_then_tutorial_mount_does_not_panic` | Playing->Result end gate + teardown; `docs/parity/playing-exit-audio-statics.md`; `E_SINK2` | CONFIRMED | flow regression; 4600 ms paint reaches Result. |
 | 52 | `shots::play_skin_decodes_every_lane_when_present` | lane decode `FUN_0056eca0`/`56b730`; receptor rest layer OPEN (G6); `E_APP1` | OPEN DEVIATION | marked OPEN for empty receptors; next step G6. |
 | 53 | `shots::play_skin_keeps_fallback_without_archive` | decoder negative only | CONFIRMED | seam annotation added above `#[test]`. |
@@ -148,7 +148,7 @@ Fresh evidence legend:
 | 83 | `live_input_legs::live_result_retry_reaches_playing_from_boot` | `FUN_004c2cf0` solo retry sends 0xfaa, no battle sibling gate; `E_HANDLERS` | CONFIRMED | 4010 body empty + life reset confirmed. |
 | 84 | `live_art::live_matches_declaration_on_walked_screens_when_archives_present` | staging-vs-declaration seam over the walked Play screen set | CONFIRMED | seam: staging checklist; Playing row included. |
 
-Counts after QA: CONFIRMED 67, OPEN DEVIATION 13, FIXED TEST 3, FIXED CODE 1.
+Counts after second QA: CONFIRMED 66, OPEN DEVIATION 14, FIXED TEST 3, FIXED CODE 1.
 
 ## OPEN section (next evidence steps)
 
@@ -178,6 +178,9 @@ Counts after QA: CONFIRMED 67, OPEN DEVIATION 13, FIXED TEST 3, FIXED CODE 1.
     (`docs/parity/loading-gate.md`); next: in-exe leg durations.
 12. **Extra 0xfd0 post (tests 30, 37)**: `FUN_00563db0` posts 0xfd0 with
     index/flag; suppression site not pinned (`docs/latency-rounds-statics.md`).
+13. **Note_Click control rect (test 50)**: the burst art is hold-head
+    event 100 (`FUN_0056e170` case 1), but the pad-centred anchor uses
+    shell `HighwayGeometry`. Next: trace the exe Note_Click control rect.
 
 ## Unverified claims in this audit
 
