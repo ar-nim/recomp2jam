@@ -330,7 +330,7 @@ mod live_result_input_leg_tests {
                 })
                 .count()
         };
-        let staged = speed_caption_pixels("X5");
+        let staged = speed_caption_pixels("X 5");
         let room_default = speed_caption_pixels("X 1");
         assert!(!staged.is_empty(), "the caption renderer has glyph ink");
         assert!(

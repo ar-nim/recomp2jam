@@ -5067,7 +5067,7 @@ mod tests {
         // 3/0/0/0, 600 points plus the local 40-point hold word the
         // exe folds into that cell, `+ 40` reward from the hold-head
         // helper tick, the two playing paints and the tail helper
-        // tick, shared X1 speed) at the pinned
+        // tick, shared X 1 speed) at the pinned
         // columns, plus the wire peer's rank 2, name, and shared
         // speed on row 1. A stale shot from before the duo
         // walk leaves the peer band empty; the re-shoot must carry
