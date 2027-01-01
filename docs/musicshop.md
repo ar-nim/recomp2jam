@@ -352,7 +352,7 @@ No wire frame rides these presses (negative sweep in P1).
 Guards: `music_shop_my_title_sort_toggles_direction_on_the_second_press`,
 `music_shop_owned_header_flips_the_new_keys_direction_word`,
 `music_shop_rank_header_flips_its_direction_word_on_repeat`,
-`music_shop_msall_left_wraps_and_right_clamps_without_a_wire`,
+`music_shop_msall_left_holds_and_right_clamps_without_a_wire`,
 `music_shop_myall_left_wraps_and_right_clamps_across_owned_pages`,
 `tier_press_restarts_the_six_rank_header_directions_ascending`,
 `tier3_live_musicshop_tier_press_restarts_the_rank_headers_from_boot`.

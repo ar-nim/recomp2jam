@@ -264,7 +264,7 @@ names the observed toggle, not the word's semantic label.
 
 | control | shell symbol | guard |
 |---|---|---|
-| `0x1A20005E` / `0x1A20005F` | `MusicShopAction::CartPrev` / `CartNext` → `MusicShopState::apply_action` | `tier3_live_musicshop_cart_pager_wraps_left_and_clamps_right_from_boot` |
+| `0x1A20005E` / `0x1A20005F` | `MusicShopAction::CartPrev` / `CartNext` → `MusicShopState::apply_action` | `tier3_live_musicshop_cart_pager_holds_left_and_clamps_right_from_boot` |
 | `0x1A200073` | `MusicShopAction::CartGift` → `ScreenGame::click_music_shop` → `run_music_shop_checkout` → `MusicShopState::approve_checkout` | `tier3_live_musicshop_gift_item_sends_one_5015_as_mode_two_from_boot` |
 | `0x1A200084` | `MusicShopAction::SelectAll` → `MusicShopState::apply_action` | `tier3_live_musicshop_select_all_marks_then_clears_owned_rows_from_boot` |
 
