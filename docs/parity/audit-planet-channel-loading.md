@@ -57,6 +57,15 @@ seam contract; no exe player parity is claimed for an OPEN row.
   — `FUN_004e5250` (forwards 0x67 / 100 / 0xbbd arms).
 - `EV_E57D0` = `ev_a91f721027aefbb31361884d9d13034892d577ad20438f9cb189c3aa1dd09fb1`
   — `FUN_004e57d0` (refusal branches 1->0x64aee0, 2->0x64ae88).
+- `EV_S3` = `ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781`
+  — `FUN_004f5630` (CStateAvi ctor), `FUN_004f5bd0` (splash tick),
+  `FUN_0048fd20` (1c channel exit 0x13200002), `FUN_00524750` (row applier),
+  `FUN_00479cb0` (dispatch order).
+- `EV_ASM_ROW` = `ev_5ed36e467ba7318d23c0f2ea4f31edbead178a9db9b1f993a2a1d50e67d2aeb7`
+  — `FUN_00524750` assembly: active byte copy 0x524774-0x524777, capacity
+  stamp 0x524789, digit gate on +0x70/+0x71, strip thresholds/width 0x524927.
+- `EV_DBL100` = `ev_d93646bc2144543d0289994c6c730a124342c90328166c1af361cf2f98dc4653`
+  — VA `0x644548` double `100.0` (`0000000000005940`).
 
 ## `src/screens/game/planet.rs` (3)
 
@@ -75,7 +84,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `channel_enter_at_names_only_face_clicks` | `FUN_00524520`/`0x524750` row/face geometry (`EV_CHANNEL`), `FUN_00474630` extend hit arm | CONFIRMED | Fresh ev; X chrome exclusion is shell seam shared with hit table. |
 | `channel_rows_ink_at_measured_native_tops` | fallback label positions re-measured in capture, not an exe static | OPEN DEVIATION | Next step read the exe fallback text origin/placement; no exe parity claimed. |
 | `channel_row_hit_maps_the_exe_pinned_rects` | bnd ordinal pairing `FUN_00548640` (`EV_PLANET`); row rects pinned from live CStatePlanet +0x94 read | CONFIRMED | Fresh ev added; geometry is data/read-pinned, not an invented table. |
-| `channel_hosted_dialog_receives_dispatch_before_the_global_listener` | `FUN_00479cb0` (`EV_PLANET`): `+0xF6C` dialog `+0x50`, then `+0x74` listener `+0x5c` | CONFIRMED | Seam order matches; ev comment added. |
+| `channel_hosted_dialog_receives_dispatch_before_the_global_listener` | `FUN_00479cb0` (`EV_PLANET`, `EV_S3`): dialog at `+0xF6C` vtable `+0x50` first, then listener vtable `+0x5c` only when the vector at `+0xF70` (begin `+0xF74`) is non-empty | CONFIRMED | Seam order matches; wording fixed to `+0xF70` vector.
 
 ## `src/screens/channel_parity_tests.rs` (3)
 
@@ -118,7 +127,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `channel_row_label_paints_the_pinned_value_source` | fallback label uses wire `channel_id+1`; exe `FUN_00524750` computes `gateway*30+id+1` (`EV_CHANNEL`) | CONFIRMED | Value source matches fresh applier; fallback glyphs are presentation seam. |
 | `channel_row_label_marks_full_rows` | `FUN_00524750` stamps capacity 100 and compares population (`EV_CHANNEL`); fallback label seam | CONFIRMED | FULL predicate matches applier; inactive co-vary OPEN noted elsewhere. |
 | `channel_full_reads_the_stamped_population_not_the_wire_capacity` | `FUN_00524750` stores `param_1[2]=100`, compares `+0x6c` population (`EV_CHANNEL`) | CONFIRMED | Fresh ev confirms stamped population rule. |
-| `channel_rows_dim_inactive_channels` | inactive gating field stays OPEN (`docs/parity/coverage/channel.md`) | OPEN DEVIATION | Next step gateway row active=0 with nonzero capacity. |
+| `channel_rows_dim_inactive_channels` | `FUN_00524750` copies active byte +0xc to row `+0x70` (`EV_S3`, `EV_ASM_ROW`); fallback `0x707070` dim ink is capture-pinned | OPEN DEVIATION | Active gate is static; dim ink colour stays capture-pinned, next step exe inactive-row paint read. |
 | `channel_flanks_show_opaque_vinyl_through_zero_key_black_pixels` | colorkey 0 opaque render rule (`docs/claims-render.md` rule 4) | CONFIRMED | Data/render rule; seam note. |
 | `spriteless_channel_block_stages_no_scene_art` | existing OPEN negative; block bare BOUND shape | OPEN DEVIATION | Kept OPEN; next step staged real block absence proof. |
 | `empty_channel_art_paints_no_fill` | existing OPEN negative no-fill rule | OPEN DEVIATION | Kept OPEN; next step exe backdrop paint read. |
@@ -128,12 +137,12 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `channel_bar_art_layers_behind_the_live_list` | `FUN_00524750` sets child frames; `EV_CHANNEL` | CONFIRMED | Layer order matches child controls under list. |
 | `channel_digits_select_tens_and_ones_frames` | `FUN_00524750` cases 1/2 write `shown/10+1`, `shown%10+1` with `FUN_0042f870` -1 (`EV_CHANNEL`, `EV_UI`) | CONFIRMED | Fresh read matches frame selection. |
 | `channel_digits_read_one_based_off_the_wire_id` | `FUN_00524750` stores `gateway*0x1e + 1 + channel` (`EV_CHANNEL`) | CONFIRMED | Fresh read confirms gateway term; low-two-digit wrap note stays shell. |
-| `channel_fill_clips_to_population_share` | capture-pinned segment rule (`docs/channel-fill.md`), not in fresh `FUN_00524750` | OPEN DEVIATION | Next step exe strip frame/clip helper read. |
-| `channel_single_visitor_lights_one_whole_population_segment` | capture-pinned ceil share | OPEN DEVIATION | Next step exe segment quantizer read. |
-| `channel_ten_visitors_light_one_segment_not_two` | capture-pinned ceil share | OPEN DEVIATION | Next step exe segment quantizer read. |
-| `inactive_row_paints_empty_slot_no_digits` | inactive gating OPEN; capture CLOSE slot | OPEN DEVIATION | Next step active=0 / capacity field split read. |
-| `inactive_row_paints_empty_slot_no_count_strip` | same OPEN | OPEN DEVIATION | Same next step. |
-| `inactive_row_paints_close_marking_over_the_face_well` | same OPEN; orange CLOSE ink capture-sampled | OPEN DEVIATION | Next step exe inactive-row sprite/gating read. |
+| `channel_fill_clips_to_population_share` | `FUN_00524750` case 3 thresholds 10..100, trunc(threshold/100.0*width) (`EV_S3`, `EV_ASM_ROW`, `EV_DBL100`); capacity stamped 100 at 0x524789 | WRONG CODE | Fixed shell ceil/capacity share to exe trunc/fixed-100 width; test pins 92 px and capacity invariance. |
+| `channel_single_visitor_lights_one_whole_population_segment` | `FUN_00524750` case 3: population 1 -> threshold 10 -> trunc(18.5)=18 px (`EV_ASM_ROW`) | CONFIRMED | Comment and 18/19 px boundary updated to exe trunc. |
+| `channel_ten_visitors_light_one_segment_not_two` | same arm: population 10 -> threshold 10 -> 18 px (`EV_ASM_ROW`) | CONFIRMED | Boundary assertion updated to 18/19 px. |
+| `inactive_row_paints_empty_slot_no_digits` | `FUN_00524750` copies active byte +0xc to +0x70; digit cases 1/2 require +0x70 != 0 && +0x71 == 0 (`EV_S3`, `EV_ASM_ROW`) | CONFIRMED | OPEN marker removed; exe active-byte gate added to comment. |
+| `inactive_row_keeps_the_population_strip_while_digits_stay_empty` | `FUN_00524750` case 3 never reads +0x70; population 50 -> 92 px strip (`EV_S3`, `EV_ASM_ROW`) | WRONG CODE | Renamed from `inactive_row_paints_empty_slot_no_count_strip`; moved strip paint outside active gate and fixed test. |
+| `inactive_row_paints_close_marking_over_the_face_well` | active byte gate static (`EV_ASM_ROW`); procedural orange CLOSE ink is capture-sampled | OPEN DEVIATION | Next step exe inactive-row face control paint read. |
 | `channel_full_row_uses_full_frame_without_face` | `FUN_00524750` case 0 arg 3 vs 2; case 4 hides face at pop>=100 (`EV_CHANNEL`) | CONFIRMED | Fresh read confirms FULL frame and hidden face. |
 | `channel_staged_digits_replace_ascii_text` | staged path paints digit frames only; `FUN_00524750` children | CONFIRMED | Matches child-frame painter; fallback text separate. |
 | `channel_dialog_body_stages_behind_the_live_list` | `EV_CHANNEL`/bnd body mount; sheet layer order | CONFIRMED | seam: staged dialog body behind list ink. |
@@ -264,8 +273,8 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `ok_dismisses_the_refusal_without_touching_the_channel_dialog` | info OK close = queue 100 (`EV_UI` `FUN_00433f50`), rows unchanged | CONFIRMED | Matches fresh info-OK arm. |
 | `channel_login_without_reply_keeps_painting_until_late_reply` | shell non-blocking poll; ticket #172 | CONFIRMED | seam: client poll contract; no exe blocking read claim. |
 | `channel_login_no_reply_never_blocks_paint` | shell non-blocking poll; ignored wall-clock test | CONFIRMED | seam/ignored; no exe claim. |
-| `channel_reentry_after_quick_back_paints_through` | 2021 leave + re-enter poll; ignored wall-clock | OPEN DEVIATION | 2021 dispatch source OPEN per docs; next step handler read. |
-| `channel_back_sends_pinned_logout_and_reentry_completes` | 2021/2022 capture pin (ticket #175), not fresh static | OPEN DEVIATION | Capture-pinned wire; next step exe 0x13200002 handler read. |
+| `channel_reentry_after_quick_back_paints_through` | `FUN_0048fd20` case 0x13200002 cues 0x23 and sends 0x7e5 (`EV_S3`); ignored wall-clock re-entry poll seam | CONFIRMED | 2021 static; test's ignored wall-clock poll stays seam. |
+| `channel_back_sends_pinned_logout_and_reentry_completes` | `FUN_0048fd20` 2021 empty body (`EV_S3`); 2022 answer and login expiry are scripted/probe seam | CONFIRMED | 2021 pinned static; 2022/expiry seam named in comment. |
 | `channel_login_expiry_clears_pending_and_ignores_late_reply` | shell login timeout; no exe static | OPEN DEVIATION | Next step exe login timeout read. |
 | `resident_channel_stages_the_waiting_header_number` | shell resident channel setter; wire id pin | CONFIRMED | seam: boot residency helper, no exe behavior. |
 | `ch190_scripted_gateway_inactive_row_refuses_face_enter_and_paints_dimmed` | inactive row gating OPEN (`FUN_00524750` active byte path) | OPEN DEVIATION | Next step active=0 with nonzero capacity; `EV_CHANNEL`. |
@@ -342,15 +351,15 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `channel_list_paints_text_and_cursor` | fallback amber cursor/label presentation | OPEN DEVIATION | Fallback capture/stand-in; next step exe row paint. |
 | `lane_press_keeps_the_staged_splash_visible` | no lane key in `FUN_004f3e70`/`0x4f51f0` (`EV_PLANET`) | CONFIRMED | Fresh helpers arm only CR/ESC. |
 | `lane_release_keeps_splash` | same helpers only handle char down; release no dismiss | CONFIRMED | Negative matches helpers. |
-| `splash_stays_before_timeout` | 5 s hold rig-measured; existing OPEN negative | OPEN DEVIATION | Next step exe splash timer read. |
-| `splash_auto_advances_at_timeout` | 5 s hold rig-measured | OPEN DEVIATION | Next step exe timer read. |
-| `splash_auto_advances_after_timeout` | 5 s hold rig-measured | OPEN DEVIATION | Next step exe timer read. |
+| `splash_stays_before_timeout` | `FUN_004f5bd0` three strict phases via `FUN_00411ea0` (`EV_S3`, `EV_UI`) | CONFIRMED | Rewritten for 1000/500/3000 strict phase boundaries; OPEN removed. |
+| `splash_auto_advances_at_timeout` | same three strict phases (`EV_S3`) | CONFIRMED | Drives phase transitions then lands Planet after >3000 ms third phase. |
+| `splash_auto_advances_after_timeout` | same three strict phases (`EV_S3`) | CONFIRMED | Post-final phase time lands Planet. |
 | `splash_scene_polls_its_wall_hold_at_a_modest_gap` | shell loop poll policy | CONFIRMED | seam: window idle policy, no exe claim. |
 | `fixed_clock_splash_keeps_the_tick_pace` | shell replay clock policy | CONFIRMED | seam: trace replay affordance. |
 | `settled_scenes_idle_without_a_timer` | shell loop idle policy; Loading/Planet no own timer | CONFIRMED | seam: idle policy; ev marker only. |
-| `zero_hold_advances_on_first_windowed_paint` | shell wall-clock hold seam | CONFIRMED | seam: zero hold policy; no exe timer claim. |
-| `default_hold_outlasts_a_shorter_once_track_on_the_wall_clock` | shell wall-clock vs sample clock | OPEN DEVIATION | Rig-pinned 5 s hold; next step exe timer read. |
-| `avi_boot_reaches_the_bare_planet_board_on_pinned_keys_and_hold_edges` | ESC/CR helpers `EV_PLANET`; timer edge rig-pinned | CONFIRMED | Key edges static; hold 5 s OPEN noted in comment. |
+| `windowed_splash_advances_through_the_three_wall_phases` | `FUN_004f5bd0` wall-clock three phases (`EV_S3`) | WRONG CODE | Renamed from `zero_hold_advances_on_first_windowed_paint`; replaced single 5 s hold with three strict wall phases. |
+| `default_hold_outlasts_a_shorter_once_track_on_the_wall_clock` | `FUN_004f5bd0` nominal 4500 ms three-phase wall clock vs audio sample clock (`EV_S3`) | CONFIRMED | Comment/assertion updated to 4.5 s nominal; wall seam kept. |
+| `avi_boot_reaches_the_bare_planet_board_on_pinned_keys_and_hold_edges` | ESC/CR helpers `EV_PLANET`; timer edge three strict phases (`EV_S3`) | CONFIRMED | Timer edge now drives the three exe phases. |
 | `splash_unarmed_menu_keys_keep_splash` | only CR/ESC armed (`EV_PLANET`); wider VK sweep OPEN | CONFIRMED | Up/Down exclusion matches helpers; sweep OPEN noted. |
 | `lane_keys_keep_the_splash_until_a_pinned_key_or_the_pinned_hold` | `FUN_004f3e70`/`0x4f51f0` only CR/ESC (`EV_PLANET`) | CONFIRMED | Lane keys not in helpers; ESC dismiss static. |
 | `escape_dismisses_splash_into_planet_board` | `FUN_004f3e70`/`0x4f51f0` `0x1b` (`EV_PLANET`) | CONFIRMED | Fresh helper confirms ESC. |
@@ -424,7 +433,7 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `loading_chrome_absence_sweep_routes_no_click_or_hover` | Loading has no click chrome; `FUN_004ea8b0` only display edge exits | CONFIRMED | Fresh tick gate supports click no-op. |
 | `splash_chrome_absence_sweep_every_click_keeps_the_splash` | splash keys only CR/ESC (`EV_PLANET`); clicks not armed | CONFIRMED | Fresh helpers confirm no click arm. |
 | `scene_art_backs_loading_without_the_open_bar` | `EV_LOAD` no bar static negative; staged art seam | CONFIRMED | seam: staged Loading art only. |
-| `fixed_clock_advances_the_splash_without_input` | shell fixed clock affordance; 5 s hold rig | OPEN DEVIATION | Next step exe splash timer read. |
+| `fixed_clock_advances_the_splash_without_input` | shell fixed clock affordance over the three exe phases (`EV_S3`) | CONFIRMED | Loop lengthened for one-phase-per-paint quantization; timer static. |
 | `loading_status_starts_empty` | seam: shell loading status starts None | CONFIRMED | seam: staging field initial state. |
 | `set_loading_status_remembers_the_walk` | seam: shell staging field storage | CONFIRMED | seam: field contract. |
 | `loading_gate_fires_the_exe_timeout_sheet_without_quitting` | `FUN_004ead50` timer strict >25000 + 0x67 -> `FUN_004de400` 3005 (`EV_LOAD`, `EV_DE400`, `EV_UI`) | WRONG CODE | Fixed timeout: strict boundary, no process quit; test renamed/rewritten. |
@@ -463,17 +472,17 @@ seam contract; no exe player parity is claimed for an OPEN row.
 
 ## OPEN deviations and next evidence steps
 
-- **Capture/rig-pinned presentation and pacing**: splash 5 s hold and wider VK
-  sweep, promo face records (#711), hover plate band (#361), planet captions
-  GDI bearing, select-bar/thumb travel and scroll clamp unit, inactive-row
-  gating, full row digits/count strip anchors, loading bead slots, channel
+- **Capture/rig-pinned presentation and pacing**: wider splash VK sweep and
+  click negative, promo face records (#711), hover plate band (#361), planet
+  captions GDI bearing, select-bar/thumb travel and scroll clamp unit,
+  inactive-row CLOSE ink and fallback dim colour, loading bead slots, channel
   frame composition anchors, relay notice layering/timing. Next step is a
   stopped-state exe read of the named setter/rect or a qualified frame pack;
   no exe parity is claimed.
 - **Client model / ADR deviations**: relay probe vs exe `+0x58` field (noticed
   contradiction kept in `docs/parity/channel-live-input-statics.md`), options
   key-capture and tab dispatch not re-read in this pass, offline state graph
-  edges, ADR-0003 no-archive fallbacks, 2021/2022 channel leave, login expiry,
+  edges, ADR-0003 no-archive fallbacks, 2022 logout answer and login expiry,
   audio sample anchor ADR-0011, pacing/heartbeat shell policy.
 - **Exe static fixes landed in this audit**: (1) `FUN_00474630` gates all five
   channel mode codes on the relay gate, not only HARD; (2) a successful mode
@@ -481,7 +490,16 @@ seam contract; no exe player parity is claimed for an OPEN row.
   timer helper `FUN_00411ea0` uses strict `>`, so 25000 ms does not fire;
   (4) the timeout command `0x67` sends the 3005 room leave and does not quit
   the process (the shell now flushes the leave and keeps the Loading sheet);
-  (5) the promo clock timer uses the same strict `>` at 3000 ms.
+  (5) the promo clock timer uses the same strict `>` at 3000 ms;
+  (6) `FUN_00524750` case 3 sets the count strip to
+  `trunc(threshold/100.0*width)` from the stamped population, not a
+  capacity share or ceil segment, and its case 3 never reads active while
+  cases 1/2 do; (7) splash hold is the three strict `FUN_004f5bd0` phases
+  (1000/500/3000 ms, nominal 4500 ms), not one 5000 ms hold.
+- **Out-of-scope session test repairs**: the two pre-existing music-select
+  gateway failures now feed a real 2031 answer through the scripted gateway
+  before clicking MUSELECT, so the merged latch opens the dialog; no product
+  code changed for them.
 
 ## Counts
 
@@ -490,16 +508,16 @@ seam contract; no exe player parity is claimed for an OPEN row.
 | `screens/game/planet.rs` | 3 | 2 | 0 | 0 | 1 |
 | `screens/game/channel.rs` | 6 | 5 | 0 | 0 | 1 |
 | `screens/channel_parity_tests.rs` | 3 | 1 | 0 | 0 | 2 |
-| `screens/paint.rs` | 78 | 39 | 0 | 0 | 39 |
+| `screens/paint.rs` | 78 | 42 | 0 | 2 | 34 |
 | `tests/real_art.rs` | 4 | 3 | 0 | 0 | 1 |
 | `tests/scenes.rs` | 6 | 2 | 0 | 0 | 4 |
 | `recomp2jam/src/live_planet_channel_legs.rs` | 3 | 3 | 0 | 0 | 0 |
 | `recomp2jam/src/live_channel_input_legs.rs` | 12 | 12 | 0 | 0 | 0 |
 | `recomp2jam/src/live_boot_gate.rs` | 14 | 6 | 0 | 1 | 7 |
 | `recomp2jam/src/live_input_legs.rs` | 2 | 1 | 0 | 0 | 1 |
-| `recomp2jam/src/session.rs` | 59 | 45 | 0 | 1 | 13 |
-| `screens/game/mod.rs` | 153 | 113 | 0 | 3 | 37 |
-| **total** | **343** | **232** | **0** | **5** | **106** |
+| `recomp2jam/src/session.rs` | 59 | 47 | 0 | 1 | 11 |
+| `screens/game/mod.rs` | 153 | 117 | 0 | 4 | 32 |
+| **total** | **343** | **241** | **0** | **8** | **94** |
 
 Counts use one verdict per row; new guards added for fixed bugs are included
 (`channel_mode_press_cues_effect_one`,

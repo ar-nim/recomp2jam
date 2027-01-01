@@ -666,43 +666,33 @@ fn channel_row_full(channel: &ChannelState) -> bool {
 /// Native width of the count strip art (`CH_ConnectCount` 185x19).
 const CHANNEL_COUNT_W: i64 = 185;
 
-/// Lit cells in the count strip art (10 segments across 185 native px).
-const CHANNEL_COUNT_SEGMENTS: i64 = 10;
+/// Population threshold the exe's strip arm selects before scaling the
+/// image width. `FUN_00524750` case 3 (VA `0x524927`, jump table
+/// `0x524b2c`; fresh batch
+/// `ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781`)
+/// picks 10, 20, ..., 100 by the stamped population (`+0x6c`), then sets
+/// the control width to `trunc(threshold / 100.0 * image_width)` with
+/// the double 100.0 at VA `0x644548`
+/// (`ev_d93646bc2144543d0289994c6c730a124342c90328166c1af361cf2f98dc4653`);
+/// assembly `ev_5ed36e467ba7318d23c0f2ea4f31edbead178a9db9b1f993a2a1d50e67d2aeb7`.
+/// The applier stamped the entry capacity to 100 at VA `0x524789`, so
+/// wire capacity is never read.
+const CHANNEL_COUNT_POPULATIONS: [i32; 10] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-/// Divide a nonnegative value by a positive divisor, rounding up.
-fn ceil_div(numerator: i64, divisor: i64) -> i64 {
-    let quotient = numerator / divisor;
-    if numerator % divisor == 0 {
-        quotient
-    } else {
-        quotient + 1
-    }
-}
-
-/// Whole segments lit by the live population. The 1003 row's population
-/// and capacity are exe-pinned (`docs/net-protocol.md`); a live proxy pin
-/// rewrote only that population word and measured 1, 10, 9 and 50 visitors
-/// against capacity 100 as 1, 1, 1 and 5 lit segments. That rules out a
-/// pixel floor and a floor-plus-one rule: the exe rounds the segment share
-/// UP. Zero population or zero capacity lights nothing; an over-capacity
-/// row saturates at the full strip.
-fn channel_fill_segments(channel: &ChannelState) -> i64 {
-    if channel.capacity <= 0 || channel.population <= 0 {
+/// Filled width of the count strip in native px (exe truncation, not a
+/// rounded-up segment share): population 1..=10 gives 10/100 of the
+/// image width, 11..=20 gives 20/100, ..., above 90 gives 100/100.
+fn channel_fill_width(channel: &ChannelState) -> usize {
+    if channel.population < 1 {
         return 0;
     }
-    let share = i64::from(channel.population) * CHANNEL_COUNT_SEGMENTS;
-    ceil_div(share, i64::from(channel.capacity)).clamp(0, CHANNEL_COUNT_SEGMENTS)
-}
-
-/// Filled width of the count strip in native px: whole lit segments
-/// rounded up to whole pixels. One segment is 19 px, five are 93 px and
-/// ten fill all 185 px.
-fn channel_fill_width(channel: &ChannelState) -> usize {
-    let filled = ceil_div(
-        channel_fill_segments(channel) * CHANNEL_COUNT_W,
-        CHANNEL_COUNT_SEGMENTS,
-    );
-    usize::try_from(filled).unwrap_or(0)
+    let threshold = CHANNEL_COUNT_POPULATIONS
+        .iter()
+        .copied()
+        .find(|&limit| channel.population <= limit)
+        .unwrap_or(100);
+    let scaled = (f64::from(threshold) / 100.0 * CHANNEL_COUNT_W as f64).trunc();
+    usize::try_from(scaled.max(0.0) as i64).unwrap_or(0)
 }
 
 /// Channel number the digit slots show: `gateway_id * 30 +
@@ -820,8 +810,9 @@ fn paint_channel_bar_art(
         dy + body.dy,
         Some(body.colorkey),
     );
-    // Inactive rows paint the baked empty slot: no digits, no count
-    // strip, and (see `paint_channel_face`) no enter face.
+    // The exe gates digits on the active byte copied to row `+0x70`
+    // (cases 1/2), while the count strip (case 3) never reads that byte
+    // and follows only the stamped population `+0x6c`.
     if channel.active {
         if let Some(digits) = art
             .figures
@@ -837,29 +828,29 @@ fn paint_channel_bar_art(
                 }
             }
         }
-        if let Some(count) = art
-            .figures
-            .get(CHANNEL_COUNT_SPRITE)
-            .filter(|figure| !figure.is_empty())
-        {
-            if let Some(strip) = count.layer(0) {
-                let width = channel_fill_width(channel);
-                if width > 0 {
-                    let cropped = crop_layer_width(strip, width);
-                    let (dx, dy) = anchor_in_frame(
-                        bar_origin.0 + CHANNEL_COUNT_LOCAL.0,
-                        bar_origin.1 + CHANNEL_COUNT_LOCAL.1,
-                        frame.w,
-                        frame.h,
-                    );
-                    blit_rgb555(
-                        frame,
-                        &cropped.view(),
-                        dx + strip.dx,
-                        dy + strip.dy,
-                        Some(strip.colorkey),
-                    );
-                }
+    }
+    if let Some(count) = art
+        .figures
+        .get(CHANNEL_COUNT_SPRITE)
+        .filter(|figure| !figure.is_empty())
+    {
+        if let Some(strip) = count.layer(0) {
+            let width = channel_fill_width(channel);
+            if width > 0 {
+                let cropped = crop_layer_width(strip, width);
+                let (dx, dy) = anchor_in_frame(
+                    bar_origin.0 + CHANNEL_COUNT_LOCAL.0,
+                    bar_origin.1 + CHANNEL_COUNT_LOCAL.1,
+                    frame.w,
+                    frame.h,
+                );
+                blit_rgb555(
+                    frame,
+                    &cropped.view(),
+                    dx + strip.dx,
+                    dy + strip.dy,
+                    Some(strip.colorkey),
+                );
             }
         }
     }
@@ -16425,10 +16416,12 @@ mod paint_tests {
 
     #[test]
     fn channel_fill_clips_to_population_share() {
-        // The count strip paints the live population share of its
-        // 185x19 plate: half-full fills the left half and leaves
-        // the right half bare; a full row fills the whole plate;
-        // zero capacity fills nothing.
+        // Exe FUN_00524750 case 3 (VA 0x524927, assembly
+        // ev_5ed36e467ba7318d23c0f2ea4f31edbead178a9db9b1f993a2a1d50e67d2aeb7):
+        // population 50 selects threshold 50 and sets the strip width to
+        // trunc(50 / 100.0 * 185) = 92 px; population 100 fills 185 px;
+        // population 0 hides the strip. Wire capacity is ignored because
+        // the applier stamped capacity to 100 at VA 0x524789.
         let green = pack_xrgb(0x00, 0xFF, 0x00);
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let art = SceneArt {
@@ -16472,6 +16465,8 @@ mod paint_tests {
             active: true,
         });
         assert_eq!(half[245 * 800 + 310], green, "filled left half");
+        assert_eq!(half[245 * 800 + 397], green, "92nd pixel is lit");
+        assert_eq!(half[245 * 800 + 398], blue, "trunc width ends at 92 px");
         assert_eq!(half[245 * 800 + 450], blue, "bare right half");
         let full = paint_row(ChannelState {
             gateway_id: 0,
@@ -16488,7 +16483,31 @@ mod paint_tests {
             population: 0,
             active: false,
         });
-        assert_eq!(empty[245 * 800 + 310], blue, "zero cap fills none");
+        assert_eq!(empty[245 * 800 + 310], blue, "zero population fills none");
+        let wire_capacity = paint_row(ChannelState {
+            gateway_id: 0,
+            channel_id: 1,
+            capacity: 10,
+            population: 5,
+            active: true,
+        });
+        let stamped_capacity = paint_row(ChannelState {
+            gateway_id: 0,
+            channel_id: 1,
+            capacity: 100,
+            population: 5,
+            active: true,
+        });
+        assert_eq!(
+            wire_capacity, stamped_capacity,
+            "wire capacity is ignored; the applier stamps 100"
+        );
+        assert_eq!(wire_capacity[245 * 800 + 323], green, "18 px lit");
+        assert_eq!(
+            wire_capacity[245 * 800 + 324],
+            blue,
+            "trunc(10% of 185) = 18"
+        );
     }
 
     /// Paint one synthetic row and return its frame buffer so the count
@@ -16538,36 +16557,42 @@ mod paint_tests {
         //   -> ScreenGame::hold_channel_rows_for_relay_notice
         //   -> ScreenGame::paint -> paint_channel_scene -> paint_channel_rows
         //   -> paint_channel_bar_art -> channel_fill_width.
-        // Proxy-pinned exe frame (population 1, capacity 100) lights one
-        // whole segment, not the floor-rounded 1 px of the strip.
+        // Exe FUN_00524750 case 3: population 1 selects threshold 10 and
+        // width trunc(10 / 100.0 * 185) = 18 px (assembly
+        // ev_5ed36e467ba7318d23c0f2ea4f31edbead178a9db9b1f993a2a1d50e67d2aeb7).
         let green = pack_xrgb(0x00, 0xFF, 0x00);
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let frame = channel_strip_frame(1, 100);
-        assert_eq!(frame[245 * 800 + 310], green, "first segment lights");
-        assert_eq!(frame[245 * 800 + 330], blue, "second segment stays dark");
+        assert_eq!(frame[245 * 800 + 310], green, "strip lights");
+        assert_eq!(frame[245 * 800 + 323], green, "18th pixel is lit");
+        assert_eq!(frame[245 * 800 + 324], blue, "19th pixel stays dark");
+        assert_eq!(frame[245 * 800 + 330], blue, "far right stays dark");
     }
 
     #[test]
     fn channel_ten_visitors_light_one_segment_not_two() {
-        // Live caller chain: same as
-        // `channel_single_visitor_lights_one_whole_population_segment`.
-        // The live proxy rewrite of population 10/capacity 100 lit exactly
-        // one segment, refuting the old pixel-share or floor-plus-one rule.
+        // Same exe arm: population 10 still selects threshold 10 and
+        // width 18 px; the live proxy frame's single 20 px segment agrees
+        // at its visible boundary.
         let green = pack_xrgb(0x00, 0xFF, 0x00);
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let frame = channel_strip_frame(10, 100);
-        assert_eq!(frame[245 * 800 + 324], green, "whole first segment lights");
+        assert_eq!(frame[245 * 800 + 323], green, "18th pixel is lit");
+        assert_eq!(frame[245 * 800 + 324], blue, "19th pixel stays dark");
         assert_eq!(frame[245 * 800 + 330], blue, "second segment stays dark");
     }
 
+    // Exe FUN_00524750 copies the row active byte +0xc into row
+    // `+0x70` (VA 0x524774-0x524777), and digit cases 1/2 write frame
+    // arg 0 unless `+0x70 != 0 && +0x71 == 0` (fresh batch
+    // ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781;
+    // assembly ev_5ed36e467ba7318d23c0f2ea4f31edbead178a9db9b1f993a2a1d50e67d2aeb7).
+    // Live chain: main.rs::run_play -> paint_at -> paint_channel_scene ->
+    // paint_channel_rows -> paint_channel_bar_art.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn inactive_row_paints_empty_slot_no_digits() {
-        // Ticket #190: an inactive row paints the baked empty slot —
-        // no digit plates over the tens/ones wells, so the wells keep
-        // the bar ink. Red on HEAD (digits painted unconditionally),
-        // green after the active-gated fix.
+        // Ticket #190: an inactive row keeps the bar ink in the
+        // tens/ones wells because the exe's digit arms require +0x70.
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let art = SceneArt {
             placements: Vec::new(),
@@ -16614,13 +16639,16 @@ mod paint_tests {
         );
     }
 
+    // Exe FUN_00524750 case 3 never reads the active byte +0x70; only
+    // the stamped population +0x6c chooses the strip width (threshold
+    // 50 -> trunc(50/100*185) = 92 px, assembly
+    // ev_5ed36e467ba7318d23c0f2ea4f31edbead178a9db9b1f993a2a1d50e67d2aeb7).
+    // Live chain: main.rs::run_play -> paint_at -> paint_channel_scene ->
+    // paint_channel_rows -> paint_channel_bar_art.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn inactive_row_paints_empty_slot_no_count_strip() {
-        // Ticket #190 strip leg: an inactive row paints no count
-        // strip, so the strip position keeps the bar ink even with a
-        // nonzero population share.
+    fn inactive_row_keeps_the_population_strip_while_digits_stay_empty() {
+        // Inactive row with population 50 still paints the strip;
+        // the active gate belongs to the digit cases only.
         let green = pack_xrgb(0x00, 0xFF, 0x00);
         let blue = pack_xrgb(0x00, 0x00, 0xFF);
         let art = SceneArt {
@@ -16659,13 +16687,11 @@ mod paint_tests {
         );
         assert_eq!(
             buf[245 * 800 + 310],
-            blue,
-            "inactive row paints no green strip"
+            green,
+            "inactive row paints the population strip"
         );
-        assert!(
-            !buf.contains(&green),
-            "inactive row paints no count strip at all"
-        );
+        assert_eq!(buf[245 * 800 + 397], green, "92nd strip pixel is lit");
+        assert_eq!(buf[245 * 800 + 398], blue, "trunc width ends at 92 px");
     }
 
     #[test]

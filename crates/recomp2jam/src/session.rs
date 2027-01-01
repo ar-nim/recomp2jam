@@ -9166,8 +9166,10 @@ pub(super) mod session_tests {
     #[test]
     fn channel_back_sends_pinned_logout_and_reentry_completes() {
         // Ticket #175: the exe's channel exit sends `ChannelLogout`
-        // 2021 (empty body — dispatch word 0x13200002, send at file
-        // 0x48ff90), and Memoryer then answers the next 1004 (probe:
+        // 2021 (empty body — FUN_0048fd20 case 0x13200002 at VA 0x48ff62
+        // cues slot 0x23 and sends id 0x7e5 at VA 0x48ff90, fresh batch
+        // ev_3e3ab1e20d38a31bc9f3acb0fb56c35eccd1758a123fb3b48ca9d9d0c21e6781),
+        // and Memoryer then answers the next 1004 (probe:
         // without the leave the second 1004 draws a 1001 -1 auth
         // error and never a 1005, while 2021 answers 2022 result 0
         // and the follow-up 1004 succeeds). The scripted gateway
@@ -16582,8 +16584,18 @@ pub(super) mod session_tests {
         // `apply_pointer_down` -> `click_waiting_button` -> `select_music`
         // staging; the session drains its outbox on the next paint.
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            let answer = o2jam_net::MusicScoreListAnswer {
+                result: 0,
+                rows: Vec::new(),
+            };
+            stream.write_all(&answer.encode()).unwrap();
             assert_quiet(&mut stream);
         });
+        paint_frame(&mut session);
+        assert!(
+            session.game.waiting_music_score_latch(),
+            "2031 answer sets DAT_00779964 through the real drain"
+        );
         let figures = std::collections::HashMap::new();
         session.game_mut().load_scene(
             Screen::Waiting,
@@ -16610,6 +16622,11 @@ pub(super) mod session_tests {
         // `ScreenGame::ingest_snapshot` -> `click_select_music` ->
         // `take_music_send` -> `OnlineSession::flush_music_send`.
         let (mut session, server) = joined_waiting_session(joined_snapshot(), |mut stream| {
+            let answer = o2jam_net::MusicScoreListAnswer {
+                result: 0,
+                rows: Vec::new(),
+            };
+            stream.write_all(&answer.encode()).unwrap();
             let first = read_frame(&mut stream);
             assert_ne!(first.id, 4051, "no StartSelectMusic send is pinned");
             assert_ne!(first.id, 4053, "no CancelSelectMusic send is pinned");
@@ -16620,6 +16637,11 @@ pub(super) mod session_tests {
             assert_eq!(second.id, Request::SetRoomArena.id(), "4002 still flushes");
             assert_quiet(&mut stream);
         });
+        paint_frame(&mut session);
+        assert!(
+            session.game.waiting_music_score_latch(),
+            "2031 answer sets DAT_00779964 through the real drain"
+        );
         let figures = std::collections::HashMap::new();
         session.game_mut().load_scene(
             Screen::Waiting,
