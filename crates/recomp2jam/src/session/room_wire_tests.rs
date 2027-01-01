@@ -202,7 +202,9 @@ fn scripted_2007_disband_drops_the_named_row_without_a_new_snapshot() {
 fn scripted_2008_descriptor_change_rewrites_the_named_row_in_place() {
     // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
     // poll_wire -> poll_lobby_chat -> apply_lobby_frame ->
-    // apply_room_descriptor -> rewrite_room_row -> ScreenGame::upsert_room.
+    // apply_room_descriptor -> rewrite_room_row -> ScreenGame::rewrite_room_at.
+    // Wire `number` is the 0-based `0xb4` table slot index (FUN_0055bdf0 IMUL 0xb4),
+    // not room number; slot 3 holds room number 99 below.
     let change = RoomDescriptorChanged {
         number: 3,
         title: "Renamed".to_owned(),
@@ -217,17 +219,30 @@ fn scripted_2008_descriptor_change_rewrites_the_named_row_in_place() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&change.encode()).unwrap();
     });
-    session.game_mut().set_rooms(vec![listed_row(3, "Old")]);
+    session.game_mut().set_rooms(vec![
+        listed_row(30, "R0"),
+        listed_row(31, "R1"),
+        listed_row(32, "R2"),
+        listed_row(99, "Old"),
+    ]);
     paint_until(&mut session, |session| {
         session
             .game
             .listed_rooms()
-            .first()
+            .iter()
+            .find(|room| room.number == 99)
             .is_some_and(|room| room.title == "Renamed")
     });
     server.join().unwrap();
-    assert_eq!(session.game.listed_rooms().len(), 1);
-    assert_eq!(session.game.listed_rooms()[0].number, 3);
+    assert_eq!(session.game.listed_rooms().len(), 4);
+    let rooms = session.game.listed_rooms();
+    assert_eq!(
+        rooms.iter().find(|r| r.number == 99).unwrap().title,
+        "Renamed"
+    );
+    for (n, title) in [(30, "R0"), (31, "R1"), (32, "R2")] {
+        assert_eq!(rooms.iter().find(|r| r.number == n).unwrap().title, title);
+    }
 }
 
 #[test]
@@ -246,17 +261,30 @@ fn scripted_2009_user_count_updates_the_room_row_occupancy_readout() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&change.encode()).unwrap();
     });
-    session.game_mut().set_rooms(vec![listed_row(3, "Jam")]);
+    session.game_mut().set_rooms(vec![
+        listed_row(30, "R0"),
+        listed_row(31, "R1"),
+        listed_row(32, "R2"),
+        listed_row(99, "Jam"),
+    ]);
     paint_until(&mut session, |session| {
         session
             .game
             .listed_rooms()
-            .first()
+            .iter()
+            .find(|room| room.number == 99)
             .is_some_and(|room| room.user_count == 5)
     });
     server.join().unwrap();
-    let row = &session.game.listed_rooms()[0];
+    let row = session
+        .game
+        .listed_rooms()
+        .iter()
+        .find(|r| r.number == 99)
+        .expect("slot 3 room");
     assert_eq!((row.capacity, row.user_count), (8, 5));
+    assert_eq!(session.game.listed_rooms()[0].number, 30);
+    assert_ne!(session.game.listed_rooms()[0].user_count, 5);
 }
 
 #[test]
@@ -357,21 +385,23 @@ fn scripted_2018_whisper_answer_stages_a_double_angle_delivery_row() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&answer.encode()).unwrap();
     });
+    // Exe `0x55c190` formats `[<cursor>] << <content>` with tag 0x7e2 cyan ink.
     paint_until(&mut session, |session| {
         session
             .game
             .room_chat()
             .iter()
-            .any(|row| row.sender == "<<" && row.text == "peer: psst")
+            .any(|row| row.text.ends_with("] << psst") && row.ink_override.is_some())
     });
     server.join().unwrap();
     let row = session
         .game
         .room_chat()
         .iter()
-        .find(|row| row.sender == "<<")
-        .expect("the delivery row is staged below the entry hints");
-    assert_eq!(row.text, "peer: psst");
+        .find(|row| row.text.ends_with("] << psst"))
+        .expect("the delivery row is staged");
+    assert!(!row.zero_ink);
+    assert!(row.ink_override.is_some_and(|ink| ink != 0));
 }
 
 #[test]
@@ -471,16 +501,32 @@ fn scripted_2020_state_change_moves_the_row_state_marker() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&change.encode()).unwrap();
     });
-    session.game_mut().set_rooms(vec![listed_row(3, "Jam")]);
+    session.game_mut().set_rooms(vec![
+        listed_row(30, "R0"),
+        listed_row(31, "R1"),
+        listed_row(32, "R2"),
+        listed_row(99, "Jam"),
+    ]);
     paint_until(&mut session, |session| {
         session
             .game
             .listed_rooms()
-            .first()
+            .iter()
+            .find(|room| room.number == 99)
             .is_some_and(|room| room.state_code == 2)
     });
     server.join().unwrap();
-    assert_eq!(session.game.listed_rooms()[0].state_code, 2);
+    assert_eq!(
+        session
+            .game
+            .listed_rooms()
+            .iter()
+            .find(|r| r.number == 99)
+            .unwrap()
+            .state_code,
+        2
+    );
+    assert_ne!(session.game.listed_rooms()[0].state_code, 2);
 }
 
 #[test]
@@ -495,18 +541,32 @@ fn scripted_2025_skill_change_replaces_the_row_skill_badges() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&change.encode()).unwrap();
     });
-    session
-        .game_mut()
-        .set_rooms(vec![listed_row_with_skills(3, "Jam")]);
+    session.game_mut().set_rooms(vec![
+        listed_row(30, "R0"),
+        listed_row(31, "R1"),
+        listed_row(32, "R2"),
+        listed_row_with_skills(99, "Jam"),
+    ]);
     paint_until(&mut session, |session| {
         session
             .game
             .listed_rooms()
-            .first()
+            .iter()
+            .find(|room| room.number == 99)
             .is_some_and(|room| room.skills == [11, 22])
     });
     server.join().unwrap();
-    assert_eq!(session.game.listed_rooms()[0].skills, [11, 22]);
+    assert_eq!(
+        session
+            .game
+            .listed_rooms()
+            .iter()
+            .find(|r| r.number == 99)
+            .unwrap()
+            .skills,
+        [11, 22]
+    );
+    assert_eq!(session.game.listed_rooms()[0].skills, Vec::<i32>::new());
 }
 
 /// Same staged row with a stale badge, so the 2025 change has an
@@ -532,16 +592,31 @@ fn scripted_2023_parameter_change_updates_the_staged_music_word() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&change.encode()).unwrap();
     });
-    session.game_mut().set_rooms(vec![listed_row(3, "Jam")]);
+    session.game_mut().set_rooms(vec![
+        listed_row(30, "R0"),
+        listed_row(31, "R1"),
+        listed_row(32, "R2"),
+        listed_row(99, "Jam"),
+    ]);
     paint_until(&mut session, |session| {
         session
             .game
             .listed_rooms()
-            .first()
+            .iter()
+            .find(|room| room.number == 99)
             .is_some_and(|room| room.music_id == 0x0123)
     });
     server.join().unwrap();
-    assert_eq!(session.game.listed_rooms()[0].music_id, 0x0123);
+    assert_eq!(
+        session
+            .game
+            .listed_rooms()
+            .iter()
+            .find(|r| r.number == 99)
+            .unwrap()
+            .music_id,
+        0x0123
+    );
 }
 
 #[test]
@@ -607,10 +682,11 @@ fn scripted_2011_user_list_populates_the_staged_user_sheet() {
 
 #[test]
 fn scripted_2018_refusal_stages_the_zero_ink_row() {
-    // #973 wiring. Live caller chain: main.rs::run_play ->
-    // OnlineSession::paint -> poll_wire -> poll_lobby_chat ->
-    // apply_lobby_frame -> apply_whisper_answer ->
-    // ScreenGame::push_whisper_refusal -> ChatState zero-ink row.
+    // Historical fn name: exe `0x55c190` refusal posts `(line,0,0)` through
+    // `0x48f090` low-tag-0 arm in `0x129fc9` system ink (visible glyphs).
+    // Live caller chain: main.rs::run_play -> OnlineSession::paint ->
+    // poll_wire -> poll_lobby_chat -> apply_lobby_frame -> apply_whisper_answer
+    // -> ScreenGame::push_whisper_refusal -> ChatState refusal row.
     let refusal = o2jam_net::rooms::SendWhisperResponse {
         invalid: true,
         recipient: "Ghost".to_owned(),
@@ -620,16 +696,24 @@ fn scripted_2018_refusal_stages_the_zero_ink_row() {
         stream.write_all(&refusal.encode()).unwrap();
     });
     paint_until(&mut session, |session| {
-        session.game.room_chat().iter().any(|row| row.zero_ink)
+        session
+            .game
+            .room_chat()
+            .iter()
+            .any(|row| row.text.starts_with("Ghost") && !row.zero_ink)
     });
     server.join().unwrap();
     let refusal_row = session
         .game
         .room_chat()
         .iter()
-        .find(|row| row.zero_ink)
+        .find(|row| row.text.starts_with("Ghost"))
         .expect("one refusal row");
-    assert!(refusal_row.text.contains("Ghost"));
+    let expected =
+        "Ghost\u{b2d8}\u{c5d0}\u{ac8c} \u{ba54}\u{c2dc}\u{c9c0}\u{b97c} \u{bcf4}\u{b0b4}\u{c9c0} \u{babb}\u{d588}\u{c2b5}\u{b2c8}\u{b2e4}."
+            .to_string();
+    assert_eq!(refusal_row.text, expected);
+    assert!(refusal_row.ink_override.is_some_and(|ink| ink != 0));
 }
 
 /// Every negative 3003 result must stage the pinned one-OK caption
@@ -700,13 +784,28 @@ fn scripted_2023_parameter_stages_the_member_word_high_nibble() {
     let (mut session, server) = room_session(move |mut stream| {
         stream.write_all(&change.encode()).unwrap();
     });
-    session.game_mut().set_rooms(vec![listed_row(3, "Jam")]);
+    session.game_mut().set_rooms(vec![
+        listed_row(30, "R0"),
+        listed_row(31, "R1"),
+        listed_row(32, "R2"),
+        listed_row(99, "Jam"),
+    ]);
     paint_until(&mut session, |session| {
-        session.game.room_member_word(3) == Some(0x0008_0123)
+        session.game.room_member_word(99) == Some(0x8000_0123)
     });
     server.join().unwrap();
-    assert_eq!(session.game.room_member_word(3), Some(0x0008_0123));
-    assert_eq!(session.game.listed_rooms()[0].music_id, 0x123);
+    assert_eq!(session.game.room_member_word(99), Some(0x8000_0123));
+    assert_eq!(session.game.room_member_word(3), None);
+    assert_eq!(
+        session
+            .game
+            .listed_rooms()
+            .iter()
+            .find(|r| r.number == 99)
+            .unwrap()
+            .music_id,
+        0x123
+    );
 }
 
 #[test]
@@ -890,9 +989,10 @@ fn scripted_started_room_press_posts_3002_and_the_minus_five_answer_posts_the_in
     });
     let mut started = listed_row(3, "Started");
     started.state_code = o2jam_net::RoomState::Playing as u8;
-    // The scripted game stages no catalog; keep the row clear of the
-    // unregistered-song gate so only the server can refuse this press.
-    started.music_id = 0;
+    // Exe `0x493a50` catalog search is unconditional: stage install catalog
+    // with the row's music_id so only the server can refuse this press.
+    crate::live_leg_support::stage_install_song_catalog(&mut session);
+    started.music_id = crate::live_leg_support::default_catalog_song_id();
     session.game_mut().set_rooms(vec![started]);
     session.ingest_snapshot(&InputSnapshot::click_at(300, 154));
 

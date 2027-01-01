@@ -386,6 +386,11 @@ pub(crate) struct ShopState {
     /// Gender byte `+0x60` (seeded at entry, then written by the
     /// GIRL/BOY arms).
     gender: Option<ShopGender>,
+    /// Raw gender byte `+0x60` mirror (default 0 before entry).
+    gender_byte_60: u8,
+    /// Avatar item table behind the entry new-arrivals list, kept so
+    /// `enter_side` / GIRL-BOY presses re-filter with `+0x60` like `0x49e2d0`.
+    entry_table: Option<o2jam_file::AvatarItemTable>,
     /// Which context refresher the object state selects.
     refresh_context: ShopRefreshContext,
     /// The exe's "lucky" word (1 at planet 12), staged by the
@@ -506,11 +511,33 @@ impl ShopState {
     /// Live callers reach this through
     /// `ScreenGame::stage_exe_item_shop_catalog`.
     pub(crate) fn stage_exe_catalog(&mut self, table: &o2jam_file::AvatarItemTable) {
-        self.stage_catalog(exe_new_arrivals_goods(table), table, true);
+        self.entry_table = Some(table.clone());
+        self.stage_catalog(
+            exe_new_arrivals_goods(table, self.gender_byte_60),
+            table,
+            true,
+        );
         // The 7.55 entry frame (`~/scratch/paired-shots-v3/states/
         // itemshop-entry/exe.png`) lights the second special-shop
         // submenu (코스튬). The reset helper in `FUN_00498bc0`
         // (`ev_5bee92ef…be`) selects that cell before any press.
+        self.selected_submenu = Some(SHOP_SUBMENU_FIRST_CODE + 1);
+    }
+
+    /// Re-run the `0x49e2d0(1)` category-28 + gender (`+0x60`) filter when
+    /// the entry catalog is active and the gender byte changes.
+    fn restage_new_arrivals_for_gender(&mut self) {
+        if !self.entry_catalog {
+            return;
+        }
+        let Some(table) = self.entry_table.clone() else {
+            return;
+        };
+        self.stage_catalog(
+            exe_new_arrivals_goods(&table, self.gender_byte_60),
+            &table,
+            true,
+        );
         self.selected_submenu = Some(SHOP_SUBMENU_FIRST_CODE + 1);
     }
 
@@ -533,6 +560,9 @@ impl ShopState {
             })
             .collect();
         self.reset_catalog(goods);
+        // Exe category tab press (`FUN_00498bc0`) rebuilds via `FUN_0049ead0`
+        // from full item buckets, not from the 6-row featured entry list.
+        self.catalog_goods = shop_goods(table);
         self.entry_catalog = entry;
     }
 
@@ -714,6 +744,8 @@ impl ShopState {
     /// fresh visit carries no press, so the last refresher clears too.
     pub(crate) fn enter_side(&mut self, record_gender_byte: u8) {
         self.gender = Some(ShopGender::for_record_gender_byte(record_gender_byte));
+        self.gender_byte_60 = record_gender_byte;
+        self.restage_new_arrivals_for_gender();
         self.last_gender_refresh = None;
     }
 
@@ -1536,6 +1568,8 @@ impl ShopState {
                 // context refresher the object state selects. The sound
                 // slot is not modeled here.
                 self.gender = Some(gender);
+                self.gender_byte_60 = gender.byte();
+                self.restage_new_arrivals_for_gender();
                 self.last_gender_refresh = Some(self.refresh_context.resolve(self.lucky_view));
                 false
             }
@@ -2209,7 +2243,7 @@ mod tests {
     #[test]
     fn exe_entry_catalog_uses_the_same_row_window() {
         let mut board = ShopState::default();
-        board.stage_exe_catalog(&catalog_with_submenu(10, 0x06, 1));
+        board.stage_exe_catalog(&catalog_with_submenu(10, 0x1c, 1));
         board.stage_scroll_spans(shipped_scroll_spans());
         assert_eq!(board.scroll_snapshot().row_offset, 0);
         assert_eq!(board.visible_goods().len(), 8);
@@ -2220,6 +2254,54 @@ mod tests {
             "one derived unit moves one row pair"
         );
         assert_eq!(board.visible_goods().len(), 8);
+    }
+
+    /// CONFIRMED: 0x49e2d0(1) selects category 28 sub-buckets 1..=11 with worn slot gender/2 and id-descending order. Evidence: ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76, ev_bb188aded9cf074f8cd3a2fc6a1199415a2435704fa1b1946a7a398899cba1f2, ev_7ccde62b4032a3d5729150ee61c3c86507bbdaed420732206ebeb6fa713467d9.
+    #[test]
+    fn new_arrivals_goods_filters_category_28_gender_and_sorts_by_id_desc() {
+        use crate::screens::side::exe_new_arrivals_goods;
+        let row = |id: u32, cat: u8, sub: u8, worn: u32| AvatarItemRow {
+            item_id: id,
+            item_type: u32::from(cat) | (u32::from(sub) << 8) | (worn << 23),
+            price: 100,
+            params: [0, 100, 0, 0],
+            flags: (2, 0),
+            name: format!("I{id}"),
+            description: String::new(),
+            sprites: Vec::new(),
+        };
+        let table = o2jam_file::AvatarItemTable {
+            rows: vec![
+                row(200, 28, 1, 0),
+                row(195, 28, 11, 2),
+                row(190, 28, 1, 1),
+                row(180, 28, 12, 2),
+                row(175, 28, 0, 2),
+                row(170, 27, 5, 2),
+                row(160, 29, 5, 2),
+            ],
+        };
+        let boy_ids: Vec<u32> = exe_new_arrivals_goods(&table, 0)
+            .iter()
+            .map(|good| good.item_id)
+            .collect();
+        let girl_ids: Vec<u32> = exe_new_arrivals_goods(&table, 1)
+            .iter()
+            .map(|good| good.item_id)
+            .collect();
+        assert_eq!(boy_ids, vec![200, 195]);
+        assert_eq!(girl_ids, vec![195, 190]);
+
+        let mut board = ShopState::default();
+        board.stage_exe_catalog(&table);
+        board.enter_side(0);
+        assert_eq!(board.visible_goods().len(), 2);
+        assert_eq!(board.visible_goods()[0].item_id, 200);
+        assert_eq!(board.visible_goods()[1].item_id, 195);
+        board.enter_side(1);
+        assert_eq!(board.visible_goods().len(), 2);
+        assert_eq!(board.visible_goods()[0].item_id, 195);
+        assert_eq!(board.visible_goods()[1].item_id, 190);
     }
 
     /// Exe `FUN_00498bc0` (file `0x498bc0`) writes the pressed tab into

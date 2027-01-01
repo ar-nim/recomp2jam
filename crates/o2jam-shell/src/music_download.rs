@@ -52,7 +52,7 @@ pub struct MusicDownloadRequest {
 /// The staged download queue and its running flag (§4).
 ///
 /// The exe keeps both in the download-manager singleton (global
-/// `0x77a868`: queue at `+0x64`, pump at `0x4f9410`) and mirrors the
+/// `0x77a868`: queue vector `+0x68..+0x6c`, pump at `0x4f9410`) and mirrors the
 /// running state on the waiting scene (`+0x4fc`, set while a transfer
 /// stands). Enqueuing the same song twice keeps one request, like the
 /// manager answering "transfer active?" before it enqueues again

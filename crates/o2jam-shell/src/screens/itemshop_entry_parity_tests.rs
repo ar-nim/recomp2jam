@@ -407,7 +407,14 @@ fn shop_featured_face_skips_rows_on_entry_and_page_turn() {
     };
     assert!(game.shop_entry_catalog(), "entry catalogue must be staged");
     let entry_goods = game.shop_visible_goods();
-    assert_eq!(entry_goods.len(), 8, "entry face shows eight goods");
+    // Category 28 sub-buckets 1..=11 on the install table hold six worn-slot-0/2
+    // rows (`1541,1540,1539,1537,1536,1535`; sub-0 row 1538 is excluded by
+    // FUN_0052dc90's 11..=1 walk; ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76).
+    assert_eq!(
+        entry_goods.len(),
+        6,
+        "entry list holds six category-28 rows"
+    );
 
     let _pixels = painted_pixels(&mut game);
     assert_eq!(
@@ -453,20 +460,20 @@ fn shop_featured_face_skips_rows_on_entry_and_page_turn() {
         distinct.len()
     );
 
-    // Turn the window on the SAME featured face. One arrow press moves
-    // the value one derived unit (`FUN_0050ebf0` -> `FUN_0050ec20`), so
-    // the window starts two rows further in.
+    // On the pinned six-row category-28 entry vector, one arrow press
+    // (`FUN_0050ebf0` -> `FUN_0050ec20` clamped to `range - page`) cannot
+    // move the window two rows past its range ceiling, so offset stays 0.
     let before_goods = game.shop_visible_goods();
     game.click_shop(753, 379);
     assert_eq!(
         game.shop_scroll().row_offset,
-        2,
-        "the featured face's scroll moves one derived step"
+        0,
+        "six-row entry vector clamps arrow step to zero offset"
     );
     let after_goods = game.shop_visible_goods();
-    assert_ne!(
+    assert_eq!(
         before_goods, after_goods,
-        "visible goods must change on page turn"
+        "visible goods stay the six rows at offset zero"
     );
     let _ = painted_pixels(&mut game);
     assert_eq!(

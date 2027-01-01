@@ -348,13 +348,17 @@ mod live_web_native_leg_tests {
             .find_map(|package| names.into_iter().find(|engine| *engine == package))
     }
 
-    /// #1137 policy guard. seam: no browser engine can be
-    /// reached from a headless leg; the dependency graph and the
-    /// already-merged native host (#948/#1114) are the whole property.
-    /// A `WebSheetHost` keeps only handle and visibility words: no
-    /// page bytes, URL or renderer exists in the client.
-    /// next evidence step: #916 / #1137 — keep the native-host policy
-    /// guard and re-audit the dependency graph when a web surface lands.
+    /// OPEN DEVIATION: #1137 project policy and native-host model check,
+    /// not an exe code rule. It pins that no browser engine package
+    /// appears in `Cargo.lock` and that `WebSheetHost` stores only
+    /// handle/visibility words. The exe embeds IE `WebCtrl32` browser
+    /// hosts through `FUN_0057dac0` and drives them from the window hub
+    /// `FUN_005a5190` (`0x232`/`0x231` arms) and host closer `0x5a8ba0`.
+    /// Evidence: ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369,
+    /// ev_1ff92862c9bb3137e1e7822d2bf138bcd81e877897a3e4ad253ffca0b8d7db0d.
+    /// next evidence step: keep the #1137 dependency-graph policy check
+    /// and re-audit against the exe browser-host model under #916 (#1137)
+    /// if any native web host lands.
     #[test]
     fn no_browser_engine_dependency_or_rendered_page_in_the_client() {
         let lock_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
@@ -372,14 +376,23 @@ mod live_web_native_leg_tests {
         assert_eq!(host.active_sheet(), Some(WebSheet::CashBill));
     }
 
-    /// #1128/#1130/#1136 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> boot_live_leg_with_art ->
-    ///   GameLoop::ingest_snapshot (splash, room, Music Shop tab, row,
-    ///   BUYITEM) -> ScreenGame::run_music_shop_checkout ->
-    ///   OnlineSession::flush_start_payment -> C2S 5015 -> S2C 5016 ->
-    ///   OnlineSession::flush_music_buy -> C2S 5010 -> S2C 5011 ->
-    ///   ScreenGame::apply_music_purchase_response -> owned row ink.
+    /// OPEN DEVIATION: the wire order `[5015, 5010]` and song 757 landing
+    /// in the download queue have exe statics behind them — `FUN_00499760`
+    /// posts `0x1397` (5015) on an approved buy, `FUN_004a4df0` case
+    /// `0x1392` is the bare 5010 send, and the 5011 (`0x1393`) receive
+    /// parser `FUN_00560d70` posts `(0x12, 0x1393, 0, flag)` handled by
+    /// `FUN_004f40d0` — but this guard also asserts the shell's
+    /// `start_payment_answer_notice` flag, which is an art-only stand-in
+    /// for the bare 5016 UI event whose exe consumer is OPEN, and stages
+    /// an invented one-row catalog blob, invented wallet numbers, and a
+    /// staged row-badge pixel delta (`before != after`).
+    /// Evidence: ev_233402a81250dd6a9bc6656ba50bc979cc4430ecf18d584c88759a20c27903b3,
+    /// ev_6b6581e4a9b933a641b6e3f8bdec70a776241695cd762cf6d849cbe2bf8a66da,
+    /// ev_066d8a577deb7ce958770a7a1ed28948f199226445e8932e217c59d55b919dcf.
+    /// next evidence step: pin the exe consumer of UI event `(0x12, 5016,
+    /// 0, 0)` and the 5011 owned-badge row painter, then assert a live
+    /// 5011 state-sync body fold without stand-in notice flags under
+    /// #916 (#1128).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier_3_native_music_purchase_from_boot_folds_the_5011_success_body() {
@@ -427,10 +440,21 @@ mod live_web_native_leg_tests {
         assert_ne!(before, after, "the owned badge must re-ink the staged row");
     }
 
-    /// #1129/#1139/#1140 Tier 3. Same live chain, refusal arm:
-    ///   ... -> drain_music_buy -> MusicPurchaseReply::Failure ->
-    ///   ScreenGame::post_music_purchase_failure_notice ->
-    ///   paint_side -> paint_billing_failure_notice.
+    /// OPEN DEVIATION: the four-byte `5011` body `[1, 0, 0, 0]` is a
+    /// scripted-gateway failure fixture whose word stays opaque — the
+    /// genuine 7.55 server failure body is OPEN (`E-W-5011`) — and the
+    /// asserted `BILLING_FAILURE_NOTICE_RECT` origin pixel
+    /// `0x0067BAF0` (`pack_xrgb(0x67, 0xBA, 0xF0)`) is the shell's
+    /// stand-in notice band tone, not an exe-pinned notice rect/color.
+    /// Only the `5015` then `5010` send order and 5016-before-5011 order
+    /// are exe-backed (`0x1397` post, bare `0x1392` send, and `FUN_00560d70`
+    /// `0x1393` post to `FUN_004f40d0`, which branches on `param_4`).
+    /// Evidence: ev_066d8a577deb7ce958770a7a1ed28948f199226445e8932e217c59d55b919dcf,
+    /// ev_6b6581e4a9b933a641b6e3f8bdec70a776241695cd762cf6d849cbe2bf8a66da,
+    /// ev_233402a81250dd6a9bc6656ba50bc979cc4430ecf18d584c88759a20c27903b3.
+    /// next evidence step: capture a genuine insufficient-funds 5011
+    /// body on Memoryer and pin the exe failure notice rect and caption
+    /// color under #916 (#405 / E-W-5011).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier_3_native_music_purchase_from_boot_inks_the_5011_refusal_notice() {
@@ -474,14 +498,27 @@ mod live_web_native_leg_tests {
         );
     }
 
-    /// #1150 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> enter_room_by_clicks ->
-    ///   ScreenGame::stage_web_whisper_target (synthesized
-    ///   SelectedUserNickName) -> set_lobby_input -> menu_key(Confirm) ->
-    ///   OnlineSession::room_chat_took_enter -> flush_room_chat_action ->
-    ///   ScreenGame::lobby_slash_command -> C2S 2017.
+    /// Exe statics: the IE sink `FUN_0057f770` on event `0x9095` reads DOM
+    /// property `SelectedUserNickName` (via `FUN_00580600`) and posts
+    /// `FUN_00478d50(0x12, 0x1bbe, name, 0)`. In Room, `FUN_00490950`'s
+    /// `0x1bbe` arm runs `FUN_00490750`, which stores the nickname into
+    /// the `0x768590` whisper compose struct (`FUN_00408940`), opens the
+    /// whisper compose (`FUN_00457bc0`) and sets chat mode `+0x78 = 3`
+    /// via `FUN_00492940(3)`. The Room chat key handler `FUN_0048f3a0`
+    /// reads `+0x78` through `FUN_00492960`: when mode is `3` it reads
+    /// the target from `0x768590` via `FUN_00457600`, suppresses only a
+    /// self-whisper (`0x77cd05`), and otherwise posts parent message
+    /// `(0x7e1, 0)` (C2S 2017) while leaving mode `+0x78` set. The shell
+    /// `room_whisper_target` slot models that mode-3 target.
+    /// Evidence: ev_74f4e48979fa1a748af300f6fca924513be4d57e76a38d5110ee6f653c2a6ab2,
+    /// ev_9e0a9b4157aba38254199e437245fe36cd619aeac1992c8cccc55f5378651b82,
+    /// ev_f3437c218c2adf9694757fecd890865c5524c6450a5d2d80fe65fdbc8a2fd970.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
+    /// -> assemble_online_session -> stage_web_whisper_target ->
+    /// set_lobby_input -> menu_key(Confirm) -> flush_room_chat_action ->
+    /// lobby_slash_command -> C2S 2017 SendWhisper.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_web_nickname_report_back_sends_the_2017_chat_frame() {
         if !archives_present() {
@@ -528,11 +565,24 @@ mod live_web_native_leg_tests {
         blob
     }
 
-    /// #1150 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> enter_room_by_clicks -> staged Music Shop tab ->
-    ///   ScreenGame::stage_web_cart_add (synthesized mid + mflag) ->
-    ///   MusicShopState::stage_bag_song -> paint_at -> paint_music_shop_cart.
+    /// Exe statics: `FUN_005816e0` (VA `0x5816e0` / file `0x1816e0`) reads
+    /// DOM properties `mid` (`0x64e080`) and `mflag` (`0x64e084`), stores
+    /// `(short)_atol(mid)` little-endian at byte 0 and the first byte of
+    /// `mflag` at byte 2. IE sink `FUN_00580e40` (event `0x9096`) posts
+    /// `FUN_00478d50(0x12, 0x1bbe, buf, 0)`. The Music Shop `0x1bbe` arm
+    /// in `FUN_004cb2b0` reads that u16 and byte, checks bag count `< 10`,
+    /// and calls `FUN_0053ad10(1, mid, mflag)`, whose mode-1 branch
+    /// accepts flag byte `'C'` (cash) or `'G'` (gem). Payload
+    /// `[0xDD, 0x02, b'G']` is mid `0x02DD = 733` with gem flag `'G'`, so
+    /// `cart == [733]` and the cart frame re-ink.
+    /// Evidence: ev_fe0a34e70b4055606e324455cef809baf407bfcc09b953b3b746ae1584291c44,
+    /// ev_df50cfc07bdb244da9b044bfd4b8aa125d799d336ddcbc8d9fa757d013193bda,
+    /// ev_6f29d64f88dec6be961b36234b06b878a7c600b03e494087e1f2bd96bf91fdac.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// Live chain: main.rs::run_play -> enter_room_by_clicks -> Music Shop
+    /// tab -> stage_web_cart_add -> WebCartAdd::from_payload ->
+    /// music_shop_bag_push -> stage_bag_song -> paint_at.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_web_cart_report_back_adds_the_packed_mid_to_the_cart_frame() {
         if !archives_present() {
@@ -577,11 +627,22 @@ mod live_web_native_leg_tests {
         assert_ne!(before, after, "the added cart row must re-ink the frame");
     }
 
-    /// #1150 Tier 3. Live caller chain:
-    ///   main.rs::run_play -> enter_room_by_clicks ->
-    ///   ScreenGame::stage_web_document_complete (synthesized browser
-    ///   navigation) -> ChatState::stage_web_document_notice ->
-    ///   paint_at -> paint_room_chat -> staged chat list row.
+    /// OPEN DEVIATION: shell `stage_web_document_complete` pushes the
+    /// URL text into the Room chat list and caches `last_web_document_url`
+    /// only when the URL contains `billing/imsi/buttons.asp`. In the exe,
+    /// navigation callbacks `FUN_0057f510` / `FUN_0057f6c0` post
+    /// `FUN_00478d50(0x12, 0x1bbd, url_ptr, 0)` whenever the cached base
+    /// URL is a prefix of the new URL (`buttons.asp` prefix only clears
+    /// words `+0x101c`/`+0x1020` in `0x57f510`); it is NOT an ink-to-chat
+    /// gate. Room's `0x1bbd` handler in `FUN_00490950` only calls
+    /// `ShowWindow(0x791e68, 5)`, `UpdateWindow` and `SetFocus` on the
+    /// browser host when flags are set — it never appends a chat row or
+    /// writes `IDC_LIST_SROOM_CHAT`.
+    /// Evidence: ev_9e0a9b4157aba38254199e437245fe36cd619aeac1992c8cccc55f5378651b82,
+    /// ev_6b0d73c2f0b275db1f6254d6b52191bc1e66a106d3694ab023dffb414b4765ee.
+    /// next evidence step: pin which exe state posts `0x1bbd` and trace
+    /// its exact consumers before replacing the shell chat-row stand-in
+    /// under #916 (#1150).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn live_web_document_complete_report_back_inks_the_notice_frame() {
@@ -666,13 +727,18 @@ mod live_web_native_leg_tests {
         session
     }
 
-    /// #1144 Tier 2 armed-selector gateway arm. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> boot_live_leg -> ScreenGame::stage_result_event_selector.
-    /// The armed event page is an HTTP GET in the exe, so staging its
-    /// selector must add no gateway frame. Result entry's selector
-    /// branch is pinned by the Tier 0 game seam test and the Tier 3
-    /// zero-selector wire+frame leg.
+    /// Exe `FUN_004c1b90` (VA `0x4c1b90` / file `0xc1b90`) skips the Result
+    /// web host only when `DAT_0077ee84 == 2`, otherwise loads the
+    /// selector word (`DAT_0077ee50` — zero -> `hot_time.php`, nonzero ->
+    /// `ticket_add.php?USER_INDEX_ID=...&title=<song title>`). Nonzero
+    /// selector therefore names the ticket page (`TicketAdd`), and
+    /// staging the selector word writes only memory: the exe page load
+    /// is an HTTP browser mount (`FUN_0057dac0`), never a game gateway
+    /// packet.
+    /// Evidence: ev_6a7e836c1a4fb3e02594b6b17b690eb74a81bfd0da9cb42b0ba6aade0b500cba.
+    /// Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
+    /// -> boot -> stage_result_event_selector -> result_event_page.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn tier_2_armed_result_selector_names_the_ticket_page_without_a_gateway_frame() {
         let gateway = spawn_armed_selector_gateway();
@@ -701,15 +767,24 @@ mod live_web_native_leg_tests {
         );
     }
 
-    /// #1144 Tier 3 Result wire+frame pair, pinned zero-selector arm:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> walk_to_live_result ->
-    ///   ScreenGame::enter_screen(Result) -> result_event_page ->
-    ///   ScreenGame::paint_at -> paint_native_event_surface.
-    /// The ticket-add request line, the 4018 server answer and the
-    /// second hot-time host are OPEN; this gateway shows the C→S
-    /// tally wire, not an HTTP GET.
+    /// Exe statics: `FUN_004c1b90` takes the `hot_time.php` arm when the
+    /// selector word `DAT_0077ee50` is zero and mode `DAT_0077ee84 != 2`,
+    /// and the Result UI-message handler `FUN_004c36e0` has no
+    /// `ShowWindow` on its `0x1bbd` arm, so the hidden host paints no
+    /// event band (and our stand-in band tone `NATIVE_EVENT_NOTICE_TONE`
+    /// stays absent). Result tally sends carry `4016` (`0xfb0`) and
+    /// `4041` (`0xfc9`). Ticket page HTTP GET and 4018 body stay OPEN
+    /// and are not claimed here.
+    /// Evidence: ev_6a7e836c1a4fb3e02594b6b17b690eb74a81bfd0da9cb42b0ba6aade0b500cba,
+    /// ev_6b0d73c2f0b275db1f6254d6b52191bc1e66a106d3694ab023dffb414b4765ee,
+    /// ev_de899d3a5943fe8ec9a12d11c05eb03544943c84e926690f29b65e1aa1a7dad8,
+    /// ev_739e1bc6059f6227112336a17e03d3d76d27547a0aae4d4ac48c5d7e3cc14927.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// Live chain: main.rs::run_play -> connect::connect_and_login_with_transport
+    /// -> assemble_online_session -> enter_screen(Result) ->
+    /// arm_result_event_notice -> result_event_page -> paint_at ->
+    /// paint_native_event_surface.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn tier_3_result_zero_selector_pairs_the_tally_wire_with_the_hot_time_frame() {
         if !archives_present() {
@@ -741,23 +816,25 @@ mod live_web_native_leg_tests {
         }
     }
 
-    /// #1282 Tier 3 owner-sequence leg: song end -> Result -> BACK.
-    /// Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> walk_to_live_result ->
-    ///   ScreenGame::enter_screen(Result) -> arm_result_event_notice ->
-    ///   ScreenGame::paint_at -> paint_native_event_surface ->
-    ///   InputSnapshot::click_at on the staged Result BACK ->
-    ///   press_result_back_arm -> C2S 4021 -> S2C 4022 ->
-    ///   ScreenGame::enter_screen(Waiting) -> release_result_event_notice.
-    /// The exe mount `FUN_004c1b90` (VA `0x4c1b90`) creates its
-    /// `WebCtrl32` host with style `0x80000000` (no `WS_VISIBLE`) and
-    /// the Result state never shows it: `CStateResult`'s UI-message
-    /// slot `FUN_004c36e0` has no `ShowWindow` on the `0x1bbd` arm, and
-    /// the app activation show arm `FUN_005a4b90` skips state `7`.
-    /// `ev_1faf2a79c0b20db1abfcc19868bc3381bea15df420ad850ab0a0e8951ebf65ff`,
-    /// `ev_7a4e9611f12157e0900e9bcea4f73ad81ef523d215148cf557143466da00fc81`,
-    /// `ev_9a350a4e4c92ff8c87976de975d04a0e8c09b621588bed5e45e0ed70f606e3a9`.
+    /// OPEN DEVIATION: hidden mount on Result and absence of painted
+    /// band ink while on Result match the exe — `FUN_004c1b90` creates
+    /// the shared host `0x791e68` hidden on the zero-selector (`hot_time`)
+    /// arm (`DAT_0077ee50 == 0`, `DAT_0077ee84 != 2`) and `FUN_004c36e0`
+    /// has no `ShowWindow` on `0x1bbd`. But the test also asserts
+    /// `native_event_page() == None` after leaving Result, which pins
+    /// the shell's one-window `release_result_event_notice` rule: in the
+    /// exe `CStateResult` exit `FUN_004c1910` does NOT close `0x791e68`
+    /// (it leaves the host in the shared slot for the next scene owner
+    /// to close). `HotTime` enum identity and `NATIVE_EVENT_NOTICE_TONE`
+    /// band pixels are also shell stand-ins.
+    /// Evidence: ev_6a7e836c1a4fb3e02594b6b17b690eb74a81bfd0da9cb42b0ba6aade0b500cba,
+    /// ev_6b0d73c2f0b275db1f6254d6b52191bc1e66a106d3694ab023dffb414b4765ee,
+    /// ev_1faf2a79c0b20db1abfcc19868bc3381bea15df420ad850ab0a0e8951ebf65ff,
+    /// ev_7a4e9611f12157e0900e9bcea4f73ad81ef523d215148cf557143466da00fc81,
+    /// ev_9a350a4e4c92ff8c87976de975d04a0e8c09b621588bed5e45e0ed70f606e3a9.
+    /// next evidence step: trace the next scene owner closing `0x791e68`
+    /// after Result exit (Room `0x4f030` / Music Shop `0x4c7240`) and pin
+    /// whether any hide runs on Result exit under #916 (#1282).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier_3_result_event_host_stays_hidden_and_leaves_with_the_result_scene() {
@@ -798,15 +875,24 @@ mod live_web_native_leg_tests {
     /// 5, `IDC_BUTTON_SRESULT_BACK`, (711,569)-(794,593)).
     const RESULT_BACK_CLICK: (i32, i32) = (752, 581);
 
-    /// #1145 Tier 3 page-open arm. Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> enter_room_by_clicks ->
-    ///   ScreenGame::stage_native_web_ui_event(0x14) ->
-    ///   WebSheetHost::open -> NativeEventPage::InGameQa ->
-    ///   ScreenGame::paint_at -> paint_native_event_surface ->
-    ///   window.rs::web_sheet_visibility_arm ->
-    ///   ScreenGame::hide_native_web_host.
-    /// No page body, question or outbound link is claimed (#948/#1145).
+    /// OPEN DEVIATION: the `inked != rest` and `hidden_pixels == rest`
+    /// checks inspect the shell's labeled native help stand-in band
+    /// (`NATIVE_EVENT_NOTICE_RECT`), not exe Q&A pixels — no page body or
+    /// Q&A sheet rect is claimed (#948/#1145). The surrounding constants
+    /// ARE exe-pinned: the window hub `FUN_005a5190` routes `0x232`
+    /// high word `0x14` to `FUN_0045f480` and message `0x231` to
+    /// `FUN_005a8ba0`; `FUN_0045f480` closes the prior `0x791e6c` host and
+    /// runs `FUN_0045f190`, which adds `0x32` (50) to dword 0 and dword 2
+    /// of control `0x85500002`'s rect only when `FUN_00478a00() == 2`
+    /// (scene 2) and mounts `ingame_1n1qna01.phtml` (HTTP, so no game
+    /// gateway frame is added); `FUN_005a8ba0` calls `ShowWindow(h, 0)`
+    /// on both `0x791e68` and `0x791e6c` and returns 1.
+    /// Evidence: ev_c7301edab7778ab5642177efa96d9b43b433db45a9c1b68b1578d3270c4c5b4b,
+    /// ev_1ff92862c9bb3137e1e7822d2bf138bcd81e877897a3e4ad253ffca0b8d7db0d,
+    /// ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369.
+    /// next evidence step: capture Q&A host visibility/rect in scene 2
+    /// and drop or relabel the stand-in band pixel assertions under #916
+    /// (#948/#1145).
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier_3_qa_page_open_inks_the_labeled_help_stand_in_from_boot() {
@@ -861,6 +947,28 @@ mod live_web_native_leg_tests {
         (root, music, source)
     }
 
+    /// WRONG CODE: pins the exe 5012 download-complete body from
+    /// `FUN_0047d030` (VA `0x47d030` / file `0x7d030`), the only exe
+    /// builder of opcode `0x1394` (5012, call sites of callers
+    /// `0x4fa5b0` download completion and `0x4cb2b0` event `0x10000005`).
+    /// Both mode branches OR bit 15 into the song id (`OR EAX, 0x8000`
+    /// at VA `0x47d22a` and `OR ECX, 0x8000` at `0x47d4e8`) and append
+    /// two bytes, so song 757 (`0x02F5`) must send body `[0xF5, 0x82]`
+    /// (`757 | 0x8000 = 0x82F5`). Production now sends that exact body
+    /// and obeys the full `0x47d030` gate: mode byte `0x7789e6` in `{0,1}`,
+    /// catalog row present (`+0x12c = 1` and `+0x15c |= 8` written BEFORE
+    /// the gate), active state `FUN_00478a00() == 5` (Waiting) with scene
+    /// pointer non-null, and scene `+0x4fc == 0` (`!music_download.is_running()`).
+    /// Outside state 5 the test verifies catalog flags are set and 5012 is
+    /// withheld; inside state 5 it verifies one 5012 `[0xF5, 0x82]`.
+    /// Evidence: ev_d3c9f625ee6382785d28a667da357ccc83c56a64c57a646e00201963d0f2d0cd,
+    /// ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f,
+    /// ev_1afcbff55f3e714f9fa253ec91ec2f30601af52e7b1687dd33fc897602b89edf,
+    /// ev_ccacd9f96e9d363359a5449c33bfb1d99f28d4f85fd1a8c16baad36a63df34be,
+    /// ev_8b1aa6989e8e89cb9acacdaf9226e0faa2ae1a7482d1d0f675cf9f69a19cbb30,
+    /// ev_0e4632a0f25e0bd38dcacd5f2bded3225d42f45cf913cacf2c2681fa8ce4e9e5.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_wire
+    /// -> poll_wire_at -> poll_music_downloads -> send_frame(5012).
     #[test]
     fn tier_3_purchased_song_completion_sends_one_5012_and_reinks_the_row() {
         if !archives_present() {
@@ -870,6 +978,19 @@ mod live_web_native_leg_tests {
         assert_purchased_song_completion("recomp2jam-tier3-purchase-complete", false);
     }
 
+    /// WRONG CODE: same 5012 body and `0x47d030` gate assertions in
+    /// `assert_purchased_song_completion`, with a transient gateway read
+    /// timeout injected after 5011. Exe `FUN_0047d030` writes two bytes
+    /// `u16(song_id) | 0x8000` (`[0xF5, 0x82]` for 757) only in state 5
+    /// with `+0x4fc == 0`, setting `+0x12c = 1` and `+0x15c |= 8` first.
+    /// Evidence adds ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f.
+    /// The transient socket timeout retry is harness transport behavior,
+    /// not an exe 5012 format claim.
+    /// Evidence: ev_d3c9f625ee6382785d28a667da357ccc83c56a64c57a646e00201963d0f2d0cd,
+    /// ev_ccacd9f96e9d363359a5449c33bfb1d99f28d4f85fd1a8c16baad36a63df34be,
+    /// ev_0e4632a0f25e0bd38dcacd5f2bded3225d42f45cf913cacf2c2681fa8ce4e9e5.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint -> poll_wire
+    /// -> poll_wire_at -> poll_music_downloads -> send_frame(5012).
     #[test]
     fn tier_3_purchased_song_completion_survives_a_transient_gateway_read_timeout() {
         if !archives_present() {
@@ -912,24 +1033,15 @@ mod live_web_native_leg_tests {
             .set_music_download_dirs(music.clone(), Some(source));
         for _ in 0..12 {
             paint(&mut session);
-            if session
-                .game_mut()
-                .select_songs()
-                .iter()
-                .any(|song| song.song_id == 757 && song.installed)
+            if session.game_mut().catalog_download_mark(757).is_some()
+                && !session.game_mut().music_download().is_running()
             {
                 break;
             }
         }
+        std::thread::sleep(std::time::Duration::from_millis(50));
         let after = staged_rect_pixels(&mut session, row_rect);
-        let body_5012 = wait_for_opcode(&gateway.reports, 5012);
-        let mut sent = observed(&gateway.reports);
-        sent.push((5012, body_5012));
-        let ids: Vec<u16> = sent.iter().map(|(id, _)| *id).collect();
-        let bodies: Vec<&Vec<u8>> = sent
-            .iter()
-            .filter_map(|(id, body)| (*id == 5012).then_some(body))
-            .collect();
+        let sent_a = observed(&gateway.reports);
         let installed = session
             .game_mut()
             .select_songs()
@@ -945,24 +1057,49 @@ mod live_web_native_leg_tests {
             .iter()
             .map(|request| request.song_id)
             .collect();
-        finish(session, gateway.server);
-        let promoted = music.join("o2ma757.ojn").exists();
-        let staged = music.join("Temp").join("o2ma757.ojn").exists();
 
         assert_eq!(queued_before, vec![757], "the 5011 must queue one song");
         assert_eq!(queued_after, Vec::<u16>::new(), "the transfer must finish");
-        assert_eq!(
-            ids.iter().filter(|id| **id == 5012).count(),
-            1,
-            "one announce: {ids:?}"
-        );
-        assert_eq!(bodies, vec![&vec![0xF5, 0x02]], "5012 carries the song id");
+        let mark = session
+            .game_mut()
+            .catalog_download_mark(757)
+            .expect("catalog row 757 marked on completion");
+        assert_eq!(mark.0, 1, "+0x12c set to 1");
+        assert_ne!(mark.1 & 8, 0, "+0x15c bit 8 set");
         assert!(
-            promoted && !staged,
+            sent_a.iter().all(|(id, _)| *id != 5012),
+            "5012 withheld outside state 5"
+        );
+        assert!(
+            music.join("o2ma757.ojn").exists() && !music.join("Temp").join("o2ma757.ojn").exists(),
             "the chart must land in Music, not Temp"
         );
         assert!(installed && startable, "the bought song must be selectable");
         assert_ne!(before, after, "the installed marker must re-ink the row");
+
+        // Now enter Waiting (state 5) and complete one fresh fetch with
+        // no remaining queue (`+0x4fc == 0`) -> exactly one 5012 body.
+        assert!(session.game_mut().enter_screen(Screen::Waiting));
+        assert!(session.game_mut().begin_music_download(757));
+        let mut bodies_5012: Vec<Vec<u8>> = Vec::new();
+        for _ in 0..40 {
+            paint(&mut session);
+            for (id, body) in observed(&gateway.reports) {
+                if id == 5012 {
+                    bodies_5012.push(body);
+                }
+            }
+            if !bodies_5012.is_empty() && !session.game_mut().music_download().is_running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        finish(session, gateway.server);
+        assert_eq!(
+            bodies_5012,
+            vec![vec![0xF5, 0x82]],
+            "state 5 with empty queue sends exactly one 5012 (song_id | 0x8000)"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1056,6 +1193,22 @@ mod live_web_native_leg_tests {
         }
     }
 
+    /// Exe statics: 2028 (`0x7ec`) receive handler `FUN_0055b230` clears
+    /// the prior rank vector, reads the self row as i32 rank/marker (0 ->
+    /// default row, else string nickname + three i32 words + one delta
+    /// byte + one i32 delta word), then an i32 row count and that many
+    /// rows of the same shape (count 0 fills 10 default rows — not
+    /// asserted here), and posts `FUN_00478d50(0x12, 0x7ec, 0, 0)`. Our
+    /// scripted body carries self `Viewer` and `count = 2` rows `Champ`,
+    /// `Rival` (nonzero count branch). `rects.len() == 8` is the staged
+    /// `.bnd` run `0x1A20007D..0x1A200084` paired by ordinal
+    /// (`FUN_00548640`). Gateway push on 2012 chat is test choreography.
+    /// Evidence: ev_53421f2db1f766383e085b0b7f0e54e0b4de22aa8f2a6757f3fc1be2a57f2c89,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798.
+    /// Live chain: main.rs::run_play -> enter_room_by_clicks -> Music Shop
+    /// open -> set_lobby_input -> menu_key(Confirm) -> scripted S2C 2028 ->
+    /// paint_frame over music_shop_top100_rects.
+    /// Verdict: CONFIRMED (pinned in ledger row; evidence and reachability above).
     #[test]
     fn tier_3_scripted_2028_from_boot_inks_the_native_top100_rows() {
         if !archives_present() {
@@ -1112,17 +1265,28 @@ mod live_web_native_leg_tests {
         );
     }
 
-    /// Boot-to-form leg: a stored web handle from a pinned page-open
-    /// arms the state-13 hub gate; the native form then inks its pinned
-    /// fields and reports them back locally. No HTTP or opcode exists.
+    /// OPEN DEVIATION: the native coupon form is an explicit stand-in
+    /// for the archived coupon web page (presentation is ours by owner
+    /// decision, `COUPON_FORM_RECT` is a stand-in band, and the form
+    /// pixels `empty_form != rest` / `typed != empty_form` / `reported !=
+    /// typed` and the `ABCDE-12345-FGHIJ` uppercase report and `no
+    /// acceptance claim` notice are local stand-in rules). Only the
+    /// state-13 `0x232` window hub arm and close-before-open host mount
+    /// have exe backing: `FUN_005a5190` calls `FUN_004f5020` in state
+    /// `0xd` (13), which closes a stored `0x791e68` host with `0x10` and
+    /// calls `FUN_004f4bd0`, where global `DAT_0076fc5c == 1` selects
+    /// `http://o2jam.nopp.co.kr/client/coupon2/coupon.phtml?` with
+    /// `USER_INDEX_ID=` (in the exe `DAT_0076fc5c` is a global set by
+    /// command `0x1320000a`, not a `page_selector_word` argument).
+    /// Evidence: ev_724dfe4c43aa94deef26b0a8f8c005f79959a07b49a9d5d7b2b830749d6b507c,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369.
+    /// next evidence step: capture the coupon page form fields, cp_id
+    /// select values and submit callback on the real host, or keep this
+    /// leg labeled as the native stand-in contract under #916 (#1146).
+    /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier_3_coupon_host_form_from_boot_inks_the_archived_fields_and_reports_back() {
-        // Live caller chain (Tier 3): main.rs::run_play ->
-        // connect::connect_and_login_with_transport -> boot_live_leg_with_art
-        // -> enter_room_by_clicks -> ScreenGame::stage_native_web_ui_event(0x12)
-        // -> ScreenGame::stage_coupon_host(0x232, state 13, selector 1)
-        // -> CouponForm::submit -> ScreenGame::paint_at ->
-        // paint_coupon_form_surface. The dead host has no live caller.
         // Archives absent -> skip cleanly (CI has no game data).
         if !archives_present() {
             println!("SKIP tier_3_coupon_host_form_from_boot_inks_the_archived_fields_and_reports_back: missing install-root interface archive");
@@ -1193,21 +1357,27 @@ mod live_web_native_leg_tests {
         );
     }
 
-    // Jamcard page open: `FUN_004f4bd0` VA `0x4f4bd0` / file `0xf4bd0`,
-    // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
-    //
-    /// Boot-to-surface leg: a stored web handle arms the state-13 hub
-    /// with page selector zero, the native Jamcard check surface inks
-    /// the exe's page line, and the arm stays wire-quiet.
+    /// OPEN DEVIATION: the Jamcard URL and state-13 hub mount are
+    /// exe-pinned, but the painted check surface (`JAMCARD_CHECK_RECT`
+    /// band `inked != rest`) and `JamcardCheck` object are native
+    /// stand-ins (the test itself asserts `note.starts_with("OPEN:")`),
+    /// and `"1147"` is a caller-supplied stand-in for session string
+    /// global `DAT_007689c3`. Exe `FUN_005a5190` on `0x232` in state
+    /// `0xd` (13) calls `FUN_004f5020` (closes stored `0x791e68` with
+    /// `WM_CLOSE` `0x10` then calls `FUN_004f4bd0`); `FUN_004f4bd0`
+    /// builds `"http://game1.o2jam.com/client/jamcard.asp?"` when global
+    /// `DAT_0076fc5c == 0` (zero-initialised default arm) plus
+    /// `"USER_INDEX_ID="` and `DAT_007689c3` and mounts a web host via
+    /// `FUN_0057dac0`. That HTTP host mount sends no game TCP opcode.
+    /// Evidence: ev_724dfe4c43aa94deef26b0a8f8c005f79959a07b49a9d5d7b2b830749d6b507c,
+    /// ev_1445bceb62c28504fc37b73ae70a1b20bcd72110bf21f64e99c4a7d5fb16f798,
+    /// ev_7139c945f523bbd1a2933ac5b4eae1772322fcb082de4b22053dedb8f1e07369.
+    /// next evidence step: pin `DAT_007689c3` writer timing at page open
+    /// and capture the Jamcard page body or drop the stand-in band ink
+    /// assertion under #916 (#1147).
+    /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet() {
-        // Live caller chain (Tier 3): main.rs::run_play ->
-        // connect::connect_and_login_with_transport -> boot_live_leg_with_art
-        // -> enter_room_by_clicks -> ScreenGame::stage_native_web_ui_event(0x12)
-        // -> ScreenGame::stage_jamcard_host(0x232, state 13, selector 0)
-        // -> JamcardCheck::new -> ScreenGame::paint_at ->
-        // paint_jamcard_check_surface. The dead page host has no live
-        // caller, so the pinned request line is the whole surface.
         // Archives absent -> skip cleanly (CI has no game data).
         if !archives_present() {
             println!("SKIP tier_3_jamcard_host_page_from_boot_inks_the_exe_page_line_and_stays_wire_quiet: missing install-root interface archive");

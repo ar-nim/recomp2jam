@@ -41,17 +41,18 @@ mod live_input_leg_tests {
         music_shop_action_at, music_shop_tiled_rect, MusicShopAction, MusicShopGenreFilter,
         MyRoomLowerTab, MyRoomNotice, MyRoomPanel, ShopPanel, SideScreen, MSHOP_CART_BUY_CODE,
         MSHOP_CASH_FILLUP_CODE, MSHOP_EXIT_CODE, MSHOP_EX_FIRST_CODE,
-        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE, MSHOP_PAGE_CUR_ONES_CODE,
-        MSHOP_SEARCH_CODE, MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE, OPTION_GAME_KEYSET,
-        OPTION_KEY_3KEY_FIRST, OPTION_KEY_3KEY_MODE, OPTION_KEY_7KEY_MODE, OPTION_KEY_LANE_FIRST,
-        OPTION_KEY_SOUNDSET, OPTION_KEY_TEST, OPTION_SOUND_GAMESET, QUIT_CANCEL_CODE, QUIT_OK_CODE,
-        SHOP_BAGSORT_CODE, SHOP_BUYITEM_CODE, SHOP_CART_CHECKGEM_CODE, SHOP_CART_CHECKMONEY_CODE,
-        SHOP_CART_ITEMNAME_CODE, SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE,
-        SHOP_CART_PRICE_CODE, SHOP_CART_RIGHT_CODE, SHOP_CART_TOGGLE_FIRST_CODE,
-        SHOP_CATEGORY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y, SHOP_EXTMENU_FIRST_CODE,
-        SHOP_EXTMENU_ON_CODE, SHOP_GEMMONEY_CODE, SHOP_GOMYROOM_CODE, SHOP_ITEMBUY_FIRST_CODE,
-        SHOP_ITEMGEM_FIRST_CODE, SHOP_ITEMNAME_FIRST_CODE, SHOP_SCROLL_LEFT_CODE,
-        SHOP_SCROLL_RIGHT_CODE, SHOP_SET_PRICE_CODE, SHOP_SUBMENU_FIRST_CODE,
+        MSHOP_GENRE_FILTER_FIRST_CODE, MSHOP_MSALL_LEFT_CODE, MSHOP_MSALL_RIGHT_CODE,
+        MSHOP_PAGE_CUR_ONES_CODE, MSHOP_SEARCH_CODE, MSHOP_TITLE_SORT_CODE, MYROOM_GOSHOP_CODE,
+        OPTION_GAME_KEYSET, OPTION_KEY_3KEY_FIRST, OPTION_KEY_3KEY_MODE, OPTION_KEY_7KEY_MODE,
+        OPTION_KEY_LANE_FIRST, OPTION_KEY_SOUNDSET, OPTION_KEY_TEST, OPTION_SOUND_GAMESET,
+        QUIT_CANCEL_CODE, QUIT_OK_CODE, SHOP_BAGSORT_CODE, SHOP_BUYITEM_CODE,
+        SHOP_CART_CHECKGEM_CODE, SHOP_CART_CHECKMONEY_CODE, SHOP_CART_ITEMNAME_CODE,
+        SHOP_CART_PAGE_CUR_ONES_CODE, SHOP_CART_PAGE_TOT_ONES_CODE, SHOP_CART_PRICE_CODE,
+        SHOP_CART_RIGHT_CODE, SHOP_CART_TOGGLE_FIRST_CODE, SHOP_CATEGORY_FIRST_CODE,
+        SHOP_CHILD_ORIGIN_Y, SHOP_EXTMENU_FIRST_CODE, SHOP_EXTMENU_ON_CODE, SHOP_GEMMONEY_CODE,
+        SHOP_GOMYROOM_CODE, SHOP_ITEMBUY_FIRST_CODE, SHOP_ITEMGEM_FIRST_CODE,
+        SHOP_ITEMNAME_FIRST_CODE, SHOP_SCROLL_LEFT_CODE, SHOP_SCROLL_RIGHT_CODE,
+        SHOP_SET_PRICE_CODE, SHOP_SUBMENU_FIRST_CODE,
     };
     use o2jam_shell::staging::{read_install_archives, stage_state, Dialog, StageContext, State};
 
@@ -249,14 +250,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1185 tier-3 live-input leg. Live chain:
-    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
-    /// -> `assemble_online_session` -> `GameLoop::ingest_snapshot` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
-    /// (staged rect 5) -> `pending_result_back` ->
-    /// `OnlineSession::flush_result_wire` -> `C2S 4021` -> next wire poll
-    /// settles `Screen::Waiting`. The gateway never answers 4022, as the
-    /// live tap did. Archives absent -> skip cleanly (CI has no data).
+    /// OPEN DEVIATION: settling to Waiting after 4021 with NO 4022 answer
+    /// is the shell's `settle_unanswered_result_back` rule from the #1185
+    /// tap, not an exe branch. Exe BACK arm `FUN_004c2cf0` (`0x4c2cf0` /
+    /// file `0xc2cf0`) sends `(0xfb5, 0)` = empty C2S 4021 on settled
+    /// flag `+0x434a != 0`; Waiting state 5 is installed in the 4022
+    /// handler `FUN_00560160` (`0x560160` / file `0x160160`) self arm
+    /// (`member < 8` and `== 0x77cd04` -> `FUN_00478c50(5)`), batch
+    /// `ev_8b53252c9f06afc4008353438541e936dd789f0c97ec2d388fc1ca538c7f3fa4`.
+    /// (Exe 10 s Result timer `FUN_004c28e0` re-invokes BACK `0x17200005`
+    /// after 10,000 ms, which re-sends 4021, not a local settle.)
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
+    /// -> `flush_result_wire` -> C2S 4021 -> `settle_unanswered_result_back`
+    /// -> `Screen::Waiting`. next evidence step: capture the full #1185
+    /// pack's elapsed timeout and wire frames to pin the shell settle
+    /// constant and remove this stand-in if the server never answers (#916).
     #[test]
     fn live_result_back_settles_in_waiting_without_an_answer_from_boot() {
         if !archives_present() {
@@ -293,20 +302,21 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #294 T3 live-input leg: the settled Result BACK click must wait
-    /// for the scripted 4022 before Waiting installs, with the staged
-    /// OPI pane in place (#294 T4). The click goes through the same
-    /// pointer snapshot a window queues, and the wire is recorded by
-    /// the gateway rather than asserted at a seam.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   (splash, emblem, room row, join, BACK) ->
-    ///   OnlineSession::ingest_snapshot -> ScreenGame::click_result_button
-    ///   -> pending_result_back -> OnlineSession::flush_result_wire ->
-    ///   C2S 4021 -> scripted S2C 4022 -> Screen::Waiting.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): settled BACK (`0x17200005`)
+    /// in `FUN_004c2cf0` (VA `0x4c2cf0` / file `0xc2cf0`) requires settled
+    /// flag `in_ECX[0x434a] != 0`, cues `0x23` and calls vtable `+0x5c`
+    /// with `(0xfb5, 0)` = C2S 4021 with empty body. On 4022
+    /// `FUN_00560160` (VA `0x560160` / file `0x160160`) reads member byte,
+    /// requires `< 8` and local seat `0x77cd04`, and calls `FUN_00478c50(5)`
+    /// (state 5 = Waiting) — so BACK waits on Result until 4022 arrives
+    /// and then installs Waiting. Batch `ev_8b53252c9f06afc4008353438541e936dd789f0c97ec2d388fc1ca538c7f3fa4`.
+    /// (`0x17200005` literal also confirmed at `0x4c2d02` in `search_bytes`
+    /// `ev_a05766e39930a8c8d67a34eee5a3a08571fc175ffc69eee2ee9941267ab24bd6`.)
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_result_button`
+    /// -> `pending_result_back` -> `flush_result_wire` -> C2S 4021 ->
+    /// S2C 4022 -> `apply_result_back_answer` -> `Screen::Waiting`.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn live_click_result_back_sends_4021_and_installs_waiting_from_boot() {
         if !archives_present() {
@@ -380,23 +390,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Messenger tier-1 leg (ticket #859): the Room board's pinned
-    /// MESSENGER press mounts the same one-OK server-unavailable sheet
-    /// the exe paints in wave-2 pack `w2-messenger-exe` (frame
-    /// `0ac774e9…`, mean delta 11.88 from the Room board; Rust frame
-    /// `29649476…` was inert). The click goes through the same pointer
-    /// snapshot a window queues; no wire is invented.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> Screen::Planet -> staged emblem click -> Screen::Channel
-    ///   -> staged room-row click -> Screen::Room
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_room_row
-    ///   -> ScreenGame::click_room_control -> ScreenGame::room_control_at
-    ///   -> RoomControlAction::MessengerLiveness -> ScreenGame::post_myroom_notice
-    ///   -> ScreenGame::paint_room -> paint_information_message.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: the `MessengerUnavailable` one-OK copy is pinned by
+    /// capture pack `w2-messenger-exe` (frame `0ac774e9…`), not by a single
+    /// unconditional exe branch. Fresh read of Room `FUN_0048fd20` case
+    /// `0x13200048` (VA `0x48fd20` / file `0x8fd20`) calls `FUN_00495c10(0)`
+    /// and branches on two config words `[0x7684d8 + 8]`/`[+ 4]` to post
+    /// `(2, 0x13200048, 0x647dc0)` or `(1, 0, 0x647e08)` or `(0x15, 0, 0, 0)`
+    /// via `FUN_00478c90` — none directly posts `MessengerUnavailable`,
+    /// and none calls `vtable+0x5c` (wire-quiet confirmed).
+    /// Batch `ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
+    /// -> `RoomControlAction::MessengerLiveness` -> `post_myroom_notice`
+    /// -> `paint_room` -> `paint_information_message`.
+    /// next evidence step: read `[0x7684d8+4]` and `[0x7684d8+8]` in the
+    /// wave-2 stopped state of pack `w2-messenger-exe` and trace which
+    /// `FUN_00478c90` target mounts the captured one-OK sheet (#916 #859).
     #[test]
     fn live_room_messenger_press_mounts_the_one_ok_liveness_sheet_from_boot() {
         if !archives_present() {
@@ -456,14 +465,28 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1116 Tier 3. seam: no winit event sends the exe's `WM_APP+0x32`
-    /// / `0x14` message, so the extracted `ScreenGame` arm is the whole
-    /// Q&A open path. The leg still boots, walks to Playing and opens
-    /// the sheet there, so a boot regression cannot hide behind the
-    /// seam. Web content stays blank by owner decision (#948).
-    /// CONFLICT: the pin names scene 2, the story calls that shift
-    /// Playing; the exe pin wins and the contradiction stays OPEN.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Q&A opener `FUN_0045f190`
+    /// (VA `0x45f190` / file `0x5f190`, assembly
+    /// `ev_e0bf326056d9b9afd0e44a6bea5bfa34ae7bd0232f7ed260c747595382b088e8`,
+    /// batch `ev_7a6adab7c08b0a5c6d4d0be3bc047f81919c502b903a46246c4e5b106eb6886c`)
+    /// tests `FUN_00478a00() == 2` (`CMP EAX, 2` at file `0x5f1ea`), and in
+    /// that arm adds `0x32` (= 50) to dword 0 (`ADD EAX, 0x32` at `0x45f224`)
+    /// and dword 2 (`ADD ECX, 0x32` at `0x45f22d`) of the `0x85500002` rect
+    /// from `FUN_0050dc60` — giving `(x_delta, dword2_delta) = (50, 50)`.
+    /// Shell names dword 2 field `width` (pinned as dword 2 in
+    /// `messenger.rs`); `FUN_0057dac0` (`ev_94a3516795646ac5e2b483cc9272696e87c79ae40d4bd2524319086c17dbb390`)
+    /// computes window width as `right - left`, so dword 2 is the right
+    /// edge in a Win32 `RECT`. Scene-label conflict (#315 calls scene 2
+    /// Playing; our table calls 2 Room) stays noted without changing the
+    /// numeric asserts. `native_event_page() == Some(InGameQa)` is our
+    /// headless web stand-in tag (`seam` for the blank page tag); the exe
+    /// calls `FUN_0057dac0` for `ingame_1n1qna01.phtml?` with `USER_INDEX_ID=`.
+    /// seam: no winit event emits `WM_APP+0x32` `0x14` (`0x14` high word in
+    /// `FUN_005a5190` `0x232` arm routes to `FUN_0045f480` -> `FUN_0045f190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession` boot -> `stage_native_web_ui_event` -> `WebSheetHost::open`.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn tier3_live_qa_sheet_opens_with_the_exe_x_and_width_deltas_from_boot() {
         if !archives_present() {
@@ -526,19 +549,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Family 1 — scene BACK/exits (#734 class). The complete leg:
-    /// boot -> splash -> emblem -> channel row -> room row -> Waiting,
-    /// then the staged BACK click posts the pinned leave.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> stage_channel_list_after_relay_gate -> assemble_online_session
-    ///   -> GameLoop::ingest_snapshot -> OnlineSession::dispatch_pointer_edge(RoomRow)
-    ///   -> poll_room_join (3002/3003) -> echo_entry(Press) -> Waiting
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_waiting_button
-    ///   -> ScreenGame::queue_waiting_exit -> OnlineSession::poll_wire
-    ///   -> flush_waiting_exit -> send_waiting_leave -> ExitWaiting 3005.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION (wire half CONFIRMED, local exit timing OPEN):
+    /// Waiting BACK `0x16200002` in `FUN_004b81e0` (VA `0x4b81e0` / file
+    /// `0xb81e0`, batch `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`)
+    /// sends `(0xbbd, 0)` = C2S 3005 on vtable `+0x5c` once (3005 body
+    /// `[0,0]` is codec-pinned elsewhere). However the exe switches to
+    /// state 2 (Room) inside the 3006 result-0 handler `FUN_0055d700`
+    /// (`FUN_00478c50(2)` in `ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`),
+    /// while our shell already advances to `Screen::Room` on the click
+    /// (`flush_waiting_exit` comment in `session.rs`) and the script
+    /// gateway never sends 3006.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_waiting_button`
+    /// -> `queue_waiting_exit` -> `flush_waiting_exit` -> C2S 3005.
+    /// Archives absent -> skip cleanly. next evidence step: decide whether
+    /// shell BACK should hold Room transition until 3006 result 0 like
+    /// `FUN_0055d700`, and add a scripted 3006 reply to the gateway (#916 #734).
     #[test]
     fn live_click_waiting_back_sends_the_room_leave_from_boot() {
         if !archives_present() {
@@ -579,20 +605,18 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Rejoin after an exit. A resident-room heuristic must not treat
-    /// the row as still joined once 3005 has cleared the seat: the
-    /// second identical click is a new join and must post 3002 again.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (first room-row click)
-    ///   -> OnlineSession::dispatch_pointer_edge(RoomRow) -> begin_room_join
-    ///   -> poll_room_join (3002/3003) -> echo_entry(Press) -> Waiting
-    ///   -> GameLoop::ingest_snapshot (BACK click) -> ScreenGame::queue_waiting_exit
-    ///   -> OnlineSession::flush_waiting_exit -> send_waiting_leave (3005)
-    ///   -> GameLoop::ingest_snapshot (second room-row click)
-    ///   -> dispatch_pointer_edge(RoomRow) -> begin_room_join -> 3002.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: 3005 send then a second 3002 join of the same row
+    /// number/password is consistent with exe send `0xbbd` (3005) in
+    /// `FUN_004b81e0` (`ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`)
+    /// and join `0xbba` (3002) — but the intermediate `session.screen() ==
+    /// Room` assertion runs BEFORE any 3006 frame (gateway sends none),
+    /// whereas the exe leaves Waiting only on 3006 result 0 in
+    /// `FUN_0055d700` (`FUN_00478c50(2)`, `ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> room row 3002 -> Waiting BACK
+    /// 3005 -> `flush_waiting_exit` -> room row 3002 -> `Screen::Waiting`.
+    /// next evidence step: same 3006-gating decision as `live_click_waiting_back_sends_the_room_leave_from_boot`
+    /// and answer 3005 with 3006 on the scripted gateway (#916 #734).
     #[test]
     fn live_click_rejoin_after_back_sends_a_second_join_from_boot() {
         if !archives_present() {
@@ -750,6 +774,20 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
+    /// OPEN DEVIATION (wire arms exe-backed; BACK local exit timing OPEN):
+    /// guest READY `0x16202013` in `FUN_004b81e0` sends `0xfa8` (4008) via
+    /// vtable `+0x5c` (`ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`),
+    /// and BACK `0x16200002` sends `0xbbd` (3005) once with no socket reply
+    /// needed for the send. Final assert `Screen::Room` after BACK (and
+    /// `paint`) runs without a scripted 3006 answer, unlike exe 3006
+    /// handler `FUN_0055d700` which switches to state 2 on result 0 only
+    /// (`ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `confirm_waiting` (4008) ->
+    /// `ScreenGame::click_waiting_button` (BACK) -> `queue_waiting_exit`
+    /// -> `flush_waiting_exit` -> C2S 3005. Archives absent -> skip cleanly.
+    /// next evidence step: pin the 3006-gated vs optimistic Room transition
+    /// on a tapped BACK capture and align this leg (#916 #739).
     #[test]
     fn live_click_guest_ready_then_back_from_boot() {
         waiting_lifecycle_by_clicks(
@@ -761,6 +799,19 @@ mod live_input_leg_tests {
         );
     }
 
+    /// OPEN DEVIATION (wire arms exe-backed; BACK local exit timing OPEN):
+    /// master START in `FUN_004b22d0` case `0x16202012` sends `(0xfaa, 0)`
+    /// = C2S 4010 when `FUN_004b5560()` returns `> 0` (`ev_5c9decc1bf56e8bef36b8bb88526af86c5d908936d31896b5012fc9ff3c8beaf`,
+    /// VA `0x4b22d0` / file `0xb22d0`); BACK sends `0xbbd` (3005) once
+    /// (`FUN_004b81e0`, `ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`).
+    /// Final `Screen::Room` assert after BACK expects local optimistic
+    /// transition without 3006, whereas exe switches on 3006 result 0
+    /// (`FUN_0055d700` `FUN_00478c50(2)`, `ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> master START (4010) ->
+    /// `click_waiting_button` (BACK) -> `queue_waiting_exit` -> C2S 3005.
+    /// next evidence step: align Waiting BACK Room-transition gating with
+    /// 3006 or record an explicit owner-ruling deviation (#916 #739).
     #[test]
     fn live_click_master_start_then_back_from_boot() {
         waiting_lifecycle_by_clicks(
@@ -865,23 +916,24 @@ mod live_input_leg_tests {
         );
     }
 
-    /// Journey 5/7 side-entry leg (#853). Every aim is pressed from a
-    /// freshly returned Room board, so one open side screen cannot
-    /// mask the next tab. The shop-family entries must also queue the
-    /// empty C2S 5006 that the exe wire tap logs on Music Shop and
-    /// MyRoom entry (`~/scratch/journey-matrix/musicshop/exe/wire/
-    /// room-stage.log`); Rust sent none before this fix.
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Room dispatcher `FUN_0048fd20`
+    /// (VA `0x48fd20` / file `0x8fd20`) maps all four top tabs to the
+    /// asserted scenes and sends `(0x138e, 0)` = C2S 5006 via vtable `+0x5c`:
+    /// - `0x13200037` MusicShop: `FUN_00478c50(9)` (state 9) + `0x138e` send;
+    /// - `0x13200008` ItemShop: cue 10 + `FUN_00478c50(3)` + `0x138e` send;
+    /// - `0x13200009` MyRoom: cue 10 + `FUN_00478c50(4)` + `0x138e` send.
     ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> staged emblem click -> Screen::Channel -> staged row click -> Screen::Room
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_room_row
-    ///   -> ScreenGame::click_room_control -> ScreenGame::room_control_at
-    ///   -> RoomControlAction::EnterShopSide -> ScreenGame::visit_side
-    ///   -> PendingOutbox::pending_enter_shop -> OnlineSession::poll_wire
-    ///   -> flush_enter_shop -> C2S 5006.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// `0x13200032` FIRSTSTEP calls `FUN_00495110` (`0x495110` / file
+    /// `0x95110`), which sets song word `0x7789d8 = 0x22b8`, calls
+    /// `FUN_00478c50(0xb)` (Tutorial state 11) and sends `(0x138e, 0)` = 5006.
+    /// Evidence `ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`
+    /// and `ev_5eab56a5395be35d7c5552b311620496c929dc7db082183bb0a79eec3e5efcde`.
+    /// Shell represents states 3/4/9/11 with side overlays (`side()` is
+    /// the headless overlay seam; wire and state mapping are exe-pinned).
+    ///
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
+    /// -> `enter_room_side_with_enter_shop` -> `visit_side` -> `flush_enter_shop` -> C2S 5006.
     #[test]
     fn live_room_top_tabs_pair_by_bnd_ordinal_and_queue_enter_shop() {
         if !archives_present() {
@@ -915,24 +967,23 @@ mod live_input_leg_tests {
         }
     }
 
-    /// Tier 3: the Room MusicShop press stages the exe's four-key web
-    /// request from the player's current cart selection. Exe arm: state
-    /// entry `FUN_004c6d70` (VA `0x4c6d70`, file `0xc6d70`) calls the form
-    /// builder at VA `0x4c6dc4`/file `0xcdc4` before staging the board;
-    /// the navigation site `FUN_004d2ff0` (VA `0x4d2ff0`, file `0xd2ff0`)
-    /// passes the `gamemusic.asp` literal to `FUN_0057dac0`. Evidence:
-    /// `ev_d97a8d35…`, `ev_1306505e…`, `ev_9e6e6b56…`.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport -> assemble_online_session
-    ///   -> OnlineSession::ingest_snapshot -> ScreenGame::click_dispatch ->
-    ///   ScreenGame::click_room_control ->
-    ///   RoomControlAction::EnterShopSide(SideScreen::MusicShop) ->
-    ///   ScreenGame::enter_room_side_with_enter_shop ->
-    ///   ScreenGame::stage_music_shop_web_request ->
-    ///   MusicShopWebRequest::from_query.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): four-key form builder is
+    /// `FUN_004d3170` (VA `0x4d3170` / file `0xd3170`), called first by
+    /// MusicShop state entry `FUN_004c6d70` — it appends `"mids="` then
+    /// comma-separated decimal ids, `"&nid="`, `"&hid="`, `"&wid="` with
+    /// their vectors (`ev_4f9b480f8cf89ad156dc9c9b4e0121b2a3ef00061044466259dfa70731ec2916`),
+    /// so empty selection is `mids=&nid=&hid=&wid=` and one ordinary
+    /// selected song gives `mids=<id>&nid=&hid=&wid=`. URL literal at VA
+    /// `0x64a9e8` is `"http://game1.o2jam.com/gamemusic/gamemusic.asp"`
+    /// (`read_bytes` `ev_701d3496bc6dc7c6bf749606db78b060b3e2fcd9c93cb1a09377fe1b7c21503a`).
+    /// `FUN_0057de00` (`ev_94a3516795646ac5e2b483cc9272696e87c79ae40d4bd2524319086c17dbb390`)
+    /// supplies header `"Content-Type: application/x-www-form-urlencoded\r\n"`
+    /// and passes the non-empty POST body to browser `Navigate2` (vtable
+    /// `+0xd0` with postData variant). Room tab `0x13200037` sends 5006
+    /// (`ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` ->
+    /// `stage_music_shop_web_request` -> `MusicShopWebRequest::from_query`.
     #[test]
     fn live_music_shop_room_press_builds_the_exe_web_request_from_the_selection() {
         if !archives_present() {
@@ -1014,21 +1065,20 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Wave-4 boots pass `--join-room`, so the session carries a pending
-    /// join intent into the Room board. A top-tab press is a local press
-    /// (unlike the row press that joined), and must still reach the staged
-    /// ITEMSHOP routing while that intent is unconfirmed. Regression for
-    /// #864.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> assemble_online_session
-    ///   -> set_pending_room_join -> window::deliver_snapshot
-    ///   -> OnlineSession::ingest_snapshot -> dispatch_pointer_edge
-    ///   -> dispatch_pointer_down -> dispatch_local_press
-    ///   -> ScreenGame::click_dispatch -> click_room_row -> click_room_control
-    ///   -> enter_room_side_with_enter_shop -> PendingOutbox::pending_enter_shop
-    ///   -> C2S 5006.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: the inner ITEMSHOP routing (`0x13200008` -> state 3,
+    /// C2S 5006 via `vtable+0x5c` with `0x138e`) is exe-pinned by fresh
+    /// `FUN_0048fd20` read (`ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`),
+    /// which gates only on `FUN_00556680(0) == 0` and never checks a join
+    /// intent. Our `pending_room_join` session flag and `set_pending_room_join`
+    /// setter are client constructs (#864), not exe globals, so the claim
+    /// that an unconfirmed pending join survives to this press is a
+    /// harness/session scenario, not an exe static rule.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` (ITEMSHOP)
+    /// -> `enter_room_side_with_enter_shop` -> `flush_enter_shop` -> C2S 5006.
+    /// next evidence step: capture `--join-room` boot on exe (if supported)
+    /// or pin `set_pending_room_join` lifetime to real 3002/3003 ack only
+    /// and keep this as a session regression (#916 #864).
     #[test]
     fn live_room_itemshop_routes_with_a_pending_join_intent() {
         if !archives_present() {
@@ -1139,24 +1189,19 @@ mod live_input_leg_tests {
         }
     }
 
-    /// Ticket #856 (wave-2 leg 2). The exe's Room ITEMSHOP handler
-    /// (`FUN_0048fd20` case `0x13200008`, file `0x8fd20`) and its
-    /// MyRoom GOSHOP handler (`FUN_004a3ee0` case `0x15200003`, file
-    /// `0xa3ee0`) both call `ChangeState(3)` before the 5006 send in
-    /// the Room case: one runtime state pick, one staged Item Shop
-    /// block. The guard drives both entries from boot and checks the
-    /// same staged board pixels on each.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   -> ScreenGame::click_room_control -> visit_side(Shop)
-    ///   -> mount_staged_side_art -> paint_side (Room ITEMSHOP at
-    ///      the staged `(422,17)` rect), then
-    ///   -> ScreenGame::click_myroom_side -> MyRoomAction::OpenShop
-    ///   -> leave_side -> visit_side(Shop) -> mount_staged_side_art
-    ///      (MyRoom GOSHOP at the staged `0x15200003` rect).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Room ITEMSHOP `0x13200008` in
+    /// `FUN_0048fd20` (VA `0x48fd20` / file `0x8fd20`) calls `FUN_00478c50(3)`
+    /// (state 3) and sends `(0x138e, 0)` = 5006 via vtable `+0x5c`; MyRoom
+    /// GOSHOP `0x15200003` in `FUN_004a3ee0` (VA `0x4a3ee0` / file `0xa3ee0`)
+    /// calls `FUN_00478c50(3)` and sends NO `0x138e` opcode (matching this
+    /// leg only awaiting 5006 on the Room entry). Both mount the staged
+    /// Item Shop board (`State_Shop` art via `state_of_side(Shop)`).
+    /// Evidence `ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` (ITEMSHOP)
+    /// -> `visit_side(Shop)` -> `paint_side`; and MyRoom GOSHOP click ->
+    /// `MyRoomAction::OpenShop` -> `leave_side` -> `visit_side(Shop)` -> `paint_side`.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn live_itemshop_entry_mounts_the_exe_shop_state_from_room_and_myroom() {
         if !archives_present() {
@@ -1212,20 +1257,23 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Room QUICKJOIN (`0x13200006`) from the real boot path. The
-    /// recording gateway must see exactly one 3002 whose room number is
-    /// the eligible staged row; the 3003 answer then repaints Waiting.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> stage_online_identity -> assemble_online_session ->
-    ///   GameLoop::ingest_snapshot -> OnlineSession::ingest_snapshot ->
-    ///   ScreenGame::click_room_row -> ScreenGame::click_room_control ->
-    ///   RoomControlAction::QuickJoin -> ScreenGame::queue_quickjoin ->
-    ///   GameOutbox.pending_join -> OnlineSession::poll_attempts ->
-    ///   OnlineSession::flush_join -> C2S 3002 -> recording gateway ->
-    ///   S2C 3003 -> ScreenGame::set_joined_room -> Screen::Waiting.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Room QUICKJOIN `0x13200006`
+    /// in `FUN_0048fd20` calls `FUN_004944c0` (VA `0x4944c0` / file
+    /// `0x944c0`). `FUN_004944c0` filters room rows by filter family
+    /// `+0x60`, row state `0x76fca0`, password flag `0x76fd21`, level
+    /// window (`+0x76fd2e/2f` under `+0x76fd30` flag), occupancy
+    /// (`user_count 0x76fd2d < capacity 0x76fd2c`), catalog song match
+    /// (`0x77952c` stride `0x1b4`) and 7KEY level-4 rule, picks one
+    /// candidate (random `_rand() % count` over its candidate list —
+    /// deterministic here because the script stages one eligible row),
+    /// and calls vtable `+0x5c` with `(0xbba, DAT_00778950)` = C2S 3002
+    /// naming that room number. Evidence
+    /// `ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`
+    /// and `ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` (QuickJoin)
+    /// -> `queue_quickjoin` -> `flush_join` -> C2S 3002 -> S2C 3003 ->
+    /// `set_joined_room` -> `Screen::Waiting`. Archives absent -> skip.
     #[test]
     fn live_room_quickjoin_click_posts_3002_from_boot() {
         if !archives_present() {
@@ -1334,26 +1382,20 @@ mod live_input_leg_tests {
             .count()
     }
 
-    /// #290 T1: the Room [W]/[A] chrome must flip the local room-family
-    /// selection and the visible active-tab frame in both directions.
-    /// Exe pin: `FUN_0048fb40` at `0x48fb40` writes mode 0/1/2 at state
-    /// `+0x60`, marks the pressed tab through `FUN_0048c810`, resets
-    /// `+0x70` to zero, and calls the row repainter `FUN_00492300`; it
-    /// sends no wire frame (`ev_ff527707048e48accf48b6f291ad97a0abc6324dfb7b5a8f0df25f3318518c71`,
-    /// `ev_e9f783fce3671c057d37820439860dbf27036d606c2c75100eee35d4c61e0b23`,
-    /// `ev_e56494975137c66dc51178cefd71cc920ca8b8b38cc2fe7ee179fb6a5c19a76d`).
-    /// `docs/hover.md` pins the active tab at body frame 1.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> staged emblem click -> Screen::Channel -> staged row click -> Screen::Room
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_dispatch
-    ///   -> ScreenGame::click_room_row -> ScreenGame::click_room_control
-    ///   -> ScreenGame::room_control_at -> RoomControlAction::RoomFilter
-    ///   -> ScreenGame::refresh_visible_rooms -> ScreenGame::paint_room
-    ///   -> paint_room_scene_with_selection (active tab frame 1).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Room filter tabs in
+    /// `FUN_0048fb40` (VA `0x48fb40` / file `0x8fb40`,
+    /// `ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`):
+    /// `0x13201003` (`SHOW_ALLMODE`) sets mode `+0x60 = 0`, `0x13201004`
+    /// (`SHOW_NORMALMODE`) sets `+0x60 = 1` (`RoomListFilter::Normal`),
+    /// `0x13201005` sets `+0x60 = 2`; all three call
+    /// `FUN_0048c810(code, 0x13201003, 3)` (toggles state `+0x15c`/armed
+    /// flag on the matching control, `ev_b4107c00c8ff9563cecb630154be6f94086bacc73975f245d63dbead0145b57f`),
+    /// reset offset `+0x70` to 0 and repaint via `FUN_00492300(0xff, +0x70)`
+    /// — with no `vtable+0x5c` wire send.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` ->
+    /// `RoomControlAction::RoomFilter` -> `refresh_visible_rooms` ->
+    /// `paint_room_scene_with_selection`. Archives absent -> skip.
     #[test]
     fn live_room_wa_tabs_toggle_the_selection_from_boot() {
         if !archives_present() {
@@ -1507,31 +1549,43 @@ mod live_input_leg_tests {
             .collect()
     }
 
-    /// #1180 tier-3 paging guard, re-pinned by #1219 to the exe's own
-    /// arrow step: the arrow must move the goods by the derived step and
-    /// repaint the eight goods rows, not just scroll state. Exe pin:
-    /// notify `0x13`/`0x14` on `0x14022047` moves the goods vector offset
-    /// (`FUN_0049c640`/`FUN_0049c840`, file `0x9c640`/`0x9c840`) and
-    /// `FUN_0049ee90` (file `0x9ee90`) inks the eight ITEMNAME cells from
-    /// that offset.
-    ///
-    /// The step is the composite's own arithmetic: `FUN_0050f030` (VA
-    /// `0x50f030`) stages `+0xc8 = (track - thumb) / (+0xbc - +0xc0)`
-    /// from the two staged face widths, `FUN_0050ebf0` (VA `0x50ebf0`)
-    /// multiplies the arrow's `±1` by that double and `FUN_0050ec20`
-    /// (VA `0x50ec20`) divides the same amount by it again, so one press
-    /// moves exactly one value unit while the double is non-zero.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> stage_online_identity -> ScreenGame::stage_exe_item_shop_catalog
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   -> ScreenGame::visit_side -> ScreenGame::stage_shop_scroll_spans
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_side_screen
-    ///   -> ScreenGame::click_shop -> ShopState::apply_action(ItemNext/
-    ///   ItemPrev) -> GoodsScroll::step -> ShopState::visible_goods ->
-    ///   ScreenGame::paint_side -> paint_shop_board -> paint_shop_rows.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Stage 30 category-28 cash-only rows via `stage_exe_item_shop_catalog`
+    /// so `entry_catalog` featured face stays set while scroll has a
+    /// multi-page vector (install featured list has only 6 rows).
+    fn stage_scrollable_cash_board(session: &mut OnlineSession) {
+        let rows = (1..=30u32)
+            .map(|item_id| o2jam_file::AvatarItemRow {
+                item_id,
+                item_type: 28 | (1 << 8),
+                price: 4500,
+                params: [0, 4500, 0, 0],
+                flags: (2, 0),
+                name: format!("CashRow{item_id}"),
+                description: String::new(),
+                sprites: Vec::new(),
+            })
+            .collect();
+        session
+            .game_mut()
+            .stage_exe_item_shop_catalog(&o2jam_file::AvatarItemTable { rows });
+    }
+
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): shop goods scroll notify arm
+    /// `FUN_0049c640` (VA `0x49c640` / file `0x9c640`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`)
+    /// on `(param_1 == 0x14022047, param_2 == 0x13)` with `+0x168 == 0` and
+    /// `+0x144 == 0` adds `param_3 * 2` to goods offset `+0x78` (so one
+    /// scrollbar unit moves 2 goods, `SHOP_ROWS_PER_SCROLL_VALUE` = 2) and
+    /// calls `FUN_0049ee90` to ink the 8 item cells. Arrow chain assembly
+    /// `FUN_0050ebf0` (`ev_f55aab35f9e78003fddd6ac74fdb08463afc7a0d3a56480754aec029ed24bcbc`)
+    /// -> `FUN_0050ec20` `FDIV` (`ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`)
+    /// proves one arrow press moves exactly 1 scrollbar unit. `FUN_00510730`
+    /// / `FUN_0050f030` range rule (`(track - thumb)/(range - page)`) gives
+    /// the non-zero step double asserted here.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
+    /// `ShopState::apply_action` -> `GoodsScroll::step`/`spend` ->
+    /// `shop_visible_goods` -> `paint_shop_rows`. Archives absent -> skip.
     #[test]
     fn live_shop_pager_repaints_the_eight_goods_rows_from_boot() {
         // Runtime data-root override (CI hidden arm) must skip this
@@ -1552,6 +1606,7 @@ mod live_input_leg_tests {
         drop(painted_frame(&mut session));
         wait_for_enter_shop(&gateway.reports, itemshop.id);
         while gateway.reports.try_recv().is_ok() {}
+        stage_scrollable_cash_board(&mut session);
 
         let name_rects = staged_shop_row_rects(&mut session, SHOP_ITEMNAME_FIRST_CODE);
         let gem_rects = staged_shop_row_rects(&mut session, SHOP_ITEMGEM_FIRST_CODE);
@@ -1629,23 +1684,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1181 tier-3 tab guard. Exe `FUN_00498bc0` (file `0x498bc0`)
-    /// writes the pressed tab into state `+0x58`, resets `+0x59`, and
-    /// calls `FUN_0049ead0` to rebuild the eight goods from the tab's
-    /// `DAT_00648530` (file `0x248530`) category word. It sends no
-    /// wire frame; the FASHION frame `d4074ce7…` was read as
-    /// highlight-only before the rebuild arm was traced. The tab
-    /// column mapping is EXE, not ASSUMED; the join from the parsed
-    /// `item_type` low byte to that word is the shipped table layout.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> stage_online_identity -> ScreenGame::stage_exe_item_shop_catalog
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   -> ScreenGame::click_side_screen -> ScreenGame::click_shop
-    ///   -> ShopState::apply_action(SelectCategory) -> ShopState::select_category
-    ///   -> ScreenGame::paint_side -> paint_shop_board / paint_side_scene_selected.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): category tab codes are
+    /// `0x1420100a..0x1420100e` (5 tabs = `SHOP_CATEGORY_FIRST_CODE` +
+    /// 0..4) in `FUN_00498bc0` (`ev_85131fb10eb44c080ba2a38c0e7ff15de4237bc56efc221194c93ed8af70cf34`):
+    /// lights tab via `FUN_0048c810(param_1, 0x1420100a, 5)`, cues 10,
+    /// stores category byte `+0x58 = min(param_1 - 0x1420100a, 4)`, resets
+    /// submenu byte `+0x59` and face words `+0x168`/`+0x144` to 0, then
+    /// calls `FUN_0049ead0(0)` to rebuild the goods — and no `vtable+0x5c`
+    /// wire send. `DAT_00648530` is a `6`-dword-per-category table (stride
+    /// `0x18`) whose column-0 words are `[0x1d, 0x13, 0x0b, 0x06, 0x10]`
+    /// (fresh `read_bytes` `ev_8779c53439e151ac554c55fe10014aeaec083ceb6ca21b63e94a2e8f9a88b3c1`
+    /// and `ev_17974d5fc722037e19274b45d93d6ce050284cf300c0360b58519cdf1f594ae8`),
+    /// matching `tab_categories` exactly (row highlight pixel probe is
+    /// staged `.ojs`/`.bnd` seam).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
+    /// `ShopState::select_category` -> `visible_goods` -> `paint_side`.
     #[test]
     fn live_shop_category_tabs_filter_rows_and_move_highlight_from_boot() {
         let root = data_install_root();
@@ -1686,7 +1740,7 @@ mod live_input_leg_tests {
         // Collect the full staged catalog through the same live scroll
         // the player uses; the first visible window alone cannot predict
         // a later tab's filtered rows.
-        let entry_goods = walk_shop_goods(&mut session);
+        let _ = walk_shop_goods(&mut session);
         while session.game_mut().shop_scroll().row_offset != 0 {
             click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
         }
@@ -1714,10 +1768,14 @@ mod live_input_leg_tests {
                     "tab {slot} must move the highlight"
                 );
             }
-            let expected: Vec<u32> = entry_goods
+            // Category tab rebuilds from full table buckets (`0x498bc0` ->
+            // `0x49ead0`), in table order like `ShopState::catalog_goods`.
+            let expected: Vec<u32> = source
+                .table()
+                .rows
                 .iter()
-                .copied()
-                .filter(|item_id| ids.contains(item_id))
+                .filter(|row| ids.contains(&row.item_id))
+                .map(|row| row.item_id)
                 .take(8)
                 .collect();
             let actual: Vec<u32> = session
@@ -1742,23 +1800,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Boot -> Room -> Item Shop -> staged browse presses. The exe
-    /// pins are `IDC_SCROLL_SSHOP_ITEM` notify `0x14022047`
-    /// (`ev_5eb3c20e…`, `ev_7509bf98…`), category/submenu/theme tabs in
-    /// `FUN_00498bc0` (`ev_1240440e…`, `ev_d7cb6a21…`), and the
-    /// ITEMBUY row arm (`ev_650b7cf9…`). None sends a 5000-family
-    /// frame; the old inert guard certified the opposite.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> GameLoop::ingest_snapshot ->
-    ///   ScreenGame::click_room_control -> visit_side(Shop) ->
-    ///   GameLoop::ingest_snapshot -> ScreenGame::click_side_screen ->
-    ///   ScreenGame::click_shop -> shop_action_at ->
-    ///   ShopState::apply_action -> ScreenGame::paint_side ->
-    ///   paint_shop_board / paint_side_scene_selected.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): browse presses match exe:
+    /// scroll right (`0x14022047` notify `0x13` in `FUN_0049c640`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`)
+    /// moves `+0x78` by `2*delta` and repaints 8 goods; category tab in
+    /// `FUN_00498bc0` (`ev_85131fb10eb44c080ba2a38c0e7ff15de4237bc56efc221194c93ed8af70cf34`)
+    /// resets offset and rebuilds; submenu `0x14208012..0x14208017` stores
+    /// selection into byte `+0x59` via `FUN_0048c810(param_1, 0x14208012, 6)`;
+    /// ITEMBUY rows `0x14200018..0x1420001f` in `FUN_00499760`
+    /// (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`)
+    /// append to cart via `FUN_0053ad10` and repaint (`FUN_004a1580`) with
+    /// no 5000-family `vtable+0x5c` send (only type-2/1 notices on
+    /// insufficient cash / 10-item cap).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
+    /// `shop_action_at` -> `ShopState::apply_action` -> `paint_side`.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn live_shop_browse_scroll_tabs_and_grid_change_goods_from_boot() {
         if !archives_present() {
@@ -1776,6 +1833,7 @@ mod live_input_leg_tests {
         drop(painted_frame(&mut session));
         wait_for_enter_shop(&gateway.reports, itemshop.id);
         while gateway.reports.try_recv().is_ok() {}
+        stage_scrollable_cash_board(&mut session);
 
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_pixels = shop_browse_pixels(&mut session);
@@ -1850,20 +1908,17 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Boot -> Room -> Item Shop -> staged GO MYROOM press. The exe
-    /// case `0x14200003` requests state 4, which installs CStateMyroom
-    /// (`ev_541e0dc4…`, `ev_bf900e2a…`, `ev_fcb252ad…`); its neighbor
-    /// BACK alone sends 5007 (`ev_58236c4d…`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> GameLoop::ingest_snapshot ->
-    ///   ScreenGame::click_room_control -> visit_side(Shop) ->
-    ///   GameLoop::ingest_snapshot -> ScreenGame::click_side_screen ->
-    ///   ScreenGame::click_shop(GoMyRoom) -> ScreenGame::switch_side ->
-    ///   ScreenGame::visit_side(MyRoom) -> mount_staged_side_art.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Shop `FUN_00499760` case
+    /// `0x14200003` (GO MYROOM, VA `0x499760` / file `0x99760`) plays cue
+    /// `0x29` and calls `FUN_00478c50(4)` (state 4 = MyRoom) and sends
+    /// NOTHING on `vtable+0x5c` — unlike neighbour `0x14200002` (BACK)
+    /// which calls `FUN_00478c50(2)` and sends `(0x138f, 0)` = 5007.
+    /// Evidence `ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_side_screen` ->
+    /// `click_shop(GoMyRoom)` -> `switch_side`/`visit_side(MyRoom)` ->
+    /// `mount_staged_side_art` (`take_exit_shop() == None`).
+    /// Archives absent -> skip cleanly.
     #[test]
     fn live_shop_go_myroom_enters_myroom_without_an_exit_send() {
         if !archives_present() {
@@ -1907,20 +1962,21 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #314 Tier 3: one raw key walk from a real boot, the staged
-    /// Options entry, and a staged rebind cell. The mapped DIK must
-    /// write and advance the arm; an unmapped typed key must be eaten
-    /// by the dialog with no chat draft, no state change, and no wire.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online
-    ///   -> connect::connect_and_login_with_transport -> assemble_online_session
-    ///   -> OnlineSession::stage_live_art -> GameLoop::ingest_snapshot
-    ///   -> staged Room/Planet Options entry -> ScreenGame::click_options_dialog
-    ///   -> OptionsDialog::click -> o2jam_shell::route_key_event
-    ///   -> GameLoop::capture_raw_key -> ScreenGame::capture_raw_key
-    ///   -> OptionsDialog::rebind_armed_lane.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): 7K rebind reader
+    /// `FUN_00438e80` (VA `0x438e80` / file `0x38e80`,
+    /// `ev_00fcbb1b210e96e5b70834f1c7f1b2dafc148d8a271674827cf0cf8ae71c0141`)
+    /// maps DIK via `FUN_00439230` accepting indices `< 0x24` (36 of 37
+    /// keys — Enter index 36 excluded in 7K), writes raw DIK at
+    /// `+0x18a + slot`, advances `+0x194 = slot % 7 + 1` (slot 1 -> 2,
+    /// i.e. 0-based lane 0 -> `Some(1)`), and moves select frame on
+    /// `0x25500007`; unmapped DIK returns 0 without touching table/arm.
+    /// Key pump `FUN_00438cb0` consumes key events while the Key sheet
+    /// owns input (`ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`),
+    /// so unmapped keys never reach chat draft or wire.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::stage_live_art` -> `route_key_event` ->
+    /// `GameLoop::capture_raw_key` -> `ScreenGame::capture_raw_key` ->
+    /// `OptionsDialog::rebind_armed_lane`. Archives absent -> skip.
     #[test]
     fn live_options_key_capture_from_room_eats_unmapped_keys_and_rebinds_armed_lane() {
         assert_options_key_capture_from(
@@ -2102,23 +2158,23 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #314 Tier 3 + #1326: pointer off/on/off over a rebind cell and
-    /// the 7KEY mode button from both entries. The exe has no hover
-    /// face on the Key sheet's state controls (static pin P3: no
-    /// key-sheet painter reads hover state), so hovering a rebind cell
-    /// must leave the whole frame identical to rest — no wrong-family
-    /// selector or glyph (#1326: this guard's old "distinct on frame"
-    /// assertion was satisfied by the 3K selector painted over a 7K
-    /// cell). The 7KEY push button keeps its labelled hover body.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online
-    ///   -> connect::connect_and_login_with_transport -> assemble_online_session
-    ///   -> OnlineSession::stage_live_art -> GameLoop::ingest_snapshot
-    ///   -> staged Room/Planet Options entry -> ScreenGame::click_options_dialog
-    ///   -> pointer snapshot -> ScreenGame::paint_at -> paint_dialog_frame_states
-    ///   -> paint_dialog_frame_record.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: rebind-cell hover invariance is exe-backed —
+    /// `FUN_00439780` (`0x439780`) and `FUN_00439000` (`0x439000`) write
+    /// glyph frames only from DIK/selection and read no hover state
+    /// (`ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`,
+    /// so `hover_changed == 0` on the cell matches exe). However the
+    /// test's second positive assertion requires hovering the 7KEY
+    /// button (`0x25201004`) to CHANGE pixels (`changed_pixels(&tab_off,
+    /// &tab_on) > 0`) via our shell's labelled hover stand-in body —
+    /// `FUN_004383d0` 7KEY arm (`ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`)
+    /// pins mode select, not a hover sprite face. Test name still says
+    /// `distinct_off_on_off_frames` from the pre-#1326 expectation.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `paint_at` ->
+    /// `paint_dialog_frame_states` -> `paint_dialog_frame_record`.
+    /// next evidence step: pin the exe 7KEY mode-button hover/press face
+    /// from a quiesced hover capture or replace the labelled stand-in
+    /// with the exe record (#916 #314).
     #[test]
     fn options_key_hover_preserves_rest_ink_with_distinct_off_on_off_frames() {
         if !archives_present() {
@@ -2198,19 +2254,22 @@ mod live_input_leg_tests {
             finish(session, gateway.server);
         }
     }
-    /// #314 Tier 3: every staged Key-tab click keeps the exe dispatch
-    /// from both entries. The pins (P4, click arm `0x4383d0`) give the
-    /// mode selectors, rebind cells, key-test gate, SAVE/EXIT, and the
-    /// Sound/Game footer tabs to the dialog; no per-caller rule exists.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online
-    ///   -> connect::connect_and_login_with_transport -> assemble_online_session
-    ///   -> OnlineSession::stage_live_art -> GameLoop::ingest_snapshot
-    ///   -> staged Room/Planet Options entry -> ScreenGame::click_dispatch
-    ///   -> ScreenGame::click_planet_modal -> ScreenGame::click_options_dialog
-    ///   -> OptionsDialog::click -> OptionsDialog::click_key_tab / switch_tab.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): click arm `FUN_004383d0`
+    /// (VA `0x4383d0` / file `0x383d0`,
+    /// `ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`)
+    /// confirms every asserted branch: `0x25201003` (3KEY) and `0x25201004`
+    /// (7KEY) act only when key-test flag `+0x72 == 0` (else notice
+    /// `0x6450c8`); 3K cells `0x25209008..b` select only when `+0x72 == 0`
+    /// and `+0x73 == 0` (skipping index 1->2), 7K cells `0x2520900c..12`
+    /// only when `+0x72 == 0` and `+0x73 == 2` — so hidden 7K cell click in
+    /// 3K and any cell click during key test leave `+0x194`/armed lane
+    /// unchanged; `0x2520a005` KEYTEST toggles `+0x72` and select control
+    /// visibility; SAVE `0x25200016` and EXIT `0x25200017` and footer
+    /// `0x25600018`/`0x25600019` route per dialog (`PlanetOptionTab`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::stage_live_art` -> `OnlineSession::ingest_snapshot`
+    /// -> `click_options_dialog` -> `OptionsDialog::click` -> `click_key_tab`.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn options_key_tab_and_cell_clicks_keep_exe_dispatch_from_both_entries() {
         if !archives_present() {
@@ -2469,26 +2528,22 @@ mod live_input_leg_tests {
     /// Waiting/Result legs when cargo runs the whole suite in parallel.
     static MYROOM_LIVE_LEG_LOCK: Mutex<()> = Mutex::new(());
 
-    /// #180 T5: the baked STATUS badge click flips the upper-right
-    /// face and sends nothing. Statics pin the first-click direction
-    /// and the local face write (`FUN_004a3ee0`, file `0xa3ee0`,
-    /// `ev_a91d2baf…96d6030`; face helpers `ev_6c8005bd…34ddbb36e10`,
-    /// `ev_938054dc…6a4a8301ae4ee6c58e3`,
-    /// `ev_edb8ac9c…9087870322800e94a317b0e5e8`). The face-flag writer
-    /// and the alternation rule stay OPEN: next step is a two-click
-    /// qualified capture plus a watch on writes to the control's `+0x60`.
-    /// The live-4 pack cited in `docs/myroom.md` supplies the observed
-    /// Inventory -> STATUS -> Inventory round trip.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> staged emblem click -> Screen::Channel -> staged row click -> Screen::Room
-    ///   -> click_staged(Screen::Room, IDC_BUTTON_SROOM_MYROOM) -> visit_side(MyRoom)
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_myroom_side(0x15203034)
-    ///   -> MyRoomAction::ToggleStatusBadge -> ScreenGame::show_myroom_panel
-    ///   -> ScreenGame::paint_at -> paint_side -> staged status plate.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: status badge code `0x15203034` arm in `FUN_004a3ee0`
+    /// (VA `0x4a3ee0` / file `0xa3ee0`, fresh batch
+    /// `ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`)
+    /// reads state via `FUN_004f72e0`, writes through `FUN_004a77e0` and
+    /// sets control `0x15500036` frame from `FUN_004a77c0` (`FUN_0042f870`)
+    /// then `FUN_004a7a80` — with NO `vtable+0x5c` wire send (wire-quiet
+    /// confirmed). The first-click Inventory->Status direction and
+    /// `STATUS_BADGE_RECT`/`STATUS_PLATE_RECT` sample claims ride the
+    /// live-4 capture pin (`docs/myroom.md`), while the face-flag writer
+    /// and alternation rule remain OPEN per original comment.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `visit_side(MyRoom)` ->
+    /// `click_myroom_side` -> `MyRoomAction::ToggleStatusBadge` ->
+    /// `show_myroom_panel` -> `paint_side`. Archives absent -> skip.
+    /// next evidence step: two-click quiesced exe capture plus write watch
+    /// on the status state word driven by `FUN_004f72e0`/`FUN_004a77e0` (#916 #180).
     #[test]
     fn live_click_on_the_baked_status_badge_opens_the_status_plate_from_boot() {
         let _leg_guard = MYROOM_LIVE_LEG_LOCK.lock().expect("MyRoom leg lock");
@@ -2579,23 +2634,18 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #180 T6: PRESENT BOX and MY BAG are a reversible local tab.
-    /// The exe dispatcher writes tab word `0x779924` (MY BAG 0, PRESENT
-    /// BOX 1) with no wire send (`FUN_004a3ee0`, file `0xa3ee0`,
-    /// `ev_a91d2baf…96d6030`); `FUN_004a8ba0` (file `0xa8ba0`,
-    /// `ev_0da46dd8…d45cd4daf7`) applies that word to the staged rows.
-    /// The old `8515a7e5…` reading was backwards (#915 story 9).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> staged emblem click -> Screen::Channel -> staged row click -> Screen::Room
-    ///   -> click_staged(Screen::Room, IDC_BUTTON_SROOM_MYROOM) -> visit_side(MyRoom)
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_myroom_side(0x15600046)
-    ///     -> ShowGiftTab -> paint_side -> gift rows
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_myroom_side(0x15600045)
-    ///     -> ShowBagTab -> paint_side -> bag rows and badge frame 1.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): MyRoom tab arms in
+    /// `FUN_004a3ee0` (`ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`,
+    /// VA `0x4a3ee0` / file `0xa3ee0`): `0x15600045` (MY BAG) writes word
+    /// `DAT_00779924 = 0` and calls `FUN_004a8ba0` + `FUN_004a7490`;
+    /// `0x15600046` (PRESENT BOX) writes `DAT_00779924 = 1` and calls
+    /// `FUN_004a8ba0` + `FUN_004a7610` + `FUN_004a8dc0`. Neither calls
+    /// `vtable+0x5c` (no wire frame — matches `observed(&gateway.reports)
+    /// .is_empty()` and no equip-send pending). Pixel round-trip equality
+    /// back to `on_bag` pins the same archive rows returning at rest.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_myroom_side` ->
+    /// `ShowGiftTab` / `ShowBagTab` -> `paint_side`. Archives absent -> skip.
     #[test]
     fn my_bag_press_round_trips_the_present_box_and_bag_grid_from_boot() {
         let _leg_guard = MYROOM_LIVE_LEG_LOCK.lock().expect("MyRoom leg lock");
@@ -2724,32 +2774,26 @@ mod live_input_leg_tests {
             .count()
     }
 
-    /// Boot -> Room -> Item Shop -> ITEMBUY row pick, then three
-    /// explicit paint clocks on the cart face. This is the live
-    /// confirmation leg for #937 and #939: the entry frame first
-    /// proves the price atlases really ink the cloned cells, then the
-    /// cart frame must leave them dark and keep the alarm popup body
-    /// off (white `...` at the pinned `(630,560)` probe).
-    ///
-    /// Exe pins: `FUN_0x4a21a0` writes card prices only for face words
-    /// `+0x168 == 0` and `+0x144 != 0` (`ev_bec61aed…`, file `0xa21a0`);
-    /// shop entry calls `FUN_0x42f5a0(3)` on `0x145000b9 + index`
-    /// (`ev_1b078fdd…`), frame 0 selects surface `-1`
-    /// (`ev_68329752…`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> OnlineSession::stage_live_art ->
-    ///   stage_interface_scenes -> stage_state(State::Shop) ->
-    ///   stage_shop_baked_chrome (BA body detached) ->
-    ///   GameLoop::ingest_snapshot -> ScreenGame::click_room_control ->
-    ///   visit_side(Shop) -> ScreenGame::click_shop ->
-    ///   ShopState::apply_action -> ShopPanel::ShoppingBag ->
-    ///   ScreenGame::paint_at -> ScreenGame::paint_side ->
-    ///   paint_shop_board -> ShopPriceFace::for_panel ->
-    ///   paint_shop_featured_captions (price rows skipped).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: alarm half has fresh exe support — shop entry
+    /// `FUN_004984d0` loops 2 controls `0x145000b9 + i` with non-null
+    /// `FUN_0050dd90` and calls `FUN_0042f5a0(3)` (`ev_5e237010372adcb71d9d8d571fff215a6867199fc2e9d13119d143eb08f91a06`),
+    /// case 3 sets frame word `+0x164` to 0 and `FUN_0042f870` selects image
+    /// index `param - 1` = `-1` (bodyless). However the cart-face pixel
+    /// probes (`SHOP_SET_PRICE_CODE` cloned price cells staying dark,
+    /// white `...` absence at pinned `(630,560)` and browse-face crop
+    /// comparisons at 20s/50s clocks) pin capture-derived presentation
+    /// (#937/#939) rather than a traced exe blit rule — `FUN_004a21a0`
+    /// (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`)
+    /// paints different branches for `+0x168 == 0 && +0x144 == 0` (8 text
+    /// price captions `0x1440005c/54`) vs `+0x144 != 0` (4 card digits)
+    /// vs `+0x168 != 0` (cart row digits + totals when `+0x2334 != 0`),
+    /// so shell's `ShopPriceFace::for_panel` mapping is a stand-in model.
+    /// Live chain: `main.rs::run_play` -> `stage_live_scenes` ->
+    /// `OnlineSession::ingest_snapshot` -> `visit_side(Shop)` ->
+    /// `click_shop` -> `paint_side` -> `ShopPriceFace::for_panel`.
+    /// next evidence step: trace `ShopPriceFace` equivalents from
+    /// `FUN_004a21a0`/`FUN_004a1eb0`/`FUN_004a2010` call sites and compare
+    /// a quiesced exe cart-face crop (#916 #937).
     #[test]
     fn live_cart_face_keeps_set_item_prices_dark_and_the_alarm_popup_bodyless_from_boot() {
         if !archives_present() {
@@ -2796,6 +2840,9 @@ mod live_input_leg_tests {
             entry_ink > 0,
             "the entry face must really ink the sprite price rows"
         );
+        // Use a 30-row cash vector so the cart-face browse scroll below
+        // repaints across a multi-page vector while cart rows stay valid.
+        stage_scrollable_cash_board(&mut session);
 
         click_staged_shop_control(&mut session, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y);
         assert_eq!(
@@ -2967,25 +3014,36 @@ mod live_input_leg_tests {
         }
     }
 
-    /// #916 Waiting ords 13-16: a tab click picks the next send
-    /// destination, not a received-row filter. Exe pin `FUN_004b7c60`
-    /// (file `0xb760`, dossier `ev_556285166f4768fb4190c8b3f6f2089b830a2022a93119727e7a61f31358ac6a`)
-    /// lights one tab through `FUN_0048c810` and leaves the incoming
-    /// list `0x1680002b` alone (`FUN_004bb6c0`). `FUN_004b8d00` reads
-    /// mode 3 to pick the whisper target (file `0xb8f4b`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash, emblem,
-    ///   room row, staged Waiting tab rects) -> ScreenGame::click_waiting_button
-    ///   -> ChatState::select_waiting_send_mode -> paint_waiting_chat_tabs
-    ///   (one lit face) and paint_waiting_chat (both wire rows stay in the
-    ///   staged LIST rect); then route_key_event -> ScreenGame::text_input
-    ///   -> push_chat_char -> ChatState::type_whisper_prompt_char ->
-    ///   ScreenGame::confirm_whisper_prompt -> GameLoop::ingest_snapshot ->
-    ///   OnlineSession::confirm_waiting -> flush_chat_action ->
-    ///   flush_chat_for_mode -> flush_chat_whisper -> C2S 2017.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION (FRIEND/GUILD distinct mode & tab-lit claims pin our
+    /// stand-in, not the exe): fresh assembly of `FUN_004b7c60` (VA
+    /// `0x4b7c60` / file `0xb7c60`, asm `ev_0dfaf95298e8984392a68c9ad466147cb442f5afab605e0bb90a2a28c3503313`,
+    /// raw bytes `ev_fa2b355348a888951b2ef5b5a191e7b1a1b2e70822d70bbf1ac3dcf467aba72d`,
+    /// byte table `ev_a6701f92eb755adbaca0f01000a9852714e5830d10bbe0d07d6c27c45405c71c`)
+    /// shows codes `0x1620100f` (FRIEND) and `0x16201010` (GUILD) run blocks
+    /// `0x4b7d88`/`0x4b7db4` which call `FUN_0048c810(0x1620100e, 0x1620100e, 4)`
+    /// (lights ALL tab — `FUN_0048c810` loops matching arg1 == `base+i`,
+    /// `ev_b4107c00c8ff9563cecb630154be6f94086bacc73975f245d63dbead0145b57f`)
+    /// and write `+0x298 = 0` (`MOV [..+0x298], 0`). Only WHISPER
+    /// `0x16201011` (byte table index 2 -> `0x4b7de0`) passes `param_1` to
+    /// light WHISPER, zeroes `0x100` bytes at `+0x18c` and posts
+    /// `(9, 0x16201011, 0x647d70, 0)` — and `+0x298 = 3` is written later
+    /// by prompt result case `0x11` param 1 of `FUN_004b07e0`
+    /// (`ev_91090460a5c85a0d7acb434eb7091dca4e85e84603da8dc45115373a4ab1c78f`,
+    /// full `+0x298` writer sweep `ev_7cf83c227866caebada181e0023e394ab4fb91a187abc1e1082fc30b4c6201ce`).
+    /// Confirmed parts that DO match exe: tabs send no wire frame and no
+    /// audio cue, leave received rows unchanged, and WHISPER clears draft
+    /// and opens the nickname prompt whose confirm leads to 2017 send.
+    /// `waiting.rs` explicitly documents FRIEND/GUILD distinct modes as
+    /// a stand-in (`ChatSendMode`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_waiting_button` ->
+    /// `ChatState::select_waiting_send_mode` -> `paint_waiting_chat_tabs`;
+    /// prompt -> `confirm_whisper_prompt` -> `flush_chat_whisper` -> C2S 2017.
+    /// next evidence step: align Waiting FRIEND/GUILD to light ALL and set
+    /// Room mode like `room_chat_all_friend_and_guild_presses_drop_the_staged_whisper_mode`
+    /// (or capture a server-tapped FRIEND/GUILD send body naming a
+    /// non-zero `+0x298` from an unmapped writer) (#916 #770).
+    /// Verdict: OPEN DEVIATION (pinned in ledger row; evidence and reachability above).
     #[test]
     fn live_waiting_chat_tabs_keep_addressed_rows_and_send_with_the_selected_mode_from_boot() {
         use o2jam_net::rooms::SendWhisper;
@@ -3207,21 +3265,22 @@ mod live_input_leg_tests {
         );
     }
 
-    /// #938 T12. The exe's `FUN_0x4346f0` sheet setup (`ev_adfd8d48…`)
-    /// places `Dialog_Question1` and routes OK/CANCEL; `FUN_0x42ff30`
-    /// (`ev_f880d925…`) only offsets x/y. No rest-frame write exists,
-    /// so the baked gray plate in `Dialog_Question1.ojs` is the rest
-    /// face. Both `Question1_OK.ojs` and `Question1_Cancel.ojs` hold
-    /// two blue records; neither holds a gray frame. Live chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> stage_live_scenes (before the socket connects) ->
-    ///   assemble_online_session ->
-    ///   GameLoop::ingest_snapshot (splash, emblem, room row, ITEMSHOP,
-    ///   ITEMBUY1, BUYITEM) -> ScreenGame::click_shop ->
-    ///   ShopAction::CartBuy -> shop_charge_confirm_open -> paint_side ->
-    ///   paint_shop_charge_confirm -> paint_dialog_scene ->
-    ///   paint_dialog_frame_states.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA + archive seam, OTwo.exe 7.55): dialog setup
+    /// `FUN_004346f0` (VA `0x4346f0` / file `0x346f0`,
+    /// `ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`)
+    /// positions sheet controls and shifts their rects via `FUN_0042ff30`
+    /// (`0x42ff30`) without writing rest frames, so staged sheet record 0
+    /// is the rest face (`assert_baked_message_face` compares painted
+    /// pixels directly to the staged `.ojs` plate crop — an archive/seam
+    /// oracle, not invented RGB). Unfunded cart BUYITEM in `FUN_00499760`
+    /// (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`)
+    /// posts a local `FUN_00478c90` notice and sends no `vtable+0x5c` buy
+    /// opcode (`observed().is_empty()` confirmed); hover repaint/restore
+    /// is the shared `paint_dialog_frame_states` seam.
+    /// Live chain: `main.rs::run_play` -> `stage_live_scenes` ->
+    /// `OnlineSession::ingest_snapshot` -> `click_shop` (`CartBuy`) ->
+    /// `shop_charge_confirm_open` -> `paint_shop_charge_confirm` ->
+    /// `paint_dialog_frame_states`. Archives absent -> skip.
     #[test]
     fn the_message_sheet_rest_face_keeps_the_baked_gray_buttons() {
         if !archives_present() {
@@ -3563,30 +3622,22 @@ mod live_input_leg_tests {
             .collect()
     }
 
-    /// #936 T10: the two shop wallet cells must show only digits from
-    /// the folded wire words over the baked G/W letters. Exe pin
-    /// (`FUN_0x4a0660`, file `0xa0660`, `ev_13a2300e…`, and
-    /// `FUN_0x4a21a0` -> `FUN_0x4a1d30`, files `0xa21a0`/`0xa1d30`,
-    /// `ev_45b073c8…`, `ev_3cec7935…`): the staged `0x14400028`/`29`
-    /// cells supply anchors for a digit-per-sprite writer; no caption
-    /// string exists. The exact 5001 prefix word index stays OPEN with
-    /// a gateway-tap-plus-memory-read next step in `findings-wallet.md`.
-    ///
-    /// Tier 3 live chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport -> assemble_online_session
-    ///   -> GameLoop::ingest_snapshot (splash, emblem, room row, shop tab)
-    ///   -> ScreenGame::visit_side(Shop) -> staged GEMMONEY/MGASH rects
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_shop(BACK)
-    ///   -> OnlineSession::flush_exit_shop -> C2S 5007/5028
-    ///   -> scripted S2C 5029 -> OnlineSession::poll_wallet_answer
-    ///   -> ScreenGame::apply_shop_cash_point -> WalletState::apply_cash_point
-    ///   -> ScreenGame::paint_at -> paint_shop_wallet -> wallet cells.
-    /// Tier 2 leg in the same test:
-    ///   ScreenGame::queue_shop_buy_for_reply_probe -> C2S 5000 ->
-    ///   scripted S2C 5001 -> OnlineSession::drain_shop_buy ->
-    ///   ScreenGame::apply_shop_purchase_reply -> prefix fold -> W cell.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: the exact 5001 prefix word index folded into the W
+    /// wallet cell stays OPEN (`findings-wallet.md`), so the assertion
+    /// that `wallet.gem == 1_111 && o2_cash == 3_333 && cash_point ==
+    /// 4_444` after the synthetic 5001 `[1_111,2_222,3_333,4_444]` prefix
+    /// is fixture-fold pinned, not exe-statically settled. Fresh read of
+    /// `FUN_004a21a0` (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`)
+    /// confirms the two wallet words `DAT_00768b44`/`DAT_00768b4c` go
+    /// through digit writer `FUN_004a1d30` when gate `+0x25a0 == 0`, with
+    /// rect x offset `-10` (sprite digits, not caption string over G/W).
+    /// Live chain (as in body): `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::paint` -> `poll_wallet_answer` (5029) ->
+    /// `WalletState::apply_cash_point` -> `paint_shop_wallet`; probe leg
+    /// `queue_shop_buy_for_reply_probe` -> 5000/5001 -> prefix fold.
+    /// next evidence step: capture one real 5029 + 5001 wallet transition
+    /// with a memory read of `0x768b44`/`0x768b4c` to pin the 5001 word
+    /// indices (#916 #936).
     #[test]
     fn the_wallet_cell_ink_follows_the_pinned_word() {
         if !archives_present() {
@@ -3792,20 +3843,22 @@ mod live_input_leg_tests {
         );
     }
 
-    /// #934 T8 live-paint leg: the BACK plate at rest must show the
-    /// quiesced 7.55 face, not the bright hot body. The real staged
-    /// sheet's record 0 reproduces the exe crop; the hot body's record 0
-    /// is bright blue and must not overpaint it while idle.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> stage_channel_list_after_relay_gate -> assemble_online_session
-    ///   -> session.stage_live_art -> GameLoop::ingest_snapshot (emblem + row clicks)
-    ///   -> OnlineSession::poll_room_join (3002/3003) -> Waiting
-    ///   -> OnlineSession::paint_at -> ScreenGame::paint_at
-    ///   -> paint_waiting_scene_with_confirm -> paint_waiting_backdrop
-    ///   -> paint_waiting_back_rest.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: `EXE_BACK_PLATE_SAMPLE` and `EXE_BACK_INK_SAMPLE`
+    /// RGB triples and `EXE_BACK_TOLERANCE` are quiesced-capture pixel pins
+    /// (staged sheet record 0 equality itself is archive-art backed, and
+    /// `.bnd` rect `(711,569,83,24)` is archive geometry — neither is an
+    /// exe code constant). The trailing BACK wire assert (one 3005 body
+    /// `[0,0]` after click) matches `FUN_004b81e0` `0x16200002` arm sending
+    /// `(0xbbd, 0)` (`ev_6247a46e3cc128767a7e293377cfceae42a8e21b9519f891f1a2392e9febab21`),
+    /// though the test also asserts immediate `Screen::Room` on click
+    /// before any 3006 (exe switches in `FUN_0055d700` on result 0,
+    /// `ev_6e470da78ff973dabc5f9529c1ce3c25ed546ce9f80f99731f6fdb829c1936e1`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::paint_at` -> `paint_waiting_scene_with_confirm`
+    /// -> `paint_waiting_back_rest`; BACK click -> `queue_waiting_exit` -> 3005.
+    /// next evidence step: pin the BACK rest/hot control record selection
+    /// in statics (rest body vs hot body mount) so sample RGBs can retire,
+    /// and align 3006 exit timing (#916 #934).
     #[test]
     fn live_waiting_back_rest_inks_the_staged_exe_plate_from_boot() {
         if !archives_present() {
@@ -3880,23 +3933,17 @@ mod live_input_leg_tests {
         }
     }
 
-    /// Census #916 Room ord 7. The 7.55 Room dispatcher `0x48fd20` sends
-    /// ITEMSHOP `0x13200008` to state 3 (`docs/parity/lanking.md`, entry
-    /// statics, `ev_ac6983f7…`); the seam guard only pressed a synthetic
-    /// rect. This leg presses the staged `.bnd` rect from boot and reads
-    /// the mounted board, the staged state pixels, and the 5006 entry.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> staged emblem click -> Screen::Channel -> staged row click -> Screen::Room
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_dispatch
-    ///   -> ScreenGame::click_room_row -> ScreenGame::click_room_control
-    ///   -> ScreenGame::room_control_at -> RoomControlAction::EnterShopSide(Shop)
-    ///   -> ScreenGame::enter_room_side_with_enter_shop -> ScreenGame::visit_side
-    ///   -> ScreenGame::mount_staged_side_art -> ScreenGame::paint_at -> paint_side
-    ///   -> staged STATE_SHOP board (`SHOP_SCROLL_RIGHT_CODE` rect).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Room ITEMSHOP `0x13200008`
+    /// arm in `FUN_0048fd20` (VA `0x48fd20` / file `0x8fd20`) checks
+    /// `FUN_00556680(0) == 0`, cues 10 (`FUN_00551870(10,0)` — once per
+    /// click, never on paint), calls `FUN_00478c50(3)` (state 3) and
+    /// vtable `+0x5c` with `(0x138e, 0)` = C2S 5006 (`ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`).
+    /// Test asserts Shop side mounted, staged board pixels and no
+    /// repeated cue across paint clocks — all matching. Shell maps
+    /// state 3 to `SideScreen::Shop` side overlay (headless overlay seam).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` ->
+    /// `enter_room_side_with_enter_shop` -> `visit_side` -> `paint_side`.
     #[test]
     fn live_room_itemshop_click_mounts_the_shop_side_from_boot() {
         if !archives_present() {
@@ -3936,23 +3983,16 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Census #916 Room ord 8. The same 7.55 dispatcher sends MYROOM
-    /// `0x13200009` to state 4 (`docs/parity/lanking.md`, entry statics,
-    /// `ev_ac6983f7…`); the seam guard only pressed a synthetic rect.
-    /// This leg presses the staged `.bnd` rect from boot and reads the
-    /// mounted MyRoom board and the 5006 entry.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot (splash Menu edge)
-    ///   -> staged emblem click -> Screen::Channel -> staged row click -> Screen::Room
-    ///   -> GameLoop::ingest_snapshot -> ScreenGame::click_dispatch
-    ///   -> ScreenGame::click_room_row -> ScreenGame::click_room_control
-    ///   -> ScreenGame::room_control_at -> RoomControlAction::EnterShopSide(MyRoom)
-    ///   -> ScreenGame::enter_room_side_with_enter_shop -> ScreenGame::visit_side
-    ///   -> ScreenGame::mount_staged_side_art -> ScreenGame::paint_at -> paint_side
-    ///   -> staged STATE_MYROOM board (`MYROOM_GOSHOP_CODE` rect).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): Room MYROOM `0x13200009`
+    /// arm in `FUN_0048fd20` (`ev_d090ef6c81d21e72b75def88088f9b7f3616be4d9c865653fc2a880314e2ea5c`)
+    /// checks `FUN_00556680(0) == 0`, cues 10 once, calls `FUN_00478c50(4)`
+    /// (state 4 = MyRoom) and sends `(0x138e, 0)` = C2S 5006 on vtable
+    /// `+0x5c`. Test asserts `SideScreen::MyRoom` (state 4 overlay seam),
+    /// `Inventory` initial panel, staged repaint with no repeated paint
+    /// cue and the 5006 frame — matching exe. Archives absent -> skip.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_room_control` ->
+    /// `enter_room_side_with_enter_shop` -> `visit_side` -> `paint_side`.
     #[test]
     fn live_room_myroom_click_mounts_the_myroom_side_from_boot() {
         if !archives_present() {
@@ -4046,22 +4086,24 @@ mod live_input_leg_tests {
             .count()
     }
 
-    /// #942 cart row cells. Boot -> Room -> Item Shop -> ITEMBUY1 row
-    /// pick -> `paint_at` crops of the staged first-row price cell.
-    /// The exe's `FUN_0x5299b0` maps record `+0xc`/`+2` to child 3
-    /// as `%8d W` (file `0xa299b0`, `ev_33c2d34d…`); a five-row
-    /// content delta stays OPEN for the re-pair wave.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> OnlineSession::stage_live_art ->
-    ///   GameLoop::ingest_snapshot (splash, room, ITEMSHOP, ITEMBUY1) ->
-    ///   ScreenGame::click_shop -> ShopState::apply_action ->
-    ///   ScreenGame::paint_at -> ScreenGame::paint_side ->
-    ///   paint_shop_board -> paint_shop_cart -> paint_shop_cart_rows ->
-    ///   CartRecord::from_good -> cart_row_cells.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): cart row filler
+    /// `FUN_005299b0` (VA `0x5299b0` / file `0x1299b0`, fresh
+    /// `ev_66d70c78071a2d44895a18ba4fb0cddadae6803698d31935bb4aef574cf514ee`)
+    /// copies `0x46` shorts (`0x118` bytes) and writes 5 children: child 0
+    /// row number `sprintf("%d", param_2)`, child 1 type image frame
+    /// (`*param_1` 0/1/2 -> frame arg 1/2/3), child 2 name caption
+    /// `param_1 + 10` (byte `+0x14`), child 3 price with currency suffix:
+    /// for currency byte at record `+2` `'C'` formats `"%8d W"` with word
+    /// at `+0xc` and for `'G'` `"%8d G"` with word at `+0x10`, via caption
+    /// setter `FUN_0050f520`. `FUN_004a1580` (`ev_85131fb10eb44c080ba2a38c0e7ff15de4237bc56efc221194c93ed8af70cf34`)
+    /// loops 5 rows from page offset `+0x2338*5`. ITEMBUY `0x14200018..1f`
+    /// in `FUN_00499760` appends fresh rows on repeat picks
+    /// (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`),
+    /// matching cart `[first, second, first]`; white text ink is caption
+    /// presentation over the staged rect.
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::stage_live_art`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` -> `paint_side`
+    /// -> `paint_shop_cart_rows` -> `cart_row_cells`.
     #[test]
     fn live_cart_row_price_inks_the_pinned_currency_suffix_from_boot() {
         if !archives_present() {
@@ -4123,23 +4165,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #942 cart totals and pager. Boot -> Room -> Item Shop -> six
-    /// row picks -> cart RIGHT -> `paint_at` crops of CHECKMONEY,
-    /// CHECKGEM and the four pager digits. `FUN_0x4a21a0` inks W/G
-    /// from the cart vector (`ev_4a226a16…`); `FUN_0x4a1b10` blanks
-    /// tens below ten and units on an empty vector
-    /// (`ev_f9176ad5…`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> OnlineSession::stage_live_art ->
-    ///   GameLoop::ingest_snapshot (shop entry and six ITEMBUY picks) ->
-    ///   ScreenGame::click_shop -> ShopState::apply_action ->
-    ///   ScreenGame::paint_at -> ScreenGame::paint_side ->
-    ///   paint_shop_board -> paint_shop_cart_totals -> CartTotals::from_goods
-    ///   and paint_shop_cart -> cart_pager_digits.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): cart pager `FUN_004a1580`
+    /// (`0x4a1580` / file `0xa1580`,
+    /// `ev_85131fb10eb44c080ba2a38c0e7ff15de4237bc56efc221194c93ed8af70cf34`)
+    /// computes page count `+0x233c = ceil(FUN_0053bbb0() / 5)` — five rows
+    /// per page, so 6 cart items give `shop_cart_pages() == 2` — and loops
+    /// 5 rows calling `FUN_005299b0` then `FUN_004a1b10`. Digit painter
+    /// `FUN_004a1b10` (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`)
+    /// writes total-page units on control `0x14500082` from `+0x233c` and
+    /// current-page units on `0x14500080` from `+0x2338` (1-based page
+    /// arithmetic, 1-based frame args to `FUN_0042f870`); total stays
+    /// fixed across a page turn. Totals in `FUN_004a21a0` bottom arm
+    /// (`+0x2334 != 0`) write W/G words from `FUN_0053c010`/`0x53c030`
+    /// through `FUN_004a1d30` (same evidence batch).
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::stage_live_art`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` -> `paint_side`
+    /// -> `paint_shop_cart_totals` / `cart_pager_digits`.
     #[test]
     fn live_cart_totals_and_pager_follow_the_local_cart_vector_from_boot() {
         if !archives_present() {
@@ -4196,23 +4237,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #942 BUYITEM gate. Boot -> Room -> Item Shop -> BUYITEM on the
-    /// empty cart -> row pick, with `paint_at` crops of the staged
-    /// BUYITEM and BAGSORT rects. `FUN_0x4a1010` gates both from the cart-face
-    /// flag (`ev_d9bda480…`); `FUN_0x499760` ends an empty-cart click
-    /// after the row refresh with no notice and no send
-    /// (`ev_e9af897d…`).
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> OnlineSession::stage_live_art ->
-    ///   GameLoop::ingest_snapshot (splash, room, ITEMSHOP, BUYITEM on
-    ///   the empty cart, then ITEMBUY1) -> ScreenGame::click_shop ->
-    ///   ShopAction::CartBuy -> ShopState::approve_checkout ->
-    ///   shop_checkout_decision -> ScreenGame::paint_at ->
-    ///   ScreenGame::paint_side -> shop_cart_face_controls_kept.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: `FUN_004a1010` (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`,
+    /// VA `0x4a1010` / file `0xa1010`) does gate `0x14200070..0x73`
+    /// (`SHOP_BUYITEM_CODE` = `0x14200070`) with `FUN_00409bd0`/`0x409bf0`
+    /// on cart-face flag `+0x2334` (and `0x14500080..83` pager faces), and
+    /// empty-cart BUYITEM sending no notice, sheet, payment or wire is
+    /// consistent with `0x499760` gating. However census row 111
+    /// (`docs/interaction-census.md` line 786) explicitly marks the baked
+    /// disabled plate pixels OPEN and our assertions pin pixel-count
+    /// changes on `buy`/`bagsort` rects (`buy` pixels change on row pick
+    /// and `bagsort` changes) from staged art rather than traced exe
+    /// record mounts (`FUN_00409bd0` vs `FUN_0042f870` body mount).
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::stage_live_art`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop(CartBuy)` ->
+    /// `ShopState::approve_checkout` -> `paint_side` -> `shop_cart_face_controls_kept`.
+    /// next evidence step: one quiesced exe capture pair of entry BUY /
+    /// cart BUY / BAGSORT rest faces to pin disabled plate pixels (#916 #942).
     #[test]
     fn live_cart_buy_plate_follows_the_face_flag_and_an_empty_click_is_silent() {
         if !archives_present() {
@@ -4331,6 +4371,21 @@ mod live_input_leg_tests {
     // Room -> visit_side(MusicShop) -> GameLoop::mouse_click ->
     // ScreenGame::click_music_shop -> apply_action(Genre) -> visible_rows
     // -> paint_side. Archives absent -> skip cleanly (CI has no data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): MusicShop tier arms in
+    /// `FUN_004c7f70` (`ev_4f9b480f8cf89ad156dc9c9b4e0121b2a3ef00061044466259dfa70731ec2916`,
+    /// VA `0x4c7f70` / file `0xc7f70`) store selected tier index
+    /// `+0x14e = code - base`, reset page `+0x27` to 0, set the 4 badge
+    /// controls `0x1a500004..7` frame arg `+0x14e + 1` (hence
+    /// `music_shop_frame_index() == offset + 1` for `offset` = `code - base`),
+    /// and rebuild rows through `FUN_004d3cc0`/`FUN_004d4b10` — with NO
+    /// `FUN_00478c90` caption notice (`music_shop_notice() == None` and
+    /// no notice-tone fill) and NO `vtable+0x5c` wire send. Catalog and
+    /// category labels here are synthetic fixtures pinning the label-
+    /// bucket filter (`Gold/Black/Blue/Red/Silver` = categories 1..5).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `visit_side(MusicShop)` ->
+    /// `click_music_shop` -> `MusicShopState::apply_action(Genre)` ->
+    /// `visible_rows` -> `paint_side`. Archives absent -> skip cleanly.
     #[test]
     fn live_music_shop_tier_buttons_rebuild_the_rows_from_boot() {
         if !archives_present() {
@@ -4424,22 +4479,27 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #528 Tier 3: the SEARCH press filters the staged catalog and
-    /// stays wire-quiet; the CASHFILLUP press posts id `0x12`, stages
-    /// the pinned charge-page shape and inks that notice. Both are
-    /// reached from a real boot and staged pointer clicks.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   (splash, emblem, room row) -> ScreenGame::visit_side(MusicShop)
-    ///   -> GameLoop::mouse_click -> ScreenGame::click_music_shop
-    ///   -> music_shop_action_at -> MusicShopState::apply_action
-    ///   (Search / CashFillup) -> ScreenGame::stage_cash_charge_web_request
-    ///   -> ScreenGame::paint_side.
-    /// Exe statics: `FUN_004c7f70` cases `0x1a20007c`/`0x1a200009`
-    /// (`docs/musicshop-search-cashfillup-statics.md`). Archives absent
-    /// -> skip cleanly (CI has no data).
+    /// OPEN DEVIATION (SEARCH arm CONFIRMED, CASHFILLUP web host/form OPEN):
+    /// SEARCH `0x1a20007c` in `FUN_004c7f70` (`ev_4f9b480f8cf89ad156dc9c9b4e0121b2a3ef00061044466259dfa70731ec2916`)
+    /// lowercases query and catalog titles (`__strlwr`), matches via
+    /// substring search (`FUN_005f7310`), narrows the result vector and
+    /// rebuilds rows via `FUN_004d3cc0`/`FUN_004d4b10` with NO `vtable+0x5c`
+    /// send — matching `music_shop_search_hits() == [758]` on synthetic
+    /// 5-song fixture (`"Alpha"` contains `"al"`). CASHFILLUP `0x1a200009`
+    /// posts `FUN_00478c90(0x12, 0, 0, 0)` when `FUN_00556680(0) == 0` —
+    /// confirming `music_shop_cashfillup_notice_id() == Some(0x12)` and
+    /// wire quiet. However `charge.form_body == "USER_INDEX_ID="` and
+    /// `charge.url == None` stage an empty-runtime form prefix: exe
+    /// cash-charge host comes from runtime global selector `DAT_00768b7c`
+    /// (`FUN_0045e010` writer OPEN), not `None`, so the full charge form
+    /// parity is not statically closed.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_music_shop` ->
+    /// `MusicShopState::apply_action(Search/CashFillup)` ->
+    /// `stage_cash_charge_web_request` -> `paint_side`.
+    /// next evidence step: trace `DAT_00768b7c` writer and the UI `0x12`
+    /// consumer host builder so a real charge URL and populated body
+    /// can be asserted instead of the prefix stand-in (#916 #528).
     #[test]
     fn live_music_shop_search_and_cashfillup_presses_follow_the_exe_arms_tier3() {
         if !archives_present() {
@@ -4533,22 +4593,22 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// P1/P2 + #916 T3 live leg: boot through the real pointer path
-    /// into the Music Shop, then prove that sort/pager clicks are
-    /// wire-quiet while one BUYITEM click sends one empty 5015.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport
-    ///   -> assemble_online_session -> GameLoop::ingest_snapshot
-    ///   (splash, emblem, room row) -> ScreenGame::click_room_control
-    ///   -> ScreenGame::visit_side(MusicShop) -> GameLoop::mouse_click
-    ///   -> ScreenGame::click_music_shop -> music_shop_action_at
-    ///   -> MusicShopState::apply_action (Sort/MsPrev/BuyRow/CartBuy)
-    ///   -> ScreenGame::run_music_shop_checkout -> PendingOutbox
-    ///   -> OnlineSession::poll_wire -> flush_start_payment -> C2S 5015.
-    ///   The recording gateway sees the frame; the outbox also sees
-    ///   no 5010, whose two exe constants are reply/web-side only.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// WRONG TEST fixed: old body expected MSALL LEFT at page 0 to wrap to
+    /// page 1; fresh `FUN_004c7f70` case `0x1a20000a`
+    /// (`ev_4f9b480f8cf89ad156dc9c9b4e0121b2a3ef00061044466259dfa70731ec2916`,
+    /// VA `0x4c7f70` / file `0xc7f70`) updates page `+0x27` ONLY when
+    /// non-zero (`(page - 1 + pages) % pages` — page 0 HOLDS), and RIGHT
+    /// `0x1a20000b` advances only while `page + 1 < pages` (last page
+    /// HOLDS). Test now asserts hold at 0 on LEFT, advance to 1 on RIGHT
+    /// with digit re-ink, hold at 1 on RIGHT, and step back to 0 on LEFT
+    /// (all wire-quiet). BUYITEM `MSHOP_CART_BUY_CODE` = `0x1a20005d` with
+    /// sufficient wallet funds (500 staged vs 40 price) passes cash checks
+    /// and sends `(0x1397, 0)` = C2S 5015 with empty body — confirmed.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_music_shop` ->
+    /// `MusicShopState::apply_action(MsPrev/MsNext/CartBuy)` ->
+    /// `run_music_shop_checkout` -> `flush_start_payment` -> C2S 5015.
+    /// Archives absent -> skip cleanly.
     #[test]
     fn live_music_shop_buy_sends_one_5015_and_sort_pager_stay_wire_quiet() {
         if !archives_present() {
@@ -4616,20 +4676,47 @@ mod live_input_leg_tests {
             .music_shop_rank_header_descending(MSHOP_TITLE_SORT_CODE));
         assert_no_new_frames(&gateway.reports, "sort press");
 
+        // Exe FUN_004c7f70 case 0x1a20000a (LEFT): page changes only when
+        // non-zero, so page 0 holds; case 0x1a20000b (RIGHT) advances only
+        // while page+1 < pages and holds at the last page.
         click_staged_side_code(&mut session, MSHOP_MSALL_LEFT_CODE);
         paint(&mut session);
         assert_eq!(
             session.game_mut().music_shop_page(),
+            0,
+            "MSALL left at page zero holds (no wrap)"
+        );
+
+        click_staged_side_code(&mut session, MSHOP_MSALL_RIGHT_CODE);
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_page(),
             1,
-            "MSALL left wraps to the last page"
+            "MSALL right advances to the last page"
         );
         for (index, now_ms) in [0_u64, 16_667, 50_001].iter().enumerate() {
             let after = paint_at_frame(&mut session, *now_ms);
             assert!(
                 changed_pixels_in_rect(&before_frames[index], &after, page_digit) > 0,
-                "the wrapped page must re-ink the staged digit at {now_ms} ms"
+                "the stepped page must re-ink the staged digit at {now_ms} ms"
             );
         }
+
+        click_staged_side_code(&mut session, MSHOP_MSALL_RIGHT_CODE);
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_page(),
+            1,
+            "MSALL right at the last page holds"
+        );
+
+        click_staged_side_code(&mut session, MSHOP_MSALL_LEFT_CODE);
+        paint(&mut session);
+        assert_eq!(
+            session.game_mut().music_shop_page(),
+            0,
+            "MSALL left from page 1 steps back to page 0"
+        );
         assert_no_new_frames(&gateway.reports, "pager press");
 
         click_staged_side_code(&mut session, MSHOP_EX_FIRST_CODE);
@@ -4695,6 +4782,23 @@ mod live_input_leg_tests {
     // folds. The interleaving, the probe counts and the loss site are in
     // `docs/notes/wallet-5029-loss-1157.md`. The fix belongs in
     // `session.rs::apply_lobby_frame`, not in this leg's deadline.
+    /// OPEN DEVIATION: the wallet digit yield itself is exe-pinned by
+    /// fresh `FUN_004a21a0` (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`,
+    /// VA `0x4a21a0` / file `0xa21a0`): its first line checks
+    /// `*(in_ECX + 0x25a0) == 0` before calling `FUN_004a1d30` on the two
+    /// wallet words `DAT_00768b44`/`DAT_00768b4c`, so sheet-up (`+0x25a0`
+    /// non-zero) suppresses wallet digits and dismissal restores them.
+    /// However this leg's pre-sheet precondition also relies on the OPEN
+    /// 5001 prefix word fold (`o2_cash == 3_333` from scripted 5001
+    /// `[1_111,2_222,3_333,4_444]`, `findings-wallet.md` #936), which is
+    /// not statically settled. Also noted in body: 5029 interleaving loss
+    /// #1157 is a separate known session issue.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `shop_charge_confirm_open`
+    /// -> `paint_shop_wallet` (`+0x25a0` gate) -> OK dismiss -> repaint.
+    /// next evidence step: pin 5001 wallet word indices via gateway tap +
+    /// `0x768b44`/`0x768b4c` read (#916 #936), and gate pre-sheet digits on
+    /// 5029-only wallet fold so the `+0x25a0` rule is isolated.
     #[test]
     fn live_wallet_digits_yield_to_the_message_sheet_from_boot() {
         if !archives_present() {
@@ -4791,20 +4895,19 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #886 S6/Tier 3: the total pager half reads the full cart
-    /// vector's page count from boot. Six picks make two pages; the
-    /// five-row visible slice alone would still ink `01`.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> OnlineSession::stage_live_art ->
-    ///   GameLoop::ingest_snapshot (splash, room, ITEMSHOP, six
-    ///   ITEMBUY picks, CART_RIGHT) -> ScreenGame::click_shop ->
-    ///   ShopState::apply_action -> ScreenGame::paint_at ->
-    ///   ScreenGame::paint_side -> ShopBoard.cart_pages ->
-    ///   paint_shop_cart -> cart_pager_digits_from_pages.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): total page count in
+    /// `FUN_004a1580` (`ev_85131fb10eb44c080ba2a38c0e7ff15de4237bc56efc221194c93ed8af70cf34`,
+    /// VA `0x4a1580` / file `0xa1580`) is `ceil(FUN_0053bbb0() / 5)` over
+    /// the FULL cart count, not the five visible rows — 1 item gives
+    /// `+0x233c = 1` page and 6 items give `+0x233c = 2` pages. Units
+    /// control `0x14500082` (`SHOP_CART_PAGE_TOT_ONES_CODE`) is written
+    /// from `+0x233c` by `FUN_004a1b10` (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`)
+    /// and stays unchanged across a current-page turn (`+0x2338` ->
+    /// `0x14500080` units change). Page clamp on shrinking last page also
+    /// present in `0x4a1580` (`if (+0x233c == +0x2338 && != 0) --+0x2338`).
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::stage_live_art`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` -> `paint_side`
+    /// -> `paint_shop_cart` -> `cart_pager_digits_from_pages`.
     #[test]
     fn live_cart_pager_total_uses_the_full_vector_from_boot() {
         if !archives_present() {
@@ -4854,19 +4957,18 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #886 S6/Tier 3: repeated ordinary row picks append fresh cart
-    /// rows through the live pointer path; there is no toggle-off.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> OnlineSession::stage_live_art ->
-    ///   GameLoop::ingest_snapshot (splash, room, ITEMSHOP, three
-    ///   ITEMBUY1 clicks) -> ScreenGame::click_shop ->
-    ///   ShopState::apply_action -> ShopState::toggle_row ->
-    ///   ScreenGame::paint_at -> ScreenGame::paint_side ->
-    ///   paint_shop_board -> paint_shop_cart -> paint_shop_cart_rows.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): ITEMBUY row codes
+    /// `0x14200018..0x1420001f` in `FUN_00499760`
+    /// (`ev_9b2be6bc516b4e4f1801072daa512eff86a8d5650c87ca876af0f77a8796549f`,
+    /// VA `0x499760` / file `0x99760`) resolve the visible slot item id,
+    /// check 10-item cart capacity (`FUN_0053bd70() < 10`) and non-set
+    /// duplicate rule, append via `FUN_0053ad10` and repaint through
+    /// `FUN_004a1580` (`ev_85131fb10eb44c080ba2a38c0e7ff15de4237bc56efc221194c93ed8af70cf34`)
+    /// with NO `vtable+0x5c` send on pick. Three picks of row 1 yield
+    /// `[id, id, id]` and ink three cart price rows (white caption ink).
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::stage_live_art`
+    /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
+    /// `ShopState::apply_action` -> `paint_shop_cart_rows`. Archives absent -> skip.
     #[test]
     fn live_repeated_row_picks_append_cart_rows_from_boot() {
         if !archives_present() {
@@ -4916,29 +5018,28 @@ mod live_input_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// Tier 3: the item-purchase reply stages the exe's payment-page form
-    /// shape. Exe arm: confirm event `0x1398` selects mode `0` in
-    /// `FUN_0049d560` (VA `0x49d560`, file `0x9d560`, call at VA `0x49dd9b`);
-    /// `FUN_004f38b0` (VA `0x4f38b0`, file `0xf38b0`) writes the URL literal at
-    /// VA `0x64b670` and the `USER_INDEX_ID=` key; `FUN_004f3b30` (VA
-    /// `0x4f3b30`, file `0xf3b30`) navigates with the form body. Evidence:
-    /// `ev_1bffd6268b1a304857afc9096221be04886a4f66562abf82983a926a9ed40537`,
-    /// `ev_869b49b7692e197c1ca821cbfdff3adc9e6946cee5700096fb2d6da7d6332b59`,
-    /// `ev_b0d4f8f86078d9af4ddc9ace84c08b5f6634fe9402c5f2845478c202efe68005`.
-    ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport -> assemble_online_session
-    ///   -> GameLoop::ingest_snapshot (splash, room, ITEMSHOP, ITEMBUY1) ->
-    ///   ScreenGame::click_shop -> ShopAction::CartPick ->
-    ///   ScreenGame::queue_shop_buy_for_reply_probe -> C2S 5000 ->
-    ///   scripted S2C 5001 -> OnlineSession::drain_shop_buy ->
-    ///   ScreenGame::apply_shop_purchase_reply ->
-    ///   ScreenGame::stage_item_shop_purchase_web_request ->
-    ///   ItemPurchaseWebRequest::from_query.
-    /// The exe's runtime user-index string and bag flag byte have no shell
-    /// source, so the staged body keeps their values empty; no request line is
-    /// emitted. Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: URL literal and POST/header are exe-pinned —
+    /// `FUN_004f38b0` (VA `0x4f38b0` / file `0xf38b0`, fresh batch
+    /// `ev_7a6adab7c08b0a5c6d4d0be3bc047f81919c502b903a46246c4e5b106eb6886c`)
+    /// case `DAT_0067e318 == 0` writes URL `"http://game1.o2jam.com/np/billing/payment/payment_input.aspx?"`
+    /// (at VA `0x64b670`) and key `"USER_INDEX_ID="`; `FUN_0057de00`
+    /// (`ev_94a3516795646ac5e2b483cc9272696e87c79ae40d4bd2524319086c17dbb390`)
+    /// confirms POST via `Navigate2` postData and header literal
+    /// `"Content-Type: application/x-www-form-urlencoded\r\n"` (matches
+    /// `navigation.header` including `\r\n`). However `form_body ==
+    /// "USER_INDEX_ID="` is a DEGENERATE partial body: fresh `FUN_004f38b0`
+    /// then appends runtime user-index string `DAT_007689c3` AND
+    /// `FUN_0053d340(local_150)` (bag/item list string) to the form body,
+    /// `DAT_0067e318 == 2` selects `gift_input.aspx?` instead, and the
+    /// leg stages it from a synthetic `queue_shop_buy_for_reply_probe`
+    /// 5001 rather than confirm event `0x1398`. Test itself notes runtime
+    /// sources OPEN.
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::ingest_snapshot`
+    /// -> `click_shop` -> `queue_shop_buy_for_reply_probe` -> 5000/5001 ->
+    /// `drain_shop_buy` -> `apply_shop_purchase_reply` -> `ItemPurchaseWebRequest::from_query`.
+    /// next evidence step: trace writers of `DAT_0067e318` and `DAT_007689c3`
+    /// and `FUN_0053d340` output for a purchased item so the full body
+    /// (`USER_INDEX_ID=<idx>&...`) and trigger event are pinned (#916).
     #[test]
     fn live_item_shop_purchase_reply_stages_the_exe_web_request_shape() {
         if !archives_present() {

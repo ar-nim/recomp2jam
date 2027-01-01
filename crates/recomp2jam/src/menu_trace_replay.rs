@@ -879,12 +879,19 @@ mod tests {
         (game, report)
     }
 
-    /// Live caller chain (Tier 0 seam guard — the sweep seam is the
-    /// whole behavior for input routing):
-    ///   window::WindowHandler (frame freeze) → session::Session::ingest_snapshot →
-    ///   ScreenGame::ingest_snapshot → apply_pointer_down/up
-    /// Archives absent -> skip cleanly is N/A: staging is fully
-    /// synthetic (no install-root reads, no server).
+    /// OPEN DEVIATION: drives a synthetic trace JSON (`shop-entry-from-room.json`)
+    /// clicking harness-placed `ROOM_BUTTON_RECT` `(400,380,40,20)` and
+    /// compares our own `state_hash()` across two runs — the trace runner
+    /// and hash are harness constructs, not exe behavior (exe input enters
+    /// `FUN_005a5190` `0x100`/`0x101`, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// The shop entry code `0x13200008` -> `SideScreen::Shop` is exe-backed
+    /// elsewhere; the trace replay and synthetic geometry stay OPEN.
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `click_room_control` (ITEMSHOP arm) -> `visit_side(Shop)`.
+    /// next evidence step: run the committed trace through a Wine window
+    /// replay with shipped `.bnd` geometry and compare scene outcomes (#916).
     #[test]
     fn room_shop_entry_replay_is_deterministic() {
         // Live chain: ... → click_room_control (ITEMSHOP arm) → visit_side(Shop).
@@ -911,9 +918,19 @@ mod tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
-    /// Live chain: window::WindowHandler → session::Session::ingest_snapshot →
-    /// ScreenGame::ingest_snapshot → ShopState::apply_action (pager arms).
-    /// Synthetic staging; the pagers hold at the ends.
+    /// OPEN DEVIATION: uses synthetic trace click points (`(536,9)` right,
+    /// `(9,9)` left) and synthetic `shop_test_placements` rects rather than
+    /// shipped `State_Shop.bnd` scroll faces. The inner `row_offset` rule
+    /// (goods offset moves by `param_3 * 2` per scrollbar unit delta, and
+    /// one arrow press moves 1 unit) matches `FUN_0049c640` (VA `0x49c640`
+    /// / file `0x9c640`) and the `FDIV` in `FUN_0050ec20` (file `0x10ec5c`),
+    /// batch `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`,
+    /// asm `ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`;
+    /// the trace staging itself is synthetic. Live chain: `main.rs::run_play`
+    /// -> `connect::connect_and_login_with_transport` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_shop` -> `GoodsScroll::step` -> `GoodsScroll::spend`.
+    /// next evidence step: drive the staged `.bnd` shop scroll arrows from
+    /// pointer snapshots without synthetic placements (#916).
     #[test]
     fn shop_browse_pager_replay_turns_pages_and_holds() {
         let trace = load_menu_trace("shop-goods-browse-pager.json").expect("committed trace loads");
@@ -941,11 +958,17 @@ mod tests {
         assert_eq!(game.shop_list_pages(), 3, "twenty goods over eight rows");
     }
 
-    /// Live chain: window::WindowHandler → session::Session::ingest_snapshot →
-    /// ScreenGame::ingest_snapshot → ShopState::toggle_row / cart row pick →
-    /// native MESSAGE sheet (#867). The #194 close leg re-scoped by
-    /// W-a: the replay shows a staged cart and the exe's confirmation
-    /// sheet, not a game-socket 5000.
+    /// OPEN DEVIATION: replays a synthetic trace onto synthetic
+    /// `shop_test_placements` rects (`IDC_BUTTON_SSHOP_ITEMBUY1` at
+    /// `(100,100,81,17)`); only the inner outcome (row toggles append cart
+    /// goods `[1, 2]`, unfunded BUYITEM opens the native MESSAGE sheet and
+    /// sends no 5000) mirrors the shop checkout rule. Exe input dispatch
+    /// enters via `FUN_005a5190` (`ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::click_shop` ->
+    /// `ShopState::toggle_row` / `ShopState::approve_checkout` ->
+    /// `shop_charge_confirm_open`. next evidence step: drive ITEMBUY1 and
+    /// BUYITEM on shipped `.bnd` rects from boot and verify the sheet (#916).
     #[test]
     fn shop_row_cart_buyitem_replay_posts_the_native_message_sheet() {
         let trace = load_menu_trace("shop-row-cart-buyitem.json").expect("committed trace loads");
@@ -970,8 +993,17 @@ mod tests {
         );
     }
 
-    /// Live chain: window::WindowHandler → session::Session::ingest_snapshot →
-    /// ScreenGame::ingest_snapshot → apply_myroom_action (slot/bag/apply arms).
+    /// OPEN DEVIATION: drives a synthetic trace on synthetic
+    /// `myroom_test_placements` and a synthetic `menu_test_catalog` (item
+    /// row 1) so `(slot, item_id) == (0, 1)` is a fixture value; the trace
+    /// replay contract has no exe counterpart (exe window input in
+    /// `FUN_005a5190`, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> MyRoom bag slot / equip arms -> `take_equip_send`. next evidence
+    /// step: run the bag-equip leg against installed `Itemdata_Korea.dat`
+    /// and shipped MyRoom `.bnd` rects from boot (#916).
     #[test]
     fn myroom_bag_slot_equip_replay_applies_the_pick() {
         let trace = load_menu_trace("myroom-bag-slot-equip.json").expect("committed trace loads");
@@ -992,8 +1024,16 @@ mod tests {
         assert_eq!((send.slot, send.item_id), (0, 1), "slot 0 wears bag cell 0");
     }
 
-    /// Live chain: window::WindowHandler → session::Session::ingest_snapshot →
-    /// ScreenGame::ingest_snapshot → apply_myroom_claim (gift-box arm).
+    /// OPEN DEVIATION: gift `(gift_id, resource_id) == (7, 2)` and cell 0
+    /// come from a synthetic `GiftItemInfo` fixture and a synthetic trace
+    /// click on `ROOM_BUTTON_RECT`; the trace runner is a harness contract
+    /// (exe window messages go through `FUN_005a5190`, VA `0x5a5190` / file
+    /// `0x1a5190`, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `OnlineSession::ingest_snapshot` -> `ScreenGame::ingest_snapshot`
+    /// -> `apply_myroom_claim` (gift-box arm) -> `take_gift_claim`. next
+    /// evidence step: pin gift-box claim from a real 5023 list on a staged
+    /// gateway with shipped MyRoom geometry (#916).
     #[test]
     fn giftbox_claim_replay_queues_the_claim() {
         use o2jam_net::gift::GiftType;
@@ -1015,6 +1055,14 @@ mod tests {
         assert_eq!((claim.gift_id, claim.resource_id), (7, 2));
     }
 
+    /// OPEN DEVIATION: `state_hash()` and `final_side` divergence between
+    /// shop-staged and myroom-staged runs is our harness determinism
+    /// oracle, not an exe concept (exe window proc `FUN_005a5190` has no
+    /// state-hash replay oracle, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (replay hash
+    /// determinism check for `replay_twice`). next evidence step: keep the
+    /// negative control in the harness suite and pair with Wine replays
+    /// (#916).
     #[test]
     fn divergent_staging_diverges_hashes() {
         // Negative control: the repeat-twice comparison is not
@@ -1037,6 +1085,14 @@ mod tests {
         assert_ne!(shop_report.final_hash, myroom_report.final_hash);
     }
 
+    /// OPEN DEVIATION: `text` events refused with an `IME` reason string
+    /// are replay-layer policy (IME text goes through the window layer in
+    /// our harness, whereas exe receives `WM_CHAR` via `FUN_005a5190`
+    /// default proc path, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (`apply_event`
+    /// refusal rule). next evidence step: verify IME text typing through
+    /// the window layer in a Wine replay (#916).
     #[test]
     fn text_events_reject_for_the_window_layer() {
         let mut event = raw_event(0, "text", "type");
@@ -1051,6 +1107,13 @@ mod tests {
             .is_some_and(|reason| reason.contains("IME")));
     }
 
+    /// OPEN DEVIATION: logging `Rejected` with `applied == 0` for unknown
+    /// trace control names is harness bookkeeping with no exe equivalent
+    /// (exe window proc `FUN_005a5190` dispatches numeric message ids,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (replay report
+    /// verdict accounting). next evidence step: keep refusal logging in
+    /// the harness and test against Wine capture replay (#916).
     #[test]
     fn unknown_controls_reject_without_a_silent_drop() {
         let trace = raw_trace("unknown-probe", vec![raw_event(0, "telepathy", "press")]);
@@ -1060,6 +1123,14 @@ mod tests {
         assert_eq!(report.applied(), 0);
     }
 
+    /// OPEN DEVIATION: `await-screen` -> `ReplayError::SyncMissed` on a
+    /// mismatched screen/side name is our harness sync-point contract
+    /// (exe scene switching uses `FUN_00478c50` / UI state posts, not
+    /// `await-screen` strings; window hub `FUN_005a5190` at VA `0x5a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (sync-point
+    /// failure rule). next evidence step: pin sync-point names against
+    /// `ScreenGame::screen_name` in live walks (#916).
     #[test]
     fn await_screen_mismatch_fails_the_run() {
         let mut event = raw_event(0, "await-screen", "reach");
@@ -1070,6 +1141,14 @@ mod tests {
         assert!(matches!(error, ReplayError::SyncMissed { .. }), "{error}");
     }
 
+    /// OPEN DEVIATION: rejecting `(900,100)` clicks in `apply_click`
+    /// before feeding `ingest_snapshot` is harness bounds policy; the exe
+    /// receives Windows mouse messages directly (`FUN_005a5190` mouse
+    /// arms, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (replay click
+    /// bounds policy). next evidence step: verify client-area bounds from
+    /// a Wine window capture (#916).
     #[test]
     fn out_of_bounds_clicks_reject_at_the_seam() {
         let trace = raw_trace("oob-probe", vec![click_event(0, "press", 900, 100)]);
@@ -1078,6 +1157,12 @@ mod tests {
         assert_eq!(report.rejected(), 1);
     }
 
+    /// OPEN DEVIATION: empty trace refusal with `ReplayError::Trace` is a
+    /// harness input precondition, not an exe code rule (`FUN_005a5190`
+    /// has no trace object, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (`replay_once`
+    /// precondition). next evidence step: keep validator and replay
+    /// preconditions consistent (#916).
     #[test]
     fn empty_traces_refuse_before_any_feed() {
         let trace = raw_trace("empty-probe", Vec::new());

@@ -294,7 +294,7 @@ pub(crate) fn measure_input_latency(
 
 #[cfg(test)]
 mod tests {
-    use super::super::screens::game::{JoinAnswerRefusal, ScreenGame};
+    use super::super::screens::game::ScreenGame;
     use super::super::{MenuKey, Shell};
     use super::*;
     use std::cell::RefCell;
@@ -357,8 +357,13 @@ mod tests {
         // `double_click_notice` -> `queued_ui_notices`. A decorator must
         // not silently drop the answer and kill the window arm.
         let mut game = ScreenGame::new();
-        game.stage_join_answer_refusal(JoinAnswerRefusal::RoomFull);
-        assert!(game.dialog_owns_input(), "the staged 3003 sheet owns input");
+        assert!(game.enter_screen(crate::Screen::Planet));
+        assert!(game.enter_screen(crate::Screen::Channel));
+        assert!(game.enter_screen(crate::Screen::Room));
+        assert!(
+            !game.dialog_owns_input(),
+            "bare Room board has no modal sheet"
+        );
         let state = Rc::new(RefCell::new(StampState::new()));
         let stamped = JudgementStamp::new(game, state);
         let mut handler = WindowHandler::new(Shell::new(Box::new(stamped)));

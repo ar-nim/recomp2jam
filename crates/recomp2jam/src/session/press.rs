@@ -249,7 +249,7 @@ mod tests {
             state_code: 1,
             title: title.to_owned(),
             has_password: false,
-            music_id: 0,
+            music_id: crate::live_leg_support::default_catalog_song_id(),
             difficulty: 0,
             key_mode: 2,
             game_mode: 0,
@@ -483,6 +483,7 @@ mod tests {
             };
             stream.write_all(&answered.encode()).unwrap();
         });
+        crate::live_leg_support::stage_install_song_catalog(&mut session);
         session.game_mut().set_rooms(vec![listed_room(3, "Jam")]);
         let mut trace = Vec::new();
         press_trace(&session, "start", &mut trace);
@@ -496,10 +497,10 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|room|803da7ac18935307|login=false|join=false|echo=None|ready=false",
-                "down|room|803da7ac18935307|login=false|join=true|echo=None|ready=false",
-                "up|room|803da7ac18935307|login=false|join=true|echo=None|ready=false",
-                "poll|waiting|e20b6d7fe0e89118|login=false|join=false|echo=None|ready=false",
+                "start|room|f0c9531497e59057|login=false|join=false|echo=None|ready=false",
+                "down|room|f0c9531497e59057|login=false|join=true|echo=None|ready=false",
+                "up|room|f0c9531497e59057|login=false|join=true|echo=None|ready=false",
+                "poll|waiting|408539d3c3ff66d0|login=false|join=false|echo=None|ready=false",
             ],
         );
     }
@@ -520,6 +521,7 @@ mod tests {
                 "resident room press sent a frame on the wire"
             );
         });
+        crate::live_leg_support::stage_install_song_catalog(&mut session);
         session.game.set_rooms(vec![listed_room(7, "Lobby")]);
         session.resident_room = Some("Lobby".to_owned());
         let mut trace = Vec::new();
@@ -532,9 +534,9 @@ mod tests {
         assert_golden_press_sequence(
             &trace,
             &[
-                "start|room|803da7ac18935307|login=false|join=false|echo=None|ready=false",
-                "down|waiting|e20b6d7fe0e89118|login=false|join=false|echo=Some(Room { x: 400, y: 154 })|ready=false",
-                "up|waiting|e20b6d7fe0e89118|login=false|join=false|echo=None|ready=false",
+                "start|room|f0c9531497e59057|login=false|join=false|echo=None|ready=false",
+                "down|waiting|408539d3c3ff66d0|login=false|join=false|echo=Some(Room { x: 400, y: 154 })|ready=false",
+                "up|waiting|408539d3c3ff66d0|login=false|join=false|echo=None|ready=false",
             ],
         );
     }
@@ -664,12 +666,13 @@ mod tests {
                 "resident room press sent a frame on the wire"
             );
         });
+        crate::live_leg_support::stage_install_song_catalog(&mut session);
         session.game.set_rooms(vec![RoomListEntry {
             number: 7,
             state_code: 1,
             title: "Lobby".to_owned(),
             has_password: false,
-            music_id: 0,
+            music_id: crate::live_leg_support::default_catalog_song_id(),
             difficulty: 0,
             key_mode: 2,
             game_mode: 0,

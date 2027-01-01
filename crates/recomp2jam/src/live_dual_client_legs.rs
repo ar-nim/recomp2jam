@@ -711,9 +711,21 @@ mod live_dual_client_leg_tests {
         true
     }
 
-    /// #967 Tier 3. Live chain: `main.rs::run_play` → connect → assembly →
-    /// pointer clicks into Room → `OnlineSession::paint` → `poll_lobby_chat`
-    /// → `apply_room_removed` → `ScreenGame::remove_room` → `paint_room_list`.
+    /// OPEN DEVIATION: two-Rust-client fan-out harness against a scripted
+    /// loopback `DualGateway` with harness tags, not a captured exe pair
+    /// run. Exe 2007 handler `FUN_0055bc60` (VA `0x55bc60`, file `0x15bc60`,
+    /// batch ev `ev_e0ead61b18c72cdaff51499e816978891952035f27ec7f698b90bbada0c681dd`)
+    /// reads i32 slot index and when `<= DAT_0076fc98` resets that `0xb4`
+    /// record via `FUN_00435010` (record reset `*rec=0` etc., ev
+    /// `ev_5104cd6825aa77f9c85b493ff6e2565f5165bb9e3f0d27dc974fcf55a8fe876c`)
+    /// and posts `(0x12, 0x7d7, idx, 0)` (row removal rule pinned; shell
+    /// `remove_room` currently removes by `room.number` and wire slot
+    /// index mapping shares the S3 `rewrite_room_row` index question).
+    /// next evidence step: run two real 7.55 Wine clients in one channel
+    /// under one room disband and capture the 2007 S2C broadcast plus
+    /// both Room list frames, then compare each Rust client's frame to
+    /// the exe frames instead of client-to-client only (#916). Archives
+    /// absent -> skip cleanly.
     #[test]
     fn two_room_clients_drop_the_disbanded_row() {
         let guard = "two_room_clients_drop_the_disbanded_row";
@@ -775,14 +787,22 @@ mod live_dual_client_leg_tests {
         gateway.finish(vec![alpha, beta]);
     }
 
-    /// #974 Tier 3. Live chain: Room chat keys → `flush_room_chat_action`
-    /// → C2S 2017 → fake Memoryer → S2C 2019 to both → `poll_lobby_chat`
-    /// → `apply_lobby_whisper` → `whisper_display_name` → `paint_room_chat`.
-    /// The pin (docs/pins/net-b.md:338-344) has the exe resolve the sender's
-    /// display name from a 0x10c-stride friend record. Our client carries no
-    /// such vector: the staged user sheet stands in, and an unmatched sender
-    /// keeps the wire name, which is what this two-client leg asserts. That
-    /// stand-in and the friend-record field offset stay OPEN.
+    /// OPEN DEVIATION: two-Rust-client whisper fan-out on a fake server,
+    /// with two OPEN shell stand-ins. Exe 2019 `FUN_0055c280` (VA `0x55c280`,
+    /// file `0x15c280`, ev
+    /// `ev_e0ead61b18c72cdaff51499e816978891952035f27ec7f698b90bbada0c681dd`)
+    /// reads two strings; when `DAT_00768b6c != 0` it drops the frame unless
+    /// sender matches a `0x10c`-stride friend record in `0x7795e8..ec`, then
+    /// formats one single string `"[%12s] >> %s"` and posts via `0x479010`
+    /// (`0x7e3` -> `0x48f090` ink `0xffff` per ev
+    /// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`).
+    /// Shell instead stages `row.sender` / `whisper_recipient` (local user
+    /// name) and renders `[sender -> recipient] text` from a staged user
+    /// sheet name lookup. next evidence step: pin the `0x10c` friend-record
+    /// name field and `0x768b6c` filter source in REA and capture two exe
+    /// clients receiving one 2019 from Memoryer (plus local `<<` sender
+    /// row on sender side) to compare rendered frames (#916). Archives
+    /// absent -> skip cleanly.
     #[test]
     fn one_whisper_reaches_both_room_chat_lists() {
         let guard = "one_whisper_reaches_both_room_chat_lists";
@@ -868,11 +888,20 @@ mod live_dual_client_leg_tests {
         gateway.finish(vec![alpha, beta]);
     }
 
-    /// #559 Tier 3. Live chain: Waiting join → `poll_waiting_chat` → 4035
-    /// guest badge arm / 4026 / 4037 / 3009 → `paint_waiting_seat_marks`
-    /// → `start_gate_verdict`. 4026/4037/3009 stay wire-only; 4035 is the
-    /// pinned paint arm. Two Rust frames are compared to each other only;
-    /// comparison to the exe A/B badge slice stays OPEN.
+    /// OPEN DEVIATION: two Rust clients' frames are compared only to each
+    /// other under a scripted gateway, with shell start-gate aggregation.
+    /// Exe 4026 `0x560960` writes `playing_state` `+0x2130` and `music_state`
+    /// `+0x217c` via `0x541670`/`0x541480` (ev
+    /// `ev_2ac3fb46ce3b05bad6773f3df532c66ac242291f2e46c12d5f28faae9821cf97`),
+    /// and 4039 (`0x559a10` -> `(0x12,0xfc7,pct,member)`) stores percentage
+    /// on control `+0xa4` in `0x4b6620` while 4037 (`0x559990`) writes
+    /// `+0x217c` only — 4037 clearing 4039 badge state is a shell mirror
+    /// rule, not an exe write (`ev_21d3e5f81e750beafd1ed84e28012dec70873d7d528e890736c5956accc58150`
+    /// and `ev_5c9decc1bf56e8bef36b8bb88526af86c5d908936d31896b5012fc9ff3c8beaf`).
+    /// next evidence step: capture exe master and guest Waiting screens on
+    /// a real server during 4026/4035/4037/4039 sequences (A/B badge crops
+    /// and START gate) and pin the exe START-gate reader before treating
+    /// Rust-vs-Rust mask equality as parity (#916). Archives absent -> skip.
     #[test]
     fn master_and_guest_agree_on_badge_and_start_gate() {
         let guard = "master_and_guest_agree_on_badge_and_start_gate";
@@ -1060,10 +1089,21 @@ mod live_dual_client_leg_tests {
         gateway.finish(vec![master, guest]);
     }
 
-    /// #592 Tier 3. Both painted clients reach Loading from one 4010/4011,
-    /// then both log their own C2S 4012. `harness_tag` is a harness label
-    /// only; a reserved trace id and an independent Memoryer PID/epoch stay
-    /// OPEN.
+    /// OPEN DEVIATION: two-Rust-client Loading fan-out against a scripted
+    /// fake server with an empty-body 4011 and harness-only labels
+    /// (`HARNESS_RUN_ORDINAL`, `harness_tag`). Exe 4011 `FUN_0055f630`
+    /// reads an i32 result and on result 0 reads a 4-byte seed, compares
+    /// settings word `0x768570` against the room key/speed setting and
+    /// posts `0x64dac0` (`0xffe` code) on mismatch, switching UI state 10
+    /// only on match (`0x55f630` in batch ev
+    /// `ev_f9bcbf8a601ef09b20bfa888c8380a5e19103c14ae430faca6738180c808edc3`);
+    /// empty 4011 acceptance is a shell rig stand-in (`#355` in
+    /// `OnlineSession::apply_start_game_answer`), and `4012` logging here
+    /// comes from local Confirm/menu_key in Loading. next evidence step:
+    /// capture a real Memoryer 4011 body and C2S 4012 frames on two exe
+    /// clients (with independent server PID/epoch) and verify 4011 body
+    /// width, settings-word match gate and 4012 send trigger/body (#916).
+    /// Archives absent -> skip cleanly.
     #[test]
     fn both_clients_reach_loading_and_log_4012() {
         let guard = "both_clients_reach_loading_and_log_4012";

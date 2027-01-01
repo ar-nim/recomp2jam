@@ -1367,9 +1367,10 @@ mod live_itemshop_input_tests {
     /// `FUN_0053ad10`, which fills the record's won `+0xc` from catalog
     /// `+0x14` and gem `+0x10` from catalog `+0x10`
     /// (`ev_69e97f81ad5218f1d8c7e5a0056dcfd580bd127f4eb93eae6b06d4ff178e9f40`).
-    /// The shipped featured board carries seven cash-only rows and one
-    /// gem-only row (`<Itemdata_Korea.dat>` rows 1541..1531), so the two
-    /// presses land in different total columns.
+    /// Exe featured category-28 board holds six cash-only sub-bucket rows
+    /// (`1541, 1540, 1539, 1537, 1536, 1535`); the won pick is asserted
+    /// there and the gem-only pick is asserted after staging the full
+    /// item table (`set_shop_catalog`).
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> connect::connect_and_login_with_transport ->
@@ -1388,49 +1389,44 @@ mod live_itemshop_input_tests {
         }
         let (mut session, gateway) = boot_item_shop();
         let board = session.game_mut().shop_visible_goods();
-        assert_eq!(board.len(), 8, "the featured board stages eight rows");
+        assert_eq!(board.len(), 6, "category-28 entry board stages six rows");
         let kinds = board
             .iter()
             .map(|good| good.purchase_kind)
             .collect::<Vec<_>>();
         assert_eq!(
             kinds,
-            vec![Some(o2jam_shell::screens::side::ItemPurchaseKind::CashOnly); 7]
-                .into_iter()
-                .chain([Some(o2jam_shell::screens::side::ItemPurchaseKind::GemOnly)])
-                .collect::<Vec<_>>(),
-            "rows 1541..1533 sell for won and row 1531 sells for gem"
+            vec![Some(o2jam_shell::screens::side::ItemPurchaseKind::CashOnly); 6],
+            "category-28 entry rows all sell for won"
         );
 
         let strip = cart_strip_rect(&mut session);
         let empty = frame_at(&mut session, 20_000);
 
-        // ITEMBUY8: the gem-only row.
-        click_staged(
-            &mut session,
-            SHOP_ITEMBUY_FIRST_CODE + 7,
-            SHOP_CHILD_ORIGIN_Y,
-        );
-        assert_eq!(
-            (
-                session.game_mut().shop_cart_gem_total(),
-                session.game_mut().shop_cart_money_total()
-            ),
-            (9_500, 0),
-            "a gem-only row adds a gem record: 9500 gem, no won"
-        );
-        assert_eq!(session.game_mut().shop_cart().len(), 1);
-
-        // ITEMBUY1: a cash-only row.
+        // ITEMBUY1: cash-only category-28 row 0 (4500 won).
         click_staged(&mut session, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y);
         assert_eq!(
             (
                 session.game_mut().shop_cart_gem_total(),
                 session.game_mut().shop_cart_money_total()
             ),
-            (9_500, 4_500),
-            "a cash-only row adds a won record beside the gem one"
+            (0, 4_500),
+            "a cash-only row adds a won record"
         );
+        assert_eq!(session.game_mut().shop_cart().len(), 1);
+
+        // Switch to full raw catalog to pick one gem-only row beside it.
+        stage_full_item_catalog(&mut session);
+        let gem_price = click_first_kind_row(&mut session, ItemPurchaseKind::GemOnly);
+        assert_eq!(
+            (
+                session.game_mut().shop_cart_gem_total(),
+                session.game_mut().shop_cart_money_total()
+            ),
+            (gem_price, 4_500),
+            "gem-only pick adds gem record beside the kept won record"
+        );
+        assert_eq!(session.game_mut().shop_cart().len(), 2);
         let painted = frame_at(&mut session, 20_000);
         assert!(
             changed_pixels(&empty, &painted, strip) > 0,
@@ -1462,10 +1458,41 @@ mod live_itemshop_input_tests {
         session.ingest_snapshot(&InputSnapshot::click_at(x, y));
     }
 
-    /// Press the first visible class-3 row, paging the browse list
-    /// until one shows. Returns the item word the row carries; the
-    /// shipped table holds 1,038 of them (`Itemdata_Korea.dat`).
+    /// Stage the raw full item table on the shop board for tests that
+    /// need a scrollable list or a class outside category-28 entry rows.
+    fn stage_full_item_catalog(session: &mut OnlineSession) {
+        if let Some(source) = o2jam_shell::read_installed_avatar(&install_root()) {
+            session.game_mut().set_shop_catalog(source.table());
+        }
+    }
+
+    /// Stage the full item table, then page until a row of `kind` shows
+    /// and press it. Returns the gem price word of the picked row.
+    fn click_first_kind_row(session: &mut OnlineSession, kind: ItemPurchaseKind) -> u32 {
+        stage_full_item_catalog(session);
+        let pages = session.game_mut().shop_list_pages();
+        for _ in 0..pages {
+            let board = session.game_mut().shop_visible_goods();
+            if let Some(slot) = board
+                .iter()
+                .position(|good| good.purchase_kind == Some(kind))
+            {
+                let gem_price = board[slot].gem_price_word;
+                let code = SHOP_ITEMBUY_FIRST_CODE
+                    .checked_add(u32::try_from(slot).expect("row slot fits u32"))
+                    .expect("row code adds");
+                click_staged(session, code, SHOP_CHILD_ORIGIN_Y);
+                return gem_price;
+            }
+            click_staged(session, SHOP_SCROLL_RIGHT_CODE, 0);
+        }
+        panic!("the full staged item table holds no row of class {kind:?}");
+    }
+
+    /// Press the first visible class-3 row from the full staged table.
+    /// Returns the item id the row carries.
     fn click_first_class3_row(session: &mut OnlineSession) -> u32 {
+        stage_full_item_catalog(session);
         let pages = session.game_mut().shop_list_pages();
         for _ in 0..pages {
             let board = session.game_mut().shop_visible_goods();
@@ -1482,7 +1509,7 @@ mod live_itemshop_input_tests {
             }
             click_staged(session, SHOP_SCROLL_RIGHT_CODE, 0);
         }
-        panic!("the shipped new-arrivals board holds no class-3 row");
+        panic!("the full staged item table holds no class-3 row");
     }
 
     /// `0x14200018` ITEMBUY1..8 on a class-3 row (both price words
@@ -1884,6 +1911,7 @@ mod live_itemshop_input_tests {
             return;
         }
         let (mut session, gateway) = boot_item_shop();
+        stage_full_item_catalog(&mut session);
         let faces = scroll_faces(&mut session);
         for (name, rect) in [("thumb", faces.thumb), ("track", faces.track)] {
             assert!(
@@ -2163,6 +2191,7 @@ mod live_itemshop_input_tests {
             return;
         }
         let (mut session, _gateway) = boot_item_shop();
+        stage_full_item_catalog(&mut session);
         let thumb = scroll_faces(&mut session).thumb;
         let width = usize::try_from(NATIVE_WIDTH).expect("native width fits usize");
         let frame_a = frame_at(&mut session, 1_000);

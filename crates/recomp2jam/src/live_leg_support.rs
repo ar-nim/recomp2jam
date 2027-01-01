@@ -45,13 +45,48 @@ pub(crate) fn channel_row() -> ChannelState {
     }
 }
 
+/// First standard song id in the install `OJNList.dat` catalog. Exe
+/// `0x493a50` searches the catalog unconditionally (`music_id == 0` is
+/// not in `OJNList.dat`), so default live-leg room rows carry a real id.
+pub(crate) fn default_catalog_song_id() -> u16 {
+    static SONG_ID: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+    *SONG_ID.get_or_init(|| {
+        let path = install_root().join("O2Jam/Image/OJNList.dat");
+        let found = std::fs::read(&path).ok().and_then(|bytes| {
+            let entries = o2jam_file::parse_ojn_list(&bytes).ok()?;
+            o2jam_shell::screens::side::select_music_songs(&entries, None)
+                .into_iter()
+                .find(|song| song.song_id > 0 && song.charts.bits() & 7 != 0)
+                .and_then(|song| u16::try_from(song.song_id).ok())
+        });
+        found.unwrap_or(757)
+    })
+}
+
+/// Stage real `OJNList.dat` catalog on a scripted test session so the
+/// exe's unconditional `0x493a50` song search finds catalog song ids.
+pub(crate) fn stage_install_song_catalog(session: &mut OnlineSession) -> u16 {
+    let path = install_root().join("O2Jam/Image/OJNList.dat");
+    if let Ok(bytes) = std::fs::read(&path) {
+        if let Ok(entries) = o2jam_file::parse_ojn_list(&bytes) {
+            session.set_song_catalog(&entries);
+        }
+    }
+    let songs = session.game_mut().select_songs();
+    songs
+        .iter()
+        .find(|song| song.song_id > 0 && song.charts.bits() & 7 != 0)
+        .and_then(|song| u16::try_from(song.song_id).ok())
+        .expect("install catalog stages a standard-chart song")
+}
+
 pub(crate) fn room_row() -> RoomListEntry {
     RoomListEntry {
         number: 3,
         state_code: 1,
         title: "Lobby".to_owned(),
         has_password: false,
-        music_id: 0,
+        music_id: default_catalog_song_id(),
         difficulty: 0,
         key_mode: 2,
         game_mode: 0,
@@ -129,9 +164,38 @@ pub(crate) fn spawn_leg_gateway(
     answer_result_back: bool,
     peer_join: Option<(u8, o2jam_net::RoomMember)>,
 ) -> LiveLegGateway {
+    spawn_leg_gateway_inner(joined, answer_result_back, peer_join, None)
+}
+
+/// Same boot gateway plus a test-writer channel for injecting extra
+/// server-to-client frames (e.g. a scripted wire 2031 score-list answer).
+pub(crate) fn spawn_live_leg_gateway_with_wire_inject(
+    joined: o2jam_net::JoinedRoom,
+) -> (LiveLegGateway, mpsc::Sender<Vec<u8>>) {
+    let (inject_tx, inject_rx) = mpsc::channel();
+    let gateway = spawn_leg_gateway_inner(joined, false, None, Some(inject_rx));
+    (gateway, inject_tx)
+}
+
+fn spawn_leg_gateway_inner(
+    joined: o2jam_net::JoinedRoom,
+    answer_result_back: bool,
+    peer_join: Option<(u8, o2jam_net::RoomMember)>,
+    inject_rx: Option<Receiver<Vec<u8>>>,
+) -> LiveLegGateway {
     let (reported, reports) = mpsc::channel();
     let (join_written_tx, join_answer_written) = mpsc::channel();
     let (port, server) = fake_gateway(move |mut stream| {
+        if let Some(inject_rx) = inject_rx {
+            let mut writer = stream.try_clone().unwrap();
+            std::thread::spawn(move || {
+                for bytes in inject_rx {
+                    if writer.write_all(&bytes).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
         assert_eq!(read_frame(&mut stream).id, Request::Authorize.id());
         stream
             .write_all(
@@ -356,6 +420,7 @@ pub(crate) fn boot_live_leg(port: u16, relay_down: bool) -> OnlineSession {
     stage_online_rooms(&mut game, report.rooms.clone());
     let mut session =
         assemble_online_session(game, gateway, Some("gate"), None, None, None).unwrap();
+    crate::stage_session_catalog(&mut session);
     session.set_resident_channel(channel_row());
     session
 }
@@ -385,6 +450,7 @@ pub(crate) fn boot_live_leg_with_prestaged_art(port: u16, relay_down: bool) -> O
     stage_online_rooms(&mut game, report.rooms.clone());
     let mut session =
         assemble_online_session(game, gateway, Some("gate"), None, None, None).unwrap();
+    crate::stage_session_catalog(&mut session);
     session.set_resident_channel(channel_row());
     session
 }

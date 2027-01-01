@@ -148,13 +148,28 @@ fn scores(frame: &Path) -> (String, String) {
     (words[0].to_owned(), words[1].to_owned())
 }
 
-/// The exe raises the modal notice in `FUN_0048e280` (VA `0x48e280`, file
-/// `0x8e280`) when the relay gate `FUN_004f7a10` (VA `0x4f7a10`) returns 1,
-/// stopping before the emblem press can send the channel request; this lane's
-/// batch is `ev_1e9f6e90e155ef89432414b07049f45146a910e4a1e6608882d9846bd60aa964`.
-/// The synthetic colors come from `docs/parity/scene-parity-gate.md`'s pinned
-/// channel-popup frame. Retro #490: prevents `story-matrix-findings.md` boot 3,
-/// where the blue box was up but the channel click still fired.
+/// OPEN DEVIATION: synthetic PNG fixture colors (`body (0,105,165)`, `ok_plate
+/// (181,178,181)`, `board (33,26,52)`, `half_width` 8) and the Python detector's
+/// score thresholds/three-decimal output are capture- and script-pinned, not exe
+/// statics. Separately, the exe gate inside `FUN_0048e280` (VA `0x48e280`, file
+/// `0x8e280`, `ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`)
+/// is a DOWNLOAD-ACTIVE gate, NOT a relay gate: at VA `0x48e2aa` it loads
+/// `ECX = [0x77a868]` (the download manager singleton, not the relay object)
+/// before calling `FUN_004f7a10` (which returns `this + 0x58`), and when `+0x58 == 1`
+/// posts type-1 notice `0x647210` (CP949 "song download active" caption, not a
+/// relay caption) via `FUN_00478c90(1,0,0x647210,0)` and returns before family
+/// radio select, `FUN_0058c640`/`FUN_0058c6c0` connect and `0x1b` post
+/// (`ev_60cffcb9882b23dc6a036174e5f931e94d925c61b629994987237635e043cba2`,
+/// `ev_78e2feed5e17e5fdf9ffc699accbd6602e69626ac37aac165a3780043d798590`,
+/// `ev_96f1880c8b1b7e1119a1b2a17f71c36f1470d4d391065af125eabcb73c01ba66`,
+/// fresh byte read `ev_36b4b7095a587f588d2d07dc403bac9a08158eefd20ff076e36cd4eca75c480d`).
+/// The real relay-down flag is `[0x768358 + 0x10410]` and the NORMAL-only caption
+/// is `0x644d98` (`ev_e5f411b61af64bbb7ad38c86234c53dee0f55bbf761783af41b792081139f24f`,
+/// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`), used by
+/// Live Battle refusal arms, not by `0x48e280`. Also batch
+/// `ev_1e9f6e90e155ef89432414b07049f45146a910e4a1e6608882d9846bd60aa964`.
+/// Retro #490 (boot 3 blind channel click with notice up).
+/// next evidence step: pin type-1 sheet placement and OK child rect for the download-active notice `0x647210` (and separately pin the `[0x768358+0x10410]` relay gate's own notice `0x644d98` rect) from `FUN_00478c90` type-1 open statics and derive detector body/brush colors from GDI statics (#916)
 #[test]
 fn captured_notice_fixture_admits_the_ok_click_after_the_exe_notice_gate() {
     let dir = fixtures("captured-notice");
@@ -173,11 +188,23 @@ fn captured_notice_fixture_admits_the_ok_click_after_the_exe_notice_gate() {
     assert_eq!(body, "1.000", "synthetic body fills the pinned box");
 }
 
-/// A blue promo body without the OK face is not a modal. Retro #490: prevents
-/// `story-planet-findings.md` boot 1 (no box, blind emblem click) and
-/// `story-result-findings.md` boot 2 (no `03EA`, then `1001 feffffff`).
-/// Zeroing the score also stops `dismiss_popup` from blind-clicking the canvas
-/// on a look-alike frame; the live leg still needs its named wire cue.
+/// OPEN DEVIATION: blue promo look-alike colors and `half_width` 8 come from a
+/// capture-derived fixture composition, and `1.000`/`0.000` scores and `up`/`down`
+/// strings belong to the Python `popup_state.py`/`planet_popup.py` harness
+/// contract — none are exe code rules. Related exe gate in `FUN_0048e280`
+/// (VA `0x48e280`, file `0x8e280`) is a DOWNLOAD-ACTIVE gate, not a relay gate:
+/// `ECX = [0x77a868]` (download manager) before `FUN_004f7a10` (`this+0x58`) == 1
+/// posts download-active notice at VA `0x647210` and skips the channel connect
+/// path (`ev_551c8ed50635f9d0eb66c16d44bcb352cae0015cb3191fc8c3a52b929c6a9cef`,
+/// `ev_60cffcb9882b23dc6a036174e5f931e94d925c61b629994987237635e043cba2`,
+/// `ev_78e2feed5e17e5fdf9ffc699accbd6602e69626ac37aac165a3780043d798590`,
+/// caption bytes `ev_36b4b7095a587f588d2d07dc403bac9a08158eefd20ff076e36cd4eca75c480d`).
+/// Real relay flag is `[0x768358 + 0x10410]` with NORMAL-only caption `0x644d98`
+/// (`ev_e5f411b61af64bbb7ad38c86234c53dee0f55bbf761783af41b792081139f24f`,
+/// `ev_df13fd9cd450b54c41f61f7b793b84d5a5c3ae2f1517f2715a52f48fe4da6631`).
+/// Retro #490 (boot 1 blind emblem click, boot 2 no `03EA`); refusing OK face
+/// also stops `dismiss_popup` from blind-clicking a look-alike.
+/// next evidence step: pin exe notice sheet OK child rect and GDI body/brush color from `CInformation`/type-1 dialog open statics so blue-promo false-positive geometry is derived from the exe sheet rather than capture boxes (#916)
 #[test]
 fn blue_promo_lookalike_fixture_refuses_the_ok_click_and_zeroes_the_score() {
     let dir = fixtures("blue-lookalike");

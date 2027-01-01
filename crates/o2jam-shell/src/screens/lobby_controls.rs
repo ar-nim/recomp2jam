@@ -420,27 +420,38 @@ impl ChatScrollTrack {
         }
     }
 
-    /// Rows one arrow press adds. `FUN_0050ebf0(n)` scales `n` lines by
-    /// the `+0xc8` double and `FUN_0050ec20` adds only the whole pixel
-    /// part, so a press narrower than one row moves nothing.
+    /// Rows one arrow press adds: one row while the range exceeds the
+    /// page. `FUN_0050ebf0(n)` passes `n * +0xc8` and `FUN_0050ec20`
+    /// divides by `+0xc8` again (`FDIV` at file `0x10ec5c`, asm
+    /// `ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`;
+    /// Ghidra pseudocode drops that division), adding `trunc(v / +0xc8)`
+    /// to the logical thumb word `+0xb8` while `|v| >= +0xc8` (`_fabs`).
+    /// The parent notify arm then adds that unit delta to the row store.
     #[must_use]
     pub fn line_step(&self) -> usize {
-        let step = self.pixels_per_row().trunc();
-        if step < 1.0 {
-            return 0;
+        if self.range() > self.page {
+            1
+        } else {
+            0
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let step = step as usize;
-        step
     }
 
-    /// Rows the parent adds for a press `offset` pixels down the track.
-    /// The motion tick absolute-sets the thumb to that pixel, clamped to
-    /// `[0, limit]`, and `FUN_0050ee50` reports the difference; the list
-    /// store adds that difference straight onto its row offset.
+    /// Rows the parent adds for a press `offset` pixels below the track
+    /// origin. `FUN_0050ed00` divides the pixel offset by the `+0xc8`
+    /// double and truncates (`FDIV` at file `0x10ed1b`, assembly
+    /// `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`),
+    /// clamps to `[0, +0xbc - +0xc0]`, and `FUN_0050ee50` reports the
+    /// unit delta, which the list store adds to its row offset.
     #[must_use]
     pub fn track_press_rows(&self, offset: i32, top: usize) -> i64 {
-        let target = i64::from(offset.clamp(0, self.thumb_limit()));
+        let ppu = self.pixels_per_row();
+        let target = if ppu > 0.0 {
+            (f64::from(offset) / ppu)
+                .trunc()
+                .clamp(0.0, f64::from(self.thumb_limit())) as i64
+        } else {
+            0
+        };
         target - i64::from(self.thumb_for_top(top))
     }
 
@@ -930,33 +941,33 @@ mod tests {
     }
 
     /// Seam: pure double math; exe FUN_0050f030 seeds (track-thumb)/(range-page)
-    /// and FUN_0050ec20/50ebf0 steps trunc(pixels*lines)
+    /// and FUN_0050ebf0/FUN_0050ec20 step ±1 unit
     /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
+    /// seam: pure step math of the arrow rule (`FUN_0050ebf0`/`FUN_0050ec20`,
+    /// file `0x10ebf0`/`0x10ec20`). One arrow press scales `±1` by `+0xc8`
+    /// then divides by `+0xc8` (`FDIV` at VA `0x50ec5c`, assembly
+    /// `ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`),
+    /// moving the logical thumb one unit regardless of pixels per row.
     #[test]
-    // Guard: one Waiting arrow press adds trunc(pixels per row) rows: the
-    // `+0xc8` double is (track - thumb)/(range - page) = (69 - 18)/(12 - 5)
-    // for a twelve-row history (FUN_0050f030 VA 0x50f030 file 0x10f030,
-    // FUN_0050ec20 VA 0x50ec20 file 0x10ec20,
-    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
     fn waiting_chat_line_step_is_the_pixels_per_row_double_truncated() {
         let fresh = ChatScrollTrack::new(5, 69 - 18, 12);
         assert_eq!(fresh.range(), 12);
         assert_eq!(fresh.thumb_limit(), 7);
         assert!((fresh.pixels_per_row() - 51.0 / 7.0).abs() < f64::EPSILON);
-        assert_eq!(fresh.line_step(), 7);
+        assert_eq!(fresh.line_step(), 1);
         assert_eq!(
             chat_scroll_top(0, ChatScroll::Down, fresh.line_step(), 12, 5),
-            7
+            1
         );
         assert_eq!(
             chat_scroll_top(7, ChatScroll::Up, fresh.line_step(), 12, 5),
-            0
+            6
         );
-        // Under one pixel per row the class adds nothing at all.
+        // Fewer than one pixel per row still moves one logical thumb unit.
         let long = ChatScrollTrack::new(5, 69 - 18, 60);
         assert!(long.pixels_per_row() < 1.0);
-        assert_eq!(long.line_step(), 0);
-        // Range does not exceed the page: the double is zero, not negative.
+        assert_eq!(long.line_step(), 1);
+        // Range does not exceed the page: no scrollable travel.
         let short = ChatScrollTrack::new(5, 69 - 18, 4);
         assert!((short.pixels_per_row() - 0.0).abs() < f64::EPSILON);
         assert_eq!(short.line_step(), 0);
@@ -965,24 +976,24 @@ mod tests {
     /// Seam: pure clamp/delta math; exe FUN_0050e7c0/FUN_0050ed00 clamp the
     /// thumb to [0, +0xbc-+0xc0] and notify the delta
     /// (ev_652ded3a0c216905e1e0b4fafa4ffe7fde86e7c1ca9d9fc717ecbc70e4aed813).
+    /// seam: pure thumb unit math (`FUN_0050ed00` divides track pixel by
+    /// `+0xc8` before truncating; `FDIV` at VA `0x50ed1b` / file `0x10ed1b`,
+    /// assembly `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`).
     #[test]
-    // Guard: a track press absolute-sets the thumb to the cursor's pixel and
-    // reports the delta as rows; the store re-derives the thumb from the row
-    // offset afterwards (FUN_0050ed00 VA 0x50ed00 file 0x10ed00,
-    // FUN_0050e7c0 VA 0x50e7c0 file 0x10e7c0,
-    // REA ev_94f0a8597c5459cfcf196f7fccd13318bc0eb85f66bb3497698e766483a6a904).
     fn waiting_chat_track_press_maps_pixels_to_rows() {
         let track = ChatScrollTrack::new(5, 69 - 18, 12);
         assert_eq!(track.thumb_for_top(0), 0);
         assert_eq!(track.thumb_for_top(7), 7);
-        // Bottom of the track clamps to the thumb limit: a full page down.
+        // Pixel 68 converts to trunc(68 / (51/7)) = 9 units, clamped to limit 7.
         assert_eq!(track.track_press_rows(68, 0), 7);
         assert_eq!(chat_scroll_offset(7, 12, 5), 7);
-        // The very top returns to row zero.
+        // The very top returns to row zero from the limit.
         assert_eq!(track.track_press_rows(0, 7), -7);
         assert_eq!(chat_scroll_offset(7 - 7, 12, 5), 0);
-        // A press four pixels down moves four rows, not a page.
-        assert_eq!(track.track_press_rows(4, 0), 4);
+        // Four pixels is under one unit (4 / 7.2857 < 1): no movement.
+        assert_eq!(track.track_press_rows(4, 0), 0);
+        // Thirty pixels is trunc(30 / 7.2857) = 4 units.
+        assert_eq!(track.track_press_rows(30, 0), 4);
         assert_eq!(chat_scroll_offset(4, 12, 5), 4);
     }
 

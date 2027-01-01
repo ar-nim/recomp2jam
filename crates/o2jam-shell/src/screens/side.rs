@@ -2273,8 +2273,18 @@ pub fn shop_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
 /// which for a zero table price is the row's second parsed param word
 /// (`+0x11`, `params[1]`)
 /// (pinned by the four 4500-won outfits in the wave-3 entry frame).
+/// Exe `0x49e2d0(1)` selects table dword `[cat 0][sub 1]` at `0x648534`
+/// (= `0x1c` = bucket 28), gathers sub-buckets `11..=1` in `FUN_0052dc90`
+/// (skipping sub-bucket 0 and >=12), sorts the gathered vector by the
+/// descending comparator `FUN_0052c9a0` (`*p2 < *p1`), and keeps rows
+/// whose worn slot `(word+6 >> 7) & 0xf` equals the gender byte `+0x60`
+/// or `2` (`ev_212c36635989eb748b392aca1721deb0b341cf5e6f1598e82ba732abb503ba76`,
+/// `ev_bb188aded9cf074f8cd3a2fc6a1199415a2435704fa1b1946a7a398899cba1f2`,
+/// `ev_7ccde62b4032a3d5729150ee61c3c86507bbdaed420732206ebeb6fa713467d9`,
+/// `ev_2402ee9a8e2da3a02d7e20ef7325181516bfce4a8c8a5111853ff01ed275a94a`).
+/// Price fallback for zero table price reads `params[1]` (`+0x11`).
 #[must_use]
-pub fn exe_new_arrivals_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
+pub fn exe_new_arrivals_goods(table: &AvatarItemTable, gender_byte: u8) -> Vec<ShopGood> {
     let mut bucketed: Vec<&AvatarItemRow> = table
         .rows
         .iter()
@@ -2282,11 +2292,12 @@ pub fn exe_new_arrivals_goods(table: &AvatarItemTable) -> Vec<ShopGood> {
             let category = row.item_type & 0xff;
             let submenu = (row.item_type >> 8) & 0xff;
             let worn_slot = (row.item_type >> 23) & 0xf;
-            category < 0x1d && (1..0xc).contains(&submenu) && (worn_slot == 0 || worn_slot == 2)
+            category == 28
+                && (1..0xc).contains(&submenu)
+                && (worn_slot == u32::from(gender_byte) || worn_slot == 2)
         })
         .collect();
-    bucketed
-        .sort_unstable_by_key(|row| std::cmp::Reverse(((row.item_type >> 8) & 0xff, row.item_id)));
+    bucketed.sort_unstable_by_key(|row| std::cmp::Reverse(row.item_id));
     bucketed
         .into_iter()
         .map(|row| ShopGood {
@@ -5595,51 +5606,44 @@ pub fn select_random_press_after(
 }
 
 /// The `ALL` arm. It first scans the four difficulty controls: a control
-/// whose flag word (`ctrl+0x60` through `FUN_004f72e0`, VA `0x44f72e0`)
-/// is nonzero leaves the latch at 1 and the scan continues, and a flag of
-/// zero writes the latch 0 and ends the scan. The latch therefore reads
-/// "no difficulty is on". The arm then walks the controls again and flips
-/// the ones whose flag disagrees with that scan (the exe rebuilds the
-/// random list for the rest, `FUN_004500d0`; this client holds no random
-/// list), and finally stores the inverted scan.
+/// the four difficulty controls (`0x2720004e` at VA `0x43ff59..0x4400d6`,
+/// jumps verified in `ev_4330878121f07a2a6b70790d5ccfc404f5bc52f4761d32dec7c08899d6056953`).
+/// Scan 1 stores latch `dialog+0x1b8 = 0` and breaks on the first unlit
+/// difficulty flag (`+0x60 == 0`) and stores 1 on every lit flag (so latch
+/// ends 1 iff all staged controls are lit). Loop 2 lights unlit controls
+/// when scan latch is 0 and unlights lit controls when scan latch is 1,
+/// then the arm flips `+0x1b8` for the stored result.
 #[must_use]
 fn select_random_all_after(
     state: SelectRandomPress,
     staged_difficulties: [bool; 4],
 ) -> SelectRandomPress {
-    let scanned = random_all_latch(state.mask, staged_difficulties, state.latch);
-    let flipped = (0..SELECT_RANDOM_DIFFICULTY_COUNT).fold(state.mask, |mask, index| {
-        let bit = 1 << index;
-        let on = mask & bit != 0;
-        if staged_difficulties[index] && on != scanned {
-            mask ^ bit
-        } else {
-            mask
-        }
-    });
-    SelectRandomPress {
-        mask: flipped,
-        latch: !scanned,
-    }
-}
-
-/// Scan step of the `ALL` arm (VAs `0x43ff59`..`0x43ffcb`). The difficulty
-/// flags mirror the mask bits, so a set bit is an on difficulty. A code
-/// the staged dialog does not hold is skipped; when it holds none of the
-/// four, the scan keeps the latch the previous press stored.
-#[must_use]
-fn random_all_latch(mask: u8, staged_difficulties: [bool; 4], prior: bool) -> bool {
-    let mut latch = prior;
+    let mut all_on = state.latch;
     for (index, staged) in staged_difficulties.iter().enumerate() {
         if !staged {
             continue;
         }
-        latch = mask & (1 << index) == 0;
-        if !latch {
+        all_on = state.mask & (1u8 << index) != 0;
+        if !all_on {
             break;
         }
     }
-    latch
+    let mut mask = state.mask;
+    for (index, staged) in staged_difficulties.iter().enumerate() {
+        if !staged {
+            continue;
+        }
+        let bit = 1u8 << index;
+        if !all_on && mask & bit == 0 {
+            mask |= bit;
+        } else if all_on && mask & bit != 0 {
+            mask ^= bit;
+        }
+    }
+    SelectRandomPress {
+        mask,
+        latch: !all_on,
+    }
 }
 
 /// Bulk row actions. The exe's `REMOVEALL` and `CHECKALL` arms sit at

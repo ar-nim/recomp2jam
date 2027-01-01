@@ -245,17 +245,26 @@ mod live_options_key_leg_tests {
         Some((session, gateway.server))
     }
 
-    /// #1283 Tier 3: the shipped client routes keys through
-    /// `Shell`'s `Box<dyn GameLoop>`, which is `OnlineSession`. One
-    /// key press through that object must land in the selected slot
-    /// and repaint the bound glyph.
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): the Key sheet entry `FUN_00438080`
+    /// (VA `0x438080` / file `0x38080`) dispatches 3KEY (`0x25201003`) on
+    /// open; key pump `FUN_00438cb0` (`0x438cb0` / file `0x38cb0`) routes
+    /// key-down to 3K reader `FUN_004395e0` (`0x4395e0` / file `0x395e0`),
+    /// which maps via the 37-byte DIK table (`FUN_00439230` `0x439230`),
+    /// stores raw DIK at `+0x18a + slot` (slot 1 -> `+0x18b`, the shared
+    /// bind array), moves the select frame (`0x25500006` -> frame = slot),
+    /// and advances `+0x194` skipping index 2. Entry slot painter
+    /// `FUN_00439780` (`0x439780`, `ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`)
+    /// starts `+0x194` at 1. SAVE `0x25200016` in click arm `FUN_004383d0`
+    /// (`ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`)
+    /// writes the mode's section through `FUN_00547d10`/`FUN_00547cf0`
+    /// (`KEY_1=` appears in both). DIK of `A` is `0x1E` (`0x1e` is table
+    /// byte index 14 of `0x198`). Batch ev `ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`.
     ///
-    /// Live caller chain:
-    ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
-    ///   -> WindowHandler::route_key_with_text -> o2jam_shell::route_key_event
-    ///   -> GameLoop::capture_raw_key (OnlineSession) -> ScreenGame::capture_raw_key
-    ///   -> OptionsDialog::rebind_armed_lane -> OptionsSettings::rebind_lane
-    ///   -> ScreenGame::paint_at -> options_key_labels::paint_option_key_tab.
+    /// Live caller chain: main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
+    /// -> WindowHandler::route_key_with_text -> o2jam_shell::route_key_event
+    /// -> GameLoop::capture_raw_key (OnlineSession) -> ScreenGame::capture_raw_key
+    /// -> OptionsDialog::rebind_armed_lane -> OptionsSettings::set_three_key_dik
+    /// -> ScreenGame::paint_at -> options_key_labels::paint_option_key_tab.
     #[test]
     fn live_options_key_press_through_the_session_rebinds_and_repaints_the_glyph() {
         let Some((mut session, server)) = open_key_sheet() else {
@@ -337,19 +346,25 @@ mod live_options_key_leg_tests {
         finish(session, server);
     }
 
-    /// #1327 Tier 3: L Shift, R Shift, Enter and the punctuation keys
-    /// bind through the session object. The shipped `dyn GameLoop`
-    /// routes every key down to the armed lane; Enter is a menu key
-    /// (`Confirm`) and must still land in the 3K table — the exe key
-    /// queue `0x438cb0` sends every key to the 3K reader `0x4395e0`,
-    /// whose 37-byte DIK table (`0x439230`) holds Enter, both Shifts
-    /// and the punctuation keys.
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): in the 37-byte table at
+    /// `+0x198` built by `FUN_00438080` (VA `0x438080` / file `0x38080`),
+    /// LShift is `0x2A` (42), `;` is `0x27` (39), Enter is `0x1C` (28);
+    /// 3K reader `FUN_004395e0` (VA `0x4395e0` / file `0x395e0`) accepts
+    /// table indices `< 0x25` (all 37, Enter included), writes at
+    /// `+0x18a + slot` and advances `+0x194` by `slot%4 + 1` skipping 2
+    /// so slot indices cycle 1 -> 3 -> 4 -> 1 (lanes 0 -> 2 -> 3 -> 0).
+    /// Entry `FUN_00439780` sets `+0x194 = 1` (laneslot 1); 7K painter
+    /// `FUN_00439000` limits indices to `< 0x24` (so Enter index 36 is
+    /// 7K-unbound). SAVE via `0x4383d0` (`0x25200016`) writes the bind
+    /// array (`KEY_1=42`, `KEY_3=39`, `KEY_4=28`). Evidence
+    /// `ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`,
+    /// `ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
     ///   -> WindowHandler::route_key_with_text -> o2jam_shell::route_key_event
     ///   -> GameLoop::capture_raw_key (OnlineSession) -> ScreenGame::capture_raw_key
-    ///   -> OptionsDialog::rebind_armed_lane -> OptionsSettings::rebind_lane.
+    ///   -> OptionsDialog::rebind_armed_lane -> OptionsSettings::set_three_key_dik.
     #[test]
     fn live_options_key_binds_shift_enter_and_symbol_through_the_session() {
         let Some((mut session, server)) = open_key_sheet() else {
@@ -433,10 +448,20 @@ mod live_options_key_leg_tests {
         root
     }
 
-    /// #1283 paint probe: one key-count frame, one selection frame, no
-    /// key-test panel — the exe's rest face (`FUN_00438080`,
-    /// `FUN_004383d0`). Every expected word comes from the staged
-    /// `.ojs` records, so a frame swap or a stacked record fails.
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): rest 3K face follows
+    /// `FUN_00438080` (VA `0x438080` / file `0x38080`) -> 3KEY click arm
+    /// `0x25201003` of `FUN_004383d0` (VA `0x4383d0` / file `0x383d0`),
+    /// which sets backdrop control `0x25100001` frame arg 1 (image
+    /// record 0 via `FUN_0042f870` `param-1` index rule), shows `0x25500006`
+    /// and calls `FUN_00439780` (`0x439780`). `FUN_00439780` sets `+0x194 = 1`
+    /// and select frame arg `+0x194` = 1 (record 0 of the 3K select sprite)
+    /// and `+0x38` bit-16/flags update `FUN_0042f870(idx+1)` only on the
+    /// cell controls `0x25209008..b`; no key-test toggle (`0x2520a005` is
+    /// initialized `FUN_004f72b0(0)` off in `FUN_00438080`). Sprite record
+    /// indices are install-archive data (`Dialog_Option_Key.ojs`,
+    /// `OptionKey_Select_3Key.ojs`), verified against frame selection
+    /// statics. Evidence `ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`,
+    /// `ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
@@ -519,9 +544,16 @@ mod live_options_key_leg_tests {
         finish(session, server);
     }
 
-    /// #1283 paint probe, 7-key side: clicking 7KEY selects the 7-key
-    /// backdrop frame and the 7-key selection sprite, and the default
-    /// slot is the first one (`FUN_004383d0` -> `FUN_00439000`).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): 7KEY `0x25201004` arm of
+    /// click dispatcher `FUN_004383d0` (VA `0x4383d0` / file `0x383d0`)
+    /// sets mode `+0x73 = 2`, sets backdrop `0x25100001` to frame arg 2
+    /// (image record 1), hides the 3K select control `0x25500006`, shows
+    /// 7K select control `0x25500007`, and calls `FUN_00439000` (VA
+    /// `0x439000` / file `0x39000`) which sets `+0x194 = 1` and sets
+    /// select frame arg `+0x194` = 1 (record 0 of `OptionKey_Select.ojs`)
+    /// so unselected slot records stay off. Evidence
+    /// `ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`,
+    /// `ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)
@@ -576,14 +608,17 @@ mod live_options_key_leg_tests {
         finish(session, server);
     }
 
-    /// #1326 Tier 3: hovering the Key sheet's state controls must not
-    /// change a pixel — neither in 3K nor in 7K. The 7.55 `OTwo.exe`
-    /// key-sheet painters (`0x439000` / `0x439780`, table `+0x198`)
-    /// read no hover state (pin P3, ev_6973bcac9189f49e43f7f6fdae41f61d26e2531178476d44b60977e3832935cb);
-    /// the shell's labelled hover stand-in belongs to push buttons
-    /// only. The probes are derived from the staged rects: a 7K lane
-    /// cell (hidden in 3K), a 3K lane cell (hidden in 7K) and the back
-    /// band (mode variant).
+    /// CONFIRMED (fresh REA, OTwo.exe 7.55): hovering Key-sheet state
+    /// controls changes no frame pixel in 3K or 7K. Fresh reads of the
+    /// 3K/7K cell painters `FUN_00439780` (VA `0x439780` / file `0x39780`)
+    /// and `FUN_00439000` (VA `0x439000` / file `0x39000`), click arm
+    /// `FUN_004383d0` (`0x4383d0` / file `0x383d0`) and key pump
+    /// `FUN_00438cb0` (`0x438cb0` / file `0x38cb0`) show only cell moves
+    /// on selection/rebind (`FUN_0042ff10`) and frame writes
+    /// (`FUN_0042f870`) — no hover-state branch on lane cells or the
+    /// `0x25500002` back band. Evidence
+    /// `ev_1f244cea74ed1bfc69e05a23279543ee0213a68e40c1d17a67554eb01b5b625a`,
+    /// `ev_c6b060366349ed86c06bf6ed3b2901bfa8dd75610062b83f99a83b2c050d0d66`.
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> run_windowed_session -> Shell::new(Box<OnlineSession>)

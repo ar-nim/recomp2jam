@@ -4198,11 +4198,20 @@ impl OnlineSession {
     /// completion, with `4038` progress (100 %) first in Waiting where a
     /// member seat owns the progress bar (§4's promote leg).
     ///
-    /// The exe's `5012` send site stays OPEN (§5: no `SetID` store of
-    /// `0x1394` was found), so this is OUR completion contract, not a
-    /// static pin. A shop purchase queues the song from the Room side,
-    /// so the pump follows the request, not one screen: a queued fetch
-    /// must still land and announce after the player leaves the shop.
+    /// Exe `FUN_0047d030` (`0x47d030`/file `0x7d030`,
+    /// `ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f`,
+    /// `ev_1afcbff55f3e714f9fa253ec91ec2f30601af52e7b1687dd33fc897602b89edf`)
+    /// runs only for mode byte `0x7789e6` in `{0,1}` and a catalog row matching
+    /// `song_id`, writes catalog row `+0x12c = 1` and `+0x15c |= 8` BEFORE
+    /// the send gate, and sends `5012` (`u16(song_id | 0x8000)`,
+    /// `ev_d3c9f625ee6382785d28a667da357ccc83c56a64c57a646e00201963d0f2d0cd`) only when
+    /// `FUN_00478a00() == 5` (active state 5 Waiting, scene object
+    /// `[0x762b44+0xf6c] != 0`) and scene dword `+0x4fc == 0`
+    /// (`music_download.is_running() == false`; `+0x4fc` set to 1 by
+    /// `0x4bb1e0` while download manager queue is non-empty).
+    /// A shop purchase queues the song from the Room side: the pump
+    /// still promotes the chart on any screen, while the 5012 wire
+    /// announce obeys the `0x47d030` state-5 gate.
     /// A fetch still in flight sends nothing and retries next paint.
     fn poll_music_downloads(&mut self) {
         let waiting = self.game.screen() == Screen::Waiting;
@@ -4227,8 +4236,12 @@ impl OnlineSession {
                     tracing::warn!(%source, "download progress send failed");
                 }
             }
+            if !self.download_completion_should_send_5012(completion.song_id) {
+                continue;
+            }
+            // Exe FUN_0047d030 ORs 0x8000 into the u16 song id before encoding.
             let announce = SyncMusicDownload {
-                music_id: completion.song_id,
+                music_id: completion.song_id | 0x8000,
             };
             if let Err(source) = self
                 .gateway
@@ -4237,6 +4250,18 @@ impl OnlineSession {
                 tracing::warn!(%source, "music download announce failed");
             }
         }
+    }
+
+    /// Apply `FUN_0047d030` catalog flag writes (`+0x12c = 1`, `+0x15c |= 8`)
+    /// when mode byte `0x7789e6` is 0/1 and song is staged, and report
+    /// whether the 5012 send gate (state 5 + `[scene+0x4fc] == 0`) passes.
+    fn download_completion_should_send_5012(&mut self, song_id: u16) -> bool {
+        let mode_byte = self.joined_room.as_ref().map_or(0, |room| room.game_mode);
+        if mode_byte != 0 && mode_byte != 1 {
+            return false;
+        }
+        let marked = self.game.mark_catalog_download_complete(u32::from(song_id));
+        marked && self.game.screen() == Screen::Waiting && !self.game.music_download().is_running()
     }
 
     /// Fold one 4037 frame into its waiting seat: one member's music
@@ -4560,21 +4585,38 @@ impl OnlineSession {
         }
     }
 
-    /// 3010 reads no wire body. The exe derives its cause from LOCAL
-    /// state: with a live room and an occupied channel slot it reads
-    /// the own-seat panel's state word; otherwise the cause is zero.
-    /// Cause 0 posts the plain removal caption, nonzero posts the
-    /// missing-song caption (VA `0x55e2f0`, helper `0x4bb700`). All
-    /// Waiting seats reset after the choice.
+    /// 3010 (`FUN_0055e2f0`, VA `0x55e2f0`/file `0x15e2f0`) reads no wire
+    /// body. Cause `local_8` defaults to 0 and is read from own-seat panel
+    /// control `0x16015022 + local_id` dword `+0x8c` (`FUN_004bb700` ->
+    /// `FUN_0052adf0`) ONLY when `DAT_007789e6` (`room.game_mode`) is 0 or 1
+    /// and active scene object `[DAT_00762b44 + 0xf6c]` is non-null
+    /// (mirrored by `Screen::Waiting` state before the state-2 switch).
+    /// Cause 0 posts `0x64da88` plain caption, nonzero posts `0x64da60`
+    /// missing-song caption. `music_state` (`+0x217c`) is never read.
+    /// Fresh evidence: `ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f`,
+    /// `ev_90c58a3318f5346b0d760e4c8c836b527ad84aa9b77d54757a5981d8cefe1987`,
+    /// `ev_4fc1c6e0b77cb79686faf6c9a325a0f059cccb5b2c249e4d8770651a9b2e4ced`,
+    /// `ev_019777fa4d5842acc2fbf351d1cc26ef6177592d2073585581e8e2ee0a0fedca`.
+    /// The only `+0x8c` setter `FUN_0052ac00` (`ev_ca0c8a55a7c74e0e69c50088351315b094d6331089a34a409a5a15ca0d9db319`)
+    /// has 19 direct call sites (seat refreshes `0x4ac610`/`0x4b2e30`) and
+    /// all 19 push literal 0 (`ev_b8f8df8ce5a3982842d07d9ff85fdaee1bbbe7b793582be90af967ec7920f69f`),
+    /// so live room play leaves `+0x8c == 0` and posts `0x64da88`.
+    /// All Waiting seats reset after the choice.
     fn apply_room_closed_notice(&mut self) {
+        // FUN_0055e120 3010 -> state 2 (Room) then modal CDInformation (FUN_00478c90 type 1).
         let cause = self.room_closed_removal_cause();
-        let caption = if cause == 0 {
-            WaitingWireCaption::RemovedPlain
+        let caption: &[u8] = if cause == 0 {
+            b"\xb4\xe7\xbd\xc5\xc0\xba\x20\xc5\xf0\xc0\xe5\x20\xb4\xe7\xc7\xcf\xbc\xcc\xbd\xc0\xb4\xcf\xb4\xd9\x2e"
         } else {
-            WaitingWireCaption::RemovedForMissingSong
+            b"\xb0\xee\xc0\xbb\x20\xb0\xa1\xc1\xf6\xb0\xed\x20\xc0\xd6\xc1\xf6\x20\xbe\xca\xbe\xc6\x20\xc5\xf0\xc0\xe5\xb5\xc7\xbe\xfa\xbd\xc0\xb4\xcf\xb4\xd9\x2e"
         };
         self.clear_waiting_seats();
-        self.game.stage_waiting_wire_caption(caption);
+        self.joined_waiting = false;
+        self.joined_room = None;
+        self.resident_room = None;
+        self.clear_room_echo();
+        let _ = self.game.enter_screen(Screen::Room);
+        self.game.stage_information_caption_bytes(caption);
     }
 
     /// Own-seat state word behind the 3010 caption choice. A staged
@@ -4585,21 +4627,25 @@ impl OnlineSession {
         let Some(room) = self.joined_room.as_ref() else {
             return 0;
         };
-        // The exe reads the own-seat music word (+0x217c mirror): zero
-        // is plain removal, nonzero (NoMusic/NoAccess/Downloading) is
-        // the missing-song caption (`0x55e2f0` addendum).
-        room.slots
-            .iter()
-            .find(|slot| slot.index == room.member_id)
-            .and_then(|slot| slot.member.as_ref())
-            .map_or(0, |member| i32::from(member.music_state))
+        if (room.game_mode == 0 || room.game_mode == 1) && self.game.screen() == Screen::Waiting {
+            self.game.waiting_seat_control_8c(room.member_id)
+        } else {
+            0
+        }
     }
 
     /// 3014 clears the same seats and posts its one fixed caption.
     fn apply_room_disappeared_notice(&mut self) {
+        // FUN_0055e120 3014 -> state 2 (Room) then modal CDInformation (FUN_00478c90 type 1).
         self.clear_waiting_seats();
-        self.game
-            .stage_waiting_wire_caption(WaitingWireCaption::RoomDisappeared);
+        self.joined_waiting = false;
+        self.joined_room = None;
+        self.resident_room = None;
+        self.clear_room_echo();
+        let _ = self.game.enter_screen(Screen::Room);
+        self.game.stage_information_caption_bytes(
+            b"\xb0\xf8\xbf\xac\xb4\xeb\xb1\xe2\xbd\xc7\xc0\xcc\x20\xbb\xe7\xb6\xf3\xc1\xb3\xbd\xc0\xb4\xcf\xb4\xd9\x2e",
+        );
     }
 
     /// Map a 4011 refusal word to the caption at the VA pinned for
@@ -4677,8 +4723,9 @@ impl OnlineSession {
         if result == 0 && self.start_settings_word_mismatches() {
             // The fifth caption is a local settings mismatch, not a
             // fifth wire result (popup code `0xffe`, VA `0x64dac0`).
-            self.game
-                .stage_waiting_wire_caption(WaitingWireCaption::StartConfigError);
+            self.game.stage_information_caption_bytes(
+                b"\xb0\xd4\xc0\xd3\xbc\xb3\xc1\xa4\x20\xc1\xb6\xc0\xdb\x20\xbf\xc0\xb7\xf9\xb7\xce\x20\xb0\xd4\xc0\xd3\xc0\xbb\x20\xc1\xdf\xb4\xdc\xc7\xd5\xb4\xcf\xb4\xd9\x2e\x2e",
+            );
             tracing::info!("START refused by the settings-mismatch arm");
         } else if result == 0 {
             self.game.clear_waiting_notice();
@@ -4703,8 +4750,7 @@ impl OnlineSession {
             tracing::debug!(id = frame.id, "dropping undecodable loaded state");
             return;
         };
-        self.game
-            .set_member_music_state(loaded.member_id, loaded.state);
+        self.stage_member_playing_state(loaded.member_id, loaded.state);
         let is_local = self
             .joined_room
             .as_ref()
@@ -4760,9 +4806,12 @@ impl OnlineSession {
             return;
         };
         for row in event.rows {
-            if let Some(state) = row.state {
-                self.game.set_member_music_state(row.member_id, state);
-            }
+            tracing::debug!(
+                member = row.member_id,
+                value = row.value,
+                extra = row.state,
+                "4029 row drained; FUN_0055ff00 writes stat fields and 0x778a1d flags, not +0x217c"
+            );
         }
     }
 
@@ -4975,7 +5024,10 @@ impl OnlineSession {
             });
             match kicked_nickname {
                 Some(nickname) => {
-                    self.game.stage_player_kicked_caption(nickname);
+                    self.game.clear_waiting_member_seat(update.index);
+                    self.game.push_waiting_system_line(&format!(
+                        "[정보] {nickname}님이 강퇴 당하셨습니다."
+                    ));
                 }
                 None => {
                     // No staged member: keep the literal template and
@@ -5044,9 +5096,10 @@ impl OnlineSession {
         self.apply_placeholder_key_mode_change(frame);
     }
 
-    /// Hand the pinned 3001 descriptor fields to the shell. The room
-    /// number comes from the join attempt, as it does for 2023; with
-    /// no staged number the raw bytes still reach the descriptor.
+    /// Hand the pinned 3001 descriptor fields to the shell. Exe
+    /// `FUN_0055ca00` (VA `0x55ca00`, `ev_efe0571fda44627981bb041730c5972eed1b0770549c04212bd0dc65d6385103`)
+    /// ORs the shifted high nibble into the room-info word `0x7789d8`
+    /// and never writes a room-row member word.
     fn stage_key_mode_descriptor(&mut self, change: KeyModeDescriptorChanged) {
         if !self.joined_waiting || self.game.screen() != Screen::Waiting {
             return;
@@ -5057,10 +5110,6 @@ impl OnlineSession {
             second_string: change.second_string,
             flag_bytes: change.flag_bytes,
         });
-        if let Some(number) = self.game.waiting_room_number() {
-            self.game
-                .stage_room_member_word(number, change.member_word_flag);
-        }
     }
 
     /// Fold the old one-byte key-mode placeholder. The exe's master
@@ -5121,6 +5170,20 @@ impl OnlineSession {
             tracing::debug!(id = frame.id, "dropping undecodable leave broadcast");
             return;
         };
+        let departed_name = self
+            .game
+            .staged_waiting_member(left.member_id)
+            .map(|member| member.nickname.clone())
+            .or_else(|| {
+                self.joined_room.as_ref().and_then(|room| {
+                    room.slots
+                        .iter()
+                        .find(|slot| slot.index == left.member_id)
+                        .and_then(|slot| slot.member.as_ref())
+                        .map(|member| member.nickname.clone())
+                })
+            });
+        let in_waiting_state_5 = self.game.screen() == Screen::Waiting;
         tracing::debug!(
             member = left.member_id,
             new_master = left.new_master_id,
@@ -5137,6 +5200,11 @@ impl OnlineSession {
                     member.master = slot.index == left.new_master_id;
                 }
             }
+        }
+        if left.member_id < 8 && in_waiting_state_5 {
+            let name = departed_name.unwrap_or_default();
+            self.game
+                .push_waiting_system_line(&format!("[정보] {name}님이 나갔습니다."));
         }
         self.apply_auto_pick_after_seat_change(frame.id);
     }
@@ -5411,19 +5479,11 @@ impl OnlineSession {
     /// 0xb4-byte table (`docs/pins/net-b.md`); our shell exposes the
     /// currently visible rows, so an update to a row hidden by the
     /// active tab stays OPEN until the shell exposes all staged rows.
-    fn rewrite_room_row(&mut self, number: i32, rewrite: impl FnOnce(&mut RoomListEntry)) {
-        let Some(mut room) = self
-            .game
-            .listed_rooms()
-            .iter()
-            .find(|staged| staged.number == number)
-            .cloned()
-        else {
-            tracing::debug!(number, "room row not staged; skipping wire rewrite");
+    fn rewrite_room_row(&mut self, index: i32, rewrite: impl FnOnce(&mut RoomListEntry)) {
+        let Ok(slot) = usize::try_from(index) else {
             return;
         };
-        rewrite(&mut room);
-        self.game.upsert_room(room);
+        self.game.rewrite_room_at(slot, rewrite);
     }
 
     /// 2008: the exe overwrites the named row's names and descriptor
@@ -5483,13 +5543,17 @@ impl OnlineSession {
             tracing::debug!(id = frame.id, "dropping undecodable room parameter");
             return;
         };
+        let mut room_number = None;
         self.rewrite_room_row(change.number, |room| {
+            room_number = Some(room.number);
             room.music_id = change.parameter & 0x0FFF;
         });
-        // The exe ORs the shifted high nibble into the row's 32-bit
-        // member word at `+0x24` (#990, pin `0x55c790`).
-        self.game
-            .stage_room_member_word(change.number, change.parameter);
+        // Member word sits at row record `+0x88` (`0x76fd24`); shell map
+        // is keyed by `room.number` for painter lookups.
+        if let Some(room_number) = room_number {
+            self.game
+                .stage_room_member_word(room_number, change.parameter);
+        }
     }
 
     /// 2025: the exe clears the row's skill list and reads the frame's
@@ -5512,23 +5576,15 @@ impl OnlineSession {
             return;
         };
         if answer.invalid {
-            // The exe's refusal branch stages a zero-ink row naming the
-            // undelivered recipient (#973, pin `0x55c190`).
             self.game.push_whisper_refusal(chat, &answer.recipient);
             return;
         }
-        let mut text = answer.recipient;
-        if let Some(content) = answer.content {
-            text.push_str(": ");
-            text.push_str(&content);
-        }
-        self.game.push_lobby_user_message(
-            chat,
-            &MainRoomUserMessage {
-                sender: "<<".to_owned(),
-                content: text.into_bytes(),
-            },
-        );
+        // `0x55c190` uses `FUN_00457600(0)` name (`0x768590` cursor) and
+        // second-string content. Exact `0x768590` cursor binding in shell
+        // is OPEN; `last_whisper_peer` supplies best-known cursor peer.
+        let name = self.game.last_whisper_peer().unwrap_or("").to_owned();
+        let content = answer.content.unwrap_or_default();
+        self.game.push_whisper_delivery_row(chat, &name, &content);
     }
 }
 
@@ -6672,7 +6728,7 @@ pub(super) mod session_tests {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"go".to_vec());
+            assert_eq!(frame.payload, b"go\0".to_vec());
         });
         session.game.set_channel_input("go");
         assert!(session.flush_channel().unwrap());
@@ -6698,7 +6754,7 @@ pub(super) mod session_tests {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"hi".to_vec());
+            assert_eq!(frame.payload, b"hi\0".to_vec());
         });
         session.game.set_channel_input("hi");
         session.menu_key(MenuKey::Confirm, true);
@@ -9495,7 +9551,7 @@ pub(super) mod session_tests {
         let (mut session, server) = channel_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"/dance party".to_vec());
+            assert_eq!(frame.payload, b"/dance party\0".to_vec());
         });
         session.game.set_channel_input("/dance party");
         session.menu_key(MenuKey::Confirm, true);
@@ -9807,7 +9863,7 @@ pub(super) mod session_tests {
         let (mut session, server) = room_session(|mut stream| {
             let frame = read_frame(&mut stream);
             assert_eq!(frame.id, 2012);
-            assert_eq!(frame.payload, b"hello".to_vec());
+            assert_eq!(frame.payload, b"hello\0".to_vec());
             assert_quiet(&mut stream);
         });
         session.game_mut().set_lobby_input(LobbyChat::Room, "hello");
@@ -9894,7 +9950,7 @@ pub(super) mod session_tests {
                 state_code: 1,
                 title: title.to_owned(),
                 has_password: false,
-                music_id: 0,
+                music_id: crate::live_leg_support::default_catalog_song_id(),
                 difficulty: 0,
                 key_mode: 2,
                 game_mode: 0,
@@ -9920,6 +9976,7 @@ pub(super) mod session_tests {
             };
             stream.write_all(&answered.encode()).unwrap();
         });
+        crate::live_leg_support::stage_install_song_catalog(&mut session);
         session
             .game_mut()
             .set_rooms(vec![room_row(3, "Jam"), room_row(7, "Locked")]);
@@ -10806,6 +10863,47 @@ pub(super) mod session_tests {
     }
 
     #[test]
+    fn download_5012_gate_and_catalog_side_effects_follow_47d030() {
+        // Exe FUN_0047d030 (ev_b1f7c796d689ba01eb9a7c277a4e38ca84c0cf5a0f8eea4ffde0abd94b02fb1f):
+        // mode byte 0x7789e6 in {0,1} + catalog row -> set +0x12c=1, +0x15c|=8,
+        // then send 5012 only when state 5 (Waiting) and [scene+0x4fc]==0.
+        let make_session = || {
+            let mut room = joined_snapshot();
+            room.game_mode = 0;
+            let (mut session, server) = joined_waiting_session(room, |_| {});
+            let song_id = crate::live_leg_support::stage_install_song_catalog(&mut session);
+            (session, server, song_id)
+        };
+
+        let (mut s1, srv1, id1) = make_session();
+        assert_eq!(s1.game.screen(), Screen::Waiting);
+        assert!(s1.download_completion_should_send_5012(id1));
+        let mark = s1.game.catalog_download_mark(u32::from(id1)).unwrap();
+        assert_eq!(mark.0, 1);
+        assert_ne!(mark.1 & 8, 0);
+        assert!(!s1.download_completion_should_send_5012(9999));
+        srv1.join().unwrap();
+
+        let (mut s2, srv2, id2) = make_session();
+        assert!(s2.game_mut().enter_screen(Screen::Room));
+        assert!(!s2.download_completion_should_send_5012(id2));
+        assert!(s2.game.catalog_download_mark(u32::from(id2)).is_some());
+        srv2.join().unwrap();
+
+        let (mut s3, srv3, id3) = make_session();
+        assert!(s3.game_mut().begin_music_download(999));
+        assert!(s3.game.music_download().is_running());
+        assert!(!s3.download_completion_should_send_5012(id3));
+        srv3.join().unwrap();
+
+        let (mut s4, srv4, id4) = make_session();
+        s4.joined_room.as_mut().unwrap().game_mode = 2;
+        assert!(!s4.download_completion_should_send_5012(id4));
+        assert!(s4.game.catalog_download_mark(u32::from(id4)).is_none());
+        srv4.join().unwrap();
+    }
+
+    #[test]
     fn a_promoted_song_download_reports_progress_completion_and_becomes_ready() {
         // docs/music-availability.md §4, live chain: `main.rs::run_play`
         // -> `assemble_online_session` -> `OnlineSession::paint` (Waiting)
@@ -10827,9 +10925,18 @@ pub(super) mod session_tests {
             assert_eq!(progress.payload, [100, 0]);
             let done = read_frame(&mut stream);
             assert_eq!(done.id, Request::SyncMusicDownload.id());
-            assert_eq!(done.payload, 757u16.to_le_bytes());
+            assert_eq!(done.payload, 0x82F5u16.to_le_bytes());
             assert_quiet(&mut stream);
         });
+        crate::live_leg_support::stage_install_song_catalog(&mut session);
+        assert!(
+            session
+                .game
+                .select_songs()
+                .iter()
+                .any(|song| song.song_id == 757),
+            "install catalog stages song 757 for 0x47d030 row match"
+        );
         session
             .game
             .set_music_download_dirs(music.clone(), Some(source));
@@ -14739,10 +14846,26 @@ pub(super) mod session_tests {
             !session.game.has_pending_music_send(),
             "the exited room's pick cannot follow into the rejoin"
         );
+        let catalog_song = crate::live_leg_support::stage_install_song_catalog(&mut session);
+        let mut rejoin_row = listed_p380_room(3, "Lobby");
+        rejoin_row.music_id = catalog_song;
+        session.game_mut().set_rooms(vec![rejoin_row]);
         session.ingest_snapshot(&InputSnapshot::click_at(400, 154));
         paint_until(&mut session, |session| {
             session.game.screen() == Screen::Waiting && session.joined_room.is_some()
         });
+        assert_eq!(
+            session.game.screen(),
+            Screen::Waiting,
+            "rejoin must reach Waiting: refusal={:?} noop={:?} dialog={} resident={:?} joined_room={:?} pending_join={}",
+            session.game.room_join_refusal(),
+            session.game.room_control_noop(),
+            session.game.dialog_owns_input(),
+            session.resident_room,
+            session.joined_room.as_ref().map(|r| r.title.clone()),
+            session.join_attempt.is_some(),
+        );
+        assert!(session.joined_room.is_some());
         assert!(!session.game.has_pending_music_send());
         server.join().unwrap();
     }
@@ -15635,16 +15758,19 @@ pub(super) mod session_tests {
             stream.write_all(&echo.encode()).unwrap();
             read_tick(&mut stream);
         });
-        paint_until(&mut session, |s| s.peer_ranks().len() == 1);
+        paint_until(&mut session, |s| s.peer_ranks().len() == 8);
         server.join().unwrap();
         assert_eq!(session.peer_queue(), None);
         assert_eq!(session.peers().life(1), Some(0));
         assert_eq!(session.peers().jam(1), Some(0));
-        // The eight place bytes all name member 0; the exe's inner
-        // scan stops at its first match, so only place 0 is seated.
-        assert_eq!(session.peer_ranks().len(), 1);
+        // Exe `0x55fa20` outer loop continues on duplicate matches and
+        // setter `0x5414a0` overwrites `+0x217d` (last write wins:
+        // `ev_cbe2113a54c74b3ede4e2ff1097bf4b9fed05181a4bfef77f2ff80b61c1445d5`),
+        // so all eight bytes matching member 0 leave `+0x217d = 7`.
+        assert_eq!(session.peer_ranks().len(), 8);
         assert_eq!(session.game.live_play().peers().life(1), Some(0));
-        assert_eq!(session.game.live_play().peers().rank_row(0), Some(0));
+        assert_eq!(session.peers().rank_row(0), Some(7));
+        assert_eq!(session.game.live_play().peers().rank_row(0), Some(7));
     }
 
     #[test]
@@ -15666,10 +15792,11 @@ pub(super) mod session_tests {
         server.join().unwrap();
         assert_eq!(session.peers().jam(0), Some(3));
         assert_eq!(session.game.live_play().peers().jam(0), Some(3));
-        // All-zero place bytes name member 0; its first match is
-        // place 0 and the exe's inner scan stops there (`ev_f5391cd3…`).
-        assert_eq!(session.peer_ranks().len(), 1);
-        assert_eq!(session.peers().rank_row(0), Some(0));
+        // All-zero place bytes match member 0 eight times; outer loop
+        // continues (`ev_cbe2113a54c74b3ede4e2ff1097bf4b9fed05181a4bfef77f2ff80b61c1445d5`)
+        // and last write wins on `+0x217d` (= 7).
+        assert_eq!(session.peer_ranks().len(), 8);
+        assert_eq!(session.peers().rank_row(0), Some(7));
     }
 
     #[test]

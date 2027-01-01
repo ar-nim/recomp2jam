@@ -14,6 +14,7 @@ mod live_room_chat_leg_tests {
     use o2jam_render::{has_ink_near, pack_xrgb, Rect};
     use o2jam_shell::screens::game::{JoinAnswerRefusal, LobbyChat, RoomJoinRefusal};
     use o2jam_shell::screens::messenger::{NativeRoomFriendHost, RoomFriendConstruction};
+    use o2jam_shell::screens::paint::channel_chat_row_text;
     use o2jam_shell::{GameLoop, InputSnapshot, Keymap, Screen};
     use std::io::Write;
     use std::net::TcpStream;
@@ -135,7 +136,7 @@ mod live_room_chat_leg_tests {
     }
 
     /// Constructor words at exe `0x57f5f0` / file `0x17f5f0`
-    /// (`ev_b8a0bed98a19eb11ff6a69c3df8ec53338616cee1cc26a1c2b73f8b1`).
+    /// (`ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`).
     /// Expected values are literals, not the production constants.
     fn assert_exe_friend_constructor_words(host: &NativeRoomFriendHost) {
         assert_eq!(host.vftable(), "CWebFriendCtrl::vftable");
@@ -160,16 +161,24 @@ mod live_room_chat_leg_tests {
         assert_eq!(construction.url_buffer_bytes(), 0x800);
     }
 
-    /// #945 Room ord 20. Live caller chain:
-    ///   main.rs::run_play -> setup_online ->
-    ///   connect::connect_and_login_with_transport -> assemble_online_session ->
-    ///   GameLoop::ingest_snapshot (splash, emblem, resident row) ->
-    ///   ScreenGame::text_input -> push_lobby_char -> ChatState::type_lobby_char ->
-    ///   paint_room_chat -> InputSnapshot Enter ->
-    ///   OnlineSession::room_chat_took_enter -> flush_room_chat_action ->
-    ///   flush_lobby_chat -> C2S 2012.
-    /// Pin `0x48ef00` / file `0x8ef00`, REA `ev_8d49ab59…`.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `assemble_online_session` -> `boot_live_leg_with_art` ->
+    /// `enter_room_by_clicks` -> `route_raw_key` (draft keys, then Enter)
+    /// -> `OnlineSession::room_chat_took_enter` ->
+    /// `OnlineSession::flush_room_chat_action` -> `OnlineSession::flush_lobby_chat`
+    /// -> `OnlineSession::flush_lobby_chat` C2S 2012 -> `paint_room_chat_from_top_with_caret`.
+    /// Exe `FUN_0048ef00` (VA `0x48ef00`, file `0x8ef00`, ev
+    /// `ev_241b9067b870761aaa3cb2be25c07bf7cf5f81e34ac11552236704c5efbbb8b5`)
+    /// opens edit on `0x13300015`; Enter arm `FUN_0048f3a0` (ev
+    /// `ev_bc30429fde2be57b9806a2aa35e4f04768f279997b5617ce4c8905976d3e2ef8`)
+    /// dispatches `0x7dc` (2012) when chat mode word != 3, and parent
+    /// `FUN_00491190` case `0x7dc` (ev
+    /// `ev_1f4cc494c532794dd3478277d6e339fd6409abc0f772d3b459c3d9fef69bf21e`)
+    /// writes body via `FUN_00555e30` (writes `strlen + 1` bytes including
+    /// the NUL terminator, `ev_d3c9953a42312218f21de8a1c991e53f5e68da77040e61a81f0d20646a9b77b1`)
+    /// then clears the edit via `FUN_00518000(0)`. So `ping` leaves as
+    /// `b"ping\0"` and the draft clears. Archives absent -> skip cleanly.
+    /// WRONG CODE
     #[test]
     fn live_room_typed_draft_inks_the_staged_edit_rect_and_sends_one_2012_from_boot() {
         if !archives_present() {
@@ -205,7 +214,11 @@ mod live_room_chat_leg_tests {
 
         let _ = route_raw_key(&mut session, &mut keymap, KeyCode::Enter, None);
         let body = wait_for_opcode(&gateway.reports, 2012);
-        assert_eq!(body, b"ping".to_vec(), "one Enter sends the 2012 body");
+        assert_eq!(
+            body,
+            b"ping\0".to_vec(),
+            "exe 0x491190 case 0x7dc sends the NUL-terminated 2012 body"
+        );
         assert_eq!(
             session.game_mut().lobby_chat(LobbyChat::Room).draft(),
             "",
@@ -258,14 +271,26 @@ mod live_room_chat_leg_tests {
             .count()
     }
 
-    /// Live chain:
-    ///   main.rs::run_play -> connect -> assemble_online_session ->
-    ///   GameLoop::ingest_snapshot -> Screen::Room -> ScreenGame::push_lobby_user_message
-    ///   / push_lobby_admin_message -> ChatState::push_lobby_user / admin ->
-    ///   paint_room_chat -> chat_row_ink.
-    /// Wire codec/drain for these opcodes belongs to the room-wire lane;
-    /// this leg stages decoded rows at the shell seam. Pin `0x48f360`,
-    /// REA `ev_7ebf3473…`. Archives absent -> skip cleanly.
+    /// seam: decoded 2013/2014 wire rows staged at shell
+    /// `push_lobby_user_message` / `push_lobby_admin_message` into `room_chat`,
+    /// then painted by `ScreenGame::paint_at` -> `paint_room_chat`.
+    /// Live chain from boot to Room board:
+    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport` ->
+    /// `assemble_online_session` -> `enter_room_by_clicks` ->
+    /// `ScreenGame::paint_at` -> `paint_room_chat`. Exe handlers
+    /// `FUN_0055bfa0` (2013) and `FUN_0055c020` (2014) (VA `0x55bfa0` /
+    /// `0x55c020`, ev `ev_57df9d4ff033ab262e064545f7c74767b4bf8b3d9532a121fc385d449b0c2eb0`)
+    /// both format one `[%12s] %s` string (`channel_chat_row_text` renders
+    /// `[{:>12}] {text}` for non-whisper rows) and post `0x479010` with low
+    /// tag `0x7dd` vs `0x7de` and high word `2`; Room queue consumer
+    /// `FUN_0048f090` (ev
+    /// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+    /// inks `0x7dd` with `0xdedede` (`DE,DE,DE`) and `0x7de` with COLORREF
+    /// `0x71e6` (`E6,71,00` amber), then calls `FUN_0048f360` (ev
+    /// `ev_2f33caac723caf3aa0c6f40a05fa98aaf41e36414e3aee06f5cf1655f9f49344`)
+    /// into list `0x13800014`. Entry hints (`ev_26d64ff86e9a494d2b3d257acd2740c003b201bb754d392300c76761eceafbfd`)
+    /// stay four system rows above them. Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn live_room_chat_rows_ink_two_distinct_senders_in_the_staged_list_from_boot() {
         if !archives_present() {
@@ -338,14 +363,49 @@ mod live_room_chat_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #947 Room ord 26-31. Live chain (eligible):
-    ///   main.rs::run_play -> connect -> assemble_online_session ->
-    ///   InputSnapshot staged row press -> OnlineSession::dispatch_room_press ->
-    ///   C2S 3002 -> S2C 3003 -> ScreenGame::click_room_row -> Screen::Waiting.
-    /// Refusal: the same staged press resolves `PressKind::Local`, reaches
-    /// `ScreenGame::click_room_row`, stages the pinned one-OK sheet and
-    /// queues no frame. Pin `0x493a50`, REA `ev_92af29…`.
-    /// Archives absent -> skip cleanly.
+    /// Stage the install's real `OJNList.dat` into a booted session and
+    /// return one 3Key-eligible catalog song id (`charts & 7 != 0`).
+    fn stage_real_song_catalog(session: &mut crate::session::OnlineSession) -> u16 {
+        let path = crate::install_root().join("O2Jam/Image/OJNList.dat");
+        let bytes = std::fs::read(&path).expect("install OJNList.dat is readable");
+        let entries = o2jam_file::parse_ojn_list(&bytes).expect("OJNList.dat parses");
+        session.set_song_catalog(&entries);
+        let songs = session.game_mut().select_songs();
+        assert!(
+            !songs.iter().any(|song| song.song_id == 0),
+            "song id 0 is absent from the install song catalog"
+        );
+        assert!(
+            !songs.iter().any(|song| song.song_id == 9999),
+            "literal unregistered id 9999 is absent from the install catalog"
+        );
+        let pick = songs
+            .iter()
+            .find(|song| song.charts.bits() & 7 != 0)
+            .expect("install catalog carries a standard-chart song");
+        u16::try_from(pick.song_id).expect("catalog song id fits u16")
+    }
+
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `assemble_online_session` -> `boot_live_leg_with_art` ->
+    /// `enter_room_by_clicks` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_room_row` -> `OnlineSession::dispatch_room_press`
+    /// -> C2S 3002 -> `Screen::Waiting` (eligible); local refusal path
+    /// `ScreenGame::room_join_refusal_for` -> `ScreenGame::stage_room_join_refusal`
+    /// -> `paint_information_message` (refused). Exe `FUN_00493a50`
+    /// (VA `0x493a50`, file `0x93a50`, ev
+    /// `ev_bc30429fde2be57b9806a2aa35e4f04768f279997b5617ce4c8905976d3e2ef8`,
+    /// also `ev_92af29edd8615724d9797629142e7e4d7219fdf74459ae3b7cd4b52c6c3bf924`)
+    /// looks up `(record+0x88 & 0xfffffff)` in song catalog `DAT_00779530..2c`
+    /// unconditionally — no `music_id != 0` exemption — and when absent
+    /// formats `0x648330` (`등록되지 않은 곡을\n사용하고 있는`, bytes ev
+    /// `ev_dd59360735c7662d09d95a0d13352a6503472681ad62db26227d18c255a84688`)
+    /// via `FUN_00478c90(1,0,...,0)` and returns `-1` so `0x48fd20` posts
+    /// no `0xbba` (3002) join (`0x48fd20` ev
+    /// `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`).
+    /// With a catalog song and `key_mode` 0, `user_count != capacity` and
+    /// state byte != 3 it reaches the join event. Archives absent -> skip.
+    /// WRONG CODE
     #[test]
     fn live_room_row_press_joins_when_eligible_and_refuses_without_a_frame_when_not() {
         if !archives_present() {
@@ -356,22 +416,27 @@ mod live_room_chat_leg_tests {
         let mut eligible = boot_live_leg_with_art(eligible_gateway.port, false);
         dismiss_splash(&mut eligible);
         enter_room_by_clicks(&mut eligible);
+        let known_song = stage_real_song_catalog(&mut eligible);
+        assert_ne!(known_song, 0);
         let mut eligible_room = room_row();
-        // No song or key-mode gate: the eligible arm tests the join
-        // wire, not the refusal table.
-        eligible_room.music_id = 0;
+        eligible_room.music_id = known_song;
         eligible_room.key_mode = 0;
         eligible_room.min_level = 0;
         eligible_room.max_level = 0;
         eligible.game_mut().set_rooms(vec![eligible_room]);
         join_waiting_by_click(&mut eligible, &eligible_gateway.join_answer_written);
-        assert_eq!(eligible.screen(), Screen::Waiting, "eligible row joins");
+        assert_eq!(
+            eligible.screen(),
+            Screen::Waiting,
+            "eligible catalog row joins"
+        );
         finish(eligible, eligible_gateway.server);
 
         let gateway = spawn_live_leg_gateway(joined_room(0, true));
         let mut session = boot_live_leg_with_art(gateway.port, false);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
+        stage_real_song_catalog(&mut session);
         let mut refused_room = room_row();
         refused_room.music_id = 9999;
         refused_room.min_level = 0;
@@ -401,21 +466,54 @@ mod live_room_chat_leg_tests {
             None,
             "the one-OK sheet dismisses"
         );
+
+        // `music_id == 0` is also absent from the catalog: exe searches
+        // `0` unconditionally and refuses it with the same arm.
+        let mut zero_music_room = room_row();
+        zero_music_room.music_id = 0;
+        zero_music_room.key_mode = 0;
+        zero_music_room.min_level = 0;
+        zero_music_room.max_level = 0;
+        session.game_mut().set_rooms(vec![zero_music_room]);
+        click_staged(&mut session, Screen::Room, "IDC_BUTTON_SROOM_EXBUTTON1");
+        paint(&mut session);
+        assert_eq!(
+            session.screen(),
+            Screen::Room,
+            "music 0 refusal stays in Room"
+        );
+        assert_eq!(
+            session.game_mut().room_join_refusal(),
+            Some(RoomJoinRefusal::UnregisteredSong),
+            "music_id 0 is unregistered too: exe has no music_id != 0 exemption"
+        );
+        assert!(
+            gateway.reports.try_iter().all(|frame| frame.id != 3002),
+            "music_id 0 refusal posts no 3002 join"
+        );
         finish(session, gateway.server);
     }
 
-    /// #947 started-room refusal, Room ord 26-31. Live chain:
-    ///   main.rs::run_play -> connect::connect_and_login_with_transport ->
-    ///   assemble_online_session -> InputSnapshot staged row press ->
-    ///   ScreenGame::press_kind_at -> OnlineSession::dispatch_room_press ->
-    ///   C2S 3002 -> S2C 3003 (-5) -> OnlineSession::stage_3003_refusal ->
-    ///   ScreenGame::stage_join_answer_refusal -> paint_information_message.
-    /// The pinned in-progress caption comes from the server answer; the
-    /// exe has no started-room local refusal in `0x493a50`.
-    /// ev_92af29edd8615724d9797629142e7e4d7219fdf74459ae3b7cd4b52c6c3bf924
-    /// (0x493a50) and ev_5336dbe5254d48f17d33ad7ed0b4fa0789916c58000848416bc3de2d0fc881f3
-    /// (3003 handler 0x55cad0).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport` ->
+    /// `assemble_online_session` -> `boot_live_leg_with_art` ->
+    /// `enter_room_by_clicks` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_room_row` -> `OnlineSession::dispatch_room_press`
+    /// -> C2S 3002 -> S2C 3003 (-5) -> `OnlineSession::poll_room_join` ->
+    /// `ScreenGame::stage_join_answer_refusal` -> `paint_information_message`.
+    /// Row stimulus is a real-catalog song with state byte 2: exe
+    /// `FUN_00493a50` (ev
+    /// `ev_bc30429fde2be57b9806a2aa35e4f04768f279997b5617ce4c8905976d3e2ef8`
+    /// and `ev_92af29edd8615724d9797629142e7e4d7219fdf74459ae3b7cd4b52c6c3bf924`)
+    /// refuses state byte 3 (`+0x04`) locally but has no local state-2
+    /// playing arm, so a found song passes and posts 3002. Server answer
+    /// `-5` in `FUN_0055cad0` (ev
+    /// `ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`,
+    /// `ev_5336dbe5254d48f17d33ad7ed0b4fa0789916c58000848416bc3de2d0fc881f3`)
+    /// posts `FUN_00478c90(1,0,0x64d988,0)` — bytes at `0x64d988` (ev
+    /// `ev_b6b0db9f53b84f18d7b031cffe693e592fede5f072fd675f819cb7eac2cd5dca`)
+    /// are `게임이 진행 중 입니다.` — and `0xbbb` parent notice; stays in Room.
+    /// Archives absent -> skip cleanly.
+    /// WRONG TEST
     #[test]
     fn live_started_room_row_press_posts_3002_and_the_minus_five_sheet_stays_in_room() {
         if !archives_present() {
@@ -428,6 +526,10 @@ mod live_room_chat_leg_tests {
         enter_room_by_clicks(&mut session);
 
         let mut started = room_row();
+        started.music_id = stage_real_song_catalog(&mut session);
+        started.key_mode = 0;
+        started.min_level = 0;
+        started.max_level = 0;
         started.state_code = o2jam_net::RoomState::Playing as u8;
         session.game_mut().set_rooms(vec![started]);
         let rest = paint_frame(&mut session);
@@ -474,14 +576,20 @@ mod live_room_chat_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #948 Room ord 69/70. Live chain:
-    ///   main.rs::run_play -> connect -> assemble_online_session ->
-    ///   ScreenGame::open_room_user_sheet -> paint_room -> ScreenGame::exit_room_to_channel
-    ///   -> ChatState::close_room_user_sheet.
-    /// The exe closes a browser HWND (`0x495a30`, REA `ev_96389df4…`);
-    /// this client has no web bridge, so the staged DESC well stands in
-    /// for the sheet and only the close/refresh behavior is pinned.
-    /// Archives absent -> skip cleanly.
+    /// OPEN DEVIATION: native `IDC_TEXT_SROOM_DESC` well stands in for the
+    /// web friend browser HWND and Escape-to-Channel is the client's
+    /// ours-by-design back route (`#735`), not an exe Room-exit pin.
+    /// Exe `FUN_00495a30` (VA `0x495a30`, file `0x95a30`, ev
+    /// `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`)
+    /// sends `WM_CLOSE` (`0x10`) to HWND `DAT_00791e68` and immediately
+    /// calls `FUN_00495710` to rebuild the `CWebFriendCtrl` URL (`0x495710`
+    /// gift suffix chosen by whether the `0x24`-stride vector at
+    /// `0x76fc8c..90` is empty, not a bool parameter). Shell has no web
+    /// bridge, so this leg only pins its native DESC stand-in close/reopen
+    /// state and URL flag latch. next evidence step: pin the exe Room
+    /// teardown caller of `0x495a30` and the `0x76fc8c` gift vector's
+    /// producer and run a live rig Escape/back probe before claiming
+    /// web-sheet lifecycle parity (#916). Archives absent -> skip cleanly.
     #[test]
     fn live_room_exit_closes_the_user_sheet_and_refreshes_gift_on_from_boot() {
         if !archives_present() {
@@ -524,21 +632,26 @@ mod live_room_chat_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1125 Tier 3, with a named seam hand-off. The boot leg reaches
-    /// Room through real pointer snapshots; no production caller opens
-    /// the user-list sheet. The exe's opener at `0x495710` / file
-    /// `0x95710` and its gift-byte source stay unpinned (#405), so this
-    /// leg mounts the host at `ScreenGame::open_room_user_sheet` and
-    /// pins the construction it carries, not the trigger.
-    /// Live caller chain to Room: main.rs::run_play -> setup_online ->
-    /// connect::connect_and_login_with_transport -> assemble_online_session
-    /// -> boot_live_leg_with_prestaged_art -> dismiss_splash ->
-    /// enter_room_by_clicks -> GameLoop::ingest_snapshot ->
-    /// ScreenGame::paint_room -> staged `IDC_TEXT_SROOM_DESC` well.
-    /// Hand-off: ScreenGame::open_room_user_sheet ->
-    /// ChatState::open_room_user_sheet -> NativeRoomFriendHost::mount ->
-    /// RoomFriendConstruction.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: `IDC_TEXT_SROOM_DESC` well ink is the native stand-in
+    /// for the exe's web `CWebFriendCtrl` page (`gamefine_main.asp`), and
+    /// `open_room_user_sheet(bool)` takes a gift boolean the exe derives
+    /// from the count of a `0x24`-stride vector at `0x76fc8c..90` (`== 0`
+    /// -> `&GiftOn=F`, else `&GiftOn=T`), with no production wire trigger
+    /// calling the mount. The constructor and builder literals pinned by
+    /// the helpers ARE verified against the exe: `FUN_0057f5f0` (`CWebFriendCtrl::vftable`,
+    /// trailing flags `1, 0, 0` at dwords `0x407..0x409`, object `0x1028`;
+    /// ev `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`),
+    /// base buffer size `0x800` (`0x57dd20` zeroes dword offsets `7` and
+    /// `0x207`, `0x81c - 0x1c = 0x800`; ev
+    /// `ev_3c7000ddeb8562d0a8192225cd896ffcf51131687ea586866d0a227060eede37`),
+    /// and builder `FUN_00495710` (`0x13500047`, margins `-7`/`+7`, URL
+    /// prefix and `&GiftOn=F`/`T`; VA `0x495710`, file `0x95710`, ev
+    /// `ev_b62e2c0bd60eb1f26551babcc1bd555d6c574f70a13eacb2eeceec6a471ac059`
+    /// and `ev_63374b969942716ef0c5c63d784d42685e4ff6d235ee2f8faf6781222760778b`).
+    /// next evidence step: capture `gamefine_main.asp` with and without
+    /// gift items and pin the producer of the `0x76fc8c` vector plus the
+    /// page-report trigger that opens/closes the sheet in live Room
+    /// before replacing the DESC well stand-in (#916). Archives absent -> skip.
     #[test]
     fn tier3_live_room_friend_sheet_carries_the_exe_trailing_flags() {
         if !archives_present() {
@@ -587,75 +700,139 @@ mod live_room_chat_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #973 shell half of opcode 2018. Live chain:
-    ///   main.rs::run_play -> connect -> assemble_online_session ->
-    ///   ScreenGame::push_send_whisper_response -> ChatState::push_whisper_response
-    ///   -> paint_channel_chat.
-    /// The 2018 drain belongs to the room-wire lane; this leg drives the
-    /// decoded answer at the shell seam. Archives absent -> skip cleanly.
+    /// Socket gateway answering boot and then injecting queued frames.
+    fn spawn_whisper_answer_gateway() -> (u16, mpsc::Sender<Vec<u8>>, JoinHandle<()>) {
+        let (send, receive) = mpsc::channel::<Vec<u8>>();
+        let (port, server) = o2jam_net::testing::fake_gateway(move |mut stream| {
+            answer_boot_exchange(&mut stream);
+            while let Ok(frame) = receive.recv() {
+                stream.write_all(&frame).unwrap();
+            }
+        });
+        (port, send, server)
+    }
+
+    fn paint_until_2018(
+        session: &mut crate::session::OnlineSession,
+        mut ready: impl FnMut(&mut crate::session::OnlineSession) -> bool,
+        label: &str,
+    ) {
+        for _ in 0..MAX_SCREEN_PAINTS * 4 {
+            std::thread::yield_now();
+            paint(session);
+            if ready(session) {
+                return;
+            }
+        }
+        assert!(ready(session), "{label}");
+    }
+
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `assemble_online_session` -> `boot_live_leg_with_art` ->
+    /// `enter_room_by_clicks` -> `OnlineSession::paint` ->
+    /// `OnlineSession::poll_wire_at` -> `OnlineSession::poll_lobby_chat`
+    /// -> `OnlineSession::drain_lobby_chat` -> `OnlineSession::apply_lobby_frame`
+    /// -> `OnlineSession::apply_whisper_answer` -> `paint_room_chat_from_top_with_caret`.
+    /// Exe `FUN_0055c190` (VA `0x55c190`, file `0x15c190`, ev
+    /// `ev_4abe96c99ad41dde2de8e524bed38c46f40c9759baf43149573ce44cd987b161`,
+    /// assembly `ev_4c6941976e0ed2a18f88f3ba8b175b67f7b0106b8e1c988885c176be9e24a3a5`):
+    /// invalid 0 reads two strings (first recipient buffer at `EBP-0x220`
+    /// unused in the format; second content buffer at `EBP-0x208` used),
+    /// builds `wsprintfA("[%12s] << %s", FUN_00457600(0), content)`
+    /// (`FUN_00457600(0)` name at cursor of the `0x10c`-stride vector on
+    /// `0x768590` per `ev_bc30429fde2be57b9806a2aa35e4f04768f279997b5617ce4c8905976d3e2ef8`)
+    /// and posts `(str, 0x7e2, u16 [0x7795f4])` -> consumer `0x48f090`
+    /// (`ev_bc0481cf2e9bbac335ffabef07cf9fb348e53861214aa47136581d31953397cd`)
+    /// inks `0x7e2` with `0xffc800` COLORREF (`0,200,255` XRGB). Nonzero
+    /// result formats `0x64d8e0` `'%s님에게 메시지를 보내지 못했습니다.'`
+    /// (ev `ev_e74e0a0a3d6af52f5fe1cc510789ee7b73583a011634f4a613b4cf9deae2bf06`)
+    /// and posts `(str, 0, 0)` -> `0x48f090` `low==0, high==0` arm paints
+    /// with `0x129fc9` system ink. Both branches append a visible line;
+    /// the first string is not placed after `<<`. Archives absent -> skip.
+    /// WRONG CODE
     #[test]
     fn live_room_2018_answer_keeps_the_delivery_verdict_from_boot() {
         if !archives_present() {
             println!("SKIP live_room_2018_answer_keeps_the_delivery_verdict_from_boot: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_live_leg_gateway(joined_room(0, true));
-        let mut session = boot_live_leg_with_art(gateway.port, false);
+        let (port, send, server) = spawn_whisper_answer_gateway();
+        let mut session = boot_live_leg_with_art(port, false);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
+        let list_rect = staged_room_rect(&mut session, "IDC_LIST_SROOM_CHAT");
 
-        session
-            .game_mut()
-            .push_send_whisper_response(&SendWhisperResponse {
+        send.send(
+            SendWhisperResponse {
                 invalid: false,
                 recipient: "peer".to_owned(),
-                content: Some("hi".to_owned()),
-            });
-        assert_eq!(
-            session
-                .game_mut()
-                .whisper_delivery()
-                .map(|delivery| delivery.delivered && delivery.recipient == "peer"),
-            Some(true),
-            "a delivered answer keeps the recipient"
+                content: Some("psst".to_owned()),
+            }
+            .encode(),
+        )
+        .unwrap();
+        paint_until_2018(
+            &mut session,
+            |session| {
+                session
+                    .game_mut()
+                    .room_chat()
+                    .iter()
+                    .any(|row| !row.system_line)
+            },
+            "delivery 2018 reached Room chat history",
         );
-        // The room list already holds the four entry hints
-        // (`FUN_0048e990`, REA
-        // `ev_1f0f19b79c0efb1fd51ce28601f5d4b8bb980ef02732b8b7ba175ed33b83b704`);
-        // count only the wire rows below them.
-        let wire_rows = |session: &mut crate::session::OnlineSession| {
-            session
-                .game_mut()
-                .room_chat()
-                .iter()
-                .filter(|row| !row.system_line)
-                .count()
+        let echo_line = {
+            let rows = session.game_mut().room_chat();
+            let wire: Vec<_> = rows.iter().filter(|row| !row.system_line).collect();
+            assert_eq!(wire.len(), 1, "one delivery answer stages one line");
+            channel_chat_row_text(wire[0])
         };
-        assert_eq!(wire_rows(&mut session), 1, "echo paints one wire row");
-        let echo = session
-            .game_mut()
-            .room_chat()
-            .iter()
-            .find(|row| !row.system_line)
-            .expect("the echoed row is staged");
-        assert_eq!((echo.sender.as_str(), echo.text.as_str()), ("peer", "hi"));
-        session
-            .game_mut()
-            .push_send_whisper_response(&SendWhisperResponse {
+        assert!(
+            echo_line.ends_with("] << psst") && !echo_line.contains("peer: psst"),
+            "exe delivery row is '[%12s] << %s' with content after <<, got {echo_line:?}"
+        );
+        let delivery_pixels = staged_rect_pixels(&mut session, list_rect);
+        assert!(
+            has_ink_near(&delivery_pixels, pack_xrgb(0x00, 0xC8, 0xFF)),
+            "0x48f090 paints tag 0x7e2 with COLORREF 0xffc800 (XRGB 0,200,255)"
+        );
+
+        let len_before_refusal = session.game_mut().room_chat().len();
+        let list_before_refusal = staged_rect_pixels(&mut session, list_rect);
+        send.send(
+            SendWhisperResponse {
                 invalid: true,
                 recipient: "peer".to_owned(),
                 content: None,
-            });
-        assert_eq!(
-            session.game_mut().whisper_delivery().map(|d| d.delivered),
-            Some(false),
-            "a refused answer replaces the verdict"
+            }
+            .encode(),
+        )
+        .unwrap();
+        paint_until_2018(
+            &mut session,
+            |session| session.game_mut().room_chat().len() > len_before_refusal,
+            "refusal 2018 appends one line",
         );
+        let list_after_refusal = staged_rect_pixels(&mut session, list_rect);
+        let refusal_line = session
+            .game_mut()
+            .room_chat()
+            .last()
+            .map(channel_chat_row_text)
+            .expect("refusal row present after length check");
         assert_eq!(
-            wire_rows(&mut session),
-            1,
-            "a refusal carries no echoed row"
+            refusal_line, "peer님에게 메시지를 보내지 못했습니다.",
+            "refusal 2018 posts the 0x64d8e0 formatted caption"
         );
-        finish(session, gateway.server);
+        assert!(
+            list_before_refusal
+                .iter()
+                .zip(&list_after_refusal)
+                .any(|(a, b)| a != b),
+            "refusal 2018 inks its caption in system ink rather than painting nothing"
+        );
+        drop(send);
+        finish(session, server);
     }
 }

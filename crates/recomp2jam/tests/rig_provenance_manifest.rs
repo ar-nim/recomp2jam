@@ -234,6 +234,15 @@ fn skip_without_script_tools(test_name: &str) -> bool {
     true
 }
 
+/// OPEN DEVIATION: `rig-provenance-v1` JSON field set, schema tag, hash
+/// length 64 and build-hash length rules are our provenance script
+/// contract (#281), tested on a synthetic run dir with fake tools.
+/// Exe oracle identity (sha256 `83a04541…72c823b`, image base `0x400000`)
+/// is REA `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`.
+/// Live chain: `scripts/rig-run.sh run` -> `scripts/rig-provenance.sh emit`
+/// -> `provenance.json` (synthetic run dir here). next evidence step:
+/// emit provenance on one real Wine capture run and verify all fields
+/// (#916 #281).
 #[test]
 fn emitting_from_a_rig_run_dir_fills_every_manifest_field_without_hand_editing() {
     // Chain: scripts/rig-run.sh run -> pids/env.sh/claims -> rig-provenance.sh emit.
@@ -285,6 +294,12 @@ fn emitting_from_a_rig_run_dir_fills_every_manifest_field_without_hand_editing()
     );
 }
 
+/// OPEN DEVIATION: `run-manifest.sh verify` rejecting a run dir with
+/// screenshots but no `provenance.json` and stderr `no provenance.json`
+/// is script policy, not exe code (`OTwo.exe` identity `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `scripts/rig-run.sh run` -> `scripts/run-manifest.sh verify`.
+/// next evidence step: confirm the gate on a real Wine capture directory
+/// (#916 #281).
 #[test]
 fn verify_rejects_a_capture_without_a_provenance_entry() {
     // Chain: scripts/rig-run.sh run -> scripts/run-manifest.sh verify.
@@ -309,6 +324,12 @@ fn verify_rejects_a_capture_without_a_provenance_entry() {
     );
 }
 
+/// OPEN DEVIATION: verify refusing an added screenshot absent from
+/// `provenance.json` (`has no provenance entry`) is manifest-completeness
+/// policy of `scripts/run-manifest.sh`, not exe statics (`ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `rig-provenance.sh emit` -> extra capture -> `run-manifest.sh verify`.
+/// next evidence step: verify artifact list completeness on a full rig
+/// screenshot batch (#916 #281).
 #[test]
 fn verify_rejects_provenance_that_omits_a_captured_artifact() {
     if skip_without_script_tools(stringify!(
@@ -333,6 +354,13 @@ fn verify_rejects_provenance_that_omits_a_captured_artifact() {
     );
 }
 
+/// OPEN DEVIATION: verify detecting post-emit byte changes via sha256
+/// (`bytes changed since the manifest`) is our provenance integrity
+/// rule, not exe behavior (exe binary hash pinned in
+/// `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `rig-provenance.sh emit` -> overwrite PNG -> `run-manifest.sh verify`.
+/// next evidence step: run hash-mismatch check on one Wine artifact
+/// re-export (#916 #281).
 #[test]
 fn verify_rejects_a_capture_whose_bytes_changed_after_emitting() {
     if skip_without_script_tools(stringify!(
@@ -357,6 +385,13 @@ fn verify_rejects_a_capture_whose_bytes_changed_after_emitting() {
     );
 }
 
+/// OPEN DEVIATION: verify requiring `producer.version` (`7.55`) in the
+/// manifest is our provenance schema rule (missing `producer.version`
+/// rejected); the `7.55` version string is our repo's version label for
+/// the oracle whose sha256 is `83a04541…72c823b` (`ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `rig-provenance.sh emit` -> drop key -> `run-manifest.sh verify`.
+/// next evidence step: confirm producer version field format against
+/// `docs/reversing.md` pin policy (#916 #281).
 #[test]
 fn verify_rejects_a_provenance_manifest_missing_the_exe_version() {
     if skip_without_script_tools(stringify!(
@@ -378,6 +413,13 @@ fn verify_rejects_a_provenance_manifest_missing_the_exe_version() {
     );
 }
 
+/// OPEN DEVIATION: verify accepting a complete client-build manifest
+/// and printing `manifest complete` tests `scripts/run-manifest.sh`
+/// acceptance on a synthetic run dir, not exe code (exe identity
+/// `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `rig-provenance.sh emit --producer-kind client-build`
+/// -> `run-manifest.sh verify`. next evidence step: pair positive case
+/// with a real client-build Wine capture (#916 #281).
 #[test]
 fn verify_accepts_a_complete_provenance_manifest() {
     if skip_without_script_tools(stringify!(verify_accepts_a_complete_provenance_manifest)) {
@@ -405,6 +447,14 @@ fn verify_accepts_a_complete_provenance_manifest() {
     );
 }
 
+/// OPEN DEVIATION: `cite --claim exe` producer-kind gate and citation
+/// prose (`producer exe OTwo.exe 7.55`, `manifest sha256`, `exe evidence
+/// only through this manifest`) are `rig-provenance.sh` output rules
+/// (#278). The `7.55` + sha256 identity matches our oracle (`ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`),
+/// but citation formatting is harness policy.
+/// Live chain: `rig-provenance.sh emit` -> `rig-provenance.sh cite --claim exe`.
+/// next evidence step: verify citation hash matches `provenance.json`
+/// `manifest_sha256` on one real capture (#916 #281).
 #[test]
 fn citing_an_exe_display_claim_needs_exe_provenance() {
     // The #278 check: "the exe shows X" cannot be printed without a
@@ -449,6 +499,12 @@ fn citing_an_exe_display_claim_needs_exe_provenance() {
     );
 }
 
+/// OPEN DEVIATION: `cite` failing with `no provenance.json` when no
+/// manifest was emitted is script guard policy, not exe code (exe hash
+/// identity `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `scripts/rig-provenance.sh cite --claim exe` (no emit).
+/// next evidence step: keep negative case beside positive cite test
+/// (#916 #281).
 #[test]
 fn citing_a_run_without_any_manifest_fails() {
     if skip_without_script_tools(stringify!(citing_a_run_without_any_manifest_fails)) {
@@ -466,6 +522,13 @@ fn citing_a_run_without_any_manifest_fails() {
     );
 }
 
+/// OPEN DEVIATION: stats-only run without screenshots passing verify
+/// with `provenance not required` is `run-manifest.sh` scope policy
+/// (only capture runs need provenance), not an exe rule (exe binary
+/// identity `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `run-manifest.sh write` -> remove PNG -> `run-manifest.sh verify`.
+/// next evidence step: confirm stats-only manifests remain opt-out in
+/// `docs/reversing.md` (#916 #281).
 #[test]
 fn verify_still_accepts_a_run_without_captures() {
     if skip_without_script_tools(stringify!(verify_still_accepts_a_run_without_captures)) {
@@ -488,6 +551,14 @@ fn verify_still_accepts_a_run_without_captures() {
     );
 }
 
+/// OPEN DEVIATION: `emit --expect-producer-sha256` refusing a producer
+/// whose bytes do not match is our provenance pin mechanism; the
+/// mechanism is harness policy while the real oracle hash it protects
+/// is `83a04541…72c823b` (`ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Here `--expect-producer-sha256` is a synthetic `ab`x32 string.
+/// Live chain: `scripts/rig-provenance.sh emit --expect-producer-sha256`.
+/// next evidence step: run emit against the real `/home/arnim/scratch/run-full/OTwo.exe`
+/// with its pinned sha256 (#916 #281).
 #[test]
 fn emitting_refuses_a_producer_that_does_not_match_the_pinned_hash() {
     if skip_without_script_tools(stringify!(
@@ -507,6 +578,14 @@ fn emitting_refuses_a_producer_that_does_not_match_the_pinned_hash() {
     );
 }
 
+/// OPEN DEVIATION: `run-manifest.sh verify` duplicate-screenshot check
+/// (`DUPLICATE screenshots`) still failing even with a valid
+/// `provenance.json` is pre-existing manifest script policy, not exe
+/// code (exe binary identity `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
+/// Live chain: `rig-provenance.sh emit` -> duplicate PNG bytes ->
+/// `run-manifest.sh verify`. next evidence step: keep duplicate check
+/// compatible with byte-identical proof captures policy in script docs
+/// (#916 #281).
 #[test]
 fn duplicate_capture_check_still_fails_with_provenance_present() {
     if skip_without_script_tools(stringify!(

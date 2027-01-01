@@ -100,6 +100,20 @@ mod tests {
         options::OptionsSettings::load_from_dir(&profile_root()).mouse_cursor()
     }
 
+    /// Write one known initial cursor arm into `option.ini` through the
+    /// public settings store so an F8 leg never depends on another
+    /// worktree's ambient `option.ini` value. `OptionIniBackup` restores
+    /// the original bytes on drop.
+    fn set_initial_cursor_mode(mode: MouseCursorMode) {
+        let mut settings = options::OptionsSettings::load_from_dir(&profile_root());
+        if settings.mouse_cursor() != mode {
+            let _ = settings.switch_mouse_cursor();
+        }
+        settings
+            .save_to_dir(&profile_root())
+            .expect("initial cursor mode saves to option.ini");
+    }
+
     /// A scene-labelled game loop for the window-input seam. The arm reads
     /// only `screen_name`, so a real `ScreenGame` is not needed to prove the
     /// route; the Tier 3 leg below drives the same arm from boot.
@@ -119,11 +133,26 @@ mod tests {
         fn paint(&mut self, _frame: &mut o2jam_render::Frame<'_>) {}
     }
 
+    /// seam: window-route F8 key arm into `options::switch_cursor_in_install_root`.
+    /// Exe `FUN_005a50d0` (VA `0x5a50d0`, file `0x1a50d0`, ev
+    /// `ev_17bf5f3391efaeb082289888e59ad4026dbe8d626e667fc21f6b7c08ca79178f`)
+    /// gates scene `< 10` and `!= 6` on VK `0x77`, then calls
+    /// `FUN_005a49d0(1)` (VA `0x5a49d0`, file `0x1a49d0`, ev
+    /// `ev_a6ae36ac20fa760a2617551e56464f116612b725fcaf0a54c92641a7debb33b3`).
+    /// With `+0x24 == 1` (`0x431f70` ev
+    /// `ev_f4aa461fdc7b72cc723697ab123435a89eddeb810136375e76532705006b857c`:
+    /// nonzero = real `SetCursor` Windows handle, 0 = hidden OS cursor plus
+    /// image draw) F8 takes the write arm directly: toggles to image
+    /// cursor and raises `0x650c58` ("Changed to image cursor...", bytes
+    /// `ev_a12d0c9f0828649a79ba1e63b20490c504fff0c4cbe55c2cdb8f53c8c8ed49bf`).
+    /// With `+0x24 == 0` (image cursor active) F8 only raises the type-2
+    /// `0xffb` confirm sheet at `0x650cb0` ("Change to Windows cursor?",
+    /// bytes `ev_db6994be2984dd3a38eb838de4a195b347d7e1c60c4268a6c0f99e4233200494`)
+    /// and writes only on confirm OK (`0x5a49d0(0)`). `Mouse_Cursor` raw
+    /// value 0 selects image cursor and nonzero selects Windows cursor
+    /// (`0x5a5710` init ev `ev_3c372e12d63e35f3632d54e499d3712581ac47aa47c29f478d17dd35bc1c02ff`).
+    /// WRONG CODE
     #[test]
-    // Live chain (Tier 1): `WindowHandler::window_event` WM_KEYDOWN arm ->
-    // `route_key_event` F8 arm -> `options::switch_cursor_in_install_root`
-    // -> `OptionsSettings::switch_mouse_cursor` -> option.ini. The arm
-    // captures the raw key, so no lane, menu edge, or chat text leaks.
     fn f8_key_arm_persists_the_cursor_value_in_the_room_scene() {
         if !profile_root_available() {
             println!("SKIP f8_key_arm_persists_the_cursor_value_in_the_room_scene: install root unreachable");
@@ -133,27 +162,55 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let _backup = OptionIniBackup::capture();
-        let before = persisted_cursor_mode();
         let mut game = SceneProbe("room");
+
+        set_initial_cursor_mode(MouseCursorMode::Windows);
         let route = route_key_event(&mut game, &mut Keymap::new(), KeyCode::F8, true, None);
-        assert!(route.captured, "F8 must be consumed at the window boundary");
+        assert!(route.captured, "F8 is captured in the Room scene");
         assert!(route.edges.is_empty() && route.text.is_none() && !route.erase);
-        assert_ne!(
+        assert_eq!(
             persisted_cursor_mode(),
-            before,
-            "F8 must write the exe's 0/1 cursor arm to the one option store"
+            MouseCursorMode::Image,
+            "F8 from Windows cursor writes the image-cursor arm directly"
+        );
+        assert_eq!(
+            options::last_cursor_caption().map(|caption| caption.address()),
+            Some(0x650c58),
+            "direct write arm raises the 0x650c58 image-cursor notice"
+        );
+
+        let route = route_key_event(&mut game, &mut Keymap::new(), KeyCode::F8, true, None);
+        assert!(route.captured, "the confirm branch still consumes F8");
+        assert_eq!(
+            persisted_cursor_mode(),
+            MouseCursorMode::Image,
+            "F8 from image cursor raises 0xffb without writing the store yet"
+        );
+        assert_eq!(
+            options::last_cursor_caption().map(|caption| caption.address()),
+            Some(0x650cb0),
+            "the 0xffb confirm sheet carries the 0x650cb0 Windows-cursor question"
         );
     }
 
+    /// seam: window-route F8 gate (`route_key_event` -> `f8_cursor_request_allowed`).
+    /// Exe `FUN_005a50d0` (VA `0x5a50d0`, file `0x1a50d0`, ev
+    /// `ev_17bf5f3391efaeb082289888e59ad4026dbe8d626e667fc21f6b7c08ca79178f`)
+    /// only reaches `FUN_005a49d0` for scene `< 10` and `!= 6` (`0x431f70`
+    /// cursor word never touched otherwise). `playing` maps to scene 11,
+    /// so the F8 arm never calls the cursor write. `captured` is the
+    /// shell window-boundary flag. Serialized on `OPTION_INI_LOCK` so a
+    /// concurrent F8 write cannot disturb the read.
+    /// CONFIRMED
     #[test]
-    // Live chain (Tier 1): `WindowHandler::window_event` WM_KEYDOWN arm ->
-    // `route_key_event` F8 arm -> `options::f8_cursor_request_allowed` with
-    // the exe's scene-id table. The song scene never reaches the write arm.
     fn f8_key_arm_is_silent_during_a_song() {
         if !profile_root_available() {
             println!("SKIP f8_key_arm_is_silent_during_a_song: install root unreachable");
             return;
         }
+        let _lock = OPTION_INI_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let _backup = OptionIniBackup::capture();
         let before = persisted_cursor_mode();
         let mut game = SceneProbe("playing");
@@ -162,13 +219,21 @@ mod tests {
         assert_eq!(persisted_cursor_mode(), before, "no cursor write in a song");
     }
 
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `route_raw_key` -> `route_key_event` F8 arm ->
+    /// `options::switch_cursor_in_install_root` -> `option.ini`.
+    /// Same exe F8 contract as the Tier 1 leg: `FUN_005a50d0` (VA `0x5a50d0`,
+    /// ev `ev_17bf5f3391efaeb082289888e59ad4026dbe8d626e667fc21f6b7c08ca79178f`)
+    /// into `FUN_005a49d0` (VA `0x5a49d0`, ev
+    /// `ev_a6ae36ac20fa760a2617551e56464f116612b725fcaf0a54c92641a7debb33b3`;
+    /// cursor mode field `0x431f70` ev
+    /// `ev_f4aa461fdc7b72cc723697ab123435a89eddeb810136375e76532705006b857c`;
+    /// caption bytes `ev_a12d0c9f0828649a79ba1e63b20490c504fff0c4cbe55c2cdb8f53c8c8ed49bf`
+    /// and `ev_db6994be2984dd3a38eb838de4a195b347d7e1c60c4268a6c0f99e4233200494`).
+    /// Archives absent -> skip cleanly.
+    /// WRONG CODE
     #[test]
-    // Live chain (Tier 3): `main.rs::run_play` ->
-    // `connect::connect_and_login_with_transport` -> `boot_live_leg_with_art`
-    // -> `enter_room_by_clicks` (pointer snapshots only) ->
-    // `route_raw_key` -> `route_key_event` F8 arm ->
-    // `options::switch_cursor_in_install_root` -> option.ini `Mouse_Cursor`.
-    // Archives absent -> skip cleanly (CI has no game data).
     fn f8_from_boot_room_flips_the_persisted_mouse_cursor() {
         if !profile_root_available() || !archives_present() {
             println!(
@@ -180,7 +245,6 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let _backup = OptionIniBackup::capture();
-        let before = persisted_cursor_mode();
         let gateway = spawn_live_leg_gateway(joined_room(0, false));
         let port = gateway.port;
         let mut session = boot_live_leg_with_art(port, false);
@@ -192,23 +256,48 @@ mod tests {
             "F8 leg starts on the Room board"
         );
 
+        set_initial_cursor_mode(MouseCursorMode::Windows);
         let route = route_raw_key(&mut session, &mut Keymap::new(), KeyCode::F8, None);
         assert!(route.captured, "the Room scene owns the F8 key");
-        let after = persisted_cursor_mode();
-        assert_ne!(
-            after, before,
-            "boot -> Room -> F8 must persist the other arm"
+        assert_eq!(
+            persisted_cursor_mode(),
+            MouseCursorMode::Image,
+            "boot -> Room -> F8 from Windows cursor persists image cursor"
         );
-        assert!(
-            options::last_cursor_caption().is_some(),
-            "the write arm chose one of the two pinned captions"
+        assert_eq!(
+            options::last_cursor_caption().map(|caption| caption.address()),
+            Some(0x650c58),
+            "the direct write arm raises the 0x650c58 notice"
+        );
+
+        let route = route_raw_key(&mut session, &mut Keymap::new(), KeyCode::F8, None);
+        assert!(route.captured, "the confirm branch also consumes F8");
+        assert_eq!(
+            persisted_cursor_mode(),
+            MouseCursorMode::Image,
+            "second F8 only posts the 0xffb confirm sheet and holds the store"
+        );
+        assert_eq!(
+            options::last_cursor_caption().map(|caption| caption.address()),
+            Some(0x650cb0),
+            "confirm sheet caption is the 0x650cb0 literal"
         );
         paint(&mut session);
         finish(session, gateway.server);
     }
 
+    /// seam: fresh `ScreenGame` window-route F8 gate. Exe `FUN_005a50d0`
+    /// (VA `0x5a50d0`, file `0x1a50d0`, ev
+    /// `ev_17bf5f3391efaeb082289888e59ad4026dbe8d626e667fc21f6b7c08ca79178f`)
+    /// gates on scene `< 10` and `!= 6`; the unmapped splash scene name is
+    /// outside that allow table, so `route_key_event` leaves F8 undecided
+    /// and never calls `options::switch_cursor_in_install_root`.
+    /// CONFIRMED
     #[test]
     fn boot_gate_yields_a_fresh_screen_game_without_a_cursor_write() {
+        let _lock = OPTION_INI_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let mut game = ScreenGame::new();
         assert_eq!(game.screen(), Screen::Avi);
         let route = route_key_event(&mut game, &mut Keymap::new(), KeyCode::F8, true, None);
@@ -494,16 +583,22 @@ mod tests {
             .count()
     }
 
-    /// #916 Room ords `0x1320000C`/`0x1320000D`. Live caller chain:
-    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `boot_room_input_session` -> `dismiss_splash` ->
     /// `enter_room_by_clicks` -> `OnlineSession::ingest_snapshot` ->
     /// `ScreenGame::click_room_control` -> `ScreenGame::turn_room_page`
     /// -> `refresh_visible_rooms` -> `paint_room_scene_with_selection`.
-    /// The exe arms sit at VA `0x4901e6`/`0x490244`, files
-    /// `0x901e6`/`0x90244` (`ev_0ce554a2869…`), and the six-panel
-    /// repaint at VA `0x492300`, file `0x92300` (`ev_9d0a831dea…`).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Exe `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`, ev
+    /// `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`)
+    /// cases `0x1320000c`/`0x1320000d` step `this+0x70` by `-6`/`+6`: LEFT
+    /// below zero clamps to 0 without calling `FUN_00492300`; RIGHT below
+    /// `DAT_0076fc98` (row count per `0x55b710` ev
+    /// `ev_6b52aa40136f39181a816fa9bd378fb212dce2cf07a1567798142543665a5c71`)
+    /// calls the six-panel repaint `0x492300` (ev
+    /// `ev_a6ae36ac20fa760a2617551e56464f116612b725fcaf0a54c92641a7debb33b3`),
+    /// otherwise sets `count - 1` (12 for 13 rooms) without repainting.
+    /// Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_pager_clicks_step_six_rows_and_repaint_from_boot() {
         if !archives_present() {
@@ -615,16 +710,17 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x13200007`. Live caller chain:
-    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
     /// -> `ScreenGame::press_room_create` ->
-    /// `catalog_opens_create_room` (the boot staged catalog passes the
-    /// song scan) -> `ScreenGame::open_create_room_dialog` -> `paint_room`.
-    /// The exe arm is VA `0x48fdd7`, file `0x8fdd7`
-    /// (`ev_82127e1c6a3204659978bcd65db3abcb240dc96c24b108282b7bbb7203b8965a`).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// `catalog_opens_create_room` -> `ScreenGame::open_create_room_dialog` ->
+    /// `paint_room`. Exe `FUN_0048fd20` (VA `0x48fd20`, file `0x8fd20`, ev
+    /// `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`)
+    /// case `0x13200007` passes the song flag scan (`rec+0x15c` masks `8`
+    /// and `DAT_00680724`) and posts `FUN_00478c90(4, 7, 0, 0)` (dialog type
+    /// 4, code 7), queueing no wire opcode. Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_create_click_mounts_the_create_sheet_from_boot() {
         if !archives_present() {
@@ -673,18 +769,21 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x13200007`, the scan's refusing arm. Live caller
-    /// chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_art` -> `OnlineSession::set_song_catalog`
-    /// (empty staged song list) -> `enter_room_by_clicks` ->
-    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
-    /// -> `ScreenGame::press_room_create` -> `catalog_opens_create_room`
-    /// (no record) -> `ScreenGame::post_myroom_notice` -> `paint_room` ->
-    /// `paint_information_message`. The exe posts the one-OK sheet with
-    /// the literal at file `0x247e58` and mounts no create sheet
-    /// (arm VA `0x48fdd7`, file `0x8fdd7`; notice call VA `0x48ff31`,
-    /// file `0x8ff31`). Archives absent -> skip cleanly.
+    /// `boot_live_leg_with_art` -> `OnlineSession::set_song_catalog` ->
+    /// `enter_room_by_clicks` -> `OnlineSession::ingest_snapshot` ->
+    /// `ScreenGame::click_room_control` -> `ScreenGame::press_room_create`
+    /// -> `catalog_opens_create_room` -> `ScreenGame::post_myroom_notice`
+    /// -> `paint_room` -> `paint_information_message`. Exe `FUN_0048fd20`
+    /// case `0x13200007` (VA `0x48fd20`, ev
+    /// `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`)
+    /// on an empty scan posts `FUN_00478c90(1, 0, 0x647e58, 0)`; literal
+    /// bytes at VA `0x647e58` (file `0x247e58`, ev
+    /// `ev_61c16837dc793713ccdb3bbb0ffa3b3fb73e98b5c779b52ecdab6147e708f828`)
+    /// are the 34-byte CP949 string `곡이 없이는 게임을 할 수 없습니다.`.
+    /// Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_create_click_without_a_song_posts_the_exe_notice_from_boot() {
         if !archives_present() {
@@ -751,17 +850,25 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x13021016`. Live caller chain:
-    /// `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
     /// -> `boot_room_input_session` -> `enter_room_by_clicks` ->
     /// scripted 2013 rows -> `OnlineSession::poll_lobby_chat` ->
     /// `ScreenGame::push_lobby_user_message` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
     /// -> `ScreenGame::press_chat_scroll` -> `paint_room_chat_from_top_with_caret`.
-    /// The exe notify arms are files `0x90690`/`0x906f0` (pinned as
-    /// `ev_242476021b0d39f3…`); the control lookup is VA `0x48bcf0`,
-    /// file `0x8bcf0` (`ev_dbe5a6870b42…`). The staged arrow is the
-    /// headless form of the same parent notify. Archives absent -> skip.
+    /// One arrow press steps logical thumb `+0xb8` by exactly `1` unit:
+    /// `FUN_0050ebf0(n)` passes `n * [+0xc8]` and `FUN_0050ec20` divides by
+    /// `+0xc8` (`FDIV` at file `0x10ec5c`, assembly ev
+    /// `ev_554dc3c0e00bf7b1ee705887d208672106336c78d9b350f27aa1b4e835eb9307`),
+    /// then notifies `(0x13, +1)` / `(0x14, -1)`. Parent arms `FUN_00490690`
+    /// (file `0x90690`, notify `0x13`) and `FUN_004906f0` (file `0x906f0`,
+    /// notify `0x14`) (ev
+    /// `ev_1f4cc494c532794dd3478277d6e339fd6409abc0f772d3b459c3d9fef69bf21e`)
+    /// pass that `±1` delta to row-store adder `FUN_0050fcc0` for parent
+    /// `0x13021016` when list `0x13800014` exists. Store first-visible-row
+    /// offset moves 1, so hidden-below-newest `chat_viewport_top` moves 1.
+    /// Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_chat_scroll_click_moves_the_staged_list_from_boot() {
         if !archives_present() {
@@ -820,12 +927,10 @@ mod tests {
         );
         let list_rect = staged_room_id_rect(&mut session, "IDC_LIST_SROOM_CHAT");
         let before = paint_frame(&mut session);
-        // The Room page is `7` (`"O2_SBS_VERT 7 100"`), the track 89 px and
-        // the thumb 18 px, so sixteen stored rows scale to
-        // `trunc(71 / (16 - 7)) = 7` rows per press. The store's offset
-        // names the first visible row and clamps to
-        // `[rows - 0x66, rows - visible]`, so the list opens on the last
-        // page: DOWN holds, UP steps back seven rows.
+        // `chat_viewport_top` counts rows hidden below the newest line:
+        // 0 is the newest window (store offset `16 - 7 = 9`). One UP
+        // arrow adds `-1` to store offset (`9 -> 8`), leaving exactly
+        // 1 row hidden below the newest line; DOWN adds `+1` back to 9.
         let (down_x, down_y) = staged_code_centre(&mut session, Screen::Room, 0x1320_0018);
         session.ingest_snapshot(&InputSnapshot::click_at(down_x, down_y));
         assert_eq!(
@@ -851,8 +956,8 @@ mod tests {
         session.ingest_snapshot(&InputSnapshot::click_at(up_x, up_y));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
-            7,
-            "UP steps seven rows back from the newest window"
+            1,
+            "UP steps one row back, leaving 1 row hidden below the newest line"
         );
         let stepped_back = paint_frame(&mut session);
         assert!(
@@ -887,13 +992,25 @@ mod tests {
     /// ChatScrollTrack` -> `ScreenGame::press_chat_track` ->
     /// `paint_room_chat_from_top_with_caret`.
     ///
-    /// Sixteen stored rows (the four entry hints over twelve wire
-    /// lines), page `7`, track `89` px, thumb `18` px: the list opens
-    /// on the last page (store offset `9`, thumb on its limit `9`). The
-    /// track top puts the thumb on zero and the list on the oldest row;
-    /// two pixels further down are two rows; a pixel above the track
-    /// bottom saturates the thumb and returns the newest window.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_room_input_session` -> `enter_room_by_clicks` -> scripted 2013
+    /// rows -> `OnlineSession::poll_lobby_chat` -> `ScreenGame::press_chat_track`.
+    /// `FUN_0050ed00` (file `0x10ed00`) divides the track pixel offset by
+    /// `+0xc8` (`FDIV` at file `0x10ed1b`, assembly ev
+    /// `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`)
+    /// and truncates (`FUN_005f7260`), clamping to `[0, range - page]`.
+    /// Sixteen stored rows, page `7`, travel `89 - 18 = 71` px give `ppu`
+    /// `71 / 9 = 7.888...` and thumb limit `9`; store offset is the thumb
+    /// logical unit (`0x50fcc0` lift) and `chat_viewport_top` is hidden rows
+    /// `16 - 7 - offset`. Track pixel 0 targets unit 0 (hidden 9); pixel 2
+    /// truncates to unit 0 (hidden stays 9); pixel 8 gives `trunc(8 / ppu) = 1`
+    /// (hidden 8); bottom pixel 88 saturates to limit 9 (hidden 0).
+    /// Cites range/ppu writer `0x50f030` (ev
+    /// `ev_3945a9ce5f35e826628280a1e7723f1a8ceee9a954764775c9c0eb37c5c484e3`)
+    /// and parent delta path (ev
+    /// `ev_1f4cc494c532794dd3478277d6e339fd6409abc0f772d3b459c3d9fef69bf21e`).
+    /// Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_chat_scroll_track_press_maps_pixels_to_rows_from_boot() {
         if !archives_present() {
@@ -958,8 +1075,15 @@ mod tests {
         session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 2));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
-            7,
-            "two pixels down the track are two rows from the oldest"
+            9,
+            "pixel 2 truncates to thumb unit 0, so the window holds at the oldest row"
+        );
+
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 8));
+        assert_eq!(
+            session.game_mut().chat_viewport_top(Screen::Room),
+            8,
+            "pixel 8 truncates to thumb unit 1, leaving 8 rows hidden below the window"
         );
 
         session.ingest_snapshot(&InputSnapshot::click_at(x, bottom));
@@ -981,31 +1105,26 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #1226 Room `IDC_LIST_SROOM_CHAT` (`0x13800014`), the append's
-    /// follow branch. Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_room_input_session` -> `enter_room_by_clicks` -> scripted 2013
+    /// Live chain: `main.rs::run_play` -> `connect::connect_and_login_with_transport`
+    /// -> `boot_room_input_session` -> `enter_room_by_clicks` -> scripted 2013
     /// rows -> `OnlineSession::poll_lobby_chat` ->
     /// `ScreenGame::push_lobby_user_message` -> `ScreenGame::after_lobby_row`
     /// -> `ScreenGame::follow_chat_tail` -> `paint_room_chat_from_top_with_caret`.
-    ///
     /// Exe `FUN_00510730` (VA `0x510730`, file `0x110730`, ev
     /// `ev_4242c52d6b9b1499fbb8056cb44b985134251f7f4bbdbc1c66050d6f4682a977`)
-    /// counts the new row and then steps the first-visible-row store offset
-    /// `+0x6a48` one row while `(rows - visible) - 2 < offset` (the
-    /// `SUB ECX, 0x2` at VA `0x511719`, ev
+    /// steps first-visible store offset `+0x6a48` one row while
+    /// `(rows - visible) - 2 < offset` (`SUB ECX, 0x2` at VA `0x511719`, ev
     /// `ev_3b653e56d70b994a5eed699e8a6d8dc2e24562e9c75ac36fc481a9318442ec8f`);
-    /// outside the band the offset holds, so the reader keeps their place.
-    ///
-    /// Twelve wire rows under the four entry hints (16 stored), page
-    /// `7`: the list sits on the newest window. A line that arrives
-    /// then keeps the tail in view (the window slides one row). One
-    /// track pixel is one row, so a press at pixel `9` of the
-    /// seventeen-row list (limit `range - page` = `10`) leaves exactly
-    /// one row hidden below the window, the first position outside the
-    /// band: the next line freezes that first visible row and the paint
-    /// is unchanged.
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// outside the band the first visible offset holds. Track press uses
+    /// the `FDIV` pixel conversion (`0x10ed1b`, ev
+    /// `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`):
+    /// at 17 rows and page `7` travel is `71` px and `ppu = 71 / 10 = 7.1`,
+    /// so pixel `64` gives `trunc(64 / 7.1) = 9` store offset = `1` hidden
+    /// row. On the next append (18 rows) band ceiling is `(18 - 7) - 2 = 9`,
+    /// and `9 < 9` is false, so store offset stays `9` and hidden count
+    /// becomes `2` with the same visible rows repainted.
+    /// Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_chat_append_follows_the_tail_only_inside_the_band_from_boot() {
         if !archives_present() {
@@ -1056,13 +1175,13 @@ mod tests {
             "the following window slides down one row"
         );
 
-        // Outside the band: one row back is the first position the append
-        // leaves alone, so the next line grows the hidden count instead.
-        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 9));
+        // Outside the band: pixel 64 converts to store offset 9 (one
+        // hidden row), which is outside the strict `<` append band.
+        session.ingest_snapshot(&InputSnapshot::click_at(x, track.y + 64));
         assert_eq!(
             session.game_mut().chat_viewport_top(Screen::Room),
             1,
-            "nine track pixels leave one row hidden below the window"
+            "pixel 64 converts to store offset 9, leaving 1 row hidden below"
         );
         let one_back = paint_frame(&mut session);
         send_room_chat_line(&mut session, &mut keymap, "late");
@@ -1080,29 +1199,27 @@ mod tests {
         );
         assert!(
             observed(&gateway.reports).is_empty(),
-            "the follow branch is local: no opcode is queued"
+            "after the two awaited 2012 sends, the follow branch queues no further frame"
         );
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x13201011` (`IDC_BUTTON_SROOM_CHAT_WHISPER`).
-    /// Live caller chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
     /// -> `ScreenGame::room_control_at` -> `RoomControlAction::ChatTab` ->
     /// `ScreenGame::select_room_chat_tab` -> `ScreenGame::open_whisper_dialog`
-    /// -> `ScreenGame::paint_room` (the dialog layer).
-    ///
-    /// The exe arm is `FUN_0048fb40` case `0x13201011` (VA `0x48fb40`,
-    /// file `0x8fb40`, ev `ev_26e63ef7…`): it lights the WHISPER code
-    /// through the four-wide helper `FUN_0048c810`, zeroes the 256-byte
-    /// chat draft at `+0xc0`, and posts message type `9`. The pump's
-    /// type-`9` case builds `CDWhisper` (ctor `FUN_004571b0`, file
-    /// `0x571b0`; writer `FUN_004572c0`, file `0x572c0`, which focuses
-    /// the recipient edit and caps it) and the dispatch `FUN_00457970`
-    /// (file `0x57970`) closes the sheet from the CANCEL arm without a
-    /// wire frame. Archives absent -> skip cleanly (CI has no game data).
+    /// -> `ScreenGame::paint_room`. Exe `FUN_0048fb40` case `0x13201011`
+    /// (VA `0x48fb40`, file `0x8fb40`, batch ev
+    /// `ev_f9ec5570c9ac2de07384696ddb254daa60859aa31bbb49cef3e4bdc5809b7390`)
+    /// calls `FUN_0048c810(code, 0x1320100e, 4)` (lighting WHISPER in the
+    /// four-tab group), zeroes 0x100 bytes of chat draft at `+0xc0` and
+    /// posts `FUN_00478c90(9, code, 0x647d70, 0)` with no wire frame. In
+    /// `FUN_00457970` (ev `ev_f9ec5570c9ac2de07384696ddb254daa60859aa31bbb49cef3e4bdc5809b7390`)
+    /// CANCEL `0x29200005` posts close `(100,0,0,0)` and restores `u16`
+    /// `0x7795f4`, with no socket write. Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_whisper_tab_mounts_the_parked_sheet_from_boot() {
         if !archives_present() {
@@ -1196,41 +1313,24 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x13201011`, second half: the sheet's OK arm.
-    /// Live caller chain: `main.rs::run_play` ->
-    /// `connect::connect_and_login_with_transport` ->
-    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
-    /// `OnlineSession::ingest_snapshot` (WHISPER tab) ->
-    /// `OnlineSession::ingest_snapshot` (OK rect) ->
-    /// `ScreenGame::click_room_dialog` -> `whisper::action_for`, and the
-    /// typed nickname through `route_key_event` ->
-    /// `ScreenGame::push_lobby_char` -> `ScreenGame::push_room_dialog_char`
-    /// -> `WhisperRecipient::push_char`.
-    ///
-    /// The exe arm is `FUN_00457970` case `0x29200004` (VA `0x457970`,
-    /// file `0x57970`, ev `ev_2211eb8f…`): the recipient length gate
-    /// (`0 < len < 0x15`) wraps the close event, so an empty or overlong
-    /// nickname leaves the sheet mounted, and a valid one closes it and
-    /// copies the name out. The sheet posts no wire frame on either
-    /// path. Archives absent -> skip cleanly (CI has no game data).
-    /// #916 Room ord `0x1320003D` -> sheet ord `0x85200003`. Live caller
-    /// chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
     /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_control`
     /// -> `ScreenGame::open_conference_dialog` -> `paint_room` ->
-    /// `OnlineSession::ingest_snapshot` (CLOSE rect) ->
-    /// `ScreenGame::click_room_dialog` -> `conference::action_for`.
-    ///
-    /// The exe posts message type `0x14` from Room's `FUN_0048fd20`
-    /// (file `0x8fd20`); the pump case constructs `CDConference`
-    /// (`FUN_0045ee30`, file `0x5ee30`) and writer `FUN_0045f5d0` (file
-    /// `0x5f5d0`) resolves the three paint ids and moves the CLOSE
-    /// control `+0x32` px in x. The class' command virtual
-    /// `FUN_0045f4e0` (VA `0x45f4e0`, file `0x5f4e0`, ev
-    /// `ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9`)
-    /// posts the close event `(100, 0)` and nothing else. Archives
-    /// absent -> skip cleanly (CI has no game data).
+    /// `OnlineSession::ingest_snapshot` -> `ScreenGame::click_room_dialog`.
+    /// Room `FUN_0048fd20` case `0x1320003d` (ev
+    /// `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`)
+    /// posts `FUN_00478c90(0x14, 0, 0, 0)`. Writer `FUN_0045f5d0` (ev
+    /// `ev_f9ec5570c9ac2de07384696ddb254daa60859aa31bbb49cef3e4bdc5809b7390`)
+    /// resolves the three ids `0x85100001`, `0x85500002`, `0x85200003` and
+    /// adds `+0x32` to CLOSE `0x85200003` left/right. Command virtual
+    /// `FUN_0045f4e0` (ev
+    /// `ev_f9ec5570c9ac2de07384696ddb254daa60859aa31bbb49cef3e4bdc5809b7390`
+    /// and `ev_18a5bda1f4f02a7d4871975b6af1128f79370b0e8149cee4c874ef93121666c9`)
+    /// posts close `FUN_00478c90(100, 0, 0, 0)` only for code `0x85200003`.
+    /// Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_conference_press_mounts_the_sheet_and_its_close_closes_it_from_boot() {
         if !archives_present() {
@@ -1315,6 +1415,19 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// Live chain: `main.rs::run_play` ->
+    /// `connect::connect_and_login_with_transport` ->
+    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `OnlineSession::ingest_snapshot` (WHISPER tab) ->
+    /// `route_raw_key` (nickname keys) -> `OnlineSession::ingest_snapshot`
+    /// (OK rect) -> `ScreenGame::click_room_dialog`. Exe `FUN_00457970`
+    /// case `0x29200004` (VA `0x457970`, file `0x57970`, ev
+    /// `ev_f9ec5570c9ac2de07384696ddb254daa60859aa31bbb49cef3e4bdc5809b7390`)
+    /// gates the close `(100,0,0,0)` plus parent event `(0xf, 1, ...)` on
+    /// `strlen(nickname) != 0 && strlen(nickname) < 0x15` (1..20 bytes).
+    /// Outside that gate nothing is posted and the sheet stays up; on
+    /// either path no wire frame is written. Archives absent -> skip.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_whisper_sheet_ok_needs_a_one_to_twenty_byte_nickname_from_boot() {
         if !archives_present() {
@@ -1377,17 +1490,26 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x24200002` (`IDC_BUTTON_DCROOM_CREATE`). Live
-    /// caller chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `boot_room_with_create_sheet_open` -> `OnlineSession::ingest_snapshot`
     /// -> `ScreenGame::click_room_dialog` -> `create_room_action_at` ->
     /// `CreateRoomForm::commit` -> `OnlineSession::flush_create_room` ->
-    /// `C2S 2004`. The exe arm is `FUN_00436360` case `0x24200002` (VA
-    /// `0x436360`, file `0x36360`), which assembles the `0x7d4` (2004)
-    /// body from the dialog's mode words and title (batch
-    /// `ev_8f75b1f8b7f973223d253cf2b6d1b247703806e483decb26401c09b119e28b44`).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// C2S 2004. Exe `FUN_00436360` case `0x24200002` kind 7 (VA `0x436360`,
+    /// assembly ev
+    /// `ev_d5398e3fbed1e70c3544ce05f354f190f4da4e1abda4fde035ac71c41d51b6ee`)
+    /// calls validator `FUN_00436ac0` (`ev_0cd8ea1f7e66ef61820c488b2836b7d1e58287672f59f9bf2f5ae883a1cfc696`:
+    /// returns 0 for mode `+0x20e == 2` or key `+0x20d == 3` sentinels with
+    /// notice, 1 otherwise), then writes opcode `0x7d4` (2004) body in
+    /// order: title NUL string, key byte `+0x20d`, mode byte `+0x20e`,
+    /// password flag `+0x205`, password NUL string, min level `+0x212`,
+    /// max level `+0x213`, u16 `+0x228`, then closes with `100`. Key button
+    /// `0x2420b006` writes `+0x20d = 0` (3KEY) and NORMAL `0x2420b004`
+    /// writes `+0x20e = 0` (`0x435aa0` ev
+    /// `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`),
+    /// and `0x555e30` (`ev_d3c9953a42312218f21de8a1c991e53f5e68da77040e61a81f0d20646a9b77b1`)
+    /// writes `strlen + 1` NUL-terminated bytes. Archives absent -> skip.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_create_sheet_commit_posts_one_2004_from_boot() {
         if !archives_present() {
@@ -1480,19 +1602,20 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x24200003` (`IDC_BUTTON_DCROOM_CANCEL`). Live
-    /// caller chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
-    /// `boot_room_with_create_sheet_open` -> `OnlineSession::ingest_snapshot`
-    /// -> `ScreenGame::click_room_dialog` -> the Cancel arm ->
-    /// `ScreenGame::push_lobby_char` (the chat edit the exe re-focuses).
-    /// The exe arm is `FUN_00436360` case `0x24200003` (VA `0x436360`,
-    /// file `0x36360`): it posts the close event `FUN_00478c90(100,0,0,0)`
-    /// and then `FUN_0048ef00` (VA `0x48ef00`, file `0x8ef00`) resolves
-    /// the room chat edit `0x13300015` and focuses a caret on it, so the
-    /// cancelled sheet hands the keyboard back to the chat line. Neither
-    /// helper posts a wire frame (batch `ev_56d1c67c1310d62cb581288d7a236d3f80f09f005705d02467fa63eaeedf5a8c`).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
+    /// `OnlineSession::ingest_snapshot` (CREATE, then CANCEL) ->
+    /// `ScreenGame::click_room_dialog` -> `ScreenGame::push_lobby_char`.
+    /// Exe `FUN_00436360` case `0x24200003` (VA `0x436360`, assembly ev
+    /// `ev_d5398e3fbed1e70c3544ce05f354f190f4da4e1abda4fde035ac71c41d51b6ee`)
+    /// posts close `FUN_00478c90(100,0,0,0)` and calls `FUN_0048ef00` on the
+    /// Room dialog (`[0x762b44 + 0xf6c]`); `0x48ef00` (ev
+    /// `ev_241b9067b870761aaa3cb2be25c07bf7cf5f81e34ac11552236704c5efbbb8b5`)
+    /// resolves chat edit `0x13300015` and sets focus on it, with no wire
+    /// write. The final `push_lobby_char` probes the shell draft seam after
+    /// the real CANCEL click. Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_create_sheet_cancel_dismisses_and_gives_the_chat_edit_back_from_boot() {
         if !archives_present() {
@@ -1553,20 +1676,21 @@ mod tests {
         finish(session, gateway.server);
     }
 
-    /// #916 Room ord `0x2420B004` (`IDC_BUTTON_DCROOM_NORMAL_MODE`). Live
-    /// caller chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `boot_room_with_create_sheet_open` -> `OnlineSession::ingest_snapshot`
-    /// -> `ScreenGame::click_room_dialog` -> the NormalMode arm ->
-    /// `ScreenGame::paint_create_room_toggle_selection` ->
-    /// `paint_at`. The exe arm is `FUN_00435aa0` case `0x2420b004` (VA
-    /// `0x435aa0`, file `0x35aa0`): in a create dialog the pressed mode
-    /// word writes the family byte `+0x20e = 0` (normal), relights the
-    /// two-wide mode radio group from `0x2420b004`, resets the key-word
-    /// sentinel `+0x20d = 3` and plays the `(9,0)` click sound; no wire
-    /// frame is posted (batch
-    /// `ev_4e91ba751bb41cfcaadfa6d8247720d45e4aa5dd82deb77c4e0372c106d3960d`).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// -> `ScreenGame::click_room_dialog` ->
+    /// `ScreenGame::paint_create_room_toggle_selection` -> `paint_at`.
+    /// Exe `FUN_00435aa0` case `0x2420b004` (VA `0x435aa0`, file `0x35aa0`,
+    /// ev `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`
+    /// and `ev_4e91ba751bb41cfcaadfa6d8247720d45e4aa5dd82deb77c4e0372c106d3960d`)
+    /// outside room-settings kind 8 writes `+0x20e = 0`, relights the
+    /// two-wide mode group from `0x2420b004`, enables key buttons
+    /// `0x2420b006`/`0x2420b007` and resets key word `+0x20d = 3`. Fresh
+    /// create kind 7 starts at `+0x20e = 2`, `+0x20d = 3` per `0x4351e0`
+    /// (ev `ev_a699b407092506b7b9cd0ac1ea91bba4bb3eac403971766292e1293d3ee2a3da`).
+    /// No wire frame is posted. Archives absent -> skip cleanly.
+    /// CONFIRMED
     #[test]
     fn tier3_live_room_create_sheet_normal_mode_toggle_selects_the_normal_face_from_boot() {
         if !archives_present() {
@@ -1643,35 +1767,28 @@ mod tests {
         }
     }
 
-    /// #916 Room ords `0x1320100E` (`IDC_BUTTON_SROOM_CHAT_ALL`),
-    /// `0x1320100F` (`_FRIEND`) and `0x13201010` (`_GUILD`). Live caller
-    /// chain: `main.rs::run_play` ->
+    /// Live chain: `main.rs::run_play` ->
     /// `connect::connect_and_login_with_transport` ->
     /// `boot_live_leg_with_art` -> `enter_room_by_clicks` ->
-    /// `ScreenGame::stage_web_whisper_target` (the page's nickname
-    /// report-back, the exe's message `0x1bbe` into
-    /// `FUN_00490750`) -> `OnlineSession::ingest_snapshot` ->
-    /// `ScreenGame::click_room_control` ->
-    /// `ScreenGame::select_room_chat_tab` ->
-    /// `ChatState::clear_room_whisper_target` -> `route_raw_key` ->
-    /// `OnlineSession::room_chat_took_enter` -> `flush_room_chat_action`
-    /// -> `C2S 2012`.
-    ///
-    /// The exe arm is `FUN_0048fb40` (VA `0x48fb40`, file `0x8fb40`,
-    /// ev `ev_26e63ef7…`): all three codes pass `0x1320100e` to the
-    /// four-wide tab helper `FUN_0048c810` (file `0x88c10`) and then
-    /// zero the chat mode word `+0x78` through `FUN_00492940`
-    /// (VA `0x492940`, file `0x92940`, ev `ev_5556883844…`), so FRIEND
-    /// and GUILD relight ALL and never their own code. The word's one
-    /// reader is `FUN_00492960` (VA `0x492960`, file `0x92960`, one
-    /// caller, ev `ev_6693197b…`): the room chat edit's Enter arm
-    /// `FUN_0048f3a0` (VA `0x48f3a0`, file `0x8f3a0`) sends the plain
-    /// line as the whisper `0x7e1` (2017) only while the word reads
-    /// `3`, and as the public `0x7dc` (2012) otherwise. The peer that
-    /// writes `3` is the page report-back handler `FUN_00490750`
-    /// (VA `0x490750`, file `0x90750`, ev
-    /// `ev_ec347fa4c24051120fe5b32d485ac368f7945ee401f9002de14ba3bde9757b5a`).
-    /// Archives absent -> skip cleanly (CI has no game data).
+    /// `ScreenGame::stage_web_whisper_target` -> `OnlineSession::ingest_snapshot`
+    /// -> `ScreenGame::click_room_control` -> `ScreenGame::select_room_chat_tab`
+    /// -> `route_raw_key` (draft + Enter) -> `OnlineSession::room_chat_took_enter`
+    /// -> `OnlineSession::flush_room_chat_action` -> `flush_lobby_chat` -> 2012.
+    /// Exe `FUN_0048fb40` (VA `0x48fb40`, file `0x8fb40`, ev
+    /// `ev_f9ec5570c9ac2de07384696ddb254daa60859aa31bbb49cef3e4bdc5809b7390`)
+    /// passes `0x1320100e` to `FUN_0048c810` for all of `0x1320100e`/`f`/`10`
+    /// and zeroes mode word `+0x78` via `FUN_00492940` (ev
+    /// `ev_6da779015d48b028d1dcbbfcc98469182f4eed28586dbe92699aef13e11c0380`).
+    /// `FUN_00490750` (same batch) stages target and writes `+0x78 = 3`.
+    /// Enter `FUN_0048f3a0` (ev
+    /// `ev_bc30429fde2be57b9806a2aa35e4f04768f279997b5617ce4c8905976d3e2ef8`)
+    /// dispatches `0x7e1` when `FUN_00492960` reads 3 and `0x7dc` otherwise;
+    /// parent `FUN_00491190` (ev
+    /// `ev_1f4cc494c532794dd3478277d6e339fd6409abc0f772d3b459c3d9fef69bf21e`)
+    /// sends 2012 via `FUN_00555e30` (`strlen + 1` NUL-terminated write,
+    /// `ev_d3c9953a42312218f21de8a1c991e53f5e68da77040e61a81f0d20646a9b77b1`),
+    /// so the public 2012 wire body for `hi` is `b"hi\0"`. Archives absent -> skip.
+    /// WRONG CODE
     #[test]
     fn tier3_live_room_chat_mode_tabs_clear_the_staged_whisper_from_boot() {
         if !archives_present() {
@@ -1736,7 +1853,11 @@ mod tests {
                 id, 2012,
                 "after {code:#x} the line leaves as the public 2012, never a 2017"
             );
-            assert_eq!(body, b"hi".to_vec(), "the public body is the draft");
+            assert_eq!(
+                body,
+                b"hi\0".to_vec(),
+                "exe 0x491190 case 0x7dc sends the NUL-terminated 2012 body"
+            );
         }
         assert!(
             observed(&gateway.reports).is_empty(),

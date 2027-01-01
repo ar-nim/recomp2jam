@@ -398,6 +398,14 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: the `recomp2jam-input-v1` JSON trace schema and the
+    /// committed U1 fixture's `>= 10` event floor are our window-replay
+    /// harness contract, not an exe format. Exe input arrives as Windows
+    /// messages in `FUN_005a5190` (VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (input-replay
+    /// skill schema). next evidence step: replay U1 against a recorded
+    /// Wine XTEST session and pin the fixture schema version (#916).
     #[test]
     fn the_committed_u1_fixture_validates() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -414,6 +422,13 @@ mod tests {
         assert!(loaded.events.len() >= 10);
     }
 
+    /// OPEN DEVIATION: press/release `held`-vector closure and double-press
+    /// rejection are trace-validator policy; the exe's key state is read
+    /// per frame by the window proc `FUN_005a5190` (VA `0x5a5190`, file
+    /// `0x1a5190`, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (input-replay
+    /// skill schema). next evidence step: pin pairing rules against the
+    /// input-replay skill schema tests on a Wine run (#916).
     #[test]
     fn press_release_pairs_must_close() {
         let mut open = event(0, 0, "lane-1", "press");
@@ -434,6 +449,14 @@ mod tests {
         assert!(validate(&double).is_err());
     }
 
+    /// OPEN DEVIATION: strictly increasing `sequence` and non-decreasing
+    /// `time_ms` checks belong to the trace JSON validator, not exe code;
+    /// exe window messages carry no JSON sequence (`FUN_005a5190`, VA
+    /// `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: cross-check ordering with XTEST applied-time
+    /// log capture in replay_window.py (#916).
     #[test]
     fn sequence_and_time_must_move_forward() {
         let bad_time = trace(vec![
@@ -448,6 +471,14 @@ mod tests {
         assert!(validate(&bad_seq).is_err());
     }
 
+    /// OPEN DEVIATION: the 800x600 canvas range matches the exe surface
+    /// size, but rejecting out-of-canvas JSON `click` events is a trace
+    /// harness rule (exe `WM_LBUTTONDOWN` / `WM_LBUTTONDBLCLK` dispatch in
+    /// `FUN_005a5190`, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: pin 800x600 window bounds on a live Wine XTEST
+    /// injection and compare rejected clicks (#916).
     #[test]
     fn clicks_stay_on_the_native_canvas() {
         let mut click = event(0, 0, "click", "press");
@@ -474,6 +505,14 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: `time_ms == time_us / 1000` agreement is the
+    /// harness's dual-precision trace field policy (#208), not an exe
+    /// rule (exe timers use `timeGetTime`/message clocks via
+    /// `FUN_005a5190`, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: verify microsecond-vs-applied millisecond log
+    /// alignment in one Wine replay capture (#916).
     #[test]
     fn time_us_must_agree_with_time_ms() {
         // Ticket #208: the microsecond stamp is the authority; a
@@ -483,6 +522,13 @@ mod tests {
         assert!(validate(&trace(vec![press])).is_err());
     }
 
+    /// OPEN DEVIATION: microsecond-clock ordering check on `time_us` is
+    /// trace schema policy (#208), with no JSON trace consumer in the exe
+    /// (input messages arrive at `FUN_005a5190`, VA `0x5a5190` / file
+    /// `0x1a5190`, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: validate ordering against `input.log` applied
+    /// timestamps in a Wine XTEST run (#916).
     #[test]
     fn time_us_orders_events_on_the_microsecond_clock() {
         // Millisecond pacing ties (same `time_ms`, 1 ms apart in
@@ -500,6 +546,14 @@ mod tests {
         assert!(validate(&backward).is_err());
     }
 
+    /// OPEN DEVIATION: same-point click release pairing plus lone-press
+    /// tap shorthand is our harness gesture grammar, not an exe validator
+    /// (exe processes each mouse message independently in `FUN_005a5190`,
+    /// VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: compare accepted lone-press taps with XTEST
+    /// button press/release pairs in a Wine run (#916).
     #[test]
     fn click_release_needs_a_matching_press() {
         // Press/release pairs pin the gesture: a lone release and a
@@ -523,6 +577,13 @@ mod tests {
         assert!(validate(&tap).is_ok());
     }
 
+    /// OPEN DEVIATION: `control_id`/`label` non-blank visible-text checks
+    /// are trace annotation metadata policy (`validate_name`), unknown to
+    /// the exe input window proc `FUN_005a5190` (VA `0x5a5190` / file
+    /// `0x1a5190`, `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: keep informational field policy with the
+    /// trace schema and re-verify on fixture regeneration (#916).
     #[test]
     fn control_id_and_label_reject_blanks() {
         let mut blank_id = click_at(0, 1_000_000, "press", 630, 510);
@@ -534,6 +595,15 @@ mod tests {
         assert!(validate(&trace(vec![click_at(0, 1_000_000, "press", 630, 510)])).is_ok());
     }
 
+    /// OPEN DEVIATION: the 12-name `KNOWN_SCREENS` allowlist and
+    /// `text`/`await-screen` control vocabulary are harness names for
+    /// `ScreenGame`/`Screen` and side overlays, not exe constants (exe
+    /// scene state ids use `FUN_00478a00` via `FUN_005a5190`, VA `0x5a5190`
+    /// / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: reconcile `KNOWN_SCREENS` with `Screen` and
+    /// `SideScreen` names in a headless walk (#916).
     #[test]
     fn unknown_controls_and_screens_reject() {
         let mut text = event(0, 0, "text", "type");
@@ -555,6 +625,14 @@ mod tests {
         "giftbox-claim.json",
     ];
 
+    /// OPEN DEVIATION: the five committed synthetic menu trace files
+    /// (#208) are harness fixtures with authored click coordinates and
+    /// `time_us`/`control_id` fields; they are not exe data (`FUN_005a5190`,
+    /// VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: replay all five fixtures through a Wine window
+    /// session and compare applied-event logs (#916).
     #[test]
     fn committed_menu_traces_validate() {
         // Ticket #208: every committed menu trace validates —
@@ -581,6 +659,14 @@ mod tests {
     /// committable, exercising simultaneous lanes and hold pairs.
     const LANE_TRACES: [&str; 3] = ["lane-simultaneous.json", "lane-hold.json", "lane-tap.json"];
 
+    /// OPEN DEVIATION: the three committed lane trace fixtures (#246)
+    /// (`lane-simultaneous`, `lane-hold`, `lane-tap`) are synthetic JSON
+    /// traces for XTEST injection, not an exe artifact (`FUN_005a5190`,
+    /// VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: replay lane fixtures in Playing under Wine and
+    /// compare judged-note outcomes (#916).
     #[test]
     fn committed_lane_traces_validate() {
         for name in LANE_TRACES {
@@ -600,6 +686,14 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: simultaneous `lane-0`/`lane-1` press/release
+    /// acceptance is trace-validator lane-range policy (`lane-0..6`),
+    /// not an exe static rule (exe polls seven lane bind states via
+    /// `FUN_005a5190` input feed, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: verify 7-key simultaneous chord input on Wine
+    /// against lane key bindings (#916).
     #[test]
     fn simultaneous_lanes_validate_clean() {
         let trace = trace(vec![
@@ -611,6 +705,14 @@ mod tests {
         assert!(validate(&trace).is_ok());
     }
 
+    /// OPEN DEVIATION: 500 ms hold pair validity is trace-validator
+    /// timing policy (`validate_press_release`), not an exe input gate
+    /// (exe long-note hold judgment runs in `FUN_00576540` judge and
+    /// window input `FUN_005a5190`, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: pin long-note hold replay durations to chart
+    /// tail times under a Wine capture (#916).
     #[test]
     fn hold_press_release_pair_validates_clean() {
         let trace = trace(vec![
@@ -620,6 +722,13 @@ mod tests {
         assert!(validate(&trace).is_ok());
     }
 
+    /// OPEN DEVIATION: violation text `non-monotonic sequence` is our
+    /// validator's diagnostic string with no exe equivalent (`FUN_005a5190`
+    /// window proc, VA `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: keep diagnostic text with trace format docs
+    /// (#916).
     #[test]
     fn non_monotonic_sequence_rejects_with_named_reason() {
         let bad = trace(vec![
@@ -632,6 +741,14 @@ mod tests {
             .any(|v| v.contains("non-monotonic sequence")));
     }
 
+    /// OPEN DEVIATION: `unpaired release` diagnostic string and refusal
+    /// policy are trace-validator rules with no exe counterpart (window
+    /// `WM_KEYUP`/`WM_LBUTTONUP` handling in `FUN_005a5190`, VA `0x5a5190`
+    /// / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: keep diagnostic text with trace format docs
+    /// (#916).
     #[test]
     fn unpaired_release_rejects_with_named_reason() {
         let bad = trace(vec![event(0, 0, "lane-1", "release")]);
@@ -639,6 +756,14 @@ mod tests {
         assert!(violations.iter().any(|v| v.contains("unpaired release")));
     }
 
+    /// OPEN DEVIATION: `lane-7` out-of-range refusal text is our trace
+    /// validator policy; seven-key lane count 7 is an exe key-mode
+    /// property, but no JSON lane string exists in `FUN_005a5190` (VA
+    /// `0x5a5190` / file `0x1a5190`,
+    /// `ev_548a6dc6855ba42ef5a1f7ff998a4dc94d99b8172aade1c7767d11e537c7d178`).
+    /// seam: behavior defined entirely by a seam contract (trace schema).
+    /// next evidence step: check lane-index policy against key-mode
+    /// mapping in replay_window.py (#916).
     #[test]
     fn out_of_range_lane_rejects_with_named_reason() {
         let bad = trace(vec![
