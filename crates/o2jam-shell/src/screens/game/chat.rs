@@ -942,9 +942,12 @@ impl ChatState {
         self.push_waiting_row("정보", &format!("{nickname}님이 들어왔습니다."), false);
     }
 
-    /// Append one local system caption (e.g. 3009 kick notice) as a plain row.
+    /// Append one pre-formatted system caption line verbatim (exe
+    /// `0x64da3c` kick / `0x64da20` leave full string appended raw by
+    /// `FUN_00479010`). Empty sender keeps `waiting_chat_row_text` from
+    /// adding a second `[정보]` prefix.
     pub(super) fn push_waiting_system_line(&mut self, text: &str) {
-        self.push_waiting_row("정보", text, false);
+        self.push_waiting_row("", text, false);
     }
 
     /// Append one waiting 3013 admin row.

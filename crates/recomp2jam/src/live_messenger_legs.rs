@@ -529,14 +529,22 @@ mod live_messenger_leg_tests {
         let mut session = boot_live_leg(gateway.port, false);
         dismiss_splash(&mut session);
 
-        // Exe `0x431f70`/`0x5a5710` polarity: raw 0 is image cursor (`+0x24 == 0`,
-        // custom handle arm), raw 1 is Windows cursor (`+0x24 != 0`).
+        // Exe `0x431f70` (`ev_fe536f87d582ad172b4bcc3dea5da1607209865c34a21a6de3cb7ec677cb3e9f`,
+        // `ev_90c58a3318f5346b0d760e4c8c836b527ad84aa9b77d54757a5981d8cefe1987`):
+        // raw 0 -> `+0x24 == 0` SetCursor(NULL) software-cursor branch;
+        // raw 1 -> `+0x24 != 0` SetCursor handle 1/2 branch.
         let raw_one = OptionsSettings::load_text("[CURSOR]\nMouse_Cursor=1\n");
         assert_eq!(raw_one.mouse_cursor(), MouseCursorMode::Windows);
         let raw_zero = OptionsSettings::load_text("[CURSOR]\nMouse_Cursor=0\n");
         assert_eq!(raw_zero.mouse_cursor(), MouseCursorMode::Image);
-        let applied = apply_cursor_mode(0, false, 1, raw_one.mouse_cursor());
-        assert_eq!(applied.arm, CustomCursorArm::FirstHandle);
+        assert_eq!(
+            apply_cursor_mode(1, false, 1, raw_zero.mouse_cursor()).arm,
+            CustomCursorArm::FirstHandle
+        );
+        assert_eq!(
+            apply_cursor_mode(0, false, 1, raw_one.mouse_cursor()).arm,
+            CustomCursorArm::Hide
+        );
         assert_eq!(session.screen(), Screen::Planet);
 
         finish(session, gateway.server);

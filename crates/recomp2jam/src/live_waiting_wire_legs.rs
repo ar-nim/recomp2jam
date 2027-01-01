@@ -593,24 +593,31 @@ fn live_3009_kick_shows_the_staged_member_nickname_from_boot() {
         }
         .encode(),
     );
+    // Exe 0x55e120 formats the whole 0x64da3c line and appends the raw
+    // string (ev_eba9fe94f23fa8df3f349286add5789f637e83bca736f6035afef7a9b1e12597,
+    // ev_ad99465a270f02175f087e722fa273d61d85b0a45aca0a08762ddd50b2fd2a42,
+    // sink ev_2f8a1708c25420d828e2ce359868519d382bf14b832bf5d0bcc96c4c320bf648).
     for _ in 0..MAX_SCREEN_PAINTS {
-        let row_arrived = session
-            .game_mut()
-            .waiting_chat()
-            .iter()
-            .any(|row| row.text == "[정보] KICKME님이 강퇴 당하셨습니다.");
+        let row_arrived = session.game_mut().waiting_chat().iter().any(|row| {
+            o2jam_shell::screens::paint::waiting_chat_row_text(row)
+                == "[정보] KICKME님이 강퇴 당하셨습니다."
+        });
         if row_arrived || session.game_mut().waiting_wire_caption_text().is_some() {
             break;
         }
         paint(&mut session);
     }
-    assert!(
-        session
-            .game_mut()
-            .waiting_chat()
-            .iter()
-            .any(|row| row.text == "[정보] KICKME님이 강퇴 당하셨습니다."),
-        "the formatted 3009 kick caption lands in the Waiting chat list"
+    let rendered_kick: Vec<String> = session
+        .game_mut()
+        .waiting_chat()
+        .iter()
+        .map(o2jam_shell::screens::paint::waiting_chat_row_text)
+        .filter(|line| line.contains("강퇴"))
+        .collect();
+    assert_eq!(
+        rendered_kick,
+        vec!["[정보] KICKME님이 강퇴 당하셨습니다.".to_string()],
+        "rendered 3009 kick row is the raw 0x64da3c line with no double [정보] prefix"
     );
     assert!(
         session.game_mut().staged_waiting_member(1).is_none(),

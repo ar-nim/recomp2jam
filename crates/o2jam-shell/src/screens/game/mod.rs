@@ -5776,7 +5776,8 @@ impl ScreenGame {
         self
     }
 
-    /// Append one local system caption line to the Waiting chat history.
+    /// Append one pre-formatted system caption line verbatim (no added
+    /// sender prefix) to the Waiting chat history.
     pub fn push_waiting_system_line(&mut self, text: &str) -> &mut Self {
         self.chat.push_waiting_system_line(text);
         self

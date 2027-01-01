@@ -310,6 +310,12 @@ impl WaitingChatMessage {
 /// by this pinned format.
 #[must_use]
 pub fn waiting_chat_row_text(message: &WaitingChatMessage) -> String {
+    if message.sender.is_empty() {
+        // Pre-formatted raw system line (exe 3009 `0x64da3c` / 3007
+        // `0x64da20` full `[정보] ...` string passed straight to the
+        // `FUN_00479010` chat append sink).
+        return message.text.clone();
+    }
     format!("[{:>12}] {}", message.sender, message.text)
 }
 
@@ -374,10 +380,11 @@ pub(crate) fn chat_row_ink(admin: bool) -> u32 {
     }
 }
 
-/// Ink of one display row: the 2018 refusal kind carries the exe's
-/// zero value, so it paints no glyphs even though the row is staged;
-/// opcode-0 system rows take the `0x129fc9` ink ([`chat_system_ink`]);
-/// every other row keeps its coloured ink.
+/// Ink of one display row: `ink_override` carries the explicit exe
+/// tag inks (2018 delivery cyan `0,200,255` and 2018 refusal `0x129fc9`
+/// system ink, `0x48f090`); otherwise the legacy `zero_ink` flag, the
+/// opcode-0 system row `0x129fc9` ink ([`chat_system_ink`]), or the
+/// user/admin row ink. No exe 2018 row uses zero ink.
 #[must_use]
 pub fn chat_row_ink_for(message: &ChannelChatMessage) -> u32 {
     if let Some(ink) = message.ink_override {

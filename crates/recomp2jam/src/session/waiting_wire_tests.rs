@@ -908,13 +908,17 @@ mod kick_caption_family {
             session.game.staged_waiting_member(1).is_none(),
             "3009 clears occupancy of the evicted seat"
         );
-        assert!(
-            session
-                .game
-                .waiting_chat()
-                .iter()
-                .any(|row| row.text == "[정보] KICKME님이 강퇴 당하셨습니다."),
-            "3009 appends the formatted kick caption to the Waiting chat list"
+        let rendered: Vec<String> = session
+            .game
+            .waiting_chat()
+            .iter()
+            .map(o2jam_shell::screens::paint::waiting_chat_row_text)
+            .filter(|line| line.contains("강퇴"))
+            .collect();
+        assert_eq!(
+            rendered,
+            vec!["[정보] KICKME님이 강퇴 당하셨습니다.".to_string()],
+            "3009 appends the raw formatted caption with no double sender bracket"
         );
     }
 }
