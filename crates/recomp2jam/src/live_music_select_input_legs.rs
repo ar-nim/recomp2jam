@@ -166,6 +166,10 @@ mod live_music_select_input_tests {
             session.game_mut().select_music_dialog_open(),
             "latch-set master MUSELECT keeps the song dialog mounted"
         );
+        // The exe posts 0xfd3 on the open; the session flushes the empty
+        // 4051 on the next paint (`flush_select_music_send`,
+        // `FUN_004b2540`/`FUN_004b6be0`, ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1).
+        paint(&mut session);
         session
     }
 

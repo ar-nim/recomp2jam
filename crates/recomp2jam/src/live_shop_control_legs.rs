@@ -264,6 +264,10 @@ mod live_shop_control_tests {
             session.game_mut().select_music_dialog_open(),
             "wire 2031 answer sets score latch and mounts the song dialog"
         );
+        // The latch-0 open already queued the exe 4051 (`0xfd3`); flush it
+        // so the filter press below is judged wire-quiet on its own.
+        paint(&mut session);
+        while gateway.reports.try_recv().is_ok() {}
         let unfiltered_count = {
             let game = session.game_mut();
             select_music_rows(game.select_songs(), game.select_filter()).len()
