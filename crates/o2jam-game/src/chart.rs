@@ -105,14 +105,41 @@ impl TempoMap {
             .map(|meter| meter.tick_length)
     }
 
+    /// Exe next-measure base: no tempo event in the measure uses the exact
+    /// `240000 / BPM` float; a measure with a kind-1 event uses the f32
+    /// accumulated tick-time delta (`local_a5c - local_310`, files
+    /// `0x57271b`-`0x572727`, then FADD at `0x572ad1`,
+    /// ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13).
+    fn next_measure_base(&self, measure_start: u64, base: f32, measure_ticks: u64) -> f32 {
+        let bpm = self.bpm_at(measure_start);
+        let has_tempo_event = self.changes.iter().any(|change| {
+            change.tick >= measure_start && change.tick < measure_start + measure_ticks
+        });
+        if has_tempo_event {
+            let step = 240_000.0f32 / (bpm * DEFAULT_MEASURE_TICKS as f32);
+            let mut cur = base;
+            // The kind-1 fill runs over the measure's default 192 tick
+            // slots (local_d68 starts at 0xc0 before events). OPEN: a
+            // kind-0 event ordered before kind-1 in the same measure
+            // would shrink this loop; not modelled.
+            for _ in 0..DEFAULT_MEASURE_TICKS {
+                cur += step;
+            }
+            base + (cur - base)
+        } else {
+            base + 240_000.0f32 / bpm
+        }
+    }
+
     /// Song time of an absolute tick in whole milliseconds.
     ///
     /// The exe accumulates measure bases and per-tick times in `f32`
     /// (`FADD float`, files `0x5720d6`-`0x572138` and `0x57222b`-
     /// `0x5722d9`) and floors each tick value (floor helper `OR 0xc00`
-    /// + `FISTP`). Measure duration stays `240000 / BPM`; a kind-0 meter
-    /// changes only the measure's tick length (`floor(value * 192 +
-    /// 0.5)`, with a zero value treated as 1.0 -> 192).
+    /// + `FISTP`). Measure duration stays `240000 / BPM`; a measure with
+    /// a tempo event uses the accumulated tick-time delta. Kind-0 changes
+    /// only the measure tick length (`floor(value * 192 + 0.5)`, exact
+    /// bit +0.0 -> 1.0 -> 192).
     #[must_use]
     pub fn ms_at_tick(&self, tick: u64) -> u64 {
         let mut base = 0.0f32;
@@ -121,10 +148,16 @@ impl TempoMap {
             let measure_ticks = self
                 .meter_tick_length_at(measure_start)
                 .unwrap_or(DEFAULT_MEASURE_TICKS);
+            if measure_ticks == 0 {
+                // OPEN: a zero tick length (kind-0 -0.0) collapses tick
+                // space; the exe still advances measure time. Keep the
+                // current base to avoid a non-advancing loop.
+                return base.floor() as u64;
+            }
             if tick < measure_start + measure_ticks {
                 break;
             }
-            base += 240_000.0f32 / self.bpm_at(measure_start);
+            base = self.next_measure_base(measure_start, base, measure_ticks);
             measure_start += measure_ticks;
         }
         let into_measure = tick - measure_start;
@@ -152,11 +185,16 @@ impl TempoMap {
             let measure_ticks = self
                 .meter_tick_length_at(measure_start)
                 .unwrap_or(DEFAULT_MEASURE_TICKS);
-            let measure_ms = 240_000.0f32 / self.bpm_at(measure_start);
-            if (ms as f32) < acc_ms + measure_ms {
+            if measure_ticks == 0 {
+                // OPEN: zero tick length collapses tick space (same guard
+                // as `ms_at_tick`).
+                return measure_start;
+            }
+            let next_base = self.next_measure_base(measure_start, acc_ms, measure_ticks);
+            if (ms as f32) < next_base {
                 break;
             }
-            acc_ms += measure_ms;
+            acc_ms = next_base;
             measure_start += measure_ticks;
         }
         let measure_ticks = self
@@ -282,18 +320,21 @@ impl LevelChart {
     }
 }
 
-/// Kind-0 tick length: the exe treats a zero float as 1.0 (file
+/// Kind-0 tick length: exact bit +0.0 loads 1.0 (`CMP dword [EAX],0` at
 /// `0x572462`-`0x57247d`, ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13;
-/// constants ev_318b6a12e6ff20ca183ca23047d4e56a2fc2b49c59192692cf2f50108cf7a88c)
-/// then floors `value * 192 + 0.5` (floor helper
+/// constants ev_318b6a12e6ff20ca183ca23047d4e56a2fc2b49c59192692cf2f50108cf7a88c,
+/// so -0.0 takes the normal path), then floors `value * 192 + 0.5` and
+/// stores the low 16 bits of the FISTP dword (floor helper
 /// ev_d6130ef15d7d1de8ac95997f3e086b6ad07227a108b9f359f68a51f1fbd17a82).
+/// OPEN: non-finite floats are not modelled.
 fn meter_tick_length(value: f32) -> u64 {
-    let value = if value == 0.0 { 1.0 } else { value };
-    let scaled = f64::from(value) * DEFAULT_MEASURE_TICKS as f64 + 0.5;
-    if scaled <= 0.0 {
-        0
+    let value = if value.to_bits() == 0 { 1.0 } else { value };
+    let scaled = value * DEFAULT_MEASURE_TICKS as f32 + 0.5f32;
+    let floored = scaled.floor();
+    if floored.is_finite() {
+        u64::from(floored as i64 as u16)
     } else {
-        scaled.floor() as u64
+        0
     }
 }
 
@@ -529,7 +570,7 @@ mod tests {
         assert_eq!(chart.tempo.ms_at_tick(336), 3_600);
     }
 
-    /// `FUN_00571d60` kind-0 zero rule: a zero float loads 1.0
+    /// `FUN_00571d60` kind-0 zero rule: exact +0.0 bits load 1.0
     /// (file `0x172462`-`0x17247d`,
     /// ev_c008f77ee08d23644ab39734925f0f0c8f6710717a96cffb048a723b3c3e9c13),
     /// so the measure length is `floor(1.0 * 192 + 0.5) = 192`, not 0.
@@ -557,6 +598,36 @@ mod tests {
         let chart = build_level_chart(100.0, &events);
         assert_eq!(chart.tempo.meters.len(), 1);
         assert_eq!(chart.tempo.meter_tick_length_at(0), Some(144));
+    }
+
+    /// `FUN_00571d60` kind-0 `-0.0` is not the +0.0 bit pattern: it
+    /// takes the normal path and maps to 0 ticks (floor 0.5); negative
+    /// values floor and store the FISTP low 16 bits (`-0.1` -> -19 ->
+    /// 65517), per `0x572462`-`0x5724d6` and the floor helper.
+    #[test]
+    fn kind0_minus_zero_and_negative_follow_bit_and_low16_rules() {
+        let minus_zero = vec![OjnEvent {
+            measure: 0,
+            kind: 0,
+            values: vec![(-0.0f32).to_bits()],
+        }];
+        assert_eq!(
+            build_level_chart(120.0, &minus_zero)
+                .tempo
+                .meter_tick_length_at(0),
+            Some(0)
+        );
+        let negative = vec![OjnEvent {
+            measure: 0,
+            kind: 0,
+            values: vec![(-0.1f32).to_bits()],
+        }];
+        assert_eq!(
+            build_level_chart(120.0, &negative)
+                .tempo
+                .meter_tick_length_at(0),
+            Some(65_517)
+        );
     }
 
     /// Exe f32 accumulation and floor (`FADD float` + floor helper):
@@ -654,7 +725,9 @@ mod tests {
             meters: Vec::new(),
         };
         assert_eq!(tempo.ms_at_tick(288), 2_499);
+        assert_eq!(tempo.ms_at_tick(384), 2_999);
         assert_eq!(tempo.tick_at_ms(2_500), 288);
+        assert_eq!(tempo.tick_at_ms(2_999), 384);
         assert_eq!(tempo.tick_at_ms(2_000), 192);
     }
 
