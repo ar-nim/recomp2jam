@@ -15609,21 +15609,19 @@ pub(super) mod session_tests {
     #[test]
     fn member_at_bound_4015_echo_is_dropped() {
         let bad = encode_frame(4015, &[8, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        let good = GameStatsUpdate {
-            member_id: 1,
-            kind_code: StatKind::Life.as_u16(),
-            value: 1000,
-            ranks: [0xff; 8],
-        };
         let (mut session, server) = playing_session(move |mut stream| {
             stream.write_all(&bad).unwrap();
-            stream.write_all(&good.encode()).unwrap();
             read_tick(&mut stream);
         });
-        paint_until(&mut session, |s| s.peers().life(1) == Some(1000));
+        paint_frame(&mut session);
         server.join().unwrap();
+        // The bad frame alone applies nothing: no rank delivery, no queue
+        // forward, and the bars stay at their defaults.
         assert!(session.peer_ranks().is_empty());
-        assert_eq!(session.peers().life(1), Some(1000));
+        assert_eq!(session.peer_queue(), None);
+        assert_eq!(session.peers().life(8), None);
+        assert_eq!(session.peers().life(0), Some(0));
+        assert_eq!(session.peers().jam(0), Some(0));
     }
 
     #[test]

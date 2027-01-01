@@ -122,7 +122,7 @@ evidence step named). Pure port-only helpers with no exe counterpart are
 | rows.rs | 18 | 17 | 0 | 1 | 0 |
 | **total** | **390** | **316** | **1** | **15** | **58** |
 
-The totals sum to 389; each row's verdict in the tables above is the count
+The totals sum to 390; each row's verdict in the tables above is the count
 source.
 
 ## `crates/o2jam-net/src/message.rs` (95)
