@@ -206,6 +206,7 @@ fn promote_chart(music_dir: &Path, file_name: &str, bytes: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    /// CONFIRMED: enqueue adds the room song and is_running mirrors scene +0x4fc while queue is non-empty. Evidence: ev_affd1868ed567ba41d10ca2e4e2820aeede53f0735a1d0e074752e87cef42ad0; seam: shell queue model; 0x4bb1e0 sets scene+0x4fc=1.
     #[test]
     fn enqueuing_a_room_song_marks_the_download_running() {
         // §4: StartMusicDownload enqueues the room song and the scene
@@ -220,6 +221,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: a repeated room-song kick keeps one request. Evidence: ev_affd1868ed567ba41d10ca2e4e2820aeede53f0735a1d0e074752e87cef42ad0; seam: transfer-active guard 0x4f7a10.
     #[test]
     fn the_same_room_song_is_queued_once() {
         // A repeated kick (every 4035 answer, every START press) never
@@ -253,6 +255,7 @@ mod tests {
         (source, music)
     }
 
+    /// CONFIRMED: fetched chart parks in Music/Temp then promotes into Music. Evidence: ev_affd1868ed567ba41d10ca2e4e2820aeede53f0735a1d0e074752e87cef42ad0; seam: synthetic transfer fixture; exe two-step promote 0x4fa5b0.
     #[test]
     fn a_fetched_chart_is_promoted_from_temp_into_the_music_folder() {
         let (source, music) = transfer_dirs("recomp2jam-chart-promote");
@@ -282,6 +285,7 @@ mod tests {
         std::fs::remove_dir_all(music.parent().expect("root")).ok();
     }
 
+    /// CONFIRMED: missing source chart leaves the request queued for retry. Evidence: ev_affd1868ed567ba41d10ca2e4e2820aeede53f0735a1d0e074752e87cef42ad0; seam: synthetic retry fixture.
     #[test]
     fn an_absent_source_chart_keeps_the_request_queued() {
         let (source, music) = transfer_dirs("recomp2jam-chart-pending");
@@ -308,6 +312,7 @@ mod tests {
         std::fs::remove_dir_all(root).ok();
     }
 
+    /// CONFIRMED: finishing requests clears is_running only when the queue empties. Evidence: ev_affd1868ed567ba41d10ca2e4e2820aeede53f0735a1d0e074752e87cef42ad0; seam: shell queue model; scene +0x4fc follows queue.
     #[test]
     fn finishing_the_last_transfer_clears_the_running_flag() {
         // Slice 4's pump drops a completed request; the scene flag

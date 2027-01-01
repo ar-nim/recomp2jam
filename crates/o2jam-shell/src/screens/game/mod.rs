@@ -16943,6 +16943,7 @@ mod game_tests {
         Some(bytes)
     }
 
+    /// CONFIRMED: staged 3003 refusal sheet owns input; OK clears ownership. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: dialog-host state seam; live chain: wire 3003 -> stage_join_answer_refusal -> dialog_owns_input.
     #[test]
     fn dialog_host_query_tracks_the_3003_refusal_and_its_ok_dismissal() {
         // Live chain: 3003 answer -> `stage_join_answer_refusal` ->
@@ -17528,6 +17529,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: menu Back walks Room->Channel->Planet. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell scene-Back edges (#735); exe chrome BACK carries navigation.
     #[test]
     fn menu_backs_out_of_lobbies() {
         // #735: this menu-edge back is ours-by-design. The exe statics
@@ -17632,6 +17634,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Playing);
     }
 
+    /// CONFIRMED: life() starts LIFE_MAX and follows the score life word. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: life-channel accessor seam.
     #[test]
     fn life_read_reports_the_avatar_gauge_word() {
         // Life-channel seam: full until play moves it, always the
@@ -17643,6 +17646,7 @@ mod game_tests {
         assert_eq!(game.life(), game.live_play().score().life.life());
     }
 
+    /// CONFIRMED: 4015 selector 1 reads u16 value, queues (0x12,1,slot,0) and stores peer jam. Evidence: ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286; live chain: OnlineSession::poll_stats -> drain_peer_echoes -> ScreenGame::apply_stats_exchange.
     #[test]
     fn tier0_4015_jam_value_reaches_the_member_word_and_queue() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -17666,6 +17670,7 @@ mod game_tests {
         assert_eq!(game.live_play().peers().jam(2), Some(42));
     }
 
+    /// CONFIRMED: 4015 selector 0 reads u16 life, queues event and stores peer life. Evidence: ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286; seam: tier-0 4015 form.
     #[test]
     fn tier0_4015_life_value_reaches_the_member_word_and_queue() {
         // Live caller chain is the tier-0 seam of the 13-byte form.
@@ -17680,6 +17685,7 @@ mod game_tests {
     }
 
     // Exe pin: `FUN_0055fa20`, VA `0x55fa20` / file `0x15fa20`, `ev_f5391cd3…`.
+    /// CONFIRMED: selectors outside 0/1 skip setters and post no event. Evidence: ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286; seam: 4015 handler selector switch.
     #[test]
     fn tier0_11_byte_4015_unhandled_selector_posts_no_helper_event() {
         // The exe skips both setters for selectors outside 0/1, then
@@ -17814,6 +17820,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: place byte 8 matches no member slot. Evidence: ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286; seam: 4015 rank loop bound.
     #[test]
     fn tier0_rank_loop_ignores_an_out_of_range_member_id() {
         // The exe's inner scan compares against eight seated members;
@@ -17823,6 +17830,7 @@ mod game_tests {
         assert!(outcome.deliveries.is_empty());
     }
 
+    /// CONFIRMED: each known member id gets its place index and notify arg. Evidence: ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286; live chain: OnlineSession::poll_wire_at -> apply_4015_frame -> ScreenGame::apply_rank_exchange.
     #[test]
     fn tier0_rank_loop_delivers_each_known_member_at_its_place() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -17851,6 +17859,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: rank row mirrors each member's zero-based place and leaves unknown slots alone. Evidence: ev_b86e5b9c2b747cc5d44bca6756cbca57f7197f06efec89e716cc9599bde67286; live chain: OnlineSession::poll_wire_at -> apply_4015_frame -> ScreenGame::apply_rank_exchange.
     #[test]
     fn rank_exchange_seats_the_place_byte_in_each_member_slot() {
         // Live caller chain: main.rs::run_play -> assemble_online_session
@@ -26352,6 +26361,7 @@ mod game_tests {
         o2jam_file::AvatarItemTable { rows }
     }
 
+    /// CONFIRMED: 4024 merge and 0x56f900 type-3 scan latch note band 1 with gate word; high-nibble clears it. Evidence: ev_b4b907b6c70a1906cdf08c472c552e31bc4db23db4ee310017f949dc5ec51fe6, ev_1ecf4bf926caa833f598a5af0e5ebc0421681b5eaad4c9318297aa19e1fb2515; seam: wire-merge + load scan model.
     #[test]
     fn equipped_wire_words_stage_the_chart_load_band_mode() {
         // Live chain: 4024 wire words -> `apply_equipped_wire_words`
@@ -26576,6 +26586,7 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: status badge press toggles panel Status/Inventory and face pixels with no send. Evidence: ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; next evidence step: pin the badge flag writer statically or a qualified capture; seam: MyRoom dispatcher face flag; live-4 pack.
     #[test]
     fn status_badge_press_toggles_the_status_plate_and_inventory_body() {
         // Live caller chain (Tier 1; Tier 3 leg in live_input_legs.rs):
@@ -27362,6 +27373,7 @@ mod game_tests {
         assert_eq!(game.myroom().selected_slot(), 3);
     }
 
+    /// CONFIRMED: 5037 success resizes the staged bag and records capacity after. Evidence: ev_313f6adcd30e9a39a81d26a95bf64b3c964dc79b84109ee87eddaf03c493d15f; seam: wire-answer seam; exe 0x563a60 reads after and clears 30 slots.
     #[test]
     fn successful_5037_growth_resizes_the_staged_bag_and_records_capacity() {
         // seam: the slot-growth seam is the whole wire effect here;
@@ -28937,6 +28949,7 @@ mod game_tests {
     /// the login-answer arm `FUN_00559020` (file `0x159020`). Live
     /// chain: session 5026 decode -> `apply_free_pass_answer` ->
     /// this mirror -> the PC-room mark and FREEINFO paint above.
+    /// CONFIRMED: 5026 result 0 stages pass word/until; nonzero clears the staged lines. Evidence: ev_b4b907b6c70a1906cdf08c472c552e31bc4db23db4ee310017f949dc5ec51fe6; seam: answer mirror; exe 0x5631b0/0x559020.
     #[test]
     fn free_pass_answer_stages_the_wire_pass_word() {
         use o2jam_net::wallet::{FreePassType, UserFreePassInfo};
@@ -29893,6 +29906,7 @@ mod game_tests {
         assert_eq!(game.take_exit_shop(), None, "one press sends once");
     }
 
+    /// CONFIRMED: AVI paints only the bound staged logo; no second splash slot. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic staging paint.
     #[test]
     fn avi_paints_staged_logo_without_a_splash_slot() {
         use crate::avatar::FigureLayer;
@@ -30373,6 +30387,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// CONFIRMED: Channel/Room/Waiting visit every side screen. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: lifecycle side-lobby model.
     #[test]
     fn side_screens_open_from_every_lobby() {
         use super::super::side::ALL_SIDE_SCREENS;
@@ -30408,6 +30423,7 @@ mod game_tests {
         }
     }
 
+    /// CONFIRMED: a side already open rejects another side visit. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell side state model.
     #[test]
     fn side_visit_rejects_nested_sides() {
         use super::super::side::SideScreen;
@@ -30418,6 +30434,7 @@ mod game_tests {
         assert_eq!(game.side(), Some(SideScreen::Shop));
     }
 
+    /// CONFIRMED: menu Back closes the side and returns to the lobby. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell side Back edge (#735).
     #[test]
     fn side_back_key_returns_to_lobby() {
         use super::super::side::SideScreen;
@@ -30437,6 +30454,7 @@ mod game_tests {
         assert!(!game.leave_side());
     }
 
+    /// CONFIRMED: loaded side scene paints its figure ink while screen stays lobby. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic side paint.
     #[test]
     fn side_paints_loaded_art() {
         use super::super::side::SideScreen;
@@ -34838,6 +34856,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: strike gain reads flags bits 4-7 volume step (default 16); 0x80 -> step 8 gives -1500 hundredths dB. Evidence: ev_47936b6ee210bb63686548079ef75b2d49321a7f8e59029990e5610272e138a7; seam: gain helper from FUN_005703f0.
     #[test]
     fn key_strike_gain_reads_the_payload_volume_step() {
         // Exe pin: `FUN_005703f0` (file `0x1703f0`) takes the volume
@@ -34967,6 +34986,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: expired Miss sounds only in battle mode; normal mode stays silent. Evidence: ev_1ecf4bf926caa833f598a5af0e5ebc0421681b5eaad4c9318297aa19e1fb2515; seam: sink Miss arm mode gate.
     #[test]
     fn battle_room_expired_miss_sounds_through_the_strike_pump() {
         // Live chain: joined Live room -> load_chart (miss arm from
@@ -38489,6 +38509,7 @@ mod game_tests {
         assert_eq!(*pushes.borrow(), vec![8, 9, 3, -1], "loading silences");
     }
 
+    /// CONFIRMED: focus loss calls 0x551850(0) and clears scene BGM selection. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b, ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; live chain: Shell::run -> WindowHandler::window_event(Focused) -> GameLoop::focus_changed -> stop_bgm_for_focus_loss.
     #[test]
     fn focus_loss_from_the_window_hook_silences_the_scene_bgm() {
         // Live chain: `main.rs::run_play` -> `Shell::run` ->
@@ -38557,6 +38578,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: side enter/leave re-cues shop 4, channel 9, room 3, lanking silence. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; seam: scene BGM table port; browser-free live chain visit_side/leave_side.
     #[test]
     fn side_visit_and_leave_recue_through_the_single_table() {
         // Null backend only (containment): shop track 4, channel
@@ -45673,6 +45695,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: offline music-shop hand session flips sort, pages, picks rows and stages cart with no wire. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic hand session over staged controls.
     #[test]
     fn music_shop_hand_session_sorts_pages_and_stages_the_cart() {
         // Song-board half of the offline session: TITLE flips its
@@ -48579,6 +48602,7 @@ mod game_tests {
         assert_eq!(game.playing.score().life.life(), 1000 - 50);
     }
 
+    /// OPEN DEVIATION: default arena stage is a non-zero shell stand-in. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the picker value stored at 0x4aacea / 0x4e78db; seam: picker default stand-in.
     #[test]
     fn arena_stage_defaults_to_a_real_stage_before_any_room() {
         // Exe room entry replaces a zero stage with a real one (store
@@ -48588,6 +48612,7 @@ mod game_tests {
         assert_ne!(game.arena_stage(), 0);
     }
 
+    /// CONFIRMED: joined room arena 7/36 become the backdrop stage. Evidence: ev_b4b907b6c70a1906cdf08c472c552e31bc4db23db4ee310017f949dc5ec51fe6; seam: room-apply model; exe applier 0x4e7850/0x4aacea.
     #[test]
     fn joined_room_arena_sets_the_backdrop_stage() {
         let mut game = ScreenGame::new();
@@ -48601,6 +48626,7 @@ mod game_tests {
         assert_eq!(game.arena_stage(), 36);
     }
 
+    /// CONFIRMED: zero arena word names no stage so the default stands. Evidence: ev_b4b907b6c70a1906cdf08c472c552e31bc4db23db4ee310017f949dc5ec51fe6; seam: applier seeding rule.
     #[test]
     fn zero_arena_keeps_the_current_stage() {
         // Room entry replaces zero with a real stage, it never stores
@@ -48612,6 +48638,7 @@ mod game_tests {
         assert_eq!(game.arena_stage(), DEFAULT_ARENA_STAGE);
     }
 
+    /// CONFIRMED: arena low word wins; flagged high word still names 1..36; zero/-1/37 name none. Evidence: ev_b4b907b6c70a1906cdf08c472c552e31bc4db23db4ee310017f949dc5ec51fe6; seam: pure stage-word helper from 0x4e78db.
     #[test]
     fn arena_high_word_seeds_the_low_stage_word() {
         // Applier seeding (`0x4e78db`): the low word when a high word
@@ -48686,6 +48713,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Result);
     }
 
+    /// CONFIRMED: screen_name walks avi->channel->room. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell name accessor.
     #[test]
     fn screen_name_tracks_the_flow() {
         let mut game = ScreenGame::new();
@@ -48696,6 +48724,7 @@ mod game_tests {
         assert_eq!(game.screen_name(), "room");
     }
 
+    /// CONFIRMED: state hash moves with screen/draft and matches a twin walk. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: trace observability hash.
     #[test]
     fn state_hash_moves_with_state_and_copies_it() {
         let mut game = ScreenGame::new();
@@ -49326,12 +49355,14 @@ mod game_tests {
         assert_eq!(game.chat_input(), "");
     }
 
+    /// CONFIRMED: new game channel chat panel starts empty. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat panel state.
     #[test]
     fn channel_chat_starts_empty() {
         let game = ScreenGame::new();
         assert!(game.channel_chat().is_empty());
     }
 
+    /// CONFIRMED: user message stages sender/text as non-admin/non-whisper row. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row staging.
     #[test]
     fn pushing_a_channel_user_message_stages_one_row() {
         let mut game = ScreenGame::new();
@@ -49343,6 +49374,7 @@ mod game_tests {
         assert_eq!(game.channel_chat()[0].whisper_recipient, None);
     }
 
+    /// CONFIRMED: admin message stages an admin row. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row staging.
     #[test]
     fn pushing_a_channel_admin_message_marks_the_row() {
         let mut game = ScreenGame::new();
@@ -49351,6 +49383,7 @@ mod game_tests {
         assert!(game.channel_chat()[0].admin);
     }
 
+    /// CONFIRMED: whisper row keeps its recipient. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row staging.
     #[test]
     fn pushing_a_channel_whisper_keeps_the_recipient() {
         let mut game = ScreenGame::new();
@@ -49364,6 +49397,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: announcement stages an admin row with bare text. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row staging.
     #[test]
     fn pushing_a_channel_announcement_stages_a_bare_admin_row() {
         let mut game = ScreenGame::new();
@@ -49382,6 +49416,7 @@ mod game_tests {
         assert!(game.channel_chat().is_empty());
     }
 
+    /// CONFIRMED: rank notification stages admin row and formats board text. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row formatting.
     #[test]
     fn pushing_a_channel_rank_notification_paints_the_board_sentence() {
         let mut game = ScreenGame::new();
@@ -49394,6 +49429,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: rank notification resolves catalog title for the song. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat row formatting.
     #[test]
     fn channel_rank_notification_resolves_the_catalog_title() {
         let mut game = ScreenGame::new();
@@ -49421,6 +49457,7 @@ mod game_tests {
         assert!(game.channel_chat().is_empty());
     }
 
+    /// CONFIRMED: set_channels clears staged notice rows. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: channel refresh state.
     #[test]
     fn refreshing_channels_clears_notice_rows() {
         let mut game = ScreenGame::new();
@@ -49430,6 +49467,7 @@ mod game_tests {
         assert!(game.channel_chat().is_empty());
     }
 
+    /// CONFIRMED: notice history keeps the newest 50 rows. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell history bound.
     #[test]
     fn channel_notices_share_the_fifty_row_bound() {
         let mut game = ScreenGame::new();
@@ -49440,6 +49478,7 @@ mod game_tests {
         assert_eq!(game.channel_chat()[0].text, "line5");
     }
 
+    /// CONFIRMED: set_channels clears user history rows. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: channel refresh state.
     #[test]
     fn refreshing_channels_clears_the_channel_history() {
         let mut game = ScreenGame::new();
@@ -49448,6 +49487,7 @@ mod game_tests {
         assert!(game.channel_chat().is_empty());
     }
 
+    /// CONFIRMED: user history keeps the newest 50 rows. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell history bound.
     #[test]
     fn channel_history_bounds_to_fifty_rows() {
         let mut game = ScreenGame::new();
@@ -49458,6 +49498,7 @@ mod game_tests {
         assert_eq!(game.channel_chat()[0].text, "line5");
     }
 
+    /// CONFIRMED: waiting chat send builds raw 3011 body and clears draft. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat send codec seam.
     #[test]
     fn chat_send_builds_a_3011_body_from_the_input_line() {
         let mut game = ScreenGame::new();
@@ -49470,6 +49511,7 @@ mod game_tests {
         assert_eq!(game.chat_send_message(), None);
     }
 
+    /// CONFIRMED: take_chat_message builds 3011 body and clears input. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat send seam.
     #[test]
     fn take_chat_message_builds_and_clears_in_one_step() {
         let mut game = ScreenGame::new();
@@ -49481,6 +49523,7 @@ mod game_tests {
         assert_eq!(game.take_chat_message(), None);
     }
 
+    /// CONFIRMED: channel chat send builds raw 2012 body and clears draft. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat send codec seam.
     #[test]
     fn channel_send_builds_a_2012_body_from_the_input_line() {
         let mut game = ScreenGame::new();
@@ -49493,6 +49536,7 @@ mod game_tests {
         assert_eq!(game.channel_send_message(), None);
     }
 
+    /// CONFIRMED: take_channel_message builds 2012 body and clears input. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: chat send seam.
     #[test]
     fn take_channel_message_builds_and_clears_in_one_step() {
         let mut game = ScreenGame::new();
@@ -49504,6 +49548,7 @@ mod game_tests {
         assert_eq!(game.take_channel_message(), None);
     }
 
+    /// CONFIRMED: whisper builder needs draft and nonempty recipient. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: whisper message seam.
     #[test]
     fn channel_whisper_needs_both_draft_and_recipient() {
         let mut game = ScreenGame::new();
@@ -49515,6 +49560,7 @@ mod game_tests {
         assert_eq!(whisper.content, "psst");
     }
 
+    /// CONFIRMED: take_channel_whisper builds and clears the draft in one step. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: whisper message seam.
     #[test]
     fn take_channel_whisper_builds_and_clears_in_one_step() {
         let mut game = ScreenGame::new();
@@ -49526,6 +49572,7 @@ mod game_tests {
         assert_eq!(game.take_channel_whisper("host"), None);
     }
 
+    /// CONFIRMED: taking a whisper remembers the peer for reply. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: reply target state.
     #[test]
     fn take_channel_whisper_remembers_the_peer_for_reply() {
         let mut game = ScreenGame::new();
@@ -49534,6 +49581,7 @@ mod game_tests {
         assert_eq!(game.last_whisper_peer(), Some("host"));
     }
 
+    /// CONFIRMED: /w host psst parses to Whisper host/psst. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn channel_whisper_draft_parses_name_and_text() {
         let mut game = ScreenGame::new();
@@ -49547,6 +49595,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: /w with extra spaces collapses gaps. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn channel_whisper_draft_collapses_extra_gaps() {
         let mut game = ScreenGame::new();
@@ -49573,6 +49622,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: /w without text falls back to plain chat. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn whisper_draft_without_text_falls_back_to_plain_chat() {
         let mut game = ScreenGame::new();
@@ -49588,6 +49638,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: /r targets the last whisper sender. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn reply_targets_the_last_whisper_sender() {
         let mut game = ScreenGame::new();
@@ -49603,6 +49654,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: /r without a peer falls back to plain chat. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn reply_without_a_peer_falls_back_to_plain_chat() {
         let mut game = ScreenGame::new();
@@ -49670,6 +49722,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: /r without text falls back to plain chat. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn reply_without_text_falls_back_to_plain_chat() {
         let mut game = ScreenGame::new();
@@ -49681,6 +49734,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: /h and /help parse as Help. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn help_commands_parse_without_sending() {
         let mut game = ScreenGame::new();
@@ -49692,6 +49746,7 @@ mod game_tests {
         assert_eq!(game.chat_slash_command(), SlashCommand::Help);
     }
 
+    /// CONFIRMED: unknown slash command stays Chat text. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn unknown_slash_command_falls_back_to_plain_chat() {
         let mut game = ScreenGame::new();
@@ -49707,6 +49762,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: empty draft parses to Empty. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash parser.
     #[test]
     fn empty_draft_parses_to_empty() {
         let game = ScreenGame::new();
@@ -49714,6 +49770,7 @@ mod game_tests {
         assert_eq!(game.chat_slash_command(), SlashCommand::Empty);
     }
 
+    /// CONFIRMED: taking /w clears input and remembers the recipient. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash consumer.
     #[test]
     fn take_channel_slash_consumes_a_whisper_and_remembers_the_peer() {
         let mut game = ScreenGame::new();
@@ -49730,6 +49787,7 @@ mod game_tests {
         assert_eq!(game.take_channel_slash(), SlashCommand::Empty);
     }
 
+    /// CONFIRMED: taking /help clears chat input and leaves no peer. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell slash consumer.
     #[test]
     fn take_chat_slash_consumes_help_without_a_peer() {
         let mut game = ScreenGame::new();
@@ -49739,6 +49797,7 @@ mod game_tests {
         assert_eq!(game.last_whisper_peer(), None);
     }
 
+    /// CONFIRMED: waiting whisper builder needs draft and recipient. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: whisper message seam.
     #[test]
     fn chat_whisper_needs_both_draft_and_recipient() {
         let mut game = ScreenGame::new();
@@ -49750,6 +49809,7 @@ mod game_tests {
         assert_eq!(whisper.content, "psst");
     }
 
+    /// CONFIRMED: take_chat_whisper builds, clears and remembers peer. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: whisper message seam.
     #[test]
     fn take_chat_whisper_builds_and_clears_in_one_step() {
         let mut game = ScreenGame::new();
@@ -49762,6 +49822,7 @@ mod game_tests {
         assert_eq!(game.take_chat_whisper("host"), None);
     }
 
+    /// CONFIRMED: Enter with /w draft consumes it without leaving Channel. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell chat-draft routing.
     #[test]
     fn channel_confirm_with_a_whisper_draft_consumes_without_advancing() {
         let mut game = ScreenGame::new();
@@ -49785,6 +49846,7 @@ mod game_tests {
         assert_eq!(game.chat_input(), "");
     }
 
+    /// CONFIRMED: text goes to channel draft in Channel and chat draft in Waiting. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell draft routing.
     #[test]
     fn typing_appends_to_the_channel_draft_only_while_there() {
         let mut game = ScreenGame::new();
@@ -49801,6 +49863,7 @@ mod game_tests {
         assert_eq!(game.chat_input(), "yo");
     }
 
+    /// CONFIRMED: backspace erases one channel char in Channel and is inert in Waiting. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell draft routing.
     #[test]
     fn channel_backspace_erases_one_character_only_while_there() {
         let mut game = ScreenGame::new();
@@ -49829,6 +49892,7 @@ mod game_tests {
         assert_eq!(game.channel_input(), "");
     }
 
+    /// CONFIRMED: set_channels clears the channel draft. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: channel refresh state.
     #[test]
     fn refreshing_channels_clears_the_channel_draft() {
         let mut game = ScreenGame::new();
@@ -50891,6 +50955,7 @@ mod game_tests {
     /// 13 pages (page 0 entry + 12 deadlines). Production item consumed:
     /// `TUTORIAL_PAGE_BEATS` feeds `tutorial_page_deadline_ms`, which
     /// feeds `advance_tutorial_page`.
+    /// CONFIRMED: setup writes 13 page deadlines; page 13 is the last and 14 is none. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; seam: tutorial page-deadline helper.
     #[test]
     fn tutorial_page_count_pins_exe_loop_bound() {
         assert_eq!(
@@ -50914,6 +50979,7 @@ mod game_tests {
     /// at the page-2 deadline (13 * 2.4 s + 1.4 s ≈ 32.6 s at BPM 100);
     /// the exe 1000 ms hold (`FUN_004f19e0`/`FUN_00411ea0`) delays the cue
     /// until chart time > deadline + 1000 ms.
+    /// CONFIRMED: page 2 selects only after deadline+strict 1000 ms hold and cues record 2. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; live chain: boot -> Room FIRSTSTEP -> Tutorial paint; seam bank fixture.
     #[test]
     fn tutorial_ojm_advances_at_the_pinned_page_deadline() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -51073,6 +51139,7 @@ mod game_tests {
     /// boot never enters Playing, so no song sample anchor exists here;
     /// a parked backend must still let the visit's own clock cross a page
     /// deadline (exe update `0x4f19e0` reads its ms clock at `0x5711e0`).
+    /// CONFIRMED: parked song samples still let the visit wall clock cross the page hold. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; seam: shell wall-clock fallback; exe tick reads 0x5711e0.
     #[test]
     fn tutorial_chart_advances_on_visit_wall_time_when_song_samples_are_parked() {
         let pushes = Rc::new(RefCell::new(Vec::new()));
@@ -51287,6 +51354,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Room);
     }
 
+    /// CONFIRMED: FIRSTSTEP 0x13200032 runs 0x495110 and installs tutorial chart globals. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; live chain: boot -> Planet -> Channel -> Room -> staged FIRSTSTEP -> Tutorial.
     #[test]
     fn firststep_click_from_boot_staged_room_sets_the_pinned_tutorial_globals() {
         // Live chain: ScreenGame boot → Planet → Channel → Room
@@ -51307,6 +51375,7 @@ mod game_tests {
         assert_eq!(game.tutorial_chart_globals(), Some(TUTORIAL_CHART_GLOBALS));
     }
 
+    /// CONFIRMED: tutorial painter shows Guide_Text record 0 frame. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce, ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; live chain: boot -> Room FIRSTSTEP -> paint_tutorial_scene; seam synthetic layers.
     #[test]
     fn firststep_tutorial_painter_shows_the_first_pinned_guide_frame() {
         // Live chain: boot → Planet → Channel → Room → staged FIRSTSTEP
@@ -51360,6 +51429,7 @@ mod game_tests {
         assert_eq!(buf[298 * 800 + 375], pack_xrgb(255, 0, 0));
     }
 
+    /// CONFIRMED: page 2 selects Guide_Text record1 after hold; coach shows floor(ms/66)%12. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; seam: synthetic layers over exe page/coach rules.
     #[test]
     fn tutorial_deadline_pages_select_lesson_records_and_coach_advances_per_exe_tick() {
         // Live chain: boot → Planet → Channel → Room → staged FIRSTSTEP
@@ -51495,6 +51565,7 @@ mod game_tests {
         assert_eq!(game.channel_rows(), before.as_slice());
     }
 
+    /// CONFIRMED: chart page advances guide text; lane key does not change page. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; seam: synthetic layers; chart clock drive.
     #[test]
     fn tutorial_guide_text_follows_chart_pages_not_wall_clock_or_keys() {
         // Spec #313 story 12 with #873's page pin: the tutorial adds no
@@ -51657,6 +51728,7 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION: one lane key lights its cap and left glow with zero tallies. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static the tutorial key-press handler and frame swap; seam: boot2 capture-pinned kit frames.
     #[test]
     fn firststep_tutorial_key_press_lights_its_cap_and_left_highway_glow() {
         // Spec #313 WAVE5 row: one lane key lights its own cap AND
@@ -51835,6 +51907,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: only FIRSTSTEP 0x13200032 enters Tutorial; dead Planet 0x19201006 is disabled. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce, ev_1f90400ce7f174dd84088f488e8fabd32fb4a1633ddbb018117a84257ee208a6; seam: dispatch table + ctor disable 0x48dd10.
     #[test]
     fn only_the_pinned_firststep_dispatch_can_enter_the_tutorial() {
         // Spec #313 story 13: without an exe dispatch pin no control
@@ -52084,6 +52157,7 @@ mod game_tests {
         assert_eq!(game.room_control_noop(), None);
     }
 
+    /// CONFIRMED: legacy Room row band y150..158 selects row 0 beside the control table. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell Room hit model.
     #[test]
     fn room_row_bands_still_answer_beside_the_control_table() {
         let mut game = room_lobby_with_control(0x1320_0008, "IDC_BUTTON_SROOM_ITEMSHOP");
@@ -52093,6 +52167,7 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// CONFIRMED: text on Room fills the Room lobby draft only. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell draft routing.
     #[test]
     fn typing_on_the_room_scene_fills_the_room_chat_draft() {
         let mut game = room_lobby_with_controls(&[]);
@@ -52950,6 +53025,7 @@ mod game_tests {
     /// #973 shell half: seam suffices — the room-wire lane owns the
     /// 2018 drain, so this guard pins only the report state and row
     /// the shell stages from a decoded answer.
+    /// CONFIRMED: 2018 delivered answer stages delivery row; refusal stages no row. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell answer staging.
     #[test]
     fn a_2018_answer_stages_the_delivery_verdict() {
         use o2jam_net::rooms::SendWhisperResponse;
@@ -53371,6 +53447,7 @@ mod game_tests {
 
     // Payment2 page dispatch: `FUN_004f4ac0` VA `0x4f4ac0` / file `0xf4ac0`,
     // `ev_79057115f2299e415e8f37b31c99bde3c7be770faa08c83e468db729eade048b`.
+    /// CONFIRMED: Payment2 Jamcard/Coupon controls open the native pages with jamcard URL; other codes open none. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; live chain: stage_native_web_ui_event(0x12) -> open_payment2_native_page -> payment2_page_for_control.
     #[test]
     fn payment2_jamcard_press_opens_the_native_surface_behind_its_control() {
         // Live caller chain: main.rs::run_play -> ScreenGame::new ->
@@ -53440,6 +53517,7 @@ mod game_tests {
             .collect()
     }
 
+    /// OPEN DEVIATION: 0x14 page opens a labeled QA stand-in and hide removes its ink. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; next evidence step: capture the real QA page body and replace the stand-in; seam: page body absent by owner #750.
     #[test]
     fn native_qa_page_open_inks_a_labeled_stand_in_and_hides_on_the_app_message() {
         // Live caller chain: main.rs::run_play ->
@@ -53470,6 +53548,7 @@ mod game_tests {
         );
     }
 
+    /// CONFIRMED: UHP host stages the exact caption and completion word. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: battle-only UHP text sink has no winit caller.
     #[test]
     fn uhp_caption_host_arm_stages_the_exact_caption_and_completion_word() {
         // seam: the battle-only UHP text sink has no winit caller in

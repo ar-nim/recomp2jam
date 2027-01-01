@@ -143,6 +143,7 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    /// CONFIRMED: repeated read_installed_avatar returns the same Arc. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data cache; skips cleanly without install-root.
     #[test]
     fn repeated_identity_landings_share_one_decoded_avatar() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../install-root");

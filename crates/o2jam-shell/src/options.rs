@@ -2376,6 +2376,7 @@ mod tests {
         assert!(!f8_cursor_request_allowed(2, 0, 0x77 + 1));
     }
 
+    /// OPEN DEVIATION: F8 scene lookup pins room 2 and playing 11; waiting has no pinned id. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the state factory id for the waiting scene (#916); seam: pure table helper.
     #[test]
     fn f8_scene_id_lookup_uses_only_pinned_scene_ids() {
         assert_eq!(f8_scene_id_of("room"), Some(2));
@@ -2383,6 +2384,8 @@ mod tests {
         assert_eq!(f8_scene_id_of("waiting"), None, "unpinned scene stays OPEN");
     }
 
+    /// CONFIRMED: apply_cursor_mode face/arm/caption rules incl. global promotion stashing 2 with no face arm. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: no winit cursor handle; decision helper is whole pointer behavior.
+    /// CONFIRMED: apply_cursor_mode face/arm/caption rules incl. global promotion stashing 2 with no face arm. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: no winit cursor handle; decision helper is whole pointer behavior.
     #[test]
     fn requested_cursor_mode_applies_to_the_face_and_pointer_arm() {
         // seam: the F8 work persists and toggles `Mouse_Cursor`,
@@ -2413,6 +2416,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: WindowCursorStage loads once and reuses the stored surface. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: 0x432090 loads Window_Cursor.ojs and stores one handle; no OS handle headless.
     #[test]
     fn window_cursor_sprite_stages_only_on_the_first_use() {
         // Live chain (Tier 0 logic; Tier 3 twin in
@@ -2440,6 +2444,7 @@ mod tests {
     // seam: no OS handle exists headless; one attempt and its stored
     // surface are the whole first-use contract a live pointer capture
     // can confirm (Tier 4 is OPEN).
+    /// CONFIRMED: a missing cursor sprite is attempted once and never retried. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: 0x432090 first-use guard; no OS handle headless.
     #[test]
     fn window_cursor_missing_sprite_stays_unstaged_after_one_attempt() {
         let mut stage = WindowCursorStage::default();
@@ -2450,6 +2455,7 @@ mod tests {
         assert_eq!(stage.load_attempts(), 1, "a miss is not retried");
     }
 
+    /// CONFIRMED: WindowCursorSurface rejects dimensions above u16. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure width conversion guard.
     #[test]
     fn window_cursor_surface_rejects_dimensions_wider_than_a_word() {
         assert!(WindowCursorSurface::from_dimensions(usize::from(u16::MAX) + 1, 1).is_none());
@@ -2486,6 +2492,7 @@ mod tests {
 
     /// `FUN_00543510`/`FUN_005454c0` 3Key defaults KEY_1 0x2a, KEY_3 0x36, KEY_4 0x1c
     /// (ev_0fd8cbe7…, ev_4301f811…); seam: 3K default table is pure.
+    /// CONFIRMED: 3K defaults bind ShiftLeft/ShiftRight/Enter on lanes 0,2,3. Evidence: ev_affd1868ed567ba41d10ca2e4e2820aeede53f0735a1d0e074752e87cef42ad0; seam: FUN_00543510/FUN_005454c0 3Key table, pure default map.
     #[test]
     fn three_key_defaults_bind_lshift_rshift_and_enter() {
         // The 3K defaults are L Shift / R Shift / Enter on the active

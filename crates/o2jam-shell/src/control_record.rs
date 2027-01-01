@@ -104,24 +104,28 @@ mod tests {
         ControlRecord::new(code, (0, 0, 10, 10), None, frame, true, ControlKind::Sprite)
     }
 
+    /// CONFIRMED: active frame 1 wins over hover and rest. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: control-record frame resolver (docs/hover.md).
     #[test]
     fn resolve_frame_active_wins() {
         let r = rec(1, 0);
         assert_eq!(resolve_frame(&r, Some(1), Some(1)), 1);
     }
 
+    /// CONFIRMED: hover selects body frame 0. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: control-record frame resolver (docs/hover.md).
     #[test]
     fn resolve_frame_hover_restores_frame_zero() {
         let r = rec(2, 0);
         assert_eq!(resolve_frame(&r, Some(2), None), 0);
     }
 
+    /// CONFIRMED: rest keeps the stored record frame. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: control-record frame resolver (docs/hover.md).
     #[test]
     fn resolve_frame_rest_keeps_stored() {
         let r = rec(3, 2);
         assert_eq!(resolve_frame(&r, None, None), 2);
     }
 
+    /// CONFIRMED: paint_controls paints only visible records in insertion order. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: record walk order.
     #[test]
     fn paint_controls_skips_invisible_and_keeps_order() {
         let mut seen = Vec::new();

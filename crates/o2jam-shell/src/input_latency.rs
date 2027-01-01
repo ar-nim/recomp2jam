@@ -347,6 +347,7 @@ mod tests {
         (WindowHandler::new(shell), state, game)
     }
 
+    /// CONFIRMED: JudgementStamp forwards dialog_owns_input so the double-click notice still fires. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: WindowHandler::route_window_left_press -> stage_double_click_at_native -> JudgementStamp::dialog_owns_input -> double_click_notice; notice words 10,3,0 from 0x548b10.
     #[test]
     fn judgement_stamp_forwards_the_live_dialog_host_query_for_a_double_click() {
         // Live chain (Tier 1): 3003 answer -> `stage_join_answer_refusal`
@@ -392,6 +393,7 @@ mod tests {
         assert_eq!(game.borrow().presses, vec![0]);
     }
 
+    /// CONFIRMED: queued dispatch adds zero shell ticks. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: latency probe arithmetic.
     #[test]
     fn modeled_queue_time_passes_through_one_to_one() {
         let (mut handler, state, game) = measured_handler();
@@ -406,6 +408,7 @@ mod tests {
         assert_eq!(game.borrow().presses, vec![0]);
     }
 
+    /// CONFIRMED: Escape routes to menu and returns None, not zero latency. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: latency probe negative arm.
     #[test]
     fn unreached_judgement_arm_is_a_miss_not_a_zero() {
         // KeyF is lane 2's bind... on a game that ignores lane keys:
@@ -417,6 +420,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: within_budget gates added_ticks, not queue ticks. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: latency probe arithmetic.
     #[test]
     fn budget_holds_the_shell_added_number_not_the_queue_number() {
         // A 10 000-tick queue is a fine measurement as long as the

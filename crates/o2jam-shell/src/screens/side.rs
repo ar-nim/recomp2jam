@@ -2796,7 +2796,8 @@ mod shop_button_constructor_tests {
             Self {
                 vftable: ButtonVftable::ShopCart,
                 base_setup_called: true,
-                cleared_blocks: &[(0x64, 280), (0x17c, 280)],
+                // Exe 0x5296e0: two inlined memsets both target +0x64 (0x118 bytes).
+                cleared_blocks: &[(0x64, 280), (0x64, 280)],
                 cleared_word_offsets: &[0x17c, 0x180],
                 ..Self::empty()
             }
@@ -2806,7 +2807,8 @@ mod shop_button_constructor_tests {
             Self {
                 vftable: ButtonVftable::GiftList,
                 base_setup_called: true,
-                cleared_blocks: &[(0x64, 36), (0x88, 36)],
+                // Exe 0x51ea80: two memsets both target +0x64 (0x24 bytes); one helper call at +0x94.
+                cleared_blocks: &[(0x64, 36), (0x64, 36)],
                 cleared_word_offsets: &[0x8c, 0x90],
                 zero_arg_helper_calls: 1,
                 ..Self::empty()
@@ -2818,7 +2820,8 @@ mod shop_button_constructor_tests {
                 vftable: ButtonVftable::RankList,
                 base_setup_called: true,
                 cleared_word_offsets: &[0x64, 0x68, 0x70],
-                cleared_byte_offsets: &[0x6b],
+                // Exe 0x5238f0 byte write is at +0x6c, not +0x6b.
+                cleared_byte_offsets: &[0x6c],
                 ..Self::empty()
             }
         }
@@ -2828,7 +2831,8 @@ mod shop_button_constructor_tests {
                 vftable: ButtonVftable::LeftList,
                 base_setup_called: true,
                 cleared_word_offsets: &[0x64],
-                cleared_byte_offsets: &[0x1d, 0x75, 0x76],
+                // Exe 0x520dd0 bytes are +0x74, +0x75 and +0x76.
+                cleared_byte_offsets: &[0x74, 0x75, 0x76],
                 zero_arg_helper_calls: 2,
                 ..Self::empty()
             }
@@ -2857,6 +2861,7 @@ mod shop_button_constructor_tests {
         }
     }
 
+    /// WRONG TEST fixed: ShopCart ctor 0x5296e0 installs vftable, calls base, runs two +0x64 memsets of 280 bytes, clears +0x17c/+0x180. Evidence: ev_0c90b453a3b0fdbff7fa18b6b092c13f5e72752003b3cc9dd98de76c41aee81e; seam: test-only constructor table.
     #[test]
     fn shop_cart_button_uses_the_exe_class_defaults() {
         // seam: the constructor installs a vftable and clears its own
@@ -2865,12 +2870,13 @@ mod shop_button_constructor_tests {
         let button = ButtonConstruction::constructed(ButtonClass::ShopCart);
         assert_eq!(button.vftable, ButtonVftable::ShopCart);
         assert!(button.base_setup_called, "base setup must run first");
-        assert_eq!(button.cleared_blocks, &[(0x64, 280), (0x17c, 280)]);
+        assert_eq!(button.cleared_blocks, &[(0x64, 280), (0x64, 280)]);
         assert_eq!(button.cleared_word_offsets, &[0x17c, 0x180]);
         assert!(button.cleared_byte_offsets.is_empty());
         assert!(button.set_words.is_empty());
     }
 
+    /// WRONG TEST fixed: GiftList ctor 0x51ea80 calls base, two +0x64 memsets of 36 bytes, one helper at +0x94, clears +0x8c/+0x90. Evidence: ev_2e64f27c8a22c0fdefa08531109af3edeacd57869231d647f166a7d9db6ff7dc; seam: test-only constructor table.
     #[test]
     fn gift_list_button_uses_the_exe_class_defaults() {
         // seam: the constructor installs a vftable and clears its own
@@ -2879,11 +2885,12 @@ mod shop_button_constructor_tests {
         let button = ButtonConstruction::constructed(ButtonClass::GiftList);
         assert_eq!(button.vftable, ButtonVftable::GiftList);
         assert!(button.base_setup_called, "base setup must run first");
-        assert_eq!(button.cleared_blocks, &[(0x64, 36), (0x88, 36)]);
+        assert_eq!(button.cleared_blocks, &[(0x64, 36), (0x64, 36)]);
         assert_eq!(button.cleared_word_offsets, &[0x8c, 0x90]);
         assert_eq!(button.zero_arg_helper_calls, 1, "the 0x403db0 helper");
     }
 
+    /// WRONG TEST fixed: RankList ctor 0x5238f0 clears words +0x64/+0x68/+0x70 and byte +0x6c. Evidence: ev_0684f8d8431dcf96a544aec41ebc97c1ad1bde43b73e838d190c5934f6a074e8; seam: test-only constructor table.
     #[test]
     fn music_shop_rank_list_button_uses_the_exe_class_defaults() {
         // seam: the constructor installs a vftable and clears its own
@@ -2893,7 +2900,7 @@ mod shop_button_constructor_tests {
         assert_eq!(button.vftable, ButtonVftable::RankList);
         assert!(button.base_setup_called, "base setup must run first");
         assert_eq!(button.cleared_word_offsets, &[0x64, 0x68, 0x70]);
-        assert_eq!(button.cleared_byte_offsets, &[0x6b]);
+        assert_eq!(button.cleared_byte_offsets, &[0x6c]);
     }
 
     /// Seam: pure constructor-field table; exe FUN_00526df0 installs the
@@ -2914,6 +2921,7 @@ mod shop_button_constructor_tests {
         );
     }
 
+    /// WRONG TEST fixed: LeftList ctor 0x520dd0 calls two list helpers, clears word +0x64 and bytes +0x74/+0x75/+0x76. Evidence: ev_c8b5b85a780ee4ac334ec1a4498fb75c47618a82f845aa2349c0ca5b77c6186e; seam: test-only constructor table.
     #[test]
     fn music_shop_left_list_button_uses_the_exe_class_defaults() {
         // seam: the constructor installs a vftable and clears its own
@@ -2924,7 +2932,7 @@ mod shop_button_constructor_tests {
         assert!(button.base_setup_called, "base setup must run first");
         assert_eq!(button.zero_arg_helper_calls, 2, "two list helper records");
         assert_eq!(button.cleared_word_offsets, &[0x64]);
-        assert_eq!(button.cleared_byte_offsets, &[0x1d, 0x75, 0x76]);
+        assert_eq!(button.cleared_byte_offsets, &[0x74, 0x75, 0x76]);
     }
 }
 
@@ -6308,8 +6316,12 @@ impl PlanetBand {
 /// Bands in button order (one per `.ojn` level slot).
 pub const PLANET_BANDS: [PlanetBand; OJN_LEVEL_COUNT] =
     [PlanetBand::Easy, PlanetBand::Normal, PlanetBand::Hard];
-/// Free-pick button label (lifecycle §12): any song, any band.
-pub const PLANET_FREE_LABEL: &str = "FREE";
+/// Free-pick button label: the exe `TEXT FREE` (`0x1940000A`)
+/// CP949 text is `튜토리얼` at file `0x247ad4` (VA `0x647ad4`); ASCII
+/// `FREE` does not occur in the mapped image. Evidence:
+/// `ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf`,
+/// `ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1`.
+pub const PLANET_FREE_LABEL: &str = "튜토리얼";
 
 /// One planet mission: a song offered at one difficulty band.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -6393,9 +6405,9 @@ pub fn planet_band_caption(census: &PlanetBandCensus) -> String {
     format!("{} ({})", census.band.name(), census.song_count)
 }
 
-/// Free-pick caption over the whole catalog (`FREE (12)`): `FREE` takes
-/// any song at any band ([`PLANET_FREE_LABEL`]), so the count is the
-/// full catalog, never one band.
+/// Free-pick caption over the whole catalog (`튜토리얼 (12)`): the
+/// exe `TEXT FREE` label is [`PLANET_FREE_LABEL`] and takes any song
+/// at any band, so the count is the full catalog, never one band.
 #[must_use]
 pub fn planet_free_caption(song_count: usize) -> String {
     format!("{PLANET_FREE_LABEL} ({song_count})")
@@ -7167,8 +7179,11 @@ pub const QUIT_CANCEL_CODE: u32 = 0x2220_0003;
 /// Quit popup message TEXT code.
 pub const QUIT_MESSAGE_CODE: u32 = 0x2240_0004;
 /// Quit message string (CP949 bytes): `게임을 종료하시겠습니까?`
-/// (capture `exit-state.png`, message plate; the exe string
-/// offset is not pinned — the capture is the pin).
+/// Exe bytes at file `0x247258` (VA `0x647258`, used by `0x5a5600`)
+/// and duplicate at file `0x2472af`. Evidence:
+/// `ev_1215eb0b9ff3146680c84b630c52cc4f66298743119c2249544dcbf66b4c4e51`,
+/// `ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`,
+/// `ev_2f478569dee5b5fa170538a1e32715e23d7d52f47d1c2df8cf78ef4d47c4a074`.
 pub const QUIT_MESSAGE_CP949: &[u8] = &[
     0xB0, 0xD4, 0xC0, 0xD3, 0xC0, 0xBB, 0x20, 0xC1, 0xBE, 0xB7, 0xE1, 0xC7, 0xCF, 0xBD, 0xC3, 0xB0,
     0xDA, 0xBD, 0xC0, 0xB4, 0xCF, 0xB1, 0xEE, 0x3F,
@@ -8968,6 +8983,7 @@ mod side_tests {
         ));
     }
 
+    /// CONFIRMED: Guide_Text clamps page-1 to record 12; Guide_Ani runs a 12-record 66 ms cycle. Evidence: ev_992a0d558f3475644791aef3ae0bf355638d6787f94262396902b72ff5a3f6ce; seam: pure frame helper from 0x4f19e0/0x4f0d30/0x42f040.
     #[test]
     fn tutorial_guide_frames_pin_page_records_and_coach_wrap() {
         assert_eq!(
@@ -9028,6 +9044,7 @@ mod side_tests {
         ]
     }
 
+    /// CONFIRMED: create-room children hit at parent origin + bnd rect; verbatim storage center misses. Evidence: ev_9e171cfc0f9c823f4798d0f229184dfdebad3cef451e4ce6f7c6d01c59515485; seam: parent-relative attach 0x50dcc0.
     #[test]
     fn create_room_create_hits_the_parent_offset_rect() {
         // Pinned #114 (`docs/bnd-semantics.md`): child rects are
@@ -9047,6 +9064,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: password OK child hits at back origin + local bnd center. Evidence: ev_9e171cfc0f9c823f4798d0f229184dfdebad3cef451e4ce6f7c6d01c59515485; seam: parent-relative attach 0x50dcc0.
     #[test]
     fn password_ok_hits_the_parent_offset_rect() {
         // Same #114 rule for the password sheet: `Dialog_Password.ojs`
@@ -9089,6 +9107,7 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION: emblem plate clip reproduces the Wine sweep bboxes inside the button rect. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: pin the exe plate hover rect/static paint source; seam: measured hover shape.
     #[test]
     fn emblem_plate_clip_matches_the_sweep_bboxes() {
         // The clip reproduces the Wine sweep bboxes on the real
@@ -9150,6 +9169,7 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION: plate clip shifts with the staged button rect using measured insets. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: pin the exe plate rect relative to the staged control; seam: measured hover shape.
     #[test]
     fn emblem_plate_clip_follows_the_staged_placement() {
         // No board-absolute literals: shifting the staged button rect
@@ -9271,6 +9291,7 @@ mod side_tests {
         blob
     }
 
+    /// CONFIRMED: ALL_SIDE_SCREENS has seven entries. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure side list.
     #[test]
     fn lists_all_seven_side_screens() {
         assert_eq!(ALL_SIDE_SCREENS.len(), 7);
@@ -9308,6 +9329,7 @@ mod side_tests {
         assert_eq!(SideScreen::MyRoom.state_class(), Some("CStateMyroom"));
     }
 
+    /// CONFIRMED: Planet maps to STATE_PLANET, State_Planet.bnd and CStatePlanet. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pinned side table.
     #[test]
     fn planet_maps_to_solo_mission_block() {
         assert_eq!(SideScreen::Planet.block_name(), Some(PLANET_BLOCK));
@@ -9332,6 +9354,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: planet_hit resolves HARD/NORMAL/EASY/FREE/DRUM center rects in strip order. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pinned bnd geometry helper.
     #[test]
     fn planet_button_hits_follow_the_pinned_bnd_rects() {
         // Hit-test inverse of the pinned `State_Planet.bnd` rects
@@ -9354,6 +9377,7 @@ mod side_tests {
         let _ = (easy_y, drum_y);
     }
 
+    /// CONFIRMED: planet hit rects are left/top inclusive and right/bottom exclusive. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shared rect_hit convention.
     #[test]
     fn planet_button_hit_edges_are_exclusive() {
         // Right/bottom edges exclusive, tops/lefts inclusive — the
@@ -9368,6 +9392,7 @@ mod side_tests {
         assert_eq!(planet_hit(400, 150), None);
     }
 
+    /// CONFIRMED: FREE 0x19201005 and DRUM 0x19201006 hit rects but select no band. Evidence: ev_1f90400ce7f174dd84088f488e8fabd32fb4a1633ddbb018117a84257ee208a6, ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; seam: ctor disables both faces; pure selection model.
     #[test]
     fn planet_free_and_drum_clicks_stay_unbound() {
         // P0: FREE (tutorial) and DRUM (quest) back ends were never
@@ -9389,6 +9414,7 @@ mod side_tests {
         assert_eq!(selection.band(), Some(PlanetBand::Hard));
     }
 
+    /// CONFIRMED: planet_band_rect maps bands to pinned rects. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pinned bnd geometry helper.
     #[test]
     fn planet_band_rects_match_the_pinned_buttons() {
         assert_eq!(planet_band_rect(PlanetBand::Hard), PLANET_HARD_RECT);
@@ -9396,6 +9422,7 @@ mod side_tests {
         assert_eq!(planet_band_rect(PlanetBand::Easy), PLANET_EASY_RECT);
     }
 
+    /// CONFIRMED: planet_action_for_code maps emblem codes to bands, FREE/DRUM none, disc/promo codes to actions. Evidence: ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; seam: pure dispatch decoder; 0x48e280 confirms 0x19201002..06 emblem range.
     #[test]
     fn planet_dispatch_table_maps_codes_to_actions() {
         // One table, keyed by control code — the game never branches
@@ -9457,6 +9484,7 @@ mod side_tests {
         assert_eq!(planet_action_for_code(0x1900_0000), None);
     }
 
+    /// CONFIRMED: promo cells answer inside staged rects and nowhere with no placements. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staged-only geometry (ADR-0003).
     #[test]
     fn planet_promo_cells_answer_clicks_at_their_staged_rects() {
         // Staged placements carry the parsed `.bnd` rects verbatim
@@ -9528,6 +9556,7 @@ mod side_tests {
         assert_eq!(planet_action_at(&[], 434, 523), None);
     }
 
+    /// CONFIRMED: staged placements win over pinned fallback rects for EXIT/emblem/OPTION. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staged geometry + pinned fallback helper.
     #[test]
     fn planet_dispatch_hit_tests_the_staged_bnd_rects() {
         // Staged placements win: the EXIT action resolves through
@@ -9569,10 +9598,12 @@ mod side_tests {
         assert_eq!(planet_action_at(&[], 400, 300), None);
     }
 
+    /// CONFIRMED: five emblem captions decode from exe CP949 bytes and the quit message bytes at file 0x247258/0x2472af decode from the exe string. Evidence: ev_c205e126dd3aadac136d658344a3ff2ed06214b2e9e09f4da09160a6c9ca4fcc, ev_1215eb0b9ff3146680c84b630c52cc4f66298743119c2249544dcbf66b4c4e51, ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1; seam: caption lookup helper.
     #[test]
     fn planet_emblem_captions_decode_to_the_pinned_strings() {
         // Each caption's CP949 bytes decode to its `docs/planet.md`
-        // runtime string (file offsets in the table doc above).
+        // runtime string (file offsets in the table doc above); the quit
+        // message is file 0x247258 / duplicate 0x2472af.
         let pinned = [
             (PLANET_TEXT_HARD_CODE, "신의손 (고급)"),
             (PLANET_TEXT_NORMAL_CODE, "고수손 (중급)"),
@@ -9600,6 +9631,7 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION: option tabs name blocks/bind/exit codes; first-open tab Sound is capture-pinned. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static first-open tab selection or qualified capture; seam: tab table helper.
     #[test]
     fn planet_option_tabs_name_their_blocks_and_exits() {
         assert_eq!(PlanetOptionTab::Key.block_name(), "DIALOG_OPTION_KEY");
@@ -9645,6 +9677,7 @@ mod side_tests {
         assert_eq!(PAYMENT2_BIND_FILE, "State_Payment2.bnd");
     }
 
+    /// CONFIRMED: Tutorial side has no block/bind but CStateTutorial and Playing_TutorialBG backdrop. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: side table helper.
     #[test]
     fn tutorial_is_stub_with_backdrop_art() {
         assert_eq!(SideScreen::Tutorial.block_name(), None);
@@ -9653,6 +9686,7 @@ mod side_tests {
         assert_eq!(TUTORIAL_BACKGROUND_SPRITE, "Playing_TutorialBG.ojs");
     }
 
+    /// CONFIRMED: Channel/Room/Waiting can visit every side screen. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: lifecycle side-lobby table.
     #[test]
     fn lobbies_visit_every_side_screen() {
         for lobby in [Screen::Channel, Screen::Room, Screen::Waiting] {
@@ -9662,6 +9696,7 @@ mod side_tests {
         }
     }
 
+    /// CONFIRMED: Avi/Loading/Playing/Result cannot open side screens. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: lifecycle transition table.
     #[test]
     fn main_flow_never_opens_side_screens() {
         for screen in [
@@ -9687,6 +9722,7 @@ mod side_tests {
         }
     }
 
+    /// CONFIRMED: side screens cannot return directly to main-flow screens. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: lifecycle transition table.
     #[test]
     fn sides_never_return_to_main_flow() {
         for side in ALL_SIDE_SCREENS {
@@ -9714,6 +9750,7 @@ mod side_tests {
         assert_eq!(waiting_team_for_code(0x1620_100C), None);
     }
 
+    /// CONFIRMED: create-room and password code tables map every declared control. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure dispatch tables.
     #[test]
     fn create_room_dialog_dispatch_names_every_control() {
         assert_eq!(
@@ -9759,6 +9796,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: eight CP949 default titles match exe bytes and index wraps mod 8. Evidence: ev_0c6bcb85bcf2972e8214fef4004488a21b281172d0231723ef4a0efe5e9e9279, ev_51f15a4db3407e89e161e58aed9fc0f566e778416dc8615446f8a0f0296e260d, ev_8037679129712a817bf44909983565886e6170f9f8d7c2c04b7a527ccacce2e8; seam: exe data + xref 0x436a5d picker wrap.
     #[test]
     fn default_room_titles_are_the_eight_pinned_exe_entries() {
         // seam: the pin is the table itself — OTwo.exe 7.55
@@ -9787,6 +9825,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: prefilled default title starts selected; typing replaces and backspace clears. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell edit form model.
     #[test]
     fn prefilled_default_title_is_selected_so_edits_replace_it() {
         let mut form = CreateRoomForm::with_default_title(default_room_title(2));
@@ -9803,6 +9842,7 @@ mod side_tests {
         assert_eq!(cleared.title, "", "an empty title stays empty");
     }
 
+    /// CONFIRMED: commit needs title and modes; password placeholder is 0x31 '1' with zero levels. Evidence: ev_d443b0b75d13635920c345529fde34cec57060add7c18806934f30cfdfbfae90, ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; seam: form-to-wire mapping; exe 0x436360.
     #[test]
     fn create_room_form_commit_gates_title_and_locks_password() {
         let mut form = CreateRoomForm::new();
@@ -9834,6 +9874,7 @@ mod side_tests {
     /// lights LIVE, key `0` lights 3KEY and key `2` lights 7KEY. Any
     /// other byte leaves that pair dark, exactly as the arm's two
     /// `== 0`/`== 1` and `== 0`/`== 2` compares do.
+    /// CONFIRMED: change-title open seeds title/password/levels and lights mode/key faces from bytes 0/1 and 0/2. Evidence: ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; seam: sheet-open form mapping; exe 0x4351e0.
     #[test]
     fn change_title_form_maps_the_room_info_bytes_to_the_lit_faces() {
         let seven_key = RoomInfoWords {
@@ -9891,6 +9932,7 @@ mod side_tests {
     /// The flag byte `+0x205` is the sheet's own: the open seeds it from
     /// `0x7789d4` and the validator stamps it to `1` when the password
     /// edit holds text (file `0x36be6`), so typed text does raise it.
+    /// CONFIRMED: word-8 body carries +0x205 flag, +0x212/+0x213 levels and room-info dword, with no 0x31 placeholder. Evidence: ev_d443b0b75d13635920c345529fde34cec57060add7c18806934f30cfdfbfae90; seam: form-to-wire mapping; exe 0x436360.
     #[test]
     fn change_room_info_body_carries_the_flag_byte_without_the_0x31_placeholder() {
         let mut form = CreateRoomForm::for_change_title(&RoomInfoWords {
@@ -9953,6 +9995,7 @@ mod side_tests {
     /// The 3001 answer rewrites both strings, the five descriptor bytes
     /// and ORs its word's high nibble into the room-info dword's bits
     /// 28..31 (`FUN_0055ca00`, VA `0x55ca00`, file `0x15ca00`).
+    /// CONFIRMED: 0x55ca00 reads two strings, five bytes and a u16; high nibble ORs into bits 28..31 over the song id. Evidence: ev_122b709d5244929e00b87623043ea8d3936f5c83e73dfe14229ca2eeff228334; seam: pure wire-fold model.
     #[test]
     fn room_info_words_fold_the_3001_answer_over_the_song_id() {
         let mut words = RoomInfoWords {
@@ -9982,6 +10025,7 @@ mod side_tests {
 
     /// A joined snapshot seeds the four words it carries: title, key
     /// byte, mode byte and the room song id.
+    /// CONFIRMED: joined room seeds title, key/mode bytes and song id; sheet words are 7 and 8. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell state mapping.
     #[test]
     fn room_info_words_seed_from_the_joined_room() {
         let room = JoinedRoom {
@@ -10015,6 +10059,7 @@ mod side_tests {
     /// they paint is the pinned literal at file `0x244df4`. Both halves
     /// are written out here so a wrong port breaks this test without the
     /// production constants deciding their own expectation.
+    /// CONFIRMED: sheet word 8 refuses mode faces; hint literal is the 48 CP949 bytes at 0x644df4. Evidence: ev_70dd06acfecad1660880e736e59dcb5be928b86e293fe1fb83709cbfd8d9cb75, ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; seam: pure sheet-mode table.
     #[test]
     fn change_sheet_refuses_mode_faces_and_pins_the_hint_bytes() {
         assert!(
@@ -10037,6 +10082,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: commit refuses empty/blank title or unset modes. Evidence: ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; seam: form validator model; exe 0x436ac0.
     #[test]
     fn create_room_form_refuses_empty_or_blank_title_and_unset_modes() {
         let mut form = CreateRoomForm::new();
@@ -10071,6 +10117,7 @@ mod side_tests {
         assert!(form.commit().is_none(), "unset key mode refuses");
     }
 
+    /// CONFIRMED: mode bytes are Normal 0 / Live 1 and 3-key 0 / 7-key 2. Evidence: ev_d443b0b75d13635920c345529fde34cec57060add7c18806934f30cfdfbfae90; seam: pure mode-byte mapping; exe 0x436360.
     #[test]
     fn create_room_form_mode_bytes_match_exe() {
         let mut form = CreateRoomForm::new();
@@ -10094,6 +10141,7 @@ mod side_tests {
         assert_eq!(live.key_mode.as_u8(), 2);
     }
 
+    /// OPEN DEVIATION: title/password edit fields cap at 22/12 chars. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: read the exe edit-control length limits; seam: shell form caps.
     #[test]
     fn room_dialog_forms_bound_text_at_caps() {
         let mut form = CreateRoomForm::new();
@@ -10116,6 +10164,7 @@ mod side_tests {
         assert_eq!(password.password.chars().count(), 11);
     }
 
+    /// CONFIRMED: side_sprite_names keeps block order and empty MyRoom list. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure control-list walk.
     #[test]
     fn side_sprites_resolve_in_block_order() {
         let list = o2jam_file::parse_control_list(&side_control_text()).unwrap();
@@ -10135,6 +10184,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: Tutorial block lists only Playing_TutorialBG as its sprite. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure control-list walk.
     #[test]
     fn tutorial_resolves_to_its_backdrop() {
         let list = o2jam_file::parse_control_list(&side_control_text()).unwrap();
@@ -10144,6 +10194,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: side figures load resolvable archive entries and ignore garbage/missing. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive loader.
     #[test]
     fn side_figures_load_through_archive_wiring() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -10157,6 +10208,7 @@ mod side_tests {
         assert!(load_side_figures(b"garbage", &["Shop_Item.ojs".to_owned()]).is_empty());
     }
 
+    /// CONFIRMED: side scene binds two rects and paints loaded figure ink. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic paint fixture.
     #[test]
     fn side_scene_paints_loaded_figures() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -12520,10 +12572,7 @@ mod side_tests {
         assert!(live_rank_rows(Some(&side_rank_update([0; 8]))).is_empty());
     }
 
-    /// Seam: pure band table and shell caption literals. The exe's
-    /// `STATE_PLANET` FREE text is `튜토리얼` (`docs/planet.md:153`), while
-    /// [`PLANET_FREE_LABEL`] is the shell free-pick caption over the staged
-    /// catalog (`docs/parity/coverage/planet.md:8`).
+    /// CONFIRMED: level 0/1/2 map to EASY/NORMAL/HARD and the FREE button label is the exe CP949 text `튜토리얼` at file 0x247ad4 (ASCII FREE absent). Evidence: ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf, ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1; seam: pure band table.
     #[test]
     fn planet_bands_cover_every_level_slot() {
         assert_eq!(PlanetBand::of_level(0), Some(PlanetBand::Easy));
@@ -12541,9 +12590,15 @@ mod side_tests {
             ],
             ["EASY", "NORMAL", "HARD"]
         );
-        assert_eq!(PLANET_FREE_LABEL, "FREE");
+        assert_eq!(PLANET_FREE_LABEL, "튜토리얼");
+        assert_eq!(
+            o2jam_text::decode_cp949(PLANET_CAPTIONS[3].cp949).expect("pinned CP949"),
+            PLANET_FREE_LABEL,
+            "FREE label equals the exe TEXT FREE CP949 string"
+        );
     }
 
+    /// CONFIRMED: three catalog songs pair with all three bands in order. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure mission builder over synthetic catalog.
     #[test]
     fn planet_missions_pair_every_song_with_every_band() {
         let blob = side_catalog();
@@ -12558,6 +12613,7 @@ mod side_tests {
         assert!(planet_missions(&[]).is_empty());
     }
 
+    /// CONFIRMED: mission filter returns only the requested band. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure mission filter.
     #[test]
     fn planet_missions_for_band_lists_only_the_picked_band() {
         let blob = side_catalog();
@@ -12570,6 +12626,7 @@ mod side_tests {
         assert!(planet_missions_for_band(&[], PlanetBand::Easy).is_empty());
     }
 
+    /// CONFIRMED: song count skips dead catalog slots. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure catalog helper.
     #[test]
     fn planet_song_count_skips_dead_slots() {
         let blob = side_catalog();
@@ -12578,6 +12635,7 @@ mod side_tests {
         assert_eq!(planet_song_count(&[]), 0);
     }
 
+    /// CONFIRMED: band census returns three bands with per-band song counts. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure census helper.
     #[test]
     fn planet_band_census_counts_every_song_per_band() {
         let blob = side_catalog();
@@ -12593,6 +12651,7 @@ mod side_tests {
             .all(|entry| entry.song_count == 0));
     }
 
+    /// CONFIRMED: band/free captions format NAME (count); the free caption uses the exe TEXT FREE label `튜토리얼` at file 0x247ad4. Evidence: ev_757d22ecde9ec513a6272a4a8695bb82ee247c9e3943d816d65a81e3f59749bf, ev_fae1e1b6e4c57c716460c1ab21e3c93b4f0bb5268f601041f3968b228ac6f6c1; seam: shell caption helper.
     #[test]
     fn planet_captions_carry_band_and_song_count() {
         let blob = side_catalog();
@@ -12600,8 +12659,11 @@ mod side_tests {
         let census = planet_band_census(&entries);
         assert_eq!(planet_band_caption(&census[0]), "EASY (2)");
         assert_eq!(planet_band_caption(&census[2]), "HARD (2)");
-        assert_eq!(planet_free_caption(planet_song_count(&entries)), "FREE (2)");
-        assert_eq!(planet_free_caption(0), "FREE (0)");
+        assert_eq!(
+            planet_free_caption(planet_song_count(&entries)),
+            "튜토리얼 (2)"
+        );
+        assert_eq!(planet_free_caption(0), "튜토리얼 (0)");
     }
 
     /// OPEN DEVIATION: Lanking's left list numbering is shell design; the
@@ -12941,6 +13003,7 @@ mod side_tests {
         assert_eq!(shop_action_at(std::slice::from_ref(&plate), 92, 339), None);
     }
 
+    /// CONFIRMED: next-step note names SendInput and 0x19201006, not FIRSTSTEP. Evidence: ev_1f90400ce7f174dd84088f488e8fabd32fb4a1633ddbb018117a84257ee208a6; seam: planning constant, no runtime claim.
     #[test]
     fn planet_tutorial_plate_next_step_names_only_the_dead_plate() {
         // `S-PLAY-B3` pins Room FIRSTSTEP; only the dimmed Planet
@@ -13458,6 +13521,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: tutorial backdrop loads from archive and rejects garbage/empty. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive loader.
     #[test]
     fn tutorial_backdrop_loads_from_archive() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -13542,6 +13606,7 @@ mod side_tests {
         );
     }
 
+    /// CONFIRMED: side scene paints nothing when figures are absent. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure painter.
     #[test]
     fn side_scene_skips_figures_without_art() {
         let list = o2jam_file::parse_control_list(&side_control_text()).unwrap();
@@ -13997,6 +14062,7 @@ mod shop_entry_frame_tests {
 mod static_planet_emblem_tests {
     use super::*;
 
+    /// CONFIRMED: all five emblem rect centers resolve planet_hit. Evidence: ev_2b4c079acb16f7951c5cb89a342d7b2caa3ce33bfce6c8b9c8ad0a3ef16f473b; live chain: window.rs::route_mouse_edge -> InputSnapshot -> ScreenGame::ingest_snapshot -> click_dispatch -> planet_hit.
     #[test]
     fn planet_board_carries_five_emblem_hit_rects() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->

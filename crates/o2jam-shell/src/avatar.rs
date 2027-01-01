@@ -2885,6 +2885,7 @@ mod avatar_figure_tests {
     use o2jam_file::parse_sprite55;
     use std::path::Path;
 
+    /// CONFIRMED: CCBackground 0x10 setup mode2 -> record0; CCButton 0x20 styles 4/b/c -> record0; other classes leave current frame0. Evidence: ev_ce8ab7ee10e41e689fcec0491a974ed25b9c2a7a5aa761fd974be82fa65cf038, ev_d309f32577e5bfe355b807c79a55abf85b004926b8451a091c13a2f88b4ec5c5, ev_9855f50702aab35125682dec7da720f1259f33ce88e493d78da5f2ba4c23b48e; seam: class setup frame table.
     #[test]
     fn setup_frame_follows_the_exe_class_style_rules() {
         // CCBackground (`0x10` class): setup mode 2 leaves rest/current
@@ -2909,6 +2910,7 @@ mod avatar_figure_tests {
         assert_eq!(exe_setup_frame(0x2550_0002), None);
     }
 
+    /// OPEN DEVIATION: featured card uses SA0501.ojs frame 21 full-body sprite (127x168 at 81,40). Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe featured-card pose/frame selector and capture; seam: v3 capture-pinned frame mapping.
     #[test]
     fn featured_card_figure_uses_the_full_body_sprite_at_the_exe_pose() {
         // Live caller chain: `stage_online_identity` -> `set_avatar_source`
@@ -2940,6 +2942,7 @@ mod avatar_figure_tests {
         assert_eq!(layer.colorkey, 0x7d5f);
     }
 
+    /// OPEN DEVIATION: cart card uses SA0302.ojs frame 9 (69x144 anchor 0,-2) vs entry frame (72x141). Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe cart-card frame/phase selector; seam: v3 capture-pinned cart phase.
     #[test]
     fn cart_card_figure_uses_the_exe_cart_phase_and_relative_anchor() {
         // Live caller chain: `write_shots` -> `shoot_shop_cart` ->
@@ -2998,6 +3001,7 @@ mod avatar_figure_tests {
         blob
     }
 
+    /// CONFIRMED: raw sprite55 2x1 decodes with magenta colorkey and opaque red pixel. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure sprite55 codec.
     #[test]
     fn decodes_first_image_with_colorkey() {
         // 2x1: magenta colorkey, then red.
@@ -3018,6 +3022,7 @@ mod avatar_figure_tests {
         assert_eq!(buf, vec![0x123456, o2jam_render::pack_xrgb(255, 0, 0)]);
     }
 
+    /// CONFIRMED: a sprite image whose byte size is not raw is skipped. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure sprite55 codec.
     #[test]
     fn skips_non_raw_images() {
         // Claims 2x2 but stores 2 bytes: not raw, skipped.
@@ -3042,6 +3047,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: wearer parity selects male even / female odd slot and one body per part. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: selector 0x52e730 parity + pose slot model.
     #[test]
     fn wear_picks_one_body_per_part_from_the_wearer_parity() {
         // Even slots are male, odd female; the five variants of a part
@@ -3065,6 +3071,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: each part block yields one body (torso + two sleeves), not fifteen. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: selector 0x52e730 per-block pick.
     #[test]
     fn wear_picks_one_body_for_each_part_block() {
         // A jacket declares a torso in block 0 and its two sleeves in
@@ -3086,6 +3093,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: one kit pose letter applies to every block; missing kit pose draws nothing. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: selector 0x52e730 pose switch (ADR-0016).
     #[test]
     fn wear_follows_the_kit_pose_in_every_block() {
         // Pinned exe rule (`docs/equip.md`): the pose letter is ONE
@@ -3115,6 +3123,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: instrument row type 0xf/0x10/0x11/0x12 selects pose rows 4/1/3/2. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: pose-row switch 0x52b9b0; pure kit mapping.
     #[test]
     fn worn_pose_reads_the_instrument_row_type() {
         // Live caller chain: `load_worn_figure` -> `worn_pose` ->
@@ -3145,6 +3154,7 @@ mod avatar_figure_tests {
 
     /// 7.55 selector VA `0x52e730` returns null on an empty exact slot
     /// (ADR-0016); no other parity or pose stands in.
+    /// CONFIRMED: empty exact pose/parity slot returns no body. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: selector 0x52e730 null return (ADR-0016).
     #[test]
     fn empty_pose_slot_selector_returns_no_body() {
         // seam: ADR-0016 defines this picker contract; `load_worn_figure`
@@ -3172,6 +3182,7 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   -> compose_worn_rows -> pick_wear_sprites -> AvatarFigure::paint.
     /// Archives absent -> N/A (synthetic archive and table).
+    /// CONFIRMED: empty exact slot stages no substitute body from other parity/pose. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: selector 0x52e730 null return (ADR-0016).
     #[test]
     fn empty_pose_slot_stages_no_substitute_body() {
         let other_parity = sprite55_blob(1, 0, 1, 1, &[0xE0, 0x03]);
@@ -3201,6 +3212,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: female wearer with empty idle slot does not draw the male body. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: selector 0x52e730 parity split.
     #[test]
     fn empty_pose_slot_ignores_the_male_parity_for_a_female_wearer() {
         // seam: ADR-0016 defines this picker contract; no caller
@@ -3217,6 +3229,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: layers composite in push order at their record anchors with colorkey skip. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure figure painter.
     #[test]
     fn layers_composite_at_anchors_in_order() {
         use o2jam_render::Rgb555Image;
@@ -3297,6 +3310,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: worn figure resolves male/female slots from the sprite names and stacks them. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: model fixture over worn-row composer.
     #[test]
     fn worn_figure_stacks_resolved_sprites() {
         let red = sprite55_blob(1, 0x0000, 2, 1, &[0x00, 0x00, 0x00, 0x7C]);
@@ -3345,6 +3359,7 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   (also ScreenGame::stage_seat_figures and restage_shop_avatar).
     /// Archives absent -> N/A (synthetic archive and table).
+    /// OPEN DEVIATION: empty equipment stages default body 30 + face 35/36; face-only wire gains default body. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe equip-to-default composer statically; seam: #336/#243 live capture-pinned default kit.
     #[test]
     fn empty_equipment_stages_the_pinned_default_naked_kit() {
         let body = sprite55_blob(1, 0, 2, 1, &[0, 0, 0, 0x7C]);
@@ -3402,6 +3417,7 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   -> compose_worn_rows -> pick_wear_sprites -> AvatarFigure::paint.
     /// Archives absent -> N/A (synthetic archive and table).
+    /// OPEN DEVIATION: face-only wire kit also stages default arm item 31. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe item-31 companion rule statically; seam: #375 live crop-pinned bare arms.
     #[test]
     fn face_only_wire_kit_stages_the_default_bare_arms() {
         let body = sprite55_blob(1, 0, 1, 1, &[0, 0x7C]);
@@ -3455,6 +3471,7 @@ mod avatar_figure_tests {
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure
     ///   -> compose_worn_rows -> pick_wear_sprites.
     /// Archives absent -> skipped (CI has no game data).
+    /// OPEN DEVIATION: real avatar.opa face-only wire stages 01MI13LA arm at (128,121) 43x43. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static equip composer + fresh crop check; seam: #375 exe-crop pinned arm art.
     #[test]
     fn live_face_only_kit_stages_the_pinned_arm_sprite() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -3509,6 +3526,7 @@ mod avatar_figure_tests {
     ///   main.rs::run_play -> setup_online -> stage_online_identity
     ///   -> connect::stack_worn_figure -> o2jam_shell::load_worn_figure.
     /// Archives absent -> N/A (synthetic archive and table).
+    /// OPEN DEVIATION: kit with a body item keeps its own layers without default prepend. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe default-kit condition statically; seam: #243 default-kit fallback guard.
     #[test]
     fn equipped_figure_keeps_its_own_layers_without_default_fallback() {
         let worn = sprite55_blob(1, 0, 1, 1, &[0, 0x7C]);
@@ -3525,6 +3543,7 @@ mod avatar_figure_tests {
         assert_eq!(figure.layer(1).unwrap().image.words, vec![0x03E0]);
     }
 
+    /// CONFIRMED: unknown ids, missing entries and invalid bodies are skipped. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure worn-figure resolver.
     #[test]
     fn worn_figure_skips_unresolvable_pieces() {
         let archive = opa_blob(&[("real.ojs", &sprite55_blob(1, 0, 1, 1, &[0x00, 0x00]))]);
@@ -3541,6 +3560,7 @@ mod avatar_figure_tests {
         assert!(load_worn_figure(&junk_archive, &table, &[6], true).is_empty());
     }
 
+    /// CONFIRMED: my-room figure reads character equipment through load_worn_figure; unresolvable default ids skip. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure figure composition.
     #[test]
     fn my_room_figure_reads_fetched_character_equipment() {
         let red = sprite55_blob(1, 0x0000, 2, 1, &[0x00, 0x00, 0x00, 0x7C]);
@@ -3565,6 +3585,7 @@ mod avatar_figure_tests {
         assert!(load_my_room_figure(&archive, &table, &bare, true).is_empty());
     }
 
+    /// CONFIRMED: archive sprite loads by name and rejects missing/garbage bodies. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure OPI/sprite loader.
     #[test]
     fn archive_sprite_loads_by_name() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -3575,6 +3596,7 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite(b"garbage", "Logo.ojs").is_none());
     }
 
+    /// CONFIRMED: ojn_cover_figure rejects garbage, empty and OJM bytes. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure OJN cover parser.
     #[test]
     fn ojn_cover_rejects_non_chart_bytes() {
         assert!(ojn_cover_figure(b"garbage").is_none());
@@ -3582,6 +3604,7 @@ mod avatar_figure_tests {
         assert!(ojn_cover_figure(b"OJM\0payload").is_none());
     }
 
+    /// CONFIRMED: installed o2ma757.ojn cover decodes as one 800x600 layer at origin. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data parser proof.
     #[test]
     fn ojn_cover_stage_names_the_song_illustration() {
         // Install-guarded: the 7.55 `Music` folder carries the song
@@ -3637,6 +3660,7 @@ mod avatar_figure_tests {
     /// (`_Note_Combo.ojt` + room stage 4 → the strided
     /// `Note_Combo4.ojt` atlas) routes through the archive loader
     /// instead of dropping (the plain layout accounting rejects it).
+    /// CONFIRMED: _Note_Combo.ojt routes to stage-strided Note_Combo4.ojt atlas with 8 frames. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive routing codec.
     #[test]
     fn combo_runtime_ref_routes_the_stage_atlas() {
         let frames: Vec<u16> = (0..8u16).map(|frame| 0x7C00 + frame).collect();
@@ -3649,6 +3673,7 @@ mod avatar_figure_tests {
     /// Every strided layer carries the parser's own frame pixels
     /// (`frame_data`, record-major), its record anchor, and the atlas
     /// colour key — no invented pixels.
+    /// CONFIRMED: strided sprite decodes record-major frames at each record anchor/key. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure strided codec.
     #[test]
     fn strided_figure_decodes_parser_frames_at_record_anchors() {
         let frames: Vec<u16> = (0..8u16).map(|frame| 0x7C00 + frame).collect();
@@ -3672,6 +3697,7 @@ mod avatar_figure_tests {
 
     /// The stride search accepts only the accounting-exact stride, so
     /// plain bodies and unknown bodies never route as strided.
+    /// CONFIRMED: only accounting-exact stride routes; plain/truncated/unknown do not. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure strided codec guard.
     #[test]
     fn strided_search_accounts_exactly_or_not_at_all() {
         let plain = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -3738,6 +3764,7 @@ mod avatar_figure_tests {
     /// its frames, and before the gap it dropped the body whole.
     /// Each layer pastes the row spans onto its `w×h` canvas; the
     /// trimmed-row gaps stay colour-key (never invented pixels).
+    /// CONFIRMED: prefixed .oji body composes one layer per frame with row spans and key-zero gaps. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure prefixed-oji codec.
     #[test]
     fn prefixed_oji_body_routes_to_composed_layers() {
         let body = prefixed55_body(&[
@@ -3776,6 +3803,7 @@ mod avatar_figure_tests {
     /// pastes its row-group pixel plane onto the colour-key-cleared
     /// canvas at the record anchor (stored word 0 is the transparent
     /// colour; `.oja` headers carry no colour key).
+    /// CONFIRMED: .oja animation routes to one layer per stored frame with pasted row groups. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure OJA codec.
     #[test]
     fn oja_animation_routes_to_frame_layers() {
         // Frame 0: full 4x1 row of two words at anchor (0, 0); its
@@ -3843,6 +3871,7 @@ mod avatar_figure_tests {
     /// six recordless trailing frames at the inherited `(0, 0)`
     /// anchor. Their alpha/mask planes ride the parser for a future
     /// blended paint; the figures paste the pixel planes opaque.
+    /// CONFIRMED: three Playing1.opi .oja bodies decode 6/6/16 frames; jam tail is 300x300 at 0,0. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data codec proof.
     #[test]
     fn oja_bodies_render_from_the_archive() {
         let Some(archive) = install_archive("Playing1.opi") else {
@@ -3876,6 +3905,7 @@ mod avatar_figure_tests {
     /// walk the same row groups with narrower spans (transparent
     /// margins skipped, negative deltas); the repeated-y trio stores
     /// frame outlines only, sharing rows by repeating the `y` word.
+    /// CONFIRMED: ten 7.55 prefixed .oji bodies decode with their stored frame counts. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data codec proof.
     #[test]
     fn oji_prefixed_bodies_render_from_the_archives() {
         let Some(interface) = install_archive("Interface1.opi") else {
@@ -3910,6 +3940,7 @@ mod avatar_figure_tests {
     /// the strict in-order walk accepts exactly that — rows stay
     /// ordered, every row carried at least once, the walk ends on row
     /// `h − 1`.
+    /// CONFIRMED: three repeated-y .oji bodies decode as one-frame figures. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data codec proof.
     #[test]
     fn oji_repeated_y_bodies_render_from_the_archives() {
         let Some(interface) = install_archive("Interface1.opi") else {
@@ -3931,6 +3962,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: avatar_item_by_id returns the first matching row and None for unknown. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure table lookup.
     #[test]
     fn avatar_item_by_id_finds_rows_in_file_order() {
         let table = o2jam_file::AvatarItemTable {
@@ -3993,6 +4025,7 @@ mod avatar_figure_tests {
     /// view position; `.bnd` rects are input bounds, never read at
     /// draw), and the reference photo pins it — the BP gauge shows at
     /// the far-left edge (2,266), not mid-screen (200,3).
+    /// CONFIRMED: anchored body paints at its record anchor, never at the bound rect. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: anchor add 0x41df80; placement view model.
     #[test]
     fn bound_art_paints_at_its_record_anchor_not_its_rect() {
         let figure = anchored_red_figure(2, 266);
@@ -4025,6 +4058,7 @@ mod avatar_figure_tests {
         assert_ne!(buf[3 * 800 + 200], ink, "the rect never positions art");
     }
 
+    /// CONFIRMED: when anchor equals rect origin the art lands on the shared pixel. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: anchor add 0x41df80; placement view model.
     #[test]
     fn duplicated_anchor_and_rect_agree_on_one_pixel() {
         // Verified duplication on 7.55: bound bodies carry absolute
@@ -4055,6 +4089,7 @@ mod avatar_figure_tests {
         assert_eq!(buf[556 * 800 + 489], o2jam_render::pack_xrgb(255, 0, 0));
     }
 
+    /// CONFIRMED: all-zero rect leaves the record anchor as the only placement. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: anchor add 0x41df80; placement view model.
     #[test]
     fn unbound_placements_still_paint_at_record_anchors() {
         // The all-zero rect leaves the origin at the frame corner, so
@@ -4083,6 +4118,7 @@ mod avatar_figure_tests {
         assert_eq!(buf[556 * 800 + 489], o2jam_render::pack_xrgb(255, 0, 0));
     }
 
+    /// CONFIRMED: native anchors scale proportionally on a 400x300 frame. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure anchor scaler.
     #[test]
     fn unbound_anchors_scale_with_the_frame() {
         // Native anchors keep exe proportions on scaled frames: the
@@ -4118,6 +4154,7 @@ mod avatar_figure_tests {
     /// stages the view position (ui-draw.md's open view-from-rect
     /// role); the anchor adds nothing — the art lands on the rect
     /// origin, never on the frame corner.
+    /// OPEN DEVIATION: zero-anchor body stages its view at the bound rect origin. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; next evidence step: static the exe control view origin for zero-anchor bound bodies (#916); seam: ui-draw view-from-rect role OPEN.
     #[test]
     fn zero_anchor_body_paints_at_its_bound_rect_origin() {
         let figure = anchored_red_figure(0, 0);
@@ -4169,6 +4206,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: one image-control body paints only its current frame (record 0); explicit selector paints record 1. Evidence: ev_9855f50702aab35125682dec7da720f1259f33ce88e493d78da5f2ba4c23b48e; seam: one-frame rule 0x42f040/0x42fff0/0x41e0f0.
     #[test]
     fn scene_placement_paints_one_frame_of_a_single_body() {
         // Exe painter rule: one CCImageBox body has one current frame
@@ -4229,6 +4267,7 @@ mod avatar_figure_tests {
         assert_ne!(selected[2], o2jam_render::pack_xrgb(255, 0, 0));
     }
 
+    /// CONFIRMED: stacked bodies each paint one frame at their own anchors. Evidence: ev_9855f50702aab35125682dec7da720f1259f33ce88e493d78da5f2ba4c23b48e; seam: per-body one-frame rule.
     #[test]
     fn scene_placement_keeps_one_frame_per_stacked_body() {
         // Genuinely multi-body kits (worn avatar parts, each built as a
@@ -4273,6 +4312,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: SET clone placement positions rect+anchor and paints one record. Evidence: ev_9e171cfc0f9c823f4798d0f229184dfdebad3cef451e4ce6f7c6d01c59515485, ev_9855f50702aab35125682dec7da720f1259f33ce88e493d78da5f2ba4c23b48e; seam: parent-relative attach 0x50dcc0 + one-frame rule.
     #[test]
     fn clone_placement_paints_one_frame_at_its_rect_plus_anchor() {
         // A `SET` clone is one instance of a template image control:
@@ -4334,6 +4374,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: any anchor offset self-positions the body and paints only record 0. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724, ev_9855f50702aab35125682dec7da720f1259f33ce88e493d78da5f2ba4c23b48e; seam: anchor add 0x41df80 + one-frame rule.
     #[test]
     fn anchored_record_ignores_bound_rect_and_paints_one_frame() {
         // Any anchor offset makes the body self-positioned: the record
@@ -4599,6 +4640,7 @@ mod avatar_figure_tests {
         blob
     }
 
+    /// CONFIRMED: scene_block finds STATE_ROOM and misses absent blocks. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure control-list lookup.
     #[test]
     fn scene_block_finds_room_by_name() {
         let list = o2jam_file::parse_control_list(&room_control_text()).unwrap();
@@ -4606,6 +4648,7 @@ mod avatar_figure_tests {
         assert!(scene_block(&list, RESULT_BLOCK).is_none());
     }
 
+    /// CONFIRMED: scene sprite names keep file order and drop duplicates. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure control-list walk.
     #[test]
     fn scene_sprite_names_keep_file_order_without_repeats() {
         let list = o2jam_file::parse_control_list(&room_control_text()).unwrap();
@@ -4616,6 +4659,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: rect pairing uses ordinal (code & 0xfff)-1; self row stays out. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: exe rect getter 0x548640.
     #[test]
     fn scene_rects_pair_entries_with_bnd_corners() {
         // Verified pairing: rect index `(code & 0xFFF) − 1`. The
@@ -4825,6 +4869,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: diagnostic probe prints staged anchors in the box; no assertion. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data probe.
     #[test]
     fn probe_staged_anchor_in_box() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -4868,6 +4913,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: diagnostic probe prints venue layer geometry; no assertion. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data probe.
     #[test]
     fn probe_venue_layers() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -4900,6 +4946,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: diagnostic probe prints venue layer pixels; no assertion. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data probe.
     #[test]
     fn probe_venue_layer_content() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -4953,6 +5000,7 @@ mod avatar_figure_tests {
         println!("layers differ at {diff} px, box ({min_x},{min_y})-({max_x},{max_y})");
     }
 
+    /// CONFIRMED: diagnostic probe prints picture prop samples; no assertion. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data probe.
     #[test]
     fn probe_picture_prop_owner() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -4985,6 +5033,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: diagnostic probe prints miniature-box images; no assertion. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data probe.
     #[test]
     fn probe_miniature_box() {
         let archive_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -5017,6 +5066,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: behind-sprite predicate accepts quoted/resolved venue names; strip family stays in strips. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell sprite partition lists.
     #[test]
     fn behind_names_match_quoted_and_resolved_forms() {
         assert!(is_playing_behind_sprite("_Playing_BG.ojs"));
@@ -5035,6 +5085,7 @@ mod avatar_figure_tests {
         assert!(!is_playing_behind_sprite("Missing.ojs"));
     }
 
+    /// CONFIRMED: ASCII case fallback loads main_level.ojs for Main_level.ojs. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive loader.
     #[test]
     fn archive_sprite_load_ignores_ascii_case() {
         // 7.55 spells the level plate `main_level.ojs` while the
@@ -5051,6 +5102,7 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite(&archive, "Missing.ojs").is_none());
     }
 
+    /// CONFIRMED: _Playing_BG.ojs falls back to Playing_BG.ojs; true misses stay None. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive loader.
     #[test]
     fn runtime_behind_ref_loads_through_its_bare_stem() {
         // The `_Playing_BG.ojs` block ref is runtime-deferred, never
@@ -5110,6 +5162,7 @@ mod avatar_figure_tests {
         assert!(load_archive_sprite_for_stage(&archive, "_Playing_BG.ojs", Some(1)).is_some());
     }
 
+    /// CONFIRMED: _Note_Click and _Note_LongCombo take the bare stem even with a stage. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure archive loader.
     #[test]
     fn stage_unsettled_kit_arms_take_the_bare_stem() {
         // `Note_Click` builds a variant kit the stage alone cannot
@@ -5148,6 +5201,7 @@ mod avatar_figure_tests {
         assert_eq!(buf[0], o2jam_render::pack_xrgb(0, 0, 255));
     }
 
+    /// CONFIRMED: behind pass clips excluded rect columns. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure placement painter.
     #[test]
     fn behind_paint_clips_exclusion_zones() {
         // One 4-wide red layer at the origin with the middle two
@@ -5194,6 +5248,7 @@ mod avatar_figure_tests {
         assert_eq!(buf, vec![red_ink, 0, 0, red_ink]);
     }
 
+    /// CONFIRMED: foreground and behind passes paint disjoint sprite sets. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure placement painter.
     #[test]
     fn foreground_paint_skips_behind_sprites() {
         // The split paints disjoint sets: foreground paints the
@@ -5269,6 +5324,7 @@ mod avatar_figure_tests {
         assert_eq!(behind_buf, vec![o2jam_render::pack_xrgb(255, 0, 0)]);
     }
 
+    /// OPEN DEVIATION: zero-anchor body paints at the scaled bound rect origin, not frame corner. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; next evidence step: static the exe view origin for zero-anchor bound controls (#916); seam: view-from-rect role OPEN.
     #[test]
     fn scene_figures_paint_zero_anchor_body_at_its_bound_rect() {
         // The verified draw chain, refined for zero anchors: the
@@ -5315,6 +5371,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: scene painter leaves the buffer untouched when no figure resolves. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure placement painter.
     #[test]
     fn scene_figures_skip_missing_sprites() {
         let list = o2jam_file::parse_control_list(&room_control_text()).unwrap();
@@ -5334,6 +5391,7 @@ mod avatar_figure_tests {
         assert_eq!(buf, vec![0x123456u32; 8 * 8]);
     }
 
+    /// CONFIRMED: figure extent measures anchors plus sizes without centering. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure figure helper.
     #[test]
     fn figure_extent_covers_anchors_and_sizes() {
         // No centering: extent only measures native anchors plus
@@ -5417,6 +5475,7 @@ mod avatar_figure_tests {
         assert!(entry_takes_rect(block.all_entries()[1]));
     }
 
+    /// OPEN DEVIATION: bound zero-anchor list paints from rect origin; anchored button paints at its anchor. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; next evidence step: static the exe view origin for zero-anchor bound controls (#916); seam: zero-anchor view-from-rect role OPEN.
     #[test]
     fn bound_layers_paint_at_their_authored_positions() {
         // Verified draw math (draw-chain audit): each layer blits at
@@ -5460,6 +5519,7 @@ mod avatar_figure_tests {
         assert_eq!(buf[30 * 800 + 40], 0);
     }
 
+    /// CONFIRMED: without .bnd the sprite anchor positions art 1:1. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: anchor add 0x41df80.
     #[test]
     fn unbound_layers_paint_at_the_record_anchor() {
         // No `.bnd`: the sprite's own anchor positions it, 1:1.
@@ -5508,6 +5568,7 @@ mod avatar_figure_tests {
         assert_eq!(buf[0], 0);
     }
 
+    /// CONFIRMED: anchor_placements skips art-less and scrollbar rows and keeps deferred names. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure control-list placement.
     #[test]
     fn anchor_placements_skip_artless_and_scrollbar_entries() {
         // Sprite-less text rows and scrollbar parameters draw no
@@ -5565,6 +5626,7 @@ mod avatar_figure_tests {
         assert!(anchor_placements(&block).is_empty());
     }
 
+    /// CONFIRMED: layers index in paint order and empty figures have no layer. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure figure helper.
     #[test]
     fn figure_layers_index_in_paint_order() {
         let red = sprite55_blob(1, 0x0000, 1, 1, &[0x00, 0x7C]);
@@ -5621,6 +5683,7 @@ mod avatar_figure_tests {
         ))
     }
 
+    /// OPEN DEVIATION: every decodable bound body paints on its anchor/rect authored position. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; next evidence step: static zero-anchor view origin and re-run the 40+ entry proof (#916); seam: install-data placement proof; zero-anchor view role OPEN.
     #[test]
     fn every_bound_body_paints_on_its_authored_position() {
         // Multi-entry proof of the shared placement rule on real 7.55
@@ -5783,6 +5846,7 @@ mod avatar_figure_tests {
         buf
     }
 
+    /// CONFIRMED: a 12-frame part paints one paint-clock frame while a single-frame body paints every frame. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: synthetic painting fixture over the exe frame rule.
     #[test]
     fn kitted_figure_breathes_one_frame_per_part() {
         // Live caller chain:
@@ -5829,6 +5893,7 @@ mod avatar_figure_tests {
         );
         assert_eq!(pixel(&ticked, 12), breathing_test_ink(0x7FFF));
     }
+    /// CONFIRMED: phase is (ms/66)%48; 66 ms tick and 48 steps. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724, ev_7894ffc02d7667eb9a4861c66d945bb97740baac970707ace5cbc977649c84ac; seam: CAvatar ctor + paint phase constants.
     #[test]
     fn avatar_animation_phase_clock_guard() {
         // Live caller chain:
@@ -5851,6 +5916,7 @@ mod avatar_figure_tests {
         assert_eq!(avatar_animation_phase(1000), 15);
     }
 
+    /// CONFIRMED: born_ms stamps construction and phase derives from now-born. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724, ev_7894ffc02d7667eb9a4861c66d945bb97740baac970707ace5cbc977649c84ac; seam: CAvatar ctor +0x1f4 global clock.
     #[test]
     fn avatar_construction_clock_phase_guard() {
         // Live caller chain:
@@ -5872,6 +5938,7 @@ mod avatar_figure_tests {
         assert_eq!(phase_late, 0);
     }
 
+    /// CONFIRMED: frame rule: phase below count shows phase; 12/24-frame bodies wrap with zero bump to 1; others hold frame 1 or 0. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: pure frame helper from 0x52b9b0 assembly.
     #[test]
     fn avatar_part_frame_follows_the_exe_frame_rule() {
         // Exe frame rule (paint VA `0x52b9b0`, REA asm ev_52f016af…):
@@ -5899,6 +5966,7 @@ mod avatar_figure_tests {
         assert_eq!(worn_part_frame(47, 13), 1);
     }
 
+    /// CONFIRMED: one 66 ms step advances the 12-frame part; phase 12 asks frame 1, never frame 0. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: synthetic painting fixture over the exe frame rule.
     #[test]
     fn tt222d_breathing_body_advances_between_animation_steps() {
         // MOTION ACROSS TICKS (ticket #222d): two paints of the same
@@ -5934,6 +6002,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: one-image body holds frame 0 across all 48 phases. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: synthetic painting fixture over the exe frame rule.
     #[test]
     fn tt222d_still_part_holds_its_pose_and_never_blanks() {
         // STILL-VARIANT GUARD (ticket #222d): the idle pose (`I`) of the
@@ -5963,6 +6032,7 @@ mod avatar_figure_tests {
         }
     }
 
+    /// CONFIRMED: 12-frame instrument pose advances one frame per step and never stacks. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: synthetic painting fixture.
     #[test]
     fn tt222d_instrument_pose_animates_the_sleeves() {
         // INSTRUMENT POSE (ticket #222d): the `G`/`B`/`K`/`D` variants
@@ -5988,6 +6058,7 @@ mod avatar_figure_tests {
         );
     }
 
+    /// CONFIRMED: a 5-frame run paints one frame per tick, never all five. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: synthetic painting fixture.
     #[test]
     fn tt222_selection_path_paints_one_frame_per_run() {
         // Ticket #222 round 2 selection-path guard: a body whose run
@@ -6017,6 +6088,7 @@ mod avatar_figure_tests {
         assert_ne!(parked, ticked, "the clock advances the selected frame");
     }
 
+    /// CONFIRMED: a 24-frame hand run paints one frame per tick, never all 24. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: synthetic painting fixture.
     #[test]
     fn tt222_hand_run_paints_one_frame_per_run() {
         // Ticket #222 hand leg: a 24-frame body (the hand's multi-block
@@ -6111,6 +6183,7 @@ mod avatar_figure_tests {
         let _ = AVATAR_BREATHING_TICK_MS;
     }
 
+    /// OPEN DEVIATION: live tester kit stages one pose per anchor in a single paint. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe variant-per-anchor selection gate; seam: exe equipment-to-run selection gate OPEN.
     #[test]
     fn tt222_single_paint_blits_one_pose_per_hand_anchor() {
         // Ticket #222 within-paint ghost guard: a single paint of the
@@ -6196,6 +6269,7 @@ mod avatar_figure_tests {
         buf
     }
 
+    /// CONFIRMED: live kit stages 12-frame and 1-frame parts; one step moves it and phase 12 equals frame 1. Evidence: ev_d2a8975854079e01162a35987081bc6119614c25325c005b69d4db72055378ef; seam: install-data fixture over the exe frame rule.
     #[test]
     fn tt222d_live_kit_moves_between_animation_steps() {
         // MOTION-ACROSS-TICKS guard on the live kit (ticket #222d): two

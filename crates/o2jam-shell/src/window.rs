@@ -725,40 +725,65 @@ pub fn double_click_notice(state_word: u16, x: i32, y: i32) -> Option<UiNotice> 
 }
 
 /// Scene ids whose system close command is consumed without a quit
-/// dialog (`FUN_005a5600`, file `0x1a5600`; `ev_e4eb4461…`).
+/// notice (`FUN_005a5600`, file `0x1a5600`; `ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`).
 /// Loading is the opening phase of scene 10: the state factory's case
 /// 10 builds the playing states and passes that id to the init slot
-/// (`FUN_004e47a0`, file `0xe47a0`; `ev_0a4ee6a9…`).
+/// (`FUN_004e47a0`, file `0xe47a0`).
 const CLOSE_QUIET_RESULT_SCENE_ID: u32 = 7;
 const CLOSE_QUIET_PLAYING_SCENE_ID: u32 = 10;
 
-/// Exit decision of the window-close arm (`0x5a5190` -> `0x5a5600`
-/// -> `0x5a5020` -> `WM_QUIT`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuitDisposition {
-    /// The event loop ends on a close request.
-    ExitLoop,
-    /// The scene gate consumes the close request; no exit is posted.
-    Ignore,
+/// Notice posted by the exe system-close body `0x5a5600` for every
+/// other scene: `FUN_00478c90(2, 0xffe, text, 0)` packs type 2 and
+/// subcode `0xffe` (plain caption `0x647258`, or two-line download
+/// caption `0x647278` while a transfer stands). The body also calls
+/// `0x5a8b20` on the plain-caption arm; that helper only shows the
+/// two stored Win32 web handles, so the winit shell has no handle to
+/// show. `0x5a5190` consumes SC_CLOSE and never exits the loop on
+/// this arm.
+pub const QUIT_CONFIRM_NOTICE_KIND: u16 = 2;
+pub const QUIT_CONFIRM_NOTICE_CODE: u16 = 0xffe;
+
+/// One `0x5a5600` quit-confirm notice.
+#[must_use]
+pub const fn quit_confirm_notice() -> UiNotice {
+    UiNotice::new(QUIT_CONFIRM_NOTICE_KIND, QUIT_CONFIRM_NOTICE_CODE, 0, 0, 0)
 }
 
-/// The legacy exit seam used by the Tier 3 live leg: outside the
-/// two quiet scenes the close arm ends the loop.
+/// Close disposition of the window-close arm (`0x5a5190` WM_SYSCOMMAND
+/// `0x112`/`0xf060` -> `0x5a5600`). The exe consumes SC_CLOSE; scenes
+/// 7 and 10 return with no notice, every other scene posts the
+/// quit-confirm notice `(2, 0xffe)` and never calls `PostQuitMessage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuitDisposition {
+    /// Legacy exit seam for the Tier 3 boot leg; not produced by the
+    /// exe SC_CLOSE scene gate.
+    ExitLoop,
+    /// The scene gate consumes the close request; no notice is posted.
+    Ignore,
+    /// The close request posts the quit-confirm notice `(2, 0xffe)`;
+    /// the loop keeps running until the sheet confirms.
+    QuitConfirm,
+}
+
+/// The legacy exit seam used by the Tier 3 live leg: kept as a
+/// standalone fixture decision, not the exe SC_CLOSE arm.
 #[must_use]
 pub const fn window_close_disposition() -> QuitDisposition {
     QuitDisposition::ExitLoop
 }
 
 /// The winit close arm passes the current scene id to the exe's
-/// close gate. Scene 10 (Loading/Playing) and scene 7 are refused;
-/// every other scene takes the legacy quit path.
+/// close gate (`0x5a5600`; `ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`).
+/// Scene ids 7 and 10 return without a notice; every other scene posts
+/// the quit-confirm notice `(2, 0xffe)` (the exe also requires the
+/// shared UI flag and an idle queue before posting).
 #[must_use]
 pub const fn exe_scene_close_disposition(scene_id: Option<u32>) -> QuitDisposition {
     match scene_id {
         Some(CLOSE_QUIET_RESULT_SCENE_ID) | Some(CLOSE_QUIET_PLAYING_SCENE_ID) => {
             QuitDisposition::Ignore
         }
-        _ => QuitDisposition::ExitLoop,
+        _ => QuitDisposition::QuitConfirm,
     }
 }
 
@@ -1523,8 +1548,11 @@ impl ApplicationHandler for WindowHandler {
                 self.log_message_arm(SYS_CLOSE_COMMAND);
                 let scene_id = options::f8_scene_id_of(self.shell.game.screen_name());
                 match exe_scene_close_disposition(scene_id) {
-                    QuitDisposition::ExitLoop => event_loop.exit(),
+                    QuitDisposition::QuitConfirm => {
+                        self.queued_notice_mirror.push(quit_confirm_notice());
+                    }
                     QuitDisposition::Ignore => {}
+                    QuitDisposition::ExitLoop => event_loop.exit(),
                 }
             }
             WindowEvent::Focused(focused) => {
@@ -1659,6 +1687,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: hub state-13 UI-event arm reaches opener 0x4f4bd0 with selector 1 and a stored handle. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; seam: Win32 hub message arm; gate is whole behavior.
     #[test]
     fn coupon_host_arm_needs_the_state_13_selector_and_a_stored_handle() {
         // seam: this Win32 hub arm has no message pump in this client;
@@ -1675,6 +1704,7 @@ mod tests {
     }
 
     // Evidence: docs/pins/payment.md:20 (coupon/jamcard opener split).
+    /// CONFIRMED: selector 0 stays off the coupon opener arm. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: selector split in 0x4f4bd0.
     #[test]
     fn coupon_host_arm_leaves_the_jamcard_selector_alone() {
         // seam: selector zero names jamcard, not the coupon form.
@@ -1687,6 +1717,7 @@ mod tests {
     // Evidence: `FUN_004f4bd0` VA `0x4f4bd0` reads `DAT_0076fc5c` and
     // compares it against zero (jamcard) then one (coupon); the only
     // writer stores one. `ev_79e0db5afb3c5787522e3317d8fb9dbe9f124bc1ae5156717b875eeefa382335`.
+    /// CONFIRMED: opener 0x4f4bd0 selects jamcard only for selector 0, coupon for 1, none otherwise. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: Win32 hub arm gate.
     #[test]
     fn jamcard_host_arm_opens_only_on_the_zero_selector_tier0() {
         // seam: this Win32 hub arm has no message pump in this client;
@@ -1727,6 +1758,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: only WM_APP+0x32 reaches the coupon opener arm. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: hub message gate.
     #[test]
     fn coupon_host_arm_needs_the_ui_message() {
         // seam: other hub messages do not reach the opener.
@@ -1741,6 +1773,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: WM_APP+0x31 hides both stored web handles through 0x5a8ba0. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: hub arm without a Win32 pump.
     #[test]
     fn exe_app_hide_message_hides_web_sheets_with_a_stored_handle() {
         // seam: `WM_APP+0x31` reaches `0x5a8ba0` only from the Win32
@@ -1856,6 +1889,7 @@ mod tests {
         handler
     }
 
+    /// CONFIRMED: static scene with no input owes no repaint. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell event-loop idle policy.
     #[test]
     fn static_scene_repaints_only_on_input() {
         // The #138 idle arm: a static scene with no input owes the
@@ -1869,12 +1903,14 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: static scene repaints the pass dirtied by input. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell event-loop idle policy.
     #[test]
     fn static_scene_repaints_the_dirtied_pass() {
         let now = std::time::Instant::now();
         assert_eq!(plan_repaint(true, None, None, now), (true, None));
     }
 
+    /// CONFIRMED: first heartbeat pass paints immediately and arms the next deadline. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell event-loop pacing.
     #[test]
     fn heartbeat_scene_paints_its_first_pass_immediately() {
         let now = std::time::Instant::now();
@@ -1885,6 +1921,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: heartbeat waits to the deadline, then re-arms off that paint. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell event-loop pacing.
     #[test]
     fn heartbeat_scene_paces_repaints_off_the_last_paint() {
         let start = std::time::Instant::now();
@@ -1902,6 +1939,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: 66 ms heartbeat grid skips a 45 ms paint cost. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: CAvatar 0x52b180 stores 0x42 ms; shell heartbeat grid.
     #[test]
     fn avatar_step_survives_a_paint_that_eats_the_deadline_slack() {
         // Live caller chain: about_to_wait -> plan_repaint ->
@@ -1920,6 +1958,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: a paint longer than a step resumes on the next grid point. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell event-loop pacing.
     #[test]
     fn heartbeat_skips_deadlines_missed_by_a_long_paint() {
         // The same live chain as avatar_step_survives_a_paint_that_eats_
@@ -1935,6 +1974,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: input repaints immediately and re-arms the heartbeat. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn heartbeat_scene_repaints_at_once_on_input() {
         // Input never waits for the deadline — and the deadline
@@ -1951,6 +1991,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: route_text forwards committed text to the game. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: winit text seam.
     #[test]
     fn committed_text_reaches_the_game() {
         let (mut handler, probe) = probed_handler();
@@ -1958,6 +1999,7 @@ mod tests {
         assert_eq!(probe.borrow().texts, vec!["hello".to_owned()]);
     }
 
+    /// CONFIRMED: route_erase forwards each erase to the game. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: winit text seam.
     #[test]
     fn erase_reaches_the_game() {
         let (mut handler, probe) = probed_handler();
@@ -1966,6 +2008,7 @@ mod tests {
         assert_eq!(probe.borrow().deletes, 2);
     }
 
+    /// CONFIRMED: lane press and release reach the game through snapshot delivery. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell key routing; ADR-0013.
     #[test]
     fn lane_keys_still_reach_their_lane() {
         let (mut handler, probe) = probed_handler();
@@ -1986,6 +2029,7 @@ mod tests {
         assert!(probe.borrow().lanes.is_empty());
     }
 
+    /// CONFIRMED: native-size pointer press/release maps 1:1 and reaches the game. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn left_press_reaches_the_game_at_native_pixels() {
         let (mut handler, probe) = probed_handler();
@@ -2002,6 +2046,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: motion caches pointer and press/release edges queue for one freeze. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: winit MouseInput arm bodies; ADR-0013.
     #[test]
     fn mouse_input_arm_routes_motion_then_both_edges_to_the_game() {
         // The live case (#118 playtest): a motion event lands first,
@@ -2031,6 +2076,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: one freeze carries both queued pointer edges. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: ADR-0013 whole-snapshot intake.
     #[test]
     fn snapshot_intake_delivers_both_edges_in_one_freeze() {
         // #141 seam-drift guard, kept through the snapshot migration:
@@ -2079,6 +2125,7 @@ mod tests {
         assert_eq!(probe.borrow().pointers, vec![Some((10, 20))]);
     }
 
+    /// CONFIRMED: a freeze drains the edge queue and the next freeze carries none. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: ADR-0013 whole-snapshot intake.
     #[test]
     fn frozen_snapshot_drains_the_queue_exactly_once() {
         // The per-frame edge queue (ADR-0013): one freeze carries
@@ -2101,6 +2148,7 @@ mod tests {
         assert_eq!(probe.borrow().edges.len(), 2);
     }
 
+    /// CONFIRMED: held button state persists across edge-less snapshots. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn button_state_survives_empty_freezes_between_edges() {
         // State vs edges (SDL `GetKeyboardState` warning): a hold
@@ -2216,6 +2264,7 @@ mod tests {
         (WindowHandler::new(shell), inner, routed)
     }
 
+    /// CONFIRMED: SeamGame forwards dialog_owns_input so the double-click notice fires. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: WindowHandler::route_window_left_press -> stage_double_click_at_native -> SeamGame::dialog_owns_input -> double_click_notice.
     #[test]
     fn seam_game_forwards_the_live_dialog_host_query_for_a_double_click() {
         // Live chain (Tier 1): a real 3003 answer staged on the inner
@@ -2248,6 +2297,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: ESC leaves Avi through 0x4f3e70; planet gear down arms and up fires Options. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: shell press split (#115); ESC handler 0x4f3e70.
     #[test]
     fn mouse_input_arm_arms_the_planet_press_split_after_the_pinned_key() {
         // A real ScreenGame behind the seam, two scenes deep:
@@ -2296,6 +2346,7 @@ mod tests {
     /// `deliver_snapshot` -> `SeamGame::ingest_snapshot` ->
     /// `ScreenGame::click_planet_modal` -> `confirm_quit` ->
     /// `should_exit_after_frame`.
+    /// CONFIRMED: quit-confirm OK reaches should_exit_after_frame through snapshot intake. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; live chain: WindowHandler::window_event -> route_mouse_input -> deliver_snapshot -> SeamGame::ingest_snapshot -> confirm_quit -> should_exit_after_frame.
     #[test]
     fn quit_confirm_ok_reaches_the_window_exit_decision() {
         let (mut handler, game, _) = seamed_handler();
@@ -2345,6 +2396,7 @@ mod tests {
         fn paint(&mut self, _frame: &mut o2jam_render::Frame<'_>) {}
     }
 
+    /// CONFIRMED: route_focus_change forwards both activation edges. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: winit Focused arm; WM_ACTIVATEAPP stand-in.
     #[test]
     fn focus_arm_forwards_both_activation_edges_to_the_game_loop() {
         // Live chain (Tier 1): `main.rs::run_play` -> `Shell::run` ->
@@ -2360,6 +2412,7 @@ mod tests {
         assert_eq!(*seen.borrow(), [false, true], "off and on both reached");
     }
 
+    /// CONFIRMED: activation captions: Playing->Room, empty Loading->lobby, named Loading->Waiting. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: window_event -> route_focus_change -> GameLoop::focus_changed -> ScreenGame::apply_focus_change.
     #[test]
     fn playing_focus_exit_selects_the_three_pinned_scene_captions() {
         // Live chain (Tier 1): `main.rs::run_play` -> `Shell::run` ->
@@ -2444,6 +2497,7 @@ mod tests {
         game
     }
 
+    /// CONFIRMED: focus loss records pause; activation returns Playing to Room with Room caption. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: WindowHandler::window_event -> route_focus_change -> GameLoop::focus_changed -> enter_screen(Room).
     #[test]
     fn focus_return_from_playing_installs_room_with_the_pinned_caption() {
         // Live chain (Tier 1): `main.rs::run_play` -> `Shell::run` ->
@@ -2476,6 +2530,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: focus return from Loading with empty title installs Room with lobby caption. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: WindowHandler::window_event -> route_focus_change -> GameLoop::focus_changed -> clear_waiting_seats -> enter_screen(Room).
     #[test]
     fn focus_return_from_loading_with_empty_title_installs_room_with_lobby_caption() {
         // Live chain (Tier 1): `main.rs::run_play` -> `Shell::run` ->
@@ -2529,6 +2584,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: press+release queued in one frame fire exactly one click. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: ADR-0013 per-frame edge queue.
     #[test]
     fn intra_frame_tap_registers_exactly_one_click() {
         // The exe's per-frame drain (A46): a press and a release
@@ -2565,6 +2621,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: pointer motion without edges never fires a click. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: ADR-0013 edge-only click model.
     #[test]
     fn state_without_edges_never_clicks() {
         // The counterpart the SDL warning demands: snapshots that
@@ -2586,6 +2643,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: letterbox press maps to None and queues no edge. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell presenter mapping.
     #[test]
     fn mouse_input_arm_drops_a_press_in_the_letterbox_bars() {
         // 1600x900 letterboxes the native frame with 200 px side
@@ -2623,6 +2681,7 @@ mod tests {
         assert!(probe.borrow().edges.is_empty());
     }
 
+    /// CONFIRMED: unsized surface drops pointer edges. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell surface guard.
     #[test]
     fn clicks_need_a_sized_surface() {
         let (mut handler, probe) = probed_handler();
@@ -2632,6 +2691,7 @@ mod tests {
         assert!(probe.borrow().edges.is_empty());
     }
 
+    /// CONFIRMED: 1600x900 side bars reject while native edges map. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell presenter mapping.
     #[test]
     fn letterbox_bars_never_click_through() {
         // 1600x900 centers 800x600 with 200 px side bars.
@@ -2641,12 +2701,14 @@ mod tests {
         assert_eq!(window_to_native(1600, 900, 1399.9, 899.9), Some((799, 599)));
     }
 
+    /// CONFIRMED: zero width or height rejects window mapping. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell presenter guard.
     #[test]
     fn window_mapping_rejects_degenerate_geometry() {
         assert_eq!(window_to_native(0, 600, 0.0, 0.0), None);
         assert_eq!(window_to_native(800, 0, 0.0, 0.0), None);
     }
 
+    /// CONFIRMED: 800x600 present layout has zero offset and native draw size. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell presenter layout.
     #[test]
     fn present_accepts_native_backbuffer_at_native_size() {
         let layout = present_layout(800, 600, 800 * 600, backbuffer_words());
@@ -2663,6 +2725,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: wide window letterboxes with 200 px side bars and 1200x900 draw. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_letterboxes_wide_window_with_uniform_scale() {
         let layout = present_layout(1600, 900, 1600 * 900, backbuffer_words());
@@ -2679,6 +2742,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: tall window letterboxes with top/bottom bars and 600x450 draw. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_letterboxes_tall_window_with_uniform_scale() {
         let layout = present_layout(600, 800, 600 * 800, backbuffer_words());
@@ -2695,12 +2759,14 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: zero window sides reject present. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_rejects_zero_window_sides() {
         assert_eq!(present_layout(0, 600, 0, backbuffer_words()), None);
         assert_eq!(present_layout(800, 0, 0, backbuffer_words()), None);
     }
 
+    /// CONFIRMED: window buffer length mismatch rejects present. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_rejects_mismatched_window_buffer() {
         assert_eq!(
@@ -2709,6 +2775,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: short native backbuffer rejects present. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_rejects_short_backbuffer() {
         assert!(!backbuffer_ready(backbuffer_words() - 1));
@@ -2719,6 +2786,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: 80x60 window scales the full 800x600 frame. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_layout_covers_small_window_from_full_frame() {
         let backbuffer = vec![7u32; backbuffer_words()];
@@ -2738,6 +2806,7 @@ mod tests {
         assert!(dst.iter().all(|pixel| *pixel == 7));
     }
 
+    /// CONFIRMED: present clears only letterbox bars and scales the stale frame verbatim. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_clears_only_bars_over_stale_pixels() {
         // Pinned presenter policy (`docs/channel-fill.md`): the native
@@ -2774,6 +2843,7 @@ mod tests {
         assert!(window.iter().all(|pixel| *pixel != STALE_WINDOW));
     }
 
+    /// CONFIRMED: letterbox bars paint black while content keeps frame pixels. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: shell window/input seam.
     #[test]
     fn present_paints_letterbox_bars_black() {
         let backbuffer = vec![7u32; backbuffer_words()];
@@ -2794,6 +2864,7 @@ mod tests {
         assert_eq!(dst[bar_end], 7);
     }
 
+    /// CONFIRMED: changed display mode rebuilds 800x600 surfaces/fullscreen and records clock. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staged display-mode plan; no winit caller yet.
     #[test]
     fn mode_change_rebuilds_the_800x600_surface_and_window_style() {
         // seam: the display-mode word has no winit caller yet, so the
@@ -2812,6 +2883,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: 0x5a35c0 formats supplied text and 0x5a8ab0 picks popup or delayed close. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: no Win32 MessageBox in winit client.
     #[test]
     fn supplied_error_string_reaches_the_modal_popup_arm() {
         // seam: the missing fatal-error caller (`0x5a35c0`) is the
@@ -2827,6 +2899,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: 0x5a36d0 resolves text via 0x5a3820; code 0 is silent. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: no live fatal-error caller.
     #[test]
     fn numeric_error_code_resolves_before_the_popup_arm() {
         // seam: `0x5a36d0` chooses text through `0x5a3820` before it
@@ -2865,6 +2938,7 @@ mod tests {
         buffer
     }
 
+    /// CONFIRMED: staged error popup paints distinct ink over the scene. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: induced failure hook stands in for missing fatal caller.
     #[test]
     fn supplied_error_paints_a_popup_over_the_window_frame() {
         // seam: no production caller reaches `raise_error_from_supplied`;
@@ -2896,6 +2970,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: mapped code paints pinned message; unknown code paints fallback. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: induced failure hook.
     #[test]
     fn mapped_error_code_paints_its_pinned_text_in_the_popup() {
         // seam: no production caller reaches `raise_error_from_code`; the
@@ -2929,6 +3004,7 @@ mod tests {
     }
 
     // Evidence: docs/pins/input-msg.md:337 (0x5a36d0 shows the box only for a nonzero code).
+    /// CONFIRMED: code zero leaves the frame silent and unchanged. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35; seam: induced failure hook.
     #[test]
     fn zero_error_code_leaves_the_window_frame_unchanged() {
         // seam: the popup-or-close helper's silent arm has no winit
@@ -2940,6 +3016,7 @@ mod tests {
         assert!(after == before, "code zero must stay silent");
     }
 
+    /// CONFIRMED: state bit 2 raises notice 10,3,0; x/y are shell-extracted press coordinates. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: no WM_LBUTTONDBLCLK in winit; notice words from 0x548b10.
     #[test]
     fn double_click_raises_the_pinned_notice_only_with_the_state_bit() {
         // seam: the winit event loop has no `WM_LBUTTONDBLCLK`; the
@@ -2956,6 +3033,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: two window presses queue notice 10,3,0,21,42 when the dialog host bit is set. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; live chain: WindowHandler::route_mouse_input -> stage_double_click_at_native -> is_double_click_pair -> double_click_notice -> queued_ui_notices.
     #[test]
     fn window_double_click_queues_the_pinned_notice_when_the_bit_is_set() {
         // Live chain (Tier 1): `main.rs::run_play` -> `Shell::run` ->
@@ -2983,6 +3061,7 @@ mod tests {
     // through `0x542750` is set.
     // Input: one left press at (21,42) is one button-down; the
     // double-click arm never fires and no notice is queued.
+    /// CONFIRMED: one left press never reaches the double-click notice arm. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: one press is not a pair.
     #[test]
     fn one_left_press_queues_no_double_click_notice() {
         // seam: the Win32 hub only gets `WM_LBUTTONDBLCLK` after a
@@ -3003,6 +3082,7 @@ mod tests {
     // Input: two left presses at (-20,-20) are in the letterbox;
     // `window_to_native` rejects both, so no native press pair is
     // formed for the double-click arm and no notice is queued.
+    /// CONFIRMED: presses outside native bounds form no double-click pair. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: window_to_native rejects outside points.
     #[test]
     fn presses_outside_the_window_queue_no_double_click_notice() {
         // seam: `window_to_native` rejects letterbox/outside points,
@@ -3015,6 +3095,7 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
+    /// OPEN DEVIATION: a Resized event drops the pending first press. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: capture two presses spanning a Resized event in the 7.55 hub; seam: shell window behavior.
     #[test]
     fn resize_clears_the_pending_double_click_press() {
         // Our choice, not an exe pin: a resized hit-test surface
@@ -3042,6 +3123,7 @@ mod tests {
     // Input: presses at (21,42) and (31,42) are 10 px apart, outside
     // the 4 px rectangle this client pins as an OPEN stand-in for
     // the OS rule (#1122); the client sees two presses and no notice.
+    /// OPEN DEVIATION: a 10 px press pair exceeds the shell 4 px double-click rectangle. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; next evidence step: pin GetDoubleClickTime/SM_CXDOUBLECLK at the hub or capture it; seam: Windows default rectangle stand-in (#1122).
     #[test]
     fn far_apart_press_pair_queues_no_double_click_notice() {
         // seam: the exe hub applies the OS double-click rectangle;
@@ -3065,6 +3147,7 @@ mod tests {
     // Input: the first press is 600 ms old, outside the 500 ms
     // interval this client pins as an OPEN stand-in for the OS rule
     // (#1122); the client sees two presses and no notice.
+    /// OPEN DEVIATION: a 600 ms press pair exceeds the shell 500 ms double-click time. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; next evidence step: pin GetDoubleClickTime at the hub or capture it; seam: Windows default time stand-in (#1122).
     #[test]
     fn slow_press_pair_queues_no_double_click_notice() {
         // seam: the exe hub applies the OS double-click time; this
@@ -3092,6 +3175,7 @@ mod tests {
     // Input: a press pair at (21,42) with the dialog host's mode
     // bit 2 clear; `0x548b10` reads that word through `0x542750`
     // and posts no notice even though the pair is a double-click.
+    /// CONFIRMED: 0x548b10 posts nothing when control mode bit 2 is clear. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: dialog-host mode gate.
     #[test]
     fn press_pair_with_a_clear_bit_queues_no_double_click_notice() {
         // seam: the exe's `0x548b10` reads bit 2 of the control mode
@@ -3105,11 +3189,12 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
+    /// CONFIRMED: legacy helper fixture returns ExitLoop; this tests only the Tier 3 helper, not the CloseRequested path (CloseRequested posts notice (2,0xffe) via QuitConfirm for room, or Ignore for scenes 7/10). Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: standalone legacy fixture, not the exe close gate.
     #[test]
-    fn window_close_request_quits_the_loop() {
-        // seam: `WindowEvent::CloseRequested` is the winit stand-in
-        // for `WM_DESTROY`; the decision is extracted so a guard and
-        // the Tier 3 boot leg name the same exit arm.
+    fn legacy_window_close_disposition_fixture_is_exit_loop() {
+        // seam: legacy Tier 3 fixture helper. The exe SC_CLOSE arm
+        // (`WindowEvent::CloseRequested`) uses exe_scene_close_disposition
+        // and never calls this helper.
         assert_eq!(window_close_disposition(), QuitDisposition::ExitLoop);
     }
 
@@ -3118,10 +3203,14 @@ mod tests {
     /// raise a real `CloseRequested`, so the extracted decision is the
     /// exact value that arm consumes. Live chain:
     /// `WindowHandler::window_event` -> `options::f8_scene_id_of` ->
-    /// `exe_scene_close_disposition` -> no `event_loop.exit`.
-    /// Exe pin: `0x5a5190` SC_CLOSE arm -> `0x5a5600` refuses scene
-    /// 10 (`ev_fad54bd3…`, `ev_e4eb4461…`); the state factory's case
-    /// 10 passes that id into `0x4e47a0` (`ev_113f649a…`).
+    /// `exe_scene_close_disposition` -> notice queue, never
+    /// `event_loop.exit`.
+    /// Exe pin: `0x5a5190` SC_CLOSE `0x112`/`0xf060` consumes the
+    /// message and calls `0x5a5600` (`ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df`),
+    /// which returns for scene ids 7 and 10, and otherwise formats
+    /// `0x647258`/`0x647278`, posts notice `(2, 0xffe)` through
+    /// `0x478c90` and calls `0x5a8b20` (`ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1`).
+    /// CONFIRMED: scene ids 7 and 10 consume SC_CLOSE; other scenes post the quit-confirm notice (2,0xffe), not ExitLoop. Evidence: ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1, ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df; seam: Tier1 close-disposition decision.
     #[test]
     fn tier1_loading_window_close_is_ignored_by_the_exe_scene_gate() {
         assert_eq!(options::f8_scene_id_of("loading"), Some(10));
@@ -3135,7 +3224,12 @@ mod tests {
         );
         assert_eq!(
             exe_scene_close_disposition(options::f8_scene_id_of("room")),
-            QuitDisposition::ExitLoop
+            QuitDisposition::QuitConfirm
+        );
+        assert_eq!(
+            quit_confirm_notice(),
+            UiNotice::new(2, 0xffe, 0, 0, 0),
+            "non-quiet scenes post the 0x5a5600 notice (2,0xffe)"
         );
     }
 
@@ -3215,6 +3309,7 @@ mod tests {
         handler
     }
 
+    /// CONFIRMED: PrintScreen outside states 10/11 writes an 800x600 JPEG and consumes one name. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: modern JPEG encoder; exe gate 0x5a5190 and writer 0x418dc0/0x57d800.
     #[test]
     fn print_screen_key_writes_the_current_native_frame_as_a_jpeg() {
         // Tier 1 live chain (Tier 0 writer proof): winit KeyboardInput
@@ -3258,6 +3353,7 @@ mod tests {
         assert_eq!(handler.screenshot_counter.used(), 1, "one name consumed");
     }
 
+    /// CONFIRMED: failed write rolls back counter and returns error text. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: encoder/file boundary policy.
     #[test]
     fn failed_print_screen_write_keeps_the_counter_and_surfaces_the_error() {
         // seam: the encoder/file boundary is the whole behavior here;
@@ -3284,6 +3380,7 @@ mod tests {
 
     // ev_efb6f8dbebe7570f288dd848af9d97c9717b21f4f57050ad38fa1bd529b6bf2
     // (0x57d800 / file 0x17d800, docs/pins/payment.md).
+    /// CONFIRMED: VK_SNAPSHOT 0x2c is ignored in scenes 10 and 11. Evidence: ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: shell scene gate consumes; no file written.
     #[test]
     fn print_screen_in_loading_and_playing_states_writes_no_file() {
         // Tier 1 chain: winit KeyboardInput (Snapshot) ->
@@ -3312,6 +3409,7 @@ mod cash_charge_host_tests {
         cash_charge_publisher_for_ui_event, CashBillPublisher, BINGO_UI_EVENT, CASH_BILL_UI_EVENT,
     };
 
+    /// CONFIRMED: WM_APP+0x32 selection passes the caller's publisher through; provenance names FUN_0045e010 switching on DAT_00768b7c cases 0..4 with no default arm (runtime value OPEN). Evidence: ev_2c00e86d5d5c264279535b7340a2b541583592d88c778ebe225b2b0c52ef0434, ev_06fb388be28ce2f1e9bb1589393dfdc27f9a090d7f0412ed71afc41497f08710; seam: window-message pass-through arm.
     #[test]
     fn cash_bill_window_event_passes_the_callers_publisher_through() {
         // Tier 1 seam: the pinned `WM_APP+0x32` code names the cash-bill

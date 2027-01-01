@@ -7109,6 +7109,7 @@ mod live_play_tests {
     }
 
     /// OPEN: tally grid and +4 time-bar offsets are capture-pinned (#843), not exe-static. Next evidence step: trace the State_Playing.bnd control paint arms. Seam: pure layout translation.
+    /// OPEN DEVIATION: staged TIME rect keeps bnd y 556; archive-less fallback keeps exe tally grid. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the State_Playing.bnd control paint arms for #843 (#916); seam: pure layout/curtain helper.
     #[test]
     fn staged_fields_keep_the_bind_time_bar_and_count_grid() {
         // Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
@@ -8626,6 +8627,7 @@ mod live_play_tests {
     }
 
     /// Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe_curtain_admits -> head_visible_in_mode_band on the 480-row canvas; FUN_0056eca0 edges <=0xf0, >=0xf0, 0xcc..=0x113 (ev_3d5e24850fa03845f009d5cc081910a5f897f72c6461469b41d311cb806b5c72), gate +0x17d4 and mode +0x12c (0x56ecac/0x56ecb8). Seam: pure helper + paint pass.
+    /// CONFIRMED: curtain gate and mode bands: mode1 <=0xf0, mode2 >=0xf0, mode3 0xcc..=0x113; gate +0x17d4/mode +0x12c. Evidence: ev_c5b2a34f152e2e576121ed395e5806f7c2272c5839179163b739391dad3628ac; live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained -> exe_curtain_admits; seam: pure band helper + paint pass.
     #[test]
     fn curtain_mode_bands_pin_the_480_row_edges_and_gate() {
         let geom = HighwayGeometry::centered(800, 600);

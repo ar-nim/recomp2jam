@@ -253,6 +253,7 @@ fn walk_to_playing(game: &mut ScreenGame) {
     assert_eq!(game.screen(), Screen::Playing);
 }
 
+/// CONFIRMED: real STATE_AVI bound IDC_BACK_LOGO stages and paints the archive logo. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: install-data proof; bound pairing FUN_00548640; skips without install-root.
 #[test]
 fn avi_paints_real_logo_through_the_bound_record() {
     let path = archive_path(INTERFACE_ARCHIVE);
@@ -1362,6 +1363,7 @@ fn master_emblem_stages_only_on_the_creator_seat_with_real_art() {
     );
 }
 
+/// OPEN DEVIATION: real sound-slider step repaints the bar right cap in place. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; next evidence step: next evidence step: rendered diff against the 7.55 options frame for the real bar cap (#916); seam: install-data art staging proof.
 #[test]
 fn sound_slider_step_repaints_the_real_bar_fill_without_moving_the_record() {
     // Real 7.55 bytes (skips when install-root is hidden): the #713

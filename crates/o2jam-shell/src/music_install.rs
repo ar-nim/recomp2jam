@@ -82,6 +82,7 @@ mod tests {
         assert_eq!(installed_music_in(&missing), None);
     }
 
+    /// CONFIRMED: listing keeps o2ma###.ojn charts and drops BGM.ojm. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure filename scan; synthetic fixture.
     #[test]
     fn music_folder_listing_packs_the_chart_files_only() {
         // The adapter hands every file name to the pure scan, which
