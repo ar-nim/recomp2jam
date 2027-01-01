@@ -253,6 +253,7 @@ mod tests {
         (handler, ingests)
     }
 
+    /// CONFIRMED: capture log records routed events, frame lines and content dumps. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: trace adapter.
     #[test]
     fn capture_log_records_events_frames_and_dumps() {
         let sink = FakeSink::default();
@@ -280,6 +281,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: delivery appends one judged lane line without a second intake. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: trace adapter.
     #[test]
     fn capture_log_records_judged_strikes_on_delivery() {
         let sink = FakeSink::default();
@@ -313,6 +315,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: judged lines precede each drained snapshot edge. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; live chain: winit KeyboardInput -> WindowHandler::route_key -> deliver_snapshot -> CaptureAdapter::record_judged_before_drain -> drain.
     #[test]
     fn judged_lines_precede_drained_edges_in_fake_sink() {
         // Live caller chain: winit KeyboardInput -> WindowHandler::route_key
@@ -365,6 +368,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: each capture log write flushes so readers see the line. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: trace adapter flush contract.
     #[test]
     fn capture_log_flushes_each_line_for_concurrent_readers() {
         let sink = FakeSink::default();

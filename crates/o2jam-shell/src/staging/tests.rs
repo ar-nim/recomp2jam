@@ -58,6 +58,7 @@ fn block_name_round_trips_through_from_block() {
     }
 }
 
+/// CONFIRMED: State::from_block rejects unknown and empty block names. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure state-name map.
 #[test]
 fn from_block_rejects_unknown_names() {
     assert_eq!(State::from_block("DIALOG_CHANNEL_INFO"), None);
@@ -136,6 +137,7 @@ fn playing_row_carries_no_extras() {
     );
 }
 
+/// CONFIRMED: Result row stages State_Result plus Result_WinLose and Result_NumFont_Blue extras. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9; seam: staging table; exe builder 0x4c2390 mounts +0x10d0c font.
 #[test]
 fn result_row_merges_the_verdict_banner_and_bottom_counter_font_by_name() {
     let row = STAGE_TABLE
@@ -166,6 +168,7 @@ fn payment_rows_carry_no_extras() {
     }
 }
 
+/// CONFIRMED: AVI bound Interface row, Loading Playing MusicLoading, Tutorial Playing three guide/kits. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staging table row declaration.
 #[test]
 fn full_canvas_rows_name_their_archive_and_extras() {
     let avi = STAGE_TABLE
@@ -201,6 +204,7 @@ fn full_canvas_rows_name_their_archive_and_extras() {
     assert_eq!(tutorial.extra_sprites, tutorial_names.as_slice());
 }
 
+/// CONFIRMED: StageContext default has no arena stage, key_mode 0 and solo. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure context default.
 #[test]
 fn stage_context_defaults_to_stage_less_solo() {
     let ctx = StageContext::default();
@@ -281,6 +285,7 @@ fn shop_archive() -> Vec<u8> {
 /// D1/D3 red proof: the exe puts the priced row children 70 px below
 /// their raw `.bnd` rects (entry `05b24e64…cb00`, audit per-cell table),
 /// while ITEMSHOW and ITEMNAME keep their raw origins.
+/// OPEN DEVIATION: priced shop children stage at exe origin y-offset while shelf art keeps raw bnd origins. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe shop child origin / audit table static; seam: D1/D3 capture-pinned #843.
 #[test]
 fn shop_stages_priced_children_at_the_exe_origin_but_shelf_art_raw() {
     // Live caller chain (tier 3, archives present):
@@ -316,6 +321,7 @@ fn shop_stages_priced_children_at_the_exe_origin_but_shelf_art_raw() {
 /// so `(238,263)` picks the row; the raw BND center `(260,195)`
 /// lands on the figure and must answer nothing (row-pick frame
 /// `c84b952f…9922e`, audit D2).
+/// OPEN DEVIATION: visible cart-add button picks row 0 while raw bnd center hits none. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace the exe shop row hit geometry statically; seam: D2 capture-pinned row pick.
 #[test]
 fn shop_row_pick_at_the_visible_button_hits_the_first_row() {
     // Live caller chain (tier 3, archives present):
@@ -343,6 +349,7 @@ fn shop_row_pick_at_the_visible_button_hits_the_first_row() {
 /// D1/D2/D3 mutant guard: art-less priced cells and the art-less
 /// gift half move at staging; anchored buy/preview keep the raw
 /// paint rect and shift their hit rect through the same constant.
+/// OPEN DEVIATION: priced ink cells and gift half move once; anchored buy/preview keep raw rects. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: trace exe shop child origin and hit rect statically; seam: D1/D2/D3 capture-pinned.
 #[test]
 fn shop_priced_children_share_one_origin_without_double_moving_art() {
     // Live caller chain: main.rs::run_play -> live_art::stage_live_scenes
@@ -392,6 +399,7 @@ fn shop_priced_children_share_one_origin_without_double_moving_art() {
 /// `(238,263)` (exe row-pick frame `c84b952f…9922e`) and the
 /// first won price at y 239 (entry frame `05b24e64…cb00`).
 /// Archives absent -> skip cleanly (CI has no game data).
+/// OPEN DEVIATION: installed shop bind stages row pick at 238,263 and won price y239. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static shop bind staging + stopped-state capture; seam: D1/D2 audit capture-pinned, install data.
 #[test]
 fn live_shop_bnd_stages_the_audit_visible_row_and_price_origin() {
     // Live caller chain (tier 3):
@@ -465,6 +473,7 @@ fn room_archive() -> Vec<u8> {
 // constructor `FUN_0048a620` (file `0x8a620`) reads rects only when the bind
 // flag at descriptor `+0x18` is set. `STATE_CHANNEL` has a bare `BOUND`, so
 // every declared entry stages with an all-zero rect and no figure.
+/// CONFIRMED: bare BOUND channel entries gate zero-class rows and stage zero rects with no figure. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9; seam: stager 0x48a060/0x48a620 gating.
 #[test]
 fn channel_bare_bound_entries_stage_as_artless_controls_with_zero_rects() {
     let list = [
@@ -517,6 +526,7 @@ fn channel_bare_bound_entries_stage_as_artless_controls_with_zero_rects() {
     );
 }
 
+/// CONFIRMED: STATE_AVI sole bound entry IDC_BACK_LOGO gets the single full-bleed rect. Evidence: ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: synthetic archive; rect pairing 0x548640.
 #[test]
 fn avi_stages_its_logo_through_the_bound_pairing() {
     let list = [
@@ -600,6 +610,7 @@ fn loading_stages_its_named_body_with_no_block() {
     assert!(art.figures.contains_key("MusicLoading.ojs"));
 }
 
+/// CONFIRMED: Tutorial stages seven KeyEffect_Tutorial kits plus backdrop/guides. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive; exe 0x4dd290 kit resolver.
 #[test]
 fn tutorial_stages_all_seven_receptor_kits_from_the_archive() {
     // Stage VA `0x4dd290` (file `0xdd3e6`) resolves seven
@@ -666,6 +677,7 @@ fn tutorial_stages_backdrop_and_both_guide_bodies_with_no_block() {
     }
 }
 
+/// CONFIRMED: full-canvas miss keeps the placement and records the miss. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staging report contract.
 #[test]
 fn full_canvas_miss_keeps_placement_with_empty_slot() {
     let archive = o2jam_file::test_archive::build_archive(&[]);
@@ -679,6 +691,7 @@ fn full_canvas_miss_keeps_placement_with_empty_slot() {
     assert_eq!(report.misses[0].entry, "MusicLoading.ojs");
 }
 
+/// CONFIRMED: BYNAME_TABLE lists State_Playing_network, Avatar_Info and Map_Avatar binds. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pinned name table (#165).
 #[test]
 fn byname_table_names_the_exe_literal_sheets_beside_playing() {
     let files: Vec<&str> = BYNAME_TABLE.iter().map(|row| row.bind_file).collect();
@@ -747,6 +760,7 @@ fn byname_sheet_missing_file_stages_nothing_with_a_miss() {
     assert_eq!(report.misses[0].entry, "State_Playing_network.bnd");
 }
 
+/// CONFIRMED: Payment and Payment2 block rows stage their bound figures. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive staging.
 #[test]
 fn payment_views_stage_through_their_own_rows() {
     let list = [
@@ -788,6 +802,7 @@ fn payment_views_stage_through_their_own_rows() {
     assert!(gift.figures.contains_key("Pay_Gift.ojs"));
 }
 
+/// CONFIRMED: Room stages two named figures at their paired bound rects. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive staging.
 #[test]
 fn room_state_stages_named_figures_at_bound_rects() {
     let report = stage_state(&room_archive(), State::Room, StageContext::default());
@@ -823,6 +838,7 @@ fn result_archive() -> Vec<u8> {
     ])
 }
 
+/// CONFIRMED: Result merges banner and bottom-counter font figures by name. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9; seam: synthetic archive; exe builder 0x4c2390.
 #[test]
 fn result_state_merges_banner_by_name() {
     let report = stage_state(&result_archive(), State::Result, StageContext::default());
@@ -844,6 +860,7 @@ fn result_state_merges_banner_by_name() {
     );
 }
 
+/// CONFIRMED: missing sprite body keeps placement, records one miss and no figure. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staging report contract.
 #[test]
 fn missing_body_keeps_block_with_empty_slot() {
     let list = [
@@ -936,6 +953,7 @@ fn missing_bind_file_contributes_nothing() {
     assert_eq!(report.misses[0].entry, "State_Room.bnd");
 }
 
+/// CONFIRMED: corrupt sprite body stages no figure and records the miss. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staging report contract.
 #[test]
 fn corrupt_body_behaves_as_missing() {
     let list = [
@@ -961,6 +979,7 @@ fn corrupt_body_behaves_as_missing() {
     assert_eq!(report.misses[0].entry, "Room_List.ojs");
 }
 
+/// CONFIRMED: placements survive when no figure decodes. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: staging report contract.
 #[test]
 fn placements_survive_total_figure_miss() {
     let list = [
@@ -1054,6 +1073,7 @@ impl Subscriber for WarnRecorder {
     fn exit(&self, _: &Id) {}
 }
 
+/// CONFIRMED: missing body warns with state, block and entry. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: tracing report seam.
 #[test]
 fn miss_logs_warning_with_state_block_and_entry() {
     // One process-global recorder: every thread's warns land
@@ -1096,6 +1116,7 @@ fn miss_logs_warning_with_state_block_and_entry() {
     );
 }
 
+/// CONFIRMED: state_of_screen maps bound scenes to their staging states. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure screen-state map.
 #[test]
 fn screen_view_maps_bound_scenes_to_states() {
     assert_eq!(state_of_screen(Screen::Room), Some(State::Room));
@@ -1113,6 +1134,7 @@ fn screen_view_maps_bound_scenes_to_states() {
     );
 }
 
+/// CONFIRMED: Avi and Loading map to their full-canvas states. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure screen-state map.
 #[test]
 fn screen_view_maps_full_canvas_scenes_to_states() {
     assert_eq!(state_of_screen(Screen::Avi), Some(State::Avi));
@@ -1191,6 +1213,7 @@ fn solo_seven_key_context() -> StageContext {
     }
 }
 
+/// CONFIRMED: solo backdrop is Playing_NormalBG{stage%3 or 3}; team prefix uses P2PBG. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9; seam: exe 0x4dc750/0x4dcab0 name builder.
 #[test]
 fn playing_backdrop_name_cycles_by_arena_stage_mod_three() {
     // The exe setup sprintf's the BACK1 family with `%d = stage % 3`,
@@ -1209,6 +1232,7 @@ fn playing_backdrop_name_cycles_by_arena_stage_mod_three() {
 /// `ev_727977c554013c65ad6bd500e42caa603333d097f7aff321e71b22d40cbd7449`),
 /// so stage 4 still selects `Playing_P2PBG2.ojs`. A chart-slot read
 /// with the solo modulus 3 would select body 1 here.
+/// CONFIRMED: team backdrop picks P2PBG1/2 by arena stage mod 2. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9; seam: exe 0x4dcab0 mod-2 builder.
 #[test]
 fn playing_team_backdrop_uses_the_arena_stage_mod_two() {
     assert_eq!(playing_backdrop_sprite(true, 1), "Playing_P2PBG1.ojs");
@@ -1217,6 +1241,7 @@ fn playing_team_backdrop_uses_the_arena_stage_mod_two() {
     assert_eq!(playing_backdrop_sprite(true, 4), "Playing_P2PBG2.ojs");
 }
 
+/// CONFIRMED: is_playing_backdrop_sprite admits the six runtime-built backdrops and rejects others. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9; seam: pure membership helper.
 #[test]
 fn playing_backdrop_sprite_membership_matches_runtime_built_names() {
     for name in [
@@ -1234,6 +1259,7 @@ fn playing_backdrop_sprite_membership_matches_runtime_built_names() {
     }
 }
 
+/// CONFIRMED: backdrop members load frame1 for NormalBG2/P2PBG1, frame0 for Note_BG, None for Menu. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: mode-arm frame selection model.
 #[test]
 fn playing_backdrop_loads_its_mode_arm_frame_only() {
     // The exe setup drives the frame by mode arm (SetFrame `0x42f870`,
@@ -1245,6 +1271,7 @@ fn playing_backdrop_loads_its_mode_arm_frame_only() {
     assert_eq!(playing_member_frame("Playing_Menu.ojs"), None);
 }
 
+/// CONFIRMED: Playing staging orders BACK1 backdrop, behind members, then EXIT/VOL bound run. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive staging order.
 #[test]
 fn playing_subset_orders_behind_backdrops_then_bound_run() {
     let report = stage_state(
@@ -1281,6 +1308,7 @@ fn playing_subset_orders_behind_backdrops_then_bound_run() {
     assert_eq!(art.placements[5].rect.x, 10, "VOL takes ordinal 2");
 }
 
+/// CONFIRMED: solo 7-key context stages NormalBG2/Note_BG/Menu/Vol and leaves team/3key slots empty. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive context.
 #[test]
 fn playing_context_selects_solo_family_members() {
     let report = stage_state(
@@ -1310,6 +1338,7 @@ fn playing_context_selects_solo_family_members() {
     }
 }
 
+/// CONFIRMED: team play context stages P2P7KeyNote_BG and empties solo/3key members. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive context.
 #[test]
 fn playing_context_selects_team_family_members() {
     let ctx = StageContext {
@@ -1325,6 +1354,7 @@ fn playing_context_selects_team_family_members() {
     assert_eq!(art.placements.len(), 6, "placements ignore the family");
 }
 
+/// CONFIRMED: 3-key context stages 3Key_Note_BG and empties solo/P2P members. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive context.
 #[test]
 fn playing_key_mode_selects_note_background() {
     let ctx = StageContext {
@@ -1339,6 +1369,7 @@ fn playing_key_mode_selects_note_background() {
     assert!(!art.figures.contains_key("P2P7KeyNote_BG.ojs"));
 }
 
+/// CONFIRMED: missing Vol_Mark keeps six placements and records one miss. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive staging.
 #[test]
 fn playing_missing_body_keeps_placement_with_empty_slot() {
     let archive = playing_archive_with(&[
@@ -1359,6 +1390,7 @@ fn playing_missing_body_keeps_placement_with_empty_slot() {
     assert_eq!(report.misses[0].entry, "Vol_Mark.ojs");
 }
 
+/// CONFIRMED: state_of_side maps all side screens incl. Payment/Tutorial. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure side-state map.
 #[test]
 fn side_view_maps_bound_sides_to_states() {
     assert_eq!(state_of_side(SideScreen::Shop), Some(State::Shop));
@@ -1382,6 +1414,7 @@ fn side_view_maps_bound_sides_to_states() {
 /// `(171,3)-(648,595)`; its `.bnd` gives the client and close rects
 /// dialog-relative, and the frame origin resolves both to native
 /// pixels. Install data is local-only: CI skips cleanly.
+/// OPEN DEVIATION: b8 Cash Charge frame at 171,3 477x592 with dialog-relative client/close clones. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static Cash Charge mount origin + qualified capture; seam: b8 capture-pinned frame origin, install bind.
 #[test]
 fn cash_charge_sheet_stages_the_b8_frame_client_and_close() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1429,6 +1462,7 @@ fn cash_charge_sheet_stages_the_b8_frame_client_and_close() {
 /// The boot-3 X press at native `(590,23)` must land on the staged
 /// close sprite; points just outside its anchor box must not. Install
 /// data is local-only: CI skips cleanly.
+/// OPEN DEVIATION: boot-3 press at 590,23 lands on the staged close sprite anchor. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: static close anchor and hit sweep capture; seam: b8 capture-pinned hit point.
 #[test]
 fn cash_charge_close_press_hits_the_b8_sprite_anchor() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1451,6 +1485,7 @@ fn cash_charge_close_press_hits_the_b8_sprite_anchor() {
 /// parent-relative rects. The embedded pages stay blank by owner pin,
 /// so no figure is claimed for the web client. Install data is
 /// local-only: CI skips cleanly.
+/// OPEN DEVIATION: Payment stages 9 rects, Payment2 12, ChargeCash 3 with no embedded web page figure. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: live web-sheet capture and page-body layout pin; seam: owner-pinned blank pages + install bind.
 #[test]
 fn billing_and_gift_web_sheets_stage_only_their_bound_chrome() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -1492,6 +1527,7 @@ fn billing_and_gift_web_sheets_stage_only_their_bound_chrome() {
 /// at the parsed parent origin. The row pick stays on the SHOPPING BAG
 /// panel face (audit D4); this is geometry only, never a mount.
 /// Install data is local-only: CI skips cleanly.
+/// CONFIRMED: cart-add sheet stages its seven bnd rects relative to the frame origin. Evidence: ev_9e171cfc0f9c823f4798d0f229184dfdebad3cef451e4ce6f7c6d01c59515485; seam: geometry-only install bind staging.
 #[test]
 fn shopping_bag_add_sheet_stages_seven_parent_relative_rects() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -1534,6 +1570,7 @@ fn shopping_bag_add_sheet_stages_seven_parent_relative_rects() {
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_music_info_sheet_parked -> staging::stage_music_info_sheet.
 /// Install data is local-only: CI skips cleanly.
+/// CONFIRMED: music-info parked sheet stages inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn music_info_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1576,6 +1613,7 @@ fn music_info_sheet_stages_inking_rects_from_its_bind() {
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_emotion_sheet_parked -> staging::stage_emotion_sheet.
 /// Install data is local-only: CI skips cleanly.
+/// CONFIRMED: emotion help sheet stages nine inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn emotion_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1623,6 +1661,7 @@ fn emotion_sheet_stages_inking_rects_from_its_bind() {
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_skill_info_sheet_parked -> staging::stage_skill_info_sheet.
 /// Install data is local-only: CI skips cleanly.
+/// CONFIRMED: skill-info sheet stages eleven inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn skill_info_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1675,6 +1714,7 @@ fn skill_info_sheet_stages_inking_rects_from_its_bind() {
 /// -> assemble_online_session -> session::OnlineSession::stage_live_art
 /// -> live_art::stage_live_scenes -> stage_change_nickname_sheet_parked
 /// -> staging::stage_change_nickname_sheet. CI skips cleanly.
+/// CONFIRMED: change-nickname sheet stages six inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn change_nickname_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1724,6 +1764,7 @@ fn change_nickname_sheet_stages_inking_rects_from_its_bind() {
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_change_title_sheet_parked -> staging::stage_change_title_sheet.
 /// CI skips cleanly.
+/// CONFIRMED: change-title sheet stages five inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn change_title_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1767,6 +1808,7 @@ fn change_title_sheet_stages_inking_rects_from_its_bind() {
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_whisper_sheet_parked -> staging::stage_whisper_sheet.
 /// CI skips cleanly.
+/// CONFIRMED: whisper sheet stages five inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn whisper_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1811,6 +1853,7 @@ fn whisper_sheet_stages_inking_rects_from_its_bind() {
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_question2_sheet_parked -> staging::stage_question2_sheet.
 /// CI skips cleanly.
+/// CONFIRMED: question2 sheet stages four inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn question2_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1847,6 +1890,7 @@ fn question2_sheet_stages_inking_rects_from_its_bind() {
 /// Live caller chain: main.rs::run_play -> assemble_online_session ->
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_event_sheet_parked -> staging::stage_event_sheet.
+/// CONFIRMED: event sheet stages three inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn event_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1884,6 +1928,7 @@ fn event_sheet_stages_inking_rects_from_its_bind() {
 /// Live caller chain: main.rs::run_play -> assemble_online_session ->
 /// session::OnlineSession::stage_live_art -> live_art::stage_live_scenes
 /// -> stage_conference_sheet_parked -> staging::stage_conference_sheet.
+/// CONFIRMED: conference sheet stages three inking rects for its paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no mount claimed.
 #[test]
 fn conference_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -1926,6 +1971,7 @@ fn conference_sheet_stages_inking_rects_from_its_bind() {
 /// assemble_online_session -> session::OnlineSession::stage_live_art ->
 /// live_art::stage_live_scenes -> stage_gift_view_sheet_parked ->
 /// staging::stage_gift_view_sheet. Archives absent: SKIP cleanly.
+/// CONFIRMED: gift-view sheet stages 19 rects with pinned corners and inking paint ids. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only install bind staging, no 5018 mount claimed.
 #[test]
 fn gift_view_sheet_stages_inking_rects_from_its_bind() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2018,6 +2064,7 @@ fn gift_view_sheet_stages_inking_rects_from_its_bind() {
 /// their parsed `.bnd` rects (77/6/7/13/6/5). The B8 pack never mounts
 /// these sheets, so this guard pins geometry only — never a live mount.
 /// Install data is local-only: CI skips cleanly.
+/// CONFIRMED: six messenger sheets parse 77/6/7/13/6/5 bnd rects and stage placements. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: geometry-only bind staging, no sheet mount claimed.
 #[test]
 fn messenger_sheet_rows_stage_the_pinned_rect_counts() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -2116,6 +2163,7 @@ fn messenger_main_sheet_stays_a_seventy_seven_rect_park_without_a_mount() {
 /// Spec #315 story 13: each Messenger sheet's `BOUND` block authors
 /// children relative to its frame rect, so staging must add the parsed
 /// frame origin to every child without moving the frame itself.
+/// CONFIRMED: messenger children add the parsed frame origin while the frame stays put. Evidence: ev_9e171cfc0f9c823f4798d0f229184dfdebad3cef451e4ce6f7c6d01c59515485; seam: parent-relative attach 0x50dcc0; no mount claimed.
 #[test]
 fn messenger_sheet_children_stage_at_the_parsed_parent_origin() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -2193,6 +2241,7 @@ fn messenger_sheet_children_stage_at_the_parsed_parent_origin() {
 /// Spec #315 M20: all six parked sheets carry control frame records,
 /// but no exe hover/press pair pins their states. The marker stays OPEN
 /// until a qualified mount capture names it (never invented from art).
+/// OPEN DEVIATION: all six parked messenger sheets carry records but no exe frame-state pin exists. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: qualified mount pack naming the frame states; seam: no sheet mounts, N-MOUNT.
 #[test]
 fn messenger_frame_states_stay_open_until_a_qualified_mount_pack() {
     // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -2237,6 +2286,7 @@ fn messenger_frame_states_stay_open_until_a_qualified_mount_pack() {
     }
 }
 
+/// CONFIRMED: install loader reads Interface1.opi and Playing1.opi from a given root. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: filesystem loader, synthetic archive.
 #[test]
 fn install_loader_reads_archives_from_given_root() {
     let root = test_scratch_root("reads");
@@ -2258,6 +2308,7 @@ fn install_loader_reads_archives_from_given_root() {
     );
 }
 
+/// CONFIRMED: missing install root yields empty InstallArchives. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: clean skip contract.
 #[test]
 fn install_loader_skips_cleanly_without_game_data() {
     let root = test_scratch_root("missing");
@@ -2266,6 +2317,7 @@ fn install_loader_skips_cleanly_without_game_data() {
     assert_eq!(loaded, InstallArchives::default());
 }
 
+/// CONFIRMED: repeated install archive reads share the same Arc bytes. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: cache contract, skips without install-root.
 #[test]
 fn repeated_staging_reuses_one_cached_archive_pair_when_root_is_present() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2293,6 +2345,7 @@ fn repeated_staging_reuses_one_cached_archive_pair_when_root_is_present() {
     );
 }
 
+/// CONFIRMED: a missing root returns empty without evicting cached archives. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: cache contract, skips without install-root.
 #[test]
 fn missing_root_never_displaces_cached_archives_when_data_is_hidden() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2325,6 +2378,7 @@ fn test_scratch_root(case: &str) -> std::path::PathBuf {
         .join(case)
 }
 
+/// CONFIRMED: scrollbar parameter rows are not treated as missing files. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure parser/staging miss filter.
 #[test]
 fn scrollbar_params_never_warn() {
     let list = [
@@ -2473,6 +2527,7 @@ fn select_music_stages_over_waiting() {
     assert!(art.figures.contains_key("Select_Artist.ojs"));
 }
 
+/// CONFIRMED: DIALOG_CHANNEL_INFO stages two placements with the backdrop figure. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive dialog staging.
 #[test]
 fn channel_info_stages_over_planet() {
     let archive = dialog_archive(
@@ -2490,6 +2545,7 @@ fn channel_info_stages_over_planet() {
     assert!(art.figures.contains_key("Dialog_ChannelInfo.ojs"));
 }
 
+/// CONFIRMED: Planet option and quit dialog rows stage their figures. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive dialog staging.
 #[test]
 fn planet_sheets_stage_over_planet() {
     let option = dialog_archive(
@@ -2518,6 +2574,7 @@ fn planet_sheets_stage_over_planet() {
 /// Ticket #244: the relay-down notice uses the same declaration as
 /// every other popup. `DIALOG_INFORMATION` is a named block over
 /// Planet, and its `Info_OK.ojs` body stages with the sheet.
+/// CONFIRMED: DIALOG_INFORMATION maps to Planet host and stages its one-OK sheet figures. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive dialog staging.
 #[test]
 fn information_dialog_stages_the_one_ok_sheet() {
     assert_eq!(Dialog::Information.block_name(), "DIALOG_INFORMATION");
@@ -2539,6 +2596,7 @@ fn information_dialog_stages_the_one_ok_sheet() {
     assert!(art.figures.contains_key("Info_OK.ojs"));
 }
 
+/// CONFIRMED: create-room and password dialogs stage figures even with no caller. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive dialog staging.
 #[test]
 fn room_dialogs_stage_without_a_caller() {
     let create = dialog_archive(
@@ -2564,6 +2622,7 @@ fn room_dialogs_stage_without_a_caller() {
     assert!(password_art.figures.contains_key("Dialog_Password.ojs"));
 }
 
+/// CONFIRMED: Dialog_ChannelSelectBar is not staged by the table-driven dialog row. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic archive; bar code-mounted by caller.
 #[test]
 fn table_driven_bodies_leave_the_select_bar_to_the_caller() {
     let archive = dialog_archive(
@@ -2694,6 +2753,7 @@ fn probe_waiting_right_side() {
 /// live_art::stage_payment_sheets -> staging::stage_payment_pages ->
 /// stage_state -> bind_scene_rects -> o2jam_file::parse_bnd (the same
 /// rows are staged here; install data is local-only and CI skips).
+/// CONFIRMED: installed Payment page maps nine bound placements to pinned corners. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data bind proof.
 #[test]
 fn payment_page_maps_its_nine_bound_rects_from_the_installed_declaration() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2751,6 +2811,7 @@ fn payment_page_maps_its_nine_bound_rects_from_the_installed_declaration() {
 
 /// #428 seam arm: a zero-record bind stages a zero rect, never a
 /// canned geometry. No install-root dependency.
+/// CONFIRMED: zero bnd record stages one zero rect with no invented geometry. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic zero-record bind.
 #[test]
 fn payment_page_keeps_a_zero_rect_record_without_inventing_geometry() {
     let list = [
@@ -2782,6 +2843,7 @@ fn payment_page_keeps_a_zero_rect_record_without_inventing_geometry() {
 /// live_art::stage_payment_sheets -> staging::stage_payment_pages ->
 /// stage_state -> bind_scene_rects -> o2jam_file::parse_bnd (the same
 /// rows are staged here; install data is local-only and CI skips).
+/// CONFIRMED: installed Payment2 page maps twelve bound placements incl. twin rects. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data bind proof.
 #[test]
 fn gift_page_maps_its_twelve_bound_rects_from_the_installed_declaration() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2851,6 +2913,7 @@ fn gift_page_maps_its_twelve_bound_rects_from_the_installed_declaration() {
 
 /// #470 seam arm: the merged live sheet keeps both page groups, so a
 /// rect belongs to exactly one declared page. Install data skipped in CI.
+/// CONFIRMED: merged payment sheet keeps 9 and 12 placements per page group. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: install-data bind proof.
 #[test]
 fn merged_payment_sheet_keeps_both_declared_page_groups() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2874,6 +2937,7 @@ fn merged_payment_sheet_keeps_both_declared_page_groups() {
 /// Live caller chain: `main.rs::stage_online_identity` ->
 /// `ScreenGame::stage_exe_item_shop_catalog` -> `visit_side(Shop)` ->
 /// `mount_staged_side_art` -> `stage_state(STATE_SHOP)`.
+/// CONFIRMED: four SETITEM_EX cards clone avatar/title children at card origins. Evidence: ev_9e171cfc0f9c823f4798d0f229184dfdebad3cef451e4ce6f7c6d01c59515485; seam: install-data bind + clone attach 0x50dcc0.
 #[test]
 fn set_item_card_children_stage_once_under_each_card_origin() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");
@@ -2939,6 +3003,7 @@ fn set_item_card_children_stage_once_under_each_card_origin() {
 /// `stage_state(State::Planet | State::Result | State::Waiting | State::MyRoom)` ->
 /// `read_control_list`.
 /// Install data is local-only: CI skips cleanly.
+/// CONFIRMED: state container self rows drop before placements while sibling buttons keep rects. Evidence: ev_c4db74c1ddc3b4150581329ce9927e8093b8845d54708633c9a3c69dfd04f5e9, ev_557c792f6326dd3766b79ec0a98b06849d0076208fa34c8049b6127802dc3724; seam: stager 0x48a060 gate + rect getter 0x548640; install data.
 #[test]
 fn state_container_self_rows_take_no_rect_beside_their_sibling_buttons() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../install-root");

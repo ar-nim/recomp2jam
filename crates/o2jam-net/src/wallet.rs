@@ -103,7 +103,7 @@ impl BillingPublisher {
     /// only the runtime value of the global stays OPEN.
     #[must_use]
     pub const fn selector_provenance() -> &'static str {
-        "FUN_0045e010 switches on DAT_00768b7c (0..=4); no default arm adds no host (ev_5033f05d)"
+        "FUN_0045e010 switches on DAT_00768b7c (0..=4); no default arm adds no host; publisher choice OURS-BY-DESIGN, runtime value OPEN (ev_5033f05d)"
     }
 }
 

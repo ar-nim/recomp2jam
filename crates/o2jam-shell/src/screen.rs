@@ -217,6 +217,7 @@ impl Default for ScreenFlow {
 mod screen_flow_tests {
     use super::*;
 
+    /// CONFIRMED: ScreenFlow::new starts at Screen::Avi. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: lifecycle transition model.
     #[test]
     fn boots_into_splash() {
         assert_eq!(ScreenFlow::new().current(), Screen::Avi);
@@ -292,6 +293,7 @@ mod screen_flow_tests {
         assert_eq!(flow.current(), Screen::Room);
     }
 
+    /// CONFIRMED: Avi cannot jump directly to Playing. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: lifecycle transition model.
     #[test]
     fn rejects_skipping_from_splash_to_play() {
         let mut flow = ScreenFlow::new();
@@ -347,6 +349,7 @@ mod screen_flow_tests {
         assert!(flow.go(Screen::Playing).is_err());
     }
 
+    /// OPEN DEVIATION: shell boot always shows the bare Planet board; launcher preselection is OPEN. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; next evidence step: capture the launcher preselection path and reconcile the boot phase; seam: shell screen flow model (docs/lifecycle.md).
     #[test]
     fn splash_boots_into_the_bare_planet_board() {
         // S0.3 owner correction: boot shows the bare board (Planet),
@@ -360,6 +363,7 @@ mod screen_flow_tests {
         assert_eq!(flow.current(), Screen::Channel);
     }
 
+    /// CONFIRMED: Avi cues (8,once), Planet/Channel (9,loop), Loading/Playing silence. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; seam: screen BGM cue table port.
     #[test]
     fn scene_bgm_cues_follow_the_pinned_table() {
         assert_eq!(Screen::Avi.bgm_cue(), (8, false));

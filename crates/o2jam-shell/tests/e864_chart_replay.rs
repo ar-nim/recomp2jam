@@ -49,6 +49,7 @@ fn gcd(mut left: u64, mut right: u64) -> u64 {
     left
 }
 
+/// CONFIRMED: every parsed e864 chart note is judged Cool through snapshot lane input. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: ADR-0013 allows scenario snapshots; boot walk reaches Playing; skips without installed chart.
 #[test]
 fn e864_replay_judges_every_parsed_chart_note_through_the_lane_input_path() {
     // seam: behavior defined entirely by a seam contract (ADR-0013,

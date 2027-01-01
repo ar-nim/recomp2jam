@@ -205,6 +205,7 @@ fn seated_room() -> JoinedRoom {
     }
 }
 
+/// CONFIRMED: splash paints background, card band and logo ink. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic paint fixture.
 #[test]
 fn splash_paints_logo_card_over_background() {
     let buf = painted_screen(Screen::Avi, 32, 24);
@@ -572,6 +573,7 @@ fn assert_composed(buf: &[u32], ui_inks: &[u32]) {
     assert!(buf.iter().any(|pixel| *pixel != buf[0]));
 }
 
+/// CONFIRMED: splash paints only through the bound scene staging. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: synthetic paint fixture.
 #[test]
 fn splash_paints_logo_through_scene_art_only() {
     // One staging path serves the splash: the bound `STATE_AVI`

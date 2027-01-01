@@ -677,6 +677,7 @@ mod tests {
         assert_ne!(menu_of(KeyCode::Space), Some(MenuKey::Back));
     }
 
+    /// CONFIRMED: lane_key/lane_of map all seven lanes and reject lane 7. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure key-map helper.
     #[test]
     fn lane_keys_cover_all_seven_lanes() {
         for lane in 0..LANE_COUNT {
@@ -687,6 +688,7 @@ mod tests {
         assert_eq!(lane_of(KeyCode::Enter), None);
     }
 
+    /// CONFIRMED: Keymap press/release tracks held lanes and ignores Enter. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure key-map helper.
     #[test]
     fn keymap_tracks_holds_and_releases() {
         let mut map = Keymap::new();
@@ -697,11 +699,13 @@ mod tests {
         assert!(!map.lane_held(0));
     }
 
+    /// CONFIRMED: native frame is 800x600. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pinned native mode constant.
     #[test]
     fn default_window_matches_verified_7_55_mode() {
         assert_eq!((DEFAULT_WIDTH, DEFAULT_HEIGHT), (800, 600));
     }
 
+    /// CONFIRMED: FrameClock splits ticks and fractional alpha. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure render clock helper.
     #[test]
     fn frame_clock_splits_ticks_and_alpha() {
         let mut clock = FrameClock::new();
@@ -723,6 +727,7 @@ mod tests {
         assert_eq!(snapshot.sequence(), 0);
     }
 
+    /// CONFIRMED: click_at builds pointer down then up with released button. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: InputSnapshot contract (ADR-0013).
     #[test]
     fn click_at_carries_press_then_release_in_order() {
         let snapshot = InputSnapshot::click_at(100, 200);
@@ -737,6 +742,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: press_at builds one down edge and holds left. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: InputSnapshot contract (ADR-0013).
     #[test]
     fn press_at_holds_the_button_with_one_down_edge() {
         let snapshot = InputSnapshot::press_at(100, 200);
@@ -748,6 +754,7 @@ mod tests {
         );
     }
 
+    /// CONFIRMED: release_at builds one up edge and frees left. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: InputSnapshot contract (ADR-0013).
     #[test]
     fn release_at_frees_the_button_with_one_up_edge() {
         let snapshot = InputSnapshot::release_at(100, 200);
@@ -766,6 +773,7 @@ mod tests {
         assert!(snapshot.edges().is_empty());
     }
 
+    /// CONFIRMED: push_edge keeps arrival order and set_sequence stores the stamp. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: InputSnapshot contract (ADR-0013).
     #[test]
     fn pushed_edges_keep_arrival_order_for_the_drain() {
         let mut snapshot = InputSnapshot::new();
@@ -806,6 +814,7 @@ mod tests {
         }
     }
 
+    /// CONFIRMED: paint_into paints the game into the caller buffer. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: Shell paint plumbing.
     #[test]
     fn paint_into_runs_game_over_caller_buffer() {
         let mut shell = Shell::new(Box::new(SolidGame(0x0011_2233)));
@@ -814,12 +823,14 @@ mod tests {
         assert!(buf.iter().all(|pixel| *pixel == 0x0011_2233));
     }
 
+    /// CONFIRMED: backbuffer is 800x600 words. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: native frame constant.
     #[test]
     fn backbuffer_matches_verified_mode() {
         let shell = Shell::new(Box::new(SolidGame(0)));
         assert_eq!(shell.pixels.len(), 800 * 600);
     }
 
+    /// CONFIRMED: huge frame delta stays finite with alpha in 0..1. Evidence: ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8; seam: pure render clock helper.
     #[test]
     fn frame_clock_saturates_on_huge_deltas() {
         let mut clock = FrameClock::new();
