@@ -4953,12 +4953,13 @@ mod tests {
         // key-up on the tail rates the armed tail Cool and marks it
         // judged, so the chart finishes. The paint-free walk earns
         // no span tick (no playing paint inside the span; the key-up
-        // advance lands at the tail), but the Cool tail earns the
-        // combo helper's +10 tick (sink tail arm `FUN_00541620`,
-        // files `0x16e5c1`/`0x16e73e`; dispatcher
+        // advance lands at the tail), but both hold-head helper ticks
+        // land: the Cool hold head at the strike (`0x576d86`) and the
+        // Cool tail via `FUN_00541620` (sink tail arm, files
+        // `0x16e5c1`/`0x16e73e`; dispatcher
         // `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
         // scorer `ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`;
-        // `docs/parity/judgement-input-audit.md`).
+        // `docs/parity/judgement-input-audit.md`), +10 each.
         let mut game = seeded_game();
         walk_to_playing(&mut game);
         game.strike_at(2, 5_000);
@@ -4973,7 +4974,7 @@ mod tests {
         );
         let rows = game.result_rank_rows();
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].bonus, Some(10));
+        assert_eq!(rows[0].bonus, Some(20));
     }
 
     #[test]
@@ -4981,8 +4982,9 @@ mod tests {
         // The digits are GDI text (no staged body): the scripted walk
         // spends the two-record chart all-Cool — the tap, the hold
         // head, and the held tail all rate Cool: counts 3/0/0/0,
-        // max combo 3, jam level 0, 600 points — at the seven pinned
-        // fields (docs/cresult-anchors.md).
+        // stored max combo 2 (`combo - 1` at exe `+0x397c`, scorer
+        // `FUN_00570510`), jam level 0, 600 points — at the seven
+        // pinned fields (docs/cresult-anchors.md).
         let mut game = seeded_game();
         walk_to_playing(&mut game);
         game.strike_at(2, 5_000);
@@ -4998,7 +5000,7 @@ mod tests {
             o2jam_render::draw_number(frame, 240, 125, 0, ink);
             o2jam_render::draw_number(frame, 337, 125, 0, ink);
             o2jam_render::draw_number(frame, 426, 125, 0, ink);
-            o2jam_render::draw_number(frame, 505, 130, 3, ink);
+            o2jam_render::draw_number(frame, 505, 130, 2, ink);
             o2jam_render::draw_number(frame, 596, 130, 0, ink);
             o2jam_render::draw_number(frame, 605, 533, 600, ink);
         });
@@ -5017,16 +5019,18 @@ mod tests {
     /// follow-up tap all rate Cool.
     const RANK_ROW_JUDGEMENTS: (i32, i32, &str) = (230, 317, "    3 /    0 /  0 /  0");
     /// Row score text (`%8d`) for the scripted walk: 600 played
-    /// points plus the helper-tick hold word (see `SOLO_ROW_BONUS`).
-    const RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     610");
+    /// points plus the hold-head and tail helper ticks (see
+    /// `SOLO_ROW_BONUS`).
+    const RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     620");
     /// Duo walk: the exe's row painter adds the local hold word (`+0x2158`)
-    /// to the 600 played points. This walk advances the hold twice
-    /// (+20 span ticks) plus the Cool tail's helper tick (+10, sink
-    /// `FUN_00541620` files `0x16e5c1`/`0x16e73e`; dispatcher
+    /// to the 600 played points. This walk takes the hold-head helper
+    /// tick at the strike (+10, `0x576d86`), advances the hold twice
+    /// (+20 span ticks), and takes the Cool tail's helper tick
+    /// (+10, sink `FUN_00541620` files `0x16e5c1`/`0x16e73e`; dispatcher
     /// `ev_8d12957b4dd9dbfc885335a496c71f49cff9f2b2b60bb6ee0a23cab5330b6b6f`,
     /// scorer `ev_683e20901dfffe0b9e8ecfd49679b25a29d84e913c22f5cbf50c240215c29d2c`),
-    /// so the cell reads 630.
-    const DUO_RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     630");
+    /// so the cell reads 640.
+    const DUO_RANK_ROW_SCORE: (i32, i32, &str) = (530, 317, "     640");
     /// Peer name text on row 1 (name column, one 22 px pitch down).
     const RANK_ROW_PEER: (i32, i32, &str) = (128, 340, RESULT_PEER_NAME);
     /// Scripted rank numbers (`%d` at x=91): local rank 1 on row 0,
@@ -5034,32 +5038,36 @@ mod tests {
     const RANK_ROW_RANK_LOCAL: (i32, i32, &str) = (91, 317, "1");
     const RANK_ROW_RANK_PEER: (i32, i32, &str) = (91, 339, "2");
     /// GEM bonus text (`+ %d`) for the walked hold bonus on the
-    /// battle walk: the accumulator ticks +10 per advance while the
+    /// battle walk: the hold-head helper tick at the strike (+10,
+    /// `0x576d86`), the accumulator's +10 per advance while the
     /// armed span is open (the battle walk advances twice through
-    /// it — the two playing paints) plus the Cool tail's combo-
+    /// it — the two playing paints), and the Cool tail's combo-
     /// helper tick (`FUN_00541620`, files `0x16e5c1`/`0x16e73e`;
     /// dispatcher `ev_8d12957b…`, scorer `ev_683e2090…`; see
     /// `docs/parity/judgement-input-audit.md`) — the key-up advance
     /// lands at the tail, so it adds no span tick. A walked total,
-    /// never a blank: +30.
-    const RANK_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 30");
+    /// never a blank: +40.
+    const RANK_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 40");
     /// GEM bonus text on the solo single row: the solo walk paints no
     /// playing frames before its key-up, so no span tick fires; the
-    /// Cool tail's combo-helper tick (`FUN_00541620`; dispatcher
-    /// `ev_8d12957b…`, scorer `ev_683e2090…`) leaves +10 — a walked
+    /// hold-head helper tick at the strike (`0x576d86`) and the Cool
+    /// tail's combo-helper tick (`FUN_00541620`; dispatcher
+    /// `ev_8d12957b…`, scorer `ev_683e2090…`) leave +20 — a walked
     /// total, never a blank.
-    const SOLO_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 10");
-    /// Shared room speed text on both rows (the room's X1 code).
-    const RANK_ROW_SPEED_LOCAL: (i32, i32, &str) = (685, 317, "X1");
-    const RANK_ROW_SPEED_PEER: (i32, i32, &str) = (685, 339, "X1");
+    const SOLO_ROW_BONUS: (i32, i32, &str) = (626, 317, "+ 20");
+    /// Shared room speed text on both rows (the room's X1 code, printed
+    /// with the exe Result space: `X 1`).
+    const RANK_ROW_SPEED_LOCAL: (i32, i32, &str) = (685, 317, "X 1");
+    const RANK_ROW_SPEED_PEER: (i32, i32, &str) = (685, 339, "X 1");
 
     #[test]
     fn result_shot_paints_the_rank_table_rows() {
         // The rank table (`FUN_004c3b40`) paints row 0 from the local
         // tally: rank 1, name `YOU`, the all-Cool walk (counts
-        // 3/0/0/0, 600 points plus the local 30-point hold word the
-        // exe folds into that cell, `+ 30` reward from the two playing
-        // paints plus the tail helper tick, shared X1 speed) at the pinned
+        // 3/0/0/0, 600 points plus the local 40-point hold word the
+        // exe folds into that cell, `+ 40` reward from the hold-head
+        // helper tick, the two playing paints and the tail helper
+        // tick, shared X1 speed) at the pinned
         // columns, plus the wire peer's rank 2, name, and shared
         // speed on row 1. A stale shot from before the duo
         // walk leaves the peer band empty; the re-shoot must carry
@@ -5116,8 +5124,8 @@ mod tests {
         assert_eq!(rows[0].name.as_deref(), Some("YOU"));
         assert_eq!(rows[0].rank, Some(1));
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].score, Some(630));
-        assert_eq!(rows[0].bonus, Some(30));
+        assert_eq!(rows[0].score, Some(640));
+        assert_eq!(rows[0].bonus, Some(40));
         assert_eq!(rows[0].speed, Some(1));
         assert_eq!(rows[1].name.as_deref(), Some(RESULT_PEER_NAME));
         assert_eq!(rows[1].rank, Some(2));
@@ -5578,13 +5586,16 @@ mod tests {
         assert_eq!(rows[0].name.as_deref(), Some("YOU"));
         assert_eq!(rows[0].rank, None);
         assert_eq!(rows[0].judgements, Some([3, 0, 0, 0]));
-        assert_eq!(rows[0].combos, Some((3, 0)));
-        // Helper tick included: no span tick (no playing paint),
-        // but the Cool tail earns `FUN_00541620`'s +10 (dispatcher
-        // `ev_8d12957b…`, scorer `ev_683e2090…`), folded into the
-        // score cell like the duo walk: 600 + 10.
-        assert_eq!(rows[0].score, Some(610));
-        assert_eq!(rows[0].bonus, Some(10));
+        // Three Cools leave the stored max-combo word at `combo - 1` = 2
+        // (exe `+0x397c`, scorer `FUN_00570510`).
+        assert_eq!(rows[0].combos, Some((2, 0)));
+        // Helper ticks included: no span tick (no playing paint),
+        // but the hold-head helper (`0x576d86`) and the Cool tail's
+        // `FUN_00541620` tick (dispatcher `ev_8d12957b…`, scorer
+        // `ev_683e2090…`) each add +10, folded into the score cell like
+        // the duo walk: 600 + 20.
+        assert_eq!(rows[0].score, Some(620));
+        assert_eq!(rows[0].bonus, Some(20));
         assert_eq!(rows[0].speed, Some(1));
     }
 

@@ -8831,7 +8831,7 @@ mod live_play_tests {
         // Reference photo: the solo room shows no peer gauges — zeroed
         // slots are unset peers, not empty shells to draw. Paint the
         // full Playing over-art layer, where the peer gauges live.
-        let mut live = LivePlay::new(&[(0, 1000, 7)]);
+        let live = LivePlay::new(&[(0, 1000, 7)]);
         let mut buf = vec![0u32; 70 * 60];
         live.paint_avatar_scene(
             &mut Frame {
@@ -12099,9 +12099,12 @@ mod highway_tests {
     /// ev_dcf087045889537afadd16c914a1a616a9f9a03e0bd869a2d1719c58b9ca6530)
     /// and scan window `ceil(240/3.5)=69` (attach assembly
     /// ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89).
-    /// At 5000 ms onset tick 480; at 4646 ms now tick 446, 34 ticks
-    /// ahead: exe row `480-34*7-6=236` of 480 (dispatcher cases 5/8,
-    /// `FUN_0056e170`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4),
+    /// The f32-floor clock puts tick 446 at 4645 ms (`ms_at_tick`),
+    /// so the tick-446 instant is that whole-tick boundary (fraction 0,
+    /// height `trunc(0*7+0.5)-6=-6`). At 5000 ms onset tick 480; 34
+    /// ticks ahead: exe row `480-34*7-6=236` of 480 (dispatcher cases
+    /// 5/8, `FUN_0056e170`,
+    /// ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4),
     /// scaled to the 487 line as `487-(34*7+6)*487/480 = 240`. The
     /// legacy 2000 ms window would put the same note at 401.
     #[test]
@@ -12109,14 +12112,18 @@ mod highway_tests {
         // Shipped chain seam: `LivePlay` (the state `ScreenGame`
         // paints) with the staged room speed X3.5 (code 6) and the
         // chart tempo. At 120 BPM one tick is 240000/(120*192) ms:
-        // onset tick 480 = 5000 ms, clock tick 446 = 4646 ms, so
-        // 34 ticks ahead at rate trunc(3.5*2)=7. Exe row
-        // 480-34*7-6=236 of 480, scaled to the 487 line:
-        // 487 - (34*7+6)*487/480 = 240. The legacy 2000 ms window
-        // would put the same note at 401 instead.
+        // onset tick 480 = 5000 ms, and the f32-floor clock puts tick
+        // 446 at 4645 ms, so the tick-446 boundary is a whole-tick
+        // instant (fraction 0, height -6): 34 ticks ahead at rate
+        // trunc(3.5*2)=7. Exe row 480-34*7-6=236 of 480, scaled to the
+        // 487 line: 487 - (34*7+6)*487/480 = 240. The legacy 2000 ms
+        // window would put the same note at 401 instead.
+        let tempo = bpm120_tempo();
+        let now_ms = tempo.ms_at_tick(446);
+        assert_eq!(now_ms, 4645, "f32-floor tempo tick 446 boundary");
         let mut live = LivePlay::new(&[(2, 5000, 7)]);
-        live.set_scroll(6, bpm120_tempo());
-        live.advance_to(4646);
+        live.set_scroll(6, tempo);
+        live.advance_to(now_ms);
         let geom = HighwayGeometry::centered(800, 600);
         assert_eq!(live.view.y_at(&geom, 2, 5000), Some(240));
         assert_eq!(live.view.visible(&geom), vec![(2, 240)]);
@@ -12152,11 +12159,15 @@ mod highway_tests {
         // `0x791d54` table, height `trunc(frac*rate+0.5)-6` from
         // case 8) scaled by `line_y/480`, inside the scan window
         // (`FUN_00577920`: tick < now+window, tick >= now).
-        // Mutation: indexing `rates[lane+1]` fails the code-11
-        // per-lane block below; widening the window edge fails
-        // the admission pins.
+        // The instant is the f32-floor tick-446 boundary
+        // (`ms_at_tick(446)` = 4645 ms), where the height fraction is
+        // zero and the constant `-6` holds. Mutation: indexing
+        // `rates[lane+1]` fails the code-11 per-lane block below;
+        // widening the window edge fails the admission pins.
         let geom = HighwayGeometry::centered(800, 600);
         let tempo = bpm120_tempo();
+        let now_ms = tempo.ms_at_tick(446);
+        assert_eq!(now_ms, 4645, "f32-floor tempo tick 446 boundary");
         assert_eq!(exe_now_tick_trunc(446.99), 446, "now tick truncates");
         assert!(exe_scan_admits(446, 446, 69), "tick at now still admits");
         assert!(exe_scan_admits(446 + 68, 446, 69));
@@ -12171,7 +12182,7 @@ mod highway_tests {
         for code in 0..=10u8 {
             let mut view = PlayingView::new(vec![]);
             view.set_scroll(code, tempo.clone());
-            view.advance_to(4646);
+            view.advance_to(now_ms);
             let rate = exe_lane_rate(code).expect("fixed code rate");
             let window = exe_scan_window_ticks(code).expect("fixed code window");
             for lane in 0..HIGHWAY_LANES {
@@ -12195,7 +12206,7 @@ mod highway_tests {
         // so the rows must differ per lane at one instant.
         let mut view = PlayingView::new(vec![]);
         view.set_scroll(11, tempo.clone());
-        view.advance_to(4646);
+        view.advance_to(now_ms);
         let rates = [2, 3, 4, 5, 6, 2, 3];
         if let Some(scroll) = view.scroll.as_mut() {
             scroll.rates = rates;
@@ -12238,9 +12249,11 @@ mod highway_tests {
         // culled note's ink and fails the middle assert.
         let geom = HighwayGeometry::centered(800, 600);
         let paint_core_count = |onset_ms: u64, mode: u8, gate_open: bool| {
+            let tempo = bpm120_tempo();
+            let now_ms = tempo.ms_at_tick(446);
             let mut view = PlayingView::new(vec![(2, onset_ms)]);
-            view.set_scroll(6, bpm120_tempo());
-            view.advance_to(4646);
+            view.set_scroll(6, tempo);
+            view.advance_to(now_ms);
             view.set_note_band(mode, gate_open);
             let mut buf = vec![0u32; 800 * 600];
             view.paint_notes_over_staged(
@@ -12318,18 +12331,23 @@ mod highway_tests {
     /// X3.5 (code 6) scan window is `ceil(240/3.5)=69` ticks (attach
     /// `FUN_005702b0` assembly ev_4b65c383512f4a246a1589d13d6126eca22c8f1f8e82a21b57d32c268d967d89;
     /// `FUN_00577920` admits `tick < now+window`, ev_6d164c330a267d3feb70d014a0950b84a39dde0e3a9e5eb1295fe2e434245fa4).
-    /// At now 4646 ms (tick 446) the 5344 ms note is tick 513 (67 ahead)
-    /// and draws at row 6; the 5365 ms note is tick 515 (69 ahead) and
-    /// is culled. Live chain: `main.rs::run_play` -> `ScreenGame::paint_at`
-    /// -> `LivePlay::paint` -> `PlayingView::visible` -> `y_at`.
+    /// At the f32-floor tick-446 boundary (4645 ms, fraction 0 so the
+    /// height term is the constant `-6`) the 5344 ms note is tick 513
+    /// (67 ahead) and draws at row 6; the 5365 ms note is tick 515
+    /// (69 ahead) and is culled. Live chain: `main.rs::run_play` ->
+    /// `ScreenGame::paint_at` -> `LivePlay::paint` ->
+    /// `PlayingView::visible` -> `y_at`.
     #[test]
     fn exe_scroll_culls_notes_beyond_the_speed_window() {
         // X3.5 window is ceil(240/3.5)=69 ticks: 67 ticks ahead is
         // the last row still on the highway (y=6), 69 is culled.
         let geom = HighwayGeometry::centered(800, 600);
+        let tempo = bpm120_tempo();
+        let now_ms = tempo.ms_at_tick(446);
+        assert_eq!(now_ms, 4645, "f32-floor tempo tick 446 boundary");
         let mut view = PlayingView::new(vec![(2, 5344), (2, 5365)]);
-        view.set_scroll(6, bpm120_tempo());
-        view.advance_to(4646);
+        view.set_scroll(6, tempo);
+        view.advance_to(now_ms);
         assert_eq!(view.visible(&geom), vec![(2, 6)]);
     }
 

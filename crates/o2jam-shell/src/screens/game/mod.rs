@@ -45209,7 +45209,10 @@ mod game_tests {
             "result row speed carries the exe space after X"
         );
         assert_eq!(rows[0].judgements, Some([1, 0, 0, 0]));
-        assert_eq!(rows[0].combos, Some((1, 0)));
+        // One Cool leaves the stored max-combo word at `combo - 1` = 0
+        // (exe `+0x397c`, scorer `FUN_00570510`,
+        // ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5).
+        assert_eq!(rows[0].combos, Some((0, 0)));
         assert_eq!(rows[0].score, Some(200));
         assert_eq!(rows[0].bonus, Some(0));
         let mut buf = vec![0u32; 800 * 600];
@@ -46310,8 +46313,14 @@ mod game_tests {
         // one derived unit (`FUN_0050ebf0` -> `FUN_0050ec20`) instead of
         // the four-unit stand-in, so the folded row offset walks 2 where
         // it walked 4 and the shop stream moved once more.
+        // Max-combo re-pin: the walk's `finish_song` scores one Cool,
+        // and the scorer now stores `combo - 1` in the max-combo word at
+        // exe `+0x397c` (`FUN_00570510`,
+        // ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5),
+        // so the folded max_combo word moved from 1 to 0; no other
+        // folded field moved.
         assert_eq!(
-            populated, 0x967B_F84C_C218_4B09,
+            populated, 0x24CB_6692_C3F2_7118,
             "outbox+lanking+shop+musicshop+planet population must not move the observable hash"
         );
 
