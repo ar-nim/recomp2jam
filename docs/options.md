@@ -61,13 +61,18 @@ Key-tab frame stays OPEN (#854).
   slider click, no scene change), and `NoteBGVolume` the modeled
   in-song song gain. No song PCM path applies that last gain yet;
   the live mix trace stays OPEN.
-- Game tab: NoteType1/2 → 0/1, guides Long/Middle/Short/NoUse →
-  3/2/1/0, EQ Yes/No → 1/0, ModeFull/Win → 1/2, Longnote
-  Used/None → 1/0, effects High/Normal/Low → in-memory 0/1/2.
+- Game tab (`FUN_00439f40` / `FUN_0043a7c0`, ev_4301f811…, ev_037c4fc0…):
+  NoteType1 (`0x2f209007`) → 1 and NoteType2 (`0x2f209008`) → 0; guides
+  Long/Middle/Short/NoUse → 3/2/1/0; EQ Yes/No → 1/0, ModeFull/Win →
+  2/1, Longnote Used/None → 1/0, effects High/Normal/Low → in-memory
+  `+0x188` 2/1/0.
 - SAVE commits to `option.ini` beside the install root (stays
-  open); EXIT/Escape close without saving; DEFAULT restores the
-  tab's exe defaults (Game's raw `LongnoteMode` goes back to its
-  pinned read default 3, which the `== 1` consumer reads as off).
+  open); EXIT/Escape close (Key/Game do not write; Sound `0x26200012`
+  commits its three volume words before closing); DEFAULT restores the
+  tab's exe defaults and writes them to `option.ini` (`0x25200015`,
+  `0x26200010`, `0x2f20000d` -> `FUN_0043ad20`+`FUN_0043ab00`); Game
+  DEFAULT leaves `LongnoteMode` (`+0x198`) unchanged; Game-sheet load
+  `FUN_0043a630` rewrites a raw LongnoteMode 3 to 1 and writes `1`.
   Settings load at boot; a restart keeps them.
 - `LongnoteMode` snapshots into the play setup at Playing entry
   (mirrors the exe `+0x17d8` cache): later edits never reach the
@@ -307,8 +312,18 @@ full evidence IDs. VAs map to file offsets by subtracting `0x400000`.
   `ev_16bed920…`, `ev_6973bcac…`, `ev_76f933d4…`)
 - Slider click arms `0x43bf30` step the volume word by **4** (not our 8),
   clamped to 0 and 255; the NoteBG pair uses `0x33` as its lower bound. The
-  knobs are repainted by `0x43b690` from `trunc(volume / divisor * track_width)`
-  with divisor 255 (204 for NoteKey). Control IDs `0x26200002..09` are the
+  slider row 0 (`0x26200002/3`) moves `Sound`/`BGVolume` and
+  `Sound`/`GameBGVolume` together (`FUN_00551710` calls
+  `FUN_0054baa0(..., 1)`, ev_1569eab6…, ev_06032d6e…); row 1
+  (`0x26200004/5`) is the master `+0x190` deriving NoteKey = master and
+  NoteBG = floor(master*204/255)+51; row 2 (`0x26200006/7`) steps
+  NoteBG by 4 inside 51..255; row 3 (`0x26200008/9`) steps NoteKey
+  0..255. The knobs are repainted by `FUN_0043b690` (VA `0x43b690`,
+  assembly ev_5e043553…) from `trunc((volume - floor) / divisor *
+  track_width)` with the double divisors at `0x644760` = 255.0 and
+  `0x645388` = 204.0 (row 2 only, floor 0x33), and the edge shift is
+  `trunc(track_width - scaled)` (not `track_width - filled`). Control IDs
+  `0x26200002..09` are the
   click arms; `0x26500013..16` are the four knobs. The first knob's setter
   `0x551710(..., 1)` also writes `GameBGVolume`, so exe moves BGVolume and
   GameBGVolume together. (ev `ev_d3068d91…`, `ev_aefab8e8…`)

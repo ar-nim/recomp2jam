@@ -81,8 +81,8 @@ fn paint_placement(
 /// each branch names the value the exe compares against.
 fn is_unselected_check(placement: &ScenePlacement, settings: &OptionsSettings) -> bool {
     match placement.code {
-        OPTION_GAME_NOTETYPE1 => settings.note_type() != 0,
-        OPTION_GAME_NOTETYPE2 => settings.note_type() != 1,
+        OPTION_GAME_NOTETYPE1 => settings.note_type() != 1,
+        OPTION_GAME_NOTETYPE2 => settings.note_type() != 0,
         OPTION_GAME_GUIDE_LONG => settings.note_tail() != note_tail_of_guide(NoteGuide::Long),
         OPTION_GAME_GUIDE_MIDDLE => settings.note_tail() != note_tail_of_guide(NoteGuide::Middle),
         OPTION_GAME_GUIDE_SHORT => settings.note_tail() != note_tail_of_guide(NoteGuide::Short),
@@ -94,9 +94,9 @@ fn is_unselected_check(placement: &ScenePlacement, settings: &OptionsSettings) -
 /// The remaining check families: effect, EQ, window mode, longnote.
 fn is_unselected_non_guide_check(code: u32, settings: &OptionsSettings) -> bool {
     match code {
-        OPTION_GAME_EFFECT_HIGH => settings.effect_level() != 0,
+        OPTION_GAME_EFFECT_HIGH => settings.effect_level() != 2,
         OPTION_GAME_EFFECT_NORMAL => settings.effect_level() != 1,
-        OPTION_GAME_EFFECT_LOW => settings.effect_level() != 2,
+        OPTION_GAME_EFFECT_LOW => settings.effect_level() != 0,
         OPTION_GAME_BLEND_YES => settings.blend_half() != 1,
         OPTION_GAME_BLEND_NO => settings.blend_half() != 0,
         OPTION_GAME_MODE_FULL => settings.mode() != 2,

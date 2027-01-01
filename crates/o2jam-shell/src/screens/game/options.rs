@@ -353,12 +353,24 @@ impl OptionsDialog {
                     // `FUN_00439000` / `FUN_00439780`, which select the
                     // first slot.
                     self.rebind = Some(FIRST_SLOT_LANE);
-                    return OptionsClick::default();
                 }
-                PlanetOptionTab::Sound => self.settings.reset_volumes(),
-                PlanetOptionTab::Game => self.settings.reset_game(),
+                PlanetOptionTab::Sound => {
+                    self.settings.reset_volumes();
+                    self.clear_rebind();
+                }
+                PlanetOptionTab::Game => {
+                    self.settings.reset_game();
+                    self.clear_rebind();
+                }
             }
-            self.clear_rebind();
+            // Key DEFAULT (`0x25200015` -> `FUN_00547cf0` / `FUN_00547d10`)
+            // writes the mode's defaults to Option.ini; Sound DEFAULT
+            // (`0x26200010` -> `FUN_0043b2b0`) and Game DEFAULT
+            // (`0x2f20000d` -> `FUN_0043ad20` + `FUN_0043ab00`) write
+            // theirs too.
+            if let Err(source) = self.save() {
+                tracing::warn!(%source, "options DEFAULT failed to commit; values stay in memory");
+            }
             return OptionsClick::default();
         }
         // Pinned #314 P4: while key test is checked, rebind cells and
@@ -455,18 +467,21 @@ impl OptionsDialog {
         }
     }
 
-    /// Sound-tab slider buttons: each Down/Up pair steps its volume
-    /// by the exe-pinned 4 inside the 0–255 domain (which slider writes
-    /// which `Sound` key stays ours-by-design, OPEN).
+    /// Sound-tab slider buttons (`FUN_0043bf30`, VA `0x43bf30`, file
+    /// `0x3bf30`, `ev_1569eab6…`): row 0 (`0x26200002/3`) moves
+    /// `BGVolume` and `GameBGVolume`; row 1 (`0x26200004/5`) is the
+    /// master over `NoteKeyVolume` and `NoteBGVolume`; row 2
+    /// (`0x26200006/7`) is `NoteBGVolume` (51 floor, step 4); row 3
+    /// (`0x26200008/9`) is `NoteKeyVolume` (0..=255, step 4).
     fn click_sound_tab(&mut self, x: i32, y: i32) {
         if self.hit(OPTION_SOUND_BG_MUSIC_DOWN, x, y) {
             self.settings.step_bgm_music(false);
         } else if self.hit(OPTION_SOUND_BG_MUSIC_UP, x, y) {
             self.settings.step_bgm_music(true);
         } else if self.hit(OPTION_SOUND_BG_EFFECT_DOWN, x, y) {
-            self.settings.step_bg_effect(false);
+            self.settings.step_game_master(false);
         } else if self.hit(OPTION_SOUND_BG_EFFECT_UP, x, y) {
-            self.settings.step_bg_effect(true);
+            self.settings.step_game_master(true);
         } else if self.hit(OPTION_SOUND_GAME_MUSIC_DOWN, x, y) {
             self.settings.step_game_music(false);
         } else if self.hit(OPTION_SOUND_GAME_MUSIC_UP, x, y) {
@@ -479,24 +494,26 @@ impl OptionsDialog {
     }
 
     /// Game-tab buttons, pinned by the exe's repaint and click arms
-    /// (`0x3a7c0`/`0x39f40`): effect arms (in-memory — no ini key
-    /// was found), EQ Yes/No → 1/0, NoteType1/2 → 0/1, guides →
-    /// 3/2/1/0, ModeFull/Win → 2/1, Longnote Used/None → 1/0.
+    /// (`FUN_0043a7c0` / `FUN_00439f40`, VA `0x43a7c0` / `0x439f40`,
+    /// `ev_4301f811…`, `ev_037c4fc0…`): effect arms `0x2f209002..4`
+    /// set in-memory `+0x188` to 2/1/0 (High/Normal/Low), EQ Yes/No →
+    /// 1/0, NoteType1/2 (`0x2f209007/8`) → 1/0, guides → 3/2/1/0,
+    /// ModeFull/Win → 2/1, Longnote Used/None → 1/0.
     fn click_game_tab(&mut self, x: i32, y: i32) {
         if self.hit(OPTION_GAME_EFFECT_HIGH, x, y) {
-            self.settings.set_effect_level(0);
+            self.settings.set_effect_level(2);
         } else if self.hit(OPTION_GAME_EFFECT_NORMAL, x, y) {
             self.settings.set_effect_level(1);
         } else if self.hit(OPTION_GAME_EFFECT_LOW, x, y) {
-            self.settings.set_effect_level(2);
+            self.settings.set_effect_level(0);
         } else if self.hit(OPTION_GAME_BLEND_YES, x, y) {
             self.settings.set_blend_half(1);
         } else if self.hit(OPTION_GAME_BLEND_NO, x, y) {
             self.settings.set_blend_half(0);
         } else if self.hit(OPTION_GAME_NOTETYPE1, x, y) {
-            self.settings.set_note_type(0);
-        } else if self.hit(OPTION_GAME_NOTETYPE2, x, y) {
             self.settings.set_note_type(1);
+        } else if self.hit(OPTION_GAME_NOTETYPE2, x, y) {
+            self.settings.set_note_type(0);
         } else if self.hit(OPTION_GAME_GUIDE_LONG, x, y) {
             self.settings.set_note_tail(3);
         } else if self.hit(OPTION_GAME_GUIDE_MIDDLE, x, y) {
@@ -521,8 +538,14 @@ impl OptionsDialog {
 /// file `0x3b690`, evidence `ev_aefab8e8…`).
 const SOUND_KNOB_CODES: [u32; 4] = [0x2650_0013, 0x2650_0014, 0x2650_0015, 0x2650_0016];
 
-/// Exe divisors for those knobs: 255, 255, 255, 204 (NoteKey).
-const SOUND_KNOB_DIVISORS: [usize; 4] = [255, 255, 255, 204];
+/// Exe divisors for those knobs (`FUN_0043b690`): 255, 255, 204, 255.
+/// Row 2 (`0x26500015`, NoteBG) divides by the double at VA
+/// `0x645388` = 204.0 (`ev_2e157a45…`); rows 0/1/3 divide by the
+/// double at `0x644760` = 255.0 (`ev_89d6bff8…`).
+const SOUND_KNOB_DIVISORS: [usize; 4] = [255, 255, 204, 255];
+/// Row floor subtracted before the ratio: only row 2 uses `0x33`
+/// (51); its clip width is `trunc((v - 51) / 204.0 * width)`.
+const SOUND_KNOB_FLOORS: [usize; 4] = [0, 0, 51, 0];
 
 /// Right-cap fill of one staged bar, in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -536,18 +559,27 @@ struct KnobFill {
 }
 
 /// Compute one knob's fill from the staged `.bnd` track width and its
-/// volume word. Integer division is the exe's float-to-int trunc of the
-/// same ratio; the ratio is clamped to the track so the NoteKey
-/// divisor 204 cannot paint past the staged art.
-fn knob_fill(volume: u8, divisor: usize, track_width: usize, art_width: usize) -> KnobFill {
-    let filled = usize::from(volume)
-        .saturating_mul(track_width)
-        .checked_div(divisor)
-        .unwrap_or(0)
-        .min(track_width);
-    let remaining = track_width - filled;
+/// volume word, following `FUN_0043b690` (VA `0x43b690`, assembly
+/// `ev_5e043553…`): the scaled width is `(volume - floor) / divisor`
+/// computed in double, multiplied by the track width; the bar clip
+/// right is its truncation and the cap `remaining` is
+/// `trunc(track_width - scaled)` (not `track_width - filled`, which
+/// differs by one whenever the product is fractional).
+fn knob_fill(
+    volume: u8,
+    divisor: usize,
+    floor: usize,
+    track_width: usize,
+    art_width: usize,
+) -> KnobFill {
+    let track = track_width as f64;
+    let scaled = (i32::from(volume) - i32::try_from(floor).unwrap_or(i32::MAX)) as f64
+        / divisor as f64
+        * track;
+    let filled = scaled.trunc().max(0.0).min(track) as usize;
+    let remaining = (track - scaled).trunc().max(0.0).min(track) as usize;
     KnobFill {
-        visible_art_width: if volume == 0 {
+        visible_art_width: if filled == 0 {
             0
         } else {
             art_width.saturating_sub(remaining)
@@ -593,7 +625,7 @@ fn crop_bar_figure(figure: &AvatarFigure, visible_width: usize) -> Option<Avatar
 fn sound_knob_volumes(settings: &OptionsSettings) -> [u8; 4] {
     [
         settings.bgm_music(),
-        settings.bg_effect(),
+        settings.game_master(),
         settings.game_music(),
         settings.game_effect(),
     ]
@@ -602,9 +634,10 @@ fn sound_knob_volumes(settings: &OptionsSettings) -> [u8; 4] {
 /// Sound-sheet figures with each staged bar clipped to its volume.
 fn sound_bar_figures(art: &SceneArt, settings: &OptionsSettings) -> HashMap<String, AvatarFigure> {
     let mut figures = art.figures.clone();
-    for ((code, divisor), volume) in SOUND_KNOB_CODES
+    for (((code, divisor), floor), volume) in SOUND_KNOB_CODES
         .iter()
         .zip(SOUND_KNOB_DIVISORS)
+        .zip(SOUND_KNOB_FLOORS)
         .zip(sound_knob_volumes(settings))
     {
         let Some(placement) = art.placements.iter().find(|placed| placed.code == *code) else {
@@ -620,7 +653,7 @@ fn sound_bar_figures(art: &SceneArt, settings: &OptionsSettings) -> HashMap<Stri
         let Some(layer) = figure.layer(0).filter(|_| track_width > 0) else {
             continue;
         };
-        let fill = knob_fill(volume, divisor, track_width, layer.image.w);
+        let fill = knob_fill(volume, divisor, floor, track_width, layer.image.w);
         if fill.visible_art_width == layer.image.w {
             continue;
         }
@@ -702,11 +735,9 @@ fn sound_edge_face(row: usize, volume: u8, remaining: i32) -> Option<SoundEdgeFa
     }
 }
 
-/// Unfilled width of one slider's bar art under the shell's knob fill
-/// (same word the bar crop uses). OPEN: the shell's volume-to-pixel
-/// curve (`knob_fill`, 229 px track) stays the provisional mapping;
-/// the exe reads the 239 px record width — next step is a qualified
-/// step sweep pinning the curve.
+/// Unfilled width of one slider's bar art under the exe knob repaint
+/// (`FUN_0043b690`, `ev_5e043553…`): the same `trunc(track_width -
+/// (volume - floor) / divisor * track_width)` word the bar crop uses.
 fn sound_bar_remaining(art: &SceneArt, row: usize, volume: u8) -> i32 {
     let Some(placement) = art
         .placements
@@ -724,7 +755,13 @@ fn sound_bar_remaining(art: &SceneArt, row: usize, volume: u8) -> i32 {
         return 0;
     };
     let track_width = usize::try_from(placement.rect.w).unwrap_or_default();
-    let fill = knob_fill(volume, SOUND_KNOB_DIVISORS[row], track_width, layer.image.w);
+    let fill = knob_fill(
+        volume,
+        SOUND_KNOB_DIVISORS[row],
+        SOUND_KNOB_FLOORS[row],
+        track_width,
+        layer.image.w,
+    );
     i32::try_from(fill.remaining).unwrap_or(0)
 }
 
@@ -802,11 +839,19 @@ pub(super) fn paint_sound_tab_with_knobs(
 mod tests {
     use super::*;
 
+    /// `FUN_0043b690` (VA `0x43b690`, assembly ev_5e043553f4860ccbced2b79b918b11fdb44eed9020e693f60ef06c8668196882)
+    /// double ratio + trunc; seam: the fill/remaining curve is the whole behavior.
     #[test]
     fn knob_fill_truncates_the_exe_ratio_from_the_staged_track_width() {
-        // 229 px is the staged BGBAR rect (`Dialog_Option_Sound.bnd`
-        // record 19); 239 px is the BGMusicBar rec0 art width (#713).
-        let full = knob_fill(255, 255, 229, 239);
+        // `FUN_0043b690` (VA `0x43b690`, assembly `ev_5e043553…`):
+        // scaled = volume / 255.0 * track_width in double; the bar clip
+        // right is its trunc, and the cap `remaining` is
+        // trunc(track_width - scaled) — one less than
+        // track_width - trunc(scaled) whenever the product is
+        // fractional. 229 px is the staged BGBAR rect
+        // (`Dialog_Option_Sound.bnd` record 19); 239 px is the
+        // BGMusicBar rec0 art width (#713).
+        let full = knob_fill(255, 255, 0, 229, 239);
         assert_eq!(
             full,
             KnobFill {
@@ -815,16 +860,16 @@ mod tests {
                 remaining: 0
             }
         );
-        let down = knob_fill(251, 255, 229, 239);
+        let down = knob_fill(251, 255, 0, 229, 239);
         assert_eq!(
             down,
             KnobFill {
-                visible_art_width: 235,
+                visible_art_width: 236,
                 filled: 225,
-                remaining: 4
+                remaining: 3
             }
         );
-        let empty = knob_fill(0, 255, 229, 239);
+        let empty = knob_fill(0, 255, 0, 229, 239);
         assert_eq!(empty.visible_art_width, 0, "volume 0 hides the bar");
     }
 
@@ -908,6 +953,8 @@ mod tests {
         buf
     }
 
+    /// `FUN_0043b690` (VA `0x43b690`, ev_202c15d97dfe7cb69310070aec6721618c4bafeccfdf0bc739f996edac106de9)
+    /// selects one cap record per volume; seam: painter cap selection is the whole behavior.
     #[test]
     fn sound_edges_select_one_cap_record_per_volume() {
         // Exe knob repaint `FUN_0043b690` (VA `0x43b690`): each EDGE
@@ -933,8 +980,8 @@ mod tests {
         let mut low = OptionsSettings::default();
         for _ in 0..63 {
             low.step_bgm_music(false);
+            low.step_game_master(false);
             low.step_game_music(false);
-            low.step_game_effect(false);
         }
         let low_buf = paint_sound(&low);
         for y in [179usize, 269, 450] {
@@ -957,8 +1004,8 @@ mod tests {
         let mut zero = OptionsSettings::default();
         for _ in 0..64 {
             zero.step_bgm_music(false);
+            zero.step_game_master(false);
             zero.step_game_music(false);
-            zero.step_game_effect(false);
         }
         let zero_buf = paint_sound(&zero);
         assert_eq!(
@@ -968,10 +1015,15 @@ mod tests {
         );
     }
 
+    /// `FUN_0043b690` (VA `0x43b690`, ev_5e043553f4860ccbced2b79b918b11fdb44eed9020e693f60ef06c8668196882)
+    /// branch table; seam: pure record/offset mapping.
     #[test]
     fn sound_edge_face_matches_the_exe_knob_repaint_arms() {
-        // `FUN_0043b690` record/offset mapping (1-based frame -> record
-        // frame - 1) for every branch.
+        // `FUN_0043b690` (VA `0x43b690`, assembly `ev_5e043553…`)
+        // record/offset mapping (frame -> record frame - 1) for every
+        // branch: volume 0 -> frame 0; 0xff -> right cap frame row+1 /
+        // row 3; 1..=4 (rows 0/1/3) or 0x34..=0x37 (row 2) -> left cap
+        // frame row+5 / row 7; else right cap with +2 nudge.
         assert_eq!(sound_edge_face(0, 0, 0), None);
         assert_eq!(
             sound_edge_face(0, 0xff, 0),
@@ -1025,12 +1077,25 @@ mod tests {
         );
     }
 
+    /// `FUN_0043b690` case `0x26500015` (VA `0x43b690`, ev_5e043553f4860ccbced2b79b918b11fdb44eed9020e693f60ef06c8668196882;
+    /// constants ev_2e157a45c8cff85fc6a79712f0773f586505aee4cd0ccfdf5fe0bc4956df4c2e / ev_89d6bff8c236b0581bc4a5a97d53372cefdfb81fd7d9dbb10887d6d9a99d1160);
+    /// seam: row divisor/floor curve is the whole behavior.
     #[test]
-    fn note_key_knob_uses_divisor_204_and_saturates_at_the_track_end() {
-        assert_eq!(knob_fill(255, 204, 229, 239).remaining, 0);
-        let lowered = knob_fill(200, 204, 229, 239);
-        assert_eq!(lowered.filled, 224);
-        assert_eq!(lowered.remaining, 5);
-        assert_eq!(lowered.visible_art_width, 234);
+    fn note_bg_knob_uses_divisor_204_from_the_fifty_one_floor() {
+        // `FUN_0043b690` case `0x26500015` (row 2, NoteBG):
+        // scaled = (volume - 0x33) / 204.0 * 229 in double, clip right
+        // its trunc, cap remaining trunc(229 - scaled); the other rows
+        // divide by 255.0 (ev_5e043553…, ev_2e157a45…,
+        // ev_89d6bff8…).
+        assert_eq!(SOUND_KNOB_DIVISORS, [255, 255, 204, 255]);
+        assert_eq!(SOUND_KNOB_FLOORS, [0, 0, 51, 0]);
+        assert_eq!(knob_fill(255, 204, 51, 229, 239).remaining, 0);
+        let lowered = knob_fill(200, 204, 51, 229, 239);
+        assert_eq!(lowered.filled, 167);
+        assert_eq!(lowered.remaining, 61);
+        assert_eq!(lowered.visible_art_width, 178);
+        let note_key = knob_fill(200, 255, 0, 229, 239);
+        assert_eq!(note_key.filled, 179);
+        assert_eq!(note_key.remaining, 49);
     }
 }

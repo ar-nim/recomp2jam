@@ -834,6 +834,14 @@ pub struct OptionsSettings {
     game_music: u8,
     /// `Sound`/`NoteKeyVolume` (GameEffect slider, ours-by-design).
     game_effect: u8,
+    /// In-memory Game-tab master slider word (dialog `+0x190`): the
+    /// exe initialises it from `NoteKeyVolume` at sheet entry and the
+    /// master Down/Up arm (`0x26200004/0x26200005`, VA `0x43bf30`)
+    /// derives `NoteKeyVolume = master` and
+    /// `NoteBGVolume = floor(master * 204 / 255) + 51` (file `0x3bf30`,
+    /// `ev_1569eab6558c4c2939f0fc3df6e916aeff6f14ec8aeb1d322c8c1946c956605c`).
+    /// Never persisted on its own.
+    game_master: u8,
     /// `MODE`/`Mode` (ModeFull→2, ModeWin→1, exe-pinned).
     mode: i32,
     /// `NoteScreen`/`BlendHalf` (EQ Yes/No buttons → 1/0).
@@ -894,6 +902,7 @@ impl Default for OptionsSettings {
             bg_effect: DEFAULT_SOUND_VOLUME,
             game_music: DEFAULT_SOUND_VOLUME,
             game_effect: DEFAULT_SOUND_VOLUME,
+            game_master: DEFAULT_SOUND_VOLUME,
             mode: DEFAULT_MODE,
             blend_half: DEFAULT_BLEND_HALF,
             note_type: DEFAULT_NOTE_TYPE,
@@ -955,6 +964,9 @@ impl OptionsSettings {
         settings.bg_effect = sound_setting(&sections, "BGVolume", DEFAULT_SOUND_VOLUME);
         settings.game_music = sound_setting(&sections, "NoteBGVolume", DEFAULT_SOUND_VOLUME);
         settings.game_effect = sound_setting(&sections, "NoteKeyVolume", DEFAULT_SOUND_VOLUME);
+        // Sheet entry copies NoteKeyVolume into the master word
+        // (`FUN_0043af70`, VA `0x43af70`, file `0x3af70`, ev_6f4881d9…).
+        settings.game_master = settings.game_effect;
         settings.mode = profile_int(&sections, "MODE", "Mode", 0);
         if settings.mode == 0 {
             settings.mode = DEFAULT_MODE;
@@ -1144,21 +1156,53 @@ impl OptionsSettings {
         self.game_effect
     }
 
+    /// In-memory master word behind Sound row 1 (dialog `+0x190`).
+    #[must_use]
+    pub const fn game_master(&self) -> u8 {
+        self.game_master
+    }
+
     /// Step the first Sound knob: the exe's coupled setter moves both
     /// `GameBGVolume` (our BGMusic word) and `BGVolume` (our effect
-    /// word) by one step inside the 0–255 domain (`#712`, getter
-    /// `0x5517a0`, setter `0x551710(..., 1)`).
+    /// word) by one step inside the 0–255 domain (`FUN_00551710`,
+    /// VA `0x551710`, writes `Sound`/`BGVolume` and calls
+    /// `FUN_0054baa0(..., 1)`, VA `0x54baa0`, which writes
+    /// `Sound`/`GameBGVolume`; `ev_1569eab6…`, `ev_06032d6e…`,
+    /// `ev_d16684fe…`).
     pub fn step_bgm_music(&mut self, up: bool) {
         self.bgm_music = step_volume(self.bgm_music, up);
         self.bg_effect = step_volume(self.bg_effect, up);
     }
-    /// Step one Sound volume (see [`Self::step_bgm_music`]).
-    pub fn step_bg_effect(&mut self, up: bool) {
-        self.bg_effect = step_volume(self.bg_effect, up);
+    /// Step the Sound master knob (row 1, codes `0x26200004/5`): the
+    /// exe steps dialog `+0x190` by 4 and writes `NoteKeyVolume` =
+    /// master plus `NoteBGVolume = floor(master * 204 / 255) + 51`
+    /// (`FUN_0043bf30` file `0x3bf30`, ev_1569eab6…).
+    pub fn step_game_master(&mut self, up: bool) {
+        self.game_master = step_volume(self.game_master, up);
+        self.game_effect = self.game_master;
+        self.game_music = u8::try_from(u32::from(self.game_master) * 204 / 255 + 51)
+            .unwrap_or(DEFAULT_SOUND_VOLUME);
     }
-    /// Step one Sound volume (see [`Self::step_bgm_music`]).
+    /// Step the NoteBG slider (row 2, codes `0x26200006/7`): the exe
+    /// refuses Down below 52, clamps 52..54 to the 51 floor, and steps
+    /// by 4 within 51..=255 (`FUN_0043bf30`, VA `0x43bf30`, file
+    /// `0x3bf30`, ev_1569eab6…).
     pub fn step_game_music(&mut self, up: bool) {
-        self.game_music = step_volume(self.game_music, up);
+        if up {
+            if self.game_music < 255 {
+                if self.game_music < 252 {
+                    self.game_music += 4;
+                } else {
+                    self.game_music = 255;
+                }
+            }
+        } else if self.game_music >= 52 {
+            if self.game_music < 55 {
+                self.game_music = 51;
+            } else {
+                self.game_music -= 4;
+            }
+        }
     }
     /// Step one Sound volume (see [`Self::step_bgm_music`]).
     pub fn step_game_effect(&mut self, up: bool) {
@@ -1166,12 +1210,13 @@ impl OptionsSettings {
     }
 
     /// Restore the exe Sound defaults (all 255, the Sound-tab
-    /// DEFAULT button).
+    /// DEFAULT button `0x26200010`, FUN_0043b2b0: all four words 0xff).
     pub fn reset_volumes(&mut self) {
         self.bgm_music = DEFAULT_SOUND_VOLUME;
         self.bg_effect = DEFAULT_SOUND_VOLUME;
         self.game_music = DEFAULT_SOUND_VOLUME;
         self.game_effect = DEFAULT_SOUND_VOLUME;
+        self.game_master = DEFAULT_SOUND_VOLUME;
     }
 
     /// All four pinned volume words as one in-song mix.
@@ -1293,8 +1338,9 @@ impl OptionsSettings {
         self.blend_half = blend_half;
     }
 
-    /// Effect High/Normal/Low selection (0/1/2, clamped):
-    /// in-memory only, never persisted.
+    /// Effect High/Normal/Low selection using the exe's in-memory raw
+    /// word (`+0x188`): High 2, Normal 1, Low 0 (`FUN_00439f40`, VA
+    /// `0x439f40`, file `0x39f40`, `ev_4301f811…`). Never persisted.
     #[must_use]
     pub const fn effect_level(&self) -> u8 {
         self.effect_level
@@ -1363,20 +1409,21 @@ impl OptionsSettings {
         caption
     }
 
-    /// Restore the exe Game-tab defaults (the Game-tab DEFAULT
-    /// button): `NoteType` 0, `NoteTail` 2, `BlendHalf` 1, `Mode` 2
-    /// and `LongnoteMode` 3 (the exe profile-read default). The
-    /// 7.55 capture also shows the effect row
-    /// moving to High (`0`), so the in-memory effect arm resets too.
+    /// Restore the exe Game-tab defaults (the Game-tab DEFAULT arm
+    /// `0x2f20000d` -> `FUN_0043ad20`, VA `0x43ad20`): `NoteType` 0
+    /// (`+0x180`), `NoteTail` 2 (`+0x184`), `Mode` 2 (`+0x194`),
+    /// `BlendHalf` 1 (`+0x19c`). It leaves `LongnoteMode` (`+0x198`)
+    /// unchanged and touches the effect words only when the 3D mode
+    /// word is 1 or 3 (`ev_037c4fc0…`). The 7.55 capture shows the
+    /// effect row at High (exe raw 2), so the in-memory effect arm
+    /// resets to High; the Key/Key-test fields belong to the Key sheet
+    /// object and are not reset here.
     pub fn reset_game(&mut self) {
         self.note_type = DEFAULT_NOTE_TYPE;
         self.note_tail = DEFAULT_NOTE_TAIL;
         self.blend_half = DEFAULT_BLEND_HALF;
         self.mode = DEFAULT_MODE;
-        self.longnote_mode = DEFAULT_LONGNOTE_MODE;
-        self.effect_level = 0;
-        self.three_key = false;
-        self.key_test = false;
+        self.effect_level = 2;
     }
 }
 
@@ -1471,6 +1518,9 @@ fn step_volume(current: u8, up: bool) -> u8 {
 mod tests {
     use super::*;
 
+    /// Exe `0x43a630` rewrites NoteType >1 to 0 on load; the consumer branch compares 0 vs
+    /// nonzero (`0x171480`, ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956).
+    /// seam: pure fold math.
     #[test]
     fn note_type_two_folds_onto_the_one_arm() {
         assert_eq!(shape_arm_of_note_type(0), NoteShapeArm::Arm0);
@@ -1482,6 +1532,8 @@ mod tests {
         );
     }
 
+    /// `FUN_0043a630` (VA `0x43a630`, file `0x3a630`, ev_037c4fc0…): NOTE/NoteTail
+    /// default 2, >3 rewritten to 2; seam: pure profile parser clamp.
     #[test]
     fn ini_load_rewrites_note_tail_above_three_to_two() {
         let settings = OptionsSettings::load_text("[NOTE]\nNoteTail=4\n");
@@ -1492,6 +1544,8 @@ mod tests {
         assert_eq!(settings.note_tail(), 2);
     }
 
+    /// `FUN_0043a630` (VA `0x43a630`, ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956):
+    /// NOTE/NoteType default 0, >1 rewritten to 0; seam: pure profile parser clamp.
     #[test]
     fn ini_load_rewrites_note_type_above_one_to_zero() {
         let settings = OptionsSettings::load_text("[NOTE]\nNoteType=2\n");
@@ -1502,6 +1556,8 @@ mod tests {
         assert_eq!(settings.note_type(), 1);
     }
 
+    /// `FUN_0043a630` clamps NoteTail to 0..=3 (VA `0x43a630`, ev_037c4fc0…);
+    /// the setter clamp is the seam model of that rule.
     #[test]
     fn set_note_tail_keeps_only_the_four_exe_supported_values() {
         // seam: pure option clamp (0x56bf40 / 0x56bfb0 accept 0..=3).
@@ -1521,6 +1577,8 @@ mod tests {
 
     // ev_1c52f27d69e25d6b48296d5f9d3193f7db8ff24fcdf9479d44bdc9b6ffb5c905
     // (0x56bf40 accepts only NoteTail 0..=3; docs/pins/result-playing.md).
+    /// `FUN_0043a7c0` guide switch has cases 0..3 only, no arm for 4 (VA `0x43a7c0`,
+    /// ev_4301f8110608e1133b050a9f3a3c88ed3a16354d3decc7dd6c5a7af42859b502); seam: guide map is pure.
     #[test]
     fn fifth_tail_value_lights_no_guide_button() {
         assert_eq!(guide_of_note_tail(0), Some(NoteGuide::NoUse));
@@ -1532,6 +1590,9 @@ mod tests {
         );
     }
 
+    /// `FUN_0043a630` (VA `0x43a630`, ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956):
+    /// Mode 0 -> 2, BlendHalf 3 -> 1; LONGNOTEMODE keeps the profile default 3 here (the
+    /// dialog-load 0x43a630 3->1 rewrite stays OPEN in the single-load model); seam: parser.
     #[test]
     fn ini_load_rewrites_the_raw_defaults_of_mode_and_blend_half() {
         let settings = OptionsSettings::load_text("");
@@ -1555,6 +1616,8 @@ mod tests {
         );
     }
 
+    /// `FUN_0056e170` case 6 compares play `+0x17d8` with 1 (va `0x56e170`, file `0x16e372`);
+    /// seam: the equality test is the whole model behavior.
     #[test]
     fn longnote_switch_counts_only_value_one_as_used() {
         let mut settings = OptionsSettings::load_text("[LONGNOTEMODE]\nLongnoteMode=0\n");
@@ -1572,6 +1635,8 @@ mod tests {
     // on the high-bank arm. Assembly
     // ev_74bbaa2d21da1fd0bc8e6d9db9f206abd58b8ffe0ecbb6e706df68af4c52698a,
     // batch ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180.
+    /// `FUN_0051b20` pan formula (file `0x151b20`, ev_74bbaa2d…);
+    /// seam: pure pan formula, the Playing audit owns its live callers.
     #[test]
     fn cue_pan_reads_the_payload_pan_step_with_the_center_default() {
         assert_eq!(
@@ -1616,6 +1681,9 @@ mod tests {
     // bit-26 cue reads volume step 16 whatever bits 20-23 carry,
     // while a bit-26-clear cue keeps its payload step. Evidence
     // ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180.
+    /// `FUN_005703f0` high-bank arm forces volume step 16 (file `0x1703f0`,
+    /// ev_7bda32e1b7699863e3f8922eae5ab415ec8ca87a3fb93c2c659fddc30a25e180);
+    /// seam: pure gain formula.
     #[test]
     fn cue_gain_high_bank_forces_the_default_volume_step() {
         let mix = OptionsSettings::default().in_song_mix();
@@ -1633,6 +1701,8 @@ mod tests {
         );
     }
 
+    /// Sound readers default 255 (`FUN_005517a0` / `FUN_005516d0` / `FUN_00551580`,
+    /// ev_1569eab6558c4c2939f0fc3df6e916aeff6f14ec8aeb1d322c8c1946c956605c); seam: defaults are pure.
     #[test]
     fn sound_volumes_default_to_full_on() {
         let settings = OptionsSettings::load_text("");
@@ -1644,6 +1714,10 @@ mod tests {
         assert_eq!(settings.bgm_gain(), 1.0);
     }
 
+    /// `FUN_00551710` writes Sound/BGVolume and calls `FUN_0054baa0(...,1)` which writes
+    /// Sound/GameBGVolume (VA `0x551710`/`0x54baa0`, file `0x151710`/`0x14baa0`,
+    /// ev_1569eab6…, ev_06032d6e0a56c23f9f72324120f2d1ca64bfaed2f8bb87685f9ea0cd31bd119a,
+    /// ev_d16684fe…); seam: the coupled setter is the whole behavior.
     #[test]
     fn first_sound_knob_moves_game_music_and_effect_words_together() {
         // #712 static pin: the first Sound knob's setter writes both
@@ -1661,6 +1735,8 @@ mod tests {
         assert_eq!(settings.game_effect(), 255, "other words stay put");
     }
 
+    /// `FUN_0043bf30` row 3 (`0x26200008/9`) step 4 clamp 0..255 (VA `0x43bf30`,
+    /// ev_1569eab6558c4c2939f0fc3df6e916aeff6f14ec8aeb1d322c8c1946c956605c); seam: step math.
     #[test]
     fn slider_steps_stay_inside_the_byte_domain() {
         let mut settings = OptionsSettings::default();
@@ -1675,6 +1751,9 @@ mod tests {
         assert_eq!(settings.game_effect(), SOUND_SLIDER_STEP);
     }
 
+    /// `FUN_0043ab00` (VA `0x43ab00`, ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956)
+    /// writes NOTE, MODE, LONGNOTEMODE, NoteScreen in order; Key/Sound sections follow in
+    /// the port profile. Seam: order is the whole write contract.
     #[test]
     fn ini_write_order_matches_exe_save_path() {
         // Exe FUN_0043ab00 (file 0xab00) writes NOTE, MODE,
@@ -1691,6 +1770,8 @@ mod tests {
         assert!(note < mode && mode < long && long < screen && screen < key && key < sound);
     }
 
+    /// seam: profile round-trip; exe writers are per-section `WritePrivateProfileStringA`,
+    /// the port keeps one atomic profile (OPEN deviation recorded in the options audit ledger).
     #[test]
     fn option_ini_round_trip_keeps_every_section() {
         let mut settings = OptionsSettings::default();
@@ -1708,6 +1789,9 @@ mod tests {
         assert_eq!(reloaded, settings);
     }
 
+    /// `FUN_004383d0` 3KEY/7KEY calls `FUN_00547d50`/`FUN_00547d70` (`0x5454c0`/`0x545770`)
+    /// to load the 3Key/Key section into the input lanes, then `FUN_00439780`/`FUN_00439000`
+    /// repaint slots (ev_4301f811…, ev_0fd8cbe7…); seam: mode default load is pure.
     #[test]
     fn mode_toggle_collapses_the_shared_bind_table_to_mode_defaults() {
         // Exe: FUN_00547d50 / FUN_00547d70 + memset replace the whole
@@ -1729,6 +1813,9 @@ mod tests {
         );
     }
 
+    /// `FUN_004383d0` case `0x25200015` calls `FUN_00547cf0(0)`/`FUN_00547d10(0)`
+    /// (`FUN_005437f0`/`FUN_00543510`) writing 7K/3K defaults (ev_0fd8cbe7…, ev_9e89badf…);
+    /// seam: default set per mode is the whole behavior.
     #[test]
     fn default_button_restores_the_active_mode_defaults() {
         let mut settings = OptionsSettings::default();
@@ -1742,6 +1829,8 @@ mod tests {
         assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 
+    /// `FUN_0043a630` / `FUN_00547d50` / `FUN_00547d70` defaults on missing keys
+    /// (ev_037c4fc0…, ev_4301f811…); seam: missing-file fallback is pure.
     #[test]
     fn missing_option_ini_falls_back_to_the_exe_defaults() {
         let settings = OptionsSettings::load_text("[MODE]\nMode=abc\n");
@@ -1750,6 +1839,10 @@ mod tests {
         assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 
+    /// `FUN_005437f0` reads `KEY_n` through GetPrivateProfileIntA and stores raw bytes
+    /// (VA `0x5437f0`, ev_0fd8cbe7ea3053cb0a74064b0b655449d87c56e02dae776cf6230b66864502c1);
+    /// OPEN: the exe keeps the raw DIK in the input lane, while the port maps an unknown
+    /// DIK to the default KeyCode until the lane consumer is ported.
     #[test]
     fn unknown_dik_keeps_the_lane_default_but_preserves_the_raw() {
         let settings = OptionsSettings::load_text("[Key]\nKEY_1=222\n");
@@ -1766,12 +1859,15 @@ mod tests {
         );
     }
 
+    /// seam: GetPrivateProfileIntA section/key lookup is case-insensitive (Win32 API).
     #[test]
     fn profile_lookup_ignores_case_like_the_win32_api() {
         let settings = OptionsSettings::load_text("[sound]\ngamebgvolume=100\n");
         assert_eq!(settings.bgm_music(), 100);
     }
 
+    /// `FUN_005437f0` 7K defaults S D F Space J K L (VA `0x5437f0`, ev_0fd8cbe7…);
+    /// seam: two-way DIK map is pure.
     #[test]
     fn dik_map_covers_the_seven_exe_defaults_both_ways() {
         for (lane, dik) in DEFAULT_LANE_DIK.iter().enumerate() {
@@ -1976,6 +2072,9 @@ mod tests {
     fn window_cursor_surface_rejects_dimensions_wider_than_a_word() {
         assert!(WindowCursorSurface::from_dimensions(usize::from(u16::MAX) + 1, 1).is_none());
     }
+    /// `FUN_00438080` builds the 37-byte table and `FUN_00439230` searches it
+    /// (VA `0x438080`/`0x439230`, ev_9e89badf0ba342ecc06bb64645702ae17c569aa10b77972777828c30eda55283);
+    /// seam: two-way DIK map is pure.
     #[test]
     fn dik_map_covers_the_exe_37_key_table_both_ways() {
         // The exe's 37-byte DIK-order table at +0x198 (filled by
@@ -2003,6 +2102,8 @@ mod tests {
         assert_eq!(keycode_of_dik(0x01), None);
     }
 
+    /// `FUN_00543510`/`FUN_005454c0` 3Key defaults KEY_1 0x2a, KEY_3 0x36, KEY_4 0x1c
+    /// (ev_0fd8cbe7…, ev_4301f811…); seam: 3K default table is pure.
     #[test]
     fn three_key_defaults_bind_lshift_rshift_and_enter() {
         // The 3K defaults are L Shift / R Shift / Enter on the active

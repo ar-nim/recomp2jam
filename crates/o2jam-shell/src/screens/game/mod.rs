@@ -20737,6 +20737,8 @@ mod game_tests {
         assert_eq!(room_pixel(&mut with_hidden, 752, 581), 0);
     }
 
+    /// live chain: room OPTION button click (`0x1320000b`) -> `ScreenGame::click_dispatch` ->
+    /// `PlanetModal::Options` over the Room screen (ev_9e89badf0ba342ecc06bb64645702ae17c569aa10b77972777828c30eda55283).
     #[test]
     fn click_staged_room_option_opens_options_over_room() {
         let mut game = room_back_game();
@@ -30189,6 +30191,8 @@ mod game_tests {
         assert_eq!(game.planet_promo(), None);
     }
 
+    /// live chain: planet gear press/release (`0x19200011`) -> `ScreenGame::click_planet_modal` ->
+    /// `PlanetModal::Options` (ev_9e89badf…).
     #[test]
     fn gear_release_inside_opens_the_options_dialog() {
         // Ticket #163 (planet leg, pinned #111 arms 1+3): the press
@@ -30644,6 +30648,8 @@ mod game_tests {
         );
     }
 
+    /// live chain: gear -> `PlanetModal::Options` -> `GameLoop::idle_repaint_interval`;
+    /// CStatePlanet update keeps paging behind the modal (`0x48e3b0`, docs/wine-boot.md).
     #[test]
     fn promo_heartbeat_pulses_behind_a_planet_options_modal() {
         // #845 v5: the Options sheet is hosted by CStatePlanet, whose
@@ -31074,6 +31080,8 @@ mod game_tests {
         );
     }
 
+    /// live chain: gear -> `PlanetModal::Options` -> `paint_at` -> `tick_planet_promo_at`;
+    /// CStatePlanet update `0x48e3b0` (docs/wine-boot.md).
     #[test]
     fn promo_clock_keeps_rotating_behind_an_options_modal() {
         // #845: the same CStatePlanet update drives the gear sheet,
@@ -31589,6 +31597,8 @@ mod game_tests {
         assert!(bare_buf.iter().all(|pixel| *pixel == 0));
     }
 
+    /// OPEN DEVIATION: two-record hover/press body is a synthetic stand-in;
+    /// per-dialog state packs stay OPEN in `docs/dialog-frame-states.md:1`.
     #[test]
     fn options_button_hold_repaints_the_active_record_until_release() {
         // Spec #316 story 17: the active face is a held press. KEYTEST
@@ -31885,6 +31895,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: three sheet frame states are a labelled stand-in
+    /// (`docs/dialog-frame-states.md:1`); live chain gear -> modal -> `paint_at`.
     #[test]
     fn options_sheets_paint_rest_hover_and_active_frames() {
         // Spec #314 story 20. Live chain: boot -> gear disc -> tab sheet
@@ -31936,6 +31948,8 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION: down/up timing is a labelled stand-in
+    /// (`docs/dialog-frame-states.md:1`); live chain gear -> tab press/release -> sheet flip.
     #[test]
     fn options_tab_press_holds_its_active_frame_until_release() {
         // Spec #314 story 20. Same live chain as the per-sheet frame
@@ -32105,6 +32119,8 @@ mod game_tests {
         );
     }
 
+    /// seam: one painted dialog body per frame is the painter invariant; live chain
+    /// gear -> modal -> `paint_at` -> `paint_dialog_frame_states`.
     #[test]
     fn options_sheets_paint_one_body_on_hover_and_tab_switches() {
         // Ticket #729. Live caller chain: gear press -> Options modal
@@ -32304,6 +32320,8 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Planet);
     }
 
+    /// live chain: gear click -> `PlanetModal::Options` -> Escape -> `ScreenGame::menu_key`;
+    /// base dialog state `CDOption` ctor sets scene id 5 and slot 1 (ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956).
     #[test]
     fn gear_disc_opens_options_and_escape_closes_it() {
         let mut game = ScreenGame::new();
@@ -32454,6 +32472,8 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(x + 18, y + 10));
     }
 
+    /// live chain: staged Sound/Game/Key clicks -> `OptionsDialog::click`; exe click arms
+    /// `FUN_0043bf30` / `FUN_00439f40` (ev_1569eab6…, ev_4301f811…, ev_037c4fc0…).
     #[test]
     fn options_dialog_clicks_preserve_tab_rebind_and_settings_outputs() {
         // Golden guard for the #139 options module move: stage every
@@ -32509,16 +32529,21 @@ mod game_tests {
         // rewrites), the Sound slider step moving 8 -> the exe's 4,
         // #590's first-knob GameBGVolume/BGVolume coupling, #1314
         // (Game DEFAULT restores LongnoteMode 3, the exe profile
-        // default), and #1327 (the 3K default lane keys resolve to
+        // default), #1327 (the 3K default lane keys resolve to
         // ShiftLeft / ShiftRight / Enter instead of the 7K fallbacks;
         // the observed string differs from the old pin only in
-        // `lane_keys[0/2/3]`).
+        // `lane_keys[0/2/3]`), and this audit's fresh statics:
+        // `0x2f209008` (NoteType2) writes NoteType 0 and Game DEFAULT
+        // resets the effect word to High (exe raw 2)
+        // (`FUN_00439f40` / `FUN_0043ad20`, ev_4301f811…, ev_037c4fc0…).
         assert_eq!(
-            hash, 0x6102_3E75_F074_5BF6,
+            hash, 0x7E24_B45A_5C1C_2F17,
             "options outputs drifted: {observed}"
         );
     }
 
+    /// live chain: `GameLoop::capture_raw_key` -> `OptionsDialog::rebind_armed_lane` ->
+    /// `OptionsSettings::rebind_lane`; exe `FUN_00438e80` (VA `0x438e80`, ev_9e89badf…).
     #[test]
     fn options_key_tab_rebind_answers_on_the_new_lane() {
         use winit::keyboard::KeyCode;
@@ -32546,6 +32571,9 @@ mod game_tests {
         );
     }
 
+    /// live chain: `InputHandler::route_key` -> `GameLoop::capture_raw_key` ->
+    /// `OptionsDialog::rebind_armed_lane` -> `OptionsSettings::rebind_lane`; exe `FUN_005437f0`
+    /// stores raw DIKs (VA `0x5437f0`, ev_0fd8cbe7…, ev_9e89badf…).
     #[test]
     fn key_tab_rebinds_all_seven_lanes_to_their_dik_codes() {
         // Live chain: main.rs::run_online -> run_windowed_session ->
@@ -32600,6 +32628,8 @@ mod game_tests {
         );
     }
 
+    /// live chain: 3K lane click -> `rebind_armed_lane` -> shared array `+0x18b`;
+    /// exe `FUN_004395e0` skips index 1 and advances (0x4395e0, ev_9e89badf…).
     #[test]
     fn three_key_lane_buttons_arm_the_kept_family_lanes() {
         // Live chain: main.rs::run_online -> run_windowed_session ->
@@ -32654,6 +32684,8 @@ mod game_tests {
         );
     }
 
+    /// live chain: 3K lane arm -> key capture; `FUN_004395e0` accepts index < 0x25
+    /// (Enter included); table `+0x198` (ev_9e89badf…).
     #[test]
     fn key_tab_rebind_takes_lshift_rshift_enter_and_the_symbol_keys() {
         // #1327 owner report: the 3K defaults are L Shift, R Shift and
@@ -32701,6 +32733,8 @@ mod game_tests {
         }
     }
 
+    /// live chain: 7K lane arm -> key capture; `FUN_00438e80` refuses index 36 Enter
+    /// (index < 0x24, ev_9e89badf…).
     #[test]
     fn key_tab_rebind_takes_symbols_in_seven_key_mode_and_refuses_enter() {
         // The 7-key reader `0x438e80` accepts the 37-byte table below
@@ -32743,6 +32777,8 @@ mod game_tests {
         );
     }
 
+    /// live chain: 3K/7K lane arms -> key capture for all 37 DIKs; readers
+    /// `FUN_004395e0` (<0x25) / `FUN_00438e80` (<0x24) and `FUN_00439230` (ev_9e89badf…).
     #[test]
     fn key_tab_binds_every_exe_table_key_in_three_key_and_seven_key_modes() {
         // #1327: every DIK of the exe's 37-key table binds through the
@@ -32812,6 +32848,8 @@ mod game_tests {
         assert_eq!(game.options().lane_dik()[1], before, "Digit1 is refused");
     }
 
+    /// live chain: 7K lane arm -> unmapped/F1/Escape keys; `FUN_00439230` not-found
+    /// sentinel and Escape close (ev_9e89badf…).
     #[test]
     fn options_key_tab_rebind_refuses_unmappable_keys() {
         use winit::keyboard::KeyCode;
@@ -32839,6 +32877,9 @@ mod game_tests {
         assert_eq!(game.planet_modal(), None, "Escape closes the dialog");
     }
 
+    /// live chain: `GameLoop::ingest_snapshot` -> `OptionsDialog::click_sound_tab` ->
+    /// `OptionsSettings::step_game_effect`; exe `FUN_0043bf30` case `0x26200008/9` clamp 0..255
+    /// (ev_1569eab6…).
     #[test]
     fn options_sound_tab_steps_move_volumes_with_exe_bounds() {
         let mut game = ScreenGame::new();
@@ -33008,6 +33049,9 @@ mod game_tests {
         buf[y * 800 + x]
     }
 
+    /// live chain: gear -> `click_planet_modal` -> `OptionsDialog::click_sound_tab` ->
+    /// `paint_sound_tab_with_knobs`; exe `FUN_0043b690` clip/edge repaint (VA `0x43b690`,
+    /// ev_5e043553…, ev_1569eab6…).
     #[test]
     fn sound_slider_steps_repaint_every_right_cap_in_both_directions() {
         // Live chain: gear -> click_planet_modal -> click_options_dialog ->
@@ -33030,13 +33074,14 @@ mod game_tests {
             );
             frame_pixel(&buf, 520, y)
         };
-        // (cap row, down click, up click, steps to leave the NoteKey
-        // divisor-204 full-end saturation)
+        // (cap row, down click, up click, steps): every row uses
+        // divisor 255 now (row 2 is the 204/51-floor NoteBG row), so
+        // one Down step shortens every cap (FUN_0043b690, ev_5e043553…).
         let rows = [
             (184, (269, 202), (466, 202), 1),
             (274, (269, 292), (466, 292), 1),
             (365, (269, 383), (466, 383), 1),
-            (455, (269, 473), (466, 473), 16),
+            (455, (269, 473), (466, 473), 1),
         ];
         for (y, down, up, steps) in rows {
             let full = paint_cap(&mut game, y);
@@ -33054,6 +33099,10 @@ mod game_tests {
         }
     }
 
+    /// live chain: `InputHandler::route_mouse_edge` -> `click_options_dialog` ->
+    /// `OptionsDialog::click_sound_tab` -> `OptionsSettings::step_*`; exe `FUN_0043bf30`
+    /// rows 0/1/2/3 step 4, master derives NoteBG = floor(v*204/255)+51 and NoteKey = v
+    /// (VA `0x43bf30`, ev_1569eab6…).
     #[test]
     fn sound_tab_four_sliders_step_by_four_and_stay_in_byte_bounds() {
         // Live chain: main.rs::run_online -> run_windowed_session ->
@@ -33103,11 +33152,14 @@ mod game_tests {
                 game.options().game_music(),
                 game.options().game_effect(),
             ],
-            [4; 4],
-            "each slider steps by the exe's 4 and saturates at both byte bounds"
+            [4, 4, 55, 4],
+            "row 0 couples GameBG/BG to 4; row 1 master 4 derives NoteBG 54 then row 2 steps to its 55 ceiling of the 51 floor; row 3 NoteKey 4 (FUN_0043bf30)"
         );
     }
 
+    /// live chain: Game tab button clicks -> `OptionsDialog::click_game_tab`; exe
+    /// `FUN_00439f40` (VA `0x439f40`, ev_4301f8110608e1133b050a9f3a3c88ed3a16354d3decc7dd6c5a7af42859b502):
+    /// NOTE 007/008 -> NoteType 1/0, guide -> 3/2/1/0, Blend 1/0, Mode 2/1, Longnote 1/0, effect 2/1/0.
     #[test]
     fn options_game_tab_buttons_map_to_the_pinned_ini_values() {
         let mut game = ScreenGame::new();
@@ -33131,14 +33183,25 @@ mod game_tests {
         click_button(&mut game, 220, 100);
         click_button(&mut game, 260, 100);
         click_button(&mut game, 300, 100);
-        assert_eq!(game.options().note_type(), 1);
+        assert_eq!(
+            game.options().note_type(),
+            0,
+            "NOTETYPE2 (`0x2f209008`) writes 0 (FUN_00439f40)"
+        );
         assert_eq!(game.options().note_tail(), 3);
         assert_eq!(game.options().blend_half(), 0);
         assert_eq!(game.options().mode(), 1, "ModeWin is 1, ModeFull is 2");
         assert!(game.options().longnote_used());
-        assert_eq!(game.options().effect_level(), 2);
+        assert_eq!(
+            game.options().effect_level(),
+            0,
+            "EFFECTLOW (`0x2f209004`) writes +0x188 = 0 (High 2, Normal 1, Low 0)"
+        );
     }
 
+    /// live chain: staged tab switch clicks -> `OptionsDialog::click` -> `switch_tab`;
+    /// exe `FUN_004383d0` / `FUN_0043b2b0` / `FUN_00439f40` switch cases (ev_9e89badf…,
+    /// ev_8536a571…, ev_4301f811…).
     #[test]
     fn options_tab_switches_ride_the_staged_codes() {
         let mut game = ScreenGame::new();
@@ -33171,6 +33234,9 @@ mod game_tests {
         );
     }
 
+    /// live chain: `main.rs::run_online` -> `GameLoop::ingest_snapshot` -> `OptionsDialog::click`
+    /// -> `PlanetOptionTab::switch_tab`; six sheet-owned switch codes (ev_9e89badf…,
+    /// ev_8536a571…, ev_4301f811…).
     #[test]
     fn options_tab_switches_open_each_own_staged_sheet() {
         // Live chain: main.rs::run_online -> run_windowed_session ->
@@ -33230,6 +33296,9 @@ mod game_tests {
         }
     }
 
+    /// live chain: `OptionsDialog::click` -> `OptionsDialog::save` -> `save_to_dir`; exe validators
+    /// `FUN_00439170` (7K loop 0..6) and `FUN_004394c0` (3K skips index 1) (VA `0x439170`/`0x4394c0`,
+    /// ev_202c15d9…).
     #[test]
     fn key_tab_save_rejects_zero_or_duplicate_binds_before_writing() {
         // Live caller chain: pointer -> ScreenGame::ingest_snapshot ->
@@ -33272,6 +33341,8 @@ mod game_tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// live chain: Key tab lane rebind -> Key SAVE -> `OptionsDialog::save`; exe Key SAVE
+    /// `0x25200016` -> `FUN_00547cf0` -> `FUN_005437f0` writes `Key`/`KEY_1..7` (ev_0fd8cbe7…).
     #[test]
     fn options_save_commits_beside_the_install_root() {
         let root = std::env::temp_dir().join(format!("recomp2jam-options-{}", std::process::id()));
@@ -33281,20 +33352,20 @@ mod game_tests {
         stage_option_buttons(
             &mut game,
             PlanetOptionTab::Key,
-            &[(OPTION_KEY_LANE_FIRST, 100, 100)],
-        );
-        stage_option_buttons(
-            &mut game,
-            PlanetOptionTab::Sound,
-            &[(PlanetOptionTab::Sound.save_code(), 100, 100)],
+            &[
+                (OPTION_KEY_LANE_FIRST, 100, 100),
+                (PlanetOptionTab::Key.save_code(), 160, 100),
+            ],
         );
         open_options(&mut game);
         game.switch_option_tab(PlanetOptionTab::Key);
         game.options_mut().set_three_key(false);
         click_button(&mut game, 100, 100);
         assert!(game.capture_raw_key(winit::keyboard::KeyCode::KeyA, true));
-        game.switch_option_tab(PlanetOptionTab::Sound);
-        click_button(&mut game, 100, 100);
+        // Exe Key SAVE `0x25200016` -> `FUN_00547cf0` writes the
+        // `Key`/`KEY_1..7` section (VA `0x5437f0`, ev_0fd8cbe7…); the
+        // Sound SAVE does not persist key binds.
+        click_button(&mut game, 160, 100);
         let text = std::fs::read_to_string(root.join("option.ini")).unwrap();
         assert!(
             text.contains("KEY_1=30"),
@@ -33311,6 +33382,8 @@ mod game_tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// live chain: Key tab EXIT click -> `OptionsDialog::click`; exe Key EXIT `0x25200017`
+    /// closes without an ini write (ev_9e89badf…); Sound EXIT `0x26200012` commits (ev_8536a571…).
     #[test]
     fn options_exit_closes_without_saving() {
         let root =
@@ -33339,20 +33412,23 @@ mod game_tests {
         assert_eq!(game.planet_modal(), None, "EXIT closes");
         assert!(
             !root.join("option.ini").exists(),
-            "EXIT abandons: only SAVE commits"
+            "Key EXIT (`0x25200017`) abandons: Key/Game EXIT do not write; Sound EXIT `0x26200012` commits"
         );
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// live chain: Game tab click -> DEFAULT -> `OptionsDialog::click` -> `reset_game` -> `save`;
+    /// exe `FUN_0043ad20` + `FUN_0043ab00` (ev_037c4fc0…).
     #[test]
     fn options_default_restores_the_exe_defaults_per_tab() {
+        use super::super::side::OPTION_GAME_NOTETYPE1;
         let mut game = ScreenGame::new();
         let default = PlanetOptionTab::Key.default_code();
         stage_option_buttons(
             &mut game,
             PlanetOptionTab::Game,
             &[
-                (OPTION_GAME_NOTETYPE2, 100, 100),
+                (OPTION_GAME_NOTETYPE1, 100, 100),
                 (OPTION_GAME_GUIDE_LONG, 140, 100),
                 (default, 180, 100),
             ],
@@ -33380,13 +33456,14 @@ mod game_tests {
     /// window::InputHandler::route_mouse_edge -> GameLoop::ingest_snapshot
     /// -> ScreenGame::click_dispatch -> click_planet -> click_planet_modal
     /// -> click_options_dialog -> OptionsDialog::click ->
-    /// OptionsSettings::reset_game. The exe profile read passes
-    /// default 3 (`FUN_0056f900`, file `0x16fb06`; REA
-    /// `ev_d9197fff…`); DEFAULT restores that 3.
+    /// OptionsSettings::reset_game. Exe Game DEFAULT (`0x2f20000d` ->
+    /// `FUN_0043ad20`, VA `0x43ad20`, ev_037c4fc0…) resets `+0x184`
+    /// NoteTail, `+0x180` NoteType, `+0x194` Mode and `+0x19c`
+    /// BlendHalf; it never writes `+0x198` LongnoteMode, so the
+    /// working Longnote value survives DEFAULT.
     #[test]
-    fn game_tab_default_restores_the_pinned_longnote_raw_default() {
+    fn game_tab_default_leaves_the_longnote_mode_unchanged() {
         use super::super::side::OPTION_GAME_LONGNOTE_USED;
-        use crate::options::DEFAULT_LONGNOTE_MODE;
         let mut game = ScreenGame::new();
         stage_option_buttons(
             &mut game,
@@ -33403,10 +33480,9 @@ mod game_tests {
         click_button(&mut game, 140, 100);
         assert_eq!(
             game.options().longnote_mode(),
-            DEFAULT_LONGNOTE_MODE,
-            "Game DEFAULT restores the exe profile default 3, not 0 or 1"
+            1,
+            "Game DEFAULT (FUN_0043ad20) leaves LongnoteMode +0x198 unchanged"
         );
-        assert_eq!(DEFAULT_LONGNOTE_MODE, 3);
     }
 
     /// Exe SAVE `FUN_0043ab00` (file 0xab00) copies the working triplet
@@ -33504,6 +33580,9 @@ mod game_tests {
     /// Evidence `ev_1a0656ec…bcfd23` (fresh batch, exe SHA-256
     /// `83a04541…72c823b`); prior specced read
     /// `ev_2b8394c6…3f09`.
+    /// live chain: Game value clicks -> SAVE -> runtime reads; exe `FUN_0043ab00` copies
+    /// `+0x194/+0x198/+0x19c` into `+0xa34/+0xa38/+0xa3c` (ev_037c4fc0f6f33cbdaaf6a2d93d16a4c5c2a28dd3890c3ee86522d0395bc5c956,
+    /// ev_1a0656ec224a913a24db79a0bac18c18325e0575fa3801faa2d183a748bcfd23).
     #[test]
     fn options_game_triplet_takes_effect_only_on_save() {
         use super::super::side::{
@@ -33562,6 +33641,8 @@ mod game_tests {
         );
     }
 
+    /// live chain: Sound tab Down clicks -> `OptionsSettings::step_*` -> `InSongMix`;
+    /// exe two setters `FUN_00551710`/`FUN_0054baa0` and volume getters (ev_1569eab6…, ev_06032d6e…).
     #[test]
     fn in_song_mix_follows_all_four_pinned_volume_words() {
         // Live chain: boot -> gear disc -> Sound tab -> Down clicks
@@ -33731,9 +33812,10 @@ mod game_tests {
         // tail-bit backing payload plays nothing (event-2 gate).
         let cues = Rc::new(RefCell::new(Vec::new()));
         let mut game = cue_gain_game(&cues, &[5, 7, 981, 982]);
-        for _ in 0..64 {
-            game.options_mut().step_game_music(false);
-        }
+        // NoteBG 0 is a profile load value: the exe slider row 2 floors
+        // at 0x33 (`FUN_0043bf30`), while GetPrivateProfileIntA accepts 0.
+        *game.options_mut() =
+            crate::options::OptionsSettings::load_text("[Sound]\nNoteBGVolume=0\n");
         game.load_chart_with_flags(vec![(2, 1000, 7, 0), (3, 2000, 5, 0x0400)]);
         game.load_backing_with_flags(vec![(500, 981, 0), (600, 982, 0x0100)]);
         board_the_playing_screen(&mut game);
@@ -33777,9 +33859,9 @@ mod game_tests {
         // pump_sounds -> AudioBackend::play_key (gain probe).
         let cues = Rc::new(RefCell::new(Vec::new()));
         let mut game = cue_gain_game(&cues, &[0]);
-        for _ in 0..64 {
-            game.options_mut().step_game_music(false);
-        }
+        // NoteBG 0 is a profile load value (`FUN_0043bf30` row 2 floors at 51).
+        *game.options_mut() =
+            crate::options::OptionsSettings::load_text("[Sound]\nNoteBGVolume=0\n");
         game.load_chart_with_flags(vec![(2, 1000, 0, 0x0400), (2, 2000, 0, 0)]);
         board_the_playing_screen(&mut game);
         game.strike_at(2, 1000);
@@ -33955,6 +34037,9 @@ mod game_tests {
         assert!((heard[0].1 - 1.0).abs() < 1e-6);
     }
 
+    /// live chain: `OptionsSettings::step_bgm_music` -> Planet/Channel scene BGM cue scale;
+    /// exe coupled setter `FUN_00551710` -> `FUN_0054baa0(...,1)` sets `+0x68`/`+0x6c` to vol
+    /// (ev_1569eab6…, ev_d16684fe…).
     #[test]
     fn scene_bgm_cue_scales_with_the_bgmusic_volume() {
         use o2jam_audio::{AudioBackend, AudioError, PcmSamples};
@@ -34007,6 +34092,9 @@ mod game_tests {
         assert_eq!(peaks.borrow().last(), Some(&984));
     }
 
+    /// live chain: `InputHandler::route_mouse_edge` -> `click_options_dialog` ->
+    /// `apply_scene_bgm` -> `AudioBackend::set_scene_bgm`; exe coupled setter `FUN_0054baa0`
+    /// (ev_1569eab6…, ev_d16684fe…).
     #[test]
     fn bgmusic_slider_re_cues_the_lobby_track_without_a_scene_change() {
         // Live chain: main.rs::run_online -> run_windowed_session ->
@@ -36884,6 +36972,8 @@ mod game_tests {
         assert_eq!(*pushes.borrow(), vec![8, 9], "scene BGM is untouched");
     }
 
+    /// live chain: `click_options_dialog` -> `OptionsDialog::click` -> `ScreenGame::cue_ui_effect`;
+    /// exe Sound apply `0x26200012` (`FUN_0043b2b0`, ev_8536a571…) cues slot 2 from the #718 map.
     #[test]
     fn slider_apply_cues_two_but_reset_and_cancel_do_not() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
@@ -36916,6 +37006,8 @@ mod game_tests {
         assert_eq!(*pushes.borrow(), bgm_before, "no BGM cue from the dialog");
     }
 
+    /// live chain: `click_options_dialog` -> `OptionsDialog::click` (tab switch, cue 9);
+    /// exe sheet switch codes `0x2660000e/f` / `0x2f600010/11` (ev_8536a571…, ev_4301f811…).
     #[test]
     fn option_tab_switch_and_channel_exit_cue_their_pinned_ids() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
@@ -36949,6 +37041,9 @@ mod game_tests {
         assert_eq!(*effects.borrow(), vec![1, 0x23, 9], "tab switch cues 9");
     }
 
+    /// live chain: Sound tab entry -> `apply_bgm_cue_from(OPTION_SOUND_TAB_CUE)` ->
+    /// `AudioBackend::set_scene_bgm(None, true)`; exe `FUN_0043af70` calls `0x551850(1)` then
+    /// `0x551820(0,1)` before the knobs (ev_4301f811…, ev_06032d6e…).
     #[test]
     fn sound_tab_entry_stops_the_lobby_track_before_the_sound_knobs() {
         // Live chain: boot -> Planet -> ScreenGame::click_planet_modal
@@ -50457,6 +50552,8 @@ mod game_tests {
         ));
     }
 
+    /// live chain: real staged Key sheet -> Key SAVE click -> `OptionsDialog::save`;
+    /// exe Key SAVE `0x25200016` -> `FUN_00547cf0` writes `Key`/`KEY_1..7` (ev_0fd8cbe7…).
     #[test]
     fn options_save_click_commits_ini_at_the_staged_rect() {
         // Real 7.55 bytes (skips without install-root): the Key-tab
@@ -50484,10 +50581,15 @@ mod game_tests {
             "SAVE commits and keeps the dialog open"
         );
         let ini = std::fs::read_to_string(root.join("option.ini")).expect("SAVE writes ini");
-        assert!(ini.contains("[Sound]"), "committed ini:\n{ini}");
+        assert!(
+            ini.contains("KEY_1="),
+            "Key SAVE (`FUN_00547cf0` -> `FUN_005437f0`, VA `0x5437f0`,\n             ev_0fd8cbe7…) writes the `Key`/`KEY_1..7` section: committed ini:\n{ini}"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// live chain: real staged Key sheet -> EXIT click -> modal closes; exe Key EXIT
+    /// `0x25200017` (ev_9e89badf0ba342ecc06bb64645702ae17c569aa10b77972777828c30eda55283).
     #[test]
     fn options_exit_click_closes_at_the_staged_rect() {
         // Real 7.55 bytes (skips without install-root): the staged
@@ -50506,6 +50608,8 @@ mod game_tests {
         assert_eq!(game.planet_modal(), None, "EXIT closes the dialog");
     }
 
+    /// live chain: real staged Key sheet -> lane click arms + SOUNDSET switch; exe
+    /// `FUN_00438e80` / `0x25600018` (ev_9e89badf…).
     #[test]
     fn options_key_tab_clicks_arm_rebind_and_switch_tabs_at_staged_rects() {
         // Real 7.55 bytes (skips without install-root): the Key-tab
