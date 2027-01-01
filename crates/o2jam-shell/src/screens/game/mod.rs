@@ -1588,9 +1588,9 @@ pub struct ScreenGame {
     /// Native Jamcard check surface opened by the state-13 Jamcard
     /// host arm (selector zero). No page body is held here.
     jamcard_check: Option<JamcardCheck>,
-    /// Exe selector word `0x77ee50`; its writer stays OPEN. Signed
-    /// `<= 0` takes hot-time (exe `JLE` at `0x4c1f9d`), positive takes
-    /// the ticket arm.
+    /// Exe selector word `0x77ee50`; its writer stays OPEN. The low
+    /// 16-bit word zero takes hot-time (`MOVZX`/`JLE` at
+    /// `0x4c1f94`/`0x4c1f9d`); any nonzero low word takes the ticket arm.
     result_event_selector: u32,
     /// Opaque web-sheet handles for the three pinned UI events.
     web_sheets: WebSheetHost,
@@ -9795,11 +9795,15 @@ impl ScreenGame {
     /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
     /// mode byte `0x7789e6` is the joined room's game mode (Live = 1,
     /// see [`Self::room_team_play`]); the player count `0x778a50` is the
-    /// exe active/finish member count: one local member plus each
-    /// present non-local seat whose `playing_state` is zero
-    /// (`FUN_0055f630` increments at `0x55f813`–`0x55f866`,
-    /// `FUN_0055d820` decrements at `0x55d98b`–`0x55d994`, zeroed at
-    /// `0x4b60ae`/`0x4c48c6`/`0x4c492d`; ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
+    /// exe active/finish member count: the local member when its
+    /// `playing_state` is zero plus each present non-local seat whose
+    /// `playing_state` is zero (`FUN_0055f630` checks local `[0x77ee30]`
+    /// at `0x55f7fc`–`0x55f811`, increments local at
+    /// `0x55f813`–`0x55f81b`, sets it at `0x55f820`, increments non-local
+    /// seats at `0x55f85e`–`0x55f866`; `FUN_0055d820` decrements at
+    /// `0x55d98b`–`0x55d994`, zeroed at `0x4b60ae`/`0x4c48c6`/`0x4c492d`;
+    /// ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
+    /// ev_7b9e464d755c1ee5c604d2ee93fd729a6ab4751423c67501d11f75667b4f69e0,
     /// ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
     /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42);
     /// the role word `0x77ee86` is `waiting_member_role`, which no relay
@@ -9824,6 +9828,12 @@ impl ScreenGame {
             role
         };
         let players = self.waiting.as_ref().map_or(1, |room| {
+            let local_active = room
+                .slots
+                .iter()
+                .find(|slot| slot.index == room.member_id)
+                .and_then(|slot| slot.member.as_ref())
+                .is_none_or(|member| member.playing_state == 0);
             let active_peers = room
                 .slots
                 .iter()
@@ -9835,7 +9845,7 @@ impl ScreenGame {
                             .is_some_and(|member| member.playing_state == 0)
                 })
                 .count();
-            1 + active_peers
+            usize::from(local_active) + active_peers
         });
         let mode = u8::from(self.room_team_play());
         let players = u32::try_from(players).unwrap_or(u32::MAX);
@@ -45278,11 +45288,19 @@ mod game_tests {
             "local plus one active peer reaches two members"
         );
         room.slots[1].member.as_mut().expect("peer").playing_state = 1;
-        game.set_joined_room(room);
+        game.set_joined_room(room.clone());
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Solo,
             "a peer already playing (playing_state != 0) is not counted"
+        );
+        room.slots[0].member.as_mut().expect("local").playing_state = 1;
+        room.slots[1].member.as_mut().expect("peer").playing_state = 0;
+        game.set_joined_room(room);
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Solo,
+            "an inactive local member is not counted beside one active peer"
         );
     }
 
@@ -51476,11 +51494,14 @@ mod game_tests {
     }
 
     /// Exe Result enter web arms: mode word `0x77ee84 == 2` skips both;
-    /// otherwise signed selector `0x77ee50` `<= 0` opens `hot_time.php`
-    /// (exe `JLE` at `0x4c1f9d`) and a positive selector builds
-    /// `ticket_add.php?USER_INDEX_ID=` (`FUN_004c1b90`,
+    /// otherwise `(selector & 0xffff) == 0` opens `hot_time.php`
+    /// (`0x4c1f87` 16-bit load, `0x4c1f94` `MOVZX`, `0x4c1f9d` `JLE`) and
+    /// any nonzero low 16-bit word builds `ticket_add.php?USER_INDEX_ID=`
+    /// (`FUN_004c1b90`,
     /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780,
-    /// ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5;
+    /// ev_1a98a560708b97bbd9611701aa683bcd426af8bd1f502f5f67628f217af83489,
+    /// ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5,
+    /// ev_f73243513b4b30f8a1581b07b0bfa24c726c21c178630934cd06835159b8599c;
     /// strings ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46,
     /// ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be).
     /// OPEN: the writers of `0x77ee84`/`0x77ee50` and the shell Live->2
@@ -51504,14 +51525,24 @@ mod game_tests {
         paint_result_frame(&mut armed);
         assert_eq!(armed.native_event_page(), Some(NativeEventPage::TicketAdd));
 
-        let mut negative = ScreenGame::new();
-        negative.stage_result_event_selector(0x8000_0000);
-        finish_song(&mut negative);
-        paint_result_frame(&mut negative);
+        let mut low_zero = ScreenGame::new();
+        low_zero.stage_result_event_selector(0x8000_0000);
+        finish_song(&mut low_zero);
+        paint_result_frame(&mut low_zero);
         assert_eq!(
-            negative.native_event_page(),
+            low_zero.native_event_page(),
             Some(NativeEventPage::HotTime),
-            "a negative signed selector takes the hot-time arm"
+            "a zero low 16-bit selector word takes the hot-time arm"
+        );
+
+        let mut high_word_one = ScreenGame::new();
+        high_word_one.stage_result_event_selector(0x8000_0001);
+        finish_song(&mut high_word_one);
+        paint_result_frame(&mut high_word_one);
+        assert_eq!(
+            high_word_one.native_event_page(),
+            Some(NativeEventPage::TicketAdd),
+            "a nonzero low 16-bit selector word takes the ticket arm"
         );
 
         let mut live = ScreenGame::new();

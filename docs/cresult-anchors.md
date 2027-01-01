@@ -96,10 +96,13 @@ buttons, starts result BGM (event `0x13`), computes team ranks
 score fields `+0x21c4`+`+0x21cc`, rank bytes into `this+0x10d2c`),
 shows the grade plate at frame 0, then runs the fill `FUN_004c3120`
 (only caller, file `0xc1cd4`). When the mode word `0x77ee84` is not
-2, the web arm reads signed selector `0x77ee50`: `<= 0` opens
-`hot_time.php` (exe `JLE` at `0x4c1f9d`,
-ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5)
-and a positive selector builds `ticket_add.php?USER_INDEX_ID=`. Fresh decompile
+2, the web arm reads selector `0x77ee50`: `(selector & 0xffff) == 0`
+opens `hot_time.php` (16-bit load at `0x4c1f87`, `MOVZX` at
+`0x4c1f94`, `JLE` at `0x4c1f9d`;
+ev_1a98a560708b97bbd9611701aa683bcd426af8bd1f502f5f67628f217af83489,
+ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5,
+ev_f73243513b4b30f8a1581b07b0bfa24c726c21c178630934cd06835159b8599c)
+and any nonzero low 16-bit word builds `ticket_add.php?USER_INDEX_ID=`. Fresh decompile
 `ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780`
 (VA `0x4c1b90`); string pins `ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46`
 (`0x64a284`) and `ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be`
@@ -469,8 +472,9 @@ local member and once for each present non-local seat whose
 ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
 ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42).
 Our `ScreenGame::result_verdict` feeds `winlose_frame_for` the joined-room
-game mode, one local member plus present non-local seats with
-`playing_state == 0`, the unfed role word and a derived standing. Still
+game mode, the local member when its `playing_state` is zero plus
+present non-local seats with `playing_state == 0`, the unfed role word
+and a derived standing. Still
 OPEN: the mode byte mapping (Live -> 1), the role feed `0x77ee86` and
 the win-flag byte `+0x21d2` writer; the win-flag is still the team-total
 stand-in. Next evidence step: paired #378 Result frames plus a
