@@ -102,7 +102,7 @@ Fresh REA reads this pass:
 | `slider_steps_stay_inside_the_byte_domain` | `FUN_0043bf30` row 3 (`0x26200008/9`) step 4 clamp 0..255 (`EV_SOUND`) | CONFIRMED | Comment cites EV/seam. |
 | `ini_write_order_matches_exe_save_path` | `FUN_0043ab00` writes NOTE, MODE, LONGNOTEMODE, NoteScreen in order (`EV_GAME`) | CONFIRMED | Comment cites EV; Key/Sound sections are the port profile's trailing writers. |
 | `option_ini_round_trip_keeps_every_section` | exe writers are per-section `WritePrivateProfileStringA` (`EV_KEY_LOAD`, `EV_GAME`, `EV_SOUND`; `ev_66c52150…`, `ev_b4e7a087…`) | CONFIRMED | Fixed code: `save_section_to_dir` writes one group (Game/Key7/Key3/Sound) and preserves others; test round-trips all sections. |
-| `mode_toggle_collapses_the_shared_bind_table_to_mode_defaults` (renamed `mode_toggle_switches_the_active_map_without_wiping_tables`) | `FUN_004383d0` -> `FUN_00547d50`/`FUN_00547d70` -> `FUN_005454c0`/`FUN_00545770`; `FUN_00439780`/`FUN_00439000` (`EV_KEY_INIT`, `EV_KEY_LOAD`; ev_9dbb3a1f…) | CONFIRMED | Fixed code: `set_three_key` switches the active map without wiping either table; `reload_mode_bind_section` reloads the saved section on toggle; test updated. |
+| `mode_toggle_collapses_the_shared_bind_table_to_mode_defaults` (renamed `mode_toggle_switches_the_active_map_without_wiping_tables`) | `FUN_004383d0` -> `FUN_00547d50`/`FUN_00547d70` -> `FUN_005454c0`/`FUN_00545770`; `FUN_00439780`/`FUN_00439000` (`EV_KEY_INIT`, `EV_KEY_LOAD`; ev_9dbb3a1f…) | CONFIRMED | Fixed code: `set_three_key` switches the active map without wiping either table; `reload_mode_bind_section` reloads the saved section; profile load keeps the 7K Key map active; test updated. |
 | `default_button_restores_the_active_mode_defaults` | `0x25200015` -> `FUN_00547cf0(0)`/`FUN_00547d10(0)` -> `FUN_005437f0`/`FUN_00543510` (`EV_KEY_INIT`, `EV_KEY_LOAD`) | CONFIRMED | Comment cites EV/seam. |
 | `missing_option_ini_falls_back_to_the_exe_defaults` | `FUN_0043a630`, `FUN_005454c0`, `FUN_00545770` (`EV_GAME`, `EV_KEY_LOAD`) | CONFIRMED | Comment cites EV/seam. |
 | `unknown_dik_keeps_the_lane_default_but_preserves_the_raw` | `FUN_005437f0` stores raw `KEY_n` byte; `FUN_005441b0` indexes the 256-byte key-state array by that byte (`EV_KEY_LOAD`, `ev_66c52150…`, `ev_94742893…`) | CONFIRMED | Fixed code: lane map is `[Option<KeyCode>; 7]`; unknown DIK 222 maps to `None` (no default substitution) and raw `KEY_1=222` round-trips. |
@@ -138,9 +138,9 @@ Fresh REA reads this pass:
 | `options_game_tab_buttons_map_to_the_pinned_ini_values` | `FUN_00439f40`: `0x2f209008` NoteType2->0, `0x2f209007` NoteType1->1; effect Low/Normal/High -> 0/1/2 (`EV_GAME_CLICK`) | FIXED CODE | Click mapping and paint check inverted to exe raw values; test expects NoteType 0 and effect 0 for Low. |
 | `options_tab_switches_ride_the_staged_codes` | `FUN_004383d0`/`FUN_0043b2b0`/`FUN_00439f40` switch cases (`EV_KEY_INIT`, `EV_SOUND_PANEL`, `EV_GAME_CLICK`) | CONFIRMED | Comment cites EV; slot persistence across tabs is a port seam (exe sheets are separate objects). |
 | `options_tab_switches_open_each_own_staged_sheet` | six sheet-owned switch codes (`EV_KEY_INIT`, `EV_SOUND_PANEL`, `EV_GAME_CLICK`) | CONFIRMED | Comment cites EV/live chain. |
-| `key_tab_save_rejects_zero_or_duplicate_binds_before_writing` | validators `FUN_00439170` (7K) / `FUN_004394c0` (3K skips index 1) (`EV_KEY_PAINT`); 3Key writer `FUN_00543510` | CONFIRMED | Test duplicate now uses the real 3Key default (0x36 on lane 2), and asserts the `[3Key]` section text; comment cites EV. |
+| `key_tab_save_rejects_zero_or_duplicate_binds_before_writing` | validators `FUN_00439170` (7K) / `FUN_004394c0` (3K skips index 1) (`EV_KEY_PAINT`); 3Key writer `FUN_00543510`/`FUN_005454c0` | CONFIRMED | 3KEY entry creates `[3Key]` defaults; duplicate/zero clicks leave the file unchanged; valid save writes `[3Key]`. Comment cites EV. |
 | `options_save_commits_beside_the_install_root` | Key SAVE `0x25200016` -> `FUN_00547cf0` -> `FUN_005437f0` writes Key/KEY_1..7 only (`EV_KEY_INIT`, `EV_KEY_LOAD`) | WRONG TEST | Clicks Key SAVE on the Key tab; per-section save writes the `[Key]` section and reload matches. |
-| `options_exit_closes_without_saving` | Key EXIT `0x25200017` no ini write; Sound EXIT `0x26200012` commits (`EV_KEY_INIT`, `EV_SOUND_PANEL`) | WRONG TEST | Assertion message narrowed to Key/Game EXIT (exe Sound EXIT commits). |
+| `options_exit_closes_without_saving` | Key EXIT `0x25200017` no ini write; Sound EXIT `0x26200012` commits (`EV_KEY_INIT`, `EV_SOUND_PANEL`); 3KEY entry writes missing 3Key defaults (`FUN_005454c0`) | WRONG TEST | Assertion now compares file before/after Key EXIT (3Key sheet entry may create defaults; exit writes nothing). |
 | `options_default_restores_the_exe_defaults_per_tab` | Game DEFAULT `0x2f20000d` -> `FUN_0043ad20` + `FUN_0043ab00` (`EV_GAME_CLICK`, `EV_GAME`) | WRONG TEST | Clicked NoteType2 expecting 1; now clicks NoteType1 (exe `0x2f209007` -> 1) before DEFAULT; comment cites EV. |
 | `game_tab_default_restores_the_pinned_longnote_raw_default` (renamed `game_tab_default_leaves_the_longnote_mode_unchanged`) | `FUN_0043ad20` leaves `+0x198` LongnoteMode untouched (`EV_GAME`) | WRONG TEST | Code `reset_game` no longer resets LongnoteMode; test asserts DEFAULT keeps the used value 1. |
 | `options_game_triplet_takes_effect_only_on_save` | `FUN_0043ab00` copies `+0x194/+0x198/+0x19c` to runtime `+0xa34/+0xa38/+0xa3c` after ini writes; only Game SAVE copies runtime (`EV_GAME`, ev_323ac08e…) | CONFIRMED | Save now copies runtime only for `OptionSaveSection::Game`; Sound EXIT/switch and Key SAVE leave runtime unchanged. |
@@ -169,6 +169,7 @@ Fresh REA reads this pass:
 | Sound bar art clip width | exe clip width source is the control rect from `FUN_0042fe40`/`FUN_0041e230`; port still uses `.bnd` track 229 vs 239 art | stopped-state read of the Sound bar control rect or a qualified rest capture to pin 229 vs 239 |
 | `sound_tab_entry_stops_the_lobby_track…`/`bgmusic_slider_re_cues…` | setter/selector static pinned; live song-audio application and rig SAVE-diff stay OPEN | rig move-one-slider SAVE-diff plus Playing capture |
 | Game registry writes (`FUN_00415eb0`/`FUN_00415d90`) | exe Game SAVE writes `3DEffectLevel` (<3) and `3D_Mode` to the registry; port has no registry and keeps effect words in memory | map registry values into the port profile or a registry shim when the Game SAVE / load path is wired |
+| Playing-entry key table choice | exe Playing entry picks 3Key or Key by chart key mode (`FUN_004e47a0`/`FUN_004eb8a0`, ev_8b827287…, ev_6d199c8f…); port keeps the profile-load 7K map active and only changes it on Options toggles | select the table at Playing entry from the chart key mode |
 
 ## Added tests (not in the assigned 85)
 
@@ -176,8 +177,8 @@ Fresh REA reads this pass:
 |---|---|---|---|
 | `per_section_save_keeps_other_sections` | `FUN_0043ab00`, `FUN_005437f0`, `FUN_00543510`, Sound setters (`ev_323ac08e…`, `ev_66c52150…`, `ev_b4e7a087…`) | NEW | Pins Game/Key7/Key3/Sound section writes, unknown-section preservation (`[Custom] KeepMe=7`), and 3Key reload. |
 | `game_default_copies_effect_fallback_only_in_active_3d_mode` | `FUN_0043ad20`, `FUN_00415e20`, `FUN_00415eb0` (`ev_037c4fc0…`, `ev_32d8c66d…`, `ev_323ac08e…`) | NEW | Pins `+0x188 = +0x18c` only when `+0x190` is 1 or 3, and `+0x190 = 3`. |
-| `mode_toggle_reloads_saved_sections_and_applies_profile_defaults` | `FUN_005454c0` (3Key zero->default), `FUN_00545770` (Key missing->default, explicit 0 stays 0), `ev_9dbb3a1f…`, `ev_66c52150…` | NEW | Pins reload of saved 3Key/Key sections and profile defaults. |
-| `key_mode_toggle_reloads_the_saved_profile_section` | `FUN_005454c0`/`FUN_00545770` via `OptionsDialog::click_key_tab`, `ev_66c52150…`, `ev_9dbb3a1f…` | NEW | Live-chain test: saved custom 7K Key_1=16 reloads on the 7KEY toggle. |
+| `mode_toggle_reloads_saved_sections_and_applies_profile_defaults` | `FUN_005454c0` (3Key zero->default + write-back), `FUN_00545770` (Key missing->default), byte cast for >255, `ev_9dbb3a1f…`, `ev_66c52150…` | NEW | Pins reload of saved sections, byte wrap (300->44, 273->17), default write-back `KEY_3=54`, and Key explicit 0 stays 0. |
+| `key_mode_toggle_reloads_the_saved_profile_section` | `FUN_005454c0`/`FUN_00545770` via `OptionsDialog::click_key_tab`; profile load keeps 7K Key map, Key sheet entry loads 3Key (`ev_8b827287…`, `ev_6d199c8f…`) | NEW | Live-chain test: profile load shows 7K KeyQ; Key sheet entry switches to 3K defaults; 7KEY toggle reloads saved Key_1=16. |
 | `sound_exit_switch_and_key_save_leave_the_game_runtime_triplet_unchanged` | `FUN_0043ab00` copies runtime only; `FUN_0043b2b0` Sound EXIT/switch and `FUN_005437f0`/`FUN_00543510` Key SAVE do not (`ev_323ac08e…`) | NEW | Pins runtime triplet unchanged through Sound EXIT, Sound switch, and Key SAVE. |
 | `key_and_game_option_exits_cue_slot_two` | Key EXIT `0x25200017` (`FUN_004383d0`, ev_2f39146a…), Game EXIT `0x2f20000f` (`FUN_00439f40`, ev_1f57c8cd…) call `FUN_00551870(2,0)` | NEW | Pins cue slot 2 for Key and Game exits. |
 
@@ -204,7 +205,10 @@ floor: `song_cues_route_gain_by_played_slot_not_by_pump`,
 `OptionsSettings::load_text`, the exe profile path).
 `key_tab_save_rejects_zero_or_duplicate_binds_before_writing` now uses the
 real 3Key default DIK 0x36 on lane 2 for the duplicate case after the
-3Key table became separate from the 7K Key table.
+3Key table became separate from the 7K Key table; 3KEY sheet entry
+writes missing 3Key defaults (`FUN_005454c0`) so the test compares file
+content before/after rejected saves. The two toggle tests now use unique
+temp directories (`-toggle-sections-<pid>` and `-toggle-dialog-<pid>`).
 The live lane map (`lane_bindings`, `Keymap`) now carries
 `Option<KeyCode>` per lane; an unknown DIK has no KeyCode and no default
 substitution.

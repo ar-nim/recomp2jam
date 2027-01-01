@@ -859,33 +859,43 @@ pub fn song_setup_longnote_mode_text(text: &str) -> i32 {
 }
 
 /// Read the 7-key `Key` section: missing KEY_n takes the default
-/// (`FUN_005437f0`/`FUN_00545770`; explicit 0 stays 0).
+/// (`FUN_005437f0`/`FUN_00545770`); the exe casts the int to a byte,
+/// so values above 255 wrap to their low byte.
 fn read_key_section(sections: &[ProfileSection]) -> [u8; OPTION_LANES] {
     let mut out = DEFAULT_LANE_DIK;
     for (lane, slot) in out.iter_mut().enumerate() {
         let key = format!("KEY_{}", lane + 1);
         let raw = profile_int(sections, "Key", &key, i32::from(DEFAULT_LANE_DIK[lane]));
-        *slot = u8::try_from(raw).unwrap_or(DEFAULT_LANE_DIK[lane]);
+        *slot = raw as u8;
     }
     out
 }
 
 /// Read the 3-key `3Key` section: missing or explicit 0 KEY_1/3/4
-/// becomes the default 0x2a/0x36/0x1c (`FUN_005454c0`).
+/// becomes the default 0x2a/0x36/0x1c (`FUN_005454c0`); nonzero ints
+/// cast to a byte (value 256 stores 0).
 fn read_three_key_section(sections: &[ProfileSection]) -> [u8; OPTION_LANES] {
     let mut out = DEFAULT_THREE_KEY_DIK;
     let read = |key: &str, default: u8| -> u8 {
-        let raw = profile_int(sections, "3Key", key, i32::from(default));
+        let raw = profile_int(sections, "3Key", key, 0);
         if raw == 0 {
             default
         } else {
-            u8::try_from(raw).unwrap_or(default)
+            raw as u8
         }
     };
     out[0] = read("KEY_1", 0x2A);
     out[2] = read("KEY_3", 0x36);
     out[3] = read("KEY_4", 0x1C);
     out
+}
+
+/// Whether the `3Key` section has a missing or explicit-zero KEY_1/3/4
+/// that `FUN_005454c0` writes back as its default.
+fn three_key_needs_default_write(sections: &[ProfileSection]) -> bool {
+    ["KEY_1", "KEY_3", "KEY_4"]
+        .iter()
+        .any(|key| profile_int(sections, "3Key", key, 0) == 0)
 }
 
 /// Profile int for `section`/`key`: the parsed value, or `default`
@@ -1075,13 +1085,11 @@ impl OptionsSettings {
         let mut settings = Self::default();
         settings.lane_dik = read_key_section(&sections);
         settings.three_key_dik = read_three_key_section(&sections);
-        let active_table = if settings.three_key {
-            settings.three_key_dik
-        } else {
-            settings.lane_dik
-        };
+        // The profile load keeps the 7K Key map active; the Playing
+        // entry picks the table by chart key mode in the exe
+        // (`FUN_004e47a0`/`FUN_004eb8a0`, ev_8b827287…, ev_6d199c8f…).
         for (lane, slot) in settings.lane_keys.iter_mut().enumerate() {
-            *slot = keycode_of_dik(active_table[lane]);
+            *slot = keycode_of_dik(settings.lane_dik[lane]);
         }
         settings.bgm_music = sound_setting(&sections, "GameBGVolume", DEFAULT_SOUND_VOLUME);
         settings.bg_effect = sound_setting(&sections, "BGVolume", DEFAULT_SOUND_VOLUME);
@@ -1235,6 +1243,13 @@ impl OptionsSettings {
         let sections = parse_profile(&text);
         if three_key {
             self.three_key_dik = read_three_key_section(&sections);
+            if let Some(root) = install_root {
+                if three_key_needs_default_write(&sections) {
+                    // `FUN_005454c0` writes the missing/zero default
+                    // back to option.ini.
+                    let _ = self.save_section_to_dir(root, OptionSaveSection::Key3);
+                }
+            }
         } else {
             self.lane_dik = read_key_section(&sections);
         }
@@ -2111,18 +2126,20 @@ mod tests {
     #[test]
     fn mode_toggle_reloads_saved_sections_and_applies_profile_defaults() {
         use std::fs;
-        let root =
-            std::env::temp_dir().join(format!("recomp2jam-options-toggle-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "recomp2jam-options-toggle-sections-{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         fs::write(
             root.join("option.ini"),
-            "[3Key]\nKEY_1=44\nKEY_3=0\nKEY_4=28\n[Key]\nKEY_1=0\nKEY_2=17\n",
+            "[3Key]\nKEY_1=300\nKEY_3=0\nKEY_4=28\n[Key]\nKEY_1=0\nKEY_2=273\n",
         )
         .unwrap();
         let mut settings = OptionsSettings::default();
         settings.reload_mode_bind_section(Some(&root), true);
-        assert_eq!(settings.three_key_dik()[0], 44);
+        assert_eq!(settings.three_key_dik()[0], 44, "300 casts to byte 44");
         assert_eq!(
             settings.three_key_dik()[2],
             0x36,
@@ -2131,10 +2148,15 @@ mod tests {
         assert_eq!(settings.three_key_dik()[3], 28);
         assert_eq!(settings.lane_keys()[0], Some(KeyCode::KeyZ));
         assert_eq!(settings.lane_keys()[2], Some(KeyCode::ShiftRight));
+        let written = fs::read_to_string(root.join("option.ini")).unwrap();
+        assert!(
+            written.contains("KEY_3=54"),
+            "FUN_005454c0 writes the default back: {written}"
+        );
 
         settings.reload_mode_bind_section(Some(&root), false);
         assert_eq!(settings.lane_dik()[0], 0, "Key explicit 0 stays 0");
-        assert_eq!(settings.lane_dik()[1], 17);
+        assert_eq!(settings.lane_dik()[1], 17, "273 casts to byte 17");
         assert_eq!(settings.lane_keys()[0], None);
         assert_eq!(settings.lane_keys()[1], Some(KeyCode::KeyW));
 
@@ -2172,7 +2194,7 @@ mod tests {
     fn missing_option_ini_falls_back_to_the_exe_defaults() {
         let settings = OptionsSettings::load_text("[MODE]\nMode=abc\n");
         assert_eq!(settings.mode(), DEFAULT_MODE);
-        assert_eq!(settings.lane_keys(), DEFAULT_THREE_KEY_KEYS);
+        assert_eq!(settings.lane_keys(), DEFAULT_LANE_KEYS.map(Some));
         assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 

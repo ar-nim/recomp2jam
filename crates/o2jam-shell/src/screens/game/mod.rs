@@ -33316,6 +33316,7 @@ mod game_tests {
             "recomp2jam-options-validation-{}",
             std::process::id()
         ));
+        let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let mut game = ScreenGame::new();
         game.load_options(&root);
@@ -33327,10 +33328,17 @@ mod game_tests {
         open_options(&mut game);
         game.switch_option_tab(PlanetOptionTab::Key);
         let profile = root.join("option.ini");
+        // The 3KEY sheet entry writes missing 3Key defaults (`0x5454c0`).
+        let before = std::fs::read_to_string(&profile).unwrap();
+        assert!(before.contains("[3Key]\nKEY_1=42\nKEY_3=54\nKEY_4=28\n"));
 
         game.options_mut().set_three_key_dik(0, 0x36);
         click_button(&mut game, 100, 100);
-        assert!(!profile.exists(), "a duplicate 3K bind blocks SAVE");
+        assert_eq!(
+            std::fs::read_to_string(&profile).unwrap(),
+            before,
+            "a duplicate 3K bind blocks SAVE"
+        );
         assert_eq!(
             game.planet_modal(),
             Some(PlanetModal::Options),
@@ -33340,15 +33348,19 @@ mod game_tests {
         game.options_mut().set_three_key_dik(0, 0x2A);
         game.options_mut().set_three_key_dik(2, 0);
         click_button(&mut game, 100, 100);
-        assert!(!profile.exists(), "a zero 3K bind blocks SAVE");
+        assert_eq!(
+            std::fs::read_to_string(&profile).unwrap(),
+            before,
+            "a zero 3K bind blocks SAVE"
+        );
 
+        game.options_mut().set_three_key_dik(0, 0x2C);
         game.options_mut().set_three_key_dik(2, 0x36);
         click_button(&mut game, 100, 100);
-        assert!(profile.exists(), "distinct nonzero binds still commit");
         let text = std::fs::read_to_string(&profile).unwrap();
         assert!(
-            text.contains("[3Key]\nKEY_1=42\nKEY_3=54\nKEY_4=28\n"),
-            "{text}"
+            text.contains("[3Key]\nKEY_1=44\nKEY_3=54\nKEY_4=28\n"),
+            "distinct nonzero binds commit: {text}"
         );
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -33400,6 +33412,7 @@ mod game_tests {
     fn options_exit_closes_without_saving() {
         let root =
             std::env::temp_dir().join(format!("recomp2jam-options-exit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let mut game = ScreenGame::new();
         game.load_options(&root);
@@ -33420,11 +33433,13 @@ mod game_tests {
             "unstaged tabs answer nothing"
         );
         game.switch_option_tab(PlanetOptionTab::Key);
+        let before = std::fs::read_to_string(root.join("option.ini")).unwrap_or_default();
         click_button(&mut game, 200, 100);
         assert_eq!(game.planet_modal(), None, "EXIT closes");
-        assert!(
-            !root.join("option.ini").exists(),
-            "Key EXIT (`0x25200017`) abandons: Key/Game EXIT do not write; Sound EXIT `0x26200012` commits"
+        let after = std::fs::read_to_string(root.join("option.ini")).unwrap_or_default();
+        assert_eq!(
+            after, before,
+            "Key EXIT (`0x25200017`) writes nothing; only the 3Key key-sheet entry created defaults; Sound EXIT `0x26200012` commits"
         );
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -33659,8 +33674,10 @@ mod game_tests {
     /// `OptionsSettings::reload_mode_bind_section`.
     #[test]
     fn key_mode_toggle_reloads_the_saved_profile_section() {
-        let root =
-            std::env::temp_dir().join(format!("recomp2jam-options-toggle-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "recomp2jam-options-toggle-dialog-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let mut saved = crate::options::OptionsSettings::default();
@@ -33671,6 +33688,11 @@ mod game_tests {
             .unwrap();
         let mut game = ScreenGame::new();
         game.load_options(&root);
+        assert_eq!(
+            game.options().lane_keys()[0],
+            Some(winit::keyboard::KeyCode::KeyQ),
+            "profile load keeps the 7K Key map active"
+        );
         stage_option_buttons(
             &mut game,
             PlanetOptionTab::Key,
