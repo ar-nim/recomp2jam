@@ -52,6 +52,8 @@ fn shop_entry_stages_the_exe_shop_master_mascot_in_the_bottom_right_pane() {
     );
 }
 
+/// OPEN DEVIATION (capture-pinned anchor): next evidence step is the
+/// rendered oracle manifest.
 #[test]
 fn shop_master_mascot_paints_at_the_exe_anchor_on_the_live_stage() {
     // Live chain: main.rs::run_play -> live_art::stage_live_scenes
@@ -86,6 +88,8 @@ fn shop_master_mascot_paints_at_the_exe_anchor_on_the_live_stage() {
     );
 }
 
+/// OPEN DEVIATION (capture-pinned sheet gate): next evidence step is the
+/// rendered oracle manifest.
 #[test]
 fn shop_master_mascot_hides_while_the_shortfall_message_sheet_is_up() {
     // Live chain: main.rs::run_play -> live_art::stage_live_scenes

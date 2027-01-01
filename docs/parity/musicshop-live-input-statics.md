@@ -194,7 +194,7 @@ The LEFT arm (`VA 0x4ca29d..0x4ca2fc`, file `0xc829d..0xc82fc`) first reads
 the current page word at state `+0x4ec` and the cart-face flag at `+0x4e8`.
 Only a nonzero page with a nonzero face flag is stepped: the next index is
 the current page plus the page count at `+0x4f0`, minus one, reduced modulo
-that count. It always ends in `FUN_004cf960`, even when the gate refuses, so
+that count; page zero is left unchanged. It always ends in `FUN_004cf960`, even when the gate refuses, so
 the cart art is rebuilt on every press. RIGHT (`VA 0x4ca301..0x4ca375`,
 file `0xc8301..0xc8375`) instead asks the bag helper `FUN_0053bbb0` for a
 nonempty cart first. Its step is the current page plus one, but it happens

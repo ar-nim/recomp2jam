@@ -1694,6 +1694,8 @@ impl ShopCartEntry {
 /// a checked catalog good; no wire field is read at paint time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CartRecord {
+    /// Catalog item id the record was added for.
+    pub item_id: u32,
     pub kind: u16,
     pub currency: CartCurrency,
     pub won_price: u32,
@@ -1711,6 +1713,7 @@ impl CartRecord {
     pub fn from_good(good: &ShopGood) -> Self {
         let (currency, won_price, gem_price) = good.cart_record_words();
         Self {
+            item_id: good.item_id,
             kind: 0,
             currency,
             won_price,
@@ -1732,6 +1735,7 @@ impl CartRecord {
     pub fn from_good_in(good: &ShopGood, currency: CartCurrency) -> Self {
         let (won_price, gem_price) = (good.won_price_word, good.gem_price_word);
         Self {
+            item_id: good.item_id,
             kind: 0,
             currency,
             won_price,
@@ -2046,7 +2050,7 @@ pub enum CheckoutDecision {
 /// and gem comparisons and the empty send (`ev_f3ad15be…`).
 #[must_use]
 pub fn shop_checkout_decision(
-    cart: &[ShopGood],
+    cart: &[CartRecord],
     wallet: &WalletState,
     gate: &CheckoutGate,
     mode: CheckoutMode,
@@ -2054,8 +2058,9 @@ pub fn shop_checkout_decision(
     if gate.web_busy {
         return CheckoutDecision::Silent;
     }
-    // FUN_0x499760 (file `0x99760`, `ev_e9af897d…`) refreshes the
-    // rows and then ends on cart length zero: no notice and no send.
+    // FUN_0x499760 (file `0x99760`) refreshes the rows and then ends
+    // on cart length zero: no notice and no send.
+    // Evidence `ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`.
     if cart.is_empty() {
         return CheckoutDecision::Silent;
     }
@@ -2070,33 +2075,36 @@ pub fn shop_checkout_decision(
         if free < cart.len() {
             return CheckoutDecision::Notice(CheckoutNotice::BagSpaceShort);
         }
-        if cart.len() == 0xB4 && cart.iter().any(|good| good.item_id == 0x5BC) {
+        if cart.len() == 0xB4 && cart.iter().any(|record| record.item_id == 0x5BC) {
             return CheckoutDecision::Notice(CheckoutNotice::SpecialItemAtMaximum);
         }
     }
-    if !wallets_allow(cart, wallet) {
-        return CheckoutDecision::Notice(CheckoutNotice::InsufficientCash);
+    // Exe cash test reads the cart object's `+0x14` word (`FUN_0053c010`,
+    // summed by `FUN_0053c050`; evidence
+    // `ev_c2f2545189c94a91a4536d2c4e5de55961100d29f6ec06d666d7426a2faa7cea`)
+    // against `DAT_00768b4c/50/54`: shortfall only when the total passes
+    // the O2 cash word and at least one of the other two. The gem test
+    // reads `+0x18` against `DAT_00768b44`.
+    let totals = CartTotals::from_records(cart);
+    let total_won = i64::from(totals.won);
+    let total_gem = i64::from(totals.gem);
+    if total_won > 0 {
+        let (Some(o2_cash), Some(music_cash), Some(item_cash)) =
+            (wallet.o2_cash, wallet.music_cash, wallet.item_cash)
+        else {
+            return CheckoutDecision::Notice(CheckoutNotice::InsufficientCash);
+        };
+        let o2 = i64::from(o2_cash);
+        let music = i64::from(music_cash);
+        let item = i64::from(item_cash);
+        if total_won > o2 && (total_won > music || total_won > item) {
+            return CheckoutDecision::Notice(CheckoutNotice::InsufficientCash);
+        }
     }
-    if !gem_allows(cart, wallet) {
+    if total_gem > 0 && total_gem > i64::from(wallet.gem.unwrap_or(0)) {
         return CheckoutDecision::Notice(CheckoutNotice::InsufficientGem);
     }
     CheckoutDecision::Approved(mode)
-}
-
-/// Three cash wallets against the summed cart price. The exe posts
-/// only when the price exceeds both compared wallets.
-fn wallets_allow(cart: &[ShopGood], wallet: &WalletState) -> bool {
-    let (Some(o2_cash), Some(music_cash), Some(item_cash)) =
-        (wallet.o2_cash, wallet.music_cash, wallet.item_cash)
-    else {
-        return false;
-    };
-    let total = i64::from(
-        cart.iter()
-            .fold(0u32, |sum, good| sum.saturating_add(good.price)),
-    );
-    let o2 = i64::from(o2_cash);
-    !(total > o2 && total > i64::from(music_cash)) && !(total > o2 && total > i64::from(item_cash))
 }
 
 /// Bag totals the music-shop ladder reads from the bag object through
@@ -2223,22 +2231,6 @@ pub fn music_shop_checkout_decision(
         return MusicShopCheckoutDecision::Notice(MusicShopNotice::InsufficientGem);
     }
     MusicShopCheckoutDecision::Approved(mode)
-}
-
-/// Gem wallet against the summed staged gem prices. An unstaged gem
-/// word is a missing source, never an invented price.
-fn gem_allows(cart: &[ShopGood], wallet: &WalletState) -> bool {
-    let Some(gem) = wallet.gem else {
-        return false;
-    };
-    let mut total = 0u32;
-    for good in cart {
-        let Some(price) = good.gem_price else {
-            return false;
-        };
-        total = total.saturating_add(price);
-    }
-    i64::from(total) <= i64::from(gem)
 }
 
 /// Staged shop goods in table order; empty without catalog data.
@@ -3129,7 +3121,8 @@ pub const MSHOP_GEM_SHORTFALL_NOTICE: &str = "결제할 잼(GEM)이 부족합니
 pub const MSHOP_MSALL_LEFT_CODE: u32 = 0x1A20_000A;
 pub const MSHOP_MSALL_RIGHT_CODE: u32 = 0x1A20_000B;
 /// Owned-list pager (`IDC_BUTTON_MSHOP_MYALL_LEFT/RIGHT`): the exe
-/// wraps left, clamps right, and only answers outside a download
+/// steps left only while the page is non-zero (holding at page zero),
+/// clamps right, and only answers outside a download
 /// (`FUN_004c7f70` cases `0x1A20000C/0x0D`, #817).
 pub const MSHOP_MYALL_LEFT_CODE: u32 = 0x1A20_000C;
 pub const MSHOP_MYALL_RIGHT_CODE: u32 = 0x1A20_000D;
@@ -3593,15 +3586,19 @@ pub const MSHOP_RANK_3KEY_CODE: u32 = MSHOP_RANK_HEADER_FIRST_CODE;
 pub const MSHOP_RANK_7KEY_CODE: u32 = MSHOP_RANK_HEADER_FIRST_CODE + 1;
 pub const MSHOP_RANK_PRICE_CODE: u32 = MSHOP_RANK_HEADER_LAST_CODE;
 
-/// Rank-table selector behind one header code (`None` outside the six).
-/// Only the selector is recorded; the six vectors at state
-/// `+0x1c0/+0x1d0/+0x1e0/+0x1f0/+0x200/+0x210` stay unpinned (#828).
+/// Selector word written to state `+0x14e` (`+0x538` bytes) by one
+/// header press. Exe `FUN_004d5720` (VA `0x4d5720`) writes `6` for
+/// 3KEY (`0x1A20007E`) and `7` for 7KEY (`0x1A20007F`); TITLE, DIFF,
+/// BPM and PRICE only flip their direction word and sort the vector
+/// `FUN_004d66b0` chose from the existing selector, so they return
+/// `None` here. Evidence
+/// `ev_1ac029d86c652de4cffc32bcf92c6d1f2e9ee7b3990f85d17de98137f6447248`.
 #[must_use]
 pub const fn music_shop_rank_header_key(code: u32) -> Option<u32> {
-    if code >= MSHOP_RANK_HEADER_FIRST_CODE && code <= MSHOP_RANK_HEADER_LAST_CODE {
-        Some(code)
-    } else {
-        None
+    match code {
+        MSHOP_RANK_3KEY_CODE => Some(6),
+        MSHOP_RANK_7KEY_CODE => Some(7),
+        _ => None,
     }
 }
 
@@ -10230,6 +10227,8 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest; no exe static face-keep claim.
     #[test]
     fn musicshop_entry_state_keeps_the_promo_and_download_faces_only() {
         // Live caller chain: `visit_side(MusicShop)` stages the bound
@@ -10357,6 +10356,8 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest.
     #[test]
     fn musicshop_entry_keeps_openview_cashfillup_and_boxline_bottom_baked() {
         // Live caller chain: `visit_side(MusicShop)` stages the bound
@@ -10431,6 +10432,8 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest.
     #[test]
     fn musicshop_entry_keeps_the_baked_sort_button_faces() {
         // Live caller chain: `visit_side(MusicShop)` stages the bound
@@ -10467,6 +10470,8 @@ mod side_tests {
         }
     }
 
+    /// OPEN DEVIATION (capture-pinned): next evidence step is the rendered
+    /// oracle manifest.
     #[test]
     fn musicshop_entry_hides_the_catalog_pager_digits() {
         // Live caller chain: `visit_side(MusicShop)` stages the bound
@@ -10511,6 +10516,8 @@ mod side_tests {
         }
     }
 
+    /// OPEN DEVIATION (capture-pinned frames): next evidence step is the
+    /// staged color-face row map / rendered oracle manifest.
     #[test]
     fn musicshop_owned_color_frame_selects_the_row_tier_face() {
         // Live caller chain: `paint_side` (MusicShop arm) ->
@@ -12617,11 +12624,19 @@ mod side_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned view): next evidence step is the
+    /// stopped-state read of `FUN_00556680`'s argument and list.
     #[test]
     fn itemshop_charge_plate_at_b8_click_opens_cash_charge() {
-        // The b8 drive clicks the charge plate at (92,355); the
-        // plate's parsed State_ItemShop.bnd rect contains that point
-        // and its control code maps to the Cash Charge view.
+        // OPEN DEVIATION (capture-pinned): the b8 drive clicks the
+        // charge plate at (92,355); the plate's parsed
+        // State_ItemShop.bnd rect contains that point and its control
+        // code maps to the Cash Charge view. Exe `FUN_00499760` case
+        // `0x14200004` only posts the type-`0x12` busy notice when
+        // `FUN_00556680(0)` returns zero (`ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`);
+        // the observed Payment view is not statically traced. Next
+        // evidence step: stopped-state read of `FUN_00556680`'s argument
+        // and list at the moment of the plate press.
         let plate = ScenePlacement {
             role: PlacementRole::Single,
             id: "IDC_BUTTON_SSHOP_CHARGEMONEY".to_owned(),
@@ -13330,6 +13345,7 @@ mod cart_cell_mapping_tests {
         // Statics: FUN_0x5299b0 child 0..4 (ev_33c2d34d…), record
         // kind +0, currency +2, won +0xc, gem +0x10, name +0x14.
         let record = CartRecord {
+            item_id: 99,
             kind: 2,
             currency: CartCurrency::Won,
             won_price: 4500,
@@ -13417,6 +13433,8 @@ mod cart_cell_mapping_tests {
         assert_eq!(empty.total_ones, None, "an empty cart blanks units");
     }
 
+    /// OPEN DEVIATION (capture-pinned frames): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn shop_control_rows_name_the_rest_frames_and_pager_digits() {
         // Live chain: ScreenGame::paint_side -> paint_side_scene_selected
@@ -13476,6 +13494,8 @@ mod cart_cell_mapping_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned pixels): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn baked_rest_bodies_stay_hidden_at_rest_on_their_faces() {
         // Live chain: ScreenGame::paint_at -> paint_shop ->
@@ -13501,6 +13521,8 @@ mod cart_cell_mapping_tests {
         assert!(shop_baked_rest_kept(SHOP_ITEMBUY_FIRST_CODE, false));
     }
 
+    /// OPEN DEVIATION (capture-pinned pixels): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn featured_face_hides_pill_bodies_so_the_card_back_shows() {
         // Live chain: ScreenGame::paint_at -> paint_shop ->
@@ -13527,6 +13549,8 @@ mod cart_cell_mapping_tests {
         assert!(shop_featured_pill_kept(SHOP_GOMYROOM_CODE, true));
     }
 
+    /// OPEN DEVIATION (capture-pinned backdrop): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn extmenu_backdrop_paints_only_while_the_menu_is_open() {
         // Live chain: ScreenGame::paint_at -> paint_shop ->
@@ -13635,6 +13659,8 @@ mod shop_entry_frame_tests {
         }
     }
 
+    /// OPEN DEVIATION (capture-pinned entry face): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn entry_frame_selects_one_special_submenu_pair_and_the_dark_card_face() {
         // Live caller chain: ScreenGame::paint_side -> paint_side_scene_selected

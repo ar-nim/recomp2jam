@@ -187,12 +187,26 @@ impl GoodsScroll {
     /// `forwarded` is the track-relative pixel of `(x + 1, y)`, or
     /// `None` when the press is not on the track or the forwarded
     /// point falls off it (the tick's own reject).
-    fn arm(&mut self, _forwarded: Option<i32>, _rows: usize) {
-        // A delivered track press takes the thumb-branch shape: the held
-        // word is set and the manager captures, but the value does NOT
-        // move and no forward cursor is written. Motion moves the value
-        // (exe `FUN_0050e8d0` track branch, `docs/parity/...` §11/12).
+    fn arm(&mut self, forwarded: Option<i32>, rows: usize) {
+        // Exe `FUN_0050e8d0` case 1 (VA `0x50e8d0`, file `0x10e8d0`):
+        // the track branch sets the held word `+0xc4`, captures the
+        // control, and forwards `(x + 1, y)` to `FUN_00548940`
+        // (VA `0x548940`), which walks the manager's controls and calls
+        // the composite's tick `FUN_0050e7c0` (VA `0x50e7c0`). The tick
+        // takes the forwarded cursor and calls the absolute setter
+        // `FUN_0050ed00` (VA `0x50ed00`), which divides the track pixel
+        // by the step double `+0xc8` and truncates to value units.
+        // Evidence `ev_e0a5454f99997e520ad7621ef4e8e9898b14f918e0f6175648b57b6cf7bfc991`
+        // (`FUN_0050f030`, `FUN_0050ee50`, `FUN_0050e8d0`, `FUN_0050e7c0`),
+        // `ev_c167fbf01d2b11e0cc4db37c0b1ac1e1bc1a9f0a8c09b93c5107333f9064d3e0`
+        // (`FUN_0050ed00`, `FUN_0050ee50`), `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`
+        // (setter assembly), `ev_218b86e80af4f3f3b142cb86f3ea773561896bd781da8092098b440a3ce49529`
+        // (truncation helper).
+        // The thumb-only branch forwards nothing and leaves the value.
         self.held = true;
+        if let Some(track_pixel) = forwarded {
+            self.set_from_track_pixel(track_pixel, rows);
+        }
     }
 
     /// Release: the pump clears the held word. No value change and no
@@ -208,7 +222,22 @@ impl GoodsScroll {
         if !self.held {
             return;
         }
-        self.set_value(track_pixel, rows);
+        self.set_from_track_pixel(track_pixel, rows);
+    }
+
+    /// Absolute cursor setter: divide the track pixel by the step
+    /// double `+0xc8` and truncate (x86 `FUN_005f7260`, CVTTSD2SI), then
+    /// clamp through [`Self::set_value`]. A zero double turns the
+    /// division into x86's invalid-conversion sentinel (`INT_MIN`), so
+    /// the clamp lands on the range end just as the machine code does.
+    fn set_from_track_pixel(&mut self, track_pixel: i32, rows: usize) {
+        let ppu = self.spans.pixels_per_unit(self.maximum);
+        let value = if ppu > 0.0 {
+            (f64::from(track_pixel) / ppu).trunc() as i32
+        } else {
+            i32::MIN
+        };
+        self.set_value(value, rows);
     }
 
     /// One arrow press: the value takes one derived step unit and the
@@ -825,12 +854,8 @@ impl ShopState {
     /// Run the exe's validation ladder. Returns `true` only when the
     /// mode word was written and the caller must queue 5015.
     pub(crate) fn approve_checkout(&mut self, mode: CheckoutMode, wallet: &WalletState) -> bool {
-        let cart: Vec<ShopGood> = self
-            .shop_cart
-            .iter()
-            .filter_map(|entry| self.good(entry.item_id))
-            .collect();
-        let decision = shop_checkout_decision(&cart, wallet, &self.checkout_gate, mode);
+        let records = self.cart_records();
+        let decision = shop_checkout_decision(&records, wallet, &self.checkout_gate, mode);
         match decision {
             CheckoutDecision::Approved(approved) => {
                 self.payment_mode = Some(approved);
@@ -872,8 +897,10 @@ impl ShopState {
         self.shop_cart
             .iter()
             .filter_map(|entry| {
-                self.good(entry.item_id)
-                    .map(|good| CartRecord::from_good_in(&good, entry.currency))
+                self.catalog_goods
+                    .iter()
+                    .find(|good| good.item_id == entry.item_id)
+                    .map(|good| CartRecord::from_good_in(good, entry.currency))
             })
             .collect()
     }
@@ -1623,14 +1650,13 @@ impl ShopState {
                 false
             }
             ShopAction::BagPrev => {
-                // Exe `0x1420004c`: `(page - 1 + count) % count`
-                // wraps at the first page; both pager arms then clear
-                // the selection word and refresh.
+                // Exe `0x1420004c` (VA `0x49760` case, `ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`):
+                // the page is updated only while it is non-zero, as
+                // `(page - 1 + count) % count`; at page zero it holds.
+                // Both pager arms then clear the selection word and refresh.
                 let count = shop_page_count(owned.len(), SHOP_BAG_CELLS);
                 if self.bag_page != 0 {
                     self.bag_page = (self.bag_page - 1) % count;
-                } else if count > 1 {
-                    self.bag_page = count - 1;
                 }
                 self.clear_bag_selection();
                 false
@@ -1782,33 +1808,40 @@ mod tests {
     }
 
     /// The pump's track branch forwards the press point `(x + 1, y)` to
-    /// its children, and the scroll composite is one of them: the held
-    /// word is already set, so its own motion tick runs and grabs the
-    /// value to the forwarded pixel. That one forward is why a bare
-    /// track press moves the list at all (`FUN_0050e8d0` →
-    /// `FUN_00548940` → `FUN_0050e7c0`).
-    /// Seam suffices: the forward is a staged point and a pure setter
-    /// call; the from-boot leg drives the same call (7.55 `FUN_00548940`,
-    /// VA `0x548940`, `ev_2526ba1a…`).
+    /// the manager's controls, and the scroll composite is one of them:
+    /// the held word is already set, so its own motion tick runs and
+    /// grabs the value to the forwarded pixel. A track press moves the
+    /// list at press time (`FUN_0050e8d0` case 1 → `FUN_00548940` →
+    /// `FUN_0050e7c0` → `FUN_0050ed00` → `FUN_0050ec20`/`FUN_0050ee50`).
+    /// Evidence `ev_e0a5454f99997e520ad7621ef4e8e9898b14f918e0f6175648b57b6cf7bfc991`
+    /// (`FUN_0050f030`, `FUN_0050ee50`, `FUN_0050e8d0`, `FUN_0050e7c0`),
+    /// `ev_3a2a9d26a8dc13f47e694f54aa93b91921cd1964dde3848b4e8ad70cef98ef71`
+    /// (`FUN_00548940`, `FUN_00547cd0`, `FUN_005488f0`, `FUN_0050e320`),
+    /// `ev_74504586c6df61c0289b0ab1f3f66e58c2c9d2d6a545297667475fac8f4f6c46`
+    /// (setter assembly). Seam suffices: the forward is a staged point
+    /// and a pure setter call; the from-boot leg drives the same call.
     #[test]
-    fn a_track_press_arms_only_and_moves_nothing() {
+    fn a_track_press_grabs_the_value_to_the_forwarded_cursor_pixel() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(20, 0x13));
+        // 20 rows: maximum 11, authored span 4, range 7. A 7 px travel
+        // stages a step double of 1 px per value unit.
+        board.stage_scroll_spans(ShopScrollSpans { track: 7, thumb: 0 });
         assert_eq!(board.scroll_snapshot().row_offset, 0);
 
         board.arm_goods_drag(Some(6));
         assert!(board.scroll_snapshot().held, "the press holds the drag");
         assert_eq!(
             board.scroll_snapshot().value,
-            0,
-            "a delivered track press moves no value"
+            6,
+            "the value grabs the forwarded track pixel through the step double"
         );
         assert_eq!(
             board.scroll_snapshot().row_offset,
-            0,
-            "a delivered track press moves no rows"
+            12,
+            "the grab spends 2 * 6 rows"
         );
-        assert_eq!(visible_ids(&board), (1..=8).collect::<Vec<_>>());
+        assert_eq!(visible_ids(&board), (13..=20).collect::<Vec<_>>());
     }
 
     /// A press that only reaches the thumb face takes the pump's thumb
@@ -2031,11 +2064,17 @@ mod tests {
     }
 
     /// An unstaged composite has no face rects, so its step double stays
-    /// zero and the arrow press is inert — the same state the exe's
-    /// relative setter reaches when the range setter stores zero
-    /// (`FUN_0050f030`, VA `0x50f030`, `ev_c02fad46…`).
-    /// Seam suffices: the board's own staging gap, with no live path
-    /// that reaches an arrow before the shop side mounts.
+    /// zero and this port keeps the arrow press inert.
+    /// OPEN DEVIATION: the exe's zero-double relative setter
+    /// (`FUN_0050ec20`, VA `0x50ec20`, `ev_c167fbf01d2b11e0cc4db37c0b1ac1e1bc1a9f0a8c09b93c5107333f9064d3e0`)
+    /// divides through `FUN_005f7260`, whose path depends on the runtime
+    /// global `0x796bc4`; the shipped-initial value is zero
+    /// (`ev_e4907aa20daebf4501689bdf2935517dcf828648618234adc0286cf49ee02c35`)
+    /// and the executable has no direct immediate writer to that word
+    /// (`ev_11fd11322436b39091394f1681722c7c26382187b65a3f555c0e22c6a20b8fcf`).
+    /// Next evidence step: stopped-state read of `0x796bc4` at the arrow
+    /// call. Seam suffices for the board: no live path reaches an arrow
+    /// before the shop side mounts its staged faces.
     #[test]
     fn arrow_press_without_staged_faces_moves_no_row() {
         let mut board = ShopState::default();
@@ -2070,14 +2109,26 @@ mod tests {
         assert_eq!(board.scroll_snapshot().row_offset, 0);
     }
 
-    /// The motion tick (`FUN_0050e7c0`) only answers a held drag, takes
-    /// the cursor's track-relative pixel as the value, and the forward
-    /// arm spends the change as `2 * delta` rows (`FUN_0049c640`).
+    /// The motion tick (`FUN_0050e7c0`) only answers a held drag, hands
+    /// the cursor's track-relative pixel to the absolute setter
+    /// `FUN_0050ed00` (divides by the staged step double and truncates),
+    /// and the forward arm spends the change as `2 * delta` rows
+    /// (`FUN_0049c640`). Evidence
+    /// `ev_e0a5454f99997e520ad7621ef4e8e9898b14f918e0f6175648b57b6cf7bfc991`,
+    /// `ev_c167fbf01d2b11e0cc4db37c0b1ac1e1bc1a9f0a8c09b93c5107333f9064d3e0`,
+    /// `ev_1cff17585e38a59d67066c6461ff1a7c7bd2c6abdbea8f8cb8045ba1e9da5e9e`.
     /// Seam suffices: the notify arithmetic is a pure board function.
     #[test]
     fn drag_motion_moves_two_rows_per_track_pixel() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(40, 0x13));
+        // 40 rows: maximum 21, authored span 4, range 17. A 17 px
+        // travel stages a step double of 1 px per value unit, so one
+        // track pixel is one value unit and each unit spends two rows.
+        board.stage_scroll_spans(ShopScrollSpans {
+            track: 17,
+            thumb: 0,
+        });
 
         // Motion without the held word changes nothing at all.
         board.drag_goods_to(5);
@@ -2123,12 +2174,17 @@ mod tests {
     /// A catalog landing stages `+0xbc = count/2 + 1 + column` and sets
     /// the value to zero, and the rebuild zeroes the row offset before
     /// it repaints (`FUN_0049ead0`, file `0x9ead0`): a tab press cannot
-    /// leave a banked drag behind.
+    /// leave a banked drag behind. Evidence
+    /// `ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`.
     /// Seam suffices: pure staged-catalog reset.
     #[test]
     fn catalog_landing_clears_the_row_offset_and_the_thumb_value() {
         let mut board = ShopState::default();
         board.set_catalog(&catalog(40, 0x13));
+        board.stage_scroll_spans(ShopScrollSpans {
+            track: 17,
+            thumb: 0,
+        });
         board.arm_goods_drag(None);
         board.drag_goods_to(4);
         assert_eq!(board.scroll_snapshot().row_offset, 8);
@@ -2328,6 +2384,7 @@ mod tests {
         assert_eq!(
             CartRecord::from_good(&goods[0]),
             CartRecord {
+                item_id: 1,
                 kind: 0,
                 currency: CartCurrency::Gem,
                 won_price: 0,
@@ -2339,6 +2396,7 @@ mod tests {
         assert_eq!(
             CartRecord::from_good(&goods[1]),
             CartRecord {
+                item_id: 2,
                 kind: 0,
                 currency: CartCurrency::Won,
                 won_price: 4_500,

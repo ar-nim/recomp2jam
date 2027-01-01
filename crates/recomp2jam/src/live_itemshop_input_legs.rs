@@ -205,6 +205,13 @@ mod live_itemshop_input_tests {
     ///   paint_side -> paint_cash_charge_frame.
     /// The staged web client must paint the b8 dark pixels and the
     /// press must add no shop frame. Archives absent -> skip cleanly.
+    /// OPEN DEVIATION (capture-pinned): exe `FUN_00499760` case
+    /// `0x14200004` only posts the type-`0x12` busy notice on
+    /// `FUN_00556680(0) == 0` (`ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`);
+    /// the state switch to Payment and the b8 web-chrome pixels come
+    /// from the qualified capture, not a static arm. Next evidence
+    /// step: stopped-state read of `FUN_00556680`'s argument and list
+    /// at the plate press.
     #[test]
     fn tier3_live_itemshop_charge_plate_paints_the_b8_web_chrome_from_boot() {
         if !archives_present() {
@@ -1848,14 +1855,14 @@ mod live_itemshop_input_tests {
     /// `0x1420004A` thumb (`IDC_BUTTON_SSHOP_SITEMBAR`) and `0x1420004B`
     /// track (`IDC_BUTTON_SSHOP_SITEMRANGE`). Neither code carries an
     /// Item Shop dispatch case: the press answers through the staged
-    /// scroll strip, where the composite's pump arms a drag and steps
-    /// nothing (`FUN_0050e8d0`, VA `0x50e8d0`, `ev_67c8b95d…`). Cursor
-    /// motion while the held word `+0xc4` is set hands the
-    /// track-relative pixel to the setter chain (`FUN_0050e7c0`, VA
-    /// `0x50e7c0`), which clamps the value to `0..+0xbc - +0xc0` and
-    /// notifies the parent `0x14022047` with the change
-    /// (`FUN_0050ee50`); the shop's two arms spend that as `2 * delta`
-    /// rows on offset `+0x78` (`FUN_0049c640` / `FUN_0049c840`).
+    /// scroll strip. The composite's pump sets the held word `+0xc4`,
+    /// captures the control, and forwards `(x + 1, y)` to the manager's
+    /// controls (`FUN_0050e8d0`, VA `0x50e8d0`); the composite's tick
+    /// `FUN_0050e7c0` runs from that forward and hands the track-relative
+    /// pixel to the absolute setter `FUN_0050ed00`, which divides by the
+    /// step double `+0xc8` and clamps the value to `0..+0xbc - +0xc0`
+    /// (`FUN_0050ee50`). The shop's two arms spend the change as
+    /// `2 * delta` rows on offset `+0x78` (`FUN_0049c640` / `FUN_0049c840`).
     ///
     /// Live caller chain:
     ///   main.rs::run_play -> connect::connect_and_login_with_transport
@@ -1866,6 +1873,9 @@ mod live_itemshop_input_tests {
     ///   end_shop_scroll_drag -> ShopState::arm_goods_drag /
     ///   drag_goods_to / end_goods_drag -> GoodsScroll::set_value ->
     ///   GoodsScroll::spend -> ScreenGame::paint_side -> paint_shop_board.
+    /// Evidence `ev_e0a5454f99997e520ad7621ef4e8e9898b14f918e0f6175648b57b6cf7bfc991`,
+    /// `ev_c167fbf01d2b11e0cc4db37c0b1ac1e1bc1a9f0a8c09b93c5107333f9064d3e0`,
+    /// `ev_3a2a9d26a8dc13f47e694f54aa93b91921cd1964dde3848b4e8ad70cef98ef71`.
     /// Archives absent -> skip cleanly (CI has no game data).
     #[test]
     fn tier3_live_itemshop_scroll_strip_press_arms_a_drag_from_boot() {
@@ -1923,6 +1933,12 @@ mod live_itemshop_input_tests {
             press_pixel + SHOP_SCROLL_FORWARD_X_BIAS < grab_range,
             "the entry catalog's range holds the grab: press {press_pixel} range {grab_range}"
         );
+        let ppu = f64::from(faces.track.w.saturating_sub(faces.thumb.w)) / f64::from(grab_range);
+        assert!(ppu > 0.0, "staged face widths give a positive step double");
+        let expected_value = |canvas_x: i32| -> i32 {
+            let pixel = (canvas_x + SHOP_SCROLL_FORWARD_X_BIAS - track_origin.0) as f64;
+            (pixel / ppu).trunc() as i32
+        };
         let entry_goods = session.game_mut().shop_visible_goods();
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
@@ -1934,23 +1950,25 @@ mod live_itemshop_input_tests {
         // 1. A bare-track press grabs the thumb to the cursor: the pump
         //    sets the held word and forwards the press to its children
         //    as `(x + 1, y)`, and the composite's own tick runs from
-        //    that forward, so the value takes the pressed pixel plus
-        //    one and the forward arm spends `2 * delta` rows.
+        //    that forward, so the value takes the forwarded pixel over
+        //    the step double and the forward arm spends `2 * delta` rows.
         press_board(&mut session, bare_track);
+        let grabbed = expected_value(bare_track.0);
+        assert!(grabbed > 0, "the forwarded pixel moves the value");
         assert_eq!(
             session.game_mut().shop_scroll().value,
-            0,
-            "a delivered track press moves no value"
+            grabbed,
+            "the value takes trunc((press + 1) / step double)"
         );
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            0,
-            "a delivered track press moves no rows"
+            SHOP_ROWS_PER_SCROLL_VALUE * grabbed,
+            "the grab spends 2 * delta rows"
         );
-        assert_eq!(
+        assert_ne!(
             session.game_mut().shop_visible_goods(),
             entry_goods,
-            "a delivered track press leaves the entry window"
+            "a delivered track press moves the entry window"
         );
         assert!(
             !session.game_mut().shop_scroll().held,
@@ -1973,9 +1991,9 @@ mod live_itemshop_input_tests {
             "a thumb-only press forwards no cursor and moves nothing"
         );
 
-        // 3. Press, then move the cursor three track pixels: the value
-        //    takes the cursor pixel and the forward arm spends it as
-        //    `2 * delta` rows.
+        // 3. Press, then move the cursor three track pixels: the absolute
+        //    setter divides the cursor pixel by the step double, truncates,
+        //    and the forward arm spends the change as `2 * delta` rows.
         session.ingest_snapshot(&InputSnapshot::press_at(bare_track.0, bare_track.1));
         assert!(
             session.game_mut().shop_scroll().held,
@@ -1983,26 +2001,28 @@ mod live_itemshop_input_tests {
         );
         assert_eq!(
             session.game_mut().shop_scroll().value,
-            0,
-            "the press arms only and moves no value"
+            grabbed,
+            "the press already grabbed the forwarded pixel"
         );
         drag_to(&mut session, track_origin.0 + 3, lane);
+        let three_units = (3.0_f64 / ppu).trunc() as i32;
         assert_eq!(
             session.game_mut().shop_scroll().value,
-            3,
-            "the value is the cursor's track pixel"
+            three_units,
+            "the value is trunc(pixel / step double)"
         );
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            SHOP_ROWS_PER_SCROLL_VALUE * 3,
+            SHOP_ROWS_PER_SCROLL_VALUE * three_units,
             "the arm spends 2 * delta rows"
         );
 
         drag_to(&mut session, track_origin.0 + 5, lane);
+        let five_units = (5.0_f64 / ppu).trunc() as i32;
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            SHOP_ROWS_PER_SCROLL_VALUE * 5,
-            "each further track pixel moves two more rows"
+            SHOP_ROWS_PER_SCROLL_VALUE * five_units,
+            "each further track pixel moves through the same setter"
         );
 
         // A cursor outside the track is rejected: the tick returns
@@ -2010,26 +2030,26 @@ mod live_itemshop_input_tests {
         drag_to(&mut session, track_origin.0 - 2, lane);
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            SHOP_ROWS_PER_SCROLL_VALUE * 5,
+            SHOP_ROWS_PER_SCROLL_VALUE * five_units,
             "a cursor left of the track moves nothing"
         );
         let past_track = track_origin.0 + i32::try_from(faces.track.w).unwrap() + 3;
         drag_to(&mut session, past_track, lane);
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            SHOP_ROWS_PER_SCROLL_VALUE * 5,
+            SHOP_ROWS_PER_SCROLL_VALUE * five_units,
             "a cursor right of the track moves nothing"
         );
 
         // 4. The far end clamps at the staged range
         //    `+0xbc - +0xc0 = rows/2 + 1 + column - 4` value units.
+        let range_end =
+            i32::try_from(rows / 2).unwrap() + SHOP_SCROLL_RANGE_LEAD - SHOP_SCROLL_AUTHORED_SPAN;
         drag_to(
             &mut session,
             track_origin.0 + i32::try_from(faces.track.w).unwrap() - 1,
             lane,
         );
-        let range_end =
-            i32::try_from(rows / 2).unwrap() + SHOP_SCROLL_RANGE_LEAD - SHOP_SCROLL_AUTHORED_SPAN;
         assert_eq!(
             session.game_mut().shop_scroll().value,
             range_end,
@@ -2077,15 +2097,16 @@ mod live_itemshop_input_tests {
             "the entry window is still the first row"
         );
         press_board(&mut session, thumb_centre);
+        let thumb_grabbed = expected_value(thumb_centre.0);
         assert_eq!(
             session.game_mut().shop_scroll().value,
-            0,
-            "the thumb press arms only and moves no value"
+            thumb_grabbed,
+            "the thumb centre press grabs the forwarded track pixel"
         );
         assert_eq!(
             session.game_mut().shop_scroll().row_offset,
-            0,
-            "the thumb press moves no rows"
+            SHOP_ROWS_PER_SCROLL_VALUE * thumb_grabbed,
+            "the thumb centre press moves two rows per value unit"
         );
 
         // 7. The arrow children keep their own one-step press: one

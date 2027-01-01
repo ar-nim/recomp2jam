@@ -12948,8 +12948,11 @@ impl ScreenGame {
     /// Press on the strip's track or thumb: arm the goods drag
     /// (exe `FUN_0050e8d0`, VA `0x50e8d0`, track branch — the held word
     /// `+0xc4` is set and a cursor position of `(x + 1, y)` goes to the
-    /// children; no value, no notify). Returns whether the press
-    /// belonged to the strip, so the click dispatch is skipped.
+    /// manager's controls, whose tick `FUN_0050e7c0` hands the pixel to
+    /// the absolute setter `FUN_0050ed00`; the value and rows move at
+    /// press time. The thumb-only branch forwards nothing). Returns
+    /// whether the press belonged to the strip, so the click dispatch is
+    /// skipped.
     ///
     /// The composite tests the track before the thumb and both before
     /// the arrows, so a press on the thumb is a track press and only
@@ -38381,15 +38384,39 @@ mod game_tests {
         assert_eq!(game.take_shop_buy(), None, "no invented 5000 buy send");
     }
 
+    /// Gem-only catalog board: every row is purchase class 1, so a
+    /// row pick stages a `G` cart record carrying its gem price word.
+    fn gem_only_shop_board(good_count: u32, price: u32) -> ScreenGame {
+        let mut game = shop_board_before_entry(good_count);
+        let rows: Vec<o2jam_file::AvatarItemRow> = (1..=good_count)
+            .map(|item_id| o2jam_file::AvatarItemRow {
+                item_id,
+                item_type: 0,
+                price,
+                params: [0, 0, 0, 0],
+                flags: (1, 0),
+                name: format!("Gem{item_id:02}"),
+                description: String::new(),
+                sprites: Vec::new(),
+            })
+            .collect();
+        game.set_shop_catalog(&o2jam_file::AvatarItemTable { rows });
+        assert!(game.visit_side(SideScreen::Shop));
+        game
+    }
+
     #[test]
     fn shop_gem_shortfall_clears_the_cart_like_the_exe_arm() {
-        // Exe BUYITEM arm (FUN_00499760, case 0x14200070,
-        // ev_650b7cf9…): when the gem sum exceeds DAT_00768b44 the
-        // handler posts the 0x648b14 notice, calls FUN_0053acd0 (which
-        // clears the cart record vector) and refreshes. The cash
-        // shortfall arm keeps the cart and opens the type-2 confirm
-        // sheet instead.
-        let mut game = open_shop_board(10);
+        // Exe BUYITEM arm (FUN_00499760, case 0x14200070, VA
+        // `0x499760`, evidence
+        // `ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`):
+        // when the cart's `+0x18` gem sum (`FUN_0053c030`, summed by
+        // `FUN_0053c050`) exceeds DAT_00768b44 the handler posts the
+        // 0x648b14 notice, calls FUN_0053acd0 (which clears the cart
+        // record vector) and refreshes. The cash shortfall arm keeps
+        // the cart and opens the type-2 confirm sheet instead.
+        let mut game = gem_only_shop_board(10, 100);
+        game.stage_checkout_bag_capacity(150);
         game.wallet.gem = Some(0);
         game.wallet.o2_cash = Some(10_000);
         game.wallet.music_cash = Some(10_000);
@@ -38557,6 +38584,8 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION: the set-component file map is unpinned; next evidence
+    /// step is a stopped-state read of a kind-2 cart record's components.
     #[test]
     fn a_repeated_row_pick_appends_a_fresh_cart_record() {
         // Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
@@ -38716,6 +38745,8 @@ mod game_tests {
         assert!(super::super::side::SHOPPINGBAG_ADD_NEXT_STEP.contains("Dialog_Shopping_Add.bnd"));
     }
 
+    /// OPEN DEVIATION (capture-pinned face pair): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn shop_entry_hides_the_cart_face_until_a_row_pick_opens_it() {
         // D4 red proof. Live caller chain:
@@ -38775,6 +38806,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned hover): next evidence step is the exe
+    /// hover writer / rendered oracle manifest.
     #[test]
     fn shop_white_tooltip_waits_for_a_hovered_shelf_cell() {
         // D5 red proof. Live caller chain:
@@ -38866,11 +38899,14 @@ mod game_tests {
         );
     }
 
+    /// Live caller chain: main.rs::run_play -> ingest_snapshot ->
+    /// click_shop(BUYITEM) -> ShopState::approve_checkout ->
+    /// shop_checkout_decision. Exe `FUN_00499760` case `0x14200070`
+    /// refreshes the five rows and ends on `FUN_0053bbb0() == 0` with no
+    /// notice and no send (`ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`,
+    /// `ev_12263a7e2848a3932c2749d37ff197716b7e34045d4ece75ffef5a6c723d4e04`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn shop_buyitem_without_cart_queues_nothing() {
-        // An empty cart commits nothing: no body reaches the seam.
         let mut game = open_shop_board(10);
         game.click_shop(18, 564);
         assert_eq!(game.take_shop_buy(), None);
@@ -39011,7 +39047,11 @@ mod game_tests {
         game.click_shop(291, 576);
         assert_eq!(game.shop_bag_page(), 0);
         game.click_shop(291, 576);
-        assert_eq!(game.shop_bag_page(), 1, "bag PREV wraps to the last page");
+        assert_eq!(
+            game.shop_bag_page(),
+            0,
+            "bag PREV holds at the first page (exe 0x1420004c steps only while page != 0)"
+        );
         assert_eq!(game.take_shop_buy(), None);
     }
 
@@ -39693,11 +39733,11 @@ mod game_tests {
 
     #[test]
     fn a_gem_shortfall_blocks_the_static_payment_leg() {
-        // The gem comparison (`0x768b44` vs the entry `+0x18` getter,
-        // string VA `0x648b14`) stops the ladder before the 5015.
-        let mut game = open_shop_board(2);
+        // The gem comparison (`DAT_00768b44` vs the cart record's
+        // `+0x18` gem sum, string VA `0x648b14`) stops the ladder
+        // before the 5015.
+        let mut game = gem_only_shop_board(2, 500);
         game.click_shop(221, 188);
-        game.stage_item_gem_price(1, 500);
         game.stage_checkout_bag_capacity(150);
         let mut hero = myroom_test_character(vec![1]);
         hero.o2_cash = 500;
@@ -39714,6 +39754,63 @@ mod game_tests {
         );
         assert_eq!(game.shop_payment_mode(), None);
         assert_eq!(game.take_start_payment(), None);
+    }
+
+    /// Exe BUYITEM sums the cart records' stored `+0xc`/`+0x10` words by
+    /// their currency byte (`FUN_0053c050`, `ev_c2f2545189c94a91a4536d2c4e5de55961100d29f6ec06d666d7426a2faa7cea`)
+    /// and compares `+0x14` (cash) with the three cash wallets and
+    /// `+0x18` (gem) with the gem wallet (`FUN_0053c010`/`FUN_0053c030`,
+    /// `ev_12263a7e2848a3932c2749d37ff197716b7e34045d4ece75ffef5a6c723d4e04`).
+    /// A good's board price word (`price`) is not the checkout total.
+    /// Live caller chain: main.rs::run_play -> ingest_snapshot ->
+    /// click_shop(ITEMBUY, BUYITEM) -> ShopState::approve_checkout ->
+    /// shop_checkout_decision -> PendingOutbox::pending_start_payment.
+    #[test]
+    fn checkout_totals_follow_the_cart_record_currency_words() {
+        let mut game = shop_board_before_entry(2);
+        let rows = vec![
+            o2jam_file::AvatarItemRow {
+                item_id: 1,
+                item_type: 0,
+                price: 9_500,
+                params: [0, 100, 0, 0],
+                flags: (2, 0),
+                name: "CashRow".to_owned(),
+                description: String::new(),
+                sprites: Vec::new(),
+            },
+            o2jam_file::AvatarItemRow {
+                item_id: 2,
+                item_type: 0,
+                price: 250,
+                params: [0, 0, 0, 0],
+                flags: (1, 0),
+                name: "GemRow".to_owned(),
+                description: String::new(),
+                sprites: Vec::new(),
+            },
+        ];
+        game.set_shop_catalog(&o2jam_file::AvatarItemTable { rows });
+        assert!(game.visit_side(SideScreen::Shop));
+        game.click_shop(221, 188);
+        game.click_shop(362, 188);
+        assert_eq!(game.shop_cart(), vec![1, 2]);
+        assert_eq!(game.shop_cart_money_total(), 100);
+        assert_eq!(game.shop_cart_gem_total(), 250);
+        game.wallet.o2_cash = Some(500);
+        game.wallet.music_cash = Some(500);
+        game.wallet.item_cash = Some(500);
+        game.wallet.gem = Some(300);
+
+        game.click_shop(18, 564);
+
+        assert_eq!(
+            game.shop_payment_mode(),
+            Some(super::super::side::CheckoutMode::Buy),
+            "cash 100 <= 500 and gem 250 <= 300 approve the ladder"
+        );
+        assert_eq!(game.take_start_payment(), Some(StartPayment));
+        assert_eq!(game.shop_checkout_notice(), None);
     }
 
     #[test]
@@ -40329,30 +40426,35 @@ mod game_tests {
     }
 
     #[test]
-    fn shop_bag_pager_wraps_left_and_clears_the_selected_row() {
+    fn shop_bag_pager_holds_left_at_first_page_and_clears_the_selected_row() {
         // Live caller chain:
         //   main.rs::run_play -> ingest_snapshot -> click_side_screen ->
         //   click_shop(MYBAGITEM / BAGLEFT / BAGRIGHT) ->
         //   ShopState::apply_action -> bag page + selection word.
-        // Static pins `ev_f3ad15be…`: `0x1420004c` computes
-        // `(page - 1 + count) % count` (wrap at the first page),
-        // `0x1420004d` increments only while `page+1 < count` (hold at
-        // the last), and both clear `DAT_0077ccc0` and refresh.
-        // OPEN (next step): a page-boundary frame pair on a multi-page
-        // bag. Synthetic placement, hidden-arm safe.
+        // Exe `FUN_00499760` cases 0x1420004c (VA 0x499760, evidence
+        // `ev_cce9620b94851a0d2473106dec4f6eb062f52eb24d180de57ed1d1cfcc1dd5ec`):
+        // BAGLEFT updates `(page - 1 + count) % count` only while the
+        // page is non-zero, so page zero holds; BAGRIGHT increments
+        // only while `page + 1 < count`; both clear `DAT_0077ccc0` and
+        // refresh. OPEN (next step): a page-boundary frame pair on a
+        // multi-page bag. Synthetic placement, hidden-arm safe.
         let mut game = bag_cell_board();
         assert_eq!(game.shop_bag_pages(), 2);
         game.click_shop(15, 35);
         assert_eq!(game.shop_bag_selection(), Some(0));
 
         game.click_shop(291, 576);
-        assert_eq!(game.shop_bag_page(), 1, "BAGLEFT wraps to the last page");
+        assert_eq!(game.shop_bag_page(), 0, "BAGLEFT holds at the first page");
         assert_eq!(game.shop_bag_selection(), None, "the stale pick is cleared");
         assert_eq!(game.shop_bag_notice(), None);
 
         game.click_shop(410, 576);
+        assert_eq!(game.shop_bag_page(), 1, "BAGRIGHT reaches page two");
+        game.click_shop(410, 576);
         assert_eq!(game.shop_bag_page(), 1, "BAGRIGHT holds at the last page");
         assert_eq!(game.shop_bag_selection(), None);
+        game.click_shop(291, 576);
+        assert_eq!(game.shop_bag_page(), 0, "BAGLEFT steps back to page one");
     }
 
     #[test]
@@ -40395,6 +40497,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION (presentational frame placement): next evidence step is
+    /// the rendered oracle manifest.
     #[test]
     fn shop_bag_selection_frame_paints_over_picked_cell_not_at_origin() {
         // Live caller chain:
@@ -40481,6 +40585,8 @@ mod game_tests {
         assert_eq!(game.shop_bag_notice(), None);
     }
 
+    /// OPEN DEVIATION (capture-pinned captions): next evidence step is a
+    /// qualified frame in both gender states.
     #[test]
     fn shop_girl_press_hides_the_last_two_submenu_captions() {
         // Live caller chain (once the control stages):
@@ -41270,6 +41376,8 @@ mod game_tests {
         assert_eq!(game.music_shop_search_hits().len(), 7);
     }
 
+    /// OPEN DEVIATION: id-0x12 copy is unpinned; next evidence step is the
+    /// exe caption source.
     #[test]
     fn music_shop_cashfillup_inks_its_client_side_notice_caption() {
         // The exe's id-0x12 copy is OPEN; this caption is ours-by-design
@@ -42191,13 +42299,19 @@ mod game_tests {
         game.click_music_shop(520, 30);
     }
 
+    /// OPEN DEVIATION: the initial direction word comes from
+    /// `FUN_004d6930(0)` and is not decoded; next evidence step is that
+    /// config source.
     #[test]
     fn music_shop_my_title_sort_orders_owned_rows_and_clears_marks() {
         // Live caller chain: main.rs::run_play -> GameLoop::ingest_snapshot
         // -> ScreenGame::click_music_shop -> music_shop_action_at
         // -> MusicShopState::apply_action(OwnedSort) -> owned_rows.
-        // P1 pin: the first press flips the config-sourced word, so a
-        // fresh profile starts high-to-low.
+        // P1 pin: the first press flips the config-sourced word. OPEN
+        // DEVIATION: the initial word comes from `FUN_004d6930(0)` and is
+        // not statically decoded, so the first-press descending order is
+        // shell-staged. Next evidence step: read the config source of
+        // `FUN_004d6930(0)`.
         let mut game = open_music_shop_owned_board_with_titles(&["Zulu", "Alpha", "Mike"]);
         game.click_music_shop(20, 30);
         assert!(game.music_shop_owned_rows()[0].marked);
@@ -42297,17 +42411,33 @@ mod game_tests {
     }
 
     #[test]
-    fn music_shop_myall_left_wraps_and_right_clamps_across_owned_pages() {
+    fn music_shop_myall_left_holds_and_right_clamps_across_owned_pages() {
         // Live caller chain: main.rs::run_play -> GameLoop::ingest_snapshot
         // -> ScreenGame::click_music_shop -> music_shop_action_at
         // -> MusicShopState::apply_action(MyPrev/MyNext) -> owned_rows.
+        // Exe `FUN_004c7f70` case 0x1a20000c steps left only while the
+        // page word is non-zero; page zero holds. Case 0x1a20000d
+        // increments only while `page + 1 < total`. Evidence
+        // `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`.
         let mut game = open_music_shop_owned_board(14);
         assert_eq!(game.music_shop_owned_rows()[0].song_id, 757);
         game.click_music_shop(218, 542);
-        assert_eq!(game.music_shop_owned_page(), 1, "left wraps to the last");
+        assert_eq!(game.music_shop_owned_page(), 0, "left holds at page zero");
+        game.click_music_shop(337, 542);
+        assert_eq!(
+            game.music_shop_owned_page(),
+            1,
+            "right reaches the last page"
+        );
         assert_eq!(game.music_shop_owned_rows()[0].song_id, 769);
         game.click_music_shop(337, 542);
         assert_eq!(game.music_shop_owned_page(), 1, "right clamps at the last");
+        game.click_music_shop(218, 542);
+        assert_eq!(
+            game.music_shop_owned_page(),
+            0,
+            "left steps back to page zero"
+        );
     }
 
     #[test]
@@ -42317,13 +42447,14 @@ mod game_tests {
         let mut game = open_music_shop_owned_board(14);
         game.click_music_shop(20, 30);
         assert!(game.music_shop_owned_rows()[0].marked);
-        game.click_music_shop(218, 542);
+        game.click_music_shop(337, 542);
         assert_eq!(game.music_shop_owned_page(), 1);
         assert!(
             game.music_shop_owned_rows().iter().all(|row| !row.marked),
             "the new page has its own marks"
         );
-        game.click_music_shop(337, 542);
+        game.click_music_shop(218, 542);
+        assert_eq!(game.music_shop_owned_page(), 0);
         assert!(
             game.music_shop_owned_rows().iter().all(|row| !row.marked),
             "returning to page one does not revive old marks"
@@ -42422,6 +42553,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION (presentational glyphs): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn music_shop_search_edit_inks_its_hint_until_text_is_typed() {
         // Live caller chain: ScreenGame::paint_side ->
@@ -42480,6 +42613,8 @@ mod game_tests {
         game
     }
 
+    /// OPEN DEVIATION (capture-pinned hover): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn music_shop_lightboard_rest_notice_yields_to_the_hover_tooltip() {
         // Live caller chain: main.rs::run_play -> GameLoop::ingest_snapshot
@@ -42549,17 +42684,24 @@ mod game_tests {
     }
 
     #[test]
-    fn music_shop_msall_left_wraps_from_the_first_page_and_right_clamps_at_the_last() {
+    fn music_shop_msall_left_holds_at_the_first_page_and_right_clamps_at_the_last() {
         // Live caller chain: main.rs::run_play -> GameLoop::ingest_snapshot
         // -> ScreenGame::click_music_shop -> music_shop_action_at
         // -> MusicShopState::apply_action(MsPrev/MsNext).
-        // The exe's left arm wraps modulo the page count; our saturating
-        // left arm parks at page zero, so this guard must fail first.
+        // Exe `FUN_004c7f70` case 0x1a20000a updates the page only while
+        // it is non-zero (`(page - 1 + total) % total`); page zero
+        // holds. Case 0x1a20000b increments only while
+        // `page + 1 < total` and clamps at the last page. Evidence
+        // `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`.
         let mut game = open_music_shop_board(7);
         game.click_music_shop(199, 533);
-        assert_eq!(game.music_shop_page(), 1, "left from page one wraps");
+        assert_eq!(game.music_shop_page(), 0, "left holds at page zero");
+        game.click_music_shop(318, 533);
+        assert_eq!(game.music_shop_page(), 1, "right reaches the last page");
         game.click_music_shop(318, 533);
         assert_eq!(game.music_shop_page(), 1, "right at the last page clamps");
+        game.click_music_shop(199, 533);
+        assert_eq!(game.music_shop_page(), 0, "left steps back to page zero");
     }
 
     #[test]
@@ -42823,18 +42965,26 @@ mod game_tests {
         );
         assert_eq!(
             game.music_shop_rank_key(),
-            Some(MSHOP_RANK_PRICE_CODE),
-            "the header press selects its rank table"
+            None,
+            "TITLE/DIFF/BPM/PRICE keep the existing selector word"
         );
         assert_eq!(
             shop_titles(&game),
             vec!["SilverOnly", "RedOnly", "Lead", "GoldOnly", "BlueOnly"],
             "the flipped TITLE word reverses the staged catalog"
         );
+        game.side_placements
+            .push(staged_button(MSHOP_RANK_3KEY_CODE, 500, 60));
+        game.click_music_shop(520, 70);
+        assert_eq!(
+            game.music_shop_rank_key(),
+            Some(6),
+            "the 3KEY header writes selector 6 at state +0x14e"
+        );
 
         game.side_placements
-            .push(staged_button(MSHOP_GENRE_FILTER_FIRST_CODE, 500, 60));
-        game.click_music_shop(520, 70);
+            .push(staged_button(MSHOP_GENRE_FILTER_FIRST_CODE, 500, 80));
+        game.click_music_shop(520, 90);
         assert_eq!(
             game.music_shop_genre_filter(),
             MusicShopGenreFilter::New,
@@ -42907,6 +43057,8 @@ mod game_tests {
         assert!(lit(180), "fourth frame inks");
     }
 
+    /// OPEN DEVIATION: exe press frames / 5015 tap are open; next evidence
+    /// step is a qualified 5015 tap.
     #[test]
     fn music_shop_row_pick_feedback_stages_cart_without_a_buy_wire() {
         // Seam proof for the client half of #412: the routed row
@@ -42992,21 +43144,26 @@ mod game_tests {
     }
 
     #[test]
-    fn music_shop_msall_left_wraps_and_right_clamps_without_a_wire() {
+    fn music_shop_msall_left_holds_and_right_clamps_without_a_wire() {
         // P1 pin: FUN_004c7f70 cases 0x1A20000A/0x0B write page index
-        // +0x27 with modulo wrap left and a clamp right. The four
-        // pager arms end in list rebuild / repaint helpers; no session
-        // send rides them (negative byte sweep in findings-lanking.md).
+        // +0x27 only when non-zero (left) or below count (right);
+        // left at page zero holds. The four pager arms end in list
+        // rebuild / repaint helpers; no session send rides them.
+        // Evidence `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`.
         let mut game = open_music_shop_board(7);
         assert_eq!(game.music_shop_page(), 0);
         game.click_music_shop(199, 533);
-        assert_eq!(game.music_shop_page(), 1, "left wraps from page 0");
+        assert_eq!(game.music_shop_page(), 0, "left holds at page zero");
+        game.click_music_shop(318, 533);
+        assert_eq!(game.music_shop_page(), 1, "right reaches page two");
         game.click_music_shop(318, 533);
         assert_eq!(game.music_shop_page(), 1, "right clamps at the last");
         assert_eq!(game.take_music_buy(), None, "pager sends no 5010");
         assert_eq!(game.take_start_payment(), None, "pager sends no 5015");
     }
 
+    /// OPEN DEVIATION: notice presentation is a shell seam; next evidence
+    /// step is a qualified 5011 failure frame.
     #[test]
     fn refused_music_purchase_notice_owns_the_next_click_without_a_wire() {
         // seam: the notice contract is native by design (Spec #750);
@@ -43052,6 +43209,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: the mcash tone band is ASSUMED older-version
+    /// presentation; next evidence step is a 7.55 5024 failure frame.
     #[test]
     fn payment2_failure_notice_uses_the_mcash_tone_band_without_a_wire() {
         // seam: our presentation is ASSUMED older-version mcash tone,
@@ -43167,7 +43326,8 @@ mod game_tests {
         game.click_music_shop(350, 160);
         assert_eq!(
             game.music_shop_notice(),
-            Some((MusicShopNotice::DuplicateCartItem, MSHOP_GEM_BUY_CODE))
+            Some((MusicShopNotice::DuplicateCartItem, 0)),
+            "the duplicate notice carries host control 0 (VA 0x6486a4)"
         );
         assert_eq!(game.music_shop_cart(), vec![757], "no duplicate add");
         assert!(game.take_music_buy().is_none(), "a duplicate buys nothing");
@@ -43281,9 +43441,12 @@ mod game_tests {
         assert_eq!(game.take_music_buy(), None, "gift does not queue a 5010");
     }
 
+    /// Live click chain: `FUN_004c7f70` case `0x1a20005d` compares the
+    /// bag `+0x18` gem total (`FUN_0053c030`) with `DAT_00768b44` and
+    /// posts `VA 0x64a66c` before any mode write or send
+    /// (`ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`,
+    /// `ev_12263a7e2848a3932c2749d37ff197716b7e34045d4ece75ffef5a6c723d4e04`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn a_music_shop_gem_shortfall_posts_its_notice_and_queues_nothing() {
         // Same click chain; the gem total (bag +0x18) exceeds global
         // 0x768B44, so the exe posts VA 0x64A66C before the send.
@@ -43300,9 +43463,12 @@ mod game_tests {
         assert_eq!(game.take_start_payment(), None);
     }
 
+    /// Live click chain: `FUN_004c7f70` case `0x1a20005d` compares
+    /// `FUN_0053c010` (`+0x14`) against `DAT_00768b4c/50/54` and posts
+    /// `VA 0x648b38` on host `0x1a200009` before any mode write or send
+    /// (`ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`,
+    /// `ev_12263a7e2848a3932c2749d37ff197716b7e34045d4ece75ffef5a6c723d4e04`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn a_music_shop_cash_shortfall_posts_its_notice_and_queues_nothing() {
         // Same click chain; the won-priced total (bag +0x14) exceeds
         // all three cash globals 0x768B4C/50/54, so the exe posts
@@ -43409,9 +43575,12 @@ mod game_tests {
         // click_music_shop -> music_shop_action_at ->
         // MusicShopState::apply_action(Top100Chrome | Sort). Exe
         // FUN_004c7f70 cases 0x7E..83 clear search flag/page and call
-        // FUN_004d66b0 (ev_74dbde37...), which selects one of six rank
-        // vectors by state +0x538. Vector contents and wire source stay
-        // OPEN; only the selector is recorded here (#828).
+        // FUN_004d66b0, which picks the vector from state +0x538; the
+        // same press reaches FUN_004d5720, where 3KEY writes selector 6
+        // and 7KEY writes selector 7 while TITLE/DIFF/BPM/PRICE keep the
+        // selector (`ev_1ac029d86c652de4cffc32bcf92c6d1f2e9ee7b3990f85d17de98137f6447248`,
+        // `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`).
+        // Vector contents and wire source stay OPEN; only the selector is recorded here (#828).
         let mut game = open_music_shop_board(7);
         for (code, x, y) in [
             (MSHOP_RANK_3KEY_CODE, 18, 84),
@@ -43435,16 +43604,16 @@ mod game_tests {
         game.click_music_shop(340, 542);
         assert_eq!(game.music_shop_page(), 1, "catalog is on page two");
 
-        for (code, x, y, name) in [
-            (MSHOP_RANK_3KEY_CODE, 43, 94, "3KEY"),
-            (MSHOP_RANK_7KEY_CODE, 101, 94, "7KEY"),
-            (MSHOP_TITLE_SORT_CODE, 160, 94, "TITLE"),
-            (MSHOP_DIFF_SORT_CODE, 222, 94, "DIFF"),
-            (MSHOP_BPM_SORT_CODE, 280, 94, "BPM"),
-            (MSHOP_RANK_PRICE_CODE, 335, 94, "PRICE"),
+        for (_code, x, y, name, selector) in [
+            (MSHOP_RANK_3KEY_CODE, 43, 94, "3KEY", Some(6)),
+            (MSHOP_RANK_7KEY_CODE, 101, 94, "7KEY", Some(7)),
+            (MSHOP_TITLE_SORT_CODE, 160, 94, "TITLE", Some(7)),
+            (MSHOP_DIFF_SORT_CODE, 222, 94, "DIFF", Some(7)),
+            (MSHOP_BPM_SORT_CODE, 280, 94, "BPM", Some(7)),
+            (MSHOP_RANK_PRICE_CODE, 335, 94, "PRICE", Some(7)),
         ] {
             game.click_music_shop(x, y);
-            assert_eq!(game.music_shop_rank_key(), Some(code), "{name} header");
+            assert_eq!(game.music_shop_rank_key(), selector, "{name} header");
             assert!(!game.music_shop_search_active(), "{name} clears the flag");
             assert_eq!(game.music_shop_page(), 0, "{name} resets the page");
             game.click_music_shop(340, 542);
@@ -43453,7 +43622,7 @@ mod game_tests {
         game.click_music_shop(273, 10);
         assert_eq!(
             game.music_shop_rank_key(),
-            Some(MSHOP_RANK_PRICE_CODE),
+            Some(7),
             "TOP100 itself selects no rank table"
         );
         assert!(game.take_music_buy().is_none(), "headers queue no 5010");
@@ -43541,6 +43710,8 @@ mod game_tests {
         }
     }
 
+    /// OPEN DEVIATION: the press marker is ours-by-design chrome; next
+    /// evidence step is the 5011 rank source.
     #[test]
     fn music_shop_top100_press_reaches_staged_chrome_without_a_wire() {
         // Live caller chain: main.rs::run_play -> setup_online (or the
@@ -43603,6 +43774,8 @@ mod game_tests {
         assert_eq!(before[outside], after[outside], "no chrome outside");
     }
 
+    /// OPEN DEVIATION: numeric progress and notify are open; next evidence
+    /// step is two mid-download frames.
     #[test]
     fn download_progress_advances_the_row_readout_and_styles_the_bars() {
         // Live caller chain: main.rs::run_play -> stage_live_art ->
@@ -43794,6 +43967,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION: the confirmed cancel arm is not statically traced;
+    /// next evidence step is the type-2 confirm handler and 0x20000004.
     #[test]
     fn down_cancel_asks_before_dropping_the_active_queue_from_boot() {
         // Live caller chain: main.rs::run_play -> stage_live_art ->
@@ -43802,8 +43977,11 @@ mod game_tests {
         // MusicShopState::apply_action(DownCancel) ->
         // ScreenGame::cancel_music_downloads -> MusicDownload::clear.
         // The handle gate and Korean confirmation are pinned
-        // (FUN_004c7f70 case 0x1A20000F); the confirmed cancel's
-        // thread termination and 0x20000004 notify stay OPEN.
+        // (FUN_004c7f70 case 0x1A20000F, `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`);
+        // OPEN DEVIATION: the second-press clear is shell-local; the
+        // exe confirm arm is not statically traced. Next evidence step:
+        // decompile the type-2 confirm handler for VA 0x64a710 and the
+        // 0x20000004 notify.
         let root = std::env::temp_dir().join("recomp2jam-mshop-downcancel");
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("fixture root");
@@ -43956,14 +44134,15 @@ mod game_tests {
     }
 
     #[test]
-    fn cart_rows_remove_a_pick_and_the_cart_pager_wraps_at_the_first_page() {
+    fn cart_rows_remove_a_pick_and_the_cart_pager_holds_at_the_first_page() {
         // Live caller chain: main.rs::run_play -> stage_live_art ->
         // visit_side(MusicShop) -> GameLoop::mouse_click ->
         // click_music_shop -> music_shop_action_at ->
         // MusicShopState::apply_action(CartRemove / CartPrev / CartNext).
         // The five cart codes and the +0x13B/+0x13C pager words are
         // pinned (FUN_004c7f70); the bag-writer called on remove is
-        // OPEN, so only the local cart list is claimed.
+        // OPEN, so only the local cart list is claimed. LEFT updates
+        // only while the page word is non-zero, so page zero holds.
         let mut game = open_music_shop_board(7);
         for id in 757..764u32 {
             game.music_shop_cart_push(id);
@@ -44009,11 +44188,13 @@ mod game_tests {
         game.click_music_shop(566, 540);
         assert_eq!(
             game.music_shop_cart_page(),
-            1,
-            "left from the first page wraps"
+            0,
+            "left at the first page holds"
         );
     }
 
+    /// OPEN DEVIATION: the confirmed delete arm is not statically traced;
+    /// next evidence step is the type-2 confirm handler for VA 0x64a5d4.
     #[test]
     fn music_delete_asks_before_clearing_the_marked_rows_from_boot() {
         // Live caller chain: main.rs::run_play -> stage_live_art ->
@@ -44021,8 +44202,11 @@ mod game_tests {
         // click_music_shop -> music_shop_action_at ->
         // MusicShopState::apply_action(MusicDelete). The Korean
         // confirmation and the result-row gate are pinned
-        // (FUN_004c7f70 case 0x1A20007A); the confirmed file removal
-        // is OPEN, so the guard claims only the cleared marks.
+        // (FUN_004c7f70 case 0x1A20007A,
+        // `ev_01758c076be9b7b6bcaf0ffa4ca4b24858d584085de0dab62bf3f717f254a59a`);
+        // OPEN DEVIATION: the confirmed delete arm is not statically
+        // traced; the guard claims only the cleared marks. Next evidence
+        // step: trace the type-2 confirm handler for VA 0x64a5d4.
         let mut game = ScreenGame::new();
         walk_to_waiting(&mut game);
         let mut blob = Vec::new();
@@ -44244,6 +44428,8 @@ mod game_tests {
         assert_eq!(buf[188 * 800 + 11], pack_xrgb(0x30, 0x30, 0x90));
     }
 
+    /// OPEN DEVIATION: the two mark meanings stay open; next evidence step is
+    /// the 4031/install semantics.
     #[test]
     fn owned_rows_show_their_own_check_and_download_marks_from_boot() {
         // Live caller chain: main.rs::run_play -> setup_online ->
@@ -44336,6 +44522,8 @@ mod game_tests {
         assert_ne!(first_status, second_status, "installed status is per row");
     }
 
+    /// OPEN DEVIATION: local chart-scan annotation has no exe static pin;
+    /// next evidence step is the exe install-scan source.
     #[test]
     fn music_shop_installed_mark_comes_from_the_local_chart_scan() {
         // Live caller chain: main.rs::run_play -> assemble_online_session ->
@@ -44371,6 +44559,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned order): next evidence step is the
+    /// hidden server selector.
     #[test]
     fn musicshop_entry_panel_reads_the_exe_twelve_song_order() {
         // Live caller chain: `paint_side` -> `MusicShopState::entry_panel_rows`
@@ -44439,6 +44629,8 @@ mod game_tests {
         );
     }
 
+    /// OPEN DEVIATION (capture-pinned pixels): next evidence step is the
+    /// rendered oracle manifest.
     #[test]
     fn musicshop_painted_color_tags_match_the_exe_label_faces() {
         // Live caller chain: `stage_state(MusicShop)` ->
@@ -45064,8 +45256,8 @@ mod game_tests {
         game.ingest_snapshot(&InputSnapshot::click_at(560, 535));
         assert_eq!(
             game.music_shop_visible_cart().len(),
-            1,
-            "cart PREV wraps to the last page"
+            5,
+            "cart PREV holds at the first page"
         );
         let pinned = (
             game.music_shop_cart(),

@@ -2600,6 +2600,8 @@ mod tests {
     /// default body's outstretched hand paints skin (247,206,165).
     /// Mutation proof: dropping the `Male` pin fails the hand
     /// pixel, dropping the phase pin fails the forehead pixel.
+    /// OPEN DEVIATION (capture-pinned body pixels): next evidence step is
+    /// the rendered oracle manifest.
     #[test]
     fn shop_walk_shot_paints_the_male_tester_figure() {
         if read_installed_avatar(&install_root()).is_none() {
@@ -2646,6 +2648,8 @@ mod tests {
     /// the bag tens cell centre is the `0` glyph hole (grey; stacked
     /// digit 9 centre is orange 238,172,8). Mutation proof: dropping
     /// the frame rows fails all three assertions.
+    /// OPEN DEVIATION (capture-pinned faces/digits): next evidence step is
+    /// the rendered oracle manifest.
     #[test]
     fn shop_walk_shot_paints_rest_button_faces_and_pager_digits() {
         if read_installed_avatar(&install_root()).is_none() {
@@ -2743,6 +2747,8 @@ mod tests {
     /// dark in the exe cart frame `c2e056b8…03e45` and bright in the
     /// entry frame `060ab2af…de680`; the two phases are frame 9 and
     /// frame 21 of `SA0302.ojs`. No scene frame is read here.
+    /// OPEN DEVIATION (capture-pinned card phase): next evidence step is
+    /// the rendered oracle manifest.
     #[test]
     fn cart_shot_paints_the_exe_set_card_phase() {
         if read_installed_avatar(&install_root()).is_none() {

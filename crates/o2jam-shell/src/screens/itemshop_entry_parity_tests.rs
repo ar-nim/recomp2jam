@@ -329,6 +329,8 @@ pub(super) fn assert_ink_matches(label: &str, actual: InkRect, expected: InkRect
     );
 }
 
+/// OPEN DEVIATION (capture-pinned ink blocks): next evidence step is the
+/// rendered oracle manifest.
 #[test]
 fn itemshop_entry_price_tags_match_the_exe_ink_blocks() {
     // Live caller chain: main.rs::stage_online_identity ->
@@ -358,6 +360,8 @@ fn itemshop_entry_price_tags_match_the_exe_ink_blocks() {
     }
 }
 
+/// OPEN DEVIATION (capture-pinned baked plate): next evidence step is the
+/// rendered oracle manifest.
 #[test]
 fn itemshop_entry_mybag_plate_matches_the_exe_ink_block() {
     // Live caller chain: main.rs::stage_online_identity ->
@@ -496,6 +500,8 @@ fn first_rect_of(game: &ScreenGame, code: u32) -> Rect {
         .expect("staged rect for code")
 }
 
+/// OPEN DEVIATION (capture-pinned pixel proofs): next evidence step is the
+/// rendered oracle manifest.
 #[test]
 fn itemshop_entry_featured_pills_and_heading_show_the_card_back_art() {
     // Live caller chain: main.rs::stage_online_identity ->

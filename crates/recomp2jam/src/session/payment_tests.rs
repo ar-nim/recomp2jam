@@ -1531,6 +1531,8 @@ fn cash_charge_arm(publisher: CashBillPublisher) -> (Vec<BillingWebEvent>, Vec<u
     (steps, sent)
 }
 
+/// OPEN DEVIATION: the exe host-selection gate at VA `0x45e010` is open;
+/// next evidence step is its stopped-state read.
 #[test]
 fn tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow() {
     // Live caller chain:
@@ -1569,6 +1571,8 @@ fn tier_2_all_five_publisher_cash_bill_charges_share_one_native_flow() {
     }
 }
 
+/// OPEN DEVIATION: the cash-charge selector labels the exe gate open; next
+/// evidence step is the stopped-state read of its condition.
 #[test]
 fn tier_2_native_cash_charge_selector_is_explicit_and_labels_the_exe_gate_open() {
     // seam: the exe host-selection condition is OPEN (#1143), so the

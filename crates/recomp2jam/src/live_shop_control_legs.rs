@@ -96,6 +96,8 @@ mod live_shop_control_tests {
     /// (PRESENT BOX, GIFTBOX_EX1, GIFT_LEFT/RIGHT) ->
     /// `MyRoomState::turn_gift_page` -> `paint_side`.
     /// Archives absent -> skip cleanly (CI has no game data).
+    /// OPEN DEVIATION: MyRoom gift pager, owned by the MyRoom/Lanking/
+    /// Messenger audit; next evidence step is that audit's exe pager read.
     #[test]
     fn live_gift_pager_wraps_clamps_and_clears_the_picked_row_from_boot() {
         if !archives_present() {
