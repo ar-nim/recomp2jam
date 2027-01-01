@@ -9165,9 +9165,11 @@ mod live_play_tests {
     }
 
     // OPEN: RECEPTOR_LIT / HIT_BURST inks and BURST_MS are shell fallback visuals
-    // (ADR-0003); the exe stages Note_Click / KeyDown art and its view interval is
-    // not pinned. next evidence step: resolve the Note_Click/KeyDown control
-    // intervals and capture the strike frames #916.
+    // (ADR-0003); the exe stages Note_Click / KeyDown art. The event-100 burst
+    // interval is pinned at 0x1e (30 ms; FUN_0042f400(0,0x1e,0,0),
+    // ev_db1f3d1a...); the remaining gap is the Note_Click control rect and
+    // animation mode. next evidence step: trace the control rect setter and
+    // mode #916.
     // Live seam: LivePlay::strike_lane -> paint_hit_bursts -> paint_lane_flash.
     #[test]
     fn strike_lights_receptor_and_burst_then_fades() {
@@ -9230,10 +9232,10 @@ mod live_play_tests {
         assert_ne!(buf[42 * 70 + 7], HIT_BURST);
     }
 
-    // OPEN: the burst frame step uses the shell stand-in RECEPTOR_FRAME_MS (45 ms);
-    // the exe reads the interval from the control view (+0x140, ctor default 0x1e
-    // in FUN_0042ee70, ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
-    // next evidence step: pin the Note_Click control interval and wire it #916.
+    // The burst frame step is the exe event-100 interval: HIT_BURST_FRAME_MS
+    // = 0x1e (30 ms) from FUN_0042f400(0,0x1e,0,0) (ev_db1f3d1a..., ev_470a9933...).
+    // OPEN: the Note_Click control rect and animation mode stay shell-side;
+    // next evidence step: trace the control rect setter and mode #916.
     // Live seam: LivePlay::paint_lane_flash -> PlaySkin::hit_burst_frame.
     #[test]
     fn staged_burst_animates_across_flash_frames() {

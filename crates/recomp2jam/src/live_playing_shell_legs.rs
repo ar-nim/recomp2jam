@@ -178,6 +178,26 @@ mod tests {
         session.game_mut().strike_at(3, 1000);
         let first = paint_at_frame(&mut session, 1000);
         let second = paint_at_frame(&mut session, 1050);
+        const FIRST_INK: u32 = 0x00FF_0000;
+        const SECOND_INK: u32 = 0x0000_00FF;
+        assert!(
+            count_colour(&first, FIRST_INK) > 0,
+            "the 1000 ms frame must carry the first burst marker (0x7C00)"
+        );
+        assert_eq!(
+            count_colour(&first, SECOND_INK),
+            0,
+            "the second burst marker must not paint at 1000 ms"
+        );
+        assert!(
+            count_colour(&second, SECOND_INK) > 0,
+            "the 1050 ms frame must carry the second burst marker (0x001F) at 30 ms per step"
+        );
+        assert_eq!(
+            count_colour(&second, FIRST_INK),
+            0,
+            "the first burst marker must be gone at 1050 ms"
+        );
         assert_ne!(
             first, second,
             "the painted Playing frame must follow the explicit clock"
