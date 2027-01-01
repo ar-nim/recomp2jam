@@ -313,12 +313,15 @@ impl JamState {
 
     fn grant_while_covered(&mut self) {
         // The scorer grants only past the entry (strict greater);
-        // progress exactly on the threshold does not grant.
-        while usize::try_from(self.level).unwrap_or(usize::MAX) < JAM_LEVEL_COUNT
+        // progress exactly on the threshold does not grant. The exe
+        // grants at most once per feed (one compare, one +1), and it
+        // leaves the max-level word untouched here: that snapshot is
+        // written only on the Bad/Miss reset (`FUN_00570510`, file
+        // `0x170510`, ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5).
+        if usize::try_from(self.level).unwrap_or(usize::MAX) < JAM_LEVEL_COUNT
             && self.progress > self.threshold()
         {
             self.level += 1;
-            self.max_level = self.max_level.max(self.level);
         }
     }
 
@@ -1112,7 +1115,7 @@ pub struct EarnStats {
 /// models them as one type used twice ([`EarnStats::apply`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EarnTarget {
-    pills: PillStock,
+    pills: u32,
     streak: u32,
     jam_level: u16,
     life: u16,
@@ -1121,10 +1124,13 @@ pub struct EarnTarget {
 
 impl EarnTarget {
     /// Write every earn word raw, mirroring the exe's setters
-    /// (`0x540870`/`0x540890`/`0x540790`/`0x5407b0`/`0x540810`):
-    /// no clamping, no policy — the packet is the source.
+    /// (`0x540870`/`0x540890`/`0x540790`/`0x5407b0`/`0x540810`, fresh
+    /// read ev_b2f8726ccca118910b9b4ff1c275c2b2cf441f0d479f3299c7b204439d8b7d5d):
+    /// no clamping, no policy — the packet is the source. The pill
+    /// setter stores the packet dword raw (`FUN_00540870` writes +0x216c),
+    /// so this target keeps the raw count instead of the in-play cap.
     pub fn set_from(&mut self, stats: EarnStats) {
-        self.pills = PillStock::new(stats.pills);
+        self.pills = stats.pills;
         self.streak = stats.streak;
         self.jam_level = stats.jam_level;
         self.life = stats.life;
@@ -1134,7 +1140,7 @@ impl EarnTarget {
     /// Combo-saving pill stock held by this target.
     #[must_use]
     pub fn pills(&self) -> u32 {
-        self.pills.count()
+        self.pills
     }
 
     /// Consecutive-Cool streak word held by this target.
@@ -1516,9 +1522,11 @@ impl Default for LifeBar {
 /// Combo rule VERIFIED (Cool/Good continue, Bad/Miss reset —
 /// `FUN_00576540` file `0x176c86` `ev_63f07dfc…` / `0x176c8c` `ev_b7f03b4d…`
 /// vs Bad/Miss path `0x176d8b` `ev_55bfa19b…`; user-confirmed).
-/// Pill-save runs the scorer's Cool branch verbatim (sink Bad arm calls
-/// `FUN_00570510(lane, 4)`, `ev_1b3807e0…`), so it counts Cool and adds
-/// the plain-combo word `+0x396a` (`FUN_005409c0(1)`, `ev_9b04a523…`).
+/// A pill-saved Bad spends the pill and calls the scorer with tier 4
+/// (Cool), so it takes the Cool `+1` combo step at `FUN_005409c0(1)`
+/// (file `0x170638`; dispatcher `FUN_0056e170` case 1,
+/// ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195,
+/// scorer assembly ev_9b04a523…). It does not freeze the combo.
 /// Per-judgement order VERIFIED in `FUN_00570510` (file `0x170510`,
 /// REA `ev_ed3fbddbb6ac91c280b283895863db8bb043d925d6742217fd883b98241fed46`):
 /// the life adder runs, then the score adder with the *current*
@@ -1531,7 +1539,10 @@ pub struct Score {
     pub points: u64,
     /// Current combo.
     pub combo: u32,
-    /// Best combo so far.
+    /// Best combo so far, stored as the exe's `+0x397c` word
+    /// (`max(combo - 1)` over the play: the scorer writes
+    /// `combo - 1` after each Cool/Good, files `0x17064b`-
+    /// `0x1706a7`, ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5).
     pub max_combo: u32,
     /// Per-tier counts [cool, good, bad, miss].
     pub counts: [u32; 4],
@@ -1568,93 +1579,114 @@ impl Score {
 
     /// Apply one judgement.
     ///
-    /// Dead gate VERIFIED (`FUN_00570510` files `0x170557`/`0x1705d1`/
-    /// `0x1707f1`/`0x17083c`): once the life word reads 0, every tier
-    /// block is skipped, so counts, jam, combo, score and life all
-    /// freeze; only a per-note display word clears (file `0x17099b`,
-    /// out of model scope). The killing judgement still applies.
+    /// Fresh read of `FUN_00570510` (file `0x170510`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5,
+    /// assembly ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5):
+    /// the zero-life gate skips every tier block (counts, life, score,
+    /// jam feed, max-combo update, die event) but the combo word itself
+    /// still moves: Cool/Good add 1 (`FUN_005409c0(1)`, file
+    /// `0x170638` before the zero test) and Bad/Miss mostly reset it to
+    /// 0 (`FUN_00540750(0)`, file `0x1708aa` before the zero test).
     pub fn apply(&mut self, j: Judgement) {
-        if self.life.is_dead() {
-            return;
-        }
-        self.counts[tier_index(j)] += 1;
-        // Exe order: life adder, score adder with the pre-feed `X`,
-        // jam feed, then the strict-greater grant check
-        // (`Score::add_tier_points` must run before `self.jam.note`).
-        self.life.apply(j);
-        self.add_tier_points(j);
-        self.jam.note(j);
+        let alive = !self.life.is_dead();
         match j {
-            Judgement::Cool | Judgement::Good => self.combo += 1,
-            Judgement::Bad | Judgement::Miss => self.combo = 0,
+            Judgement::Bad | Judgement::Miss => {
+                if alive {
+                    self.counts[tier_index(j)] += 1;
+                    // Exe order: life adder, score adder, jam feed /
+                    // reset (the scoring feed itself does not grant on
+                    // Bad/Miss).
+                    self.life.apply(j);
+                    self.add_tier_points(j);
+                    self.jam.note(j);
+                }
+                self.combo = 0;
+            }
+            Judgement::Cool | Judgement::Good => {
+                if alive {
+                    self.counts[tier_index(j)] += 1;
+                    // Exe order: life adder, score adder with the
+                    // pre-feed `X`, jam feed, then the strict-greater
+                    // grant check inside `jam.note`.
+                    self.life.apply(j);
+                    self.add_tier_points(j);
+                    self.jam.note(j);
+                }
+                self.combo += 1;
+                if alive {
+                    // The exe stores `combo - 1` in the max word
+                    // (`+0x39b4` temp, setter `FUN_005407d0`).
+                    self.max_combo = self.max_combo.max(self.combo.saturating_sub(1));
+                }
+            }
         }
-        self.max_combo = self.max_combo.max(self.combo);
     }
 
     /// Apply one judgement through the jam + pill path.
     ///
-    /// Verified 7.55 (`FUN_00570510`, file `0x170510`): Cool
-    /// `200 + 10*X`, Good `100 + 5*X`, Bad-with-pill the Cool value
-    /// verbatim, Bad-without-pill +4, Miss −10 floored at zero.
-    /// Bad with a pill held runs the scorer's Cool branch verbatim: it
-    /// increments the Cool count, the plain combo word (`+0x396a` via
-    /// `0x5409c0(1)`) and feeds jam AND life like a Cool (dispatcher
-    /// Bad arm calls the scorer with tier arg 4, `ev_1b3807e0…`, scorer
-    /// body `ev_9b04a523…`). Bad with no pill and Miss break combo and
-    /// reset jam (Miss spends no pill).
-    /// The same dead gate as [`Score::apply`] freezes everything; the
-    /// pill dispatch runs upstream of the scorer and its dead-state
-    /// behavior is untraced, so the model conservatively freezes pill
-    /// spend too — an implementation choice, not an exe claim.
+    /// Fresh read of dispatcher `FUN_0056e170` case 1 (file `0x16e170`,
+    /// batch ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195)
+    /// and scorer `FUN_00570510` (file `0x170510`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5):
+    /// Bad with a pill spends one pill (`FUN_00540b50(-1)`) and then calls
+    /// the scorer with tier arg 4 (Cool) verbatim: Cool count, Cool life
+    /// delta, Cool points, Cool jam feed, and Cool's `+1` combo step. Bad
+    /// with no pill is scorer tier 2 (+4 points, combo reset, jam reset);
+    /// Miss is scorer tier 1 (-10 floored, combo/jam reset). A pill-saved
+    /// Bad spends its pill before the scorer's zero-life gate, so a dead
+    /// bar still loses the pill.
     pub fn apply_rated(&mut self, judgement: Judgement, pills: &mut PillStock) {
         self.apply_rated_inner(judgement, pills, true);
     }
 
-    /// Apply one hold-tail rating through the jam + pill path without
-    /// the plain-combo write. Retained for the rating-sink tail model
-    /// (`RatingSink::apply_score_path`); the exe sink calls the same
-    /// `FUN_00570510` scorer on tail tiers too (`ev_1b3807e0…`,
-    /// `ev_9b04a523…`), so `LivePlay::rate_tail` uses
-    /// [`Score::apply_rated`] instead.
+    /// Hold-tail entry kept for the shell's tail seam. Fresh scorer read
+    /// (`FUN_00570510`, file `0x170510`, ev_9b04a5239c82e303b7b667fb4dd9ec03eda97648b870cbe3d3924d18fd7adaf5)
+    /// shows the scorer runs the same combo writes on tail ratings as on
+    /// heads (Cool/Good `FUN_005409c0(1)`, Bad/Miss `FUN_00540750(0)`);
+    /// this helper keeps the historical combo-suppressed shape for the
+    /// shell callers that add their own tail combo step.
     pub fn apply_rated_without_combo(&mut self, judgement: Judgement, pills: &mut PillStock) {
         self.apply_rated_inner(judgement, pills, false);
     }
 
     /// Shared body of [`Score::apply_rated`] and
     /// [`Score::apply_rated_without_combo`]; `bump_combo` selects the
-    /// tail variant's combo-silent scorer path.
+    /// legacy shell tail variant's combo-silent scorer path.
     fn apply_rated_inner(&mut self, judgement: Judgement, pills: &mut PillStock, bump_combo: bool) {
-        if self.life.is_dead() {
-            return;
-        }
-        // Same exe order as `apply`: life, score with the pre-feed
-        // `X`, feed, grant. The pill-saved Bad runs the scorer's
-        // Cool branch verbatim (dispatch with tier arg 4): the Cool
-        // tier count at `+0x2142` and the plain-combo `+1` at
-        // `+0x214a` both increment (`ev_9b04a523…`).
-        if judgement == Judgement::Bad && pills.consume_to_keep_combo() {
-            self.counts[tier_index(Judgement::Cool)] += 1;
-            self.life.apply(Judgement::Cool);
-            let level = u64::from(self.jam.level());
-            self.points += 200 + 10 * level;
-            self.jam.note_pill_saved();
-            if bump_combo {
-                self.combo = self.combo.saturating_add(1);
+        let saved_bad = judgement == Judgement::Bad && pills.consume_to_keep_combo();
+        let effective = if saved_bad {
+            Judgement::Cool
+        } else {
+            judgement
+        };
+        let alive = !self.life.is_dead();
+        match effective {
+            Judgement::Bad | Judgement::Miss => {
+                if alive {
+                    self.counts[tier_index(effective)] += 1;
+                    self.life.apply(effective);
+                    self.add_tier_points(effective);
+                    self.jam.note(effective);
+                }
+                if bump_combo {
+                    self.combo = 0;
+                }
             }
-            self.max_combo = self.max_combo.max(self.combo);
-            return;
-        }
-        self.counts[tier_index(judgement)] += 1;
-        self.life.apply(judgement);
-        self.add_tier_points(judgement);
-        self.jam.note(judgement);
-        if bump_combo {
-            match judgement {
-                Judgement::Cool | Judgement::Good => self.combo += 1,
-                Judgement::Bad | Judgement::Miss => self.combo = 0,
+            Judgement::Cool | Judgement::Good => {
+                if alive {
+                    self.counts[tier_index(effective)] += 1;
+                    self.life.apply(effective);
+                    self.add_tier_points(effective);
+                    self.jam.note(effective);
+                }
+                if bump_combo {
+                    self.combo += 1;
+                    if alive {
+                        self.max_combo = self.max_combo.max(self.combo.saturating_sub(1));
+                    }
+                }
             }
         }
-        self.max_combo = self.max_combo.max(self.combo);
     }
 
     /// Points an all-Cool play of `note_count` notes earns through the
@@ -1663,9 +1695,11 @@ impl Score {
     /// level). The result grade does NOT use this as its
     /// denominator: the exe compares the played score against the pinned
     /// [`crate::grade_max_reference`] instead, which scores each 25-note
-    /// group with its jam level and so sits above any live all-Cool
-    /// total. The shell keeps this simulation for live-score estimates;
-    /// grade bands come from [`crate::grade_max_reference`].
+    /// group with its jam level and lands on the same value as a live
+    /// all-Cool play for every word at or above the 26-record base (both
+    /// add the same 10-per-level ladder over the full word). The shell
+    /// keeps this simulation for live-score estimates; grade bands come
+    /// from [`crate::grade_max_reference`].
     #[must_use]
     pub fn all_cool_total(note_count: u32) -> u64 {
         let mut score = Self::default();
@@ -1695,10 +1729,11 @@ impl Score {
         self.points
     }
 
-    /// Grade 6→7 promotion arm (PINNED `FUN_004c4dd0`, file `0xc4dd0`;
-    /// instruction read `ev_828fd9ba14df6f2b6e6c6e14b0302473e6b6648c66c67517ddbaee8dbd8d590b`):
-    /// max combo one under the note-count word
-    /// (`0x77ee5c == 0x778a00 − 1`).
+    /// Grade 6→7 promotion arm (fresh read `FUN_004c4dd0`, file
+    /// `0xc4dd0`, ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195):
+    /// the stored max-combo word one under the note-count word
+    /// (`0x77ee5c == 0x778a00 − 1`); the scorer stores `combo - 1`, so
+    /// this arms on a full combo of every counted note.
     #[must_use]
     pub fn is_combo_at_top(&self, note_count: u16) -> bool {
         u64::from(self.max_combo) + 1 == u64::from(note_count)
@@ -1709,9 +1744,10 @@ impl Score {
     /// climbs [`grade_frame`] against [`crate::grade_max_reference`];
     /// the combo-top arm and the zero life word (`0x77ee50`, the self
     /// record's `+0x2150`) feed its promotion and dead arguments.
-    /// `None` only while the reference is zero (26 or fewer records:
-    /// nothing scored, so the plate stays off). `note_count` is the
-    /// u16 word at `0x778a00` (unscored 26 included).
+    /// `None` only while the defensive reference is zero (words below
+    /// 26 records: `FUN_004c22c0` underflows there, so the model keeps
+    /// a zero guard; word 26 itself returns `26 * 200 = 5200`).
+    /// `note_count` is the u16 word at `0x778a00` (unscored 26 included).
     #[must_use]
     pub fn grade_frame(&self, note_count: u16) -> Option<u8> {
         let reference = crate::grade_max_reference(note_count);
@@ -1864,19 +1900,23 @@ pub const GRADE_REFERENCE_LEVEL_STEP: u64 = 10;
 /// `0x64a500`/`0x644888`/`0x64a4f8`/`0x64a4f0`/`0x64a4e8`/`0x64a4e0`;
 /// dossiers `ev_c61d99f8…`, `ev_615e034c…`).
 ///
-/// The reference overestimates a live all-Cool play (compare
-/// [`Score::all_cool_total`]): the base already scores the 26 unscored
-/// records at 200 each, and the live scorer grants the level mid-group
-/// while the reference scores the whole group with it — so the top
-/// grade band can sit above any played score.
+/// The reference equals a live all-Cool play for every word >= 26
+/// (compare [`Score::all_cool_total`]): the full-word base and the
+/// 26-record offset put the level-1 group on the same 25-note span as
+/// the live scorer (fresh `FUN_004c22c0` read,
+/// ev_5a915447faa211a28cc373e304b9a9b14f274ef61ba542165dacd4e1412e24f3);
+/// the top band is not above a played all-Cool score.
 #[must_use]
 pub fn grade_max_reference(note_count: u16) -> u64 {
-    let scored = u64::from(note_count).saturating_sub(GRADE_REFERENCE_UNSCORED_RECORDS);
-    if scored == 0 {
-        // Untraced below 27 records (the `sub 0x1a` wraps unsigned, files
-        // `0xc22f2`/`0xc2307`): no denominator, so the plate stays off.
+    if u64::from(note_count) < GRADE_REFERENCE_UNSCORED_RECORDS {
+        // Defensive guard for the unsigned wrap at `sub 0x1a`
+        // (files `0xc22f2`/`0xc2307`, fresh read
+        // ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195):
+        // the exe would subtract 26 unsigned and loop; no valid chart
+        // word takes this path, so the model returns an off plate.
         return 0;
     }
+    let scored = u64::from(note_count) - GRADE_REFERENCE_UNSCORED_RECORDS;
     let full_groups = scored / GRADE_REFERENCE_NOTES_PER_LEVEL;
     let remainder = scored % GRADE_REFERENCE_NOTES_PER_LEVEL;
     u64::from(note_count) * GRADE_REFERENCE_COOL_BASE
@@ -1943,6 +1983,9 @@ impl SongClock {
 mod tests {
     use super::*;
 
+    /// seam: pure chart-model sort; the exe loader walks OJN events in
+    /// ascending measure order (`FUN_00571d60`, file `0x171d60`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5).
     #[test]
     fn chart_sorts_notes() {
         let c = Chart::new(vec![
@@ -1962,6 +2005,8 @@ mod tests {
         assert!(!c.is_empty());
     }
 
+    /// `FUN_00576540` (file `0x176540`, ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5):
+    /// diff < 7 -> 0x10, < 0x13 -> 0x20, < 0x1a -> 0x40, else 0x80.
     #[test]
     fn windows_judge_verified_7_55_tiers() {
         let w = TimingWindows::default();
@@ -1976,6 +2021,8 @@ mod tests {
         assert_eq!(w.judge(-26), Judgement::Miss);
     }
 
+    /// `FUN_00575fa0` scan (file `0x1760dc`) and `FUN_00576540`
+    /// (file `0x176540`), ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5.
     #[test]
     fn note_scan_arming_constants_pinned() {
         assert_eq!(NOTE_ARMING_MASK, 0x00f0);
@@ -1985,6 +2032,9 @@ mod tests {
         assert_eq!(NOTE_RECORD_FLAGS_OFFSET, 0x0e);
     }
 
+    /// `FUN_00570510` (file `0x170510`, ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5):
+    /// Cool/Good +1 combo, Bad/Miss reset; max word stores combo-1
+    /// (two Cools/Goods leave max word 1, not 2).
     #[test]
     fn score_combo_breaks_on_bad_and_miss() {
         let mut s = Score::default();
@@ -1992,17 +2042,24 @@ mod tests {
         s.apply(Judgement::Good);
         assert_eq!(s.combo, 2);
         assert_eq!(s.points, 300);
+        assert_eq!(s.max_combo, 1);
         s.apply(Judgement::Bad);
         assert_eq!(s.combo, 0);
         assert_eq!(s.points, 304);
         s.apply(Judgement::Cool);
         s.apply(Judgement::Miss);
         assert_eq!(s.combo, 0);
-        assert_eq!(s.max_combo, 2);
+        assert_eq!(s.max_combo, 1);
         assert_eq!(s.points, 504 - 10);
         assert_eq!(s.counts, [2, 1, 1, 1]);
     }
 
+    /// `FUN_0056e170` case 1 Bad arm (file `0x16e170`, batch
+    /// ev_dd250fed5cda2c2548bdde47dea4ebac5928510d9505a3c940dcf8fb1c1db195) calls
+    /// the scorer with tier arg 4 (Cool) after spending the pill, so the
+    /// saved Bad scores Cool base, counts as Cool, and takes the Cool
+    /// +1 combo step (the historical name keeps "freezes" only as the
+    /// old claim; the assertion follows the exe).
     #[test]
     fn pill_saved_bad_scores_cool_base_and_continues_combo() {
         let mut s = Score::default();
@@ -2012,11 +2069,16 @@ mod tests {
         s.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!(pills.count(), 0);
         assert_eq!((s.combo, s.points), (2, 400));
+        assert_eq!(s.max_combo, 1);
         assert_eq!(s.counts, [2, 0, 0, 0]);
         s.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!((s.combo, s.points), (0, 404));
+        assert_eq!(s.counts, [2, 0, 1, 0]);
     }
 
+    /// Dispatcher guards pills `< 5` for the Cool earn and `< 1` for
+    /// the Bad spend (`FUN_0056e170`, file `0x16e170`, ev_dd250fed…);
+    /// `FUN_00540870` is the raw setter.
     #[test]
     fn pill_stock_caps_at_five() {
         let overfull = PillStock::new(9);
@@ -2027,6 +2089,9 @@ mod tests {
         assert_eq!(stock.count(), 5);
     }
 
+    /// Dispatcher case 1 (file `0x16e170`, ev_dd250fed…): a saved Bad
+    /// spends the pill and runs the Cool scorer arm (Cool count and
+    /// +1 combo); Miss spends no pill and breaks the combo.
     #[test]
     fn pill_saves_combo_from_bad_only() {
         let mut score = Score::default();
@@ -2035,7 +2100,7 @@ mod tests {
         score.apply_rated(Judgement::Bad, &mut pills);
         assert_eq!(score.combo, 2);
         assert_eq!(pills.count(), 0);
-        // Miss spends no pill (verified absence) but still breaks.
+        // Miss spends no pill but still breaks.
         score.apply_rated(Judgement::Cool, &mut pills);
         score.apply_rated(Judgement::Miss, &mut pills);
         assert_eq!(score.combo, 0);
@@ -2043,6 +2108,8 @@ mod tests {
         assert_eq!(score.counts, [3, 0, 0, 1]);
     }
 
+    /// `FUN_00570510` scorer bases (file `0x170510`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5).
     #[test]
     fn rated_uses_verified_score_bases() {
         let mut score = Score::default();
@@ -2054,6 +2121,8 @@ mod tests {
         assert_eq!((score.combo, score.points), (0, 304));
     }
 
+    /// `FUN_00570510` max word is `combo - 1`, so one Cool leaves the
+    /// stored max word 0 (file `0x170510`, ev_d032553f…).
     #[test]
     fn rated_combo_breaks_without_pills() {
         let mut score = Score::default();
@@ -2061,9 +2130,11 @@ mod tests {
         score.apply_rated(Judgement::Cool, &mut pills);
         score.apply_rated(Judgement::Miss, &mut pills);
         assert_eq!(score.combo, 0);
-        assert_eq!(score.max_combo, 1);
+        assert_eq!(score.max_combo, 0);
     }
 
+    /// seam: RoomTeams model of the eight waiting-room seats; the 8-slot
+    /// guard is `FUN_0055f470` (file `0x155f70`, ev_dd250fed…).
     #[test]
     fn eight_seats_take_teams_a_through_h() {
         let mut room = RoomTeams::new();
@@ -2084,6 +2155,9 @@ mod tests {
     /// Tied totals fall back to the lowest team id in this model —
     /// the fallback is the ASSUMED rule (claim D26, OPEN), standing in
     /// for the server-side win-flag decision the client renders instead.
+    /// OPEN: tie-break rule is the model assumption D26; no exe
+    /// comparator was found. Next evidence step: live relay capture of
+    /// the server win-flag byte with equal team totals.
     #[test]
     fn tied_team_totals_fall_back_to_the_lowest_team_id() {
         let mut room = RoomTeams::new();
@@ -2099,6 +2173,9 @@ mod tests {
         assert_eq!(room.winner(), Some(0));
     }
 
+    /// OPEN: vacate bookkeeping is a model helper; no exe room-leave
+    /// handler was read fresh in this slice. Next evidence step: trace
+    /// the S->C room leave/seat-clear handler into the member table.
     #[test]
     fn vacated_seat_loses_team_and_total() {
         let mut room = RoomTeams::new();
@@ -2110,6 +2187,8 @@ mod tests {
         assert_eq!(room.winner(), None);
     }
 
+    /// seam: host clock wrapper for the song clock; exe wall-clock source
+    /// is the documented ADR-0011 deviation (docs/parity/playing.md).
     #[test]
     fn clock_moves_forward() {
         let c = SongClock::start();
@@ -2147,6 +2226,8 @@ mod tests {
         }
     }
 
+    /// seam: autoplay scheduler model; chart hits/backing carry ms from
+    /// `FUN_00571d60` (file `0x171d60`, ev_d032553f…).
     #[test]
     fn sequencer_fires_in_time_order() {
         let mut seq = Sequencer::new(&chart_two_hits_one_backing());
@@ -2167,6 +2248,8 @@ mod tests {
         assert!(seq.is_empty());
     }
 
+    /// Dispatcher Cool arm (file `0x16e170`, ev_dd250fed…): streak
+    /// increments while pills < 5; `> 14` grants a pill, resets streak.
     #[test]
     fn cool_streak_grants_pill_every_fifteen_cools() {
         let mut pills = PillStock::new(0);
@@ -2184,6 +2267,9 @@ mod tests {
         assert_eq!(pills.count(), 2);
     }
 
+    /// `FUN_0058e2d0` (file `0x18e2d0`, ev_0ce32462177458743294513715a138aa9b24eb1cb2ce7079db525552bed6bd99)
+    /// writes the packet words through the raw setters (`FUN_00540870`
+    /// etc., ev_b2f8726ccca118910b9b4ff1c275c2b2cf441f0d479f3299c7b204439d8b7d5d).
     #[test]
     fn shop_earn_packet_feeds_wallet_and_game_with_the_same_pinned_words() {
         // The shop-side relay apply (CRelayServerInfoMsg subtype 5 ->
@@ -2195,7 +2281,7 @@ mod tests {
         // life 0x5407b0 (+0x2150 = +0x3970), score 0x540810
         // (+0x2160 = +0x3980).
         let packet = EarnStats {
-            pills: 2,
+            pills: 9,
             streak: 3,
             jam_level: 7,
             life: 0x7f7f,
@@ -2205,7 +2291,7 @@ mod tests {
         let mut game = EarnTarget::default();
         packet.apply(&mut wallet, &mut game);
         for target in [&wallet, &game] {
-            assert_eq!(target.pills(), 2);
+            assert_eq!(target.pills(), 9, "raw setter: no in-play cap");
             assert_eq!(target.streak(), 3);
             assert_eq!(target.jam_level(), 7);
             assert_eq!(target.life(), 0x7f7f);
@@ -2213,6 +2299,8 @@ mod tests {
         }
     }
 
+    /// `FUN_0058e2d0` raw dual-target write (ev_0ce32462…) over the
+    /// verified in-play streak grant (ev_dd250fed…).
     #[test]
     fn pinned_earn_flow_reaches_the_wallet_through_one_packet() {
         // Replay the pinned earn flow end to end: 15 consecutive
@@ -2239,6 +2327,8 @@ mod tests {
         assert_eq!(game.pills(), 1, "the game block carries the same stock");
     }
 
+    /// Dispatcher Good arm resets the streak (`FUN_00540890(0)`, file
+    /// `0x16e170`, ev_dd250fed…).
     #[test]
     fn cool_streak_breaks_on_good() {
         let mut pills = PillStock::new(0);
@@ -2254,6 +2344,8 @@ mod tests {
         assert_eq!(pills.count(), 1);
     }
 
+    /// `FUN_00570260` (file `0x170260`, ev_d032553f…): 400 entries
+    /// `(i + 1) * 50`.
     #[test]
     fn jam_threshold_table_matches_verified_fifties() {
         assert_eq!(jam_threshold_for(0), 50);
@@ -2263,6 +2355,8 @@ mod tests {
         assert_eq!(JAM_LEVEL_COUNT, 400);
     }
 
+    /// Scorer feed calls `FUN_005409f0(2)` / `FUN_005409f0(1)` (file
+    /// `0x170510`, ev_d032553f…).
     #[test]
     fn jam_feeds_two_per_cool_and_one_per_good() {
         let mut jam = JamState::new();
@@ -2272,6 +2366,9 @@ mod tests {
         assert_eq!((jam.level(), jam.progress()), (0, 3));
     }
 
+    /// `FUN_00570510` (file `0x170510`, ev_d032553f…): strict-greater
+    /// grant keeps progress; the max-level word is not updated by a
+    /// grant — it is snapshotted only on the Bad/Miss reset.
     #[test]
     fn jam_grants_level_without_resetting_progress() {
         // 25 Cools park progress exactly on the first threshold:
@@ -2283,13 +2380,16 @@ mod tests {
         }
         assert_eq!((jam.level(), jam.progress()), (0, 50));
         assert_eq!(jam.threshold(), 50);
-        // The 26th Cool crosses it: level 1, cumulative progress kept.
+        // The 26th Cool crosses it: level 1, cumulative progress kept;
+        // the max word stays 0 until a Bad/Miss reset snapshots it.
         jam.note(Judgement::Cool);
         assert_eq!((jam.level(), jam.progress()), (1, 52));
         assert_eq!(jam.threshold(), 100);
-        assert_eq!(jam.max_level(), 1);
+        assert_eq!(jam.max_level(), 0);
     }
 
+    /// Bad/Miss reset snapshots max level then clears progress/level
+    /// (`FUN_00570510` files `0x1708d2`-`0x170936`, ev_d032553f…).
     #[test]
     fn jam_resets_level_and_progress_on_bad() {
         let mut jam = JamState::new();
@@ -2301,6 +2401,7 @@ mod tests {
         assert_eq!(jam.max_level(), 1);
     }
 
+    /// Miss reset path in `FUN_00570510` (file `0x170510`, ev_d032553f…).
     #[test]
     fn jam_resets_level_and_progress_on_miss() {
         let mut jam = JamState::new();
@@ -2309,6 +2410,8 @@ mod tests {
         assert_eq!((jam.level(), jam.progress()), (0, 0));
     }
 
+    /// Model helper over the verified level/progress words (`FUN_00570510`,
+    /// ev_d032553f…); in-level position is progress minus 50*level.
     #[test]
     fn jam_level_progress_tracks_position_inside_the_level() {
         let mut jam = JamState::new();
@@ -2325,15 +2428,17 @@ mod tests {
         assert_eq!((jam.level(), jam.level_progress()), (1, 1));
     }
 
+    /// `FUN_00570260` threshold step 50 and `FUN_00570510` feed amounts
+    /// (ev_d032553f…).
     #[test]
     fn jam_level_span_matches_verified_threshold_step() {
         assert_eq!(JAM_PROGRESS_PER_LEVEL, 50);
         assert_eq!(jam_threshold_for(1) - jam_threshold_for(0), 50);
     }
 
+    /// Counters pinned by `FUN_00570510` / `FUN_00570260` (ev_d032553f…);
+    /// `fill_milli` is the model's zero-progress projection.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn jam_gauge_empty_shows_no_fill() {
         let gauge = JamGauge::starting();
         assert_eq!(gauge.level(), 0);
@@ -2342,6 +2447,11 @@ mod tests {
         assert!(!gauge.is_at_threshold());
     }
 
+    /// OPEN deviation: the counter values match `FUN_00570510`
+    /// (ev_d032553f…), but the 0..=1000 gauge fill scale is a model
+    /// projection — the exe painter that turns these words into bar pixels
+    /// was not traced fresh. Next evidence step: find the jam-gauge paint
+    /// reader of `+0x396c`/`+0x396e`.
     #[test]
     fn jam_gauge_cool_and_good_fill_toward_the_first_threshold() {
         let mut gauge = JamGauge::starting();
@@ -2353,6 +2463,9 @@ mod tests {
         assert_eq!(gauge.threshold(), 50);
     }
 
+    /// OPEN deviation: grant and counter assertions match `FUN_00570510`
+    /// (ev_d032553f…); the `fill_milli` 1000/40 scale is a model
+    /// projection with the same untraced paint reader next step.
     #[test]
     fn jam_gauge_full_bar_grants_only_past_the_threshold() {
         let mut gauge = JamGauge::starting();
@@ -2370,6 +2483,8 @@ mod tests {
         assert_eq!(gauge.threshold(), 100);
     }
 
+    /// Bad/Miss clear level/progress and snapshot max (`FUN_00570510`,
+    /// file `0x170510`, ev_d032553f…); zero fill follows zero progress.
     #[test]
     fn jam_gauge_bad_and_miss_clear_level_and_progress() {
         let mut bad = JamGauge::starting();
@@ -2386,6 +2501,8 @@ mod tests {
         assert_eq!((miss.level(), miss.progress()), (0, 0));
     }
 
+    /// Pill-saved Bad runs the Cool feed +2 (`FUN_0056e170` case 1 /
+    /// `FUN_00570510`, ev_dd250fed… / ev_d032553f…).
     #[test]
     fn jam_gauge_pill_saved_feeds_like_cool() {
         let mut gauge = JamGauge::starting();
@@ -2394,6 +2511,8 @@ mod tests {
         assert_eq!((gauge.level(), gauge.progress()), (0, 4));
     }
 
+    /// `FUN_00570510` score bases read the level word before the feed
+    /// (files `0x17058f`-`0x1705ab`, ev_d032553f…).
     #[test]
     fn rated_scores_jam_multiplier_on_cool_and_good() {
         // 25 Cools sit exactly on the threshold (strict-greater
@@ -2412,6 +2531,8 @@ mod tests {
         assert_eq!(score.points, before + 100 + 5);
     }
 
+    /// Pill-saved Bad runs the Cool scorer arm (tier 4): +2 jam feed and
+    /// +1 combo (`FUN_0056e170` case 1, ev_dd250fed…).
     #[test]
     fn rated_pill_saved_bad_feeds_jam_like_cool() {
         let mut score = Score::default();
@@ -2427,6 +2548,9 @@ mod tests {
     // ev_2fbdc90a02ab604ec2c2770fbcd2c2a24a5a38c5c47a5b2c746fbaba503094be;
     // step at file `0x1781ed`, assembly
     // ev_9280817f0deb43eb2775e17d3c2ab96d3079fb46efeda633b795cf8937409728.
+    /// `FUN_00576540` key-down head arm (file `0x176540`, ev_d032553f…):
+    /// Good tier 0x20 with record time before now seeds the cursor at
+    /// now; otherwise at the head record time; step +6 (`FUN_00578110`).
     #[test]
     fn ln_tick_cursor_start_pins_the_late_good_rule() {
         // A Cool head (and any non-late strike) seeds the bonus
@@ -2443,6 +2567,9 @@ mod tests {
         );
     }
 
+    /// seam: model guard on a paired head/tail span; valid pairs have
+    /// tail after head (loader pairs adjacent lane records,
+    /// `FUN_00571d60`, ev_d032553f…).
     #[test]
     fn hold_span_rejects_empty_spans() {
         assert!(HoldSpan::new(1000, 1000).is_none());
@@ -2450,6 +2577,8 @@ mod tests {
         assert!(HoldSpan::new(1000, 1500).is_some());
     }
 
+    /// `FUN_00576540` head test `(payload & 0x3000000) == 0x2000000`
+    /// (file `0x176540`, ev_d032553f…).
     #[test]
     fn bit_25_only_payload_marks_hold_head() {
         // Head flag word `0x200` plus sample ref (B16 layout), bit 24 clear.
@@ -2458,6 +2587,8 @@ mod tests {
         assert!(!HoldSpan::marks_hold_tail(payload));
     }
 
+    /// Shipped tails keep bit 25 with bit 24; the head equality rejects
+    /// them and the bit-24 tail test claims them (ev_d032553f…).
     #[test]
     fn bits_25_and_24_payload_marks_tail_not_head() {
         // Shipped tails keep the head bit set (flag word `0x300`); the
@@ -2467,6 +2598,7 @@ mod tests {
         assert!(!HoldSpan::marks_hold_head(payload));
     }
 
+    /// `FUN_00576540` tail marker bit 24 (`0x1000000`), ev_d032553f….
     #[test]
     fn bit_24_only_payload_marks_tail() {
         let payload = 0x0100_0000 | 0x33;
@@ -2474,6 +2606,9 @@ mod tests {
         assert!(!HoldSpan::marks_hold_head(payload));
     }
 
+    /// `FUN_00571d60` uses bit 26 only for the sample-slot flag table,
+    /// not hold bits (`FUN_00576540` masks 0x3000000 / 0x1000000),
+    /// ev_d032553f….
     #[test]
     fn bit_26_payload_marks_neither_head_nor_tail() {
         // Bit 26 is judge-invisible (negative sweep 0x5703f0–0x578300):
@@ -2484,12 +2619,16 @@ mod tests {
         assert!(!HoldSpan::marks_hold_tail(payload));
     }
 
+    /// Zero payload carries neither hold bit (`FUN_00576540`,
+    /// ev_d032553f…).
     #[test]
     fn tap_payload_marks_neither_head_nor_tail() {
         assert!(!HoldSpan::marks_hold_head(0));
         assert!(!HoldSpan::marks_hold_tail(0));
     }
 
+    /// `FUN_00576540` key-down strike uses the shared 6/18/25 windows
+    /// against the record time (file `0x176540`, ev_d032553f…).
     #[test]
     fn head_strike_uses_shared_strike_windows() {
         let windows = TimingWindows::default();
@@ -2516,6 +2655,8 @@ mod tests {
         );
     }
 
+    /// `FUN_00576540` Cool/Good head arms `+0x9f8`; Bad/Miss do not
+    /// (file `0x176540`, ev_d032553f…).
     #[test]
     fn cool_or_good_head_arms_hold_and_bad_does_not() {
         let span = HoldSpan::new(1000, 2000).expect("hold");
@@ -2533,6 +2674,8 @@ mod tests {
         assert!(!missed.is_armed());
     }
 
+    /// `FUN_00578110` gate (file `0x178110`, ev_d032553f…): armed and
+    /// `head < now < tail` strict both ends.
     #[test]
     fn hold_tick_due_needs_armed_hold_and_open_span() {
         let span = HoldSpan::new(1000, 2000).expect("hold");
@@ -2547,6 +2690,8 @@ mod tests {
         assert!(!hold.hold_tick_due(2001));
     }
 
+    /// `FUN_00578110` (file `0x178110`, ev_d032553f…): cursor <= now
+    /// tick and span open fires one tick, cursor += 6.
     #[test]
     fn tick_cursor_fires_once_per_six_tick_step_inside_the_span() {
         // FUN_00578110 (ev_e5cc741b…): cursor <= now tick and the
@@ -2576,6 +2721,8 @@ mod tests {
         );
     }
 
+    /// `FUN_00576540` key-up branch rates only the armed `+0x864`
+    /// cursor, which only a Cool/Good head arms (ev_d032553f…).
     #[test]
     fn tail_strike_needs_a_cool_or_good_head() {
         let span = HoldSpan::new(1000, 2000).expect("hold");
@@ -2590,6 +2737,8 @@ mod tests {
         assert_eq!(bad.judge_tail(2000, &windows), None);
     }
 
+    /// `FUN_00576540` key-up branch tiers |release - tail| against
+    /// 6/18/25 and clears the cursor (ev_d032553f…).
     #[test]
     fn tail_strike_rates_release_offset_vs_tail_time_then_disarms() {
         let span = HoldSpan::new(1000, 2000).expect("hold");
@@ -2621,6 +2770,8 @@ mod tests {
         );
     }
 
+    /// The `+0x9f8` hold flag never clears mid-song; only `+0x864` is
+    /// consumed (`FUN_00576540` / `FUN_00578110`, ev_d032553f…).
     #[test]
     fn tail_strike_keeps_the_hold_flag_and_bonus_ticking() {
         // +0x9f8 never clears mid-song; only the +0x864 cursor is
@@ -2634,6 +2785,8 @@ mod tests {
         assert!(hold.hold_tick_due(1500));
     }
 
+    /// `FUN_005772f0` expiry scan (file `0x1772f0`, ev_447f1c8d5f11f5ad447aa0a3a09af5d328921c50ae075d6e3b089dc7996db6ce):
+    /// record + 0x19 < now (strict).
     #[test]
     fn unjudged_record_expires_past_bad_window() {
         let windows = TimingWindows::default();
@@ -2641,15 +2794,17 @@ mod tests {
         assert!(HoldSpan::is_expired(2000, 2000 + windows.bad + 1, &windows));
     }
 
+    /// Member stat init `FUN_0053fad0` (file `0x13fad0`, batch
+    /// ev_bc7f37d96bb314d65921f468c011a15b613dd9f5265b5e052fc78b85ae8e6dab)
+    /// zeroes the long-note bonus word `+0x2158` and its counters.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn fresh_hold_bonus_holds_nothing() {
         let bonus = LongNoteBonus::new();
         assert_eq!(bonus.ticks(), 0);
         assert_eq!(bonus.points(), 0);
     }
 
+    /// `FUN_00541620` (file `0x141620`, ev_d032553f…): +10 into `+0x2158`.
     #[test]
     fn hold_tick_grants_ten_bonus_points() {
         let mut bonus = LongNoteBonus::new();
@@ -2658,6 +2813,7 @@ mod tests {
         assert_eq!(bonus.points(), HOLD_TICK_BONUS_POINTS);
     }
 
+    /// Each helper call adds 10 (`FUN_00541620`, ev_d032553f…).
     #[test]
     fn hold_bonus_accumulates_while_held() {
         let mut bonus = LongNoteBonus::new();
@@ -2668,6 +2824,8 @@ mod tests {
         assert_eq!(bonus.points(), 5 * HOLD_TICK_BONUS_POINTS);
     }
 
+    /// Dispatcher Cool arm skips the streak increment while pills == 5
+    /// (`FUN_0056e170`, file `0x16e170`, ev_dd250fed…).
     #[test]
     fn cool_streak_freezes_when_pills_full() {
         let mut pills = PillStock::new(MAX_PILLS);
@@ -2684,6 +2842,9 @@ mod tests {
         assert_eq!(pills.count(), MAX_PILLS);
     }
 
+    /// `FUN_00570f90` difficulty switch (file `0x170f90`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5):
+    /// Easy {3,2,-10,-50}, Normal {2,1,-7,-40}, Hard {1,0,-5,-30}.
     #[test]
     fn life_delta_sets_match_the_verified_switch_arms() {
         let easy = LifeDeltas::for_difficulty(0).expect("easy");
@@ -2697,15 +2858,17 @@ mod tests {
         assert_eq!((hard.bad, hard.miss), (-5, -30));
     }
 
+    /// `FUN_00570f90` switch fallthrough for difficulty outside 0..=2
+    /// selects no delta arm (file `0x170f90`, ev_d032553f…).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn unknown_difficulty_selects_no_life_set() {
         assert!(LifeDeltas::for_difficulty(3).is_none());
         assert!(LifeDeltas::for_difficulty(u8::MAX).is_none());
         assert!(LifeBar::new(3).is_none());
     }
 
+    /// `FUN_0053fad0` / `FUN_0053fd30` init the life word `+0x2150` to
+    /// 1000 (batch ev_bc7f37d9…).
     #[test]
     fn bar_starts_full_on_every_difficulty() {
         assert_eq!(LifeBar::default().life(), LIFE_MAX);
@@ -2716,6 +2879,8 @@ mod tests {
         }
     }
 
+    /// Life adder `FUN_00540a80` (file `0x140a80`, ev_d032553f…):
+    /// positive sums above 0x3e8 clamp to 1000.
     #[test]
     fn cool_on_a_full_bar_clamps_at_1000() {
         let mut bar = LifeBar::starting();
@@ -2723,15 +2888,16 @@ mod tests {
         assert_eq!(bar.life(), LIFE_MAX);
     }
 
+    /// Hard Good delta is 0 (`FUN_00570f90` file `0x170f90`, ev_d032553f…).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn hard_good_changes_nothing() {
         let mut bar = LifeBar::new(2).expect("hard");
         bar.apply(Judgement::Good);
         assert_eq!(bar.life(), LIFE_MAX);
     }
 
+    /// Easy Miss -50 (`FUN_00570f90`) through adder `FUN_00540a80`
+    /// underflow snap to 0 (file `0x140a80`, ev_d032553f…).
     #[test]
     fn easy_misses_drain_and_floor_at_zero() {
         let mut bar = LifeBar::starting();
@@ -2744,6 +2910,8 @@ mod tests {
         assert!(bar.is_dead());
     }
 
+    /// Scorer life paths and adder clamps (`FUN_00570510` / `FUN_00540a80`,
+    /// ev_d032553f…).
     #[test]
     fn life_bar_refills_on_cool_and_ends_at_zero() {
         // Exe `FUN_00570510` (file `0x170510`): Cool/Good apply the
@@ -2768,6 +2936,8 @@ mod tests {
         assert_eq!(bar.life(), 0, "dead bar ignores further deltas");
     }
 
+    /// Zero-life gate skips the tier delta block (`FUN_00570510`,
+    /// file `0x170510`, ev_d032553f…).
     #[test]
     fn dead_bar_ignores_further_deltas() {
         let mut bar = LifeBar::starting();
@@ -2778,6 +2948,7 @@ mod tests {
         assert_eq!(bar.life(), 0);
     }
 
+    /// Normal deltas {2,1,-7,-40} (`FUN_00570f90`, ev_d032553f…).
     #[test]
     fn normal_bar_drains_at_its_verified_rate() {
         let mut bar = LifeBar::new(1).expect("normal");
@@ -2793,6 +2964,8 @@ mod tests {
         assert_eq!(bar.life(), 0);
     }
 
+    /// Verified scorer/feed/grant order (`FUN_00570510`, file `0x170510`,
+    /// ev_d032553f…); values hand-computed from the exe constants.
     #[test]
     fn all_cool_total_tracks_the_jam_level_climb() {
         // Notes 1..25 score Cool at jam level 0: the 25th parks
@@ -2810,6 +2983,8 @@ mod tests {
         assert_eq!(Score::all_cool_total(50), 10_240);
     }
 
+    /// `FUN_00570510` scores before the feed/grant (files `0x17058f`-
+    /// `0x1705b0`, ev_d032553f…).
     #[test]
     fn scorer_scores_the_granting_note_at_the_old_level() {
         // VERIFIED scorer order `FUN_00570510` (`0x170510`): the
@@ -2829,12 +3004,17 @@ mod tests {
         assert_eq!(score.points, 5_200 + 210);
     }
 
+    /// `FUN_004c22c0` (file `0xc22c0`, ev_dd250fed…): at word 26 the
+    /// scored split is 0 but the accumulator opens at `26 * 200 = 5200`.
+    /// Word 0 is the model's defensive below-26 guard (the exe wraps
+    /// unsigned at `sub 0x1a`).
     #[test]
     fn grade_max_reference_ignores_the_26_unscored_records() {
         assert_eq!(grade_max_reference(0), 0);
-        assert_eq!(grade_max_reference(26), 0);
+        assert_eq!(grade_max_reference(26), 5_200);
     }
 
+    /// `FUN_004c22c0` trailing-group arm (file `0xc22c0`, ev_dd250fed…).
     #[test]
     fn grade_max_reference_scores_a_lone_note_with_first_level_bonus() {
         // 27 records = full-word base 27 * 200 plus 1 leftover note at
@@ -2843,6 +3023,8 @@ mod tests {
         assert_eq!(grade_max_reference(27), 5_410);
     }
 
+    /// `FUN_004c22c0` full-group arm at level 1 (file `0xc22c0`,
+    /// ev_dd250fed…).
     #[test]
     fn grade_max_reference_scores_a_full_group_with_its_level() {
         // 51 records = full-word base 51 * 200 plus the first group at
@@ -2851,6 +3033,8 @@ mod tests {
         assert_eq!(grade_max_reference(51), 10_450);
     }
 
+    /// `FUN_004c22c0` full group + trailing note at next level
+    /// (ev_dd250fed…).
     #[test]
     fn grade_max_reference_pro_rates_the_trailing_partial_group() {
         // 52 records = full-word base 52 * 200, one full group (250)
@@ -2858,6 +3042,7 @@ mod tests {
         assert_eq!(grade_max_reference(52), 10_670);
     }
 
+    /// `FUN_004c22c0` two full groups (ev_dd250fed…).
     #[test]
     fn grade_max_reference_stacks_full_group_bonuses() {
         // 76 records = full-word base 76 * 200 plus groups at levels 1
@@ -2865,6 +3050,7 @@ mod tests {
         assert_eq!(grade_max_reference(76), 15_950);
     }
 
+    /// `FUN_004c22c0` base is the full word `n * 200` (ev_dd250fed…).
     #[test]
     fn grade_max_reference_base_scores_the_full_word_not_the_scored_split() {
         // Verdict pin: the accumulator feed (file 0xc2316) loads the
@@ -2876,14 +3062,23 @@ mod tests {
         assert_eq!(grade_max_reference(52) - grade_max_reference(51), 200 + 20);
     }
 
+    /// Fresh `FUN_004c22c0` arithmetic (ev_dd250fed…) gives the same
+    /// total as the live scorer's all-Cool climb for the same word: the
+    /// 26-record offset shifts the level-1 group onto the same 25-note
+    /// span, so the historical "reference sits above" claim is refuted.
     #[test]
     fn grade_max_reference_sits_above_a_live_all_cool_play() {
-        // The reference scores each group with its level; the live scorer
-        // grants mid-group — so the denominator exceeds any played total
-        // and the top band can stay out of reach.
-        assert!(grade_max_reference(51) > Score::all_cool_total(25));
+        for word in [27u32, 51, 52, 76] {
+            assert_eq!(
+                grade_max_reference(word as u16),
+                Score::all_cool_total(word),
+                "word {word}"
+            );
+        }
     }
 
+    /// `FUN_00570510` score adder bases at level 0
+    /// (ev_d032553f…).
     #[test]
     fn grade_numerator_accumulates_per_judgement_at_zero_jam() {
         // Scorer FUN_00570510 via adder FUN_00540a50 (files
@@ -2900,6 +3095,7 @@ mod tests {
         assert_eq!(score.grade_numerator(), 294);
     }
 
+    /// `FUN_00570510` pre-feed level read (ev_d032553f…).
     #[test]
     fn grade_numerator_tracks_the_jam_multiplier() {
         // 25 Cools park exactly on the threshold (progress 50): the
@@ -2918,18 +3114,21 @@ mod tests {
     }
 
     // (7.55, word `0x778a00`)
+    /// `FUN_004c22c0` (ev_dd250fed…): word 51 = 51*200+250, word 52 =
+    /// 52*200+250+20, word 26 = 26*200 (scored split 0); word 0 is the
+    /// defensive guard.
     #[test]
     fn grade_reference_pins_the_full_word_base() {
-        // Word 51 = full-word base 51 * 200 plus the first-group bonus
-        // 250 (files 0xc2316-0xc2356), reference 10_450. Word 52 adds
-        // the pro-rated trailing note at level 2 (10_670).
         assert_eq!(grade_max_reference(51), 10_450);
         assert_eq!(grade_max_reference(52), 10_670);
         assert_eq!(grade_max_reference(0), 0);
-        assert_eq!(grade_max_reference(26), 0);
+        assert_eq!(grade_max_reference(26), 5_200);
     }
 
-    // (7.55, word `0x10d14`)
+    /// `FUN_004c4dd0` chooser (file `0xc4dd0`, ev_dd250fed…), constants
+    /// 0x64a4e0..0x64a500 read fresh (ev_de95f455…, 0.5 at 0x644888
+    /// ev_d523fcea…), each product truncated by `OR EAX,0xc00` before
+    /// `FISTP` (ev_cefd14e7… / ev_984ddf23…).
     #[test]
     fn grade_thresholds_pinned_to_production_chooser() {
         // Grade chooser `FUN_004c4dd0` (file `0xc4dd0`): reference
@@ -2976,21 +3175,22 @@ mod tests {
         assert_eq!(grade_frame(0, reference, false, true), 1);
     }
 
-    // (7.55, word `0x778a00`)
+    /// `FUN_004c22c0` (ev_dd250fed…): word 26 has reference 5200, so the
+    /// plate is graded (score 200 < 0.30*5200 = 1560 -> frame 2). Word 0
+    /// is the defensive off arm for the exe's unsigned underflow.
     #[test]
     fn grade_plate_stays_off_without_a_reference() {
-        // 26 or fewer records leave no reference (files
-        // `0xc22e5`-`0xc2307`): the plate stays off, never a
-        // divide-by-zero and never a perfect read on zero.
         let score = Score {
             points: 200,
             ..Score::default()
         };
-        assert_eq!(score.grade_frame(26), None);
+        assert_eq!(score.grade_frame(26), Some(2));
         assert_eq!(score.grade_frame(0), None);
     }
 
-    // (7.55, word `0x77ee5c`)
+    /// `FUN_004c4dd0` compares `0x77ee5c == 0x778a00 - 1`
+    /// (ev_dd250fed…); the scorer's max word is `combo - 1`, so full
+    /// combo on word 51 leaves stored max 50.
     #[test]
     fn combo_at_top_arms_only_one_under_the_word() {
         // Promotion arm `0x77ee5c == 0x778a00 - 1` (dossier
@@ -3007,7 +3207,9 @@ mod tests {
         assert!(!short.is_combo_at_top(51));
     }
 
-    // (7.55, word `0x77ee60`)
+    /// `FUN_004c4dd0` frame ladder and setter clamp (file `0xc4dd0` /
+    /// `0xc56a0`, ev_dd250fed…; constants/trunc reads ev_de95f455…,
+    /// ev_cefd14e7…).
     #[test]
     fn grade_mapping_selects_the_pinned_frame_at_band_boundaries() {
         // Synthetic boundary sweep: the note word 51 pins the
@@ -3057,12 +3259,14 @@ mod tests {
             ..Score::default()
         };
         assert_eq!(dead.grade_frame(51), Some(1));
-        // No chart word, or a word with no reference: no plate at all.
+        // Word 0 is the defensive no-reference arm; word 26 has the full
+        // word base reference (5200) and grades score 0 as frame 2.
         assert_eq!(combo_top.grade_frame(0), None);
-        assert_eq!(Score::default().grade_frame(26), None);
+        assert_eq!(Score::default().grade_frame(26), Some(2));
     }
 
-    // (7.55, word `0x396e`)
+    /// `FUN_00570510` level multipliers `10*X+200` / `5*X+100`
+    /// (ev_d032553f…).
     #[test]
     fn score_at_exact_jam_levels_adds_the_pinned_bases() {
         // Scorer `FUN_00570510` (file `0x170510`; decompile
@@ -3093,7 +3297,7 @@ mod tests {
         }
     }
 
-    // (7.55, word `0x396c`)
+    /// `FUN_00570510` score before feed/grant (ev_d032553f…).
     #[test]
     fn granting_note_scores_at_the_pre_feed_level() {
         // Progress sitting exactly on the level-0 threshold (50,
@@ -3115,7 +3319,8 @@ mod tests {
         assert_eq!(score.points, 410);
     }
 
-    // (7.55, word `0x396e`)
+    /// `FUN_00570510` Bad reset and `FUN_0056e170` pill-saved Cool arm
+    /// (ev_d032553f… / ev_dd250fed…).
     #[test]
     fn bad_resets_the_jam_level_word_and_pill_saved_bad_feeds_it() {
         // Bad tail of the scorer (file `0x170936` region): progress
@@ -3149,6 +3354,7 @@ mod tests {
         assert_eq!((saved.jam.level(), saved.jam.progress()), (7, 352));
     }
 
+    /// `FUN_00570510` accumulates into game `+0x3980` (ev_d032553f…).
     #[test]
     fn grade_numerator_is_the_live_total_behind_the_snapshot() {
         // The global 0x77ee60 only ever reads (files
@@ -3162,6 +3368,10 @@ mod tests {
         assert!(score.grade_numerator() < grade_max_reference(51));
     }
 
+    /// `FUN_00570510` zero-life gate (file `0x170510`, ev_9b04a523…):
+    /// counts/points/life/max-combo freeze, but the combo word still
+    /// moves — dead Cool adds 1 (`FUN_005409c0`, file `0x170638`) and
+    /// dead Miss resets it (`FUN_00540750`, file `0x1708aa`).
     #[test]
     fn score_freezes_once_life_hits_zero() {
         let mut score = Score::default();
@@ -3169,12 +3379,17 @@ mod tests {
             score.apply(Judgement::Miss);
         }
         assert!(score.life.is_dead());
-        let frozen = (score.points, score.combo, score.counts);
+        let frozen = (score.points, score.counts, score.max_combo);
         score.apply(Judgement::Cool);
+        assert_eq!(score.combo, 1);
+        assert_eq!((score.points, score.counts, score.max_combo), frozen);
         score.apply(Judgement::Miss);
-        assert_eq!((score.points, score.combo, score.counts), frozen);
+        assert_eq!(score.combo, 0);
+        assert_eq!((score.points, score.counts, score.max_combo), frozen);
     }
 
+    /// The killing Miss still enters its tier block because life was
+    /// nonzero at entry (`FUN_00570510`, ev_d032553f…).
     #[test]
     fn killing_miss_still_applies_its_accounting() {
         let mut score = Score::default();
@@ -3188,6 +3403,9 @@ mod tests {
         assert_eq!(score.counts[3], misses + 1);
     }
 
+    /// Pill-saved Bad runs scorer tier 4 (Cool) verbatim
+    /// (`FUN_0056e170` case 1, ev_dd250fed…): Cool life delta, Cool
+    /// count, and Cool's +1 combo step.
     #[test]
     fn rated_pill_saved_bad_takes_the_cool_life_delta() {
         let mut score = Score::default();
@@ -3204,9 +3422,9 @@ mod tests {
         assert_eq!(score.counts, [2, 0, 0, 18]);
     }
 
+    /// `FUN_00578990` insert-before-first node and `FUN_00578db0`
+    /// end-marker refusal (ev_447f1c8d… / ev_2a81697b…).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn first_insert_becomes_the_end_marker_and_stays_pinned() {
         // Loader parity (fourth trace): chart order 4000/8000/12000
         // inserts ascending; the earliest note takes *(header+4) and
@@ -3222,6 +3440,8 @@ mod tests {
         assert_eq!(lane.walk().collect::<Vec<_>>(), [8_000, 12_000]);
     }
 
+    /// Iterator refusal checks `current == container[1]` before the
+    /// read (`FUN_00578db0`, ev_447f1c8d…).
     #[test]
     fn walk_ends_at_the_end_marker_without_ever_reading_it() {
         // The refusal runs before the dereference (files
@@ -3243,6 +3463,8 @@ mod tests {
         assert_eq!(lane.end_marker_record(), Some(9_000));
     }
 
+    /// A one-note list seeds the cursor on the end marker
+    /// (`FUN_00578db0`, ev_447f1c8d…).
     #[test]
     fn single_note_lane_sits_only_in_the_refused_end_marker_slot() {
         // A one-note lane: the sole record is the bound slot itself, so
@@ -3253,6 +3475,8 @@ mod tests {
         assert_eq!(lane.walk().next(), None);
     }
 
+    /// Empty list sentinel loops to itself; cursor starts equal to
+    /// `container[1]` (`FUN_00579550` / `FUN_00578db0`, ev_447f1c8d…).
     #[test]
     fn empty_lane_refuses_the_walk_at_the_seed() {
         // Empty exe list: *(header+4) is the sentinel itself, so the
@@ -3266,6 +3490,8 @@ mod tests {
     // score constants 200+10*X / 100+5*X / +4 / -10; combo continues on
     // Cool/Good (tier 4/3), resets on Bad/Miss (tier 2/1); jam feeds
     // Cool +2 / Good +1 and resets on Bad/Miss.
+    /// `FUN_00570510` scripted tiers (file `0x170510`,
+    /// ev_d032553f0a4584b6eea5398f538c8c0bb75c8653f68cc69e62e1f98e18fa86c5).
     #[test]
     fn scripted_tiers_yield_exe_score_combo_jam() {
         let mut score = Score::default();
@@ -3290,6 +3516,8 @@ mod tests {
     // FUN_00576540 (file 0x176540): 15 consecutive Cools mint one pill
     // (CoolStreak GRANT_AFTER = 14); max 5.
     // Pin the per-tier jam feed and pill threshold constants.
+    /// `FUN_00570260` threshold step and dispatcher Cool guards
+    /// (ev_d032553f… / ev_dd250fed…).
     #[test]
     fn jam_and_pill_thresholds_pinned() {
         assert_eq!(JAM_PROGRESS_PER_COOL, 2);
@@ -3299,6 +3527,8 @@ mod tests {
         assert_eq!(MAX_PILLS, 5);
     }
 
+    /// Dispatcher Cool arm >14 streak grant (file `0x16e170`,
+    /// ev_dd250fed…).
     #[test]
     fn fifteen_cools_mint_one_pill_end_to_end() {
         let mut pills = PillStock::default();
@@ -3314,6 +3544,8 @@ mod tests {
     // (+0x3980) only when that word is >= 11; otherwise it zeroes it.
     // +0x3980 is the accumulated score (points), not a miss/counter, so
     // the floor-at-zero is exactly saturating_sub(10).
+    /// `FUN_00570510` Miss arm `< 0xb` zeroes the score word, else adds
+    /// -10 (file `0x170510`, ev_d032553f…).
     #[test]
     fn miss_penalty_floors_at_zero_below_eleven_points() {
         let mut score = Score::default();

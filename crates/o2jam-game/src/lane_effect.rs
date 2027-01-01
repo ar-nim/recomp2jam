@@ -79,13 +79,11 @@ impl LaneMap {
     /// [`NARROW_UNUSED_SLOT`] (`FUN_00573a10`, file `0x173a10`, dossier
     /// `ev_327cea5d…`): each touched slot draws `rand() % 3`; a drawn 1
     /// swaps slot 2 with slot `i % 3`, any other draw swaps slot `drawn`
-    /// with slot `i % width`. A zero width yields the identity map
-    /// instead of dividing by zero.
+    /// with slot `i % width`. The exe has no zero-width guard: the else
+    /// arm divides by the lane width (`+0x82c`, normally 7), so width 0
+    /// divides by zero. The model keeps the same division (panic).
     pub fn shuffled_narrow(width: usize, next_random: &mut impl FnMut() -> u32) -> Self {
         let mut map = Self::identity(NARROW_SLOT_COUNT);
-        if width == 0 {
-            return map;
-        }
         for source in 0..NARROW_SLOT_COUNT {
             if source == NARROW_UNUSED_SLOT {
                 continue;
@@ -133,22 +131,29 @@ pub fn measure_index_of_tick(tick: u64) -> u64 {
     tick / u64::from(OJN_TICKS_PER_MEASURE)
 }
 
-/// Per-measure rebuild rule for the panic-style ring.
+/// Per-measure rebuild rule for the shuffle rings.
 ///
-/// Mirrors the planner (`FUN_00574330`, file `0x174330`, dossier
-/// `ev_d880e00e…`): the lane table is rebuilt at every measure without
-/// hold notes and once at the start of each hold-note span, so notes
-/// inside one hold span keep a single map.
+/// Mirrors the planner (`FUN_00574330`, file `0x174330`,
+/// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce):
+/// the lane table is rebuilt at every plain measure and once at the
+/// start of each hold-note span. Before grouping, the flag builder
+/// extends a flagged hold run by one following measure, so that next
+/// measure shares the span's map (`effective = raw || previous_raw`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MeasureReshuffle {
     hold_span_open: bool,
+    previous_hold: bool,
 }
 
 impl MeasureReshuffle {
-    /// Whether the next measure needs a freshly built table.
+    /// Whether the next measure needs a freshly built table. The raw
+    /// hold flag is extended by one measure after a flagged run before
+    /// grouping, matching the exe flag-extension pass.
     pub fn should_rebuild_map(&mut self, measure_has_hold: bool) -> bool {
-        let rebuild = !measure_has_hold || !self.hold_span_open;
-        self.hold_span_open = measure_has_hold;
+        let effective = measure_has_hold || self.previous_hold;
+        let rebuild = !effective || !self.hold_span_open;
+        self.hold_span_open = effective;
+        self.previous_hold = measure_has_hold;
         rebuild
     }
 }
@@ -166,9 +171,9 @@ pub const MODIFIER_BYTE_NARROW_SHUFFLE: u8 = 0;
 
 /// Effect ring from the avatar-shop catalog (`Itemdata_Korea.dat` in
 /// `Image/avatar.opa`): mirror flips left-right, random shuffles the
-/// whole chart, hidden covers the bottom fifth, sudden shows only it,
+/// lanes, hidden covers the bottom fifth, sudden shows only it,
 /// dark shows only the middle fifth, reverse-dark covers the middle
-/// fifth, and panic (super-random) re-randomises every measure.
+/// fifth, and panic (super-random) shuffles the same way.
 ///
 /// Which ring item selects which modifier byte is translated
 /// room-side and stays OPEN; only the lane builders for bytes 0 and 2
@@ -179,7 +184,8 @@ pub const MODIFIER_BYTE_NARROW_SHUFFLE: u8 = 0;
 pub enum SkillRing {
     /// Left-right flip, no randomness.
     Mirror,
-    /// One full shuffle for the whole chart (item text).
+    /// Shuffles the full lane table; the exe planner rebuilds it every
+    /// plain measure (item text says once per chart — not corroborated).
     Random,
     /// Bottom fifth covered (lanes untouched).
     Hidden,
@@ -189,7 +195,8 @@ pub enum SkillRing {
     Dark,
     /// Middle fifth covered (lanes untouched).
     ReverseDark,
-    /// Fresh full shuffle every plain measure (item text).
+    /// Fresh full shuffle every plain measure (same planner arm as
+    /// random).
     Panic,
 }
 
@@ -211,11 +218,12 @@ impl SkillRing {
     /// Lane table for this ring: mirror reversal, the verified N-lane
     /// swap builder for random/panic, identity for the curtain rings.
     ///
-    /// Panic shares random's builder; the per-measure rebuild (see
-    /// [`Self::reshuffles_each_measure`]) is what distinguishes it.
-    /// The planner re-randomises both shuffle bytes in-exe, so the
-    /// item text's "whole chart" versus "every measure" split is
-    /// not corroborated there — it is kept here as the catalog claims.
+    /// `FUN_00574330` (file `0x174330`,
+    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
+    /// rebuilds the table every plain measure for both shuffle bytes
+    /// (0 and 2), so random and panic share both the builder and the
+    /// per-measure rebuild; the item text's "whole chart" split is not
+    /// corroborated.
     #[must_use]
     pub fn build_lane_map(self, width: usize, next_random: &mut impl FnMut() -> u32) -> LaneMap {
         match self {
@@ -227,18 +235,63 @@ impl SkillRing {
         }
     }
 
-    /// Only panic rebuilds the table every plain measure (and once per
-    /// hold-note span, via [`MeasureReshuffle`]).
+    /// Both shuffle rings (random and panic) rebuild the table every
+    /// plain measure and once per hold-note span (`FUN_00574330`,
+    /// ev_4f0fbcb0…).
     #[must_use]
     pub fn reshuffles_each_measure(self) -> bool {
-        matches!(self, Self::Panic)
+        matches!(self, Self::Random | Self::Panic)
+    }
+}
+
+/// Song-setup lane table (`FUN_00571c30`, file `0x171c30`, fresh read
+/// ev_35b5ddd9df413af484645fbb9ae252a0bac98c3069f1df86b75772b8b366b8ac):
+/// the function branches on BOTH arguments — the caller's `type2_mode`
+/// (`FUN_0056ffa0` result, passed from `FUN_00571d60` arg 4; see the
+/// call at VA `0x571e42`, ev_bc99a170c2d456c8d7240038290eb2e01c8e70fdb502a498c82f1ea6f569efac)
+/// and the session modifier byte `DAT_007789e4`.
+///
+/// - `type2_mode == 1`: modifier 0 seeds the identity table then swaps
+///   slots 0 and 3; any other modifier writes the reversal `6 - i`.
+/// - `type2_mode` 2 or 3: modifier 0 builds the narrow 4-slot table
+///   (`FUN_00573a10`), modifier 2 the full 7-lane table (`FUN_00573940`);
+///   any other modifier leaves the caller's buffer untouched (OPEN:
+///   the model returns identity for that arm).
+/// - any other `type2_mode` (0, 4+): identity, regardless of modifier.
+#[must_use]
+pub fn lane_map_for_setup(
+    type2_mode: u8,
+    modifier: u8,
+    width: usize,
+    next_random: &mut impl FnMut() -> u32,
+) -> LaneMap {
+    match type2_mode {
+        1 => {
+            if modifier == 0 {
+                let mut map = LaneMap::identity(width);
+                if map.destinations.len() > 3 {
+                    map.destinations.swap(0, 3);
+                }
+                map
+            } else {
+                LaneMap::mirrored(width)
+            }
+        }
+        2 | 3 => match modifier {
+            MODIFIER_BYTE_NARROW_SHUFFLE => LaneMap::shuffled_narrow(width, next_random),
+            MODIFIER_BYTE_FULL_SHUFFLE => LaneMap::shuffled_full(width, next_random),
+            _ => LaneMap::identity(width),
+        },
+        _ => LaneMap::identity(width),
     }
 }
 
 /// Lane table for one raw session modifier byte (VA `0x7789e4`), the
-/// verified song-setup branch (`FUN_00571c30`, file `0x171c30`): byte 2
+/// `type2_mode` 2/3 arm of `FUN_00571c30` (file `0x171c30`): byte 2
 /// builds the N-lane swap table, byte 0 the 3-lane table, anything else
-/// plays straight through.
+/// plays straight through. The exe also branches on the type-2 equipped
+/// mode (0/1/4+ play straight through; mode 1 mirrors or swaps 0/3) —
+/// use [`lane_map_for_setup`] where that mode is known.
 ///
 /// The mirror reversal's selector byte is room-side OPEN, so mirror is
 /// worn through [`SkillRing::Mirror`] instead of here.
@@ -248,11 +301,7 @@ pub fn lane_map_for_modifier_byte(
     width: usize,
     next_random: &mut impl FnMut() -> u32,
 ) -> LaneMap {
-    match modifier {
-        MODIFIER_BYTE_FULL_SHUFFLE => LaneMap::shuffled_full(width, next_random),
-        MODIFIER_BYTE_NARROW_SHUFFLE => LaneMap::shuffled_narrow(width, next_random),
-        _ => LaneMap::identity(width),
-    }
+    lane_map_for_setup(2, modifier, width, next_random)
 }
 
 #[cfg(test)]
@@ -273,6 +322,9 @@ mod tests {
         }
     }
 
+    /// `FUN_00571c30` mirror arm (file `0x171c30`, batch
+    /// ev_35b5ddd9df413af484645fbb9ae252a0bac98c3069f1df86b75772b8b366b8ac):
+    /// mode 1 + nonzero modifier writes `6 - i`.
     #[test]
     fn mirror_reverses_seven_lanes() {
         let map = LaneMap::mirrored(FULL_WIDTH_LANES);
@@ -290,6 +342,8 @@ mod tests {
         );
     }
 
+    /// Reversal `6 - i` is self-inverse (same `FUN_00571c30` arm,
+    /// ev_35b5ddd9…).
     #[test]
     fn mirror_is_its_own_inverse() {
         let map = LaneMap::mirrored(FULL_WIDTH_LANES);
@@ -299,6 +353,8 @@ mod tests {
         }
     }
 
+    /// `FUN_00573940` (file `0x173940`, ev_35b5ddd9…): identity fill then
+    /// one `rand() % width` swap per lane; always a permutation.
     #[test]
     fn full_shuffle_keeps_a_permutation() {
         let mut random = stub_random(vec![3, 1, 4, 1, 5, 9, 2]);
@@ -310,6 +366,7 @@ mod tests {
         assert_eq!(destinations, [0, 1, 2, 3, 4, 5, 6]);
     }
 
+    /// `FUN_00573940` swap golden (ev_35b5ddd9…): draws 3,1,4,1,5,2,6.
     #[test]
     fn full_shuffle_matches_fixed_draw_golden() {
         // Draws are `word % 7` per lane 0..6: 3,1,4,1,5,2,6.
@@ -321,18 +378,34 @@ mod tests {
         assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
     }
 
+    /// `FUN_00573a10` (file `0x173a10`, ev_35b5ddd9…,
+    /// ev_4f0fbcb0…): no zero-width guard — the else arm divides by the
+    /// lane width (`+0x82c`). Width 0 therefore divides by zero, not
+    /// identity. The test pins the divide-by-zero panic from the width
+    /// remainder (draw 0 takes the `% width` arm).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
-    fn narrow_shuffle_with_zero_width_stays_identity() {
-        let mut random = stub_random(vec![]);
-        let map = LaneMap::shuffled_narrow(0, &mut random);
-        assert_eq!(map, LaneMap::identity(NARROW_SLOT_COUNT));
+    fn narrow_shuffle_zero_width_panics_on_width_division() {
+        let mut random = stub_random(vec![0, 0, 0, 0]);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            LaneMap::shuffled_narrow(0, &mut random)
+        }));
+        let panic = result.expect_err("exe divides by width +0x82c; no identity guard");
+        let message = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            message.contains("remainder with a divisor of zero")
+                || message.contains("divide by zero"),
+            "unexpected panic: {message}"
+        );
     }
 
+    /// `FUN_00573a10` writes slots 0,2,3 only; slot 1 is never written
+    /// (ev_35b5ddd9…). The model starts from identity, so slot 1 reads 1;
+    /// the exe caller never reads slot 1.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn narrow_shuffle_leaves_slot_one_untouched() {
         let mut random = stub_random(vec![1, 2, 0, 1]);
         let map = LaneMap::shuffled_narrow(FULL_WIDTH_LANES, &mut random);
@@ -340,9 +413,9 @@ mod tests {
         assert_eq!(map.destination(NARROW_UNUSED_SLOT as Lane), Some(1));
     }
 
+    /// `FUN_00573a10` swaps over the four-slot table (ev_35b5ddd9…);
+    /// touched slots stay a permutation.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn narrow_shuffle_stays_a_permutation_of_four_slots() {
         let mut random = stub_random(vec![2, 0, 1, 2, 0, 1]);
         let map = LaneMap::shuffled_narrow(FULL_WIDTH_LANES, &mut random);
@@ -353,12 +426,15 @@ mod tests {
         assert_eq!(destinations, [0, 1, 2, 3]);
     }
 
+    /// seam: pure table lookup helper.
     #[test]
     fn destination_returns_none_outside_the_table() {
         let map = LaneMap::identity(4);
         assert_eq!(map.destination(4), None);
     }
 
+    /// seam: model of `FUN_00574330` lane reinsertion through the table
+    /// (ev_35b5ddd9…).
     #[test]
     fn remapped_chart_moves_hits_through_the_map() {
         let mut chart = LevelChart {
@@ -384,6 +460,7 @@ mod tests {
         assert_eq!(chart.hits[1].lane, 0);
     }
 
+    /// seam: table lookup leaves out-of-range lanes fixed.
     #[test]
     fn remapped_chart_keeps_uncovered_lanes_in_place() {
         let mut chart = LevelChart {
@@ -400,6 +477,10 @@ mod tests {
         assert_eq!(chart.hits[0].lane, 6);
     }
 
+    /// OPEN: ring-to-modifier-byte selection is decided room-side and
+    /// is not statically traced; the reversal arm itself matches
+    /// `FUN_00571c30` mode1/nonzero modifier (ev_35b5ddd9…). Next step:
+    /// trace the room ring byte into `DAT_007789e4`.
     #[test]
     fn mirror_ring_reverses_without_randomness() {
         let mut never_called = || -> u32 { panic!("mirror draws no randomness") };
@@ -408,6 +489,13 @@ mod tests {
         assert!(!SkillRing::Mirror.reshuffles_each_measure());
     }
 
+    /// OPEN: ring-to-modifier-byte mapping is untraced (same caveat as
+    /// panic). Under the assumed byte-2 mapping, `FUN_00574330` (file
+    /// `0x174330`,
+    /// ev_4f0fbcb0b9e23b8b49036f2a78cd5a29f4a451dec214efdda44bdb8c4ec100ce)
+    /// rebuilds the lane table every plain measure for byte 2
+    /// (`FUN_00573940`), so random also reshuffles each measure. Next
+    /// step: trace the room ring byte into `DAT_007789e4`.
     #[test]
     fn random_ring_shuffles_once_for_the_chart() {
         let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
@@ -416,12 +504,13 @@ mod tests {
             .map(|lane| map.destination(lane).expect("covered lane"))
             .collect();
         assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
-        assert!(!SkillRing::Random.reshuffles_each_measure());
+        assert!(SkillRing::Random.reshuffles_each_measure());
     }
 
+    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); the identity result
+    /// is the model's curtain-ring assumption. Next step: room ring byte
+    /// trace into `DAT_007789e4`.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn hidden_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::Hidden.build_lane_map(FULL_WIDTH_LANES, &mut random);
@@ -429,9 +518,9 @@ mod tests {
         assert!(!SkillRing::Hidden.reshuffles_each_measure());
     }
 
+    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); identity is the
+    /// model's curtain-ring assumption. Next step: room ring byte trace.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn sudden_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::Sudden.build_lane_map(FULL_WIDTH_LANES, &mut random);
@@ -439,9 +528,9 @@ mod tests {
         assert!(!SkillRing::Sudden.reshuffles_each_measure());
     }
 
+    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); identity is the
+    /// model's curtain-ring assumption. Next step: room ring byte trace.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn dark_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::Dark.build_lane_map(FULL_WIDTH_LANES, &mut random);
@@ -449,9 +538,9 @@ mod tests {
         assert!(!SkillRing::Dark.reshuffles_each_measure());
     }
 
+    /// OPEN: ring mapping is untraced (ev_35b5ddd9…); identity is the
+    /// model's curtain-ring assumption. Next step: room ring byte trace.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn reverse_dark_ring_leaves_lanes_straight_through() {
         let mut random = stub_random(vec![]);
         let map = SkillRing::ReverseDark.build_lane_map(FULL_WIDTH_LANES, &mut random);
@@ -459,6 +548,9 @@ mod tests {
         assert!(!SkillRing::ReverseDark.reshuffles_each_measure());
     }
 
+    /// OPEN: ring mapping is untraced; the fresh-shuffle property rides
+    /// the verified `FUN_00573940` builder (ev_35b5ddd9…) but Panic's
+    /// ring-to-byte link stays OPEN. Next step: room ring byte trace.
     #[test]
     fn panic_ring_rebuilds_a_fresh_shuffle_each_measure() {
         assert!(SkillRing::Panic.reshuffles_each_measure());
@@ -469,34 +561,67 @@ mod tests {
         assert_ne!(one, two);
     }
 
+    /// `FUN_00571c30` (file `0x171c30`, ev_35b5ddd9…): modifier 2
+    /// builds the full shuffle only for type-2 mode 2/3; mode 0 (and
+    /// mode 4+) ignores the modifier and stays identity.
     #[test]
     fn modifier_byte_two_builds_the_full_shuffle() {
-        let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
-        let map =
-            lane_map_for_modifier_byte(MODIFIER_BYTE_FULL_SHUFFLE, FULL_WIDTH_LANES, &mut random);
-        assert_eq!(map.width(), FULL_WIDTH_LANES);
-        let destinations: Vec<Lane> = (0..7)
-            .map(|lane| map.destination(lane).expect("covered lane"))
-            .collect();
-        assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
+        for mode in [2_u8, 3] {
+            let mut random = stub_random(vec![3, 1, 4, 8, 5, 9, 6]);
+            let map = lane_map_for_setup(
+                mode,
+                MODIFIER_BYTE_FULL_SHUFFLE,
+                FULL_WIDTH_LANES,
+                &mut random,
+            );
+            assert_eq!(map.width(), FULL_WIDTH_LANES);
+            let destinations: Vec<Lane> = (0..7)
+                .map(|lane| map.destination(lane).expect("covered lane"))
+                .collect();
+            assert_eq!(destinations, vec![3, 0, 2, 1, 5, 4, 6]);
+        }
+        let mut unused = stub_random(vec![]);
+        assert_eq!(
+            lane_map_for_setup(0, MODIFIER_BYTE_FULL_SHUFFLE, FULL_WIDTH_LANES, &mut unused),
+            LaneMap::identity(FULL_WIDTH_LANES)
+        );
     }
 
+    /// `FUN_00571c30` (ev_35b5ddd9…): modifier 0 is the narrow table
+    /// for type-2 mode 2/3; mode 1 swaps slots 0 and 3; other
+    /// modifiers in mode 2/3 leave the caller buffer (model identity).
     #[test]
     fn modifier_byte_zero_builds_the_narrow_table() {
         let mut random = stub_random(vec![2, 0, 1]);
-        let map =
-            lane_map_for_modifier_byte(MODIFIER_BYTE_NARROW_SHUFFLE, FULL_WIDTH_LANES, &mut random);
+        let map = lane_map_for_setup(
+            2,
+            MODIFIER_BYTE_NARROW_SHUFFLE,
+            FULL_WIDTH_LANES,
+            &mut random,
+        );
         assert_eq!(map.width(), NARROW_SLOT_COUNT);
         assert_eq!(map.destination(NARROW_UNUSED_SLOT as Lane), Some(1));
+        let mut unused = stub_random(vec![]);
+        let swapped = lane_map_for_setup(1, 0, FULL_WIDTH_LANES, &mut unused);
+        assert_eq!(swapped.destination(0), Some(3));
+        assert_eq!(swapped.destination(3), Some(0));
+        let mirrored = lane_map_for_setup(1, 2, FULL_WIDTH_LANES, &mut unused);
+        assert_eq!(mirrored, LaneMap::mirrored(FULL_WIDTH_LANES));
     }
 
+    /// `FUN_00571c30` (ev_35b5ddd9…): a type-2 mode outside 2/3 (here
+    /// 0) plays identity for any modifier; the mode 2/3 unknown-modifier
+    /// arm leaves the caller buffer untouched (OPEN: model returns identity).
     #[test]
     fn unknown_modifier_byte_plays_straight_through() {
         let mut random = stub_random(vec![]);
-        let map = lane_map_for_modifier_byte(9, FULL_WIDTH_LANES, &mut random);
+        let map = lane_map_for_setup(0, 9, FULL_WIDTH_LANES, &mut random);
         assert_eq!(map, LaneMap::identity(FULL_WIDTH_LANES));
     }
 
+    /// OPEN: ring catalog ordering comes from the avatar-shop data file,
+    /// not an exe static read in this slice; next step: read the
+    /// `Itemdata_Korea.dat` ring rows.
     #[test]
     fn every_ring_lists_exactly_once_in_catalog_order() {
         assert_eq!(
@@ -513,6 +638,8 @@ mod tests {
         );
     }
 
+    /// seam: 192 ticks per measure (`0xc0` in `FUN_00571d60`, file
+    /// `0x171d60`, ev_d032553f…).
     #[test]
     fn measure_index_groups_ticks_by_192() {
         assert_eq!(measure_index_of_tick(0), 0);
@@ -521,6 +648,8 @@ mod tests {
         assert_eq!(measure_index_of_tick(385), 2);
     }
 
+    /// `FUN_00574330` (file `0x174330`, ev_35b5ddd9…): each zero-flag
+    /// measure rebuilds its map.
     #[test]
     fn reshuffle_rebuilds_every_plain_measure() {
         let mut reshuffle = MeasureReshuffle::default();
@@ -529,12 +658,21 @@ mod tests {
         assert!(reshuffle.should_rebuild_map(false));
     }
 
+    /// `FUN_00574330` (file `0x174330`, ev_35b5ddd9… / ev_4f0fbcb0…):
+    /// a run of flagged (hold-span) measures shares one table, and the
+    /// flag builder extends the flagged hold run by one following
+    /// measure before the grouping loop, so that measure also shares the
+    /// span map; the first plain measure after the extension rebuilds.
     #[test]
     fn reshuffle_shares_one_map_across_a_hold_span() {
         let mut reshuffle = MeasureReshuffle::default();
         assert!(reshuffle.should_rebuild_map(true));
         assert!(!reshuffle.should_rebuild_map(true));
         assert!(!reshuffle.should_rebuild_map(true));
-        assert!(reshuffle.should_rebuild_map(false));
+        assert!(
+            !reshuffle.should_rebuild_map(false),
+            "extended hold measure"
+        );
+        assert!(reshuffle.should_rebuild_map(false), "first plain measure");
     }
 }
