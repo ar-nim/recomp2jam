@@ -16046,7 +16046,7 @@ impl GameLoop for ScreenGame {
         true
     }
 
-    fn lane_bindings(&self) -> Option<[KeyCode; 7]> {
+    fn lane_bindings(&self) -> Option<[Option<KeyCode>; 7]> {
         Some(self.options_dialog.settings().lane_keys())
     }
 
@@ -32535,9 +32535,11 @@ mod game_tests {
         // `lane_keys[0/2/3]`), and this audit's fresh statics:
         // `0x2f209008` (NoteType2) writes NoteType 0 and Game DEFAULT
         // resets the effect word to High (exe raw 2)
-        // (`FUN_00439f40` / `FUN_0043ad20`, ev_4301f811…, ev_037c4fc0…).
+        // (`FUN_00439f40` / `FUN_0043ad20`, ev_4301f811…, ev_037c4fc0…),
+        // the LongnoteMode load rewrite 3->1 (ev_323ac08e…) and the
+        // Option<KeyCode> lane map (`FUN_005437f0`, ev_66c52150…).
         assert_eq!(
-            hash, 0x7E24_B45A_5C1C_2F17,
+            hash, 0x3900_3D02_E762_B462,
             "options outputs drifted: {observed}"
         );
     }
@@ -32563,10 +32565,10 @@ mod game_tests {
         assert!(game.capture_raw_key(KeyCode::KeyA, true));
         // Exe 0x438e80 advances the arm instead of clearing it (#839).
         assert_eq!(game.option_rebind_armed(), Some(1));
-        assert_eq!(game.options().lane_keys()[0], KeyCode::KeyA);
+        assert_eq!(game.options().lane_keys()[0], Some(KeyCode::KeyA));
         assert_eq!(
             game.lane_bindings().map(|binds| binds[0]),
-            Some(KeyCode::KeyA),
+            Some(Some(KeyCode::KeyA)),
             "the window syncs the rebound lane"
         );
     }
@@ -32620,7 +32622,7 @@ mod game_tests {
             );
             assert!(game.capture_raw_key(*code, true));
         }
-        assert_eq!(game.options().lane_keys(), binds);
+        assert_eq!(game.options().lane_keys(), binds.map(Some));
         assert_eq!(
             game.options().lane_dik(),
             expected_dik,
@@ -32677,10 +32679,14 @@ mod game_tests {
             );
         }
         assert_eq!(
-            game.options().lane_dik()[0],
+            game.options().lane_keys()[0],
+            Some(KeyCode::KeyZ),
+            "the 3K bind answers the active lane map"
+        );
+        assert_eq!(
+            game.options().three_key_dik()[0],
             expected_dik[0],
-            "the 3K bind also lands in the shared table (+0x18b), which is what \
-             the lanes, the window key map and option.ini read"
+            "the 3K save writes the selected lane into the 3Key section"
         );
     }
 
@@ -32727,7 +32733,7 @@ mod game_tests {
             );
             assert_eq!(
                 game.options().lane_keys()[*lane as usize],
-                key,
+                Some(key),
                 "{key:?} must answer the game's lane map"
             );
         }
@@ -32818,7 +32824,7 @@ mod game_tests {
                 *dik,
                 "{code:?} (DIK 0x{dik:02X}) must land in 3K lane {lane}"
             );
-            assert_eq!(game.options().lane_keys()[lane as usize], code);
+            assert_eq!(game.options().lane_keys()[lane as usize], Some(code));
         }
         // 7K: every table key except Enter binds into lane 1.
         game.options_mut().set_three_key(false);
@@ -32869,7 +32875,7 @@ mod game_tests {
             "the open dialog eats keys without a DirectInput code"
         );
         assert_eq!(game.option_rebind_armed(), Some(1));
-        assert_eq!(game.options().lane_keys()[1], KeyCode::KeyD);
+        assert_eq!(game.options().lane_keys()[1], Some(KeyCode::KeyD));
         assert!(
             game.capture_raw_key(KeyCode::Escape, true),
             "the dialog handles Escape itself instead of the lobby"
@@ -33321,7 +33327,7 @@ mod game_tests {
         game.switch_option_tab(PlanetOptionTab::Key);
         let profile = root.join("option.ini");
 
-        game.options_mut().set_three_key_dik(0, 0x21);
+        game.options_mut().set_three_key_dik(0, 0x36);
         click_button(&mut game, 100, 100);
         assert!(!profile.exists(), "a duplicate 3K bind blocks SAVE");
         assert_eq!(
@@ -33330,14 +33336,19 @@ mod game_tests {
             "a rejected SAVE leaves the dialog open"
         );
 
-        game.options_mut().set_three_key_dik(0, 0x1F);
+        game.options_mut().set_three_key_dik(0, 0x2A);
         game.options_mut().set_three_key_dik(2, 0);
         click_button(&mut game, 100, 100);
         assert!(!profile.exists(), "a zero 3K bind blocks SAVE");
 
-        game.options_mut().set_three_key_dik(2, 0x21);
+        game.options_mut().set_three_key_dik(2, 0x36);
         click_button(&mut game, 100, 100);
         assert!(profile.exists(), "distinct nonzero binds still commit");
+        let text = std::fs::read_to_string(&profile).unwrap();
+        assert!(
+            text.contains("[3Key]\nKEY_1=42\nKEY_3=54\nKEY_4=28\n"),
+            "{text}"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

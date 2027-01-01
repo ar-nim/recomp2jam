@@ -65,7 +65,9 @@ Key-tab frame stays OPEN (#854).
   NoteType1 (`0x2f209007`) → 1 and NoteType2 (`0x2f209008`) → 0; guides
   Long/Middle/Short/NoUse → 3/2/1/0; EQ Yes/No → 1/0, ModeFull/Win →
   2/1, Longnote Used/None → 1/0, effects High/Normal/Low → in-memory
-  `+0x188` 2/1/0.
+  `+0x188` 2/1/0 (Game SAVE also writes registry `3DEffectLevel`
+  when < 3 and `3D_Mode` through `FUN_00415eb0`/`FUN_00415d90`; the
+  port has no registry and keeps them in memory).
 - SAVE commits to `option.ini` beside the install root (stays
   open); EXIT/Escape close (Key/Game do not write; Sound `0x26200012`
   commits its three volume words before closing); DEFAULT restores the

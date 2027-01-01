@@ -192,7 +192,7 @@ impl<G: GameLoop> GameLoop for JudgementStamp<G> {
         self.inner.capture_raw_key(code, down)
     }
 
-    fn lane_bindings(&self) -> Option<[KeyCode; super::LANE_COUNT]> {
+    fn lane_bindings(&self) -> Option<[Option<KeyCode>; super::LANE_COUNT]> {
         self.inner.lane_bindings()
     }
 

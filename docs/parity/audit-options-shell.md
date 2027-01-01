@@ -56,7 +56,7 @@ Fresh REA reads this pass:
 | test | exe site + evidence | verdict | change note |
 |---|---|---|---|
 | `knob_fill_truncates_the_exe_ratio_from_the_staged_track_width` | `FUN_0043b690` VA `0x43b690` (`EV_KNOB_ASM`, `EV_FTOL`, `EV_SOUND`): double `volume/255.0*width`, trunc clip, `remaining = trunc(width - scaled)` | WRONG CODE | `knob_fill` now uses the double product and `trunc(width - scaled)`; test pins remaining 3 / visible 236, comment cites EV. |
-| `sound_edges_select_one_cap_record_per_volume` | `FUN_0043b690` + `FUN_0043bf30`/`FUN_0054baa0` (`EV_KNOB_ASM`, `EV_SOUND`, `EV_SOUND_AUX`, `EV_SOUND_ENTRY`): row 1 volume is master `+0x190` (init NoteKey), row 2 NoteBG floor 51, row 3 divisor 255 | WRONG CODE | low/zero construction now steps the master and NoteBG rows; asserts row 1 left cap only when master low, row 2 hidden at 51. |
+| `sound_edges_select_one_cap_record_per_volume` | `FUN_0043b690` + `FUN_0043bf30`/`FUN_0054baa0` (`EV_KNOB_ASM`, `EV_SOUND`, `EV_SOUND_AUX`, `EV_SOUND_ENTRY`): row 1 volume is master `+0x190` (init NoteKey), row 2 NoteBG floor 51, row 3 divisor 255 | WRONG CODE | low/zero construction now steps the master and NoteBG rows; comments name row 2 NoteBG; asserts row 1 left cap only when master low, row 2 hidden at 51. |
 | `sound_edge_face_matches_the_exe_knob_repaint_arms` | `FUN_0043b690` cases `0x26500013..16` (`EV_KNOB_ASM`): frame 0 hide, 0xff right, low left, else right +2 nudge | CONFIRMED | Mapping matches every branch; comment above `#[test]` adds EV. |
 | `note_key_knob_uses_divisor_204_and_saturates_at_the_track_end` (renamed `note_bg_knob_uses_divisor_204_from_the_fifty_one_floor`) | `FUN_0043b690` case `0x26500015` (`EV_KNOB_ASM`, `EV_CONST_204`, `EV_CONST_255`): divisor 204 belongs to row 2 (NoteBG) with `-0x33` floor; row 3 divides by 255 | WRONG CODE | Divisor array fixed to `[255,255,204,255]`, floor `[0,0,51,0]`; test pins `(200-51)/204*229` = filled 167, remaining 61. |
 
@@ -91,9 +91,9 @@ Fresh REA reads this pass:
 | `note_type_two_folds_onto_the_one_arm` | `FUN_0043a630` rewrites >1 to 0; consumer nonzero branch `0x171480` (`EV_GAME`) | CONFIRMED | Comment cites EV and notes load rewrite. |
 | `ini_load_rewrites_note_tail_above_three_to_two` | `FUN_0043a630` (`EV_GAME`) | CONFIRMED | Comment cites EV/seam. |
 | `ini_load_rewrites_note_type_above_one_to_zero` | `FUN_0043a630` (`EV_GAME`) | CONFIRMED | Comment cites EV/seam. |
-| `set_note_tail_keeps_only_the_four_exe_supported_values` | `FUN_0043a630` clamp 0..=3 (`EV_GAME`) | CONFIRMED | Comment cites EV/seam. |
+| `set_note_tail_keeps_only_the_four_exe_supported_values` | 0..=3 clamp is `FUN_0056bf40` (`ev_59d51f51…`); `FUN_0043a630` rewrites >3 to 2 (`EV_GAME`) | CONFIRMED | Comment corrected to `FUN_0056bf40` for the clamp and `0x43a630` for the >3->2 rewrite. |
 | `fifth_tail_value_lights_no_guide_button` | `FUN_0043a7c0` guide switch cases 0..3 only (`EV_GAME_CLICK`) | CONFIRMED | Comment cites EV/seam. |
-| `ini_load_rewrites_the_raw_defaults_of_mode_and_blend_half` | `FUN_0043a630`: Mode 0->2, BlendHalf 3->1, LongnoteMode read default 3 then 3->1 write (`EV_GAME`) | OPEN DEVIATION | Port keeps LongnoteMode 3 at profile load; dialog-load 3->1 rewrite is not modelled in the single-load profile (next step split boot vs Game-sheet load). |
+| `ini_load_rewrites_the_raw_defaults_of_mode_and_blend_half` | `FUN_0043a630`: Mode 0->2, BlendHalf 3->1, LongnoteMode default 3 -> 1 (`EV_GAME`, `ev_323ac08e…`); song-setup `FUN_0056f900` keeps raw default 3 (`ev_621327cb…`) | CONFIRMED | Fixed code: `load_text` rewrites LongnoteMode 3->1; separate `song_setup_longnote_mode_text` keeps 3; test asserts both. |
 | `longnote_switch_counts_only_value_one_as_used` | `FUN_0056e170` case 6 `+0x17d8 == 1` (`0x56e170`, file `0x16e372`) | CONFIRMED | Comment added with seam. |
 | `cue_pan_reads_the_payload_pan_step_with_the_center_default` | `FUN_00551b20` file `0x151b20`, ev_74bbaa2d… | CONFIRMED | Comment added; no fresh read this pass (Playing prior pin). |
 | `cue_gain_high_bank_forces_the_default_volume_step` | `FUN_005703f0` file `0x1703f0`, ev_7bda32e1… | CONFIRMED | Comment added; no fresh read this pass. |
@@ -101,11 +101,11 @@ Fresh REA reads this pass:
 | `first_sound_knob_moves_game_music_and_effect_words_together` | `FUN_00551710` writes Sound/BGVolume and calls `FUN_0054baa0(...,1)` which writes Sound/GameBGVolume (`EV_SOUND`, `EV_SOUND_AUX`) | CONFIRMED | Comment replaces stale file pin with the fresh `0x551710`/`0x54baa0` chain. |
 | `slider_steps_stay_inside_the_byte_domain` | `FUN_0043bf30` row 3 (`0x26200008/9`) step 4 clamp 0..255 (`EV_SOUND`) | CONFIRMED | Comment cites EV/seam. |
 | `ini_write_order_matches_exe_save_path` | `FUN_0043ab00` writes NOTE, MODE, LONGNOTEMODE, NoteScreen in order (`EV_GAME`) | CONFIRMED | Comment cites EV; Key/Sound sections are the port profile's trailing writers. |
-| `option_ini_round_trip_keeps_every_section` | exe writers are per-section `WritePrivateProfileStringA` (`EV_KEY_LOAD`, `EV_GAME`, `EV_SOUND`) | OPEN DEVIATION | Port writes one atomic profile from any tab SAVE; next step per-section save granularity. |
+| `option_ini_round_trip_keeps_every_section` | exe writers are per-section `WritePrivateProfileStringA` (`EV_KEY_LOAD`, `EV_GAME`, `EV_SOUND`; `ev_66c52150…`, `ev_b4e7a087…`) | CONFIRMED | Fixed code: `save_section_to_dir` writes one group (Game/Key7/Key3/Sound) and preserves others; test round-trips all sections. |
 | `mode_toggle_collapses_the_shared_bind_table_to_mode_defaults` | `FUN_004383d0` -> `FUN_00547d50`/`FUN_00547d70` -> `FUN_005454c0`/`FUN_00545770`; `FUN_00439780`/`FUN_00439000` (`EV_KEY_INIT`, `EV_KEY_LOAD`) | CONFIRMED | Comment cites EV/seam and the ini-section load. |
 | `default_button_restores_the_active_mode_defaults` | `0x25200015` -> `FUN_00547cf0(0)`/`FUN_00547d10(0)` -> `FUN_005437f0`/`FUN_00543510` (`EV_KEY_INIT`, `EV_KEY_LOAD`) | CONFIRMED | Comment cites EV/seam. |
 | `missing_option_ini_falls_back_to_the_exe_defaults` | `FUN_0043a630`, `FUN_005454c0`, `FUN_00545770` (`EV_GAME`, `EV_KEY_LOAD`) | CONFIRMED | Comment cites EV/seam. |
-| `unknown_dik_keeps_the_lane_default_but_preserves_the_raw` | `FUN_005437f0` stores raw `KEY_n` byte in input lane (`EV_KEY_LOAD`) | OPEN DEVIATION | Raw ini value round-trips, but port maps unknown DIK to the default KeyCode; exe keeps raw DIK in the lane (next step port lane consumer `0x5441b0`/`0x544ca0`). |
+| `unknown_dik_keeps_the_lane_default_but_preserves_the_raw` | `FUN_005437f0` stores raw `KEY_n` byte; `FUN_005441b0` indexes the 256-byte key-state array by that byte (`EV_KEY_LOAD`, `ev_66c52150…`, `ev_94742893…`) | CONFIRMED | Fixed code: lane map is `[Option<KeyCode>; 7]`; unknown DIK 222 maps to `None` (no default substitution) and raw `KEY_1=222` round-trips. |
 | `profile_lookup_ignores_case_like_the_win32_api` | Win32 profile API case folding; seam parser contract | CONFIRMED | Comment added (seam). |
 | `dik_map_covers_the_seven_exe_defaults_both_ways` | `FUN_005437f0` 7K defaults S D F Space J K L (`EV_KEY_LOAD`) | CONFIRMED | Comment cites EV/seam. |
 | `dik_map_covers_the_exe_37_key_table_both_ways` | `FUN_00438080` table + `FUN_00439230` search (`EV_KEY_INIT`) | CONFIRMED | Comment cites EV/seam. |
@@ -124,7 +124,7 @@ Fresh REA reads this pass:
 | `options_tab_press_holds_its_active_frame_until_release` | labelled hold-before-release timing stand-in | OPEN DEVIATION | No exe A/B timing pack yet. |
 | `options_sheets_paint_one_body_on_hover_and_tab_switches` | seam paint invariant; modal paint path | CONFIRMED | Comment added (seam + live chain). |
 | `gear_disc_opens_options_and_escape_closes_it` | `CDOption` ctor state, Escape close (`EV_GAME`); gear `0x19200011` | CONFIRMED | Comment cites live chain and EV. |
-| `options_dialog_clicks_preserve_tab_rebind_and_settings_outputs` | `FUN_0043bf30`/`FUN_00439f40` click arms (`EV_SOUND`, `EV_GAME_CLICK`, `EV_GAME`) | FIXED CODE | Golden hash rebased to `0x7E24B45A5C1C2F17` after NoteType2->0 and effect High=2 mapping. |
+| `options_dialog_clicks_preserve_tab_rebind_and_settings_outputs` | `FUN_0043bf30`/`FUN_00439f40` click arms (`EV_SOUND`, `EV_GAME_CLICK`, `EV_GAME`, `ev_323ac08e…`, `ev_66c52150…`) | FIXED CODE | Golden hash rebased to `0x39003D02E762B462` after NoteType2->0, effect High=2, LongnoteMode 3->1 load, Option lane map, and separate 3K table. |
 | `options_key_tab_rebind_answers_on_the_new_lane` | `FUN_00438e80` (`EV_KEY_INIT`) | CONFIRMED | Comment cites live chain and EV. |
 | `key_tab_rebinds_all_seven_lanes_to_their_dik_codes` | `FUN_005437f0` raw DIKs + `FUN_00438e80` (`EV_KEY_LOAD`, `EV_KEY_INIT`) | CONFIRMED | Comment cites live chain and EV. |
 | `three_key_lane_buttons_arm_the_kept_family_lanes` | `FUN_004395e0` skips index 1, writes `+0x18b` (`EV_KEY_INIT`) | CONFIRMED | Comment cites live chain and EV. |
@@ -134,12 +134,12 @@ Fresh REA reads this pass:
 | `options_key_tab_rebind_refuses_unmappable_keys` | `FUN_00439230` sentinel; Escape close (`EV_KEY_INIT`) | CONFIRMED | Comment cites live chain and EV. |
 | `options_sound_tab_steps_move_volumes_with_exe_bounds` | `FUN_0043bf30` row 3 `0x26200008/9` (`EV_SOUND`) | CONFIRMED | Comment cites live chain and EV. |
 | `sound_slider_steps_repaint_every_right_cap_in_both_directions` | `FUN_0043b690` + `FUN_0043bf30`; divisor 204 is row 2, rows 0/1/3 divide by 255 (`EV_KNOB_ASM`, `EV_SOUND`) | WRONG TEST | Row 3 step count 16 (old misplaced 204 saturation) changed to 1; comment cites EV. |
-| `sound_tab_four_sliders_step_by_four_and_stay_in_byte_bounds` | `FUN_0043bf30` rows: row 0 coupled BG/GameBG, row 1 master `NoteBG=floor(v*204/255)+51`, row 2 floor 51, row 3 NoteKey (`EV_SOUND`, `EV_SOUND_AUX`) | FIXED CODE | Expected words corrected `[4,4,4,4]` -> `[4,4,55,4]`; comment cites row semantics. |
+| `sound_tab_four_sliders_step_by_four_and_stay_in_byte_bounds` | `FUN_0043bf30` rows: row 0 coupled BG/GameBG, row 1 master `NoteBG=floor(v*204/255)+51`, row 2 floor 51, row 3 NoteKey (`EV_SOUND`, `EV_SOUND_AUX`) | FIXED CODE | Expected words corrected `[4,4,4,4]` -> `[4,4,55,4]`; row 2 comments now say NoteBG; slider clicks also write the Sound section when rooted. |
 | `options_game_tab_buttons_map_to_the_pinned_ini_values` | `FUN_00439f40`: `0x2f209008` NoteType2->0, `0x2f209007` NoteType1->1; effect Low/Normal/High -> 0/1/2 (`EV_GAME_CLICK`) | FIXED CODE | Click mapping and paint check inverted to exe raw values; test expects NoteType 0 and effect 0 for Low. |
 | `options_tab_switches_ride_the_staged_codes` | `FUN_004383d0`/`FUN_0043b2b0`/`FUN_00439f40` switch cases (`EV_KEY_INIT`, `EV_SOUND_PANEL`, `EV_GAME_CLICK`) | CONFIRMED | Comment cites EV; slot persistence across tabs is a port seam (exe sheets are separate objects). |
 | `options_tab_switches_open_each_own_staged_sheet` | six sheet-owned switch codes (`EV_KEY_INIT`, `EV_SOUND_PANEL`, `EV_GAME_CLICK`) | CONFIRMED | Comment cites EV/live chain. |
-| `key_tab_save_rejects_zero_or_duplicate_binds_before_writing` | validators `FUN_00439170` (7K) / `FUN_004394c0` (3K skips index 1) (`EV_KEY_PAINT`) | CONFIRMED | Comment cites EV/live chain; exe writes the `3Key` section here, port unified profile stays OPEN. |
-| `options_save_commits_beside_the_install_root` | Key SAVE `0x25200016` -> `FUN_00547cf0` -> `FUN_005437f0` writes Key/KEY_1..7 (`EV_KEY_INIT`, `EV_KEY_LOAD`) | WRONG TEST | Clicked Sound SAVE to persist Key bind (wrong sheet); now clicks Key SAVE on Key sheet; comment cites EV. |
+| `key_tab_save_rejects_zero_or_duplicate_binds_before_writing` | validators `FUN_00439170` (7K) / `FUN_004394c0` (3K skips index 1) (`EV_KEY_PAINT`); 3Key writer `FUN_00543510` | CONFIRMED | Test duplicate now uses the real 3Key default (0x36 on lane 2), and asserts the `[3Key]` section text; comment cites EV. |
+| `options_save_commits_beside_the_install_root` | Key SAVE `0x25200016` -> `FUN_00547cf0` -> `FUN_005437f0` writes Key/KEY_1..7 only (`EV_KEY_INIT`, `EV_KEY_LOAD`) | WRONG TEST | Clicks Key SAVE on the Key tab; per-section save writes the `[Key]` section and reload matches. |
 | `options_exit_closes_without_saving` | Key EXIT `0x25200017` no ini write; Sound EXIT `0x26200012` commits (`EV_KEY_INIT`, `EV_SOUND_PANEL`) | WRONG TEST | Assertion message narrowed to Key/Game EXIT (exe Sound EXIT commits). |
 | `options_default_restores_the_exe_defaults_per_tab` | Game DEFAULT `0x2f20000d` -> `FUN_0043ad20` + `FUN_0043ab00` (`EV_GAME_CLICK`, `EV_GAME`) | WRONG TEST | Clicked NoteType2 expecting 1; now clicks NoteType1 (exe `0x2f209007` -> 1) before DEFAULT; comment cites EV. |
 | `game_tab_default_restores_the_pinned_longnote_raw_default` (renamed `game_tab_default_leaves_the_longnote_mode_unchanged`) | `FUN_0043ad20` leaves `+0x198` LongnoteMode untouched (`EV_GAME`) | WRONG TEST | Code `reset_game` no longer resets LongnoteMode; test asserts DEFAULT keeps the used value 1. |
@@ -165,21 +165,27 @@ Fresh REA reads this pass:
 
 | test / code | OPEN behaviour | next evidence step |
 |---|---|---|
-| `ini_load_rewrites_the_raw_defaults_of_mode_and_blend_half` + Game load | exe Game-sheet load `FUN_0043a630` rewrites LongnoteMode 3->1 and writes `option.ini`; song setup `0x16fb06` reads default 3 before the Game sheet opens | split boot profile load from Game-sheet load in `OptionsDialog`; add a test that opens Game tab over missing `LongnoteMode` and expects 1 |
-| `option_ini_round_trip_keeps_every_section`, `key_tab_save_rejects…`, `options_save_commits…` | exe saves are per-section (`Key`, `3Key`, `Sound`, NOTE/MODE/LONGNOTEMODE/NoteScreen); Sound sliders and Sound EXIT write setters immediately; port writes one full profile from any SAVE | port per-section writes and a Sound EXIT commit; pin with a save-diff per tab |
-| `unknown_dik_keeps_the_lane_default_but_preserves_the_raw` | exe keeps the raw DIK in the input lane; port maps unknown DIK to a default KeyCode | trace `FUN_005441b0`/`FUN_00544ca0` lane consumers and store raw DIK lane mapping |
+| `mode_toggle_collapses_the_shared_bind_table_to_mode_defaults` / `set_three_key` | exe 3KEY/7KEY loads the saved `3Key`/`Key` section from `option.ini` into the input lanes; the port resets the selected table to its pinned defaults on a toggle (no disk reload) | load the saved Key/3Key section from the remembered root on toggle (`FUN_005454c0`/`FUN_00545770`) and add a save-then-toggle test |
 | `options_button_hold_repaints_the_active_record_until_release`, `options_sheets_paint_rest_hover_and_active_frames`, `options_tab_press_holds_its_active_frame_until_release` | hover/press/held frame language is a labelled stand-in (`docs/dialog-frame-states.md`) | one qualified rest/press pack per option sheet (and tab press timing) |
 | Sound bar art clip width | exe clip width source is the control rect from `FUN_0042fe40`/`FUN_0041e230`; port still uses `.bnd` track 229 vs 239 art | stopped-state read of the Sound bar control rect or a qualified rest capture to pin 229 vs 239 |
 | `sound_tab_entry_stops_the_lobby_track…`/`bgmusic_slider_re_cues…` | setter/selector static pinned; live song-audio application and rig SAVE-diff stay OPEN | rig move-one-slider SAVE-diff plus Playing capture |
+| Game registry writes (`FUN_00415eb0`/`FUN_00415d90`) | exe Game SAVE writes `3DEffectLevel` (<3) and `3D_Mode` to the registry; port has no registry and keeps effect words in memory | map registry values into the port profile or a registry shim when the Game SAVE / load path is wired |
+
+## Added tests (not in the assigned 85)
+
+| test | exe site + evidence | verdict | change note |
+|---|---|---|---|
+| `per_section_save_keeps_other_sections` | `FUN_0043ab00`, `FUN_005437f0`, `FUN_00543510`, Sound setters (`ev_323ac08e…`, `ev_66c52150…`, `ev_b4e7a087…`) | NEW | Pins Game/Key7/Key3/Sound section writes, preservation of other sections, and 3Key reload. |
+| `game_default_copies_effect_fallback_only_in_active_3d_mode` | `FUN_0043ad20`, `FUN_00415e20`, `FUN_00415eb0` (`ev_037c4fc0…`, `ev_32d8c66d…`, `ev_323ac08e…`) | NEW | Pins `+0x188 = +0x18c` only when `+0x190` is 1 or 3, and `+0x190 = 3`. |
 
 ## Counts
 
 | verdict | count |
 |---|---|
-| CONFIRMED | 67 |
+| CONFIRMED | 70 |
 | WRONG TEST | 6 |
 | FIXED CODE (WRONG CODE) | 6 |
-| OPEN DEVIATION | 6 |
+| OPEN DEVIATION | 3 |
 | **total assigned** | **85** |
 
 Notes: `options_key_mode.rs` (0 tests), `paint/options_game.rs` (0 tests).
@@ -191,3 +197,9 @@ Playing-owned tests edited for compatibility with the corrected NoteBG 51
 floor: `song_cues_route_gain_by_played_slot_not_by_pump`,
 `high_bank_decoded_id_zero_reads_the_note_bg_word` (now set NoteBG 0 via
 `OptionsSettings::load_text`, the exe profile path).
+`key_tab_save_rejects_zero_or_duplicate_binds_before_writing` now uses the
+real 3Key default DIK 0x36 on lane 2 for the duplicate case after the
+3Key table became separate from the 7K Key table.
+The live lane map (`lane_bindings`, `Keymap`) now carries
+`Option<KeyCode>` per lane; an unknown DIK has no KeyCode and no default
+substitution.

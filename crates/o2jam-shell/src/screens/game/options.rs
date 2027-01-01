@@ -28,7 +28,7 @@ use super::super::side::{
 use super::ui_effect::UiEffectId;
 use super::{options_key_labels::is_rebindable_dik, options_key_mode};
 use crate::avatar::{anchor_in_frame, AvatarFigure, FigureLayer, ScenePlacement};
-use crate::options::{dik_of_keycode, OptionsSettings};
+use crate::options::{dik_of_keycode, OptionSaveSection, OptionsSettings};
 use o2jam_render::{blit_rgb555, Frame, Rgb555Image};
 
 /// What one options click asks the game to do: close the modal, play one
@@ -233,7 +233,7 @@ impl OptionsDialog {
             return false;
         };
         let written = if is_three_key {
-            self.settings.rebind_lane(lane, code) && self.settings.set_three_key_dik(lane, dik)
+            self.settings.set_three_key_dik(lane, dik)
         } else {
             self.settings.rebind_lane(lane, code)
         };
@@ -252,27 +252,45 @@ impl OptionsDialog {
         self.root = Some(install_root.to_owned());
     }
 
-    /// Persist the settings beside the remembered install root (the
-    /// tab SAVE commit path) and copy the Game-tab triplet into
-    /// the runtime words. Without a root the settings stay in
-    /// memory with a warning — the scene never fails — and the
-    /// runtime copy still lands. Exe validators `0x439170` /
-    /// `0x4394c0` reject zero or duplicate active binds before any
-    /// write; their message text stays OPEN.
+    /// Persist the active tab's exe writer group beside the remembered
+    /// install root (Key SAVE `0x25200016` -> `FUN_00547cf0`/
+    /// `FUN_00547d10` writes `Key` or `3Key`; Sound SAVE `0x26200011` ->
+    /// `FUN_0043b2b0` writes `Sound`; Game SAVE `0x2f20000e` ->
+    /// `FUN_0043ab00` writes NOTE/MODE/LONGNOTEMODE/NoteScreen) and copy
+    /// the Game-tab triplet into the runtime words. Without a root the
+    /// settings stay in memory with a warning — the scene never fails —
+    /// and the runtime copy still lands. Exe validators `0x439170` /
+    /// `0x4394c0` reject zero or duplicate active binds before any Key
+    /// write; their message text stays OPEN. Game SAVE also writes the
+    /// registry values `3DEffectLevel`/`3D_Mode` (`FUN_00415eb0` /
+    /// `FUN_00415d90`); the port has no registry and keeps them in
+    /// memory.
     ///
     /// # Errors
     ///
     /// `io::Error` when the binds are invalid or the profile write
     /// or rename fails.
     pub(super) fn save(&mut self) -> io::Result<()> {
+        let section = match self.tab {
+            PlanetOptionTab::Key => {
+                if self.settings.three_key() {
+                    OptionSaveSection::Key3
+                } else {
+                    OptionSaveSection::Key7
+                }
+            }
+            PlanetOptionTab::Sound => OptionSaveSection::Sound,
+            PlanetOptionTab::Game => OptionSaveSection::Game,
+        };
         let write = match self.root.as_ref() {
             None => {
                 tracing::warn!("options SAVE without an install root; settings stay in memory");
                 Ok(())
             }
             Some(root) => {
-                if self.active_binds_are_valid() {
-                    self.settings.save_to_dir(root)
+                let valid = self.tab != PlanetOptionTab::Key || self.active_binds_are_valid();
+                if valid {
+                    self.settings.save_section_to_dir(root, section)
                 } else {
                     Err(io::Error::new(
                         io::ErrorKind::InvalidData,
@@ -331,6 +349,14 @@ impl OptionsDialog {
     pub(super) fn click(&mut self, x: i32, y: i32) -> OptionsClick {
         let tab = self.tab;
         if self.hit(tab.exit_code(), x, y) {
+            // Sound EXIT/apply `0x26200012` (`FUN_0043b2b0`) writes the
+            // three current volume words through their setters before
+            // closing; Key/Game EXIT do not write.
+            if tab == PlanetOptionTab::Sound {
+                if let Err(source) = self.save() {
+                    tracing::warn!(%source, "options Sound EXIT failed to commit; values stay in memory");
+                }
+            }
             self.clear_rebind();
             return OptionsClick {
                 close: true,
@@ -390,6 +416,14 @@ impl OptionsDialog {
         ] {
             if self.hit(code, x, y) {
                 if let Some(next) = tab.switch_tab(code) {
+                    // Sound switches run the Sound EXIT/apply arm
+                    // `0x26200012` (`FUN_0043b2b0`) first, committing
+                    // the three volume words before the scene changes.
+                    if tab == PlanetOptionTab::Sound {
+                        if let Err(source) = self.save() {
+                            tracing::warn!(%source, "options Sound switch failed to commit; values stay in memory");
+                        }
+                    }
                     self.switch_tab(next);
                     return OptionsClick {
                         effect: Some(UiEffectId::OptionTabSwitch),
@@ -490,6 +524,18 @@ impl OptionsDialog {
             self.settings.step_game_effect(false);
         } else if self.hit(OPTION_SOUND_GAME_EFFECT_UP, x, y) {
             self.settings.step_game_effect(true);
+        } else {
+            return;
+        }
+        // Sound slider setters write the Sound section immediately
+        // (`FUN_00551710`/`FUN_0054baa0`, `FUN_005515c0`, `FUN_00551440`).
+        if let Some(root) = self.root.clone() {
+            if let Err(source) = self
+                .settings
+                .save_section_to_dir(&root, OptionSaveSection::Sound)
+            {
+                tracing::warn!(%source, "options Sound slider write failed; values stay in memory");
+            }
         }
     }
 
@@ -683,7 +729,7 @@ struct SoundEdgeFace {
 /// REA `ev_5e043553f4860ccbced2b79b918b11fdb44eed9020e693f60ef06c8668196882`)
 /// selects for one slider row: each EDGE control paints ONE record.
 /// Rows 0/1/3 hide at volume 0, take the left-cap record (`row + 4`)
-/// at 1..=4, and the right-cap record (`row`) otherwise; the NoteKey
+/// at 1..=4, and the right-cap record (`row`) otherwise; the NoteBG
 /// row 2 hides at <= `0x33`, takes the left cap at `0x34..=0x37`, and
 /// the right cap otherwise. Full volume 0xff uses the anchor without
 /// the +2 cap nudge; the normal right-cap arm moves the view left by
@@ -961,7 +1007,7 @@ mod tests {
         // control picks ONE record through `FUN_0042f870`; full volume
         // shows the right cap (records 0..4 red at x300), volume 1..4
         // the left cap (records 4..8 green at x66), zero hides, and
-        // the NoteKey row hides below 0x34. All eight records never
+        // the NoteBG row hides below 0x34. All eight records never
         // paint together.
         let full = paint_sound(&OptionsSettings::default());
         let rows = [179usize, 269, 360, 450];
@@ -999,7 +1045,7 @@ mod tests {
         assert_eq!(
             low_buf[360 * 800 + 283],
             0,
-            "the NoteKey row hides its cap below the exe threshold"
+            "the NoteBG row hides its cap below the exe threshold"
         );
         let mut zero = OptionsSettings::default();
         for _ in 0..64 {

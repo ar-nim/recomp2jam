@@ -1972,7 +1972,7 @@ mod live_input_leg_tests {
             rebind_staged_lane(session, keymap, OPTION_KEY_LANE_FIRST + lane, key, text);
             assert_eq!(
                 session.game_mut().options().lane_keys()[usize::try_from(lane).expect("lane fits")],
-                key,
+                Some(key),
                 "7K lane {lane} must answer its staged cell from {entry:?}"
             );
         }
@@ -2046,7 +2046,7 @@ mod live_input_leg_tests {
         );
         assert_eq!(
             session.game_mut().options().lane_keys()[0],
-            KeyCode::KeyA,
+            Some(KeyCode::KeyA),
             "the mapped DIK must land in the armed lane's bind"
         );
 

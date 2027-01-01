@@ -72,7 +72,7 @@ pub const DEFAULT_HEIGHT: u32 = 600;
 #[derive(Debug)]
 pub struct Keymap {
     held: HashSet<KeyCode>,
-    binds: [KeyCode; LANE_COUNT],
+    binds: [Option<KeyCode>; LANE_COUNT],
 }
 
 impl Default for Keymap {
@@ -93,14 +93,14 @@ impl Keymap {
 
     /// Replace the lane binds (the options Key tab owns these;
     /// the window syncs them from the game loop per key event).
-    pub fn set_binds(&mut self, binds: [KeyCode; LANE_COUNT]) {
+    pub fn set_binds(&mut self, binds: [Option<KeyCode>; LANE_COUNT]) {
         self.binds = binds;
     }
 
     /// Lane index for a play key under the current binds, if any.
     #[must_use]
     pub fn lane_of_code(&self, code: KeyCode) -> Option<usize> {
-        self.binds.iter().position(|bind| *bind == code)
+        self.binds.iter().position(|bind| *bind == Some(code))
     }
 
     /// Record a key press; returns the lane when a lane key goes down.
@@ -120,16 +120,17 @@ impl Keymap {
     pub fn lane_held(&self, lane: usize) -> bool {
         self.binds
             .get(lane)
-            .is_some_and(|code| self.held.contains(code))
+            .and_then(|bind| *bind)
+            .is_some_and(|code| self.held.contains(&code))
     }
 }
 
 /// Default lane binds (mirrors [`lane_key`]).
-fn default_lane_binds() -> [KeyCode; LANE_COUNT] {
-    let mut binds = [KeyCode::KeyS; LANE_COUNT];
+fn default_lane_binds() -> [Option<KeyCode>; LANE_COUNT] {
+    let mut binds = [Some(KeyCode::KeyS); LANE_COUNT];
     for (lane, bind) in binds.iter_mut().enumerate() {
         if let Some(code) = lane_key(lane) {
-            *bind = code;
+            *bind = Some(code);
         }
     }
     binds
@@ -469,7 +470,7 @@ pub trait GameLoop {
     /// Current lane binds, when the game owns rebindable keys (the
     /// window syncs its key map from these per key event). `None`
     /// keeps the default S D F Space J K L map.
-    fn lane_bindings(&self) -> Option<[KeyCode; LANE_COUNT]> {
+    fn lane_bindings(&self) -> Option<[Option<KeyCode>; LANE_COUNT]> {
         None
     }
     /// A lane key changed state (`down` = press).
