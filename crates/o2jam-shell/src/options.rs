@@ -112,6 +112,18 @@ pub const DEFAULT_LANE_DIK: [u8; OPTION_LANES] = [0x1F, 0x20, 0x21, 0x39, 0x24, 
 /// `Key` section holds the seven-key table.
 pub const DEFAULT_THREE_KEY_DIK: [u8; OPTION_LANES] = [0x2A, 0x00, 0x36, 0x1C, 0x00, 0x00, 0x00];
 
+/// Default lane keys for the 3-key family (`3Key` KEY_1/3/4
+/// 0x2a/0x36/0x1c; lanes 1/5/6 are zero).
+pub const DEFAULT_THREE_KEY_KEYS: [Option<KeyCode>; OPTION_LANES] = [
+    Some(KeyCode::ShiftLeft),
+    None,
+    Some(KeyCode::ShiftRight),
+    Some(KeyCode::Enter),
+    None,
+    None,
+    None,
+];
+
 /// Default lane keys resolving [`DEFAULT_LANE_DIK`].
 pub const DEFAULT_LANE_KEYS: [KeyCode; OPTION_LANES] = [
     KeyCode::KeyS,
@@ -813,6 +825,9 @@ fn parse_profile(text: &str) -> Vec<ProfileSection> {
 
 /// Merge one writer group's section text into an existing profile,
 /// dropping only the replaced section blocks (case-insensitive header).
+/// The replaced block is appended at the end; all other sections and
+/// keys are preserved verbatim (the exe `WritePrivateProfileStringA`
+/// updates in place, but the content set is the same).
 fn merge_profile_sections(existing: &str, removed: &[&str], addition: &str) -> String {
     let mut kept = String::new();
     let mut skip = false;
@@ -841,6 +856,36 @@ pub fn song_setup_longnote_mode_text(text: &str) -> i32 {
         "LongnoteMode",
         SONG_SETUP_LONGNOTE_DEFAULT,
     )
+}
+
+/// Read the 7-key `Key` section: missing KEY_n takes the default
+/// (`FUN_005437f0`/`FUN_00545770`; explicit 0 stays 0).
+fn read_key_section(sections: &[ProfileSection]) -> [u8; OPTION_LANES] {
+    let mut out = DEFAULT_LANE_DIK;
+    for (lane, slot) in out.iter_mut().enumerate() {
+        let key = format!("KEY_{}", lane + 1);
+        let raw = profile_int(sections, "Key", &key, i32::from(DEFAULT_LANE_DIK[lane]));
+        *slot = u8::try_from(raw).unwrap_or(DEFAULT_LANE_DIK[lane]);
+    }
+    out
+}
+
+/// Read the 3-key `3Key` section: missing or explicit 0 KEY_1/3/4
+/// becomes the default 0x2a/0x36/0x1c (`FUN_005454c0`).
+fn read_three_key_section(sections: &[ProfileSection]) -> [u8; OPTION_LANES] {
+    let mut out = DEFAULT_THREE_KEY_DIK;
+    let read = |key: &str, default: u8| -> u8 {
+        let raw = profile_int(sections, "3Key", key, i32::from(default));
+        if raw == 0 {
+            default
+        } else {
+            u8::try_from(raw).unwrap_or(default)
+        }
+    };
+    out[0] = read("KEY_1", 0x2A);
+    out[2] = read("KEY_3", 0x36);
+    out[3] = read("KEY_4", 0x1C);
+    out
 }
 
 /// Profile int for `section`/`key`: the parsed value, or `default`
@@ -1028,18 +1073,16 @@ impl OptionsSettings {
     pub fn load_text(text: &str) -> Self {
         let sections = parse_profile(text);
         let mut settings = Self::default();
-        for lane in 0..OPTION_LANES {
-            let key = format!("KEY_{}", lane + 1);
-            let raw = profile_int(&sections, "Key", &key, i32::from(DEFAULT_LANE_DIK[lane]));
-            let dik = u8::try_from(raw).unwrap_or(DEFAULT_LANE_DIK[lane]);
-            settings.lane_dik[lane] = dik;
-            settings.lane_keys[lane] = keycode_of_dik(dik);
+        settings.lane_dik = read_key_section(&sections);
+        settings.three_key_dik = read_three_key_section(&sections);
+        let active_table = if settings.three_key {
+            settings.three_key_dik
+        } else {
+            settings.lane_dik
+        };
+        for (lane, slot) in settings.lane_keys.iter_mut().enumerate() {
+            *slot = keycode_of_dik(active_table[lane]);
         }
-        let mut three = DEFAULT_THREE_KEY_DIK;
-        three[0] = u8::try_from(profile_int(&sections, "3Key", "KEY_1", 0x2A)).unwrap_or(0x2A);
-        three[2] = u8::try_from(profile_int(&sections, "3Key", "KEY_3", 0x36)).unwrap_or(0x36);
-        three[3] = u8::try_from(profile_int(&sections, "3Key", "KEY_4", 0x1C)).unwrap_or(0x1C);
-        settings.three_key_dik = three;
         settings.bgm_music = sound_setting(&sections, "GameBGVolume", DEFAULT_SOUND_VOLUME);
         settings.bg_effect = sound_setting(&sections, "BGVolume", DEFAULT_SOUND_VOLUME);
         settings.game_music = sound_setting(&sections, "NoteBGVolume", DEFAULT_SOUND_VOLUME);
@@ -1169,6 +1212,35 @@ impl OptionsSettings {
         Ok(())
     }
 
+    /// Reload the selected mode's saved bind section from `option.ini`
+    /// beside `install_root` and make it the active lane map, exactly
+    /// as the 3KEY/7KEY toggles do (`FUN_005454c0`/`FUN_00545770`,
+    /// ev_9dbb3a1f924325bfa4f3ea19f07715e56fe73694d97e6a1c1670cb5118dce122);
+    /// the other mode's loaded table is left intact.
+    pub fn reload_mode_bind_section(&mut self, install_root: Option<&Path>, three_key: bool) {
+        let text = install_root
+            .and_then(|root| {
+                let lower = root.join(OPTION_FILE_NAME);
+                let upper = root.join(OPTION_FILE_NAME_CAPITAL);
+                let path = if lower.is_file() {
+                    lower
+                } else if upper.is_file() {
+                    upper
+                } else {
+                    return None;
+                };
+                std::fs::read_to_string(path).ok()
+            })
+            .unwrap_or_default();
+        let sections = parse_profile(&text);
+        if three_key {
+            self.three_key_dik = read_three_key_section(&sections);
+        } else {
+            self.lane_dik = read_key_section(&sections);
+        }
+        self.set_three_key(three_key);
+    }
+
     /// Lane keys answering in the lanes (the Key tab rebinds these);
     /// `None` means the raw DIK has no KeyCode.
     #[must_use]
@@ -1221,14 +1293,16 @@ impl OptionsSettings {
     /// every persisted `KEY_n` stays exe-readable; anything else is
     /// refused and the lane keeps its key. Returns whether it stuck.
     pub fn rebind_lane(&mut self, lane: usize, code: KeyCode) -> bool {
-        let Some(slot) = self.lane_keys.get_mut(lane) else {
+        if self.lane_keys.get(lane).is_none() {
             return false;
-        };
+        }
         let Some(dik) = dik_of_keycode(code) else {
             return false;
         };
-        *slot = Some(code);
         self.lane_dik[lane] = dik;
+        if !self.three_key {
+            self.lane_keys[lane] = Some(code);
+        }
         true
     }
 
@@ -1496,17 +1570,15 @@ impl OptionsSettings {
     }
 
     /// Select the key count (see [`Self::three_key`]). Exe toggle
-    /// handlers `FUN_00547d50` / `FUN_00547d70` load the `3Key` / `Key`
-    /// section into the input lanes (`FUN_005454c0`/`FUN_00545770`,
-    /// ev_66c52150…); the active lane map follows that mode's table
-    /// (its pinned defaults on a fresh profile).
+    /// handlers load the saved `3Key` / `Key` section into the input
+    /// lanes (`FUN_005454c0`/`FUN_00545770`); this switches the active
+    /// lane map to the selected loaded table without wiping either
+    /// table. Call [`Self::reload_mode_bind_section`] to reload disk.
     pub fn set_three_key(&mut self, three_key: bool) {
         self.three_key = three_key;
         let table = if three_key {
-            self.three_key_dik = DEFAULT_THREE_KEY_DIK;
             self.three_key_dik
         } else {
-            self.lane_dik = DEFAULT_LANE_DIK;
             self.lane_dik
         };
         for lane in 0..OPTION_LANES {
@@ -1929,6 +2001,7 @@ mod tests {
     #[test]
     fn option_ini_round_trip_keeps_every_section() {
         let mut settings = OptionsSettings::default();
+        settings.set_three_key(false);
         assert!(settings.rebind_lane(0, KeyCode::KeyA));
         assert!(!settings.rebind_lane(7, KeyCode::KeyA));
         assert!(!settings.rebind_lane(1, KeyCode::F1));
@@ -1939,7 +2012,8 @@ mod tests {
         settings.set_mode(1);
         settings.set_blend_half(0);
         let text = settings.to_ini_text();
-        let reloaded = OptionsSettings::load_text(&text);
+        let mut reloaded = OptionsSettings::load_text(&text);
+        reloaded.set_three_key(false);
         assert_eq!(reloaded, settings);
     }
 
@@ -1953,6 +2027,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("option.ini"), "[Custom]\nKeepMe=7\n").unwrap();
         let mut settings = OptionsSettings::default();
         settings.rebind_lane(0, KeyCode::KeyQ);
         settings.set_note_type(1);
@@ -1964,6 +2039,7 @@ mod tests {
         let text = fs::read_to_string(root.join("option.ini")).unwrap();
         assert!(text.contains("[Key]") && text.contains("KEY_1=16"));
         assert!(!text.contains("[Sound]") && !text.contains("[NOTE]"));
+        assert!(text.contains("[Custom]\nKeepMe=7\n"), "{text}");
 
         settings
             .save_section_to_dir(&root, OptionSaveSection::Sound)
@@ -1996,6 +2072,10 @@ mod tests {
             text.contains("[Sound]") && text.contains("[NOTE]") && text.contains("[Key]"),
             "3Key save preserved the other sections: {text}"
         );
+        assert!(
+            text.contains("[Custom]\nKeepMe=7\n"),
+            "unknown sections survive every section save: {text}"
+        );
         let reloaded = OptionsSettings::load_from_dir(&root);
         assert_eq!(reloaded.three_key_dik()[0], 44);
         assert_eq!(reloaded.three_key_dik()[2], 45);
@@ -2003,26 +2083,71 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// `FUN_004383d0` 3KEY/7KEY calls `FUN_00547d50`/`FUN_00547d70`
-    /// (`FUN_005454c0`/`FUN_00545770`) to load the `3Key`/`Key` section
-    /// into the input lanes (ev_66c52150…); seam: mode section load.
+    /// `FUN_004383d0` 3KEY/7KEY switches the active input lanes
+    /// (`FUN_005454c0`/`FUN_00545770`, ev_66c52150…); switching does
+    /// not wipe the loaded 7K or 3K table. Seam: mode map switch.
     #[test]
-    fn mode_toggle_collapses_the_shared_bind_table_to_mode_defaults() {
+    fn mode_toggle_switches_the_active_map_without_wiping_tables() {
         let mut settings = OptionsSettings::default();
         assert!(settings.rebind_lane(0, KeyCode::KeyA));
         assert_ne!(settings.lane_dik(), DEFAULT_LANE_DIK);
-        settings.set_three_key(true);
-        assert_eq!(
-            settings.lane_dik_for_mode(true),
-            DEFAULT_THREE_KEY_DIK,
-            "toggling to 3-key loads the 3-key defaults"
-        );
         settings.set_three_key(false);
+        assert_eq!(settings.lane_keys()[0], Some(KeyCode::KeyA));
+        settings.set_three_key(true);
+        assert_eq!(settings.lane_keys()[0], Some(KeyCode::ShiftLeft));
+        assert_eq!(settings.three_key_dik(), DEFAULT_THREE_KEY_DIK);
         assert_eq!(
-            settings.lane_dik_for_mode(false),
-            DEFAULT_LANE_DIK,
-            "toggling to 7-key loads the 7-key defaults"
+            settings.lane_dik()[0],
+            0x1E,
+            "the 7K table keeps its bind across a toggle"
         );
+    }
+
+    /// `FUN_005454c0` reloads the saved `3Key` section and turns
+    /// missing or explicit 0 KEY_1/3/4 into defaults 0x2a/0x36/0x1c;
+    /// `FUN_00545770` reloads `Key` with defaults only on missing keys
+    /// (explicit 0 stays 0). Evidence ev_9dbb3a1f…, ev_66c52150….
+    /// Seam: profile reload.
+    #[test]
+    fn mode_toggle_reloads_saved_sections_and_applies_profile_defaults() {
+        use std::fs;
+        let root =
+            std::env::temp_dir().join(format!("recomp2jam-options-toggle-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("option.ini"),
+            "[3Key]\nKEY_1=44\nKEY_3=0\nKEY_4=28\n[Key]\nKEY_1=0\nKEY_2=17\n",
+        )
+        .unwrap();
+        let mut settings = OptionsSettings::default();
+        settings.reload_mode_bind_section(Some(&root), true);
+        assert_eq!(settings.three_key_dik()[0], 44);
+        assert_eq!(
+            settings.three_key_dik()[2],
+            0x36,
+            "explicit 3Key 0 becomes the default"
+        );
+        assert_eq!(settings.three_key_dik()[3], 28);
+        assert_eq!(settings.lane_keys()[0], Some(KeyCode::KeyZ));
+        assert_eq!(settings.lane_keys()[2], Some(KeyCode::ShiftRight));
+
+        settings.reload_mode_bind_section(Some(&root), false);
+        assert_eq!(settings.lane_dik()[0], 0, "Key explicit 0 stays 0");
+        assert_eq!(settings.lane_dik()[1], 17);
+        assert_eq!(settings.lane_keys()[0], None);
+        assert_eq!(settings.lane_keys()[1], Some(KeyCode::KeyW));
+
+        // A saved custom 7K bind reloads on the next 7KEY toggle.
+        settings.set_three_key(false);
+        assert!(settings.rebind_lane(0, KeyCode::KeyQ));
+        settings
+            .save_section_to_dir(&root, OptionSaveSection::Key7)
+            .unwrap();
+        let mut toggled = OptionsSettings::default();
+        toggled.reload_mode_bind_section(Some(&root), false);
+        assert_eq!(toggled.lane_keys()[0], Some(KeyCode::KeyQ));
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// `FUN_004383d0` case `0x25200015` calls `FUN_00547cf0(0)`/`FUN_00547d10(0)`
@@ -2047,7 +2172,7 @@ mod tests {
     fn missing_option_ini_falls_back_to_the_exe_defaults() {
         let settings = OptionsSettings::load_text("[MODE]\nMode=abc\n");
         assert_eq!(settings.mode(), DEFAULT_MODE);
-        assert_eq!(settings.lane_keys(), DEFAULT_LANE_KEYS.map(Some));
+        assert_eq!(settings.lane_keys(), DEFAULT_THREE_KEY_KEYS);
         assert_eq!(settings.lane_dik(), DEFAULT_LANE_DIK);
     }
 
@@ -2057,7 +2182,8 @@ mod tests {
     /// Seam: profile load.
     #[test]
     fn unknown_dik_keeps_the_lane_default_but_preserves_the_raw() {
-        let settings = OptionsSettings::load_text("[Key]\nKEY_1=222\n");
+        let mut settings = OptionsSettings::load_text("[Key]\nKEY_1=222\n");
+        settings.set_three_key(false);
         assert_eq!(
             settings.lane_keys()[0],
             None,

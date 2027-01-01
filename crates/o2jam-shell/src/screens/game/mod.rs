@@ -32533,8 +32533,9 @@ mod game_tests {
         // ShiftLeft / ShiftRight / Enter instead of the 7K fallbacks;
         // the observed string differs from the old pin only in
         // `lane_keys[0/2/3]`), and this audit's fresh statics:
-        // `0x2f209008` (NoteType2) writes NoteType 0 and Game DEFAULT
-        // resets the effect word to High (exe raw 2)
+        // `0x2f209008` (NoteType2) writes NoteType 0; Game DEFAULT
+        // leaves the effect word unchanged at its default Normal (1)
+        // because `3D_Mode` (+0x190) is 0, not 1 or 3
         // (`FUN_00439f40` / `FUN_0043ad20`, ev_4301f811…, ev_037c4fc0…),
         // the LongnoteMode load rewrite 3->1 (ev_323ac08e…) and the
         // Option<KeyCode> lane map (`FUN_005437f0`, ev_66c52150…).
@@ -33506,12 +33507,12 @@ mod game_tests {
         let mut game = ScreenGame::new();
         assert_eq!(game.play_longnote_mode(), None);
         game.options_mut().set_longnote_mode(1);
-        // The snapshot reads the runtime word: only the SAVE
-        // commit (`OptionsDialog::save`, no-root seam) lands the
-        // working edit there, mirroring `FUN_0043ab00`.
+        // The snapshot reads the runtime word: only the Game-tab SAVE
+        // (`FUN_0043ab00`) lands the working edit there.
+        game.switch_option_tab(PlanetOptionTab::Game);
         game.options_dialog
             .save()
-            .expect("the no-root SAVE commit lands the runtime triplet");
+            .expect("the no-root Game SAVE commit lands the runtime triplet");
         walk_to_playing(&mut game);
         assert_eq!(game.play_longnote_mode(), Some(1));
         game.options_mut().set_longnote_mode(0);
@@ -33650,6 +33651,141 @@ mod game_tests {
             1,
             "SAVE copies working Mode into runtime +0xa34"
         );
+    }
+
+    /// `FUN_005454c0`/`FUN_00545770` reload saved Key/3Key sections on
+    /// 3KEY/7KEY toggles (ev_66c52150…, ev_9dbb3a1f…); live chain:
+    /// staged Key toggle -> `OptionsDialog::click_key_tab` ->
+    /// `OptionsSettings::reload_mode_bind_section`.
+    #[test]
+    fn key_mode_toggle_reloads_the_saved_profile_section() {
+        let root =
+            std::env::temp_dir().join(format!("recomp2jam-options-toggle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut saved = crate::options::OptionsSettings::default();
+        saved.set_three_key(false);
+        assert!(saved.rebind_lane(0, winit::keyboard::KeyCode::KeyQ));
+        saved
+            .save_section_to_dir(&root, crate::options::OptionSaveSection::Key7)
+            .unwrap();
+        let mut game = ScreenGame::new();
+        game.load_options(&root);
+        stage_option_buttons(
+            &mut game,
+            PlanetOptionTab::Key,
+            &[(super::super::side::OPTION_KEY_7KEY_MODE, 100, 100)],
+        );
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Key);
+        assert!(game.options().three_key());
+        assert_eq!(
+            game.options().lane_keys()[0],
+            Some(winit::keyboard::KeyCode::ShiftLeft)
+        );
+        click_button(&mut game, 100, 100);
+        assert!(!game.options().three_key());
+        assert_eq!(game.options().lane_dik()[0], 16);
+        assert_eq!(
+            game.options().lane_keys()[0],
+            Some(winit::keyboard::KeyCode::KeyQ)
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Sound EXIT `0x26200012` / Sound switches / Key SAVE run their
+    /// section writers only; exe `FUN_0043ab00` alone copies the
+    /// runtime triplet (ev_323ac08e…). Live chain: staged clicks ->
+    /// `OptionsDialog::save` -> runtime reads.
+    #[test]
+    fn sound_exit_switch_and_key_save_leave_the_game_runtime_triplet_unchanged() {
+        let mut game = ScreenGame::new();
+        // Working words differ from the loaded runtime defaults.
+        game.options_mut().set_longnote_mode(0);
+        game.options_mut().set_mode(1);
+        game.options_mut().set_blend_half(0);
+        stage_option_buttons(
+            &mut game,
+            PlanetOptionTab::Sound,
+            &[
+                (PlanetOptionTab::Sound.exit_code(), 100, 100),
+                (super::super::side::OPTION_SOUND_GAMESET, 140, 100),
+            ],
+        );
+        stage_option_buttons(
+            &mut game,
+            PlanetOptionTab::Key,
+            &[(PlanetOptionTab::Key.save_code(), 200, 100)],
+        );
+        open_options(&mut game);
+        click_button(&mut game, 100, 100);
+        assert_eq!(game.planet_modal(), None, "Sound EXIT closes");
+        assert_eq!(game.options_runtime_mode(), crate::options::DEFAULT_MODE);
+        assert_eq!(
+            game.options_runtime_longnote_mode(),
+            crate::options::DEFAULT_LONGNOTE_MODE
+        );
+        assert_eq!(
+            game.options_runtime_blend_half(),
+            crate::options::DEFAULT_BLEND_HALF
+        );
+
+        open_options(&mut game);
+        click_button(&mut game, 140, 100);
+        assert_eq!(game.planet_option_tab(), PlanetOptionTab::Game);
+        assert_eq!(game.options_runtime_mode(), crate::options::DEFAULT_MODE);
+        assert_eq!(
+            game.options_runtime_longnote_mode(),
+            crate::options::DEFAULT_LONGNOTE_MODE
+        );
+        assert_eq!(
+            game.options_runtime_blend_half(),
+            crate::options::DEFAULT_BLEND_HALF
+        );
+
+        game.switch_option_tab(PlanetOptionTab::Key);
+        click_button(&mut game, 200, 100);
+        assert_eq!(game.options_runtime_mode(), crate::options::DEFAULT_MODE);
+        assert_eq!(
+            game.options_runtime_longnote_mode(),
+            crate::options::DEFAULT_LONGNOTE_MODE
+        );
+        assert_eq!(
+            game.options_runtime_blend_half(),
+            crate::options::DEFAULT_BLEND_HALF
+        );
+    }
+
+    /// Key EXIT `0x25200017` (`FUN_004383d0`, ev_2f39146a…), Sound EXIT
+    /// `0x26200012` (`FUN_0043b2b0`) and Game EXIT `0x2f20000f`
+    /// (`FUN_00439f40`, ev_1f57c8cd…) all call `FUN_00551870(2,0)` and
+    /// cue slot 2. Live chain: staged exits -> `OptionsDialog::click`.
+    #[test]
+    fn key_and_game_option_exits_cue_slot_two() {
+        let pushes = Rc::new(RefCell::new(Vec::new()));
+        let effects = Rc::new(RefCell::new(Vec::new()));
+        let mut game = effect_cue_game(&pushes, &effects);
+        let key_sheet = stage_effect_option_sheet(
+            &mut game,
+            PlanetOptionTab::Key,
+            &[PlanetOptionTab::Key.exit_code()],
+        );
+        let game_sheet = stage_effect_option_sheet(
+            &mut game,
+            PlanetOptionTab::Game,
+            &[PlanetOptionTab::Game.exit_code()],
+        );
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Key);
+        click_staged_dialog_button(&mut game, &key_sheet, PlanetOptionTab::Key.exit_code());
+        assert_eq!(game.planet_modal(), None);
+        assert_eq!(*effects.borrow(), vec![2], "Key EXIT cues slot 2");
+
+        open_options(&mut game);
+        game.switch_option_tab(PlanetOptionTab::Game);
+        click_staged_dialog_button(&mut game, &game_sheet, PlanetOptionTab::Game.exit_code());
+        assert_eq!(game.planet_modal(), None);
+        assert_eq!(*effects.borrow(), vec![2, 2], "Game EXIT cues slot 2");
     }
 
     /// live chain: Sound tab Down clicks -> `OptionsSettings::step_*` -> `InSongMix`;

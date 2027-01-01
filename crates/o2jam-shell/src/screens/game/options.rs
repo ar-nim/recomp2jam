@@ -165,6 +165,12 @@ impl OptionsDialog {
     pub(super) fn switch_tab(&mut self, tab: PlanetOptionTab) {
         self.tab = tab;
         if tab == PlanetOptionTab::Key {
+            // The Key sheet init dispatches the 3KEY command, which
+            // loads the saved 3Key section into the input lanes
+            // (`FUN_00438080` -> `FUN_00547d50`/`FUN_005454c0`).
+            let root = self.root.clone();
+            self.settings
+                .reload_mode_bind_section(root.as_deref(), true);
             self.rebind = Some(FIRST_SLOT_LANE);
         }
     }
@@ -257,14 +263,15 @@ impl OptionsDialog {
     /// `FUN_00547d10` writes `Key` or `3Key`; Sound SAVE `0x26200011` ->
     /// `FUN_0043b2b0` writes `Sound`; Game SAVE `0x2f20000e` ->
     /// `FUN_0043ab00` writes NOTE/MODE/LONGNOTEMODE/NoteScreen) and copy
-    /// the Game-tab triplet into the runtime words. Without a root the
-    /// settings stay in memory with a warning — the scene never fails —
-    /// and the runtime copy still lands. Exe validators `0x439170` /
-    /// `0x4394c0` reject zero or duplicate active binds before any Key
-    /// write; their message text stays OPEN. Game SAVE also writes the
-    /// registry values `3DEffectLevel`/`3D_Mode` (`FUN_00415eb0` /
-    /// `FUN_00415d90`); the port has no registry and keeps them in
-    /// memory.
+    /// the Game-tab triplet into the runtime words (only the Game
+    /// section copies runtime `+0xa34/+0xa38/+0xa3c`, `FUN_0043ab00`).
+    /// Without a root the settings stay in memory with a warning — the
+    /// scene never fails — and only a Game save still copies runtime.
+    /// Exe validators `0x439170` / `0x4394c0` reject zero or duplicate
+    /// active binds before any Key write; their message text stays
+    /// OPEN. Game SAVE also writes the registry values `3DEffectLevel`/
+    /// `3D_Mode` (`FUN_00415eb0` / `FUN_00415d90`); the port has no
+    /// registry and keeps them in memory.
     ///
     /// # Errors
     ///
@@ -282,6 +289,7 @@ impl OptionsDialog {
             PlanetOptionTab::Sound => OptionSaveSection::Sound,
             PlanetOptionTab::Game => OptionSaveSection::Game,
         };
+        let copy_runtime = section == OptionSaveSection::Game;
         let write = match self.root.as_ref() {
             None => {
                 tracing::warn!("options SAVE without an install root; settings stay in memory");
@@ -300,12 +308,13 @@ impl OptionsDialog {
             }
         };
         write?;
-        // Exe SAVE tail (`FUN_0043ab00`, file `0xab00`): only after
-        // the ini writes succeed do the three working words land
-        // in the runtime object at `+0xa34/+0xa38/+0xa3c`. A failed
-        // write (invalid binds, io error) leaves runtime untouched,
-        // exactly like the exe's gated copy.
-        self.runtime = runtime_triplet_of(&self.settings);
+        // Exe SAVE tail `FUN_0043ab00` (Game SAVE only): the three
+        // working words land in runtime `+0xa34/+0xa38/+0xa3c`. Sound
+        // EXIT/switches (0x26200012/FUN_0043b2b0) and Key SAVE
+        // (FUN_005437f0/FUN_00543510) do not touch runtime.
+        if copy_runtime {
+            self.runtime = runtime_triplet_of(&self.settings);
+        }
         Ok(())
     }
 
@@ -341,17 +350,18 @@ impl OptionsDialog {
 
     /// One click inside the open options tab: EXIT/SAVE/DEFAULT,
     /// tab switches, then the tab's value buttons. SAVE persists
-    /// beside the install root and stays open; EXIT closes without
-    /// saving; a failed write warns and stays open (never fails
-    /// the scene). The #718 map cues only the Sound tab's `0x26200012`
-    /// apply arm (id 2) and tab switches (id 9): DEFAULT (`0x26200010`),
-    /// SAVE (`0x26200011`) and the other tabs' exits stay silent.
+    /// beside the install root and stays open; EXIT closes; a failed
+    /// write warns and stays open (never fails the scene). The exits
+    /// of all three sheets (`0x25200017`/`0x26200012`/`0x2f20000f`)
+    /// call `FUN_00551870(2,0)` and cue id 2; tab switches cue id 9;
+    /// DEFAULT and SAVE stay silent.
     pub(super) fn click(&mut self, x: i32, y: i32) -> OptionsClick {
         let tab = self.tab;
         if self.hit(tab.exit_code(), x, y) {
             // Sound EXIT/apply `0x26200012` (`FUN_0043b2b0`) writes the
             // three current volume words through their setters before
-            // closing; Key/Game EXIT do not write.
+            // closing; Key EXIT `0x25200017` and Game EXIT `0x2f20000f`
+            // do not write profile keys.
             if tab == PlanetOptionTab::Sound {
                 if let Err(source) = self.save() {
                     tracing::warn!(%source, "options Sound EXIT failed to commit; values stay in memory");
@@ -360,7 +370,7 @@ impl OptionsDialog {
             self.clear_rebind();
             return OptionsClick {
                 close: true,
-                effect: (tab == PlanetOptionTab::Sound).then_some(UiEffectId::SliderApply),
+                effect: Some(UiEffectId::SliderApply),
                 ..OptionsClick::default()
             };
         }
@@ -490,10 +500,14 @@ impl OptionsDialog {
             }
         }
         if self.hit(OPTION_KEY_3KEY_MODE, x, y) {
-            self.settings.set_three_key(true);
+            let root = self.root.clone();
+            self.settings
+                .reload_mode_bind_section(root.as_deref(), true);
             self.rebind = Some(FIRST_SLOT_LANE);
         } else if self.hit(OPTION_KEY_7KEY_MODE, x, y) {
-            self.settings.set_three_key(false);
+            let root = self.root.clone();
+            self.settings
+                .reload_mode_bind_section(root.as_deref(), false);
             self.rebind = Some(FIRST_SLOT_LANE);
         } else if self.hit(OPTION_KEY_TEST, x, y) {
             let tested = self.settings.key_test();
