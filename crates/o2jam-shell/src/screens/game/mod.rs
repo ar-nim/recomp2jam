@@ -1596,8 +1596,9 @@ pub struct ScreenGame {
     /// Native Jamcard check surface opened by the state-13 Jamcard
     /// host arm (selector zero). No page body is held here.
     jamcard_check: Option<JamcardCheck>,
-    /// Exe selector word `0x77ee50`; its writer stays OPEN. Zero takes
-    /// hot-time, nonzero takes the ticket arm.
+    /// Exe selector word `0x77ee50`; its writer stays OPEN. The low
+    /// 16-bit word zero takes hot-time (`MOVZX`/`JLE` at
+    /// `0x4c1f94`/`0x4c1f9d`); any nonzero low word takes the ticket arm.
     result_event_selector: u32,
     /// Opaque web-sheet handles for the three pinned UI events.
     web_sheets: WebSheetHost,
@@ -9843,13 +9844,21 @@ impl ScreenGame {
     /// table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`, REA
     /// `ev_7cc11cab3d51d841647c3bd32afd055715ae424dd1f7f4654ff112d0911e8b38`):
     /// mode byte `0x7789e6` is the joined room's game mode (Live = 1,
-    /// see [`Self::room_team_play`]); the player count reads the
-    /// occupied waiting seats (the exe word `0x778a50` has no pinned
-    /// writer yet — its runtime value stays OPEN, and zero seats
-    /// without a joined room takes the solo arm); the role word
-    /// `0x77ee86` is `waiting_member_role`, which no relay packet
-    /// feeds on the shell boot path yet (it rests at Spectator), so
-    /// a Spectator with a resolved battle standing takes the battle
+    /// see [`Self::room_team_play`]); the player count `0x778a50` is the
+    /// exe active/finish member count: the local member when its
+    /// `playing_state` is zero plus each present non-local seat whose
+    /// `playing_state` is zero (`FUN_0055f630` checks local `[0x77ee30]`
+    /// at `0x55f7fc`–`0x55f811`, increments local at
+    /// `0x55f813`–`0x55f81b`, sets it at `0x55f820`, increments non-local
+    /// seats at `0x55f85e`–`0x55f866`; `FUN_0055d820` decrements at
+    /// `0x55d98b`–`0x55d994`, zeroed at `0x4b60ae`/`0x4c48c6`/`0x4c492d`;
+    /// ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
+    /// ev_7b9e464d755c1ee5c604d2ee93fd729a6ab4751423c67501d11f75667b4f69e0,
+    /// ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
+    /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42);
+    /// the role word `0x77ee86` is `waiting_member_role`, which no relay
+    /// packet feeds on the shell boot path yet (it rests at Spectator),
+    /// so a Spectator with a resolved battle standing takes the battle
     /// arm as the documented stand-in until that feed lands. The
     /// win-flag byte `+0x21d2` has no pinned writer either; the
     /// derived rank standing stands in for it (rank 1 → 1, rank 2 →
@@ -9868,11 +9877,25 @@ impl ScreenGame {
         } else {
             role
         };
-        let players = self.waiting.as_ref().map_or(0, |room| {
-            room.slots
+        let players = self.waiting.as_ref().map_or(1, |room| {
+            let local_active = room
+                .slots
                 .iter()
-                .filter(|slot| slot.member.is_some())
-                .count()
+                .find(|slot| slot.index == room.member_id)
+                .and_then(|slot| slot.member.as_ref())
+                .is_none_or(|member| member.playing_state == 0);
+            let active_peers = room
+                .slots
+                .iter()
+                .filter(|slot| {
+                    slot.index != room.member_id
+                        && slot
+                            .member
+                            .as_ref()
+                            .is_some_and(|member| member.playing_state == 0)
+                })
+                .count();
+            usize::from(local_active) + active_peers
         });
         let mode = u8::from(self.room_team_play());
         let players = u32::try_from(players).unwrap_or(u32::MAX);
@@ -9886,20 +9909,23 @@ impl ScreenGame {
         }
     }
 
-    /// Saturated local points for the rank row's `%8d` field (the
-    /// exe's 32-bit read; the u64 accumulator saturates — PERF-07:
+    /// Low 32-bit word of the local points for the rank row's `%8d`
+    /// field: the exe reads its 32-bit `+0x2160` word and `%8d`
+    /// formats the signed 32-bit value (`FUN_004c3b40`, VA `0x4c3c97`
+    /// / file `0xc3c97`, ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
+    /// Narrowing keeps the low 32 bits without `as` (PERF-07:
     /// `TryFrom`, never `as`).
-    fn saturate_rank_score(points: u64) -> u32 {
-        u32::try_from(points).unwrap_or(u32::MAX)
+    fn result_score_word(points: u64) -> u32 {
+        u32::try_from(points & u64::from(u32::MAX)).unwrap_or(0)
     }
 
     /// Score printed in one result row: the exe adds the local long-note
     /// word at self `+0x2158` (global `DAT_0077ee58`) to each admitted
-    /// record's `+0x2160` before its `%8d` text (`FUN_004c3b40`, VA
-    /// `0x4c3c97` / file `0xc3c97`; ev_0e6b9fef…, ev_bb3b552a…). The
-    /// 32-bit field saturates rather than wrapping (PERF-03).
+    /// record's `+0x2160` in 32-bit wrapping arithmetic before its `%8d`
+    /// text (`FUN_004c3b40`, VA `0x4c3c97` / file `0xc3c97`, assembly
+    /// `ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710`).
     fn result_score_cell(row_score: u32, local_long_note: u32) -> u32 {
-        row_score.saturating_add(local_long_note)
+        row_score.wrapping_add(local_long_note)
     }
 
     /// Rank number for display row `position`: the `PeerBars` byte
@@ -9985,7 +10011,7 @@ impl ScreenGame {
             })
             .and_then(|slot| slot.as_ref())
             .map(|record| u32::try_from(record.long_note_score).unwrap_or_default())
-            .unwrap_or_else(|| Self::saturate_rank_score(bonus_points));
+            .unwrap_or_else(|| Self::result_score_word(bonus_points));
         let mut sources = Vec::with_capacity(8);
         sources.push(ResultRankSource {
             name: "YOU".to_owned(),
@@ -10049,7 +10075,7 @@ impl ScreenGame {
                         .map(|row| Self::result_score_cell(row.score, local_long_note))
                         .or_else(|| {
                             local.then_some(Self::result_score_cell(
-                                Self::saturate_rank_score(score.points),
+                                Self::result_score_word(score.points),
                                 local_long_note,
                             ))
                         }),
@@ -16775,6 +16801,18 @@ mod game_tests {
         AvatarFigure::from_sprite55(&sprite)
     }
 
+    /// Exe row painter indexes the eight constant portrait slots with
+    /// record `+0x31` as a 1-based, unguarded index
+    /// (`FUN_004c3b40` VA `0x4c3b40`, ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710);
+    /// the same byte is the battle-team bucket (`FUN_004c49a0`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0).
+    /// OPEN DEVIATION: the shell rides the joined-room team byte raw for
+    /// peers (0-based teams) and leaves row 0 None; whether the result
+    /// copy's `+0x31` is 1-based and the local byte source stay OPEN.
+    /// Next evidence step: one populated battle Result capture with both
+    /// seats' 4043 MemberInfo bytes read at `+0x31`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::paint_result -> result_rank_rows -> paint_result_rank_rows.
     #[test]
     fn result_rows_carry_the_peer_seat_byte_for_portrait_chips() {
         // The row painter's record +0x31 (first 4043 MemberInfo seat
@@ -22953,6 +22991,11 @@ mod game_tests {
         game
     }
 
+    /// Exe RETRY button `0x17202006` (`FUN_004c2cf0`, VA `0x4c2cf0`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// rect 6 (625,570)-(708,592) is State_Result.bnd archive data (test
+    /// stages the pinned fallback rect). Live chain: main.rs::run_play ->
+    /// GameLoop::ingest_snapshot -> ScreenGame::click_result -> click_result_button.
     #[test]
     fn click_retries_result_into_waiting() {
         let mut game = result_game();
@@ -22961,6 +23004,16 @@ mod game_tests {
         assert_eq!(game.screen(), Screen::Waiting);
     }
 
+    /// Exe BACK button `0x17200005` sends empty `0xfb5` (4021) and the
+    /// state stays Result until the `0x1bbd` 4022 answer
+    /// (`FUN_004c2cf0`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// `FUN_004c36e0`, ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// OPEN: the 13-byte 4022 installs Waiting through the session bridge;
+    /// the shell's no-answer settle timeout is a shell rule (test
+    /// `result_back_settles_in_waiting_without_a_second_4022`), next
+    /// evidence step a qualified BACK frame pair.
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::click_result_button -> press_result_back_arm.
     #[test]
     fn click_result_back_waits_for_the_4022_answer() {
         // #294 T3: the pinned BACK rect queues 4021 but keeps Result
@@ -22972,6 +23025,11 @@ mod game_tests {
         assert!(game.take_result_back().is_some(), "BACK queues 4021");
     }
 
+    /// Exe button dispatch only reacts to the two control codes
+    /// `0x17200005`/`0x17202006` (`FUN_004c2cf0`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::click_result -> click_result_button.
     #[test]
     fn click_outside_result_buttons_keeps_result() {
         let mut game = result_game();
@@ -24255,15 +24313,28 @@ mod game_tests {
         (cover.words[0], result_pane_hash(&frame), frame)
     }
 
+    /// Result fill selects staged body `0x17100001` at `0x4c3171` and
+    /// never references `0x17500004` (`FUN_004c3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780,
+    /// ev_57d669703067ef9f322a98cd4840abcb2457ea153b700d57dd1c5b379678f245,
+    /// ev_d77d080ca7714b76c8cc2dc09847e86f628048e5e81e3fcfbe3d25f74d637488);
+    /// `0x17500004` is referenced only in `FUN_004c2bc0` at `0x4c2c8a`
+    /// (ev_ef6fa29731fc16fdbef1a62bcfea66ca4a6489518550c687c585bda2de14c21e).
+    /// No chart-cover path exists in the Result painter.
+    /// Tier 3 headless live-path guard: main.rs::run_play -> stage_live_scenes ->
+    /// stage_interface_scenes -> stage_state(State::Result) -> ScreenGame::load_scene
+    /// -> ScreenGame::paint_at -> paint_result_scene -> paint_result_backdrop.
     #[test]
     fn result_music_pane_uses_staged_opi_not_the_walked_ojn_cover() {
         // Tier 3 headless live-path guard for #294 T4. Live caller chain:
         //   main.rs::run_play -> stage_live_scenes -> stage_interface_scenes
         //   -> stage_state(State::Result) -> ScreenGame::load_scene ->
         //   ScreenGame::paint_at -> paint_result_scene -> paint_result_backdrop.
-        // The exe fills `0x17100001` and selects `0x17500004`, never a
-        // chart cover (`ev_531d1dedc876922b6d86bcb6cb798fac950bcc0f81e1314c3917e10e292131b1`,
-        // `ev_30a0db95887dd5efb982f643480cabc628f80d0b7f9a6f932491351ee00d908e`).
+        // The exe fill selects `0x17100001` at `0x4c3171` and never
+        // references `0x17500004` (`ev_57d669703067ef9f322a98cd4840abcb2457ea153b700d57dd1c5b379678f245`);
+        // `0x17500004` is referenced only in `FUN_004c2bc0` at `0x4c2c8a`
+        // (`ev_ef6fa29731fc16fdbef1a62bcfea66ca4a6489518550c687c585bda2de14c21e`),
+        // never a chart cover.
         // Two walked covers must leave the pane identical. The pack gate
         // prints the named SKIP line without game data (CI arm).
         let test_name = stringify!(result_music_pane_uses_staged_opi_not_the_walked_ojn_cover);
@@ -37197,8 +37268,12 @@ mod game_tests {
     }
 
     /// #1186 + #1184: a Result RETRY replays the whole song, so the music
-    /// restages with the notes. A retry that restored only the chart left
-    /// the second run silent and its clock parked.
+    /// restages with the notes. Exe RETRY resets play state through
+    /// `FUN_0053fd30(1)`/`FUN_00540110(0)`, setting life 1000 and zeroing
+    /// tally/long-note words (`FUN_004c2cf0`
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780; reset
+    /// ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f).
+    /// Live chain: main.rs::run_play -> ingame retry -> restart_result_song.
     #[test]
     fn retry_restages_the_song_music_with_the_notes() {
         let mut game = ScreenGame::new();
@@ -45555,6 +45630,13 @@ mod game_tests {
         total_field_hash_from(&buf)
     }
 
+    /// Exe top-panel TOTAL GEM prints `%8d` of `DAT_0077cd2c` (self record
+    /// base `0x77cd00` + `0x2c`) at (605,533) (`FUN_004c38a0`, VA `0x4c38a0`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0);
+    /// 4018 row reader writes the gem word at record `+0x2c`
+    /// (`FUN_005411a0`, ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::paint_result -> result_numbers_score -> paint_result_numbers.
     #[test]
     fn score_panel_paints_the_15527_gem_band_at_the_pinned_anchor() {
         let mut game = qualified_result_band(
@@ -45565,6 +45647,11 @@ mod game_tests {
         assert_eq!(total_field_hash(&mut game), total_field_hash_for(15_527));
     }
 
+    /// Exe top-panel TOTAL GEM prints `%8d` of `DAT_0077cd2c` at (605,533)
+    /// (`FUN_004c38a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// record `+0x2c` write ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::paint_result -> result_numbers_score -> paint_result_numbers.
     #[test]
     fn score_panel_paints_the_626_gem_band_at_the_pinned_anchor() {
         let mut game = qualified_result_band(
@@ -45590,6 +45677,14 @@ mod game_tests {
         assert!(!buf.contains(&pack_xrgb(0x90, 0x90, 0x90)));
     }
 
+    /// Exe verdict table (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780):
+    /// mode 0 with <2 players frame 4; mode 1 role 3 frame 0; mode 1 role
+    /// 1/2 win-flag frames. OPEN DEVIATION: the win-flag byte `+0x21d2`
+    /// writer and role feed are OPEN, so the shell feeds team-total
+    /// standings and a default Spectator role. Next evidence step: paired
+    /// #378 Result frames plus stopped-state reads of `0x77ee86`/`+0x21d2`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_verdict.
     #[test]
     fn result_verdict_is_battle_only_in_team_play() {
         // No room: solo banner. A joined Live room carries the
@@ -45615,11 +45710,20 @@ mod game_tests {
         );
     }
 
-    /// Exe verdict-fill mode-0 arm (`FUN_004c3120`): with the mode
-    /// byte zero and at least two seated players the banner takes
-    /// the win-flag frames, not the solo frame; one seated player
-    /// keeps frame 4. Live chain: `set_joined_room` ->
-    /// `result_verdict` -> `paint_result` banner frame.
+    /// Exe verdict-fill mode-0 arm (`FUN_004c3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780):
+    /// mode byte zero with active/finish member count `0x778a50 < 2`
+    /// takes the solo frame 4; at 2+ players it reads local member
+    /// `+0x21d2` (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// count writer `FUN_0055f630`/`FUN_0055d820`,
+    /// ev_90a42dce629f72e0569e0b17cc763a25adeeaf893d92e897d12a30893eb3b994,
+    /// ev_f7d299d7ae384b74ce779b8d6438c95203f1958faa6cabefc40631a47f56c688,
+    /// ev_7bcb43bb38dba619b1a5a09dd4b93ab9eb204029ff9b0c922b86deb52b3ffc42).
+    /// OPEN DEVIATION: the shell supplies a team-total stand-in for
+    /// `+0x21d2`; next evidence step: paired #378 capture and `+0x21d2`
+    /// writer read. Live chain: main.rs::run_play -> OnlineSession::paint
+    /// -> ScreenGame::paint_result -> ScreenGame::result_verdict ->
+    /// paint_result_scene.
     #[test]
     fn result_verdict_normal_mode_takes_battle_frames_from_two_seats() {
         let mut game = ScreenGame::new();
@@ -45628,18 +45732,33 @@ mod game_tests {
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Solo,
-            "one seated player takes the solo frame"
+            "local plus no active peer is one member: solo frame"
         );
         let mut second = room.slots[0].clone();
         second.index = 1;
         room.slots.push(second);
-        game.set_joined_room(room);
+        game.set_joined_room(room.clone());
         game.set_battle_teams(battle_teams_self_wins());
         game.set_battle_self_team(Some(1));
         assert_eq!(
             game.result_verdict(),
             ResultVerdict::Battle(Some(BattleVerdict::Win)),
-            "two seats in Normal mode take the win-flag frame"
+            "local plus one active peer reaches two members"
+        );
+        room.slots[1].member.as_mut().expect("peer").playing_state = 1;
+        game.set_joined_room(room.clone());
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Solo,
+            "a peer already playing (playing_state != 0) is not counted"
+        );
+        room.slots[0].member.as_mut().expect("local").playing_state = 1;
+        room.slots[1].member.as_mut().expect("peer").playing_state = 0;
+        game.set_joined_room(room);
+        assert_eq!(
+            game.result_verdict(),
+            ResultVerdict::Solo,
+            "an inactive local member is not counted beside one active peer"
         );
     }
 
@@ -45693,6 +45812,12 @@ mod game_tests {
         );
     }
 
+    /// Exe row painter prints record `+0x2160` plus local `DAT_0077ee58`
+    /// at x=0x212=530, and `+ %d` of record `+0x2164` at x=0x272=626
+    /// (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// assembly add at `0x4c3ca9` ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_rank_rows -> paint_result_rank_rows.
     #[test]
     fn result_score_cells_add_the_local_long_note_to_every_seat() {
         // The row painter prints each record's `+0x2160` plus the LOCAL
@@ -45717,6 +45842,12 @@ mod game_tests {
         assert_eq!(rows[1].bonus, Some(11));
     }
 
+    /// OPEN DEVIATION: exe names read record `+5` and speed reads record
+    /// `+0x2168` (`FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0);
+    /// the shell fills peer names from the joined room and shares the
+    /// room speed code when no record stands. Next evidence step: pin the
+    /// 4018/4043 nickname and speed writers. Live chain: main.rs::run_play
+    /// -> OnlineSession::paint -> ScreenGame::result_rank_rows.
     #[test]
     fn result_rows_name_peers_and_share_the_room_speed() {
         // Joined room with the host seated: self plus the wire
@@ -45731,6 +45862,14 @@ mod game_tests {
         assert_eq!(rows[1].speed, Some(1));
     }
 
+    /// OPEN DEVIATION: exe row painter reads every number from the
+    /// member record (`+0x2142/44/46/48`, `+0x215c/4c`, `+0x2160`,
+    /// `+0x2164`; `FUN_004c3b40`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0);
+    /// a peer row exists in the exe only when its record stands. The shell
+    /// hides numbers when no 4018 record is staged; next evidence step:
+    /// pin the record-less row path or keep only record-backed rows.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_rank_rows -> paint_result_rank_rows.
     #[test]
     fn result_rows_leave_peer_numbers_unpainted() {
         // Per-member 4014/4016 tallies stay server-side: only the
@@ -45749,6 +45888,15 @@ mod game_tests {
         assert_eq!(rows[1].bonus, None);
     }
 
+    /// OPEN DEVIATION: the exe rank column reads the team-rank byte at
+    /// `this+0x10d2c+member` computed by `FUN_004c49a0` from 4018 member
+    /// records; only `FUN_004c49a0` writes it and only `FUN_004c3b40`
+    /// reads it (ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// The shell's PeerBars rank-row fallback from 4015 place bytes is a
+    /// fixture/fallback, not the exe rank source; next evidence step:
+    /// 4018-only rank rows in a two-seat capture.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_rank_rows.
     #[test]
     fn result_rows_hide_ranks_until_a_broadcast_lands() {
         // The song path never seeds stored ranks, so the mirror
@@ -45761,6 +45909,15 @@ mod game_tests {
         assert_eq!(rows[1].rank, None);
     }
 
+    /// OPEN DEVIATION: this stages the capture-pinned scripted rank
+    /// fixture through the peer mirror (4015 broadcast remap), not the
+    /// exe rank column source (`+0x10d2c`, computed from 4018 records by
+    /// `FUN_004c49a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// reads ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// Next evidence step: stage both 4018 records and read the painted
+    /// rank digits in a two-client Result capture.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_rank_rows.
     #[test]
     fn result_rows_show_scripted_ranks_after_a_staged_broadcast() {
         // Scripted walk fixture: the local seat holds rank 1, the
@@ -45780,6 +45937,13 @@ mod game_tests {
         assert_eq!(rows[1].rank, Some(2));
     }
 
+    /// Exe member table has eight seats (`FUN_004c49a0` loops member
+    /// 0..8, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0)
+    /// and the row fill paints at most one row per member. Row list from
+    /// waiting-room slots is shell staging; `seam: row-cap is the eight-seat
+    /// member bound, row composition pinned by the two-record gateway guard.`
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_rank_rows.
     #[test]
     fn result_rows_skip_vacant_seats_and_cap_at_eight() {
         // The fixture seats one member beside two vacant slots, so
@@ -45864,6 +46028,13 @@ mod game_tests {
         assert_eq!(game.grade(), Some(2));
     }
 
+    /// Exe grade chooser `FUN_004c4dd0` runs only from the Result top
+    /// painter after a chart sets `0x778a00` (`FUN_004c22c0` reads it,
+    /// ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01;
+    /// chooser ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c).
+    /// seam: shell no-chart state returns None before Result paint; no exe
+    /// chart-less chooser exists. Live chain: main.rs::run_play ->
+    /// ScreenGame::paint_result -> grade -> result_grade_frame.
     #[test]
     fn grade_needs_a_chart() {
         // Empty shell state (no chart loaded): no result plate mounts.
@@ -45901,6 +46072,14 @@ mod game_tests {
         assert!(!buf.contains(&pack_xrgb(0x90, 0x90, 0x90)));
     }
 
+    /// Exe Result fill draws the staged background and the selected
+    /// verdict frame only; the retired amber caption is shell text with
+    /// no exe source (`FUN_004c3120`, VA `0x4c3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780).
+    /// OPEN DEVIATION: the negative check on the retired caption ink is
+    /// a shell design pin, not an exe assertion; small frame hides GDI
+    /// text (ADR-0003 presentational guard). Live chain: main.rs::run_play
+    /// -> ScreenGame::paint_at -> paint_result -> paint_result_scene.
     #[test]
     fn result_scene_art_paints_without_the_invented_verdict() {
         use crate::screens::paint::unbound_scene_placements;
@@ -45976,6 +46155,13 @@ mod game_tests {
         );
     }
 
+    /// Exe RETRY `0x17202006` sends empty `0xfaa` (4010, `StartGame`)
+    /// and resets play state (`FUN_004c2cf0`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// reset `FUN_0053fd30`/`FUN_00540110`, ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f;
+    /// empty 4010 body: case 0xfaa in `FUN_004dd460`, ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::click_result_button -> take_result_retry.
     #[test]
     fn staged_retry_click_returns_to_waiting() {
         // RETRY (`IDC_BUTTON_SRESULT_RETRY`, rect 6
@@ -45994,6 +46180,14 @@ mod game_tests {
         assert!(game.take_result_retry().is_none(), "one take sends once");
     }
 
+    /// OPEN DEVIATION: the wire half (second empty 4010 `0xfaa`,
+    /// `FUN_004c2cf0` ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780)
+    /// is static; the qualified boot-3 manifest/frame hashes name the
+    /// capture-pinned MyRoom backdrop frames. Next evidence step: one
+    /// qualified frame-clock pack with the settled Result panel and the
+    /// 4010/4011 tap in the same manifest.
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::click_result_button -> take_result_retry.
     /// Evidence: docs/parity/coverage/loading.md.
     #[test]
     fn solo_result_retry_posts_a_second_start_game_with_exe_backdrop_pin() {
@@ -46096,6 +46290,12 @@ mod game_tests {
         assert!(game.take_result_retry().is_none());
     }
 
+    /// Exe BACK `0x17200005` sends empty `0xfb5` (4021) and leaves the
+    /// scene to the `0x1bbd` 4022 answer (`FUN_004c2cf0`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// `FUN_004c36e0`, ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::click_result_button -> press_result_back_arm.
     #[test]
     fn staged_back_click_queues_4021_and_holds_result() {
         // BACK (`IDC_BUTTON_SRESULT_BACK`, rect 5
@@ -46305,6 +46505,13 @@ mod game_tests {
         assert!(back.take_result_retry().is_none(), "no keyboard RETRY");
     }
 
+    /// Exe URL literals: `hot_time.php` at VA `0x64a284`
+    /// (ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46) and
+    /// `ticket_add.php?USER_INDEX_ID=` at VA `0x64a2d0`
+    /// (ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be);
+    /// both read in `FUN_004c1b90` (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780).
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    /// enter_screen(Result) -> arm_result_event_notice.
     /// Evidence: docs/parity/coverage/loading.md.
     #[test]
     fn result_web_arm_names_the_corrected_url_pin() {
@@ -46329,6 +46536,16 @@ mod game_tests {
         assert!(game.take_result_back().is_none());
     }
 
+    /// Exe Result entry posts `0xfca` (4042 `GetLiveState`, empty) only in
+    /// the battle arm (`FUN_004c3120` battle tail,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780); the solo
+    /// web arm is HTTP, not a gateway frame (`FUN_004c1b90` strings
+    /// ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46,
+    /// ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be).
+    /// OPEN: selector/mode word writers and the web seam stay OPEN; next
+    /// evidence step: a live ticket_add.php request-line capture.
+    /// Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    /// enter_screen(Result) -> take_result_battle_entry.
     #[test]
     fn result_entry_stages_the_pinned_ticket_wire_call() {
         // Result entry arms split by mode: a battle (Live) entry
@@ -46369,6 +46586,12 @@ mod game_tests {
         assert!(game.take_join().is_none());
     }
 
+    /// seam: observable-state hash characterization over shell outbox
+    /// queues; the Result arms are the `0xfaa`/`0xfb5`/`0xfca` wire bodies
+    /// (`FUN_004c2cf0` ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// `FUN_004dd460` ev_c96b45fcac375a8c1b6e44e04163149941a4e06c44d6fe9557416d2ad6472d01).
+    /// Live chain: main.rs::run_play -> GameLoop::ingest_snapshot ->
+    /// ScreenGame::click_result_button/result_key -> PendingOutbox drains.
     #[test]
     fn populated_outbox_pins_the_observable_state_hash() {
         // Characterization for the PendingOutbox extraction (#139,
@@ -46851,6 +47074,14 @@ mod game_tests {
         game
     }
 
+    /// Exe RETRY dispatch reacts on the control press, cues slot `0x23`
+    /// (`FUN_00551870`), sends `0xfaa` (4010) and resets play stats
+    /// (`FUN_004c2cf0`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+    /// cue helper ev_c606a2f10795a37242b76e76ee961bcbbcd43911c80e7fd785e2eb30332f7427;
+    /// reset ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f).
+    /// OPEN: Result owns no exe press-split evidence (planet-only #111);
+    /// next step: a Result retry press/release capture. Live chain:
+    /// main.rs::run_play -> GameLoop::ingest_snapshot -> click_result_button.
     #[test]
     fn result_retry_press_fires_on_down_and_queues_4010_once() {
         // Ticket #163 (result leg, CLICK press + release-inside):
@@ -46868,6 +47099,12 @@ mod game_tests {
         assert!(game.take_result_retry().is_none(), "one take sends once");
     }
 
+    /// Exe BACK `0x17200005` commits on the button press, cues `0x23`,
+    /// sends empty `0xfb5` (4021) and holds Result for the 4022 answer
+    /// (`FUN_004c2cf0`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780).
+    /// OPEN: press-split evidence is planet-only (#111); next step one
+    /// Result BACK press/release capture. Live chain: main.rs::run_play ->
+    /// GameLoop::ingest_snapshot -> click_result_button.
     #[test]
     fn result_back_press_queues_once_and_holds_result_until_the_wire_answer() {
         // Ticket #163 press shape plus #294 T3 target: BACK commits on
@@ -46923,6 +47160,12 @@ mod game_tests {
         }
     }
 
+    /// Exe Result button dispatch handles only BACK/RETRY control codes
+    /// (`FUN_004c2cf0`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// the bound rank/result tap fields have no wire arm here. OPEN:
+    /// their tap-field message arm is not traced; next step a click sweep
+    /// on the live exe Result panel. Live chain: main.rs::run_play ->
+    /// GameLoop::ingest_snapshot -> click_result_button.
     #[test]
     fn result_rank_rows_are_not_chrome() {
         // Ticket #163 (result leg, CLICK rank rows solo + battle):
@@ -46948,6 +47191,10 @@ mod game_tests {
         }
     }
 
+    /// Exe BACK/RETRY control codes are mode-independent in `FUN_004c2cf0`
+    /// (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// the banner itself has no click arm. Live chain: main.rs::run_play ->
+    /// GameLoop::ingest_snapshot -> click_result_button.
     #[test]
     fn result_solo_and_battle_chrome_agree() {
         // Ticket #163 (result leg, CLICK solo vs battle): RETRY and
@@ -51739,6 +51986,22 @@ mod game_tests {
         );
     }
 
+    /// Exe Result enter web arms: mode word `0x77ee84 == 2` skips both;
+    /// otherwise `(selector & 0xffff) == 0` opens `hot_time.php`
+    /// (`0x4c1f87` 16-bit load, `0x4c1f94` `MOVZX`, `0x4c1f9d` `JLE`) and
+    /// any nonzero low 16-bit word builds `ticket_add.php?USER_INDEX_ID=`
+    /// (`FUN_004c1b90`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780,
+    /// ev_1a98a560708b97bbd9611701aa683bcd426af8bd1f502f5f67628f217af83489,
+    /// ev_dd45c76b35aa1a22f5b959598c06c92c8d8148d43122ebe823027b9b556554a5,
+    /// ev_f73243513b4b30f8a1581b07b0bfa24c726c21c178630934cd06835159b8599c;
+    /// strings ev_c976a11b1b7228b6697d89a5af813fc12f42afd42be26c6105ac4170b0327b46,
+    /// ev_73cc8e03ee53f8347c2a05563c87648ea18fb9fc7448f7db33402c6ee07b78be).
+    /// OPEN: the writers of `0x77ee84`/`0x77ee50` and the shell Live->2
+    /// mapping are not statically pinned; next evidence step: stopped-state
+    /// read at Result entry in solo and battle. Live chain:
+    /// main.rs::run_play -> ScreenGame::paint_at -> enter_screen(Result) ->
+    /// arm_result_event_notice.
     #[test]
     fn result_entry_arms_only_the_selector_pinned_event_page() {
         // Live caller chain: main.rs::run_play ->
@@ -51754,6 +52017,26 @@ mod game_tests {
         finish_song(&mut armed);
         paint_result_frame(&mut armed);
         assert_eq!(armed.native_event_page(), Some(NativeEventPage::TicketAdd));
+
+        let mut low_zero = ScreenGame::new();
+        low_zero.stage_result_event_selector(0x8000_0000);
+        finish_song(&mut low_zero);
+        paint_result_frame(&mut low_zero);
+        assert_eq!(
+            low_zero.native_event_page(),
+            Some(NativeEventPage::HotTime),
+            "a zero low 16-bit selector word takes the hot-time arm"
+        );
+
+        let mut high_word_one = ScreenGame::new();
+        high_word_one.stage_result_event_selector(0x8000_0001);
+        finish_song(&mut high_word_one);
+        paint_result_frame(&mut high_word_one);
+        assert_eq!(
+            high_word_one.native_event_page(),
+            Some(NativeEventPage::TicketAdd),
+            "a nonzero low 16-bit selector word takes the ticket arm"
+        );
 
         let mut live = ScreenGame::new();
         let mut room = waiting_room();
@@ -51780,7 +52063,12 @@ mod game_tests {
     // show-both helper `FUN_005a8b20`. Evidence
     // `ev_1faf2a79c0b20db1abfcc19868bc3381bea15df420ad850ab0a0e8951ebf65ff`,
     // `ev_7a4e9611f12157e0900e9bcea4f73ad81ef523d215148cf557143466da00fc81`,
-    // `ev_0dfbb60f75f1948d703b35dbfefa6c7bc431d7c9eb0f07709ed42f66b6ed0329`.
+    // `ev_0dfbb60f75f1948d703b35dbfefa6c7bc431d7c9eb0f07709ed42f66b6ed0329`,
+    // and fresh host-creator call in `FUN_004c1b90`
+    // (`ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780`).
+    // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
+    // enter_screen(Result) -> arm_result_event_notice -> paint_native_event_surface;
+    // leaving Result releases the hidden mount.
     #[test]
     fn result_entry_mounts_a_hidden_host_and_the_sheet_arm_shows_its_own() {
         // Live caller chain: main.rs::run_play -> ScreenGame::paint_at ->

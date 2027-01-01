@@ -4617,10 +4617,10 @@ pub struct SelectMusicSong {
     /// room key mode instead of claiming an exe lane value.
     pub lanes: u8,
     /// Rank bytes the result grade chooser files for each difficulty
-    /// (exe rank table `0x779818`, six bytes per song: `u16` id plus
-    /// one rank byte per chart). The row writer reads the byte for the
-    /// row's slot and stores it as the `u16` at select row `+0x21c`
-    /// (`FUN_004441f0`, file `0x441f0`; `FUN_004c4dd0`, file `0xc4dd0`).
+    /// (exe rank table, six bytes per song: `u16` id plus one rank byte
+    /// per chart; `FUN_004c4dd0`, ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c).
+    /// The row writer reads the byte for the row's slot and stores it as
+    /// the `u16` at select row `+0x21c` (`FUN_004441f0`, file `0x441f0`).
     pub ranks: [u8; OJN_LEVEL_COUNT],
     /// Six date bytes from the catalog record `+0x164..+0x169`, copied
     /// to select row `+0x230..+0x235` by the same row builder. The
@@ -4655,21 +4655,47 @@ impl SelectMusicSong {
     }
 
     /// File one result grade into the rank table seat for a song and
-    /// chart (`FUN_004c4dd0`, file `0xc4dd0`). `rank` is the grade plate
-    /// 1..=8; `0` names no rank and leaves the seat alone.
+    /// chart (`FUN_004c4dd0`, file `0xc4dd0`, assembly
+    /// ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c):
+    /// `rank` is the grade plate 1..=8; `0` names no rank and leaves the
+    /// seat alone; a lower or equal frame never overwrites a higher one
+    /// (`CMP`/`JNC` before the byte store).
     pub fn set_rank(&mut self, slot: usize, rank: u8) -> bool {
         if rank == 0 {
             return false;
         }
         match self.ranks.get_mut(slot) {
-            Some(seat) => {
+            Some(seat) if *seat < rank => {
                 *seat = rank;
                 true
             }
-            None => false,
+            _ => false,
         }
     }
+
+    /// One six-byte rank-table record for this song (`FUN_004c4dd0`,
+    /// ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c;
+    /// insert helper `FUN_004c5940`,
+    /// ev_7f1b8518f334a79d9d0b8e508bcbf101f2845eb7b151db30e8c136b67ebab1e5):
+    /// u16 key at bytes 0..2, then one grade byte per difficulty at
+    /// offset `2 + difficulty`. The shell stores three chart ranks
+    /// (`OJN_LEVEL_COUNT`); the unused trailing byte stays zero.
+    #[must_use]
+    pub fn rank_record(&self) -> [u8; RANK_TABLE_RECORD_BYTES] {
+        let mut record = [0u8; RANK_TABLE_RECORD_BYTES];
+        let key = u16::try_from(self.song_id & 0xffff).unwrap_or(0);
+        record[..2].copy_from_slice(&key.to_le_bytes());
+        for (slot, rank) in self.ranks.iter().enumerate() {
+            if let Some(byte) = record.get_mut(2 + slot) {
+                *byte = *rank;
+            }
+        }
+        record
+    }
 }
+
+/// Exe rank-table record stride (`FUN_004c5940`, six bytes per song).
+pub const RANK_TABLE_RECORD_BYTES: usize = 6;
 
 /// The three select-row fields the exe's entry builder writes from a
 /// catalog record and the rank table (`FUN_004441f0`, file `0x441f0`;

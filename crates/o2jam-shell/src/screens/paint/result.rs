@@ -88,9 +88,12 @@ pub(crate) const RESULT_DIGIT_CELLS: usize = 8;
 /// own pane into this inner box (body-local interior (70,54)–
 /// (733,268) plus the (0,250) anchor; the baked frame borders at
 /// x 68–69/734–735 and y 52–53/269–270 stay art). The exe's Result
-/// fill selects staged body `0x17100001` and its left tab selects
-/// `0x17500004`; no chart cover enters this path (#294 T4, files
-/// `0xc3172`/`0xc2c8b`). The rect names baked art geometry only.
+/// fill selects staged body `0x17100001` at `0x4c3171` (`FUN_004c3120`,
+/// ev_d77d080ca7714b76c8cc2dc09847e86f628048e5e81e3fcfbe3d25f74d637488);
+/// `0x17500004` is referenced only by `FUN_004c2bc0` at `0x4c2c8a`
+/// (ev_ef6fa29731fc16fdbef1a62bcfea66ca4a6489518550c687c585bda2de14c21e),
+/// not by the fill. No chart cover enters this path (#294 T4). The rect
+/// names baked art geometry only.
 pub const RESULT_MUSIC_BOX: Rect = Rect {
     x: 70,
     y: 304,
@@ -294,11 +297,14 @@ pub(crate) fn frame_is_native(frame: &Frame<'_>) -> bool {
         && frame.h == usize::try_from(NATIVE_HEIGHT).unwrap_or(0)
 }
 
-/// Played points clamped into the exe's 32-bit score field (the
-/// `%8d` read; our u64 accumulator saturates instead of wrapping).
+/// Played points narrowed to the low 32-bit word of the exe's score
+/// field (`%8d` reads the 32-bit `DAT_0077ee60` word; the exe's
+/// 32-bit arithmetic wraps, `FUN_00540a50` VA `0x540a50` /
+/// ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f,
+/// row add `0x4c3ca9` ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
 #[must_use]
 pub(crate) fn result_score_field(score: &o2jam_game::Score) -> u32 {
-    u32::try_from(score.points).unwrap_or(u32::MAX)
+    u32::try_from(score.points & u64::from(u32::MAX)).unwrap_or(0)
 }
 
 /// Paint the pinned result numbers from the live `Score`
@@ -795,9 +801,11 @@ pub(crate) fn paint_result_backdrop(frame: &mut Frame<'_>, art: &SceneArt) {
         .cloned()
         .collect();
     // The Result per-frame fill keeps its staged controls on one
-    // record (frame arg 1 -> record 0; exe select `0x17500004`
-    // evidence `ev_30a0db95…`). The stacked list already removes the
-    // frame bodies and dead rects; the kept controls show record 0.
+    // record (frame arg 1 -> record 0); `FUN_004c3120` selects
+    // `0x17100001`, and `0x17500004` appears only in
+    // `FUN_004c2bc0` at `0x4c2c8a` (ev_ef6fa297…). The stacked list
+    // already removes the frame bodies and dead rects; the kept
+    // controls show record 0.
     // OPEN: the per-control setter for every kept body is not all
     // statically traced; matched Result captures pin the visible art.
     crate::avatar::paint_scene_figures_selected(
@@ -1046,55 +1054,6 @@ pub(crate) fn paint_result_digit_field_if_staged(
     }
 }
 
-/// One six-byte record of the grade/wire table (exe insert helper
-/// `FUN_004c5940`, file `0xc5940`, ev `f95a.05cd…`): a two-byte id,
-/// a four-byte word, and a one-byte marker. Only the storage shape
-/// and one record per grade band are pinned; what each field means
-/// to the grade chooser stays OPEN.
-#[cfg(test)]
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ResultGradeBandRecord {
-    /// Two-byte id/value field.
-    pub id: u16,
-    /// Four-byte word field.
-    pub word: u32,
-    /// One-byte marker field.
-    pub marker: u8,
-}
-
-#[cfg(test)]
-impl ResultGradeBandRecord {
-    /// Exe vector stride for one band record. The field packing
-    /// inside those six bytes stays OPEN; the struct keeps the
-    /// named fields separate instead of inventing an overlap.
-    pub const STORED_BYTES: usize = 6;
-}
-
-/// The six grade bands as six-byte records. The thresholds (stored
-/// as thousandths) mirror the pinned chooser
-/// ([`o2jam_game::grade_frame`]); the record fields are our storage
-/// mirror, not a claim about the exe's field semantics.
-#[cfg(test)]
-#[must_use]
-pub fn grade_band_records() -> [ResultGradeBandRecord; 6] {
-    let bands = [
-        (300u32, 1u16),
-        (500, 2),
-        (700, 3),
-        (800, 4),
-        (900, 5),
-        (950, 6),
-    ];
-    std::array::from_fn(|index| {
-        let (threshold_thousandths, frame) = bands[index];
-        ResultGradeBandRecord {
-            id: frame,
-            word: threshold_thousandths,
-            marker: u8::try_from(frame).unwrap_or(0),
-        }
-    })
-}
-
 /// Native viewport the Result page draws clip against (page-clamp
 /// `FUN_0042afd0`, file `0x2afd0`, ev `5092.1018…`). Larger
 /// framebuffers still clip art to the 800×600 page the exe painted.
@@ -1246,6 +1205,16 @@ mod result_banner_tests {
         GameRankUpdate::decode_frame(&frame).expect("4040 body")
     }
 
+    /// Exe 4040 handler stores place bytes at `+0x217d` (`FUN_005414a0`,
+    /// refs ev_763692f4637e041c565dbe93557506bb4d1fc4cc2495b3f6f59886adb43df610);
+    /// the verdict fill reads member byte `+0x21d2` (four reads, all in
+    /// `FUN_004c3120`, ev_fb9d4fda1092ee8fb19765013587eb2447c5d090ad60e19c213b0ee43db77df6)
+    /// and the rank column reads `+0x10d2c` (ev_fa1e525bb8196bfe4ae2389af10d14b5d94afc94107cfc7803ebfa4062da42b5).
+    /// OPEN: the banner verdict source is the team-total stand-in, not
+    /// the exe `+0x21d2` byte (writer unresolved); next evidence step:
+    /// paired #378 Result frames plus a stopped-state read at `+0x21d2`.
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_verdict -> winlose_frame -> paint_result_scene.
     #[test]
     fn decoded_4040_places_never_change_the_result_banner_frame() {
         // Live caller chain: `main.rs::run_play` → `setup_online` →
@@ -1313,11 +1282,11 @@ mod result_page_and_band_tests {
     use o2jam_render::{draw_text, expand_rgb555, near_xrgb, pack_xrgb, Frame, Rect, Rgb555Image};
 
     use super::{
-        grade_band_records, paint_album_cover, paint_information_message, paint_result_body_frame,
+        paint_album_cover, paint_information_message, paint_result_body_frame,
         paint_result_rank_row, paint_result_scene, quit_fallback_rects, result_number_ink,
         result_placement_visible, result_rank_text_y, result_scroll_step, result_speed_label,
-        result_viewport_rect, BattleVerdict, ResultGradeBandRecord, ResultPaint, ResultRankRow,
-        ResultVerdict, RESULT_RANK_SPRITE, RESULT_RANK_X, RESULT_ROW_SPEED_X,
+        result_viewport_rect, BattleVerdict, ResultPaint, ResultRankRow, ResultVerdict,
+        RESULT_RANK_SPRITE, RESULT_RANK_X, RESULT_ROW_SPEED_X,
     };
     use crate::avatar::{AvatarFigure, FigureLayer, PlacementRole, ScenePlacement};
     use crate::screens::paint::SceneArt;
@@ -1355,33 +1324,40 @@ mod result_page_and_band_tests {
         }
     }
 
-    /// #1072 record-storage seam. Live chain: `main.rs::run_play` →
-    /// `ScreenGame::paint_result` → `ScreenGame::grade` →
-    /// `result_grade_frame` → `grade_frame`; the record struct mirrors
-    /// the six-byte vector behind the chooser and wire reader.
-    /// `seam: the vector stride and band count are the whole storage
-    /// contract; field semantics stay OPEN in `docs/pins/result-playing.md`.`
-    // (7.55, word `0x17500007`)
+    /// Exe grade-table record storage (`FUN_004c4dd0` VA `0x4c4dd0`, assembly
+    /// ev_48eb56fbf8ef10674388b13e0039a60272f84c2f8fb1317a7244a5b2d180e94c;
+    /// insert helper `FUN_004c5940`,
+    /// ev_7f1b8518f334a79d9d0b8e508bcbf101f2845eb7b151db30e8c136b67ebab1e5):
+    /// each 6-byte vector record is a u16 song key at bytes 0..2 plus
+    /// one grade byte per difficulty at offset `2 + difficulty`; an
+    /// existing record updates only when its stored grade is lower
+    /// (`CMP`/`JNC` before the byte store). The chooser runs only from
+    /// the top painter `FUN_004c38a0`. Live chain: main.rs::run_play ->
+    /// ScreenGame::paint_at -> paint_result -> paint_result_numbers ->
+    /// result_grade_frame -> grade_frame. The test calls the production
+    /// `SelectMusicSong::rank_record`/`set_rank` writer and
+    /// `result_grade_frame` ladder.
     #[test]
     fn grade_table_stages_six_byte_band_records() {
-        let records = grade_band_records();
-        assert_eq!(records.len(), 6, "one record per pinned grade band");
-        assert_eq!(ResultGradeBandRecord::STORED_BYTES, 6);
-        assert_eq!(
-            records.map(|record| record.id),
-            [1, 2, 3, 4, 5, 6],
-            "the record ids must name the six band frames"
-        );
-        assert_eq!(
-            records.map(|record| record.word),
-            [300u32, 500, 700, 800, 900, 950],
-            "the four-byte words carry the pinned thresholds (thousandths)"
-        );
-        assert_eq!(
-            records.map(|record| record.marker),
-            [1, 2, 3, 4, 5, 6],
-            "each band carries its own marker"
-        );
+        use crate::screens::side::{staged_song, RANK_TABLE_RECORD_BYTES};
+
+        let mut song = staged_song(0x09d8);
+        assert_eq!(RANK_TABLE_RECORD_BYTES, 6, "exe record stride is six bytes");
+        let empty = song.rank_record();
+        assert_eq!(empty.len(), 6);
+        assert_eq!(u16::from_le_bytes([empty[0], empty[1]]), 0x09d8);
+        assert_eq!([empty[2], empty[3], empty[4], empty[5]], [0, 0, 0, 0]);
+        assert!(song.set_rank(2, 5), "an empty slot takes the grade");
+        let stored = song.rank_record();
+        assert_eq!(stored[4], 5, "difficulty 2 writes byte offset 2 + 2");
+        assert_eq!([stored[2], stored[3], stored[5]], [0, 0, 0]);
+        let before_lower = song.rank_record();
+        assert!(!song.set_rank(2, 5), "an equal frame never rewrites");
+        assert!(!song.set_rank(2, 3), "a lower frame never overwrites");
+        assert_eq!(song.rank_record(), before_lower);
+        assert!(song.set_rank(2, 7), "a higher frame overwrites the slot");
+        assert_eq!(song.rank_record()[4], 7);
+        assert!(!song.set_rank(3, 1), "the shell stages three chart slots");
         // The chooser still climbs the pinned ladder independently:
         // 3135 clears the truncated 0.30 edge (3134 at reference
         // 10_450) into frame 3; 9928 sits in the top band at frame 6.
@@ -1389,6 +1365,12 @@ mod result_page_and_band_tests {
         assert_eq!(super::result_grade_frame(&band_score(9_928), 51), Some(6));
     }
 
+    /// Exe verdict byte table (`FUN_004c3120`, VA `0x4c3120` / file `0xc3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780):
+    /// member byte `+0x21d2` 1 -> frame 1, 2 -> frame 2, else frame 3;
+    /// win-flag writer stays OPEN (next step: paired #378 capture).
+    /// Live chain: main.rs::run_play -> OnlineSession::paint ->
+    /// ScreenGame::result_verdict -> winlose_frame.
     // (7.55, word `0x21d2`)
     #[test]
     fn winflag_byte_selects_the_pinned_verdict_frame() {
@@ -1412,9 +1394,11 @@ mod result_page_and_band_tests {
         );
     }
 
-    /// #1073 page clip. Live chain: `main.rs::run_play` →
-    /// `ScreenGame::paint_result` → `paint_result_scene` →
-    /// `paint_result_body_frame` → the viewport-gated page blit.
+    /// #1073 page clip. Exe clamps a draw rect against the active page
+    /// rect (`FUN_0042afd0`, VA `0x42afd0`, ev_534eb4bc38eafc8523b8c16e7f8463f2d0ccccd02f3b95b0a4e9bac5bff1c351);
+    /// 800x600 canvas geometry is the shipped screen surface.
+    /// Live chain: `main.rs::run_play` → `ScreenGame::paint_result` →
+    /// `paint_result_scene` → `paint_result_body_frame` → page clip.
     #[test]
     fn result_body_frame_clips_to_the_active_native_page() {
         let mut figure = single_layer_figure(0, 0, 0x03E0);
@@ -1448,9 +1432,10 @@ mod result_page_and_band_tests {
         assert_eq!(result_viewport_rect().w, 800);
     }
 
-    /// #1074 active-page art. Live chain: `main.rs::run_play` →
-    /// `ScreenGame::paint_result` → `paint_result_scene` →
-    /// `paint_result_backdrop` → the staged placement's page draw.
+    /// #1074 active-page art. Exe clamps the draw/page rect
+    /// (`FUN_0042afd0`, ev_534eb4bc38eafc8523b8c16e7f8463f2d0ccccd02f3b95b0a4e9bac5bff1c351).
+    /// Live chain: `main.rs::run_play` → `ScreenGame::paint_result` →
+    /// `paint_result_scene` → `paint_result_backdrop` → placement clip.
     #[test]
     fn result_backdrop_drops_art_authored_outside_the_page() {
         let sprite = "OutsidePage.ojs";
@@ -1489,9 +1474,11 @@ mod result_page_and_band_tests {
         assert_eq!(buf[875], 0, "the off-page clone cannot bleed in");
     }
 
-    /// #1075 unclamped caller rect. `seam: the caller-rect arm is a
-    /// pure page-draw contract with no live Result caller; the pane's
-    /// retired chart-cover path is not revived here (story OPEN).`
+    /// #1075 unclamped caller rect. OPEN DEVIATION: the caller-rect arm
+    /// has no live Result caller (retired chart-cover path; story OPEN);
+    /// exe draw clip `FUN_0042afd0` (ev_534eb4bc38eafc8523b8c16e7f8463f2d0ccccd02f3b95b0a4e9bac5bff1c351)
+    /// is the page clamp. Next evidence step: one live Result caller or
+    /// retire the arm. `seam: pure page-draw contract with no caller.`
     #[test]
     fn result_caller_supplied_rect_skips_the_page_clamp() {
         let cover = Rgb555Image {
@@ -1520,9 +1507,14 @@ mod result_page_and_band_tests {
         );
     }
 
-    /// #1077 fixed-rect notice gate. Live chain: `0x55c0a0` 2016
-    /// handler → `FUN_0050ce50` → caption helper → fixed rect; our
-    /// painter route is `paint_information_message` →
+    /// #1077 fixed-rect notice gate. Exe `FUN_0050ce50` (VA `0x50ce50`,
+    /// ev_534eb4bc38eafc8523b8c16e7f8463f2d0ccccd02f3b95b0a4e9bac5bff1c351)
+    /// skips an empty string and draws a nonempty caption into its fixed
+    /// rect `(21,55)-(156,123)`. OPEN DEVIATION: the shell fallback rect
+    /// `(200,200)-(600,226)` is a shell stand-in; next evidence step is a
+    /// real Information-sheet rect pin / fallback crop.
+    /// Live chain: `0x55c0a0` 2016 handler → `FUN_0050ce50` → caption
+    /// helper → fixed rect; shell route is `paint_information_message` →
     /// `paint_cp949_into_rect` → `paint_text_into_rect`.
     #[test]
     fn result_notice_gate_keeps_empty_text_off_the_fixed_rect() {
@@ -1573,11 +1565,15 @@ mod result_page_and_band_tests {
         );
     }
 
-    /// #1032 Tier-0 speed paint seam. Live chain: `main.rs::run_play`
+    /// #1032 Tier-0 speed paint seam. Exe row painter `FUN_004c3b40`
+    /// (VA `0x4c3b40` / file `0xc3b40`,
+    /// ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0;
+    /// assembly ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710)
+    /// draws the speed label at x=0x2ad=685, y=320-3+22*row with the
+    /// fixed `X 0.5`..`X R` table. Live chain: `main.rs::run_play`
     /// → `OnlineSession::paint` → `ScreenGame::paint_result` →
     /// `paint_result_rank_rows` → `paint_result_rank_row`; the Tier-3
-    /// leg in `live_result_input_legs.rs` proves the booted board
-    /// reaches this arm with a 4050-staged record.
+    /// leg in `live_result_input_legs.rs` proves this arm from boot.
     #[test]
     fn result_rank_row_inks_the_member_speed_at_the_pinned_column() {
         let mut buf = vec![0u32; 800 * 600];
@@ -1663,10 +1659,11 @@ mod result_page_and_band_tests {
     }
 
     /// The rank byte the team pass computes is painted as `%d` at
-    /// x=91, y=317+22·row (`FUN_004c3b40`, file `0xc3b40`).
+    /// x=91, y=317+22·row (`FUN_004c3b40`, file `0xc3b40`, assembly
+    /// ev_8ec14800b6f2167f9ff99a25f6e89ebf77f1dbfb21784e85c8a56053ba502710).
     /// `seam: pure paint mirror; the live caller chain from boot is
     /// named by the two gateway guards in `session.rs` and by
-    /// `result_drain_stages_4018_rows_into_exe_record_fields`.
+    /// `result_drain_stages_4018_rows_into_exe_record_fields` (ev_a687d4d042ebb83a40fb23b1e1fb8f066f35881020b84af130e12b804db77f8f).
     #[test]
     fn result_rank_row_inks_the_computed_digit_at_the_pinned_column() {
         let row_with_rank = ResultRankRow {
@@ -1720,8 +1717,11 @@ mod result_page_and_band_tests {
         );
     }
 
-    /// #1078 scroll clamp. `seam: pure math mirror of the pinned
-    /// scroll helper; the shell stages no Result scroll list.`
+    /// #1078 scroll clamp. Exe helper `FUN_0050edb0` (VA `0x50edb0`,
+    /// ev_534eb4bc38eafc8523b8c16e7f8463f2d0ccccd02f3b95b0a4e9bac5bff1c351)
+    /// clamps the position to `[0, max - page]` and passes the signed
+    /// difference. `seam: pure math mirror of the pinned scroll helper;
+    /// the shell stages no Result scroll list.`
     #[test]
     fn result_scroll_clamps_at_the_window_and_zero() {
         assert_eq!(result_scroll_step(9, 1, 4), (4, 3), "window clamp");
@@ -1729,8 +1729,13 @@ mod result_page_and_band_tests {
         assert_eq!(result_scroll_step(3, 1, 4), (3, 2), "signed change");
     }
 
-    /// Tier-3 paint legs need a full ResultPaint; this keeps the
-    /// seam tests independent of any staged archive.
+    /// Tier-3 paint legs need a full ResultPaint; this keeps the seam
+    /// tests independent of any staged archive. Exe plate selector
+    /// `FUN_004c56a0` sets control `0x17500007` to a frame
+    /// (ev_c606a2f10795a37242b76e76ee961bcbbcd43911c80e7fd785e2eb30332f7427);
+    /// grade 0 paints no plate. `seam: pure paint generator with staged
+    /// synthetic art and no archive claim; live caller main.rs::run_play
+    /// -> ScreenGame::paint_result -> paint_result_scene.`
     #[test]
     fn result_seam_scene_paints_without_staged_art() {
         let mut figures = HashMap::new();

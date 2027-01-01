@@ -68,7 +68,10 @@ mod live_result_leg_tests {
         session
     }
 
-    /// #1073-#1075 Tier-3 Result paint capture. Live chain:
+    /// #1073-#1075 Tier-3 Result paint capture. Exe fill selects the
+    /// seven STATE_RESULT controls (`FUN_004c1b90`/`FUN_004c3120`,
+    /// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780);
+    /// control ids/rects are archive `.bnd` data. Live chain:
     /// `main.rs::run_play` → `connect::connect_and_login_with_transport`
     /// → `assemble_online_session` → `GameLoop::ingest_snapshot` →
     /// `ScreenGame::paint_result` → `paint_result_scene` →
@@ -132,7 +135,10 @@ mod live_result_leg_tests {
         finish(session, gateway.server);
     }
 
-    /// #1080 Tier-3 live-art leg. Live chain:
+    /// #1080 Tier-3 live-art leg. Exe fill selects body `0x17100001`
+    /// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780)
+    /// and the grade selector sets `0x17500007` (`FUN_004c56a0`,
+    /// ev_c606a2f10795a37242b76e76ee961bcbbcd43911c80e7fd785e2eb30332f7427). Live chain:
     /// `main.rs::run_play` → `stage_live_scenes` → `ScreenGame::paint_result`
     /// → `paint_result_backdrop` → `0x17100001` fill body → page blit.
     /// The expected ink comes from the same installed `State_Result.ojs`

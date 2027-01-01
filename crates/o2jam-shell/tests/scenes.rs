@@ -295,9 +295,13 @@ fn playing_places_struck_note_on_highway() {
 
 // OPEN DEVIATION: the Playing -> Result auto-advance and the
 // negative score-digit anchor are not statically re-derived here.
-// Next evidence step: trace the Playing end-of-song state transition
-// call site and the Result score-digit control writer before
-// claiming exe parity. Seam: ScreenGame seam with a synthetic chart.
+// Fresh exe reads: queue-empty note code 10 posts song end (prior
+// ev_a73f86e8f29e4fca1060b1c409d1151ae962fd29ec7b9c5d357f8e00a07b6316) and
+// Result entry `FUN_004c1b90` (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780)
+// has no score-digit control writer; small frames paint no GDI digits
+// (shell presentational guard, ADR-0003).
+// Next evidence step: stopped-state watch on the Playing song-end state
+// transition. Seam: ScreenGame seam with a synthetic chart.
 #[test]
 fn finished_song_lands_on_result_without_invented_score_digits() {
     let mut game = ScreenGame::new();
@@ -314,9 +318,14 @@ fn finished_song_lands_on_result_without_invented_score_digits() {
 }
 
 // OPEN DEVIATION: the Playing -> Result transition on song end is
-// not statically re-derived here (see the sibling test). Next
-// evidence step: trace the Playing end-of-song state transition
-// call site. Seam: ScreenGame seam walk with a synthetic chart.
+// not statically re-derived here (see the sibling test). Fresh exe
+// reads: `FUN_004c1b90` entry
+// (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780) and
+// result paint `FUN_004c38a0`
+// (ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0)
+// are static; the end-song transition leg stays OPEN. Next evidence
+// step: trace the Playing end-of-song state-change call site.
+// Seam: ScreenGame seam walk with a synthetic chart.
 #[test]
 fn menu_walks_full_session_to_results() {
     let mut game = ScreenGame::new();
@@ -335,9 +344,15 @@ fn menu_walks_full_session_to_results() {
     assert_eq!(game.screen(), Screen::Result);
 }
 
+/// Exe BACK sends empty `0xfb5` (4021) and RETRY sends empty `0xfaa`
+/// (4010) (`FUN_004c2cf0`, VA `0x4c2cf0`,
+/// ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780); the 4022
+/// answer installs Waiting. OPEN DEVIATION: the shell `menu_key`
+/// Confirm/Back drive Result->Waiting/Room locally; the session bridge
+/// owns the exe wire answer. Next evidence step: qualified 4021/4022
+/// Result BACK frame pair. Live chain: main.rs::run_play ->
+/// ScreenGame::menu_key -> enter_screen(Waiting/Room).
 #[test]
-// OPEN: this negative assertion is not yet exe-pinned.
-// next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
 fn result_retries_to_waiting_and_leaves_to_room() {
     let mut retry = ScreenGame::new();
     retry.load_chart(vec![(2, 5000, 7)]);
@@ -421,9 +436,11 @@ fn unfinished_chart_stays_in_playing() {
 
 // OPEN DEVIATION: the rejected transition list comes from
 // docs/lifecycle.md, not from a fresh static read of the exe state
-// table. Next evidence step: trace the exe state-change call sites
-// (state factory/exit commands) and re-pin every `can_enter` row.
-// Seam: pure state-machine table.
+// table. Fresh Result entry reads: `FUN_004c1b90`
+// (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780) and
+// verdict fill `FUN_004c3120` (same batch). Next evidence step: trace
+// the exe state-change call sites (state factory/exit commands) and
+// re-pin every `can_enter` row. Seam: pure state-machine table.
 #[test]
 fn flow_rejects_jumps_the_client_never_makes() {
     let illegal = [
@@ -462,6 +479,8 @@ fn flow_rejects_jumps_the_client_never_makes() {
 // OPEN DEVIATION: the allowed transition list comes from
 // docs/lifecycle.md; the Focus-return exits (`0x5a4b90`) are
 // offset-pinned in docs/pins, the rest are not re-derived here.
+// Fresh Result entry/fill reads: `FUN_004c1b90`/`FUN_004c3120`
+// (ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780).
 // Next evidence step: trace each exe state transition call site and
 // re-pin every `can_enter` row. Seam: pure state-machine table.
 #[test]
@@ -632,6 +651,13 @@ fn playing_layers_notes_over_staged_gauges() {
     assert_composed(&buf, &[o2jam_shell::playing::lane_note_ink(2).core]);
 }
 
+/// Exe Result fill draws the staged background; GDI digits paint only
+/// on the native canvas and the retired caption is gone
+/// (`FUN_004c3120`, ev_82c48cce5d0796e163b20717b57110f26e2846701623d243d83fe295cd1ad780;
+/// `FUN_004c38a0`, ev_56852ee4aadf4b3cd50db876ff34835cc457ca29190bd990fa96e7d9c1de6db0).
+/// OPEN: the retired (16,16) anchor negative is a shell presentational
+/// guard; next evidence step: staged Result frame render compare.
+/// Live chain: main.rs::run_play -> ScreenGame::paint_at -> paint_result_scene.
 #[test]
 fn result_layers_staged_art_without_invented_digits() {
     let mut game = ScreenGame::new();

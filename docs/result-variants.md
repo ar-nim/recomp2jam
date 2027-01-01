@@ -9,7 +9,7 @@ words with file offsets and REA evidence ids.
 
 ## Variant rules
 
-1. Solo verdict: player-count global `0x778a50` ≤ 1 selects frame 4
+1. Solo verdict: active/finish member count `0x778a50` < 2 selects frame 4
    in the fill (`FUN_004c3120`, file `0xc3120`). Frame 4 paints
    image 3 of `Result_WinLose.ojs` at (126,190), 547×65, the solo
    banner. (`ev_38f32576…`, `ev_bb4e402e…`)
