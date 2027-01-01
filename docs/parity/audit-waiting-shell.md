@@ -109,8 +109,8 @@ Verdicts:
 - `EV_QA_SCORE` = `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`
   — `FUN_004b6620` case `0x7ef` sets `DAT_00779964 = 1`; case `0xfc7`
   stores `+0xa4` with no null-control guard.
-- `EV_QA_ROLE_GUEST` = `ev_3da2b0ed6680aedbdf9ad7f7ede85fe36b9af02d51b346e94b1e1ef085b27805`
-  and `EV_QA_ROLE_MASTER` = `ev_4da25fafb504fe30a71846bf9a620008bffc168cebf29e00ffcf6e34b7b1612c`
+- `EV_QA_ROLE_GUEST` = `ev_4da25fafb504fe30a71846bf9a620008bffc168cebf29e00ffcf6e34b7b1612c`
+  and `EV_QA_ROLE_MASTER` = `ev_3da2b0ed6680aedbdf9ad7f7ede85fe36b9af02d51b346e94b1e1ef085b27805`
   — `FUN_004b4d30` disables START `0x16202012`; `FUN_004b4a00` enables it.
 - `EV_QA_CHANGE_OPEN` = `ev_df32ffdb91741867e77d4ec35932aa8e094a8f7d6c29d969a568952959e90679`
   — `FUN_004351e0` mode-8 seed.
@@ -186,7 +186,7 @@ Verdicts:
 | `a_fresh_row_pick_after_waiting_reentry_requeues_the_4000` | row pick `FUN_0044e1a0` (`EV_SEL_COMP`); fresh outbox seam | CONFIRMED | Fresh pick still queues 4000 body. |
 | `waiting_mu_select_opens_song_dialog_for_master` | `FUN_004b2540` `0x16200003` latch gate `DAT_00779964` (zero: only `0x7ee`+`0xfd3`; set: restage/cue/`(7, 0x16200003)`); `FUN_004b6620` case `0x7ef` sets latch (`EV_QA_MUSELECT`, `EV_QA_SCORE`) | WRONG TEST | Rewritten to two cases: latch zero keeps dialog closed; `0x7ef` answer sets latch and opens; latch-set MUSELECT reopens. |
 | `waiting_mu_select_is_noop_for_non_master` | non-master arm skips dialog open, posts `0xfd3`; master byte gate (`FUN_004b2540`, `EV_QA_MUSELECT`) | CONFIRMED | Test now sets latch first and asserts guest still no-op. |
-| `waiting_mu_select_cues_the_pinned_music_select_open_slot` | `0x22` cue gated by latch `DAT_00779964` (`FUN_004b2540` `EV_QA_MUSELECT`; set by `FUN_004b6620` `0x7ef` `EV_QA_SCORE`) | WRONG CODE | Ported latch gate in `restage_music_select_dialog`; test covers zero (no cue) and set (cue 0x22). |
+| `waiting_mu_select_cues_the_pinned_music_select_open_slot` | `0x22` cue gated by latch `DAT_00779964` (`FUN_004b2540` `EV_QA_MUSELECT`; set by `FUN_004b6620` `0x7ef` `EV_QA_SCORE`) | WRONG CODE | Ported latch gate is `if self.waiting_music_score_latch` in `click_waiting_button`; the helper does the cue and restage trio. Test covers zero (no cue) and set (cue 0x22). |
 | `non_master_mu_select_cues_no_effect` | non-master arm posts `0xfd3` only, no `0x22` (`FUN_004b2540`, `EV_W_DISP`) | CONFIRMED | No cue; matches exe. |
 | `waiting_select_music_filter_click_narrows_the_search_table` | dispatcher filter arms (`FUN_0043e9b0`, `EV_SEL_CORE`); filter storage/pure rows | CONFIRMED | Filter state/row narrowing matches exe columns. |
 | `waiting_picker_shows_only_the_union_of_seated_members_owned_songs` | owned-music wire reader `0x540db0`; non-empty row narrowing ASSUMED (docs comment) | OPEN DEVIATION | Narrowing arm OPEN (assumed wire behaviour); next step tap 5027. |

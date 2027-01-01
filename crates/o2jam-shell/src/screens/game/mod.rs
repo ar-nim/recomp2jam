@@ -22818,6 +22818,10 @@ mod game_tests {
             game.push_lobby_char(typed);
         }
         assert_eq!(game.create_room_form().title, "Rock");
+        // Change both form bytes away from the seeded room values (2/0)
+        // so the mode-8 stores at 0x7789e4/0x7789e6 are observable.
+        game.create_room_form_mut().seven_key = Some(false);
+        game.create_room_form_mut().live_battle = Some(true);
 
         game.ingest_snapshot(&InputSnapshot::click_at(20, 20));
         assert_eq!(game.room_dialog(), None, "CREATE closes the sheet");
@@ -22826,7 +22830,7 @@ mod game_tests {
             .expect("the change arm queues the 3000 body");
         assert_eq!(
             body.encode_body(),
-            b"Rock\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00".to_vec(),
+            b"Rock\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00".to_vec(),
             "title, key, mode, flag, empty password, level pair, room-info word"
         );
         assert_eq!(body.room_info, 0, "the room's song id is still zero");
@@ -22843,8 +22847,8 @@ mod game_tests {
             game.room_info.title, "Jam",
             "mode-8 stores only 0x7789e6/0x7789e4; 0x778954 waits for the 3001 answer"
         );
-        assert_eq!(game.room_info.key_mode, 2, "the form key byte is stored");
-        assert_eq!(game.room_info.game_mode, 0, "the form mode byte is stored");
+        assert_eq!(game.room_info.key_mode, 0, "the form key byte is stored");
+        assert_eq!(game.room_info.game_mode, 1, "the form mode byte is stored");
     }
 
     #[test]
