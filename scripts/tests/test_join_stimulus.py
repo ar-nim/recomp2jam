@@ -321,6 +321,37 @@ class PlayingSignatureTest(unittest.TestCase):
         self.assertGreater(hud, scene.PLAYING_HUD_BLUE_FRACTION)
         self.assertEqual("playing", frames.scene_label())
 
+    def test_real_capture_signature_passes_as_playing(self) -> None:
+        # Live solo exe frame at +11.29 s after 4013 (MISS 33, GAME OVER
+        # pending): lane 0.860 dark, TIME fill blue share 0.0033 over
+        # the HUD box. The old 0.20 HUD threshold rejected every frame.
+        import numpy as np
+
+        frame = np.full((600, 800, 3), 60, dtype=np.int16)
+        frame[0:520, 0:205] = (10, 10, 14)
+        frame[557:565, 491:506] = (30, 100, 230)
+        frames = scene.Frames(":299", Path(tempfile.mkdtemp()))
+        frames.last = frame
+        lane, hud = frames.playing_metrics()
+        self.assertGreater(lane, 0.80)
+        self.assertGreater(hud, 0.001)
+        self.assertLess(hud, 0.01)
+        self.assertTrue(frames.playing_is_up())
+        self.assertEqual("playing", frames.scene_label())
+
+    def test_planet_dark_lane_shape_is_not_playing(self) -> None:
+        # Planet measured lane 0.610 dark, HUD blue 0.0018 (bottom-right
+        # blue control) -- above the old 0.60 lane cut, below the new
+        # 0.70 cut; the HUD blue alone must not relabel it playing.
+        import numpy as np
+
+        frame = np.full((600, 800, 3), 60, dtype=np.int16)
+        frame[0:317, 0:205] = (10, 10, 14)
+        frame[548:600, 776:800] = (20, 60, 200)
+        frames = scene.Frames(":299", Path(tempfile.mkdtemp()))
+        frames.last = frame
+        self.assertFalse(frames.playing_is_up())
+
     def test_loading_pixels_are_not_relabelled_playing(self) -> None:
         frames = scene.Frames(":299", Path(tempfile.mkdtemp()))
         frames.last = self.frame(is_playing=False)

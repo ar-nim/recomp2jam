@@ -78,6 +78,27 @@ class MasterStartReachesTheGuestPlayGateTests(unittest.TestCase):
         self.assertEqual(2, creates[0][key_offset])
         self.assertEqual([0, 0], list(creates[0][key_offset + 1:key_offset + 3]))
         self.assertTrue(any("host room created number=42" in line for line in log.events))
+
+    def test_create_room_exposes_arena_difficulty_and_speed(self) -> None:
+        sock, log = RecordingSocket(), RecordingLog()
+        sleep_seen: list[float] = []
+        original_sleep = host.time.sleep
+        host.time.sleep = sleep_seen.append  # type: ignore[assignment]
+        try:
+            host.create_room(
+                sock, FakeCreateRoomAnswer(), log, "WINEJOIN", 757,
+                arena=3, difficulty=1, speed=4,
+            )
+        finally:
+            host.time.sleep = original_sleep
+
+        music = [body for opcode, body in sock.sent if opcode == 4000]
+        self.assertEqual([struct.pack("<HBB", 757, 1, 4)], music)
+        arena = [body for opcode, body in sock.sent if opcode == 4002]
+        self.assertEqual([struct.pack("<i", 3)], arena)
+        self.assertIn("host music set 757/1/4", log.events)
+        self.assertIn("host arena 3", log.events)
+
     def test_start_sends_eleven_master_latency_frames_with_last_flag(self) -> None:
         sock, log = RecordingSocket(), RecordingLog()
 

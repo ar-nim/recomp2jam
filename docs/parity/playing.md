@@ -11,15 +11,20 @@
 
 ## 2026-12-08/09 — the matched-oracle era (supersedes the November verdicts where they conflict)
 
-The rendered oracle is now state-matched: `playing-matched-native`
-loads the REAL o2ma757 Hard chart (misses rate — MISS 27 by 8 s — and
-the life bar drains to 0 exactly like the exe's all-miss capture),
-rides the main walk pre-strike, venue = `Playing_NormalBG3` (arena
-word ≡ 0 mod 3, the zero→3 variant; the lane sweep 0/1/2 missed it
-because word 0 is filtered by `arena_stage_word`, 1..=36). The
-reference: `~/scratch/references-o2jam/playing/exe.png` (native
-800x600, all-miss instant). The residual highway diff is FLAT ~20%
-from 3 s to 26 s — structural, not state.
+`playing-matched-native` loads the REAL o2ma757 Hard chart (`real_757_chart`,
+level 2), paints at 8 s (`PLAYING_MATCHED_PAINT_MS`), venue =
+`Playing_NormalBG3` (room arena 3), no input: at that instant it shows
+`BAD 0`, `MISS 27`, life 190 (Hard Miss -30) and arms the Miss word.
+The restored reference `~/scratch/references-o2jam/playing/exe.png`
+(native 800x600) is **not** that all-miss instant: it is the Playing-entry
+pre-note frame at `+2.189 s` after `S2C 4013` (`MISS 0`, `BAD 0`, full
+life, empty TIME bar, no notes, no judgement word). In the same run the
+exe reaches `MISS 27` at `+10.19..+10.39 s` after 4013 with the orange
+6-frame `MISS` word, and the life bar drains to 0 by `+11.29 s` (`MISS 33`).
+See `docs/parity/rendered-oracle-status.md` for the stream numbers and
+the owner-approval step to re-baseline `playing` against a state-matched
+`MISS 27` frame. The residual highway diff had been FLAT ~20% from 3 s
+to 26 s — structural, not state.
 
 Findings that supersede earlier rows:
 
@@ -28,8 +33,9 @@ Findings that supersede earlier rows:
    (probed: solo stages 1/2/4/5 all 82-98% off; the duo walk's
    stage 3 art pixel-matches the capture at 7.5%).
 2. **The BP edge gauge is a FILL, not a whole blit** — the exe masks
-   the gradient column to its level (the all-miss capture shows the
-   empty gray housing; the owner's mid-play frame the gradient). Our
+   the gradient column to its level (the restored Playing-entry
+   reference with `MISS 0` shows the empty gray housing; the owner's
+   mid-play frame the gradient). Our
    `paint_gauge_fill` clips the art bottom-up by the jam progress.
    REA reads (TICKET #1303): creator FUN_004ed650 (VA 0x4ed650) loads
    `BpPoint_Left_bar.ojs` at loop index 2 (code 0x1b500002) and paints
@@ -44,10 +50,15 @@ Findings that supersede earlier rows:
    play, or trace the origin of FUN_004e21c0's in_stack_0000215e.
    Guard: `bp_edge_gauge_masks_to_the_jam_fill` (jam 0 inks nothing,
    500 inks the bottom half only, 1000 more than 500).
-3. **The life band is NOT a fill**: the exe paints the orange band
-   whole even at life 0 (measured 1141 orange px in the drained
-   capture at (238,271,12,247)). A clip there was tried and reverted
-   on the numbers (cells 1_1/1_2 rose).
+3. **The life band IS a life-scaled fill (corrected 2027-01-01)**:
+   orange pixels in rect `(238,271,12,247)` measure 1320 at the
+   full-life reference (`+2.189 s`, `MISS 0`), 638 at `+8.54 s`
+   (`MISS 17`, life 490), 196 at `+10.19 s` (`MISS 27`, life 190),
+   and 0 at `+11.29 s` (`MISS 33`, life 0). The earlier "whole band at
+   life 0 / 1141 px in the drained capture" reading came from the
+   mislabelled early reference and is withdrawn; a clip trial that
+   was reverted on old cell numbers should be re-judged against a
+   state-matched reference.
 4. **The lane tints and the tutorial stems were invented** — both
    deleted (the strip art `Note_BG.ojs` is the highway surface; the
    `KeyEffect_Tutorial_*` stems are tutorial-mode art). Receptor
@@ -57,22 +68,38 @@ Findings that supersede earlier rows:
    inside `[+0x9c0, +0x9dc)` and decrements the tier counter when the
    sweep completes (decompile ev_55939a11…); `FUN_0057a240` is the
    tempo interpolator (ms at tick), not the window. Pass-misses DO
-   arm the word: scorer `FUN_00570510` writes the tier word for every
-   tier (`0x570533`, `ev_017bfc5bdb6999a2d0011a2b8cf3fd7614753d53a8df7e471beb324fd6655521`);
-   the word arm `FUN_004deec0` maps tier 1 to ordinal `0x11` (`0x4df438`,
-   `ev_3bde090846e990cd52892a8fa96e2a8afff37f183740c6838669563f57d9b7ff`),
-   selects that control (`0x4df49f`,
-   `ev_6335d8e136c8ab80eeba302f75fd71dcbab8fd1a2ee4022c6c5c52dc8ee256fe`)
-   and arms it through `FUN_0042f400` (`0x4df4f6`,
-   `ev_3ffe16f85d1d8bed85aa7c67ad14f69dcddc442433d012b446e2ea01d989cc54`).
-   The Cool/Good-only `+0x9f8` state is the long-note tick arm, not the
-   word control. The word art is single-frame (`Note_<tier><stage>.ojt`,
-   probed: 1 frame each — the "garbled sprite" was the correct Korean
-   MISS art). Later ctor reads resolve the lifetime: mode 0/end 0
-   leave the rated word painted until the next rating re-arms it
-   (coverage row; ctor evidence
-   `ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa`);
-   the earlier 600 ms approximation is retired.
+   arm the word (fresh REA 2027-01-01: dispatcher assembly
+   `ev_c62db73cd13bc647101dcc1474a0b6681d24456ef91cfe939b8ff9421ba44194`,
+   scorer assembly `ev_3cd88c1371eaff3883633e42d546b242234aa812b427e1d803bdfbd543d62aa1`,
+   arm assembly `ev_ab0d523c92091189ee068843d33b5c3e0442d10f8590bfe20a6b4b5daf22d00b`):
+   dispatcher `FUN_0056e170` calls the scorer with tiers 4/3/2/1 at six
+   sites (`0x56e527`, `0x56e6a7`, `0x56e85b`, `0x56e889`, `0x56e8f1`,
+   `0x56e973`); scorer `FUN_00570510` stores the tier at `+0xb58+lane*2`
+   for every rating (`0x570533`); arm `FUN_004deec0` maps tier 1..4 to
+   controls `0x11..0x14` (`0x4df438`/`0x4df41c`/`0x4df320`/`0x4df304`),
+   hides all four and arms the selected control through `FUN_0042f400`.
+   Dead-life nuance: when the entry life word `+0x3970` is 0, the scorer
+   clears the tier for Bad/Miss (`0x5709a2`) so no new word arms, while
+   Cool/Good leave the stored tier. `FUN_004ec700` is the Playing
+   command/caption handler, not the word arm. The Cool/Good-only `+0x9f8`
+   state is the long-note tick arm, not the word control.
+   Word art is two-branch: `FUN_004e7850` resolves `_Note_<tier>.ojt`
+   through the display gate `FUN_004189b0` -> `FUN_00415d40` (bit 1 of
+   Display `+0x28`). Gate set gives stage-numbered
+   `Note_<tier><stage>.ojt` (128x128, one frame; stage 3 is the Korean
+   `빨리!` art at half-scale); gate clear gives bare `Note_<tier>.ojs`
+   (6 frames, orange MISS/BAD/GOOD/COOL, per-frame anchors, native
+   scale). The captured exe run took the gate-clear branch: `+8.54 s`
+   and `+10.19..+10.39 s` frames show the 6-frame orange word fading
+   out, so the earlier "mode 0/end 0 paints until the next rating"
+   lifetime is contradicted by the capture. `FUN_004e85f0` sets mode 4
+   on word controls `0x11..0x16` when active, and `FUN_0042f040`
+   advances modes 3..9; the exact solo mode path for the word view is
+   OPEN (next step: stopped-state read of view `+0x154/+0x164` across a
+   miss). Shell divergence: it stages only the gate-set `.ojt` art
+   (zero-colorkey black-box bug fixed 2027-01-01 in
+   `stage_judgement_words`); implementing the gate-clear `.ojs` frames,
+   anchors and 6-frame fade is the next static/code step.
 6. **G6 is a lane note-body/span painter**, not a receptor pair
    (decompile ev_38b4401d…/ev_ad097507…: gate word `lane*3+6`, a
    note-record sort `FUN_0056c810`, two span walks `FUN_0056c2f0`
