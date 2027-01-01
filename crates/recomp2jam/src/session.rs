@@ -15430,7 +15430,8 @@ pub(super) mod session_tests {
         assert!(session.peer_ranks().is_empty());
         assert_eq!(session.peers().rank_row(0), Some(0));
         // The same echo seats the shell gauge: slot 2 paints its
-        // full green fill in the Playing mirror.
+        // full green fill at Map_Avatar rect 2 + Avatar_Info record 4
+        // (392,376,46,8), scaled on 70x60 to (34,37,4,1).
         assert_eq!(session.game.live_play().peers().life(2), Some(1000));
         let mut buf = vec![0u32; 70 * 60];
         session.game.paint_at(
@@ -15441,7 +15442,7 @@ pub(super) mod session_tests {
             },
             0,
         );
-        assert_eq!(buf[2 * 70 + 65], o2jam_render::pack_xrgb(0x20, 0xE0, 0x20));
+        assert_eq!(buf[37 * 70 + 34], o2jam_render::pack_xrgb(0x20, 0xE0, 0x20));
     }
 
     #[test]

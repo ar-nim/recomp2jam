@@ -5835,7 +5835,7 @@ const TALLY_SPEED_NATIVE: (i32, i32) = (487, 579);
 const TALLY_TITLE_NATIVE: (i32, i32) = (520, 579);
 /// Strip volume origin: the bound `IDC_TEXT_SPLAY_VLOLUME` rect
 /// (705,579) 44x9 (`State_Playing.bnd` rect[16]; the photo's
-/// `VOL 58%`). No-archive fallback only (see above).
+/// `58％`, raw 148 / 2.55 truncated). No-archive fallback only (see above).
 const TALLY_VOLUME_NATIVE: (i32, i32) = (705, 579);
 /// EXIT readout on the native canvas: staged `Playing_Exit.ojs`
 /// anchor `(751,554)` (archive slot 92, 42x42 button art).
@@ -6177,7 +6177,7 @@ pub(crate) struct AvatarLayout {
     pub(crate) speed_origin: (i32, i32),
     /// Strip song-title origin.
     pub(crate) title_origin: (i32, i32),
-    /// Strip volume origin (`VOL <n>`).
+    /// Strip volume origin (`%d％`).
     pub(crate) volume_origin: (i32, i32),
     /// EXIT text origin.
     pub(crate) exit_origin: (i32, i32),
@@ -13205,8 +13205,9 @@ mod avatar_scene_tests {
 
     /// The exe `TimeBar` control is the `Normal_TimeBar.ojs` art (archive
     /// record anchor (489,556) 254x10) whose rect is resized by
-    /// `FUN_005709c0`'s truncated percent `trunc(100*now/duration)`
-    /// (`ROUND(((double)now / duration) / 10.0)`, double 10.0 at 0x64ce00,
+    /// `FUN_005709c0`'s truncated percent `trunc(100*now/duration)`:
+    /// `trunc(((double)now / duration) / 10.0)` with FISTP toward zero
+    /// under FPU control word 0xc00 (double 10.0 at 0x64ce00,
     /// ev_a99f10b09a5b25cf2625a040968347c9ded174b8ed76b90a9927f21f2ab00c3a,
     /// ev_0f00a7cc701c6828fa18f6c4184fa2f981f9d155c3f301f2e6ece833655da205,
     /// assembly ev_8748cecbead4043eb33232460e9225a1e8286dc15283f2d037eea4392602359c)

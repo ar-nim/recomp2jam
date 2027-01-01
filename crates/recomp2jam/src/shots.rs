@@ -413,10 +413,12 @@ pub(crate) fn capture_kit_equipment() -> [i32; 17] {
 }
 /// Player caption staged for the playing shot.
 const PLAYING_PLAYER: (u32, &str) = (43, "TESTER");
-/// Volume readout staged for the playing shot: the reference photo's
-/// strip shows `VOL 58%` (`docs/playing-reference.md`); the shell
-/// paints `VOL <n>` at the bound `IDC_TEXT_SPLAY_VLOLUME` rect.
-const PLAYING_VOLUME: u8 = 58;
+/// Volume raw value staged for the playing shot: the reference photo's
+/// strip shows `58％` (`docs/playing-reference.md`). The exe volume
+/// formatter divides raw by 2.55 and truncates, then formats `%d％`
+/// (`FUN_004e9b70`/`FUN_004ef920`), so raw 148 -> 148 / 2.55 = 58.
+/// The shell paints `58％` at the bound `IDC_TEXT_SPLAY_VLOLUME` rect.
+const PLAYING_VOLUME: u8 = 148;
 /// Host song pick the playing shot captions (catalog id 757, Hard
 /// chart — the paint re-syncs the song line from this). Speed code 3
 /// = X2 by the exe setter `FUN_00570a70` (docs/scroll-map.md).
@@ -1766,7 +1768,8 @@ fn catalog_record(song_id: u32, title: &str, artist: &str) -> Vec<u8> {
 /// worn figure (`avatar.opa`; a missing or unstackable archive keeps
 /// no figure), the host song pick whose caption the Playing paint
 /// re-syncs into the scene and tally strip, and the volume readout
-/// (`VOL 58`, the reference photo's strip readout). Staged after the
+/// (`58％`, raw 148 / 2.55 truncated, the reference photo's strip
+/// readout). Staged after the
 /// loading shot so earlier shots stay untouched; never fails. The
 /// one-song fallback keeps the playing caption byte-stable even after
 /// the musicselect staging above (same host pick, same title).
@@ -2996,9 +2999,10 @@ mod tests {
 
     #[test]
     fn playing_shot_paints_the_staged_volume_readout() {
-        // The reference photo's tally strip carries a `VOL 58%` readout;
-        // the shot stages the same volume so `playing.png` shows the
-        // shell's `VOL <n>` ink at the bound VOLUME rect (705,579).
+        // The reference photo's tally strip carries a `58％` readout;
+        // the shot stages raw volume 148 (148 / 2.55 truncated = 58) so
+        // `playing.png` shows the exe `%d％` ink at the bound VOLUME
+        // rect (705,579).
         let walk_to_playing = |game: &mut ScreenGame| {
             game.menu_key(MenuKey::Back, true);
             game.click_planet(136, 88);
@@ -3033,7 +3037,7 @@ mod tests {
         // The bound VOLUME rect (705,579) 44x9 isolates the readout:
         // nearest other strip ink is the title line (ends x 666) and
         // the EXIT button art (starts x 751). The staged strip art is
-        // identical in both frames, so only the `VOL <n>` ink may
+        // identical in both frames, so only the `58％` ink may
         // differ inside the box.
         const VOLUME_BOX: (usize, usize, usize, usize) = (703, 577, 751, 589);
         let box_bytes = |buf: &[u32]| {
@@ -3591,11 +3595,11 @@ mod tests {
             bar,
             o2jam_render::Rect {
                 x: 489,
-                y: 560,
+                y: 556,
                 w: 254,
                 h: 10
             },
-            "ticket #843: the staged TIMEBAR rect must ride the capture-pinned row"
+            "the staged TIMEBAR rect is State_Playing.bnd rect 2 verbatim"
         );
         let paint_at = |now_ms: u64| {
             let mut scene = AvatarScene::default();

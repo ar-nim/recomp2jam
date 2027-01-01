@@ -290,15 +290,15 @@ stay hidden. No painted constant was reintroduced.
 | playing.rs:137 `GAUGE_FILL_INSET` | 1 | none | staged `Life_gauge_back/bar` pair pins the +1 rule | DONE | None |
 | playing.rs:144 `STRIP_ROW_NATIVE` | 554 | none (sprite) | `Playing_Exit.ojs` (751,554), `Normal_TimeBar.ojs` (489,556) anchors | DONE | None |
 | playing.rs:148 `JAM_DIGIT_FALLBACK_Y` | 4 | none | fallback row, unbound art | RUNTIME | Keep |
-| playing.rs:153 `NATIVE_PEER_BAR` | (754,0,46,8) | none (unbound stacked gauges) | size from `Avatar_Info_LifeGauge.ojs` 46x8 (slot 6); origin = runtime stacking | RUNTIME | Keep; size already archive-pinned |
+| playing.rs `NATIVE_PEER_BARS` (8 seats) | (392,216)/(535,216)/(392,376)/(535,376)/(265,241)/(659,241)/(265,401)/(659,401), 46x8 | `Map_Avatar.bnd` rects 0..7 + `Avatar_Info.bnd` record 4 | `FUN_004da630` loops seats -> `FUN_004e07b0(seat, Map_Avatar left/top)`; record 4 (+0x40, (85,55)-(131,63)) + seat origin; `ev_51a9a25ca0e844edca2f73fea3051581f8076d9c62e596c6705882a98bd3123a`, `ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480` | DONE | per-seat placement pinned; top-right stacking retired |
 | playing.rs `COMBO_DIGIT_LAYOUT_BOX` / `COMBO_DIGIT_HIDE_OFFSET` | (0x59,0x3C)-(0xD5,0xD2) / −0x5A,−0x3C | none (unbound runtime digit controls) | exe number engines `0x528E20`/`0x529230` `SetRect` + hide offsets (claim A45, `docs/playing-digits.md` §3, ev `03aa0c52…`/`6d253f51…`) | DONE (replaces the invented `COMBO_ROW_ABOVE_LINE`, #105) | None |
 | playing.rs `PLAY_TIME_FONT_SPRITE` (staged `PlayTimeNum.ojs`, unpainted) | none — no anchor exists | negative exe pin: the only painter reading the HUD object's `PlayTimeNum` slot (+0x14, filled by loader `FUN_0050d060` file `0x10D060`) is `FUN_0050d800` (file `0x10D800`), which has zero E8 call sites and zero dword references in the 5,029,888-byte `OTwo.exe` (SHA-256 `83a04541…72c823b`); the HUD object (VA `0x768184`) is consumed only by the CPlayerInfo painters (file `0xDF5D0`/`0xDFA90`), which call just the Scroe/ComboScroe/P2P painters (file `0x10D2D0`/`0x10D590`/`0x10D430`); the string is unique at file `0x24c0d8`; the reference strip carries no MMSS ink | DONE (7.55 never paints play-time digits) | None |
 | playing.rs:289 `LONG_COMBO_PLATE_INK` | (52,61) | none (sprite frame) | `Playing1.opi` slot 432 frame 1, 74x9 at (52,61) | DONE | None |
 | playing.rs:295 `NATIVE_LONG_COMBO_PLATE` | (91,282,74,9) | none (sprite frame) | photo bright-ink scan = slot 432 frame at 1:1 | DONE | None |
 | playing.rs:2476/2478 `SCENE_NATIVE_W/H` | 800 / 600 | none | canvas | RUNTIME | Keep |
 | playing.rs:2483 `AVATAR_SEAT_NATIVE` | (307,161,300,300) | `Map_Avatar.bnd` r0 (307,161)-(607,461), exact | no ControlList block binds it — exe loads by name (`docs/bnd-semantics.md`) | DONE | None |
-| playing.rs:2492 `AVATAR_LEVEL_OFFSET` | (92,34) | none: `Avatar_Info.bnd` rects do not match; seat-relative photo offset | reference photo only | OPEN | Rig: exe plate placement |
-| playing.rs:2496 `AVATAR_LIFE_OFFSET` | (93,54) | none | same photo | OPEN | same |
+| playing.rs `AVATAR_LEVEL_OFFSET` | (86,37) | `Avatar_Info.bnd` record 0 (86,37)-(118,52) | `FUN_004e01d0` places record 0 + seat origin (393,198) at seat 0; `ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480` | DONE | static exe record replaces photo offset |
+| playing.rs `AVATAR_LIFE_OFFSET` | (85,55) | `Avatar_Info.bnd` record 4 (85,55)-(131,63) | `FUN_004e07b0` places record 4 + seat origin (392,216) 46x8; `ev_21387039a4ac83d46b39927b7fe48719a1c6d1de43df5e1ad761bbdf79265289`, `ev_fac0781d4aeef08aaf641dbc7de37aac66c5a21527da94e9910c0b68b91b2480` | DONE | static exe record replaces photo offset |
 | playing.rs:2499 `AVATAR_LIFE_SIZE` | (46,8) | none (sprite) | `Avatar_Info_LifeGauge.ojs` 46x8 (slot 6) | DONE | None |
 | playing.rs:2526 `TALLY_TIME_NATIVE` | (489,556,254,10) | `State_Playing.bnd` r2 (489,556)-(743,566), exact | `IDC_IMAGE_SPLAY_TIMEBAR 0x1b500003`, entry 215 | DONE | None |
 | playing.rs:2534 `TALLY_SPEED_NATIVE` | (487,579) | r15 origin (487,579) 28x9 | `IDC_TEXT_SPLAY_SPEED 0x1b400010`, entry 228 | DONE | None |
@@ -365,9 +365,10 @@ Total audited rows: 91 (64 DONE + 18 RUNTIME + 9 OPEN), plus 22 retired and
 - Playing combo row is pinned (2026-11-12, #104/#105): the digits
   paint at the exe layout box `COMBO_DIGIT_LAYOUT_BOX`
   (playing.rs, claim A45) — no rig needed. The avatar plate offsets
-  `AVATAR_LEVEL_OFFSET`/`AVATAR_LIFE_OFFSET` (playing.rs) stay OPEN:
-  (Room inset, waiting chat pitch, and caret were pinned in the
-  2026-11-09 rig session — see the DONE rows above.)
+  `AVATAR_LEVEL_OFFSET` (86,37) and `AVATAR_LIFE_OFFSET` (85,55) are
+  `Avatar_Info.bnd` records 0 and 4 plus the seat origin (2026-12-01
+  static pass; see DONE rows above). (Room inset, waiting chat pitch,
+  and caret were pinned in the 2026-11-09 rig session.)
 
 ## Surprises
 
