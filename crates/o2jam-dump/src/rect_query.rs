@@ -159,15 +159,20 @@ mod tests {
         assert_eq!((rect.x1, rect.y1, rect.x2, rect.y2), (10, 20, 30, 40));
     }
 
-    /// OPEN DEVIATION (unknown-id `anyhow::Err` is our CLI tool contract, not exe).
-    /// `query_control_rect` bails with `"unknown control id: IDC_MISSING"` when no control
-    /// list entry matches. Exe rect selector `FUN_00548640` (VA `0x548640`, file `0x48640`)
-    /// returns an all-zero 16-byte rect on an out-of-range ordinal rather than an error,
-    /// and no exe function returns `anyhow::Result` (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b).
+    /// OPEN DEVIATION (stage-1 unknown-string-name error is our CLI tool contract, not exe).
+    /// Two distinct stages: (1) our `query_control_rect` matches the STRING name in
+    /// `ControlList_Interface.txt` and bails (`"unknown control id: IDC_MISSING"`) when no
+    /// entry has that name — BEFORE any `.bnd` load or numeric ordinal lookup. (2) Exe rect
+    /// selector `FUN_00548640` (VA `0x548640`, file `0x48640`) is a numeric-ordinal stage
+    /// only: given a numeric code it computes `(code & 0xfff) - 1` and returns an all-zero
+    /// 16-byte rect when that ordinal is out of range (never a string lookup, never `Err`)
+    /// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b,
+    /// ev_faa168c38351cb5b5dd8c7c34904694a769970060c3ce32d86128cc0e525b482). So this test's
+    /// error comes from stage 1 and is not modeled on `FUN_00548640`'s fallback.
     /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:283`) -> `query_control_rect`.
-    /// next evidence step: check how exe control creation callers handle a missing/unknown
-    /// control code (zero rect + default placement vs assert) and pin that behavior for
-    /// our interactive shell rather than the dump tool's exit error (#916).
+    /// next evidence step: trace exe's stage-1 ControlList id-to-code lookup (when a named
+    /// control is absent from a parsed ControlList table) to see if the exe falls back or
+    /// warns, rather than comparing stage 1 against `FUN_00548640` (#916).
     #[test]
     fn unknown_control_fails_loudly() {
         let archive = test_archive::build_archive(&[
@@ -177,13 +182,15 @@ mod tests {
         assert!(query_control_rect(&archive, "IDC_MISSING").is_err());
     }
 
-    /// OPEN DEVIATION (duplicate `unknown_control_fails_loudly` path; tool error contract).
-    /// Same `query_control_rect` miss arm as `unknown_control_fails_loudly`; exe rect
-    /// selector `FUN_00548640` (VA `0x548640`, file `0x48640`) returns a zero rect for
-    /// out-of-range ordinals and has no `Result` error type
-    /// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b). Strengthened
-    /// here to assert the error names the missing id and specific message (no coords can
-    /// exist on an `Err`), while `unknown_control_fails_loudly` keeps the broader check.
+    /// OPEN DEVIATION (duplicate stage-1 miss arm of `unknown_control_fails_loudly`).
+    /// Fails in `query_control_rect`'s string-name search of ControlList blocks BEFORE any
+    /// numeric ordinal is computed. `FUN_00548640` (VA `0x548640`, file `0x48640`) belongs
+    /// to a later, numeric stage: given a code whose `(code & 0xfff) - 1` ordinal is out of
+    /// range it returns a zero 16-byte rect, never a `Result` error
+    /// (ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b,
+    /// ev_faa168c38351cb5b5dd8c7c34904694a769970060c3ce32d86128cc0e525b482). Here we assert
+    /// the stage-1 error names the missing id and specific message (no coords on `Err`),
+    /// while `unknown_control_fails_loudly` keeps the broader `is_err()` check.
     /// Live chain: `o2jam-dump` binary `main` (`src/main.rs:283`) -> `query_control_rect`.
     /// next evidence step: statics pin + live-input guard on exe's unknown-control creation
     /// path (and consider merging this duplicate test once one exe behavior is pinned); re-pin per #916.

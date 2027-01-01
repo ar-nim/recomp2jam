@@ -14,7 +14,11 @@ Assigned total: **78** tests (the brief's per-file estimates sum to **76**; two
 extra uncovered tests have ordinary `//` lines between `#[test]` and `fn`, so
 they were missed by a `#\[test\]\s*fn` enumeration: `absent_pack_reports_skip_and_returns_no_directory`
 in `real_data_gate.rs` and `no_coords_on_unknown` in `rect_query.rs`). Every
-assigned test is enumerated below.
+assigned test is enumerated below. Name matching against prior ledgers was by
+string presence: `pill_saved_bad_scores_cool_base_and_continues_combo` matched
+rename prose (`playing-test-audit-live-1.md:184`) and thus is outside the 78 (its
+pre-rename name is a table row in `playing-test-audit-game.md:111`); see the
+`o2jam-game/src/lib.rs` section note for the exact 91 = 88 + 2 + 1 breakdown.
 
 ## Fresh evidence legend (all from fresh REA calls on the pinned exe)
 
@@ -219,7 +223,7 @@ Extra uncovered test: `absent_pack_reports_skip_and_returns_no_directory` had `/
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `shipped_charts_set_bit26_only_on_tutorial_bgm_records` | `FUN_00571d60` (VA `0x571d60` file `0x171d60`) value-class kinds `9..=0x21` (7-key, max kind `0x21`, lane kinds `2..=8` excluded) + 1000-byte `local_704[(raw&0xfff)-1]` table; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a` | WRONG TEST | Replaced two tautological non-Tutorial asserts (both entailed by `sweep_chart` filter) with red-capable kind `9..=0x21` and low-12 slot `1..=1000` asserts; name kept unchanged for `scripts/gate-check.sh`. Red-proved by temporary range/kind mutations (both FAIL, restored PASS). Updated `docs/ojn-bit26.md`. |
+| `shipped_charts_set_bit26_only_on_tutorial_bgm_records` | `FUN_00571d60` (VA `0x571d60` file `0x171d60`) value-class kinds `9..=0x21` (7-key, max kind `0x21`, lane kinds `2..=8` excluded) + 1000-byte `local_704[(raw&0xfff)-1]` table; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a` | WRONG TEST | Replaced two tautological non-Tutorial asserts (both entailed by `sweep_chart` filter) with red-capable kind `9..=0x21` and low-12 slot `1..=1000` asserts; name kept unchanged for `scripts/gate-check.sh`. Red-proved by temporary range/kind mutations (both FAIL, restored PASS). Updated `docs/ojn-bit26.md`. Fixed inline comment label `Non-exe per-hit rules` -> `Exe-derived per-hit rules`.
 
 ## `crates/o2jam-dump/src/dump_ojm.rs` (4)
 
@@ -245,12 +249,20 @@ Extra uncovered test: `no_coords_on_unknown` had `//` lines between `#[test]` an
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
 | `resolves_known_control_rect` | `FUN_00548640` (VA `0x548640`, file `0x48640`) ordinal `(code & 0xfff) - 1` into `0x10`-stride 4-dword rect copy; `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | CONFIRMED | Doc comment cites ordinal/rect EV, `o2jam-dump` `main` chain, and notes `min` vs `saturating_sub` asymmetry on inverted rects. |
-| `unknown_control_fails_loudly` | `FUN_00548640` returns zero rect on out-of-range ordinal, never `Err` (file `0x48640`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Doc comment cites zero-rect fallback vs our tool's `anyhow::Err` and names exe caller next step. |
-| `no_coords_on_unknown` | Same `FUN_00548640` zero-rect fallback (file `0x48640`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b` | OPEN DEVIATION | Replaced misplaced `//` lines with `///` doc above `#[test]` (keeps `#916` + next step); strengthened body from bare `.is_err()` to also assert error text names `IDC_MISSING`. |
+| `unknown_control_fails_loudly` | Stage 1: our tool bails on unknown STRING name in ControlList before ordinal lookup. Stage 2: `FUN_00548640` takes a NUMERIC code and returns zero 16-byte rect for out-of-range `(code & 0xfff)-1` (never `Err`); `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b`, `ev_faa168c38351cb5b5dd8c7c34904694a769970060c3ce32d86128cc0e525b482` | OPEN DEVIATION | Separated stage-1 string-name bail (tool contract) from stage-2 numeric-ordinal zero-rect fallback; next step traces exe's stage-1 missing-name lookup. |
+| `no_coords_on_unknown` | Same stage-1 string-name bail vs `FUN_00548640` numeric out-of-range ordinal zero rect; `ev_c707839c1b09a5d252df10e084f7eb6e9e68677360d6d2a83f7dc5c5a69bad5b`, `ev_faa168c38351cb5b5dd8c7c34904694a769970060c3ce32d86128cc0e525b482` | OPEN DEVIATION | Proper `///` doc above `#[test]` (`#916` + next step); body asserts error names `IDC_MISSING`; comment separates stage 1 from `FUN_00548640` stage 2. |
 
 ## `crates/o2jam-game/src/lib.rs` (2)
 
-Both uncovered by prior ledgers (other 89 tests in `lib.rs` are already rows in existing ledgers).
+`lib.rs` has **91** `#[test]`s: **88** match a row in prior ledger tables (counting table
+rows with `(was ...)` in the first cell, e.g. `jam_gauge_bar_wraps_at_the_exact_threshold`
+at `playing-test-audit-game.md:134`), **2** are the assigned rows below, and **1** —
+`pill_saved_bad_scores_cool_base_and_continues_combo` — matches only rename prose
+(`docs/parity/playing-test-audit-live-1.md:184`, renamed from
+`pill_saved_bad_scores_cool_base_and_freezes_combo` which IS a row at
+`docs/parity/playing-test-audit-game.md:111`). That last test was outside this pass's
+assigned list because its current name matched prose rather than a table row; it is
+noted here for a follow-up row rather than counted as an assigned row.
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
@@ -261,7 +273,7 @@ Both uncovered by prior ledgers (other 89 tests in `lib.rs` are already rows in 
 
 | test | exe site + evidence IDs | verdict | change note |
 |---|---|---|---|
-| `synthetic_bit26_lane_note_is_preserved_and_judge_invisible` | `FUN_00571d60` lane arm stores raw word verbatim into `+0x42c` without bit-26 test (kinds 2/3 -> hits; kind 9 -> value-class `+0x504`); hold masks `(p&0x3000000)==0x2000000` (`FUN_00575fa0`) and `0x1000000` (`FUN_005772f0`/`FUN_00576540`) exclude bit 26; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a`, `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771`, `ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353` | CONFIRMED | Added full fresh EVs, `stage_chart_bytes` live chain and scope clarification: "judge_invisible" covers hold head/tail arming only — exe's lane arm still admits a bit-26-only note as a tap candidate. |
+| `synthetic_bit26_lane_note_is_preserved_and_never_arms_hold` | `FUN_00571d60` lane arm stores raw word verbatim into `+0x42c` without bit-26 test (kinds 2/3 -> hits; kind 9 -> value-class `+0x504`); hold masks `(p&0x3000000)==0x2000000` (`FUN_00575fa0`) and `0x1000000` (`FUN_005772f0`/`FUN_00576540`) exclude bit 26; `ev_bc015cb593c0999433a0212a3b279103ab842c7de988d9b65605e4fc9b667f97`, `ev_7527d751018b9b6be8f1e16b2a68c9aba2007d035e8569bf5b8fb9e8996dd86a`, `ev_4f694453e94287bfe1df9d5b2073edda5c46f74c6947940b94b3bcebf5b57771`, `ev_96ed83352c49cfa06f2c6fa6ad1e6a29c65efdcb28bd5fc3a61444f60e34a353` | CONFIRMED | Added full fresh EVs and `stage_chart_bytes` live chain. Renamed test from `..._judge_invisible` to `..._never_arms_hold` because exe's lane arm still admits a bit-26-only note as a tap candidate — only hold masks are avoided. |
 
 ## `crates/o2jam-net/tests/dispatch_inventory.rs` (3)
 
@@ -307,7 +319,7 @@ specific `next evidence step:`. Summary by family:
 6. **Dump report strings and rect-query errors (9 OPEN: 7 in `dump_ojm.rs`/`dump_ojn.rs`, 2 in `rect_query.rs`)**
    - Tests assert our CLI's English report substrings, which do not exist in the exe; error tests assert `anyhow::Result::is_err()` where exe silent abort is statically pinned (`FUN_0054ea90` sniffer-`0` close + return `0` with no popup, callers return on `0`; `FUN_00571d60` validator-`1` `_free` + `void` return with no popup). OPEN verdicts are only the tool `anyhow` contracts.
    - `old_omc_fixture` has been rebuilt to the 20-byte OMC header and moved to WRONG TEST. **`parse_omc` WRONG CODE follow-up (explicit deviation):** `check_omc_header` (`ojm.rs:721-738`) accepts a 16-byte header vs the exe's exact 20-byte read, and `parse_omc` (`ojm.rs:779`) ignores the mode-3 count at `+6` and walks to EOF instead of the exe's count-bounded loop. Next code step: fix `parse_omc` to a 20-byte header + mode-3 count bound (or ADR an intentional legacy format) with count-mismatch tests (#916). Other next steps: ADR `count_walked_notes` low-16 vs exe full-dword `!= 0` filter, and pin `o2jam-dump` CLI exit/stderr on `Err`.
-   - Also `rect_query` has 2 OPEN (`unknown_control_fails_loudly` and `no_coords_on_unknown`): duplicate unknown-id `Err` checks where exe `FUN_00548640` returns a zero rect. Next step: trace exe control-creation handling of unknown codes (and dedup once pinned).
+   - Also `rect_query` has 2 OPEN (`unknown_control_fails_loudly` and `no_coords_on_unknown`): duplicate stage-1 unknown STRING-name `Err` checks in our tool (bail before `.bnd` load), distinct from stage-2 `FUN_00548640` returning a zero rect for an out-of-range numeric `(code & 0xfff)-1` ordinal. Next step: trace exe's stage-1 ControlList name-to-code lookup on a missing name (and dedup once pinned).
 7. **Dispatch inventory doc lint (3 OPEN in `dispatch_inventory.rs`)**
    - Tests scrape our Rust/doc ids rather than exe `FUN_00558080` switch tables; codec check is a string prefix test; evidence check only requires non-`-` text.
    - Next evidence steps: build required opcode set from `FUN_00558080` (+ C2S/relay switches) case tables and check inventory `o2jam-net::` symbols resolve and carry real `ev_`/`FUN_` citations matching case handler VAs (#916).

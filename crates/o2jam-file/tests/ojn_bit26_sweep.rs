@@ -134,7 +134,7 @@ fn shipped_charts_set_bit26_only_on_tutorial_bgm_records() {
                 );
             }
         } else {
-            // Non-exe per-hit rules from FUN_00571d60: value-class
+            // Exe-derived per-hit rules from FUN_00571d60: value-class
             // channels on 7-key are kinds 9..=33 (not lane kinds 2..=8),
             // and the 1000-byte flag table indexes `(raw & 0xfff) - 1`
             // without a bounds check, so the 1-based slot must be 1..=1000.
