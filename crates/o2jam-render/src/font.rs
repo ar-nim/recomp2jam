@@ -930,6 +930,9 @@ mod tests {
         values.len()
     }
 
+    /// seam: port modern-rasterizer asset parse (owner decision in
+    /// `docs/gdi-text.md`); exe draws via GDI TextOutA/DrawTextA
+    /// (OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn embedded_asset_parses_with_latin_and_hangul_coverage() {
         let Some(font) = embedded() else {
@@ -942,12 +945,16 @@ mod tests {
         assert_eq!(scaled.glyph_id('★').0, 0, "unsupported chars map notdef");
     }
 
+    /// seam: port font-parser rejection contract
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn font_from_bytes_rejects_garbage() {
         assert!(RasterFont::from_bytes(&[]).is_none());
         assert!(RasterFont::from_bytes(&[0x00, 0x01, 0x02, 0x03]).is_none());
     }
 
+    /// seam: port rasterizer ink, Cell::Box 6x12 (`FUN_0050f280` Gulimche
+    /// 6x12, ev `ev_fd03a96be0921b089ebddc6816cc57167fa62fec37f171baae1df977ab396e0b`).
     #[test]
     fn latin_draws_ink_at_the_box_cell() {
         let (buf, end) = drawn("OK", Cell::Box, 32, 24);
@@ -955,6 +962,9 @@ mod tests {
         assert!(end > 4, "layout must advance past the origin");
     }
 
+    /// seam: port rasterizer UTF-8 Hangul coverage (claim D4; exe GDI
+    /// covers the same glyphs through its CP949 font faces, ev
+    /// `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
     #[test]
     fn hangul_renders_real_glyphs_not_blanks() {
         // CP949-sourced chat/caption text arrives as UTF-8 (claim D4):
@@ -969,6 +979,8 @@ mod tests {
         assert_ne!(han, geul, "한 and 글 draw distinct glyphs");
     }
 
+    /// seam: port rasterizer jamo coverage (ev
+    /// `ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8`).
     #[test]
     fn jamo_cells_draw_for_the_chosung_grid() {
         // The sort-grid initial consonants (U+3131..) closed their
@@ -977,6 +989,8 @@ mod tests {
         assert!(lit_pixels(&buf) >= 4, "ㄱ must rasterize");
     }
 
+    /// seam: port missing-font bitmap fallback (micro 3x5 / big 5x7)
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn missing_font_falls_back_to_the_bitmap_faces() {
         let mut buf = vec![BG; 32 * 16];
@@ -1003,6 +1017,8 @@ mod tests {
         assert_eq!(big_frame.buf[0], 0xFF_FF_FF);
     }
 
+    /// seam: port bitmap fallback width formulas
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn missing_font_widths_fall_back_to_bitmap_formulas() {
         assert_eq!(
@@ -1019,6 +1035,12 @@ mod tests {
         );
     }
 
+    /// Exe loading gate `FUN_004e47a0` (VA `0x4e47a0`, file `0x4e47a0`, ev
+    /// `ev_8b8272876a80635d75b9019784167cb8fcb68df97f25682447a13ced45302ef0`)
+    /// creates Trebuchet MS 27x65 (`+0x524`), Arial 7x14 (`+0x528`) and
+    /// Gulimche 6x12 (`+0x52c`); `FUN_0050f280` (ev
+    /// `ev_fd03a96be0921b089ebddc6816cc57167fa62fec37f171baae1df977ab396e0b`)
+    /// gives Box the 6x12 face. Bitmap-face selection is the port fallback.
     #[test]
     fn loading_cell_pins_the_gate_trebuchet_face() {
         // Gate `0x4e47a0` (`0x4e47e8`-`0x4e483a`, `docs/gdi-text.md`):
@@ -1031,6 +1053,11 @@ mod tests {
         assert!(Cell::Box.bitmap_micro());
     }
 
+    /// Exe font tables: Gulimche 6x12 (`FUN_004e47a0`, ev
+    /// `ev_8b8272876a80635d75b9019784167cb8fcb68df97f25682447a13ced45302ef0`),
+    /// result Gulimche/Arial 8x16 (`FUN_004c2390`, ev
+    /// `ev_1f46aed94068dd8b774203c254e7ad50e6b42962d2e7c3527a64f0c41985cce6`),
+    /// gate Trebuchet MS 27x65 (`FUN_004e47a0`).
     #[test]
     fn cells_map_to_pinned_gdi_sizes() {
         assert_eq!(Cell::Box.size(), (6, 12));
@@ -1045,6 +1072,8 @@ mod tests {
         assert!(loading_w > result_w, "{loading_w} must exceed {result_w}");
     }
 
+    /// seam: port rasterizer advances an unsupported glyph blank
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn unsupported_char_advances_blank() {
         let (blank, _) = drawn("★", Cell::Box, 32, 24);
@@ -1060,6 +1089,8 @@ mod tests {
         );
     }
 
+    /// seam: port decimal text formatting (no leading zeros)
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn numbers_render_decimal_without_leading_zeros() {
         let (buf, _) = drawn("0", Cell::Box, 32, 24);
@@ -1071,6 +1102,8 @@ mod tests {
         );
     }
 
+    /// seam: port rasterizer per-pixel frame clip
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn glyphs_clip_at_frame_edges() {
         let mut buf = vec![BG; 12 * 12];
@@ -1095,8 +1128,15 @@ mod tests {
         assert!(clean_frame.buf.iter().all(|pixel| pixel == &BG));
     }
 
+    /// OPEN DEVIATION: the advance pairs are measured on the bundled Noto
+    /// subset through the Wine-GDI FreeType recipe (E1/E3, `docs/gdi-text.md`),
+    /// not read from exe code; exe creates Gulimche 6x12 through GDI
+    /// (`FUN_0050f280`, ev
+    /// `ev_fd03a96be0921b089ebddc6816cc57167fa62fec37f171baae1df977ab396e0b`).
+    /// ADR-0017 ruling 5 keeps GDI pitch-table parity as the endgame
+    /// workstream; next evidence step: pin GDI advance/pitch tables as data.
     #[test]
-    fn freetype_box_advances_match_the_exe_table() {
+    fn freetype_box_advances_match_the_measured_recipe() {
         // E3 step table (recipe in `docs/gdi-text.md`). The table
         // was measured on NotoSansCJK-Regular.ttc; the embedded
         // subset face shares these pinned pairs, so the guard
@@ -1127,8 +1167,13 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: subset-measured H/bracket top rows via the Wine-GDI
+    /// recipe; exe glyph pixel rows are GDI-rasterized (`FUN_0042c4c0`
+    /// TextOutA, ev
+    /// `ev_3a2dfab9dff2c77f5a1b8302d01672cb2e372e8d12a3f806894b74bd3562a313`).
+    /// ADR-0017 ruling 5; next evidence step: GDI pitch/metrics tables.
     #[test]
-    fn freetype_box_cap_and_bracket_tops_match_the_exe_rule() {
+    fn freetype_box_cap_and_bracket_tops_match_the_measured_recipe() {
         // Subset-measured: H top 7 rows and bracket top 7 rows
         // above the baseline the painter uses
         // (`baseline_offset_px`). Subset-measured 7; the recipe
@@ -1158,6 +1203,11 @@ mod tests {
         }
     }
 
+    /// OPEN DEVIATION: grayscale coverage levels are a capture-pinned
+    /// reference-frame tally (E2, `docs/gdi-text.md`), not exe code; the exe
+    /// draws text with GDI `TextOutA` (`FUN_0042c4c0`, ev
+    /// `ev_3a2dfab9dff2c77f5a1b8302d01672cb2e372e8d12a3f806894b74bd3562a313`).
+    /// Next evidence step: rendered oracle diff for the Box font.
     #[test]
     fn freetype_box_inks_antialiased_not_1bit() {
         // Grayscale coverage (E2): the Box path blends many
@@ -1168,6 +1218,9 @@ mod tests {
         assert!(levels > 2, "grayscale coverage must blend levels: {levels}");
     }
 
+    /// seam: port fallback contract when the FreeType face refuses bytes
+    /// (`FUN_0041c620` has a GDI face fallback; modern rasterizer seam,
+    /// ev `ev_3a2dfab9dff2c77f5a1b8302d01672cb2e372e8d12a3f806894b74bd3562a313`).
     #[test]
     fn freetype_missing_face_falls_back() {
         // The production load helper rejects garbage bytes, and

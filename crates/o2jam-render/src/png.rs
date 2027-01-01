@@ -89,6 +89,8 @@ fn adler32(data: &[u8]) -> u32 {
 mod tests {
     use super::*;
 
+    /// seam: port-only PNG capture encoder, no exe counterpart
+    /// (OTwo 7.55 identity ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn png_carries_signature_and_dimensions() {
         let rgb = [0x11, 0x22, 0x33];
@@ -104,6 +106,8 @@ mod tests {
         assert_eq!(png[25], 2);
     }
 
+    /// seam: port-only stored-deflate block writer
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn png_stored_blocks_round_trip() {
         let rgb: Vec<u8> = (0..18).map(|i| (i % 7) as u8).collect();
@@ -124,6 +128,8 @@ mod tests {
         assert_eq!(len, 2 * (3 * 3 + 1), "two filtered scanlines");
     }
 
+    /// seam: port-only zlib Adler-32 checksum against the RFC 1950 worked example
+    /// (ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8).
     #[test]
     fn adler32_matches_the_reference_value() {
         // "Wikipedia" is the classic worked example.

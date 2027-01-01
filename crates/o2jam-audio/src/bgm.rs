@@ -332,6 +332,13 @@ mod tests {
         bank
     }
 
+    /// Exe Result entry pushes `(0x13, once)` at VA `0x4c1caf` (bytes
+    /// ev_1732123096e36f81879b8fafe914a3e2d742dbe983e72db765593cbb1884094a)
+    /// through selector `FUN_00551820` -> worker `FUN_0054bc50` (ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e);
+    /// boot bank row 5 `Music/BGMWinter.ojm` carries mode-3 base `0x0d` at VA
+    /// `0x67f894` (ev_6ca0350673829e71e3423e35bd5a3a9fd99ebf81007912f0f29f86275628558f),
+    /// so slot `0x13 = 0x0d + 6`. Seam: constant arithmetic.
     #[test]
     fn result_slot_names_the_winter_bank_result_record() {
         // seam: pure slot arithmetic pinned to the exe boot table; the
@@ -343,6 +350,10 @@ mod tests {
         );
     }
 
+    /// Exe selector `FUN_00551820` -> `FUN_0054bc50` stores the id; worker
+    /// `FUN_0054bd60` treats id `-1` as stop (stops the active buffer through
+    /// `FUN_0054cbb0` and skips decode/play; fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn negative_id_silences_a_playing_track() {
         let bank = bank_with_track(10, 3);
@@ -353,6 +364,9 @@ mod tests {
         assert!(!bgm.is_playing());
     }
 
+    /// Exe worker `FUN_0054bd60` stops the active buffer and starts the
+    /// selected bank slot on every selector call (fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn new_selection_replaces_the_playing_track() {
         let mut bank = bank_with_track(10, 3);
@@ -373,6 +387,11 @@ mod tests {
         );
     }
 
+    /// Boot bank row 2 `Music/BGM.ojm` carries mode-3 base `1` at VA
+    /// `0x67f7bc` (ev_be6100793a80c2a3cd7551cc58a4af317a27158dc47f632cbf98af29cc9605f3),
+    /// and worker `FUN_0054bd60` indexes its cache table by the selector id
+    /// (ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04);
+    /// a null slot pointer skips decode/play. Seam: port record array.
     #[test]
     fn one_based_record_selects_the_matching_bank_entry() {
         let bank = bank_with_track(10, 3);
@@ -390,6 +409,11 @@ mod tests {
         assert!(!bgm.is_playing());
     }
 
+    /// Exe worker `FUN_0054bd60` only decodes/plays a non-null table slot;
+    /// ids outside the bank or the zero slot name no record (fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04;
+    /// boot table ev_be6100793a80c2a3cd7551cc58a4af317a27158dc47f632cbf98af29cc9605f3).
+    /// Seam: port bounds check for out-of-bank ids.
     #[test]
     fn zero_and_unknown_ids_silence_the_channel() {
         let bank = bank_with_track(10, 3);
@@ -402,9 +426,11 @@ mod tests {
         assert!(!bgm.is_playing());
     }
 
+    /// seam: test-only null backend contract; the exe selector/worker path is
+    /// `FUN_00551820` -> `FUN_0054bc50` -> `FUN_0054bd60` (ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e,
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn cue_through_null_backend_counts_frames_and_stays_contained() {
         // Containment rule: tests exercise the null audio path only.
         let bank = bank_with_track(10, 8);
@@ -417,6 +443,12 @@ mod tests {
         assert_eq!(backend.samples_played(), 441);
     }
 
+    /// Exe focus deactivation `FUN_005a4b90` (VA `0x5a4b90`, file `0x1a4b90`)
+    /// calls `FUN_00551850(0)` (optional flag 0); `FUN_0054bce0` sets stop
+    /// flags (bit 2, plus bit 4 when the flag is nonzero), clears the ack
+    /// event, signals the worker start event and waits `1000` ms (fresh batch
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e).
+    /// Seam: event protocol only; no Rust window caller of the BGM channel.
     #[test]
     fn focus_loss_silences_the_track_and_signals_the_worker_ack_handshake() {
         // seam: the event protocol of `0x5a4b90` -> `0x551850` ->
@@ -425,12 +457,12 @@ mod tests {
         let bank = bank_with_track(10, 3);
         let mut bgm = SceneBgm::new();
         assert!(bgm.play_scene_music(3, true, &bank).is_some());
-        let handshake = bgm.deactivate(true);
+        let handshake = bgm.deactivate(false);
         assert!(!bgm.is_playing());
         assert_eq!(
             handshake.steps(),
             &[
-                WorkerHandshakeStep::SetStopFlags { optional: true },
+                WorkerHandshakeStep::SetStopFlags { optional: false },
                 WorkerHandshakeStep::ResetAck,
                 WorkerHandshakeStep::SignalStart,
                 WorkerHandshakeStep::WaitForAck {
@@ -440,6 +472,9 @@ mod tests {
         );
     }
 
+    /// Exe `FUN_00551820` with id `-1` stops the active buffer through worker
+    /// `FUN_0054bd60` (fresh batch ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn silence_call_drops_a_playing_track() {
         let bank = bank_with_track(10, 3);
@@ -449,6 +484,11 @@ mod tests {
         assert_eq!(bgm.current(), None);
     }
 
+    /// Exe selector call `FUN_00551820` -> `FUN_0054bc50` always sets the
+    /// start flag and wakes the worker, and the worker always stops and
+    /// restarts the slot (fresh batch ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e,
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn play_scene_music_pushes_the_same_record_every_call() {
         // The exe's own push is unconditional; the keep-running
@@ -459,6 +499,12 @@ mod tests {
         assert!(bgm.play_scene_music(9, true, &bank).is_some());
     }
 
+    /// seam: port cue policy over the exe selector contract. The exe always
+    /// re-arms on a selector call (`FUN_0054bc50`, ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e),
+    /// while scene entries reuse the loaded track; `FUN_00432510` makes no
+    /// selector call on dialog open (ev
+    /// ev_9bb9528191b0391234fc9c4f954deba06f59830735dae32c735105fc174127b9).
     #[test]
     fn same_record_cue_keeps_the_running_track() {
         let bank = bank_with_track(10, 9);
@@ -474,6 +520,9 @@ mod tests {
         ));
     }
 
+    /// seam: port cue policy; a stopped voice re-arms through the selector
+    /// path (`FUN_0054bc50` / `FUN_0054bd60`, ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e).
     #[test]
     fn cue_restarts_when_the_backend_stopped_playing() {
         let bank = bank_with_track(10, 9);
@@ -487,6 +536,9 @@ mod tests {
         ));
     }
 
+    /// seam: port cue policy; the selector stops the old slot and starts the
+    /// new one (`FUN_0054bd60`, ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn cue_switches_on_a_different_record() {
         let mut bank = bank_with_track(10, 9);
@@ -506,6 +558,9 @@ mod tests {
         assert_eq!(bgm.current().map(|selection| selection.record), Some(3));
     }
 
+    /// seam: port cue policy; loop bit 0x10 is latched by the selector worker
+    /// (`FUN_0054bc50` / `FUN_0054bd60`, ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn cue_switches_on_a_repeat_mode_change() {
         let bank = bank_with_track(10, 9);
@@ -518,6 +573,10 @@ mod tests {
         assert!(matches!(bgm.cue(once, &bank, true), CueOutcome::Restart(_)));
     }
 
+    /// seam: port cue policy; the live gain rides the cued PCM, so a gain
+    /// change re-cues. Exe volume comes from the config words read in
+    /// `FUN_00551b20` (ev
+    /// ev_1a64540e5a665e4a68193e0dcdafe547d703f45a0cac015fa23c815de866336e).
     #[test]
     fn cue_restarts_on_a_volume_change() {
         // The live volume only reaches the mixer with the cued PCM,
@@ -535,6 +594,9 @@ mod tests {
         ));
     }
 
+    /// seam: port cue policy; exe id `-1` stops the active slot and a silent
+    /// channel stays silent (`FUN_0054bd60`, ev
+    /// ev_c9c1212bd5385ac4e85abea0227013169b77da4fe3e784b3aa1fd60b69e4ab04).
     #[test]
     fn cue_silences_a_playing_track_and_keeps_a_silent_channel() {
         let bank = bank_with_track(10, 9);
@@ -554,6 +616,10 @@ mod tests {
         ));
     }
 
+    /// seam: static negative from `FUN_00432510` (VA `0x432510`, file `0x32510`),
+    /// whose dialog control-sheet staging loop contains no sound-manager call
+    /// (fresh batch ev_9bb9528191b0391234fc9c4f954deba06f59830735dae32c735105fc174127b9);
+    /// the sheet is a shell state change and reaches no audio arm.
     #[test]
     fn messenger_sheet_keeps_the_null_backend_scene_cue() {
         // seam: #1112's pin says a sheet open does not cut the scene

@@ -91,10 +91,14 @@ rect is an approximation.
     portraits and Result figures have `.bnd` slots; blind centering ignores them.
 19. `o2jam-shell/src/avatar.rs:337 avatar_center_origin` centers `figure.extent()` via
     `center_rect`. Ground truth: same as 18; the shared Waiting/Result anchor is assumed.
-20. `o2jam-render/src/lib.rs:241 visible_spans` splits the highway into integer fifths
-    (`h / 5`, remainder dropped). Ground truth: `Itemdata_Korea.dat` ring text names
-    20% bands but clip math is OPEN; truncation misplaces every band edge on heights
-    not divisible by 5 (e.g. 70 × 60 test frames, 400 × 300 shots).
+20. **RESOLVED 2026-12-12** (`audit-render-audio.md`): `visible_spans` used
+    fractional fifths from the item text. Fresh REA of `FUN_0056eca0` (VA `0x56eca0`,
+    file `0x16eca0`, ev
+    `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`) shows
+    absolute note-row bands on the 480-row canvas: mode 1 (hidden) keeps `y <= 0xf0`,
+    mode 2 (sudden) keeps `y >= 0xf0`, mode 3 (dark) keeps `0xcc..=0x113`; modes 0
+    and 4..=6 pass the band switch. `visible_spans` now intersects those thresholds
+    with the highway extent; the reverse-dark overlay stays OPEN.
 21. `o2jam-render/src/lib.rs stretch_blit / blit_image_in_rect / blit_rgb555_scaled`
     nearest-neighbor-stretches any size mismatch into `dest`. Ground truth: `.bnd` rects
     position controls; whether a mismatched body should stretch, clip, tile, or stay 1:1
@@ -130,10 +134,11 @@ rect is an approximation.
 29. `o2jam-shell/src/playing.rs:383 burst_rect` builds the hit burst at
     `x + 2, line - 5 - 24, w - 4, 24` (`BURST_H = 24`). Ground truth: burst column rect
     from staged `Keyeffect` art; insets and height are fixed-pixel guesses.
-30. `o2jam-shell/src/playing.rs paint_curtained / tail_shown` synthesizes the highway
-    rect as `(0, 0, frame.w, line_y)` for `visible_spans`. Ground truth: the curtain
-    applies to the `.bnd` lane columns, not to a frame-derived box; `x0` offsets and
-    lane gaps are dropped before clipping.
+30. `o2jam-shell/src/playing.rs paint_curtained / tail_shown` used a synthesized
+    highway rect for `visible_spans`. The curtain now reads the per-note draw band
+    (`exe_curtain_admits` mirrors `FUN_0056eca0`, ev
+    `ev_e314d09763f87627dea31290c85bd64e0b810c2199ac1e209ba5b5c96581a1f1`), while
+    note layers still blit the staged lane columns.
 31. `o2jam-shell/src/playing.rs paint_judgement_word / paint_jam_level / LivePlay::paint`
     centers words/digits at `w / 2` with rows `line_y - 40`, `line_y - 24`, top row 4,
     600 ms fade, and score/combo at `(16, 16)` / `(16, 32)`. Ground truth: judgement,
