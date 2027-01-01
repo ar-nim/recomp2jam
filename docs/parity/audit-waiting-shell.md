@@ -103,6 +103,21 @@ Verdicts:
   (file `0xb10c0..`, high-nibble store + `push 4000`).
 - `EV_W_ENTRY_STR` = `ev_4909a45497c6ecd48f5242b8593b16bf3af06606509ab7a180bd38c7466bb9f5`
   (Ghidra string search `State_Waiting`: no defined string Data).
+- `EV_QA_MUSELECT` = `ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1`
+  — `FUN_004b2540` `0x16200003` latch gate `DAT_00779964` (zero: only
+  `0x7ee`+`0xfd3`; set: restage + cue `0x22` + `(7, 0x16200003)`).
+- `EV_QA_SCORE` = `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`
+  — `FUN_004b6620` case `0x7ef` sets `DAT_00779964 = 1`; case `0xfc7`
+  stores `+0xa4` with no null-control guard.
+- `EV_QA_ROLE_GUEST` = `ev_3da2b0ed6680aedbdf9ad7f7ede85fe36b9af02d51b346e94b1e1ef085b27805`
+  and `EV_QA_ROLE_MASTER` = `ev_4da25fafb504fe30a71846bf9a620008bffc168cebf29e00ffcf6e34b7b1612c`
+  — `FUN_004b4d30` disables START `0x16202012`; `FUN_004b4a00` enables it.
+- `EV_QA_CHANGE_OPEN` = `ev_df32ffdb91741867e77d4ec35932aa8e094a8f7d6c29d969a568952959e90679`
+  — `FUN_004351e0` mode-8 seed.
+- `EV_QA_CHANGE_COMMIT` = `ev_c71cd5765d6fd15e61f4c51897e595b99b2a044527c05d3b55f00639c4f24156`
+  — `FUN_00436360` `+0x238 == 8` arm.
+- `EV_PROC_CHANGE` = `ev_54faafb2854739f64317f8ee7d349b8a080f69c0dffdec16040d4570951e74fc`
+  — fresh decompile of `FUN_004351e0` and `FUN_00436360`.
 
 ## `src/screens/select_paint.rs` (6)
 
@@ -169,15 +184,15 @@ Verdicts:
 | `a_help_button_click_reveals_its_authored_question_face` | help `0x27200053` arm helper (`0x441a06`, `EV_S_SEARCH_HELP`); hover face OPEN | CONFIRMED | Authored ? body shown while active; distinct hover face stays OPEN. |
 | `waiting_back_disbands_the_staged_pick_before_a_new_room_can_flush_it` | BACK arm `FUN_004b81e0` (`EV_W_DISP`); 3005/2007 destroys room; local outbox clear seam | CONFIRMED | Shell outbox dies on Waiting->Room; live chain documented. |
 | `a_fresh_row_pick_after_waiting_reentry_requeues_the_4000` | row pick `FUN_0044e1a0` (`EV_SEL_COMP`); fresh outbox seam | CONFIRMED | Fresh pick still queues 4000 body. |
-| `waiting_mu_select_opens_song_dialog_for_master` | `0x16200003` master arm restages dialog (`FUN_004b2540`, `EV_W_DISP`; latch branch) | CONFIRMED | Role gate matches; latch branch noted OPEN in #34/#40. |
-| `waiting_mu_select_is_noop_for_non_master` | non-master arm skips dialog open and posts `0xfd3` (`FUN_004b2540`, `EV_W_DISP`) | CONFIRMED | Guest leaves dialog closed, no cue. |
-| `waiting_mu_select_cues_the_pinned_music_select_open_slot` | `0x22` cue gated by latch `0x779964` (`FUN_004b2540`, `EV_W_DISP`; `FUN_004b6620` `EV_W_FACE`) | OPEN DEVIATION | Marked OPEN: shell cues 0x22 unconditionally; next step model 0x7ef latch. |
+| `waiting_mu_select_opens_song_dialog_for_master` | `FUN_004b2540` `0x16200003` latch gate `DAT_00779964` (zero: only `0x7ee`+`0xfd3`; set: restage/cue/`(7, 0x16200003)`); `FUN_004b6620` case `0x7ef` sets latch (`EV_QA_MUSELECT`, `EV_QA_SCORE`) | WRONG TEST | Rewritten to two cases: latch zero keeps dialog closed; `0x7ef` answer sets latch and opens; latch-set MUSELECT reopens. |
+| `waiting_mu_select_is_noop_for_non_master` | non-master arm skips dialog open, posts `0xfd3`; master byte gate (`FUN_004b2540`, `EV_QA_MUSELECT`) | CONFIRMED | Test now sets latch first and asserts guest still no-op. |
+| `waiting_mu_select_cues_the_pinned_music_select_open_slot` | `0x22` cue gated by latch `DAT_00779964` (`FUN_004b2540` `EV_QA_MUSELECT`; set by `FUN_004b6620` `0x7ef` `EV_QA_SCORE`) | WRONG CODE | Ported latch gate in `restage_music_select_dialog`; test covers zero (no cue) and set (cue 0x22). |
 | `non_master_mu_select_cues_no_effect` | non-master arm posts `0xfd3` only, no `0x22` (`FUN_004b2540`, `EV_W_DISP`) | CONFIRMED | No cue; matches exe. |
 | `waiting_select_music_filter_click_narrows_the_search_table` | dispatcher filter arms (`FUN_0043e9b0`, `EV_SEL_CORE`); filter storage/pure rows | CONFIRMED | Filter state/row narrowing matches exe columns. |
 | `waiting_picker_shows_only_the_union_of_seated_members_owned_songs` | owned-music wire reader `0x540db0`; non-empty row narrowing ASSUMED (docs comment) | OPEN DEVIATION | Narrowing arm OPEN (assumed wire behaviour); next step tap 5027. |
 | `waiting_picker_drops_a_song_owned_by_no_seated_member` | same assumed narrowing arm | OPEN DEVIATION | Same OPEN assumption. |
 | `waiting_picker_keeps_the_catalog_when_no_member_owns_a_song` | catalog row source `FUN_004441f0`; empty union keeps catalog | OPEN DEVIATION | Owned-id picker mechanism assumption; next step tap 5027. |
-| `waiting_mu_select_reopens_after_ok_close` | master `0x16200003` restages (`FUN_004b2540`, `EV_W_DISP`); latch branch same as #34 | CONFIRMED | Reopen matches restage seam; latch OPEN note shared. |
+| `waiting_mu_select_reopens_after_ok_close` | master `0x16200003` restages only with latch `DAT_00779964` set (`FUN_004b2540`, `EV_QA_MUSELECT`; set by `FUN_004b6620` `0x7ef` `EV_QA_SCORE`) | WRONG TEST | Rewritten to two cases: latch zero stays closed; latch-set MUSELECT reopens and stages fresh pick. |
 | `click_selects_room_row_and_enters_waiting` | Room row join->3003->Waiting (`docs/parity/waiting.md`); seam tier0 walk | CONFIRMED | Seam: staged row click and screen edge; live gateway path separate. |
 | `click_staged_ready_enters_loading` | offline walk seam, no joined room; master/guest confirm gate (`EV_W_ROLE`) | CONFIRMED | Seam: offline state-graph walk, not exe no-room path. |
 | `waiting_offline_guest_start_click_does_not_confirm` | guest START disabled (`FUN_004ae350`/`FUN_004b4d30`, `EV_W_ROLE`) | CONFIRMED | Guest START click no-op in shell seam. |
@@ -215,12 +230,12 @@ Verdicts:
 | `seat_state_icons_light_only_the_seat_whose_wire_bytes_arm_them` | `FUN_004b2e30` seat branches + `FUN_0052ac90` etc slots (`EV_W_CAP`, `EV_W_SEAT`) | CONFIRMED | NoGem/PC/Playing mapping matches fresh helper reads. |
 | `own_seat_team_plate_uses_the_wire_team_layer_and_live_mode_hides_it` | `FUN_0052abd0` stores team, `FUN_0052a2b0` frame by mode `0x7789e6` (`EV_W_SEAT`) | CONFIRMED | Team layer and Live hide match exe. |
 | `music_state_4037_and_progress_4039_leave_the_seat_chrome_dark` | 4037 `FUN_00559990`, 4039 `FUN_004b6620` store only (`EV_W_FACE`); no paint consumer | OPEN DEVIATION | Marked OPEN: negative paint capture-backed; next step control draw read. |
-| `download_progress_4039_stores_per_seat_and_ignores_unknown_members` | `FUN_004b6620` `0xfc7` arm resolves `0x16015022+member`, writes `+0xa4` (`EV_W_FACE`) | OPEN DEVIATION | Marked OPEN: exe lacks null guard for member 8; shell safe ignore. |
+| `download_progress_4039_stores_per_seat_and_ignores_unknown_members` | `FUN_004b6620` `0xfc7` arm resolves `0x16015022+member`, writes `+0xa4` with no null check (`EV_W_FACE`, `EV_QA_SCORE`) | CONFIRMED | Pinned safe deviation: shell ignores out-of-range member 8 instead of dereferencing a missing control; not OPEN. |
 | `acquire_music_4035_paints_the_local_seat_badge_and_bar` | `FUN_004ab330` case `0xfc3` sets `+0x504`/local refresh (`EV_W_LIVE`); badge ink capture-pinned | OPEN DEVIATION | Marked OPEN: badge/bar ink capture-pinned; next step control painter. |
 | `waiting_stamp_arms_on_a_playing_peer_and_clears_after_five_seconds` | `FUN_004ba6c0` arms on peer playing-state 1, `FUN_004b9dc0` 5000 ms clear (`EV_W_ENTRY`, `EV_W_CAP`) | CONFIRMED | Arm condition and 5000 ms threshold match. |
 | `change_title_and_emotion_presses_record_pinned_dialog_messages` | `FUN_004b2540` master `(4<<16)\|8`; `FUN_004b81e0` emotion `(0xb<<16)\|0x48` (`EV_W_DISP`; `EV_S_SEARCH_TITLE`) | CONFIRMED | Message words and master gate match. |
-| `change_title_press_mounts_the_create_sheet_prefilled_for_the_master` | master `(4<<16)\|8` posts (`EV_W_DISP`, `EV_S_SEARCH_TITLE`); create form seed `FUN_004351e0` not re-read | OPEN DEVIATION | Message arm static; sheet prefill mapping next step fresh read. |
-| `change_title_sheet_commit_stages_the_3000_room_info_body` | body builder `FUN_00436360` not re-read fresh; form seam | OPEN DEVIATION | Next step fresh read `FUN_00436360` +0x238==8 body. |
+| `change_title_press_mounts_the_create_sheet_prefilled_for_the_master` | master `(4<<16)\|8` posts (`EV_W_DISP`); `FUN_004351e0` mode-8 seeds mode/key/title/password/flag/levels from `0x7789e4/9e6/954/994/d4..d7` (`EV_QA_CHANGE_OPEN`, `EV_PROC_CHANGE`) | CONFIRMED | Comments cite fresh ev IDs; seed fields match `for_change_title`. |
+| `change_title_sheet_commit_stages_the_3000_room_info_body` | `FUN_00436360` `+0x238 == 8` arm builds 3000 body and stores only previous key + `0x7789e6`/`0x7789e4`, not title (`EV_QA_CHANGE_COMMIT`, `EV_PROC_CHANGE`) | CONFIRMED | Fixed code/test: mode-8 no longer copies edited title into `room_info.title`; test asserts old `"Jam"` and stored key/mode. |
 | `instname_and_notice_stay_silent_while_their_open_sources_are_unpinned` | INSTNAME zero immediate / NOTICE content untraced (existing OPEN) | OPEN DEVIATION | Kept OPEN; next step caption source. |
 | `waiting_dialog_up_routes_rows_and_holds_chrome` | dialog-first click order not static (existing OPEN) | OPEN DEVIATION | Kept OPEN; next step click owner order. |
 | `local_random_selection_does_not_set_the_room_song_random_flag` | local selection `0x7789dc` vs room song `0x7789d8` (`EV_W_ROLE` entry/applier; `EV_W_CAP` caption) | CONFIRMED | Plain 4001 song keeps room random false. |
@@ -318,7 +333,7 @@ Verdicts:
 | `confirm_with_a_draft_sends_and_stays_in_waiting` | negative chat send path (existing OPEN) | OPEN DEVIATION | Kept OPEN. |
 | `confirm_with_an_empty_draft_advances_to_loading` | offline walk seam; empty-draft Confirm advances state graph | CONFIRMED | Seam offline walk. |
 | `waiting_non_master_hides_select_but_keeps_bpm` | guest role disables MUSELECT/keeps BPM cover+caption (`EV_W_ROLE`, `EV_W_CAP`) | CONFIRMED | Guest role gate matches. |
-| `waiting_non_master_confirm_stays_in_waiting` | guest START disabled (`EV_W_ROLE`); existing OPEN marker | OPEN DEVIATION | Kept OPEN comment; guest no START static confirmed. |
+| `waiting_non_master_confirm_stays_in_waiting` | guest arm `FUN_004b4d30` disables START `0x16202012`; master `FUN_004b4a00` enables it (`EV_QA_ROLE_GUEST`, `EV_QA_ROLE_MASTER`) | CONFIRMED | Removed OPEN marker; added doc comment/evidence and staged guest START click plus Confirm stay in Waiting. |
 | `guest_force_advance_reaches_loading_on_broadcast` | seam: 4011 broadcast advance path; no fresh static read | CONFIRMED | Seam session advance. |
 | `force_advance_refuses_master_who_keeps_the_confirm_gate` | seam: master keeps Confirm gate | CONFIRMED | Seam logic. |
 | `force_advance_refuses_the_offline_walk` | seam: offline no-room guard | CONFIRMED | Seam logic. |
@@ -390,17 +405,12 @@ Verdicts:
   next step read the loader pairing wrapper and the `State_Waiting.ojs`
   role-record setter.
 - **Wire/audio/select MODEL gaps**:
-  - MUSELECT cue `0x22` latch `0x779964` (`waiting_mu_select_cues...`):
-    next step fold the 2031/`0x7ef` answer latch into the shell.
   - 4037/4039 paint consumer (`music_state_4037...`, `download_progress_4039...`):
     next step resolve control `+0xa4` draw method or stopped-state watch;
     exe 4039 arm has no null guard for member 8.
   - 4035 local badge ink (`acquire_music_4035...`): next step control painter.
   - Music-select picker owned-id narrowing (`waiting_picker_*` 3): next
     step tap 5027 `SyncMemberMusicList` while opening the dialog.
-  - `change_title` sheet prefill/commit (`change_title_press_mounts...`,
-    `change_title_sheet_commit...`): next step fresh read `FUN_004351e0`
-    and `FUN_00436360`.
   - `waiting_musicname_resolves...` bare-id/echo captions (`room_echo_keeps...`,
     `waiting_musicname_resolves...`): next step trace shared song word and
     no-catalog caption.
@@ -420,8 +430,8 @@ Verdicts:
     `select_structure_stays...`, `room_without_a_song...`,
     `staged_pick_leaves...`, `staged_pick_inks...`,
     `selection_without...`, `stage_waiting_figures...`,
-    `waiting_non_master_confirm...`, `an_out_of_range...`): each retains its
-    OPEN comment with the next evidence step named there.
+    `an_out_of_range...`): each retains its OPEN comment with the next
+    evidence step named there.
   - `result_retries_to_waiting...`, `waiting_backs_out...`,
     `loading_back_returns...`: exe transition edges not statically traced;
     next step trace state manager edges.
@@ -436,5 +446,5 @@ Verdicts:
 | `src/screens/game/dialog_frame.rs` | 5 | 0 | 0 | 0 | 5 |
 | `tests/real_art.rs` | 4 | 2 | 0 | 0 | 2 |
 | `tests/scenes.rs` | 5 | 0 | 0 | 0 | 5 |
-| `src/screens/game/mod.rs` | 203 | 148 | 2 | 1 | 52 |
-| **total** | **228** | **156** | **2** | **1** | **69** |
+| `src/screens/game/mod.rs` | 203 | 150 | 4 | 2 | 47 |
+| **total** | **228** | **158** | **4** | **2** | **64** |

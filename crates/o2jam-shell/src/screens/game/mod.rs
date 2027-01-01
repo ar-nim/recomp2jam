@@ -1371,6 +1371,13 @@ pub struct ScreenGame {
     /// guest's face needs no field — it follows the local seat's ready
     /// byte (see [`Self::waiting_confirm_armed`]).
     waiting_start_armed: bool,
+    /// One-way score-list latch `DAT_00779964` (`FUN_004b6620` case
+    /// `0x7ef`, fresh evidence `ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1`).
+    /// The master MUSELECT arm `FUN_004b2540` restages the dialog, cues
+    /// `0x22` and posts `(7, 0x16200003)` only while this latch is set;
+    /// at zero it posts UI `0x7ee` and `0xfd3` only. The latch is never
+    /// cleared.
+    waiting_music_score_latch: bool,
     /// BACK press state armed by the auto-pick miss arm (control code
     /// `0x16200002`, `FUN_004b42d0`). Painting the pressed face is a
     /// separate next step; this byte names the armed arm.
@@ -2354,6 +2361,7 @@ impl ScreenGame {
             waiting_channel_number: None,
             waiting_room_number: None,
             waiting_start_armed: false,
+            waiting_music_score_latch: false,
             waiting_back_armed: false,
             room_song_variant_nibble: 0,
             room_member_words: HashMap::new(),
@@ -5315,8 +5323,12 @@ impl ScreenGame {
                 else {
                     return;
                 };
+                // `FUN_00436360` mode-8 arm stores the previous key byte,
+                // then the form's mode and key bytes; it does not copy the
+                // edited title back into `0x778954` (the 3001 answer owns
+                // that word).
                 self.room_info
-                    .adopt_commit(&title, body.key_mode.as_u8(), body.game_mode.as_u8());
+                    .adopt_change_title_commit(body.key_mode.as_u8(), body.game_mode.as_u8());
                 self.outbox.pending_change_room_info = Some(body);
                 self.close_create_sheet();
             }
@@ -6428,6 +6440,42 @@ impl ScreenGame {
     #[must_use]
     pub const fn last_waiting_ambient_request(&self) -> Option<WaitingAmbientRequest> {
         self.last_waiting_ambient_request
+    }
+
+    /// Whether the one-way score-list latch `DAT_00779964` is set.
+    #[must_use]
+    pub const fn waiting_music_score_latch(&self) -> bool {
+        self.waiting_music_score_latch
+    }
+
+    /// Apply the Waiting UI event `0x7ef` (2031 score-list answer):
+    /// `FUN_004b6620` case `0x7ef` restages the song dialog, cues
+    /// `0x22`, posts `(7, 0x16200003)` and sets `DAT_00779964 = 1`.
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::apply_waiting_frame`
+    /// -> `ScreenGame::apply_music_score_list_answer`.
+    pub fn apply_music_score_list_answer(&mut self) -> &mut Self {
+        self.waiting_music_score_latch = true;
+        if self.flow.current() == Screen::Waiting {
+            self.restage_music_select_dialog();
+        }
+        self
+    }
+
+    /// Master MUSELECT restage trio: cue `0x22`, clear the notice and
+    /// stage (or restore cached) song-dialog art.
+    fn restage_music_select_dialog(&mut self) {
+        self.cue_ui_effect(UiEffectId::WaitingMusicSelect);
+        self.select_music_notice = None;
+        if self.select_music_art.is_none() {
+            // A reopened dialog starts unfiltered, like the exe's
+            // ctor sentinels (VAs `0x43d324`/`0x43d331`/`0x43d33e`).
+            self.reset_select_chrome();
+            if let Some(cached) = self.select_music_art_cache.clone() {
+                self.select_music_art = Some(cached);
+            } else {
+                self.load_select_music_scene(Vec::new(), HashMap::new());
+            }
+        }
     }
 
     /// Whether the 5-second WAITING stamp window still stands.
@@ -8767,25 +8815,16 @@ impl ScreenGame {
         // when nothing was cached yet.
         let mu_select = staged_rect_hit(placements, "IDC_BUTTON_SWAIT_MUSELECT", x, y);
         if mu_select && self.is_room_master() {
-            // The exe cues slot `0x22` on the master MUSELECT press before
-            // it restages the dialog and posts modal type `7`
-            // (`FUN_004b2540`, VA `0x4b2540`, file `0xb2673`; the same
-            // trio repeats in `FUN_004b6620` at file `0xb6a1c` and
-            // `FUN_004ac280` at file `0xac456`, evidence
-            // `ev_d16af81ddee5a2629e40cf70bcaae41432d971451b1cd39650f07819a7fb0b6d`).
-            // A non-master press never reaches here; the exe's non-master
-            // arm emits only host message `0xfd3`.
-            self.cue_ui_effect(UiEffectId::WaitingMusicSelect);
-            self.select_music_notice = None;
-            if self.select_music_art.is_none() {
-                // A reopened dialog starts unfiltered, like the exe's
-                // ctor sentinels (VAs `0x43d324`/`0x43d331`/`0x43d33e`).
-                self.reset_select_chrome();
-                if let Some(cached) = self.select_music_art_cache.clone() {
-                    self.select_music_art = Some(cached);
-                } else {
-                    self.load_select_music_scene(Vec::new(), HashMap::new());
-                }
+            // `FUN_004b2540` (VA `0x4b2540`, file `0xb2540`) tests the
+            // score-list latch `DAT_00779964` on control `0x16200003`: at
+            // zero it posts only `0x7ee` and `0xfd3` (no restage, no
+            // cue); set it restages, cues `0x22` (file `0xb2673`) and
+            // posts `(7, 0x16200003)`. Evidence
+            // `ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1`;
+            // the `0x7ef` arm that sets the latch is `FUN_004b6620`
+            // (`ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`).
+            if self.waiting_music_score_latch {
+                self.restage_music_select_dialog();
             }
             return;
         }
@@ -18039,11 +18078,16 @@ mod game_tests {
         );
     }
 
+    /// Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
+    /// `ScreenGame::ingest_snapshot` -> `click_waiting_button` -> master
+    /// MUSELECT branch. Exe `FUN_004b2540` (file `0xb2540`) tests the
+    /// one-way score-list latch `DAT_00779964` on `0x16200003`: latch
+    /// zero posts only `0x7ee` and `0xfd3` (no restage); latch set
+    /// restages the dialog, cues `0x22` and posts `(7, 0x16200003)`.
+    /// `FUN_004b6620` case `0x7ef` sets the latch (`ev_24f3553…`,
+    /// `ev_11e21380…`).
     #[test]
     fn waiting_mu_select_opens_song_dialog_for_master() {
-        // Ticket #266 A1: a master click on the staged MUSELECT control
-        // opens the song-select dialog (Screen::Waiting -> MUSELECT rect
-        // hit -> load_select_music_scene staging) when it is closed.
         use crate::avatar::{PlacementRole, ScenePlacement};
         use o2jam_render::Rect;
         use std::collections::HashMap;
@@ -18063,21 +18107,36 @@ mod game_tests {
         game.set_joined_room(waiting_room());
         walk_to_waiting(&mut game);
         game.load_scene(Screen::Waiting, vec![mu_placement], HashMap::new());
+        assert!(!game.waiting_music_score_latch());
+        // Latch zero: the arm posts 0x7ee/0xfd3 only, never restages.
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
         assert!(
             !game.select_music_dialog_open(),
-            "dialog closed before open"
+            "latch zero leaves the song dialog closed"
         );
+        // The 2031/0x7ef answer sets the latch and restages the dialog.
+        game.apply_music_score_list_answer();
+        assert!(game.waiting_music_score_latch());
+        assert!(
+            game.select_music_dialog_open(),
+            "the 0x7ef answer opens the song dialog"
+        );
+        // With the latch set, MUSELECT itself restages and opens.
+        game.select_music_art = None;
         game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
         assert!(
             game.select_music_dialog_open(),
-            "master MUSELECT opens the song dialog"
+            "latch set: master MUSELECT reopens the song dialog"
         );
     }
 
     #[test]
     fn waiting_mu_select_is_noop_for_non_master() {
-        // Ticket #266 A1: the exe drops non-master MUSELECT clicks
-        // (file 0xb2622), so a guest click leaves the dialog closed.
+        // Exe `FUN_004b2540` drops non-master MUSELECT clicks at the
+        // master byte gate (file `0xb2622`, fresh
+        // `ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1`),
+        // even with the score-list latch set; the guest arm posts no
+        // cue and leaves the dialog closed.
         use crate::avatar::{PlacementRole, ScenePlacement};
         use o2jam_render::Rect;
         use std::collections::HashMap;
@@ -18099,21 +18158,24 @@ mod game_tests {
         game.set_joined_room(room);
         walk_to_waiting(&mut game);
         game.load_scene(Screen::Waiting, vec![mu_placement], HashMap::new());
+        game.waiting_music_score_latch = true;
         assert!(!game.select_music_dialog_open());
         game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
         assert!(
             !game.select_music_dialog_open(),
-            "non-master MUSELECT is a no-op"
+            "non-master MUSELECT is a no-op even with the latch set"
         );
     }
 
-    /// OPEN DEVIATION: the shell cues slot `0x22` on every master
-    /// MUSELECT press. Exe `FUN_004b2540` (fresh batch `ev_43f0dba…`)
-    /// cues `0x22` only when the one-way ranking latch `0x779964` is
-    /// nonzero; its zero arm posts UI event `0x7ee` with no cue, and
-    /// the latch is set by the `0x7ef` / 2031 answer arm (`FUN_004b6620`,
-    /// fresh `ev_4d2d31bc…`). Next evidence step: trace the 2031 answer
-    /// latch into the shell and gate this cue.
+    /// Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
+    /// ScreenGame::ingest_snapshot -> click_waiting_button -> master
+    /// MUSELECT branch -> ScreenGame::cue_ui_effect ->
+    /// AudioBackend::play_key.
+    /// Exe `FUN_004b2540` (file `0xb2540`) cues `0x22` only while the
+    /// score-list latch `DAT_00779964` is set; at zero it posts only
+    /// `0x7ee` and `0xfd3`. `FUN_004b6620` case `0x7ef` sets the latch
+    /// (`ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1`,
+    /// `ev_11e21380de43d68d1bfcce894ac2a44f56f9bd6230f2f8cd29fa0e7473144e86`).
     #[test]
     fn waiting_mu_select_cues_the_pinned_music_select_open_slot() {
         // Live chain: window.rs::route_mouse_edge -> InputSnapshot ->
@@ -18152,19 +18214,28 @@ mod game_tests {
             }],
             HashMap::new(),
         );
-        let mut expected = effects.borrow().clone();
-
+        // Latch zero: no cue, no dialog restage.
+        let before = effects.borrow().clone();
         game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
-
+        assert!(
+            !game.select_music_dialog_open(),
+            "latch zero does not open the dialog"
+        );
+        assert_eq!(*effects.borrow(), before, "latch zero emits no cue");
+        // Latch set (0x7ef / 2031 answer): the press restages and cues 0x22.
+        let mut expected = effects.borrow().clone();
+        expected.push(0x22);
+        game.waiting_music_score_latch = true;
+        game.select_music_art = None;
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
         assert!(
             game.select_music_dialog_open(),
-            "the master press really opened the dialog"
+            "latch set: the master press opens the dialog"
         );
-        expected.push(0x22);
         assert_eq!(
             *effects.borrow(),
             expected,
-            "master MUSELECT cues cache slot 0x22"
+            "latch set: master MUSELECT cues cache slot 0x22"
         );
     }
 
@@ -18367,9 +18438,14 @@ mod game_tests {
         );
     }
 
+    /// Live chain: `ScreenGame::ingest_snapshot` -> `click_waiting` ->
+    /// `click_select_music` -> OK close, then master MUSELECT. Exe
+    /// `FUN_004b2540` (file `0xb2540`) restages only with the score-list
+    /// latch `DAT_00779964` set; latch zero posts only `0x7ee`/`0xfd3`
+    /// (`ev_24f3553…`, `ev_11e21380…`).
     #[test]
     fn waiting_mu_select_reopens_after_ok_close() {
-        // Ticket #266 A2: after an OK close, a second MUSELECT click
+        // Ticket #266 A2: after an OK close, a latch-set MUSELECT click
         // reopens the dialog, and a fresh row pick restages the queued
         // pick (overwriting any prior queued pick).
         use crate::avatar::{PlacementRole, ScenePlacement};
@@ -18412,11 +18488,18 @@ mod game_tests {
         assert!(game.has_pending_music_send(), "row click stages the pick");
         game.ingest_snapshot(&InputSnapshot::click_at(389, 519));
         assert!(!game.select_music_dialog_open(), "OK closes the dialog");
-        // Reopen via MUSELECT.
+        // Latch zero: MUSELECT posts 0x7ee/0xfd3 only and stays closed.
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
+        assert!(
+            !game.select_music_dialog_open(),
+            "latch zero does not reopen the dialog"
+        );
+        // Latch set: MUSELECT restages and reopens.
+        game.waiting_music_score_latch = true;
         game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
         assert!(
             game.select_music_dialog_open(),
-            "MUSELECT reopens the dialog"
+            "latch set: MUSELECT reopens the dialog"
         );
         // Fresh row pick restages (overwrites) the queued pick.
         game.ingest_snapshot(&InputSnapshot::click_at(400, 150 + 23 + 11));
@@ -21854,9 +21937,18 @@ mod game_tests {
             game.ingest_snapshot(&InputSnapshot::click_at(x, y));
             assert_eq!(game.screen(), Screen::Waiting, "click at ({x}, {y})");
         }
-        // MUSELECT opens the master song dialog; the press stays in Waiting.
+        // Latch zero leaves the dialog closed; the latch-set press opens it.
         game.ingest_snapshot(&InputSnapshot::click_at(567, 517));
-        assert!(game.select_music_dialog_open(), "MUSELECT opens the dialog");
+        assert!(
+            !game.select_music_dialog_open(),
+            "latch zero keeps dialog closed"
+        );
+        game.waiting_music_score_latch = true;
+        game.ingest_snapshot(&InputSnapshot::click_at(567, 517));
+        assert!(
+            game.select_music_dialog_open(),
+            "latch-set MUSELECT opens the dialog"
+        );
         assert_eq!(game.screen(), Screen::Waiting);
         assert!(!game.has_pending_team_send());
         assert!(!game.has_pending_music_send());
@@ -22429,8 +22521,9 @@ mod game_tests {
     /// Tier 0 seam: 4039 arm `FUN_004b6620` (fresh batch
     /// `ev_4d2d31bc4b0cbfbdfda8ea9a5dda01ee5377e7c116f3b585ab2d82f7e5bc1649`)
     /// resolves control `0x16015022 + member` and stores the percentage
-    /// at `+0xa4`. OPEN DEVIATION: the exe arm has no null-control guard
-    /// for member 8; the shell ignores out-of-range members safely.
+    /// at `+0xa4`. Pinned safe deviation: the exe arm has no null-check
+    /// guard for member 8, and the shell ignores out-of-range members
+    /// instead of dereferencing a missing control (`ev_11e21380…`).
     /// Live chain: `OnlineSession::poll_wire` -> `apply_download_progress`
     /// -> `set_member_download_progress`.
     #[test]
@@ -22634,8 +22727,12 @@ mod game_tests {
     /// (file `0xb2540`, case at file `0xb26ac`) posts `(4<<16)|8` while
     /// the master byte `0x77cd30` is set, the pump's type-`4` case opens
     /// `CDCreateRoom` with that word as the sheet mode, and
-    /// `FUN_004351e0` (file `0x351e0`) seeds the whole form. A
-    /// non-master press posts nothing at all: the arm falls through to
+    /// `FUN_004351e0` (file `0x351e0`, fresh
+    /// `ev_54faafb2854739f64317f8ee7d349b8a080f69c0dffdec16040d4570951e74fc`,
+    /// `ev_df32ffdb91741867e77d4ec35932aa8e094a8f7d6c29d969a568952959e90679`)
+    /// seeds mode/key bytes from `0x7789e6`/`0x7789e4`, title/password from
+    /// `0x778954`/`0x778994`, the flag and level bytes from `0x7789d4..d7`.
+    /// A non-master press posts nothing at all: the arm falls through to
     /// its epilogue with no notice, no cue and no sheet.
     ///
     /// seam: the mount is `ScreenGame` state plus the staged rects; the
@@ -22691,8 +22788,12 @@ mod game_tests {
     /// `0xbb8` (3000) body: title from the title edit, the key and mode
     /// bytes, the password flag, the password text, the two level bytes
     /// and the whole room-info word (`FUN_00436360`, VA `0x436360`, the
-    /// `+0x238 == 8` arm). One press queues one body and closes the
-    /// sheet; the board and the room stay where they are.
+    /// `+0x238 == 8` arm; fresh
+    /// `ev_54faafb2854739f64317f8ee7d349b8a080f69c0dffdec16040d4570951e74fc`,
+    /// `ev_c71cd5765d6fd15e61f4c51897e595b99b2a044527c05d3b55f00639c4f24156`).
+    /// One press queues one body and closes the sheet; the board stays.
+    /// The arm stores the form key and mode bytes back and leaves the
+    /// title word `0x778954` for the 3001 answer.
     ///
     /// seam: `CreateRoomForm::change_room_info` plus the queued
     /// outbox — a pure form-to-wire mapping with no runtime caller
@@ -22739,9 +22840,11 @@ mod game_tests {
         );
         assert_eq!(game.screen(), Screen::Waiting, "the board stays");
         assert_eq!(
-            game.room_info.title, "Rock",
-            "the arm copies its title back into the room-info word"
+            game.room_info.title, "Jam",
+            "mode-8 stores only 0x7789e6/0x7789e4; 0x778954 waits for the 3001 answer"
         );
+        assert_eq!(game.room_info.key_mode, 2, "the form key byte is stored");
+        assert_eq!(game.room_info.game_mode, 0, "the form mode byte is stored");
     }
 
     #[test]
@@ -48293,19 +48396,45 @@ mod game_tests {
         assert_eq!(buf[58 * 800 + 616], 0);
     }
 
+    /// Live chain: `main.rs::run_play` -> `OnlineSession::menu_key`
+    /// (Waiting Confirm) -> `confirm_waiting` -> `confirm_guest_ready`;
+    /// shell `ScreenGame::menu_key` -> `confirm_waiting` ->
+    /// `can_start_game` false. Exe guest arm `FUN_004b4d30` disables
+    /// START `0x16202012`; master arm `FUN_004b4a00` enables it
+    /// (`ev_4da25fafb504fe30a71846bf9a620008bffc168cebf29e00ffcf6e34b7b1612c`,
+    /// `ev_3da2b0ed6680aedbdf9ad7f7ede85fe36b9af02d51b346e94b1e1ef085b27805`).
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn waiting_non_master_confirm_stays_in_waiting() {
-        // Guests never start (no `START` arm for them, file
-        // `0xae805`): their Confirm readies up through the session
-        // bridge instead, so the shell stays in Waiting.
+        // Guests never start: the guest arm disables START, so a guest
+        // START click or Confirm stays in Waiting (the session bridge
+        // owns the Ready 4008 toggle).
+        use crate::avatar::{PlacementRole, ScenePlacement};
+        use o2jam_render::Rect;
+        use std::collections::HashMap;
         let mut game = ScreenGame::new();
         game.set_joined_room(guest_room());
         walk_to_waiting(&mut game);
+        game.load_scene(
+            Screen::Waiting,
+            vec![ScenePlacement {
+                role: PlacementRole::Single,
+                id: "IDC_BUTTON_SWAIT_START".to_owned(),
+                code: 0x1620_2012,
+                sprite: None,
+                rect: Rect {
+                    x: 100,
+                    y: 100,
+                    w: 80,
+                    h: 30,
+                },
+            }],
+            HashMap::new(),
+        );
         assert!(!game.is_room_master());
         assert!(game.all_peers_ready());
         assert!(!game.can_start_game());
+        game.ingest_snapshot(&InputSnapshot::click_at(140, 115));
+        assert_eq!(game.screen(), Screen::Waiting);
         game.menu_key(MenuKey::Confirm, true);
         assert_eq!(game.screen(), Screen::Waiting);
     }
