@@ -3189,12 +3189,12 @@ mod tests {
         assert!(handler.queued_ui_notices().is_empty());
     }
 
-    /// CONFIRMED: legacy Tier 3 fixture disposition is ExitLoop; the exe SC_CLOSE arm returns QuitConfirm/Ignore instead. Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: standalone legacy helper, not the exe close gate.
+    /// CONFIRMED: legacy helper fixture returns ExitLoop; this tests only the Tier 3 helper, not the CloseRequested path (CloseRequested posts notice (2,0xffe) via QuitConfirm for room, or Ignore for scenes 7/10). Evidence: ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b; seam: standalone legacy fixture, not the exe close gate.
     #[test]
-    fn window_close_request_quits_the_loop() {
-        // seam: `WindowEvent::CloseRequested` is the winit stand-in
-        // for `WM_DESTROY`; the decision is extracted so a guard and
-        // the Tier 3 boot leg name the same exit arm.
+    fn legacy_window_close_disposition_fixture_is_exit_loop() {
+        // seam: legacy Tier 3 fixture helper. The exe SC_CLOSE arm
+        // (`WindowEvent::CloseRequested`) uses exe_scene_close_disposition
+        // and never calls this helper.
         assert_eq!(window_close_disposition(), QuitDisposition::ExitLoop);
     }
 
@@ -3409,13 +3409,14 @@ mod cash_charge_host_tests {
         cash_charge_publisher_for_ui_event, CashBillPublisher, BINGO_UI_EVENT, CASH_BILL_UI_EVENT,
     };
 
-    /// OPEN DEVIATION: WM_APP+0x32 selection passes the caller's publisher through; provenance carries the OURS-BY-DESIGN/OPEN markers. Evidence: ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b; next evidence step: trace the writer of DAT_00768b7c; seam: selector DAT_00768b7c runtime value is OPEN.
+    /// CONFIRMED: WM_APP+0x32 selection passes the caller's publisher through; provenance names FUN_0045e010 switching on DAT_00768b7c cases 0..4 with no default arm (runtime value OPEN). Evidence: ev_2c00e86d5d5c264279535b7340a2b541583592d88c778ebe225b2b0c52ef0434, ev_06fb388be28ce2f1e9bb1589393dfdc27f9a090d7f0412ed71afc41497f08710; seam: window-message pass-through arm.
     #[test]
     fn cash_bill_window_event_passes_the_callers_publisher_through() {
         // Tier 1 seam: the pinned `WM_APP+0x32` code names the cash-bill
-        // sheet only. `FUN_0045e010` switches on `DAT_00768b7c`, whose
-        // writer/value is OPEN, so our flow supplies the publisher; this
-        // guard rejects an inferred gate without claiming an exe arm.
+        // sheet only. `FUN_0045e010` switches on `DAT_00768b7c` cases
+        // 0..4 to the five hosts; above 4 adds no host. The runtime
+        // value of the global stays OPEN, so our flow supplies the
+        // publisher; this guard rejects an inferred gate.
         let pdbox = CashBillPublisher::Pdbox;
         assert_eq!(
             cash_charge_publisher_for_ui_event(CASH_BILL_UI_EVENT, pdbox),
@@ -3425,6 +3426,9 @@ mod cash_charge_host_tests {
             cash_charge_publisher_for_ui_event(BINGO_UI_EVENT, pdbox),
             None
         );
-        assert!(CashBillPublisher::selector_provenance().contains("OPEN"));
+        let provenance = CashBillPublisher::selector_provenance();
+        assert!(provenance.contains("FUN_0045e010"));
+        assert!(provenance.contains("DAT_00768b7c"));
+        assert!(provenance.contains("no default arm"));
     }
 }

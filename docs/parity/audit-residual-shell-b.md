@@ -76,10 +76,10 @@ Verdict counts (assigned tests only):
 
 | verdict | count |
 |---|---:|
-| CONFIRMED | 338 |
+| CONFIRMED | 339 |
 | WRONG TEST | 4 |
 | WRONG CODE | 0 |
-| OPEN DEVIATION | 35 |
+| OPEN DEVIATION | 34 |
 | **total** | **377** |
 
 
@@ -255,12 +255,12 @@ Verdict counts (assigned tests only):
 | `far_apart_press_pair_queues_no_double_click_notice` | a 10 px press pair exceeds the shell 4 px double-click rectangle; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | OPEN DEVIATION | Comment states OPEN + next evidence step: pin GetDoubleClickTime/SM_CXDOUBLECLK at the hub or capture it. |
 | `slow_press_pair_queues_no_double_click_notice` | a 600 ms press pair exceeds the shell 500 ms double-click time; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | OPEN DEVIATION | Comment states OPEN + next evidence step: pin GetDoubleClickTime at the hub or capture it. |
 | `press_pair_with_a_clear_bit_queues_no_double_click_notice` | 0x548b10 posts nothing when control mode bit 2 is clear; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `window_close_request_quits_the_loop` | CloseRequested disposition is ExitLoop; ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `tier1_loading_window_close_is_ignored_by_the_exe_scene_gate` | 0x5a5190 consumes SC_CLOSE; 0x5a5600 returns for scene ids 7 and 10, other scenes format 0x647258/0x647278, post notice (2,0xffe) via 0x478c90 and call 0x5a8b20; ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1, ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df | CONFIRMED | Test now asserts room maps to QuitConfirm and quit_confirm_notice() is (2,0xffe); no direct exit. |
+| `legacy_window_close_disposition_fixture_is_exit_loop` | legacy Tier 3 helper fixture returns ExitLoop; this is not the CloseRequested path (CloseRequested posts (2,0xffe) via QuitConfirm for room, or Ignore for scenes 7/10); ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Test renamed/comment corrected to legacy helper fixture; actual CloseRequested path remains covered by tier1_loading_window_close_is_ignored_by_the_exe_scene_gate. |
+| `tier1_loading_window_close_is_ignored_by_the_exe_scene_gate` | 0x5a5190 consumes SC_CLOSE; 0x5a5600 returns for scene ids 7 and 10, other scenes post notice (2,0xffe) via 0x478c90 and call 0x5a8b20; ev_cee8ee7391f397b72ca1b966ec78ca5ebecf7ea7b703d68180d0d4ad60d4b1a1, ev_743e73134c91adf627e48d1d8896f76c7aee37cd7b5913a592c62eb46d5fa3df | CONFIRMED | Test now asserts room maps to QuitConfirm and quit_confirm_notice() is (2,0xffe); no direct exit. |
 | `print_screen_key_writes_the_current_native_frame_as_a_jpeg` | PrintScreen outside states 10/11 writes an 800x600 JPEG and consumes one name; ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `failed_print_screen_write_keeps_the_counter_and_surfaces_the_error` | failed write rolls back counter and returns error text; ev_ae7bfbe62771a474ecbab141cbf82d0e1dbf04f70b38f6b8d0dec5b131ca7fd8 | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
 | `print_screen_in_loading_and_playing_states_writes_no_file` | VK_SNAPSHOT 0x2c is ignored in scenes 10 and 11; ev_1738e2d623ba160327c39a6924d48536aab065d8a8cd99f1c1b8f946e9c6ad35, ev_662e42c96871b9ce6ed80483d7293480a88a369c9c895d45c87d33910d5ed42b | CONFIRMED | Doc comment added above #[test] with fresh EV + seam/chain. |
-| `cash_bill_window_event_passes_the_callers_publisher_through` | WM_APP+0x32 selection passes caller publisher through; main provenance string carries OURS-BY-DESIGN/OPEN markers; ev_4476627852d6d23450c687636c84cc51b9f2562f8ea4a7c8f88ea12674d8787b | OPEN DEVIATION | Comment states OPEN + next evidence step: trace the writer of DAT_00768b7c. |
+| `cash_bill_window_event_passes_the_callers_publisher_through` | WM_APP+0x32 selection passes caller publisher through; provenance names FUN_0045e010 switching DAT_00768b7c cases 0..4 with no default arm; ev_2c00e86d5d5c264279535b7340a2b541583592d88c778ebe225b2b0c52ef0434, ev_06fb388be28ce2f1e9bb1589393dfdc27f9a090d7f0412ed71afc41497f08710 | CONFIRMED | Guards now check FUN_0045e010/DAT_00768b7c/no default arm per main; runtime global value stays OPEN. |
 
 ## `crates/o2jam-shell/src/avatar.rs` (74)
 
@@ -561,7 +561,6 @@ No OPEN row claims exe parity. Next evidence steps:
 - `resize_clears_the_pending_double_click_press` (`crates/o2jam-shell/src/window.rs`): capture two presses spanning a Resized event in the 7.55 hub.
 - `far_apart_press_pair_queues_no_double_click_notice` (`crates/o2jam-shell/src/window.rs`): pin GetDoubleClickTime/SM_CXDOUBLECLK at the hub or capture it.
 - `slow_press_pair_queues_no_double_click_notice` (`crates/o2jam-shell/src/window.rs`): pin GetDoubleClickTime at the hub or capture it.
-- `cash_bill_window_event_passes_the_callers_publisher_through` (`crates/o2jam-shell/src/window.rs`): trace the writer of DAT_00768b7c.
 - `featured_card_figure_uses_the_full_body_sprite_at_the_exe_pose` (`crates/o2jam-shell/src/avatar.rs`): trace the exe featured-card pose/frame selector and capture.
 - `cart_card_figure_uses_the_exe_cart_phase_and_relative_anchor` (`crates/o2jam-shell/src/avatar.rs`): trace the exe cart-card frame/phase selector.
 - `empty_equipment_stages_the_pinned_default_naked_kit` (`crates/o2jam-shell/src/avatar.rs`): trace the exe equip-to-default composer statically.
@@ -590,4 +589,4 @@ No OPEN row claims exe parity. Next evidence steps:
 - `firststep_tutorial_key_press_lights_its_cap_and_left_highway_glow` (`crates/o2jam-shell/src/screens/game/mod.rs`): static the tutorial key-press handler and frame swap.
 - `native_qa_page_open_inks_a_labeled_stand_in_and_hides_on_the_app_message` (`crates/o2jam-shell/src/screens/game/mod.rs`): capture the real QA page body and replace the stand-in.
 
-Counts: CONFIRMED 338, WRONG TEST 4, WRONG CODE 0, OPEN DEVIATION 35; total 377.
+Counts: CONFIRMED 339, WRONG TEST 4, WRONG CODE 0, OPEN DEVIATION 34; total 377.
