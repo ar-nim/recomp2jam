@@ -290,8 +290,9 @@ mod tests {
     // Fresh exe reads: FUN_005718b0 (ev_1a58ed8f…) rejects a short
     // header, the tag at +4, an id mismatch (the REQUESTED id is
     // masked, the stored id is compared raw), and last measure >=0x12d;
-    // it derives trunc(version*10-0.9) and calls FUN_005758e0
-    // (ev_7777e704…, assembly ev_fa9db9df…) to decide the table walk.
+    // it derives ceil(version*10-0.9) and calls FUN_005758e0
+    // (ev_7777e704…, assembly ev_fa9db9df…): a passing key check returns
+    // refusal, and the table/Tutorial walk is the only success arm.
     // seam: pure header gate before any file opens; the song-table walk
     // itself stays OPEN here (TableCheckOpen).
     #[test]

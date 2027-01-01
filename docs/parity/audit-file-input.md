@@ -575,7 +575,7 @@ and all 10 tests were rewritten to the exe layout.
 - `parse_ojn_levels` unchanged; `ojn_sub_position` now uses integer
   `192 / count` step (`E19`).
 - `check_exe_select_header`: exe tag compare, requested-id-only mask,
-  FISTP truncation, `FUN_005758e0` key checksum (`E9`, `E10`).
+  ceil version (`E33`), `FUN_005758e0` key checksum (`E9`, `E10`).
 - `stage_extract_name`: `MUSIC\Temp\o2ma{id}[_{v}]` (`E15`).
 - `installed_music`: removed hardcoded 100..887 constants; added
   `installed_music_in_song_range` and shell range from `OJNList.dat`
@@ -587,7 +587,6 @@ and all 10 tests were rewritten to the exe layout.
   fails without continuing (`E33`).
 - State slot tests pin literal offsets 0x134/0x11c/0x148 and dword vs
   word width (`E30`).
-- `find_opi_entry`: table-order case-insensitive first match (`E14`).
 - `parse_bnd`: trailing bytes ignored like `FUN_00548450` (`E20`).
 - `parse_ojn_mid_region`/tables: count-prefixed exe layout, no fake
   footer/head (`E19`); table 4/5 framing corrected.
