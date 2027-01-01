@@ -409,9 +409,14 @@ pub const fn note_tail_pair(note_tail: u8) -> (f32, f32) {
     }
 }
 
-/// Hold-art width consumer `0x56bed0`: pair the selected floats with
-/// the chart scale and speed, round, then clamp to the exe's 0..=120
-/// scalar range.
+/// Hold-art width consumer `0x56bed0` (fresh assembly
+/// `ev_c2b2d0ff62fe563cb4d9395ee057f2fab410c62b6c03794ddd93f26d132ded2c`):
+/// pair the selected floats with the chart scale (+0x68) and speed
+/// (+0x64) as `((scale - 1.0) * pair_y + pair_x) * speed / 160.0`,
+/// floor through the trunc helper `FUN_005f6ea0` and convert
+/// (`FUN_005f7260`), then clamp to the 0..=120 scalar range.
+/// (The exe has no +0.5 rounding term here; that term belongs to
+/// the sub-tick height arm in `FUN_0056e170` case 8.)
 #[must_use]
 pub fn note_tail_width(note_tail: u8, chart_scale: f32, speed: f32) -> u32 {
     let (pair_x, pair_y) = note_tail_pair(note_tail);
@@ -419,9 +424,9 @@ pub fn note_tail_width(note_tail: u8, chart_scale: f32, speed: f32) -> u32 {
     if !raw.is_finite() {
         return 0;
     }
-    let rounded = raw.round().clamp(0.0, 120.0);
+    let floored = raw.floor().clamp(0.0, 120.0);
     // Safe after the explicit clamp: the float is finite in 0..=120.
-    rounded as u32
+    floored as u32
 }
 /// Judgement-line receptor pad at rest (one pad per lane).
 pub const RECEPTOR_DIM: u32 = pack_xrgb(0x2A, 0x2A, 0x38);
@@ -2316,14 +2321,18 @@ pub const JUDGEMENT_WORD_END_FRAME_DEFAULT: u32 = 0;
 /// frame each, so the frame-count word `+0x11c` reads 1.
 const JUDGEMENT_WORD_STAGED_END_FRAME: u32 = 1;
 
-/// Mode-4 candidate word lifetime in ms: the player's tick
-/// stops after [`JUDGEMENT_WORD_STEP_COUNT`] loops of `frames`
-/// frames at [`JUDGEMENT_WORD_FRAME_MS`] per frame. Retained as
-/// the pinned parameters of the arm; the word mode is the
-/// ctor default 0 (above), so this is not the paint window.
+/// Mode-4 candidate word lifetime in ms: the tick
+/// (`FUN_0042f040`, fresh batch
+/// `ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f`)
+/// increments the current frame from the arm's start + 1 and wraps
+/// when the current frame reaches the end frame, so one loop is
+/// `max(1, frames - 1)` ticks at [`JUDGEMENT_WORD_FRAME_MS`] per
+/// tick; it stops after [`JUDGEMENT_WORD_STEP_COUNT`] loops.
+/// Retained as the pinned parameters of the arm; the word mode is
+/// the ctor default 0 (above), so this is not the paint window.
 #[must_use]
 pub fn judgement_word_lifetime_ms(frames: u64) -> u64 {
-    JUDGEMENT_WORD_STEP_COUNT * frames.max(1) * JUDGEMENT_WORD_FRAME_MS
+    JUDGEMENT_WORD_STEP_COUNT * frames.saturating_sub(1).max(1) * JUDGEMENT_WORD_FRAME_MS
 }
 
 /// Painted word frame `elapsed_ms` after the arm
@@ -2352,8 +2361,13 @@ pub fn exe_judgement_word_paint_frame(
         return None;
     }
     if mode == 4 {
-        let frames = u64::from(end_frame.saturating_sub(start_frame).max(1));
-        if elapsed_ms / JUDGEMENT_WORD_FRAME_MS >= JUDGEMENT_WORD_STEP_COUNT * frames {
+        let loop_ticks = u64::from(
+            end_frame
+                .saturating_sub(start_frame)
+                .saturating_sub(1)
+                .max(1),
+        );
+        if elapsed_ms / JUDGEMENT_WORD_FRAME_MS >= JUDGEMENT_WORD_STEP_COUNT * loop_ticks {
             return None;
         }
     }
@@ -3848,11 +3862,16 @@ pub struct LivePlay {
     /// The word CONTENT: the latest rating's tier (every rating
     /// writes it — exe `FUN_00570510` stores `+0xb58+lane*2`).
     last_word: Option<(Judgement, u64)>,
-    /// The word VISIBILITY arm: only Cool/Good head strikes arm the
-    /// animation (exe `FUN_00576540` writes `+0x9f8[lane]=1` on
-    /// tiers 0x10/0x20 only; ev_e546e438…). Bad/Miss/pass-misses swap
-    /// the content of a running animation but never start one — the
-    /// all-miss matched capture never shows a word.
+    /// The word VISIBILITY arm: every rating arms the rated tier's
+    /// word. The scorer `FUN_00570510` stores the tier word for all
+    /// four ratings (`0x570533`), the dispatcher calls it with tier
+    /// 4/3/2/1 (`ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195`),
+    /// and the arm `FUN_004deec0` maps tier 1/2/3/4 to control
+    /// ordinal 0x11/0x12/0x13/0x14, hides all four and arms the
+    /// selected one through `FUN_0042f400`
+    /// (`ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc`).
+    /// The Cool/Good-only `+0x9f8` write belongs to the long-note
+    /// tick arm, not the word.
     word_armed_at: Option<u64>,
     sounds: Vec<QueuedSound>,
     /// Autoplay/backing schedule `(ms, sample)`, sorted by time, and how
@@ -4844,10 +4863,10 @@ impl LivePlay {
     }
 
     /// Rate one head, tap, or pass judgement. EVERY rating arms the
-    /// word — pass-misses included (the boot leg pins Miss replacing
-    /// Cool at the word centre); the matched capture's missing word
-    /// is the animation lifetime (G5 stepper), not the arming. The
-    /// staged word art is single-frame (`Note_<tier><stage>.ojt`,
+    /// word — pass-misses included: the scorer stores tier 4/3/2/1
+    /// for Cool/Good/Bad/Miss and `FUN_004deec0` maps tier 1..=4 to
+    /// control 0x11..=0x14 and arms it (`ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc`).
+    /// The staged word art is single-frame (`Note_<tier><stage>.ojt`,
     /// 1 frame each — probed).
     fn rate(&mut self, judgement: Judgement) {
         let level_before = self.score.jam.level();
@@ -4885,19 +4904,21 @@ impl LivePlay {
 
     /// Rate a paired-tail kill (`0x180`): scorer tier 1 (Miss) only —
     /// no streak note, no relay/sound/jam arm (dispatcher case
-    /// `0x180`; `RatingSink` TailKill). The word content stamps Miss
-    /// like any scorer rating; Miss never arms the word animation.
+    /// `0x180`; `RatingSink` TailKill). The scorer writes tier 1, so
+    /// the word arm selects the MISS control like any Miss rating.
     fn rate_tail_kill(&mut self) {
         self.score.apply_rated(Judgement::Miss, &mut self.pills);
         self.last_word = Some((Judgement::Miss, self.now_ms));
+        self.word_armed_at = Some(self.now_ms);
     }
 
-    /// Word/jam-flash bookkeeping shared by every rating path.
+    /// Word/jam-flash bookkeeping shared by every rating path. Every
+    /// rating arms the rated tier's word: `FUN_00570510` stores the
+    /// tier word for all four ratings and `FUN_004deec0` maps tier
+    /// 1..=4 to control ordinals 0x11..=0x14 and arms it.
     fn finish_rating(&mut self, judgement: Judgement, level_before: u32) {
         self.last_word = Some((judgement, self.now_ms));
-        if matches!(judgement, Judgement::Cool | Judgement::Good) {
-            self.word_armed_at = Some(self.now_ms);
-        }
+        self.word_armed_at = Some(self.now_ms);
         if self.score.jam.level() > level_before {
             self.jam_flash_at = Some(self.now_ms);
         }
@@ -5230,12 +5251,13 @@ impl LivePlay {
         let Some((judgement, at)) = self.last_word else {
             return;
         };
-        // Visibility = the Cool/Good-armed sprite player: the
-        // word view's ctor mode is 0, so its tick never advances
-        // or stops the frame and the rated word paints until the
-        // next rating re-arms (`FUN_004deec0` hides all four;
-        // see [`exe_judgement_word_paint_frame`]). Staged word
-        // bodies carry one frame, so the end frame is 1.
+        // Visibility = the per-rating word arm: every tier 1..=4
+        // selects its control (tier 1 -> 0x11 ... tier 4 -> 0x14) and
+        // arms `FUN_0042f400`; the word view's ctor mode is 0, so its
+        // tick never advances or stops the frame and the rated word
+        // paints until the next rating re-arms (`FUN_004deec0` hides
+        // all four; see [`exe_judgement_word_paint_frame`]). Staged
+        // word bodies carry one frame, so the end frame is 1.
         // Content = the latest tier word. The G5 stepper
         // (`FUN_00578110`) is the long-note tick bonus, not this
         // word's timer (see `ln_tick_cursor_start`).
@@ -8402,27 +8424,39 @@ mod live_play_tests {
         assert_eq!(live.peers().jam(0), Some(7));
     }
 
+    // OPEN: the no-archive peer gauge shell/fill ink is ADR fallback, not exe art
+    // (the exe paints the staged Avatar_Info_LifeGauge body); the exe per-seat gauge
+    // reader of the 4015 member life word is not located yet. Seat gate family:
+    // FUN_0055fa20 (ev_72f1a7178feeeb9cc122aea794f44dc138b64c2a590b79a957d8da27d44b5a6d),
+    // occupied-seat gate FUN_004da630 (ev_f5daec99745093bde49edbd19c03aa77f00d2717c6ed5debf7913517548ee4c0).
+    // next evidence step: locate the exe life-gauge painter/reader and pin it with a staged-art leg #916.
+    // Live seam: LivePlay::paint_avatar_scene -> paint_avatar_scene_with_placements
+    // -> paint_peer_bars -> paint_peer_bar.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn empty_peer_slots_paint_no_gauges() {
         // Reference photo: the solo room shows no peer gauges — zeroed
-        // slots are unset peers, not empty shells to draw.
+        // slots are unset peers, not empty shells to draw. Paint the
+        // full Playing over-art layer, where the peer gauges live.
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         let mut buf = vec![0u32; 70 * 60];
-        live.paint(
+        live.paint_avatar_scene(
             &mut Frame {
                 buf: &mut buf,
                 w: 70,
                 h: 60,
             },
-            &HighwayGeometry::centered(70, 60),
+            None,
             0,
         );
         let empty_red = pack_xrgb(0x30, 0x10, 0x10);
         assert!(!buf.contains(&empty_red), "no seat paints an empty shell");
     }
 
+    // Exe: FUN_0055fa20 (fresh batch ev_72f1a7178feeeb9cc122aea794f44dc138b64c2a590b79a957d8da27d44b5a6d)
+    // reads the 8 rank bytes after the stats prefix and delivers each outer position
+    // whose byte matches the self member byte first (DAT_0077cd04), then per-slot
+    // member bytes at 0x77ee94 + slot*0x2190, breaking on the first match.
+    // seam: pure protocol mirror; LivePlay::apply_peer_ranks -> PeerBars::apply_rank_broadcast.
     #[test]
     fn peer_rank_broadcast_wires_through_global_match() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -8432,6 +8466,11 @@ mod live_play_tests {
         assert_eq!(live.peers().rank_row(0), Some(0));
     }
 
+    // Exe: FUN_0055fa20 inner rank scan (fresh batch
+    // ev_72f1a7178feeeb9cc122aea794f44dc138b64c2a590b79a957d8da27d44b5a6d) compares
+    // each packet byte against the member rank bytes in slot order and breaks on
+    // the first match; an unmatched byte leaves its row untouched.
+    // seam: pure protocol mirror; LivePlay::apply_peer_ranks -> PeerBars::apply_rank_broadcast.
     #[test]
     fn seeded_holders_resolve_a_broadcast_onto_their_slots() {
         // Fixture seeding (the only non-4015 writer): the local seat
@@ -8447,6 +8486,12 @@ mod live_play_tests {
         assert_eq!(live.peers().rank_row(2), Some(0));
     }
 
+    // OPEN: the 0x301010 shell / 0x20E020 fill colours and the 46x8 box are shell
+    // fallback ink (ADR-0003), not exe statics; the exe paints the staged gauge art.
+    // The 4015 stats write and seat marking follow FUN_0055fa20
+    // (ev_72f1a7178feeeb9cc122aea794f44dc138b64c2a590b79a957d8da27d44b5a6d).
+    // next evidence step: capture/match the exe per-seat life gauge fill and gate #916.
+    // Live seam: LivePlay::apply_peer_stats -> paint_avatar_scene -> paint_peer_bar.
     #[test]
     fn paint_shows_peer_life_fill_over_empty_bar() {
         let full_green = pack_xrgb(0x20, 0xE0, 0x20);
@@ -8519,6 +8564,12 @@ mod live_play_tests {
         assert_eq!(filled[65], full_green);
     }
 
+    // OPEN: peer-bar ink over the synthetic venue figure is shell layer ordering and
+    // fallback colour (ADR-0003); exe z-order is control insertion order in FUN_0048c570
+    // (fresh batch ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690),
+    // not pinned for the venue-vs-gauge pair. next evidence step: pin the venue control
+    // insertion order / staged-art compare #916.
+    // Live seam: LivePlay::paint_avatar_scene -> paint_peer_bars over paint_playing_overlay.
     #[test]
     fn peer_bars_paint_over_staged_venue_art() {
         // File-order rule: the peer gauges sit on the staged venue
@@ -8584,13 +8635,14 @@ mod live_play_tests {
         assert_eq!(buf[4 * 800 + 760], pack_xrgb(0x20, 0xE0, 0x20));
     }
 
+    // Exe: the rated word arm FUN_004deec0 (fresh batch
+    // ev_f5daec99745093bde49edbd19c03aa77f00d2717c6ed5debf7913517548ee4c0) hides all
+    // four tier controls and arms the rated one through FUN_0042f400(0x32,0x1e,0,0);
+    // the view keeps ctor defaults mode 0 / end 0 (FUN_0042ee70,
+    // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f), so the
+    // word paints until the next rating re-arms it. Live chain: LivePlay::paint ->
+    // paint_judgement_word.
     #[test]
-    // Exe: the rated word arms through `FUN_004deec0` (file `0xdeec0`,
-    // `ev_ba935050553160e3ea5c531b258e2405874cb262eb61c4146961b34ce51f8a00`)
-    // and its view keeps the ctor defaults mode 0 / end 0
-    // (`FUN_0042ee70`, `ev_18576a6c290074a313d0f3ad98d6f37d531aa569273fbcd76774c0ba55fbdcfa`),
-    // so the word paints until the next rating re-arms it. Live chain:
-    // `LivePlay::strike_lane` -> `finish_rating` -> `paint_judgement_word`.
     fn judgement_word_persists_past_the_retired_600ms_window() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
         live.strike_lane(0, 1000);
@@ -8610,6 +8662,11 @@ mod live_play_tests {
         );
     }
 
+    // Exe: the note painters FUN_0056eca0 / FUN_0056eea0 (fresh batch
+    // ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1) blit only
+    // the lane's sprite handles and paint no per-lane tint; the 0x0A0A0A backdrop
+    // pixel is the ADR-0003 no-archive fallback fill.
+    // seam: paint absence guard; LivePlay::paint -> paint_curtained_highway.
     #[test]
     fn odd_lanes_carry_skin_tint() {
         let mut live = LivePlay::default();
@@ -8629,6 +8686,12 @@ mod live_play_tests {
         assert_eq!(buf[5 * 70 + 7], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    // OPEN: LANE_NOTE_INK core/cap colours are no-archive fallback ink mirroring the
+    // archive Note_Image.ojs lane records; the exe blits the whole lane sprite
+    // (FUN_0056eca0/FUN_0056b730, ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1)
+    // and has no procedural cap. next evidence step: verify the fallback constants
+    // against the staged Note_Image.ojs pixels #916.
+    // seam: fallback paint guard; PlayingView::paint -> paint_note.
     #[test]
     fn notes_carry_cap_highlight_over_blue_core() {
         let geom = HighwayGeometry::centered(70, 60);
@@ -8648,6 +8711,10 @@ mod live_play_tests {
         assert_eq!(buf[(note_y - 1) as usize * 70], lane_note_ink(0).cap);
     }
 
+    // OPEN: the rest-receptor slot stays empty and the 0xE0E0E0 two-row line is the
+    // ADR-0003 no-archive fallback; the exe receptor/line layer is not mapped
+    // (G6 lane painter, next evidence step capture/staged compare #916).
+    // seam: fallback paint guard; PlayingView::paint -> paint_curtained_highway.
     #[test]
     fn receptors_rest_above_the_line() {
         let geom = HighwayGeometry::centered(70, 60);
@@ -8665,13 +8732,14 @@ mod live_play_tests {
         assert_eq!(buf[48 * 70], pack_xrgb(0xE0, 0xE0, 0xE0));
     }
 
+    // Exe order: the gameplay note pass (FUN_00571060 head/body blits, fresh batch
+    // ev_da4deb26959734bb55e74b421e128561a60df98add321fbc79f206805b884633) runs in the tick;
+    // the state paint FUN_0048c570 then walks its control vector (fresh batch
+    // ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690), so the
+    // staged receptor pad control paints after the note.
+    // Live chain: ScreenGame::paint_playing -> PlayingView::paint_curtained_over_staged
+    // -> paint_curtained_highway.
     #[test]
-    // ORDER-PROOF guard for G6-after-G2-G4 (`FUN_00571060`,
-    // `ev_7ffc76bc6268906c87b101583f57e9c0b4cd8fb3e1f1b4b3e30c41282ce7107f`):
-    // a staged receptor pad whose box covers the note head row must
-    // win the overlap pixel, because the pad pass paints after the
-    // notes. Live chain: `ScreenGame::paint_playing` ->
-    // `PlayingView::paint_curtained_over_staged` -> `paint_curtained_highway`.
     fn receptor_paints_over_note_at_overlap() {
         let geom = HighwayGeometry::centered(70, 60);
         let mut view = PlayingView::new(vec![(0, 83)]);
@@ -8698,6 +8766,11 @@ mod live_play_tests {
         assert_ne!(px, lane_note_ink(0).core);
     }
 
+    // Exe: the long-note body painter FUN_0056eea0 (fresh batch
+    // ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1) blits the
+    // lane column from the head to the tail row; the TAIL_BEAM colour is the
+    // ADR-0003 no-archive fallback ink whose span this test guards.
+    // Live seam: LivePlay::paint -> paint_hold_tails -> paint_tail_span.
     #[test]
     fn hold_tail_beam_spans_head_to_tail() {
         // Lane 3 sits clear of the edge jam bars and peer strip.
@@ -8729,6 +8802,11 @@ mod live_play_tests {
             .unwrap_or(0)
     }
 
+    // Exe: the float pairs at VA 0x67fe8c (fresh read_bytes
+    // ev_484c405dd9277108f7dfc4244995c6b231a5304c33b2dfa3fbc731a94de087ad) are
+    // (0,0),(16,14),(30,25),(54,50); the option loader FUN_0056bf40 clamps values
+    // outside 0..=3 to default 2 (ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690).
+    // seam: pure option table math.
     #[test]
     fn note_tail_table_pins_four_exe_pairs() {
         // seam: pure float table read from exe VA 0x67fe8c.
@@ -8743,6 +8821,11 @@ mod live_play_tests {
         assert_eq!(note_tail_pair(4), NOTE_TAIL_PAIRS[2]);
     }
 
+    // Exe: FUN_0056bed0 (fresh assembly
+    // ev_c2b2d0ff62fe563cb4d9395ee057f2fab410c62b6c03794ddd93f26d132ded2c) computes
+    // ((scale - 1.0) * pair_y + pair_x) * speed / 160.0 with the 1.0 and 160.0
+    // constants at 0x643fb0/0x64dc08 (ev_e893713bd1543f90960c35245b6280316f978137410b77c6efefb23046d9cebe).
+    // seam: pure math.
     #[test]
     fn hold_art_width_follows_the_selected_pair_formula() {
         // seam: pure math from exe consumer 0x56bed0.
@@ -8752,15 +8835,24 @@ mod live_play_tests {
         assert_eq!(note_tail_width(3, 2.0, 160.0), 104);
     }
 
+    // Exe: FUN_0056bed0 floors the raw width through FUN_005f6ea0 and then clamps
+    // 0..=120 (fresh assembly ev_c2b2d0ff62fe563cb4d9395ee057f2fab410c62b6c03794ddd93f26d132ded2c;
+    // helpers ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690);
+    // there is no rounding term. seam: pure math.
     #[test]
-    fn hold_art_width_rounds_and_clamps_to_the_exe_range() {
-        // seam: pure math; rounding and 0..=120 clamp are the consumer.
-        assert_eq!(note_tail_width(1, 2.0, 4.0), 1, "0.75 rounds to 1");
+    fn hold_art_width_truncates_and_clamps_to_the_exe_range() {
+        // seam: pure math; floor and 0..=120 clamp are the consumer.
+        assert_eq!(note_tail_width(1, 2.0, 4.0), 0, "0.75 floors to 0");
         assert_eq!(note_tail_width(3, 10.0, 160.0), 120, "504 clamps to 120");
         assert_eq!(note_tail_width(3, 2.0, -160.0), 0, "negative clamps to 0");
         assert_eq!(note_tail_width(4, 2.0, 160.0), 55, "bad index uses pair 2");
     }
 
+    // Exe: width consumer FUN_0056bed0 and the 0..=120 clamp (fresh batch
+    // ev_da4deb26959734bb55e74b421e128561a60df98add321fbc79f206805b884633); the staged
+    // inputs 1.0/80.0 give exact pair widths 8/15/27. seam: paint at the
+    // LivePlay::paint_hold_tails seam; the live boot chain stages options via
+    // OptionsSettings::set_note_tail.
     #[test]
     fn selecting_note_tail_pair_changes_the_painted_hold_width() {
         // seam: pure paint at the LivePlay::paint_hold_tails seam;
@@ -8790,6 +8882,11 @@ mod live_play_tests {
         clear_hold_art_inputs();
     }
 
+    // OPEN: RECEPTOR_LIT / HIT_BURST inks and BURST_MS are shell fallback visuals
+    // (ADR-0003); the exe stages Note_Click / KeyDown art and its view interval is
+    // not pinned. next evidence step: resolve the Note_Click/KeyDown control
+    // intervals and capture the strike frames #916.
+    // Live seam: LivePlay::strike_lane -> paint_hit_bursts -> paint_lane_flash.
     #[test]
     fn strike_lights_receptor_and_burst_then_fades() {
         // Lane 3 sits clear of the edge jam bars and peer strip.
@@ -8821,6 +8918,11 @@ mod live_play_tests {
         assert_eq!(faded[42 * 70 + 7], pack_xrgb(0x0A, 0x0A, 0x0A));
     }
 
+    // Exe: a hit stages the Note_Click burst body (FUN_004e7850 fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c: Note_Click.oja on
+    // the 2D arm, Note_Click<stage>_<variant>.ojt on the 3D arm); the white
+    // column is shell fallback ink. seam: staged-burst precedence over the
+    // fallback column; LivePlay::paint -> paint_lane_flash -> paint_staged_burst.
     #[test]
     fn staged_burst_replaces_the_white_column() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
@@ -8846,6 +8948,11 @@ mod live_play_tests {
         assert_ne!(buf[42 * 70 + 7], HIT_BURST);
     }
 
+    // OPEN: the burst frame step uses the shell stand-in RECEPTOR_FRAME_MS (45 ms);
+    // the exe reads the interval from the control view (+0x140, ctor default 0x1e
+    // in FUN_0042ee70, ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
+    // next evidence step: pin the Note_Click control interval and wire it #916.
+    // Live seam: LivePlay::paint_lane_flash -> PlaySkin::hit_burst_frame.
     #[test]
     fn staged_burst_animates_across_flash_frames() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
@@ -8880,6 +8987,12 @@ mod live_play_tests {
         assert!(!second.contains(&solid_ink(0x7FE0)));
     }
 
+    // OPEN: the held-lane precedence (kit beam over long effect/tail) is shell
+    // composition; exe kit body names come from FUN_004dc750 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) but the
+    // held-lane z-order is not statically pinned. next evidence step: staged
+    // held-lane control order / capture #916.
+    // Live seam: LivePlay::paint_hold_tails -> PlaySkin::lane_beam_frame.
     #[test]
     fn held_lane_lights_the_staged_kit_beam_column() {
         // The exe's held lane light rides the `KeyEffect_7Key1_%d`
@@ -8913,6 +9026,11 @@ mod live_play_tests {
         assert!(!buf.contains(&TAIL_BEAM));
     }
 
+    // OPEN: frame stepping uses the shell stand-in RECEPTOR_FRAME_MS (45 ms); the
+    // exe kit controls arm animation mode 8 (FUN_004e7850 fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) and read
+    // their interval from the control view. next evidence step: pin that interval
+    // and the mode-8 step #916. Live seam: paint_burst_column -> lane_beam_frame.
     #[test]
     fn press_flash_steps_the_kit_beam_frames() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
@@ -8947,18 +9065,20 @@ mod live_play_tests {
         assert!(!second.contains(&solid_ink(0x03FF)));
     }
 
-    // `FUN_004deec0` file `0xdeec0`,
-    // ev_ba935050553160e3ea5c531b258e2405874cb262eb61c4146961b34ce51f8a00:
-    // restarts the rated word through `FUN_0042f400(0x32, 0x1e, 0, 0)`.
-    // Live chain: `LivePlay::strike_lane` -> `finish_rating` (arms
-    // the word) -> `paint_judgement_word` reads the mode-0 player.
+    // Exe: FUN_004deec0 arms the rated word via FUN_0042f400(0x32,0x1e,0,0)
+    // (assembly ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc);
+    // FUN_0042f400 stores 0x32 steps and 0x1e ms, FUN_0042f040 advances modes 3..9,
+    // and the CImageObject ctor FUN_0042ee70 writes mode 0 / end 0 (fresh batch
+    // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
+    // The mode-4 lifetime is an unreachable candidate helper, not the word path.
+    // Live chain: LivePlay::strike_lane -> finish_rating -> paint_judgement_word.
     #[test]
     fn judgement_word_player_parameters_pin_the_exe_arm() {
         // 30 ms frame interval, 50 loop steps. Mutation:
         // 0x1e -> 0x3c (the jam-word arm's interval) fails the
         // lifetime pins through the production consumer.
         assert_eq!(judgement_word_lifetime_ms(1), 1500);
-        assert_eq!(judgement_word_lifetime_ms(4), 6000);
+        assert_eq!(judgement_word_lifetime_ms(4), 4500);
         assert_eq!(judgement_word_lifetime_ms(0), 1500);
         // Ctor defaults (`FUN_0042ee70`): mode 0, end frame 0.
         // Mutation: mode 0 -> 4 fails the persistence pin below
@@ -8992,14 +9112,13 @@ mod live_play_tests {
         );
     }
 
-    // Live chain: `FUN_0056eca0` head paint -> `FUN_0056c0a0`
-    // enqueue kinds (ev_45e2f9cc026224311164165f0fe50b86860bf63efdfe58aa0a4a5f90dd5be7a6)
-    // -> `FUN_0056c810` sort (ev_d995d9fbbc3665cc9842eaf5805df4f9ecd7da4c6c8756a506a314c9e9b98db9)
-    // -> `FUN_0056c670` two segment passes (`FUN_0056c2f0`,
-    // ev_e500930bbf468e8d613bc3a845e02173b7f7266198197f00f7d44740f68ab8d1).
-    // Seam: the rect math is pinned here; segment paint wiring
-    // stays OPEN (sprite at play `+0x134c + 0x74` not yet
-    // matched to a capture).
+    // Exe: enqueue kinds FUN_0056c0a0 (bits 24..26), sort FUN_0056c810, two segment
+    // passes FUN_0056c670 -> FUN_0056c2f0; second-offset table 0x67feb0 fresh bytes
+    // ev_59f4a9fdbaa9be097e8dada149904fd18734519250365d2e0f2e0f4eaf6ade2f (batch
+    // ev_da4deb26959734bb55e74b421e128561a60df98add321fbc79f206805b884633) match
+    // mode 1 [30,24,30,36,30,24,30], modes 0/2 [59,0,59,83,0,0,0].
+    // Seam: the rect math is pinned; segment paint wiring stays OPEN (sprite at
+    // play +0x134c+0x74 unmatched to a capture).
     #[test]
     fn exe_beam_segment_kinds_and_rects_pin_the_sorted_pass() {
         assert_eq!(exe_beam_segment_kinds(0), &[0, 1]);
@@ -9058,11 +9177,12 @@ mod live_play_tests {
         assert_eq!(single[0].dst_y, 200);
     }
 
+    // Exe: ctor FUN_0056b0b0 zeroes six words, reset FUN_0056b110 sets both periods
+    // round((245760/speed)/8), getter FUN_0056b1c0 returns word 5, tick FUN_0056b1e0
+    // toggles 0/1 every period and holds state 2 for one period on a trigger
+    // (fresh batch ev_da4deb26959734bb55e74b421e128561a60df98add321fbc79f206805b884633).
+    // Live chain: song setup -> set_scroll -> KeybandBlink::reset; PlayingView::advance_to -> tick.
     #[test]
-    // Live chain: song setup `FUN_004db6e0` resets the blink on
-    // state `+0x3d8` with the play speed float; the per-frame
-    // wrapper `FUN_004de7e0` ticks it; painters read the state
-    // word through `FUN_0056b1c0` as the disc variant.
     fn keyband_blink_reset_tick_and_hold_pin_the_exe_machine() {
         // Unreset ctor state (both period words 0,
         // `FUN_0056b0b0`): ticks before any song-setup reset
@@ -9099,10 +9219,14 @@ mod live_play_tests {
         assert_eq!(blink.state(), 0);
     }
 
+    // Exe: FUN_0056af00 paints the disc at (0x17,0x1d6) for side 1 and (0x23a,0x1d6)
+    // for side 0 with variant from FUN_0056b1c0; team painter FUN_004e9ab0 draws both
+    // sides, solo FUN_004ef540/FUN_004f2070 only side 1 (fresh batch
+    // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f and
+    // ev_d80cbb5732b06042d8979c7b232f1414014cb4764f13342db886a23e93534998).
+    // Seam: staged synthetic resource frames; the 555 conversion branch is OPEN (see
+    // the RGB24 conversion test).
     #[test]
-    // Live chain: team painter `FUN_004e9ab0` blits both discs
-    // (`FUN_0056af00` sides 1 and 0) with the blink variant;
-    // the solo painters blit only the left disc.
     fn keyband_team_disc_paints_at_right_with_the_blink_variant() {
         let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
         let mut view = PlayingView::new(vec![]);
@@ -9147,6 +9271,11 @@ mod live_play_tests {
         );
     }
 
+    // Exe: the kit beam names KeyEffect_7Key<stage%3>_<lane>.ojs come from
+    // FUN_004dc750 (fresh batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c);
+    // one control per lane carries the kit body instead of the generic Keyeffect
+    // body. The Keyeffect body is the shell stand-in ink. seam: layer precedence
+    // guard; LivePlay::paint -> paint_burst_column.
     #[test]
     fn kit_beams_take_priority_over_the_keyeffect_slice() {
         // The exe-cited kit beams replace the exe-unnamed
@@ -9172,9 +9301,14 @@ mod live_play_tests {
         assert!(!buf.contains(&solid_ink(0x7C00)));
     }
 
+    // OPEN: the word's line-relative anchor is not statically pinned (its control
+    // position setter is the open arm), while the combo digit layout box
+    // (0x59,0x3c)-(0xd5,0xd2) is exe-pinned by FUN_00528e20 (fresh batch
+    // ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1). The amber
+    // glyph is the shell procedural fallback. next evidence step: trace the word
+    // control position writer and the glyph table offsets #916.
+    // Live seam: LivePlay::paint -> paint_judgement_word.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn judgement_word_stays_at_the_line_while_combo_digits_ink_the_box() {
         // The word keeps its line-relative staged anchor; the combo
         // digits moved to the exe layout box (scaled (7,6) here).
@@ -9204,11 +9338,10 @@ mod live_play_tests {
         assert!(ink_near(&buf, 70, 60, (6, 5), (10, 10), amber));
     }
 
-    /// 7.55 halves the `.ojt` judgement word (`FUN_004deec0` VA
-    /// `0x4deec0`, image scale at file `0xde4c1`, `FUN_0042ea30` VA
-    /// `0x42ea30`). The 128x128 stage-1 body therefore inks a 64x64
-    /// quad around the pinned centre, leaving the rest of the highway
-    /// to the notes. Evidence `ev_e7b6a2f6…`, `ev_cc11f75d…`.
+    // Exe: FUN_004deec0 passes float 0x3f000000 (0.5) to FUN_0042ea30 on the word
+    // control (assembly ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc),
+    // and the paired MISS frame pins the centre (126,368). seam: pure rect math
+    // consumed by paint_judgement_word.
     #[test]
     fn judgement_word_uses_the_exe_half_scale_and_keeps_its_centre() {
         assert_eq!(JUDGEMENT_WORD_SCALE, (1, 2));
@@ -9224,9 +9357,10 @@ mod live_play_tests {
         );
     }
 
-    /// Codec gap ①: the strided combo-glow atlas (`Note_Combo4/5/6.ojt`)
-    /// stages a skin, so an archive carrying only the glow body is no
-    /// longer "nothing staged" (the plain layout accounting rejects it).
+    // Exe: the Playing applier resolves the stage-numbered glow body
+    // Note_Combo<stage>.ojt through FUN_004e7850's %s%d.%s arm (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
+    // seam: pure strided-atlas parser/staging contract.
     #[test]
     fn combo_glow_atlas_stages_a_skin() {
         let frames: Vec<u16> = (0..8u16).map(|frame| 0x7C00 + frame).collect();
@@ -9235,9 +9369,12 @@ mod live_play_tests {
         assert!(PlaySkin::from_archive(&archive).is_some());
     }
 
-    /// Every glow frame carries the parser's frame pixels in stored
-    /// order (record-major), and a body that is not a strided atlas
-    /// stages nothing (the digits keep painting).
+    // OPEN: frame order is the strided-atlas parser contract (record-major), but
+    // the age-to-frame step uses the shell stand-in RECEPTOR_FRAME_MS (45 ms); the
+    // exe reads the interval from the control view (ctor default 0x1e in
+    // FUN_0042ee70, ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
+    // next evidence step: pin the glow control interval and frame count #916.
+    // seam: parser/staging contract.
     #[test]
     fn combo_glow_stages_parser_frames_in_stored_order() {
         let frames: Vec<u16> = (0..8u16).map(|frame| 0x7C00 + frame).collect();
@@ -9267,10 +9404,11 @@ mod live_play_tests {
         assert!(PlaySkin::from_archive(&plain_archive).is_none());
     }
 
-    /// The glow body follows the room arena stage (the exe applier's
-    /// stage-numbered arm); a stage without a strided atlas leaves the
-    /// glow unstaged, and the stage-less pin stays
-    /// [`COMBO_GLOW_SPRITE`].
+    // Exe: the applier's stage-numbered arm resolves Note_Combo<stage>.ojt from
+    // the room stage word (FUN_004e7850 fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c); the
+    // stage-less default Note_Combo4 is the shell deterministic pin only.
+    // seam: pure archive staging.
     #[test]
     fn combo_glow_stage_routes_the_room_stage_body() {
         let body4 = strided55_body(&[(0, 0, 1, 1); 2], 4, &[0x7C00; 8]);
@@ -9293,10 +9431,10 @@ mod live_play_tests {
         );
     }
 
-    /// The glow band centers on the combo cluster point (center x,
-    /// row `line_y - 24`): its top-left corner rides clear of the word
-    /// and digits, the digits paint over the band, and the band steps
-    /// one frame per [`RECEPTOR_FRAME_MS`].
+    // OPEN: the glow band centre/placement and the RECEPTOR_FRAME_MS step are shell
+    // presentation; the exe Note_Combo control position and view interval are not
+    // pinned. next evidence step: trace the glow control rect/interval #916.
+    // Live seam: LivePlay::paint -> paint_judgement_word -> paint_combo_glow.
     #[test]
     fn combo_glow_plays_behind_the_combo_digits() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -9337,6 +9475,11 @@ mod live_play_tests {
         assert_eq!(second[4 * 70 + 6], solid_ink(0x001F));
     }
 
+    // OPEN: the Sudden span rule is the shell visible_spans mapping; the exe skill
+    // ring occlusion geometry is not verified in this audit. The tail ink is the
+    // ADR-0003 fallback TAIL_BEAM. next evidence step: verify the exe item-effect
+    // curtain spans and tail occlusion #916. Live seam: LivePlay::paint ->
+    // paint_hold_tails -> tail_shown.
     #[test]
     fn sudden_curtain_hides_tail_beams() {
         let mut live = LivePlay::new_holds(&[(0, 1500, 2900, 7)]);
@@ -9354,6 +9497,10 @@ mod live_play_tests {
         assert!(!buf.contains(&TAIL_BEAM));
     }
 
+    // OPEN: clearing lane flashes on a lane remap is a shell rule; no exe static
+    // for a skill-ring remap clearing an active key flash was read. next evidence
+    // step: trace the exe ring-remap handler and key-flash state #916.
+    // Live seam: LivePlay::remap_lanes -> paint_hit_bursts.
     #[test]
     fn remap_clears_lane_flashes() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -9491,15 +9638,13 @@ mod live_play_tests {
         body
     }
 
-    /// Red guard (#1287): the kit beam painted on a held lane must
-    /// come from the OPI body the exe selects with the arena stage
-    /// (`FUN_004dc750`, VA `0x4dc750`, `param_2 = stage % 3`;
-    /// batch `ev_da8b7f5860c3cb94c43504f9a7811de9d9b90c3515cd8250be78306566ad41df`).
-    /// Stage 2 selects `KeyEffect_7Key2_1.ojs` (green), never kit 1
-    /// (magenta) or kit 3 (cyan). Seam render guard: the boot chain
-    /// `stage_live_art -> PlaySkin::from_archive_* -> set_play_skin ->
-    /// LivePlay::paint` consumes exactly this staged skin, and the
-    /// painted pixels are the record's own ink.
+    // Exe: FUN_004dc750 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) computes
+    // stage % 3 (zero -> 3) and formats KeyEffect_7Key<kit>_<lane>.ojs on the
+    // non-Black arm; the Black-name arm when DAT_768128+0xa3c == 0 is not modelled
+    // (OPEN, next step option source). Seam render guard: the staged body ink
+    // paints; boot chain stage_live_art -> PlaySkin::from_archive_* -> set_play_skin ->
+    // LivePlay::paint.
     #[test]
     fn rendered_lane_beam_comes_from_the_arena_stage_kit_record() {
         let kit1 = solid55_body(0x7C1F);
@@ -9540,10 +9685,11 @@ mod live_play_tests {
         );
     }
 
-    /// Team play selects `P2P_KeyEffect_7Key_Left<stage%2>_<lane>`
-    /// and its Right twin (`FUN_004dcab0`, VA `0x4dcab0`; batch
-    /// `ev_727977c554013c65ad6bd500e42caa603333d097f7aff321e71b22d40cbd7449`).
-    /// Stage 2 picks variant 2; the solo kit record must not leak in.
+    // Exe: FUN_004dcab0 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) computes
+    // stage % 2 (zero -> 2) and formats P2P_KeyEffect_7Key_Left/Right<kit>_<lane>.ojs
+    // on the non-Black arm; the Black-name branch is OPEN. seam: pure archive
+    // staging.
     #[test]
     fn team_kit_stages_the_p2p_left_and_right_records() {
         let solo = solid55_body(0x7C1F);
@@ -9573,6 +9719,11 @@ mod live_play_tests {
         );
     }
 
+    // OPEN: the lane-flash layer order (beam then receptor then press art then
+    // burst) is shell composition; exe z-order is control insertion order
+    // (FUN_0048c570, ev_6903fa62386224b0b88776cc5da220b34a423a09680e2c5d35fb99251e3bc690)
+    // and is not pinned for this stack. next evidence step: match the exe staged
+    // strike composition #916. Live seam: LivePlay::paint_lane_flash.
     #[test]
     fn full_lane_skin_replaces_burst_inks_on_strike() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
@@ -9603,6 +9754,10 @@ mod live_play_tests {
         assert!(!buf.contains(&RECEPTOR_LIT));
     }
 
+    // OPEN: receptor pad frames are the shell tutorial/staged stand-in and the
+    // 45 ms step is a shell stand-in; the exe view interval is not pinned here.
+    // next evidence step: map the exe receptor pad source and interval #916.
+    // Live seam: LivePlay::paint_lane_flash -> PlayingView::paint_receptor.
     #[test]
     fn receptor_animates_across_flash_frames() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
@@ -9637,6 +9792,11 @@ mod live_play_tests {
         assert!(!second.contains(&solid_ink(0x03E0)));
     }
 
+    // OPEN: exe paints a long-note span with the Note_Image lane body column
+    // FUN_0056eea0 (fresh batch ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1);
+    // the release_beam (Keyeffect) slice is the shell stand-in fallback. next
+    // evidence step: replace with the staged body column and match a capture #916.
+    // Live seam: LivePlay::paint_hold_tails -> paint_tail_span.
     #[test]
     fn skinned_tail_span_shows_beam_art() {
         let mut live = LivePlay::new_holds(&[(3, 1500, 1900, 7)]);
@@ -9655,6 +9815,11 @@ mod live_play_tests {
         assert!(!buf.contains(&TAIL_BEAM));
     }
 
+    // OPEN: LongNote_Effect body staging is exe-pinned (string at 0x64b26c,
+    // ev_9f936d6d2c10f314da79d61a48165de7d2487f6e78f2df9f3bb00faeb104ac40), but the
+    // hold overlay placement/priority is shell composition. next evidence step:
+    // trace the hold effect control state and capture the held span #916.
+    // Live seam: LivePlay::paint_hold_tails -> paint_tail_span.
     #[test]
     fn held_note_shows_long_effect() {
         let mut live = LivePlay::new_holds(&[(3, 1500, 1900, 7)]);
@@ -9674,6 +9839,9 @@ mod live_play_tests {
         assert!(!buf.contains(&TAIL_BEAM));
     }
 
+    // seam: pure skin-staging API contract (set_skin/clear_skin -> has_skin);
+    // the exe stages the Playing control bodies (FUN_004e7850, fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
     #[test]
     fn skin_staging_toggles_fallback() {
         let mut live = LivePlay::new(&[(3, 1000, 7)]);
@@ -9684,6 +9852,9 @@ mod live_play_tests {
         assert!(!live.has_skin());
     }
 
+    // seam: pure PlaySkin::is_empty contract; HUD number fonts are archive bodies
+    // loaded by FUN_0050d060 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
     #[test]
     fn fonts_alone_stage_a_skin() {
         assert!(PlaySkin::default().is_empty());
@@ -9694,6 +9865,9 @@ mod live_play_tests {
             .is_empty());
     }
 
+    // seam: pure digit/font math (decimal digits, padding, width, frame bounds);
+    // the exe painters FUN_0050d2d0 / FUN_0050d590 / FUN_0050d430 decimalize the
+    // same way (fresh batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
     #[test]
     fn font_digits_read_values_and_padding() {
         assert_eq!(decimal_digits(0), vec![0]);
@@ -9708,6 +9882,12 @@ mod live_play_tests {
         assert!(font.digit(10).is_none());
     }
 
+    // Exe: the strip coordinate table at VA 0x67e120 (fresh read_bytes
+    // ev_a6453e1e002dc1be69e2ae9564b82fbe68a8dbb55560ac39fa8b2edbe2d108b0): row 0
+    // score (0xd0,0x23a), cool (0x170,0x231), good (0x170,0x244), bad (0x1b7,0x231),
+    // miss (0x1b7,0x244), combo (0x6b,0x23d); row 1 battle values match.
+    // seam: table pin consumed by LivePlay::paint_panel_strip /
+    // AvatarScene::paint_tally_strip.
     #[test]
     fn number_ctrl_table_matches_the_exe_bytes() {
         // Pure seam pin: the rows are consumed by
@@ -9740,6 +9920,10 @@ mod live_play_tests {
         assert_eq!(NUMBER_CTRL_ROW_BATTLE.combo.y, 0x23d);
     }
 
+    // Exe: FUN_0050d2d0 (strip) offsets [-0x4d..0, -0xb steps] with +2 on digit 1;
+    // FUN_0050d590 (tier counts) offsets [-0x17,-0xe,-7,0] with +1 on digit 1
+    // (fresh batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
+    // seam: pure painter math consumed by paint_panel_strip / paint_tally_strip.
     #[test]
     fn right_aligned_digits_use_the_exe_ladder() {
         // Seam pin for the painters on the live chain
@@ -9819,6 +10003,12 @@ mod live_play_tests {
         assert_eq!(buf[51 * 800 + 194], 0);
     }
 
+    // Exe: score right-aligned origin row 0 of table 0x67e120 = (0xd0,0x23a)
+    // (fresh bytes ev_a6453e1e002dc1be69e2ae9564b82fbe68a8dbb55560ac39fa8b2edbe2d108b0)
+    // and the ladder painter FUN_0050d2d0 (batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). Live chain:
+    // main.rs::run_play -> ScreenGame::paint_playing -> LivePlay::paint ->
+    // paint_panel_strip.
     #[test]
     fn staged_score_font_paints_at_the_exe_table_origin_from_song_start() {
         // Live chain: main.rs::run_play -> ScreenGame::paint_at ->
@@ -9850,6 +10040,11 @@ mod live_play_tests {
         }
     }
 
+    // Exe: score right-aligned at (0xd0,0x23a) with the FUN_0050d2d0 ladder
+    // (fresh bytes ev_a6453e1e002dc1be69e2ae9564b82fbe68a8dbb55560ac39fa8b2edbe2d108b0;
+    // batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c);
+    // the strip amber combo is the shell procedural fallback. Live seam:
+    // LivePlay::paint -> paint_panel_strip.
     #[test]
     fn staged_score_font_replaces_strip_digits() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -9893,6 +10088,12 @@ mod live_play_tests {
         ));
     }
 
+    // Exe: the combo digit control layout box (0x59,0x3c)-(0xd5,0xd2) is set by
+    // FUN_00528e20 (fresh batch ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1).
+    // OPEN: the per-glyph offsets from the glyph table (0x52dba0) stay unpinned;
+    // the shell paints at the box origin with zero-anchor synthetic frames.
+    // The strip amber is the shell fallback. next evidence step: resolve the glyph
+    // table offsets #916. Live seam: LivePlay::paint -> paint_judgement_word.
     #[test]
     fn staged_combo_font_replaces_judgement_digits() {
         let mut live = LivePlay::new(&[(0, 1000, 7)]);
@@ -9925,6 +10126,12 @@ mod live_play_tests {
         );
     }
 
+    // Exe: the four tier count origins follow table 0x67e120 row 0 (fresh bytes
+    // ev_a6453e1e002dc1be69e2ae9564b82fbe68a8dbb55560ac39fa8b2edbe2d108b0): cool (0x170,0x231),
+    // good (0x170,0x244), bad (0x1b7,0x231), miss (0x1b7,0x244); FUN_0050d590 paints
+    // right-aligned (batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c).
+    // The removed scrim/text is shell fallback only. Live seam:
+    // LivePlay::paint_avatar_scene_with_placements -> AvatarScene::paint_tally_strip.
     #[test]
     fn staged_tier_font_replaces_tally_text_with_sprite_digits() {
         // Live chain: main.rs::run_play -> ScreenGame::paint_playing ->
@@ -9980,6 +10187,10 @@ mod live_play_tests {
         }
     }
 
+    // Exe: FUN_0050d060 loads ComboScroe.ojs into holder +4 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). Data-gated:
+    // archive frame extents are not statically derivable; skipped without install-root.
+    // seam: archive data leg of the digit font staging.
     #[test]
     fn archive_stages_the_ten_frame_tier_digit_font() {
         // Data-gated (install-root absent -> skip cleanly in CI):
@@ -10012,6 +10223,10 @@ mod live_play_tests {
         );
     }
 
+    // Exe: FUN_0050d060 loads P2P_MaxComboScroe.ojs into holder +0x24 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). Data-gated:
+    // archive frame extents are not statically derivable; skipped without install-root.
+    // seam: archive data leg of the own-combo font staging.
     #[test]
     fn archive_stages_the_own_combo_max_combo_bank() {
         // Data-gated (install-root absent -> skip cleanly in CI):
@@ -10048,10 +10263,10 @@ mod live_play_tests {
         );
     }
 
-    // Slot loads, instruction level: score painter FUN_0050d2d0 reads holder + 8
-    // (Scroe.ojs, ev_c96cea15); counts painter FUN_0050d590 reads holder + 4 at
-    // VA 0x50d63c (ComboScroe.ojs, ev_5e532d2e); combo painter FUN_0050d430 reads
-    // holder + 0x24 at VA 0x50d50e (P2P_MaxComboScroe.ojs, ev_ffff923c).
+    // Exe: FUN_0050d060 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) loads
+    // Scroe.ojs at +8, ComboScroe.ojs at +4, P2P_MaxComboScroe.ojs at +0x24; the
+    // strip painters read their own slots. seam: name-table pin.
     #[test]
     fn strip_number_banks_are_the_exe_slots() {
         // Holder slots (E2): loader `FUN_0050d060` fills
@@ -10063,9 +10278,13 @@ mod live_play_tests {
         assert_eq!(SCORE_FONT_SPRITE, "Scroe.ojs");
     }
 
+    // Exe (negative): the only PlayTimeNum painter FUN_0050d800
+    // (file 0x10d800) has zero resolved callers (fresh procedure_callers
+    // ev_345b100d2115e4b7548e4300f746c7efc472e070970bd150549e3687ea9e335a; computed
+    // callers remain unknown), so 7.55 never paints play-time digits; the font is
+    // loaded by FUN_0050d060 at +0x14. seam: negative paint guard;
+    // LivePlay::paint_avatar_scene -> paint_tally_strip.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn staged_play_time_font_paints_nothing_without_a_verified_anchor() {
         // bnd-audit 31's bar-centered MMSS anchor was invented: no
         // `.bnd` rect pairs `PlayTimeNum.ojs` (17 + 19 rect walk), the
@@ -10103,6 +10322,10 @@ mod live_play_tests {
         );
     }
 
+    // OPEN: the white/amber procedural glyphs and 0x202020 TIME shell are ADR-0003
+    // fallback ink, not exe art. next evidence step: verify the staged-font path
+    // and fallback removal against captures #916.
+    // Live seam: LivePlay::paint + paint_avatar_scene.
     #[test]
     fn hud_digits_keep_procedural_fallback_without_fonts() {
         // No fonts staged: every HUD digit keeps its procedural ink
@@ -10122,6 +10345,11 @@ mod live_play_tests {
         assert!(buf.contains(&pack_xrgb(0x20, 0x20, 0x20))); // TIME shell
     }
 
+    // Exe: note heads come from Note_Image.ojs per lane (FUN_0056eca0/FUN_0056b730,
+    // fresh batch ev_e1ff342e112905094d17c71802ff178414669653cb34cae38756a8e8201739a1); the
+    // tutorial-only receptor stems must not stage at rest. Data-gated: archive
+    // widths/frame counts skipped without install-root; the empty rest receptor
+    // layer stays OPEN (G6 lane painter).
     #[test]
     fn from_archive_binds_all_seven_lanes() {
         let Some(archive) = installed_file_bytes(
@@ -10150,6 +10378,13 @@ mod live_play_tests {
         assert!(skin.long_effect().is_some());
     }
 
+    // Exe: FUN_00571060 (fresh batch
+    // ev_da4deb26959734bb55e74b421e128561a60df98add321fbc79f206805b884633) advances
+    // +0x120 = +0x120 % 3 + 1 on the 100 ms timer +0x124; FUN_0056eca0 passes
+    // +0x120 - 1 as the head frame index and FUN_0056b730 keeps the current frame
+    // when the index is out of range (fresh batch
+    // ev_6fb51ccb8b5bfd9f765a2fcff9bcfd7c5544991012dc3e871b4212e2c8b76bbb).
+    // seam: pure clock-to-frame mapping.
     #[test]
     fn exe_note_frame_index_pins_the_100ms_flash_cycle() {
         // `FUN_00571060` (file `0x171060`,
@@ -10169,6 +10404,11 @@ mod live_play_tests {
         assert_eq!(exe_note_frame_index(8000), 1);
     }
 
+    // Exe: FUN_0056e170 case 8 computes trunc(frac * rate + 0.5) - 6 into
+    // 0x791d14/0x791d38 (fresh assembly
+    // ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195; +0.5 at
+    // 0x644888, ev_d523fcea7464fe0017bc7cbcfd02f2ba510e4c09279b42d7975cc2dc9e12a4d9).
+    // seam: pure math.
     #[test]
     fn exe_lane_height_offset_pins_the_sub_tick_term() {
         // `FUN_0056e170` case 8 (file `0x16e170`,
@@ -10184,6 +10424,11 @@ mod live_play_tests {
         assert_eq!(exe_lane_height_offset(2, 0.99), -4);
     }
 
+    // Exe: FUN_00571060's 100 ms counter +0x120 and FUN_0056eca0 passing
+    // (counter - 1) to FUN_0056b730 (fresh batch
+    // ev_da4deb26959734bb55e74b421e128561a60df98add321fbc79f206805b884633).
+    // Live seam: PlayingView::paint_curtained -> paint_note; the exe timer is wall
+    // clock while the shell indexes song ms (ADR-0011 clock deviation).
     #[test]
     fn note_head_frames_paint_the_counter_selected_frame() {
         // Live seam: `PlayingView::paint_curtained` -> `paint_note`
@@ -10232,11 +10477,11 @@ mod live_play_tests {
         assert!(at_1300.contains(&magenta), "1300 ms wraps to frame 0");
     }
 
-    /// The applier in `FUN_004e7850` (file `0xe7850`) strips the leading
-    /// underscore of `_Note_Miss/Bad/Good/Cool.ojt` and names the body
-    /// `Note_<tier><stage>.ojt`. Stage 1 must resolve all four tiers,
-    /// and each body is a raw 128x128 frame with its own ink (not the
-    /// neutral text the no-art fallback draws).
+    // Exe: the applier FUN_004e7850 rewrites a leading `_` record's `.ojt` stem
+    // through %s%d.%s to the stage-numbered body (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c), so stage 1
+    // resolves Note_Cool1.ojt etc. Data-gated: archive extents skipped without
+    // install-root; seam: archive staging leg.
     #[test]
     fn stage_one_judgement_words_stage_all_four_tier_bodies() {
         let Some(archive) = installed_file_bytes(
@@ -10264,6 +10509,10 @@ mod live_play_tests {
         );
     }
 
+    // Exe: FUN_0050d060 loads Scroe.ojs, Note_JamNum.ojs and PlayTimeNum.ojs
+    // (fresh batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c);
+    // the combo font body comes from the archive/control list. Data-gated: digit
+    // extents are archive facts, skipped without install-root.
     #[test]
     fn from_archive_binds_the_hud_number_fonts() {
         let Some(archive) = installed_file_bytes(
@@ -10290,6 +10539,10 @@ mod live_play_tests {
         assert_eq!(combo.digit(9).expect("digit frame").extent(), (31, 51));
     }
 
+    // Exe: FUN_004e7850 resolves the Note_Click record to Note_Click.oja on the 2D
+    // arm and Note_Click<stage>_<variant>.ojt on the 3D arm (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). Data-gated:
+    // frame extents skipped without install-root; seam: archive staging leg.
     #[test]
     fn from_archive_binds_the_note_click_burst() {
         let Some(skin) = staged_skin(stringify!(from_archive_binds_the_note_click_burst)) else {
@@ -10304,6 +10557,11 @@ mod live_play_tests {
         assert_eq!(first.extent(), (144, 143));
     }
 
+    // Exe: FUN_004e7850 resolves Playing_Effect_Jam to Playing_Effect_Jam.oja
+    // (fresh batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c);
+    // the LongNote_Effect.oja name is a literal at 0x64b26c
+    // (ev_9f936d6d2c10f314da79d61a48165de7d2487f6e78f2df9f3bb00faeb104ac40). Data-gated:
+    // frame extents skipped without install-root.
     #[test]
     fn from_archive_binds_the_jam_flash_and_hold_rings() {
         let Some(skin) = staged_skin(stringify!(from_archive_binds_the_jam_flash_and_hold_rings))
@@ -10325,11 +10583,11 @@ mod live_play_tests {
         );
     }
 
+    // Exe: FUN_004e7850 case 10 loads KeyDownImage_7Key_Left/Right.ojs (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c); FUN_004e7420
+    // loads KeyDownImage_3Key_Left/Right.ojs at code 0x1b5000d2. Data-gated: frame
+    // counts/extents are archive facts, skipped without install-root.
     #[test]
-    // Exe read: `FUN_004e7850` case 10 (file `0xe7850`) stages the
-    // 7-key pair for code `0x1B50007B`; `FUN_004e7420` (file `0xe7420`)
-    // stages the 3-key pair for `0x1B5000D2`. Batch evidence
-    // ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43.
     fn from_archive_binds_both_exe_keydown_families() {
         let Some(skin) = staged_skin(stringify!(from_archive_binds_both_exe_keydown_families))
         else {
@@ -10345,11 +10603,11 @@ mod live_play_tests {
         assert_ne!(seven.extent(), three.extent());
     }
 
+    // Exe: FUN_004a1310 looks up code 0x14500087 and sets animation mode 2 (fresh
+    // batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c);
+    // FUN_0050d060 loads Note_JamNum.ojs at holder +0xc. Data-gated: frame extents
+    // skipped without install-root.
     #[test]
-    // Exe read: `FUN_004a1310` (file `0xa1310`) looks up code
-    // `0x14500087` and arms animation mode 2; `FUN_0050d060` (file
-    // `0x50d060`) loads `Note_JamNum.ojs` into the HUD sprite bank.
-    // Batch evidence ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43.
     fn from_archive_binds_the_note_jam_word_and_digits() {
         let Some(skin) = staged_skin(stringify!(from_archive_binds_the_note_jam_word_and_digits))
         else {
@@ -10364,6 +10622,10 @@ mod live_play_tests {
         assert_eq!(digits.digit(0).expect("jam digit zero").extent(), (26, 37));
     }
 
+    // Exe: FUN_004dc750 formats KeyEffect_7Key<kit>_<lane>.ojs for the solo kit
+    // (fresh batch ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c);
+    // the non-Black arm is assumed (the DAT_768128+0xa3c black-name branch is
+    // OPEN). Data-gated: frame widths skipped without install-root.
     #[test]
     fn from_archive_binds_the_kit_lane_beams() {
         let Some(skin) = staged_skin(stringify!(from_archive_binds_the_kit_lane_beams)) else {
@@ -10383,10 +10645,13 @@ mod live_play_tests {
         );
     }
 
+    // Exe: the pose-row switch in FUN_0052b9b0 maps catalog byte 0xf/0x10/0x11/0x12
+    // to rows 4/1/3/2 and default 0 (fresh read
+    // ev_8a8a451bfef22546f480d0ebe01b2bccc6aae2db49650fba8d8bafb94999c6d6).
+    // OPEN wiring: no exe writer feeds this switch into the Keyeffect lane columns
+    // (effect_state::compute_lane_states returns rest 0; next evidence step writer
+    // trace #1311). seam: pure mapping math.
     #[test]
-    // Live chain: `ScreenGame::load_chart` -> `LivePlay::new` ->
-    // `effect_state::compute_lane_states` -> `keyeffect_frame_index`
-    // (the `KeyeffectN` column frame selector, issue #1311).
     fn keyeffect_frame_index_pins_the_group_switch() {
         assert_eq!(keyeffect_frame_index(0x0f, 5), 4);
         assert_eq!(keyeffect_frame_index(0x10, 5), 1);
@@ -10397,10 +10662,12 @@ mod live_play_tests {
         assert_eq!(keyeffect_frame_index(0x0f, 0), 0);
     }
 
+    // OPEN: the zero-word skip is the shell renderer's keyed-blit contract; the
+    // exe sprite blit skips the body header colorkey, but FUN_0056b730's vtable
+    // draw branch + key skip was not re-read in this audit. next evidence step:
+    // read the sprite vtable draw / colorkey skip and pin it #916.
+    // Live chain: PlaySkin::from_archive -> anchored_skin_frames -> SkinSprite::paint_at_anchor.
     #[test]
-    // Live chain: `PlaySkin::from_archive_for_play` ->
-    // `anchored_skin_frames` -> `SkinSprite::with_zero_key_aliased`
-    // -> `paint_at_anchor` (the `KeyeffectN` staging seam).
     fn zero_aliased_keyeffect_sprite_skips_zero_words_at_its_anchor() {
         let image = Rgb555Image {
             w: 2,
@@ -10448,9 +10715,13 @@ mod live_play_tests {
         resource
     }
 
+    // Exe: FUN_005848d0 has two RGB24 conversion arms (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c): the 555 arm
+    // shifts each channel >>3 (checked here); the 565 arm when surface word +0x8c
+    // == 0x10 shifts R>>3<<11, G>>2<<5, B>>3. OPEN: which arm the 7.55 live
+    // surface uses is not pinned statically; next evidence step: confirm the
+    // surface format global at the caller #916. seam: converter math.
     #[test]
-    // Live chain: exe `FUN_005848d0` conversion (`keyband_arc_frames_from_resource`)
-    // into the staged skin (`with_keyband_arc_frames` -> `paint_at`).
     fn keyband_arc_frames_convert_rgb24_with_exe_truncation() {
         let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
         assert_eq!(frames.len(), KEYBAND_ARC_FRAMES);
@@ -10474,12 +10745,14 @@ mod live_play_tests {
         );
     }
 
+    // Exe: FUN_0056af00 blits the converted disc at (0x17,0x1d6); team FUN_004e9ab0
+    // paints both sides at 0x17/0x23a, solo FUN_004ef540/FUN_004f2070 side 1 only
+    // (fresh batch ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
+    // OPEN: the 555 conversion arm used for the pixel colour is not verified
+    // against the live surface format; next evidence step as above #916.
+    // Live chain: main.rs::run_play -> stage_live_art -> stage_playing_scenes ->
+    // set_play_skin -> ScreenGame::paint_playing -> PlayingView::paint_curtained_over_staged.
     #[test]
-    // Live chain: `main.rs::run_play` -> `stage_live_art` ->
-    // `stage_playing_scenes` -> `set_play_skin` ->
-    // `ScreenGame::paint_playing` -> `paint_curtained_over_staged`
-    // (the disc paints in the gameplay pass over the backdrop,
-    // before the receptor pass).
     fn keyband_arc_paints_at_rest_over_the_strip() {
         let frames = keyband_arc_frames_from_resource(&synthetic_keyband_resource());
         let mut view = PlayingView::new(vec![]);
@@ -10507,12 +10780,14 @@ mod live_play_tests {
         );
     }
 
+    // Exe: FUN_004e3340 selects BINARY resource 0xaa (170) when the game-mode word
+    // DAT_007789e6 is nonzero, 0x99 otherwise; FUN_0056aec0 builds 3 frames of
+    // 206x10 RGB24 (fresh batch
+    // ev_7903a772400d6f871d2be7122e813ba7d0d07c44039a022bc198ae5309b1208f).
+    // OPEN: the pixel words are resource/capture data plus the 555 conversion
+    // arm; data-gated and skipped without install-root. next evidence step: run
+    // with the install pack and confirm the conversion arm #916.
     #[test]
-    // Live chain: `stage_live_art` reads the installed exe,
-    // `binary_resource` extracts id 170, the frames stage and
-    // paint. Data-gated (install-root absent -> skip cleanly in
-    // CI); the pinned words are the solo capture's disc columns
-    // (`FUN_0056aec0` variant 0 over resource 0xaa).
     fn keyband_arc_resource_matches_the_exe_capture_pin() {
         let Some(exe) = installed_file_bytes(
             stringify!(keyband_arc_resource_matches_the_exe_capture_pin),
@@ -10548,9 +10823,12 @@ mod live_play_tests {
         );
     }
 
+    // Exe: the applier resolves Keyeffect lane bodies from the control records
+    // with stage-numbered names (FUN_004e7850 fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c); the record
+    // x anchors and frame data are archive facts. Data-gated: skipped without
+    // install-root; zero-key alias blit skip is OPEN as noted above.
     #[test]
-    // Live chain: `PlaySkin::from_archive` -> `anchored_skin_frames`
-    // over `Keyeffect1..7.ojs` (archive slots 470-476).
     fn from_archive_stages_keyeffect_columns_anchored_and_zero_aliased() {
         let Some(skin) = staged_skin(stringify!(
             from_archive_stages_keyeffect_columns_anchored_and_zero_aliased
@@ -10575,18 +10853,13 @@ mod live_play_tests {
         }
     }
 
+    // Exe: no static writer derives a per-lane effect state from chart notes; the
+    // item scans read the equipped vector and the avatar pose switch is
+    // FUN_0052b9b0 (fresh read
+    // ev_8a8a451bfef22546f480d0ebe01b2bccc6aae2db49650fba8d8bafb94999c6d6); the
+    // decoder flag table indexes sample slots. Data-gated: chart data skipped
+    // without install-root. seam: rest-state model pin.
     #[test]
-    // Live chain: the matched shot's chart load
-    // (`shots.rs::real_757_chart` -> `ScreenGame::load_chart` ->
-    // `LivePlay::new` -> `compute_lane_states`). Fresh REA reads
-    // (ev_43266f41…, ev_d9197fff…) show no exe writer deriving a
-    // per-lane state from chart notes: the bit-26 flag table is
-    // indexed by sample slot, and the mode switches read the
-    // equipped-items vector. The real 757 Hard chart therefore
-    // derives rest state 0 on every lane (frames all 0) — this
-    // replaces the earlier fabricated non-uniform pin, whose
-    // uniformity came from chart sample ids hitting the item
-    // switches by coincidence (issue #1311 contradiction).
     fn matched_757_hard_chart_yields_rest_lane_states() {
         let test_name = stringify!(matched_757_hard_chart_yields_rest_lane_states);
         let Some(bytes) = installed_file_bytes(test_name, "Music/o2ma757.ojn") else {
@@ -10639,9 +10912,12 @@ mod live_play_tests {
         buf
     }
 
+    // Exe (negative): FUN_0050d800 has zero resolved callers (fresh
+    // procedure_callers ev_345b100d2115e4b7548e4300f746c7efc472e070970bd150549e3687ea9e335a;
+    // computed callers remain unknown), so 7.55 paints no play-time digits. The
+    // font is loaded at holder +0x14 by FUN_0050d060. Data-gated: skipped without
+    // install-root; seam: negative paint guard over paint_avatar_scene.
     #[test]
-    // OPEN: this negative assertion is not yet exe-pinned.
-    // next evidence step: statics pin + live-input guard; re-pin against the exe per #916.
     fn play_time_digits_paint_nowhere_without_a_verified_anchor() {
         // bnd-audit 31 / claims A32 carried the MMSS paint on an
         // assumed bar-centered anchor. Ground truth: no `.bnd` rect
@@ -10671,13 +10947,15 @@ mod live_play_tests {
         );
     }
 
+    // Exe: the scorer FUN_00570510 stores the tier word for every rating and the
+    // dispatcher FUN_0056e170 passes tier 4/3/2/1 (fresh assembly
+    // ev_25a7614d0dbde4b497c4c0427e09298be854a4fe2ecb9c168ad89d484ed02195); FUN_004deec0
+    // maps tier 1 (Miss) to control 0x11 and arms it via FUN_0042f400 (assembly
+    // ev_ac59bcd9c6630404e917df96bd16d31d5dcc60c3ec8556f25255e6629fa286fc).
+    // Live chain: LivePlay::paint -> advance_to -> rate(Miss) -> finish_rating ->
+    // paint_judgement_word.
     #[test]
-    fn pass_miss_never_arms_the_word_but_swaps_a_running_contents() {
-        // The exe rule (ev_e546e438…, FUN_00576540): the word
-        // VISIBILITY arms only on Cool/Good head strikes; every rating
-        // writes the CONTENT. A pass-miss alone never shows a word
-        // (the all-miss matched capture); a pass-miss during a running
-        // Cool animation swaps the shown art to MISS (the boot leg).
+    fn pass_miss_arms_the_miss_word_and_swaps_a_running_rating() {
         let mut live = LivePlay::new(&[(0, 1_000, 7), (1, 2_000, 7), (2, 3_000, 7)]);
         live.paint(
             &mut Frame {
@@ -10689,7 +10967,11 @@ mod live_play_tests {
             1_100,
         );
         assert_eq!(live.last_word.map(|(j, _)| j), Some(Judgement::Miss));
-        assert_eq!(live.word_armed_at, None, "a pass miss never arms");
+        assert_eq!(
+            live.word_armed_at,
+            Some(1_100),
+            "a pass miss arms the MISS word (tier 1 -> ordinal 0x11)"
+        );
         live.strike_lane(1, 2_005);
         assert_eq!(live.word_armed_at, Some(2_005));
         live.paint(
@@ -10704,15 +10986,21 @@ mod live_play_tests {
         assert_eq!(
             live.last_word.map(|(j, _)| j),
             Some(Judgement::Miss),
-            "the pass miss swapped the content"
+            "the pass miss swaps the content to MISS"
         );
         assert_eq!(
             live.word_armed_at,
-            Some(2_005),
-            "the pass miss did not re-arm"
+            Some(3_100),
+            "the pass miss re-arms the MISS word at its own rating instant"
         );
     }
 
+    // Exe: FUN_004e21c0 scans the seven lane arm words +0xb2c (fresh assembly
+    // ev_f21790e03930c743604af5c42827e2cb0913d9dee55ed5952e1fde67f74f0f7f); with no
+    // chain it takes the +0x1818 1000 ms timer branch and hides the caption and
+    // the four digit controls via FUN_0042f4f0 (0x4e2b90-0x4e2c12). The plate box
+    // origin is photo-pinned only (OPEN anchor). Data-gated: skipped without
+    // install-root. Live seam: LivePlay::paint_avatar_scene -> paint_long_combo_caption.
     #[test]
     fn long_combo_caption_hides_without_an_armed_chain() {
         // Exe show/hide rule (FUN_004e21c0 VA 0x4e21c0): the plate
@@ -10741,6 +11029,11 @@ mod live_play_tests {
         }
     }
 
+    // OPEN: the plate body Note_LongCombo.ojt frame 1 is archive/exe-applier data,
+    // but the ink box (91,282)-(165,291) and origin (39,221) are photo-pinned, not
+    // exe geometry (the control has no .bnd rect). next evidence step: find the
+    // control position writer or pin a qualified capture #916. Data-gated: skipped
+    // without install-root. Live seam: LivePlay::paint_long_combo_caption.
     #[test]
     fn long_combo_caption_paints_the_staged_plate_on_the_photo_box() {
         // The caption stages from the runtime body (`Note_LongCombo.ojt`
@@ -10811,11 +11104,12 @@ mod live_play_tests {
             .count()
     }
 
+    // Exe: FUN_004e7850 case 10 loads KeyDownImage_7Key_Left/Right.ojs and
+    // FUN_004e7420 loads KeyDownImage_3Key_Left/Right.ojs (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). Data-gated:
+    // skipped without install-root. Live chain: ScreenGame::paint_at ->
+    // LivePlay::paint -> paint_lane_flash -> PlaySkin::press_key.
     #[test]
-    // Exe read: key-down families above (files `0xe7850` / `0xe7420`,
-    // ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43).
-    // Live path: `ScreenGame::paint_at` -> `LivePlay::paint` ->
-    // `LivePlay::paint_lane_flash` -> `PlaySkin::press_key`.
     fn keydown_family_switch_repaints_the_struck_lane() {
         let Some(skin) = staged_skin(stringify!(keydown_family_switch_repaints_the_struck_lane))
         else {
@@ -10852,11 +11146,13 @@ mod live_play_tests {
         );
     }
 
+    // Exe: FUN_004a1310 arms the JAM word control 0x14500087 with mode 2 and
+    // FUN_0050d060 loads Note_JamNum.ojs at +0xc (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c). OPEN: the
+    // word/label origin and top-centre digit row are shell/capture presentation
+    // (Note_JamNum anchors unbound); next evidence step: pin the control
+    // positions #916. Data-gated: skipped without install-root.
     #[test]
-    // Exe read: JAM bodies above (files `0xa1310` / `0x50d060`, same
-    // batch evidence ev_84cb9cf319c2ef6ddb102d8056be33eea8df64b9aa708ff4cd183d12a1dacb43).
-    // Live path: `ScreenGame::paint_at` -> `LivePlay::paint` ->
-    // `LivePlay::paint_jam_gauge` -> `paint_jam_word` / `paint_jam_level`.
     fn jam_level_repaints_the_staged_word_and_digits() {
         let Some(skin) = staged_skin(stringify!(jam_level_repaints_the_staged_word_and_digits))
         else {
@@ -10901,6 +11197,10 @@ mod live_play_tests {
         );
     }
 
+    // seam: pure archive parser contract (empty/malformed OPI stages nothing);
+    // the exe applier FUN_004e7850 (fresh batch
+    // ev_7fc26ac84548ae9c5d38bb280476f35dace63fa9d74db4141d239f13d198244c) simply
+    // stages no control body when a named archive body is absent.
     #[test]
     fn from_archive_empty_returns_none() {
         assert!(PlaySkin::from_archive(&[]).is_none());
