@@ -560,6 +560,9 @@ impl ShopState {
             })
             .collect();
         self.reset_catalog(goods);
+        // Exe category tab press (`FUN_00498bc0`) rebuilds via `FUN_0049ead0`
+        // from full item buckets, not from the 6-row featured entry list.
+        self.catalog_goods = shop_goods(table);
         self.entry_catalog = entry;
     }
 

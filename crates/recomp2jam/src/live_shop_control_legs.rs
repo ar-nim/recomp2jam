@@ -157,21 +157,33 @@ mod live_shop_control_tests {
         while gateway.reports.try_recv().is_ok() {}
         let before = paint_frame(&mut session);
 
+        // Exe `FUN_004a3ee0` case `0x15200048` (`0x4a3ee0` left arm,
+        // ev_b4b393eced15d1278c6caa01e7ecea232a79ab26534e18b423dd00325360e202):
+        // LEFT moves page `+0xac` only while page != 0 (no wrap on page 0);
+        // RIGHT (`0x15200049`) moves only while `page + 1 < count`.
+        // WRONG TEST fix: 6 gifts over 5 cells/page = 2 pages; page 0 holds on LEFT.
         click_staged_side_code(&mut session, MYROOM_GIFT_LEFT_CODE);
         assert_eq!(
             session.game_mut().myroom().gift_page(),
+            0,
+            "LEFT holds at page 0 on the first page (no wrap)"
+        );
+
+        click_staged_side_code(&mut session, MYROOM_GIFT_RIGHT_CODE);
+        assert_eq!(
+            session.game_mut().myroom().gift_page(),
             1,
-            "LEFT wraps from the first page to the last"
+            "RIGHT advances from page 0 to page 1"
         );
         assert_eq!(
             session.game_mut().myroom().gift_cell(),
             None,
             "turning clears the picked row"
         );
-        let wrapped = paint_frame(&mut session);
+        let page_one = paint_frame(&mut session);
         assert!(
-            changed_pixels_in_rect(&before, &wrapped, gift_cell) > 0,
-            "the wrapped page must re-ink the staged gift cell"
+            changed_pixels_in_rect(&before, &page_one, gift_cell) > 0,
+            "the page-1 turn must re-ink the staged gift cell"
         );
 
         click_staged_side_code(&mut session, MYROOM_GIFT_RIGHT_CODE);
@@ -179,6 +191,12 @@ mod live_shop_control_tests {
             session.game_mut().myroom().gift_page(),
             1,
             "RIGHT clamps at the last page"
+        );
+        click_staged_side_code(&mut session, MYROOM_GIFT_LEFT_CODE);
+        assert_eq!(
+            session.game_mut().myroom().gift_page(),
+            0,
+            "LEFT from page 1 returns to page 0"
         );
         let wire = observed(&gateway.reports);
         assert!(
@@ -207,7 +225,7 @@ mod live_shop_control_tests {
             println!("SKIP live_select_music_row_filter_narrows_the_dialog_from_boot: missing install-root interface archive");
             return;
         }
-        let gateway = spawn_live_leg_gateway(joined_room(0, true));
+        let (gateway, inject_tx) = spawn_live_leg_gateway_with_wire_inject(joined_room(0, true));
         let mut session = boot_live_leg_with_prestaged_art(gateway.port, false);
         dismiss_splash(&mut session);
         enter_room_by_clicks(&mut session);
@@ -219,10 +237,32 @@ mod live_shop_control_tests {
         stage_installed_song_index(session.game_mut());
         while gateway.reports.try_recv().is_ok() {}
 
+        // Exe `FUN_004b2540` MUSELECT at score-list latch 0 posts `0x7ee`/
+        // `0xfd3` without local restage; latch `DAT_00779964` is set by the
+        // 2031 (`0x7ef`) answer (`FUN_004b6620`), and dialog restage runs
+        // once the latch stands (`ev_24f355363d60d18f086b1805e183b528bc7a133ab49efbb26869abe1a7f97fe1`).
+        // WRONG TEST fix: deliver scripted wire 2031 (`0x7ef`) after the
+        // latch-0 click rather than expecting local dialog mount at latch 0.
         click_staged(&mut session, Screen::Waiting, "IDC_BUTTON_SWAIT_MUSELECT");
         assert!(
+            !session.game_mut().select_music_dialog_open(),
+            "latch-0 MUSELECT click must not mount dialog locally"
+        );
+        let answer = o2jam_net::MusicScoreListAnswer {
+            result: 0,
+            rows: Vec::new(),
+        };
+        let answer_bytes = o2jam_net::WireMessage::encode(&answer);
+        inject_tx.send(answer_bytes).unwrap();
+        for _ in 0..30 {
+            paint(&mut session);
+            if session.game_mut().select_music_dialog_open() {
+                break;
+            }
+        }
+        assert!(
             session.game_mut().select_music_dialog_open(),
-            "the staged master button mounts the song dialog"
+            "wire 2031 answer sets score latch and mounts the song dialog"
         );
         let unfiltered_count = {
             let game = session.game_mut();

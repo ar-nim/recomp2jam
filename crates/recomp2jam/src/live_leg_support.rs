@@ -164,9 +164,38 @@ pub(crate) fn spawn_leg_gateway(
     answer_result_back: bool,
     peer_join: Option<(u8, o2jam_net::RoomMember)>,
 ) -> LiveLegGateway {
+    spawn_leg_gateway_inner(joined, answer_result_back, peer_join, None)
+}
+
+/// Same boot gateway plus a test-writer channel for injecting extra
+/// server-to-client frames (e.g. a scripted wire 2031 score-list answer).
+pub(crate) fn spawn_live_leg_gateway_with_wire_inject(
+    joined: o2jam_net::JoinedRoom,
+) -> (LiveLegGateway, mpsc::Sender<Vec<u8>>) {
+    let (inject_tx, inject_rx) = mpsc::channel();
+    let gateway = spawn_leg_gateway_inner(joined, false, None, Some(inject_rx));
+    (gateway, inject_tx)
+}
+
+fn spawn_leg_gateway_inner(
+    joined: o2jam_net::JoinedRoom,
+    answer_result_back: bool,
+    peer_join: Option<(u8, o2jam_net::RoomMember)>,
+    inject_rx: Option<Receiver<Vec<u8>>>,
+) -> LiveLegGateway {
     let (reported, reports) = mpsc::channel();
     let (join_written_tx, join_answer_written) = mpsc::channel();
     let (port, server) = fake_gateway(move |mut stream| {
+        if let Some(inject_rx) = inject_rx {
+            let mut writer = stream.try_clone().unwrap();
+            std::thread::spawn(move || {
+                for bytes in inject_rx {
+                    if writer.write_all(&bytes).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
         assert_eq!(read_frame(&mut stream).id, Request::Authorize.id());
         stream
             .write_all(

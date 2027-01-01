@@ -145,19 +145,25 @@ fn shop_master_mascot_hides_while_the_shortfall_message_sheet_is_up() {
     game.menu_key(MenuKey::Confirm, true);
     assert_eq!(game.screen(), Screen::Room);
     assert!(game.visit_side(SideScreen::Shop));
+    // Shortfall ladder reads cart `+0x14` won word (`params[1]` = 4500)
+    // and needs staged bag capacity (`shop_checkout_decision` at
+    // `side.rs`, `ev_c2f2545189c94a91a4536d2c4e5de55961100d29f6ec06d666d7426a2faa7cea`);
+    // `params` all zero previously gave total_won = 0 so shortfall never ran.
     game.set_shop_catalog(&AvatarItemTable {
         rows: vec![AvatarItemRow {
             item_id: 1,
             item_type: 0,
             price: 4500,
-            params: [0; 4],
-            flags: (0, 0),
+            params: [0, 4500, 0, 0],
+            flags: (2, 0),
             name: "W8Good".to_owned(),
             description: String::new(),
             sprites: Vec::new(),
         }],
     });
+    game.stage_checkout_bag_capacity(150);
     game.shop_cart_push(1);
+    assert_eq!(game.shop_cart().len(), 1, "fixture cart holds one record");
 
     let before = painted_mascot_box(&mut game);
     game.click_shop(41, 574);

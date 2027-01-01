@@ -1565,6 +1565,27 @@ mod live_input_leg_tests {
     /// -> `OnlineSession::ingest_snapshot` -> `click_shop` ->
     /// `ShopState::apply_action` -> `GoodsScroll::step`/`spend` ->
     /// `shop_visible_goods` -> `paint_shop_rows`. Archives absent -> skip.
+    /// Stage 30 category-28 cash-only rows via `stage_exe_item_shop_catalog`
+    /// so `entry_catalog` featured face stays set while scroll has a
+    /// multi-page vector (install featured list has only 6 rows).
+    fn stage_scrollable_cash_board(session: &mut OnlineSession) {
+        let rows = (1..=30u32)
+            .map(|item_id| o2jam_file::AvatarItemRow {
+                item_id,
+                item_type: 28 | (1 << 8),
+                price: 4500,
+                params: [0, 4500, 0, 0],
+                flags: (2, 0),
+                name: format!("CashRow{item_id}"),
+                description: String::new(),
+                sprites: Vec::new(),
+            })
+            .collect();
+        session
+            .game_mut()
+            .stage_exe_item_shop_catalog(&o2jam_file::AvatarItemTable { rows });
+    }
+
     #[test]
     fn live_shop_pager_repaints_the_eight_goods_rows_from_boot() {
         // Runtime data-root override (CI hidden arm) must skip this
@@ -1585,6 +1606,7 @@ mod live_input_leg_tests {
         drop(painted_frame(&mut session));
         wait_for_enter_shop(&gateway.reports, itemshop.id);
         while gateway.reports.try_recv().is_ok() {}
+        stage_scrollable_cash_board(&mut session);
 
         let name_rects = staged_shop_row_rects(&mut session, SHOP_ITEMNAME_FIRST_CODE);
         let gem_rects = staged_shop_row_rects(&mut session, SHOP_ITEMGEM_FIRST_CODE);
@@ -1718,7 +1740,7 @@ mod live_input_leg_tests {
         // Collect the full staged catalog through the same live scroll
         // the player uses; the first visible window alone cannot predict
         // a later tab's filtered rows.
-        let entry_goods = walk_shop_goods(&mut session);
+        let _ = walk_shop_goods(&mut session);
         while session.game_mut().shop_scroll().row_offset != 0 {
             click_staged_shop_control(&mut session, SHOP_SCROLL_LEFT_CODE, 0);
         }
@@ -1746,10 +1768,14 @@ mod live_input_leg_tests {
                     "tab {slot} must move the highlight"
                 );
             }
-            let expected: Vec<u32> = entry_goods
+            // Category tab rebuilds from full table buckets (`0x498bc0` ->
+            // `0x49ead0`), in table order like `ShopState::catalog_goods`.
+            let expected: Vec<u32> = source
+                .table()
+                .rows
                 .iter()
-                .copied()
-                .filter(|item_id| ids.contains(item_id))
+                .filter(|row| ids.contains(&row.item_id))
+                .map(|row| row.item_id)
                 .take(8)
                 .collect();
             let actual: Vec<u32> = session
@@ -1807,6 +1833,7 @@ mod live_input_leg_tests {
         drop(painted_frame(&mut session));
         wait_for_enter_shop(&gateway.reports, itemshop.id);
         while gateway.reports.try_recv().is_ok() {}
+        stage_scrollable_cash_board(&mut session);
 
         let entry_goods = session.game_mut().shop_visible_goods();
         let entry_pixels = shop_browse_pixels(&mut session);
@@ -2813,6 +2840,9 @@ mod live_input_leg_tests {
             entry_ink > 0,
             "the entry face must really ink the sprite price rows"
         );
+        // Use a 30-row cash vector so the cart-face browse scroll below
+        // repaints across a multi-page vector while cart rows stay valid.
+        stage_scrollable_cash_board(&mut session);
 
         click_staged_shop_control(&mut session, SHOP_ITEMBUY_FIRST_CODE, SHOP_CHILD_ORIGIN_Y);
         assert_eq!(

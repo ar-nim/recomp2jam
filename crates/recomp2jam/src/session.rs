@@ -15758,16 +15758,19 @@ pub(super) mod session_tests {
             stream.write_all(&echo.encode()).unwrap();
             read_tick(&mut stream);
         });
-        paint_until(&mut session, |s| s.peer_ranks().len() == 1);
+        paint_until(&mut session, |s| s.peer_ranks().len() == 8);
         server.join().unwrap();
         assert_eq!(session.peer_queue(), None);
         assert_eq!(session.peers().life(1), Some(0));
         assert_eq!(session.peers().jam(1), Some(0));
-        // The eight place bytes all name member 0; the exe's inner
-        // scan stops at its first match, so only place 0 is seated.
-        assert_eq!(session.peer_ranks().len(), 1);
+        // Exe `0x55fa20` outer loop continues on duplicate matches and
+        // setter `0x5414a0` overwrites `+0x217d` (last write wins:
+        // `ev_cbe2113a54c74b3ede4e2ff1097bf4b9fed05181a4bfef77f2ff80b61c1445d5`),
+        // so all eight bytes matching member 0 leave `+0x217d = 7`.
+        assert_eq!(session.peer_ranks().len(), 8);
         assert_eq!(session.game.live_play().peers().life(1), Some(0));
-        assert_eq!(session.game.live_play().peers().rank_row(0), Some(0));
+        assert_eq!(session.peers().rank_row(0), Some(7));
+        assert_eq!(session.game.live_play().peers().rank_row(0), Some(7));
     }
 
     #[test]
@@ -15789,10 +15792,11 @@ pub(super) mod session_tests {
         server.join().unwrap();
         assert_eq!(session.peers().jam(0), Some(3));
         assert_eq!(session.game.live_play().peers().jam(0), Some(3));
-        // All-zero place bytes name member 0; its first match is
-        // place 0 and the exe's inner scan stops there (`ev_f5391cd3…`).
-        assert_eq!(session.peer_ranks().len(), 1);
-        assert_eq!(session.peers().rank_row(0), Some(0));
+        // All-zero place bytes match member 0 eight times; outer loop
+        // continues (`ev_cbe2113a54c74b3ede4e2ff1097bf4b9fed05181a4bfef77f2ff80b61c1445d5`)
+        // and last write wins on `+0x217d` (= 7).
+        assert_eq!(session.peer_ranks().len(), 8);
+        assert_eq!(session.peers().rank_row(0), Some(7));
     }
 
     #[test]

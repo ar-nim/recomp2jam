@@ -729,13 +729,20 @@ mod live_musicshop_input_tests {
             Some(true),
             "the first SELECTALL press marks the owned rows"
         );
-        assert!(
-            session
-                .game_mut()
-                .music_shop_owned_rows()
-                .iter()
-                .all(|row| row.marked),
-            "no staged owned row survives unmarked"
+        // Exe `FUN_004cd310(1)` (`ev_277cc59b0e589c0c3215c29261cd8ce5dfba27ab211db48f49c33808c8a38f82`)
+        // stops marking when counter `+0x450` exceeds 4 -> five-row select
+        // cap on `0x1a200084` (`FUN_004c7f70` `ev_94b8396ed03bb7c4bf3c8b59dc1f2ee3a4818d717f4dcf621ecd284127c051ea`).
+        // WRONG TEST fix: 7 staged rows yield exactly 5 marked then 2 unmarked.
+        let marks: Vec<bool> = session
+            .game_mut()
+            .music_shop_owned_rows()
+            .iter()
+            .map(|row| row.marked)
+            .collect();
+        assert_eq!(
+            marks,
+            vec![true, true, true, true, true, false, false],
+            "SELECTALL marks only the five-row cap out of seven staged rows"
         );
         for (index, now_ms) in PAINT_TIMES_MS.iter().enumerate() {
             let after = paint_at_frame(&mut session, *now_ms);
