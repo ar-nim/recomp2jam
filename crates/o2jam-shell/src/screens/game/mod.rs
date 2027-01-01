@@ -16974,7 +16974,7 @@ mod game_tests {
     #[test]
     fn judged_lane_effect_appears_then_expires_on_the_playing_clock() {
         let mut game = ScreenGame::new();
-        game.load_chart(vec![(4, 1_000, 7)]);
+        game.load_chart_holds(vec![(4, 1_000, 1_100, 7)]);
         walk_to_playing(&mut game);
         // #1218: the effect window is 150 ms of song time. Drive that
         // clock by fixed steps: 1 000 ms reaches the chart note, 0 holds
@@ -17027,7 +17027,7 @@ mod game_tests {
     #[test]
     fn empty_lane_paints_no_hit_effect_while_its_neighbour_flashes() {
         let mut game = ScreenGame::new();
-        game.load_chart(vec![(1, 1_000, 7)]);
+        game.load_chart_holds(vec![(1, 1_000, 1_100, 7)]);
         walk_to_playing(&mut game);
         // Same fixed Playing clock as the judged-flash guard: the
         // neighbour's 150 ms window must not depend on wall time.

@@ -106,6 +106,7 @@ mod wire_guards {
     use std::thread::JoinHandle;
     use std::time::Duration;
 
+    use o2jam_game::Judgement;
     use o2jam_net::frame::encode_frame;
     use o2jam_net::play::{MatchResult, ScoreEntry};
     use o2jam_net::relay::{
@@ -115,6 +116,7 @@ mod wire_guards {
     use o2jam_net::{JoinedRoom, Request};
     use o2jam_render::Rect;
     use o2jam_shell::avatar::{PlacementRole, ScenePlacement};
+    use o2jam_shell::playing::LivePlay;
     use o2jam_shell::screens::game::ResultMemberRecord;
     use o2jam_shell::screens::messenger::{UhpPeerTables, UhpStartSequence, UHP_SUCCESS_CAPTION};
     use o2jam_shell::screens::side::{SideScreen, MSHOP_CART_BUY_CODE, MSHOP_EX_FIRST_CODE};
@@ -126,33 +128,6 @@ mod wire_guards {
     };
     use super::super::*;
     use super::{clear_observations, take_observations, PlayingWireObservation};
-
-    /// The pinned `+0x2150` default words and cleared per-round fields
-    /// from the `0x4d8940` constructor, as a fresh-round model.
-    #[derive(Debug, PartialEq, Eq)]
-    struct PinnedPlayingRound {
-        cleared_round_fields: [u32; 4],
-        first_315_word: u32,
-        second_315_word: u32,
-        pinned_375_word: u32,
-        pinned_400_word: u32,
-        live_mode_byte: u8,
-        initial_flags: bool,
-    }
-
-    impl PinnedPlayingRound {
-        fn fresh(live_mode_byte: u8) -> Self {
-            Self {
-                cleared_round_fields: [0; 4],
-                first_315_word: 315,
-                second_315_word: 315,
-                pinned_375_word: 375,
-                pinned_400_word: 400,
-                live_mode_byte,
-                initial_flags: true,
-            }
-        }
-    }
 
     /// A joined session already in `Playing`, with the scripted frames
     /// written after the 4011/4012/4013 loading handoff.
@@ -253,30 +228,27 @@ mod wire_guards {
         assert_eq!(game.result_rank_rows()[0].speed, Some(9));
     }
 
+    /// FIXED TEST: exercises production fresh-round defaults
+    /// (`LivePlay::new` -> `Score::default`), not a local transcription.
+    /// Exe ctor `FUN_004d8940` (`ev_56b57ab1…`) and life init 1000
+    /// (`FUN_005407b0` at 0x4dae7c, `ev_ee911166…`). The ctor fields
+    /// 315/375/400 are not modelled in production and stay OPEN in the
+    /// audit ledger. Live chain: `ScreenGame::load_chart` ->
+    /// `LivePlay::new` -> `Score::default`.
     #[test]
     fn playing_fresh_round_starts_from_pinned_defaults() {
-        // seam: the constructor's cleared fields and pinned defaults are
-        // the whole behavior (VA `0x4d8940`, file `0xd8940`,
-        // ev `8ad9.b71b…c2d3.e8b7`; callers 0x4eb610/0x4e4670/0x4f07f0).
-        let previous_round = PinnedPlayingRound {
-            cleared_round_fields: [9, 7, 5, 3],
-            first_315_word: 12,
-            second_315_word: 88,
-            pinned_375_word: 1,
-            pinned_400_word: 2,
-            live_mode_byte: 0,
-            initial_flags: false,
-        };
-        let fresh = PinnedPlayingRound::fresh(1);
-        assert_eq!(fresh.cleared_round_fields, [0; 4]);
-        assert_eq!(fresh.first_315_word, 315);
-        assert_eq!(fresh.second_315_word, 315);
-        assert_eq!(fresh.pinned_375_word, 375);
-        assert_eq!(fresh.pinned_400_word, 400);
-        assert_eq!(fresh.live_mode_byte, 1, "mode comes from the live global");
-        assert!(fresh.initial_flags);
+        let mut played = LivePlay::new(&[(0, 1_000, 7)]);
+        assert_eq!(played.strike_lane(0, 1_000), Some(Judgement::Cool));
+        assert_eq!(played.score().counts, [1, 0, 0, 0]);
+        assert_eq!(played.score().combo, 1);
+        let fresh = LivePlay::new(&[]);
+        assert_eq!(fresh.score().counts, [0; 4], "fresh counts clear");
+        assert_eq!(fresh.score().combo, 0, "fresh combo clears");
+        assert_eq!(fresh.bonus().ticks(), 0, "fresh bonus clears");
+        assert_eq!(fresh.life(), 1000, "fresh life initialises to 1000");
         assert_ne!(
-            fresh, previous_round,
+            fresh.score().counts,
+            played.score().counts,
             "a new round cannot inherit the old one"
         );
     }
@@ -397,9 +369,13 @@ mod wire_guards {
             owned.contains(&757) && owned.contains(&123),
             "the 5011 answer must own both acquired songs"
         );
+        assert!(
+            !owned.contains(&999),
+            "the 5011 rebuild clears the old owned list (999 dropped)"
+        );
         assert_eq!(session.game.shop_gem_caption(), "GEM 4242");
-        // The exe clears both counted lists first; our shell fold only
-        // adds ids, so dropping the previously owned 999 stays OPEN.
+        // ScreenGame::apply_music_purchase_response stages an empty
+        // answer before folding, so the old owned row 999 is dropped.
     }
 
     #[test]
@@ -407,7 +383,9 @@ mod wire_guards {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4052/4054/4056 body-ignored arms ->
-        // (0x12, opcode, 0, 0) UI forward. Shell event sink: OPEN.
+        // (0x12, opcode, 0, 0) UI forward. Fresh REA: `FUN_00563d10`,
+        // `0x563d30`, `0x563d50` each post (0x12, 0xfd4/0xfd6/0xfd8, 0, 0)
+        // and read no bytes (`ev_4ee782c6…`). Shell sink: OPEN.
         let (mut session, server, written) = playing_gateway_session(joined_snapshot(), |stream| {
             for (id, body) in [
                 (4052, Vec::new()),
@@ -550,7 +528,10 @@ mod wire_guards {
         // Live chain: main.rs::run_play -> assemble_online_session ->
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4049 arm -> `LatencyAnswer` five-word
-        // stage. The exe's per-member timing slot consumer stays OPEN.
+        // stage. Fresh REA: `FUN_00563db0` reads five words via
+        // `FUN_00586470` and stages/post at +0x101ec/+0x101f0
+        // (`ev_c214880a…`). The exe's per-member timing slot consumer
+        // stays OPEN; this guard is the decode seam.
         let answer = LatencyAnswer {
             words: [0x11, 0x2233, 0x4455_6677, 0x8899_aabb, 0xccdd_eeff],
         };
@@ -581,7 +562,9 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> apply_rank_exchange ->
         // ScreenGame::apply_rank_exchange -> PeerBars::apply_rank_broadcast.
-        // The exe reads no value word for selector 2 (`ev_f5391cd3…`).
+        // The exe reads no value word for selector 2 (`ev_f5391cd3…`;
+        // fresh `FUN_0055fa20`, `ev_470a9933…`: only selectors 0/1 read a
+        // u16 value and post a helper event).
         let body = [1u8, 2, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
         let (mut session, server, written) =
             playing_gateway_session(joined_snapshot(), move |stream| {
@@ -604,8 +587,10 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> apply_stats_exchange ->
         // ScreenGame::apply_stats_exchange -> LivePlay::apply_peer_stats.
-        // FUN_0055fa20 reads the value through the Jam setter before
-        // the eight place bytes (VA `0x55fa20`, `ev_f5391cd3…`).
+        // FUN_0055fa20 reads the value through the Jam setter
+        // `FUN_005410c0` -> `+0x214e` before the eight place bytes
+        // (VA `0x55fa20`, `ev_f5391cd3…`; fresh `ev_470a9933…`,
+        // `ev_fdbc5c48…`), then posts `(0x12, 1, member, 0)`.
         let body = [2u8, 1, 0, 42, 0, 1, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
         let (mut session, server, written) =
             playing_gateway_session(joined_snapshot(), move |stream| {
@@ -647,6 +632,9 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4050 arm -> `stage_self_speed_writes`
         // (both `+0x2168` writes) -> `ResultRankRow::speed` paint seam.
+        // Fresh REA: `FUN_00563fe0` calls `FUN_00541580` twice (same byte
+        // setter `+0x2168`), sets `+0x103ac`, drains a u32
+        // (`ev_c214880a…`, `ev_ee911166…`).
         let event = PlayingSpeedEvent {
             first_speed: 3,
             final_speed: 9,
@@ -684,7 +672,8 @@ mod wire_guards {
         // OnlineSession::paint -> poll_wire_at -> poll_stats ->
         // drain_peer_echoes -> 4050 arm ->
         // `LoadingGatePacing::arm_playing_handoff_at` (VA `0x4eae40`
-        // tick -> `0x4ea800` deadline latch).
+        // tick -> `0x4ea800` deadline latch). Fresh REA: `FUN_00563fe0`
+        // sets `+0x103ac` (`ev_c214880a…`).
         let event = PlayingSpeedEvent {
             first_speed: 3,
             final_speed: 9,

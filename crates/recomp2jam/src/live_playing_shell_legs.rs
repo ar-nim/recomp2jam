@@ -98,6 +98,10 @@ mod tests {
         buffer
     }
 
+    /// CONFIRMED: Planet cue 9 loop and Loading/Playing silence come
+    /// from the scene-cue table (`docs/audio-cue-entry-stop-statics.md`,
+    /// `Screen::bgm_cue`); this test never enters Result and does not
+    /// read `FUN_004c1b90` (that Result cue belongs to row 17).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` ->
     // `connect::connect_and_login_with_transport` ->
@@ -135,6 +139,14 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: the Note_Click event 100 is posted only for a Cool/Good
+    /// hold head: payload bit 25 set and bit 24 clear (`FUN_0056e170`
+    /// case 1 Cool branch 0x56e550 and Good branch 0x56e6cf gate
+    /// `0x3000000 == 0x2000000`, fresh `ev_5bc4842d…`, `ev_72ad92f7…`,
+    /// `ev_14ac3e61…`); `FUN_004ec700` case 100 calls
+    /// `FUN_0042f400(0,0x1e,0,0)` = 30 ms interval (`ev_c214880a…`,
+    /// `ev_470a9933…`, `ev_db1f3d1a…`). Plain taps paint no burst; the
+    /// shell steps the staged burst at `HIT_BURST_FRAME_MS` (`0x1e`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::set_play_skin`
@@ -154,14 +166,38 @@ mod tests {
         walk_to_playing(&mut session);
         // One chart note and a two-frame synthetic burst: a strike at
         // 1000 ms arms the flash, then the explicit clock selects the
-        // second staged frame at 1050 ms.
-        session.game_mut().load_chart(vec![(3, 1000, 0)]);
+        // second staged frame at 1050 ms. A plain tap paints no burst
+        // (payload bit 25 clear); a hold head does (bit 25 set, bit 24
+        // clear; ev_5bc4842d…).
+        session
+            .game_mut()
+            .load_chart_holds(vec![(3, 1_000, 1_010, 0)]);
         session.game_mut().set_play_skin(
             PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7C00), marker_sprite(0x001F)]),
         );
         session.game_mut().strike_at(3, 1000);
         let first = paint_at_frame(&mut session, 1000);
         let second = paint_at_frame(&mut session, 1050);
+        const FIRST_INK: u32 = 0x00FF_0000;
+        const SECOND_INK: u32 = 0x0000_00FF;
+        assert!(
+            count_colour(&first, FIRST_INK) > 0,
+            "the 1000 ms frame must carry the first burst marker (0x7C00)"
+        );
+        assert_eq!(
+            count_colour(&first, SECOND_INK),
+            0,
+            "the second burst marker must not paint at 1000 ms"
+        );
+        assert!(
+            count_colour(&second, SECOND_INK) > 0,
+            "the 1050 ms frame must carry the second burst marker (0x001F) at 30 ms per step"
+        );
+        assert_eq!(
+            count_colour(&second, FIRST_INK),
+            0,
+            "the first burst marker must be gone at 1050 ms"
+        );
         assert_ne!(
             first, second,
             "the painted Playing frame must follow the explicit clock"
@@ -170,17 +206,23 @@ mod tests {
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: code 9 sink case 9 calls only `FUN_005703f0`
+    /// (`ev_14ac3e61…`); no Note_Click event 100. Event 100 is posted
+    /// only for a Cool/Good hold head: payload bit 25 set, bit 24 clear
+    /// (`FUN_0056e170` case 1 Cool 0x56e550 / Good 0x56e6cf gate
+    /// `0x3000000 == 0x2000000`; `ev_5bc4842d…`, `ev_72ad92f7…`), and
+    /// `FUN_004ec700` case 100 calls `FUN_0042f400(0,0x1e,0,0)`
+    /// (`ev_c214880a…`, `ev_db1f3d1a…`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
-    // -> `LivePlay::strike_lane` -> `LivePlay::flash_lane` ->
-    // `LivePlay::paint_hit_bursts` -> `paint_staged_burst`. The code-9
-    // empty press has a note in another lane, so no head is judged;
-    // the staged marker is the only red ink on the frame. Archives
+    // -> `LivePlay::strike_lane` -> judge code-9 arm -> sink case 9
+    // `FUN_005703f0`; the empty press has a note in another lane, so
+    // no head is judged and no Note_Click burst may paint. Archives
     // absent -> skip cleanly (CI has no game data).
-    fn live_empty_lane_press_paints_the_code_nine_burst_from_boot() {
+    fn live_empty_lane_press_paints_no_code_nine_burst_from_boot() {
         if !archives_present() {
-            println!("SKIP live_empty_lane_press_paints_the_code_nine_burst_from_boot: install archives absent");
+            println!("SKIP live_empty_lane_press_paints_no_code_nine_burst_from_boot: install archives absent");
             return;
         }
         let gateway = spawn_live_leg_gateway(joined_room(0, false));
@@ -194,20 +236,23 @@ mod tests {
             .set_play_skin(PlaySkin::default().with_hit_bursts(vec![marker_sprite(0x7C1F)]));
 
         // Literal expected side: the marker word 0x7C1F is magenta, a
-        // value production never paints. Compare against the same
-        // clock so only the press can change the count.
+        // value production never paints. Compare at the same clock so
+        // only the press can change the count.
         const BURST_INK: u32 = 0x00FF_00FF;
         let before = count_colour(&paint_at_frame(&mut session, 1_000), BURST_INK);
         session.game_mut().strike_at(5, 1_000);
         let after = count_colour(&paint_at_frame(&mut session, 1_000), BURST_INK);
-        assert!(
-            after > before,
-            "the empty press must paint the code-9 note click ({before} -> {after})"
+        assert_eq!(
+            after, before,
+            "code 9 posts no Note_Click event, so no burst may paint ({before} -> {after})"
         );
         paint(&mut session);
         finish(session, gateway.server);
     }
 
+    /// CONFIRMED: key-up reads only `+0x864[lane]`, rates `flags&0xf0==0`
+    /// with the 7/19/26 ms windows and clears the cursor (`FUN_00576540`,
+    /// `ev_e2571dda…`).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` -> live boot ->
     // `ScreenGame::enter_screen(Playing)` -> `ScreenGame::strike_at`
@@ -271,6 +316,7 @@ mod tests {
     /// -> `SceneBgm::cue(0x13, once)` ->
     /// `AudioBackend::set_scene_bgm`. The recording backend is a null
     /// sink: no output device opens. Archives absent -> skip cleanly.
+    /// CONFIRMED: Result cue 0x13 once (`FUN_004c1b90`, `ev_c214880a…`).
     #[test]
     fn live_result_cue_delivers_decoded_bg_result_to_the_recording_backend_from_boot() {
         if !archives_present() {
@@ -328,6 +374,10 @@ mod tests {
             .count()
     }
 
+    /// CONFIRMED: combo clears on Miss/Bad; Normal Miss drains 40
+    /// (scorer `FUN_00570510` Miss arm, `ev_230ecfb0…`, life switch
+    /// `FUN_00570f90`). The colour probes are the shell's no-archive
+    /// fallback painter, not exe art (exe life band is painted whole).
     #[test]
     // Tier 3 live chain: `main.rs::run_online` ->
     // `connect::connect_and_login_with_transport` -> `boot_live_leg_with_art`
@@ -389,6 +439,10 @@ mod tests {
     /// `PlaySkin::judgement_word`. The marker bodies make the tier
     /// choice observable at the exe-pinned word centre; they replace
     /// the real staged art only in this test. Archives absent -> skip.
+    /// OPEN DEVIATION: the probe centre (126,368) is capture-pinned
+    /// (#843); the tier selection and mode-0 persistence are exe-static
+    /// (`FUN_004deec0`, `FUN_0042f400`, `FUN_0042f040`, `ev_e2571dda…`).
+    /// next evidence step: trace the judgement word control rect setter.
     #[test]
     fn live_judgement_word_inks_the_pinned_centre_with_the_rated_tier_from_boot() {
         if !archives_present() {
@@ -438,6 +492,9 @@ mod tests {
     /// the two bodies only:
     /// a solid 128x128 word and a solid lane-3 note head. Archives absent
     /// -> skip cleanly.
+    /// OPEN DEVIATION: half-scale 0.5 is exe-static (`FUN_004deec0`
+    /// type-3 arm, `ev_e2571dda…`), but the word centre (126,368) is
+    /// capture-pinned. next evidence step: trace the word control rect.
     #[test]
     fn live_judgement_word_leaves_note_ink_outside_the_half_size_word() {
         if !archives_present() {
@@ -489,6 +546,8 @@ mod tests {
     /// -> `SceneBgm::cue(3, loop)` -> a second
     /// `AudioBackend::set_scene_bgm` with different PCM.
     /// Archives absent -> skip cleanly.
+    /// CONFIRMED: Result cue 0x13 once (`FUN_004c1b90`, `ev_c214880a…`)
+    /// then Room cue 3 loop (`docs/audio-cue-entry-stop-statics.md`).
     #[test]
     fn live_next_scene_cue_replaces_the_recorded_result_track_from_boot() {
         if !archives_present() {
