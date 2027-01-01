@@ -17993,10 +17993,12 @@ mod game_tests {
         assert!(game.take_join().is_none());
     }
 
-    /// CONFIRMED — offline raw `GameLoop` path: exe down arm queues 1004
-    /// and cues slot 9 (`ev_38cd70ac…`, `ev_b57e9b4a…`); with no session
-    /// the offline `Shell`/`GameLoop` completes the local entry. The exe
-    /// Room-entry trigger after login stays OPEN.
+    /// OPEN DEVIATION — shell-only seam: the exe down arm queues 1004 and
+    /// cues slot 9 (`ev_38cd70ac…`, `ev_b57e9b4a…`); with no session the
+    /// offline `Shell`/`GameLoop` completes the local Room entry. The exe
+    /// Room-entry trigger after login stays OPEN (no exe-parity claim).
+    /// Next evidence step: trace the real Room state-change site after
+    /// channel login (`FUN_0055a110` case 0 only posts 4030).
     #[test]
     fn tt230_face_click_reaches_room_entry() {
         // Ticket #230 seam guard: the enter face on an open channel

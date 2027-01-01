@@ -3278,11 +3278,13 @@ mod ui_effect_tests {
 mod offline_music_board_tests {
     use super::*;
 
-    /// CONFIRMED — offline `run_play` path: raw `ScreenGame` inside
-    /// `Shell` queues 1004 on a Channel face click, and the offline
+    /// OPEN DEVIATION — shell-only seam: raw `ScreenGame` inside `Shell`
+    /// queues 1004 on a Channel face click, and the offline
     /// `GameLoop::ingest_snapshot` drains the queue into the local Room
     /// entry (`FUN_00474630`/`FUN_00475260` only emits 1004; the exe
-    /// Room-entry trigger after login is OPEN).
+    /// Room-entry trigger after login is OPEN, no exe-parity claim).
+    /// Next evidence step: trace the real Room state-change site after
+    /// channel login (`FUN_0055a110` case 0 only posts 4030).
     #[test]
     fn offline_run_play_channel_face_click_enters_room() {
         use o2jam_shell::{GameLoop, InputSnapshot, MenuKey, Screen};
