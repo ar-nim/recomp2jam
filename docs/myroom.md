@@ -170,7 +170,8 @@ Landed: `paint_myroom_slot_icons` inks each styled well from the 2001
 equipment word's staged shop portrait at the paired `.bnd` rect. Missing
 word, row, portrait, or rect paints nothing — no fallback geometry. The
 same `shop_item_portraits` map the Item Shop stages from `set_avatar_source`
-serves the wells, so equip/vacate restages update both figure and well.
+serves the wells, so equip restages update both figure and well; vacate OK
+queues 5002 and leaves the figure and well unchanged until the 5003 reply fold.
 Guard: `myroom_worn_item_inks_its_staged_equipment_well` with a synthetic
 portrait and jacket slot 5; no ink before the painter was wired.
 

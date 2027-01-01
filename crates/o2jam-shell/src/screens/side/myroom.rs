@@ -131,9 +131,10 @@ pub const MYROOM_BACK_CODE: u32 = 0x1520_0002;
 /// send (file `0xa3ee0` case `0x15200003`); the shell leaves MyRoom
 /// before mounting it.
 pub const MYROOM_GOSHOP_CODE: u32 = 0x1520_0003;
-/// Vacate button (`MyRoom_Btn_Vacate.ojs`): clears the selected worn
-/// slot locally and restages the figure; queues nothing — the vacate
-/// send shape is unpinned (OPEN, `docs/myroom.md`).
+/// Vacate button (`MyRoom_Btn_Vacate.ojs`): its OK queues the exe 5002
+/// sell body (`FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`) and
+/// does not clear or restage the slot; the 5003 reply owns the
+/// figure/well update (`docs/myroom.md`).
 pub const MYROOM_VACATE_CODE: u32 = 0x1520_0004;
 /// Baked STATUS badge / INVENTORY button body
 /// (`Myroom_Inventory.ojs`), bnd rect (147,307)-(207,330). The exe's
@@ -476,9 +477,9 @@ pub enum MyRoomAction {
     /// Equip-apply pressed on our separately named control
     /// (`MYROOM_EQUIP_APPLY_CODE`), never on the exe's STATUS badge.
     ApplyEquip,
-    /// Vacate pressed: clears the selected worn slot (button ordinal =
-    /// equipment slot, ours-by-design) and restages; queues nothing
-    /// (send shape OPEN).
+    /// Vacate pressed: OK queues 5002 for the selected worn slot (button
+    /// ordinal = equipment slot, ours-by-design) and does not clear or
+    /// restage it; the 5003 reply owns the figure/well update.
     VacateSlot,
     /// BACK pressed: return to the opening lobby.
     BackToLobby,

@@ -60,11 +60,14 @@ pub(super) const GIFT_MUSIC_FOLLOWUP_COMMAND: u16 = 0x1392;
 pub(super) const VACATE_CONFIRM_PATTERN: &str =
     "아이템 : {name}\n\n이 아이템을 비우시면 보상 받을 수 없습니다.";
 
-/// Which local edit an OK on a MyRoom confirm sheet commits. Every
-/// arm is own-side: the exe's wire shape for vacate stays OPEN.
+/// Which action an OK on a MyRoom confirm sheet commits. ITEMSELL OK
+/// is not local-only: it sends 5002 (`FUN_004a4c50(2,4,1)` ->
+/// `FUN_004a4df0(0x138a,0,0)`) and does not clear or restage the slot;
+/// the 5003 reply owns the figure/well update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum MyRoomConfirmAction {
-    /// Clear the named worn item from one equipment slot.
+    /// Queue the 5002 sell request for the named worn item; the worn
+    /// slot stays unchanged until the 5003 reply.
     VacateSlot {
         /// Equipment array index
         slot: usize,
@@ -501,10 +504,11 @@ impl ScreenGame {
     /// Vacate the selected slot per exe case `0x15200004`: an empty
     /// cell posts the file `0x2491c0` notice, ids `0x23/0x24` the file
     /// `0x248acc` refusal, and any other item opens the file `0x248a90`
-    /// no-compensation confirm. Only its OK clears the same-ordinal
-    /// equipment cell and restages through the #193 hook. The
-    /// button-ordinal to equipment-slot identity is ours-by-design;
-    /// no vacate wire shape is pinned (OPEN, `docs/myroom.md`).
+    /// no-compensation confirm. Its OK queues the exe 5002 sell body
+    /// (`FUN_004a4c50(2,4,1)` -> `FUN_004a4df0(0x138a,0,0)`) and does
+    /// not clear or restage the equipment cell; the 5003 reply owns the
+    /// figure/well update (`docs/myroom.md`). The button-ordinal to
+    /// equipment-slot identity is ours-by-design.
     fn apply_myroom_vacate(&mut self) {
         let slot = usize::from(self.myroom.selected_slot());
         let Some(item_id) = self
@@ -604,10 +608,10 @@ impl ScreenGame {
     /// names, and identity captions into their staged `.bnd` rects;
     /// without staged data the art paints alone (oracle-neutral).
     /// Slot selection, equip commit, bag/gift pagers, and gift claim
-    /// ride [`Self::click_myroom_side`]; vacate clears the selected worn
-    /// slot and restages but queues nothing (send shape OPEN,
-    /// `docs/myroom.md`); BACK queues the pinned 5007 exit, GOSHOP
-    /// mounts the Item Shop state without an extra send (#802, #856).
+    /// ride [`Self::click_myroom_side`]; vacate OK queues the exe 5002
+    /// sell body and leaves the slot and figure unchanged until the 5003
+    /// reply fold (`docs/myroom.md`); BACK queues the pinned 5007 exit,
+    /// GOSHOP mounts the Item Shop state without an extra send (#802, #856).
     pub(super) fn paint_myroom(&self, frame: &mut Frame<'_>, now_ms: u64) {
         match self.scene_art(Screen::Myroom) {
             Some(art) => {
